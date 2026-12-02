@@ -18,7 +18,8 @@ line maps to one named test.
   chrome's DOM, so the drawer, like the palette's sheet, takes a band of the chrome: a row under the
   workspace (the page column and the SEO sidebar, since the Batch B integration; a floating sheet
   `WORKSPACE_GAP` under the workspace row since the workspace's layout, `workspace-layout.feature.md`,
-  the gap counted in the page's minimum), so the page area above it shrinks, and the chrome reports the smaller area through the existing
+  the gap counted in the page's minimum; the page area ends the page sheet's `--space-1` inset above
+  the sheet's foot, so one gap plus that inset above the drawer), so the page area above it shrinks, and the chrome reports the smaller area through the existing
   `browser.setPageBounds`. Its height is set by an SVG strut's `height` attribute (never `style=`:
   strict CSP), clamped to `DEVTOOLS_HEIGHT` in the chrome and by `max-height` in the CSS. It is
   resized by dragging its top edge (a `separator`, also Arrow / Page Up and Down). Open, height and

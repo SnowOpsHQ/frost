@@ -131,7 +131,8 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   panel (`SIDEBAR_PANEL_WIDTH`), two floating sheets `WORKSPACE_GAP` apart and as far off the window's
   edge and the page (`workspace-layout.feature.md`). The page area (and so the tab's view, through `setPageBounds`)
   shrinks and moves right to make room; collapsing hides the panel and keeps the rail. In a narrow
-  window the page area keeps `PAGE_MIN_WIDTH` and the panel narrows instead
+  window the page sheet keeps `PAGE_MIN_WIDTH` (its outer width; the page area inside it 312px) and the
+  panel narrows instead
   (`narrow-window-keeps-page-usable`).
 - The rail lists the **pinned** panels of `SEO_PANELS` in order (Phase 11 Task 10; every panel is
   pinned until the user unpins it): available panels as buttons with a status dot, the others
@@ -226,7 +227,7 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - **Scenario: empty-tab-shows-hint** — an empty tab shows the sidebar's hint, no score; the rail
   lists all eleven panels (`SEO_PANELS`; Content and JavaScript since Phase 2.5), each with a status.
 - **Scenario: narrow-window-keeps-page-usable** — with the chrome 500 px wide the tab's view keeps
-  `PAGE_MIN_WIDTH`, the sidebar narrows (the rail stays), and a click in the page still lands.
+  `PAGE_MIN_WIDTH` less the page sheet's inset at both sides (312px), the sidebar narrows (the rail stays), and a click in the page still lands.
 
 ## Resize and pins (Phase 11 Task 10, Decision 12; `renderer/__tests__/sidebar-layout.test.ts`)
 Spec: `SIDEBAR_PANEL_WIDTH_RANGE`, `SIDEBAR_WIDTH_STORAGE_KEY`, `SIDEBAR_PINS_STORAGE_KEY`,

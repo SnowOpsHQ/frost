@@ -56,7 +56,6 @@
   --bg-sheet: #fafafa;
   --bg-subtle: #f4f4f5;
   --bg-surface: #ffffff;
-  --bg-tab-idle: rgb(255 255 255 / 0.55);
   --inverse: #18181b;
   --track: #d4d4d8;
   --switch-off: #8b8b94;
@@ -152,7 +151,6 @@
     --bg-sheet: #161618;
     --bg-subtle: #232326;
     --bg-surface: #1c1c1f;
-    --bg-tab-idle: rgb(255 255 255 / 0.06);
     --inverse: #f4f4f5;
     --track: #3f3f46;
     --switch-off: #71717a;

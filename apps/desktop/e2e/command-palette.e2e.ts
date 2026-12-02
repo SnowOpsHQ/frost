@@ -1,4 +1,4 @@
-// Specs: specs/command-palette.spec.ts (COMMAND_PALETTE_MENU_ID, OPEN_IN_TEMPLATES, SITE_FILES, PALETTE_SHEET_HEIGHT),
+// Specs: specs/command-palette.spec.ts (COMMAND_PALETTE_MENU_ID, OPEN_IN_TEMPLATES, SITE_FILES, PALETTE_SHEET_HEIGHT, PALETTE_SHEET_MIN_HEIGHT, PALETTE_TOO_SHORT_MESSAGE),
 // specs/tabs.spec.ts (RESERVED_TAB_SHORTCUTS['command-palette']), specs/browser.spec.ts (BROWSE_PARTITION),
 // specs/render-profile.spec.ts (QUICK_RENDER_PROFILES; render-profile.feature.md, Command palette)
 // Acceptance: specs/command-palette.feature.md (End to end)
@@ -14,7 +14,10 @@ import {
   OPEN_IN_QUERY_NOTE,
   OPEN_IN_TEMPLATES,
   OPEN_TOOL_REFUSAL_MESSAGES,
+  PALETTE_SHEET_MIN_HEIGHT,
+  PALETTE_TOO_SHORT_MESSAGE,
 } from '@app/specs/command-palette.spec';
+import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { QUICK_RENDER_PROFILES } from '@app/specs/render-profile.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
@@ -216,6 +219,50 @@ test('palette-sits-above-the-page-view', async () => {
     await input().press('Escape');
   } finally {
     await chrome(1);
+  }
+});
+
+test('palette-opens-beside-the-devtools-drawer', async () => {
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const drawer = page.getByTestId('devtools');
+  await menu(DEVTOOLS_MENU_ID);
+  await expect(drawer).toBeVisible();
+  try {
+    // The page column's content box (less the page sheet's inset at its foot), as the palette measures it.
+    const columnContent = () =>
+      page.locator('.page-column').evaluate((el) => {
+        const style = getComputedStyle(el);
+        return el.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      });
+    expect(await columnContent()).toBeGreaterThanOrEqual(PALETTE_SHEET_MIN_HEIGHT);
+    await press('chrome', 'K', ['mod']);
+    await expect(palette()).toBeVisible();
+    // Measured once its opening animation (6px up, slightly scaled) is over.
+    await palette().evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    // Inside the column's content box, and the view below the palette's sheet.
+    const facts = await page.locator('.page-column').evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const bottom = box.bottom - parseFloat(getComputedStyle(el).paddingBottom);
+      const card = el.querySelector('[data-testid="command-palette"]')!.getBoundingClientRect();
+      const sheet = el.querySelector('[data-testid="command-palette-sheet"]')!.getBoundingClientRect();
+      const inside = card.top >= box.top - 0.5 && card.bottom <= bottom + 0.5 && card.left >= box.left - 0.5 && card.right <= box.right + 0.5;
+      return { inside, sheetBottom: sheet.bottom, boxes: JSON.stringify({ column: [box.top, bottom, box.left, box.right], card: [card.top, card.bottom, card.left, card.right] }) };
+    });
+    expect(facts.inside, facts.boxes).toBe(true);
+    await expect.poll(async () => (await viewBounds())!.y).toBeGreaterThanOrEqual(Math.floor(facts.sheetBottom));
+    // The drawer grown to its most (its End key, sent without moving focus out of the palette): the column
+    // no longer holds the palette, which closes and says why; the view takes the page area back.
+    await page.getByTestId('devtools-resize').evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })));
+    await expect.poll(columnContent).toBeLessThan(PALETTE_SHEET_MIN_HEIGHT);
+    await expect(palette()).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-status')).toHaveText(PALETTE_TOO_SHORT_MESSAGE);
+    const area = (await page.getByTestId('page-area').boundingBox())!;
+    await expect.poll(async () => (await viewBounds())!.y).toBe(Math.round(area.y));
+  } finally {
+    await page.getByTestId('devtools-resize').evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true })));
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(drawer).toHaveCount(0);
   }
 });
 

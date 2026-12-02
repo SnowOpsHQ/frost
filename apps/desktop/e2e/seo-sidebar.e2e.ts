@@ -24,7 +24,7 @@ import {
   SIDEBAR_TOGGLE_MENU_ID,
   SIDEBAR_WIDTH_STORAGE_KEY,
 } from '@app/specs/seo-sidebar.spec';
-import { WORKSPACE_GAP, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
+import { PAGE_SHEET_INSET, WORKSPACE_GAP, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 
@@ -391,10 +391,11 @@ test('rail-tooltip-shows-quickly', async () => {
 test('narrow-window-keeps-page-usable', async () => {
   const url = `${site.origin}/guides/cold-brew`;
   await audit(url);
-  // The chrome laid out 500 px wide (a window tiled beside another): the page keeps its minimum.
+  // The chrome laid out 500 px wide (a window tiled beside another): the page sheet keeps its minimum, the
+  // view in it the sheet's inset less at both sides.
   await page.setViewportSize({ width: 500, height: 700 });
   try {
-    await expect.poll(async () => (await viewBounds()).width).toBe(PAGE_MIN_WIDTH);
+    await expect.poll(async () => (await viewBounds()).width).toBe(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px);
     await expect(page.getByTestId('seo-rail')).toBeVisible();
     const sidebarWidth = await sidebar().evaluate((el) => el.getBoundingClientRect().width);
     expect(sidebarWidth).toBeGreaterThanOrEqual(SIDEBAR_RAIL_WIDTH);
@@ -542,10 +543,11 @@ test('drag-resize-moves-page-view', async () => {
     const room = workspaceRowWidth(900) - PAGE_MIN_WIDTH - workspaceRowChrome({ sidebar: true, agent: false });
     await expect(separator).toHaveAttribute('aria-valuenow', String(room));
     await expect(separator).toHaveAttribute('aria-valuemax', String(room));
-    // The page keeps its minimum (borders are one device pixel: a fraction of a CSS px on a scaled display).
-    // Wait for the change itself (the view was already wider than the minimum before End).
-    await expect.poll(async () => (await viewBounds()).width).toBeLessThanOrEqual(PAGE_MIN_WIDTH + 2);
-    expect((await viewBounds()).width).toBeGreaterThanOrEqual(PAGE_MIN_WIDTH);
+    // The page sheet keeps its minimum, the view in it the sheet's inset less at both sides (borders are one
+    // device pixel: a fraction of a CSS px on a scaled display). Wait for the change itself (the view was
+    // already wider than the minimum before End).
+    await expect.poll(async () => (await viewBounds()).width).toBeLessThanOrEqual(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px + 2);
+    expect((await viewBounds()).width).toBeGreaterThanOrEqual(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px);
     const atEnd = await viewBounds();
     // Dragging further does not take more.
     await dragBy(separator, 80);
