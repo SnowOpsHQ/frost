@@ -5,6 +5,8 @@ import {
   NavigateInputSchema,
   OpenBackgroundTabInputSchema,
   PageBoundsSchema,
+  PopupRenderMenuInputSchema,
+  PopupRenderMenuResultSchema,
   CloseTabInputSchema,
   TabIdInputSchema,
   WATCH_TIMEOUT_MS,
@@ -210,6 +212,14 @@ const browserRouter = router({
     .use(requireBrowser)
     .input(ClearRenderProfileInputSchema)
     .mutation(({ ctx, input }) => ctx.browser.clearRenderProfile(input.tabId) === true),
+  // The Browser menu's popup (`browser-menu.spec.ts`): only the point it opens at; main builds the menu
+  // from the active tab's state and answers whether a Custom… item was chosen.
+  popupRenderMenu: publicProcedure
+    .use(enforceSender)
+    .use(requireBrowser)
+    .input(PopupRenderMenuInputSchema)
+    .output(PopupRenderMenuResultSchema)
+    .mutation(({ ctx, input }) => ctx.browser.popupRenderMenu({ x: input.x, y: input.y })),
   watch: publicProcedure
     .use(enforceSender)
     .use(requireBrowser)

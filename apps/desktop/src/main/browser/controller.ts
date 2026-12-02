@@ -1288,6 +1288,8 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       return tab !== undefined && hasWindow() && renderProfiles.clear(tab);
     },
     forgetRenderProfilePins: () => renderProfiles.forgetPins(),
+    // The Browser menu's popup (`browser-menu.spec.ts`): not built yet, so it opens nothing.
+    popupRenderMenu: () => Promise.resolve({ custom: false }),
 
     // Tab overrides (Phase 11 Task 6): any open tab, from the chrome only.
     tabOverrides: {

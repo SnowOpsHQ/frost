@@ -35,6 +35,7 @@ function fakes() {
     setRenderProfile: vi.fn(() => false),
     clearRenderProfile: vi.fn(() => false),
     openTool: vi.fn((_tool: string): OpenToolResult => ({ status: 'opened', tabId: 4 })),
+    popupRenderMenu: vi.fn(async () => ({ custom: false })),
     getState: vi.fn(() => STATE),
     watch: vi.fn(async () => STATE),
   } satisfies BrowserService;

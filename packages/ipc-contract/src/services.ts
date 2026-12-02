@@ -1,5 +1,5 @@
 import type { LinkFilter, SeoAuditResponse, SpeedResponse } from '@app/seo-core';
-import type { BrowserState, PageBounds } from '@app/specs/browser.spec';
+import type { BrowserState, PageBounds, PopupRenderMenuInput, PopupRenderMenuResult } from '@app/specs/browser.spec';
 import type { CopyValueKey, OpenInTemplateId, OpenToolResult } from '@app/specs/command-palette.spec';
 import type { PageCommand } from '@app/specs/page-commands.spec';
 import type { PermissionDecision } from '@app/specs/permissions.spec';
@@ -107,6 +107,12 @@ export interface BrowserService {
   setRenderProfile(tabId: number, profile: RenderProfile, pin?: boolean): boolean;
   /** Reset: the tab's render profile and this site's pin go. `false` if the tab had none (or names no open tab). */
   clearRenderProfile(tabId: number): boolean;
+  /**
+   * Opens the Browser menu as a popup at `at` (window content px; `browser-menu.spec.ts`), built fresh from
+   * the active tab's state, and resolves when it closes: `custom` is `true` when a Custom… item was chosen.
+   * Always resolves; a call while a popup is open resolves `{ custom: false }` at once.
+   */
+  popupRenderMenu(at: PopupRenderMenuInput): Promise<PopupRenderMenuResult>;
   getState(): BrowserState;
   /**
    * Resolves with the state once its `version` exceeds `sinceVersion` (at once if it already
