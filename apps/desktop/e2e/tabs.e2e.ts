@@ -110,52 +110,81 @@ test('new-tab-button-opens-empty-tab', async () => {
   await expect.poll(attachedViewIds).toEqual([]);
 });
 
-/** Where New tab sits: its gap to the last tab, and against the tablist's, the render control's and the header's boxes. */
+/** Where New tab sits against the header's content box and the tablist's, and the tabs' widths. */
 const newTabFacts = () =>
   page.getByTestId('page-header').evaluate((el) => {
     const list = el.querySelector('[role="tablist"]')!;
+    const tabs = [...list.querySelectorAll('.tab')].map((tab) => ({ width: Math.round(tab.getBoundingClientRect().width), active: tab.querySelector('[aria-selected="true"]') !== null }));
     const last = [...list.querySelectorAll('.tab')].at(-1)!.getBoundingClientRect();
     const plus = el.querySelector('[data-testid="new-tab"]')!.getBoundingClientRect();
-    const toggle = el.querySelector('[data-testid="render-control"]')!.getBoundingClientRect();
     const box = el.getBoundingClientRect();
+    const contentRight = box.right - parseFloat(getComputedStyle(el).paddingRight);
     return {
-      afterLastTab: plus.left - last.right,
-      left: plus.left,
+      // Its right edge against the header's content edge.
+      endGap: Math.round((contentRight - plus.right) * 2) / 2,
+      left: Math.round(plus.left * 2) / 2,
       listRight: list.getBoundingClientRect().right,
+      freeBeforePlus: plus.left - last.right,
       size: [plus.width, plus.height],
       inHeader: plus.left >= box.left - 0.5 && plus.right <= box.right + 0.5,
-      // The render control at the header's end, after New tab, whole.
-      toggleAtEnd: toggle.left >= plus.right && Math.abs(box.right - parseFloat(getComputedStyle(el).paddingRight) - toggle.right) <= 0.5,
       scrolls: list.scrollWidth > list.clientWidth,
+      tabs,
     };
   });
 
-test('new-tab-button-follows-the-last-tab', async () => {
+/** `newTabFacts` once the layout has settled: the same boxes two animation frames apart. */
+async function settledNewTabFacts(): Promise<Awaited<ReturnType<typeof newTabFacts>>> {
+  const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+  let previous = await newTabFacts();
+  await expect
+    .poll(async () => {
+      await frames();
+      const next = await newTabFacts();
+      const same = JSON.stringify(next) === JSON.stringify(previous);
+      previous = next;
+      return same;
+    }, { message: 'the page header settles' })
+    .toBe(true);
+  return previous;
+}
+
+test('new-tab-button-is-at-the-header-end', async () => {
   await withHeaderWidth(1200, async () => {
-    // While the tabs fit: right after the last one (the tablist's ring padding).
+    const lefts: number[] = [];
+    // While the tabs fit: each 224px, and "+" at the header's end with the room before it free.
     for (const count of [1, 3]) {
       await openTabs(count);
-      const facts = await newTabFacts();
+      await expect(strip()).toHaveCount(count);
+      const facts = await settledNewTabFacts();
       expect(facts.scrolls, `${count} tabs`).toBe(false);
-      expect(facts.afterLastTab, `${count} tabs`).toBeCloseTo(4, 0);
-      expect(facts.toggleAtEnd, `${count} tabs`).toBe(true);
+      expect(facts.size, `${count} tabs`).toEqual([28, 28]);
+      expect(facts.endGap, `${count} tabs`).toBeCloseTo(0, 1);
+      expect(facts.inHeader, `${count} tabs`).toBe(true);
+      expect(facts.tabs.map((tab) => tab.width), `${count} tabs`).toEqual(Array.from({ length: count }, () => 224));
+      expect(facts.freeBeforePlus, `${count} tabs`).toBeGreaterThan(224);
+      lefts.push(facts.left);
     }
-    // Once the tablist scrolls: at its end, whole, wherever the tabs are scrolled to.
+    // Once the tablist scrolls: still at the header's end, whole, wherever the tabs are scrolled to; the tabs
+    // narrower than 224px and equal (the active one may be wider).
     await openTabs(20);
-    const lefts: number[] = [];
+    await expect(strip()).toHaveCount(20);
     for (const end of ['start', 'end'] as const) {
       await tablist().evaluate((list, to) => {
         list.scrollLeft = to === 'start' ? 0 : list.scrollWidth;
       }, end);
-      const facts = await newTabFacts();
+      const facts = await settledNewTabFacts();
       expect(facts.scrolls, end).toBe(true);
       expect(facts.inHeader, end).toBe(true);
       expect(facts.size, end).toEqual([28, 28]);
+      expect(facts.endGap, end).toBeCloseTo(0, 1);
       expect(facts.left, end).toBeGreaterThanOrEqual(facts.listRight - 0.5);
-      expect(facts.toggleAtEnd, end).toBe(true);
+      const background = new Set(facts.tabs.filter((tab) => !tab.active).map((tab) => tab.width));
+      expect(background.size, end).toBe(1);
+      expect([...background][0]!, end).toBeLessThan(224);
       lefts.push(facts.left);
     }
-    expect(lefts[1]).toBeCloseTo(lefts[0]!, 0);
+    // The same place every time.
+    expect(new Set(lefts).size).toBe(1);
   });
 });
 
@@ -467,8 +496,10 @@ test('chrome-row-holds-address-and-tools', async () => {
         const r = c!.getBoundingClientRect();
         return Math.abs(r.top + r.height / 2 - (box.top + box.height / 2));
       }),
-      // No tab, tablist or New tab in the row: they are the page header's.
-      tabsInRow: el.querySelectorAll('[role="tablist"], [role="tab"], [data-testid="new-tab"], [data-testid="render-control"]').length,
+      // No tab, tablist or New tab in the row: they are the page header's. The render control is the row's,
+      // inside the address bar.
+      tabsInRow: el.querySelectorAll('[role="tablist"], [role="tab"], [data-testid="new-tab"]').length,
+      controlInAddress: el.querySelector('.address > [data-testid="render-control"]') !== null,
       // The address bar centred in the room between the two groups (its auto margins), and those groups'
       // fixed --space-6 margins plus the row's gap on either side of it.
       address: { width: address.width, before: address.left - el.querySelector('.nav-buttons')!.getBoundingClientRect().right, after: el.querySelector('.chrome-tools')!.getBoundingClientRect().left - address.right },
@@ -482,6 +513,7 @@ test('chrome-row-holds-address-and-tools', async () => {
   expect(facts.inOrder).toBe(true);
   for (const [i, off] of facts.offCentre.entries()) expect(off, CHROME_ROW[i]).toBeLessThanOrEqual(1);
   expect(facts.tabsInRow).toBe(0);
+  expect(facts.controlInAddress).toBe(true);
   expect(facts.address.width).toBeLessThanOrEqual(ADDRESS_MAX_WIDTH_PX + 0.5);
   expect(facts.address.before).toBeGreaterThanOrEqual(24 + 4 - 0.5);
   expect(facts.address.after).toBeGreaterThanOrEqual(24 + 4 - 0.5);
@@ -509,9 +541,9 @@ test('page-header-heads-the-page-sheet', async () => {
         const r = c!.getBoundingClientRect();
         return Math.abs(r.top + r.height / 2 - (box.top + box.height / 2));
       }),
-      // New tab right after the tablist, then the render control; neither inside it.
+      // New tab right after the tablist, not inside it, and the header's last child: nothing else is in the header.
       newTabIsNextSibling: list.nextElementSibling === el.querySelector('[data-testid="new-tab"]'),
-      toggleFollowsNewTab: list.nextElementSibling?.nextElementSibling === el.querySelector('[data-testid="render-control"]'),
+      newTabIsLast: el.lastElementChild === el.querySelector('[data-testid="new-tab"]') && el.querySelector('[data-testid="render-control"]') === null,
       listHoldsOnlyTabs: [...list.querySelectorAll('input, button:not([aria-hidden="true"]), [data-testid="new-tab"]')].length === 0,
       tabsInList: list.querySelectorAll('[role="tab"]').length,
       // The page area: right under the header, the sheet's inset in from its other three edges.
@@ -526,7 +558,7 @@ test('page-header-heads-the-page-sheet', async () => {
   expect(facts.inOrder).toBe(true);
   for (const [i, off] of facts.offCentre.entries()) expect(off, PAGE_HEADER[i]).toBeLessThanOrEqual(1);
   expect(facts.newTabIsNextSibling).toBe(true);
-  expect(facts.toggleFollowsNewTab).toBe(true);
+  expect(facts.newTabIsLast).toBe(true);
   expect(facts.listHoldsOnlyTabs).toBe(true);
   expect(facts.tabsInList).toBe(1);
   for (const [edge, value] of Object.entries(facts.area)) expect(value, edge).toBeCloseTo(edge === 'top' ? 0 : PAGE_SHEET_INSET.px, 0);
@@ -560,7 +592,7 @@ test('chrome-row-tab-order', async () => {
     await page.keyboard.press('Shift+Tab');
     await expect(page.getByTestId(id), `Shift+Tab to ${id}`).toBeFocused();
   }
-  // The page header: the active tab (the tablist's one Tab stop), New tab, the render control; and back.
+  // The page header: the active tab (the tablist's one Tab stop), then New tab; and back.
   await activeTab().focus();
   for (const id of PAGE_HEADER.slice(1)) {
     await page.keyboard.press('Tab');
@@ -633,8 +665,8 @@ async function withRowWidth(width: number, body: () => Promise<void>): Promise<v
   }
 }
 
-/** The page header's least width (boot.test.ts): its padding, the active tab with its ring room, New tab and the toggle. */
-const HEADER_MIN_PX = 2 * 4 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * 4) + 4 + (28 - 4) + 4 + 28;
+/** The page header's least width (boot.test.ts): its padding, the active tab with its ring room, a gap and New tab. */
+const HEADER_MIN_PX = 2 * 4 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * 4) + 4 + 28;
 
 /** Opens 12 tabs in a 560px page header: more than its tablist holds at their minimums; restores it after. */
 async function withNarrowHeaderAndManyTabs(body: () => Promise<void>): Promise<void> {
@@ -648,7 +680,8 @@ async function withNarrowHeaderAndManyTabs(body: () => Promise<void>): Promise<v
 const rowFacts = () =>
   row().evaluate((el, ids) => {
     const box = el.getBoundingClientRect();
-    const tools = ids.filter((id) => id !== 'address').map((id) => {
+    // The tools: all but the address bar and the render control inside it.
+    const tools = ids.filter((id) => id !== 'address' && id !== 'render-control').map((id) => {
       const r = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
       return { id, width: r.width, height: r.height, inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5 };
     });
@@ -660,7 +693,7 @@ const rowFacts = () =>
     };
   }, [...CHROME_ROW]);
 
-/** The header's measurements: each tab's width, whether the tablist scrolls, New tab's and the toggle's boxes, and whether anything left the header. */
+/** The header's measurements: each tab's width, whether the tablist scrolls, New tab's box, and whether anything left the header. */
 const headerFacts = () =>
   header().evaluate((el) => {
     const box = el.getBoundingClientRect();
@@ -678,7 +711,6 @@ const headerFacts = () =>
       scrolls: list.scrollWidth > list.clientWidth,
       listWidth: list.getBoundingClientRect().width,
       newTab: size('new-tab'),
-      toggle: size('render-control'),
       inside: parts.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
     };
   });
@@ -709,7 +741,6 @@ test('narrow-header-tabs-scroll', async () => {
     expect(facts.scrolls).toBe(true);
     expect(facts.inside).toBe(true);
     expect(facts.newTab).toEqual([28, 28]);
-    expect(facts.toggle).toEqual([28, 28]);
   });
 });
 
@@ -728,7 +759,6 @@ test('tabs-shrink-then-scroll', async () => {
     expect(facts.activeWidth).toBeCloseTo(ACTIVE_TAB_MIN_WIDTH_PX, 1);
     expect(facts.scrolls).toBe(true);
     expect(facts.newTab).toEqual([28, 28]);
-    expect(facts.toggle).toEqual([28, 28]);
     expect(facts.inside).toBe(true);
   });
   // The row is untouched by the tabs: the address bar at its most at the default width.
@@ -778,7 +808,6 @@ test('narrowest-page-keeps-the-header-whole', async () => {
       expect(facts.listWidth, `${width}px`).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX + 8 - 0.5);
       expect(facts.activeWidth, `${width}px`).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX - 0.5);
       expect(facts.newTab).toEqual([28, 28]);
-      expect(facts.toggle).toEqual([28, 28]);
       await activeTab().focus();
       await expect.poll(focusedPillInside, `${width}px`).toBe(true);
     });
@@ -1021,16 +1050,14 @@ test('tab-into-a-half-visible-active-tab', async () => {
     list.scrollLeft = 60;
   });
   expect(await tablist().evaluate((list) => list.scrollLeft)).toBeCloseTo(60, 0);
-  // From the render control back over New tab (the tablist's next sibling) into the active tab.
-  await page.getByTestId('render-control').focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(page.getByTestId('new-tab')).toBeFocused();
+  // From New tab (the tablist's next sibling, the header's last control) back into the active tab.
+  await page.getByTestId('new-tab').focus();
   await page.keyboard.press('Shift+Tab');
   await expect(activeTab()).toBeFocused();
   await expect.poll(focusedPillInside).toBe(true);
 });
 
-/** The active tab's width, whether its label shows whole, and New tab's gap to it. */
+/** The active tab's width, whether its label shows whole, and New tab's gap to the tablist's box. */
 const activeTabFacts = () =>
   header().evaluate((el) => {
     const tab = el.querySelector(".tab[data-active='true']")!;
@@ -1039,7 +1066,7 @@ const activeTabFacts = () =>
       tab: tab.getBoundingClientRect().width,
       label: label.textContent,
       labelWhole: label.scrollWidth <= label.clientWidth,
-      plusAfterTab: el.querySelector('[data-testid="new-tab"]')!.getBoundingClientRect().left - tab.getBoundingClientRect().right,
+      plusAfterList: el.querySelector('[data-testid="new-tab"]')!.getBoundingClientRect().left - el.querySelector('[role="tablist"]')!.getBoundingClientRect().right,
     };
   });
 
@@ -1089,7 +1116,7 @@ test('narrow-header-keeps-one-tab-readable', async () => {
     expect(facts.tab).toBeCloseTo(ACTIVE_TAB_MIN_WIDTH_PX, 0);
     expect(facts.label).toBe(NEW_TAB_LABEL);
     expect(facts.labelWhole).toBe(true);
-    expect(facts.plusAfterTab).toBeCloseTo(4, 0);
+    expect(facts.plusAfterList).toBeCloseTo(4, 0);
     // A page: its title whole ("Page A").
     await go(`${site.origin}/a`);
     await expect(activeTab()).toHaveAttribute('title', 'Page A');
@@ -1140,7 +1167,7 @@ test('below-the-minimum-the-address-bar-gives-way', async () => {
     for (const tool of facts.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
     expect(facts.address).toBeLessThan(ADDRESS_MIN_WIDTH_PX);
   });
-  // The address bar down to its padding and border (24px): the tools stay whole down to the row's fixed part and that.
+  // The address bar down to 24px (more than its padding and border, 17px): the tools stay whole down to the row's fixed part and that.
   const narrowest = CHROME_ROW_FIXED_PX + 24;
   expect(narrowest).toBe(324);
   await withRowWidth(narrowest, async () => {

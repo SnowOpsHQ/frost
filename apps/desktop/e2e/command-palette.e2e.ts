@@ -613,12 +613,12 @@ test('palette-runs-a-render-profile', async () => {
   await expect(palette()).toHaveCount(0);
   await expect(page.getByTestId('command-palette-status')).toHaveText(`Render profile: ${quick.label}`);
 
-  // On the tab, in the status bar and on the render chip, whose Reload to apply reloads the page: it then
-  // sees the crawler's user agent.
+  // On the tab, in the status bar and on the address bar's render control ("on", its name the profile's);
+  // the toolbar's Reload applies it: the page then sees the crawler's user agent.
   await expect(badge()).toHaveAttribute('data-status', 'active');
   await expect(chip()).toContainText('Googlebot smartphone');
-  await expect(page.getByTestId(RENDER_CONTROL_TEST_IDS.chip)).toHaveAttribute('data-summary', /Googlebot smartphone/);
-  await page.getByTestId(RENDER_CONTROL_TEST_IDS.reload).click();
+  await expect(page.getByTestId(RENDER_CONTROL_TEST_IDS.control)).toHaveAccessibleName(/Googlebot smartphone/);
+  await page.getByTestId('reload').click();
   await expect.poll(() => run(id, 'navigator.userAgent')).toContain('Googlebot');
   await expect.poll(() => run(id, 'innerWidth')).toBe(412);
 
@@ -630,7 +630,7 @@ test('palette-runs-a-render-profile', async () => {
   await expect(palette()).toHaveCount(0);
   await expect(badge()).toHaveCount(0);
   await expect(chip()).toHaveCount(0);
-  await expect(page.getByTestId(RENDER_CONTROL_TEST_IDS.chip)).toHaveCount(0);
+  await expect(page.getByTestId(RENDER_CONTROL_TEST_IDS.control)).toHaveAttribute('data-state', 'rest');
   await run(id, 'location.reload()');
   await expect.poll(() => run(id, 'navigator.userAgent')).not.toContain('Googlebot');
 });

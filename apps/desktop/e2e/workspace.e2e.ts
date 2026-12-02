@@ -6,6 +6,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { BROWSER_MENU_IDS } from '@app/specs/browser-menu.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { fitRenderViewport } from '@app/specs/render-profile.spec';
@@ -234,12 +235,12 @@ test('page-view-matches-the-card', async () => {
       const { view } = fitRenderViewport(card, 'none');
       return { x: card.x + view.x, y: card.y + view.y, width: view.width, height: view.height };
     });
-    // Reset, twice: the profile, then the overrides; the notes row goes with them.
-    await page.getByTestId(RC.reset).click();
+    // Reset (the Browser menu's), twice: the profile, then the overrides; the notes row goes with them.
+    await render.click(BROWSER_MENU_IDS.resetProfile);
     await expect(page.getByTestId('tab-render-profile')).toHaveCount(0);
-    await page.getByTestId(RC.reset).click();
+    await render.click(BROWSER_MENU_IDS.resetOverrides);
     await expect(page.getByTestId(RC.notes)).toHaveCount(0);
-    await expect(page.getByTestId(RC.chip)).toHaveCount(0);
+    await expect(page.getByTestId('status-render-profile')).toHaveCount(0);
     await cardMatches(PLAIN);
     // The DevTools drawer under the row.
     await menu(DEVTOOLS_MENU_ID);

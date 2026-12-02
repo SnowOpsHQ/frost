@@ -32,7 +32,7 @@ import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { GSC_PANEL_COPY } from '@app/specs/gsc-panel.spec';
 import { PERMISSION_PROMPT_ACTIONS } from '@app/specs/permissions.spec';
-import { COOKIES_OFF_HINT, CRAWLER_HONESTY_NOTE, DEFAULT_TAB_OVERRIDES, NOT_THE_REAL_CRAWLER_LABEL } from '@app/specs/render-profile.spec';
+import { COOKIES_OFF_HINT, CRAWLER_HONESTY_NOTE, DEFAULT_TAB_OVERRIDES, NOT_THE_REAL_CRAWLER_LABEL, RELOAD_TO_APPLY_LABEL } from '@app/specs/render-profile.spec';
 import { SERP_E2E_PACK_KEY_SWITCH, SERP_E2E_PACK_URL_SWITCH } from '@app/specs/serp-selector-pack.spec';
 import { CRAWL_INTERVAL_MS } from '@app/specs/site-crawl.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
@@ -209,7 +209,7 @@ async function resetRender(): Promise<void> {
     await renders.click(BROWSER_MENU_IDS.resetOverrides);
     await expect.poll(async () => (await renders.activeTabState()).tabOverrides).toEqual(DEFAULT_TAB_OVERRIDES);
   }
-  await expect(page.getByTestId(RC.chip)).toHaveCount(0);
+  await expect(renders.control()).toHaveAttribute('data-state', 'rest');
   await expect(page.getByTestId(RC.notes)).toHaveCount(0);
 }
 
@@ -301,8 +301,8 @@ const CAPTURES = [
   'projects',
   'projects-lower',
   'projects-rankings',
-  'render-chip-notes',
-  'render-chip-folded',
+  'render-on-notes',
+  'render-control-narrow',
   'render-custom-field',
   'permission-bar',
   'page-error',
@@ -816,40 +816,40 @@ test.describe('page surfaces', () => {
     await expect(sheet).toHaveCount(0);
   });
 
-  test('render-chip-notes', async () => {
-    // render-control.e2e.ts (reload-to-apply, crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch):
-    // the phone preset with Googlebot smartphone, then cookies off for this tab, set through the Browser
-    // menu and reloaded; the cookies note opens the notes row by itself (it lists the crawler note too).
-    // At 1280 with the sidebar open the header has room for the whole chip: the summary, the crawler
-    // tag, Reset and the notes toggle; the device outline sits in the page area.
-    const id = await audit('/guide');
+  test('render-on-notes', async () => {
+    // render-control.e2e.ts (crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch): the phone
+    // preset with Googlebot smartphone, then cookies off for this tab, set through the Browser menu and not
+    // reloaded; the cookies note opens the notes row by itself (it lists the crawler note too). The address
+    // bar's render control is "on" with its label; the status bar's chips write the summary, "Reload to apply"
+    // and the crawler tag; the device outline sits in the page area.
+    await audit('/guide');
     await renders.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
     await renders.setOverrides({ cookies: true });
-    await page.getByTestId(RC.reload).click();
-    await expect(page.getByTestId(RC.reload)).toHaveCount(0);
-    await expect.poll(() => app!.evaluate(({ webContents }, id) => webContents.fromId(id)!.isLoading(), id)).toBe(false);
     await expect.poll(async () => (await renders.activeTabState()).renderProfile?.status).toBe('active');
     await expect.poll(async () => (await renders.activeTabState()).overridesStatus).toBe('active');
-    await expect(renders.control()).toHaveAttribute('data-folded', 'false');
-    await expect(renders.summary()).toHaveText('Phone 412×915 · Googlebot smartphone · Cookies off');
-    // The whole summary is drawn, not truncated.
-    expect(await renders.summary().evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(renders.control()).toHaveAttribute('data-state', 'on');
+    await expect(page.getByTestId(RC.label)).toBeVisible();
+    await renders.expectChips(`Phone 412×915 · Googlebot smartphone · ${RELOAD_TO_APPLY_LABEL} · Cookies off`);
     await expect(page.getByTestId(RC.crawler)).toHaveText(NOT_THE_REAL_CRAWLER_LABEL);
-    await expect(page.getByTestId(RC.reset)).toBeVisible();
-    await expect(page.getByTestId(RC.notesToggle)).toHaveAttribute('aria-expanded', 'true');
+    await expect(renders.profileChip()).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('render-note-cookies-off')).toHaveText(COOKIES_OFF_HINT);
     await expect(page.getByTestId('render-note-crawler')).toHaveText(CRAWLER_HONESTY_NOTE);
+    await expect(page.getByTestId(RC.notesClose)).toBeVisible();
     await expect(page.getByTestId('render-device-outline')).toHaveAttribute('data-status', 'active');
-    await capture('render-chip-notes');
-    // The same state at the window's minimum width (as narrow-window): the header folds the chip to
-    // its icon and warning mark; Reset and the notes toggle stay.
+    await capture('render-on-notes');
+    // The same state at the window's minimum width (as narrow-window): the control's label drops, the status
+    // bar's chips are cut with an ellipsis inside the window.
     await setWindowWidth(NARROW_WINDOW.width);
     try {
-      await expect(renders.control()).toHaveAttribute('data-folded', 'true');
-      await expect(page.getByTestId(RC.warning)).toBeVisible();
-      await expect(page.getByTestId(RC.reset)).toBeVisible();
+      await expect(page.getByTestId(RC.label)).toBeHidden();
+      await expect(renders.control()).toBeVisible();
       await expect(page.getByTestId(RC.notes)).toBeVisible();
-      await capture('render-chip-folded');
+      const cut = await page.evaluate(() => {
+        const text = document.querySelector<HTMLElement>('[data-testid="status-render-profile"] .status-render-profile-text')!;
+        return { cut: text.scrollWidth > text.clientWidth, inside: document.querySelector('.status-bar')!.getBoundingClientRect().right <= innerWidth + 0.5 };
+      });
+      expect(cut).toEqual({ cut: true, inside: true });
+      await capture('render-control-narrow');
     } finally {
       await setWindowWidth(WINDOW.width);
     }

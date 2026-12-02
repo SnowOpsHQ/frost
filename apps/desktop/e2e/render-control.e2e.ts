@@ -1,7 +1,9 @@
-// Specs: specs/render-profile.spec.ts (RENDER_CONTROL_TEST_IDS, RENDER_STATUS_TEXT, RENDER_RESET_LABELS, RENDER_CUSTOM_FIELD_LABELS,
-// NOT_THE_REAL_CRAWLER_LABEL, RELOAD_TO_APPLY_LABEL), specs/browser-menu.spec.ts (BROWSER_MENU_IDS), specs/browser.spec.ts
-// (browser.popupRenderMenu, BrowserState.renderCustomRequest), specs/command-palette.spec.ts (PALETTE_TOO_SHORT_MESSAGE)
-// Acceptance: specs/render-profile.feature.md (The render control; The notes row; The custom field), the Browser-menu plan's D6.
+// Specs: specs/render-profile.spec.ts (RENDER_CONTROL_TEST_IDS, RENDER_STATUS_TEXT, RENDER_CONTROL_TEXT,
+// RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, RENDER_CUSTOM_FIELD_LABELS, NOT_THE_REAL_CRAWLER_LABEL, RELOAD_TO_APPLY_LABEL),
+// specs/browser-menu.spec.ts (BROWSER_MENU_IDS), specs/browser.spec.ts (browser.popupRenderMenu,
+// BrowserState.renderCustomRequest), specs/command-palette.spec.ts (PALETTE_TOO_SHORT_MESSAGE)
+// Acceptance: specs/render-profile.feature.md (The render control; The status bar's render chips; The notes row; The
+// custom field), the Browser-menu plan's D6 as lane L5 moved it.
 // Native menus cannot be driven by a pointer here: `Menu.prototype.popup` is a spy that records the popup and answers it
 // (dismissed, or an item chosen after its callback), and the Browser menu's items are clicked by id in main.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -21,8 +23,10 @@ import {
   NOT_THE_REAL_CRAWLER_LABEL,
   PROFILE_FAILED_NOTE,
   RELOAD_TO_APPLY_LABEL,
+  RENDER_CONTROL_TEXT,
   RENDER_CUSTOM_FIELD_LABELS,
-  RENDER_RESET_LABELS,
+  RENDER_LABEL_MIN_ADDRESS_WIDTH_PX,
+  RENDER_NOTES_CLOSE_LABEL,
   RENDER_STATUS_TEXT,
   TAB_OVERRIDES_FAILED_NOTE,
 } from '@app/specs/render-profile.spec';
@@ -104,14 +108,23 @@ const setOverridesOf = (tabId: number, overrides: TabOverrides) =>
   );
 
 const notes = () => page.getByTestId(RC.notes);
-const notesToggle = () => page.getByTestId(RC.notesToggle);
+
+/** Lays the chrome out at `width` (the window's minimum is NARROW_WINDOW.width), its height kept. */
+async function viewportWidth(width: number): Promise<void> {
+  const height = (await page.evaluate(() => innerHeight)) || 800;
+  await page.setViewportSize({ width, height });
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+}
 
 test('render-control-opens-the-render-menu', async () => {
   await openPage('/a');
   await r.spyOnPopups();
   const control = r.control();
+  // A real button at the address bar's start, before its input.
+  expect(await control.evaluate((el) => [el.tagName, el.parentElement?.classList.contains('address'), el.parentElement?.firstElementChild === el])).toEqual(['BUTTON', true, true]);
   await expect(control).toHaveAttribute('aria-haspopup', 'menu');
   await expect(control).toHaveAccessibleName('Render profile');
+  await expect(control).toHaveAttribute('data-state', 'rest');
   const box = (await control.boundingBox())!;
   await control.click();
   // At the control's bottom-left, the fresh render menu; focus is back on the control once it closes.
@@ -131,12 +144,53 @@ test('render-control-opens-the-render-menu', async () => {
     await expect(control).toHaveAttribute('aria-expanded', 'false');
     await expect(control).toBeFocused();
   }
-  // With a profile, the chip opens the same menu, and keeps focus after it.
+  // With a profile it is "on": the state in its name, no summary on it (the status bar writes that); it opens the same menu.
   await r.applyProfile({ js: true });
+  await expect(control).toHaveAttribute('data-state', 'on');
+  await expect(control).toHaveAccessibleName(/^Render profile: JavaScript off/);
+  expect((await control.textContent())?.trim()).toBe(RENDER_CONTROL_TEXT);
+  await r.expectChips('JavaScript off', 'contains');
   const before = (await r.popups()).length;
-  await r.chip().click();
+  await control.click();
   await expect.poll(async () => (await r.popups()).length).toBe(before + 1);
-  await expect(r.chip()).toBeFocused();
+  // Closed, focus back on the control (before focus moves on: the late return would take it back).
+  await expect(control).toHaveAttribute('aria-expanded', 'false');
+  await expect(control).toBeFocused();
+  // Tab order: Reload, the control, then the address input.
+  await page.getByTestId('reload').focus();
+  await page.keyboard.press('Tab');
+  await expect(control).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('address')).toBeFocused();
+});
+
+test('render-label-drops-in-a-narrow-address-bar', async () => {
+  await openPage('/a');
+  const label = page.getByTestId(RC.label);
+  const facts = () =>
+    page.evaluate(() => {
+      const address = document.querySelector('.address')!.getBoundingClientRect().width;
+      const input = document.querySelector<HTMLElement>('[data-testid="address"]')!.getBoundingClientRect().width;
+      return { address: Math.round(address), input: Math.round(input) };
+    });
+  // A wide window: the address bar is past the threshold, and "Render" shows.
+  await viewportWidth(1280);
+  await expect.poll(async () => (await facts()).address).toBeGreaterThanOrEqual(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
+  await expect(label).toBeVisible();
+  // The window's minimum: the bar is 364px, the label drops (icon and chevron stay), the name is unchanged,
+  // and the input keeps a usable width.
+  await viewportWidth(NARROW_WINDOW.width);
+  await expect.poll(async () => (await facts()).address).toBeLessThan(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
+  await expect(label).toBeHidden();
+  await expect(r.control()).toBeVisible();
+  await expect(r.control()).toHaveAccessibleName('Render profile');
+  const narrow = await facts();
+  expect(narrow.address).toBe(364);
+  expect(narrow.input).toBeGreaterThanOrEqual(260);
+  // The control still opens the menu there.
+  await r.spyOnPopups();
+  await r.control().click();
+  await expect.poll(async () => (await r.popups()).length).toBe(1);
 });
 
 test('custom-field-set-cancel-escape', async () => {
@@ -174,44 +228,46 @@ test('custom-field-set-cancel-escape', async () => {
   await input.press('Enter');
   await expect(field).toHaveCount(0);
   await expect.poll(async () => (await r.activeTabState()).renderProfile?.profile).toMatchObject({ userAgent: 'custom', customUserAgent: 'FrostTest/1.0' });
-  await expect(r.chip()).toBeFocused();
+  await expect(r.control()).toBeFocused();
+  await expect(r.control()).toHaveAttribute('data-state', 'on');
   // Custom location…: latitude first, then Set: the tab's location.
   await r.choosePopupItem(ids.locationOption.custom);
-  await r.chip().click();
+  await r.control().click();
   await expect(page.getByTestId(RC.customLatitude)).toBeFocused();
   await page.getByTestId(RC.customLatitude).fill('48.8566');
   await page.getByTestId(RC.customLongitude).fill('2.3522');
   await page.getByTestId(RC.customAccuracy).fill('50');
   await page.getByTestId(RC.customSet).click();
   await expect.poll(async () => (await r.activeTabState()).tabOverrides.geolocation).toEqual({ latitude: 48.8566, longitude: 2.3522, accuracy: 50 });
-  await r.expectSummary('Location 48.85660, 2.35220', 'contains');
+  await r.expectChips('Location 48.85660, 2.35220', 'contains');
+  await expect(r.control()).toBeFocused();
 });
 
 test('reload-to-apply', async () => {
   const id = await openPage('/a');
-  await r.roomy();
   await r.applyProfile({ device: 'phone', userAgent: 'mobile' });
-  const reload = page.getByTestId(RC.reload);
-  await expect(reload).toHaveText(RELOAD_TO_APPLY_LABEL);
-  await expect(r.chip()).toHaveAccessibleName(`Render profile: Phone 412×915 · Mobile browser · ${RELOAD_TO_APPLY_LABEL}`);
+  // The status bar's profile chip says it, and the control's name; the toolbar's Reload applies it.
+  await r.expectChips(`Phone 412×915 · Mobile browser · ${RELOAD_TO_APPLY_LABEL}`);
+  await expect(r.control()).toHaveAccessibleName(`Render profile: Phone 412×915 · Mobile browser · ${RELOAD_TO_APPLY_LABEL}`);
   const before = requests.filter((q) => q.path === '/a').length;
-  await reload.click();
+  await page.getByTestId('reload').click();
   await expect.poll(() => requests.filter((q) => q.path === '/a').length).toBeGreaterThan(before);
-  await expect(reload).toHaveCount(0);
+  await r.expectChips('Phone 412×915 · Mobile browser');
   expect(await h.run(id, 'navigator.userAgent')).toContain('Mobile');
 });
 
 test('failure-states', async () => {
   const tabId = await openPage('/a');
   const contents = await contentsOf('/a');
-  // Overrides only, refused: a danger chip, "not applied", announced on its own; the notes row opens.
+  // Overrides only, refused: the control drawn failed with its warning, "not applied", announced on its own;
+  // the notes row opens.
   await refuse(contents, 'Emulation.setGeolocationOverride');
   await r.setOverrides({ location: 'berlin' });
   await expect.poll(async () => (await r.activeTabState()).overridesStatus).toBe('failed');
-  await expect(r.chip()).toHaveAttribute('data-failed', 'true');
-  await r.expectSummary('Location 52.52000, 13.40500 · not applied');
+  await expect(r.control()).toHaveAttribute('data-state', 'failed');
+  await expect(page.getByTestId(RC.warning)).toBeVisible();
+  await r.expectChips('Location 52.52000, 13.40500 · not applied');
   await expect(page.getByTestId(RC.status)).toHaveText(RENDER_STATUS_TEXT.overridesFailed);
-  await expect(page.getByTestId(RC.reset)).toHaveAccessibleName(RENDER_RESET_LABELS.overrides);
   await expect(notes()).toBeVisible();
   await expect(page.getByTestId('render-note-overrides-failed')).toHaveText(TAB_OVERRIDES_FAILED_NOTE);
   // A profile refused too: both announced, each in its own words, and its note.
@@ -219,76 +275,98 @@ test('failure-states', async () => {
   await r.applyProfile({ js: true });
   await expect.poll(async () => (await r.activeTabState()).renderProfile?.status).toBe('failed');
   await expect(page.getByTestId(RC.status)).toHaveText(`${RENDER_STATUS_TEXT.profileFailed}. ${RENDER_STATUS_TEXT.overridesFailed}`);
-  await r.expectSummary('JavaScript off · not applied', 'contains');
+  await r.expectChips('JavaScript off · not applied', 'contains');
   await expect(page.getByTestId('render-note-profile-failed')).toHaveText(PROFILE_FAILED_NOTE);
-  await expect(page.getByTestId(RC.reset)).toHaveAccessibleName(RENDER_RESET_LABELS.profile);
-  // A failed profile offers no Reload to apply.
-  await expect(page.getByTestId(RC.reload)).toHaveCount(0);
+  // A failed profile is not "Reload to apply".
+  await expect(r.profileChip()).not.toContainText(RELOAD_TO_APPLY_LABEL);
+  // Reset lives in the menus only: the Browser menu's two items take it back to rest.
+  await r.click(ids.resetProfile);
+  await r.click(ids.resetOverrides);
+  await expect(r.control()).toHaveAttribute('data-state', 'rest');
+  await expect(page.getByTestId(RC.warning)).toHaveCount(0);
+  await expect(r.profileChip()).toHaveCount(0);
   expect(tabId).toBeGreaterThan(0);
 });
 
 test('crawler-tag-with-notes-closed', async () => {
   await openPage('/a');
-  await r.roomy();
-  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
-  // The tag is on the chip with the notes row closed (a crawler does not open it); its text is said apart.
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone', pin: true });
+  // The tag is on the status bar's profile chip with the notes row closed (a crawler does not open it); its
+  // text is said apart. The pin mark is there too.
   await expect(page.getByTestId(RC.crawler)).toHaveText(NOT_THE_REAL_CRAWLER_LABEL);
+  expect(await r.profileChip().evaluate((el) => el.contains(document.querySelector('[data-testid="render-crawler-tag"]')))).toBe(true);
+  await expect(page.getByTestId(RC.pin)).toBeVisible();
   await expect(page.getByTestId(RC.status)).toHaveText(RENDER_STATUS_TEXT.crawler);
   await expect(notes()).toBeHidden();
-  await expect(notesToggle()).toHaveAttribute('aria-expanded', 'false');
-  // The toggle shows the caveat in full.
-  await notesToggle().click();
+  // The chip toggles the row: it shows the caveat in full.
+  const chip = r.profileChip();
+  await expect(chip).toHaveAttribute('aria-expanded', 'false');
+  await expect(chip).toHaveAttribute('aria-controls', 'render-notes');
+  await chip.click();
   await expect(notes()).toBeVisible();
+  await expect(chip).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('render-note-crawler')).toHaveText(CRAWLER_HONESTY_NOTE);
   await expect(page.getByTestId(RC.crawler)).toBeVisible();
+  // Its own close button closes it and hands focus back to the chip.
+  const close = page.getByTestId(RC.notesClose);
+  await expect(close).toHaveAccessibleName(RENDER_NOTES_CLOSE_LABEL);
+  await close.click();
+  await expect(notes()).toBeHidden();
+  await expect(chip).toHaveAttribute('aria-expanded', 'false');
+  await expect(chip).toBeFocused();
+  // And the chip again, from the keyboard.
+  await chip.press('Enter');
+  await expect(notes()).toBeVisible();
 });
 
-test('folded-chip-keeps-its-name', async () => {
+test('status-bar-fits-the-narrowest-window', async () => {
   await openPage('/a');
-  await r.roomy();
-  // Pinned last (a later edit makes it the tab's own again).
-  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone', network: 'slow-3g', pin: true });
-  await expect(page.getByTestId(RC.pin)).toBeVisible();
-  await expect(page.getByTestId(RC.reload)).toBeVisible();
-  const name = await r.chip().getAttribute('aria-label');
-  const header = page.getByTestId('page-header');
-  await expect(r.control()).toHaveAttribute('data-folded', 'false');
-  await header.evaluate((el) => el.style.setProperty('width', '320px'));
-  try {
-    // Folded: the icon with its warning and pin marks, Reload to apply an icon button; the name and tooltip unchanged.
-    await expect(r.control()).toHaveAttribute('data-folded', 'true');
-    await expect(r.chip()).toHaveAttribute('aria-label', name!);
-    await expect(r.chip()).toHaveAttribute('title', name!);
-    await expect(r.summary()).toHaveCount(0);
-    await expect(page.getByTestId(RC.warning)).toBeVisible();
-    await expect(page.getByTestId(RC.pin)).toBeVisible();
-    await expect(page.getByTestId(RC.crawler)).toHaveCount(0);
-    await expect(page.getByTestId(RC.reload)).toHaveAccessibleName(RELOAD_TO_APPLY_LABEL);
-    // Every button of the control is whole inside the header, Reset included.
-    const whole = await header.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      return [...el.querySelectorAll('[data-testid="render-control"] button')].every((b) => {
-        const rect = b.getBoundingClientRect();
-        return rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5 && rect.width > 0;
-      });
+  await viewportWidth(NARROW_WINDOW.width);
+  // Before a reload: the longest chips there are, a crawler with "Reload to apply" and cookies off.
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
+  await r.setOverrides({ cookies: true });
+  await r.expectChips(`Phone 412×915 · Googlebot smartphone · ${RELOAD_TO_APPLY_LABEL} · Cookies off`);
+  await expect(page.getByTestId(RC.crawler)).toBeVisible();
+  const facts = await page.evaluate(() => {
+    const width = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const chips = [...document.querySelectorAll('[data-testid="status-render-profile"], [data-testid="status-tab-overrides"]')].map((chip) => {
+      const text = chip.querySelector<HTMLElement>('.status-render-profile-text')!;
+      return { right: chip.getBoundingClientRect().right, title: chip.getAttribute('title') ?? '', text: text.textContent ?? '', cut: text.scrollWidth > text.clientWidth, ellipsis: getComputedStyle(text).textOverflow };
     });
-    expect(whole).toBe(true);
-    await expect(page.getByTestId(RC.reset)).toBeVisible();
-  } finally {
-    await header.evaluate((el) => el.style.removeProperty('width'));
+    const tag = document.querySelector('[data-testid="render-crawler-tag"]')!;
+    return {
+      innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      status: width('.status-bar').right,
+      chrome: width('.chrome').width,
+      workspace: width('.workspace').right,
+      chips,
+      tagWhole: tag.scrollWidth <= tag.clientWidth + 0.5,
+    };
+  });
+  // Nothing is wider than the window: the status bar, the chrome's column and the workspace end at its edge.
+  expect(facts.innerWidth).toBe(NARROW_WINDOW.width);
+  expect(facts.scrollWidth).toBeLessThanOrEqual(facts.innerWidth);
+  expect(facts.chrome).toBeLessThanOrEqual(facts.innerWidth + 0.5);
+  expect(facts.status).toBeLessThanOrEqual(facts.innerWidth + 0.5);
+  expect(facts.workspace).toBeLessThanOrEqual(facts.innerWidth + 0.5);
+  // Each chip inside it, cut with an ellipsis where it must, its whole text in its title; the crawler tag whole.
+  for (const chip of facts.chips) {
+    expect(chip.right).toBeLessThanOrEqual(facts.innerWidth + 0.5);
+    expect(chip.ellipsis).toBe('ellipsis');
+    expect(chip.title).toContain(chip.text);
   }
-  // Room again: it unfolds.
-  await expect(r.control()).toHaveAttribute('data-folded', 'false');
-  await expect(r.summary()).toBeVisible();
+  expect(facts.chips.some((chip) => chip.cut)).toBe(true);
+  expect(facts.tagWhole).toBe(true);
 });
 
 test('notes-open-rule-across-a-tab-switch', async () => {
   const first = await openPage('/a');
-  // Cookies off opens the row; closed by its toggle, it stays closed across a tab switch.
+  // Cookies off opens the row; closed by its close button, it stays closed across a tab switch.
   await r.setOverrides({ cookies: true });
   await expect(notes()).toBeVisible();
   await expect(page.getByTestId('render-note-cookies-off')).toHaveText(COOKIES_OFF_HINT);
-  await notesToggle().click();
+  await page.getByTestId(RC.notesClose).click();
   await expect(notes()).toBeHidden();
   await h.menu('new-tab');
   await expect(h.strip()).toHaveCount(2);
@@ -296,7 +374,7 @@ test('notes-open-rule-across-a-tab-switch', async () => {
   await expect(notes()).toHaveCount(0);
   await h.strip().first().click();
   await expect.poll(async () => (await r.browserState()).activeTabId).toBe(first);
-  await expect(notesToggle()).toHaveAttribute('aria-expanded', 'false');
+  await expect(r.overridesChip()).toHaveAttribute('aria-expanded', 'false');
   await expect(notes()).toBeHidden();
   // A warning that starts to apply in the background opens the row for when its tab is shown.
   await h.strip().nth(1).click();
@@ -308,6 +386,7 @@ test('notes-open-rule-across-a-tab-switch', async () => {
   await h.strip().first().click();
   await expect.poll(async () => (await r.browserState()).activeTabId).toBe(first);
   await expect(notes()).toBeVisible();
+  await expect(r.overridesChip()).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('notes-palette-and-drawer-together', async () => {
@@ -394,18 +473,14 @@ test('notes-row-never-widens-the-page-sheet', async () => {
     }));
   await expect.poll(async () => (await widths()).sheet).toBe(PAGE_MIN_WIDTH);
   const before = await widths();
-  // A crawler profile and cookies off, reloaded: the notes row opens with two long notes, and the chip has a
-  // long summary. (Reloaded, so the status bar's profile chip loses "Reload to apply": unreloaded, its chips
-  // are wider than this window by themselves.)
+  // A crawler profile and cookies off, not reloaded: the notes row opens with two long notes, and the status
+  // bar has its longest chips.
   await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
   await r.setOverrides({ cookies: true });
-  await page.getByTestId(RC.reload).click();
-  await expect(page.getByTestId(RC.reload)).toHaveCount(0);
   await expect(notes()).toBeVisible();
   await expect(page.getByTestId('render-note-crawler')).toHaveText(CRAWLER_HONESTY_NOTE);
-  // The row wraps inside the sheet; the sheets keep their widths, and the chip folds to fit the header.
+  // The row wraps inside the sheet, and the sheets keep their widths.
   await expect.poll(widths).toEqual(before);
-  await expect(r.control()).toHaveAttribute('data-folded', 'true');
   const fits = await notes().evaluate((el) => el.getBoundingClientRect().right <= document.querySelector('.page-sheet')!.getBoundingClientRect().right + 0.5);
   expect(fits).toBe(true);
 });
