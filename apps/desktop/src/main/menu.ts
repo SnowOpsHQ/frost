@@ -1,4 +1,4 @@
-import { Menu, type MenuItemConstructorOptions } from 'electron';
+import { Menu, type BaseWindow, type MenuItemConstructorOptions } from 'electron';
 import type { PageCommand } from '@app/specs/page-commands.spec';
 import { CLEAR_BROWSING_DATA } from '@app/specs/browser-session-db.spec';
 import { TAB_SHORTCUT_COUNT } from '@app/specs/browser.spec';
@@ -8,7 +8,7 @@ import { DEVTOOLS_MENU_ACCELERATOR, DEVTOOLS_MENU_ID, DEVTOOLS_MENU_LABEL } from
 import { HISTORY_MENU_LABEL, POLISH_MENU_IDS } from '@app/specs/browser-polish.spec';
 import { SETTINGS_MENU } from '@app/specs/account-settings.spec';
 import type { BrowserMenuItemId } from '@app/specs/browser-menu.spec';
-import type { BrowserController } from './browser/controller';
+import type { BrowserController, RenderMenuPopup } from './browser/controller';
 import { browserApplicationMenu } from './browser-menu';
 import { helpMenu, type HelpMenuCommands } from './help/menu';
 
@@ -244,4 +244,17 @@ export function installAppMenu(commands: AppMenuCommands): void {
 export function popupContextMenu(template: MenuItemConstructorOptions[], window: Electron.BaseWindow): void {
   if (template.length === 0) return;
   Menu.buildFromTemplate(template).popup({ window });
+}
+
+/**
+ * The Browser menu's popup (`browser.popupRenderMenu`, `browser-menu.feature.md`): the controller's
+ * template built as a native menu, popped up on the app window (a `BrowserWindow`, which the
+ * controller sees only as its `HostWindow` part).
+ */
+export function nativeRenderMenu(template: MenuItemConstructorOptions[]): RenderMenuPopup {
+  const menu = Menu.buildFromTemplate(template);
+  return {
+    popup: ({ window, x, y, callback }) => menu.popup({ window: window as unknown as BaseWindow, x, y, callback }),
+    closePopup: (window) => menu.closePopup(window as unknown as BaseWindow),
+  };
 }
