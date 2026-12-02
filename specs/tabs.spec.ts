@@ -71,34 +71,38 @@ export type TabCommand = keyof typeof RESERVED_TAB_SHORTCUTS;
 
 /**
  * The chrome row (`tabs.feature.md`, The chrome row): one `--h-chrome` (56px) row holding, in this DOM
- * order, which is also the Tab order, the navigation tools, the tablist, the new-tab button right after
- * it (it follows the last tab, and stays at the tablist's end once the tablist scrolls: it is the
- * tablist's sibling, never inside it, since a `tablist` holds only `tab`s and a scroller would scroll
- * it away), the address bar, the toolbar's toggles, the AI agent's (its panel
- * opens at the window's right edge, near it; `agent-panel.feature.md`, Toggle) and, last, the Settings button
- * (`SETTINGS_BUTTON`, `account-settings.spec.ts`). Each entry is the control's
- * `data-testid`; the tablist contributes only its active tab to the Tab order (roving tabindex), and a
- * disabled tool (Back or Forward with nowhere to go, Reload on an empty tab) is skipped. The canvas
- * also draws an "Ask frost" button, a score on the SEO sidebar toggle and a "More tabs" menu: none of
- * them is part of merging the rows, so none is here yet. New tab followed the address bar until the
- * second polish round.
+ * order, which is also the Tab order, the navigation tools, the address bar, the SEO sidebar's toggle,
+ * the AI agent's (its panel opens at the window's right edge, near it; `agent-panel.feature.md`, Toggle)
+ * and, last, the Settings button (`SETTINGS_BUTTON`, `account-settings.spec.ts`). Each entry is the
+ * control's `data-testid`; a disabled tool (Back or Forward with nowhere to go, Reload on an empty tab)
+ * is skipped. The tab strip, New tab and the render-profile toggle left it for the page header
+ * (`PAGE_HEADER`) in the Browser-menu plan (layout 1A); New tab followed the address bar until the
+ * second polish round. The canvas also draws an "Ask frost" button and a score on the SEO sidebar
+ * toggle: neither is here yet.
  */
-export const CHROME_ROW = ['back', 'forward', 'reload', 'tab-strip', 'new-tab', 'address', 'seo-toggle', 'render-profile-toggle', 'agent-toggle', 'settings-open'] as const;
+export const CHROME_ROW = ['back', 'forward', 'reload', 'address', 'seo-toggle', 'agent-toggle', 'settings-open'] as const;
 export type ChromeRowControl = (typeof CHROME_ROW)[number];
 
 /**
- * The page header (the Browser-menu plan, D1–D2): the header on the page's own sheet that the tab
- * strip moves to, holding, in this DOM order (also the Tab order), the tablist, the new-tab button
- * right after it (its sibling, never inside it, as in the chrome row) and the render control at its
- * end. Each entry is the control's `data-testid`, today's ids: the render control is the existing
- * render-profile toggle until it is replaced (`RENDER_CONTROL_TEST_IDS.control`). The three leave
- * `CHROME_ROW` when the header is built.
+ * The page header (`tabs.feature.md`, The page header; the Browser-menu plan, D1–D2): the
+ * `PAGE_HEADER_HEIGHT_PX` header at the top of the page's own sheet, holding, in this DOM order (also
+ * the Tab order), the tablist (it contributes only its active tab to the Tab order: roving tabindex),
+ * the new-tab button right after it (its sibling, never inside it: a `tablist` holds only `tab`s, and
+ * a scroller would scroll it away) and the render control at its end. Each entry is the control's
+ * `data-testid`, today's ids: the render control is the existing render-profile toggle until it is
+ * replaced (`RENDER_CONTROL_TEST_IDS.control`).
  */
 export const PAGE_HEADER = ['tab-strip', 'new-tab', 'render-profile-toggle'] as const;
 export type PageHeaderControl = (typeof PAGE_HEADER)[number];
 
 /** The chrome row's height in CSS px: Signal's `--h-chrome` (`design-tokens.spec.ts`). */
 export const CHROME_ROW_HEIGHT_PX = 56;
+
+/**
+ * The page header's height in CSS px: the tablist spans it, its `--space-2` block padding around the
+ * `--h-chip` (28px) tabs, so a focused tab's 4px ring is drawn whole inside it.
+ */
+export const PAGE_HEADER_HEIGHT_PX = 40;
 
 /**
  * Narrowest a background (inactive) tab gets before the tablist scrolls sideways (CSS px). frost draws
@@ -109,24 +113,21 @@ export const CHROME_ROW_HEIGHT_PX = 56;
 export const TAB_MIN_WIDTH_PX = 84;
 
 /**
- * Narrowest the active tab gets at or above the window's minimum (CSS px): its glyph, its × and a
- * readable label between them: 56px of label (the tab's padding, glyph, gaps and × take 66), the whole
- * of `NEW_TAB_LABEL` (52px) or about eight characters of a title. So a tab alone in a narrow window
- * keeps a title (at 84px the active tab, its × shown, had 14px: "C.."). With many tabs the background ones shrink on to `TAB_MIN_WIDTH_PX` and then the
- * tablist scrolls, as browsers keep the active tab wider than the rest. Below the window's minimum (a
- * tiled window) it gives way to `TAB_MIN_WIDTH_PX` before the address bar goes under
- * `ADDRESS_MIN_WIDTH_PX`.
+ * Narrowest the active tab gets (CSS px): its glyph, its × and a readable label between them: 56px of
+ * label (the tab's padding, glyph, gaps and × take 66), the whole of `NEW_TAB_LABEL` (52px) or about
+ * eight characters of a title. So a tab alone in the narrowest page sheet keeps a title. With many tabs
+ * the background ones shrink on to `TAB_MIN_WIDTH_PX` and then the tablist scrolls, as browsers keep the
+ * active tab wider than the rest. The page header holds it, its ring room, New tab and the render
+ * control at the page sheet's minimum (`PAGE_MIN_WIDTH`, `seo-sidebar.spec.ts`).
  */
 export const ACTIVE_TAB_MIN_WIDTH_PX = 122;
 
 /**
- * Narrowest the address bar gets at or above the window's minimum, however many tabs are open (CSS
- * px): room, beside the security badge (its padding, border, badge and gap take 46), for 156px of text,
- * the scheme and host of a typical URL (`TYPICAL_ORIGIN`). It was 240 until the second polish round,
- * which left the one tab of a narrow window at 84px; 38px went to that tab (`ACTIVE_TAB_MIN_WIDTH_PX`).
- * The tablist gives way first: its tabs shrink, then it scrolls. Below the window's minimum (a tiled
- * window) the active tab gives way to `TAB_MIN_WIDTH_PX`, and then the address bar on down to its own
- * padding, before the tools.
+ * The address bar's width at the window's minimum and above (CSS px): room, beside the security badge
+ * (its padding, border, badge and gap take 46), for 156px of text, the scheme and host of a typical URL
+ * (`TYPICAL_ORIGIN`). The chrome row's fixed part and this make `CHROME_ROW_MIN_FIT_PX`; the row has
+ * more at the window's minimum (`CHROME_MIN_CONTENT_WIDTH_PX`). Below `CHROME_ROW_MIN_FIT_PX` (a tiled
+ * window) the address bar gives way, on down to its own padding and border, before the tools.
  */
 export const ADDRESS_MIN_WIDTH_PX = 202;
 
@@ -138,21 +139,32 @@ export const ADDRESS_MIN_WIDTH_PX = 202;
 export const TYPICAL_ORIGIN = 'https://en.wikipedia.org' as const;
 
 /**
- * The address bar's preferred width (CSS px): it keeps this while the tabs shrink and then scroll, and
- * gives way (down to `ADDRESS_MIN_WIDTH_PX`) only once the tablist is down to the active tab, whole, at
- * `ACTIVE_TAB_MIN_WIDTH_PX`.
+ * The address bar's widest (CSS px): it is the row's only item that shrinks, centred in the room
+ * between the navigation tools and the toggles (auto inline margins). The cap is kept on purpose: with
+ * the tabs gone from the row, it is what leaves a wide window free row to drag by on macOS.
  */
-export const ADDRESS_BASIS_PX = 360;
+export const ADDRESS_MAX_WIDTH_PX = 720;
+
+/**
+ * The chrome row's fixed part (CSS px), from the tokens: its padding (2 × `--space-4` = 24), six
+ * `--h-control` tools (Back, Forward, Reload, the SEO sidebar and AI agent toggles, Settings: 204), six
+ * `--space-1` gaps (two inside the navigation group, two inside the toggle group and one on either side
+ * of the address bar: 24) and the `--space-6` margins that end the navigation group and start the toggle
+ * group (48), the row's own draggable room however narrow it gets. With `ADDRESS_MIN_WIDTH_PX` it is
+ * `CHROME_ROW_MIN_FIT_PX`.
+ */
+export const CHROME_ROW_FIXED_PX = 300;
+
+/** The row's width at which the address bar is down to `ADDRESS_MIN_WIDTH_PX` (CSS px): below it, it gives way. */
+export const CHROME_ROW_MIN_FIT_PX = CHROME_ROW_FIXED_PX + ADDRESS_MIN_WIDTH_PX;
 
 /**
  * The window's minimum content width (CSS px; the window's minimum size adds its frame, and tiling
- * window managers may ignore it): what the chrome row
- * needs to fit whole, from the tokens: its padding (2 × `--space-4` = 24), eight `--h-control` tools
- * (Back, Forward, Reload, New tab, the SEO, render-profile and AI agent toggles and Settings: 272), nine
- * `--space-1` gaps (36), the active tab with its ring room (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `--space-1` =
- * 130) and `ADDRESS_MIN_WIDTH_PX` (202). It was 626 before the Settings button joined the row, and 588
- * before the AI agent's toggle did; the second polish round kept it (the narrow window's SEO sheet,
- * `NARROW_WINDOW` in `workspace-layout.spec.ts`, is derived from it), moving 38px from the address
- * bar's minimum to the tab's and taking 6px from their gaps.
+ * window managers may ignore it). It guards the narrow window's layout (the narrow window's SEO sheet,
+ * `NARROW_WINDOW` in `workspace-layout.spec.ts`, is derived from it), which the move of the tabs to the
+ * page header kept: the chrome row needs `CHROME_ROW_MIN_FIT_PX` (502) to give the address bar
+ * `ADDRESS_MIN_WIDTH_PX`, and has 364px for it here. It was 626 before the Settings button joined the
+ * row, and 588 before the AI agent's toggle did; until the tabs moved it was exactly the row with the
+ * active tab at its minimum beside the address bar's.
  */
 export const CHROME_MIN_CONTENT_WIDTH_PX = 664;

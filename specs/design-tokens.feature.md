@@ -64,6 +64,15 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   box-shadow beside `--e-raised`), at least 3:1 off the active, inactive and hovered fills and off the
   strip under it, in both themes; a hovered active tab keeps it, a focused one shows `--focus-ring` in
   its place, and forced colours, which drop it, draw the active tab's 1px outline.
+  Since the tabs head the page sheet (`tabs.feature.md`, The page header) the strip is the sheet's
+  `--bg-sheet`, where those fills fail `TAB_STRIP` (the active tab 1.04:1 off it in light, 1.06:1 in
+  dark). The fills are existing tokens, the minimums unchanged: an inactive tab `--bg-hover` (1.105:1
+  light, 1.166:1 dark), a hovered one and the active one `--bg-active` (1.199:1, 1.320:1). A hovered
+  background tab and the active tab share a fill; the `--accent` line and `--e-raised` tell them apart.
+  In light the active tab is a shade darker than the header, not white. `--bg-tab-idle` lost its last
+  user and is gone. The tabs' entries in `CONTRAST_PAIRS` and `TAB_BADGE_FILLS` are rebuilt over
+  `--bg-sheet` from these three fills; the two pairs that also cover the toolbar's tools over
+  `--bg-window` stay.
 - **Graphics-only colours.** `--ok` is under 4.5:1 as text on a card in light (3.30:1; 3.16 on the
   sheet): a graphics colour (3:1), so no rule draws text in it (`GRAPHICS_ONLY_COLOURS`); text in its
   tone takes `--ok-ink`, and an icon draws it by `stroke`. The values step recorded the 21 rules that
@@ -337,7 +346,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   flared corners (radial gradients into the toolbar) went. A tab's glyph is `--text-muted` at
   `--icon-sm`, its close button an `--h-badge` circle (`--bg-hover` under the pointer, `--bg-active`
   pressed), and a background tab asking for a permission shows the canvas's `--accent` ring (a 2px
-  border, which forced colours keep) where it had a filled dot with a halo. The toolbar's tools
+  border, which forced colours keep) where it had a filled dot with a halo. (Since the tabs head the page
+  sheet they are `--h-chip` pills on its `--bg-sheet`: Tab row, above.) The toolbar's tools
   (`.tool`, which the agent panel's and the SEO sidebar's headers share) and the new-tab button are
   `--h-control` circles with `--text-muted` icons (`--icon` → `--text-muted`) at `--icon-size`,
   `--bg-hover` hovered, `--bg-active` pressed, and a disabled tool `--text-faint` at half strength

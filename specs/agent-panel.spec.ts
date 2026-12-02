@@ -17,11 +17,12 @@ import type { ModelId, ModelProvider, ModelRoute } from './agent-tools.spec';
 
 /**
  * The workspace row, left to right: the SEO sidebar (its rail at the window's edge, then its panel),
- * the page column, the agent panel; floating sheets `WORKSPACE_GAP` apart (`workspace-layout.spec.ts`). Both panels may be open at once; each gives way (shrinks)
- * before the page goes under `PAGE_MIN_WIDTH` (`seo-sidebar.spec.ts`), and the page area shrinks
- * to make room, so main lays the tab's view out clear of both.
+ * the page sheet, the agent panel; floating sheets `WORKSPACE_GAP` apart (`workspace-layout.spec.ts`). Both panels may be open at once; each gives way (shrinks)
+ * before the page sheet goes under `PAGE_MIN_WIDTH` (`seo-sidebar.spec.ts`: the sheet's outer width;
+ * the page area inside it, and so the view, is 312px there), and the page area shrinks to make room,
+ * so main lays the tab's view out clear of both.
  *
- * Collapsed, the agent panel takes no room in the row (no rail, no gap: the page column reaches the
+ * Collapsed, the agent panel takes no room in the row (no rail, no gap: the page sheet reaches the
  * workspace's right inset); its toggle is a chrome-row tool (`agent-toggle` in `CHROME_ROW`,
  * `tabs.spec.ts`, before the Settings button). Open, it is `AGENT_PANEL_WIDTH` wide with a collapse button in its header.
  */
@@ -40,12 +41,12 @@ export const AGENT_PANEL_STORAGE_KEY = 'frost.agent-panel.open' as const;
  * `SIDEBAR_PANEL_WIDTH_RANGE` in `seo-sidebar.spec.ts`). The separator moves with the arrow keys
  * (`keyboardStep`; Left / Up widen this panel, since it grows towards the page on its left; Right /
  * Down narrow it; Home / End the smallest / largest width). `AGENT_PANEL_WIDTH` is the default. The
- * width is clamped to the range and so the page keeps `PAGE_MIN_WIDTH`, and is kept in the chrome's
+ * width is clamped to the range and so the page sheet keeps `PAGE_MIN_WIDTH`, and is kept in the chrome's
  * `localStorage` under `AGENT_PANEL_WIDTH_STORAGE_KEY` (decimal CSS px).
  *
  * **Shrink order** in a window too narrow for the chosen widths and the page's minimum: this panel
  * gives way first, down to its `min`; then the SEO sidebar's panel down to its `min`; then both
- * narrow as before (their content clipped, the page at `PAGE_MIN_WIDTH`). Stored widths are not changed.
+ * narrow as before (their content clipped, the page sheet at `PAGE_MIN_WIDTH`). Stored widths are not changed.
  */
 export const AGENT_PANEL_WIDTH_RANGE = { min: 320, max: 640, keyboardStep: 24 } as const;
 export const AGENT_PANEL_WIDTH_STORAGE_KEY = 'frost.agent-panel.width' as const;

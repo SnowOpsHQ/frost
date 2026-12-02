@@ -1,21 +1,27 @@
-// Spec: specs/tabs.spec.ts (MAX_TABS, NEW_TAB_LABEL, NOTICE_MESSAGES, RESERVED_TAB_SHORTCUTS, CHROME_ROW, CHROME_ROW_HEIGHT_PX, TAB_MIN_WIDTH_PX, ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_BASIS_PX, ADDRESS_MIN_WIDTH_PX, TYPICAL_ORIGIN, CHROME_MIN_CONTENT_WIDTH_PX),
+// Spec: specs/tabs.spec.ts (MAX_TABS, NEW_TAB_LABEL, NOTICE_MESSAGES, RESERVED_TAB_SHORTCUTS, CHROME_ROW, PAGE_HEADER, CHROME_ROW_HEIGHT_PX, PAGE_HEADER_HEIGHT_PX, TAB_MIN_WIDTH_PX, ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, TYPICAL_ORIGIN, CHROME_ROW_FIXED_PX, CHROME_ROW_MIN_FIT_PX, CHROME_MIN_CONTENT_WIDTH_PX),
 // specs/title-bar.spec.ts (chromeRowInset, TRAFFIC_LIGHT_POSITION, TRAFFIC_LIGHTS_ZONE_PX, CAPTION_BUTTONS_WIDTH_PX, WINDOW_DRAG_STRIP_PX) · Acceptance: specs/tabs.feature.md (End to end)
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import {
   ACTIVE_TAB_MIN_WIDTH_PX,
-  ADDRESS_BASIS_PX,
+  ADDRESS_MAX_WIDTH_PX,
   ADDRESS_MIN_WIDTH_PX,
   CHROME_MIN_CONTENT_WIDTH_PX,
   CHROME_ROW,
+  CHROME_ROW_FIXED_PX,
   CHROME_ROW_HEIGHT_PX,
+  CHROME_ROW_MIN_FIT_PX,
   MAX_TABS,
   NEW_TAB_LABEL,
   NOTICE_MESSAGES,
+  PAGE_HEADER,
+  PAGE_HEADER_HEIGHT_PX,
   TAB_MIN_WIDTH_PX,
   TYPICAL_ORIGIN,
 } from '@app/specs/browser.spec';
+import { PAGE_MIN_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { PAGE_SHEET_INSET } from '@app/specs/workspace-layout.spec';
 import { CAPTION_BUTTONS_WIDTH_PX, chromeRowInset, rowIsTitleBar, TRAFFIC_LIGHT_POSITION, TRAFFIC_LIGHTS_ZONE_PX, WINDOW_DRAG_STRIP_PX, type TitleBarPlatform } from '@app/specs/title-bar.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
@@ -104,34 +110,35 @@ test('new-tab-button-opens-empty-tab', async () => {
   await expect.poll(attachedViewIds).toEqual([]);
 });
 
-/** Where New tab sits: its gaps to the last tab and to the address bar, and against the tablist's and the row's boxes. */
+/** Where New tab sits: its gap to the last tab, and against the tablist's, the render-profile toggle's and the header's boxes. */
 const newTabFacts = () =>
-  page.getByTestId('chrome-row').evaluate((el) => {
+  page.getByTestId('page-header').evaluate((el) => {
     const list = el.querySelector('[role="tablist"]')!;
     const last = [...list.querySelectorAll('.tab')].at(-1)!.getBoundingClientRect();
     const plus = el.querySelector('[data-testid="new-tab"]')!.getBoundingClientRect();
-    const address = el.querySelector('.address')!.getBoundingClientRect();
+    const toggle = el.querySelector('[data-testid="render-profile-toggle"]')!.getBoundingClientRect();
     const box = el.getBoundingClientRect();
     return {
       afterLastTab: plus.left - last.right,
-      beforeAddress: address.left - plus.right,
       left: plus.left,
       listRight: list.getBoundingClientRect().right,
       size: [plus.width, plus.height],
-      inRow: plus.left >= box.left - 0.5 && plus.right <= box.right + 0.5,
+      inHeader: plus.left >= box.left - 0.5 && plus.right <= box.right + 0.5,
+      // The render-profile toggle at the header's end, after New tab, whole.
+      toggleAtEnd: toggle.left >= plus.right && Math.abs(box.right - parseFloat(getComputedStyle(el).paddingRight) - toggle.right) <= 0.5,
       scrolls: list.scrollWidth > list.clientWidth,
     };
   });
 
 test('new-tab-button-follows-the-last-tab', async () => {
-  await withRowWidth(1280, async () => {
-    // While the tabs fit: right after the last one (the tablist's ring padding), a gap clear of the address bar.
+  await withHeaderWidth(1200, async () => {
+    // While the tabs fit: right after the last one (the tablist's ring padding).
     for (const count of [1, 3]) {
       await openTabs(count);
       const facts = await newTabFacts();
       expect(facts.scrolls, `${count} tabs`).toBe(false);
       expect(facts.afterLastTab, `${count} tabs`).toBeCloseTo(4, 0);
-      expect(facts.beforeAddress, `${count} tabs`).toBeCloseTo(8, 0);
+      expect(facts.toggleAtEnd, `${count} tabs`).toBe(true);
     }
     // Once the tablist scrolls: at its end, whole, wherever the tabs are scrolled to.
     await openTabs(20);
@@ -142,10 +149,10 @@ test('new-tab-button-follows-the-last-tab', async () => {
       }, end);
       const facts = await newTabFacts();
       expect(facts.scrolls, end).toBe(true);
-      expect(facts.inRow, end).toBe(true);
-      expect(facts.size, end).toEqual([34, 34]);
+      expect(facts.inHeader, end).toBe(true);
+      expect(facts.size, end).toEqual([28, 28]);
       expect(facts.left, end).toBeGreaterThanOrEqual(facts.listRight - 0.5);
-      expect(facts.beforeAddress, end).toBeCloseTo(8, 0);
+      expect(facts.toggleAtEnd, end).toBe(true);
       lefts.push(facts.left);
     }
     expect(lefts[1]).toBeCloseTo(lefts[0]!, 0);
@@ -438,18 +445,18 @@ test('tablist-keyboard-navigation', async () => {
 
 const row = () => page.getByTestId('chrome-row');
 const tablist = () => page.getByRole('tablist', { name: 'Tabs' });
-/** A `CHROME_ROW` control: the tablist's is its one Tab stop, the active tab. */
-const control = (id: (typeof CHROME_ROW)[number]) => (id === 'tab-strip' ? activeTab() : page.getByTestId(id));
+const header = () => page.getByTestId('page-header');
+/** A `PAGE_HEADER` control: the tablist's is its one Tab stop, the active tab. */
+const headerControl = (id: (typeof PAGE_HEADER)[number]) => (id === 'tab-strip' ? activeTab() : page.getByTestId(id));
 
-test('chrome-row-holds-tabs-address-and-tools', async () => {
+test('chrome-row-holds-address-and-tools', async () => {
   await go(`${site.origin}/a`);
   await expect(activeTab()).toHaveAttribute('title', 'Page A');
   const facts = await row().evaluate((el, ids) => {
     const box = el.getBoundingClientRect();
     const controls = ids.map((id) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`));
-    const list = el.querySelector('[role="tablist"]')!;
-    const input = el.querySelector('[data-testid="address"]')!;
     const below = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top;
+    const address = el.querySelector('.address')!.getBoundingClientRect();
     return {
       top: box.top,
       height: box.height,
@@ -460,12 +467,12 @@ test('chrome-row-holds-tabs-address-and-tools', async () => {
         const r = c!.getBoundingClientRect();
         return Math.abs(r.top + r.height / 2 - (box.top + box.height / 2));
       }),
-      // New tab right after the tablist, then the address bar; neither inside it.
-      newTabIsNextSibling: list.nextElementSibling === el.querySelector('[data-testid="new-tab"]'),
-      addressFollowsNewTab: list.nextElementSibling?.nextElementSibling?.contains(input) === true && !list.contains(input),
-      listHoldsOnlyTabs: [...list.querySelectorAll('input, button:not([aria-hidden="true"]), [data-testid="new-tab"]')].length === 0,
-      tabsInList: list.querySelectorAll('[role="tab"]').length,
-      bands: ['.prompt-slot', '.render-slot', '.find-slot', '[data-testid="page-area"]'].map(below),
+      // No tab, tablist or New tab in the row: they are the page header's.
+      tabsInRow: el.querySelectorAll('[role="tablist"], [role="tab"], [data-testid="new-tab"], [data-testid="render-profile-toggle"]').length,
+      // The address bar centred in the room between the two groups (its auto margins), and those groups'
+      // fixed --space-6 margins plus the row's gap on either side of it.
+      address: { width: address.width, before: address.left - el.querySelector('.nav-buttons')!.getBoundingClientRect().right, after: el.querySelector('.chrome-tools')!.getBoundingClientRect().left - address.right },
+      bands: ['.prompt-slot', '.render-slot', '.find-slot', '.page-sheet'].map(below),
       bottom: box.bottom,
     };
   }, [...CHROME_ROW]);
@@ -474,17 +481,59 @@ test('chrome-row-holds-tabs-address-and-tools', async () => {
   expect(facts.found).toEqual(CHROME_ROW.map(() => true));
   expect(facts.inOrder).toBe(true);
   for (const [i, off] of facts.offCentre.entries()) expect(off, CHROME_ROW[i]).toBeLessThanOrEqual(1);
+  expect(facts.tabsInRow).toBe(0);
+  expect(facts.address.width).toBeLessThanOrEqual(ADDRESS_MAX_WIDTH_PX + 0.5);
+  expect(facts.address.before).toBeGreaterThanOrEqual(24 + 4 - 0.5);
+  expect(facts.address.after).toBeGreaterThanOrEqual(24 + 4 - 0.5);
+  expect(Math.abs(facts.address.before - facts.address.after)).toBeLessThanOrEqual(1);
+  for (const top of facts.bands) expect(top).toBeGreaterThanOrEqual(facts.bottom);
+});
+
+test('page-header-heads-the-page-sheet', async () => {
+  await go(`${site.origin}/a`);
+  await expect(activeTab()).toHaveAttribute('title', 'Page A');
+  const facts = await header().evaluate((el, ids) => {
+    const box = el.getBoundingClientRect();
+    const sheet = el.closest('.page-sheet')!.getBoundingClientRect();
+    const controls = ids.map((id) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`));
+    const list = el.querySelector('[role="tablist"]')!;
+    const area = document.querySelector('[data-testid="page-area"]')!.getBoundingClientRect();
+    return {
+      // The header is the page sheet's first child, at its top, as wide as it.
+      first: el.parentElement?.firstElementChild === el,
+      atTop: [box.top - sheet.top, box.left - sheet.left, sheet.right - box.right],
+      height: box.height,
+      found: controls.map((c) => c !== null),
+      inOrder: controls.every((c, i) => i === 0 || (controls[i - 1]!.compareDocumentPosition(c!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
+      offCentre: controls.map((c) => {
+        const r = c!.getBoundingClientRect();
+        return Math.abs(r.top + r.height / 2 - (box.top + box.height / 2));
+      }),
+      // New tab right after the tablist, then the render-profile toggle; neither inside it.
+      newTabIsNextSibling: list.nextElementSibling === el.querySelector('[data-testid="new-tab"]'),
+      toggleFollowsNewTab: list.nextElementSibling?.nextElementSibling === el.querySelector('[data-testid="render-profile-toggle"]'),
+      listHoldsOnlyTabs: [...list.querySelectorAll('input, button:not([aria-hidden="true"]), [data-testid="new-tab"]')].length === 0,
+      tabsInList: list.querySelectorAll('[role="tab"]').length,
+      // The page area: right under the header, the sheet's inset in from its other three edges.
+      area: { top: area.top - box.bottom, left: area.left - sheet.left, right: sheet.right - area.right, bottom: sheet.bottom - area.bottom },
+      areaTop: area.top,
+    };
+  }, [...PAGE_HEADER]);
+  expect(facts.first).toBe(true);
+  expect(facts.atTop).toEqual([0, 0, 0]);
+  expect(facts.height).toBe(PAGE_HEADER_HEIGHT_PX);
+  expect(facts.found).toEqual(PAGE_HEADER.map(() => true));
+  expect(facts.inOrder).toBe(true);
+  for (const [i, off] of facts.offCentre.entries()) expect(off, PAGE_HEADER[i]).toBeLessThanOrEqual(1);
   expect(facts.newTabIsNextSibling).toBe(true);
-  expect(facts.addressFollowsNewTab).toBe(true);
+  expect(facts.toggleFollowsNewTab).toBe(true);
   expect(facts.listHoldsOnlyTabs).toBe(true);
   expect(facts.tabsInList).toBe(1);
-  for (const top of facts.bands) expect(top).toBeGreaterThanOrEqual(facts.bottom);
-  // The tab's view starts at the page area's top, right under the row (and the bands, empty here).
-  const areaTop = await page.getByTestId('page-area').evaluate((el) => el.getBoundingClientRect().top);
-  expect(areaTop).toBeLessThanOrEqual(facts.bottom + 1);
+  for (const [edge, value] of Object.entries(facts.area)) expect(value, edge).toBeCloseTo(edge === 'top' ? 0 : PAGE_SHEET_INSET.px, 0);
+  // The tab's view starts at the page area's top, right under the header.
   await expect
     .poll(() => app.evaluate(({ BrowserWindow }) => (BrowserWindow.getAllWindows()[0]!.contentView.children[0] as Electron.WebContentsView).getBounds().y))
-    .toBe(Math.round(areaTop));
+    .toBe(Math.round(facts.areaTop));
 });
 
 test('chrome-row-tab-order', async () => {
@@ -501,25 +550,37 @@ test('chrome-row-tab-order', async () => {
   await expect(page.getByTestId('forward')).toBeEnabled();
   await expect(page.getByTestId('reload')).toBeEnabled();
 
+  // The chrome row: Tab from Back walks CHROME_ROW, Shift+Tab walks it back.
   await page.getByTestId('back').focus();
   for (const id of CHROME_ROW.slice(1)) {
     await page.keyboard.press('Tab');
-    await expect(control(id), `Tab to ${id}`).toBeFocused();
+    await expect(page.getByTestId(id), `Tab to ${id}`).toBeFocused();
   }
   for (const id of CHROME_ROW.slice(0, -1).reverse()) {
     await page.keyboard.press('Shift+Tab');
-    await expect(control(id), `Shift+Tab to ${id}`).toBeFocused();
+    await expect(page.getByTestId(id), `Shift+Tab to ${id}`).toBeFocused();
   }
-  // Shift+Tab from the address bar goes to New tab and then the active tab, whose tablist keys still work.
-  await address().focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(page.getByTestId('new-tab')).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(activeTab()).toBeFocused();
+  // The page header: the active tab (the tablist's one Tab stop), New tab, the render-profile toggle; and back.
+  await activeTab().focus();
+  for (const id of PAGE_HEADER.slice(1)) {
+    await page.keyboard.press('Tab');
+    await expect(headerControl(id), `Tab to ${id}`).toBeFocused();
+  }
+  for (const id of PAGE_HEADER.slice(0, -1).reverse()) {
+    await page.keyboard.press('Shift+Tab');
+    await expect(headerControl(id), `Shift+Tab to ${id}`).toBeFocused();
+  }
+  // The tablist's keys still work from the tab Shift+Tab lands on from New tab.
   await page.keyboard.press('Home');
   await expect(strip().nth(0)).toBeFocused();
   await page.keyboard.press('End');
   await expect(strip().nth(1)).toBeFocused();
+  // DOM order is visual order: the chrome row, the find bar's band, the SEO sidebar, the page header, the page.
+  const inDomOrder = await page.evaluate(() => {
+    const nodes = ['[data-testid="chrome-row"]', '.find-slot', '[data-testid="seo-sidebar"]', '[data-testid="page-header"]', '[data-testid="page-area"]'].map((selector) => document.querySelector(selector));
+    return nodes.every((node, i) => node !== null && (i === 0 || (nodes[i - 1]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0));
+  });
+  expect(inDomOrder).toBe(true);
   // Mod+L from the page (the menu item its accelerator runs) focuses the address bar.
   await menu('focus-address-bar');
   await expect(address()).toBeFocused();
@@ -546,38 +607,81 @@ async function openTabs(count: number): Promise<void> {
 }
 
 /**
- * Opens enough tabs to overflow the tablist in a 900px wide window (plus the window controls' room), which
- * leaves the tablist more than the active tab beside `ADDRESS_BASIS_PX`; restores the window after.
+ * Runs `body` with the page header `width` wide (test-only: it measures its own width, so this is how a
+ * narrower or wider page sheet lays it out); restores it after.
  */
-async function withNarrowWindowAndManyTabs(body: () => Promise<void>): Promise<void> {
-  await withContentWidth(900 + INSET, async () => {
+async function withHeaderWidth(width: number, body: () => Promise<void>): Promise<void> {
+  await header().evaluate((el, w) => el.style.setProperty('width', `${w}px`), width);
+  try {
+    await body();
+  } finally {
+    await header().evaluate((el) => el.style.removeProperty('width'));
+  }
+}
+
+/**
+ * Runs `body` with the row's content as in a row `width` wide without window controls (test-only: a tiled
+ * window can be narrower than its minimum): on macOS and Windows the row is `INSET` wider, the room its
+ * padding gives the controls.
+ */
+async function withRowWidth(width: number, body: () => Promise<void>): Promise<void> {
+  await row().evaluate((el, w) => el.style.setProperty('width', `${w}px`), width + INSET);
+  try {
+    await body();
+  } finally {
+    await row().evaluate((el) => el.style.removeProperty('width'));
+  }
+}
+
+/** The page header's least width (boot.test.ts): its padding, the active tab with its ring room, New tab and the toggle. */
+const HEADER_MIN_PX = 2 * 4 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * 4) + 4 + (28 - 4) + 4 + 28;
+
+/** Opens 12 tabs in a 560px page header: more than its tablist holds at their minimums; restores it after. */
+async function withNarrowHeaderAndManyTabs(body: () => Promise<void>): Promise<void> {
+  await withHeaderWidth(560, async () => {
     await openTabs(12);
     await body();
   });
 }
 
-/** The row's measurements: each tab's width, the address bar's, each tool's box, and whether anything left the row. */
+/** The row's measurements: the address bar's width, each tool's box, and whether anything left the row. */
 const rowFacts = () =>
   row().evaluate((el, ids) => {
     const box = el.getBoundingClientRect();
-    const list = el.querySelector('[role="tablist"]')!;
-    const tools = ids.filter((id) => id !== 'tab-strip' && id !== 'address').map((id) => {
+    const tools = ids.filter((id) => id !== 'address').map((id) => {
       const r = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
-      return { id, width: r.width, height: r.height };
+      return { id, width: r.width, height: r.height, inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5 };
     });
     const parts = [...el.children].filter((c) => !c.classList.contains('progress')).map((c) => c.getBoundingClientRect());
     return {
+      address: el.querySelector('[data-testid="address"]')!.closest('.address')!.getBoundingClientRect().width,
+      tools,
+      inside: parts.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
+    };
+  }, [...CHROME_ROW]);
+
+/** The header's measurements: each tab's width, whether the tablist scrolls, New tab's and the toggle's boxes, and whether anything left the header. */
+const headerFacts = () =>
+  header().evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const list = el.querySelector('[role="tablist"]')!;
+    const parts = [...el.children].map((c) => c.getBoundingClientRect());
+    const size = (id: string) => {
+      const r = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+      return [r.width, r.height];
+    };
+    return {
+      height: box.height,
       tabWidths: [...list.querySelectorAll('.tab')].map((t) => t.getBoundingClientRect().width),
       activeWidth: list.querySelector(".tab[data-active='true']")!.getBoundingClientRect().width,
       backgroundWidths: [...list.querySelectorAll(".tab:not([data-active='true'])")].map((t) => t.getBoundingClientRect().width),
       scrolls: list.scrollWidth > list.clientWidth,
       listWidth: list.getBoundingClientRect().width,
-      address: el.querySelector('[data-testid="address"]')!.closest('.address')!.getBoundingClientRect().width,
-      tools,
+      newTab: size('new-tab'),
+      toggle: size('render-profile-toggle'),
       inside: parts.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
-      scrollLeft: el.scrollLeft,
     };
-  }, [...CHROME_ROW]);
+  });
 
 /** The focused tab's whole pill (its × too) is inside the tablist's box. */
 const focusedPillInside = () =>
@@ -587,8 +691,8 @@ const focusedPillInside = () =>
     return pill !== undefined && pill.left >= box.left - 0.5 && pill.right <= box.right + 0.5;
   });
 
-test('narrow-tabs-scroll-and-address-keeps-its-width', async () => {
-  await withNarrowWindowAndManyTabs(async () => {
+test('narrow-header-tabs-scroll', async () => {
+  await withNarrowHeaderAndManyTabs(async () => {
     // The active tab (the last one opened) is scrolled into view, whole.
     await expect
       .poll(() =>
@@ -599,39 +703,38 @@ test('narrow-tabs-scroll-and-address-keeps-its-width', async () => {
         }),
       )
       .toBe(true);
-    const facts = await row().evaluate((el) => {
-      const list = el.querySelector('[role="tablist"]')!;
-      return {
-        height: el.getBoundingClientRect().height,
-        tabWidths: [...list.querySelectorAll('.tab')].map((t) => t.getBoundingClientRect().width),
-        scrolls: list.scrollWidth > list.clientWidth,
-        address: el.querySelector('[data-testid="address"]')!.closest('.address')!.getBoundingClientRect().width,
-      };
-    });
-    expect(facts.height).toBe(CHROME_ROW_HEIGHT_PX);
+    const facts = await headerFacts();
+    expect(facts.height).toBe(PAGE_HEADER_HEIGHT_PX);
     for (const width of facts.tabWidths) expect(width).toBeGreaterThanOrEqual(TAB_MIN_WIDTH_PX - 0.5);
     expect(facts.scrolls).toBe(true);
-    expect(facts.address).toBeGreaterThanOrEqual(ADDRESS_BASIS_PX - 0.5);
+    expect(facts.inside).toBe(true);
+    expect(facts.newTab).toEqual([28, 28]);
+    expect(facts.toggle).toEqual([28, 28]);
   });
 });
 
-test('tabs-give-way-before-the-address-bar', async () => {
-  await withContentWidth(1280, async () => {
+test('tabs-shrink-then-scroll', async () => {
+  await withHeaderWidth(1200, async () => {
     await openTabs(6);
-    let facts = await rowFacts();
+    let facts = await headerFacts();
+    // Six tabs at their preferred 224px do not fit: they shrink, and nothing scrolls yet.
     expect(Math.max(...facts.tabWidths)).toBeLessThan(224);
-    expect(facts.address).toBeGreaterThanOrEqual(ADDRESS_BASIS_PX - 0.5);
-    for (const tool of facts.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
+    expect(facts.scrolls).toBe(false);
     await openTabs(20);
-    facts = await rowFacts();
+    facts = await headerFacts();
     // Background tabs at their minimum, the active one at its readable minimum.
     expect(facts.backgroundWidths).toHaveLength(19);
     for (const width of facts.backgroundWidths) expect(width).toBeCloseTo(TAB_MIN_WIDTH_PX, 1);
     expect(facts.activeWidth).toBeCloseTo(ACTIVE_TAB_MIN_WIDTH_PX, 1);
     expect(facts.scrolls).toBe(true);
-    expect(facts.address).toBeGreaterThanOrEqual(ADDRESS_BASIS_PX - 0.5);
-    for (const tool of facts.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
+    expect(facts.newTab).toEqual([28, 28]);
+    expect(facts.toggle).toEqual([28, 28]);
     expect(facts.inside).toBe(true);
+  });
+  // The row is untouched by the tabs: the address bar at its most at the default width.
+  await withRowWidth(1280, async () => {
+    const facts = await rowFacts();
+    expect(facts.address).toBeCloseTo(ADDRESS_MAX_WIDTH_PX, 0);
   });
 });
 
@@ -646,22 +749,40 @@ test('narrowest-window-keeps-the-row-whole', async () => {
   // the row also gives the window's controls their room.
   expect(minContent).toBeGreaterThanOrEqual(CHROME_MIN_CONTENT_WIDTH_PX + INSET);
   expect(minContent).toBeLessThanOrEqual(CHROME_MIN_CONTENT_WIDTH_PX + INSET + 1);
-  await withContentWidth(
-    CHROME_MIN_CONTENT_WIDTH_PX + INSET,
-    async () => {
+  await withContentWidth(CHROME_MIN_CONTENT_WIDTH_PX + INSET, async () => {
+    await openTabs(4);
+    const facts = await rowFacts();
+    expect(facts.inside).toBe(true);
+    // The minimum less the row's fixed part: the address bar's, more than its minimum.
+    expect(facts.address).toBeCloseTo(CHROME_MIN_CONTENT_WIDTH_PX - CHROME_ROW_FIXED_PX, 0);
+    expect(facts.address).toBeGreaterThanOrEqual(ADDRESS_MIN_WIDTH_PX);
+    for (const tool of facts.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
+    // The page header, whole, its active tab whole.
+    const head = await headerFacts();
+    expect(head.inside).toBe(true);
+    await activeTab().focus();
+    await expect.poll(focusedPillInside).toBe(true);
+  });
+});
+
+test('narrowest-page-keeps-the-header-whole', async () => {
+  // At the page's minimum (PAGE_MIN_WIDTH, the sheet's outer width) and at the header's own least width.
+  expect(HEADER_MIN_PX).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
+  for (const width of [PAGE_MIN_WIDTH, HEADER_MIN_PX]) {
+    await withHeaderWidth(width, async () => {
       await openTabs(4);
-      const facts = await rowFacts();
-      expect(facts.inside).toBe(true);
-      expect(facts.scrolls).toBe(true);
+      const facts = await headerFacts();
+      expect(facts.inside, `${width}px`).toBe(true);
+      expect(facts.scrolls, `${width}px`).toBe(true);
       // The active tab, whole at its readable minimum, and its ring room.
-      expect(facts.listWidth).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX + 8 - 0.5);
-      await expect.poll(async () => (await activeTab().locator('xpath=..').boundingBox())!.width).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX - 0.5);
+      expect(facts.listWidth, `${width}px`).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX + 8 - 0.5);
+      expect(facts.activeWidth, `${width}px`).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX - 0.5);
+      expect(facts.newTab).toEqual([28, 28]);
+      expect(facts.toggle).toEqual([28, 28]);
       await activeTab().focus();
-      await expect.poll(focusedPillInside).toBe(true);
-      expect(facts.address).toBeCloseTo(ADDRESS_MIN_WIDTH_PX, 0);
-      for (const tool of facts.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
-    },
-  );
+      await expect.poll(focusedPillInside, `${width}px`).toBe(true);
+    });
+  }
 });
 
 /** The Window Controls Overlay as the chrome sees it: whether it is visible, and the free title bar area's rect. */
@@ -674,7 +795,6 @@ const overlay = () =>
 
 test('chrome-row-is-the-title-bar', async () => {
   await go(`${site.origin}/a`);
-  await openTabs(3);
   const win = await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0]!;
     return { bounds: w.getBounds(), content: w.getContentBounds(), lights: process.platform === 'darwin' ? w.getWindowButtonPosition() : null };
@@ -688,8 +808,8 @@ test('chrome-row-is-the-title-bar', async () => {
       }
       return 'none';
     };
-    const named = ids.filter((id) => id !== 'tab-strip').map((id) => el.querySelector(`[data-testid="${id}"]`)!);
-    const focusable = [...el.querySelectorAll('button, input, select, textarea, a[href], [tabindex], [role="tab"], .tab, [data-testid="tab-close"]')];
+    const named = ids.map((id) => el.querySelector(`[data-testid="${id}"]`)!);
+    const focusable = [...el.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')];
     const controls = [...new Set([...named, ...focusable])];
     const label = (node: Element) => node.getAttribute('data-testid') ?? node.getAttribute('aria-label') ?? node.className;
     const style = getComputedStyle(el);
@@ -698,7 +818,6 @@ test('chrome-row-is-the-title-bar', async () => {
       row: region(el),
       dragging: controls.filter((node) => region(node) !== 'no-drag').map(label),
       count: controls.length,
-      tabs: el.querySelectorAll('.tab').length,
       padding: [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)],
       first: parts[0]!.getBoundingClientRect().left,
       last: parts.at(-1)!.getBoundingClientRect().right,
@@ -706,9 +825,16 @@ test('chrome-row-is-the-title-bar', async () => {
   }, [...CHROME_ROW]);
   // Dragging (every platform): the row drags the window, none of its controls does.
   expect(facts.row).toBe('drag');
-  expect(facts.tabs).toBe(3);
-  expect(facts.count).toBeGreaterThan(CHROME_ROW.length + 3);
+  expect(facts.count).toBeGreaterThanOrEqual(CHROME_ROW.length);
   expect(facts.dragging).toEqual([]);
+  // Nothing in the page header, nor any ancestor of it, drags: the tabs are plain controls below the title bar.
+  await openTabs(3);
+  const headerDrags = await header().evaluate((el) => {
+    const nodes = [...el.querySelectorAll('*'), el];
+    for (let at = el.parentElement; at !== null; at = at.parentElement) nodes.push(at);
+    return nodes.filter((node) => getComputedStyle(node).getPropertyValue('app-region').trim() === 'drag').map((node) => node.getAttribute('data-testid') ?? node.className);
+  });
+  expect(headerDrags).toEqual([]);
   const { visible, rect, innerWidth } = await overlay();
   if (process.platform === 'linux') {
     // Linux keeps its native frame: no overlay, --space-4 at both ends.
@@ -818,20 +944,6 @@ test('arrow-focus-brings-the-whole-tab-in', async () => {
   });
 });
 
-/**
- * Runs `body` with the row's content as in a row `width` wide without window controls (test-only: a tiled
- * window can be narrower than its minimum): on macOS and Windows the row is `INSET` wider, the room its
- * padding gives the controls.
- */
-async function withRowWidth(width: number, body: () => Promise<void>): Promise<void> {
-  await row().evaluate((el, w) => el.style.setProperty('width', `${w}px`), width + INSET);
-  try {
-    await body();
-  } finally {
-    await row().evaluate((el) => el.style.removeProperty('width'));
-  }
-}
-
 /** Focus has stayed on `tab` a moment after an action (nothing asynchronous took it). */
 async function focusStaysOn(tab: Locator): Promise<void> {
   await expect(tab).toBeFocused();
@@ -882,7 +994,7 @@ test('delete-keeps-focus-on-the-neighbour-tab', async () => {
 });
 
 test('delete-at-the-minimum-keeps-the-survivor-whole', async () => {
-  await withRowWidth(CHROME_MIN_CONTENT_WIDTH_PX, async () => {
+  await withHeaderWidth(PAGE_MIN_WIDTH, async () => {
     await openTabs(20);
     await strip().nth(0).click();
     await expect(strip().nth(0)).toHaveAttribute('aria-selected', 'true');
@@ -909,7 +1021,8 @@ test('tab-into-a-half-visible-active-tab', async () => {
     list.scrollLeft = 60;
   });
   expect(await tablist().evaluate((list) => list.scrollLeft)).toBeCloseTo(60, 0);
-  // From the address bar back over New tab (the tablist's next sibling) into the active tab.
+  // From the render-profile toggle back over New tab (the tablist's next sibling) into the active tab.
+  await page.getByTestId('render-profile-toggle').focus();
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByTestId('new-tab')).toBeFocused();
   await page.keyboard.press('Shift+Tab');
@@ -917,27 +1030,33 @@ test('tab-into-a-half-visible-active-tab', async () => {
   await expect.poll(focusedPillInside).toBe(true);
 });
 
-/** The active tab's width and whether its label shows whole; the address bar's width and how much text its input shows. */
-const tabAndAddress = () =>
-  row().evaluate((el, typical) => {
+/** The active tab's width, whether its label shows whole, and New tab's gap to it. */
+const activeTabFacts = () =>
+  header().evaluate((el) => {
     const tab = el.querySelector(".tab[data-active='true']")!;
     const label = tab.querySelector<HTMLElement>('[data-testid="tab-label"]')!;
+    return {
+      tab: tab.getBoundingClientRect().width,
+      label: label.textContent,
+      labelWhole: label.scrollWidth <= label.clientWidth,
+      plusAfterTab: el.querySelector('[data-testid="new-tab"]')!.getBoundingClientRect().left - tab.getBoundingClientRect().right,
+    };
+  });
+
+/** The address bar's width and how much text its input shows: the URL's origin and a typical one's against the field. */
+const addressFacts = () =>
+  row().evaluate((el, typical) => {
     const input = el.querySelector<HTMLInputElement>('[data-testid="address"]')!;
     const context = document.createElement('canvas').getContext('2d')!;
     context.font = getComputedStyle(input).font;
     const textWidth = (text: string) => context.measureText(text).width;
     const value = input.value;
     return {
-      tab: tab.getBoundingClientRect().width,
-      label: label.textContent,
-      labelWhole: label.scrollWidth <= label.clientWidth,
       address: input.closest('.address')!.getBoundingClientRect().width,
-      // The URL's scheme and host, and a typical one's, against what the field shows.
       origin: value === '' ? 0 : textWidth(new URL(value).origin),
       typical: textWidth(typical),
       inputWidth: input.clientWidth,
       inputScrolled: input.scrollLeft,
-      plusAfterTab: el.querySelector('[data-testid="new-tab"]')!.getBoundingClientRect().left - tab.getBoundingClientRect().right,
     };
   }, TYPICAL_ORIGIN);
 
@@ -954,32 +1073,48 @@ test('narrowing-keeps-the-active-tab-in-view', async () => {
       const box = list.getBoundingClientRect();
       return pill !== undefined && pill.left >= box.left - 0.5 && pill.right <= box.right + 0.5;
     });
-  await withRowWidth(1280, async () => {
+  await withHeaderWidth(1200, async () => {
     await expect.poll(activePillInside).toBe(true);
-    // Straight from 1280 to the minimum (withRowWidth's own width, without restoring in between).
-    await row().evaluate((el, w) => el.style.setProperty('width', `${w}px`), CHROME_MIN_CONTENT_WIDTH_PX + INSET);
-    await expect.poll(activePillInside, 'the active tab after the row narrowed').toBe(true);
+    // Straight from 1200 to the header's least width (withHeaderWidth's own width, without restoring in between).
+    await header().evaluate((el, w) => el.style.setProperty('width', `${w}px`), HEADER_MIN_PX);
+    await expect.poll(activePillInside, 'the active tab after the header narrowed').toBe(true);
     await expect(address()).toBeFocused();
   });
 });
 
-test('narrow-row-shares-room-with-one-tab', async () => {
-  await withRowWidth(CHROME_MIN_CONTENT_WIDTH_PX, async () => {
+test('narrow-header-keeps-one-tab-readable', async () => {
+  await withHeaderWidth(HEADER_MIN_PX, async () => {
     // An empty tab: readable, its label whole.
-    let facts = await tabAndAddress();
+    let facts = await activeTabFacts();
     expect(facts.tab).toBeCloseTo(ACTIVE_TAB_MIN_WIDTH_PX, 0);
     expect(facts.label).toBe(NEW_TAB_LABEL);
     expect(facts.labelWhole).toBe(true);
-    expect(facts.address).toBeCloseTo(ADDRESS_MIN_WIDTH_PX, 0);
     expect(facts.plusAfterTab).toBeCloseTo(4, 0);
-    // A page: its title whole ("Page A"), and the address bar shows the URL's scheme and host whole.
+    // A page: its title whole ("Page A").
     await go(`${site.origin}/a`);
     await expect(activeTab()).toHaveAttribute('title', 'Page A');
-    await expect(address()).not.toBeFocused();
-    facts = await tabAndAddress();
+    facts = await activeTabFacts();
     expect(facts.tab).toBeCloseTo(ACTIVE_TAB_MIN_WIDTH_PX, 0);
     expect(facts.label).toBe('Page A');
     expect(facts.labelWhole).toBe(true);
+    expect((await headerFacts()).inside).toBe(true);
+  });
+  // A wider header: the one tab at its preferred 224px.
+  await withHeaderWidth(PAGE_MIN_WIDTH, async () => {
+    const facts = await activeTabFacts();
+    expect(facts.tab).toBeCloseTo(224, 0);
+    expect(facts.labelWhole).toBe(true);
+  });
+});
+
+test('narrow-row-keeps-the-address-readable', async () => {
+  await go(`${site.origin}/a`);
+  await expect(activeTab()).toHaveAttribute('title', 'Page A');
+  await expect(address()).not.toBeFocused();
+  // Where the address bar reaches its minimum: the URL's scheme and host show whole.
+  expect(CHROME_ROW_MIN_FIT_PX).toBeLessThanOrEqual(CHROME_MIN_CONTENT_WIDTH_PX);
+  await withRowWidth(CHROME_ROW_MIN_FIT_PX, async () => {
+    const facts = await addressFacts();
     expect(facts.address).toBeCloseTo(ADDRESS_MIN_WIDTH_PX, 0);
     expect(facts.inputScrolled).toBe(0);
     expect(facts.origin).toBeGreaterThan(0);
@@ -989,41 +1124,34 @@ test('narrow-row-shares-room-with-one-tab', async () => {
     expect(row.inside).toBe(true);
     for (const tool of row.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
   });
-  // The default width: the tab at its preferred 224px, the address bar wider than its basis.
+  // At the window's minimum it has more; at the default width it is at its most, centred between the groups.
+  await withRowWidth(CHROME_MIN_CONTENT_WIDTH_PX, async () => {
+    expect((await addressFacts()).address).toBeGreaterThan(ADDRESS_MIN_WIDTH_PX);
+  });
   await withRowWidth(1280, async () => {
-    const facts = await tabAndAddress();
-    expect(facts.tab).toBeCloseTo(224, 0);
-    expect(facts.labelWhole).toBe(true);
-    expect(facts.address).toBeGreaterThan(ADDRESS_BASIS_PX);
+    expect((await addressFacts()).address).toBeCloseTo(ADDRESS_MAX_WIDTH_PX, 0);
   });
 });
 
 test('below-the-minimum-the-address-bar-gives-way', async () => {
-  await openTabs(4);
   await withRowWidth(480, async () => {
     const facts = await rowFacts();
     expect(facts.inside).toBe(true);
     for (const tool of facts.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
-    expect(facts.listWidth).toBeGreaterThanOrEqual(TAB_MIN_WIDTH_PX + 8 - 0.5);
-    // Below the window's minimum the active tab gives way first, to the background tabs' minimum.
-    expect(facts.activeWidth).toBeCloseTo(TAB_MIN_WIDTH_PX, 0);
     expect(facts.address).toBeLessThan(ADDRESS_MIN_WIDTH_PX);
-    await activeTab().focus();
-    await expect.poll(focusedPillInside).toBe(true);
   });
-  // The active tab down to TAB_MIN_WIDTH_PX and the address bar to its padding and border (24px): the
-  // tools stay whole down to 448px.
-  const narrowest = CHROME_MIN_CONTENT_WIDTH_PX - ACTIVE_TAB_MIN_WIDTH_PX + TAB_MIN_WIDTH_PX - ADDRESS_MIN_WIDTH_PX + 24;
-  expect(narrowest).toBe(448);
+  // The address bar down to its padding and border (24px): the tools stay whole down to the row's fixed part and that.
+  const narrowest = CHROME_ROW_FIXED_PX + 24;
+  expect(narrowest).toBe(324);
   await withRowWidth(narrowest, async () => {
     const facts = await rowFacts();
-    expect(facts.inside).toBe(true);
+    for (const tool of facts.tools) expect(tool.inside, tool.id).toBe(true);
     for (const tool of facts.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
   });
 });
 
 test('focused-tab-ring-shows-in-scrolled-tablist', async () => {
-  await withNarrowWindowAndManyTabs(async () => {
+  await withNarrowHeaderAndManyTabs(async () => {
     /** The focused tab's box grown by the ring (4px), inside the tablist's box. */
     const ringInside = () =>
       tablist().evaluate((list) => {

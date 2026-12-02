@@ -6,8 +6,9 @@ bundled) and spacing are the tokens in `apps/desktop/src/renderer/tokens.css`
 (`specs/design-tokens.feature.md`).
 
 ## Surfaces
-- **Shell:** one chrome row (back, forward, reload, the tab strip, new tab, the address bar and the
-  toolbar toggles) over the page, with a docked, collapsible, resizable SEO sidebar and an SEO
+- **Shell:** one chrome row (back, forward, reload, the address bar and the toolbar toggles) over
+  the page sheet, whose header holds the tab strip, new tab and the render-profile toggle above the
+  page, with a docked, collapsible, resizable SEO sidebar and an SEO
   devtools drawer. The agent panel
   is summoned on demand, so the page gets room by default.
 - **SEO panels:** Overview; On-Page; Content; Links; Images; Social; Schema; Indexability; Page

@@ -7,8 +7,10 @@ named test.
 
 ## Layout
 The app window shows the chrome (`app://app`): one chrome row (`tabs.feature.md`, The chrome row:
-back, forward, reload ⇄ stop, the tab strip, new tab, the address bar and the toolbar's toggles), the
-bands under it, the **page area**, and a slim status bar holding the IPC connection indicator
+back, forward, reload ⇄ stop, the address bar and the toolbar's toggles), the bands under it, the page
+sheet (`workspace-layout.feature.md`, The page sheet: the page header with the tab strip, new tab and
+the render-profile toggle, `tabs.feature.md`, The page header, over the **page area**), and a slim
+status bar holding the IPC connection indicator
 (`data-testid="ping"`, Phase 0). The active tab's `WebContentsView` is attached to the window's
 `contentView` exactly over the page area. An empty tab has no visible view: the page area shows
 frost's start view (the wordmark and a search field, `browser-polish.feature.md`, New-tab page) and the
