@@ -1,8 +1,9 @@
 # Feature: Agent surfaces (a card the agent draws in its panel)
 
-Spec: `specs/agent-surfaces.spec.ts` (`AGENT_SURFACE_CATALOG`, `AGENT_SURFACE_COMPONENTS`,
-`AGENT_SURFACE_LIMITS`, `AgentSurfaceView`, `isSuggestionLabel`, `surfaceMessages`,
-`SURFACE_FIXTURE_INPUT`, `surfaceFixtureView`, `SURFACE_NOT_DRAWN_MESSAGE`, `SURFACE_TEST_IDS`),
+Spec: `specs/agent-surfaces.spec.ts` (`AGENT_SURFACE_COMPONENTS`, `AGENT_SURFACE_LIMITS`,
+`AgentSurfaceView`, `isSuggestionLabel`, `SURFACE_FIXTURE_INPUT`, `surfaceFixtureView`,
+`SURFACE_NOT_DRAWN_MESSAGE`, `SURFACE_TEST_IDS`), `specs/agent-surfaces-catalog.spec.ts`
+(`AGENT_SURFACE_CATALOG`, `surfaceMessages`; tests only),
 `specs/agent-surfaces.schema.ts` (`ShowSurfaceInputSchema`, `AgentSurfaceViewSchema`),
 `specs/agent-tools.spec.ts` (`show_surface`), `specs/agent-session.spec.ts`
 (`AgentToolCardView.surface`). Plan: `docs/plans/agent-surfaces.md` (its decisions are numbered; the

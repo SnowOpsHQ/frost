@@ -1,4 +1,4 @@
-// Spec: specs/agent-surfaces.spec.ts (AGENT_SURFACE_CATALOG, surfaceMessages) · Acceptance:
+// Spec: specs/agent-surfaces-catalog.spec.ts (AGENT_SURFACE_CATALOG, surfaceMessages) · Acceptance:
 // specs/agent-surfaces.feature.md (`surfaces-are-a2ui`, `no-a2ui-ships`) · plan docs/plans/agent-surfaces.md, Decision 13.
 // A2UI's own SDK (`@a2ui/web_core`, a devDependency imported by this test alone) proves that what frost
 // accepts is a valid A2UI v1.0 surface over frost's catalog, and that what the SDK refuses frost refuses
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { Catalog } from '@a2ui/web_core/catalog';
 import { MessageProcessor, STRICT_VALIDATION } from '@a2ui/web_core/processing';
 import { describe, expect, test } from 'vitest';
-import { AGENT_SURFACE_CATALOG, surfaceMessages } from '@app/specs/agent-surfaces.spec';
+import { AGENT_SURFACE_CATALOG, surfaceMessages } from '@app/specs/agent-surfaces-catalog.spec';
 import { ShowSurfaceInputSchema } from '@app/specs/agent-surfaces.schema';
 import { checkSurface } from '../surface-check';
 import { ACCEPTED_SURFACES, surfaceFixture, tile, type SurfaceInput } from './surface-cases';
@@ -60,19 +60,20 @@ describe('surfaces are A2UI', () => {
   });
 });
 
-/** An import, a re-export, a dynamic import or a require of an `@a2ui/` module. */
-const IMPORTS_A2UI = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`]@a2ui\//;
+/** An import, a re-export, a dynamic import or a require of an `@a2ui/` module, or of frost's A2UI catalog (a test's file). */
+const IMPORTS_A2UI = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`](?:@a2ui\/|[^'"`]*agent-surfaces-catalog\.spec)/;
 
 describe('no A2UI ships', () => {
   test('no-a2ui-ships: the guard sees every way of loading a module', () => {
-    for (const line of ["import { Catalog } from '@a2ui/web_core/catalog';", 'export * from "@a2ui/web_core";', "const m = await import('@a2ui/web_core/processing');", "require('@a2ui/react')", "import '@a2ui/web_core/v1_0';"]) expect(IMPORTS_A2UI.test(line), line).toBe(true);
+    for (const line of ["import { Catalog } from '@a2ui/web_core/catalog';", 'export * from "@a2ui/web_core";', "const m = await import('@a2ui/web_core/processing');", "require('@a2ui/react')", "import '@a2ui/web_core/v1_0';", "import { AGENT_SURFACE_CATALOG } from '@app/specs/agent-surfaces-catalog.spec';", "export * from './agent-surfaces-catalog.spec';"])
+      expect(IMPORTS_A2UI.test(line), line).toBe(true);
     for (const line of ['// No source outside a test imports `@a2ui/`.', "const name = '@a2ui/web_core';"]) expect(IMPORTS_A2UI.test(line), line).toBe(false);
   });
 
-  test('no-a2ui-ships: no source outside a test under main, the runtime, the packages or specs imports @a2ui/', () => {
+  test('no-a2ui-ships: no source outside a test under the desktop app, the runtime, the packages or specs imports @a2ui/ or the catalog', () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '../../../../../..');
     const packages = readdirSync(join(root, 'packages'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => join('packages', entry.name, 'src'));
-    const roots = ['apps/desktop/src/main', 'apps/agent-runtime/src', ...packages, 'specs'];
+    const roots = ['apps/desktop/src', 'apps/agent-runtime/src', ...packages, 'specs'];
     const offenders: string[] = [];
     let read = 0;
     const walk = (dir: string) => {
