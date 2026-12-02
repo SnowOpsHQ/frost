@@ -89,20 +89,26 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `projects` | projects | the Projects sheet: a project with two pages | `projects` projects-create-and-add-pages |
 | `projects-lower` | projects | the same, `.projects-main` at its end: search queries, Retention and disk usage, Purge log | |
 | `projects-rankings` | projects | the same project's Rankings view: no site and no reading yet: its toolbar and two notices | `rankings` |
-| `render-profile` | render-profile | phone + mobile UA applied and reloaded, the editor bar open | `render-profile` mobile-preset-viewport-and-ua |
+| `render-chip-notes` | render-chip-notes | the guide with the phone preset and Googlebot smartphone and cookies off for the tab (Browser menu items clicked by id in main, `render-helpers.ts`), reloaded: the page header's unfolded chip (its whole summary, "Not the real crawler", Reset, the notes toggle pressed), the notes row opened by cookies off (the crawler note, then the cookies note), the device outline in the page area | `render-control` reload-to-apply, crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch |
+| `render-chip-folded` | render-chip-notes | the same at the window's 664px minimum (as `narrow-window`): the chip folded to its icon and warning mark, Reset and the notes toggle beside it, the notes row scrolling at its most height | `render-control` folded-chip-keeps-its-name |
+| `render-custom-field` | render-custom-field | the render menu's Custom location… (a spy answers `Menu.popup`): the page header replaced by the location field, latitude focused, longitude, accuracy, Set, Cancel | `render-control` custom-field-set-cancel-escape |
 | `permission-bar` | permission-bar | the notification prompt bar, armed | `permissions` allow-grants-and-is-remembered-e2e |
 | `page-error` | page-error | a load Chromium refuses (port 9, `ERR_UNSAFE_PORT`: no request, so nothing varies), the error panel with Try again | `browse-guard` connection-refused-shows-error-panel-e2e |
 | `update-bar` | update-bar | the update bar offering 99.0.0 (signed fake feed over TLS) | `update` update-available-download-verify-show |
 | `agent-empty` | agent-empty | the agent panel open, no chat yet | `agent` `launchWith` |
 | `agent-conversation` | agent-conversation | one scripted turn: a `page_text` tool card, then the answer | `agent` agent-chat-export-and-restore (scripted model seam) |
 
-46 captures, 92 images. No state is skipped. The ChatGPT route's conversation is not captured: the
-scripted-model turn already shows the same chat surface without a sign-in.
+48 captures, 96 images. No state is skipped. The ChatGPT route's conversation is not captured: the
+scripted-model turn already shows the same chat surface without a sign-in. The page header with no
+render profile and no overrides (the render control as its icon button) is in every capture of a
+loaded page (`seo-overview` and the other `seo-*` states), so it has no capture of its own; the render
+menu itself is native and never in a page screenshot, and the applying state (racy) is not captured.
 
 ## What is compared
 Only what each capture's window shows (measured locally at 1280 × 800):
-- **Everything** of the states that fit their window, and of the chrome around every state (tab
-  strip, toolbar, bars, rail, status bar, the agent panel).
+- **Everything** of the states that fit their window, and of the chrome around every state (the
+  chrome row with its centred address bar, the page header with the tabs and the render control, bars,
+  rail, status bar, the agent panel).
 - **Page Speed** (`.seo-body` about 1,690 px tall in a 606 px window): the top, 600–1,206 px and the
   last screen, so every part; **Search Console** (about 1,280 in 636): the top and the end (a 9 px
   strip between them, inside the queries card, is not); **Changes** (about 1,160 in 636), **Settings** (about 1,170
@@ -135,7 +141,9 @@ fails by name rather than as an image difference. Then every capture waits until
   and TTFB / DOM ready / Load values, and the largest requests' durations (all hidden by
   visual.css). A transient message (the palette's status pill) is waited out, not captured.
 - **Order independence.** In the shared app each state starts from one tab, every sheet, bar and
-  drawer closed, the sidebar open, and the SEO panel's scroller (`.seo-body`) back at the top (the
+  drawer closed, no render profile and no overrides (the Browser menu's two Reset items, so no notes
+  row), the custom field closed, `Menu.popup` its own again, the sidebar open, and the SEO panel's
+  scroller (`.seo-body`) back at the top (the
   Settings and Projects sheets are closed, so their scrollers start at the top when reopened).
 - **Runs end before capture.** The crawl runs to Done on a fixed site, one fetch at a time (so its
   order, counts and bytes are fixed); the AI answers come from `fake-data-api.ts`'s fixed answers;
@@ -150,7 +158,7 @@ fails by name rather than as an image difference. Then every capture waits until
   with a `tEXt` chunk of its own length): Page Speed's Largest requests sorts by size and keeps equal sizes in load
   order, which would follow timing.
 - **No pointer or focus noise.** Focus leaves the chrome (except where the focused field is the
-  state: find bar, palette) and the pointer rests on the status bar. `animations: 'disabled'`,
+  state: find bar, palette, the custom field) and the pointer rests on the status bar. `animations: 'disabled'`,
   `caret: 'hide'`.
 - **Hidden, not masked.** A mask paints an element's own box, and a box sized by date or clock text
   changes size from one day to the next. Instead `visual.css` is inserted into the chrome from main
@@ -233,7 +241,7 @@ scrolled capture's scroller has something below the fold and reached its offset.
 - **Scenario: new-tab**, **jump-back-in-and-history** (a fresh profile).
 - **Scenario: seo-overview**, **seo-on-page**, **seo-links**, **seo-images**, **seo-social**, **seo-schema**, **seo-indexability**, **seo-page-speed**, **seo-compliance**, **seo-changes**, **seo-content**, **seo-javascript**, **seo-serp**, **seo-visibility**, **seo-inspector**,
   **devtools-drawer**, **find-bar**, **command-palette**, **settings**, **projects**,
-  **render-profile**, **permission-bar**, **page-error** (one app; each starts from one tab, everything closed).
+  **render-chip-notes**, **render-custom-field**, **permission-bar**, **page-error** (one app; each starts from one tab, everything closed).
 - **Scenario: agent-empty**, **agent-conversation** (the scripted model seam).
 - **Scenario: crawl-run**, **ai-answers-run** (gates opened by the e2e switch; the fake data API; the stand-in keychain).
 - **Scenario: seo-serp-ownership**, **seo-visibility-table** (the probe site and its synthetic engine; the signed test pack).
