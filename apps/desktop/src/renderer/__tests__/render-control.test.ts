@@ -140,6 +140,21 @@ describe('render control', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  test('focus-follows-the-menu-button-from-icon-to-chip', () => {
+    control(tab());
+    (byId(IDS.control) as HTMLButtonElement).focus();
+    // The profile arrives: the icon gives way to the chip, which takes the focus.
+    control(tab({ renderProfile: profile() }));
+    expect(document.activeElement).toBe(byId(IDS.chip));
+    // And back, on Reset.
+    control(tab());
+    expect(document.activeElement).toBe(byId(IDS.control));
+    // Unfocused, nothing takes focus.
+    (document.activeElement as HTMLElement).blur();
+    control(tab({ renderProfile: profile() }));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   test('chip-dom-states', () => {
     control(tab({ renderProfile: profile({ status: 'applying', pinned: true }), tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cookiesDisabled: true } }));
     const group = byId(IDS.control)!;

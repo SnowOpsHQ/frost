@@ -147,7 +147,7 @@ test('page-header-holds-the-tabs', () => {
   const buttons = rule('styles.css', '.render-control-button,\n.render-control-tool');
   expect(buttons).toMatch(/height:\s*var\(--h-chip\);/);
   expect(rule('styles.css', '.render-control-chip')).toMatch(/height:\s*var\(--h-chip\);/);
-  expect(rule('styles.css', '.page-header > .render-control')).toMatch(/margin-inline-start:\s*auto;/);
+  expect(rule('styles.css', '.page-header > .render-control,\n.page-header > .render-control-button')).toMatch(/margin-inline-start:\s*auto;/);
 });
 
 test('new-tab-follows-the-tablist', () => {
