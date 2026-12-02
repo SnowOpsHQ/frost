@@ -1596,6 +1596,7 @@ export const CONTRAST_PAIRS = [
   },
   // UI and graphics
   { fg: '--switch-off', bg: '--bg-surface', min: 3, why: '"--switch-off is a switch\'s off track (≥ 3:1 against its card)"' },
+  { fg: '--switch-off', bg: '--bg-sheet', min: 3, why: 'a Settings select on the sheet itself (Data sources\' provider): its --switch-off edge against the sheet outside it (UI, 3:1)' },
   { fg: '--accent', bg: '--bg-window', min: 3, why: 'focus ring: "a 2px gap in the window colour, then 2px of accent"' },
   { fg: '--ok', bg: '--bg-surface', min: 3, why: RING },
   { fg: '--ok', bg: '--bg-sheet', min: 3, why: RING },
@@ -2583,6 +2584,56 @@ export const STATE_EDGES = [
     why: 'Help\'s setup checklist: a step not done yet, a 1px --switch-off ring on its card',
   },
 ] as const satisfies readonly StateEdge[];
+
+/**
+ * A text field or select whose edge alone says where it is: its fill is the surface it sits on
+ * (`--bg-surface` in a `--bg-surface` card) or nearly so (on the `--bg-sheet` sheet), and empty it
+ * holds no text. Signal's field outline, `--e-raised`, is about 1.1:1 against the card in light and
+ * 1.34:1 in dark, so an empty Settings field (Host, Port, Username, …) could barely be seen (issue #25).
+ * These fields draw a solid border in `edge` instead, the colour the switch's off track and the setup
+ * checklist's ring already take for 3:1 on a card. For each entry the cascade over `element` in
+ * `stylesheet` resolves `border-color` to `var(<edge>)`, `border-style` to `solid` and `border-width` to
+ * `width`, in light and dark, and `box-shadow` to `none` (the border is the whole edge: `--e-raised`'s
+ * ring outside it would double it in dark); for each of `fills` (the field's own fill and what lies
+ * outside it) `CONTRAST_PAIRS` holds `edge` on it at 3:1 or more. Focus still replaces the shadow with
+ * `--focus-ring`, and a disabled field still fades. Every other field keeps `--e-raised`: the address
+ * bar, the search fields and the selects elsewhere show a placeholder, an icon or a value.
+ */
+export interface FieldEdge {
+  readonly stylesheet: string;
+  readonly element: readonly string[];
+  readonly edge: TokenName;
+  readonly width: string;
+  readonly fills: readonly { readonly bg: TokenName }[];
+  readonly why: string;
+}
+
+export const FIELD_EDGES = [
+  {
+    stylesheet: 'settings-locations.css',
+    element: ['.settings-location-input'],
+    edge: '--switch-off',
+    width: '1px',
+    fills: [{ bg: '--bg-surface' }],
+    why: 'Settings › Locations: the form\'s fields (Name, Host, Port, Username, Password) and its Proxy type select, --bg-surface in the form\'s --bg-surface card',
+  },
+  {
+    stylesheet: 'settings-data-sources.css',
+    element: ['.settings-data-source-input'],
+    edge: '--switch-off',
+    width: '1px',
+    fills: [{ bg: '--bg-surface' }],
+    why: 'Settings › Data sources: a provider\'s key fields, --bg-surface in the provider\'s --bg-surface card',
+  },
+  {
+    stylesheet: 'settings-data-sources.css',
+    element: ['.settings-data-source-select'],
+    edge: '--switch-off',
+    width: '1px',
+    fills: [{ bg: '--bg-surface' }, { bg: '--bg-sheet' }],
+    why: 'Settings › Data sources: the "Check via API uses" select, --bg-surface on the sheet itself',
+  },
+] as const satisfies readonly FieldEdge[];
 
 /**
  * A control whose keyboard focus must show `--focus-ring` (and the transparent 2px outline forced colours

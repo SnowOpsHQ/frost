@@ -56,17 +56,18 @@
   min-width: 0;
 }
 
-/* Fields and selects: --bg-surface with --e-raised (no visible border; a transparent one forced
-   colours draw), --r-sm inside a card, --h-control tall. */
+/* Fields and selects: --bg-surface with a 1px --switch-off border (FIELD_EDGES in
+   specs/design-tokens.spec.ts: 3:1 against the card and the sheet, where --e-raised left an empty field
+   barely visible) and no shadow, --r-sm inside a card, --h-control tall. */
 .settings-data-source-input,
 .settings-data-source-select {
   height: var(--h-control);
   min-width: 0;
   padding: 0 var(--space-3);
-  border: 1px solid transparent;
+  border: 1px solid var(--switch-off);
   border-radius: var(--r-sm);
   background: var(--bg-surface);
-  box-shadow: var(--e-raised);
+  box-shadow: none;
   color: var(--text);
   font: var(--text-body);
 }

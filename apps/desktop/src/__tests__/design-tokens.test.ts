@@ -1,4 +1,4 @@
-// Spec: specs/design-tokens.spec.ts (TAILWIND_FENCE, VENDORED_COMPONENTS, VENDORED_CONTROL_STATES, SIGNAL_TOKENS, LEGACY_TOKEN_MIGRATION, CONTRAST_PAIRS, GRAPHICS_ONLY_COLOURS, SIGNAL_SURFACES, BASE_TYPE, TEXT_TYPE_RULES, HEX_COLOUR_RATCHET, HOVER_OVERLAYS_SKIP_PRESSED, PRESSED_EDGES, STATE_EDGES, DISABLED_CONTROLS, FADES_SPARE_FOCUS, PASS_CHECK, LoadsBefore, CASCADE_CONTEXTS)
+// Spec: specs/design-tokens.spec.ts (TAILWIND_FENCE, VENDORED_COMPONENTS, VENDORED_CONTROL_STATES, SIGNAL_TOKENS, LEGACY_TOKEN_MIGRATION, CONTRAST_PAIRS, GRAPHICS_ONLY_COLOURS, SIGNAL_SURFACES, BASE_TYPE, TEXT_TYPE_RULES, HEX_COLOUR_RATCHET, HOVER_OVERLAYS_SKIP_PRESSED, PRESSED_EDGES, STATE_EDGES, FIELD_EDGES, DISABLED_CONTROLS, FADES_SPARE_FOCUS, PASS_CHECK, LoadsBefore, CASCADE_CONTEXTS)
 // Acceptance: specs/design-tokens.feature.md
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -14,6 +14,7 @@ import {
   DISABLED_CONTROLS,
   DISABLED_INK,
   FADES_SPARE_FOCUS,
+  FIELD_EDGES,
   FONTS_STYLESHEET,
   FOCUS_RING_RULES,
   FORCED_COLOURS_BUSY,
@@ -43,6 +44,7 @@ import {
   type CascadeContext,
   type ContrastPair,
   type DisabledControl,
+  type FieldEdge,
   type FocusRingRule,
   type ForcedColoursBusy,
   type ForcedColoursPressed,
@@ -1479,6 +1481,35 @@ test('state-edges-draw-their-shape', () => {
       expect.soft(
         pairs.some((p) => p.fg === entry.edge && p.bg === fill.bg && p.over === fill.over && p.under === fill.under && p.min >= 3),
         `${entry.edge} on ${fill.bg}${fill.over ? ` over ${fill.over}` : ''}${fill.under ? ` over ${fill.under}` : ''} is a CONTRAST_PAIRS pair at 3:1 or more`,
+      ).toBe(true);
+    }
+  }
+});
+
+test('field-edges-reach-three-to-one', () => {
+  // The resolver takes the edge from the shorthand, and a later shadow on the same element is read.
+  const field = ['.f'];
+  expect(edgeProblems('.f { border: 1px solid var(--switch-off); box-shadow: none; }', field, '--switch-off')).toEqual([]);
+  expect(edgeProblems('.f { border: 1px solid transparent; box-shadow: var(--e-raised); }', field, '--switch-off'), 'Signal\'s outline alone').not.toEqual([]);
+  expect(resolveOnElement('.f { border: 1px solid var(--switch-off); box-shadow: none; } .f { box-shadow: var(--e-raised); }', field, 'box-shadow', 'dark')).toBe('var(--e-raised)');
+
+  const pairs: readonly ContrastPair[] = CONTRAST_PAIRS;
+  const entries: readonly FieldEdge[] = FIELD_EDGES;
+  for (const entry of entries) {
+    const css = read(entry.stylesheet);
+    const selectors = new Set(parse(css).blocks.flatMap((block) => splitSelectors(block.at(-1) ?? '').map((s) => s.replace(/\s+/g, ' ').trim())));
+    for (const selector of entry.element) expect(selectors.has(selector), `${entry.stylesheet} has ${selector}`).toBe(true);
+    expect.soft(edgeProblems(css, entry.element, entry.edge), entry.why).toEqual([]);
+    for (const { theme, context, state } of STATES) {
+      expect.soft(resolveOnElement(css, entry.element, 'border-style', theme, context), `${entry.why}: style (${state})`).toBe('solid');
+      expect.soft(resolveOnElement(css, entry.element, 'border-width', theme, context), `${entry.why}: width (${state})`).toBe(entry.width);
+      // ... and no shadow at rest: the border is the whole edge.
+      expect.soft(resolveOnElement(css, entry.element, 'box-shadow', theme, context), `${entry.why}: shadow (${state})`).toBe('none');
+    }
+    for (const fill of entry.fills) {
+      expect.soft(
+        pairs.some((p) => p.fg === entry.edge && p.bg === fill.bg && p.over === undefined && p.alpha === undefined && p.min >= 3),
+        `${entry.edge} on ${fill.bg} is a CONTRAST_PAIRS pair at 3:1 or more`,
       ).toBe(true);
     }
   }
