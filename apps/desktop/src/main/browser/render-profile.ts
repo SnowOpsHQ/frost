@@ -86,7 +86,10 @@ export interface TabRenderProfiles {
    * start of each run and kept with it (`render-profile-audits.ts`).
    */
   auditProfile(tab: Tab): AuditRenderProfile | null;
-  /** Forgets every pin in memory (Clear Browsing Data). */
+  /**
+   * Forgets every pin in memory (Clear Browsing Data) and reports a change, so `pinned` follows; each
+   * tab's profile in effect stays as it is until it navigates.
+   */
   forgetPins(): void;
   /**
    * The tab's overrides changed (`tab-overrides.ts`): kept as `entry.tabOverrides`, and the merged list
@@ -464,6 +467,7 @@ export function createTabRenderProfiles(options: RenderProfileOptions | undefine
 
     forgetPins() {
       options?.pins.forget();
+      ctx.changed();
     },
 
     setTabOverrides(tab, overrides) {
