@@ -6164,7 +6164,7 @@ input {
   inset: 0;
   pointer-events: none;
   /* The card's corner (specs/workspace-layout.feature.md): the 4px band's inner corner is then the
-     framed view's 12px (pageViewRadius), with no wedge of the card's fill between them. */
+     framed view's 8px (pageViewRadius), with no wedge of the card's fill between them. */
   border-radius: inherit;
   box-shadow: inset 0 0 0 4px var(--accent);
 }

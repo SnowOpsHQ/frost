@@ -47,7 +47,10 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   token sheet names, plus body text, links and on-colour buttons on every surface) reaches its
   WCAG 2.x minimum, 4.5:1 for text and 3:1 for UI, in light and dark, computed from the values in
   `tokens.css` (a translucent fill composited over its opaque surface).
-- **Tab row.** In the values step the active tab followed `--bg-window`, so the retired `--bg-strip`
+- **Tab row.** Today the strip is the page sheet's `--bg-sheet`, an inactive tab `--bg-hover`, a
+  hovered one and the active one `--bg-active`, the active one with `--e-raised` and the `--accent`
+  line (`TAB_STRIP`, which the stylesheet's fills are checked against); how it got there follows. In
+  the values step the active tab followed `--bg-window`, so the retired `--bg-strip`
   and `--bg-tab-hover` were retuned for the interim (the active tab 1.1:1 off the strip, a hovered tab
   between the two, the hairline between inactive tabs 1.1:1 off the strip). The chrome's surface PR
   moved the row onto Signal and dropped both names: the strip is `--bg-window`, an inactive tab

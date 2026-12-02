@@ -2527,12 +2527,15 @@ export interface StateEdge {
   readonly why: string;
 }
 
+/** The tab strip's fills (`TAB_STRIP` describes them): the strip under the tabs, and a tab's in each state. */
+const TAB_FILLS = { strip: '--bg-sheet', idle: '--bg-hover', hover: '--bg-active', active: '--bg-active' } as const satisfies Record<string, TokenName>;
+
 /** What the tab's render-profile badge's edge lies on: its own --accent-soft and the tab, on each tab state. */
 const TAB_BADGE_FILLS = [
-  { bg: '--bg-active', over: '--bg-sheet' },
-  { bg: '--accent-soft', over: '--bg-active', under: '--bg-sheet' },
-  { bg: '--bg-hover', over: '--bg-sheet' },
-  { bg: '--accent-soft', over: '--bg-hover', under: '--bg-sheet' },
+  { bg: TAB_FILLS.active, over: TAB_FILLS.strip },
+  { bg: '--accent-soft', over: TAB_FILLS.active, under: TAB_FILLS.strip },
+  { bg: TAB_FILLS.idle, over: TAB_FILLS.strip },
+  { bg: '--accent-soft', over: TAB_FILLS.idle, under: TAB_FILLS.strip },
 ] as const satisfies StateEdge['fills'];
 
 export const STATE_EDGES = [
@@ -3026,19 +3029,23 @@ export const FOCUS_RING_RULES = [
  * selectors the active tab matches in `styles.css`, and `activeTabHovered` those it matches under the
  * pointer: each cascade gives a `box-shadow` holding `activeIndicatorShadow`. A focused active tab shows
  * `--focus-ring` in its place (`FOCUS_RING_RULES`), and under forced colours, which drop box-shadows, its
- * 1px transparent outline marks it.
+ * 1px transparent outline marks it. The stylesheet draws these fills and no other: `stripElement`'s
+ * `background` is the strip, `idleTab`'s, `hoveredTab`'s and `activeTab`'s are their fills, and each of
+ * `unfilled` (the header and the tablist, between the strip and the tabs) sets no background, so the
+ * strip is what shows under a tab.
  */
 export const TAB_STRIP = {
-  strip: '--bg-sheet',
-  idle: '--bg-hover',
-  hover: '--bg-active',
-  active: '--bg-active',
+  ...TAB_FILLS,
   minActiveOnStrip: 1.1,
   minIdleOnStrip: 1.09,
   minHoverOnStrip: 1.1,
   activeIndicator: '--accent',
   activeIndicatorShadow: 'inset 0 -2px 0 var(--accent)',
   minIndicator: 3,
+  stripElement: ['.page-sheet'],
+  unfilled: [['.page-header'], ['.tabs']],
+  idleTab: ['.tab'],
+  hoveredTab: ['.tab', ".tab:hover:where(:not([data-active='true']))"],
   activeTab: ['.tab', ".tab[data-active='true']"],
   /** The hover rule (`.tab:hover:where(:not([data-active='true']))`) never matches the active tab; these would. */
   activeTabHovered: ['.tab', ".tab[data-active='true']", '.tab:hover', ".tab[data-active='true']:hover"],
@@ -3053,6 +3060,10 @@ export const TAB_STRIP = {
   readonly activeIndicator: TokenName;
   readonly activeIndicatorShadow: string;
   readonly minIndicator: number;
+  readonly stripElement: readonly string[];
+  readonly unfilled: readonly (readonly string[])[];
+  readonly idleTab: readonly string[];
+  readonly hoveredTab: readonly string[];
   readonly activeTab: readonly string[];
   readonly activeTabHovered: readonly string[];
 };
