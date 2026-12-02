@@ -649,7 +649,13 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   two were the same edge, which forced colours drew as they draw the transparent one at rest, now `Canvas`); the
   status chip an `--h-badge` pill on `--accent-soft` in `--text-small` at weight 500, `--accent` text.
   The toolbar's render toggle, while a profile is in force, is `--accent` on `--accent-soft`, as the SEO
-  toggle pressed; pressed, its edge is `--accent` (`--render-edge`).
+  toggle pressed; pressed, its edge is `--accent` (`--render-edge`). **Lane L5:** the render control is
+  an `--h-chip` pill at the address bar's start ("Render ▾", `--text-small` at weight 500), `--text-muted`
+  at rest (`--text` on `--bg-hover` hovered), `--accent` on `--accent-soft` while on (`--accent-hover`
+  over `--bg-hover` hovered), `--danger-ink` on `--danger-soft` when failed, a 1px transparent border that
+  forced colours draw `Highlight` while on or failed, then a 1px `--divider` rule; the status bar's two
+  chips are buttons (a 1px transparent border, `Highlight` while their notes row is open, `--focus-ring`
+  focused, `--accent-hover` over `--bg-hover` hovered), the crawler tag outlined in their own ink.
   **Error and crash panels:** on `--bg-page` (the page area's; `--bg-surface` since the base face), `--space-7` in; the art keeps its 76px
   badge, now at `--r-lg` with no inset edge, filled with its tone at 10% over the page (opaque, so the
   art's gap strokes match it): `--text-faint` (`--panel-art`, `removed`), `--danger` for a certificate

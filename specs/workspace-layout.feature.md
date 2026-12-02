@@ -26,7 +26,7 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   edge are gone.
 - **The page sheet** (plan v4 D1; `tabs.feature.md`, The page header). A `.page-sheet` takes the page
   column's place in the workspace row (its flex rules and `min-width: min(var(--page-min-width), 100%)`)
-  and holds, in order, the page header (the tabs, New tab and the render control), the render notes row while open
+  and holds, in order, the page header (the tabs and New tab), the render notes row while open
   (`render-profile.feature.md`, The notes row: it pushes the page column down) and the page
   column. It is `--bg-sheet` with `--e-sheet` and `--r-lg`, clips to its corners, and its forced-colours
   edge is a 1px transparent **outline** (outside the box), so its inset is exactly `PAGE_SHEET_INSET`

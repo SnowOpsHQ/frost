@@ -11,8 +11,9 @@ e2e in `e2e/browser-menu.e2e.ts`.
 
 The menu holds the render settings only: File, Edit, View, History and Tab stay as they are. It
 replaces the render-profile editor bar's controls with a native menu shown in two places: the
-application menu's "Browser" menu, and the same items as a popup from the page header's render
-control. Both make the calls the bar and its quick chips make today, and nothing new.
+application menu's "Browser" menu, and the same items as a popup from the render control at the
+address bar's leading end (`render-profile.feature.md`, The render control; it was in the page header
+until lane L5). Both make the calls the bar and its quick chips make today, and nothing new.
 
 ## Place and contents
 - "Browser" (`BROWSER_MENU_IDS.menu`) is a top-level menu of the application menu, right after Tab
@@ -118,7 +119,8 @@ the OS draws or drive a native menu with a pointer. Before the change ships, on 
 3. User Agent ▸ Custom… with a real pointer: the chrome takes focus (typing goes to the chrome, not
    the page); reopen User Agent ▸: the old value is still ticked, not Custom….
 4. Pin Profile to This Site on a pinned site after an edit reads unticked; ticking it pins.
-5. Popup from the page header's render control: it opens under the control's bottom-left corner,
+5. Popup from the address bar's render control ("Render ▾"): it opens under the control's
+   bottom-left corner,
    below the custom title bar (not under the traffic lights or offset by the title bar's height);
    its parents read "Device: …", "User Agent: …", "Network: …", "Location: …".
 6. Popup: choose Location ▸ Custom… with the pointer: the custom location field opens and its first

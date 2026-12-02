@@ -14,15 +14,20 @@ Phase 1 Task 2. Each scenario maps to one named test.
 ## Behaviour
 - The **tab strip** is the tablist in the page header (below): one tab per open tab, in order. Each
   tab shows a glyph or the loading indicator, its label and a × (close) button. The "+" (new tab)
-  button follows the tabs, as in a browser's strip: right after the last tab while they fit, and at
-  the tablist's end, always in view, once the tablist scrolls.
+  button sits at the page header's far end, whatever the number of tabs: the tablist takes all the
+  header's width New tab does not.
   - **Decision (second polish round): "+" is the tablist's next sibling, not inside its scroller.**
     Inside, it would be a `tablist` child that is not a `tab` (the role holds only tabs), and it would
-    scroll out of view with the tabs unless made sticky over them. As the sibling it sits right after
-    the last tab whenever the tabs fit (the tablist is as wide as its tabs), at its end when they
-    scroll, and it is never covered. Its keyboard place follows: the Tab order is the DOM order
-    (`PAGE_HEADER`), so New tab comes right after the active tab, where it is seen. Its label ("New
-    tab"), its tooltip and Mod+T are unchanged.
+    scroll out of view with the tabs unless made sticky over them. As the sibling it is never covered
+    and never scrolls. Its keyboard place follows: the Tab order is the DOM order (`PAGE_HEADER`), so
+    New tab comes right after the active tab. Its label ("New tab"), its tooltip and Mod+T are
+    unchanged.
+  - **Decision (lane L5, the owner's ask): the tabs fill the header and "+" is at its end.** Until L5
+    the tablist was as wide as its tabs, so "+" followed the last tab and the render control sat at the
+    header's end. Now the header holds only the tablist and New tab; the tablist grows into all the
+    room, its tabs share it equally up to their 224px and stop there (with few tabs there is free room
+    between the last tab and "+"), and "+" stays at the far right. The render control moved to the
+    address bar (`render-profile.feature.md`, The render control).
   - **Decision (tabs head the page sheet, plan v4 D1–D2): the tabs left the chrome row.** They head the
     page they switch (the page header, below), and the chrome row keeps the navigation tools, the
     address bar and the toggles. The tabs no longer share their room with the address bar, so the
@@ -37,11 +42,13 @@ Phase 1 Task 2. Each scenario maps to one named test.
 - **Middle-click** on a tab closes it.
 - **The chrome row** (`CHROME_ROW`): the toolbar is one row, `CHROME_ROW_HEIGHT_PX` (Signal's
   `--h-chrome`) high, on `--bg-window`, that never wraps or grows. In DOM order: the navigation group
-  (Back, Forward, Reload ⇄ Stop), the address bar, and the toggle group (`.chrome-tools`: the SEO sidebar
+  (Back, Forward, Reload ⇄ Stop), the address bar (the render control at its leading end, inside its
+  box, before the badge and the input: `render-profile.feature.md`, The render control), and the
+  toggle group (`.chrome-tools`: the SEO sidebar
   toggle, the AI agent's toggle (`agent-panel.feature.md`, Toggle: over the right edge where its panel
   opens) and the Settings button (`account-settings.feature.md`, Opening: the row's last control, at its
-  right end)); the loading line runs along the row's foot. No tab, tablist, New tab or render
-  control is in it: they are the page header's. The permission prompt, the find bar and the update
+  right end)); the loading line runs along the row's foot. No tab, tablist or New tab is in it: they
+  are the page header's. The permission prompt, the find bar and the update
   notice stay bands under the row (the render-profile editor bar that was one is gone: the render
   control's menu and notes row replace it, `render-profile.feature.md`).
   - **Width** (measured on the row's own width, so a window narrower than it asked for gets the same
@@ -57,7 +64,7 @@ Phase 1 Task 2. Each scenario maps to one named test.
        `ADDRESS_MIN_WIDTH_PX` at `CHROME_ROW_MIN_FIT_PX` (502px). At the window's minimum
        (`CHROME_MIN_CONTENT_WIDTH_PX`) it has 364px. At its minimum it shows 156px of text, the scheme
        and host of a typical URL (`TYPICAL_ORIGIN`);
-    3. below 502px, which a tiling window manager may impose (see Minimum window width), the address bar
+    3. below 552px, which a tiling window manager may impose (see Minimum window width), the address bar
        gives way under `ADDRESS_MIN_WIDTH_PX`, on down to its own padding and border (24px), its badge
        and input contained (`overflow: hidden`) so they never spill; the tools stay whole down to 324px
        (the fixed 300 plus that 24; 448px when the tabs were in the row). Narrower still, the row clips
@@ -124,21 +131,20 @@ Phase 1 Task 2. Each scenario maps to one named test.
       `chromeRowInset(platform)`, the room the row gives the window controls (0 on Linux).
 - **The page header** (`PAGE_HEADER`): the top of the page sheet (`workspace-layout.feature.md`, The
   page sheet), `PAGE_HEADER_HEIGHT_PX` (40px) high, on the sheet's `--bg-sheet`, `--space-1` in from the
-  sheet's sides. In DOM order: the tablist, New tab (its next sibling, never inside it: a `tablist`
-  holds only `tab`s) and the render control at its end (`render-profile.feature.md`, The render control:
-  an icon button, or a chip and its sibling buttons, opening the render menu). The header's free room
-  goes before the control. Tabs are `--h-chip` (28px) pills, 224px wide at rest; New tab and the
-  control's buttons are `--h-chip`, so their focus rings fit the header. As room runs out the render
-  chip's text truncates and the chip folds before any tab shrinks.
+  sheet's sides. It holds the tablist and New tab (its next sibling, never inside it: a `tablist` holds
+  only `tab`s), and nothing else (the render menu's custom field takes its place while open,
+  `render-profile.feature.md`). The tablist takes all the header's width New tab does not, so New tab
+  is at the header's end. Tabs are `--h-chip` (28px) pills that share the tablist's width equally up to
+  224px each and stop there; New tab is `--h-chip`, so its focus ring fits the header.
   - **Width, in this order** (measured on the header's own width: it is its own size container, so the
-    SEO sheet or the agent panel narrowing the page gets the same order): New tab and the toggle never
-    shrink and never scroll. As tabs are added or the page narrows:
+    SEO sheet or the agent panel narrowing the page gets the same order): New tab never shrinks and
+    never scrolls. As tabs are added or the page narrows:
     1. the tabs shrink, the background ones down to `TAB_MIN_WIDTH_PX` and the active one down to
        `ACTIVE_TAB_MIN_WIDTH_PX`;
     2. then the tablist scrolls sideways (no scrollbar). It always holds the active tab whole with its
        ring room (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `--space-1`), where the tab keeps a readable label
        (56px: `NEW_TAB_LABEL` whole, or about eight characters of a title).
-    The header's least width is 198px (its padding, that tablist, New tab and the toggle), under the
+    The header's least width is 170px (its padding, that tablist and New tab), under the
     page's minimum (`PAGE_MIN_WIDTH`, the sheet's outer width), where one tab at its preferred 224px
     still fits. Narrower (only a test can make it so) it clips from its end. No tab is squeezed under
     its minimum: the tablist's ends clip the tabs scrolled past them.
@@ -166,9 +172,9 @@ Phase 1 Task 2. Each scenario maps to one named test.
 - **Keyboard contract of the chrome row and the page header.** Nothing a keyboard user could do with
   two rows is lost:
   - **Tab order** is DOM order, which is visual order: the chrome row (`CHROME_ROW`: Back, Forward,
-    Reload, each only while enabled, the address bar, the SEO sidebar toggle, the AI agent's toggle, the
-    Settings button), the bands, the SEO sidebar, the page header (`PAGE_HEADER`: the active tab, the
-    tablist's one Tab stop, then New tab, then the render control), the page, the agent panel;
+    Reload, each only while enabled, the render control, the address bar, the SEO sidebar toggle, the AI
+    agent's toggle, the Settings button), the bands, the SEO sidebar, the page header (`PAGE_HEADER`:
+    the active tab, the tablist's one Tab stop, then New tab), the page, the agent panel;
     Shift+Tab walks it back (from New tab to the active tab). Until the tabs headed the page sheet the
     active tab and New tab came between Reload and the address bar.
   - **Known cost:** with the SEO sheet open, reaching the tablist by Tab means passing the sheet's
@@ -359,12 +365,13 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   previous/next index (wrapping), Home/End to the first/last; other keys answer `null`.
 - **Scenario: chrome-row-dom-order** (`chrome-row.test.ts`) — with one tab and with three, the row
   holds every `CHROME_ROW` control in that DOM order and no `PAGE_HEADER` control; its children are
-  exactly the navigation group, the address bar, the toggle group (`.chrome-tools`) and the loading line.
+  exactly the navigation group, the address bar, the toggle group (`.chrome-tools`) and the loading line;
+  the render control is the address bar's first child, before its divider, badge and input.
 - **Scenario: page-header-dom-order** (`chrome-row.test.ts`) — with one tab and with three, the page
-  header holds every `PAGE_HEADER` control in that DOM order; New tab is the tablist's next sibling, a
-  direct child of the header (never inside the tablist), and the render control follows it; the
-  tablist holds one `tab` per open tab and no other control; New tab is a `button` named and titled
-  "New tab", in the Tab order.
+  header holds every `PAGE_HEADER` control in that DOM order; New tab is the tablist's next sibling and
+  the header's last control, a direct child of the header (never inside the tablist); no render control
+  is in the header; the tablist holds one `tab` per open tab and no other control; New tab is a
+  `button` named and titled "New tab", in the Tab order.
 
 ## Window (`apps/desktop/src/main/__tests__/boot.test.ts`)
 - **Scenario: menu-bar-auto-hides-off-macos** — `createMainWindow()` sets `autoHideMenuBar: true`
@@ -373,12 +380,12 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   width to `CHROME_MIN_CONTENT_WIDTH_PX` plus `chromeRowInset(process.platform)` plus the frame's width
   (its size less its content size; the minimum height is kept), on macOS, Linux and Windows. From
   `tokens.css` and `CHROME_ROW`, the row's fixed part `CHROME_ROW_FIXED_PX` is `2 × --space-4` (the row's
-  padding) + one `--h-control` per tool (`CHROME_ROW` but the address bar: 6) + one `--space-1` per gap
-  (6) + `2 × --space-6` (the groups' margins): 300; `CHROME_ROW_MIN_FIT_PX` is that plus
-  `ADDRESS_MIN_WIDTH_PX` (502) and at most `CHROME_MIN_CONTENT_WIDTH_PX` (664, which leaves the address
-  bar 364); and the page header's least width, `2 × --space-1` + `ACTIVE_TAB_MIN_WIDTH_PX + 2 × --space-1`
-  + `--space-1` + New tab (`--h-chip` less its `--space-1` pull) + `--space-1` + the toggle (`--h-chip`),
-  198, is at most `PAGE_MIN_WIDTH`.
+  padding) + one `--h-control` per tool (`CHROME_ROW` but the address bar and the render control inside
+  it: 6) + one `--space-1` per gap (6) + `2 × --space-6` (the groups' margins): 300;
+  `CHROME_ROW_MIN_FIT_PX` is that plus `ADDRESS_MIN_WIDTH_PX` (552) and at most
+  `CHROME_MIN_CONTENT_WIDTH_PX` (664, which leaves the address bar 364); and the page header's least
+  width, `2 × --space-1` + `ACTIVE_TAB_MIN_WIDTH_PX + 2 × --space-1` + `--space-1` + New tab
+  (`--h-chip`), 170, is at most `PAGE_MIN_WIDTH`.
 - **Scenario: window-row-is-the-title-bar** — on macOS `createMainWindow()` sets `titleBarStyle:
   'hidden'`, `trafficLightPosition: TRAFFIC_LIGHT_POSITION` and `titleBarOverlay: true`; on Windows
   `titleBarStyle: 'hidden'` and `titleBarOverlay` of `TITLE_BAR_OVERLAY_HEIGHT_PX` (= `CHROME_ROW_HEIGHT_PX`)
@@ -411,13 +418,12 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   high, keeps `--tab-min` and its label `--space-1` from its ×; the active tab keeps `--active-tab-min`;
   the tablist scrolls sideways, is at least `--one-tab` wide, spans the header's height with `--space-2
   --space-1` of padding and `--space-1` of scroll padding, and `--h-chip + 2 × --space-2` is
-  `PAGE_HEADER_HEIGHT_PX`; New tab and the render control's buttons are `--h-chip` high, and the
-  control takes the header's free room before it (`margin-inline-start: auto`).
-- **Scenario: new-tab-follows-the-tablist** — the rendered order (the tablist, New tab, the
-  render control) is checked on the rendered header, by `page-header-dom-order`
-  (`renderer/__tests__/chrome-row.test.ts`), not on source text; `.new-tab` is `flex: none` and its inline
-  margins are `-1 × --space-1` before and 0 after (it moves 4px toward the tabs); no tablist rule is
-  `position: sticky`.
+  `PAGE_HEADER_HEIGHT_PX`; New tab is `--h-chip` high; the tablist grows into the header's free room
+  (`flex: 1 1 0`) and each tab is `flex: 0 1 224px`, so tabs share it equally up to 224px.
+- **Scenario: new-tab-ends-the-header** — the rendered order (the tablist, then New tab) is checked on
+  the rendered header, by `page-header-dom-order` (`renderer/__tests__/chrome-row.test.ts`), not on
+  source text; `.new-tab` is `flex: none` with no inline margin; no tablist rule is `position: sticky`;
+  no rule names `.page-header > .render-control`.
 
 - **Scenario: title-bar-overlay-colours-are-the-row-tokens** — `TITLE_BAR_OVERLAY_COLOURS.light` is
   `tokens.css`'s light `--bg-window` and `--text-muted`, `.dark` its dark ones; the row's background is
@@ -439,11 +445,12 @@ same on all three platforms. Header widths are a test-only width on the page hea
 width, as a narrower or wider page sheet would lay it out).
 - **Scenario: new-tab-button-opens-empty-tab** — "+" adds a tab at the end labelled `New Tab`,
   active, with the start view shown, the address bar focused and empty, and no view attached.
-- **Scenario: new-tab-button-follows-the-last-tab** — in a 1200px header, with one tab and with three,
-  "+" starts `--space-1` (4px: the tablist's padding, its ring room) after the last tab's right edge,
-  and the render control is whole at the header's end, after "+"; with 20 tabs (the tablist
-  scrolling) "+" is 28×28, whole inside the header, right of the tablist's box, and stays put when the
-  tablist is scrolled to either end.
+- **Scenario: new-tab-button-is-at-the-header-end** — in a 1200px header, once the layout has settled
+  (two animation frames with the same boxes), with one tab, with three and with 20 (the tablist
+  scrolling, scrolled to either end): "+" is 28×28, its right edge the header's content edge (its end
+  padding from the header's right), whole inside the header and right of the tablist's box, at the same
+  place every time; with one and three tabs each tab is 224px and the room between the last tab and "+"
+  is free; with 20 the tabs are narrower than 224px and equal (the active one may be wider).
 - **Scenario: tabs-keep-own-url-and-history** — two tabs loaded with different pages and
   histories: switching shows each tab's own URL in the address bar and its own back/forward
   state; going back in one does not change the other.
@@ -471,31 +478,31 @@ width, as a narrower or wider page sheet would lay it out).
   focused tab and Delete closes it, focus going to the neighbour that remains; no `button` is inside
   any `role="tab"` element.
 - **Scenario: chrome-row-holds-address-and-tools** — one `CHROME_ROW_HEIGHT_PX` row at the window's top
-  holds every `CHROME_ROW` control in that DOM order, each centred in it, and no tab, tablist, New tab or
-  render control; the address bar is at most `ADDRESS_MAX_WIDTH_PX`, at least `--space-6` plus
+  holds every `CHROME_ROW` control in that DOM order, each centred in it, the render control inside the
+  address bar's box, and no tab, tablist or New tab; the address bar is at most `ADDRESS_MAX_WIDTH_PX`, at least `--space-6` plus
   the gap from either group and centred between them (within a pixel); the bands and the page sheet
   come after the row.
 - **Scenario: page-header-heads-the-page-sheet** — the page header is the page sheet's first child, at
   its top and as wide as it, `PAGE_HEADER_HEIGHT_PX` high; it holds every `PAGE_HEADER` control in that
-  DOM order, each centred in it; New tab is the tablist's next sibling and the render control the
-  one after, and the tablist holds only tabs; the page area starts right under the header and is
+  DOM order, each centred in it; New tab is the tablist's next sibling and the header's last child but
+  the hidden render status, no render control is in it, and the tablist holds only tabs; the page area starts right under the header and is
   `--space-1` (`PAGE_SHEET_INSET`) in from the sheet's sides and foot; the tab's view starts at the page
   area's top.
 - **Scenario: chrome-row-tab-order** — with a page loaded in a background tab and the active one
-  (Back and Forward enabled), Tab from Back walks Forward, Reload, the address bar, the SEO sidebar
-  toggle, the AI agent's toggle and the Settings button, in that order, and Shift+Tab walks back; from
-  the active tab Tab walks New tab and the render control, and Shift+Tab walks back; the
+  (Back and Forward enabled), Tab from Back walks Forward, Reload, the render control, the address bar,
+  the SEO sidebar toggle, the AI agent's toggle and the Settings button, in that order, and Shift+Tab
+  walks back; from the active tab Tab reaches New tab, and Shift+Tab walks back; the
   tablist's keys still work from the tab Shift+Tab lands on from New tab; the chrome row, the find bar's
   band, the SEO sidebar, the page header and the page area are in that DOM order; Mod+L (via the menu,
   as its accelerator does) focuses the address bar from the page.
 - **Scenario: narrow-header-tabs-scroll** — in a 560px header with 12 tabs, every tab is at least
   `TAB_MIN_WIDTH_PX` wide and the tablist scrolls (its scroll width over its client width); the header
-  stays `PAGE_HEADER_HEIGHT_PX` high, everything in it inside its box, New tab and the toggle 28×28;
+  stays `PAGE_HEADER_HEIGHT_PX` high, everything in it inside its box, New tab 28×28;
   the active tab is in view.
 - **Scenario: tabs-shrink-then-scroll** — in a 1200px header: with 6 tabs the tabs are narrower than
   224px and the tablist does not scroll; with 20 tabs every background tab is exactly
-  `TAB_MIN_WIDTH_PX` and the active one `ACTIVE_TAB_MIN_WIDTH_PX`, the tablist scrolls, New tab and the
-  toggle stay 28×28 and inside the header. The row at 1280px keeps the address bar at
+  `TAB_MIN_WIDTH_PX` and the active one `ACTIVE_TAB_MIN_WIDTH_PX`, the tablist scrolls, New tab stays
+  28×28 and inside the header. The row at 1280px keeps the address bar at
   `ADDRESS_MAX_WIDTH_PX`, whatever the tabs.
 - **Scenario: narrowest-window-keeps-the-row-whole** — the window's minimum width less its frame's is
   `CHROME_MIN_CONTENT_WIDTH_PX + chromeRowInset(platform)` (a pixel more at a fractional display scale);
@@ -504,12 +511,12 @@ width, as a narrower or wider page sheet would lay it out).
   `ADDRESS_MIN_WIDTH_PX`) wide and every tool 34×34; the page header is whole and its focused active tab
   whole in the tablist.
 - **Scenario: narrowest-page-keeps-the-header-whole** — with the header at `PAGE_MIN_WIDTH` and at its
-  least width (198px) and four tabs: everything in it is inside its box, the tablist scrolls and is at
+  least width (170px) and four tabs: everything in it is inside its box, the tablist scrolls and is at
   least the active tab and its ring room wide, the active tab at least `ACTIVE_TAB_MIN_WIDTH_PX` and,
-  focused, whole in the tablist; New tab and the toggle 28×28.
+  focused, whole in the tablist; New tab 28×28.
 - **Scenario: narrow-header-keeps-one-tab-readable** — with the header at its least width and one empty
   tab: the tab is `ACTIVE_TAB_MIN_WIDTH_PX` wide and its label `NEW_TAB_LABEL` is whole (`scrollWidth <=
-  clientWidth`), "+" 4px after it; after loading a page its title ("Page A") is whole and the header
+  clientWidth`), "+" 4px after the tablist; after loading a page its title ("Page A") is whole and the header
   holds everything inside its box. At `PAGE_MIN_WIDTH` the one tab is its preferred 224px, its label
   whole.
 - **Scenario: narrow-row-keeps-the-address-readable** — with a page loaded and the row at
@@ -550,7 +557,7 @@ width, as a narrower or wider page sheet would lay it out).
   20 tabs, the first active: ArrowRight, then Delete; the focused survivor's whole pill (× included) is
   inside the tablist.
 - **Scenario: tab-into-a-half-visible-active-tab** — with the tablist scrolled so the active tab is
-  half out of it, Shift+Tab from the render control to New tab and on into the active tab brings
+  half out of it, Shift+Tab from New tab into the active tab brings
   its whole pill (× included) inside the tablist.
 - **Scenario: below-the-minimum-the-address-bar-gives-way** — with the row 480px wide (a test-only
   width, as a tiling window manager may impose), every tool is 34×34 and inside the row and the address
