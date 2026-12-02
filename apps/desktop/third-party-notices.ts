@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 //
 // The two libraries injected into web pages come first: web-vitals (Apache-2.0, its full license
 // text) and axe-core (MPL-2.0: its notice, where to get its source, and its license and third-party
-// notices). Then the other runtime packages bundled into main and the chrome.
+// notices). Then the other runtime packages bundled into main and the chrome, and last the component
+// sources copied into the repository (`VENDORED_SOURCES`).
 
 export const NOTICES_FILE = 'THIRD_PARTY_NOTICES';
 
@@ -106,6 +107,62 @@ export const NOTICE_PACKAGES: readonly NoticePackage[] = [
   { name: '@opentelemetry/semantic-conventions', from: 'node_modules/@opentelemetry/resources', use: 'Used by @opentelemetry/resources.' },
   { name: '@sentry/core', from: 'packages/telemetry', use: 'Error reports from the main process and the app window, sent only with consent (@app/telemetry).' },
   { name: '@sentry/conventions', from: 'node_modules/@sentry/core', use: 'Used by @sentry/core.' },
+  // The agent's result cards (specs/agent-surfaces.feature.md): the vendored components' helpers,
+  // and Tailwind, whose generated utilities are the cards' stylesheet.
+  { name: 'class-variance-authority', from: 'apps/desktop', use: 'Class names of the agent’s result cards (the vendored shadcn/ui components).' },
+  { name: 'clsx', from: 'apps/desktop', use: 'Class names of the agent’s result cards (the vendored shadcn/ui components).' },
+  { name: 'tailwind-merge', from: 'apps/desktop', use: 'Class names of the agent’s result cards (the vendored shadcn/ui components).' },
+  { name: 'tailwindcss', from: 'apps/desktop', use: 'Build time only: it generates the stylesheet of the agent’s result cards, which is bundled.' },
+];
+
+/** Component sources copied into the repository and adapted (their files' headers say what changed). */
+export interface VendoredSource {
+  readonly name: string;
+  /** The upstream repository. */
+  readonly repository: string;
+  /** The upstream commit the copies were taken from. */
+  readonly commit: string;
+  /** The upstream folder the files came from. */
+  readonly path: string;
+  /** Where the copies are (relative to the repository root). */
+  readonly directory: string;
+  /** The copied files' names in `directory`. */
+  readonly files: readonly string[];
+  readonly license: string;
+  readonly use: string;
+  /** The upstream LICENSE at `commit`, verbatim. */
+  readonly licenseFile: string;
+  readonly licenseText: string;
+}
+
+const AI_ELEMENTS_LICENSE = "Copyright 2023 Vercel, Inc.\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License.";
+const SHADCN_UI_LICENSE = "MIT License\n\nCopyright (c) 2023 shadcn\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.";
+
+export const VENDORED_SOURCES: readonly VendoredSource[] = [
+  {
+    name: 'AI Elements',
+    repository: 'https://github.com/vercel/ai-elements',
+    commit: 'ca8be600bfd01b3131f9bf6134b51602a71f4374',
+    path: 'packages/elements/src',
+    directory: 'apps/desktop/src/renderer/components/ai-elements',
+    files: ['queue.tsx', 'suggestion.tsx'],
+    license: 'Apache-2.0',
+    use: 'The agent’s result cards: the suggestion and the issue list. Copied and modified (each file’s header says how).',
+    licenseFile: 'LICENSE',
+    licenseText: AI_ELEMENTS_LICENSE,
+  },
+  {
+    name: 'shadcn/ui',
+    repository: 'https://github.com/shadcn-ui/ui',
+    commit: 'c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7',
+    path: 'apps/v4/registry/new-york-v4/ui',
+    directory: 'apps/desktop/src/renderer/components/ui',
+    files: ['badge.tsx', 'button.tsx', 'card.tsx'],
+    license: 'MIT',
+    use: 'The agent’s result cards: the button, badge and card the AI Elements components are built on. Copied and modified (each file’s header says how).',
+    licenseFile: 'LICENSE.md',
+    licenseText: SHADCN_UI_LICENSE,
+  },
 ];
 
 /** The directory of package `name` as Node would find it from `from` (walking up `node_modules`). */
@@ -138,7 +195,7 @@ export function tarballUrl(name: string, version: string): string {
 const RULE = '='.repeat(100);
 
 /** The notices file's text: deterministic (no dates), from the installed packages. */
-export function buildThirdPartyNotices(packages: readonly NoticePackage[] = NOTICE_PACKAGES, root: string = ROOT): string {
+export function buildThirdPartyNotices(packages: readonly NoticePackage[] = NOTICE_PACKAGES, root: string = ROOT, vendored: readonly VendoredSource[] = VENDORED_SOURCES): string {
   const parts: string[] = [
     'THIRD-PARTY NOTICES',
     '',
@@ -177,6 +234,19 @@ export function buildThirdPartyNotices(packages: readonly NoticePackage[] = NOTI
       parts.push('', `---- ${path.basename(pkg.notices.file)} (from ${pkg.notices.source}: the package ships no copy) ----`, '', text.replace(/\r\n/g, '\n').trimEnd());
     }
     parts.push('');
+  }
+  for (const source of vendored) {
+    parts.push(
+      RULE,
+      `${source.name} (source files copied into frost)`,
+      RULE,
+      `License: ${source.license}`,
+      `Used for: ${source.use}`,
+      `Source: ${source.repository}/tree/${source.commit}/${source.path}`,
+      `Files: ${source.files.map((file) => `${source.directory}/${file}`).join(', ')}`,
+    );
+    if (source.license === 'Apache-2.0') parts.push('', 'The license’s full text is given in the web-vitals section above (its terms and conditions, up to "END OF TERMS AND CONDITIONS").');
+    parts.push('', `---- ${source.licenseFile} (from ${source.repository}/blob/${source.commit}/${source.licenseFile}) ----`, '', source.licenseText.replace(/\r\n/g, '\n').trimEnd(), '');
   }
   return `${parts.join('\n')}\n`;
 }

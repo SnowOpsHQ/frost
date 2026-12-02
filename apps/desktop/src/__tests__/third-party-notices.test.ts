@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import webVitalsSource from 'virtual:web-vitals-iife';
 import { AXE_SCRIPT } from '../main/seo/a11y';
 import { vitalsScript } from '../main/seo/vitals';
-import { buildThirdPartyNotices, NOTICE_PACKAGES, NOTICES_FILE, packageDir, tarballUrl } from '../../third-party-notices';
+import { buildThirdPartyNotices, NOTICE_PACKAGES, NOTICES_FILE, packageDir, tarballUrl, VENDORED_SOURCES } from '../../third-party-notices';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const committed = () => readFileSync(path.join(APP, NOTICES_FILE), 'utf8');
@@ -50,6 +50,25 @@ describe('third-party notices', () => {
     const notices = readFileSync(path.join(APP, 'licenses/onnxruntime-1.31.1-ThirdPartyNotices.txt'), 'utf8');
     expect(notices.startsWith('THIRD PARTY SOFTWARE NOTICES AND INFORMATION')).toBe(true);
     expect(text).toContain(notices.trimEnd());
+  });
+
+  test('notices-cover-the-vendored-components', () => {
+    // specs/agent-surfaces.feature.md: the agent's result cards are AI Elements and shadcn/ui
+    // component sources, copied into the repository. The notices name each source, its commit, its
+    // files and its license, with the upstream license file's text.
+    const text = committed();
+    expect(VENDORED_SOURCES.map((source) => source.name)).toEqual(['AI Elements', 'shadcn/ui']);
+    for (const source of VENDORED_SOURCES) {
+      expect(source.commit).toMatch(/^[0-9a-f]{40}$/);
+      expect(text).toContain(`\n${source.name} (source files copied into frost)\n`);
+      expect(text).toContain(`Source: ${source.repository}/tree/${source.commit}/${source.path}`);
+      expect(text).toContain(source.licenseText.trimEnd());
+      for (const file of source.files) expect(text).toContain(`${source.directory}/${file}`);
+    }
+    expect(text).toContain('Copyright 2023 Vercel, Inc.');
+    expect(text).toContain('Copyright (c) 2023 shadcn');
+    // The helpers the copies import are bundled, so they are listed as packages.
+    for (const name of ['class-variance-authority', 'clsx', 'tailwind-merge', 'tailwindcss']) expect(NOTICE_PACKAGES.some((pkg) => pkg.name === name), name).toBe(true);
   });
 
   test('injected-libraries-are-unmodified', () => {
