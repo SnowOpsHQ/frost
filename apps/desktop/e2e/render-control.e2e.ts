@@ -178,8 +178,14 @@ test('render-label-drops-in-a-narrow-address-bar', async () => {
   await expect.poll(async () => (await facts()).address).toBeGreaterThanOrEqual(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
   await expect(label).toBeVisible();
   // The window's minimum: the bar is 364px, the label drops (icon and chevron stay), the name is unchanged,
-  // and the input keeps a usable width.
-  await viewportWidth(NARROW_WINDOW.width);
+  // and the input keeps a usable width. The minimum also counts the room the row gives the window's controls
+  // where it does (macOS's traffic lights, Windows's caption buttons: title-bar.spec.ts), measured here as the
+  // row's padding beyond its own --space-4 on either side.
+  const controls = await page.getByTestId('chrome-row').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return Math.round(parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) - 2 * 12);
+  });
+  await viewportWidth(NARROW_WINDOW.width + controls);
   await expect.poll(async () => (await facts()).address).toBeLessThan(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
   await expect(label).toBeHidden();
   await expect(r.control()).toBeVisible();
