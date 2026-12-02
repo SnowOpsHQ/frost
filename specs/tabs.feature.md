@@ -295,6 +295,9 @@ Phase 1 Task 2. Each scenario maps to one named test.
   answer its boolean; `closeTab` passes `keepFocus` (`false` when absent).
 
 ## Menu (`apps/desktop/src/main/__tests__/menu.test.ts`)
+A Browser menu follows Tab and holds the render settings (render profile and tab overrides);
+acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
+
 - **Scenario: menu-accelerators-call-controller** — New Tab `CmdOrCtrl+T` → `newTab()`, Close Tab
   `CmdOrCtrl+W` → `closeActiveTab()`, Open Location `CmdOrCtrl+L` → `focusAddressBar()`,
   `CmdOrCtrl+1`…`8` → `activateTabAt(0…7)`, `CmdOrCtrl+9` → `activateLastTab()`, Next / Previous
