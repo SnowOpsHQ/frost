@@ -611,8 +611,23 @@ test('tab-strip-sets-tabs-off-the-strip', () => {
       // Soft: every pair that misses is reported, not only the first.
       expect.soft(contrastRatio(indicator, colour), `${TAB_STRIP.activeIndicator} on ${fill} (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minIndicator);
     }
-    // ... and the active tab really draws it, its whole term, also under the pointer.
     const css = read('styles.css');
+    // The stylesheet draws those fills: the strip, each tab state, and nothing between the strip and a tab.
+    for (const context of CONTEXTS) {
+      const background = (element: readonly string[]) => resolveOnElement(css, element, 'background', theme, context);
+      const state = `${theme}, ${context.name}`;
+      expect(background(TAB_STRIP.stripElement), `the strip's background (${state})`).toBe(`var(${TAB_STRIP.strip})`);
+      expect(background(TAB_STRIP.idleTab), `an inactive tab's background (${state})`).toBe(`var(${TAB_STRIP.idle})`);
+      expect(background(TAB_STRIP.hoveredTab), `a hovered tab's background (${state})`).toBe(`var(${TAB_STRIP.hover})`);
+      expect(background(TAB_STRIP.activeTab), `the active tab's background (${state})`).toBe(`var(${TAB_STRIP.active})`);
+      for (const element of [TAB_STRIP.activeTab, TAB_STRIP.activeTabHovered]) expect(background(element), `the active tab's background, hovered or not (${state})`).toBe(`var(${TAB_STRIP.active})`);
+      for (const element of TAB_STRIP.unfilled) {
+        for (const property of ['background', 'background-color', 'background-image']) {
+          expect(() => resolveOnElement(css, element, property, theme, context), `${element.join(' + ')} sets no ${property} (${state})`).toThrow(`no ${property}`);
+        }
+      }
+    }
+    // ... and the active tab really draws the indicator, its whole term, also under the pointer.
     expect(TAB_STRIP.activeIndicatorShadow).toContain(`var(${TAB_STRIP.activeIndicator})`);
     for (const [tab, element] of [['active', TAB_STRIP.activeTab], ['active and hovered', TAB_STRIP.activeTabHovered]] as const) {
       for (const context of CONTEXTS) {

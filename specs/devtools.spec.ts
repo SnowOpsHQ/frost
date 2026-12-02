@@ -47,6 +47,9 @@ export const DEVTOOLS_DEFAULT_OPEN = false;
  * palette's sheet does at the top). Dragging its top edge, or Arrow Up / Down on the edge
  * (`keyboardStep`; Page Up / Down: four steps), resizes it, clamped to `[min, column − pageMinVisible]`
  * (never below `min`). The CSS clamps it too (`max-height`), so a short window never hides the page.
+ * `pageMinVisible` is the page sheet's height: its header (`PAGE_HEADER_HEIGHT_PX`, `tabs.spec.ts`) and
+ * foot inset (`PAGE_SHEET_INSET`, `workspace-layout.spec.ts`) are inside it, so under a drawer at its
+ * tallest the tab's view keeps 116px.
  */
 export const DEVTOOLS_HEIGHT = {
   default: 280,
