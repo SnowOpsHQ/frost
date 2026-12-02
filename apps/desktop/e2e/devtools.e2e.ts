@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { CLEAR_SITE_DATA, DEVTOOLS_HEIGHT, DEVTOOLS_MENU_ID, DEVTOOLS_STORAGE_KEYS, EXPORT_REDACTION_HINT, EXPORT_URLS_REDACTED_NOTE, HAR_NO_BODY_COMMENT, MASKED_VALUE, REDACTED_VALUE } from '@app/specs/devtools.spec';
-import { WORKSPACE_GAP } from '@app/specs/workspace-layout.spec';
+import { PAGE_SHEET_INSET, WORKSPACE_GAP } from '@app/specs/workspace-layout.spec';
 import { HarLogSchema } from '@app/specs/devtools.schema';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
@@ -192,8 +192,8 @@ test('drawer-toggles-and-page-shrinks', async () => {
   const band = (await drawer().boundingBox())!;
   await expect.poll(async () => (await viewBounds())!.height).toBe(full.height - Math.round(band.height) - WORKSPACE_GAP.px);
   expect((await viewBounds())!.y).toBe(full.y);
-  // The page area ends the gap above where the drawer starts.
-  expect(Math.abs(full.y + (await viewBounds())!.height + WORKSPACE_GAP.px - band.y)).toBeLessThanOrEqual(1);
+  // The page area ends one gap and the page sheet's inset above where the drawer starts.
+  expect(Math.abs(full.y + (await viewBounds())!.height + PAGE_SHEET_INSET.px + WORKSPACE_GAP.px - band.y)).toBeLessThanOrEqual(1);
   expect(await page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.open)).toBe('1');
   // The menu item closes it; the page gets its height back.
   await menu(DEVTOOLS_MENU_ID);
