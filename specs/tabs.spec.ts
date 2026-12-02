@@ -86,6 +86,17 @@ export type TabCommand = keyof typeof RESERVED_TAB_SHORTCUTS;
 export const CHROME_ROW = ['back', 'forward', 'reload', 'tab-strip', 'new-tab', 'address', 'seo-toggle', 'render-profile-toggle', 'agent-toggle', 'settings-open'] as const;
 export type ChromeRowControl = (typeof CHROME_ROW)[number];
 
+/**
+ * The page header (the Browser-menu plan, D1–D2): the header on the page's own sheet that the tab
+ * strip moves to, holding, in this DOM order (also the Tab order), the tablist, the new-tab button
+ * right after it (its sibling, never inside it, as in the chrome row) and the render control at its
+ * end. Each entry is the control's `data-testid`, today's ids: the render control is the existing
+ * render-profile toggle until it is replaced (`RENDER_CONTROL_TEST_IDS.control`). The three leave
+ * `CHROME_ROW` when the header is built.
+ */
+export const PAGE_HEADER = ['tab-strip', 'new-tab', 'render-profile-toggle'] as const;
+export type PageHeaderControl = (typeof PAGE_HEADER)[number];
+
 /** The chrome row's height in CSS px: Signal's `--h-chrome` (`design-tokens.spec.ts`). */
 export const CHROME_ROW_HEIGHT_PX = 56;
 
