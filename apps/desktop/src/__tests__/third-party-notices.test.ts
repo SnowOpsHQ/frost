@@ -65,6 +65,18 @@ describe('third-party notices', () => {
       expect(text).toContain(source.licenseText.trimEnd());
       for (const file of source.files) expect(text).toContain(`${source.directory}/${file}`);
     }
+    // The list and the folders agree: every copied file is listed, and each one's header names the
+    // upstream repository and the commit the notices name.
+    for (const source of VENDORED_SOURCES) {
+      const directory = path.join(APP, '../..', source.directory);
+      expect(readdirSync(directory).sort(), source.directory).toEqual([...source.files].sort());
+      for (const file of source.files) {
+        const header = readFileSync(path.join(directory, file), 'utf8').split('\n').slice(0, 4).join('\n');
+        expect(header, file).toContain(source.repository.replace('https://', ''));
+        expect(header, file).toContain(`${source.path}/${file}`);
+        expect(header, file).toContain(source.commit);
+      }
+    }
     expect(text).toContain('Copyright 2023 Vercel, Inc.');
     expect(text).toContain('Copyright (c) 2023 shadcn');
     // The helpers the copies import are bundled, so they are listed as packages.
