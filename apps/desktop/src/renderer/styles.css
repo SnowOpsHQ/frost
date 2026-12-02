@@ -65,6 +65,9 @@ input {
      at the top of the workspace's page column (command-palette.spec.ts). Each takes its height from
      the page area, so the tab's view is laid out clear of them all. */
   grid-template-rows: var(--h-chrome) auto auto auto minmax(0, 1fr) var(--h-status);
+  /* One column, the window's width: nothing in a row (the status bar's chips, say) widens it past the
+     window (specs/render-profile.feature.md, The status bar's render chips). */
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   /* The workspace's own width (its stack spans the one column): under TIGHT_WORKSPACE_BELOW the
      workspace's gaps and inset are --space-1 (end of this file; specs/workspace-layout.feature.md). */
@@ -134,14 +137,12 @@ input {
 /* ---- The page header ------------------------------------------------------------------------ */
 
 /* The top of the page sheet (specs/tabs.feature.md, The page header; workspace-layout.feature.md, The
-   page sheet): PAGE_HEADER_HEIGHT_PX, on the sheet's own --bg-sheet, holding the tablist, New tab right
-   after it and the render control at its end. New tab and the control's buttons never shrink; the
-   render chip's text truncates and the chip folds before any tab shrinks (render-profile.feature.md,
-   The render control). As room runs
-   out the background tabs shrink to --tab-min and the active one to --active-tab-min, then the tablist
-   scrolls; it always shows the active tab, whole, with its ring room (--one-tab). It is its own size
-   container (it measures its own width, not the window's). It never drags the window, and clips
-   rather than scrolls. */
+   page sheet): PAGE_HEADER_HEIGHT_PX, on the sheet's own --bg-sheet, holding the tablist, which takes all
+   its room but New tab's, and New tab at its end. New tab never shrinks. The tabs share the tablist
+   equally up to 224px each; as room runs out the background tabs shrink to --tab-min and the active one
+   to --active-tab-min, then the tablist scrolls; it always shows the active tab, whole, with its ring
+   room (--one-tab). It is its own size container (it measures its own width, not the window's). It never
+   drags the window, and clips rather than scrolls. */
 .page-header {
   /* TAB_MIN_WIDTH_PX and ACTIVE_TAB_MIN_WIDTH_PX (specs/tabs.spec.ts). */
   --tab-min: 84px;
@@ -160,14 +161,15 @@ input {
   font: var(--text-body);
 }
 
-/* The tablist: as wide as its tabs, it shrinks first and then scrolls sideways (no scrollbar). It spans
-   the header's height. Each tab is a pill, an inactive one on --bg-hover, a hovered one and the active
-   one on --bg-active, the active one raised (TAB_STRIP). */
+/* The tablist: all the header's room but New tab's (so New tab is at the header's end); its tabs keep
+   their 224px while they fit and leave the rest free, then shrink, then it scrolls sideways (no
+   scrollbar). It spans the header's height. Each tab is a pill, an inactive one on --bg-hover, a hovered
+   one and the active one on --bg-active, the active one raised (TAB_STRIP). */
 .tabs {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: var(--one-tab);
   height: 100%;
   /* Room for a focused tab's ring (--focus-ring reaches 4px out) inside the scrolling tablist, above and
@@ -351,15 +353,13 @@ input {
   height: var(--icon-sm);
 }
 
-/* The tablist's next sibling: right after the last tab, and at the tablist's end, in view, once it
-   scrolls. Its start margin moves it 4px toward the tabs (into the gap; the tablist's padding still keeps
-   a focused tab's ring room), so it reads as the tabs'. --h-chip, as the tabs, so its ring fits the
-   header. The transparent border is the edge forced colours draw. */
+/* The tablist's next sibling, at the header's end (the tablist takes the rest), in view however the tabs
+   scroll. --h-chip, as the tabs, so its ring fits the header (the header's end padding is its ring room).
+   The transparent border is the edge forced colours draw. */
 .new-tab {
   display: grid;
   place-items: center;
   flex: none;
-  margin-inline: calc(-1 * var(--space-1)) 0;
   width: var(--h-chip);
   height: var(--h-chip);
   padding: 0;
@@ -402,13 +402,6 @@ input {
   align-items: center;
   gap: var(--space-1);
   margin-inline-start: var(--space-6);
-}
-
-/* The render control at the page header's end (the icon button, or the group with the chip): the header's
-   free room goes before it. Its buttons are --h-chip, as New tab, so their focus rings fit the header. */
-.page-header > .render-control,
-.page-header > .render-control-button {
-  margin-inline-start: auto;
 }
 
 /* The chrome's icon button, also in the agent panel's and the SEO sidebar's headers: an --h-control
@@ -479,21 +472,25 @@ input {
 /* ---- Address bar -------------------------------------------------------------------------- */
 
 /* An --h-field pill on --bg-surface with --e-raised, between the navigation tools and the toggles; the
-   transparent border is the edge forced colours draw (1px less padding). Focus rings the whole field. It
-   is the row's one shrinkable item: --address-max wide at most, centred in the room by its auto margins,
-   and below that whatever the row leaves it, down to its padding and border; its badge and input are
-   kept inside it at every width. */
+   transparent border is the edge forced colours draw (1px less padding at its end). The render control
+   leads it (render-profile.feature.md, The render control), --space-1 inside its border, which is that
+   control's ring room inside the clip (RENDER_CONTROL_SIZE.inset), then the divider, the badge and the
+   input. Focus in the input rings the whole field; the control rings itself. It is the row's one
+   shrinkable item: --address-max wide at most, centred in the room by its auto margins, and below that
+   whatever the row leaves it, down to its padding and border; its contents are kept inside it at every
+   width. It is the `address` size container, whose width drops the control's label. */
 .address {
   flex: 0 1 var(--address-max);
   display: flex;
   align-items: center;
-  /* The badge to the text: the address bar's minimum (ADDRESS_MIN_WIDTH_PX) counts on it. */
+  /* Between the control, the divider, the badge and the text: the address bar's minimum (ADDRESS_MIN_WIDTH_PX) counts on it. */
   gap: var(--space-2);
   min-width: 0;
   margin-inline: auto;
   overflow: hidden;
+  container: address / inline-size;
   height: var(--h-field);
-  padding: 0 calc(var(--space-4) - 1px);
+  padding: 0 calc(var(--space-4) - 1px) 0 var(--space-1);
   border: 1px solid transparent;
   border-radius: var(--r-pill);
   background: var(--bg-surface);
@@ -501,7 +498,7 @@ input {
   transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.address:focus-within {
+.address:has(> .address-input:focus) {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
@@ -1121,6 +1118,8 @@ input {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  /* The window's width at most: its text and render chips shrink (render-profile.feature.md). */
+  min-width: 0;
   padding: 0 var(--space-4);
   color: var(--text-muted);
   font: var(--text-small);
@@ -6010,60 +6009,66 @@ input {
 
 /* ---- The render control ---- */
 
-/* The group (a profile or overrides): its buttons sit --space-1 apart, which is also a focused button's
-   ring room (RENDER_CONTROL_SIZE). The icon button alone is a .tool, which never shrinks. The group
-   takes all of the header's shrinking (its shrink factor dwarfs the tablist's) until the chip's text is
-   gone, so the summary truncates before any tab shrinks; RenderControl.tsx folds the chip once its text
-   is narrower than RENDER_CONTROL_SIZE.textMin. */
+/* The menu button at the address bar's leading end (render-profile.feature.md, The render control): the
+   reference's "Location ▾". An --h-chip pill, RENDER_CONTROL_SIZE.inline on either side (its 1px
+   transparent border included, the edge forced colours draw), its icon, label and chevron --space-1
+   apart. At rest --text-muted with no fill; on (a profile or an override) --accent on --accent-soft, the
+   status chip's pair; failed --danger-ink on --danger-soft with a warning mark. It never shrinks: the
+   input does. */
 .render-control {
   display: flex;
-  flex: 0 1000000 auto;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-/* The icon button (no profile, no overrides), Reload to apply folded, Reset and the notes toggle: --h-chip
-   squares on the chrome's icon button (.tool). */
-.render-control-button,
-.render-control-tool {
-  width: var(--h-chip);
-  height: var(--h-chip);
-}
-
-/* The chip: an --h-chip pill, --accent on --accent-soft (as the pressed SEO sidebar toggle); its
-   transparent border is the edge forced colours draw. Its inline room is RENDER_CONTROL_SIZE.chipInline,
-   the border included. */
-.render-control-chip {
-  display: flex;
-  flex: 0 1 auto;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
   height: var(--h-chip);
   padding: 0 calc(var(--space-2) - 1px);
   border: 1px solid transparent;
   border-radius: var(--r-pill);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: transparent;
+  color: var(--text-muted);
   font: var(--text-small);
   font-weight: 500;
-  transition: box-shadow var(--dur-fast) var(--ease-out);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
-/* Hovered: --bg-hover over the tint, and --accent-hover ink (--accent there is 4.07:1 in dark). */
-.render-control-chip:hover {
+.render-control:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.render-control[data-state='on'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* On and hovered: --bg-hover over the tint, and --accent-hover ink (--accent there is 4.07:1 in dark). */
+.render-control[data-state='on']:hover {
   box-shadow: inset 0 0 0 var(--h-chip) var(--bg-hover);
   color: var(--accent-hover);
 }
 
-/* A failure (the profile's or the overrides'): -ink on -soft, the token sheet's pairing. */
-.render-control-chip[data-failed='true'] {
+/* A failure (the profile's or the overrides'): -ink on -soft, the token sheet's pairing, hovered too. */
+.render-control[data-state='failed'] {
   background: var(--danger-soft);
   color: var(--danger-ink);
 }
 
-/* Folded: the icon and its marks, nothing between them (RENDER_CONTROL_SIZE). */
-.render-control[data-folded='true'] .render-control-chip {
-  gap: 0;
+.render-control:focus-visible,
+.render-control:focus-visible:hover {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* Under forced colours the fills are gone: on and failed draw a Highlight edge (FORCED_COLOURS_PRESSED). */
+@media (forced-colors: active) {
+  .render-control[data-state='on'],
+  .render-control[data-state='failed'] {
+    border-color: Highlight;
+  }
 }
 
 .render-control-icon {
@@ -6072,22 +6077,14 @@ input {
   height: var(--icon-sm);
 }
 
-/* The summary: a one-column grid whose track is minmax(0, max-content), so the chip asks for its whole
-   text but its least width leaves the text out (an ellipsis box alone would count its whole text). */
-.render-control-text {
-  display: grid;
-  grid-template-columns: minmax(0, max-content);
-  min-width: 0;
+/* RENDER_CONTROL_SIZE.chevron. */
+.render-control-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
 }
 
-.render-control-text > span {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* The warning and pin marks: RENDER_CONTROL_SIZE.mark squares. */
+/* The warning mark while the profile or the overrides failed: a chevron-sized square. */
 .render-control-mark {
   display: grid;
   flex: none;
@@ -6101,73 +6098,35 @@ input {
   height: 12px;
 }
 
-/* "Not the real crawler": outlined in the chip's own ink, never truncated. */
-.render-control-tag {
-  flex: none;
-  padding: 0 calc(var(--space-1) - 1px);
-  border: 1px solid currentColor;
-  border-radius: var(--r-pill);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-/* Reload to apply: the primary button, --on-accent on --accent. */
-.render-control-reload {
-  flex: none;
-  height: var(--h-chip);
-  padding: 0 calc(var(--space-3) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: var(--accent);
-  color: var(--on-accent);
-  font: var(--text-small);
-  font-weight: 500;
-  white-space: nowrap;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-
-.render-control-reload:hover {
-  background: var(--accent-hover);
-}
-
-/* The notes toggle while its row is open: pressed, as the SEO sidebar toggle. */
-.render-notes-toggle[aria-expanded='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.render-control-chip:focus-visible,
-.render-control-reload:focus-visible,
-.render-notes:focus-visible,
-.render-custom-input:focus-visible,
-.render-custom-button:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-/* Under forced colours, pressed as the SEO sidebar toggle is (FORCED_COLOURS_PRESSED). */
-@media (forced-colors: active) {
-  .render-notes-toggle[aria-expanded='true'] {
-    border-color: Highlight;
+/* In an address bar narrower than RENDER_LABEL_MIN_ADDRESS_WIDTH_PX the label drops: the icon and the
+   chevron stay, and the room goes to the URL. */
+@container address (width < 480px) {
+  .render-control-label {
+    display: none;
   }
+}
+
+/* The hairline after the control, before the badge: --divider, the badge's height. */
+.render-control-divider {
+  flex: none;
+  width: 1px;
+  height: var(--icon-sm);
+  background: var(--divider);
 }
 
 /* ---- The notes row ---- */
 
 /* Between the page header and the page column, on --bg-surface at --r-md, inset as the column is; at most
-   RENDER_NOTES_MAX_HEIGHT, scrolling inside (it takes keyboard focus to scroll). The transparent border is
-   the edge forced colours draw. Its inline size is contained: the notes wrap to the sheet's width and add
-   nothing to it, so an open row never widens the page sheet (its flex basis) and squeezes the SEO sheet
-   in a narrow window. */
+   RENDER_NOTES_MAX_HEIGHT. Its list scrolls inside (it takes keyboard focus to scroll) and its close
+   button stays at its end. The transparent border is the edge forced colours draw. Its inline size is
+   contained: the notes wrap to the sheet's width and add nothing to it, so an open row never widens the
+   page sheet (its flex basis) and squeezes the SEO sheet in a narrow window. */
 .render-notes {
   flex: none;
   contain: inline-size;
   max-height: min(30%, 120px);
   margin: 0 var(--space-1) var(--space-1);
-  padding: calc(var(--space-2) - 1px) calc(var(--space-3) - 1px);
-  overflow-y: auto;
+  overflow: hidden;
   border: 1px solid transparent;
   border-radius: var(--r-md);
   background: var(--bg-surface);
@@ -6175,13 +6134,43 @@ input {
   font: var(--text-small);
 }
 
+/* Open (not `hidden`): the list, then the close button. As a one-line flex row clamped by its max-height,
+   the list is stretched to the row's height and scrolls. */
+.render-notes:not([hidden]) {
+  display: flex;
+  align-items: stretch;
+}
+
 .render-notes-list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: calc(var(--space-2) - 1px) 0 calc(var(--space-2) - 1px) calc(var(--space-3) - 1px);
+  overflow-y: auto;
+  border-radius: var(--r-md);
   list-style: none;
+}
+
+/* The list scrolls inside the row's clip, so the row draws its ring while the list has focus. */
+.render-notes-list:focus-visible {
+  outline: none;
+}
+
+.render-notes:has(> .render-notes-list:focus-visible) {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* Close (×): the chrome's tool at --h-chip, at the row's top end. */
+.render-notes-close {
+  align-self: flex-start;
+  width: var(--h-chip);
+  height: var(--h-chip);
+  margin: var(--space-1);
 }
 
 .render-note {
@@ -6202,6 +6191,13 @@ input {
 }
 
 /* ---- The custom field ---- */
+
+.render-custom-input:focus-visible,
+.render-custom-button:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
 
 /* It takes the page header's place, which may wrap to more rows while it is open. */
 .page-header[data-mode='custom'] {
@@ -6338,22 +6334,51 @@ input {
   height: 13px;
 }
 
-/* The status bar's chip: an --h-badge pill, --accent on --accent-soft. */
+/* The status bar's render chips (render-profile.feature.md, The status bar's render chips): --h-badge pills,
+   --accent on --accent-soft, the only place the summary is written. Their text truncates with an ellipsis
+   (their title holds the whole) and the icon, the pin mark and the crawler tag never do, so they shrink and
+   never widen the status bar. While the tab has notes they are buttons that toggle the notes row: hovered
+   --bg-hover over the tint, focused --focus-ring (it fits the status bar's height), pressed (the row open)
+   a Highlight edge under forced colours. The transparent border is that edge. */
 .status-render-profile {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
   height: var(--h-badge);
   margin-left: auto;
-  padding: 0 var(--space-3);
+  padding: 0 calc(var(--space-3) - 1px);
+  border: 1px solid transparent;
   border-radius: var(--r-pill);
   background: var(--accent-soft);
   color: var(--accent);
   font: var(--text-small);
   font-weight: 500;
-  overflow: hidden;
   white-space: nowrap;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.status-render-profile:hover:where(:not(.status-tab-overrides[data-status='failed'])) {
+  box-shadow: inset 0 0 0 var(--h-badge) var(--bg-hover);
+  color: var(--accent-hover);
+}
+
+.status-render-profile:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+@media (forced-colors: active) {
+  .status-render-profile[aria-expanded='true'] {
+    border-color: Highlight;
+  }
+}
+
+.status-render-profile-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
@@ -6374,8 +6399,31 @@ input {
 }
 
 .status-render-profile-icon {
+  flex: none;
   width: 13px;
   height: 13px;
+}
+
+/* The pin mark while the profile is this site's pin. */
+.status-render-profile-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.status-render-profile-mark > .icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* "Not the real crawler": outlined in the chip's own ink, never truncated. */
+.status-render-profile-tag {
+  flex: none;
+  padding: 0 calc(var(--space-1) - 1px);
+  border: 1px solid currentColor;
+  border-radius: var(--r-pill);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
 }
 
 /* ---- The audit's profile (Overview) ---- */

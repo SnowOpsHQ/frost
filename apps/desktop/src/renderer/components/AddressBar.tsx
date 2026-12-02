@@ -5,10 +5,12 @@ import { useAddressInput } from '../hooks/useAddressInput';
 import { useSeqChange } from '../hooks/useSeqChange';
 import { LockIcon, NotSecureIcon, SearchIcon } from '../icons';
 import { tabSecurity } from '../security';
+import { RenderControl } from './RenderControl';
 
-// The address bar of the browser chrome (`App.tsx`; spec `browser-chrome.feature.md`, Layout). Styling is the
-// bundled styles.css only (strict CSP). What typing in it does is `useAddressInput`'s, which the new tab's
-// search field shares (`StartView.tsx`).
+// The address bar of the browser chrome (`App.tsx`; spec `browser-chrome.feature.md`, Layout): the render
+// control at its leading end and its divider (`render-profile.feature.md`, The render control), the
+// security badge and the input. Styling is the bundled styles.css only (strict CSP). What typing in it does
+// is `useAddressInput`'s, which the new tab's search field shares (`StartView.tsx`).
 
 export function AddressBar({ tab, focusSeq }: { readonly tab: TabState | undefined; readonly focusSeq: number | undefined }) {
   const url = tab?.url ?? '';
@@ -27,6 +29,7 @@ export function AddressBar({ tab, focusSeq }: { readonly tab: TabState | undefin
   const security = field.draft !== null || field.submitted !== null ? 'none' : tabSecurity(tab);
   return (
     <div className="address" data-security={security}>
+      <RenderControl tab={tab} />
       <span className="address-badge" title={security === 'secure' ? 'Secure connection' : security === 'insecure' ? 'Not secure' : undefined}>
         {security === 'secure' ? <LockIcon /> : security === 'insecure' ? <NotSecureIcon /> : <SearchIcon />}
       </span>

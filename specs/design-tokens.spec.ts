@@ -1814,6 +1814,7 @@ const RENDER_CONTROL_HOVER = '.render-control:hover';
 const RENDER_CONTROL_FOCUS = '.render-control:focus-visible';
 const RENDER_CONTROL_FOCUS_HOVER = '.render-control:focus-visible:hover';
 const ADDRESS_INPUT_FOCUSED = '.address:has(> .address-input:focus)';
+const NOTES_LIST_FOCUSED = '.render-notes:has(> .render-notes-list:focus-visible)';
 
 /** A shared control's hover in `styles.css` (TEXT_COLOUR_RULES, FOCUS_RING_RULES and DISABLED_CONTROLS of the panel stylesheets). */
 const CHIP_HOVER = ".seo-chip-button:hover:where(:not(:disabled, [aria-pressed='true']))";
@@ -2834,7 +2835,7 @@ export const FOCUS_RING_RULES = [
     element: ['.status-render-profile', ".status-tab-overrides[data-status='failed']", '.status-render-profile:focus-visible'],
     why: 'the status bar\'s failed-overrides chip, focused',
   },
-  { stylesheet: 'styles.css', element: ['.render-notes-list', '.render-notes-list:focus-visible'], why: 'the render notes row\'s list, focused to scroll it' },
+  { stylesheet: 'styles.css', element: ['.render-notes', NOTES_LIST_FOCUSED], why: 'the render notes row, its list focused to scroll it (the row draws the ring: the list is inside its clip)' },
   { stylesheet: 'styles.css', element: ['.render-custom-input', '.render-custom-ua', '.render-custom-input:focus-visible'], why: 'the custom field\'s user agent, focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.render-custom-input', '.render-custom-geo', '.render-custom-input:focus-visible'], why: 'the custom field\'s latitude, longitude and accuracy, focused' },
   { stylesheet: 'styles.css', element: ['.render-custom-button', '.render-custom-button:focus-visible'], why: 'the custom field\'s Cancel, focused' },

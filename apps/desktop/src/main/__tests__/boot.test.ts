@@ -74,26 +74,25 @@ describe('main window', () => {
     const px = (name: string) => Number(tokens.match(new RegExp(`${name}:\\s*(\\d+)px;`))![1]);
     const [space1, space4, space6, control, chip] = [px('--space-1'), px('--space-4'), px('--space-6'), px('--h-control'), px('--h-chip')];
     expect([space1, space4, space6, control, chip]).toEqual([4, 12, 24, 34, 28]);
-    // The chrome row's fixed part, its tools counted from CHROME_ROW (all but the address bar): its padding,
+    // The chrome row's fixed part, its tools counted from CHROME_ROW (all but the address bar and the render
+    // control inside it, which ADDRESS_MIN_WIDTH_PX counts): its padding,
     // the tools, a gap between each two of them but across the address bar, where it is one on either side
     // (so as many gaps as tools), and the two groups' --space-6 margins. A new tool raises it, or this goes red.
-    const tools = CHROME_ROW.filter((id) => id !== 'address').length;
+    const tools = CHROME_ROW.filter((id) => id !== 'address' && id !== 'render-control').length;
     expect(tools).toBe(6);
     const fixed = 2 * space4 + tools * control + tools * space1 + 2 * space6;
     expect(fixed).toBe(CHROME_ROW_FIXED_PX);
     expect(CHROME_ROW_MIN_FIT_PX).toBe(CHROME_ROW_FIXED_PX + ADDRESS_MIN_WIDTH_PX);
-    expect([CHROME_ROW_FIXED_PX, CHROME_ROW_MIN_FIT_PX]).toEqual([300, 502]);
+    expect([CHROME_ROW_FIXED_PX, CHROME_ROW_MIN_FIT_PX]).toEqual([300, 552]);
     // The row with the address bar at its minimum fits the window's minimum, which keeps the narrow window's layout.
     expect(CHROME_ROW_MIN_FIT_PX).toBeLessThanOrEqual(CHROME_MIN_CONTENT_WIDTH_PX);
     expect(CHROME_MIN_CONTENT_WIDTH_PX - CHROME_ROW_FIXED_PX).toBe(364);
     expect(CHROME_MIN_CONTENT_WIDTH_PX).toBe(664);
     // The page header's minimum fits the page sheet's (PAGE_MIN_WIDTH): its padding, the active tab at its
-    // readable minimum with its ring room, New tab (its start margin into the tablist's ring room) and the
-    // render control's icon button (no profile), both --h-chip, and a gap before each. The folded chip's worst
-    // case is `folded-header-fits-the-page-minimum` (render-control-styles.test.ts).
-    expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab', 'render-control']);
-    const header = 2 * space1 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * space1) + space1 + (chip - space1) + space1 + chip;
-    expect(header).toBe(198);
+    // readable minimum with its ring room, a gap, then New tab (--h-chip). Nothing else is in the header.
+    expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab']);
+    const header = 2 * space1 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * space1) + space1 + chip;
+    expect(header).toBe(170);
     expect(header).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
     // The minimum counts the frame (the fake's is 16px wide): the content's minimum plus it; the height is kept.
     // On macOS and Windows the row also gives the window's controls their room (title-bar.spec.ts).
