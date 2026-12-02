@@ -234,9 +234,11 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   row cards are `--bg-surface` at `--r-md` with `--e-ring` and a transparent 1px border (1px less
   padding: `--seo-card-edge`, `--seo-card` and `--shadow-card` → `--e-ring`); buttons are `--h-control`
   pills on `--bg-surface` with `--e-raised` (hover lays `--bg-hover` over them), the primary one
-  `--accent`, as the agent panel's; fields and selects are `--h-control` tall at `--r-sm` with
-  `--e-raised` and a transparent border (`--border-field`); focus shows `--focus-ring` beside a
-  transparent 2px outline everywhere (it was a 2px `--accent` outline). A chosen radio row is the
+  `--accent`, as the agent panel's; fields and selects are `--h-control` tall at `--r-sm` with a 1px
+  `--switch-off` border and no shadow (`FIELD_EDGES`: 3:1 against the card and the sheet; they took
+  `--e-raised` and a transparent border for `--border-field`, about 1.1:1 against the card in light and
+  1.34:1 in dark, so an empty Host or Port field could barely be seen: issue #25); focus shows
+  `--focus-ring` beside a transparent 2px outline everywhere (it was a 2px `--accent` outline). A chosen radio row is the
   screen's: `--accent-soft` ringed in `--accent`, its mark an `--icon-size` ring of `--switch-off`, a
   5px `--accent` one when chosen (borders, so forced colours draw both; the screen's inset shadows and
   the old radial gradient would vanish there). The switch is the screen's: a 36px × `--h-badge` track
@@ -1464,6 +1466,13 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   more (its `under` too: the badge on an inactive or hovered tab). An entry with `rest: 'canvas'` (the badge)
   resolves `border-color` to `Canvas` over its first selector alone with the forced-colours rules read: at
   rest it draws no edge there, so a solid state is not the rest's transparent border repainted. Every selector named is one of the stylesheet's.
+- **Scenario: field-edges-reach-three-to-one** — for each `FIELD_EDGES` entry (Settings' fields and
+  selects: the Locations form's, a data source's key fields and the "Check via API uses" select), in
+  light and dark, the cascade over its `element` selectors resolves `border-color` to `var(<edge>)`,
+  `border-style` to `solid`, `border-width` to its `width` and `box-shadow` to `none` (the border is the
+  whole edge at rest), and `CONTRAST_PAIRS` holds the edge, as it is, on each of its `fills` (the
+  field's own fill and what lies outside it) at 3:1 or more. Signal's outline alone (`--e-raised` round a
+  transparent border) fails it. Every selector named is one of the stylesheet's.
 - **Scenario: no-other-stylesheet-declares-root-tokens** — no other renderer stylesheet declares a
   custom property in a rule whose selector starts with `:root` or `html` (`html.x`,
   `:where(:root)`, … included).
