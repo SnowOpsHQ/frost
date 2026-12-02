@@ -55,17 +55,16 @@ input {
    --h-status; text on the --text-* tokens (Geist). */
 .chrome {
   display: grid;
-  /* Rows: the chrome row (fixed, specs/tabs.feature.md, The chrome row), permission prompt,
-     render-profile editor bar, find bar, update notice, the workspace stack (the workspace, then the
-     devtools drawer), status bar. The prompt row is empty (0 high)
-     unless the active tab shows a permission prompt; the editor bar's row is empty unless it is open
-     (render-profile.feature.md); the find bar's unless the active tab's is open
+  /* Rows: the chrome row (fixed, specs/tabs.feature.md, The chrome row), permission prompt, find bar,
+     update notice, the workspace stack (the workspace, then the devtools drawer), status bar. The
+     prompt row is empty (0 high) unless the active tab shows a permission prompt; the find bar's
+     unless the active tab's is open
      (browser-polish.feature.md); the update notice's unless it has something to show
      (update-client.feature.md); the drawer's band is there only while it is open
      (devtools.feature.md). The command palette's sheet and the History sheet are not rows: they sit
      at the top of the workspace's page column (command-palette.spec.ts). Each takes its height from
      the page area, so the tab's view is laid out clear of them all. */
-  grid-template-rows: var(--h-chrome) auto auto auto auto minmax(0, 1fr) var(--h-status);
+  grid-template-rows: var(--h-chrome) auto auto auto minmax(0, 1fr) var(--h-status);
   height: 100%;
   /* The workspace's own width (its stack spans the one column): under TIGHT_WORKSPACE_BELOW the
      workspace's gaps and inset are --space-1 (end of this file; specs/workspace-layout.feature.md). */
@@ -136,7 +135,9 @@ input {
 
 /* The top of the page sheet (specs/tabs.feature.md, The page header; workspace-layout.feature.md, The
    page sheet): PAGE_HEADER_HEIGHT_PX, on the sheet's own --bg-sheet, holding the tablist, New tab right
-   after it and the render-profile toggle at its end. New tab and the toggle never shrink. As room runs
+   after it and the render control at its end. New tab and the control's buttons never shrink; the
+   render chip's text truncates and the chip folds before any tab shrinks (render-profile.feature.md,
+   The render control). As room runs
    out the background tabs shrink to --tab-min and the active one to --active-tab-min, then the tablist
    scrolls; it always shows the active tab, whole, with its ring room (--one-tab). It is its own size
    container (it measures its own width, not the window's). It never drags the window, and clips
@@ -403,11 +404,9 @@ input {
   margin-inline-start: var(--space-6);
 }
 
-/* The render-profile toggle at the page header's end: the header's free room goes before it. --h-chip
-   there, as New tab, so its focus ring fits the header. */
-.page-header > .render-toggle {
-  width: var(--h-chip);
-  height: var(--h-chip);
+/* The render control at the page header's end: the header's free room goes before it. Its buttons are
+   --h-chip, as New tab, so their focus rings fit the header. */
+.page-header > .render-control {
   margin-inline-start: auto;
 }
 
@@ -6003,108 +6002,229 @@ input {
 }
 
 /* ==== Render profiles (Phase 2.5 Task 1, specs/render-profile.feature.md) ======================== */
-/* The editor bar gets a grid row of its own under the prompt row (0 high while closed; `.chrome` in
-   Layout), so the page area makes room for it: nothing is ever drawn over a tab's view.
-   Signal (specs/design-tokens.feature.md, The rest of the browser chrome): one accent, no second hue;
-   the editor bar is a band (the canvas's band slot). */
+/* Signal (specs/design-tokens.feature.md, The rest of the browser chrome): one accent, no second hue.
+   The page header's render control, the notes row under it and the custom field (render-profile.feature.md,
+   The render control, The notes row, The custom field; RenderControl.tsx). Nothing is ever drawn over a
+   tab's view: the notes row pushes the page column down. */
 
-.render-slot {
-  min-width: 0;
-}
+/* ---- The render control ---- */
 
-/* A profile or tab overrides in force: --accent on --accent-soft, as the pressed SEO sidebar toggle. */
-.render-toggle[data-active='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-/* The tool's own border (a box-shadow here would replace .tool's --focus-ring when focused). */
-.render-toggle[aria-pressed='true'] {
-  border-color: var(--accent);
-}
-
-/* Under forced colours, pressed as the SEO sidebar toggle is (FORCED_COLOURS_PRESSED): after the rule
-   above, which would otherwise win at the same weight. */
-@media (forced-colors: active) {
-  .render-toggle[aria-pressed='true'] {
-    border-color: Highlight;
-  }
-}
-
-/* ---- Editor bar ---- */
-
-/* A band, as the permission prompt: --accent-soft at --r-md, inset under the chrome row, no edge or
-   shadow; the transparent border is the edge forced colours draw (1px less padding). */
-.render-bar {
+/* Its buttons sit --space-1 apart, which is also a focused button's ring room (RENDER_CONTROL_SIZE). It
+   takes all of the header's shrinking (its shrink factor dwarfs the tablist's) until the chip's text is
+   gone, so the summary truncates before any tab shrinks; RenderControl.tsx folds the chip once its text
+   is narrower than RENDER_CONTROL_SIZE.textMin. */
+.render-control {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-height: 44px;
-  margin: 0 var(--space-3) var(--space-3);
-  padding: calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--text);
-  font: var(--text-small);
-  animation: prompt-in var(--dur-base) var(--ease-out) backwards;
-}
-
-.render-bar-row {
-  display: flex;
-  flex-wrap: wrap;
+  flex: 0 1000000 auto;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
-  min-width: 0;
+  gap: var(--space-1);
 }
 
-/* "Render as", "This tab only": --text-faint on the band would be under 4.5:1. */
-.render-bar-title {
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-/* The quick profiles: --h-chip secondary pills (the canvas's band buttons). */
-.render-chip {
-  height: var(--h-chip);
-  padding: 0 calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
-  transition: box-shadow var(--dur-fast) var(--ease-out);
-}
-
-.render-chip:hover:where(:not(:disabled)) {
-  box-shadow:
-    inset 0 0 0 var(--h-chip) var(--bg-hover),
-    var(--e-raised);
-}
-
-.render-chip:disabled {
-  background: var(--bg-subtle);
-  box-shadow: none;
-  color: var(--text-faint);
-}
-
-.render-bar-close {
+/* The icon button (no profile, no overrides), Reload to apply folded, Reset and the notes toggle: --h-chip
+   squares on the chrome's icon button (.tool). */
+.render-control-button,
+.render-control-tool {
   width: var(--h-chip);
   height: var(--h-chip);
 }
 
-.render-field {
+/* The chip: an --h-chip pill, --accent on --accent-soft (as the pressed SEO sidebar toggle); its
+   transparent border is the edge forced colours draw. Its inline room is RENDER_CONTROL_SIZE.chipInline,
+   the border included. */
+.render-control-chip {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-2) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: var(--text-small);
+  font-weight: 500;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* Hovered: --bg-hover over the tint, and --accent-hover ink (--accent there is 4.07:1 in dark). */
+.render-control-chip:hover {
+  box-shadow: inset 0 0 0 var(--h-chip) var(--bg-hover);
+  color: var(--accent-hover);
+}
+
+/* A failure (the profile's or the overrides'): -ink on -soft, the token sheet's pairing. */
+.render-control-chip[data-failed='true'] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+/* Folded: the icon and its marks, nothing between them (RENDER_CONTROL_SIZE). */
+.render-control[data-folded='true'] .render-control-chip {
+  gap: 0;
+}
+
+.render-control-icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+/* The summary: a one-column grid whose track is minmax(0, max-content), so the chip asks for its whole
+   text but its least width leaves the text out (an ellipsis box alone would count its whole text). */
+.render-control-text {
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  min-width: 0;
+}
+
+.render-control-text > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The warning and pin marks: RENDER_CONTROL_SIZE.mark squares. */
+.render-control-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+}
+
+.render-control-mark > .icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* "Not the real crawler": outlined in the chip's own ink, never truncated. */
+.render-control-tag {
+  flex: none;
+  padding: 0 calc(var(--space-1) - 1px);
+  border: 1px solid currentColor;
+  border-radius: var(--r-pill);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* Reload to apply: the primary button, --on-accent on --accent. */
+.render-control-reload {
+  flex: none;
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-3) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--text-small);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.render-control-reload:hover {
+  background: var(--accent-hover);
+}
+
+/* The notes toggle while its row is open: pressed, as the SEO sidebar toggle. */
+.render-notes-toggle[aria-expanded='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.render-control-chip:focus-visible,
+.render-control-reload:focus-visible,
+.render-notes:focus-visible,
+.render-custom-input:focus-visible,
+.render-custom-button:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* Under forced colours, pressed as the SEO sidebar toggle is (FORCED_COLOURS_PRESSED). */
+@media (forced-colors: active) {
+  .render-notes-toggle[aria-expanded='true'] {
+    border-color: Highlight;
+  }
+}
+
+/* ---- The notes row ---- */
+
+/* Between the page header and the page column, on --bg-surface at --r-md, inset as the column is; at most
+   RENDER_NOTES_MAX_HEIGHT, scrolling inside (it takes keyboard focus to scroll). The transparent border is
+   the edge forced colours draw. */
+.render-notes {
+  flex: none;
+  max-height: min(30%, 120px);
+  margin: 0 var(--space-1) var(--space-1);
+  padding: calc(var(--space-2) - 1px) calc(var(--space-3) - 1px);
+  overflow-y: auto;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
   color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.render-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.render-note {
+  padding: 2px var(--space-2);
+  border-radius: var(--r-sm);
+}
+
+/* Cookies off: -ink on -soft. */
+.render-note[data-tone='warn'] {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+/* A failure. */
+.render-note[data-tone='danger'] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+/* ---- The custom field ---- */
+
+/* It takes the page header's place, which may wrap to more rows while it is open. */
+.page-header[data-mode='custom'] {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 40px;
+  padding-block: var(--space-1);
+}
+
+.render-custom {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  padding-inline: var(--space-1);
+}
+
+.render-custom-title {
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-weight: 500;
 }
 
 /* Fields: --h-chip pills on --bg-surface with --e-raised (--radius-field → --r-pill). */
-.render-field select,
-.render-custom-ua {
+.render-custom-input {
+  min-width: 0;
   height: var(--h-chip);
   padding: 0 calc(var(--space-3) - 1px);
   border: 1px solid transparent;
@@ -6117,42 +6237,38 @@ input {
 
 .render-custom-ua {
   flex: 1 1 220px;
-  min-width: 160px;
   max-width: 420px;
-  padding: 0 calc(var(--space-4) - 1px);
   font: var(--text-mono);
 }
 
-.render-check {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
+.render-custom-geo {
+  flex: 0 1 110px;
+  min-width: 72px;
+}
+
+/* Set (primary) and Cancel (secondary): --h-chip pills. */
+.render-custom-button {
+  flex: none;
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
   color: var(--text);
-  white-space: nowrap;
-}
-
-.render-check input {
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-/* A label whose box is disabled: the disabled ink, not a fade (the native box keeps its own disabled look). */
-.render-check:has(input:disabled) {
-  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
-}
-
-.render-bar-error {
-  color: var(--danger-ink);
   font: var(--text-small);
+  font-weight: 500;
 }
 
-/* Notes: -ink on -soft (they were --text-muted on a 10% --caution tint). */
-.render-bar-note {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--r-sm);
-  background: var(--warn-soft);
-  color: var(--warn-ink);
+.render-custom-set {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+
+.render-custom-error {
+  flex-basis: 100%;
+  color: var(--danger-ink);
   font: var(--text-small);
 }
 
@@ -6177,118 +6293,6 @@ input {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1;
-}
-
-/* Outlined, not filled: a white 18% fill left its 11px text at 3.5:1 in light. The edge is all that
-   groups it: at 62% it is 3.41:1 on the header in light, 3.42:1 in dark. */
-.render-frame-tag {
-  flex: none;
-  padding: 0 calc(var(--space-2) - 1px);
-  border: 1px solid color-mix(in srgb, var(--on-accent) 62%, transparent);
-  border-radius: var(--r-pill);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-.render-frame-spacer {
-  flex: 1;
-}
-
-/* The header's buttons: --h-badge pills outlined in --on-accent at 62%, as the tags (no weaker edge on a
-   control than on a label), --accent-hover under the pointer. */
-.render-frame-button {
-  flex: none;
-  height: var(--h-badge);
-  padding: 0 calc(var(--space-3) - 1px);
-  border: 1px solid color-mix(in srgb, var(--on-accent) 62%, transparent);
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: inherit;
-  font-weight: 500;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-
-.render-frame-button:hover:where(:not(:disabled)) {
-  background: var(--accent-hover);
-}
-
-/* Reload to apply: --on-accent with --accent text (it was literal white). */
-.render-frame-primary {
-  border-color: transparent;
-  background: var(--on-accent);
-  color: var(--accent);
-}
-
-.render-frame-primary:hover:where(:not(:disabled)) {
-  background: var(--on-accent);
-  box-shadow: inset 0 0 0 var(--h-badge) var(--bg-hover);
-}
-
-/* In the editor bar the same buttons are the band's: --h-chip, secondary on --bg-surface, Apply primary. */
-.render-bar .render-frame-button {
-  height: var(--h-chip);
-  padding: 0 calc(var(--space-5) - 1px);
-  border-color: transparent;
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
-}
-
-.render-bar .render-frame-button:hover:where(:not(:disabled)) {
-  box-shadow:
-    inset 0 0 0 var(--h-chip) var(--bg-hover),
-    var(--e-raised);
-}
-
-.render-bar .render-frame-primary {
-  background: var(--accent);
-  box-shadow: none;
-  color: var(--on-accent);
-}
-
-.render-bar .render-frame-primary:hover:where(:not(:disabled)) {
-  background: var(--accent-hover);
-  box-shadow: none;
-}
-
-.render-bar .render-frame-button:disabled {
-  background: var(--bg-subtle);
-  box-shadow: none;
-  color: var(--text-faint);
-}
-
-/* A tag in the bar (CSS off): a chip on --bg-surface. */
-.render-bar .render-frame-tag {
-  border-color: transparent;
-  background: var(--bg-surface);
-  color: var(--text-muted);
-}
-
-.render-chip:focus-visible,
-.render-frame-button:focus-visible,
-.render-bar .render-frame-button:focus-visible,
-.render-field select:focus-visible,
-.render-custom-ua:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-/* A native checkbox draws no box-shadow ring: an --accent outline. */
-.render-check input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* Forced colours replace the colours that say disabled (FORCED_COLOURS_BUSY). */
-@media (forced-colors: active) {
-  .render-chip:disabled,
-  .render-bar .render-frame-button:disabled,
-  .render-check:has(input:disabled) {
-    border-color: GrayText;
-    color: GrayText;
-  }
 }
 
 /* ---- Tab badge and status chip ---- */
@@ -6364,23 +6368,6 @@ input {
   color: var(--danger-ink);
 }
 
-.render-overrides-failed {
-  background: var(--danger-soft);
-  color: var(--danger-ink);
-}
-
-.render-geo-custom {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.render-geo-field {
-  flex: 0 1 110px;
-  min-width: 80px;
-  max-width: 130px;
-}
-
 .status-render-profile-icon {
   width: 13px;
   height: 13px;
@@ -6411,11 +6398,6 @@ input {
   font: var(--text-small);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .render-bar {
-    animation: none;
-  }
-}
 /* ==== End render profiles ===================================================================== */
 
 /* Content panel ------------------------------------------------------------------------------
@@ -11329,7 +11311,6 @@ input {
 
   .prompt-bar,
   .find-bar,
-  .render-bar,
   .update-bar {
     margin: 0 var(--space-1) var(--space-1);
   }

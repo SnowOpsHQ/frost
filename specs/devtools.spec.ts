@@ -49,7 +49,9 @@ export const DEVTOOLS_DEFAULT_OPEN = false;
  * (never below `min`). The CSS clamps it too (`max-height`), so a short window never hides the page.
  * `pageMinVisible` is the page sheet's height: its header (`PAGE_HEADER_HEIGHT_PX`, `tabs.spec.ts`) and
  * foot inset (`PAGE_SHEET_INSET`, `workspace-layout.spec.ts`) are inside it, so under a drawer at its
- * tallest the tab's view keeps 116px.
+ * tallest the tab's view keeps 116px. The render notes row, while open, is inside it too
+ * (`RENDER_NOTES_MAX_HEIGHT`, `render-profile.spec.ts`: at most 30% of the sheet, 48px of 160, and its
+ * 4px foot margin), so the view then keeps 64px.
  */
 export const DEVTOOLS_HEIGHT = {
   default: 280,

@@ -1,10 +1,10 @@
-// Spec: specs/render-profile.spec.ts (renderProfileSummary, fitRenderViewport, RELOAD_TO_APPLY_LABEL, PROFILE_FAILED_NOTE,
+// Spec: specs/render-profile.spec.ts (renderProfileSummary, fitRenderViewport, RELOAD_TO_APPLY_LABEL,
 // MAX_CUSTOM_USER_AGENT_LENGTH, CRAWLER_USER_AGENTS)
 // Acceptance: specs/render-profile.feature.md (Visible state)
 import { describe, expect, test } from 'vitest';
-import { DEFAULT_RENDER_PROFILE, fitRenderViewport, MAX_CUSTOM_USER_AGENT_LENGTH, PROFILE_FAILED_NOTE, type TabRenderProfile } from '@app/specs/render-profile.spec';
+import { DEFAULT_RENDER_PROFILE, fitRenderViewport, MAX_CUSTOM_USER_AGENT_LENGTH, type TabRenderProfile } from '@app/specs/render-profile.spec';
 import { DEFAULT_TAB_OVERRIDES, GEOLOCATION_PRESETS, TAB_OVERRIDES_FAILED_NOTE } from '@app/specs/render-profile.spec';
-import { badgeLabel, chipText, draftOf, frameNotes, geolocationChoiceOf, geolocationDraftOf, geolocationOfDraft, outlineRect, overridesChipText, overridesFailedNote, profileOfDraft } from '../render-profile-view';
+import { badgeLabel, chipText, draftOf, geolocationChoiceOf, geolocationDraftOf, geolocationOfDraft, outlineRect, overridesChipText, overridesFailedNote, profileOfDraft } from '../render-profile-view';
 
 const state = (over: Partial<TabRenderProfile> = {}): TabRenderProfile => ({
   profile: { ...DEFAULT_RENDER_PROFILE, device: 'phone', userAgent: 'googlebot-smartphone' },
@@ -26,8 +26,6 @@ describe('render-profile view', () => {
     expect(chipText(state())).toBe('Phone 412×915 · Googlebot smartphone');
     expect(chipText(state({ needsReload: true }))).toBe('Phone 412×915 · Googlebot smartphone · Reload to apply');
     expect(chipText(state({ status: 'failed', needsReload: true }))).toBe('Phone 412×915 · Googlebot smartphone · not applied');
-    expect(frameNotes(state())).toEqual({ failed: null, crawler: true });
-    expect(frameNotes(state({ status: 'failed', profile: { ...DEFAULT_RENDER_PROFILE, javascriptDisabled: true } }))).toEqual({ failed: PROFILE_FAILED_NOTE, crawler: false });
   });
 
   test('outline-follows-the-fit', () => {

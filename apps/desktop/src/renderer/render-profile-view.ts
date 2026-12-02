@@ -7,10 +7,8 @@ import {
   isDefaultTabOverrides,
   tabOverridesSummary,
   fitRenderViewport,
-  isCrawlerProfile,
   isDefaultRenderProfile,
   MAX_CUSTOM_USER_AGENT_LENGTH,
-  PROFILE_FAILED_NOTE,
   RELOAD_TO_APPLY_LABEL,
   renderProfileSummary,
   TAB_OVERRIDES_FAILED_NOTE,
@@ -44,11 +42,6 @@ export function chipText(state: TabRenderProfile): string {
   if (state.status === 'failed') return `${summary} · not applied`;
   if (state.needsReload) return `${summary} · ${RELOAD_TO_APPLY_LABEL}`;
   return summary;
-}
-
-/** The frame's notes, in order: why it failed, and the crawler caveat. */
-export function frameNotes(state: TabRenderProfile): { readonly failed: string | null; readonly crawler: boolean } {
-  return { failed: state.status === 'failed' ? PROFILE_FAILED_NOTE : null, crawler: isCrawlerProfile(state.profile) };
 }
 
 /**

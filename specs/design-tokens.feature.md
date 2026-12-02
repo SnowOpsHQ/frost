@@ -332,8 +332,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   interaction states, where they agree. The two rows it kept are one row since the merged row's PR
   (below). The chrome's classes share no prefix, so its `SIGNAL_SURFACES` entry lists them with
   its keyframes and no `selectorPrefix`; the shared `.icon` (now `--icon-size`) and `.visually-hidden`,
-  the new tab's view, the error panels and the bars later PRs move (the render-profile editor bar and
-  chips, the find bar, History, the update notice) stay out. The rows sit on `--bg-window` (no separate
+  the new tab's view, the error panels and the bars later PRs move (the render profile's parts, the
+  find bar, History, the update notice) stay out. The rows sit on `--bg-window` (no separate
   strip: `--bg-strip` is `removed`); the status bar is `--h-status`, 28px where it was 26
   (`--tabstrip-height`, `--toolbar-height` and `--status-height` are `removed`). Text is Geist from the
   `--text-*` tokens: tabs, the address and the prompt `--text-body`, the status bar `--text-small` with

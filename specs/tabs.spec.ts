@@ -75,7 +75,7 @@ export type TabCommand = keyof typeof RESERVED_TAB_SHORTCUTS;
  * the AI agent's (its panel opens at the window's right edge, near it; `agent-panel.feature.md`, Toggle)
  * and, last, the Settings button (`SETTINGS_BUTTON`, `account-settings.spec.ts`). Each entry is the
  * control's `data-testid`; a disabled tool (Back or Forward with nowhere to go, Reload on an empty tab)
- * is skipped. The tab strip, New tab and the render-profile toggle left it for the page header
+ * is skipped. The tab strip, New tab and the render-profile toggle (now the render control) left it for the page header
  * (`PAGE_HEADER`) in the Browser-menu plan (layout 1A); New tab followed the address bar until the
  * second polish round. The canvas also draws an "Ask frost" button and a score on the SEO sidebar
  * toggle: neither is here yet.
@@ -88,11 +88,10 @@ export type ChromeRowControl = (typeof CHROME_ROW)[number];
  * `PAGE_HEADER_HEIGHT_PX` header at the top of the page's own sheet, holding, in this DOM order (also
  * the Tab order), the tablist (it contributes only its active tab to the Tab order: roving tabindex),
  * the new-tab button right after it (its sibling, never inside it: a `tablist` holds only `tab`s, and
- * a scroller would scroll it away) and the render control at its end. Each entry is the control's
- * `data-testid`, today's ids: the render control is the existing render-profile toggle until it is
- * replaced (`RENDER_CONTROL_TEST_IDS.control`).
+ * a scroller would scroll it away) and the render control at its end (`RENDER_CONTROL_TEST_IDS.control`,
+ * `render-profile.spec.ts`). Each entry is the control's `data-testid`.
  */
-export const PAGE_HEADER = ['tab-strip', 'new-tab', 'render-profile-toggle'] as const;
+export const PAGE_HEADER = ['tab-strip', 'new-tab', 'render-control'] as const;
 export type PageHeaderControl = (typeof PAGE_HEADER)[number];
 
 /** The chrome row's height in CSS px: Signal's `--h-chrome` (`design-tokens.spec.ts`). */

@@ -89,8 +89,9 @@ describe('main window', () => {
     expect(CHROME_MIN_CONTENT_WIDTH_PX).toBe(664);
     // The page header's minimum fits the page sheet's (PAGE_MIN_WIDTH): its padding, the active tab at its
     // readable minimum with its ring room, New tab (its start margin into the tablist's ring room) and the
-    // render-profile toggle, both --h-chip, and a gap before each.
-    expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab', 'render-profile-toggle']);
+    // render control's icon button (no profile), both --h-chip, and a gap before each. The folded chip's worst
+    // case is `folded-header-fits-the-page-minimum` (render-control-styles.test.ts).
+    expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab', 'render-control']);
     const header = 2 * space1 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * space1) + space1 + (chip - space1) + space1 + chip;
     expect(header).toBe(198);
     expect(header).toBeLessThanOrEqual(PAGE_MIN_WIDTH);

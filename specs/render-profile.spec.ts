@@ -448,6 +448,10 @@ export const RENDER_CONTROL_TEST_IDS = {
   chip: 'render-control-chip',
   reload: 'render-control-reload',
   reset: 'render-control-reset',
+  pin: 'render-control-pin',
+  crawler: 'render-control-crawler',
+  warning: 'render-control-warning',
+  status: 'render-control-status',
   notesToggle: 'render-notes-toggle',
   notes: 'render-notes',
   customField: 'render-custom-field',
@@ -704,3 +708,11 @@ export const RENDER_CONTROL_SIZE = { button: 28, icon: 16, chipInline: 6, mark: 
  * both Reset items), never a control's ring room. It fits (318 of 320), so Reset stays.
  */
 export const RENDER_RESET_WHEN_FOLDED = true;
+
+/**
+ * The custom field's group name, by the Custom… item that asked for it (`BrowserState.renderCustomRequest`'s
+ * `kind`), and its two buttons.
+ */
+export const RENDER_CUSTOM_FIELD_LABELS = { 'user-agent': 'Custom user agent', location: 'Custom location' } as const;
+export const RENDER_CUSTOM_SET_LABEL = 'Set' as const;
+export const RENDER_CUSTOM_CANCEL_LABEL = 'Cancel' as const;
