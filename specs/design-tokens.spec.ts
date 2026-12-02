@@ -3254,3 +3254,49 @@ export const TAILWIND_FENCE = {
   readonly radius: Readonly<Record<string, TokenName>>;
   readonly spacing: TokenName;
 };
+
+const SHADCN_UI = { repository: 'github.com/shadcn-ui/ui', commit: 'c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7', licence: 'MIT' } as const;
+const AI_ELEMENTS = { repository: 'github.com/vercel/ai-elements', commit: 'ca8be600bfd01b3131f9bf6134b51602a71f4374', licence: 'Apache-2.0' } as const;
+
+/**
+ * The shadcn components copied into the renderer (plan `docs/plans/agent-surfaces.md`, Decision 11), as shadcn
+ * intends: AI Elements' `Suggestion` and `Queue` item family, and the shadcn/ui primitives they and the surface
+ * need. Each `file` (relative to the renderer) opens with a header naming its `repository`, upstream `path`,
+ * `commit` and `licence`, and saying what frost changed; every file in `TAILWIND_FENCE.vendored` is listed here.
+ * A `control` draws an element the user operates (a button), so its class strings hold `VENDORED_CONTROL_STATES`.
+ */
+export interface VendoredComponent {
+  readonly file: string;
+  readonly repository: string;
+  readonly path: string;
+  readonly commit: string;
+  readonly licence: 'MIT' | 'Apache-2.0';
+  readonly control: boolean;
+}
+
+export const VENDORED_COMPONENTS = [
+  { file: 'components/ui/button.tsx', ...SHADCN_UI, path: 'apps/v4/registry/new-york-v4/ui/button.tsx', control: true },
+  { file: 'components/ui/badge.tsx', ...SHADCN_UI, path: 'apps/v4/registry/new-york-v4/ui/badge.tsx', control: false },
+  { file: 'components/ui/card.tsx', ...SHADCN_UI, path: 'apps/v4/registry/new-york-v4/ui/card.tsx', control: false },
+  { file: 'components/ai-elements/suggestion.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/suggestion.tsx', control: false },
+  { file: 'components/ai-elements/queue.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/queue.tsx', control: false },
+] as const satisfies readonly VendoredComponent[];
+
+/**
+ * The house rules for a control's states, which the cascade guards cannot see in generated utilities, as the
+ * utilities a vendored control's class strings hold (`TAILWIND_FENCE`):
+ * - `focus`: focus shows as an outline (forced colours draw it), the app ring's 2px accent at a 2px offset;
+ * - `edge`: a border, which forced colours draw even where it is transparent or faint;
+ * - `disabled`: disabled text dims to `DISABLED_INK`, and under forced colours its text and edge are `GrayText`;
+ * - `refused`: no `ring` or `shadow` (a box-shadow, which forced colours drop), no `outline-none` or
+ *   `outline-hidden`, and no opacity (a fade dims the colours that say a state, and the focus outline).
+ * And for every vendored file and the surface module, `unclipped`: no utility truncates, clips or transforms text,
+ * so a suggestion's label is drawn whole, character for character (`agent-surfaces.spec.ts`, `isSuggestionLabel`).
+ */
+export const VENDORED_CONTROL_STATES = {
+  focus: ['tw:focus-visible:outline-2', 'tw:focus-visible:outline-offset-2', 'tw:focus-visible:outline-primary'],
+  edge: 'tw:border',
+  disabled: ['tw:disabled:text-disabled', 'tw:forced-colors:disabled:text-graytext', 'tw:forced-colors:disabled:border-graytext'],
+  refused: /(?:^|:)(?:ring|inset-ring|shadow|inset-shadow|drop-shadow|outline-none|outline-hidden|opacity)(?:-|$)/,
+  unclipped: /(?:^|:)(?:truncate|line-clamp-[\w-]+|text-ellipsis|text-clip|text-nowrap|whitespace-nowrap|whitespace-pre|overflow-hidden|overflow-clip|overflow-[xy]-(?:hidden|clip)|uppercase|lowercase|capitalize)$/,
+} as const;

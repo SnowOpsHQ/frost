@@ -2,7 +2,8 @@
 
 Spec: `specs/design-tokens.spec.ts` (`TOKENS_STYLESHEET`, `SIGNAL_TOKENS`, `THEMED_SIGNAL_GROUPS`,
 `SIGNAL_NAMES_WITH_LEGACY_VALUES`, `LEGACY_TOKEN_MIGRATION`, `CONTRAST_PAIRS`, `GRAPHICS_ONLY_COLOURS`, `HEX_COLOUR_RATCHET`, `SIGNAL_SURFACES`,
-`FONTS_STYLESHEET`, `GEIST_PACKAGE`, `GEIST_FONTS_ALIAS`, `TEXT_BODY_EMPHASIS_WEIGHT`, `BUNDLED_FONTS`, `BASE_TYPE`, `TEXT_TYPE_RULES`, `TAILWIND_FENCE`). Source of truth:
+`FONTS_STYLESHEET`, `GEIST_PACKAGE`, `GEIST_FONTS_ALIAS`, `TEXT_BODY_EMPHASIS_WEIGHT`, `BUNDLED_FONTS`, `BASE_TYPE`, `TEXT_TYPE_RULES`, `TAILWIND_FENCE`, `VENDORED_COMPONENTS`,
+`VENDORED_CONTROL_STATES`). Source of truth:
 the Signal token sheet (its values and its Migration table) and the round-2 council decisions.
 Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.tsx`. Each line maps to one named test.
 
@@ -1541,6 +1542,15 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   that read every stylesheet parse its source too (and pass: it has no selector, no hex, no `font`); the
   cascade guards resolve selectors it does not have, so this scenario checks their house rules on the
   generated utilities and the vendored class strings instead.
+  The vendored components (`VENDORED_COMPONENTS`, every file in the vendored folders) and the surface
+  module: each vendored file's header names its upstream repository, path, commit and licence and what
+  frost changed; every utility in their class strings carries the prefix (none would make a rule without
+  it) and makes a rule (so no palette colour, removed size or typo), with no arbitrary value, no palette
+  colour and nothing that truncates, clips or transforms text; Tailwind's output for all of them passes the
+  checks above and draws no graphics-only colour as text; no `style` prop and no `dangerouslySetInnerHTML`;
+  a `<button>` is drawn only by the vendored `Button`, a control, whose class strings show focus as an
+  outline, keep a border forced colours draw, dim disabled text to `DISABLED_INK` (`GrayText` text and edge
+  under forced colours) and hold no ring, shadow, `outline-none` or opacity (`VENDORED_CONTROL_STATES`).
 - **Scenario: ring-edges-keep-a-forced-colours-border** (`apps/desktop/src/__tests__/edge-and-focus-styles.test.ts`; issue #25) — the
   command palette's card (`.palette`), its key hints (`.palette-kbd`) and Help's key hints (`.help-kbd`) draw
   their edge with `--e-ring`, a shadow forced colours drop, so each also has a `1px solid transparent` border
