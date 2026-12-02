@@ -1,7 +1,10 @@
-// Spec: specs/design-tokens.spec.ts (SIGNAL_TOKENS, LEGACY_TOKEN_MIGRATION, CONTRAST_PAIRS, GRAPHICS_ONLY_COLOURS, SIGNAL_SURFACES, BASE_TYPE, TEXT_TYPE_RULES, HEX_COLOUR_RATCHET, HOVER_OVERLAYS_SKIP_PRESSED, PRESSED_EDGES, STATE_EDGES, DISABLED_CONTROLS, FADES_SPARE_FOCUS, PASS_CHECK, LoadsBefore, CASCADE_CONTEXTS)
+// Spec: specs/design-tokens.spec.ts (TAILWIND_FENCE, SIGNAL_TOKENS, LEGACY_TOKEN_MIGRATION, CONTRAST_PAIRS, GRAPHICS_ONLY_COLOURS, SIGNAL_SURFACES, BASE_TYPE, TEXT_TYPE_RULES, HEX_COLOUR_RATCHET, HOVER_OVERLAYS_SKIP_PRESSED, PRESSED_EDGES, STATE_EDGES, DISABLED_CONTROLS, FADES_SPARE_FOCUS, PASS_CHECK, LoadsBefore, CASCADE_CONTEXTS)
 // Acceptance: specs/design-tokens.feature.md
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compile } from 'tailwindcss';
 import { expect, test } from 'vitest';
 import {
   BASE_TYPE,
@@ -30,6 +33,7 @@ import {
   SIGNAL_SURFACES,
   SIGNAL_TOKENS,
   TAB_STRIP,
+  TAILWIND_FENCE,
   TEXT_COLOUR_RULES,
   TEXT_TYPE_RULES,
   THEMED_SIGNAL_GROUPS,
@@ -1835,3 +1839,179 @@ test('hex-colours-do-not-grow', () => {
   }
   expect(count).toBeLessThanOrEqual(HEX_COLOUR_RATCHET);
 });
+
+// ---- Tailwind, fenced (TAILWIND_FENCE; design-tokens.feature.md and agent-surfaces.feature.md, tailwind-stays-fenced)
+//
+// How the guards above treat the agent surface's Tailwind source (`TAILWIND_FENCE.stylesheet`, a `.tw.css`).
+// It is a renderer stylesheet, so STYLESHEETS and RENDERER_SOURCES hold it:
+// - parsed, and passing: no-other-stylesheet-declares-root-tokens (its custom properties sit in `@theme
+//   inline`, never on `:root`), removed-legacy-tokens-are-gone, graphics-only-colours-draw-no-text (no rule
+//   sets a text colour, and its `@theme` colours read no graphics-only token), cascade-checks-read-every-at-rule
+//   (its declarations sit in an at-rule with no selector, which no cascade applies), body-sets-the-base-type (no
+//   root or body rule, no `font` or `font-family`), only-kept-marks-opt-out-of-forced-colours and
+//   hex-colours-do-not-grow (no hex);
+// - exempt: surface-rules-read-signal-tokens and the cascade guards (text colour and type, focus rings, forced
+//   colours, disabled controls, pressed and state edges) resolve the selectors their entries name, and the source
+//   has none: its rules are generated from class strings. So tailwind-stays-fenced checks what Tailwind
+//   generates from it (compiled here by Tailwind's own compiler, as `@tailwindcss/vite` builds it) and, for the
+//   house rules on states, the vendored components' class strings.
+
+const APP_REQUIRE = createRequire(fileURLToPath(new URL('../../package.json', import.meta.url)));
+const FENCE_BASE = path.dirname(`${RENDERER}${TAILWIND_FENCE.stylesheet}`);
+
+/** The fenced stylesheet compiled by Tailwind itself, its imports read from the app's own `tailwindcss`. */
+const compileFence = (css: string) =>
+  compile(css, {
+    base: FENCE_BASE,
+    loadStylesheet: async (id) => {
+      const file = APP_REQUIRE.resolve(id);
+      return { path: file, base: path.dirname(file), content: readFileSync(file, 'utf8') };
+    },
+  });
+
+/** Whether Tailwind's output has a rule for the class `name` (`tw:hover:bg-accent` is `.tw\:hover\:bg-accent…`). */
+const generates = (css: string, name: string) => {
+  const selector = `.${name.replace(/[^\w-]/g, (ch) => `\\${ch}`)}`;
+  return new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w\\\\-])`).test(css);
+};
+
+/** The fenced stylesheet's top-level statements (`@import …`, `@source …`) and its `@theme inline` entries. */
+function fenceSource(css: string): { statements: string[]; themes: number; theme: [string, string][] } {
+  const text = stripComments(css);
+  const blocks = [...text.matchAll(/@theme\s+inline\s*\{([^{}]*)\}/g)];
+  const outside = blocks.reduce((rest, block) => rest.replace(block[0], ''), text);
+  return {
+    statements: outside.split(';').map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean),
+    themes: blocks.length,
+    theme: (blocks[0]?.[1] ?? '')
+      .split(';')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((entry) => [entry.slice(0, entry.indexOf(':')).trim(), entry.slice(entry.indexOf(':') + 1).trim().replace(/\s+/g, ' ')] as [string, string]),
+  };
+}
+
+/** A Signal type row's size and line height (`400 12px/1.4 Geist, …` → `12px`, `1.4`). */
+const sizeOf = (token: string) => {
+  const row = SIGNAL_TOKENS.type.find((t) => t.name === token)!;
+  const [, size, height] = /^\d+\s+(\d+px)\/([\d.]+)\s/.exec(row.light)!;
+  return { size: size!, height: height!, tracking: row.tracking };
+};
+
+/** Properties whose value is a colour in Tailwind's output. */
+const GENERATED_COLOUR_PROPERTY = /^(?:color|background-color|border(?:-[a-z]+)*-color|outline-color|fill|stroke|caret-color|accent-color|text-decoration-color|--tw-[\w-]*color)$/;
+
+test('tailwind-stays-fenced', async () => {
+  const fence = TAILWIND_FENCE;
+  const signal = (name: string) => SIGNAL_NAMES.has(name);
+  const raw = read(fence.stylesheet);
+  const source = fenceSource(raw);
+
+  // The source: Tailwind's theme as a reference, with the prefix, and its utilities, scanning only `sources`
+  // (no preflight: neither `tailwindcss` nor `tailwindcss/preflight.css`), and nothing but one `@theme inline`.
+  expect(source.statements.filter((s) => s.startsWith('@import ')).map((s) => s.slice('@import '.length))).toEqual([...fence.imports]);
+  expect(source.statements.filter((s) => s.startsWith('@source ')).map((s) => s.slice('@source '.length).replace(/^'(.*)'$/, '$1'))).toEqual([...fence.sources]);
+  expect(source.statements.filter((s) => !/^@(?:import|source) /.test(s)), 'only imports and sources outside the theme').toEqual([]);
+  expect(stripComments(raw)).not.toMatch(/preflight|@import\s+['"]tailwindcss['"]/);
+  expect(source.themes).toBe(1);
+  for (const pattern of fence.sources) expect(path.resolve(FENCE_BASE, pattern).startsWith(RENDERER), pattern).toBe(true);
+
+  // The theme: each listed namespace cleared, then exactly the listed values, every one a Signal token's.
+  const expected: [string, string][] = [
+    ...fence.cleared.map((name): [string, string] => [name, 'initial']),
+    ...Object.entries(fence.colours).map(([name, value]): [string, string] => [`--color-${name}`, value.startsWith('--') ? `var(${value})` : value]),
+    ...Object.entries(fence.type).flatMap(([name, token]): [string, string][] => [
+      [`--text-${name}`, sizeOf(token).size],
+      [`--text-${name}--line-height`, sizeOf(token).height],
+    ]),
+    ...Object.entries(fence.radius).map(([name, token]): [string, string] => [`--radius-${name}`, `var(${token})`]),
+    ['--spacing', `var(${fence.spacing})`],
+  ];
+  expect(new Set(source.theme.map(([name]) => name)).size, 'no name set twice').toBe(source.theme.length);
+  expect(Object.fromEntries(source.theme)).toEqual(Object.fromEntries(expected));
+  for (const [name, value] of Object.entries(fence.colours)) {
+    if (name === 'disabled') expect(value).toBe(DISABLED_INK);
+    else if (name === 'graytext') expect(value).toBe('GrayText');
+    else expect(signal(value), `${name}: ${value} is a Signal token`).toBe(true);
+    expect((GRAPHICS_ONLY_COLOURS as readonly string[]).includes(value), `${name}: ${value} is graphics-only`).toBe(false);
+  }
+  for (const token of Object.values(fence.type)) expect(sizeOf(token).tracking, `${token}'s tracking`).toBe('0');
+  for (const token of [...Object.values(fence.radius), fence.spacing]) expect(signal(token), token).toBe(true);
+
+  // Compiled by Tailwind: no automatic source detection, exactly the listed sources.
+  const compiler = await compileFence(raw);
+  expect(compiler.root).toBe('none');
+  expect(compiler.sources.map((s) => s.pattern)).toEqual([...fence.sources]);
+  const colours = Object.keys(fence.colours);
+  const made = [
+    // GrayText only under forced colours (the guard below refuses it anywhere else).
+    ...colours.flatMap((name) => ['text', 'bg', 'border', 'outline'].map((kind) => `tw:${name === 'graytext' ? 'forced-colors:' : ''}${kind}-${name}`)),
+    ...Object.keys(fence.type).map((name) => `tw:text-${name}`),
+    ...Object.keys(fence.radius).map((name) => `tw:rounded-${name}`),
+    'tw:flex',
+    'tw:px-3',
+    'tw:hover:bg-accent',
+    'tw:focus-visible:outline-primary',
+    'tw:disabled:text-disabled',
+    'tw:forced-colors:disabled:text-graytext',
+  ];
+  // A palette colour, a removed size, radius or shadow, a graphics-only colour and an unprefixed class make nothing.
+  const nothing = ['tw:text-red-600', 'tw:bg-zinc-100', 'tw:bg-white', 'tw:text-black', 'tw:text-ok', 'tw:text-base', 'tw:text-lg', 'tw:rounded-2xl', 'tw:shadow-xs', 'tw:shadow-sm', 'tw:inset-shadow-sm', 'tw:drop-shadow-md', 'tw:text-shadow-lg', 'flex', 'bg-muted', 'px-3'];
+  const css = compiler.build([...made, ...nothing]);
+  for (const name of made) expect(generates(css, name), `${name} makes a rule`).toBe(true);
+  for (const name of nothing) expect(generates(css, name), `${name} makes nothing`).toBe(false);
+  expect(fenceProblems(css)).toEqual([]);
+
+  // The guard itself: each of these, as Tailwind could write it, is caught.
+  const caught: Record<string, string> = {
+    'a token on :root': ':root { --tw-x: 1px; }',
+    'a theme variable emitted': '.tw\\:x { --color-muted: var(--bg-subtle); }',
+    'preflight': '*, ::before, ::after { box-sizing: border-box; margin: 0; }',
+    'a body rule': 'body { line-height: inherit; }',
+    'an unprefixed class': '.flex { display: flex; }',
+    'a literal colour': '.tw\\:x { color: oklch(57.7% 0.245 27.325); }',
+    'a box-shadow colour': '.tw\\:x { box-shadow: 0 1px 2px rgb(0 0 0 / 0.05); }',
+    'a colour that is no Signal token': '.tw\\:x { background-color: var(--color-red-600); }',
+    'GrayText outside forced colours': '.tw\\:x:disabled { color: GrayText; }',
+  };
+  for (const [label, sample] of Object.entries(caught)) expect(fenceProblems(sample), label).not.toEqual([]);
+  expect(fenceProblems('@media (forced-colors: active) { .tw\\:x:disabled { color: GrayText; } }')).toEqual([]);
+  expect(fenceProblems('@layer properties { @supports (x: y) { *, ::before, ::after, ::backdrop { --tw-border-style: solid; } } }')).toEqual([]);
+
+  // Only the surface module imports it (the chrome's entry and every other stylesheet do not), and the renderer's
+  // Vite config builds it.
+  const name = path.basename(fence.stylesheet);
+  const importers = RENDERER_SOURCES.filter((file) => !file.includes('__tests__') && strippedSource(file).includes(name));
+  expect(importers.filter((file) => file !== fence.importedBy)).toEqual([]);
+  const vite = readFileSync(fileURLToPath(new URL('../../vite.renderer.config.ts', import.meta.url)), 'utf8');
+  expect(vite).toContain("import tailwindcss from '@tailwindcss/vite';");
+  expect(vite).toMatch(/plugins: \[react\(\), tailwindcss\(\)\]/);
+});
+
+/**
+ * What breaks the fence in Tailwind's output `css`: a custom property on the root or the host, or one that is not
+ * Tailwind's own `--tw-*` (a theme variable emitted); a rule for anything but a prefixed class, but Tailwind's
+ * `@layer properties` fallback for its own properties (so no preflight); a literal colour; a colour that is not a
+ * Signal token or DISABLED_INK; `GrayText` outside forced colours.
+ */
+function fenceProblems(css: string): string[] {
+  const problems: string[] = [];
+  const prefixed = new RegExp(`^\\.${TAILWIND_FENCE.prefix}\\\\:`);
+  for (const d of parse(css).declarations) {
+    const label = `${d.context.join(' > ')} { ${d.property}: ${d.value} }`;
+    const selectors = d.context.filter((level) => !level.startsWith('@')).flatMap((level) => splitSelectors(level).map((s) => s.trim()));
+    if (d.context.some((level) => !level.startsWith('@') && (onRoot(level) || /:host/.test(level)))) problems.push(`${label}: on the root`);
+    if (d.property.startsWith('--') && !d.property.startsWith('--tw-')) problems.push(`${label}: a custom property that is not Tailwind's own`);
+    const fallback = d.context.includes('@layer properties') && d.property.startsWith('--tw-');
+    if (!fallback && d.context.every((level) => level.startsWith('@')) && !d.context.some((level) => level.startsWith('@property'))) problems.push(`${label}: no selector`);
+    for (const selector of selectors) if (!fallback && !prefixed.test(selector)) problems.push(`${label}: ${selector} is not a prefixed class`);
+    if (COLOUR_LITERAL.test(d.value)) problems.push(`${label}: a literal colour`);
+    if (GENERATED_COLOUR_PROPERTY.test(d.property) || d.property === 'box-shadow') {
+      const forced = d.context.some((level) => FORCED_COLOURS_MEDIA.test(level));
+      const token = /^var\((--[\w-]+)\)$/.exec(d.value)?.[1];
+      const ok = (token !== undefined && SIGNAL_NAMES.has(token)) || d.value === DISABLED_INK || ['transparent', 'currentcolor', 'inherit'].includes(d.value.toLowerCase()) || (forced && d.value === 'GrayText');
+      if (!ok) problems.push(`${label}: not a Signal token`);
+    }
+  }
+  return problems;
+}

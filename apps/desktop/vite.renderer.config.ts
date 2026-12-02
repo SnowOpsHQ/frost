@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { GEIST_FONTS_ALIAS, GEIST_PACKAGE } from '../../specs/design-tokens.spec.ts';
 import { packageDir } from './third-party-notices.ts';
 
@@ -23,5 +24,7 @@ export default defineConfig({
     // reaches as a hashed asset (they are well above its 4 KB inline limit, so never a data: URI).
     alias: { [GEIST_FONTS_ALIAS]: path.join(packageDir(GEIST_PACKAGE.name, 'apps/desktop'), 'dist/fonts') },
   },
-  plugins: [react()],
+  // Tailwind builds only the agent surface's stylesheet (specs/design-tokens.spec.ts, TAILWIND_FENCE): the one
+  // that imports it, loaded on demand. Every other stylesheet holds no Tailwind directive and passes through as it was.
+  plugins: [react(), tailwindcss()],
 });

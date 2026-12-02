@@ -3182,3 +3182,75 @@ export const TEXT_TYPE_RULES = [
   // JavaScript's "Not set": a field's missing value, the type of the value beside it (.seo-js-value), italic.
   { stylesheet: 'styles.css', element: ['.seo-missing', '.seo-js-field .seo-missing'], font: '--text-small', style: 'italic', why: `JavaScript's "Not set" (system text before), where a field's value is --text-small` },
 ] as const satisfies readonly TextTypeRule[];
+
+// ---- Tailwind, fenced (agent surfaces) ----------------------------------------------------------
+
+/**
+ * The one stylesheet Tailwind (v4, `@tailwindcss/vite`) builds: the agent surface's, for the vendored
+ * shadcn AI components (plan `docs/plans/agent-surfaces.md`, Decisions 11 and 12; acceptance
+ * `agent-surfaces.feature.md` and this feature's tailwind-stays-fenced). It is fenced off from the chrome:
+ * - only `importedBy` imports it, and that module is loaded on demand, so none of it is in the chrome's
+ *   entry stylesheet;
+ * - its `imports` are Tailwind's theme, as a reference (nothing of it is emitted) and with the `prefix`,
+ *   and Tailwind's utilities; never `tailwindcss` itself or `tailwindcss/preflight.css` (no preflight);
+ * - `source(none)`: Tailwind scans only `sources`, relative to the stylesheet (the vendored folders,
+ *   `vendored` relative to the renderer, and the surface module);
+ * - every utility carries the prefix (`tw:flex`), so none can match a frost class, and a class without it
+ *   makes nothing;
+ * - its one `@theme inline` block clears each namespace in `cleared` (Tailwind's palette, sizes, radii and
+ *   shadows, whose values are literals) and sets only what is listed here. `inline`, so no custom property
+ *   is emitted (`tokens.css` stays the one place one is declared on `:root`) and each utility reads the
+ *   Signal token itself:
+ *   - `colours`: each a Signal token (`tw:bg-muted` is `background-color: var(--bg-subtle)`), but `disabled`
+ *     (`DISABLED_INK`, a disabled control's text) and `graytext` (`GrayText`, used under forced colours only);
+ *     no graphics-only colour (`GRAPHICS_ONLY_COLOURS`), so none can be drawn as text;
+ *   - `type`: Tailwind's `xs` and `sm` sizes are the size and line height of the Signal rows named (their
+ *     tracking is 0), and no other size exists;
+ *   - `radius`: Tailwind's radii are the Signal ones named (`rounded-full` is Tailwind's own);
+ *   - `spacing`: Tailwind's spacing unit is this Signal space (`tw:px-3` is `calc(var(--space-1) * 3)`).
+ * The vendored components' class strings obey the house rules for states, which the stylesheet guards
+ * cannot see in generated utilities: a control shows focus with an outline (`tw:focus-visible:outline-*`,
+ * never `ring`, a box-shadow forced colours drop), has a border (an edge forced colours draw), and dims its
+ * text when disabled (`tw:disabled:text-disabled`, and `GrayText` text and edge under forced colours), with
+ * no opacity.
+ */
+export const TAILWIND_FENCE = {
+  stylesheet: 'components/agent/agent-surface.tw.css',
+  importedBy: 'components/agent/AgentSurface.tsx',
+  prefix: 'tw',
+  imports: ["'tailwindcss/theme.css' theme(reference) prefix(tw)", "'tailwindcss/utilities.css' source(none)"],
+  sources: ['../ai-elements', '../ui', './AgentSurface.tsx'],
+  vendored: ['components/ai-elements/', 'components/ui/'],
+  cleared: ['--color-*', '--text-*', '--radius-*', '--shadow-*', '--inset-shadow-*', '--drop-shadow-*', '--text-shadow-*'],
+  colours: {
+    background: '--bg-surface',
+    foreground: '--text',
+    muted: '--bg-subtle',
+    'muted-foreground': '--text-muted',
+    border: '--divider',
+    accent: '--bg-hover',
+    primary: '--accent',
+    'ok-ink': '--ok-ink',
+    'warn-soft': '--warn-soft',
+    'warn-ink': '--warn-ink',
+    'danger-soft': '--danger-soft',
+    'danger-ink': '--danger-ink',
+    disabled: DISABLED_INK,
+    graytext: 'GrayText',
+  },
+  type: { xs: '--text-small', sm: '--text-body' },
+  radius: { sm: '--r-xs', md: '--r-sm', lg: '--r-md', xl: '--r-lg' },
+  spacing: '--space-1',
+} as const satisfies {
+  readonly stylesheet: string;
+  readonly importedBy: string;
+  readonly prefix: string;
+  readonly imports: readonly string[];
+  readonly sources: readonly string[];
+  readonly vendored: readonly string[];
+  readonly cleared: readonly string[];
+  readonly colours: Readonly<Record<string, string>>;
+  readonly type: Readonly<Record<string, TokenName>>;
+  readonly radius: Readonly<Record<string, TokenName>>;
+  readonly spacing: TokenName;
+};
