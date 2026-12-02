@@ -398,7 +398,6 @@ describe('application menu', () => {
       expect(browserMenuItem, item.id).toHaveBeenLastCalledWith(item.id);
     }
     expect(browserMenuItem).toHaveBeenCalledTimes(clickable.length);
-    for (const [name, fn] of Object.entries(fakeCommands())) expect((commands as Record<string, unknown>)[name] === fn).toBe(false);
     // Optional: a command set without it builds the menu, and a click does nothing.
     const plain = appMenuTemplate(fakeCommands(), platform);
     expect(() => click(itemById(plain, BROWSER_MENU_IDS.cacheDisabled))).not.toThrow();

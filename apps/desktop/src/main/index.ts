@@ -359,8 +359,8 @@ function start(): void {
     state: () => browser.browserMenuState(),
     menu: () => Menu.getApplicationMenu(),
     run: (tabId, id) => browser.runBrowserMenuItem(tabId, id),
+    changes: (listener) => browser.onStateChange(listener),
   });
-  browser.onStateChange(() => browserMenu.request());
 
   // Change intelligence (specs/changes-capture.feature.md): the active tab's ready audit and its regions, captured into the session database.
   // A SERP tab's search parameters come from Phase 3's read API, bound once setupSerp runs (null until then).
@@ -406,8 +406,7 @@ function start(): void {
     registerSecurity(session.defaultSession, win, securityOptions);
     browser.attach(win);
     // Attaching publishes no state change: the Browser menu syncs now, and again once the window is gone.
-    browserMenu.request();
-    win.once('closed', () => browserMenu.request());
+    browserMenu.attached(win);
     // The devtools drawer's full capture lasts only while an open window has it open.
     const windowId = win.id;
     win.once('closed', () => devtools.setOpen(windowId, false));

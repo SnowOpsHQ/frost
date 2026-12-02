@@ -82,8 +82,15 @@ export interface BrowserMenuSyncOptions {
   readonly menu: () => { getMenuItemById(id: string): SyncedMenuItem | null } | null;
   /** Acts on an application-menu click (the controller's `runBrowserMenuItem`). */
   readonly run: (tabId: number | null, id: BrowserMenuItemId) => unknown;
+  /** Subscribes to the controller's state changes (`onStateChange`): each one asks for a sync. */
+  readonly changes?: (listener: () => void) => unknown;
   /** Runs a task once the current one ends; defaults to `setImmediate`. */
   readonly schedule?: (task: () => void) => void;
+}
+
+/** What the sync reads of a window: the event that says it is gone. */
+export interface BrowserMenuWindow {
+  once(event: 'closed', listener: () => void): unknown;
 }
 
 export interface BrowserMenuSync {
@@ -91,6 +98,8 @@ export interface BrowserMenuSync {
   request(): void;
   /** Syncs now. */
   syncNow(): void;
+  /** The controller took `window` (which publishes no state change): asks for a sync, and for another once the window is gone. */
+  attached(window: BrowserMenuWindow): void;
   /** An application-menu click: acts on the tab the last sync saw, then asks for a sync. */
   clicked(id: BrowserMenuItemId): void;
   /** The tab the last sync saw (`null`: none, or no sync yet). */
@@ -120,9 +129,14 @@ export function createBrowserMenuSync(options: BrowserMenuSyncOptions): BrowserM
       syncNow();
     });
   };
+  options.changes?.(request);
   return {
     request,
     syncNow,
+    attached(window) {
+      request();
+      window.once('closed', request);
+    },
     clicked(id) {
       try {
         options.run(syncedTabId, id);
