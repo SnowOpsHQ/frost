@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
+import { BROWSER_MENU_IDS } from '@app/specs/browser-menu.spec';
 import { CAPTURE_REFUSAL_MESSAGES } from '@app/specs/changes.spec';
 import { HarLogSchema, type HarLog } from '@app/specs/devtools.schema';
 import { DEVTOOLS_MENU_ID, MASKED_VALUE } from '@app/specs/devtools.spec';
@@ -244,15 +245,14 @@ test('mobile-preset-viewport-and-ua', async () => {
 
   await applyProfile({ device: 'phone', userAgent: 'mobile' });
   await profileActive();
-  // Visible on the tab, in the status bar and on the page header's render chip; the page loaded before it.
-  await expect(chrome.getByTestId('status-render-profile')).toContainText(`Phone 412×915 · Mobile browser · ${RELOAD_TO_APPLY_LABEL}`);
-  await r.expectSummary('Phone 412×915 · Mobile browser');
+  // Visible on the tab, in the status bar and on the address bar's render control; the page loaded before it.
+  await r.expectChips(`Phone 412×915 · Mobile browser · ${RELOAD_TO_APPLY_LABEL}`);
+  await expect(r.control()).toHaveAttribute('data-state', 'on');
   const reloads = requests.filter((r) => r.path === '/page').length;
-  await chrome.getByTestId(RC.reload).click();
+  await chrome.getByTestId('reload').click();
   await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(reloads);
   await waitLoaded(id);
-  await expect(chrome.getByTestId(RC.reload)).toHaveCount(0);
-  await expect(chrome.getByTestId('status-render-profile')).not.toContainText(RELOAD_TO_APPLY_LABEL);
+  await r.expectChips('Phone 412×915 · Mobile browser');
 
   const after = await sees(id);
   expect(after.width).toBe(DEVICE_PRESETS.phone.width);
@@ -263,7 +263,7 @@ test('mobile-preset-viewport-and-ua', async () => {
 
   // Back to frost's own user agent, keeping the device (an empty user-agent override restores it).
   await applyProfile({ userAgent: 'browser' });
-  await r.expectSummary('Phone 412×915');
+  await r.expectChips('Phone 412×915', 'contains');
   await reload(id, '/page');
   const own = await sees(id);
   expect(own.ua).toBe(before.ua);
@@ -291,9 +291,9 @@ test('javascript-off-marker-absent', async () => {
   await chrome.locator('[data-testid="seo-rail-item"][data-panel="speed"]').click();
   await expect(chrome.getByTestId('seo-speed-lab-note')).toContainText('under the render profile “JavaScript off”');
 
-  // Reset: one click, and the page loads again as it is by default.
+  // Reset (the Browser menu's): one click, and the page loads again as it is by default.
   const reloads = requests.filter((r) => r.path === '/page').length;
-  await chrome.getByTestId(RC.reset).click();
+  await r.click(BROWSER_MENU_IDS.resetProfile);
   await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(reloads);
   await waitLoaded(id);
   await expect.poll(() => isolated(id, `document.getElementById('marker') !== null`)).toBe(true);
@@ -338,7 +338,7 @@ test('render-profile-is-tab-scoped', async () => {
   for (const request of plainRequests()) expect(request.userAgent).toBe(own.ua);
   await expect(h.activeTab().getByTestId('tab-render-profile')).toHaveCount(0);
   await expect(chrome.getByTestId('status-render-profile')).toHaveCount(0);
-  await expect(r.chip()).toHaveCount(0);
+  await expect(r.control()).toHaveAttribute('data-state', 'rest');
   expect(await isAttached(plain)).toBe(false);
   expect(await isAttached(profiled)).toBe(true);
   // The profiled tab keeps its badge in the background.
@@ -465,10 +465,10 @@ test('reset-restores-defaults', async () => {
   await reload(id, '/page');
   expect((await sees(id)).ua).toContain('Googlebot');
   const reloads = requests.filter((r) => r.path === '/page').length;
-  await chrome.getByTestId(RC.reset).click();
+  await r.click(BROWSER_MENU_IDS.resetProfile);
   await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(reloads);
   await waitLoaded(id);
-  await expect(r.chip()).toHaveCount(0);
+  await expect(r.control()).toHaveAttribute('data-state', 'rest');
   await expect(chrome.getByTestId('status-render-profile')).toHaveCount(0);
   await expect(h.activeTab().getByTestId('tab-render-profile')).toHaveCount(0);
   await expect.poll(() => sees(id)).toEqual(before);
@@ -495,10 +495,9 @@ test('pin-persists-across-relaunch', async () => {
     await profileActive();
     await expect(chrome.getByTestId(RC.pin)).toBeVisible();
     await expect(chrome.getByTestId('status-render-profile')).not.toContainText(RELOAD_TO_APPLY_LABEL);
-    await expect(chrome.getByTestId(RC.reload)).toHaveCount(0);
     // The pin belongs to its site: another origin in the same tab is rendered as frost does.
     const other = await open('/page', otherOrigin);
-    await expect(r.chip()).toHaveCount(0);
+    await expect(r.control()).toHaveAttribute('data-state', 'rest');
     expect((await sees(other)).ua).not.toContain('Googlebot');
   } finally {
     await closeApp(app);
@@ -532,9 +531,10 @@ test('geolocation-override-after-permission-allow', async () => {
   const berlin = GEOLOCATION_PRESETS.find((p) => p.id === 'berlin')!;
   await setOverrides({ location: 'berlin' });
   await expect(chrome.getByTestId('status-tab-overrides')).toContainText('Location 52.52000, 13.40500');
-  // No render profile: the location alone keeps the tab's debugger (the chip shows the overrides only).
-  await r.expectSummary('Location 52.52000, 13.40500');
-  await expect(chrome.getByTestId(RC.reset)).toHaveAttribute('aria-label', 'Reset tab overrides');
+  // No render profile: the location alone keeps the tab's debugger (the status bar shows the overrides only,
+  // and the control is "on").
+  await r.expectChips('Location 52.52000, 13.40500');
+  await expect(r.control()).toHaveAttribute('data-state', 'on');
   await expect.poll(() => isAttached(id)).toBe(true);
   // The page still asks: after frost's prompt is allowed, it gets the override.
   expect(await askPosition(id)).toEqual([berlin.geolocation.latitude, berlin.geolocation.longitude, berlin.geolocation.accuracy]);
@@ -747,11 +747,10 @@ test('emulation-survives-profile-reset', async () => {
   expect((await sees(id)).ua).toContain('Googlebot');
   // Reset: the profile goes (and the page reloads without it), the location stays with the tab.
   const reloads = requests.filter((r) => r.path === '/page').length;
-  await expect(chrome.getByTestId(RC.reset)).toHaveAttribute('aria-label', 'Reset render profile');
-  await chrome.getByTestId(RC.reset).click();
+  await r.click(BROWSER_MENU_IDS.resetProfile);
   await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(reloads);
   await waitLoaded(id);
-  await r.expectSummary('Location 35.67620, 139.65030');
+  await r.expectChips('Location 35.67620, 139.65030');
   await expect(chrome.getByTestId('status-tab-overrides')).toContainText('Location');
   expect(await isAttached(id)).toBe(true);
   expect((await sees(id)).ua).not.toContain('Googlebot');

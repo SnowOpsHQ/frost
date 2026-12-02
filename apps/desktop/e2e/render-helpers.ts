@@ -1,6 +1,7 @@
 // The render settings in e2e (specs/render-profile.feature.md, The render control; specs/browser-menu.feature.md):
 // inputs go through the Browser menu, its items clicked by id in main as a real click does (native menus cannot be
-// driven by a pointer here); outputs are read on the page header's render control, the notes row and the tab's state.
+// driven by a pointer here); outputs are read on the address bar's render control, the status bar's render chips, the
+// notes row and the tab's state.
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { BROWSER_MENU_IDS, type BrowserMenuLocationChoice } from '@app/specs/browser-menu.spec';
@@ -112,42 +113,30 @@ export function renderHelpers(app: () => ElectronApplication, page: () => Page) 
     app().evaluate(() => structuredClone((globalThis as unknown as { __renderPopups?: { x: number; y: number; labels: string[] }[] }).__renderPopups ?? []));
 
   const control = () => page().getByTestId(RC.control);
-  const chip = () => page().getByTestId(RC.chip);
-  /** The chip's summary text on screen (the part that truncates; absent while the chip is folded). */
-  const summary = () => chip().locator('.render-control-text');
+  /** The status bar's render chips: the profile's and the overrides'. */
+  const profileChip = () => page().getByTestId('status-render-profile');
+  const overridesChip = () => page().getByTestId('status-tab-overrides');
 
   /**
-   * The chip's summary: exactly `text`, or containing it, in its `data-summary` and, while the chip is
-   * not folded, in the text on screen. The chip folds where the header has no room for its text (D1's
-   * order: the summary truncates, then the chip folds, then the tabs shrink): at the default 1280px
-   * window that takes several tabs, but a tiled or small window (a tiling window manager gives the test
-   * window whatever it likes) folds it with one, so the checks hold either way.
+   * The render summary, which only the status bar writes: its chips' text (the profile's, then the
+   * overrides'), joined by " · ", is exactly `text` or contains it. Each chip's title holds its whole text,
+   * so a chip cut by an ellipsis still says it.
    */
-  const expectSummary = async (text: string, match: 'exact' | 'contains' = 'exact'): Promise<void> => {
-    const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const wanted = match === 'exact' ? new RegExp(`^${escaped}$`) : new RegExp(escaped);
-    await expect(chip()).toHaveAttribute('data-summary', wanted);
-    await expect
-      .poll(async () => ((await control().getAttribute('data-folded')) === 'true' ? 'folded' : ((await summary().textContent().catch(() => null)) ?? '')), { message: `the chip's text on screen is ${text}` })
-      .toMatch(new RegExp(`^folded$|${wanted.source}`));
+  const expectChips = async (text: string, match: 'exact' | 'contains' = 'exact'): Promise<void> => {
+    const read = () =>
+      page().evaluate(() =>
+        ['status-render-profile', 'status-tab-overrides'].flatMap((id) => {
+          const chip = document.querySelector(`[data-testid="${id}"]`);
+          if (!chip) return [];
+          const text = chip.querySelector('.status-render-profile-text')?.textContent ?? '';
+          return [{ text, titled: (chip.getAttribute('title') ?? '').includes(text) }];
+        }),
+      );
+    const joined = async () => (await read()).map((chip) => chip.text).join(' · ');
+    if (match === 'exact') await expect.poll(joined, { message: 'the status bar\'s render chips' }).toBe(text);
+    else await expect.poll(joined, { message: 'the status bar\'s render chips' }).toContain(text);
+    expect((await read()).every((chip) => chip.titled)).toBe(true);
   };
 
-  /**
-   * Gives the page header room for the unfolded chip: the SEO sidebar closed (it shares the row with
-   * the page column), and the window as wide as its screen allows up to 1600px.
-   */
-  const roomy = async (): Promise<void> => {
-    const sidebar = page().getByTestId('seo-sidebar');
-    if ((await sidebar.getAttribute('data-open')) === 'true') await page().getByTestId('seo-toggle').click();
-    await expect(sidebar).not.toHaveAttribute('data-open', 'true');
-    await app().evaluate(({ BrowserWindow, screen }) => {
-      const win = BrowserWindow.getAllWindows()[0]!;
-      const bounds = win.getBounds();
-      const area = screen.getDisplayMatching(bounds).workArea;
-      const width = Math.max(bounds.width, Math.min(1600, area.width));
-      if (width !== bounds.width) win.setBounds({ x: area.x, y: bounds.y, width, height: bounds.height });
-    });
-  };
-
-  return { browserState, activeTabState, click, applyProfile, setOverrides, spyOnPopups, choosePopupItem, popups, control, chip, summary, expectSummary, roomy };
+  return { browserState, activeTabState, click, applyProfile, setOverrides, spyOnPopups, choosePopupItem, popups, control, profileChip, overridesChip, expectChips };
 }
