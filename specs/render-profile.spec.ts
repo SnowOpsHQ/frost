@@ -429,6 +429,31 @@ export const CRAWLER_HONESTY_NOTE =
 /** Shown while the page on screen predates the profile. */
 export const RELOAD_TO_APPLY_LABEL = 'Reload to apply' as const;
 
+/**
+ * The render control's `data-testid`s (the Browser-menu plan, D6): the control at the page header's
+ * end that replaces the render-profile toggle, bar and frame header. `control` is the control's own
+ * element (an icon button with no profile or overrides); `chip` the summary chip that opens the same
+ * Browser menu popup; `reload` its "Reload to apply"; `reset` its Reset (×); `notesToggle` the button
+ * that opens the notes row (`notes`); `customField` the group that replaces the header's content for a
+ * Custom… request, with its inputs (`customUserAgent`, or `customLatitude` / `customLongitude` /
+ * `customAccuracy`), `customSet` and `customCancel`. None of them is any of today's ids.
+ */
+export const RENDER_CONTROL_TEST_IDS = {
+  control: 'render-control',
+  chip: 'render-control-chip',
+  reload: 'render-control-reload',
+  reset: 'render-control-reset',
+  notesToggle: 'render-notes-toggle',
+  notes: 'render-notes',
+  customField: 'render-custom-field',
+  customUserAgent: 'render-custom-user-agent',
+  customLatitude: 'render-custom-latitude',
+  customLongitude: 'render-custom-longitude',
+  customAccuracy: 'render-custom-accuracy',
+  customSet: 'render-custom-set',
+  customCancel: 'render-custom-cancel',
+} as const;
+
 /** Shown when the profile could not be applied. */
 export const PROFILE_FAILED_NOTE = 'This profile could not be applied; the page is shown without it.' as const;
 
