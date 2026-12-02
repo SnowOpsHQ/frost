@@ -291,15 +291,16 @@ export const NETWORK_ENABLE_PARAMS = { maxTotalBufferSize: 0, maxResourceBufferS
 /** The CDP protocol version frost attaches with. */
 export const CDP_PROTOCOL_VERSION = '1.3' as const;
 
-// ---- The page-area frame and the emulated viewport ---------------------------------------------
+// ---- The emulated viewport ------------------------------------------------------------------------
 
 /**
- * While a tab has a profile, the page area shows a frame around its view: a header strip
- * (`header` px: the profile, "Reload to apply", Reset) and a border (`inset` px) on the other sides.
- * With a device preset the view is the device's width, scaled down (never up) to fit, centred, and as
- * tall as the device or the page area allows.
+ * How far a device preset's view stays inside the page area on every side (CSS px; the Browser-menu
+ * plan, D6): its outline (`RENDER_DEVICE_OUTLINE_RADIUS`, one pixel outside the view) is drawn in that
+ * room, so the page card never clips it. Without a device preset the view fills the page area, as with
+ * no profile: there is no frame around a profiled tab's view (it was `RENDER_FRAME`, a 30px header and a
+ * 4px accent border, before the render control moved what the header said into the page header).
  */
-export const RENDER_FRAME = { header: 30, inset: 4 } as const;
+export const DEVICE_FIT_INSET = 4;
 
 export interface Rect {
   readonly x: number;
@@ -320,22 +321,24 @@ export interface RenderFit {
 }
 
 /**
- * The fit of `device` in a page area of `area` (`width` × `height`), inside the frame: the view keeps
- * the device's width in CSS px (`scale` = the largest ≤ 1 that fits it) and its height up to the
- * device's or the frame's. Without a device the view fills the frame. Never negative.
+ * The fit of `device` in a page area of `area` (`width` × `height`). Without a device the view fills the
+ * area. With one the view is `DEVICE_FIT_INSET` in from every edge at most: it keeps the device's width
+ * in CSS px (`scale` = the largest ≤ 1 that fits it), centred, and its height up to the device's or the
+ * room's, from the top. Never negative.
  */
 export function fitRenderViewport(area: { readonly width: number; readonly height: number }, device: DevicePresetId): RenderFit {
-  const innerWidth = Math.max(0, Math.floor(area.width) - 2 * RENDER_FRAME.inset);
-  const innerHeight = Math.max(0, Math.floor(area.height) - RENDER_FRAME.header - RENDER_FRAME.inset);
-  const inner: Rect = { x: RENDER_FRAME.inset, y: RENDER_FRAME.header, width: innerWidth, height: innerHeight };
-  if (device === 'none') return { view: inner, emulation: null };
+  const areaWidth = Math.max(0, Math.floor(area.width));
+  const areaHeight = Math.max(0, Math.floor(area.height));
+  if (device === 'none') return { view: { x: 0, y: 0, width: areaWidth, height: areaHeight }, emulation: null };
+  const innerWidth = Math.max(0, areaWidth - 2 * DEVICE_FIT_INSET);
+  const innerHeight = Math.max(0, areaHeight - 2 * DEVICE_FIT_INSET);
   const preset = DEVICE_PRESETS[device];
   const scale = Math.max(0.05, Math.min(1, innerWidth / preset.width));
   const height = Math.max(1, Math.min(preset.height, Math.floor(innerHeight / scale)));
   const width = Math.min(innerWidth, Math.round(preset.width * scale));
   const viewHeight = Math.min(innerHeight, Math.round(height * scale));
   return {
-    view: { x: inner.x + Math.floor((innerWidth - width) / 2), y: inner.y, width, height: viewHeight },
+    view: { x: DEVICE_FIT_INSET + Math.floor((innerWidth - width) / 2), y: DEVICE_FIT_INSET, width, height: viewHeight },
     emulation: { width: preset.width, height, scale },
   };
 }

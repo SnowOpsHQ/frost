@@ -1,7 +1,7 @@
 # Feature: per-tab render profiles
 
 Spec: `specs/render-profile.spec.ts` (presets, user agents, network conditions, `RENDER_PROFILE_CDP_METHODS`,
-`fitRenderViewport`, `RENDER_FRAME`, wording) and `specs/render-profile.schema.spec.ts` (`RenderProfileSchema`,
+`fitRenderViewport`, `DEVICE_FIT_INSET`, wording) and `specs/render-profile.schema.spec.ts` (`RenderProfileSchema`,
 the procedures' inputs, `TabRenderProfileSchema`). Phase 2.5 Task 1. Each line maps to one named test.
 
 ## What a profile is
@@ -14,7 +14,9 @@ the procedures' inputs, `TabRenderProfileSchema`). Phase 2.5 Task 1. Each line m
 - The crawler and mobile strings carry the app's own Chromium version where the published strings
   carry the evergreen version; a malformed version becomes `0.0.0.0`. (`user-agent-strings`)
 - With a device preset the page sees the device's width in CSS pixels whatever the window size: the
-  view is scaled down (never up) to fit, centred, inside the page-area frame. (`fit-keeps-device-width`)
+  view is scaled down (never up) to fit, centred, `DEVICE_FIT_INSET` (4px) inside the page area on every
+  side, so its outline is never clipped. Without a device preset a profiled tab's view fills the page
+  area, as an unprofiled one does: there is no frame around it. (`fit-keeps-device-width`)
 
 ## How it is applied
 - Through CDP on the tab's own `webContents.debugger` (in-process, no remote-debugging port or

@@ -23,7 +23,8 @@ import type { Tab, TabView } from './tab-model';
 // keeps each tab's own profile and resolves the profile in effect — the tab's own, else its current
 // origin's pin, else none — whenever the tab navigates; puts it into effect through the tab's own
 // debugger (`render-profile-debugger.ts`, CDP commands from `render-profile-cdp.ts`), dispatched at
-// once (CDP keeps them in order); lays the tab's view out inside the page-area frame; and tracks
+// once (CDP keeps them in order); lays the tab's view out in the page area (a device preset's view
+// `DEVICE_FIT_INSET` inside it, `fitRenderViewport`); and tracks
 // whether the page on
 // screen loaded under the profile now in effect ("Reload to apply"). State lives per tab object and
 // goes with it: a closed tab's profile is gone, and its debugger is detached when its view is
@@ -79,7 +80,7 @@ export interface TabRenderProfiles {
   beforeLoad(tab: Tab, url: string): void;
   /** `to` was opened from `from`: it starts with `from`'s own profile (never its pin). */
   inherit(from: Tab, to: Tab): void;
-  /** The bounds of the tab's view inside the page area `area` (the frame and the device fit). */
+  /** The bounds of the tab's view inside the page area `area`: the area itself, or a device preset's fit. */
   viewBounds(tab: Tab, area: PageBounds): PageBounds;
   /**
    * The profile an audit extraction starting now in the tab runs under (`null`: none): taken at the

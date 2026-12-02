@@ -1217,7 +1217,7 @@ describe('permissions', () => {
     try {
       controller.setPageBounds({ x: 8, y: 56, width: 1264, height: 716 });
       const a = openPage('https://a.test/');
-      expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(pageViewRadius({ fullscreen: false, framed: false }));
+      expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(pageViewRadius({ fullscreen: false }));
       expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(PAGE_CARD_RADIUS.px);
       controller.setPageBounds({ x: 8, y: 56, width: 900, height: 600 });
       expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(PAGE_CARD_RADIUS.px);

@@ -11,7 +11,6 @@
  * `PAGE_SHEET_INSET` inside it. The page is a native view (`WebContentsView`) laid over the page card's
  * box; main rounds its corners with `View.setBorderRadius()` to the card's radius (`pageViewRadius`).
  */
-import { RENDER_FRAME } from './render-profile.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH_RANGE, SIDEBAR_RAIL_WIDTH } from './seo-sidebar.spec';
 import { CHROME_MIN_CONTENT_WIDTH_PX } from './tabs.spec';
 
@@ -80,23 +79,22 @@ export function workspaceRowWidth(contentWidth: number): number {
  * The radius main gives the tab's native view (`View.setBorderRadius`, in CSS px), so its corners are
  * the page card's:
  * - HTML fullscreen: the view fills the window, so it has no corner (0);
- * - a render profile's page-area frame: the view sits `RENDER_FRAME.inset` inside the card, so its
- *   corner is the card's less that inset, concentric with the card's at the bottom (Electron gives a
- *   view one radius for all four corners; the top two sit under the frame's header);
  * - otherwise the card's own (`PAGE_CARD_RADIUS`, 12: the card sits in the page sheet, concentric with
- *   its `SHEET_RADIUS`; it was `SHEET_RADIUS` before the page sheet).
+ *   its `SHEET_RADIUS`; it was `SHEET_RADIUS` before the page sheet), with or without a render profile.
+ *   (A profile's frame took 4px off it, 8, until the render control replaced the frame: the view now
+ *   fills the card without a device preset, and a device preset's view keeps the card's corner
+ *   `DEVICE_FIT_INSET` inside it, `render-profile.spec.ts`.)
  */
-export function pageViewRadius(view: { readonly fullscreen: boolean; readonly framed: boolean }): number {
-  if (view.fullscreen) return 0;
-  return view.framed ? PAGE_CARD_RADIUS.px - RENDER_FRAME.inset : PAGE_CARD_RADIUS.px;
+export function pageViewRadius(view: { readonly fullscreen: boolean }): number {
+  return view.fullscreen ? 0 : PAGE_CARD_RADIUS.px;
 }
 
 /**
- * The device outline a framed device preset draws around its view (`render-profile-view.ts`, one
- * pixel outside it): its corner is the framed view's, grown by that pixel (derived, so it follows
- * `pageViewRadius`).
+ * The device outline a device preset draws around its view (`render-profile-view.ts`, one pixel outside
+ * it, in the `DEVICE_FIT_INSET` room): its corner is the view's, grown by that pixel (derived, so it
+ * follows `pageViewRadius`): 13.
  */
-export const RENDER_DEVICE_OUTLINE_RADIUS = pageViewRadius({ fullscreen: false, framed: true }) + 1;
+export const RENDER_DEVICE_OUTLINE_RADIUS = pageViewRadius({ fullscreen: false }) + 1;
 
 /**
  * The sheets of the workspace and how each is drawn: its corner, its fill, its elevation and the edge

@@ -6156,59 +6156,27 @@ input {
   font: var(--text-small);
 }
 
-/* ---- Page-area frame ---- */
+/* ---- The device outline ---- */
 
-/* RENDER_FRAME (specs/render-profile.spec.ts): the 30px header and the 4px inset the view is laid out in. */
-.render-frame {
+/* A device preset's outline, one pixel outside the tab's view (render-profile-view.ts, outlineRect), in
+   the DEVICE_FIT_INSET room main leaves around the view (specs/render-profile.spec.ts): there is no frame
+   around the view, so nothing else is drawn on the page card. */
+.render-outline {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  /* The card's corner (specs/workspace-layout.feature.md): the 4px band's inner corner is then the
-     framed view's 8px (pageViewRadius), with no wedge of the card's fill between them. */
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 4px var(--accent);
 }
 
-.render-frame-art {
+.render-outline-art {
   position: absolute;
   inset: 0;
   display: block;
 }
 
-.render-frame-device {
+.render-outline-device {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1;
-}
-
-.render-frame-header {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  height: 30px;
-  padding: 0 var(--space-3) 0 var(--space-4);
-  overflow: hidden;
-  background: var(--accent);
-  color: var(--on-accent);
-  font: var(--text-small);
-  pointer-events: auto;
-}
-
-.render-frame-icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.render-frame-summary {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Outlined, not filled: a white 18% fill left its 11px text at 3.5:1 in light. The edge is all that
@@ -6221,16 +6189,6 @@ input {
   font: var(--text-micro);
   letter-spacing: 0.01em;
   white-space: nowrap;
-}
-
-.render-frame-caveat {
-  cursor: help;
-}
-
-.render-frame-failed {
-  border-color: transparent;
-  background: var(--danger);
-  color: var(--on-accent);
 }
 
 .render-frame-spacer {
