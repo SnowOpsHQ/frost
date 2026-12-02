@@ -49,9 +49,11 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   token sheet names, plus body text, links and on-colour buttons on every surface) reaches its
   WCAG 2.x minimum, 4.5:1 for text and 3:1 for UI, in light and dark, computed from the values in
   `tokens.css` (a translucent fill composited over its opaque surface).
-- **Tab row.** Today the strip is the page sheet's `--bg-sheet`, an inactive tab `--bg-hover`, a
-  hovered one and the active one `--bg-active`, the active one with `--e-raised` and the `--accent`
-  line (`TAB_STRIP`, which the stylesheet's fills are checked against); how it got there follows. In
+- **Tab row.** Today the strip is the page sheet's `--bg-sheet` and the tabs are folder tabs
+  (`tabs.feature.md`, The page header): an inactive tab has no fill, a hovered one is `--bg-hover`, the
+  active one `--bg-surface`, the page frame's fill, with the frame's edge (`--page-edge`) round it and a
+  2px `--accent` line along its top (`TAB_STRIP`, which the stylesheet's fills, edge and line are checked
+  against); how it got there follows. In
   the values step the active tab followed `--bg-window`, so the retired `--bg-strip`
   and `--bg-tab-hover` were retuned for the interim (the active tab 1.1:1 off the strip, a hovered tab
   between the two, the hairline between inactive tabs 1.1:1 off the strip). The chrome's surface PR
@@ -76,6 +78,16 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   user and is gone. The tabs' entries in `CONTRAST_PAIRS` and `TAB_BADGE_FILLS` are rebuilt over
   `--bg-sheet` from these three fills; the two pairs that also cover the toolbar's tools over
   `--bg-window` stay.
+  **Folder tabs** (the owner's option A): the active tab and the page frame are one surface with one
+  outline, so the active tab takes the frame's `--bg-surface` (1.04:1 off the strip in light, 1.06:1 in
+  dark) and is set off the strip by the edge it shares with the frame: `--page-edge`, `--text` at 12% over
+  `--bg-sheet`, an opaque colour so the frame's ring, the tab's border and its flares keep one strength
+  where they meet (`TAB_STRIP.minEdgeOnStrip` and `minEdgeOnActive`, 1.25:1; it is 1.28:1 off the strip in
+  light, 1.39:1 in dark). `minActiveOnStrip` and `minIdleOnStrip` no longer describe the design (no fill
+  sets the active tab off, and an inactive tab has none) and are gone; a hovered tab keeps
+  `minHoverOnStrip` (1.1) on `--bg-hover`. The `--accent` line moved from the active tab's foot (now the
+  frame) to its top edge and replaces `--e-raised`; it keeps 3:1 off every tab state and the strip. The
+  tabs' `CONTRAST_PAIRS` and `TAB_BADGE_FILLS` are rebuilt from the new fills.
 - **Graphics-only colours.** `--ok` is under 4.5:1 as text on a card in light (3.30:1; 3.16 on the
   sheet): a graphics colour (3:1), so no rule draws text in it (`GRAPHICS_ONLY_COLOURS`); text in its
   tone takes `--ok-ink`, and an icon draws it by `stroke`. The values step recorded the 21 rules that
@@ -1337,13 +1349,18 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   later weight sets it again; `.panel-button.x`'s font wins over `.panel-button`'s from a stylesheet
   loaded after it, and drops its weight). The six texts are each named in an entry.
 - **Scenario: tab-strip-sets-tabs-off-the-strip** — in light and dark, against the (opaque) strip
-  (`TAB_STRIP.strip`), the active tab's fill reaches `TAB_STRIP.minActiveOnStrip`, an inactive tab's
-  (`TAB_STRIP.idle`, composited over the strip) `minIdleOnStrip` and a hovered tab's (`TAB_STRIP.hover`,
-  composited over the strip) `minHoverOnStrip`; `TAB_STRIP.activeIndicator` reaches `minIndicator`
-  against the active, inactive and hovered fills (each composited over the strip) and the strip itself;
-  and the cascades over `TAB_STRIP.activeTab` and `TAB_STRIP.activeTabHovered` in `styles.css` each give
-  the active tab a `box-shadow` holding `TAB_STRIP.activeIndicatorShadow` (`inset 0 -2px 0
-  var(--accent)`, the whole term), so the cue is really drawn, under the pointer too.
+  (`TAB_STRIP.strip`), the edge (`TAB_STRIP.edge`: its ink at its percent over its base, an opaque colour)
+  reaches `minEdgeOnStrip` off the strip and `minEdgeOnActive` off the active fill, and a hovered tab's
+  fill (`TAB_STRIP.hover`, composited over the strip) `minHoverOnStrip`; `TAB_STRIP.activeIndicator`
+  reaches `minIndicator` against the active and hovered fills and the strip; `PAGE_FRAME.edgeColour` is
+  `TAB_STRIP.edge` written as a `color-mix()` and `stripElement` declares `--page-edge` as it; the
+  stylesheet draws the fills (the strip's `background`, the frame's `background` the active fill, a hovered
+  tab's and the active tab's `background-color`, nothing on `unfilled`); and the cascades over
+  `TAB_STRIP.activeTab` and `TAB_STRIP.activeTabHovered` in `styles.css` each give the active tab a
+  `box-shadow` of `TAB_STRIP.activeIndicatorShadow` (`inset 0 2px 0 var(--accent)`), a `border-color` of
+  `activeBorder` and a `background-clip` of `border-box`, while a hovered tab's clip is `padding-box`;
+  under forced colours an inactive tab's `border-color` is `Canvas` and the active tab's flares are not
+  drawn.
 - **Scenario: cascade-checks-read-every-at-rule** — the cascade resolver every check below uses reads a rule
   inside any at-rule, and applies its block by the state it resolves in (`CASCADE_CONTEXTS`, `CascadeContext`):
   the dark and forced-colours blocks as before; a `prefers-reduced-motion: reduce` block only in reduced motion;

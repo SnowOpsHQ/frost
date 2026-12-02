@@ -47,16 +47,17 @@ export const DEVTOOLS_DEFAULT_OPEN = false;
  * palette's sheet does at the top). Dragging its top edge, or Arrow Up / Down on the edge
  * (`keyboardStep`; Page Up / Down: four steps), resizes it, clamped to `[min, column − pageMinVisible]`
  * (never below `min`). The CSS clamps it too (`max-height`), so a short window never hides the page.
- * `pageMinVisible` is the page sheet's height: its header (`PAGE_HEADER_HEIGHT_PX`, `tabs.spec.ts`) and
- * foot inset (`PAGE_SHEET_INSET`, `workspace-layout.spec.ts`) are inside it, so under a drawer at its
- * tallest the tab's view keeps 116px. The render notes row, while open, is inside it too
- * (`RENDER_NOTES_MAX_HEIGHT`, `render-profile.spec.ts`: at most 30% of the sheet, 48px of 160, and its
- * 4px foot margin), so the view then keeps 64px.
+ * `pageMinVisible` is the page sheet's height: its header (`PAGE_HEADER_HEIGHT_PX`, `tabs.spec.ts`), the
+ * page frame's lip and its foot inset (`PAGE_FRAME.lip`, `PAGE_SHEET_INSET`, `workspace-layout.spec.ts`)
+ * are inside it, so under a drawer at its tallest the tab's view keeps 116px (164 = 116 + 40 + 4 + 4; it
+ * was 160 before the folder tabs added the lip). The render notes row, while open, is inside it too
+ * (`RENDER_NOTES_MAX_HEIGHT`, `render-profile.spec.ts`: at most 30% of the frame, 36px of its 120, and
+ * its 4px foot margin), so the view then keeps 76px.
  */
 export const DEVTOOLS_HEIGHT = {
   default: 280,
   min: 140,
-  pageMinVisible: 160,
+  pageMinVisible: 164,
   keyboardStep: 24,
 } as const;
 

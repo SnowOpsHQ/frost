@@ -101,10 +101,42 @@ export type PageHeaderControl = (typeof PAGE_HEADER)[number];
 export const CHROME_ROW_HEIGHT_PX = 56;
 
 /**
- * The page header's height in CSS px: the tablist spans it, its `--space-2` block padding around the
- * `--h-chip` (28px) tabs, so a focused tab's 4px ring is drawn whole inside it.
+ * The page header's height in CSS px: `--space-2` over the `FOLDER_TAB.height` (34px) tabs, whose feet are
+ * the header's foot (the page frame's top edge). The tablist reaches `PAGE_FRAME.lip` below the header
+ * (`workspace-layout.spec.ts`), over the frame's lip, so a focused tab's 4px ring is drawn whole.
  */
 export const PAGE_HEADER_HEIGHT_PX = 40;
+
+/**
+ * The folder tabs (`tabs.feature.md`, The page header; the owner's option A of the attached-tabs
+ * mockups): every tab is `height` high, its foot on the header's foot, its top corners `radius`, its foot
+ * square. The active tab and the page frame (`PAGE_FRAME`, `workspace-layout.spec.ts`) are one surface
+ * with one outline: the tab is `--bg-surface` with the frame's edge (`PAGE_FRAME.edgeProperty`) round its
+ * top and sides, covers the frame's edge under its foot, and a concave `flare` (a quarter circle of that
+ * radius) on either side of its foot carries the line round onto the frame's top edge. A 2px `--accent`
+ * line along its top edge marks it (`TAB_STRIP`). The header starts the tablist `listStart` in from the
+ * page sheet's edge, at the frame's top-left corner's end (`PAGE_SHEET_INSET` + `PAGE_CARD_RADIUS`), and
+ * the tablist keeps `listPadding` inside each end (also its scroll padding), the flare and room to
+ * spare: the first tab starts `firstTabInset` in, so its flare ends on the frame's straight top edge,
+ * and a tab scrolled into view at either end keeps its flares and its ring in the tablist.
+ */
+export const FOLDER_TAB = {
+  height: { token: '--h-control', px: 34 },
+  radius: { token: '--r-sm', px: 8 },
+  flare: { token: '--r-sm', px: 8 },
+  listStart: 16,
+  listPadding: { token: '--space-4', px: 12 },
+  firstTabInset: 28,
+  activeLine: 2,
+} as const;
+
+/**
+ * The page header's least width (CSS px): its padding (`FOLDER_TAB.listStart` and `--space-1`), the
+ * tablist at its least (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `FOLDER_TAB.listPadding`), the `--space-1` gap and
+ * New tab (`--h-chip`): 198 (170 while the tabs were pills with 4px of ring room at the tablist's ends).
+ * At most `PAGE_MIN_WIDTH`.
+ */
+export const PAGE_HEADER_LEAST_WIDTH_PX = 198;
 
 /**
  * Narrowest a background (inactive) tab gets before the tablist scrolls sideways (CSS px). frost draws

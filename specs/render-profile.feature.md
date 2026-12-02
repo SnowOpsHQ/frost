@@ -181,10 +181,12 @@ for the control to sit where the reference's "Location ▾" does.
   e2e `status-bar-fits-the-narrowest-window`)
 
 ## The notes row
-- **Where.** A row in `.page-sheet` between `.page-header` and `.page-column`
-  (`render-notes`, `role="region"`, "Render notes"), so it pushes the page down and never covers it,
-  sits outside the region the palette measures, and shows over whatever the column holds (History,
-  Settings). Its height is `min(30%, 120px)` at most (`RENDER_NOTES_MAX_HEIGHT`); its list scrolls
+- **Where.** A row in the page frame (`.page-frame`, `workspace-layout.feature.md`, The page frame),
+  under its lip and before `.page-column` (`render-notes`, `role="region"`, "Render notes"), so it
+  pushes the page down and never covers it, sits outside the region the palette measures, shows over
+  whatever the column holds (History, Settings), and is inside the frame's outline, between the tabs
+  and the page, as a browser's infobar. Its height is `min(30%, 120px)` of the frame at most
+  (`RENDER_NOTES_MAX_HEIGHT`); its list scrolls
   inside and takes keyboard focus so it can be scrolled. It is not rendered in HTML fullscreen.
 - **Never wider than the sheet.** Its text wraps to the page sheet's width and adds nothing to the
   sheet's own width (`contain: inline-size`): in a narrow window the page sheet stays at
