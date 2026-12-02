@@ -57,6 +57,11 @@ browser and run SEO skills.
   grants page, chat retention and export, a context meter and MCP connections (labelled untrusted,
   sandboxed where the OS allows) round it out. The plan and how it was built: [`docs/plans/phase-5-ai-agent.md`](docs/plans/phase-5-ai-agent.md);
   the ChatGPT plan route: [`docs/plans/agent-chatgpt-plan.md`](docs/plans/agent-chatgpt-plan.md).
+  **Result cards:** in a chat that runs no skill, the agent can answer with a small card (a score,
+  the issues to fix first, suggestions for what to ask next), described with the
+  [A2UI](https://a2ui.org) protocol and drawn with shadcn's AI components. Main checks and resolves
+  every card before the panel draws it, and a suggestion sends its label as your next message and
+  nothing else: [`docs/plans/agent-surfaces.md`](docs/plans/agent-surfaces.md).
 - **Phase 6 — Change intelligence:** built (Tasks 1–8). Per-page change history and visual evidence,
   kept locally, with explicit retention controls:
   - **Changes** (a sidebar panel) captures what a page says to search engines. Each distinct state
