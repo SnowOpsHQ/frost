@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { BrowserState } from '@app/specs/browser.spec';
 import { editRenderProfile, type RenderCustomKind } from '@app/specs/browser-menu.spec';
@@ -60,7 +60,24 @@ export function focusRenderControl(root: ParentNode | null): void {
  */
 function useRenderMenu(tabId: number | undefined) {
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement | null>(null);
+  const node = useRef<HTMLButtonElement | null>(null);
+  const carry = useRef(false);
+  // The menu button is the icon or the chip, and the one gives way to the other as the tab's render state
+  // changes (Set in the custom field, say): a focused button that goes hands its focus to the one that comes,
+  // unless focus has moved elsewhere meanwhile.
+  const button = useCallback((el: HTMLButtonElement | null) => {
+    if (el === null) {
+      const old = node.current;
+      carry.current = old !== null && old.ownerDocument.activeElement === old;
+      node.current = null;
+      return;
+    }
+    node.current = el;
+    if (!carry.current) return;
+    carry.current = false;
+    const active = el.ownerDocument.activeElement;
+    if (active === null || active === el.ownerDocument.body) el.focus();
+  }, []);
   const activeTab = useRef(tabId);
   activeTab.current = tabId;
   const mounted = useRef(false);
@@ -71,7 +88,7 @@ function useRenderMenu(tabId: number | undefined) {
     };
   }, []);
   const popup = async (): Promise<void> => {
-    const el = button.current;
+    const el = node.current;
     if (!el || open) return;
     const rect = el.getBoundingClientRect();
     const forTab = activeTab.current;
@@ -81,7 +98,7 @@ function useRenderMenu(tabId: number | undefined) {
     setOpen(false);
     // Custom…: the custom field's first input takes focus instead (it focuses itself as it mounts).
     if (result.custom || activeTab.current !== forTab) return;
-    const now = button.current;
+    const now = node.current;
     if (now?.isConnected) now.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
@@ -150,7 +167,7 @@ export function RenderControl({ tab, notesOpen, onToggleNotes }: RenderControlPr
       <button
         ref={menu.button}
         type="button"
-        className={`tool render-control render-control-button ${RENDER_MENU_BUTTON_CLASS}`}
+        className={`tool render-control-button ${RENDER_MENU_BUTTON_CLASS}`}
         data-testid="render-control"
         aria-label={view.label}
         title={view.title}
@@ -200,6 +217,7 @@ function RenderChip({
         className={`render-control-chip ${RENDER_MENU_BUTTON_CLASS}`}
         data-testid={IDS.chip}
         data-failed={view.failed}
+        data-summary={view.text}
         aria-label={view.label}
         title={view.label}
         aria-haspopup="menu"

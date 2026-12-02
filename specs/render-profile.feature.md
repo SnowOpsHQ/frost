@@ -127,6 +127,9 @@ view model `apps/desktop/src/renderer/render-control-view.ts`; the menu it opens
   `custom: false`, focus returns to the control if it is still mounted and the tab it opened for is
   still active; with `custom: true` the custom field's first input takes focus.
   (`render-control-icon-opens-the-menu`, e2e `render-control-opens-the-render-menu`)
+- **Focus follows the menu button.** When the icon gives way to the chip, or the chip to the icon
+  (a profile applied from the custom field, Reset), a focused button hands its focus to the one that
+  replaces it, unless focus has moved elsewhere meanwhile. (`focus-follows-the-menu-button-from-icon-to-chip`)
 - **Otherwise a chip** (`render-control-chip`, a transparent 1px border for forced colours) that opens
   the same menu, showing the summary (`renderProfileSummary`, then the overrides' text,
   `tabOverridesSummary`), each part with " · not applied" when it failed. Its accessible name and

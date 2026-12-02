@@ -404,9 +404,10 @@ input {
   margin-inline-start: var(--space-6);
 }
 
-/* The render control at the page header's end: the header's free room goes before it. Its buttons are
-   --h-chip, as New tab, so their focus rings fit the header. */
-.page-header > .render-control {
+/* The render control at the page header's end (the icon button, or the group with the chip): the header's
+   free room goes before it. Its buttons are --h-chip, as New tab, so their focus rings fit the header. */
+.page-header > .render-control,
+.page-header > .render-control-button {
   margin-inline-start: auto;
 }
 
@@ -6009,7 +6010,8 @@ input {
 
 /* ---- The render control ---- */
 
-/* Its buttons sit --space-1 apart, which is also a focused button's ring room (RENDER_CONTROL_SIZE). It
+/* The group (a profile or overrides): its buttons sit --space-1 apart, which is also a focused button's
+   ring room (RENDER_CONTROL_SIZE). The icon button alone is a .tool, which never shrinks. The group
    takes all of the header's shrinking (its shrink factor dwarfs the tablist's) until the chip's text is
    gone, so the summary truncates before any tab shrinks; RenderControl.tsx folds the chip once its text
    is narrower than RENDER_CONTROL_SIZE.textMin. */
