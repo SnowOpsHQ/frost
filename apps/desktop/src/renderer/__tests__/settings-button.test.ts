@@ -41,7 +41,7 @@ describe('the row’s Settings button', () => {
   const agent = { state: null, open: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
   const render = (withSlot: boolean) => {
     const slot = { tab: { id: 1, documentSeq: 1, loading: false }, historySeq: undefined, onOpen: () => undefined };
-    const row = createElement(ChromeRow, { state: null, tab: undefined, sidebarOpen: false, onToggleSidebar: () => undefined, profileOpen: false, onToggleProfile: () => undefined, agent });
+    const row = createElement(ChromeRow, { state: null, tab: undefined, sidebarOpen: false, onToggleSidebar: () => undefined, agent });
     act(() => root.render(createElement('div', null, row, withSlot ? createElement(SettingsSlot, slot) : null)));
   };
   const button = () => host.querySelector<HTMLButtonElement>(`[data-testid="${SETTINGS_BUTTON.testId}"]`)!;
@@ -75,11 +75,15 @@ describe('the row’s Settings button', () => {
     expect(button().getAttribute('title')).toBe(SETTINGS_BUTTON.title);
     // Not a toggle: nothing pressed or expanded to report.
     for (const attribute of ['aria-pressed', 'aria-expanded', 'aria-current']) expect(button().hasAttribute(attribute), attribute).toBe(false);
-    // The row's last control, after the AI agent's toggle, a direct child of the row (so it is `no-drag` as the other tools are).
+    // The row's last control, after the AI agent's toggle, in the toggle group, a direct child of the row
+    // (so it is `no-drag` as the other tools are).
     expect(CHROME_ROW.at(-1)).toBe(SETTINGS_BUTTON.testId);
     const row = host.querySelector('[data-testid="chrome-row"]')!;
-    expect(button().parentElement).toBe(row);
-    const controls = [...row.children].filter((el) => el.matches('button')).map((el) => el.getAttribute('data-testid'));
+    const group = button().parentElement!;
+    expect(group.classList.contains('chrome-tools')).toBe(true);
+    expect(group.parentElement).toBe(row);
+    expect(group.nextElementSibling?.classList.contains('progress')).toBe(true);
+    const controls = [...group.children].filter((el) => el.matches('button')).map((el) => el.getAttribute('data-testid'));
     expect(controls.slice(-2)).toEqual(['agent-toggle', SETTINGS_BUTTON.testId]);
     expect(row.querySelector(`[data-testid="${SETTINGS_BUTTON.testId}"] svg`)).not.toBeNull();
   });

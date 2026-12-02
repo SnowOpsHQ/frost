@@ -86,45 +86,29 @@ input {
 
 /* ---- Chrome row --------------------------------------------------------------------------- */
 
-/* The tab row and the toolbar as one --h-chrome row on --bg-window (specs/tabs.feature.md, The chrome
-   row): the navigation tools, the tablist, New tab right after it, the address bar and the toggles,
-   --space-1 apart and --space-4 in from the window's edges. It never wraps, and it clips rather than
-   scrolls (focus must never scroll Back off the edge). The tools never shrink. The tablist gives way
-   first: its background tabs shrink to --tab-min and the active one to --active-tab-min, then it
-   scrolls, while the address bar keeps --address-basis; only once the tablist is down to the active
-   tab, whole (a narrow window), does the address bar give way: to --address-min at the window's
-   minimum (CHROME_MIN_CONTENT_WIDTH_PX, exactly the row with that tab and that width). Below it (a
-   tiling window manager ignores the minimum) the active tab gives way to --tab-min, then the address
-   bar on toward nothing, before any tool. It measures its own width (an inline-size container), not
-   the window's. The loading line runs along its foot.
+/* The toolbar as one --h-chrome row on --bg-window (specs/tabs.feature.md, The chrome row): the
+   navigation tools, the address bar and the toggle group, --space-1 apart and --space-4 in from the
+   window's edges. It never wraps, and it clips rather than scrolls (focus must never scroll Back off the
+   edge). The tools never shrink: the address bar is the one item that does. It keeps --address-max at
+   most, centred in the room between the two groups by its auto margins, which are the row's free space
+   (no spacer elements); the navigation group ends and the toggle group starts with a fixed --space-6, the
+   row's own room to drag by however narrow it gets. At or above CHROME_ROW_MIN_FIT_PX the address bar is
+   at least ADDRESS_MIN_WIDTH_PX; below it (a tiling window manager ignores the window's minimum) it gives
+   way, down to its padding and border, before any tool, and then the row clips from its end. The tabs
+   are the page header's (The page header, below). The loading line runs along its foot.
    On macOS and Windows it is also the window's title bar (specs/tabs.feature.md, The row is the
    window's title bar): the traffic lights or the caption buttons are drawn over its ends, and it pads
    itself by the Window Controls Overlay's variables (absent on Linux, where both ends keep --space-4):
    the lights' zone at the start, the caption buttons and a drag strip (WINDOW_DRAG_STRIP_PX) at the
-   end. 100cqw is its content box, so the widths above hold inside the insets. It drags the window;
-   every control in it does not. */
+   end. It drags the window; every control in it does not. */
 .chrome-row {
-  /* TAB_MIN_WIDTH_PX, ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MIN_WIDTH_PX and ADDRESS_BASIS_PX
-     (specs/tabs.spec.ts). */
-  --tab-min: 84px;
-  --active-tab-min: 122px;
-  --address-min: 202px;
-  --address-basis: 360px;
-  /* The active tab's least width: its readable minimum while the room beside the address bar's minimum
-     allows (at or above the window's minimum), less below, never under --tab-min. */
-  --active-tab-room: clamp(var(--tab-min), var(--row-free) - 2 * var(--space-1) - var(--address-min), var(--active-tab-min));
-  /* The active tab, whole, with its ring room: the least the tablist shows. */
-  --one-tab: calc(var(--active-tab-room) + 2 * var(--space-1));
-  /* The room for the tablist and the address bar: the row's content width less its eight tools (Back,
-     Forward, Reload, New tab, the three toggles: SEO sidebar, render profile, AI agent, and Settings) and its
-     nine gaps (CHROME_ROW). Read where it is used, inside the row, so 100cqw is the row's own width. */
-  --row-free: calc(100cqw - 8 * var(--h-control) - 9 * var(--space-1));
+  /* ADDRESS_MAX_WIDTH_PX (specs/tabs.spec.ts). */
+  --address-max: 720px;
   /* The window's controls (title-bar.spec.ts): the traffic lights' zone at the start; the caption
      buttons at the end (the window's width less the free title bar area); 0 without an overlay. */
   --controls-start: env(titlebar-area-x, 0px);
   --controls-end: max(0px, 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   --drag-strip: 40px;
-  container-type: inline-size;
   position: relative;
   display: flex;
   align-items: center;
@@ -141,16 +125,43 @@ input {
   app-region: drag;
 }
 
-/* The controls take their clicks back from the title bar: every child of the row but the tablist and
-   the loading line (a tool added later too), and each tab with its ×; the tablist's padding and the gaps
-   between its tabs drag. */
-.chrome-row > :not(.tabs, .progress),
-.chrome-row .tab {
+/* The controls take their clicks back from the title bar: every child of the row but the loading line
+   (a tool added later too); the gaps, the two groups' --space-6 margins, the address bar's auto margins
+   and the room above and below the controls drag. */
+.chrome-row > :not(.progress) {
   app-region: no-drag;
 }
 
-/* The tablist: as wide as its tabs, it shrinks first and then scrolls sideways (no scrollbar). Each
-   tab is a pill, an inactive one on --bg-tab-idle, the active one raised on --bg-surface. */
+/* ---- The page header ------------------------------------------------------------------------ */
+
+/* The top of the page sheet (specs/tabs.feature.md, The page header; workspace-layout.feature.md, The
+   page sheet): PAGE_HEADER_HEIGHT_PX, on the sheet's own --bg-sheet, holding the tablist, New tab right
+   after it and the render-profile toggle at its end. New tab and the toggle never shrink. As room runs
+   out the background tabs shrink to --tab-min and the active one to --active-tab-min, then the tablist
+   scrolls; it always shows the active tab, whole, with its ring room (--one-tab). It is its own size
+   container (it measures its own width, not the window's). It never drags the window, and clips
+   rather than scrolls. */
+.page-header {
+  /* TAB_MIN_WIDTH_PX and ACTIVE_TAB_MIN_WIDTH_PX (specs/tabs.spec.ts). */
+  --tab-min: 84px;
+  --active-tab-min: 122px;
+  /* The active tab, whole, with its ring room: the least the tablist shows. */
+  --one-tab: calc(var(--active-tab-min) + 2 * var(--space-1));
+  container-type: inline-size;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--space-1);
+  overflow: clip;
+  font: var(--text-body);
+}
+
+/* The tablist: as wide as its tabs, it shrinks first and then scrolls sideways (no scrollbar). It spans
+   the header's height. Each tab is a pill, an inactive one on --bg-hover, a hovered one and the active
+   one on --bg-active, the active one raised (TAB_STRIP). */
 .tabs {
   display: flex;
   align-items: center;
@@ -158,9 +169,10 @@ input {
   flex: 0 1 auto;
   min-width: var(--one-tab);
   height: 100%;
-  /* Room for a focused tab's ring (--focus-ring reaches 4px out) inside the scrolling tablist, and as
-     much again where a tab scrolled into view (focus, the active tab) stops at either end. */
-  padding: var(--space-1);
+  /* Room for a focused tab's ring (--focus-ring reaches 4px out) inside the scrolling tablist, above and
+     below the --h-chip tabs too, and as much again where a tab scrolled into view (focus, the active
+     tab) stops at either end. */
+  padding: var(--space-2) var(--space-1);
   scroll-padding-inline: var(--space-1);
   overflow-x: auto;
   overflow-y: hidden;
@@ -183,10 +195,10 @@ input {
   flex: 0 1 224px;
   width: 224px;
   min-width: var(--tab-min);
-  height: var(--h-control);
+  height: var(--h-chip);
   padding: 0 var(--space-2) 0 calc(var(--space-1) + var(--space-2));
   border-radius: var(--r-pill);
-  background: var(--bg-tab-idle);
+  background: var(--bg-hover);
   color: var(--text-muted);
   transition:
     background-color var(--dur-fast) var(--ease-out),
@@ -195,18 +207,19 @@ input {
 
 /* The state check sits in :where(), so the hover adds no weight over the focus rule below. */
 .tab:hover:where(:not([data-active='true'])) {
-  background: var(--bg-hover);
+  background: var(--bg-active);
   color: var(--text);
 }
 
-/* In dark no fill tells the active tab from the others (TAB_STRIP): a 2px --accent line along its foot
-   does, 3:1 or more off every tab's fill. A focused active tab shows --focus-ring in its place. Forced
-   colours drop the fill and the shadows: the transparent outline marks the active tab there. It keeps
-   a readable label beside its × (--active-tab-room) while background tabs shrink on to --tab-min. */
+/* A hovered background tab shares the active tab's fill (TAB_STRIP): the active one is told apart by its
+   --e-raised shadow and a 2px --accent line along its foot, 3:1 or more off every tab's fill. A focused
+   active tab shows --focus-ring in its place. Forced colours drop the fill and the shadows: the
+   transparent outline marks the active tab there. It keeps a readable label beside its × (--active-tab-min)
+   while background tabs shrink on to --tab-min. */
 .tab[data-active='true'] {
   z-index: 1;
-  min-width: var(--active-tab-room);
-  background: var(--bg-surface);
+  min-width: var(--active-tab-min);
+  background: var(--bg-active);
   box-shadow:
     var(--e-raised),
     inset 0 -2px 0 var(--accent);
@@ -338,16 +351,16 @@ input {
 }
 
 /* The tablist's next sibling: right after the last tab, and at the tablist's end, in view, once it
-   scrolls. Its margins move it 4px toward the tabs (into the gap; the tablist's padding still keeps a
-   focused tab's ring room) and as far from the address bar, so it reads as the tabs' and the row's
-   width is unchanged. The transparent border is the edge forced colours draw. */
+   scrolls. Its start margin moves it 4px toward the tabs (into the gap; the tablist's padding still keeps
+   a focused tab's ring room), so it reads as the tabs'. --h-chip, as the tabs, so its ring fits the
+   header. The transparent border is the edge forced colours draw. */
 .new-tab {
   display: grid;
   place-items: center;
   flex: none;
-  margin-inline: calc(-1 * var(--space-1)) var(--space-1);
-  width: var(--h-control);
-  height: var(--h-control);
+  margin-inline: calc(-1 * var(--space-1)) 0;
+  width: var(--h-chip);
+  height: var(--h-chip);
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--r-pill);
@@ -372,12 +385,30 @@ input {
 
 /* ---- Toolbar tools ------------------------------------------------------------------------ */
 
-/* The chrome row's tools; the rule under the chrome is the workspace's top edge. */
+/* The chrome row's two groups of tools: the navigation tools, then the toggles. Each keeps --space-6 on
+   its side of the address bar's room: the row's own room to drag by. */
 .nav-buttons {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--space-1);
+  margin-inline-end: var(--space-6);
+}
+
+.chrome-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: var(--space-6);
+}
+
+/* The render-profile toggle at the page header's end: the header's free room goes before it. --h-chip
+   there, as New tab, so its focus ring fits the header. */
+.page-header > .render-toggle {
+  width: var(--h-chip);
+  height: var(--h-chip);
+  margin-inline-start: auto;
 }
 
 /* The chrome's icon button, also in the agent panel's and the SEO sidebar's headers: an --h-control
@@ -447,18 +478,20 @@ input {
 
 /* ---- Address bar -------------------------------------------------------------------------- */
 
-/* An --h-field pill on --bg-surface with --e-raised, after New tab; the transparent border is the edge
-   forced colours draw (1px less padding). Focus rings the whole field. It takes the room the tabs leave
-   and keeps --address-basis however many tabs are open; only the room left beside the active tab,
-   whole, in a narrow window, takes it under that (--address-min at the window's minimum, less below
-   it). */
+/* An --h-field pill on --bg-surface with --e-raised, between the navigation tools and the toggles; the
+   transparent border is the edge forced colours draw (1px less padding). Focus rings the whole field. It
+   is the row's one shrinkable item: --address-max wide at most, centred in the room by its auto margins,
+   and below that whatever the row leaves it, down to its padding and border; its badge and input are
+   kept inside it at every width. */
 .address {
-  flex: 1 1 var(--address-basis);
+  flex: 0 1 var(--address-max);
   display: flex;
   align-items: center;
   /* The badge to the text: the address bar's minimum (ADDRESS_MIN_WIDTH_PX) counts on it. */
   gap: var(--space-2);
-  min-width: min(var(--address-basis), max(0px, var(--row-free) - var(--one-tab)));
+  min-width: 0;
+  margin-inline: auto;
+  overflow: hidden;
   height: var(--h-field);
   padding: 0 calc(var(--space-4) - 1px);
   border: 1px solid transparent;
@@ -754,16 +787,15 @@ input {
 
 /* The tab's WebContentsView is laid over exactly this box by main, its corners rounded to this
    card's (View.setBorderRadius: pageViewRadius in specs/workspace-layout.spec.ts). The page card:
-   --bg-surface at --r-lg with --e-ring; its forced-colours edge is an outline outside the box, which the
+   --bg-surface at --r-md (concentric with the page sheet's --r-lg, PAGE_SHEET_INSET in) with --e-ring; its forced-colours edge is an outline outside the box, which the
    native view (covering the whole box) never hides. What fills it instead of the view (the start
    view, the error and crash panels, the render profile's frame) is clipped to its corners. */
 .page-area {
   position: relative;
   flex: 1 1 auto;
-  min-width: min(var(--page-min-width), 100%);
   min-height: 0;
   overflow: clip;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: var(--bg-surface);
   box-shadow: var(--e-ring);
   outline: 1px solid transparent;
@@ -5555,18 +5587,39 @@ input {
    PALETTE_PAGE_MIN_VISIBLE px of page left below) and the page area shrinks, which moves the view
    below it. Its height never changes while typing. Light and dark follow the OS. */
 
-/* The page area and, while open, the palette's sheet above it (this column carries the page area's
-   old flex-item rules in the workspace row). */
-.page-column {
+/* The page sheet (specs/workspace-layout.feature.md, The page sheet): the page's own sheet in the
+   workspace row, which carries the page's flex-item rules there and keeps PAGE_MIN_WIDTH (its outer
+   width). --bg-sheet at --r-lg with --e-sheet, clipped to its corners; its forced-colours edge is a
+   transparent outline outside the box, so its inset is exactly PAGE_SHEET_INSET. It holds the page
+   header and, under it, the page column. */
+.page-sheet {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-width: min(var(--page-min-width), 100%);
   min-height: 0;
+  overflow: clip;
+  border-radius: var(--r-lg);
+  background: var(--bg-sheet);
+  box-shadow: var(--e-sheet);
+  outline: 1px solid transparent;
 }
 
-/* Signal (specs/design-tokens.feature.md, The command palette): a flat --bg-window band holding a
-   --bg-surface card at --r-lg with --e-ring, its text on the --text-* type tokens (Geist). */
+/* The page area and, while open, the palette's sheet above it, PAGE_SHEET_INSET in from the page sheet's
+   sides and foot: one padding, in one place, that a collapsed page area cannot double. The palette
+   measures its content box. */
+.page-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+/* Signal (specs/design-tokens.feature.md, The command palette): a transparent band (the page sheet
+   shows through) holding a --bg-surface card at --r-md with --e-ring, its text on the --text-* type
+   tokens (Geist). */
 .palette-sheet {
   flex: 0 0 auto;
   display: flex;
@@ -5578,9 +5631,9 @@ input {
   height: max(min(var(--palette-sheet-height), calc(100% - var(--palette-page-min-visible))), var(--palette-sheet-min-height));
   min-height: 0;
   /* The canvas's band (specs/workspace-layout.feature.md): the card spans the column up to
-     --palette-width, with the workspace's gap between it and the page card under it. */
-  padding: 0 0 var(--space-3);
-  background: var(--bg-window);
+     --palette-width, PAGE_SHEET_INSET above the page card under it. */
+  padding: 0 0 var(--space-1);
+  background: transparent;
 }
 
 .palette {
@@ -5590,7 +5643,7 @@ input {
   width: min(var(--palette-width), 100%);
   min-height: 0;
   border: 1px solid transparent;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: var(--bg-surface);
   box-shadow: var(--e-ring);
   color: var(--text);
@@ -10060,7 +10113,7 @@ input {
 .projects-sheet[data-running='true'] {
   flex: 0 0 auto;
   height: var(--projects-run-band);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-1);
 }
 
 .projects {
@@ -11274,7 +11327,7 @@ input {
 
 /* specs/workspace-layout.feature.md: History, Projects (and its capture run's band), the screenshot
    editor, Settings and Help's frame (which also holds Crawl and AI answers) take the page card's place
-   and its shape: --r-lg with --e-ring, a transparent outline outside the box as the edge forced colours
+   and its shape: --r-md (PAGE_CARD_RADIUS) with --e-ring, a transparent outline outside the box as the edge forced colours
    draw (a border would move their content). Each keeps its own fill and overflow in its own rule. Last
    in the file: settings.css and help.css load before this sheet, and the Projects and screenshot-editor
    sheets' own `outline: none` comes earlier. */
@@ -11283,7 +11336,7 @@ input {
 .shot-editor-sheet,
 .settings-sheet,
 .help-sheet {
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   box-shadow: var(--e-ring);
   outline: 1px solid transparent;
 }

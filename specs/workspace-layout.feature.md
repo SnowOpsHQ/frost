@@ -14,8 +14,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
 ## Decisions
 - **Floating sheets.** The workspace (between the chrome row, with any band under it, and the status
   bar) is the window's `--bg-window` holding rounded sheets, left to right: the SEO rail, the SEO
-  sheet while the sidebar is open, the page column, and the agent panel while it is open. Collapsed,
-  the agent takes no room (no rail and no gap: the page column reaches the workspace's right inset;
+  sheet while the sidebar is open, the page sheet, and the agent panel while it is open. Collapsed,
+  the agent takes no room (no rail and no gap: the page sheet reaches the workspace's right inset;
   its toggle is the chrome row's, `agent-panel.feature.md`, Toggle). The
   sheets are `WORKSPACE_GAP` (`--space-3`, 8px) apart and the same in from the window's left and
   right edges (the workspace's inline padding), but in a workspace narrower than
@@ -24,14 +24,27 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   that ruled the pieces off: the workspace's top `--divider`, the sidebar's right edge, the panel's
   left edge, the agent panel's left edge, the status bar's top rule and the DevTools drawer's top
   edge are gone.
-- **Sheets** (`WORKSPACE_SHEETS`): every one has `SHEET_RADIUS` (`--r-lg`) corners and clips its
-  content to them. The SEO rail, the SEO sheet, the open agent panel and the DevTools
-  drawer are `--bg-sheet` with `--e-sheet` ("rail, sidebar, agent panel")
+- **The page sheet** (plan v4 D1; `tabs.feature.md`, The page header). A `.page-sheet` takes the page
+  column's place in the workspace row (its flex rules and `min-width: min(var(--page-min-width), 100%)`)
+  and holds, in order, the page header (the tabs, New tab and the render-profile toggle) and the page
+  column. It is `--bg-sheet` with `--e-sheet` and `--r-lg`, clips to its corners, and its forced-colours
+  edge is a 1px transparent **outline** (outside the box), so its inset is exactly `PAGE_SHEET_INSET`
+  (`--space-1`, 4px) and the page card's `PAGE_CARD_RADIUS` (`--r-md`, 12px) is concentric with its 16.
+  The page column keeps every child and rule it had (`PAGE_AREA_COLLAPSES`, the bands and the sheets
+  that replace the page, the palette's parent) and is padded `0 --space-1 --space-1`: one inset, in one
+  place, that a collapsed page area cannot double. `PAGE_MIN_WIDTH` (320) is the sheet's outer width:
+  the page column's minimum is 0 and the page area keeps none of its own, so the view may be 312px
+  wide; no sidebar arithmetic and no narrow-window constant moved.
+- **Sheets** (`WORKSPACE_SHEETS`): every one has its `radius` corners and clips its content to them.
+  The SEO rail, the SEO sheet, the page sheet, the open agent panel and the DevTools drawer are
+  `--r-lg` (`SHEET_RADIUS`); the page card and the sheets that fill the page column in its place are
+  `--r-md` (`PAGE_CARD_RADIUS`), inside the page sheet. The SEO rail, the SEO sheet, the open agent
+  panel and the DevTools drawer are `--bg-sheet` with `--e-sheet` ("rail, sidebar, agent panel")
   and a transparent 1px border inside their own widths (forced colours drop the shadow and repaint
   the fill, and draw the border). The page card (`.page-area`) is `--bg-surface` with
   `--e-ring`, as on the canvas; the sheets that fill the page column in its place (History, Projects,
   the screenshot editor, Settings, and Help's frame, which also holds Crawl and AI answers) keep their
-  own fills and take the page card's shape: `--r-lg`, `--e-ring`. Their forced-colours edge is a
+  own fills and take the page card's shape: `--r-md`, `--e-ring`. Their forced-colours edge is a
   transparent 1px **outline** outside the box: the native view covers the page card's whole box,
   border included, and a border would move the sheets' content. The SEO sidebar's and agent panel's
   wrappers (`.seo`, `.agent`) are plain flex boxes with no fill or edge of their own; the SEO sidebar
@@ -81,7 +94,7 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `--space-1` together: the window's edges, rail | sheet, sheet | page, page | agent, the DevTools
   drawer's gap, and the bands' inset and gap above the workspace, so their edges stay on the sheets'.
   The two gaps inside the page column above the page card (the command palette's band and a Projects
-  run's band) stay `--space-3`: they cost no width, and Projects' rules keep to its own container's
+  run's band) are the page sheet's `--space-1` at every width: they cost no width, and Projects' rules keep to its own container's
   queries (`projects-sheet-stacks-by-its-own-width`). One rule:
   `@container chrome (width < 700px)` on `.chrome` (`container: chrome / inline-size`), whose width
   is the workspace's (its stack spans the chrome's one column); the DevTools drawer's section
@@ -131,17 +144,18 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   are chrome rows above the workspace, already `--space-3` in from the window's edges with
   `--space-3` under each (the canvas's band slot), so their edges line up with the sheets' and a band
   pushes the whole workspace down, alone or together, as before. Unchanged.
-- **The command palette's band** stays at the top of the page column on the window's fill, pushing
-  the page card down; its card is `--r-lg` with `--e-ring` as before. Its padding is the canvas's,
-  `0 0 --space-3` (it was `--space-4` by `--space-5`, with a `--divider` rule under it): the card
-  spans the column's width up to `--palette-width`, centred, and `WORKSPACE_GAP` separates it from the
-  page card. The band's height (`PALETTE_SHEET_HEIGHT`) and the page's minimum below it are unchanged.
+- **The command palette's band** stays at the top of the page column, pushing the page card down. It
+  is transparent (the page sheet shows through; it was the window's fill) and its card is `--r-md` with
+  `--e-ring`. Its padding is `0 0 --space-1` (the canvas's `--space-3` until the page sheet: the gap
+  under it is now the sheet's inset, `PAGE_SHEET_INSET`): the card spans the column's width up to
+  `--palette-width`, centred. The band's height (`PALETTE_SHEET_HEIGHT`) and the page's minimum below it
+  are unchanged (`command-palette.feature.md`).
 - **Sheets in the page column.** History, Projects, the screenshot editor, Settings and Help (and
   Crawl and AI answers in Help's frame) fill the page column as before, as rounded sheets; the page
   area under them is zero-high and hidden (`PAGE_AREA_COLLAPSES`: `visibility: hidden`, so its ring
   and outline do not draw a line at the column's foot). A Projects capture run is a band of
-  `--projects-run-band` above the page card, now a sheet with `WORKSPACE_GAP` under it in place of its
-  `--divider` rule. The error and crash panels and the new-tab view fill the page card and are clipped
+  `--projects-run-band` above the page card, now a sheet with `--space-1` (`PAGE_SHEET_INSET`; it was
+  `WORKSPACE_GAP` before the page sheet) under it in place of its `--divider` rule. The error and crash panels and the new-tab view fill the page card and are clipped
   to its corners.
 - **The DevTools drawer** is a sheet under the workspace row, `WORKSPACE_GAP` below it and as wide as
   the row; it keeps the page at least `DEVTOOLS_HEIGHT.pageMinVisible` above it, gap counted (its CSS
@@ -194,9 +208,19 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `overflow-clip-margin: 1px`); `.workspace` and `.seo` have
   `gap: var(--space-3)` and no border, fill or overflow clip; `.agent` has no border or fill; the
   status bar has no border and no fill; no rule in any renderer stylesheet draws a `--divider` edge on
-  `.workspace-stack`, `.seo`, `.seo-panel`, `.agent`, `.status-bar` or `.devtools`.
+  `.workspace-stack`, `.seo`, `.seo-panel`, `.agent`, `.status-bar` or `.devtools`; the command
+  palette's band is padded `0 0 --space-1` and transparent, its card `--r-md`, and a running Projects
+  band's bottom margin is `--space-1`.
+- **Scenario: page-sheet-holds-the-header-and-the-page-column** (same file) — `.page-sheet` is a flex
+  column, `flex: 1 1 auto`, `min-width: min(var(--page-min-width), 100%)`, `min-height: 0`; `.page-column`
+  is padded `0 --space-1 --space-1` (`PAGE_SHEET_INSET`) with `min-width: 0`, and `.page-area` sets no
+  minimum width; `SHEET_RADIUS` less `PAGE_SHEET_INSET` is `PAGE_CARD_RADIUS` (concentric corners); in
+  `App.tsx` the page sheet holds the page header, then the page column with the page area, between the
+  SEO sidebar and the agent panel.
 - **Scenario: sheets-are-rounded-and-raised** (same file) — every `WORKSPACE_SHEETS` entry resolves
-  (its stylesheet, then `styles.css`, which loads last) `border-radius: var(--r-lg)`, its `fill` as
+  (its stylesheet, then `styles.css`, which loads last) its `radius` as its border radius (`--r-lg`
+  for the page sheet and the sheets beside it, `--r-md` for the page card and the sheets that replace
+  it), its `fill` as
   its background, its `elevation` as its box-shadow, its edge (`border: 1px solid transparent`, or
   `outline: 1px solid transparent`) and an overflow that clips (`clip`, or the `hidden` / `auto` it
   had).

@@ -116,10 +116,12 @@ export const OVERVIEW_TOP_ISSUES = 5;
 /**
  * The sidebar docks left of the page area: at the window's left edge the rail (`SIDEBAR_RAIL_WIDTH`
  * CSS px), then the panel (`SIDEBAR_PANEL_WIDTH`). Collapsing hides the panel only: the rail
- * stays, with its status dots, and opening a panel from it expands the sidebar again. The page area
- * (and the tab's view laid over it) shrinks and grows to match. In a window too narrow for both,
- * the page area keeps `PAGE_MIN_WIDTH` and the panel gives way (it narrows, its content clipped);
- * the rail always stays. Keep these equal to `tokens.css`. Phase 11 Task 10: the panel's width is
+ * stays, with its status dots, and opening a panel from it expands the sidebar again. The page sheet
+ * (and the tab's view laid over its page area) shrinks and grows to match. In a window too narrow for
+ * both, the page sheet keeps `PAGE_MIN_WIDTH` and the panel gives way (it narrows, its content clipped);
+ * the rail always stays. `PAGE_MIN_WIDTH` is the page sheet's outer width: the page area, and so the
+ * view, is the sheet's `PAGE_SHEET_INSET` less on either side (312px; `workspace-layout.spec.ts`), and
+ * nothing else in the row's arithmetic counts the inset. Keep these equal to `tokens.css`. Phase 11 Task 10: the panel's width is
  * the user's (`SIDEBAR_PANEL_WIDTH_RANGE`); `SIDEBAR_PANEL_WIDTH` is its default.
  */
 export const SIDEBAR_PANEL_WIDTH = 360;

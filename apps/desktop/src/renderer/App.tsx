@@ -8,6 +8,7 @@ import { FindBar } from './components/FindBar';
 import { FullscreenNotice } from './components/FullscreenNotice';
 import { HistoryView } from './components/HistoryView';
 import { PageArea } from './components/PagePanels';
+import { PageHeader } from './components/PageHeader';
 import { PromptBar } from './components/PermissionBar';
 import { RenderProfileBar } from './components/RenderProfile';
 import { SeoSidebar } from './components/SeoSidebar';
@@ -31,14 +32,14 @@ import { CrawlSheet } from './components/crawl/CrawlSheet';
 import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 
 // The browser chrome (spec `browser-chrome.feature.md`, Layout; `tabs.feature.md`). Its rows: the
-// chrome row (the navigation tools, the tab strip, the address bar and the toolbar's toggles, one
-// `--h-chrome` row: `tabs.feature.md`, The chrome row), the permission prompt bar, the render-profile
-// editor bar while open
-// (`render-profile.feature.md`), the find bar while the active tab's is open
+// chrome row (the navigation tools, the address bar and the toolbar's toggles, one `--h-chrome` row:
+// `tabs.feature.md`, The chrome row), the permission prompt bar, the render-profile editor bar while
+// open (`render-profile.feature.md`), the find bar while the active tab's is open
 // (`browser-polish.feature.md`), the update notice while it has something to show
-// (`update-client.feature.md`), the workspace (the page column, with the command palette's sheet
-// or the History sheet over the page area, and the SEO sidebar docked on its right:
-// `command-palette.feature.md`, `seo-sidebar.feature.md`), the SEO devtools drawer while open
+// (`update-client.feature.md`), the workspace (the SEO sidebar, then the page sheet: the page header
+// with the tab strip, New tab and the render-profile toggle, over the page column, with the command
+// palette's sheet or the History sheet over the page area: `workspace-layout.feature.md`,
+// `command-palette.feature.md`, `seo-sidebar.feature.md`; then the agent panel), the SEO devtools drawer while open
 // (`devtools.feature.md`), and the status bar; and the fullscreen notice. The page area takes what
 // the others leave, and main lays the tab's view out over exactly that.
 // All browser state lives in main; this page renders it and sends user intents over the
@@ -73,8 +74,6 @@ export function App() {
         tab={tab}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={toggleSidebar}
-        profileOpen={profileOpen}
-        onToggleProfile={() => setProfileOpen((open) => !open)}
         agent={agent}
       />
       {/* Always present (empty without a prompt), so the grid rows stay put; polite, not focus-taking. */}
@@ -90,19 +89,23 @@ export function App() {
       <div className="workspace-stack">
         <div className="workspace">
           <SeoSidebar tab={tab} open={sidebarOpen} response={empty ? null : audit} onOpenChange={setSidebarOpen} jump={panelJump} notesGeneration={state?.contentNotesGeneration} />
-          {/* The palette's sheet and the History sheet sit above the page area, never under the tab's view (`command-palette.spec.ts`). */}
-          <div className="page-column" data-history={historyOpen ? 'open' : undefined}>
-            <CommandPalette state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
-            {historyOpen ? <HistoryView onClose={closeHistory} /> : null}
-            {projectsOpen ? <Projects tab={tab} onClose={closeProjects} /> : null}
-            <ScreenshotEditorSheet historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-            <ShortcutsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-            <WhatsNewSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-            <DiagnosticsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-            <CrawlSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-            <AiAnswersSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-            <SettingsSlot tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-            <PageArea tab={tab} empty={state !== null && empty} onEditProfile={() => setProfileOpen(true)} />
+          {/* The page sheet (`workspace-layout.feature.md`): the page header over the page column. */}
+          <div className="page-sheet">
+            <PageHeader state={state} tab={tab} profileOpen={profileOpen} onToggleProfile={() => setProfileOpen((open) => !open)} />
+            {/* The palette's sheet and the History sheet sit above the page area, never under the tab's view (`command-palette.spec.ts`). */}
+            <div className="page-column" data-history={historyOpen ? 'open' : undefined}>
+              <CommandPalette state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
+              {historyOpen ? <HistoryView onClose={closeHistory} /> : null}
+              {projectsOpen ? <Projects tab={tab} onClose={closeProjects} /> : null}
+              <ScreenshotEditorSheet historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+              <ShortcutsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+              <WhatsNewSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+              <DiagnosticsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+              <CrawlSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+              <AiAnswersSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+              <SettingsSlot tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+              <PageArea tab={tab} empty={state !== null && empty} onEditProfile={() => setProfileOpen(true)} />
+            </div>
           </div>
           <AgentPanel tab={tab} agent={agent} />
         </div>

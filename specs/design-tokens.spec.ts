@@ -81,7 +81,6 @@ export const SIGNAL_TOKENS = {
     { name: '--bg-sheet', light: '#fafafa', dark: '#161618', use: 'rail, sidebar, agent panel' },
     { name: '--bg-subtle', light: '#f4f4f5', dark: '#232326', use: 'quiet fills, skeletons, disabled controls' },
     { name: '--bg-surface', light: '#ffffff', dark: '#1c1c1f', use: 'cards, fields, the page card' },
-    { name: '--bg-tab-idle', light: 'rgb(255 255 255 / 0.55)', dark: 'rgb(255 255 255 / 0.06)', use: 'an inactive tab' },
     { name: '--inverse', light: '#18181b', dark: '#f4f4f5', use: 'inverse buttons (Ask frost)' },
     { name: '--track', light: '#d4d4d8', dark: '#3f3f46', use: 'the empty part of score rings and meters' },
     { name: '--switch-off', light: '#8b8b94', dark: '#71717a', use: "a switch's off track (≥ 3:1 on its card)" },
@@ -839,10 +838,11 @@ export const SIGNAL_SURFACES = [
     keyframes: ['seo-panel-in', 'seo-skeleton-sweep'],
   },
   // The browser chrome's rows (specs/browser-chrome.feature.md, Layout; permissions.feature.md;
-  // page-commands.feature.md; tabs.feature.md, The chrome row): the grid, the one chrome row (the tablist,
-  // the address bar, the tools and its loading line), the permission prompt, the fullscreen notice, the page area's frame and the status bar. Its
-  // classes share no prefix, so it lists them, with `.page-column` (the page area and the sheets above
-  // it, layout only). Not the shared `.icon` and `.visually-hidden`, nor the new tab's view, the error
+  // page-commands.feature.md; tabs.feature.md, The chrome row and The page header): the grid, the one
+  // chrome row (the navigation tools, the address bar, the toggles and its loading line), the page sheet
+  // and its header (the tablist, New tab), the permission prompt, the fullscreen notice, the page area's
+  // frame and the status bar. Its classes share no prefix, so it lists them, with `.page-column` (the page
+  // area and the sheets above it, layout only). Not the shared `.icon` and `.visually-hidden`, nor the new tab's view, the error
   // panels, the render profile's parts, the find bar, History and the update notice: their own entries
   // below. Some of their rules name a chrome class, so this entry checks those too:
   // `.status-render-profile + .status-zoom` and the `.page-column … > .page-area` rules of History,
@@ -855,6 +855,8 @@ export const SIGNAL_SURFACES = [
       '.chrome',
       '.workspace-stack',
       '.workspace',
+      '.page-sheet',
+      '.page-header',
       '.page-column',
       '.page-area',
       // The panes' separators, in the gaps beside the page (specs/workspace-layout.feature.md)
@@ -874,6 +876,7 @@ export const SIGNAL_SURFACES = [
       '.tab-close',
       '.new-tab',
       '.nav-buttons',
+      '.chrome-tools',
       '.tool',
       '.sidebar-toggle',
       '.address-*',
@@ -1560,21 +1563,37 @@ export const CONTRAST_PAIRS = [
   // --accent-soft over --bg-window), the address's secure and insecure badges (--ok, --warn on
   // --bg-surface), the loading line and the focus ring (--accent on --bg-window), the status notice
   // (--warn-ink on --bg-window) and the fullscreen notice (--on-inverse on --inverse). New with it:
-  { fg: '--text-muted', bg: '--bg-tab-idle', over: '--bg-window', min: 4.5, why: 'an inactive tab: its label and glyph (--text-muted) on --bg-tab-idle over the tab row (4.5:1)' },
-  { fg: '--text', bg: '--bg-hover', over: '--bg-window', min: 4.5, why: 'a hovered inactive tab: its label (--text) on --bg-hover over the tab row (4.5:1)' },
-  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-window', min: 4.5, why: 'a hovered toolbar tool or new-tab button, and a hovered tab\'s glyph and close button: --text-muted on --bg-hover over --bg-window (4.5:1)' },
-  { fg: '--text-muted', bg: '--bg-active', over: '--bg-window', min: 4.5, why: 'a pressed toolbar tool or new-tab button: its --text-muted icon on --bg-active over --bg-window (4.5:1)' },
-  { fg: '--warn', bg: '--bg-tab-idle', over: '--bg-window', min: 3, why: `${WARN}: an inactive tab's alert glyph (a crashed or failed page) on --bg-tab-idle` },
-  { fg: '--accent', bg: '--bg-tab-idle', over: '--bg-window', min: 3, why: 'an inactive tab\'s FrostMark, spinner and permission ring (--accent) on --bg-tab-idle (graphics, 3:1)' },
-  { fg: '--accent', bg: '--bg-hover', over: '--bg-window', min: 3, why: 'a hovered inactive tab\'s FrostMark, spinner and permission ring (--accent) on --bg-hover (graphics, 3:1)' },
-  { fg: '--warn', bg: '--bg-hover', over: '--bg-window', min: 3, why: `${WARN}: a hovered inactive tab's alert glyph on --bg-hover` },
+  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-window', min: 4.5, why: 'a hovered toolbar tool: --text-muted on --bg-hover over --bg-window (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-active', over: '--bg-window', min: 4.5, why: 'a pressed toolbar tool: its --text-muted icon on --bg-active over --bg-window (4.5:1)' },
+  // The tabs, on the page header since layout 1A of the Browser-menu plan: the header is the page sheet's
+  // --bg-sheet; an inactive tab is --bg-hover, a hovered one and the active one --bg-active (TAB_STRIP).
+  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'an inactive tab: its label and glyph (--text-muted) on --bg-hover over the page header (4.5:1)' },
+  { fg: '--text', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab and the active tab: the label (--text) on --bg-active over the page header (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab\'s and the active tab\'s glyph and close button (--text-muted) on --bg-active over the page header (4.5:1)' },
+  { fg: '--warn', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: `${WARN}: an inactive tab's alert glyph (a crashed or failed page) on --bg-hover over the page header` },
+  { fg: '--warn', bg: '--bg-active', over: '--bg-sheet', min: 3, why: `${WARN}: a hovered inactive tab's and the active tab's alert glyph on --bg-active over the page header` },
+  { fg: '--accent', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'an inactive tab\'s FrostMark, spinner and permission ring (--accent) on --bg-hover over the page header (graphics, 3:1)' },
+  { fg: '--accent', bg: '--bg-active', over: '--bg-sheet', min: 3, why: 'a hovered inactive tab\'s and the active tab\'s FrostMark and spinner (--accent) on --bg-active over the page header (graphics, 3:1)' },
+  {
+    fg: '--text',
+    bg: '--bg-hover',
+    over: '--bg-active',
+    under: '--bg-sheet',
+    min: 3,
+    why: 'a tab\'s close button, hovered: its --text icon on --bg-hover over the tab\'s --bg-active (the × shows on the active tab and a hovered one only) (graphics, 3:1)',
+  },
   {
     fg: '--text',
     bg: '--bg-active',
-    over: '--bg-surface',
+    over: '--bg-active',
+    under: '--bg-sheet',
     min: 3,
-    why: 'a tab\'s close button, pressed: its --text icon on --bg-active over the active tab (graphics, 3:1; on a hovered inactive tab it lies over --bg-hover too, where --text keeps more than 10:1)',
+    why: 'a tab\'s close button, pressed: its --text icon on --bg-active over the tab\'s --bg-active (graphics, 3:1)',
   },
+  { fg: '--text-muted', bg: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab and render-profile toggle at rest: their --text-muted icon on the page sheet (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab and render-profile toggle, hovered: --text-muted on --bg-hover over the page sheet (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab and render-profile toggle, pressed: --text-muted on --bg-active over the page sheet (4.5:1)' },
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-sheet', min: 3, why: 'the page header\'s render-profile toggle with a profile in force: --accent on --accent-soft over the page sheet (graphics, 3:1)' },
   {
     fg: '--text',
     bg: '--accent-soft',
@@ -1719,18 +1738,18 @@ export const CONTRAST_PAIRS = [
   {
     fg: '--accent-hover',
     bg: '--accent-soft',
-    over: '--bg-tab-idle',
-    under: '--bg-window',
+    over: '--bg-hover',
+    under: '--bg-sheet',
     min: 4.5,
-    why: 'a location tab\'s badge (11px, --accent-hover on --accent-soft) on an inactive tab (--bg-tab-idle over the tab row) (4.5:1)',
+    why: 'a location tab\'s badge (11px, --accent-hover on --accent-soft) on an inactive tab (--bg-hover over the page header) (4.5:1)',
   },
   {
     fg: '--accent-hover',
     bg: '--accent-soft',
-    over: '--bg-hover',
-    under: '--bg-window',
+    over: '--bg-active',
+    under: '--bg-sheet',
     min: 4.5,
-    why: 'a location tab\'s badge on a hovered inactive tab (--bg-hover over the tab row): --accent there is 4.18:1 in light (4.5:1)',
+    why: 'a location tab\'s badge on a hovered inactive tab or the active tab (--bg-active over the page header) (4.5:1)',
   },
   // Later states. The length and width meters' fill is outlined by a 1px --bg-surface boundary (as Page
   // Speed's timing segments), so it meets the card's colour, not the --track: "fits" (--ok) is 2.23:1 on
@@ -1746,10 +1765,10 @@ export const CONTRAST_PAIRS = [
   // Later states: the tab's render-profile badge (--accent-soft, edged --accent when the tab needs a reload,
   // dashed, or its profile failed, solid) on each tab state; the edge against the fill inside it and the
   // tab outside it. Already covered: on the active tab (--accent on --bg-surface, and on --accent-soft over it).
-  { fg: '--accent', bg: '--bg-tab-idle', over: '--bg-window', min: 3, why: 'the tab badge\'s edge against an inactive tab (--bg-tab-idle over the tab row) (graphics, 3:1)' },
-  { fg: '--accent', bg: '--accent-soft', over: '--bg-tab-idle', under: '--bg-window', min: 3, why: 'the tab badge\'s edge against its own fill on an inactive tab (graphics, 3:1)' },
-  { fg: '--accent', bg: '--bg-hover', over: '--bg-window', min: 3, why: 'the tab badge\'s edge against a hovered inactive tab (--bg-hover over the tab row) (graphics, 3:1)' },
-  { fg: '--accent', bg: '--accent-soft', over: '--bg-hover', under: '--bg-window', min: 3, why: 'the tab badge\'s edge against its own fill on a hovered inactive tab (graphics, 3:1)' },
+  { fg: '--accent', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against an inactive tab (--bg-hover over the page header) (graphics, 3:1)' },
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-hover', under: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against its own fill on an inactive tab (graphics, 3:1)' },
+  { fg: '--accent', bg: '--bg-active', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against a hovered inactive tab or the active tab (--bg-active over the page header) (graphics, 3:1)' },
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-active', under: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against its own fill on a hovered inactive tab or the active tab (graphics, 3:1)' },
 ] as const satisfies readonly ContrastPair[];
 
 /**
@@ -2258,7 +2277,7 @@ export const TEXT_COLOUR_RULES = [
     background: '--accent',
     why: 'the chosen range\'s first and last day',
   },
-  // On every tab state (an inactive tab is --bg-tab-idle, hovered --bg-hover, over the row): --accent is 4.18:1 on a hovered one in light.
+  // On every tab state (an inactive tab is --bg-hover, a hovered one and the active one --bg-active, over the page header).
   { stylesheet: 'location.css', element: ['.tab-location'], color: '--accent-hover', background: '--accent-soft', why: 'a location tab\'s badge (11px, was --accent)' },
 ] as const satisfies readonly TextColourRule[];
 
@@ -2510,12 +2529,10 @@ export interface StateEdge {
 
 /** What the tab's render-profile badge's edge lies on: its own --accent-soft and the tab, on each tab state. */
 const TAB_BADGE_FILLS = [
-  { bg: '--bg-surface' },
-  { bg: '--accent-soft', over: '--bg-surface' },
-  { bg: '--bg-tab-idle', over: '--bg-window' },
-  { bg: '--accent-soft', over: '--bg-tab-idle', under: '--bg-window' },
-  { bg: '--bg-hover', over: '--bg-window' },
-  { bg: '--accent-soft', over: '--bg-hover', under: '--bg-window' },
+  { bg: '--bg-active', over: '--bg-sheet' },
+  { bg: '--accent-soft', over: '--bg-active', under: '--bg-sheet' },
+  { bg: '--bg-hover', over: '--bg-sheet' },
+  { bg: '--accent-soft', over: '--bg-hover', under: '--bg-sheet' },
 ] as const satisfies StateEdge['fills'];
 
 export const STATE_EDGES = [
@@ -2539,8 +2556,9 @@ export const STATE_EDGES = [
   },
   // Later states: the tab's render-profile badge. At rest no edge (Canvas under forced colours); a tab that
   // needs a reload a dashed --accent edge; a profile that failed a solid one (failed wins when both hold, as
-  // the status chip says "not applied" then). The edge lies on every tab state (TAB_STRIP: active, inactive,
-  // hovered inactive), against the badge's own --accent-soft inside and the tab outside.
+  // the status chip says "not applied" then). The edge lies on every tab state (TAB_STRIP: the active and a
+  // hovered tab share --bg-active, an inactive one --bg-hover, over the page header's --bg-sheet), against
+  // the badge's own --accent-soft inside and the tab outside.
   {
     stylesheet: 'styles.css',
     element: ['.tab-profile', ".tab-profile[data-needs-reload='true']"],
@@ -2991,32 +3009,30 @@ export const FOCUS_RING_RULES = [
 ] as const satisfies readonly FocusRingRule[];
 
 /**
- * The tab row, on Signal since the chrome's surface PR (the canvas's chrome row and its tab states):
- * no separate strip (`--bg-strip` → `--bg-window`, `removed`), each tab a pill, an inactive one on
- * `--bg-tab-idle`, a hovered one on `--bg-hover` in its place (`--bg-tab-hover` → `--bg-hover`,
- * `removed`), the active one on `--bg-surface` with `--e-raised`; the pills stand `--space-1` apart, so
- * the hairline between inactive tabs (`--border-field`) went. In light and dark (translucent fills
- * composited over the strip) the active tab stands off the strip by at least `minActiveOnStrip`, an
- * inactive one by `minIdleOnStrip` and a hovered one by `minHoverOnStrip` (contrast ratios). The
- * values-step pins changed on purpose: the hairline is gone, and a hovered tab no longer lies between
- * the strip and the active tab (in light `--bg-hover` darkens the strip while the tabs lighten it).
- * Signal's own values set the floors: an inactive tab is 1.097:1 off the strip in light (1.143 in
- * dark), the active one 1.180 (1.126 in dark), a hovered one 1.103 (1.143). In dark `--bg-tab-idle`
- * and `--bg-hover` are the same fill, and the active tab's is within 1.02:1 of it (`--e-raised` is about
- * 1.28:1 on the window), so fills cannot say which tab is active. The active tab carries a cue that
- * does not depend on fill: a 2px `activeIndicator` line along its foot (`activeIndicatorShadow`, an
- * inset box-shadow beside `--e-raised`), which stands at least `minIndicator` (3:1, WCAG 1.4.11) off the
- * active tab's fill, off an inactive and a hovered tab's and off the strip under it, in both themes.
- * `activeTab` lists the selectors the active tab matches in `styles.css`, and `activeTabHovered` those
- * it matches under the pointer: each cascade gives a `box-shadow` holding `activeIndicatorShadow`. A
- * focused active tab shows `--focus-ring` in its place (`FOCUS_RING_RULES`), and under forced colours,
- * which drop box-shadows, its 1px transparent outline marks it.
+ * The tab strip, on the page header since layout 1A of the Browser-menu plan: the header is the page
+ * sheet's `--bg-sheet` (the strip), each tab a pill, an inactive one on `--bg-hover`, a hovered one and
+ * the active one on `--bg-active`, the active one with `--e-raised`; the pills stand `--space-1` apart.
+ * (On the chrome row's `--bg-window` the tabs were `--bg-tab-idle`, `--bg-hover` and `--bg-surface`: on
+ * `--bg-sheet` the active one fell to 1.04:1 in light and 1.06:1 in dark, so the fills moved to existing
+ * tokens and `--bg-tab-idle` went.) In light and dark (translucent fills composited over the strip) the
+ * active tab stands off the strip by at least `minActiveOnStrip`, an inactive one by `minIdleOnStrip`
+ * and a hovered one by `minHoverOnStrip` (contrast ratios): an inactive tab is 1.105:1 off the strip in
+ * light (1.166 in dark), a hovered or the active one 1.199 (1.320). In light the active tab is therefore
+ * a shade darker than the header, not white. A hovered background tab and the active tab share a fill:
+ * the active tab carries cues that do not depend on fill, its `--e-raised` shadow and a 2px
+ * `activeIndicator` line along its foot (`activeIndicatorShadow`, an inset box-shadow beside
+ * `--e-raised`), which stands at least `minIndicator` (3:1, WCAG 1.4.11) off the active tab's fill, off an
+ * inactive and a hovered tab's and off the strip under it, in both themes. `activeTab` lists the
+ * selectors the active tab matches in `styles.css`, and `activeTabHovered` those it matches under the
+ * pointer: each cascade gives a `box-shadow` holding `activeIndicatorShadow`. A focused active tab shows
+ * `--focus-ring` in its place (`FOCUS_RING_RULES`), and under forced colours, which drop box-shadows, its
+ * 1px transparent outline marks it.
  */
 export const TAB_STRIP = {
-  strip: '--bg-window',
-  idle: '--bg-tab-idle',
-  hover: '--bg-hover',
-  active: '--bg-surface',
+  strip: '--bg-sheet',
+  idle: '--bg-hover',
+  hover: '--bg-active',
+  active: '--bg-active',
   minActiveOnStrip: 1.1,
   minIdleOnStrip: 1.09,
   minHoverOnStrip: 1.1,
