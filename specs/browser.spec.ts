@@ -20,7 +20,7 @@ import { RENDER_PROFILE_STATUSES } from './render-profile.spec';
 import { BrowserPolishStateShape } from './browser-polish.schema';
 import { DEFAULT_SEARCH_ENGINE, searchEngine } from './browser-polish.spec';
 import { TabLocationSchema } from './location-profiles.schema';
-import { POPUP_RENDER_MENU_MAX_COORDINATE } from './browser-menu.spec';
+import { POPUP_RENDER_MENU_MAX_COORDINATE, RENDER_CUSTOM_KINDS } from './browser-menu.spec';
 
 /**
  * Session partition of every tab view. Separate from the app UI's default session: it has no
@@ -325,6 +325,14 @@ export const BrowserStateSchema = z.strictObject({
    * only so that states built before the drawer existed (test fixtures) stay valid.
    */
   devtoolsToggleSeq: z.int().nonnegative().optional(),
+  /**
+   * A Browser menu Custom… item was chosen (`browser-menu.spec.ts`, `RENDER_CUSTOM_KINDS`): the chrome
+   * opens the custom user-agent or location field for tab `tabId` when `seq` is newer than the last one
+   * it consumed, and only while that tab is active (a request for another tab is consumed without
+   * opening). Main focuses the chrome first. Absent until the first request; optional, so that states
+   * built before the menu existed (test fixtures) stay valid.
+   */
+  renderCustomRequest: z.strictObject({ kind: z.enum(RENDER_CUSTOM_KINDS), tabId: z.int().positive(), seq: z.int().positive() }).optional(),
   /**
    * The command palette (`command-palette.spec.ts`): `seq` increases by one each time main is asked
    * to open it (its menu item and reserved shortcut); the chrome opens it whenever the value it last

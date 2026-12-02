@@ -1,11 +1,12 @@
 // Spec: specs/browser-menu.spec.ts (BROWSER_MENU_IDS, BROWSER_MENU_LABELS, BROWSER_MENU_CUSTOM_ITEMS, browserMenuModel,
-// browserMenuItems, locationChoice, editRenderProfile, normalizeRenderProfile), specs/render-profile.spec.ts (the
-// labels, QUICK_RENDER_PROFILES, GEOLOCATION_PRESETS), specs/browser.spec.ts (TabState: a tab fits the model's input)
+// browserMenuItems, locationChoice, editRenderProfile, normalizeRenderProfile, RENDER_CUSTOM_KINDS), specs/render-profile.spec.ts
+// (the labels, QUICK_RENDER_PROFILES, GEOLOCATION_PRESETS), specs/browser.spec.ts (TabState: a tab fits the model's input;
+// BrowserState.renderCustomRequest)
 // Acceptance: the plan's D5 (Contents, Labels, Semantics); `browser-menu.feature.md` is written with the menu itself.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import type { TabState } from '@app/specs/browser.spec';
+import { BrowserStateSchema, type BrowserState, type TabState } from '@app/specs/browser.spec';
 import {
   BROWSER_MENU_CUSTOM_ITEMS,
   BROWSER_MENU_IDS,
@@ -17,6 +18,7 @@ import {
   editRenderProfile,
   locationChoice,
   normalizeRenderProfile,
+  RENDER_CUSTOM_KINDS,
   type BrowserMenuItem,
   type BrowserMenuModel,
   type BrowserMenuState,
@@ -360,6 +362,43 @@ describe('editRenderProfile', () => {
     // A blank custom user agent is not a profile.
     expect(editRenderProfile(PHONE_BOT, { kind: 'custom-user-agent', text: '   ' })).toEqual({ kind: 'none' });
     expect(normalizeRenderProfile({ ...DEFAULT_RENDER_PROFILE, userAgent: 'bingbot', customUserAgent: 'stale' })).toEqual({ ...DEFAULT_RENDER_PROFILE, userAgent: 'bingbot' });
+  });
+});
+
+describe('BrowserState.renderCustomRequest', () => {
+  const base = {
+    version: 1,
+    tabs: [],
+    activeTabId: null,
+    focusAddressBarSeq: 0,
+    toggleSidebarSeq: 0,
+    commandPalette: { seq: 0, returnFocus: 'chrome' },
+    notice: null,
+    find: null,
+    historyViewSeq: 0,
+    closedTabCount: 0,
+    searchEngine: 'google',
+  } satisfies BrowserState;
+
+  test('render-custom-request-is-optional-and-strict', () => {
+    // States built before the menu existed stay valid.
+    expect(BrowserStateSchema.safeParse(base).success).toBe(true);
+    expect(RENDER_CUSTOM_KINDS).toEqual(['user-agent', 'location']);
+    for (const kind of RENDER_CUSTOM_KINDS) {
+      const state: BrowserState = { ...base, renderCustomRequest: { kind, tabId: 4, seq: 1 } };
+      expect(BrowserStateSchema.parse(state).renderCustomRequest).toEqual({ kind, tabId: 4, seq: 1 });
+    }
+    for (const bad of [
+      { kind: 'network', tabId: 4, seq: 1 },
+      { kind: 'location', tabId: 0, seq: 1 },
+      { kind: 'location', tabId: 4, seq: 0 },
+      { kind: 'location', tabId: 4, seq: 1.5 },
+      { kind: 'location', tabId: 4 },
+      { kind: 'location', tabId: 4, seq: 1, text: 'x' },
+      null,
+    ]) {
+      expect(BrowserStateSchema.safeParse({ ...base, renderCustomRequest: bad }).success, JSON.stringify(bad)).toBe(false);
+    }
   });
 });
 
