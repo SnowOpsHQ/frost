@@ -5,6 +5,8 @@ import { describe, expect, test } from 'vitest';
 import { z } from 'zod';
 import { AGENT_SURFACE_LIMITS as L, isSuggestionLabel, SURFACE_FIXTURE_INPUT, surfaceFixtureView, type AgentSurfaceView } from '@app/specs/agent-surfaces.spec';
 import { AgentSurfaceViewSchema, ShowSurfaceInputSchema } from '@app/specs/agent-surfaces.schema';
+import { AGENT_TOOLS, isGrantable, toolRisk } from '@app/specs/agent-tools.spec';
+import { getToolDefinition, showSurfaceTool } from '../index';
 
 type Json = Record<string, unknown>;
 
@@ -171,5 +173,25 @@ describe('resolved view schema', () => {
     expect(accepted(view([{ kind: 'issues', id: 'a', heading: null, issues: [] }]))).toBe(false);
     expect(accepted(view([{ kind: 'issues', id: 'a', heading: null, issues: [{ severity: 'error', title: 'T⁦', detail: null }] }]))).toBe(false);
     expect(accepted(view(Array.from({ length: L.maxComponents }, (_, n) => ({ kind: 'metric', id: `m${n}`, label: 'L', value: 'V', caption: null, tone: 'neutral' }))))).toBe(false);
+  });
+});
+
+describe('the show_surface tool', () => {
+  test('show-surface-is-a-read-tool-with-the-strict-schema', () => {
+    expect(AGENT_TOOLS.show_surface).toStrictEqual({ name: 'show_surface', risk: 'read', grantable: true, label: 'Show a result card' });
+    expect(toolRisk('show_surface')).toBe('read');
+    expect(isGrantable('show_surface')).toBe(true);
+    expect(getToolDefinition('show_surface')).toBe(showSurfaceTool);
+    expect(showSurfaceTool.inputSchema).toBe(ShowSurfaceInputSchema);
+  });
+
+  test('show-surface-description-states-the-limits', () => {
+    const description = showSurfaceTool.description;
+    // The JSON Schema cannot say the whole input's bound, so the description says every limit.
+    for (const limit of [L.maxComponents, L.maxSuggestions, L.maxIssues, L.maxTextChars, L.maxLabelChars, L.maxKeyChars, L.maxChars, L.maxSurfacesPerTurn]) expect(description).toContain(String(limit));
+    expect(description).toContain("sends its label as the user's next message, exactly as written, and nothing else");
+    expect(description).toContain('"root"');
+    expect(description).toContain('{"@path": "/key"}');
+    expect(description).not.toContain('\n');
   });
 });

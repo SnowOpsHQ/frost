@@ -44,6 +44,8 @@ export const AGENT_TOOL_NAMES = [
   'run_visibility_probes',
   // Phase 11 Task 9 (Decision 11, `agent-attach.feature.md`): a tab the user attached to the chat.
   'read_attached_tab',
+  // Agent surfaces (`agent-surfaces.spec.ts`, plan `docs/plans/agent-surfaces.md`): a card the agent draws in its panel.
+  'show_surface',
 ] as const;
 export type AgentToolName = (typeof AGENT_TOOL_NAMES)[number];
 
@@ -85,6 +87,12 @@ export const AGENT_TOOLS: { readonly [N in AgentToolName]: AgentToolSpec & { rea
    * and the approval rules (private page, the read switch) use the attached tab's origin.
    */
   read_attached_tab: { name: 'read_attached_tab', risk: 'read', grantable: true, label: 'Read a tab attached to this chat' },
+  /**
+   * `read`, and it reads nothing (agent surfaces, plan Decision 7): it draws a card in the panel.
+   * Main's broker answers it itself once it has parsed and checked it (`surface-check.ts`): it never
+   * asks, needs no page and never reaches the tool runner. The chat must still allow it.
+   */
+  show_surface: { name: 'show_surface', risk: 'read', grantable: true, label: 'Show a result card' },
 };
 
 /** Whether `name` is one of frost's own tools. */

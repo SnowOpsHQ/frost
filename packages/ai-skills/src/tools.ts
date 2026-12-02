@@ -15,6 +15,8 @@ import {
   TOOL_RESULT_MAX_CHARS,
   type AgentToolName,
 } from '@app/specs/agent-tools.spec';
+import { AGENT_SURFACE_LIMITS as SURFACE } from '@app/specs/agent-surfaces.spec';
+import { ShowSurfaceInputSchema } from '@app/specs/agent-surfaces.schema';
 import { AI_SEARCH_ENGINES, AI_SEARCH_VIAS } from '@app/specs/ai-search.spec';
 import { PROBE_AGENT_IDS, PROBE_LIMITS } from '@app/specs/visibility-probes.spec';
 import { parseWebUrl } from '@app/specs/web-url.spec';
@@ -176,6 +178,25 @@ export const readAttachedTabTool = defineTool(
   }),
 );
 
+/**
+ * Agent surfaces (plan `docs/plans/agent-surfaces.md`, Decisions 1 to 6): the model describes a card
+ * with A2UI components. The input schema is the strict one in `agent-surfaces.schema.ts`; its JSON
+ * Schema cannot say the whole input's bound, so the description states every limit in words.
+ */
+export const showSurfaceTool = defineTool(
+  'show_surface',
+  [
+    "Draws a small card in the user's agent panel, for a result that reads better as a card than as a paragraph: a score, the issues to fix first, and suggestions for what to ask next.",
+    'The components are A2UI (protocol v1.0): exactly one Column with the id "root", whose children list every other component once, in order. No Column inside another, no id used twice, and root is never a child.',
+    "MetricTile shows one number: label, value, an optional caption and an optional tone (neutral, good, warn or bad). IssueList shows issues, most severe first: an optional heading and issues, a list of { severity: error, warning or notice; title; optional detail }. Suggestion shows a suggested next message: its label.",
+    'A text may be written out or bound to data with {"@path": "/key"}, where key is a top-level key of data holding text or a number (a list of issues for issues). A suggestion\'s label is always written out.',
+    "Pressing a suggestion sends its label as the user's next message, exactly as written, and nothing else.",
+    `Limits: at most ${SURFACE.maxComponents} components counting the root, ${SURFACE.maxSuggestions} suggestions and ${SURFACE.maxIssues} issues in a list; every text 1 to ${SURFACE.maxTextChars} characters and not blank; a label 1 to ${SURFACE.maxLabelChars} characters with no space at either end and no two spaces in a row; ids and data keys 1 to ${SURFACE.maxKeyChars} letters, digits, _ or -; the whole input at most ${SURFACE.maxChars} characters as JSON; at most ${SURFACE.maxSurfacesPerTurn} cards in one turn. Over a limit the call is refused, never cut.`,
+    'Returns { shown: true } once the card is drawn, or { shown: false, refused } with the reason, so you can correct the call.',
+  ].join(' '),
+  ShowSurfaceInputSchema,
+);
+
 /** Every catalogue tool's definition, in catalogue order. */
 export const AGENT_TOOL_DEFINITIONS = [
   pageAuditTool,
@@ -191,6 +212,7 @@ export const AGENT_TOOL_DEFINITIONS = [
   visibilityProbesTool,
   runVisibilityProbesTool,
   readAttachedTabTool,
+  showSurfaceTool,
 ] as const;
 
 export type AnyAgentToolDefinition = (typeof AGENT_TOOL_DEFINITIONS)[number];

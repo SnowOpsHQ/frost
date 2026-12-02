@@ -42,8 +42,9 @@ describe('approval broker', () => {
     expect(broker.pending()).toEqual([]);
     expect(broker.activity('chat-1')).toEqual([expect.objectContaining({ callId: 'call-1', toolName: 'page_text', status: 'done', code: null, approvalId: null })]);
     // Every read tool of the catalogue runs without asking (the attached-tab reader needs an
-    // attachment: `attached-tabs.test.ts`).
-    const reads = Object.values(AGENT_TOOLS).filter((tool) => tool.risk === 'read' && tool.name !== 'read_attached_tab');
+    // attachment: `attached-tabs.test.ts`; `show_surface` never reaches the runner: the broker
+    // answers it itself, `surface-never-asks`).
+    const reads = Object.values(AGENT_TOOLS).filter((tool) => tool.risk === 'read' && tool.name !== 'read_attached_tab' && tool.name !== 'show_surface');
     const inputs: Record<string, unknown> = { serp_results: { query: 'tea' }, search_intent: { query: 'tea' }, run_ai_search: { query: 'tea' } };
     reads.forEach((tool, i) => fake.invoke(`read-${i}`, tool.name, inputs[tool.name] ?? {}));
     await flush();

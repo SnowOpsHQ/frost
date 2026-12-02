@@ -380,6 +380,9 @@ export function createPageToolRunner(deps: PageToolDeps): ToolRunner {
           return probeTools.run(definition.name, context);
         case 'read_attached_tab':
           return readAttached(value as { ref: AttachedTabRef; part: AttachedTabPart }, context);
+        case 'show_surface':
+          // The broker answers it itself (agent surfaces, plan Decision 7) and never runs it.
+          return { ok: false, code: 'unavailable' };
       }
     },
   };
