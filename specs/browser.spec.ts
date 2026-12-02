@@ -20,6 +20,7 @@ import { RENDER_PROFILE_STATUSES } from './render-profile.spec';
 import { BrowserPolishStateShape } from './browser-polish.schema';
 import { DEFAULT_SEARCH_ENGINE, searchEngine } from './browser-polish.spec';
 import { TabLocationSchema } from './location-profiles.schema';
+import { POPUP_RENDER_MENU_MAX_COORDINATE } from './browser-menu.spec';
 
 /**
  * Session partition of every tab view. Separate from the app UI's default session: it has no
@@ -374,6 +375,26 @@ export const PageBoundsSchema = z.strictObject({
   height: z.number(),
 });
 export type PageBounds = z.infer<typeof PageBoundsSchema>;
+
+/**
+ * `browser.popupRenderMenu` input (the Browser menu, `browser-menu.spec.ts`): where the render control's
+ * popup opens, the control's bottom-left corner in window content px (the unit `setPageBounds` uses),
+ * finite and from 0 to `POPUP_RENDER_MENU_MAX_COORDINATE`; main rounds it and clamps it to the window.
+ * Only the point: never a tab id or menu content (main builds the menu from the active tab's state).
+ */
+export const PopupRenderMenuInputSchema = z.strictObject({
+  x: z.number().min(0).max(POPUP_RENDER_MENU_MAX_COORDINATE),
+  y: z.number().min(0).max(POPUP_RENDER_MENU_MAX_COORDINATE),
+});
+export type PopupRenderMenuInput = z.infer<typeof PopupRenderMenuInputSchema>;
+
+/**
+ * `browser.popupRenderMenu` result, once the popup has closed: `custom` is `true` when the item chosen
+ * was a Custom… item (the chrome then focuses the custom field, not the control). A call while a popup
+ * is open answers `{ custom: false }` at once.
+ */
+export const PopupRenderMenuResultSchema = z.strictObject({ custom: z.boolean() });
+export type PopupRenderMenuResult = z.infer<typeof PopupRenderMenuResultSchema>;
 
 /**
  * `browser.openBackgroundTab` input (Phase 2 Task 2: a link or image in the SEO sidebar): an
