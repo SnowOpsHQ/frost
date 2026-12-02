@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_STORED_ROWS_PER_CHAT, STORED_CHAT_TITLE_MAX_CHARS } from '@app/specs/agent-data.spec';
+import type { AgentSurfaceView } from '@app/specs/agent-surfaces.spec';
 import { AgentChatIdSchema } from '@app/specs/agent-ipc.schema';
 import { AGENT_PROTOCOL_LIMITS, AgentIdSchema, ChatMessageSchema, ToolNameSchema, type ChatMessage } from '@app/specs/agent-protocol.schema';
 import { MAX_TOOL_CARDS_PER_TURN, TOOL_CARD_INPUT_PREVIEW_CHARS, TOOL_CARD_OUTPUT_PREVIEW_CHARS, type AgentToolCardView, type AgentUsageView } from '@app/specs/agent-session.spec';
@@ -23,6 +24,8 @@ export interface ToolCardSnapshot {
   readonly code: ToolErrorCode | null;
   readonly inputPreview: string;
   readonly outputPreview: string | null;
+  /** A `show_surface` card's resolved surface (agent surfaces, Decision 10); absent otherwise. */
+  readonly surface?: AgentSurfaceView;
 }
 
 export interface EntrySnapshot {
