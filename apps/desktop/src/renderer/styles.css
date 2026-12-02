@@ -6158,9 +6158,12 @@ input {
 
 /* Between the page header and the page column, on --bg-surface at --r-md, inset as the column is; at most
    RENDER_NOTES_MAX_HEIGHT, scrolling inside (it takes keyboard focus to scroll). The transparent border is
-   the edge forced colours draw. */
+   the edge forced colours draw. Its inline size is contained: the notes wrap to the sheet's width and add
+   nothing to it, so an open row never widens the page sheet (its flex basis) and squeezes the SEO sheet
+   in a narrow window. */
 .render-notes {
   flex: none;
+  contain: inline-size;
   max-height: min(30%, 120px);
   margin: 0 var(--space-1) var(--space-1);
   padding: calc(var(--space-2) - 1px) calc(var(--space-3) - 1px);

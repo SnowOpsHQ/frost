@@ -175,6 +175,10 @@ view model `apps/desktop/src/renderer/render-control-view.ts`; the menu it opens
   sits outside the region the palette measures, and shows over whatever the column holds (History,
   Settings). Its height is `min(30%, 120px)` at most (`RENDER_NOTES_MAX_HEIGHT`), scrolling inside, and
   it takes keyboard focus so it can be scrolled. It is not rendered in HTML fullscreen.
+- **Never wider than the sheet.** Its text wraps to the page sheet's width and adds nothing to the
+  sheet's own width (`contain: inline-size`): in a narrow window the page sheet stays at
+  `PAGE_MIN_WIDTH` and the SEO sheet keeps its width with the row open, and the chip folds to fit the
+  header instead. (e2e `notes-row-never-widens-the-page-sheet`)
 - **What.** Whichever apply to the active tab, in `RENDER_NOTE_KEYS` order, as wrapping text, never
   truncated: "Pinned to this site"; `CRAWLER_HONESTY_NOTE`; `PROFILE_FAILED_NOTE`; "CSS off
   (stylesheets)" with `CSS_OFF_HINT`; `COOKIES_OFF_HINT`; the location with `GEOLOCATION_HINT`;
