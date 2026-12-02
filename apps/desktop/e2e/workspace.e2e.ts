@@ -14,9 +14,14 @@ import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH } from '@app/specs/seo-sidebar.spec
 import { NARROW_WINDOW, PAGE_SHEET_INSET, pageViewRadius, TIGHT_WORKSPACE_BELOW, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceGap, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers, cutText } from './helpers';
+import { RC, renderHelpers } from './render-helpers';
 
 let app: ElectronApplication;
 let page: Page;
+const render = renderHelpers(
+  () => app,
+  () => page,
+);
 const { go, menu, press, realClick, run, contentsIdAt } = chromeHelpers(
   () => app,
   () => page,
@@ -211,28 +216,30 @@ test('page-view-matches-the-card', async () => {
     await page.getByTestId('seo-toggle').click();
     await expect(page.getByTestId('seo-panel')).toBeVisible();
     await cardMatches(PLAIN);
-    // The bands above the workspace: the find bar, the render-profile editor bar, both.
+    // The band above the workspace (the find bar), and the render notes row in the page sheet (cookies off
+    // opens it), both: each pushes the card down.
     await press(id, 'F', ['mod']);
     await expect(page.getByTestId('find-bar')).toBeVisible();
     await cardMatches(PLAIN);
-    await page.getByTestId('render-profile-toggle').click();
-    await expect(page.getByTestId('render-profile-bar')).toBeVisible();
+    await render.setOverrides({ cookies: true });
+    await expect(page.getByTestId(RC.notes)).toBeVisible();
     await cardMatches(PLAIN);
     await page.getByTestId('find-close').click();
     await expect(page.getByTestId('find-bar')).toHaveCount(0);
     await cardMatches(PLAIN);
     // A render profile with no device preset: no frame, the view still fills the card at its corner.
-    await page.getByTestId('render-quick-no-javascript').click();
-    await page.getByTestId('render-profile-close').click();
+    await render.applyProfile({ js: true });
     await expect(page.getByTestId('tab-render-profile')).toBeVisible();
     await cardMatches(PLAIN, (card) => {
       const { view } = fitRenderViewport(card, 'none');
       return { x: card.x + view.x, y: card.y + view.y, width: view.width, height: view.height };
     });
-    await page.getByTestId('render-profile-toggle').click();
-    await page.getByTestId('render-reset').click();
-    await page.getByTestId('render-profile-close').click();
+    // Reset, twice: the profile, then the overrides; the notes row goes with them.
+    await page.getByTestId(RC.reset).click();
     await expect(page.getByTestId('tab-render-profile')).toHaveCount(0);
+    await page.getByTestId(RC.reset).click();
+    await expect(page.getByTestId(RC.notes)).toHaveCount(0);
+    await expect(page.getByTestId(RC.chip)).toHaveCount(0);
     await cardMatches(PLAIN);
     // The DevTools drawer under the row.
     await menu(DEVTOOLS_MENU_ID);
