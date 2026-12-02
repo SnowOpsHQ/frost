@@ -330,7 +330,7 @@ export function AgentSettings({
           Agent process status: {runtimeLine(setup.runtime)}
         </p>
         <p className="agent-section-text">
-          {readToolsAllowed ? 'Reading tools run without asking on public pages.' : 'Every tool asks before it runs.'} Opening pages and clicking ask first unless you
+          {readToolsAllowed ? 'Reading tools run without asking on public pages.' : 'Reading tools ask first.'} Opening pages and clicking ask first unless you
           allowed a site; running JavaScript and MCP tools ask every time. Standing site grants: {grantsCount}.
         </p>
         <div className="agent-key-row">

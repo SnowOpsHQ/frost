@@ -186,7 +186,7 @@ export function AgentPanel({ tab, agent }: { readonly tab: TabState | undefined;
                   <AgentChatList chats={state.chats} activeId={active?.id ?? null} onSelected={() => setView('chat')} chatRetention={state.chatRetention} />
                 </div>
               ) : (
-                <AgentChat active={active} setup={state.setup} notice={state.notice} onOpenSettings={() => setView('settings')} />
+                <AgentChat active={active} running={state.running} setup={state.setup} notice={state.notice} onOpenSettings={() => setView('settings')} />
               )}
             </div>
             {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. */}

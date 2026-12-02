@@ -284,7 +284,7 @@ describe('ChatGPT plan by the composer and in the chat', () => {
   });
 
   test('chatgpt-usage-limit-manage-usage-first', () => {
-    render(createElement(AgentChat, { active: chat({ error: CHATGPT_ERROR_MESSAGES['usage-limit'], chatgptError: { reason: 'usage-limit' } }), setup: onPlan(), notice: null, onOpenSettings: () => undefined }));
+    render(createElement(AgentChat, { running: false, active: chat({ error: CHATGPT_ERROR_MESSAGES['usage-limit'], chatgptError: { reason: 'usage-limit' } }), setup: onPlan(), notice: null, onOpenSettings: () => undefined }));
     const banner = byTestId('agent-error')!;
     expect(banner.dataset.reason).toBe('usage-limit');
     expect(byTestId('agent-chatgpt-error-title')!.textContent).toBe(CHATGPT_UI.usageLimitTitle);
@@ -297,7 +297,7 @@ describe('ChatGPT plan by the composer and in the chat', () => {
 
   test('chatgpt-error-recoveries', async () => {
     const show = (reason: 'plan-usage-off' | 'signed-out' | 'plan-unavailable') =>
-      render(createElement(AgentChat, { active: chat({ error: CHATGPT_ERROR_MESSAGES[reason], chatgptError: { reason } }), setup: onPlan(), notice: null, onOpenSettings: () => undefined }));
+      render(createElement(AgentChat, { running: false, active: chat({ error: CHATGPT_ERROR_MESSAGES[reason], chatgptError: { reason } }), setup: onPlan(), notice: null, onOpenSettings: () => undefined }));
     show('plan-usage-off');
     expect(byTestId('agent-chatgpt-recovery')!.textContent).toBe(CHATGPT_UI.reconsentButton);
     click(byTestId('agent-chatgpt-recovery'));

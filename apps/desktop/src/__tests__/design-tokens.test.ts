@@ -1988,6 +1988,14 @@ test('tailwind-stays-fenced', async () => {
   const importers = RENDERER_SOURCES.filter((file) => !file.includes('__tests__') && strippedSource(file).includes(name));
   expect(importers).toEqual([fence.importedBy]);
   expect(strippedSource(fence.importedBy)).toContain(`import './${name}';`);
+  // ... and that module is loaded on demand: the chrome imports it only with `import()`, never statically.
+  const surfaceModule = path.basename(fence.importedBy).replace(/\.tsx$/, '');
+  const loaders = RENDERER_SOURCES.filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__') && file !== fence.importedBy && strippedSource(file).includes(surfaceModule));
+  expect(loaders.length).toBeGreaterThan(0);
+  for (const file of loaders) {
+    expect(strippedSource(file), `${file} imports the surface module statically`).not.toMatch(new RegExp(`(?:^|\\n)\\s*import\\s[^;]*['"][./]*${surfaceModule}['"]`));
+    expect(strippedSource(file), `${file} loads the surface module on demand`).toMatch(new RegExp(`lazy\\(\\s*\\(\\)\\s*=>\\s*import\\(\\s*'\\./${surfaceModule}'\\s*\\)\\s*\\)`));
+  }
   // Every source Tailwind scans is there (a folder or the module).
   for (const pattern of fence.sources) expect(existsSync(path.resolve(FENCE_BASE, pattern)), pattern).toBe(true);
   const vite = readFileSync(fileURLToPath(new URL('../../vite.renderer.config.ts', import.meta.url)), 'utf8');
