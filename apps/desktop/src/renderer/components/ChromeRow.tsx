@@ -9,10 +9,10 @@ import type { AgentPanelControl } from './agent/useAgentPanel';
 
 // The browser chrome's one row (`App.tsx`; specs `tabs.feature.md`, The chrome row, and
 // `browser-chrome.feature.md`, Layout): in DOM order, which is the Tab order (`CHROME_ROW` in
-// `tabs.spec.ts`), the navigation tools, the address bar, then the toggle group: the SEO sidebar's toggle,
-// the AI agent's, and the Settings button last; the loading line along its foot. The tabs, New tab and the
-// render-profile toggle are the page header's (`PageHeader.tsx`). Styling is the bundled styles.css only
-// (strict CSP).
+// `tabs.spec.ts`), the navigation tools, the address bar (the render control at its leading end), then the
+// toggle group: the SEO sidebar's toggle, the AI agent's, and the Settings button last; the loading line
+// along its foot. The tabs and New tab are the page header's (`PageHeader.tsx`). Styling is the bundled
+// styles.css only (strict CSP).
 
 export function ChromeRow({
   state,

@@ -133,6 +133,8 @@ test('page-header-holds-the-tabs', () => {
   expect(tab).toMatch(/gap:\s*var\(--space-1\);/);
   expect(rule('styles.css', ".tab[data-active='true']")).toMatch(/min-width:\s*var\(--active-tab-min\);/);
   const tablist = rule('styles.css', '.tabs');
+  // It takes all the room New tab does not: the header holds nothing else.
+  expect(tablist).toMatch(/flex:\s*1 1 0;/);
   expect(tablist).toMatch(/overflow-x:\s*auto;/);
   expect(tablist).toMatch(/min-width:\s*var\(--one-tab\);/);
   expect(tablist).toMatch(/height:\s*100%;/);
@@ -142,22 +144,19 @@ test('page-header-holds-the-tabs', () => {
   expect(tablist).toMatch(/scroll-padding-inline:\s*var\(--space-1\);/);
   const token = (name: string) => Number(Object.values(SIGNAL_TOKENS).flat().find((t) => t.name === name)?.light.replace('px', ''));
   expect(token('--h-chip') + 2 * token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
-  // New tab and the render control's buttons are --h-chip too, so their rings fit; the control takes the free room before it.
+  // New tab is --h-chip too, so its ring fits.
   expect(rule('styles.css', '.new-tab')).toMatch(/height:\s*var\(--h-chip\);/);
-  const buttons = rule('styles.css', '.render-control-button,\n.render-control-tool');
-  expect(buttons).toMatch(/height:\s*var\(--h-chip\);/);
-  expect(rule('styles.css', '.render-control-chip')).toMatch(/height:\s*var\(--h-chip\);/);
-  expect(rule('styles.css', '.page-header > .render-control,\n.page-header > .render-control-button')).toMatch(/margin-inline-start:\s*auto;/);
 });
 
-test('new-tab-follows-the-tablist', () => {
-  // specs/tabs.feature.md (Behaviour: "+" is the tablist's next sibling, not inside its scroller): it
-  // follows the last tab, and stays in view at the tablist's end once the tablist scrolls. The rendered
-  // order (tablist, "+", render control) is `page-header-dom-order` (renderer/__tests__/chrome-row.test.ts).
+test('new-tab-ends-the-header', () => {
+  // specs/tabs.feature.md (Behaviour: "+" is the tablist's next sibling, not inside its scroller): the
+  // tablist takes the rest of the header, so "+" sits at the header's end with one tab or many, and stays in
+  // view once the tablist scrolls. The rendered order (tablist, "+") is `page-header-dom-order`
+  // (renderer/__tests__/chrome-row.test.ts).
   const button = rule('styles.css', '.new-tab');
   expect(button).toMatch(/flex:\s*none;/);
-  // 4px toward the tabs (into the gap after the tablist's ring padding).
-  expect(button).toMatch(/margin-inline:\s*calc\(-1 \* var\(--space-1\)\) 0;/);
+  // No margin of its own: the tablist's end padding (its ring room) is the gap before it.
+  expect(button).not.toMatch(/margin/);
   // Never pinned over the tabs: the tablist's scroller holds tabs only.
   const sticky = rules(read('styles.css')).filter(({ selector, body }) => /\.(tabs|new-tab)\b/.test(selector) && /position:\s*sticky/.test(body));
   expect(sticky).toEqual([]);

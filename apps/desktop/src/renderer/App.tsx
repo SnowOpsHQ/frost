@@ -32,11 +32,11 @@ import { CrawlSheet } from './components/crawl/CrawlSheet';
 import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 
 // The browser chrome (spec `browser-chrome.feature.md`, Layout; `tabs.feature.md`). Its rows: the
-// chrome row (the navigation tools, the address bar and the toolbar's toggles, one `--h-chrome` row:
+// chrome row (the navigation tools, the address bar with the render control at its start, and the toolbar's toggles, one `--h-chrome` row:
 // `tabs.feature.md`, The chrome row), the permission prompt bar, the find bar while the active tab's is open
 // (`browser-polish.feature.md`), the update notice while it has something to show
 // (`update-client.feature.md`), the workspace (the SEO sidebar, then the page sheet: the page header
-// with the tab strip, New tab and the render control, the render notes row while open
+// with the tab strip and New tab, the render notes row while open
 // (`render-profile.feature.md`), then the page column, with the command
 // palette's sheet or the History sheet over the page area: `workspace-layout.feature.md`,
 // `command-palette.feature.md`, `seo-sidebar.feature.md`; then the agent panel), the SEO devtools drawer while open
@@ -58,7 +58,8 @@ export function App() {
   const audit = useSeoAudit(tab);
   // The command palette's panel jumps (`command-palette.feature.md`): the sidebar opens on that panel.
   const [panelJump, setPanelJump] = useState<PanelJump | null>(null);
-  // The render notes row (`render-profile.feature.md`, The notes row): open or not per tab, kept here.
+  // The render notes row (`render-profile.feature.md`, The notes row): open or not per tab, kept here; the
+  // status bar's render chips toggle it.
   const notes = useRenderNotes(state);
   // Browser polish (`browser-polish.feature.md`): the History sheet (per window) and the active tab's find bar.
   const [historyOpen, closeHistory] = useHistoryView(state?.historyViewSeq, tab);
@@ -90,8 +91,8 @@ export function App() {
           <SeoSidebar tab={tab} open={sidebarOpen} response={empty ? null : audit} onOpenChange={setSidebarOpen} jump={panelJump} notesGeneration={state?.contentNotesGeneration} />
           {/* The page sheet (`workspace-layout.feature.md`): the page header, the render notes row while open, then the page column. */}
           <div className="page-sheet">
-            <PageHeader state={state} tab={tab} notesOpen={notes.open} onToggleNotes={notes.toggle} />
-            <RenderNotes tab={tab} open={notes.open} />
+            <PageHeader state={state} tab={tab} />
+            <RenderNotes tab={tab} notes={notes} />
             {/* The palette's sheet and the History sheet sit above the page area, never under the tab's view (`command-palette.spec.ts`). */}
             <div className="page-column" data-history={historyOpen ? 'open' : undefined}>
               <CommandPalette state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
@@ -112,7 +113,7 @@ export function App() {
         {/* The SEO devtools drawer (`devtools.feature.md`): a band under the workspace, which shrinks above it. */}
         <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={(panel) => setPanelJump((last) => ({ panel, focus: true, seq: (last?.seq ?? 0) + 1 }))} />
       </div>
-      <StatusBar tab={tab} notice={notice} ping={ping} connection={connection} />
+      <StatusBar tab={tab} notes={notes} notice={notice} ping={ping} connection={connection} />
       {tab?.fullscreen === 'notice' ? <FullscreenNotice tab={tab} /> : null}
     </div>
   );

@@ -1,15 +1,17 @@
-// Spec: specs/render-profile.spec.ts (RENDER_CONTROL_SIZE, RENDER_RESET_WHEN_FOLDED, RENDER_NOTES_MAX_HEIGHT),
-// specs/tabs.spec.ts (ACTIVE_TAB_MIN_WIDTH_PX), specs/seo-sidebar.spec.ts (PAGE_MIN_WIDTH)
-// Acceptance: specs/render-profile.feature.md (The render control: the folded worst case; The notes row)
+// Spec: specs/render-profile.spec.ts (RENDER_CONTROL_SIZE, RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, RENDER_NOTES_MAX_HEIGHT),
+// specs/tabs.spec.ts (ADDRESS_MIN_WIDTH_PX, TYPICAL_ORIGIN's 156px, CHROME_MIN_CONTENT_WIDTH_PX, CHROME_ROW_FIXED_PX)
+// Acceptance: specs/render-profile.feature.md (The render control: the label drops in a narrow bar; The status bar's render
+// chips; The notes row)
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { SIGNAL_TOKENS } from '@app/specs/design-tokens.spec';
-import { RENDER_CONTROL_SIZE, RENDER_NOTES_MAX_HEIGHT, RENDER_RESET_WHEN_FOLDED } from '@app/specs/render-profile.spec';
-import { PAGE_MIN_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { ACTIVE_TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
+import { RENDER_CONTROL_SIZE, RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, RENDER_NOTES_MAX_HEIGHT } from '@app/specs/render-profile.spec';
+import { ADDRESS_MIN_WIDTH_PX, CHROME_MIN_CONTENT_WIDTH_PX, CHROME_ROW_FIXED_PX } from '@app/specs/tabs.spec';
 
-const CSS = readFileSync(fileURLToPath(new URL('../renderer/styles.css', import.meta.url)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const SOURCE = readFileSync(fileURLToPath(new URL('../renderer/styles.css', import.meta.url)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+/** The stylesheet with every at-rule's own braces taken out, so the rules inside one read as top-level rules. */
+const CSS = SOURCE.replace(/@(?:media|container)[^{]*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, '$1');
 
 /** The declarations of the rule whose selector list is exactly `selector`. */
 function rule(selector: string): string {
@@ -20,68 +22,99 @@ function rule(selector: string): string {
 
 const token = (name: string) => Number(Object.values(SIGNAL_TOKENS).flat().find((t) => t.name === name)?.light.replace('px', ''));
 
+/** The width of text the input gets in an address bar `width` wide (the control folded or not). */
+const inputRoom = (width: number, label: number) => width - (ADDRESS_MIN_WIDTH_PX - 156) - label;
+
 test('render-control-sizes-are-the-stylesheets', () => {
   const size = RENDER_CONTROL_SIZE;
-  expect(token('--h-chip')).toBe(size.button);
+  expect(token('--h-chip')).toBe(size.height);
   expect(token('--icon-sm')).toBe(size.icon);
   expect(token('--space-1')).toBe(size.gap);
-  // A focused button's ring reaches 4px out: the gap before it (or the header's padding after the last).
-  expect(size.ringRoom).toBe(token('--space-1'));
-  // The chip's inline room: its padding plus its 1px border.
-  expect(rule('.render-control-chip')).toMatch(/padding:\s*0 calc\(var\(--space-2\) - 1px\);/);
-  expect(rule('.render-control-chip')).toMatch(/border:\s*1px solid transparent;/);
-  expect(token('--space-2')).toBe(size.chipInline);
-  expect(rule('.render-control-chip')).toMatch(/height:\s*var\(--h-chip\);/);
+  expect(token('--space-2')).toBe(size.inline);
+  const control = rule('.render-control');
+  expect(control).toMatch(/height:\s*var\(--h-chip\);/);
+  // Its inline room: its padding plus its 1px transparent border.
+  expect(control).toMatch(/padding:\s*0 calc\(var\(--space-2\) - 1px\);/);
+  expect(control).toMatch(/border:\s*1px solid transparent;/);
+  expect(control).toMatch(/gap:\s*var\(--space-1\);/);
+  expect(control).toMatch(/flex:\s*none;/);
   expect(rule('.render-control-icon')).toMatch(/width:\s*var\(--icon-sm\);/);
-  expect(rule('.render-control-mark')).toMatch(new RegExp(`width:\\s*${size.mark}px;`));
-  expect(rule('.render-control')).toMatch(/gap:\s*var\(--space-1\);/);
-  // Folded, the chip's icon and marks sit with no gap.
-  expect(rule(".render-control[data-folded='true'] .render-control-chip")).toMatch(/gap:\s*0;/);
-  expect(rule('.render-control-button,\n.render-control-tool')).toMatch(/width:\s*var\(--h-chip\);/);
-  // The summary's least width leaves its text out (the fold is what gives way, not the buttons).
-  expect(rule('.render-control-text')).toMatch(/grid-template-columns:\s*minmax\(0, max-content\);/);
-  // It takes the header's shrinking before the tablist does.
-  expect(rule('.render-control')).toMatch(/flex:\s*0 1000000 auto;/);
+  expect(rule('.render-control-chevron')).toMatch(new RegExp(`width:\\s*${size.chevron}px;`));
+  // Folded: its inline room, the icon, a gap and the chevron.
+  expect(size.inline + size.icon + size.gap + size.chevron + size.inline).toBe(size.folded);
+  // Its inset in the address bar: the bar's 1px border and --space-1 of start padding, the room its ring needs
+  // inside the bar's clip (and the same as above and below it: (--h-field − --h-chip) / 2).
+  expect(rule('.address')).toMatch(/padding:\s*0 calc\(var\(--space-4\) - 1px\) 0 var\(--space-1\);/);
+  expect(1 + token('--space-1')).toBe(size.inset);
+  expect((token('--h-field') - token('--h-chip')) / 2).toBe(size.inset);
+  // The divider: a 1px --divider rule.
+  const divider = rule('.render-control-divider');
+  expect(divider).toMatch(/width:\s*1px;/);
+  expect(divider).toMatch(/background:\s*var\(--divider\);/);
 });
 
-test('folded-header-fits-the-page-minimum', () => {
-  const { button, icon, chipInline, mark, gap, ringRoom } = RENDER_CONTROL_SIZE;
-  const padding = token('--space-1');
-  // The header's padding at either end; the last button's ring room is the end padding.
-  const ends = 2 * padding;
-  expect(ringRoom).toBeLessThanOrEqual(padding);
-  // The active tab at its readable minimum with its ring room on both sides (the tablist's --one-tab).
-  const tabs = ACTIVE_TAB_MIN_WIDTH_PX + 2 * ringRoom;
-  // New tab: the header's gap after the tablist, given back by its own start margin (its ring lies in the
-  // tablist's ring room).
-  const newTab = gap + button - padding;
-  // The folded chip: its inline room, the icon, the warning mark and the pin mark (no gap between them).
-  const chip = chipInline + icon + mark + mark + chipInline;
-  // Then, each after a gap that is its ring room: the chip, Reload to apply as an icon, Reset, the notes toggle.
-  const control = gap + chip + (gap + button) + (RENDER_RESET_WHEN_FOLDED ? gap + button : 0) + (gap + button);
-  const worst = ends + tabs + newTab + control;
-  expect(chip).toBe(52);
-  expect(worst).toBe(318);
-  expect(worst).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
-  // Reset stays when folded because it fits; without it the sum would be 286, and nothing else gives way.
-  expect(RENDER_RESET_WHEN_FOLDED).toBe(worst <= PAGE_MIN_WIDTH);
-  // The header's own ends and gap, which the sum counts on.
-  expect(rule('.page-header')).toMatch(/padding:\s*0 var\(--space-1\);/);
-  expect(rule('.page-header')).toMatch(/gap:\s*var\(--space-1\);/);
-  expect(token('--space-1')).toBe(gap);
-  expect(rule('.tabs')).toMatch(/min-width:\s*var\(--one-tab\);/);
-  expect(rule('.new-tab')).toMatch(/margin-inline:\s*calc\(-1 \* var\(--space-1\)\) 0;/);
+test('address-minimum-counts-the-control', () => {
+  const { inset, folded } = RENDER_CONTROL_SIZE;
+  const gap = token('--space-2');
+  expect(rule('.address')).toMatch(/gap:\s*var\(--space-2\);/);
+  // Start (border and padding), the folded control, the divider with a gap on either side, the badge and its
+  // gap, then the end padding and border: 96, beside TYPICAL_ORIGIN's 156px of text.
+  const fixed = inset + folded + gap + 1 + gap + token('--icon-sm') + gap + (token('--space-4') - 1) + 1;
+  expect(fixed).toBe(96);
+  expect(ADDRESS_MIN_WIDTH_PX).toBe(fixed + 156);
+  // At the window's minimum the bar is 364px, under the label's threshold: the label drops and the input keeps 268.
+  const atMinimum = CHROME_MIN_CONTENT_WIDTH_PX - CHROME_ROW_FIXED_PX;
+  expect(atMinimum).toBeLessThan(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
+  expect(inputRoom(atMinimum, 0)).toBe(268);
+  // Where the label shows, the input keeps at least 336px even with a label 48px wide (its gap included).
+  expect(inputRoom(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, 48)).toBe(336);
+});
+
+test('label-drops-below-the-threshold', () => {
+  // The address bar is the `address` inline-size container; the label is hidden below the threshold, nothing else.
+  expect(rule('.address')).toMatch(/container:\s*address \/ inline-size;/);
+  const queries = [...SOURCE.matchAll(/@container\s+address\s*\(([^)]*)\)\s*\{([^{}]*\{[^{}]*\}[^{}]*)\}/g)];
+  expect(queries).toHaveLength(1);
+  expect(queries[0]![1]!.replace(/\s+/g, ' ').trim()).toBe(`width < ${RENDER_LABEL_MIN_ADDRESS_WIDTH_PX}px`);
+  const inside = queries[0]![2]!;
+  expect(inside).toMatch(/^\s*\.render-control-label\s*\{\s*display:\s*none;\s*\}\s*$/);
+});
+
+test('status-chips-shrink-and-never-widen-the-chrome', () => {
+  // The chrome's one column is the window's width: no row's content widens it.
+  expect(rule('.chrome')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
+  expect(rule('.status-bar')).toMatch(/min-width:\s*0;/);
+  // The chips shrink; their text truncates; the icon, the pin mark and the crawler tag never do.
+  const chip = rule('.status-render-profile');
+  expect(chip).toMatch(/flex:\s*0 1 auto;/);
+  expect(chip).toMatch(/min-width:\s*0;/);
+  const text = rule('.status-render-profile-text');
+  expect(text).toMatch(/min-width:\s*0;/);
+  expect(text).toMatch(/overflow:\s*hidden;/);
+  expect(text).toMatch(/text-overflow:\s*ellipsis;/);
+  for (const part of ['.status-render-profile-icon', '.status-render-profile-mark', '.status-render-profile-tag']) expect(rule(part), part).toMatch(/flex:\s*none;/);
 });
 
 test('notes-row-is-bounded-and-scrolls', () => {
   const notes = rule('.render-notes');
   expect(notes).toMatch(new RegExp(`max-height:\\s*min\\(${RENDER_NOTES_MAX_HEIGHT.percent}%, ${RENDER_NOTES_MAX_HEIGHT.px}px\\);`));
-  expect(notes).toMatch(/overflow-y:\s*auto;/);
   expect(notes).toMatch(/flex:\s*none;/);
-  // It does not set a display, so its `hidden` attribute hides it.
+  expect(notes).toMatch(/contain:\s*inline-size;/);
+  // It sets no display of its own, so its `hidden` attribute hides it; open, it is a flex row.
   expect(notes).not.toMatch(/display:/);
+  expect(rule(".render-notes:not([hidden])")).toMatch(/display:\s*flex;/);
+  // The list scrolls inside it; the close button stays at the row's end.
+  expect(rule('.render-notes-list')).toMatch(/overflow-y:\s*auto;/);
+  expect(rule('.render-notes-list')).toMatch(/flex:\s*1 1 auto;/);
+  expect(rule('.render-notes-close')).toMatch(/width:\s*var\(--h-chip\);/);
   // While the custom field is open the header may wrap to more rows.
   const custom = rule(".page-header[data-mode='custom']");
   expect(custom).toMatch(/flex-wrap:\s*wrap;/);
   expect(custom).toMatch(/height:\s*auto;/);
+});
+
+test('no-fold-or-header-control-rules-remain', () => {
+  for (const gone of ['render-control-chip', 'render-control-reload', 'render-control-tool', 'render-control-button', 'render-control-text', 'render-control-tag', 'render-notes-toggle', 'data-folded', '.page-header > .render-control']) {
+    expect(SOURCE.includes(gone), gone).toBe(false);
+  }
 });

@@ -45,7 +45,7 @@ function renderRow(tabs: number): HTMLElement {
 }
 
 function renderHeader(tabs: number): HTMLElement {
-  act(() => root.render(createElement(PageHeader, { state: stateOf(tabs), tab: undefined, notesOpen: false, onToggleNotes: () => undefined })));
+  act(() => root.render(createElement(PageHeader, { state: stateOf(tabs), tab: undefined })));
   return host.querySelector<HTMLElement>('[data-testid="page-header"]')!;
 }
 
@@ -60,7 +60,7 @@ test('chrome-row-dom-order', () => {
   const row = renderRow(3);
   // Each CHROME_ROW control, in that DOM order (the address bar's input sits in its .address box).
   inOrder(row, CHROME_ROW);
-  // The tabs, New tab and the render control are the page header's, not the row's.
+  // The tabs and New tab are the page header's, not the row's.
   for (const id of PAGE_HEADER) expect(row.querySelector(`[data-testid="${id}"]`), id).toBeNull();
   expect(row.querySelector('[role="tablist"]')).toBeNull();
   // Two groups of tools round the address bar's box, each a child of the row (so each is `no-drag`).
@@ -70,6 +70,12 @@ test('chrome-row-dom-order', () => {
   expect(address.nextElementSibling?.classList.contains('chrome-tools')).toBe(true);
   // No spacer elements: the row's children are the two groups, the address bar and the loading line.
   expect([...row.children].map((child) => child.className)).toEqual(['nav-buttons', 'address', 'chrome-tools', 'progress']);
+  // The render control is the address bar's first child, a real button, then its divider, before the badge.
+  const control = address.querySelector<HTMLButtonElement>('[data-testid="render-control"]')!;
+  expect(address.firstElementChild).toBe(control);
+  expect(control.tagName).toBe('BUTTON');
+  expect(control.nextElementSibling?.className).toBe('render-control-divider');
+  expect(control.compareDocumentPosition(address.querySelector('input')!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
 });
 
 test('page-header-dom-order', () => {
@@ -78,13 +84,14 @@ test('page-header-dom-order', () => {
     // Each PAGE_HEADER control, in that DOM order.
     inOrder(header, PAGE_HEADER);
     // New tab is the tablist's next sibling, a child of the header (never inside the tablist), and the
-    // render control comes right after it.
+    // header's last control: nothing follows it.
     const list = header.querySelector('[role="tablist"]')!;
     const plus = header.querySelector<HTMLButtonElement>('[data-testid="new-tab"]')!;
     expect(list.nextElementSibling).toBe(plus);
     expect(plus.parentElement).toBe(header);
     expect(list.contains(plus)).toBe(false);
-    expect(plus.nextElementSibling?.getAttribute('data-testid')).toBe('render-control');
+    expect(plus.nextElementSibling).toBeNull();
+    expect(header.querySelector('[data-testid="render-control"]')).toBeNull();
     // The tablist holds tabs only, one per open tab.
     expect(list.querySelectorAll('[role="tab"]').length).toBe(tabs);
     expect(list.querySelectorAll('button:not([aria-hidden="true"]), input').length).toBe(0);

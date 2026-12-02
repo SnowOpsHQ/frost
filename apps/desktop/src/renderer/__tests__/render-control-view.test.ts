@@ -1,5 +1,5 @@
 // Spec: specs/render-profile.spec.ts (RenderControlTab, RENDER_NOTE_KEYS, RENDER_NOTES_THAT_OPEN, RENDER_STATUS_TEXT,
-// RENDER_RESET_LABELS, RENDER_CONTROL_SIZE)
+// RENDER_CONTROL_LABEL, RENDER_CONTROL_TITLE)
 // Acceptance: specs/render-profile.feature.md (The render control; The notes row; The custom field)
 import { describe, expect, test } from 'vitest';
 import {
@@ -13,11 +13,8 @@ import {
   PINNED_TO_SITE_LABEL,
   PROFILE_FAILED_NOTE,
   RENDER_CONTROL_LABEL,
-  RENDER_CONTROL_SIZE,
   RENDER_CONTROL_TITLE,
   RENDER_NOTE_KEYS,
-  RENDER_RESET_LABELS,
-  RENDER_RESET_TITLES,
   RENDER_STATUS_TEXT,
   TAB_OVERRIDES_FAILED_NOTE,
   type RenderControlTab,
@@ -27,10 +24,8 @@ import {
   consumeRenderCustomRequest,
   NO_RENDER_NOTES,
   RENDER_CUSTOM_UNSEEN,
-  RENDER_UNFOLDED,
   renderControlView,
   renderCustomFieldEnds,
-  renderFoldStep,
   renderNotes,
   renderNotesOpen,
   setRenderNotesOpen,
@@ -58,36 +53,34 @@ const cookiesOff = { ...DEFAULT_TAB_OVERRIDES, cookiesDisabled: true };
 const london = GEOLOCATION_PRESETS.find((preset) => preset.id === 'london')!.geolocation;
 
 describe('render control view', () => {
-  test('icon-without-profile-or-overrides', () => {
-    expect(renderControlView(undefined)).toEqual({ kind: 'icon', label: RENDER_CONTROL_LABEL, title: RENDER_CONTROL_TITLE });
-    expect(renderControlView(tab())).toEqual({ kind: 'icon', label: RENDER_CONTROL_LABEL, title: RENDER_CONTROL_TITLE });
+  test('rests-without-profile-or-overrides', () => {
+    const rest = { state: 'rest', label: RENDER_CONTROL_LABEL, title: RENDER_CONTROL_TITLE, busy: false, status: '' };
+    expect(renderControlView(undefined)).toEqual(rest);
+    expect(renderControlView(tab())).toEqual(rest);
   });
 
-  test('chip-state-matrix', () => {
-    // Applying: the summary, busy.
-    expect(renderControlView(tab({ renderProfile: profile({ status: 'applying' }) }))).toMatchObject({ kind: 'chip', text: 'JavaScript off', busy: true, failed: false, reload: false, status: '' });
-    // Applied.
-    expect(renderControlView(tab({ renderProfile: profile() }))).toMatchObject({ text: 'JavaScript off', label: 'Render profile: JavaScript off', busy: false, failed: false, warning: false });
-    // Profile and overrides: the summary, then the overrides' text, in the chip and its name.
-    expect(renderControlView(tab({ renderProfile: profile(), tabOverrides: cookiesOff }))).toMatchObject({ text: 'JavaScript off · Cookies off', label: 'Render profile: JavaScript off · Cookies off' });
-    // Overrides only.
-    expect(renderControlView(tab({ tabOverrides: cookiesOff }))).toMatchObject({ kind: 'chip', text: 'Cookies off', label: 'Cookies off', reset: { target: 'overrides' } });
-    // Profile failed: a danger chip, "not applied", announced; no Reload to apply.
+  test('control-state-matrix', () => {
+    // Applying: on, busy.
+    expect(renderControlView(tab({ renderProfile: profile({ status: 'applying' }) }))).toMatchObject({ state: 'on', busy: true, status: '' });
+    // Applied: on, named as the badge, the name its tooltip too.
+    expect(renderControlView(tab({ renderProfile: profile() }))).toEqual({ state: 'on', label: 'Render profile: JavaScript off', title: 'Render profile: JavaScript off', busy: false, status: '' });
+    // A page that predates the profile: the name says so.
+    expect(renderControlView(tab({ renderProfile: profile({ needsReload: true }) }))).toMatchObject({ state: 'on', label: 'Render profile: JavaScript off · Reload to apply' });
+    // Profile and overrides: the badge's name, then the overrides' text.
+    expect(renderControlView(tab({ renderProfile: profile(), tabOverrides: cookiesOff }))).toMatchObject({ state: 'on', label: 'Render profile: JavaScript off · Cookies off' });
+    // Overrides only: on.
+    expect(renderControlView(tab({ tabOverrides: cookiesOff }))).toMatchObject({ state: 'on', label: 'Cookies off' });
+    // Profile failed: failed (the warning mark), "not applied" in the name, announced.
     expect(renderControlView(tab({ renderProfile: profile({ status: 'failed', needsReload: true }) }))).toMatchObject({
-      text: 'JavaScript off · not applied',
+      state: 'failed',
       label: 'Render profile: JavaScript off · not applied',
-      failed: true,
-      warning: true,
-      reload: false,
       status: RENDER_STATUS_TEXT.profileFailed,
     });
     // Overrides failed, with or without a profile.
-    expect(renderControlView(tab({ tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({ text: 'Cookies off · not applied', failed: true, status: RENDER_STATUS_TEXT.overridesFailed });
-    // Page predates the profile and the overrides failed: danger, and Reload to apply stays.
+    expect(renderControlView(tab({ tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({ state: 'failed', label: 'Cookies off · not applied', status: RENDER_STATUS_TEXT.overridesFailed });
     expect(renderControlView(tab({ renderProfile: profile({ needsReload: true }), tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({
-      text: 'JavaScript off · Cookies off · not applied',
-      failed: true,
-      reload: true,
+      state: 'failed',
+      label: 'Render profile: JavaScript off · Reload to apply · Cookies off · not applied',
     });
     // Both failures: both announced, each with its own text.
     expect(renderControlView(tab({ renderProfile: profile({ status: 'failed' }), tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({
@@ -96,32 +89,16 @@ describe('render control view', () => {
     expect(RENDER_STATUS_TEXT.profileFailed).not.toBe(RENDER_STATUS_TEXT.overridesFailed);
   });
 
-  test('reload-to-apply-only-on-a-usable-page', () => {
-    const stale = profile({ needsReload: true });
-    expect(renderControlView(tab({ renderProfile: stale }))).toMatchObject({ reload: true, label: 'Render profile: JavaScript off · Reload to apply' });
-    expect(renderControlView(tab({ renderProfile: stale, url: '' }))).toMatchObject({ reload: false });
-    expect(renderControlView(tab({ renderProfile: stale, error: { code: -105 } }))).toMatchObject({ reload: false });
-    expect(renderControlView(tab({ renderProfile: stale, crashed: true }))).toMatchObject({ reload: false });
+  test('pin-and-name-follow-pinned', () => {
+    // The name follows `pinned`, not `source`: a site's pin set on the tab, unpinned since, is not named pinned.
+    expect(renderControlView(tab({ renderProfile: profile({ source: 'tab', pinned: true }) }))).toMatchObject({ label: 'Render profile: JavaScript off (pinned to this site)' });
+    expect(renderControlView(tab({ renderProfile: profile({ source: 'site', pinned: false }) }))).toMatchObject({ label: 'Render profile: JavaScript off' });
   });
 
-  test('pin-mark-and-name-follow-pinned', () => {
-    // The mark and the name follow `pinned`, not `source`: a site's pin set on the tab, unpinned since, has no mark.
-    expect(renderControlView(tab({ renderProfile: profile({ source: 'tab', pinned: true }) }))).toMatchObject({ pinned: true, label: 'Render profile: JavaScript off (pinned to this site)' });
-    expect(renderControlView(tab({ renderProfile: profile({ source: 'site', pinned: false }) }))).toMatchObject({ pinned: false, label: 'Render profile: JavaScript off' });
-  });
-
-  test('crawler-tag-and-status', () => {
-    const view = renderControlView(tab({ renderProfile: profile({ profile: googlebot }) }));
-    expect(view).toMatchObject({ crawler: true, warning: true, failed: false, status: RENDER_STATUS_TEXT.crawler });
-    expect(renderControlView(tab({ renderProfile: profile({ profile: googlebot, status: 'failed' }) }))).toMatchObject({ status: `${RENDER_STATUS_TEXT.crawler}. ${RENDER_STATUS_TEXT.profileFailed}` });
-  });
-
-  test('one-reset-and-its-name', () => {
-    const forProfile = { target: 'profile', label: RENDER_RESET_LABELS.profile, title: RENDER_RESET_TITLES.profile };
-    expect(renderControlView(tab({ renderProfile: profile() }))).toMatchObject({ reset: forProfile });
-    // With both set, Reset is the profile's: two clicks clear both.
-    expect(renderControlView(tab({ renderProfile: profile(), tabOverrides: cookiesOff }))).toMatchObject({ reset: forProfile });
-    expect(renderControlView(tab({ tabOverrides: cookiesOff }))).toMatchObject({ reset: { target: 'overrides', label: RENDER_RESET_LABELS.overrides, title: RENDER_RESET_TITLES.overrides } });
+  test('crawler-and-failures-are-announced-apart', () => {
+    // A crawler is announced but is not a failure: the control is on, with no warning.
+    expect(renderControlView(tab({ renderProfile: profile({ profile: googlebot }) }))).toMatchObject({ state: 'on', status: RENDER_STATUS_TEXT.crawler });
+    expect(renderControlView(tab({ renderProfile: profile({ profile: googlebot, status: 'failed' }) }))).toMatchObject({ state: 'failed', status: `${RENDER_STATUS_TEXT.crawler}. ${RENDER_STATUS_TEXT.profileFailed}` });
   });
 });
 
@@ -234,28 +211,5 @@ describe('render custom request', () => {
     expect(renderCustomFieldEnds(1, 1, undefined)).toBe(true);
     expect(renderCustomFieldEnds(1, 1, tab({ fullscreen: 'notice' }))).toBe(true);
     expect(renderCustomFieldEnds(1, 1, tab({ fullscreen: 'full' }))).toBe(true);
-  });
-});
-
-describe('render fold', () => {
-  const { textMin } = RENDER_CONTROL_SIZE;
-
-  test('folds-when-the-text-is-cut-below-its-minimum', () => {
-    // Whole text, or cut but still at least textMin: no fold.
-    expect(renderFoldStep(RENDER_UNFOLDED, { controlWidth: 200, freeRoom: 0, textWidth: 120, textNatural: 120 })).toBe(RENDER_UNFOLDED);
-    expect(renderFoldStep(RENDER_UNFOLDED, { controlWidth: 200, freeRoom: 0, textWidth: textMin, textNatural: 120 })).toBe(RENDER_UNFOLDED);
-    // Cut below textMin: folds, needing the control's width with the text at textMin.
-    expect(renderFoldStep(RENDER_UNFOLDED, { controlWidth: 120, freeRoom: 0, textWidth: 20, textNatural: 120 })).toEqual({ folded: true, need: 120 - 20 + textMin });
-    // A short text needs only its own width.
-    expect(renderFoldStep(RENDER_UNFOLDED, { controlWidth: 100, freeRoom: 0, textWidth: 20, textNatural: 30 })).toEqual({ folded: true, need: 110 });
-    // No text measured (folded markup, or icon): unchanged.
-    expect(renderFoldStep(RENDER_UNFOLDED, { controlWidth: 100, freeRoom: 0 })).toBe(RENDER_UNFOLDED);
-  });
-
-  test('unfolds-only-with-room-to-spare', () => {
-    const folded = { folded: true, need: 150 };
-    // Folded control 70 wide: unfolding needs 80 more, plus one.
-    expect(renderFoldStep(folded, { controlWidth: 70, freeRoom: 80 })).toBe(folded);
-    expect(renderFoldStep(folded, { controlWidth: 70, freeRoom: 81 })).toBe(RENDER_UNFOLDED);
   });
 });

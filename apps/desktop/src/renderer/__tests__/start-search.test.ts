@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { TabState } from '@app/specs/browser.spec';
 import { ADDRESS_PROMPT } from '@app/specs/browser-polish.spec';
+import { DEFAULT_TAB_OVERRIDES } from '@app/specs/render-profile.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,7 +34,7 @@ const { AddressBar } = await import('../components/AddressBar');
 const { StartView } = await import('../components/StartView');
 
 /** An empty tab, as main reports it. */
-const emptyTab = { id: 1, url: '', loading: false } as unknown as TabState;
+const emptyTab = { id: 1, url: '', loading: false, renderProfile: null, tabOverrides: DEFAULT_TAB_OVERRIDES, overridesStatus: 'applied' } as unknown as TabState;
 
 let root: Root;
 let host: HTMLElement;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Spec: specs/render-profile.spec.ts (RenderControlProps, RENDER_CONTROL_TEST_IDS, RENDER_STATUS_TEXT, RENDER_RESET_LABELS,
-// RENDER_NOTES_ID, RENDER_CUSTOM_FIELD_LABELS), specs/browser.spec.ts (BrowserState.renderCustomRequest)
-// Acceptance: specs/render-profile.feature.md (The render control; The notes row; The custom field)
+// Spec: specs/render-profile.spec.ts (RenderControlProps, RenderNotesToggle, RENDER_CONTROL_TEST_IDS, RENDER_STATUS_TEXT,
+// RENDER_CONTROL_TEXT, RENDER_NOTES_ID, RENDER_CUSTOM_FIELD_LABELS), specs/browser.spec.ts (BrowserState.renderCustomRequest)
+// Acceptance: specs/render-profile.feature.md (The render control; The status bar's render chips; The notes row; The custom field)
 import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -12,9 +12,11 @@ import {
   NOT_THE_REAL_CRAWLER_LABEL,
   PINNED_TO_SITE_LABEL,
   RENDER_CONTROL_TEST_IDS as IDS,
+  RENDER_CONTROL_TEXT,
+  RENDER_CONTROL_TITLE,
   RENDER_CUSTOM_FIELD_LABELS,
+  RENDER_NOTES_CLOSE_LABEL,
   RENDER_NOTES_ID,
-  RENDER_RESET_LABELS,
   RENDER_STATUS_TEXT,
   TAB_OVERRIDES_FAILED_NOTE,
   type TabRenderProfile,
@@ -28,7 +30,8 @@ vi.mock('../ipc', () => ({ actions }));
 
 const { RenderControl, RenderNotes, RenderStatus } = await import('../components/RenderControl');
 const { PageHeader } = await import('../components/PageHeader');
-const { StatusOverridesChip } = await import('../components/RenderProfile');
+const { StatusOverridesChip, StatusProfileChip } = await import('../components/RenderProfile');
+const { StatusBar } = await import('../components/StatusBar');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -93,8 +96,8 @@ afterEach(() => {
 });
 
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const control = (t: TabState | undefined, notesOpen = false, onToggleNotes = () => undefined) =>
-  act(() => root.render(createElement(Fragment, null, createElement(RenderStatus, { tab: t }), createElement(RenderControl, { tab: t, notesOpen, onToggleNotes }))));
+const control = (t: TabState | undefined) => act(() => root.render(createElement(Fragment, null, createElement(RenderStatus, { tab: t }), createElement(RenderControl, { tab: t }))));
+const closedNotes = { open: false, toggle: () => undefined };
 
 /** A popup that stays open until `close` is called with its result. */
 function deferredPopup() {
@@ -104,8 +107,8 @@ function deferredPopup() {
 }
 
 describe('render control', () => {
-  test('render-control-icon-opens-the-menu', async () => {
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 300, bottom: 40, top: 12, right: 328, width: 28, height: 28, x: 300, y: 12, toJSON: () => ({}) });
+  test('render-control-opens-the-menu', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 300, bottom: 40, top: 12, right: 380, width: 80, height: 28, x: 300, y: 12, toJSON: () => ({}) });
     control(tab());
     const button = byId(IDS.control)! as HTMLButtonElement;
     expect(button.tagName).toBe('BUTTON');
@@ -140,61 +143,60 @@ describe('render control', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  test('focus-follows-the-menu-button-from-icon-to-chip', () => {
+  test('focus-stays-on-the-control-as-its-state-changes', () => {
     control(tab());
-    (byId(IDS.control) as HTMLButtonElement).focus();
-    // The profile arrives: the icon gives way to the chip, which takes the focus.
+    const button = byId(IDS.control) as HTMLButtonElement;
+    button.focus();
+    // A profile arrives, then a failure, then Reset: one button throughout, focus kept.
     control(tab({ renderProfile: profile() }));
-    expect(document.activeElement).toBe(byId(IDS.chip));
-    // And back, on Reset.
+    control(tab({ renderProfile: profile({ status: 'failed' }) }));
     control(tab());
-    expect(document.activeElement).toBe(byId(IDS.control));
-    // Unfocused, nothing takes focus.
-    (document.activeElement as HTMLElement).blur();
-    control(tab({ renderProfile: profile() }));
-    expect(document.activeElement).toBe(document.body);
+    expect(byId(IDS.control)).toBe(button);
+    expect(document.activeElement).toBe(button);
   });
 
-  test('chip-dom-states', () => {
+  test('control-dom-states', () => {
+    // At rest: the icon, "Render" and the chevron; no warning, no fill state; the divider after it.
+    control(tab());
+    const button = byId(IDS.control)!;
+    expect([button.getAttribute('data-state'), button.getAttribute('title'), button.getAttribute('aria-busy')]).toEqual(['rest', RENDER_CONTROL_TITLE, 'false']);
+    expect(byId(IDS.label)?.textContent).toBe(RENDER_CONTROL_TEXT);
+    expect(button.textContent).toBe(RENDER_CONTROL_TEXT);
+    expect(byId(IDS.warning)).toBeNull();
+    expect(button.nextElementSibling?.className).toBe('render-control-divider');
+    expect(button.nextElementSibling?.getAttribute('aria-hidden')).toBe('true');
+    // On, applying, pinned, with overrides: no summary on screen, the state in its name.
     control(tab({ renderProfile: profile({ status: 'applying', pinned: true }), tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cookiesDisabled: true } }));
-    const group = byId(IDS.control)!;
-    expect([group.tagName, group.getAttribute('role'), group.getAttribute('aria-label')]).toEqual(['DIV', 'group', 'Render profile']);
-    const chip = byId(IDS.chip)!;
-    expect(chip.getAttribute('aria-busy')).toBe('true');
-    expect(chip.getAttribute('aria-label')).toBe('Render profile: JavaScript off (pinned to this site) · Cookies off');
-    expect(chip.getAttribute('title')).toBe(chip.getAttribute('aria-label'));
-    expect(chip.getAttribute('aria-describedby')).toBe(RENDER_NOTES_ID);
-    expect(chip.textContent).toContain('JavaScript off · Cookies off');
-    expect(byId(IDS.pin)?.textContent).toBe(PINNED_TO_SITE_LABEL);
-    // Siblings, never nested: every button is a child of the group.
-    const buttons = [...group.querySelectorAll('button')];
-    expect(buttons.every((button) => button.parentElement === group)).toBe(true);
-    expect(buttons.map((button) => button.getAttribute('data-testid'))).toEqual([IDS.chip, IDS.reset, IDS.notesToggle]);
+    expect(button.getAttribute('data-state')).toBe('on');
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.getAttribute('aria-label')).toBe('Render profile: JavaScript off (pinned to this site) · Cookies off');
+    expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'));
+    expect(button.textContent).toBe(RENDER_CONTROL_TEXT);
+    // Failed: the warning mark.
+    control(tab({ renderProfile: profile({ status: 'failed' }) }));
+    expect(button.getAttribute('data-state')).toBe('failed');
+    expect(byId(IDS.warning)).not.toBeNull();
+    expect(button.contains(byId(IDS.warning))).toBe(true);
   });
 
-  test('crawler-tag-and-failures-are-announced-apart', () => {
+  test('crawler-and-failures-are-announced-apart', () => {
     control(tab({ renderProfile: profile({ profile: googlebot, status: 'failed' }) }));
-    expect(byId(IDS.crawler)?.textContent).toBe(NOT_THE_REAL_CRAWLER_LABEL);
-    expect(byId(IDS.crawler)?.getAttribute('aria-hidden')).toBe('true');
     const status = byId(IDS.status)!;
     expect(status.getAttribute('role')).toBe('status');
     expect(status.tagName).toBe('SPAN');
     expect(status.textContent).toBe(`${RENDER_STATUS_TEXT.crawler}. ${RENDER_STATUS_TEXT.profileFailed}`);
-    expect(byId(IDS.chip)!.getAttribute('data-failed')).toBe('true');
-    expect(byId(IDS.chip)!.textContent).toContain('· not applied');
+    expect(byId(IDS.control)!.contains(status)).toBe(false);
   });
 
   test('status-span-is-there-before-its-text', () => {
-    // The icon button: the live region exists, empty, and is no part of the control.
+    // At rest: the live region exists, empty, and is no part of the control.
     control(tab());
     const status = byId(IDS.status)!;
     expect([status.getAttribute('role'), status.textContent]).toEqual(['status', '']);
-    expect(byId(IDS.control)!.contains(status)).toBe(false);
-    // The chip takes the icon's place: the same node gets the text.
+    // A crawler: the same node gets the text.
     control(tab({ renderProfile: profile({ profile: googlebot }) }));
     expect(byId(IDS.status)).toBe(status);
     expect(status.textContent).toBe(RENDER_STATUS_TEXT.crawler);
-    expect(byId(IDS.control)!.contains(status)).toBe(false);
     // And back: empty again, still the same node.
     control(tab());
     expect(byId(IDS.status)).toBe(status);
@@ -204,52 +206,88 @@ describe('render control', () => {
   test('overrides-failure-shown-without-a-profile', () => {
     const failed = tab({ tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cookiesDisabled: true }, overridesStatus: 'failed' });
     control(failed);
-    expect(byId(IDS.chip)!.getAttribute('aria-label')).toBe('Cookies off · not applied');
+    expect(byId(IDS.control)!.getAttribute('aria-label')).toBe('Cookies off · not applied');
+    expect(byId(IDS.control)!.getAttribute('data-state')).toBe('failed');
     expect(byId(IDS.status)!.textContent).toBe(RENDER_STATUS_TEXT.overridesFailed);
-    act(() => root.render(createElement(RenderNotes, { tab: failed, open: true })));
+    act(() => root.render(createElement(RenderNotes, { tab: failed, notes: { ...closedNotes, open: true } })));
     expect(byId('render-note-overrides-failed')?.textContent).toBe(TAB_OVERRIDES_FAILED_NOTE);
-    act(() => root.render(createElement(StatusOverridesChip, { tab: failed })));
+    act(() => root.render(createElement(StatusOverridesChip, { tab: failed, notes: null })));
     expect(byId('status-tab-overrides')?.textContent).toBe('Cookies off · not applied');
     expect(byId('status-tab-overrides')?.getAttribute('title')).toContain(TAB_OVERRIDES_FAILED_NOTE);
     // Applied (or still applying): no note, no suffix.
-    act(() => root.render(createElement(RenderNotes, { tab: { ...failed, overridesStatus: 'applying' }, open: true })));
+    act(() => root.render(createElement(RenderNotes, { tab: { ...failed, overridesStatus: 'applying' }, notes: { ...closedNotes, open: true } })));
     expect(byId('render-note-overrides-failed')).toBeNull();
   });
+});
 
-  test('reload-and-reset-call-one-procedure-each', async () => {
-    control(tab({ renderProfile: profile({ needsReload: true }), tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cssDisabled: true } }));
-    await act(async () => byId(IDS.reload)!.click());
-    expect(actions.reload).toHaveBeenCalledTimes(1);
-    const reset = byId(IDS.reset)!;
-    expect(reset.getAttribute('aria-label')).toBe(RENDER_RESET_LABELS.profile);
-    await act(async () => reset.click());
-    expect(actions.clearRenderProfile).toHaveBeenCalledWith(4);
-    expect(actions.setTabOverrides).not.toHaveBeenCalled();
-    control(tab({ tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cssDisabled: true } }));
-    expect(byId(IDS.reload)).toBeNull();
-    expect(byId(IDS.reset)!.getAttribute('aria-label')).toBe(RENDER_RESET_LABELS.overrides);
-    await act(async () => byId(IDS.reset)!.click());
-    expect(actions.setTabOverrides).toHaveBeenCalledWith(4, DEFAULT_TAB_OVERRIDES);
+describe('status bar render chips', () => {
+  test('status-chip-crawler-tag-and-pin', () => {
+    act(() => root.render(createElement(StatusProfileChip, { state: profile({ profile: googlebot, needsReload: true, pinned: true }), notes: null })));
+    const chip = byId('status-render-profile')!;
+    expect(chip.querySelector('.status-render-profile-text')?.textContent).toBe('Phone 412×915 · Googlebot smartphone · Reload to apply');
+    expect(byId(IDS.crawler)?.textContent).toBe(NOT_THE_REAL_CRAWLER_LABEL);
+    expect(byId(IDS.crawler)?.getAttribute('aria-hidden')).toBe('true');
+    expect(byId(IDS.pin)?.textContent).toBe(PINNED_TO_SITE_LABEL);
+    // The whole text in its title.
+    expect(chip.getAttribute('title')).toContain('Phone 412×915 · Googlebot smartphone');
+    // No crawler, not pinned: neither.
+    act(() => root.render(createElement(StatusProfileChip, { state: profile(), notes: null })));
+    expect(byId(IDS.crawler)).toBeNull();
+    expect(byId(IDS.pin)).toBeNull();
   });
 
-  test('notes-toggle-and-row', () => {
+  test('status-chips-toggle-the-notes-row', () => {
     const toggle = vi.fn();
-    const crawler = tab({ renderProfile: profile({ profile: googlebot }) });
-    control(crawler, false, toggle);
-    const button = byId(IDS.notesToggle)!;
-    expect([button.getAttribute('aria-expanded'), button.getAttribute('aria-controls')]).toEqual(['false', RENDER_NOTES_ID]);
-    act(() => button.click());
-    expect(toggle).toHaveBeenCalledTimes(1);
-    control(crawler, true, toggle);
-    expect(byId(IDS.notesToggle)!.getAttribute('aria-expanded')).toBe('true');
-    // No notes: no toggle.
-    control(tab({ renderProfile: profile() }));
-    expect(byId(IDS.notesToggle)).toBeNull();
-    // The row: hidden while closed, scrollable by keyboard, gone in HTML fullscreen.
-    act(() => root.render(createElement(RenderNotes, { tab: crawler, open: false })));
+    const crawler = tab({ renderProfile: profile({ profile: googlebot }), tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cssDisabled: true } });
+    const chips = (open: boolean, notes: boolean) =>
+      act(() =>
+        root.render(
+          createElement(StatusBar, { tab: crawler as TabState, notes: { open, toggle }, notice: null, ping: '', connection: 'connected' as const, ...(notes ? {} : { tab: tab({ renderProfile: profile() }) as TabState }) }),
+        ),
+      );
+    chips(false, true);
+    for (const id of ['status-render-profile', 'status-tab-overrides']) {
+      const chip = byId(id)!;
+      expect([chip.tagName, chip.getAttribute('aria-expanded'), chip.getAttribute('aria-controls')], id).toEqual(['BUTTON', 'false', RENDER_NOTES_ID]);
+      act(() => chip.click());
+    }
+    expect(toggle).toHaveBeenCalledTimes(2);
+    chips(true, true);
+    expect(byId('status-render-profile')!.getAttribute('aria-expanded')).toBe('true');
+    // A tab with no note: plain text, not a button.
+    chips(false, false);
+    const plain = byId('status-render-profile')!;
+    expect([plain.tagName, plain.getAttribute('aria-expanded')]).toEqual(['SPAN', null]);
+  });
+
+  test('notes-close-button-closes-the-row', () => {
+    const toggle = vi.fn();
+    const crawler = tab({ renderProfile: profile({ profile: googlebot }) }) as TabState;
+    act(() =>
+      root.render(
+        createElement(
+          Fragment,
+          null,
+          createElement(RenderNotes, { tab: crawler, notes: { open: true, toggle } }),
+          createElement(StatusBar, { tab: crawler, notes: { open: true, toggle }, notice: null, ping: '', connection: 'connected' as const }),
+        ),
+      ),
+    );
+    // The row: shown while open, its list scrollable by keyboard, then its close button.
     const row = byId(IDS.notes)!;
-    expect([row.id, row.hidden, row.tabIndex, row.getAttribute('aria-label')]).toEqual([RENDER_NOTES_ID, true, 0, 'Render notes']);
-    act(() => root.render(createElement(RenderNotes, { tab: { ...crawler, fullscreen: 'full' }, open: true })));
+    expect([row.id, row.hidden, row.getAttribute('aria-label')]).toEqual([RENDER_NOTES_ID, false, 'Render notes']);
+    const list = row.querySelector('ul')!;
+    expect(list.tabIndex).toBe(0);
+    const close = byId(IDS.notesClose)!;
+    expect([close.tagName, close.getAttribute('aria-label'), close.previousElementSibling]).toEqual(['BUTTON', RENDER_NOTES_CLOSE_LABEL, list]);
+    act(() => close.click());
+    expect(toggle).toHaveBeenCalledTimes(1);
+    // Focus goes to the chip that toggles the row.
+    expect(document.activeElement).toBe(byId('status-render-profile'));
+    // Closed: hidden. Gone in HTML fullscreen.
+    act(() => root.render(createElement(RenderNotes, { tab: crawler, notes: { open: false, toggle } })));
+    expect(byId(IDS.notes)!.hidden).toBe(true);
+    act(() => root.render(createElement(RenderNotes, { tab: { ...crawler, fullscreen: 'full' }, notes: { open: true, toggle } })));
     expect(byId(IDS.notes)).toBeNull();
   });
 });
@@ -257,8 +295,11 @@ describe('render control', () => {
 describe('custom field', () => {
   const stateOf = (tabs: readonly TabState[], activeTabId: number, renderCustomRequest?: BrowserState['renderCustomRequest']) =>
     ({ tabs, activeTabId, focusAddressBarSeq: 0, ...(renderCustomRequest ? { renderCustomRequest } : {}) }) as unknown as BrowserState;
-  const header = (state: BrowserState) =>
-    act(() => root.render(createElement(PageHeader, { state, tab: state.tabs.find((t) => t.id === state.activeTabId), notesOpen: false, onToggleNotes: () => undefined })));
+  /** The page header, with the address bar's render control beside it (where Set, Cancel and Esc return focus). */
+  const header = (state: BrowserState) => {
+    const active = state.tabs.find((t) => t.id === state.activeTabId);
+    act(() => root.render(createElement(Fragment, null, createElement(RenderControl, { tab: active }), createElement(PageHeader, { state, tab: active }))));
+  };
   const type = (el: HTMLInputElement, value: string) =>
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);

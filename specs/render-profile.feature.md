@@ -134,11 +134,11 @@ for the control to sit where the reference's "Location ▾" does.
   `render-control-opens-the-render-menu`)
 - **It shows no summary.** With no profile and no overrides it rests (`--text-muted`, no fill), named
   "Render profile" with the tooltip "Render as another device, user agent or network". With a profile
-  or any override it is "on" (`data-on`: `--accent` on `--accent-soft`, the status chip's pair), its
+  or any override it is "on" (`data-state="on"`: `--accent` on `--accent-soft`, the status chip's pair), its
   name and tooltip the badge's (`badgeLabel`, its "(pinned to this site)" following `pinned`, not
   `source`), then the overrides' chip text, so the state is in its name and the visible "Render" is
   too. While the profile's commands are unanswered it is `aria-busy`. When the profile or the
-  overrides failed to apply it is drawn danger (`data-failed`: `--danger-ink` on `--danger-soft`) and
+  overrides failed to apply it is drawn danger (`data-state="failed"`: `--danger-ink` on `--danger-soft`) and
   carries the warning mark (`render-control-warning`). (`control-state-matrix`,
   `pin-and-name-follow-pinned`, `control-dom-states`)
 - **The label drops in a narrow bar.** Below `RENDER_LABEL_MIN_ADDRESS_WIDTH_PX` of address bar (a
