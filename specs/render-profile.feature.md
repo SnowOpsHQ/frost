@@ -144,8 +144,10 @@ view model `apps/desktop/src/renderer/render-control-view.ts`; the menu it opens
     the profile not failed): a "Reload to apply" button beside the chip (`actions.reload()`); it stays
     when only the overrides failed. (`reload-to-apply-only-on-a-usable-page`)
 - **Announced apart.** Crawler and failure text is said by a visually hidden `role="status"` span
-  beside the chip, never by a button: "Not the real crawler", "Render profile not applied", "Tab
-  overrides not applied". (`crawler-tag-and-status`)
+  in the page header, never by a button: "Not the real crawler", "Render profile not applied", "Tab
+  overrides not applied". The span is there, empty, before it has anything to say (beside the icon
+  button and behind the custom field too), so its text arrives in an existing live region.
+  (`crawler-tag-and-status`, `status-span-is-there-before-its-text`)
 - **One Reset (×)** beside the chip (`render-control-reset`), one existing call per click: with a
   profile it is `clearRenderProfile` ("Reset render profile", its tooltip naming the unpin), with
   overrides only it turns them off (`setTabOverrides` with `DEFAULT_TAB_OVERRIDES`, "Reset tab

@@ -79,16 +79,16 @@ async function openPage(path: string): Promise<number> {
   return (await r.browserState()).activeTabId!;
 }
 
-/** Makes the tab's debugger refuse `method` (a real refusal path: main's state machine marks what it carried failed). */
-const refuse = (tabId: number, method: string) =>
+/** Makes the debugger of the tab's WebContents (`contentsId`) refuse `method` (a real refusal path: main's state machine marks what it carried failed). */
+const refuse = (contentsId: number, method: string) =>
   app.evaluate(
-    ({ webContents }, { tabId, method }) => {
-      const contents = webContents.getAllWebContents().find((c) => c.id === tabId) ?? webContents.fromId(tabId)!;
+    ({ webContents }, { contentsId, method }) => {
+      const contents = webContents.fromId(contentsId)!;
       const dbg = contents.debugger;
       const send = dbg.sendCommand.bind(dbg);
       dbg.sendCommand = ((name: string, params?: object, sessionId?: string) => (name === method ? Promise.reject(new Error('refused by the test')) : send(name, params, sessionId))) as typeof dbg.sendCommand;
     },
-    { tabId, method },
+    { contentsId, method },
   );
 
 /** The tab's WebContents id (the debugger's). */
@@ -336,6 +336,34 @@ test('notes-palette-and-drawer-together', async () => {
     await expect(page.getByTestId('command-palette-status')).toHaveText(PALETTE_TOO_SHORT_MESSAGE);
   }
   await expect(notes()).toBeVisible();
+});
+
+test('a-note-opening-after-the-palette-leaves-it-whole-or-closes-it', async () => {
+  await openPage('/a');
+  await expect(notes()).toHaveCount(0);
+  await h.press('chrome', 'K', ['mod']);
+  const palette = page.getByTestId('command-palette');
+  await expect(palette).toBeVisible();
+  await palette.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+  // Cookies off, from the menu in main: the row opens by itself and takes its height from the column the palette is in.
+  await r.setOverrides({ cookies: true });
+  await expect(notes()).toBeVisible();
+  const status = page.getByTestId('command-palette-status');
+  // The palette's resize observer has had its turn (two frames) before the palette is judged.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+  if ((await palette.count()) > 0) {
+    // Still open: whole inside the column's content box, under the row. Never clipped.
+    const facts = await page.locator('.page-column').evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const bottom = box.bottom - parseFloat(getComputedStyle(el).paddingBottom);
+      const card = el.querySelector('[data-testid="command-palette"]')!.getBoundingClientRect();
+      const row = document.querySelector('[data-testid="render-notes"]')!.getBoundingClientRect();
+      return { inside: card.top >= box.top - 0.5 && card.bottom <= bottom + 0.5, belowNotes: card.top >= row.bottom - 0.5 };
+    });
+    expect(facts).toEqual({ inside: true, belowNotes: true });
+  } else {
+    await expect(status).toHaveText(PALETTE_TOO_SHORT_MESSAGE);
+  }
 });
 
 test('notes-over-settings', async () => {

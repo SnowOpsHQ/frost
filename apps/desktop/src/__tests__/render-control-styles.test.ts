@@ -65,6 +65,10 @@ test('folded-header-fits-the-page-minimum', () => {
   expect(worst).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
   // Reset stays when folded because it fits; without it the sum would be 286, and nothing else gives way.
   expect(RENDER_RESET_WHEN_FOLDED).toBe(worst <= PAGE_MIN_WIDTH);
+  // The header's own ends and gap, which the sum counts on.
+  expect(rule('.page-header')).toMatch(/padding:\s*0 var\(--space-1\);/);
+  expect(rule('.page-header')).toMatch(/gap:\s*var\(--space-1\);/);
+  expect(token('--space-1')).toBe(gap);
   expect(rule('.tabs')).toMatch(/min-width:\s*var\(--one-tab\);/);
   expect(rule('.new-tab')).toMatch(/margin-inline:\s*calc\(-1 \* var\(--space-1\)\) 0;/);
 });

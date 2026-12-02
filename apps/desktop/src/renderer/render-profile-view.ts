@@ -2,7 +2,6 @@ import {
   CUSTOM_USER_AGENT_PATTERN,
   DEFAULT_RENDER_PROFILE,
   GEOLOCATION_LIMITS,
-  GEOLOCATION_PRESETS,
   hasGeolocationPrecision,
   isDefaultTabOverrides,
   tabOverridesSummary,
@@ -25,7 +24,7 @@ import {
 } from '@app/specs/render-profile.spec';
 
 // What the chrome shows of a tab's render profile (spec `render-profile.feature.md`, Visible state):
-// the tab badge, the status-bar chip, the page-area frame, and the editor bar's draft. Pure, so it
+// the tab badge, the status-bar chip, the device outline, and the custom field's draft. Pure, so it
 // is unit tested; the components only render it.
 
 /** The badge's accessible text and tooltip. */
@@ -45,9 +44,9 @@ export function chipText(state: TabRenderProfile): string {
 }
 
 /**
- * The outline the frame draws around the tab's view in a page area of `width` × `height`: the view's
+ * The device outline around the tab's view in a page area of `width` × `height`: the view's
  * rectangle (`fitRenderViewport`, as main lays it out) grown by one pixel; `null` without a device
- * (the view fills the frame).
+ * (the view fills the page area).
  */
 export function outlineRect(state: TabRenderProfile, width: number, height: number): Rect | null {
   if (state.profile.device === 'none') return null;
@@ -55,7 +54,7 @@ export function outlineRect(state: TabRenderProfile, width: number, height: numb
   return { x: view.x - 1, y: view.y - 1, width: view.width + 2, height: view.height + 2 };
 }
 
-/** The editor bar's form: a profile being edited, and "Pin to this site". */
+/** A profile being edited, as typed (the custom field's user agent), and "Pin to this site". */
 export interface ProfileDraft {
   readonly device: DevicePresetId;
   readonly userAgent: UserAgentId;
@@ -66,7 +65,7 @@ export interface ProfileDraft {
   readonly pin: boolean;
 }
 
-/** The draft the bar opens with: the tab's profile (and whether it is this site's pin), else the defaults. */
+/** The draft an edit starts from: the tab's profile (and whether it is this site's pin), else the defaults. */
 export function draftOf(state: TabRenderProfile | null): ProfileDraft {
   const profile = state?.profile ?? DEFAULT_RENDER_PROFILE;
   return { ...profile, pin: state?.pinned === true };
@@ -111,16 +110,6 @@ export function overridesChipText(overrides: TabOverrides, status: RenderProfile
 /** The "This tab only" row's note when the overrides' CDP part failed (`null` otherwise, or when all are off). */
 export function overridesFailedNote(overrides: TabOverrides, status: RenderProfileStatus): string | null {
   return status === 'failed' && !isDefaultTabOverrides(overrides) ? TAB_OVERRIDES_FAILED_NOTE : null;
-}
-
-/** The location menu's choice: off, a preset's id, or a custom location. */
-export type GeolocationChoice = 'off' | 'custom' | (typeof GEOLOCATION_PRESETS)[number]['id'];
-
-/** Which choice a tab's location is: a preset when it is exactly one, else custom. */
-export function geolocationChoiceOf(geolocation: GeolocationOverride | null): GeolocationChoice {
-  if (geolocation === null) return 'off';
-  const preset = GEOLOCATION_PRESETS.find((p) => p.geolocation.latitude === geolocation.latitude && p.geolocation.longitude === geolocation.longitude && p.geolocation.accuracy === geolocation.accuracy);
-  return preset ? preset.id : 'custom';
 }
 
 /** The custom location form: the three fields as typed. */

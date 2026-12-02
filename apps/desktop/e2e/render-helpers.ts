@@ -117,13 +117,19 @@ export function renderHelpers(app: () => ElectronApplication, page: () => Page) 
   const summary = () => chip().locator('.render-control-text');
 
   /**
-   * The chip's summary, folded or not (its `data-summary`): exactly `text`, or containing it. The header
-   * at the default window, with the SEO sidebar open, can be narrow enough that the chip folds (D1's
-   * order: the summary truncates, then the chip folds, then the tabs shrink).
+   * The chip's summary: exactly `text`, or containing it, in its `data-summary` and, while the chip is
+   * not folded, in the text on screen. The chip folds where the header has no room for its text (D1's
+   * order: the summary truncates, then the chip folds, then the tabs shrink): at the default 1280px
+   * window that takes several tabs, but a tiled or small window (a tiling window manager gives the test
+   * window whatever it likes) folds it with one, so the checks hold either way.
    */
   const expectSummary = async (text: string, match: 'exact' | 'contains' = 'exact'): Promise<void> => {
     const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    await expect(chip()).toHaveAttribute('data-summary', match === 'exact' ? text : new RegExp(escaped));
+    const wanted = match === 'exact' ? new RegExp(`^${escaped}$`) : new RegExp(escaped);
+    await expect(chip()).toHaveAttribute('data-summary', wanted);
+    await expect
+      .poll(async () => ((await control().getAttribute('data-folded')) === 'true' ? 'folded' : ((await summary().textContent().catch(() => null)) ?? '')), { message: `the chip's text on screen is ${text}` })
+      .toMatch(new RegExp(`^folded$|${wanted.source}`));
   };
 
   /**
