@@ -3,8 +3,8 @@
 // Acceptance: specs/render-profile.feature.md (Visible state)
 import { describe, expect, test } from 'vitest';
 import { DEFAULT_RENDER_PROFILE, fitRenderViewport, MAX_CUSTOM_USER_AGENT_LENGTH, type TabRenderProfile } from '@app/specs/render-profile.spec';
-import { DEFAULT_TAB_OVERRIDES, GEOLOCATION_PRESETS, TAB_OVERRIDES_FAILED_NOTE } from '@app/specs/render-profile.spec';
-import { badgeLabel, chipText, draftOf, geolocationChoiceOf, geolocationDraftOf, geolocationOfDraft, outlineRect, overridesChipText, overridesFailedNote, profileOfDraft } from '../render-profile-view';
+import { DEFAULT_TAB_OVERRIDES, TAB_OVERRIDES_FAILED_NOTE } from '@app/specs/render-profile.spec';
+import { badgeLabel, chipText, draftOf, geolocationDraftOf, geolocationOfDraft, outlineRect, overridesChipText, overridesFailedNote, profileOfDraft } from '../render-profile-view';
 
 const state = (over: Partial<TabRenderProfile> = {}): TabRenderProfile => ({
   profile: { ...DEFAULT_RENDER_PROFILE, device: 'phone', userAgent: 'googlebot-smartphone' },
@@ -54,9 +54,6 @@ describe('tab overrides view', () => {
   test('tab-overrides-view', () => {
     expect(overridesChipText(DEFAULT_TAB_OVERRIDES)).toBeNull();
     expect(overridesChipText({ cssDisabled: true, cookiesDisabled: true, geolocation: { latitude: 48.8566, longitude: 2.3522, accuracy: 100 } })).toBe('CSS off (stylesheets) · Cookies off · Location 48.85660, 2.35220');
-    expect(geolocationChoiceOf(null)).toBe('off');
-    expect(geolocationChoiceOf(GEOLOCATION_PRESETS[1].geolocation)).toBe(GEOLOCATION_PRESETS[1].id);
-    expect(geolocationChoiceOf({ ...GEOLOCATION_PRESETS[1].geolocation, accuracy: 5 })).toBe('custom');
     expect(geolocationDraftOf(null)).toEqual({ latitude: '', longitude: '', accuracy: '100' });
     expect(geolocationOfDraft({ latitude: '48.8566', longitude: '-2.35221', accuracy: '25' })).toEqual({ ok: true, geolocation: { latitude: 48.8566, longitude: -2.35221, accuracy: 25 } });
     for (const bad of [

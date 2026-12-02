@@ -158,6 +158,20 @@ function useFold(group: RefObject<HTMLDivElement | null>, text: RefObject<HTMLSp
   return current.folded;
 }
 
+/**
+ * The control's announcer: crawler and failure text, said here and never by a button. It stays mounted
+ * and empty while there is nothing to say (the icon button, the custom field), so the text arrives in a
+ * live region that already exists and is announced.
+ */
+export function RenderStatus({ tab }: { readonly tab: RenderControlTab | undefined }) {
+  const view = renderControlView(tab);
+  return (
+    <span className="visually-hidden" role="status" data-testid={IDS.status}>
+      {view.kind === 'chip' ? view.status : ''}
+    </span>
+  );
+}
+
 /** The render control at the page header's end. */
 export function RenderControl({ tab, notesOpen, onToggleNotes }: RenderControlProps) {
   const view = renderControlView(tab);
@@ -207,10 +221,6 @@ function RenderChip({
   };
   return (
     <div ref={group} className="render-control" data-testid="render-control" role="group" aria-label={RENDER_CONTROL_LABEL} data-folded={folded}>
-      {/* Crawler and failure text: said here, never by a button. */}
-      <span className="visually-hidden" role="status" data-testid={IDS.status}>
-        {view.status}
-      </span>
       <button
         ref={menu.button}
         type="button"

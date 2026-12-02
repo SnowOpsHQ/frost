@@ -638,8 +638,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   `--danger-soft`; a tag in the bar (CSS off) a `--bg-surface` chip. **Page-area frame:** one accent,
   no second hue (`--render-accent`, `--render-soft`, `--render-edge` → `--accent`, `--accent-soft`,
   `--accent`, all three `removed`): the 4px edge and the device's outline `--accent`, the 30px header
-  `--accent` with `--on-accent` text (`RENDER_FRAME` keeps its 30px header and 4px inset, so the view
-  doesn't move), its tags outlined in `--on-accent` at 62% (a white 18% fill left their 11px text at
+  `--accent` with `--on-accent` text (the frame kept its 30px header and 4px inset then, so the view
+  didn't move; the frame went with the render control, `render-profile.feature.md`), its tags outlined in `--on-accent` at 62% (a white 18% fill left their 11px text at
   3.5:1 in light; the edge, the one thing that groups a tag, is 3.41:1 on the header in light and 3.42:1 in
   dark, where 45% was 2.48 and 2.38), the failed tag `--danger` with `--on-accent`; its buttons `--h-badge` pills outlined
   the same way (62%, so the controls' edge is no weaker than the static tag's; `CONTRAST_PAIRS` computes it), hovered `--accent-hover`, the primary one (Reload to apply) `--on-accent` with `--accent`

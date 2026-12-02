@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { PlusIcon } from '../icons';
 import { actions } from '../ipc';
-import { focusRenderControl, RenderControl, RenderCustomFieldForm, useRenderCustomField } from './RenderControl';
+import { focusRenderControl, RenderControl, RenderCustomFieldForm, RenderStatus, useRenderCustomField } from './RenderControl';
 import { TabStrip } from './TabStrip';
 
 // The page header (`App.tsx`; specs `tabs.feature.md`, The page header, `workspace-layout.feature.md`, The
@@ -36,6 +36,8 @@ export function PageHeader({
   const field = custom.field !== null && tab?.id === custom.field.tabId ? custom.field : null;
   return (
     <div ref={header} className="page-header" data-testid="page-header" data-mode={field ? 'custom' : undefined}>
+      {/* Out of the flow, and mounted whatever the header holds (`render-profile.feature.md`, Announced apart). */}
+      <RenderStatus tab={tab} />
       {field && tab ? (
         <RenderCustomFieldForm
           key={`${field.tabId} ${field.kind}`}

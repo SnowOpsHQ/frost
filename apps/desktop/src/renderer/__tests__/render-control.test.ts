@@ -2,7 +2,7 @@
 // Spec: specs/render-profile.spec.ts (RenderControlProps, RENDER_CONTROL_TEST_IDS, RENDER_STATUS_TEXT, RENDER_RESET_LABELS,
 // RENDER_NOTES_ID, RENDER_CUSTOM_FIELD_LABELS), specs/browser.spec.ts (BrowserState.renderCustomRequest)
 // Acceptance: specs/render-profile.feature.md (The render control; The notes row; The custom field)
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
@@ -26,7 +26,7 @@ const actions = vi.hoisted(() => {
 });
 vi.mock('../ipc', () => ({ actions }));
 
-const { RenderControl, RenderNotes } = await import('../components/RenderControl');
+const { RenderControl, RenderNotes, RenderStatus } = await import('../components/RenderControl');
 const { PageHeader } = await import('../components/PageHeader');
 const { StatusOverridesChip } = await import('../components/RenderProfile');
 
@@ -94,7 +94,7 @@ afterEach(() => {
 
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const control = (t: TabState | undefined, notesOpen = false, onToggleNotes = () => undefined) =>
-  act(() => root.render(createElement(RenderControl, { tab: t, notesOpen, onToggleNotes })));
+  act(() => root.render(createElement(Fragment, null, createElement(RenderStatus, { tab: t }), createElement(RenderControl, { tab: t, notesOpen, onToggleNotes }))));
 
 /** A popup that stays open until `close` is called with its result. */
 function deferredPopup() {
@@ -182,6 +182,23 @@ describe('render control', () => {
     expect(status.textContent).toBe(`${RENDER_STATUS_TEXT.crawler}. ${RENDER_STATUS_TEXT.profileFailed}`);
     expect(byId(IDS.chip)!.getAttribute('data-failed')).toBe('true');
     expect(byId(IDS.chip)!.textContent).toContain('· not applied');
+  });
+
+  test('status-span-is-there-before-its-text', () => {
+    // The icon button: the live region exists, empty, and is no part of the control.
+    control(tab());
+    const status = byId(IDS.status)!;
+    expect([status.getAttribute('role'), status.textContent]).toEqual(['status', '']);
+    expect(byId(IDS.control)!.contains(status)).toBe(false);
+    // The chip takes the icon's place: the same node gets the text.
+    control(tab({ renderProfile: profile({ profile: googlebot }) }));
+    expect(byId(IDS.status)).toBe(status);
+    expect(status.textContent).toBe(RENDER_STATUS_TEXT.crawler);
+    expect(byId(IDS.control)!.contains(status)).toBe(false);
+    // And back: empty again, still the same node.
+    control(tab());
+    expect(byId(IDS.status)).toBe(status);
+    expect(status.textContent).toBe('');
   });
 
   test('overrides-failure-shown-without-a-profile', () => {
