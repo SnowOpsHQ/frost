@@ -12,6 +12,7 @@ import { MAX_TOOL_CALLS_PER_TURN, type ApprovalDecision, type ToolActivityStatus
 import type { ChatRetention, ChatSearchMatch } from './agent-data.spec';
 import type { ChatgptAccountView, ChatgptFailure, ChatgptModelView } from './agent-chatgpt.spec';
 import type { AgentMcpView } from './agent-mcp.spec';
+import type { AgentSurfaceView } from './agent-surfaces.spec';
 import { MAX_OUTPUT_TOKENS, type KeyProtection } from './agent-proxy.spec';
 import type { ReasoningEffort } from './agent-reasoning.spec';
 import { isAllowedModelId, type AgentModelId, type AgentToolRisk, type AttachedTabRef, type ModelId, type ModelRoute, type ToolErrorCode } from './agent-tools.spec';
@@ -287,6 +288,12 @@ export interface AgentToolCardView {
   readonly inputPreview: string;
   /** The output main produced (the untrusted data's JSON text, or the error message), cut; `null` until there is one. */
   readonly outputPreview: string | null;
+  /**
+   * The card a `show_surface` call drew (`agent-surfaces.spec.ts`): the view main's broker checked
+   * and resolved, never the runtime's announcement. Absent for every other call, and for a
+   * `show_surface` call that was refused.
+   */
+  readonly surface?: AgentSurfaceView;
 }
 
 export type AgentMessageView =
