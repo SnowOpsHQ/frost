@@ -350,6 +350,55 @@ describe('the sync loop', () => {
     expect(h.tasks).toHaveLength(1);
   });
 
+  test('sync-follows-state-attach-close-and-clicks', () => {
+    const tasks: (() => void)[] = [];
+    const listeners: (() => void)[] = [];
+    const closed: (() => void)[] = [];
+    const native = appMenu((id) => loop.clicked(id));
+    let current = state({ windowPresent: false, tab: null });
+    const loop = createBrowserMenuSync({
+      state: () => current,
+      menu: () => native,
+      run: vi.fn(),
+      changes: (listener) => void listeners.push(listener),
+      schedule: (task) => void tasks.push(task),
+    });
+    const flush = (): void => {
+      for (const task of tasks.splice(0)) task();
+    };
+    const enabled = (): boolean => native.item(BROWSER_MENU_IDS.cacheDisabled).enabled;
+    expect(listeners).toHaveLength(1);
+    expect(tasks).toHaveLength(0);
+
+    // A window is attached, which publishes no state change: that alone syncs.
+    current = state();
+    loop.attached({ once: (event, listener) => void (event === 'closed' && closed.push(listener)) });
+    expect(tasks).toHaveLength(1);
+    flush();
+    expect(enabled()).toBe(true);
+    expect(closed).toHaveLength(1);
+
+    // A state change alone syncs.
+    current = state({ tab: null });
+    listeners[0]!();
+    expect(tasks).toHaveLength(1);
+    flush();
+    expect(enabled()).toBe(false);
+
+    // The window going alone syncs.
+    current = state();
+    flush();
+    expect(enabled()).toBe(false);
+    closed[0]!();
+    expect(tasks).toHaveLength(1);
+    flush();
+    expect(enabled()).toBe(true);
+
+    // A click alone syncs.
+    native.item(BROWSER_MENU_IDS.cacheDisabled).click();
+    expect(tasks).toHaveLength(1);
+  });
+
   test('a-sync-without-an-installed-menu-does-nothing', () => {
     const h = harness();
     h.uninstall();

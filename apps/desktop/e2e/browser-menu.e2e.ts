@@ -148,7 +148,7 @@ test('menu-items-follow-the-page', async () => {
   await expect.poll(() => checkedIn(ids.network)).toEqual([ids.networkOption.none]);
 
   // A refused action: the ticked quick profile chosen again. The native click unticks it; nothing is sent; the sync re-ticks it.
-  const version = (await browserState()).version;
+  const before = (await activeTabState()).renderProfile;
   const flipped = await app.evaluate(({ Menu }, id) => {
     const found = Menu.getApplicationMenu()!.getMenuItemById(id)!;
     found.click();
@@ -156,7 +156,7 @@ test('menu-items-follow-the-page', async () => {
   }, ids.quick['googlebot-smartphone']);
   expect(flipped).toBe(false);
   await expect.poll(() => item(ids.quick['googlebot-smartphone'])).toMatchObject({ checked: true });
-  expect((await browserState()).version).toBe(version);
+  expect((await activeTabState()).renderProfile).toEqual(before);
 
   // A cancelled Custom…: the native click ticks Custom; main asks the chrome for the field; the sync puts the tick back.
   expect(await clickAndReadFlip(BROWSER_MENU_CUSTOM_ITEMS['user-agent'], ids.userAgent)).toEqual([ids.userAgentOption.custom]);
@@ -242,7 +242,6 @@ test('popup-opens-at-the-point-with-fresh-labels', async () => {
   });
   try {
     const popups = () => app.evaluate(() => structuredClone((globalThis as unknown as { __browserMenuPopups: { x: number; y: number; window: boolean; labels: string[]; parents: string[]; isApplicationMenu: boolean }[] }).__browserMenuPopups));
-    const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getContentSize());
 
     // Dismissed: not custom. The point is rounded, the menu fresh, its parents carry the values.
     expect(await popupFromChrome({ x: 120.6, y: 96.4 })).toEqual({ custom: false });
@@ -259,6 +258,7 @@ test('popup-opens-at-the-point-with-fresh-labels', async () => {
     // Clamped to the window's content size.
     expect(await popupFromChrome({ x: 99_999, y: 99_999 })).toEqual({ custom: false });
     opened = (await popups()).at(-1);
+    const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getContentSize());
     expect(opened).toMatchObject({ x: size[0], y: size[1] });
 
     // A plain item chosen: it acts, and the answer is not custom.

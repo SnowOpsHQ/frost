@@ -354,6 +354,22 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     win.setTitle(title === '' ? APP_WINDOW_TITLE : `${capTitle(title)}${WINDOW_TITLE_SEPARATOR}${APP_WINDOW_TITLE}`);
   };
 
+  // The Browser menu's popup, made before `changed`, which closes it; its context is only read on open.
+  const renderPopup = createRenderMenuPopup(options.renderMenu, {
+    window: () => (hasWindow() ? strip.win : null),
+    model: () => {
+      const state = browserMenuState();
+      return state.windowPresent && state.tab !== null && state.tab.fullscreen === null ? browserMenuModel(state) : null;
+    },
+    run: (tabId, item) => runBrowserMenuItem(tabId, item.id),
+  });
+
+  function closeStalePopup(): void {
+    const openFor = renderPopup.openFor();
+    if (openFor === undefined) return;
+    if (!hasWindow() || openFor !== strip.activeTabId || activeTab()?.fullscreen) renderPopup.close();
+  }
+
   const stateListeners = new Set<() => void>();
   const changed = (): void => {
     // The Browser menu's popup closes when its tab is no longer active, enters HTML fullscreen or the window goes.
@@ -569,21 +585,6 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
         return true;
     }
   };
-
-  const renderPopup = createRenderMenuPopup(options.renderMenu, {
-    window: () => (hasWindow() ? strip.win : null),
-    model: () => {
-      const state = browserMenuState();
-      return state.windowPresent && state.tab !== null && state.tab.fullscreen === null ? browserMenuModel(state) : null;
-    },
-    run: (tabId, item) => runBrowserMenuItem(tabId, item.id),
-  });
-
-  function closeStalePopup(): void {
-    const openFor = renderPopup.openFor();
-    if (openFor === undefined) return;
-    if (!hasWindow() || openFor !== strip.activeTabId || activeTab()?.fullscreen) renderPopup.close();
-  }
 
   const detach = (view: TabView): void => {
     if (strip.attached === view) strip.attached = null;
