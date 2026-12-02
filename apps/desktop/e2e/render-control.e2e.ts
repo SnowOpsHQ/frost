@@ -15,6 +15,7 @@ import type { TabOverrides } from '@app/specs/render-profile.spec';
 import { PALETTE_TOO_SHORT_MESSAGE } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { PAGE_MIN_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { chromeRowInset, type TitleBarPlatform } from '@app/specs/title-bar.spec';
 import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import {
   COOKIES_OFF_HINT,
@@ -116,6 +117,20 @@ async function viewportWidth(width: number): Promise<void> {
   await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
 }
 
+/** The room the row gives the window's controls here (title-bar.spec.ts): the same row content needs this much more window. */
+const INSET = chromeRowInset(process.platform as TitleBarPlatform);
+
+/**
+ * Resizes the window's content to `width` for real (`setContentSize`; locally the chrome's viewport too, as
+ * visual.e2e.ts does, since a tiling window manager resizes windows as it likes).
+ */
+async function windowWidth(width: number): Promise<void> {
+  const height = (await page.evaluate(() => innerHeight)) || 800;
+  await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setContentSize(size.width, size.height), { width, height });
+  if (!process.env['CI']) await page.setViewportSize({ width, height });
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+}
+
 test('render-control-opens-the-render-menu', async () => {
   await openPage('/a');
   await r.spyOnPopups();
@@ -174,18 +189,14 @@ test('render-label-drops-in-a-narrow-address-bar', async () => {
       return { address: Math.round(address), input: Math.round(input) };
     });
   // A wide window: the address bar is past the threshold, and "Render" shows.
-  await viewportWidth(1280);
+  await windowWidth(1280 + INSET);
   await expect.poll(async () => (await facts()).address).toBeGreaterThanOrEqual(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
   await expect(label).toBeVisible();
   // The window's minimum: the bar is 364px, the label drops (icon and chevron stay), the name is unchanged,
-  // and the input keeps a usable width. The minimum also counts the room the row gives the window's controls
-  // where it does (macOS's traffic lights, Windows's caption buttons: title-bar.spec.ts), measured here as the
-  // row's padding beyond its own --space-4 on either side.
-  const controls = await page.getByTestId('chrome-row').evaluate((el) => {
-    const style = getComputedStyle(el);
-    return Math.round(parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) - 2 * 12);
-  });
-  await viewportWidth(NARROW_WINDOW.width + controls);
+  // and the input keeps a usable width. The minimum counts the room the row gives the window's controls
+  // (macOS's traffic lights, Windows's caption buttons: title-bar.spec.ts), so the window is resized for real
+  // (the overlay follows the window, not an emulated viewport), as tabs.e2e.ts narrowest-window-keeps-the-row-whole.
+  await windowWidth(NARROW_WINDOW.width + INSET);
   await expect.poll(async () => (await facts()).address).toBeLessThan(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
   await expect(label).toBeHidden();
   await expect(r.control()).toBeVisible();
