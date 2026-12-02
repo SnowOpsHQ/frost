@@ -11,7 +11,7 @@ import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { fitRenderViewport } from '@app/specs/render-profile.spec';
 import { AGENT_PANEL_WIDTH } from '@app/specs/agent-panel.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { NARROW_WINDOW, pageViewRadius, TIGHT_WORKSPACE_BELOW, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceGap, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
+import { NARROW_WINDOW, PAGE_SHEET_INSET, pageViewRadius, TIGHT_WORKSPACE_BELOW, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceGap, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers, cutText } from './helpers';
 
@@ -89,23 +89,23 @@ const sameBox = (a: Box, b: Box) => near(a.x, b.x) && near(a.y, b.y) && near(a.w
 
 /**
  * The page card and the view line up (each edge within 1px), the view has `radius`, and the sheets
- * beside the card stand WORKSPACE_GAP off it: the SEO sidebar's right edge on the left, the agent
- * panel's left edge on the right; with the agent collapsed (it renders nothing) the card reaches the
- * workspace's right inset.
+ * beside the page sheet (which holds the card) stand WORKSPACE_GAP off it: the SEO sidebar's right edge
+ * on the left, the agent panel's left edge on the right; with the agent collapsed (it renders nothing)
+ * the page sheet reaches the workspace's right inset.
  */
 async function cardMatches(radius: number, view: (card: Box) => Box = (card) => card): Promise<void> {
   await expect
     .poll(async () => {
-      const [state, card, sidebar, agent, width] = await Promise.all([viewState(), box('.page-area'), box('.seo'), box('.agent'), page.evaluate(() => innerWidth)]);
+      const [state, card, sheet, sidebar, agent, width] = await Promise.all([viewState(), box('.page-area'), box('.page-sheet'), box('.seo'), box('.agent'), page.evaluate(() => innerWidth)]);
       // The workspace's gap at this width: tight under TIGHT_WORKSPACE_BELOW.
       const gap = workspaceGap(width);
-      if (!state.bounds || !card || !sidebar) return 'missing';
+      if (!state.bounds || !card || !sheet || !sidebar) return 'missing';
       const want = view(card);
       if (!sameBox(state.bounds, want)) return `view ${JSON.stringify(state.bounds)} card ${JSON.stringify(want)}`;
       if (state.radius !== radius) return `radius ${state.radius}`;
-      if (!near(card.x - (sidebar.x + sidebar.width), gap)) return `left gap ${card.x - (sidebar.x + sidebar.width)}`;
-      if (agent && !near(agent.x - (card.x + card.width), gap)) return `right gap ${agent.x - (card.x + card.width)}`;
-      if (!agent && !near(width - (card.x + card.width), gap)) return `right inset ${width - (card.x + card.width)}`;
+      if (!near(sheet.x - (sidebar.x + sidebar.width), gap)) return `left gap ${sheet.x - (sidebar.x + sidebar.width)}`;
+      if (agent && !near(agent.x - (sheet.x + sheet.width), gap)) return `right gap ${agent.x - (sheet.x + sheet.width)}`;
+      if (!agent && !near(width - (sheet.x + sheet.width), gap)) return `right inset ${width - (sheet.x + sheet.width)}`;
       return 'ok';
     })
     .toBe('ok');
@@ -116,7 +116,8 @@ const PLAIN = pageViewRadius({ fullscreen: false, framed: false });
 test('default-width-keeps-its-layout', async () => {
   // The default 1280px window (the chrome laid out at that width: a tiling window manager ignores the
   // window's own), the SEO sheet open at its default width: nothing moved but the collapsed agent's
-  // rail, whose room and gap the page card takes (specs/workspace-layout.feature.md).
+  // rail, whose room and gap the page sheet takes (specs/workspace-layout.feature.md). `card` below is the
+  // page sheet: the sheet beside the others, which holds the page card.
   await go(`${origin}/default`);
   await contentsIdAt(`${origin}/default`);
   if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
@@ -129,7 +130,7 @@ test('default-width-keeps-its-layout', async () => {
   const viewMatchesIfItFits = () => (content.width >= 1280 ? cardMatches(PLAIN) : Promise.resolve());
   const G = WORKSPACE_GAP.px;
   const measure = async () => {
-    const [width, seoRail, panel, card, agent] = await Promise.all([page.evaluate(() => innerWidth), box('.seo-rail'), box('.seo-panel'), box('.page-area'), box('.agent')]);
+    const [width, seoRail, panel, card, agent] = await Promise.all([page.evaluate(() => innerWidth), box('.seo-rail'), box('.seo-panel'), box('.page-sheet'), box('.agent')]);
     if (!seoRail || !panel || !card) return null;
     return { width, seoRail, panel, card, agent };
   };
@@ -235,8 +236,10 @@ test('page-view-matches-the-card', async () => {
     await menu(DEVTOOLS_MENU_ID);
     await expect(page.getByTestId('devtools')).toBeVisible();
     await cardMatches(PLAIN);
-    const [card, drawer] = await Promise.all([box('.page-area'), box('.devtools')]);
-    expect(near(drawer!.y - (card!.y + card!.height), workspaceGap(await page.evaluate(() => innerWidth)))).toBe(true);
+    // The page card ends the page sheet's inset above the sheet's foot, and the sheet one gap above the drawer.
+    const [card, sheet, drawer] = await Promise.all([box('.page-area'), box('.page-sheet'), box('.devtools')]);
+    expect(near(sheet!.y + sheet!.height - (card!.y + card!.height), PAGE_SHEET_INSET.px)).toBe(true);
+    expect(near(drawer!.y - (sheet!.y + sheet!.height), workspaceGap(await page.evaluate(() => innerWidth)))).toBe(true);
     await menu(DEVTOOLS_MENU_ID);
     await expect(page.getByTestId('devtools')).toHaveCount(0);
     // The command palette's band pushes the card down.
@@ -246,7 +249,8 @@ test('page-view-matches-the-card', async () => {
     // Measured once its opening animation (a slight scale) is over.
     await page.getByTestId('command-palette').evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
     const [band, below] = await Promise.all([box('[data-testid="command-palette"]'), box('.page-area')]);
-    expect(near(below!.y - (band!.y + band!.height), WORKSPACE_GAP.px)).toBe(true);
+    // The page sheet's inset between the palette's card and the page card.
+    expect(near(below!.y - (band!.y + band!.height), PAGE_SHEET_INSET.px)).toBe(true);
     await page.getByTestId('command-palette-input').press('Escape');
     await expect(page.getByTestId('command-palette')).toHaveCount(0);
     await cardMatches(PLAIN);
@@ -308,14 +312,15 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
       await page.setViewportSize({ width, height });
       // Each within a pixel: on a scaled display the chrome's width is a fraction off the one asked for.
       // Tight gaps everywhere: the window's edges and between every two sheets; the collapsed agent takes
-      // no room, so the page card ends the inset from the window's right edge.
+      // no room, so the page sheet ends the inset from the window's right edge.
       const T = WORKSPACE_GAP_TIGHT.px;
       const seoSheet = workspaceRowWidth(width) - PAGE_MIN_WIDTH - workspaceRowChrome({ sidebar: true, agent: false }, workspaceGap(width));
       if (width === NARROW_WINDOW.width) expect(seoSheet).toBe(NARROW_WINDOW.seoSheet);
       const want = { rightEdge: T, leftEdge: T, railToSheet: T, sheetToCard: T, panel: seoSheet, card: PAGE_MIN_WIDTH };
       await expect
         .poll(async () => {
-          const [chrome, agent, seoRail, panel, card] = await Promise.all([page.evaluate(() => innerWidth), box('.agent'), box('.seo-rail'), box('.seo-panel'), box('.page-area')]);
+          // `card`: the page sheet, PAGE_MIN_WIDTH at its outer width (the page card in it the inset less at both sides).
+          const [chrome, agent, seoRail, panel, card] = await Promise.all([page.evaluate(() => innerWidth), box('.agent'), box('.seo-rail'), box('.seo-panel'), box('.page-sheet')]);
           if (agent) return 'agent rendered';
           if (!seoRail || !panel || !card) return 'missing';
           const got = {
