@@ -12,6 +12,8 @@ import { BROWSER_MENU_IDS } from '@app/specs/browser-menu.spec';
 import type { TabOverrides } from '@app/specs/render-profile.spec';
 import { PALETTE_TOO_SHORT_MESSAGE } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
+import { PAGE_MIN_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import {
   COOKIES_OFF_HINT,
   CRAWLER_HONESTY_NOTE,
@@ -376,4 +378,34 @@ test('notes-over-settings', async () => {
   await expect(notes()).toBeVisible();
   const [row, settings] = await Promise.all([notes().boundingBox(), page.getByTestId('settings-view').boundingBox()]);
   expect(settings!.y).toBeGreaterThanOrEqual(row!.y + row!.height - 0.5);
+});
+
+test('notes-row-never-widens-the-page-sheet', async () => {
+  await openPage('/a');
+  if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+  await expect(page.getByTestId('seo-sidebar')).toHaveAttribute('data-open', 'true');
+  // The chrome laid out at the window's minimum width (as workspace.e2e.ts narrow-window-keeps-the-sheets-whole).
+  const height = (await page.evaluate(() => innerHeight)) || 800;
+  await page.setViewportSize({ width: NARROW_WINDOW.width, height });
+  const widths = () =>
+    page.evaluate(() => ({
+      sheet: Math.round(document.querySelector('.page-sheet')!.getBoundingClientRect().width),
+      seo: Math.round(document.querySelector('.seo-panel')!.getBoundingClientRect().width),
+    }));
+  await expect.poll(async () => (await widths()).sheet).toBe(PAGE_MIN_WIDTH);
+  const before = await widths();
+  // A crawler profile and cookies off, reloaded: the notes row opens with two long notes, and the chip has a
+  // long summary. (Reloaded, so the status bar's profile chip loses "Reload to apply": unreloaded, its chips
+  // are wider than this window by themselves.)
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
+  await r.setOverrides({ cookies: true });
+  await page.getByTestId(RC.reload).click();
+  await expect(page.getByTestId(RC.reload)).toHaveCount(0);
+  await expect(notes()).toBeVisible();
+  await expect(page.getByTestId('render-note-crawler')).toHaveText(CRAWLER_HONESTY_NOTE);
+  // The row wraps inside the sheet; the sheets keep their widths, and the chip folds to fit the header.
+  await expect.poll(widths).toEqual(before);
+  await expect(r.control()).toHaveAttribute('data-folded', 'true');
+  const fits = await notes().evaluate((el) => el.getBoundingClientRect().right <= document.querySelector('.page-sheet')!.getBoundingClientRect().right + 0.5);
+  expect(fits).toBe(true);
 });
