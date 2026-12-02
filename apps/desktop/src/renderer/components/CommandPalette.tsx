@@ -18,7 +18,7 @@ import { builtinPaletteSources } from '../palette/builtins';
 import { createConsentStore } from '../palette/consent';
 import { PaletteIcon, PaletteMark, SearchGlyph } from '../palette/icons';
 import { paletteKey, resolveActive, shortcutLabel } from '../palette/keys';
-import { closesForFullscreen, paletteFits } from '../palette/layout';
+import { closesForFullscreen, columnContentHeight, paletteFits } from '../palette/layout';
 import { paletteSections, rankActions, type RankedAction } from '../palette/match';
 import { pushRecent, readRecents, writeRecents } from '../palette/recents';
 import { paletteRegistry, registerPaletteActions, type PaletteAction, type PaletteConfirm, type PaletteContext, type PanelJump } from '../palette/registry';
@@ -228,11 +228,16 @@ export function CommandPalette({
     else if (from.element?.isConnected) from.element.focus();
   };
 
+  /** The page column (the anchor's parent) and whether its content box holds the palette's sheet. */
+  const columnFits = () => {
+    const column = anchor.current?.parentElement;
+    return column ? paletteFits(columnContentHeight(column.getBoundingClientRect(), getComputedStyle(column))) : false;
+  };
+
   const openPalette = () => {
     const fromPage = state?.commandPalette.returnFocus === 'page';
     // Never open invisible: a page column too short for the sheet says so instead.
-    const column = anchor.current?.parentElement?.getBoundingClientRect().height ?? Number.NaN;
-    if (!paletteFits(column)) {
+    if (!columnFits()) {
       flash(PALETTE_TOO_SHORT_MESSAGE);
       if (fromPage) void actions.focusPage();
       return;
@@ -255,6 +260,23 @@ export function CommandPalette({
     if (open && pending === null) input.current?.focus();
     else if (open) acceptButton.current?.focus();
   }, [open, pending]);
+  // While open, the column can shrink under the palette (a band, the DevTools drawer, a shorter window):
+  // once it no longer holds the sheet, close as Esc does and say why. The observer goes with the palette.
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
+  useEffect(() => {
+    const column = anchor.current?.parentElement;
+    if (!open || !column || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!openRef.current || columnFits()) return;
+      closeRef.current(true);
+      flashRef.current(PALETTE_TOO_SHORT_MESSAGE);
+    });
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [open]);
   // The page went fullscreen: its view now covers the chrome, the palette too. Close, and leave focus alone.
   const fullscreen = tab?.fullscreen ?? null;
   useEffect(() => {
@@ -470,7 +492,7 @@ export function CommandPalette({
           </div>
         </div>
       ) : null}
-      {/* Its parent is the page column: measured before opening (never open invisible). */}
+      {/* Its parent is the page column: measured before opening (never open invisible) and watched while open. */}
       <span ref={anchor} hidden />
       <div className="palette-status" role="status" aria-live="polite" data-testid="command-palette-status" data-shown={status !== ''}>
         {status}

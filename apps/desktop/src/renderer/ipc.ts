@@ -73,6 +73,12 @@ export const actions = {
   setRenderProfile: (tabId: number, profile: RenderProfile, pin?: boolean) => ipc.browser.setRenderProfile.mutate({ tabId, profile, ...(pin === undefined ? {} : { pin }) }).catch(() => false),
   /** Reset: the tab's render profile and this site's pin go; resolves whether it had one. */
   clearRenderProfile: (tabId: number) => ipc.browser.clearRenderProfile.mutate({ tabId }).catch(() => false),
+  /**
+   * Opens the Browser menu's popup at the render control's bottom-left corner (window content px); resolves
+   * once it closes, `custom: true` when a Custom… item was chosen (`{ custom: false }` on an IPC failure).
+   * Sends only the point: main builds the menu from the active tab.
+   */
+  popupRenderMenu: (at: { readonly x: number; readonly y: number }) => ipc.browser.popupRenderMenu.mutate({ x: at.x, y: at.y }).catch(() => ({ custom: false })),
   /** Sets the tab's overrides (CSS off, cookies off, location; all off: normal); resolves whether it was set (Phase 11 Task 6). */
   setTabOverrides: (tabId: number, overrides: TabOverrides) => ipc.tabOverrides.set.mutate({ tabId, overrides }).catch(() => false),
   // Browser polish (`browser-polish.feature.md`): find in page, history, reopen tab, search engine.

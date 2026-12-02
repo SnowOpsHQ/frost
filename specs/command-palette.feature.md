@@ -57,8 +57,12 @@ named test.
   found again in each new list (a page can change the list under it: `pushState` toggles "Go
   back"); only when that action is gone does the first row become active. Enter runs exactly the
   action shown selected.
-- **It never opens invisible or under the page.** In a page column shorter than
-  `PALETTE_SHEET_MIN_HEIGHT` it does not open (the status line says why); when the active tab enters
+- **It never opens invisible or under the page.** In a page column whose content box (its height
+  less its block padding, the page sheet's inset) is shorter than `PALETTE_SHEET_MIN_HEIGHT` it does
+  not open (the status line says why). While open it watches the column (a `ResizeObserver`, gone once
+  it closes) and closes with the same message when the column stops fitting it, as a band, the
+  DevTools drawer or a shorter window can make it: focus goes back where it was, as on Esc. When the
+  active tab enters
   HTML fullscreen while it is open, it closes without restoring focus to the hidden chrome. A held
   Mod+K toggles once (auto-repeat ignored).
 - **Commands the chrome could not reach before** get small procedures: `browser.pageCommand`
@@ -198,7 +202,14 @@ named test.
   `tokens.css` declares `PALETTE_SHEET_HEIGHT`, `PALETTE_PAGE_MIN_VISIBLE` and
   `PALETTE_SHEET_MIN_HEIGHT`, and the sheet's height in `styles.css` is built from them.
 - **Scenario: palette-fits-and-closes-for-fullscreen** (`layout.test.ts`) — `paletteFits` is false
-  below `PALETTE_SHEET_MIN_HEIGHT`; `closesForFullscreen` is true for a tab in either fullscreen phase.
+  below `PALETTE_SHEET_MIN_HEIGHT`; `columnContentHeight` is a box's height less its top and bottom
+  padding; `closesForFullscreen` is true for a tab in either fullscreen phase.
+- **Scenario: palette-closes-when-the-column-gets-too-short** (`renderer/__tests__/palette-too-short.test.ts`)
+  — in a page column with `--space-1` of padding at its foot: a content box 1px over, at and 1px under
+  `PALETTE_SHEET_MIN_HEIGHT` opens it, opens it, and does not (the status line shows
+  `PALETTE_TOO_SHORT_MESSAGE`); once open, the column shrinking to a content box at the minimum keeps it
+  open, and 1px under it closes it, shows the message and puts focus back on the control that had it;
+  the observer watching the column is disconnected on that close and on Esc.
 - **Scenario: site-files-use-the-page-origin** — robots.txt and sitemap.xml are built on the page's
   own origin (scheme and port kept), never another host.
 
@@ -238,6 +249,10 @@ named test.
 - **Scenario: palette-sits-above-the-page-view** — while open, the palette is visible, and the
   attached view's bounds start below it (never overlapping it); closing gives the view back the
   whole page area.
+- **Scenario: palette-opens-beside-the-devtools-drawer** — with the DevTools drawer open, the palette
+  opens, sits inside the page column (its card within the column's content box) and the view's bounds
+  start below it; the drawer then grown until the column cannot hold the palette closes it with
+  `PALETTE_TOO_SHORT_MESSAGE` in the status line, and the view takes the page area back.
 - **Scenario: palette-search-runs-a-panel-jump** — typing filters to the panel, Enter opens the
   sidebar on it, and the palette is gone.
 - **Scenario: palette-copy-writes-main-clipboard** — "Copy title" puts the audit's title on the
@@ -262,8 +277,10 @@ named test.
 - **Scenario: palette-makes-no-network-requests** — typing and browsing the list requests nothing:
   neither the chrome nor the site sees a request.
 - **Scenario: palette-runs-a-render-profile** — a feature's registered action: "Render as Googlebot
-  smartphone" sets that profile on the active tab (badge, status chip, and after a reload the page
-  sees the crawler's user agent); "Reset render profile" is offered then, and restores the defaults.
+  smartphone" sets that profile on the active tab (the tab's badge, the status chip with "Reload to
+  apply" and the crawler tag, and the address bar's render control "on"; the toolbar's Reload then
+  reloads the page, which sees the crawler's user agent); "Reset
+  render profile" is offered then, and restores the defaults.
 
 ## Feature actions
 Features register their own actions with `registerPaletteActions` in their own renderer files:

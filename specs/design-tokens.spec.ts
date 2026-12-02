@@ -81,7 +81,6 @@ export const SIGNAL_TOKENS = {
     { name: '--bg-sheet', light: '#fafafa', dark: '#161618', use: 'rail, sidebar, agent panel' },
     { name: '--bg-subtle', light: '#f4f4f5', dark: '#232326', use: 'quiet fills, skeletons, disabled controls' },
     { name: '--bg-surface', light: '#ffffff', dark: '#1c1c1f', use: 'cards, fields, the page card' },
-    { name: '--bg-tab-idle', light: 'rgb(255 255 255 / 0.55)', dark: 'rgb(255 255 255 / 0.06)', use: 'an inactive tab' },
     { name: '--inverse', light: '#18181b', dark: '#f4f4f5', use: 'inverse buttons (Ask frost)' },
     { name: '--track', light: '#d4d4d8', dark: '#3f3f46', use: 'the empty part of score rings and meters' },
     { name: '--switch-off', light: '#8b8b94', dark: '#71717a', use: "a switch's off track (≥ 3:1 on its card)" },
@@ -537,15 +536,6 @@ export const FORCED_COLOURS_BUSY = [
   { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], why: 'the update notice\'s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], why: 'the update notice\'s Download or Show file while its step runs' },
   { stylesheet: 'styles.css', element: ['.find-tool', '.find-tool:disabled'], why: 'the find bar\'s Previous and Next with no match' },
-  { stylesheet: 'styles.css', element: ['.render-chip', '.render-chip:disabled'], why: 'the editor bar\'s quick profiles with no tab' },
-  // Later states: a checkbox label whose box is disabled faded to half; it takes DISABLED_INK, GrayText here
-  // (a label draws no border, so its border-color is only what this check reads).
-  { stylesheet: 'styles.css', element: ['.render-check', '.render-check:has(input:disabled)'], why: 'the editor bar\'s checkbox labels, their box disabled (Pin to this site with no page)' },
-  {
-    stylesheet: 'styles.css',
-    element: ['.render-frame-button', '.render-bar .render-frame-button', '.render-bar .render-frame-primary', '.render-bar .render-frame-button:disabled'],
-    why: 'the editor bar\'s Apply (a primary button) while its profile is invalid, and Reset with nothing to reset',
-  },
   { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
   // Compliance (Indexability, Page Speed and Compliance's PR): an impact with no violated rule is a
   // dimmed tile (--text-faint, where its tinted edge and fill went), as Overview's zero-count pill.
@@ -601,12 +591,16 @@ export interface ForcedColoursPressed extends ForcedColoursBusy {
  * Toggle tools that show they are pressed by a fill and an edge colour (`aria-pressed`). Forced colours
  * replace both, so for each entry the cascade over its `element` selectors in `stylesheet`, with the
  * rules inside `@media (forced-colors: active)` read too, resolves `border-color` to `Highlight` in
- * light and dark: a later rule of the toggle's own (the render toggle's `--render-edge`) must not win
+ * light and dark: a later rule of the toggle's own (a pressed fill's own edge) must not win
  * over it. An entry with `rest` (and `match`) also pins the unchosen item's edge (`ForcedColoursPressed`).
  */
 export const FORCED_COLOURS_PRESSED = [
   { stylesheet: 'styles.css', element: ['.tool', ".sidebar-toggle[aria-pressed='true']"], why: 'the SEO sidebar\'s and the AI agent\'s toggles (both .sidebar-toggle), pressed (their panel open)' },
-  { stylesheet: 'styles.css', element: ['.tool', ".render-toggle[aria-pressed='true']"], why: 'the render-profile toggle, pressed (its editor bar open)' },
+  // The render control's "on" and failed states are fills (--accent-soft, --danger-soft) that forced colours
+  // replace, so they draw a Highlight edge there, as a pressed toggle does (lane L5).
+  { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='on']"], why: 'the address bar\'s render control, on (a profile or an override)' },
+  { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='failed']"], why: 'the address bar\'s render control, failed (its warning mark says so too)' },
+  { stylesheet: 'styles.css', element: ['.status-render-profile', ".status-render-profile[aria-expanded='true']"], why: 'the status bar\'s render chips, pressed (they toggle the notes row; it is open)' },
   // The panels' shared controls (Links, Images, Social and Schema's PR): pressed is a fill (--accent-soft,
   // or the chosen segment's raised --bg-surface), which forced colours replace.
   { stylesheet: 'styles.css', element: ['.seo-toggle', ".seo-toggle[aria-pressed='true']"], why: 'a panel toggle, pressed (Highlight on page, Broken only)' },
@@ -839,10 +833,11 @@ export const SIGNAL_SURFACES = [
     keyframes: ['seo-panel-in', 'seo-skeleton-sweep'],
   },
   // The browser chrome's rows (specs/browser-chrome.feature.md, Layout; permissions.feature.md;
-  // page-commands.feature.md; tabs.feature.md, The chrome row): the grid, the one chrome row (the tablist,
-  // the address bar, the tools and its loading line), the permission prompt, the fullscreen notice, the page area's frame and the status bar. Its
-  // classes share no prefix, so it lists them, with `.page-column` (the page area and the sheets above
-  // it, layout only). Not the shared `.icon` and `.visually-hidden`, nor the new tab's view, the error
+  // page-commands.feature.md; tabs.feature.md, The chrome row and The page header): the grid, the one
+  // chrome row (the navigation tools, the address bar, the toggles and its loading line), the page sheet
+  // and its header (the tablist, New tab), the permission prompt, the fullscreen notice, the page area's
+  // frame and the status bar. Its classes share no prefix, so it lists them, with `.page-column` (the page
+  // area and the sheets above it, layout only). Not the shared `.icon` and `.visually-hidden`, nor the new tab's view, the error
   // panels, the render profile's parts, the find bar, History and the update notice: their own entries
   // below. Some of their rules name a chrome class, so this entry checks those too:
   // `.status-render-profile + .status-zoom` and the `.page-column … > .page-area` rules of History,
@@ -855,6 +850,8 @@ export const SIGNAL_SURFACES = [
       '.chrome',
       '.workspace-stack',
       '.workspace',
+      '.page-sheet',
+      '.page-header',
       '.page-column',
       '.page-area',
       // The panes' separators, in the gaps beside the page (specs/workspace-layout.feature.md)
@@ -874,6 +871,7 @@ export const SIGNAL_SURFACES = [
       '.tab-close',
       '.new-tab',
       '.nav-buttons',
+      '.chrome-tools',
       '.tool',
       '.sidebar-toggle',
       '.address-*',
@@ -1046,8 +1044,9 @@ export const SIGNAL_SURFACES = [
   // The error and crash panels (specs/browser-chrome.feature.md, PagePanels.tsx); .panel-button is
   // every panel's secondary button too (Changes, Projects, Crawl, AI answers, SERP, …).
   { name: 'page panels: error and crash', stylesheet: 'styles.css', selectorPrefix: '.panel' },
-  // The render profile (specs/render-profile.feature.md): the toolbar toggle's states, the editor bar (a
-  // band), the page-area frame, the tab badge and the status bar's chips. Not "The audit's profile
+  // The render profile (specs/render-profile.feature.md): the address bar's render control (and its
+  // divider), the notes row, the custom field, the device outline, the tab badge and the status bar's
+  // chips. Not "The audit's profile
   // (Overview)" (`.seo-audit-profile-*`, Overview's entry).
   {
     name: 'render profile',
@@ -1560,21 +1559,40 @@ export const CONTRAST_PAIRS = [
   // --accent-soft over --bg-window), the address's secure and insecure badges (--ok, --warn on
   // --bg-surface), the loading line and the focus ring (--accent on --bg-window), the status notice
   // (--warn-ink on --bg-window) and the fullscreen notice (--on-inverse on --inverse). New with it:
-  { fg: '--text-muted', bg: '--bg-tab-idle', over: '--bg-window', min: 4.5, why: 'an inactive tab: its label and glyph (--text-muted) on --bg-tab-idle over the tab row (4.5:1)' },
-  { fg: '--text', bg: '--bg-hover', over: '--bg-window', min: 4.5, why: 'a hovered inactive tab: its label (--text) on --bg-hover over the tab row (4.5:1)' },
-  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-window', min: 4.5, why: 'a hovered toolbar tool or new-tab button, and a hovered tab\'s glyph and close button: --text-muted on --bg-hover over --bg-window (4.5:1)' },
-  { fg: '--text-muted', bg: '--bg-active', over: '--bg-window', min: 4.5, why: 'a pressed toolbar tool or new-tab button: its --text-muted icon on --bg-active over --bg-window (4.5:1)' },
-  { fg: '--warn', bg: '--bg-tab-idle', over: '--bg-window', min: 3, why: `${WARN}: an inactive tab's alert glyph (a crashed or failed page) on --bg-tab-idle` },
-  { fg: '--accent', bg: '--bg-tab-idle', over: '--bg-window', min: 3, why: 'an inactive tab\'s FrostMark, spinner and permission ring (--accent) on --bg-tab-idle (graphics, 3:1)' },
-  { fg: '--accent', bg: '--bg-hover', over: '--bg-window', min: 3, why: 'a hovered inactive tab\'s FrostMark, spinner and permission ring (--accent) on --bg-hover (graphics, 3:1)' },
-  { fg: '--warn', bg: '--bg-hover', over: '--bg-window', min: 3, why: `${WARN}: a hovered inactive tab's alert glyph on --bg-hover` },
+  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-window', min: 4.5, why: 'a hovered toolbar tool: --text-muted on --bg-hover over --bg-window (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-active', over: '--bg-window', min: 4.5, why: 'a pressed toolbar tool: its --text-muted icon on --bg-active over --bg-window (4.5:1)' },
+  // The tabs, on the page header since layout 1A of the Browser-menu plan: the header is the page sheet's
+  // --bg-sheet; an inactive tab is --bg-hover, a hovered one and the active one --bg-active (TAB_STRIP).
+  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'an inactive tab: its label and glyph (--text-muted) on --bg-hover over the page header (4.5:1)' },
+  { fg: '--text', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab and the active tab: the label (--text) on --bg-active over the page header (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab\'s and the active tab\'s glyph and close button (--text-muted) on --bg-active over the page header (4.5:1)' },
+  { fg: '--warn', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: `${WARN}: an inactive tab's alert glyph (a crashed or failed page) on --bg-hover over the page header` },
+  { fg: '--warn', bg: '--bg-active', over: '--bg-sheet', min: 3, why: `${WARN}: a hovered inactive tab's and the active tab's alert glyph on --bg-active over the page header` },
+  { fg: '--accent', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'an inactive tab\'s FrostMark, spinner and permission ring (--accent) on --bg-hover over the page header (graphics, 3:1)' },
+  { fg: '--accent', bg: '--bg-active', over: '--bg-sheet', min: 3, why: 'a hovered inactive tab\'s and the active tab\'s FrostMark and spinner (--accent) on --bg-active over the page header (graphics, 3:1)' },
+  {
+    fg: '--text',
+    bg: '--bg-hover',
+    over: '--bg-active',
+    under: '--bg-sheet',
+    min: 3,
+    why: 'a tab\'s close button, hovered: its --text icon on --bg-hover over the tab\'s --bg-active (the × shows on the active tab and a hovered one only) (graphics, 3:1)',
+  },
   {
     fg: '--text',
     bg: '--bg-active',
-    over: '--bg-surface',
+    over: '--bg-active',
+    under: '--bg-sheet',
     min: 3,
-    why: 'a tab\'s close button, pressed: its --text icon on --bg-active over the active tab (graphics, 3:1; on a hovered inactive tab it lies over --bg-hover too, where --text keeps more than 10:1)',
+    why: 'a tab\'s close button, pressed: its --text icon on --bg-active over the tab\'s --bg-active (graphics, 3:1)',
   },
+  { fg: '--text-muted', bg: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab at rest: its --text-muted icon on the page sheet (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab, hovered: --text-muted on --bg-hover over the page sheet (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab, pressed: --text-muted on --bg-active over the page sheet (4.5:1)' },
+  // The address bar's render control (lane L5), on the address bar's --bg-surface: at rest --text-muted
+  // (BODY), hovered --text on --bg-hover (the agent panel's buttons' pair), on --accent on --accent-soft (the
+  // agent panel's running chip's pair), failed -ink on -soft (INK).
+  { fg: '--accent-hover', bg: '--bg-hover', over: '--accent-soft', under: '--bg-surface', min: 4.5, why: 'the address bar\'s render control, on and hovered: --accent-hover on --bg-hover over its --accent-soft over the address bar (4.5:1)' },
   {
     fg: '--text',
     bg: '--accent-soft',
@@ -1616,23 +1634,12 @@ export const CONTRAST_PAIRS = [
   // --accent-hover; disabled --text-faint on --bg-subtle), the drawer's text on --bg-sheet (--text,
   // --text-muted, --text-faint, --accent links, a selected row's --text on --accent-soft), History's on
   // --bg-surface, the status chips' failed state (--danger-ink on --danger-soft over --bg-window). New with it:
-  { fg: '--danger-ink', bg: '--accent-soft', over: '--bg-window', min: 4.5, why: `the find bar's "no matches" count and the editor bar's errors (12px, were --danger) on a band (the canvas's band slot: --accent-soft over --bg-window) (4.5:1)` },
+  { fg: '--danger-ink', bg: '--accent-soft', over: '--bg-window', min: 4.5, why: `the find bar's "no matches" count (12px, was --danger) on a band (the canvas's band slot: --accent-soft over --bg-window) (4.5:1)` },
   { fg: '--text', bg: '--danger-soft', over: '--bg-window', min: 4.5, why: 'a failed update: the notice\'s headline on its --danger-soft band (4.5:1)' },
   { fg: '--text-muted', bg: '--danger-soft', over: '--bg-window', min: 4.5, why: 'a failed update: the notice\'s text on its --danger-soft band (4.5:1)' },
   { fg: '--danger', bg: '--danger-soft', over: '--bg-window', min: 3, why: 'a failed update: the notice\'s alert icon (--danger) on its band (graphics, 3:1)' },
-  { fg: '--warn-ink', bg: '--warn-soft', over: '--bg-window', min: 4.5, why: `${INK}: the editor bar's notes (11.5px, were --text-muted on a 10% --caution tint) inside the band` },
-  { fg: '--accent', bg: '--accent-soft', over: '--bg-window', min: 4.5, why: 'the status bar\'s render-profile chip (--render-accent on --render-soft → --accent on --accent-soft, 12px) (4.5:1)' },
-  { fg: '--on-accent', bg: '--danger', min: 4.5, why: 'the page-area frame\'s "Profile failed" tag (--danger, its text the header\'s --on-accent) (4.5:1)' },
-  // Contrast is symmetric: --on-accent at 62% over the --accent header is the edge of the frame's tags and buttons.
-  { fg: '--accent', bg: '--on-accent', alpha: 0.62, over: '--accent', min: 3, why: 'the page-area frame\'s tag and button edges (--on-accent at 62% on the --accent header: at 45% it was 2.48:1 in light, 2.38 in dark) (UI, 3:1)' },
-  { fg: '--accent', bg: '--on-accent', min: 4.5, why: 'the page-area frame\'s Reload to apply (a white button with --render-accent text → --on-accent with --accent) (4.5:1)' },
-  {
-    fg: '--accent',
-    bg: '--bg-hover',
-    over: '--on-accent',
-    min: 4.5,
-    why: 'the page-area frame\'s Reload to apply, hovered (--bg-hover laid over its --on-accent fill) (4.5:1)',
-  },
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-window', min: 4.5, why: 'the status bar\'s render-profile chip (--render-accent on --render-soft → --accent on --accent-soft, 12px), its crawler tag (11px) and pin mark too (4.5:1)' },
+  { fg: '--accent-hover', bg: '--bg-hover', over: '--accent-soft', under: '--bg-window', min: 4.5, why: 'a status bar render chip, hovered (it toggles the notes row): --accent-hover on --bg-hover over its --accent-soft over --bg-window (4.5:1)' },
   { fg: '--text-faint', bg: '--text-faint', alpha: 0.1, over: '--bg-surface', min: 3, why: 'an error panel\'s art (--panel-art → --text-faint) on its badge, its tone at 10% over the page (graphics, 3:1)' },
   { fg: '--danger', bg: '--danger', alpha: 0.1, over: '--bg-surface', min: 3, why: 'a certificate error\'s art (--danger) on its badge (graphics, 3:1)' },
   { fg: '--warn', bg: '--warn', alpha: 0.1, over: '--bg-surface', min: 3, why: `${WARN}: a crashed page's art on its badge` },
@@ -1720,18 +1727,18 @@ export const CONTRAST_PAIRS = [
   {
     fg: '--accent-hover',
     bg: '--accent-soft',
-    over: '--bg-tab-idle',
-    under: '--bg-window',
+    over: '--bg-hover',
+    under: '--bg-sheet',
     min: 4.5,
-    why: 'a location tab\'s badge (11px, --accent-hover on --accent-soft) on an inactive tab (--bg-tab-idle over the tab row) (4.5:1)',
+    why: 'a location tab\'s badge (11px, --accent-hover on --accent-soft) on an inactive tab (--bg-hover over the page header) (4.5:1)',
   },
   {
     fg: '--accent-hover',
     bg: '--accent-soft',
-    over: '--bg-hover',
-    under: '--bg-window',
+    over: '--bg-active',
+    under: '--bg-sheet',
     min: 4.5,
-    why: 'a location tab\'s badge on a hovered inactive tab (--bg-hover over the tab row): --accent there is 4.18:1 in light (4.5:1)',
+    why: 'a location tab\'s badge on a hovered inactive tab or the active tab (--bg-active over the page header) (4.5:1)',
   },
   // Later states. The length and width meters' fill is outlined by a 1px --bg-surface boundary (as Page
   // Speed's timing segments), so it meets the card's colour, not the --track: "fits" (--ok) is 2.23:1 on
@@ -1747,10 +1754,10 @@ export const CONTRAST_PAIRS = [
   // Later states: the tab's render-profile badge (--accent-soft, edged --accent when the tab needs a reload,
   // dashed, or its profile failed, solid) on each tab state; the edge against the fill inside it and the
   // tab outside it. Already covered: on the active tab (--accent on --bg-surface, and on --accent-soft over it).
-  { fg: '--accent', bg: '--bg-tab-idle', over: '--bg-window', min: 3, why: 'the tab badge\'s edge against an inactive tab (--bg-tab-idle over the tab row) (graphics, 3:1)' },
-  { fg: '--accent', bg: '--accent-soft', over: '--bg-tab-idle', under: '--bg-window', min: 3, why: 'the tab badge\'s edge against its own fill on an inactive tab (graphics, 3:1)' },
-  { fg: '--accent', bg: '--bg-hover', over: '--bg-window', min: 3, why: 'the tab badge\'s edge against a hovered inactive tab (--bg-hover over the tab row) (graphics, 3:1)' },
-  { fg: '--accent', bg: '--accent-soft', over: '--bg-hover', under: '--bg-window', min: 3, why: 'the tab badge\'s edge against its own fill on a hovered inactive tab (graphics, 3:1)' },
+  { fg: '--accent', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against an inactive tab (--bg-hover over the page header) (graphics, 3:1)' },
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-hover', under: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against its own fill on an inactive tab (graphics, 3:1)' },
+  { fg: '--accent', bg: '--bg-active', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against a hovered inactive tab or the active tab (--bg-active over the page header) (graphics, 3:1)' },
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-active', under: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against its own fill on a hovered inactive tab or the active tab (graphics, 3:1)' },
 ] as const satisfies readonly ContrastPair[];
 
 /**
@@ -1803,6 +1810,13 @@ export interface TextColourRule extends LoadsBefore {
 const UPDATE_BUTTON_HOVER = '.update-button:hover:where(:not(:disabled))';
 const UPDATE_PRIMARY_HOVER = '.update-primary:hover:where(:not(:disabled))';
 const OK_TINT = '--ok as text on its own 14% tint is 2.82:1 in light (11px chips)';
+/** The address bar's render control (lane L5), hovered and focused; and the address bar with its input focused. */
+const RENDER_CONTROL_HOVER = '.render-control:hover';
+const RENDER_CONTROL_FOCUS = '.render-control:focus-visible';
+const RENDER_CONTROL_FOCUS_HOVER = '.render-control:focus-visible:hover';
+const ADDRESS_INPUT_FOCUSED = '.address:has(> .address-input:focus)';
+const NOTES_LIST_FOCUSED = '.render-notes:has(> .render-notes-list:focus-visible)';
+
 /** A shared control's hover in `styles.css` (TEXT_COLOUR_RULES, FOCUS_RING_RULES and DISABLED_CONTROLS of the panel stylesheets). */
 const CHIP_HOVER = ".seo-chip-button:hover:where(:not(:disabled, [aria-pressed='true']))";
 const PANEL_HOVER = '.panel-button:hover:where(:not(:disabled))';
@@ -1960,15 +1974,20 @@ export const TEXT_COLOUR_RULES = [
   },
   // The rest of the browser chrome (its surface PR): status text takes its -ink.
   { stylesheet: 'styles.css', element: ['.find-count', ".find-count[data-empty='true']"], color: '--danger-ink', why: 'the find bar\'s count with no match (12px, was --danger) on its band' },
-  { stylesheet: 'styles.css', element: ['.render-bar-error'], color: '--danger-ink', why: 'the editor bar\'s errors (12px, were --danger) on its band' },
-  { stylesheet: 'styles.css', element: ['.render-bar-note'], color: '--warn-ink', background: '--warn-soft', why: 'the editor bar\'s notes: -ink on -soft (they were --text-muted on a 10% --caution tint)' },
+  { stylesheet: 'styles.css', element: ['.render-control'], color: '--text-muted', why: 'the address bar\'s render control at rest: --text-muted on the address bar' },
+  { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='on']"], color: '--accent', background: '--accent-soft', why: 'the render control, on: --accent on --accent-soft' },
   {
     stylesheet: 'styles.css',
-    element: ['.render-bar-note', '.render-overrides-failed'],
+    element: ['.render-control', RENDER_CONTROL_HOVER, ".render-control[data-state='failed']"],
     color: '--danger-ink',
     background: '--danger-soft',
-    why: 'the editor bar\'s "could not apply" note: -ink on -soft (it was --text on a 12% --danger tint); the note\'s own colours must not win',
+    why: 'the render control when the profile or the overrides failed, hovered or not: -ink on -soft; the hover\'s colours must not win',
   },
+  { stylesheet: 'styles.css', element: ['.render-notes'], color: '--text-muted', background: '--bg-surface', why: 'the render notes row: --text-muted on --bg-surface' },
+  { stylesheet: 'styles.css', element: ['.status-render-profile'], color: '--accent', background: '--accent-soft', why: 'the status bar\'s render chips: --accent on --accent-soft' },
+  { stylesheet: 'styles.css', element: ['.render-note', ".render-note[data-tone='warn']"], color: '--warn-ink', background: '--warn-soft', why: 'the notes row\'s cookies-off note: -ink on -soft' },
+  { stylesheet: 'styles.css', element: ['.render-note', ".render-note[data-tone='danger']"], color: '--danger-ink', background: '--danger-soft', why: 'the notes row\'s failure notes: -ink on -soft' },
+  { stylesheet: 'styles.css', element: ['.render-custom-error'], color: '--danger-ink', why: 'the custom field\'s error (12px) on the page sheet' },
   { stylesheet: 'styles.css', element: ['.devtools-notice'], color: '--warn-ink', why: 'the DevTools drawer\'s notice (was --caution, 3.0:1 on the drawer in light)' },
   { stylesheet: 'styles.css', element: ['.devtools-notice-inline'], color: '--warn-ink', why: 'the DevTools drawer\'s inline notice (was --caution)' },
   { stylesheet: 'styles.css', element: ['.devtools-table td', '.devtools-row-failed td'], color: '--danger-ink', why: 'a failed request\'s row (was --danger)' },
@@ -2006,7 +2025,6 @@ export const TEXT_COLOUR_RULES = [
   },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Download or Show file while its step runs' },
-  { stylesheet: 'styles.css', element: ['.render-chip', '.render-chip:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the editor bar\'s quick profiles with no tab' },
   { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a DevTools drawer button with nothing to act on' },
   // Page Speed (Indexability, Page Speed and Compliance's PR): a band, a party and the measurement's
   // source are badges, -ink on -soft (they drew the tone on its tint: --ok 3.30:1 as text); the band is
@@ -2259,7 +2277,7 @@ export const TEXT_COLOUR_RULES = [
     background: '--accent',
     why: 'the chosen range\'s first and last day',
   },
-  // On every tab state (an inactive tab is --bg-tab-idle, hovered --bg-hover, over the row): --accent is 4.18:1 on a hovered one in light.
+  // On every tab state (an inactive tab is --bg-hover, a hovered one and the active one --bg-active, over the page header).
   { stylesheet: 'location.css', element: ['.tab-location'], color: '--accent-hover', background: '--accent-soft', why: 'a location tab\'s badge (11px, was --accent)' },
 ] as const satisfies readonly TextColourRule[];
 
@@ -2342,7 +2360,6 @@ export const DISABLED_CONTROLS = [
   },
   // Later states: a checkbox label whose box is disabled (it faded to half; the native box keeps its own look),
   // and a Projects page or search row during a capture run (it looked enabled, and its hover tinted it).
-  { stylesheet: 'styles.css', element: ['.render-check', '.render-check:has(input:disabled)'], why: 'the editor bar\'s checkbox labels, their box disabled' },
   { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:disabled'], why: 'a Projects page or search row during a capture run' },
   { stylesheet: 'styles.css', element: ['.projects-entry-meta', '.projects-entry-open:disabled .projects-entry-meta'], why: 'that row\'s last-capture line' },
   {
@@ -2509,14 +2526,15 @@ export interface StateEdge {
   readonly why: string;
 }
 
+/** The tab strip's fills (`TAB_STRIP` describes them): the strip under the tabs, and a tab's in each state. */
+const TAB_FILLS = { strip: '--bg-sheet', idle: '--bg-hover', hover: '--bg-active', active: '--bg-active' } as const satisfies Record<string, TokenName>;
+
 /** What the tab's render-profile badge's edge lies on: its own --accent-soft and the tab, on each tab state. */
 const TAB_BADGE_FILLS = [
-  { bg: '--bg-surface' },
-  { bg: '--accent-soft', over: '--bg-surface' },
-  { bg: '--bg-tab-idle', over: '--bg-window' },
-  { bg: '--accent-soft', over: '--bg-tab-idle', under: '--bg-window' },
-  { bg: '--bg-hover', over: '--bg-window' },
-  { bg: '--accent-soft', over: '--bg-hover', under: '--bg-window' },
+  { bg: TAB_FILLS.active, over: TAB_FILLS.strip },
+  { bg: '--accent-soft', over: TAB_FILLS.active, under: TAB_FILLS.strip },
+  { bg: TAB_FILLS.idle, over: TAB_FILLS.strip },
+  { bg: '--accent-soft', over: TAB_FILLS.idle, under: TAB_FILLS.strip },
 ] as const satisfies StateEdge['fills'];
 
 export const STATE_EDGES = [
@@ -2540,8 +2558,9 @@ export const STATE_EDGES = [
   },
   // Later states: the tab's render-profile badge. At rest no edge (Canvas under forced colours); a tab that
   // needs a reload a dashed --accent edge; a profile that failed a solid one (failed wins when both hold, as
-  // the status chip says "not applied" then). The edge lies on every tab state (TAB_STRIP: active, inactive,
-  // hovered inactive), against the badge's own --accent-soft inside and the tab outside.
+  // the status chip says "not applied" then). The edge lies on every tab state (TAB_STRIP: the active and a
+  // hovered tab share --bg-active, an inactive one --bg-hover, over the page header's --bg-sheet), against
+  // the badge's own --accent-soft inside and the tab outside.
   {
     stylesheet: 'styles.css',
     element: ['.tab-profile', ".tab-profile[data-needs-reload='true']"],
@@ -2675,12 +2694,8 @@ const PANEL_BUTTON_HOVER = '.panel-button:hover:where(:not(:disabled))';
 const PANEL_PRIMARY_HOVER = '.panel-button-primary:hover:where(:not(:disabled))';
 const UPDATE_QUIET_HOVER = '.update-quiet:hover:where(:not(:disabled))';
 const FIND_TOOL_HOVER = '.find-tool:hover:where(:not(:disabled))';
-const RENDER_CHIP_HOVER = '.render-chip:hover:where(:not(:disabled))';
-const RENDER_BAR_BUTTON = '.render-bar .render-frame-button';
-const RENDER_BAR_BUTTON_HOVER = '.render-bar .render-frame-button:hover:where(:not(:disabled))';
-const RENDER_BAR_PRIMARY_HOVER = '.render-bar .render-frame-primary:hover:where(:not(:disabled))';
-const RENDER_FRAME_BUTTON_HOVER = '.render-frame-button:hover:where(:not(:disabled))';
-const RENDER_FRAME_PRIMARY_HOVER = '.render-frame-primary:hover:where(:not(:disabled))';
+const RENDER_CONTROL_ON_HOVER = ".render-control[data-state='on']:hover";
+const STATUS_CHIP_HOVER = ":where(button).status-render-profile:hover:where(:not(.status-tab-overrides[data-status='failed']))";
 const DEVTOOLS_TAB_HOVER = ".devtools-tab:hover:where(:not([aria-selected='true']))";
 const DEVTOOLS_BUTTON_HOVER = '.devtools-button:hover:where(:not(:disabled))';
 const SEO_TOGGLE_DANGER_HOVER = '.seo-toggle-danger:hover:where(:not(:disabled))';
@@ -2774,18 +2789,13 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.tool', TOOL_HOVER, TOOL_PRESSED, '.tool:focus-visible'], why: 'a toolbar tool, focused and pressed' },
   {
     stylesheet: 'styles.css',
-    element: ['.tool', TOOL_HOVER, ".render-toggle[aria-pressed='true']", '.tool:focus-visible'],
-    why: 'the render-profile toggle, pressed (its editor bar open), focused and hovered: its pressed edge is the tool\'s border colour, not a box-shadow that would replace the ring',
-  },
-  {
-    stylesheet: 'styles.css',
     element: ['.tool', TOOL_HOVER, ".sidebar-toggle[aria-pressed='true']", '.tool:focus-visible'],
     why: 'the SEO sidebar\'s and the AI agent\'s toggles (both .sidebar-toggle), pressed (their panel open), focused and hovered: the --accent-soft fill keeps the ring',
   },
   { stylesheet: 'styles.css', element: ['.tab', TAB_HOVER, TAB_FOCUS], why: 'an inactive tab, focused (the tablist\'s roving focus) and hovered' },
   { stylesheet: 'styles.css', element: ['.tab', ".tab[data-active='true']", TAB_FOCUS], why: 'the active tab, focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.new-tab', '.new-tab:hover', '.new-tab:active', '.new-tab:focus-visible'], why: 'the new-tab button, focused, hovered and pressed' },
-  { stylesheet: 'styles.css', element: ['.address', '.address:focus-within'], why: 'the address bar, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'styles.css', element: ['.address', ADDRESS_INPUT_FOCUSED], why: 'the address bar, its input focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.start-search-field', '.start-search-field:focus-within'], why: 'the new tab\'s search field, focused (:focus-within): its --e-raised edge gives way to --focus-ring, as the address bar\'s' },
   { stylesheet: 'styles.css', element: ['.prompt-button', PROMPT_BUTTON_HOVER, '.prompt-button:focus-visible'], why: 'the permission prompt\'s Allow or Block, focused and hovered' },
   { stylesheet: 'styles.css', element: ['.prompt-dismiss', PROMPT_DISMISS_HOVER, '.prompt-dismiss:focus-visible'], why: 'the permission prompt\'s dismiss button, focused and hovered' },
@@ -2859,35 +2869,28 @@ export const FOCUS_RING_RULES = [
     element: ['.find-tool', FIND_TOOL_HOVER, ".find-case[aria-pressed='true']", '.find-tool:focus-visible'],
     why: 'the find bar\'s Match case, pressed (--e-raised), focused and hovered',
   },
-  { stylesheet: 'styles.css', element: ['.render-chip', RENDER_CHIP_HOVER, '.render-chip:focus-visible'], why: 'a quick profile in the editor bar, focused and hovered' },
+  { stylesheet: 'styles.css', element: ['.render-control', RENDER_CONTROL_HOVER, RENDER_CONTROL_FOCUS], why: 'the address bar\'s render control at rest, focused and hovered' },
   {
     stylesheet: 'styles.css',
-    element: ['.render-frame-button', RENDER_BAR_BUTTON, RENDER_FRAME_BUTTON_HOVER, RENDER_BAR_BUTTON_HOVER, '.render-frame-button:focus-visible', '.render-bar .render-frame-button:focus-visible'],
-    why: 'the editor bar\'s Reset, focused and hovered',
+    element: ['.render-control', RENDER_CONTROL_HOVER, ".render-control[data-state='on']", RENDER_CONTROL_ON_HOVER, RENDER_CONTROL_FOCUS, RENDER_CONTROL_FOCUS_HOVER],
+    why: 'the render control, on, focused and hovered: its hover tint is a box-shadow the ring must replace',
   },
   {
     stylesheet: 'styles.css',
-    element: [
-      '.render-frame-button',
-      RENDER_BAR_BUTTON,
-      RENDER_FRAME_BUTTON_HOVER,
-      RENDER_BAR_BUTTON_HOVER,
-      '.render-frame-primary',
-      '.render-bar .render-frame-primary',
-      RENDER_FRAME_PRIMARY_HOVER,
-      RENDER_BAR_PRIMARY_HOVER,
-      '.render-frame-button:focus-visible',
-      '.render-bar .render-frame-button:focus-visible',
-    ],
-    why: 'the editor bar\'s Apply (primary), focused and hovered',
+    element: ['.render-control', RENDER_CONTROL_HOVER, ".render-control[data-state='failed']", RENDER_CONTROL_FOCUS, RENDER_CONTROL_FOCUS_HOVER],
+    why: 'the failed render control, focused and hovered',
   },
+  { stylesheet: 'styles.css', element: ['.status-render-profile', STATUS_CHIP_HOVER, '.status-render-profile:focus-visible'], why: 'a status bar render chip (a notes toggle), focused and hovered: its hover tint is a box-shadow the ring must replace' },
   {
     stylesheet: 'styles.css',
-    element: ['.render-frame-button', RENDER_FRAME_BUTTON_HOVER, '.render-frame-primary', RENDER_FRAME_PRIMARY_HOVER, '.render-frame-button:focus-visible'],
-    why: 'the page-area frame\'s Reload to apply (primary), Edit and Reset, focused and hovered',
+    element: ['.status-render-profile', ".status-tab-overrides[data-status='failed']", '.status-render-profile:focus-visible'],
+    why: 'the status bar\'s failed-overrides chip, focused',
   },
-  { stylesheet: 'styles.css', element: ['.render-field select', '.render-field select:focus-visible'], why: 'the editor bar\'s selects, focused' },
-  { stylesheet: 'styles.css', element: ['.render-custom-ua', '.render-custom-ua:focus-visible'], why: 'the editor bar\'s user agent and location fields, focused' },
+  { stylesheet: 'styles.css', element: ['.render-notes', NOTES_LIST_FOCUSED], why: 'the render notes row, its list focused to scroll it (the row draws the ring: the list is inside its clip)' },
+  { stylesheet: 'styles.css', element: ['.render-custom-input', '.render-custom-ua', '.render-custom-input:focus-visible'], why: 'the custom field\'s user agent, focused: its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'styles.css', element: ['.render-custom-input', '.render-custom-geo', '.render-custom-input:focus-visible'], why: 'the custom field\'s latitude, longitude and accuracy, focused' },
+  { stylesheet: 'styles.css', element: ['.render-custom-button', '.render-custom-button:focus-visible'], why: 'the custom field\'s Cancel, focused' },
+  { stylesheet: 'styles.css', element: ['.render-custom-button', '.render-custom-set', '.render-custom-button:focus-visible'], why: 'the custom field\'s Set (primary), focused' },
   { stylesheet: 'styles.css', element: ['.devtools-tab', DEVTOOLS_TAB_HOVER, '.devtools-tab:focus-visible'], why: 'a DevTools drawer tab, focused and hovered' },
   {
     stylesheet: 'styles.css',
@@ -3042,38 +3045,40 @@ export const FOCUS_RING_RULES = [
 ] as const satisfies readonly FocusRingRule[];
 
 /**
- * The tab row, on Signal since the chrome's surface PR (the canvas's chrome row and its tab states):
- * no separate strip (`--bg-strip` → `--bg-window`, `removed`), each tab a pill, an inactive one on
- * `--bg-tab-idle`, a hovered one on `--bg-hover` in its place (`--bg-tab-hover` → `--bg-hover`,
- * `removed`), the active one on `--bg-surface` with `--e-raised`; the pills stand `--space-1` apart, so
- * the hairline between inactive tabs (`--border-field`) went. In light and dark (translucent fills
- * composited over the strip) the active tab stands off the strip by at least `minActiveOnStrip`, an
- * inactive one by `minIdleOnStrip` and a hovered one by `minHoverOnStrip` (contrast ratios). The
- * values-step pins changed on purpose: the hairline is gone, and a hovered tab no longer lies between
- * the strip and the active tab (in light `--bg-hover` darkens the strip while the tabs lighten it).
- * Signal's own values set the floors: an inactive tab is 1.097:1 off the strip in light (1.143 in
- * dark), the active one 1.180 (1.126 in dark), a hovered one 1.103 (1.143). In dark `--bg-tab-idle`
- * and `--bg-hover` are the same fill, and the active tab's is within 1.02:1 of it (`--e-raised` is about
- * 1.28:1 on the window), so fills cannot say which tab is active. The active tab carries a cue that
- * does not depend on fill: a 2px `activeIndicator` line along its foot (`activeIndicatorShadow`, an
- * inset box-shadow beside `--e-raised`), which stands at least `minIndicator` (3:1, WCAG 1.4.11) off the
- * active tab's fill, off an inactive and a hovered tab's and off the strip under it, in both themes.
- * `activeTab` lists the selectors the active tab matches in `styles.css`, and `activeTabHovered` those
- * it matches under the pointer: each cascade gives a `box-shadow` holding `activeIndicatorShadow`. A
- * focused active tab shows `--focus-ring` in its place (`FOCUS_RING_RULES`), and under forced colours,
- * which drop box-shadows, its 1px transparent outline marks it.
+ * The tab strip, on the page header since layout 1A of the Browser-menu plan: the header is the page
+ * sheet's `--bg-sheet` (the strip), each tab a pill, an inactive one on `--bg-hover`, a hovered one and
+ * the active one on `--bg-active`, the active one with `--e-raised`; the pills stand `--space-1` apart.
+ * (On the chrome row's `--bg-window` the tabs were `--bg-tab-idle`, `--bg-hover` and `--bg-surface`: on
+ * `--bg-sheet` the active one fell to 1.04:1 in light and 1.06:1 in dark, so the fills moved to existing
+ * tokens and `--bg-tab-idle` went.) In light and dark (translucent fills composited over the strip) the
+ * active tab stands off the strip by at least `minActiveOnStrip`, an inactive one by `minIdleOnStrip`
+ * and a hovered one by `minHoverOnStrip` (contrast ratios): an inactive tab is 1.105:1 off the strip in
+ * light (1.166 in dark), a hovered or the active one 1.199 (1.320). In light the active tab is therefore
+ * a shade darker than the header, not white. A hovered background tab and the active tab share a fill:
+ * the active tab carries cues that do not depend on fill, its `--e-raised` shadow and a 2px
+ * `activeIndicator` line along its foot (`activeIndicatorShadow`, an inset box-shadow beside
+ * `--e-raised`), which stands at least `minIndicator` (3:1, WCAG 1.4.11) off the active tab's fill, off an
+ * inactive and a hovered tab's and off the strip under it, in both themes. `activeTab` lists the
+ * selectors the active tab matches in `styles.css`, and `activeTabHovered` those it matches under the
+ * pointer: each cascade gives a `box-shadow` holding `activeIndicatorShadow`. A focused active tab shows
+ * `--focus-ring` in its place (`FOCUS_RING_RULES`), and under forced colours, which drop box-shadows, its
+ * 1px transparent outline marks it. The stylesheet draws these fills and no other: `stripElement`'s
+ * `background` is the strip, `idleTab`'s, `hoveredTab`'s and `activeTab`'s are their fills, and each of
+ * `unfilled` (the header and the tablist, between the strip and the tabs) sets no background, so the
+ * strip is what shows under a tab.
  */
 export const TAB_STRIP = {
-  strip: '--bg-window',
-  idle: '--bg-tab-idle',
-  hover: '--bg-hover',
-  active: '--bg-surface',
+  ...TAB_FILLS,
   minActiveOnStrip: 1.1,
   minIdleOnStrip: 1.09,
   minHoverOnStrip: 1.1,
   activeIndicator: '--accent',
   activeIndicatorShadow: 'inset 0 -2px 0 var(--accent)',
   minIndicator: 3,
+  stripElement: ['.page-sheet'],
+  unfilled: [['.page-header'], ['.tabs']],
+  idleTab: ['.tab'],
+  hoveredTab: ['.tab', ".tab:hover:where(:not([data-active='true']))"],
   activeTab: ['.tab', ".tab[data-active='true']"],
   /** The hover rule (`.tab:hover:where(:not([data-active='true']))`) never matches the active tab; these would. */
   activeTabHovered: ['.tab', ".tab[data-active='true']", '.tab:hover', ".tab[data-active='true']:hover"],
@@ -3088,6 +3093,10 @@ export const TAB_STRIP = {
   readonly activeIndicator: TokenName;
   readonly activeIndicatorShadow: string;
   readonly minIndicator: number;
+  readonly stripElement: readonly string[];
+  readonly unfilled: readonly (readonly string[])[];
+  readonly idleTab: readonly string[];
+  readonly hoveredTab: readonly string[];
   readonly activeTab: readonly string[];
   readonly activeTabHovered: readonly string[];
 };

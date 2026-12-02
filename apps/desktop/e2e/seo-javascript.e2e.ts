@@ -9,6 +9,7 @@ import { ANALYSIS_TIMEOUT_MS, AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
+import { renderHelpers, type ProfileOptions } from './render-helpers';
 
 const AUDIT_WAIT = AUDIT_DEBOUNCE_MS + EXTRACT_TIMEOUT_MS + 5_000;
 /** How long after its first audit the served HTML may still arrive (its own deadline and the parse). */
@@ -212,17 +213,12 @@ test('served-fetch-sends-no-cookies', async () => {
   for (const entry of [...site.servedFetches('/after-cookie'), ...site.servedFetches('/set-cookie')]) expect(entry.cookie).toBeUndefined();
 });
 
-/** Sets a profile through the editor bar, as the user does, and closes the bar. */
-async function applyProfile(options: { device?: string; userAgent?: string }): Promise<void> {
-  if (!(await page.getByTestId('render-profile-bar').isVisible())) await page.getByTestId('render-profile-toggle').click();
-  const bar = page.getByTestId('render-profile-bar');
-  await expect(bar).toBeVisible();
-  if (options.device) await bar.getByTestId('render-device').selectOption(options.device);
-  if (options.userAgent) await bar.getByTestId('render-user-agent').selectOption(options.userAgent);
-  await bar.getByTestId('render-apply').click();
-  await page.getByTestId('render-profile-close').click();
-  await expect(bar).toBeHidden();
-}
+/** Sets a profile through the Browser menu, as the user does (render-helpers.ts). */
+const applyProfile = (options: ProfileOptions): Promise<void> =>
+  renderHelpers(
+    () => app,
+    () => page,
+  ).applyProfile(options);
 
 test('served-fetch-uses-profile-user-agent', async () => {
   const url = `${site.origin}/ua`;

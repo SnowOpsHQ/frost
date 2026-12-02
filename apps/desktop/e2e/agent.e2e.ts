@@ -27,7 +27,7 @@ import {
   AGENT_TOOL_STATUS_LABELS,
 } from '@app/specs/agent-panel.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
+import { PAGE_SHEET_INSET, WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
 import {
   AGENT_GRANTS_EXPLAINER,
   CHAT_EXPORT_MESSAGES,
@@ -265,17 +265,22 @@ test('agent-panel-keeps-the-page-view-clear', async () => {
     return view !== null && view.x + view.width <= Math.ceil(await panelLeft());
   }).toBe(true);
   const openWidth = (await viewBounds())!.width;
-  // Collapsed: the panel renders nothing (no rail, no gap), and the page card and its view widen to
-  // the workspace's right inset (within a pixel: a scaled display measures in fractions).
+  // Collapsed: the panel renders nothing (no rail, no gap), and the page sheet widens to the workspace's
+  // right inset, the page card and its view to the sheet's inset in from it (within a pixel: a scaled
+  // display measures in fractions).
   await page.getByTestId('agent-collapse').click();
   await expect(panel()).toHaveCount(0);
   await expect(page.getByTestId('agent-toggle')).toBeFocused();
   await expect.poll(async () => (await viewBounds())!.width).toBeGreaterThan(openWidth);
   await expect
     .poll(async () => {
-      const [view, card, width] = await Promise.all([viewBounds(), page.getByTestId('page-area').boundingBox(), page.evaluate(() => innerWidth)]);
+      const [view, sheet, card, width] = await Promise.all([viewBounds(), page.locator('.page-sheet').boundingBox(), page.getByTestId('page-area').boundingBox(), page.evaluate(() => innerWidth)]);
       const inset = width - workspaceGap(width);
-      return Math.abs(card!.x + card!.width - inset) <= 1 && Math.abs(view!.x + view!.width - (card!.x + card!.width)) <= 1;
+      return (
+        Math.abs(sheet!.x + sheet!.width - inset) <= 1 &&
+        Math.abs(card!.x + card!.width - (inset - PAGE_SHEET_INSET.px)) <= 1 &&
+        Math.abs(view!.x + view!.width - (card!.x + card!.width)) <= 1
+      );
     })
     .toBe(true);
 });
@@ -328,16 +333,18 @@ test('agent-pane-resize', async () => {
     const near = (locator: ReturnType<Page['getByTestId']>, value: number) => expect.poll(async () => Math.abs(Number(await locator.getAttribute('aria-valuenow')) - value)).toBeLessThanOrEqual(1);
     await near(separator, agentRoom);
     await expect(page.getByTestId('seo-resize')).toHaveAttribute('aria-valuenow', String(SIDEBAR_PANEL_WIDTH));
-    // The page at its minimum (borders are one device pixel: a fraction of a CSS px on a scaled display).
-    await expect.poll(async () => (await viewBounds())!.width).toBeGreaterThanOrEqual(PAGE_MIN_WIDTH);
-    expect((await viewBounds())!.width).toBeLessThanOrEqual(PAGE_MIN_WIDTH + 2);
+    // The page sheet at its minimum, the view in it the sheet's inset less at both sides (borders are one
+    // device pixel: a fraction of a CSS px on a scaled display).
+    await expect.poll(async () => (await viewBounds())!.width).toBeGreaterThanOrEqual(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px);
+    expect((await viewBounds())!.width).toBeLessThanOrEqual(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px + 2);
     // Narrower still: the agent at its minimum, then the sidebar gives way.
     await page.setViewportSize({ width: width - (agentRoom - AGENT_PANEL_WIDTH_RANGE.min) - 30, height: 800 });
     await expect(separator).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
     await near(page.getByTestId('seo-resize'), SIDEBAR_PANEL_WIDTH - 30);
-    // The page at its minimum (borders are one device pixel: a fraction of a CSS px on a scaled display).
-    await expect.poll(async () => (await viewBounds())!.width).toBeGreaterThanOrEqual(PAGE_MIN_WIDTH);
-    expect((await viewBounds())!.width).toBeLessThanOrEqual(PAGE_MIN_WIDTH + 2);
+    // The page sheet at its minimum, the view in it the sheet's inset less at both sides (borders are one
+    // device pixel: a fraction of a CSS px on a scaled display).
+    await expect.poll(async () => (await viewBounds())!.width).toBeGreaterThanOrEqual(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px);
+    expect((await viewBounds())!.width).toBeLessThanOrEqual(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px + 2);
     // Wide again: the chosen width comes back.
     await page.setViewportSize({ width: 1_600, height: 800 });
     await expect(separator).toHaveAttribute('aria-valuenow', String(chosen));

@@ -8,12 +8,14 @@ import { FULLSCREEN_BANNER_HEIGHT, type PermissionDecision } from '@app/specs/pe
 import type { PageCommand } from '@app/specs/page-commands.spec';
 import { DEFAULT_TAB_OVERRIDES, type RenderProfile, type TabOverrides, type TabRenderProfile } from '@app/specs/render-profile.spec';
 import { isWebUrl, parseWebUrl } from '@app/specs/web-url.spec';
+import { browserMenuItems, browserMenuModel, type BrowserMenuItemId, type BrowserMenuState, type RenderCustomKind } from '@app/specs/browser-menu.spec';
 import { pageViewRadius } from '@app/specs/workspace-layout.spec';
 import { displayUrl, resolveAddressInput } from './address';
 import { createFullscreen } from './fullscreen';
 import { createPageCommands } from './page-commands';
 import { pageTitle } from './page-title';
 import { createTabRenderProfiles, type RenderProfileOptions } from './render-profile';
+import { browserMenuAction, createRenderMenuPopup, type RenderMenuOptions } from './render-menu';
 import { withAuditProfiles } from './render-profile-audits';
 import { createCookieBlock, type CookieBlock } from './cookie-block';
 import type { CssOffTarget } from './css-off';
@@ -62,6 +64,7 @@ export { clampPageBounds, type HostWindow, type TabView } from './tab-model';
 export type { SessionSink } from './session-sync';
 export type { TabContextMenuRequest } from './tab-events';
 export type { TabPermissions } from './tab-permissions';
+export type { RenderMenuOptions, RenderMenuPopup } from './render-menu';
 
 export interface BrowserController extends BrowserService {
   /**
@@ -104,8 +107,20 @@ export interface BrowserController extends BrowserService {
   openTabFromPage(opener: unknown, url: string): number | null;
   /** Raises a status-bar notice (a new `seq`). */
   notify(kind: NoticeKind): void;
-  /** Forgets every render-profile pin in memory (Clear Browsing Data; `render-profile.feature.md`). */
+  /**
+   * Forgets every render-profile pin in memory (Clear Browsing Data; `render-profile.feature.md`), and
+   * publishes a state change, so `pinned` (and the Browser menu's Pin) follow at once; a tab's profile
+   * in effect stays until it navigates.
+   */
   forgetRenderProfilePins(): void;
+  /** The Browser menu's input (`browser-menu.spec.ts`, `browserMenuModel`): the window and the active tab. */
+  browserMenuState(): BrowserMenuState;
+  /**
+   * A Browser menu item was chosen in a menu built for tab `tabId` (`browser-menu.feature.md`): acts
+   * only while that tab is the active one and the item is enabled in a model built now (a native click
+   * reaches a disabled item only from code). Answers whether it acted.
+   */
+  runBrowserMenuItem(tabId: number | null, id: BrowserMenuItemId): boolean;
   /** Tab overrides (Phase 11 Task 6, `render-profile.feature.md`): any open tab, from the chrome only. */
   readonly tabOverrides: TabOverridesService;
   /**
@@ -280,6 +295,11 @@ export interface BrowserControllerOptions {
   readonly searchEngine?: () => SearchEngineId;
   /** The content notes' generation (`seo-content.feature.md`; main's content service); without it, `0`. */
   readonly contentNotesGeneration?: () => number;
+  /**
+   * Builds the Browser menu's popup (`browser.popupRenderMenu`, `browser-menu.feature.md`): main's
+   * `Menu.buildFromTemplate`. Without it the popup opens nothing and resolves `{ custom: false }`.
+   */
+  readonly renderMenu?: RenderMenuOptions;
 }
 
 export function createBrowserController(options: BrowserControllerOptions): BrowserController {
@@ -294,6 +314,9 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
   let paletteReturnFocus: PaletteReturnFocus = 'chrome';
   // Browser polish (`browser-polish.spec.ts`): History view requests and the closed-tab stack.
   let historyViewSeq = 0;
+  // The Browser menu's Custom… items (`browser-menu.spec.ts`): main asks the chrome for a field.
+  let renderCustomSeq = 0;
+  let renderCustomRequest: { kind: RenderCustomKind; tabId: number; seq: number } | null = null;
   const closedTabs = createClosedTabStack();
   const searchEngine = (): SearchEngineId => options.searchEngine?.() ?? DEFAULT_SEARCH_ENGINE;
   let notice: Notice | null = null;
@@ -308,6 +331,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     focusAddressBarSeq,
     toggleSidebarSeq,
     devtoolsToggleSeq,
+    ...(renderCustomRequest ? { renderCustomRequest: { ...renderCustomRequest } } : {}),
     commandPalette: { seq: paletteSeq, returnFocus: paletteReturnFocus },
     notice: notice && { ...notice },
     contentNotesGeneration: options.contentNotesGeneration?.() ?? 0,
@@ -330,8 +354,26 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     win.setTitle(title === '' ? APP_WINDOW_TITLE : `${capTitle(title)}${WINDOW_TITLE_SEPARATOR}${APP_WINDOW_TITLE}`);
   };
 
+  // The Browser menu's popup, made before `changed`, which closes it; its context is only read on open.
+  const renderPopup = createRenderMenuPopup(options.renderMenu, {
+    window: () => (hasWindow() ? strip.win : null),
+    model: () => {
+      const state = browserMenuState();
+      return state.windowPresent && state.tab !== null && state.tab.fullscreen === null ? browserMenuModel(state) : null;
+    },
+    run: (tabId, item) => runBrowserMenuItem(tabId, item.id),
+  });
+
+  function closeStalePopup(): void {
+    const openFor = renderPopup.openFor();
+    if (openFor === undefined) return;
+    if (!hasWindow() || openFor !== strip.activeTabId || activeTab()?.fullscreen) renderPopup.close();
+  }
+
   const stateListeners = new Set<() => void>();
   const changed = (): void => {
+    // The Browser menu's popup closes when its tab is no longer active, enters HTML fullscreen or the window goes.
+    closeStalePopup();
     stateWatch.bump();
     updateWindowTitle();
     sessionSync.save();
@@ -479,8 +521,8 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
   /**
    * Lays `tab`'s view over the page area; in HTML fullscreen over the whole content area, below
    * the chrome's notice banner while it shows (`FULLSCREEN_BANNER_HEIGHT`). With its bounds, its
-   * corners: the page card's (`pageViewRadius`, workspace-layout.spec.ts), none in fullscreen, the
-   * card's less the frame's inset inside a render profile's frame.
+   * corners: the page card's (`pageViewRadius`, workspace-layout.spec.ts), with or without a render
+   * profile, and none in fullscreen.
    */
   const applyBounds = (tab: Tab): void => {
     const win = strip.win;
@@ -489,14 +531,60 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     if (tab.fullscreen) {
       const top = tab.fullscreen === 'notice' ? Math.min(FULLSCREEN_BANNER_HEIGHT, height) : 0;
       tab.view.setBounds({ x: 0, y: top, width, height: height - top });
-      tab.view.setBorderRadius(pageViewRadius({ fullscreen: true, framed: false }));
+      tab.view.setBorderRadius(pageViewRadius({ fullscreen: true }));
     } else if (strip.pageBounds !== null) {
       tab.view.setBounds(renderProfiles.viewBounds(tab, clampPageBounds(strip.pageBounds, [width, height])));
-      tab.view.setBorderRadius(pageViewRadius({ fullscreen: false, framed: renderProfiles.state(tab) !== null }));
+      tab.view.setBorderRadius(pageViewRadius({ fullscreen: false }));
     }
   };
 
   const fullscreen = createFullscreen({ strip, applyBounds, changed });
+
+  // ---- The Browser menu (`browser-menu.feature.md`) ----
+
+  /** The model's input: the window, and the active tab's render state (`webPage`: its committed page is `http(s)`). */
+  const browserMenuState = (): BrowserMenuState => {
+    const tab = activeTab();
+    if (!tab) return { windowPresent: hasWindow(), tab: null };
+    const contents = tab.view ? aliveContents(tab.view) : undefined;
+    return {
+      windowPresent: hasWindow(),
+      tab: { id: tab.id, renderProfile: renderProfiles.state(tab), tabOverrides: tabOverrides.get(tab), fullscreen: tab.fullscreen, webPage: contents !== undefined && isWebUrl(contents.getURL()) },
+    };
+  };
+
+  /** Custom…: the chrome takes focus (typing must not reach the page) and opens the field for `tab`. */
+  const requestRenderCustom = (kind: RenderCustomKind, tab: Tab): void => {
+    const win = strip.win;
+    if (win && !win.isDestroyed()) win.webContents.focus();
+    renderCustomSeq += 1;
+    renderCustomRequest = { kind, tabId: tab.id, seq: renderCustomSeq };
+    changed();
+  };
+
+  const runBrowserMenuItem = (tabId: number | null, id: BrowserMenuItemId): boolean => {
+    const tab = activeTab();
+    if (tabId === null || !tab || tab.id !== tabId) return false;
+    const item = browserMenuItems(browserMenuModel(browserMenuState())).find((entry) => entry.id === id);
+    if (!item || !item.enabled || item.type === 'heading' || item.type === 'submenu') return false;
+    const action = browserMenuAction({ renderProfile: renderProfiles.state(tab), tabOverrides: tabOverrides.get(tab) }, id);
+    switch (action.kind) {
+      case 'none':
+        return false;
+      case 'set-profile':
+        return renderProfiles.set(tab, action.profile);
+      case 'pin':
+        return renderProfiles.set(tab, action.profile, action.pin);
+      case 'clear-profile':
+        return renderProfiles.clear(tab);
+      case 'set-overrides':
+        tabOverrides.set(tab, action.overrides);
+        return true;
+      case 'custom':
+        requestRenderCustom(action.custom, tab);
+        return true;
+    }
+  };
 
   const detach = (view: TabView): void => {
     if (strip.attached === view) strip.attached = null;
@@ -1288,6 +1376,10 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       return tab !== undefined && hasWindow() && renderProfiles.clear(tab);
     },
     forgetRenderProfilePins: () => renderProfiles.forgetPins(),
+    // The Browser menu (`browser-menu.feature.md`): its model's input, its items, and its popup.
+    browserMenuState,
+    runBrowserMenuItem,
+    popupRenderMenu: (at) => renderPopup.open(at),
 
     // Tab overrides (Phase 11 Task 6): any open tab, from the chrome only.
     tabOverrides: {

@@ -2,7 +2,7 @@
 import './diagnostics/install';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { app, BrowserWindow, clipboard, ipcMain, net, safeStorage, session, shell, webContents, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, net, safeStorage, session, shell, webContents, type WebContents } from 'electron';
 import { appRouter, createSenderPolicy } from '@app/ipc-contract';
 import { attachIpcHandler } from '@app/ipc-contract/main';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
@@ -20,7 +20,8 @@ import { createBrowsePermissionHandlers, createPermissionBroker, createPersisten
 import { createProfileDebugger } from './browser/render-profile-debugger';
 import { createRenderProfilePins } from './browser/render-profile-pins';
 import { clearBrowseStorage, confirmClearBrowsingData, createClearBrowsingData } from './clear-browsing-data';
-import { installAppMenu, popupContextMenu } from './menu';
+import { createBrowserMenuSync } from './browser-menu';
+import { installAppMenu, nativeRenderMenu, popupContextMenu } from './menu';
 import { handleAppProtocol, registerAppScheme } from './protocol/register';
 import { restrictAppRequests } from './protocol/requests';
 import { runAccessibilityCheck } from './seo/a11y';
@@ -349,6 +350,16 @@ function start(): void {
     searchEngine: () => searchEngine.searchEngine(),
     contentNotesGeneration: () => content.generation(),
     targetQuery: (url) => content.targetQueryOf(url),
+    // The Browser menu's popup (specs/browser-menu.feature.md): a native menu built fresh on every open.
+    renderMenu: { build: nativeRenderMenu },
+  });
+  // The Browser menu in the application menu (specs/browser-menu.feature.md): installed once, its items
+  // synced in place from the active tab on every state change, window attach and close, and click.
+  const browserMenu = createBrowserMenuSync({
+    state: () => browser.browserMenuState(),
+    menu: () => Menu.getApplicationMenu(),
+    run: (tabId, id) => browser.runBrowserMenuItem(tabId, id),
+    changes: (listener) => browser.onStateChange(listener),
   });
 
   // Change intelligence (specs/changes-capture.feature.md): the active tab's ready audit and its regions, captured into the session database.
@@ -394,6 +405,8 @@ function start(): void {
     windows.track(win);
     registerSecurity(session.defaultSession, win, securityOptions);
     browser.attach(win);
+    // Attaching publishes no state change: the Browser menu syncs now, and again once the window is gone.
+    browserMenu.attached(win);
     // The devtools drawer's full capture lasts only while an open window has it open.
     const windowId = win.id;
     win.once('closed', () => devtools.setOpen(windowId, false));
@@ -589,7 +602,8 @@ function start(): void {
     });
     // Tab shortcuts (Cmd/Ctrl+T, W, L, 1…9) and page commands (reload, back, zoom …) are menu
     // accelerators calling the controller directly (specs/tabs.feature.md, page-commands.feature.md).
-    installAppMenu({ ...browser, clearBrowsingData: () => void clearBrowsingData?.(), ...account.menu, ...help.menu });
+    installAppMenu({ ...browser, clearBrowsingData: () => void clearBrowsingData?.(), ...account.menu, ...help.menu, browserMenuItem: (id) => browserMenu.clicked(id) });
+    browserMenu.request();
     // What the last launch saved, after the sessions are hardened and before any tab or window
     // exists: remembered decisions answer the first requests, and the chrome's first state already
     // has the restored tabs.

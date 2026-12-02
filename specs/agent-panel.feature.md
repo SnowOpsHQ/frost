@@ -14,14 +14,16 @@ to one named test.
 - **Layout.** The workspace row is the SEO sidebar (its rail at the window's edge, then its
   panel) | page | agent, floating sheets `WORKSPACE_GAP` apart (`workspace-layout.feature.md`).
   Both panels may be open; each gives way before the page goes under
-  `PAGE_MIN_WIDTH`, and the page area shrinks (its box is reported to main, so the tab's view never
-  covers a panel). Collapsed, the agent takes no room in the row: no rail and no gap, so the page
-  column reaches the workspace's right inset (it was a 40px rail with its toggle, which the owner
+  `PAGE_MIN_WIDTH` (the page sheet's outer width; the page area inside it is then 312px), and the page
+  area shrinks (its box is reported to main, so the tab's view never covers a panel). Collapsed, the
+  agent takes no room in the row: no rail and no gap, so the page sheet reaches the workspace's right
+  inset (it was a 40px rail with its toggle, which the owner
   found took space when not in use); open, a panel `AGENT_PANEL_WIDTH` wide. It starts closed and
   remembers the user's open / closed choice (`AGENT_PANEL_STORAGE_KEY`). A new approval request
   opens it for now without changing that choice.
-- **Toggle.** A chrome-row tool (`agent-toggle`, `CHROME_ROW` in `tabs.spec.ts`; after the
-  render-profile toggle and before the Settings button, near the right edge where the panel opens): a `.tool` with the agent's spark
+- **Toggle.** A chrome-row tool (`agent-toggle`, `CHROME_ROW` in `tabs.spec.ts`; in the row's toggle
+  group after the SEO sidebar toggle and before the Settings button, near the right edge where the
+  panel opens; the render-profile toggle that came before it moved to the page sheet, then as the render control to the address bar's start, `tabs.feature.md`): a `.tool` with the agent's spark
   icon, named "AI agent", pressed (`aria-pressed`) while the panel is open and drawn pressed as the
   SEO sidebar's toggle is (the same `.sidebar-toggle` rules and guards), its title saying what a
   click does ("Open the AI agent" / "Collapse the AI agent"). While the panel is collapsed it carries

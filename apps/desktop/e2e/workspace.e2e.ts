@@ -6,17 +6,23 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { BROWSER_MENU_IDS } from '@app/specs/browser-menu.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { fitRenderViewport } from '@app/specs/render-profile.spec';
 import { AGENT_PANEL_WIDTH } from '@app/specs/agent-panel.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { NARROW_WINDOW, pageViewRadius, TIGHT_WORKSPACE_BELOW, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceGap, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
+import { NARROW_WINDOW, PAGE_SHEET_INSET, pageViewRadius, TIGHT_WORKSPACE_BELOW, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceGap, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers, cutText } from './helpers';
+import { RC, renderHelpers } from './render-helpers';
 
 let app: ElectronApplication;
 let page: Page;
+const render = renderHelpers(
+  () => app,
+  () => page,
+);
 const { go, menu, press, realClick, run, contentsIdAt } = chromeHelpers(
   () => app,
   () => page,
@@ -89,34 +95,35 @@ const sameBox = (a: Box, b: Box) => near(a.x, b.x) && near(a.y, b.y) && near(a.w
 
 /**
  * The page card and the view line up (each edge within 1px), the view has `radius`, and the sheets
- * beside the card stand WORKSPACE_GAP off it: the SEO sidebar's right edge on the left, the agent
- * panel's left edge on the right; with the agent collapsed (it renders nothing) the card reaches the
- * workspace's right inset.
+ * beside the page sheet (which holds the card) stand WORKSPACE_GAP off it: the SEO sidebar's right edge
+ * on the left, the agent panel's left edge on the right; with the agent collapsed (it renders nothing)
+ * the page sheet reaches the workspace's right inset.
  */
 async function cardMatches(radius: number, view: (card: Box) => Box = (card) => card): Promise<void> {
   await expect
     .poll(async () => {
-      const [state, card, sidebar, agent, width] = await Promise.all([viewState(), box('.page-area'), box('.seo'), box('.agent'), page.evaluate(() => innerWidth)]);
+      const [state, card, sheet, sidebar, agent, width] = await Promise.all([viewState(), box('.page-area'), box('.page-sheet'), box('.seo'), box('.agent'), page.evaluate(() => innerWidth)]);
       // The workspace's gap at this width: tight under TIGHT_WORKSPACE_BELOW.
       const gap = workspaceGap(width);
-      if (!state.bounds || !card || !sidebar) return 'missing';
+      if (!state.bounds || !card || !sheet || !sidebar) return 'missing';
       const want = view(card);
       if (!sameBox(state.bounds, want)) return `view ${JSON.stringify(state.bounds)} card ${JSON.stringify(want)}`;
       if (state.radius !== radius) return `radius ${state.radius}`;
-      if (!near(card.x - (sidebar.x + sidebar.width), gap)) return `left gap ${card.x - (sidebar.x + sidebar.width)}`;
-      if (agent && !near(agent.x - (card.x + card.width), gap)) return `right gap ${agent.x - (card.x + card.width)}`;
-      if (!agent && !near(width - (card.x + card.width), gap)) return `right inset ${width - (card.x + card.width)}`;
+      if (!near(sheet.x - (sidebar.x + sidebar.width), gap)) return `left gap ${sheet.x - (sidebar.x + sidebar.width)}`;
+      if (agent && !near(agent.x - (sheet.x + sheet.width), gap)) return `right gap ${agent.x - (sheet.x + sheet.width)}`;
+      if (!agent && !near(width - (sheet.x + sheet.width), gap)) return `right inset ${width - (sheet.x + sheet.width)}`;
       return 'ok';
     })
     .toBe('ok');
 }
 
-const PLAIN = pageViewRadius({ fullscreen: false, framed: false });
+const PLAIN = pageViewRadius({ fullscreen: false });
 
 test('default-width-keeps-its-layout', async () => {
   // The default 1280px window (the chrome laid out at that width: a tiling window manager ignores the
   // window's own), the SEO sheet open at its default width: nothing moved but the collapsed agent's
-  // rail, whose room and gap the page card takes (specs/workspace-layout.feature.md).
+  // rail, whose room and gap the page sheet takes (specs/workspace-layout.feature.md). `card` below is the
+  // page sheet: the sheet beside the others, which holds the page card.
   await go(`${origin}/default`);
   await contentsIdAt(`${origin}/default`);
   if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
@@ -129,7 +136,7 @@ test('default-width-keeps-its-layout', async () => {
   const viewMatchesIfItFits = () => (content.width >= 1280 ? cardMatches(PLAIN) : Promise.resolve());
   const G = WORKSPACE_GAP.px;
   const measure = async () => {
-    const [width, seoRail, panel, card, agent] = await Promise.all([page.evaluate(() => innerWidth), box('.seo-rail'), box('.seo-panel'), box('.page-area'), box('.agent')]);
+    const [width, seoRail, panel, card, agent] = await Promise.all([page.evaluate(() => innerWidth), box('.seo-rail'), box('.seo-panel'), box('.page-sheet'), box('.agent')]);
     if (!seoRail || !panel || !card) return null;
     return { width, seoRail, panel, card, agent };
   };
@@ -210,33 +217,39 @@ test('page-view-matches-the-card', async () => {
     await page.getByTestId('seo-toggle').click();
     await expect(page.getByTestId('seo-panel')).toBeVisible();
     await cardMatches(PLAIN);
-    // The bands above the workspace: the find bar, the render-profile editor bar, both.
+    // The band above the workspace (the find bar), and the render notes row in the page sheet (cookies off
+    // opens it), both: each pushes the card down.
     await press(id, 'F', ['mod']);
     await expect(page.getByTestId('find-bar')).toBeVisible();
     await cardMatches(PLAIN);
-    await page.getByTestId('render-profile-toggle').click();
-    await expect(page.getByTestId('render-profile-bar')).toBeVisible();
+    await render.setOverrides({ cookies: true });
+    await expect(page.getByTestId(RC.notes)).toBeVisible();
     await cardMatches(PLAIN);
     await page.getByTestId('find-close').click();
     await expect(page.getByTestId('find-bar')).toHaveCount(0);
     await cardMatches(PLAIN);
-    // A render profile: the view sits in the page-area frame, its corner the card's less the inset.
-    await page.getByTestId('render-quick-no-javascript').click();
-    await page.getByTestId('render-profile-close').click();
-    await expect(page.getByTestId('render-frame')).toBeVisible();
-    await cardMatches(pageViewRadius({ fullscreen: false, framed: true }), (card) => {
+    // A render profile with no device preset: no frame, the view still fills the card at its corner.
+    await render.applyProfile({ js: true });
+    await expect(page.getByTestId('tab-render-profile')).toBeVisible();
+    await cardMatches(PLAIN, (card) => {
       const { view } = fitRenderViewport(card, 'none');
       return { x: card.x + view.x, y: card.y + view.y, width: view.width, height: view.height };
     });
-    await page.getByTestId('render-frame-reset').click();
-    await expect(page.getByTestId('render-frame')).toHaveCount(0);
+    // Reset (the Browser menu's), twice: the profile, then the overrides; the notes row goes with them.
+    await render.click(BROWSER_MENU_IDS.resetProfile);
+    await expect(page.getByTestId('tab-render-profile')).toHaveCount(0);
+    await render.click(BROWSER_MENU_IDS.resetOverrides);
+    await expect(page.getByTestId(RC.notes)).toHaveCount(0);
+    await expect(page.getByTestId('status-render-profile')).toHaveCount(0);
     await cardMatches(PLAIN);
     // The DevTools drawer under the row.
     await menu(DEVTOOLS_MENU_ID);
     await expect(page.getByTestId('devtools')).toBeVisible();
     await cardMatches(PLAIN);
-    const [card, drawer] = await Promise.all([box('.page-area'), box('.devtools')]);
-    expect(near(drawer!.y - (card!.y + card!.height), workspaceGap(await page.evaluate(() => innerWidth)))).toBe(true);
+    // The page card ends the page sheet's inset above the sheet's foot, and the sheet one gap above the drawer.
+    const [card, sheet, drawer] = await Promise.all([box('.page-area'), box('.page-sheet'), box('.devtools')]);
+    expect(near(sheet!.y + sheet!.height - (card!.y + card!.height), PAGE_SHEET_INSET.px)).toBe(true);
+    expect(near(drawer!.y - (sheet!.y + sheet!.height), workspaceGap(await page.evaluate(() => innerWidth)))).toBe(true);
     await menu(DEVTOOLS_MENU_ID);
     await expect(page.getByTestId('devtools')).toHaveCount(0);
     // The command palette's band pushes the card down.
@@ -246,7 +259,8 @@ test('page-view-matches-the-card', async () => {
     // Measured once its opening animation (a slight scale) is over.
     await page.getByTestId('command-palette').evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
     const [band, below] = await Promise.all([box('[data-testid="command-palette"]'), box('.page-area')]);
-    expect(near(below!.y - (band!.y + band!.height), WORKSPACE_GAP.px)).toBe(true);
+    // The page sheet's inset between the palette's card and the page card.
+    expect(near(below!.y - (band!.y + band!.height), PAGE_SHEET_INSET.px)).toBe(true);
     await page.getByTestId('command-palette-input').press('Escape');
     await expect(page.getByTestId('command-palette')).toHaveCount(0);
     await cardMatches(PLAIN);
@@ -308,14 +322,15 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
       await page.setViewportSize({ width, height });
       // Each within a pixel: on a scaled display the chrome's width is a fraction off the one asked for.
       // Tight gaps everywhere: the window's edges and between every two sheets; the collapsed agent takes
-      // no room, so the page card ends the inset from the window's right edge.
+      // no room, so the page sheet ends the inset from the window's right edge.
       const T = WORKSPACE_GAP_TIGHT.px;
       const seoSheet = workspaceRowWidth(width) - PAGE_MIN_WIDTH - workspaceRowChrome({ sidebar: true, agent: false }, workspaceGap(width));
       if (width === NARROW_WINDOW.width) expect(seoSheet).toBe(NARROW_WINDOW.seoSheet);
       const want = { rightEdge: T, leftEdge: T, railToSheet: T, sheetToCard: T, panel: seoSheet, card: PAGE_MIN_WIDTH };
       await expect
         .poll(async () => {
-          const [chrome, agent, seoRail, panel, card] = await Promise.all([page.evaluate(() => innerWidth), box('.agent'), box('.seo-rail'), box('.seo-panel'), box('.page-area')]);
+          // `card`: the page sheet, PAGE_MIN_WIDTH at its outer width (the page card in it the inset less at both sides).
+          const [chrome, agent, seoRail, panel, card] = await Promise.all([page.evaluate(() => innerWidth), box('.agent'), box('.seo-rail'), box('.seo-panel'), box('.page-sheet')]);
           if (agent) return 'agent rendered';
           if (!seoRail || !panel || !card) return 'missing';
           const got = {
@@ -415,10 +430,11 @@ async function summaryLayout(): Promise<{ rings: number[]; beside: boolean[]; is
  * The view's corners as the screen shows them (`page-view-corner-is-drawn-rounded`): the screen captured by
  * main (`desktopCapturer`, `types: ['screen']`, at the display's device pixels), sampled at each corner of
  * the view's bounds. Per corner, in device pixels from the corner along its diagonal: whether the pixel one
- * in is the page's colour, whether the pixel `radius / 2` in is, and the first pixel that is.
+ * in is the page's colour, whether the pixel `expected / 2` in is, and the first pixel that is (looked for up
+ * to `expected` in).
  */
-async function cornerPixels(): Promise<{ scale: number; size: { width: number; height: number }; radius: number | null; corners: { corner: string; oneIn: string; halfRadiusIn: string; firstPage: number | null }[]; png: string }> {
-  return app.evaluate(async ({ BrowserWindow, desktopCapturer, screen }) => {
+async function cornerPixels(expected: number): Promise<{ scale: number; size: { width: number; height: number }; radius: number | null; corners: { corner: string; oneIn: string; halfRadiusIn: string; firstPage: number | null }[]; png: string }> {
+  return app.evaluate(async ({ BrowserWindow, desktopCapturer, screen }, arc) => {
     const win = BrowserWindow.getAllWindows()[0]!;
     const view = win.contentView.children[0] as Electron.WebContentsView;
     const radius = (globalThis as { __frostRadii?: WeakMap<object, number> }).__frostRadii?.get(view) ?? null;
@@ -454,8 +470,9 @@ async function cornerPixels(): Promise<{ scale: number; size: { width: number; h
     ).map(([corner, x, y, dx, dy]) => {
       const along = (d: number) => at(x + dx * d, y + dy * d);
       let firstPage: number | null = null;
-      for (let d = 0; d <= 16 * ratio && firstPage === null; d += 1) if (isPage(along(d))) firstPage = d;
-      return { corner, oneIn: `${hex(along(1))}${isPage(along(1)) ? ' page' : ''}`, halfRadiusIn: `${hex(along(8 * ratio))}${isPage(along(8 * ratio)) ? ' page' : ''}`, firstPage };
+      for (let d = 0; d <= arc * ratio && firstPage === null; d += 1) if (isPage(along(d))) firstPage = d;
+      const half = (arc / 2) * ratio;
+      return { corner, oneIn: `${hex(along(1))}${isPage(along(1)) ? ' page' : ''}`, halfRadiusIn: `${hex(along(half))}${isPage(along(half)) ? ' page' : ''}`, firstPage };
     });
     // The view and a margin round it, for the report.
     const margin = 8 * ratio;
@@ -463,7 +480,7 @@ async function cornerPixels(): Promise<{ scale: number; size: { width: number; h
     crop.width = Math.min(size.width - crop.x, Math.round(right - left + 1 + 2 * margin));
     crop.height = Math.min(size.height - crop.y, Math.round(bottom - top + 1 + 2 * margin));
     return { scale: ratio, size, radius, corners, png: image.crop(crop).toPNG().toString('base64') };
-  });
+  }, expected);
 }
 
 test('page-view-corner-is-drawn-rounded', async () => {
@@ -483,17 +500,17 @@ test('page-view-corner-is-drawn-rounded', async () => {
   await cardMatches(PLAIN);
   // A frame or two for the compositor after the last bounds change.
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const shot = await cornerPixels();
+  const shot = await cornerPixels(PLAIN);
   const { png, ...pixels } = shot;
   test.info().annotations.push({ type: 'corners', description: JSON.stringify(pixels) });
   await test.info().attach('page-view-on-screen.png', { body: Buffer.from(png, 'base64'), contentType: 'image/png' });
   expect(shot.radius).toBe(PLAIN);
   for (const corner of shot.corners) {
-    // One pixel in from the corner is outside a 16px arc: never the page's colour (a square corner would be).
+    // One pixel in from the corner is outside the PLAIN (12px) arc: never the page's colour (a square corner would be).
     expect(corner.oneIn, `${corner.corner}: one pixel in`).not.toContain('page');
     // Half the radius in along the diagonal is inside it: the page.
     expect(corner.halfRadiusIn, `${corner.corner}: half the radius in`).toContain('page');
-    // The arc crosses the diagonal at radius × (1 − 1/√2), 4.7px for 16px: the first page pixel is there, within a pixel or two.
+    // The arc crosses the diagonal at radius × (1 − 1/√2), 3.5px for 12px: the first page pixel is there, within a pixel or two.
     const crossing = PLAIN * (1 - Math.SQRT1_2) * shot.scale;
     expect(corner.firstPage, `${corner.corner}: where the arc crosses the diagonal`).not.toBeNull();
     expect(Math.abs(corner.firstPage! - crossing), `${corner.corner}: first page pixel ${corner.firstPage}, arc at ${crossing.toFixed(1)}`).toBeLessThanOrEqual(2 * shot.scale);

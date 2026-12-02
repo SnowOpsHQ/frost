@@ -7,8 +7,8 @@ import { tabLabel } from '../tab-label';
 import { locationBadge } from '../location-view';
 import { tablistFocusTarget } from '../tablist-keys';
 
-// The tab strip of the browser chrome's row (spec `tabs.feature.md`). Styling is the bundled styles.css
-// only (strict CSP).
+// The tab strip of the page header (`PageHeader.tsx`; spec `tabs.feature.md`). Styling is the bundled
+// styles.css only (strict CSP).
 
 /**
  * Scrolls a tab's whole pill (its × too) into view, with the tablist's scroll padding (the focus
@@ -40,7 +40,7 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
   useEffect(() => {
     if (active) showWhole(ref.current);
   }, [active]);
-  // The tablist narrowing (a window or row resize) brings the active tab back in only when it cut a
+  // The tablist narrowing (a window or page sheet resize) brings the active tab back in only when it cut a
   // tab that was whole in view; one the user scrolled away stays put (`tabs.feature.md`).
   useEffect(() => {
     const list = ref.current?.closest<HTMLElement>('[role="tablist"]');
@@ -164,11 +164,11 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
 }
 
 /**
- * The tab strip: the chrome row's tablist (`ChromeRow.tsx`; spec `tabs.feature.md`, The chrome row). It
- * holds only tabs and scrolls sideways once they reach their minimum width; the new-tab button is its
- * next sibling (so it follows the last tab and stays in view when the tabs scroll), the address bar
- * the one after. Roving tabindex: only the active tab is in the
- * Tab order; Left/Right/Home/End move focus inside the tablist.
+ * The tab strip: the page header's tablist (`PageHeader.tsx`; spec `tabs.feature.md`, The page header).
+ * It holds only tabs, takes the header's free width and scrolls sideways once the tabs reach their minimum
+ * width; the new-tab button is its next sibling, at the header's end (so it stays in view when the tabs
+ * scroll). Roving tabindex: only the active tab is in the Tab order; Left/Right/Home/End
+ * move focus inside the tablist.
  */
 export function TabStrip({ state }: { readonly state: BrowserState | null }) {
   const list = useRef<HTMLDivElement>(null);

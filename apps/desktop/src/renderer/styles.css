@@ -55,17 +55,19 @@ input {
    --h-status; text on the --text-* tokens (Geist). */
 .chrome {
   display: grid;
-  /* Rows: the chrome row (fixed, specs/tabs.feature.md, The chrome row), permission prompt,
-     render-profile editor bar, find bar, update notice, the workspace stack (the workspace, then the
-     devtools drawer), status bar. The prompt row is empty (0 high)
-     unless the active tab shows a permission prompt; the editor bar's row is empty unless it is open
-     (render-profile.feature.md); the find bar's unless the active tab's is open
+  /* Rows: the chrome row (fixed, specs/tabs.feature.md, The chrome row), permission prompt, find bar,
+     update notice, the workspace stack (the workspace, then the devtools drawer), status bar. The
+     prompt row is empty (0 high) unless the active tab shows a permission prompt; the find bar's
+     unless the active tab's is open
      (browser-polish.feature.md); the update notice's unless it has something to show
      (update-client.feature.md); the drawer's band is there only while it is open
      (devtools.feature.md). The command palette's sheet and the History sheet are not rows: they sit
      at the top of the workspace's page column (command-palette.spec.ts). Each takes its height from
      the page area, so the tab's view is laid out clear of them all. */
-  grid-template-rows: var(--h-chrome) auto auto auto auto minmax(0, 1fr) var(--h-status);
+  grid-template-rows: var(--h-chrome) auto auto auto minmax(0, 1fr) var(--h-status);
+  /* One column, the window's width: nothing in a row (the status bar's chips, say) widens it past the
+     window (specs/render-profile.feature.md, The status bar's render chips). */
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   /* The workspace's own width (its stack spans the one column): under TIGHT_WORKSPACE_BELOW the
      workspace's gaps and inset are --space-1 (end of this file; specs/workspace-layout.feature.md). */
@@ -86,45 +88,29 @@ input {
 
 /* ---- Chrome row --------------------------------------------------------------------------- */
 
-/* The tab row and the toolbar as one --h-chrome row on --bg-window (specs/tabs.feature.md, The chrome
-   row): the navigation tools, the tablist, New tab right after it, the address bar and the toggles,
-   --space-1 apart and --space-4 in from the window's edges. It never wraps, and it clips rather than
-   scrolls (focus must never scroll Back off the edge). The tools never shrink. The tablist gives way
-   first: its background tabs shrink to --tab-min and the active one to --active-tab-min, then it
-   scrolls, while the address bar keeps --address-basis; only once the tablist is down to the active
-   tab, whole (a narrow window), does the address bar give way: to --address-min at the window's
-   minimum (CHROME_MIN_CONTENT_WIDTH_PX, exactly the row with that tab and that width). Below it (a
-   tiling window manager ignores the minimum) the active tab gives way to --tab-min, then the address
-   bar on toward nothing, before any tool. It measures its own width (an inline-size container), not
-   the window's. The loading line runs along its foot.
+/* The toolbar as one --h-chrome row on --bg-window (specs/tabs.feature.md, The chrome row): the
+   navigation tools, the address bar and the toggle group, --space-1 apart and --space-4 in from the
+   window's edges. It never wraps, and it clips rather than scrolls (focus must never scroll Back off the
+   edge). The tools never shrink: the address bar is the one item that does. It keeps --address-max at
+   most, centred in the room between the two groups by its auto margins, which are the row's free space
+   (no spacer elements); the navigation group ends and the toggle group starts with a fixed --space-6, the
+   row's own room to drag by however narrow it gets. At or above CHROME_ROW_MIN_FIT_PX the address bar is
+   at least ADDRESS_MIN_WIDTH_PX; below it (a tiling window manager ignores the window's minimum) it gives
+   way, down to its padding and border, before any tool, and then the row clips from its end. The tabs
+   are the page header's (The page header, below). The loading line runs along its foot.
    On macOS and Windows it is also the window's title bar (specs/tabs.feature.md, The row is the
    window's title bar): the traffic lights or the caption buttons are drawn over its ends, and it pads
    itself by the Window Controls Overlay's variables (absent on Linux, where both ends keep --space-4):
    the lights' zone at the start, the caption buttons and a drag strip (WINDOW_DRAG_STRIP_PX) at the
-   end. 100cqw is its content box, so the widths above hold inside the insets. It drags the window;
-   every control in it does not. */
+   end. It drags the window; every control in it does not. */
 .chrome-row {
-  /* TAB_MIN_WIDTH_PX, ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MIN_WIDTH_PX and ADDRESS_BASIS_PX
-     (specs/tabs.spec.ts). */
-  --tab-min: 84px;
-  --active-tab-min: 122px;
-  --address-min: 202px;
-  --address-basis: 360px;
-  /* The active tab's least width: its readable minimum while the room beside the address bar's minimum
-     allows (at or above the window's minimum), less below, never under --tab-min. */
-  --active-tab-room: clamp(var(--tab-min), var(--row-free) - 2 * var(--space-1) - var(--address-min), var(--active-tab-min));
-  /* The active tab, whole, with its ring room: the least the tablist shows. */
-  --one-tab: calc(var(--active-tab-room) + 2 * var(--space-1));
-  /* The room for the tablist and the address bar: the row's content width less its eight tools (Back,
-     Forward, Reload, New tab, the three toggles: SEO sidebar, render profile, AI agent, and Settings) and its
-     nine gaps (CHROME_ROW). Read where it is used, inside the row, so 100cqw is the row's own width. */
-  --row-free: calc(100cqw - 8 * var(--h-control) - 9 * var(--space-1));
+  /* ADDRESS_MAX_WIDTH_PX (specs/tabs.spec.ts). */
+  --address-max: 720px;
   /* The window's controls (title-bar.spec.ts): the traffic lights' zone at the start; the caption
      buttons at the end (the window's width less the free title bar area); 0 without an overlay. */
   --controls-start: env(titlebar-area-x, 0px);
   --controls-end: max(0px, 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   --drag-strip: 40px;
-  container-type: inline-size;
   position: relative;
   display: flex;
   align-items: center;
@@ -141,26 +127,55 @@ input {
   app-region: drag;
 }
 
-/* The controls take their clicks back from the title bar: every child of the row but the tablist and
-   the loading line (a tool added later too), and each tab with its ×; the tablist's padding and the gaps
-   between its tabs drag. */
-.chrome-row > :not(.tabs, .progress),
-.chrome-row .tab {
+/* The controls take their clicks back from the title bar: every child of the row but the loading line
+   (a tool added later too); the gaps, the two groups' --space-6 margins, the address bar's auto margins
+   and the room above and below the controls drag. */
+.chrome-row > :not(.progress) {
   app-region: no-drag;
 }
 
-/* The tablist: as wide as its tabs, it shrinks first and then scrolls sideways (no scrollbar). Each
-   tab is a pill, an inactive one on --bg-tab-idle, the active one raised on --bg-surface. */
+/* ---- The page header ------------------------------------------------------------------------ */
+
+/* The top of the page sheet (specs/tabs.feature.md, The page header; workspace-layout.feature.md, The
+   page sheet): PAGE_HEADER_HEIGHT_PX, on the sheet's own --bg-sheet, holding the tablist, which takes all
+   its room but New tab's, and New tab at its end. New tab never shrinks. The tabs share the tablist
+   equally up to 224px each; as room runs out the background tabs shrink to --tab-min and the active one
+   to --active-tab-min, then the tablist scrolls; it always shows the active tab, whole, with its ring
+   room (--one-tab). It is its own size container (it measures its own width, not the window's). It never
+   drags the window, and clips rather than scrolls. */
+.page-header {
+  /* TAB_MIN_WIDTH_PX and ACTIVE_TAB_MIN_WIDTH_PX (specs/tabs.spec.ts). */
+  --tab-min: 84px;
+  --active-tab-min: 122px;
+  /* The active tab, whole, with its ring room: the least the tablist shows. */
+  --one-tab: calc(var(--active-tab-min) + 2 * var(--space-1));
+  container-type: inline-size;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--space-1);
+  overflow: clip;
+  font: var(--text-body);
+}
+
+/* The tablist: all the header's room but New tab's (so New tab is at the header's end); its tabs keep
+   their 224px while they fit and leave the rest free, then shrink, then it scrolls sideways (no
+   scrollbar). It spans the header's height. Each tab is a pill, an inactive one on --bg-hover, a hovered
+   one and the active one on --bg-active, the active one raised (TAB_STRIP). */
 .tabs {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: var(--one-tab);
   height: 100%;
-  /* Room for a focused tab's ring (--focus-ring reaches 4px out) inside the scrolling tablist, and as
-     much again where a tab scrolled into view (focus, the active tab) stops at either end. */
-  padding: var(--space-1);
+  /* Room for a focused tab's ring (--focus-ring reaches 4px out) inside the scrolling tablist, above and
+     below the --h-chip tabs too, and as much again where a tab scrolled into view (focus, the active
+     tab) stops at either end. */
+  padding: var(--space-2) var(--space-1);
   scroll-padding-inline: var(--space-1);
   overflow-x: auto;
   overflow-y: hidden;
@@ -183,10 +198,10 @@ input {
   flex: 0 1 224px;
   width: 224px;
   min-width: var(--tab-min);
-  height: var(--h-control);
+  height: var(--h-chip);
   padding: 0 var(--space-2) 0 calc(var(--space-1) + var(--space-2));
   border-radius: var(--r-pill);
-  background: var(--bg-tab-idle);
+  background: var(--bg-hover);
   color: var(--text-muted);
   transition:
     background-color var(--dur-fast) var(--ease-out),
@@ -195,18 +210,19 @@ input {
 
 /* The state check sits in :where(), so the hover adds no weight over the focus rule below. */
 .tab:hover:where(:not([data-active='true'])) {
-  background: var(--bg-hover);
+  background: var(--bg-active);
   color: var(--text);
 }
 
-/* In dark no fill tells the active tab from the others (TAB_STRIP): a 2px --accent line along its foot
-   does, 3:1 or more off every tab's fill. A focused active tab shows --focus-ring in its place. Forced
-   colours drop the fill and the shadows: the transparent outline marks the active tab there. It keeps
-   a readable label beside its × (--active-tab-room) while background tabs shrink on to --tab-min. */
+/* A hovered background tab shares the active tab's fill (TAB_STRIP): the active one is told apart by its
+   --e-raised shadow and a 2px --accent line along its foot, 3:1 or more off every tab's fill. A focused
+   active tab shows --focus-ring in its place. Forced colours drop the fill and the shadows: the
+   transparent outline marks the active tab there. It keeps a readable label beside its × (--active-tab-min)
+   while background tabs shrink on to --tab-min. */
 .tab[data-active='true'] {
   z-index: 1;
-  min-width: var(--active-tab-room);
-  background: var(--bg-surface);
+  min-width: var(--active-tab-min);
+  background: var(--bg-active);
   box-shadow:
     var(--e-raised),
     inset 0 -2px 0 var(--accent);
@@ -337,17 +353,15 @@ input {
   height: var(--icon-sm);
 }
 
-/* The tablist's next sibling: right after the last tab, and at the tablist's end, in view, once it
-   scrolls. Its margins move it 4px toward the tabs (into the gap; the tablist's padding still keeps a
-   focused tab's ring room) and as far from the address bar, so it reads as the tabs' and the row's
-   width is unchanged. The transparent border is the edge forced colours draw. */
+/* The tablist's next sibling, at the header's end (the tablist takes the rest), in view however the tabs
+   scroll. --h-chip, as the tabs, so its ring fits the header (the header's end padding is its ring room).
+   The transparent border is the edge forced colours draw. */
 .new-tab {
   display: grid;
   place-items: center;
   flex: none;
-  margin-inline: calc(-1 * var(--space-1)) var(--space-1);
-  width: var(--h-control);
-  height: var(--h-control);
+  width: var(--h-chip);
+  height: var(--h-chip);
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--r-pill);
@@ -372,12 +386,22 @@ input {
 
 /* ---- Toolbar tools ------------------------------------------------------------------------ */
 
-/* The chrome row's tools; the rule under the chrome is the workspace's top edge. */
+/* The chrome row's two groups of tools: the navigation tools, then the toggles. Each keeps --space-6 on
+   its side of the address bar's room: the row's own room to drag by. */
 .nav-buttons {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--space-1);
+  margin-inline-end: var(--space-6);
+}
+
+.chrome-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: var(--space-6);
 }
 
 /* The chrome's icon button, also in the agent panel's and the SEO sidebar's headers: an --h-control
@@ -447,20 +471,26 @@ input {
 
 /* ---- Address bar -------------------------------------------------------------------------- */
 
-/* An --h-field pill on --bg-surface with --e-raised, after New tab; the transparent border is the edge
-   forced colours draw (1px less padding). Focus rings the whole field. It takes the room the tabs leave
-   and keeps --address-basis however many tabs are open; only the room left beside the active tab,
-   whole, in a narrow window, takes it under that (--address-min at the window's minimum, less below
-   it). */
+/* An --h-field pill on --bg-surface with --e-raised, between the navigation tools and the toggles; the
+   transparent border is the edge forced colours draw (1px less padding at its end). The render control
+   leads it (render-profile.feature.md, The render control), --space-1 inside its border, which is that
+   control's ring room inside the clip (RENDER_CONTROL_SIZE.inset), then the divider, the badge and the
+   input. Focus in the input rings the whole field; the control rings itself. It is the row's one
+   shrinkable item: --address-max wide at most, centred in the room by its auto margins, and below that
+   whatever the row leaves it, down to its padding and border; its contents are kept inside it at every
+   width. It is the `address` size container, whose width drops the control's label. */
 .address {
-  flex: 1 1 var(--address-basis);
+  flex: 0 1 var(--address-max);
   display: flex;
   align-items: center;
-  /* The badge to the text: the address bar's minimum (ADDRESS_MIN_WIDTH_PX) counts on it. */
+  /* Between the control, the divider, the badge and the text: the address bar's minimum (ADDRESS_MIN_WIDTH_PX) counts on it. */
   gap: var(--space-2);
-  min-width: min(var(--address-basis), max(0px, var(--row-free) - var(--one-tab)));
+  min-width: 0;
+  margin-inline: auto;
+  overflow: hidden;
+  container: address / inline-size;
   height: var(--h-field);
-  padding: 0 calc(var(--space-4) - 1px);
+  padding: 0 calc(var(--space-4) - 1px) 0 var(--space-1);
   border: 1px solid transparent;
   border-radius: var(--r-pill);
   background: var(--bg-surface);
@@ -468,7 +498,7 @@ input {
   transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.address:focus-within {
+.address:has(> .address-input:focus) {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
@@ -754,16 +784,15 @@ input {
 
 /* The tab's WebContentsView is laid over exactly this box by main, its corners rounded to this
    card's (View.setBorderRadius: pageViewRadius in specs/workspace-layout.spec.ts). The page card:
-   --bg-surface at --r-lg with --e-ring; its forced-colours edge is an outline outside the box, which the
+   --bg-surface at --r-md (concentric with the page sheet's --r-lg, PAGE_SHEET_INSET in) with --e-ring; its forced-colours edge is an outline outside the box, which the
    native view (covering the whole box) never hides. What fills it instead of the view (the start
    view, the error and crash panels, the render profile's frame) is clipped to its corners. */
 .page-area {
   position: relative;
   flex: 1 1 auto;
-  min-width: min(var(--page-min-width), 100%);
   min-height: 0;
   overflow: clip;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: var(--bg-surface);
   box-shadow: var(--e-ring);
   outline: 1px solid transparent;
@@ -1089,6 +1118,8 @@ input {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  /* The window's width at most: its text and render chips shrink (render-profile.feature.md). */
+  min-width: 0;
   padding: 0 var(--space-4);
   color: var(--text-muted);
   font: var(--text-small);
@@ -5555,18 +5586,39 @@ input {
    PALETTE_PAGE_MIN_VISIBLE px of page left below) and the page area shrinks, which moves the view
    below it. Its height never changes while typing. Light and dark follow the OS. */
 
-/* The page area and, while open, the palette's sheet above it (this column carries the page area's
-   old flex-item rules in the workspace row). */
-.page-column {
+/* The page sheet (specs/workspace-layout.feature.md, The page sheet): the page's own sheet in the
+   workspace row, which carries the page's flex-item rules there and keeps PAGE_MIN_WIDTH (its outer
+   width). --bg-sheet at --r-lg with --e-sheet, clipped to its corners; its forced-colours edge is a
+   transparent outline outside the box, so its inset is exactly PAGE_SHEET_INSET. It holds the page
+   header and, under it, the page column. */
+.page-sheet {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-width: min(var(--page-min-width), 100%);
   min-height: 0;
+  overflow: clip;
+  border-radius: var(--r-lg);
+  background: var(--bg-sheet);
+  box-shadow: var(--e-sheet);
+  outline: 1px solid transparent;
 }
 
-/* Signal (specs/design-tokens.feature.md, The command palette): a flat --bg-window band holding a
-   --bg-surface card at --r-lg with --e-ring, its text on the --text-* type tokens (Geist). */
+/* The page area and, while open, the palette's sheet above it, PAGE_SHEET_INSET in from the page sheet's
+   sides and foot: one padding, in one place, that a collapsed page area cannot double. The palette
+   measures its content box. */
+.page-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+/* Signal (specs/design-tokens.feature.md, The command palette): a transparent band (the page sheet
+   shows through) holding a --bg-surface card at --r-md with --e-ring, its text on the --text-* type
+   tokens (Geist). */
 .palette-sheet {
   flex: 0 0 auto;
   display: flex;
@@ -5578,9 +5630,9 @@ input {
   height: max(min(var(--palette-sheet-height), calc(100% - var(--palette-page-min-visible))), var(--palette-sheet-min-height));
   min-height: 0;
   /* The canvas's band (specs/workspace-layout.feature.md): the card spans the column up to
-     --palette-width, with the workspace's gap between it and the page card under it. */
-  padding: 0 0 var(--space-3);
-  background: var(--bg-window);
+     --palette-width, PAGE_SHEET_INSET above the page card under it. */
+  padding: 0 0 var(--space-1);
+  background: transparent;
 }
 
 .palette {
@@ -5590,7 +5642,7 @@ input {
   width: min(var(--palette-width), 100%);
   min-height: 0;
   border: 1px solid transparent;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: var(--bg-surface);
   box-shadow: var(--e-ring);
   color: var(--text);
@@ -5950,108 +6002,231 @@ input {
 }
 
 /* ==== Render profiles (Phase 2.5 Task 1, specs/render-profile.feature.md) ======================== */
-/* The editor bar gets a grid row of its own under the prompt row (0 high while closed; `.chrome` in
-   Layout), so the page area makes room for it: nothing is ever drawn over a tab's view.
-   Signal (specs/design-tokens.feature.md, The rest of the browser chrome): one accent, no second hue;
-   the editor bar is a band (the canvas's band slot). */
+/* Signal (specs/design-tokens.feature.md, The rest of the browser chrome): one accent, no second hue.
+   The address bar's render control, the notes row under the page header and the custom field (render-profile.feature.md,
+   The render control, The notes row, The custom field; RenderControl.tsx). Nothing is ever drawn over a
+   tab's view: the notes row pushes the page column down. */
 
-.render-slot {
-  min-width: 0;
+/* ---- The render control ---- */
+
+/* The menu button at the address bar's leading end (render-profile.feature.md, The render control): the
+   reference's "Location ▾". An --h-chip pill, RENDER_CONTROL_SIZE.inline on either side (its 1px
+   transparent border included, the edge forced colours draw), its icon, label and chevron --space-1
+   apart. At rest --text-muted with no fill; on (a profile or an override) --accent on --accent-soft, the
+   status chip's pair; failed --danger-ink on --danger-soft with a warning mark. It never shrinks: the
+   input does. */
+.render-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-2) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
-/* A profile or tab overrides in force: --accent on --accent-soft, as the pressed SEO sidebar toggle. */
-.render-toggle[data-active='true'] {
+.render-control:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.render-control[data-state='on'] {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-/* The tool's own border (a box-shadow here would replace .tool's --focus-ring when focused). */
-.render-toggle[aria-pressed='true'] {
-  border-color: var(--accent);
+/* On and hovered: --bg-hover over the tint, and --accent-hover ink (--accent there is 4.07:1 in dark). */
+.render-control[data-state='on']:hover {
+  box-shadow: inset 0 0 0 var(--h-chip) var(--bg-hover);
+  color: var(--accent-hover);
 }
 
-/* Under forced colours, pressed as the SEO sidebar toggle is (FORCED_COLOURS_PRESSED): after the rule
-   above, which would otherwise win at the same weight. */
+/* A failure (the profile's or the overrides'): -ink on -soft, the token sheet's pairing, hovered too. */
+.render-control[data-state='failed'] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.render-control:focus-visible,
+.render-control:focus-visible:hover {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* Under forced colours the fills are gone: on and failed draw a Highlight edge (FORCED_COLOURS_PRESSED). */
 @media (forced-colors: active) {
-  .render-toggle[aria-pressed='true'] {
+  .render-control[data-state='on'],
+  .render-control[data-state='failed'] {
     border-color: Highlight;
   }
 }
 
-/* ---- Editor bar ---- */
+.render-control-icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
 
-/* A band, as the permission prompt: --accent-soft at --r-md, inset under the chrome row, no edge or
-   shadow; the transparent border is the edge forced colours draw (1px less padding). */
-.render-bar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-height: 44px;
-  margin: 0 var(--space-3) var(--space-3);
-  padding: calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+/* RENDER_CONTROL_SIZE.chevron. */
+.render-control-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+/* The warning mark while the profile or the overrides failed: a chevron-sized square. */
+.render-control-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+}
+
+.render-control-mark > .icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* In an address bar narrower than RENDER_LABEL_MIN_ADDRESS_WIDTH_PX (480px) the label drops: the icon and
+   the chevron stay, and the room goes to the URL. The query measures the bar inside its border and padding
+   (5px at the start, 12px at the end), so it reads 463px. */
+@container address (width < 463px) {
+  .render-control-label {
+    display: none;
+  }
+}
+
+/* The hairline after the control, before the badge: --divider, the badge's height. */
+.render-control-divider {
+  flex: none;
+  width: 1px;
+  height: var(--icon-sm);
+  background: var(--divider);
+}
+
+/* ---- The notes row ---- */
+
+/* Between the page header and the page column, on --bg-surface at --r-md, inset as the column is; at most
+   RENDER_NOTES_MAX_HEIGHT. Its list scrolls inside (it takes keyboard focus to scroll) and its close
+   button stays at its end. The transparent border is the edge forced colours draw. Its inline size is
+   contained: the notes wrap to the sheet's width and add nothing to it, so an open row never widens the
+   page sheet (its flex basis) and squeezes the SEO sheet in a narrow window. */
+.render-notes {
+  flex: none;
+  contain: inline-size;
+  max-height: min(30%, 120px);
+  margin: 0 var(--space-1) var(--space-1);
+  overflow: hidden;
   border: 1px solid transparent;
   border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--text);
-  font: var(--text-small);
-  animation: prompt-in var(--dur-base) var(--ease-out) backwards;
-}
-
-.render-bar-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  min-width: 0;
-}
-
-/* "Render as", "This tab only": --text-faint on the band would be under 4.5:1. */
-.render-bar-title {
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-/* The quick profiles: --h-chip secondary pills (the canvas's band buttons). */
-.render-chip {
-  height: var(--h-chip);
-  padding: 0 calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
   background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
-  transition: box-shadow var(--dur-fast) var(--ease-out);
+  color: var(--text-muted);
+  font: var(--text-small);
 }
 
-.render-chip:hover:where(:not(:disabled)) {
-  box-shadow:
-    inset 0 0 0 var(--h-chip) var(--bg-hover),
-    var(--e-raised);
+/* Open (not `hidden`): the list, then the close button. As a one-line flex row clamped by its max-height,
+   the list is stretched to the row's height and scrolls. */
+.render-notes:not([hidden]) {
+  display: flex;
+  align-items: stretch;
 }
 
-.render-chip:disabled {
-  background: var(--bg-subtle);
-  box-shadow: none;
-  color: var(--text-faint);
+.render-notes-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: calc(var(--space-2) - 1px) 0 calc(var(--space-2) - 1px) calc(var(--space-3) - 1px);
+  overflow-y: auto;
+  border-radius: var(--r-md);
+  list-style: none;
 }
 
-.render-bar-close {
+/* The list scrolls inside the row's clip, so the row draws its ring while the list has focus. */
+.render-notes-list:focus-visible {
+  outline: none;
+}
+
+.render-notes:has(> .render-notes-list:focus-visible) {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* Close (×): the chrome's tool at --h-chip, at the row's top end. */
+.render-notes-close {
+  align-self: flex-start;
   width: var(--h-chip);
   height: var(--h-chip);
+  margin: var(--space-1);
 }
 
-.render-field {
+.render-note {
+  padding: 2px var(--space-2);
+  border-radius: var(--r-sm);
+}
+
+/* Cookies off: -ink on -soft. */
+.render-note[data-tone='warn'] {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+/* A failure. */
+.render-note[data-tone='danger'] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+/* ---- The custom field ---- */
+
+.render-custom-input:focus-visible,
+.render-custom-button:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* It takes the page header's place, which may wrap to more rows while it is open. */
+.page-header[data-mode='custom'] {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 40px;
+  padding-block: var(--space-1);
+}
+
+.render-custom {
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  padding-inline: var(--space-1);
+}
+
+.render-custom-title {
   color: var(--text-muted);
+  font: var(--text-small);
+  font-weight: 500;
 }
 
 /* Fields: --h-chip pills on --bg-surface with --e-raised (--radius-field → --r-pill). */
-.render-field select,
-.render-custom-ua {
+.render-custom-input {
+  min-width: 0;
   height: var(--h-chip);
   padding: 0 calc(var(--space-3) - 1px);
   border: 1px solid transparent;
@@ -6064,220 +6239,62 @@ input {
 
 .render-custom-ua {
   flex: 1 1 220px;
-  min-width: 160px;
   max-width: 420px;
-  padding: 0 calc(var(--space-4) - 1px);
   font: var(--text-mono);
 }
 
-.render-check {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
+.render-custom-geo {
+  flex: 0 1 110px;
+  min-width: 72px;
+}
+
+/* Set (primary) and Cancel (secondary): --h-chip pills. */
+.render-custom-button {
+  flex: none;
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
   color: var(--text);
-  white-space: nowrap;
+  font: var(--text-small);
+  font-weight: 500;
 }
 
-.render-check input {
-  margin: 0;
-  accent-color: var(--accent);
+.render-custom-set {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
 }
 
-/* A label whose box is disabled: the disabled ink, not a fade (the native box keeps its own disabled look). */
-.render-check:has(input:disabled) {
-  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
-}
-
-.render-bar-error {
+.render-custom-error {
+  flex-basis: 100%;
   color: var(--danger-ink);
   font: var(--text-small);
 }
 
-/* Notes: -ink on -soft (they were --text-muted on a 10% --caution tint). */
-.render-bar-note {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--r-sm);
-  background: var(--warn-soft);
-  color: var(--warn-ink);
-  font: var(--text-small);
-}
+/* ---- The device outline ---- */
 
-/* ---- Page-area frame ---- */
-
-/* RENDER_FRAME (specs/render-profile.spec.ts): the 30px header and the 4px inset the view is laid out in. */
-.render-frame {
+/* A device preset's outline, one pixel outside the tab's view (render-profile-view.ts, outlineRect), in
+   the DEVICE_FIT_INSET room main leaves around the view (specs/render-profile.spec.ts): there is no frame
+   around the view, so nothing else is drawn on the page card. */
+.render-outline {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  /* The card's corner (specs/workspace-layout.feature.md): the 4px band's inner corner is then the
-     framed view's 12px (pageViewRadius), with no wedge of the card's fill between them. */
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 4px var(--accent);
 }
 
-.render-frame-art {
+.render-outline-art {
   position: absolute;
   inset: 0;
   display: block;
 }
 
-.render-frame-device {
+.render-outline-device {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1;
-}
-
-.render-frame-header {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  height: 30px;
-  padding: 0 var(--space-3) 0 var(--space-4);
-  overflow: hidden;
-  background: var(--accent);
-  color: var(--on-accent);
-  font: var(--text-small);
-  pointer-events: auto;
-}
-
-.render-frame-icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.render-frame-summary {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Outlined, not filled: a white 18% fill left its 11px text at 3.5:1 in light. The edge is all that
-   groups it: at 62% it is 3.41:1 on the header in light, 3.42:1 in dark. */
-.render-frame-tag {
-  flex: none;
-  padding: 0 calc(var(--space-2) - 1px);
-  border: 1px solid color-mix(in srgb, var(--on-accent) 62%, transparent);
-  border-radius: var(--r-pill);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-.render-frame-caveat {
-  cursor: help;
-}
-
-.render-frame-failed {
-  border-color: transparent;
-  background: var(--danger);
-  color: var(--on-accent);
-}
-
-.render-frame-spacer {
-  flex: 1;
-}
-
-/* The header's buttons: --h-badge pills outlined in --on-accent at 62%, as the tags (no weaker edge on a
-   control than on a label), --accent-hover under the pointer. */
-.render-frame-button {
-  flex: none;
-  height: var(--h-badge);
-  padding: 0 calc(var(--space-3) - 1px);
-  border: 1px solid color-mix(in srgb, var(--on-accent) 62%, transparent);
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: inherit;
-  font-weight: 500;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-
-.render-frame-button:hover:where(:not(:disabled)) {
-  background: var(--accent-hover);
-}
-
-/* Reload to apply: --on-accent with --accent text (it was literal white). */
-.render-frame-primary {
-  border-color: transparent;
-  background: var(--on-accent);
-  color: var(--accent);
-}
-
-.render-frame-primary:hover:where(:not(:disabled)) {
-  background: var(--on-accent);
-  box-shadow: inset 0 0 0 var(--h-badge) var(--bg-hover);
-}
-
-/* In the editor bar the same buttons are the band's: --h-chip, secondary on --bg-surface, Apply primary. */
-.render-bar .render-frame-button {
-  height: var(--h-chip);
-  padding: 0 calc(var(--space-5) - 1px);
-  border-color: transparent;
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
-}
-
-.render-bar .render-frame-button:hover:where(:not(:disabled)) {
-  box-shadow:
-    inset 0 0 0 var(--h-chip) var(--bg-hover),
-    var(--e-raised);
-}
-
-.render-bar .render-frame-primary {
-  background: var(--accent);
-  box-shadow: none;
-  color: var(--on-accent);
-}
-
-.render-bar .render-frame-primary:hover:where(:not(:disabled)) {
-  background: var(--accent-hover);
-  box-shadow: none;
-}
-
-.render-bar .render-frame-button:disabled {
-  background: var(--bg-subtle);
-  box-shadow: none;
-  color: var(--text-faint);
-}
-
-/* A tag in the bar (CSS off): a chip on --bg-surface. */
-.render-bar .render-frame-tag {
-  border-color: transparent;
-  background: var(--bg-surface);
-  color: var(--text-muted);
-}
-
-.render-chip:focus-visible,
-.render-frame-button:focus-visible,
-.render-bar .render-frame-button:focus-visible,
-.render-field select:focus-visible,
-.render-custom-ua:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-/* A native checkbox draws no box-shadow ring: an --accent outline. */
-.render-check input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* Forced colours replace the colours that say disabled (FORCED_COLOURS_BUSY). */
-@media (forced-colors: active) {
-  .render-chip:disabled,
-  .render-bar .render-frame-button:disabled,
-  .render-check:has(input:disabled) {
-    border-color: GrayText;
-    color: GrayText;
-  }
 }
 
 /* ---- Tab badge and status chip ---- */
@@ -6318,22 +6335,55 @@ input {
   height: 13px;
 }
 
-/* The status bar's chip: an --h-badge pill, --accent on --accent-soft. */
+/* The status bar's render chips (render-profile.feature.md, The status bar's render chips): --h-badge pills,
+   --accent on --accent-soft, the only place the summary is written. Their text truncates with an ellipsis
+   (their title holds the whole) and the icon, the reload and pin marks and the crawler tag never do, so they
+   shrink and never widen the status bar; a chip squeezed under those fixed parts clips them at its own edge,
+   never over its neighbour. While the tab has notes they are buttons that toggle the notes row: hovered
+   --bg-hover over the tint (a chip that is plain text has no hover), focused --focus-ring (the ring's
+   lowest pixel falls outside the window: the bar leaves 3px under the chip), pressed (the row open) a
+   Highlight edge under forced colours. The transparent border is that edge. */
 .status-render-profile {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
   height: var(--h-badge);
   margin-left: auto;
-  padding: 0 var(--space-3);
+  padding: 0 calc(var(--space-3) - 1px);
+  border: 1px solid transparent;
   border-radius: var(--r-pill);
   background: var(--accent-soft);
   color: var(--accent);
   font: var(--text-small);
   font-weight: 500;
-  overflow: hidden;
   white-space: nowrap;
+  overflow: hidden;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* `:where(button)` adds no specificity, so the focus ring's rule after it still replaces this shadow. */
+:where(button).status-render-profile:hover:where(:not(.status-tab-overrides[data-status='failed'])) {
+  box-shadow: inset 0 0 0 var(--h-badge) var(--bg-hover);
+  color: var(--accent-hover);
+}
+
+.status-render-profile:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+@media (forced-colors: active) {
+  .status-render-profile[aria-expanded='true'] {
+    border-color: Highlight;
+  }
+}
+
+.status-render-profile-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
@@ -6353,26 +6403,32 @@ input {
   color: var(--danger-ink);
 }
 
-.render-overrides-failed {
-  background: var(--danger-soft);
-  color: var(--danger-ink);
-}
-
-.render-geo-custom {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.render-geo-field {
-  flex: 0 1 110px;
-  min-width: 80px;
-  max-width: 130px;
-}
-
 .status-render-profile-icon {
+  flex: none;
   width: 13px;
   height: 13px;
+}
+
+/* The reload mark while a reload is still needed, and the pin mark while the profile is this site's pin. */
+.status-render-profile-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.status-render-profile-mark > .icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* "Not the real crawler": outlined in the chip's own ink, never truncated. */
+.status-render-profile-tag {
+  flex: none;
+  padding: 0 calc(var(--space-1) - 1px);
+  border: 1px solid currentColor;
+  border-radius: var(--r-pill);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
 }
 
 /* ---- The audit's profile (Overview) ---- */
@@ -6400,11 +6456,6 @@ input {
   font: var(--text-small);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .render-bar {
-    animation: none;
-  }
-}
 /* ==== End render profiles ===================================================================== */
 
 /* Content panel ------------------------------------------------------------------------------
@@ -10060,7 +10111,7 @@ input {
 .projects-sheet[data-running='true'] {
   flex: 0 0 auto;
   height: var(--projects-run-band);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-1);
 }
 
 .projects {
@@ -11274,7 +11325,7 @@ input {
 
 /* specs/workspace-layout.feature.md: History, Projects (and its capture run's band), the screenshot
    editor, Settings and Help's frame (which also holds Crawl and AI answers) take the page card's place
-   and its shape: --r-lg with --e-ring, a transparent outline outside the box as the edge forced colours
+   and its shape: --r-md (PAGE_CARD_RADIUS) with --e-ring, a transparent outline outside the box as the edge forced colours
    draw (a border would move their content). Each keeps its own fill and overflow in its own rule. Last
    in the file: settings.css and help.css load before this sheet, and the Projects and screenshot-editor
    sheets' own `outline: none` comes earlier. */
@@ -11283,7 +11334,7 @@ input {
 .shot-editor-sheet,
 .settings-sheet,
 .help-sheet {
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   box-shadow: var(--e-ring);
   outline: 1px solid transparent;
 }
@@ -11318,7 +11369,6 @@ input {
 
   .prompt-bar,
   .find-bar,
-  .render-bar,
   .update-bar {
     margin: 0 var(--space-1) var(--space-1);
   }

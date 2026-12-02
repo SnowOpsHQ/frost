@@ -7,14 +7,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { SIGNAL_TOKENS } from '@app/specs/design-tokens.spec';
-import { RENDER_FRAME } from '@app/specs/render-profile.spec';
+import { DEVICE_FIT_INSET } from '@app/specs/render-profile.spec';
 import { SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_BASIS_PX, ADDRESS_MIN_WIDTH_PX, CHROME_ROW, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
+import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, CHROME_ROW, PAGE_HEADER_HEIGHT_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
 import { TITLE_BAR_OVERLAY_COLOURS, WINDOW_DRAG_STRIP_PX } from '@app/specs/title-bar.spec';
 import {
   NARROW_PANEL_WRAPS,
   NARROW_WINDOW,
   PAGE_AREA_COLLAPSES,
+  PAGE_CARD_RADIUS,
+  PAGE_SHEET_INSET,
   pageViewRadius,
   RENDER_DEVICE_OUTLINE_RADIUS,
   SEO_BODY_NARROW_PADDING,
@@ -27,10 +29,6 @@ import {
   workspaceRowChrome,
   workspaceRowWidth,
 } from '@app/specs/workspace-layout.spec';
-
-/** The row's tools (`CHROME_ROW` but the tablist and the address bar) and its gaps (between its items and inside the navigation group: one fewer than its controls). */
-const ROW_TOOLS = CHROME_ROW.filter((id) => id !== 'tab-strip' && id !== 'address').length;
-const ROW_GAPS = CHROME_ROW.length - 1;
 
 const RENDERER = fileURLToPath(new URL('../renderer/', import.meta.url));
 const read = (relative: string) => readFileSync(`${RENDERER}${relative}`, 'utf8');
@@ -73,7 +71,7 @@ test('chrome-grid-has-a-row-per-slot', () => {
 });
 
 test('chrome-row-is-one-fixed-track', () => {
-  // specs/tabs.feature.md (The chrome row): the tab row and the toolbar are one --h-chrome row, the grid's first track.
+  // specs/tabs.feature.md (The chrome row): the toolbar is one --h-chrome row, the grid's first track.
   const tracks = rule('styles.css', '.chrome').match(/grid-template-rows:\s*([^;]+);/)![1]!.trim();
   expect(tracks.split(/\s+/)[0]).toBe('var(--h-chrome)');
   const app = read('App.tsx');
@@ -86,46 +84,26 @@ test('chrome-row-is-one-fixed-track', () => {
   // It clips: never a scroll container that focus could scroll.
   expect(row).toMatch(/overflow:\s*clip;/);
   expect(row).not.toMatch(/overflow(-x)?:\s*(hidden|auto|scroll);/);
-  // The tools never shrink.
-  for (const fixed of ['.nav-buttons', '.tool', '.new-tab']) expect(rule('styles.css', fixed), fixed).toMatch(/flex:\s*none;/);
-  // Tabs shrink to their minimum (the active one to a readable one), then the tablist scrolls; the
-  // address bar keeps its basis until only the active tab is left beside it, and never goes under its
-  // minimum at or above the window's.
-  expect(row).toMatch(new RegExp(`--tab-min:\\s*${TAB_MIN_WIDTH_PX}px;`));
-  expect(row).toMatch(new RegExp(`--active-tab-min:\\s*${ACTIVE_TAB_MIN_WIDTH_PX}px;`));
-  expect(row).toMatch(new RegExp(`--address-min:\\s*${ADDRESS_MIN_WIDTH_PX}px;`));
-  expect(row).toMatch(new RegExp(`--address-basis:\\s*${ADDRESS_BASIS_PX}px;`));
-  expect(rule('styles.css', '.tab')).toMatch(/min-width:\s*var\(--tab-min\);/);
-  // The active tab: its readable minimum while the room beside the address bar's minimum allows (at or
-  // above the window's minimum), else less, never under --tab-min (a tiled window below the minimum).
-  expect(row).toMatch(
-    /--active-tab-room:\s*clamp\(var\(--tab-min\),\s*var\(--row-free\) - 2 \* var\(--space-1\) - var\(--address-min\),\s*var\(--active-tab-min\)\);/,
-  );
-  expect(rule('styles.css', ".tab[data-active='true']")).toMatch(/min-width:\s*var\(--active-tab-room\);/);
-  // The minimums count on these gaps (specs/tabs.spec.ts): a label --space-1 from its ×, the address bar's
-  // text --space-2 from its badge.
-  expect(rule('styles.css', '.tab')).toMatch(/gap:\s*var\(--space-1\);/);
-  expect(rule('styles.css', '.address')).toMatch(/gap:\s*var\(--space-2\);/);
+  // The tools and their groups never shrink.
+  for (const fixed of ['.nav-buttons', '.chrome-tools', '.tool', '.new-tab']) expect(rule('styles.css', fixed), fixed).toMatch(/flex:\s*none;/);
+  // The address bar is the one item that shrinks: ADDRESS_MAX_WIDTH_PX at most, centred by its auto
+  // margins (the row's free space: no spacer elements), down to nothing but its padding and border.
+  expect(row).toMatch(new RegExp(`--address-max:\\s*${ADDRESS_MAX_WIDTH_PX}px;`));
   const address = rule('styles.css', '.address');
-  expect(address).toMatch(/flex:\s*1 1 var\(--address-basis\);/);
-  // The basis, or the room left beside the active tab, whichever is less: below the window's minimum (a
-  // tiled window) the address bar gives way before the tools.
-  expect(address).toMatch(/min-width:\s*min\(var\(--address-basis\),\s*max\(0px,\s*var\(--row-free\) - var\(--one-tab\)\)\);/);
-  // The room for the tablist and the address bar: the row's own content width (an inline-size
-  // container) less its tools and gaps, counted from CHROME_ROW, so a new tool can't go uncounted.
-  expect([ROW_TOOLS, ROW_GAPS]).toEqual([8, 9]);
-  expect(row).toMatch(/container-type:\s*inline-size;/);
-  const free = row.match(/--row-free:\s*calc\(100cqw - (\d+) \* var\(--h-control\) - (\d+) \* var\(--space-1\)\);/);
-  expect(free, '--row-free').not.toBeNull();
-  expect([Number(free![1]), Number(free![2])]).toEqual([ROW_TOOLS, ROW_GAPS]);
-  // The tablist's least width: the active tab, whole, and its ring room.
-  expect(row).toMatch(/--one-tab:\s*calc\(var\(--active-tab-room\) \+ 2 \* var\(--space-1\)\);/);
-  const tablist = rule('styles.css', '.tabs');
-  expect(tablist).toMatch(/overflow-x:\s*auto;/);
-  expect(tablist).toMatch(/min-width:\s*var\(--one-tab\);/);
-  // Room for a focused tab's 4px ring, also when focus scrolls a tab into view at either end.
-  expect(tablist).toMatch(/padding:\s*var\(--space-1\);/);
-  expect(tablist).toMatch(/scroll-padding-inline:\s*var\(--space-1\);/);
+  expect(address).toMatch(/flex:\s*0 1 var\(--address-max\);/);
+  expect(address).toMatch(/margin-inline:\s*auto;/);
+  expect(address).toMatch(/min-width:\s*0;/);
+  // Its badge and input never spill out of it at a narrow width.
+  expect(address).toMatch(/overflow:\s*hidden;/);
+  // The address bar's text --space-2 from its badge (ADDRESS_MIN_WIDTH_PX counts on it).
+  expect(address).toMatch(/gap:\s*var\(--space-2\);/);
+  // A fixed --space-6 ends the navigation group and starts the toggle group: the row's own drag room.
+  expect(rule('styles.css', '.nav-buttons')).toMatch(/margin-inline-end:\s*var\(--space-6\);/);
+  expect(rule('styles.css', '.chrome-tools')).toMatch(/margin-inline-start:\s*var\(--space-6\);/);
+  // The tabs' width rules left the row (ADDRESS_BASIS_PX, --row-free, --active-tab-room are gone).
+  for (const gone of ['--address-basis', '--row-free', '--active-tab-room', '--tab-min', '--active-tab-min', '--one-tab']) expect(row, gone).not.toContain(gone);
+  const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const gone of ['--address-basis', '--row-free', '--active-tab-room']) expect(css, gone).not.toContain(gone);
   // The two rows' classes are gone from every stylesheet.
   const stale = CSS_FILES.flatMap((file) =>
     rules(read(file))
@@ -135,15 +113,50 @@ test('chrome-row-is-one-fixed-track', () => {
   expect(stale).toEqual([]);
 });
 
-test('new-tab-follows-the-tablist', () => {
-  // specs/tabs.feature.md (Behaviour: "+" is the tablist's next sibling, not inside its scroller): it
-  // follows the last tab, and stays in view at the tablist's end once the tablist scrolls. The rendered
-  // order (tablist, "+", address bar) is `chrome-row-dom-order` (renderer/__tests__/chrome-row.test.ts).
+test('page-header-holds-the-tabs', () => {
+  // specs/tabs.feature.md (The page header): PAGE_HEADER_HEIGHT_PX at the top of the page sheet, its own
+  // size container, clipping rather than scrolling; the tab-width variables are its own.
+  const header = rule('styles.css', '.page-header');
+  expect(header).toMatch(new RegExp(`height:\\s*${PAGE_HEADER_HEIGHT_PX}px;`));
+  expect(header).toMatch(/flex:\s*none;/);
+  expect(header).toMatch(/container-type:\s*inline-size;/);
+  expect(header).toMatch(/overflow:\s*clip;/);
+  expect(header).toMatch(new RegExp(`--tab-min:\\s*${TAB_MIN_WIDTH_PX}px;`));
+  expect(header).toMatch(new RegExp(`--active-tab-min:\\s*${ACTIVE_TAB_MIN_WIDTH_PX}px;`));
+  // The tablist's least width: the active tab, whole, and its ring room.
+  expect(header).toMatch(/--one-tab:\s*calc\(var\(--active-tab-min\) \+ 2 \* var\(--space-1\)\);/);
+  // Tabs are --h-chip pills that shrink to their minimum (the active one to a readable one), then the tablist scrolls.
+  const tab = rule('styles.css', '.tab');
+  expect(tab).toMatch(/height:\s*var\(--h-chip\);/);
+  expect(tab).toMatch(/min-width:\s*var\(--tab-min\);/);
+  // A label --space-1 from its × (ACTIVE_TAB_MIN_WIDTH_PX counts on it).
+  expect(tab).toMatch(/gap:\s*var\(--space-1\);/);
+  expect(rule('styles.css', ".tab[data-active='true']")).toMatch(/min-width:\s*var\(--active-tab-min\);/);
+  const tablist = rule('styles.css', '.tabs');
+  // It takes all the room New tab does not: the header holds nothing else.
+  expect(tablist).toMatch(/flex:\s*1 1 0;/);
+  expect(tablist).toMatch(/overflow-x:\s*auto;/);
+  expect(tablist).toMatch(/min-width:\s*var\(--one-tab\);/);
+  expect(tablist).toMatch(/height:\s*100%;/);
+  // Room for a focused tab's 4px ring above and below the --h-chip tabs (40 = 28 + 2 × 6), and at either
+  // end, also when focus scrolls a tab into view.
+  expect(tablist).toMatch(/padding:\s*var\(--space-2\) var\(--space-1\);/);
+  expect(tablist).toMatch(/scroll-padding-inline:\s*var\(--space-1\);/);
+  const token = (name: string) => Number(Object.values(SIGNAL_TOKENS).flat().find((t) => t.name === name)?.light.replace('px', ''));
+  expect(token('--h-chip') + 2 * token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
+  // New tab is --h-chip too, so its ring fits.
+  expect(rule('styles.css', '.new-tab')).toMatch(/height:\s*var\(--h-chip\);/);
+});
+
+test('new-tab-ends-the-header', () => {
+  // specs/tabs.feature.md (Behaviour: "+" is the tablist's next sibling, not inside its scroller): the
+  // tablist takes the rest of the header, so "+" sits at the header's end with one tab or many, and stays in
+  // view once the tablist scrolls. The rendered order (tablist, "+") is `page-header-dom-order`
+  // (renderer/__tests__/chrome-row.test.ts).
   const button = rule('styles.css', '.new-tab');
   expect(button).toMatch(/flex:\s*none;/);
-  // 4px toward the tabs (into the gap after the tablist's ring padding), 4px away from the address bar:
-  // the row's width is unchanged.
-  expect(button).toMatch(/margin-inline:\s*calc\(-1 \* var\(--space-1\)\) var\(--space-1\);/);
+  // No margin of its own: the tablist's end padding (its ring room) is the gap before it.
+  expect(button).not.toMatch(/margin/);
   // Never pinned over the tabs: the tablist's scroller holds tabs only.
   const sticky = rules(read('styles.css')).filter(({ selector, body }) => /\.(tabs|new-tab)\b/.test(selector) && /position:\s*sticky/.test(body));
   expect(sticky).toEqual([]);
@@ -181,13 +194,13 @@ test('chrome-row-pads-by-the-window-controls', () => {
 
 test('only-the-chrome-row-sets-app-region', () => {
   // specs/tabs.feature.md (The row is the window's title bar: dragging): the row drags; each of its
-  // children but the tablist and the loading line, and each tab, does not; no other rule names it.
+  // children but the loading line does not; no other rule names it (the page header never drags).
   const setters = CSS_FILES.flatMap((file) =>
     rules(read(file))
       .filter(({ body }) => /(^|[\s;])(-webkit-)?app-region\s*:/.test(body))
       .map(({ selector, body }) => `${file}: ${selector.replace(/\s+/g, ' ')} → ${[...body.matchAll(/app-region\s*:\s*([^;]+);/g)].map((m) => m[1]!.trim()).join(' ')}`),
   );
-  expect(setters).toEqual(['styles.css: .chrome-row → drag', 'styles.css: .chrome-row > :not(.tabs, .progress), .chrome-row .tab → no-drag']);
+  expect(setters).toEqual(['styles.css: .chrome-row → drag', 'styles.css: .chrome-row > :not(.progress) → no-drag']);
 });
 
 test('no-style-drops-a-chrome-slot', () => {
@@ -335,13 +348,14 @@ test('workspace-layout-values', () => {
   expect(workspaceRowWidth(626) - 320 - workspaceRowChrome({ sidebar: true, agent: false }, workspaceGap(626))).toBe(242);
   expect(workspaceRowWidth(588) - 320 - workspaceRowChrome({ sidebar: true, agent: false }, workspaceGap(588))).toBe(204);
   expect(SEO_BODY_NARROW_PADDING).toEqual({ token: '--space-1', belowContentWidth: 298 });
-  expect(pageViewRadius({ fullscreen: false, framed: false })).toBe(16);
-  expect(pageViewRadius({ fullscreen: true, framed: false })).toBe(0);
-  expect(pageViewRadius({ fullscreen: true, framed: true })).toBe(0);
-  expect(pageViewRadius({ fullscreen: false, framed: true })).toBe(16 - RENDER_FRAME.inset);
-  // A device preset's outline, one pixel outside the framed view, follows its corner.
+  // The page card's corner (PAGE_CARD_RADIUS), concentric with the page sheet's, with or without a render profile.
+  expect(pageViewRadius({ fullscreen: false })).toBe(12);
+  expect(pageViewRadius({ fullscreen: true })).toBe(0);
+  // A device preset's outline, one pixel outside its view (in the DEVICE_FIT_INSET room, so never clipped), follows its corner.
+  expect(DEVICE_FIT_INSET).toBeGreaterThanOrEqual(2);
+  expect(RENDER_DEVICE_OUTLINE_RADIUS).toBe(pageViewRadius({ fullscreen: false }) + 1);
   expect(RENDER_DEVICE_OUTLINE_RADIUS).toBe(13);
-  expect(read('components/RenderProfile.tsx')).toMatch(/<rect className="render-frame-device"[^>]*rx=\{RENDER_DEVICE_OUTLINE_RADIUS\}/);
+  expect(read('components/RenderProfile.tsx')).toMatch(/<rect className="render-outline-device"[^>]*rx=\{RENDER_DEVICE_OUTLINE_RADIUS\}/);
 });
 
 test('workspace-is-padded-and-gapped', () => {
@@ -371,20 +385,34 @@ test('workspace-is-padded-and-gapped', () => {
   for (const selector of ['.workspace-stack', '.seo', '.seo-panel', '.seo-rail', '.agent', '.agent-main', '.status-bar', '.devtools', '.projects-sheet', ".projects-sheet[data-running='true']", '.palette-sheet'])
     for (const [property, value] of resolved(['components/agent/agent.css', 'styles.css'], selector))
       expect(/^border/.test(property) && value.includes('--divider'), `${selector} { ${property}: ${value} }`).toBe(false);
-  // The command palette's band: the canvas's padding, the gap to the page card under the card.
-  expect(resolved(['styles.css'], '.palette-sheet').get('padding')).toBe(`0 0 ${GAP}`);
-  // A Projects run's band stands the gap off the page card under it; the DevTools drawer as far under the row.
-  expect(resolved(['styles.css'], ".projects-sheet[data-running='true']").get('margin-bottom')).toBe(GAP);
+  // The command palette's band: transparent (the page sheet shows through), the page sheet's inset between
+  // its card and the page card under it; a Projects run's band stands as far off the page card. The
+  // DevTools drawer stands the workspace's gap under the row.
+  const INSET = `var(${PAGE_SHEET_INSET.token})`;
+  expect(resolved(['styles.css'], '.palette-sheet').get('padding')).toBe(`0 0 ${INSET}`);
+  expect(resolved(['styles.css'], '.palette-sheet').get('background')).toBe('transparent');
+  expect(resolved(['styles.css'], '.palette').get('border-radius')).toBe(`var(${PAGE_CARD_RADIUS.token})`);
+  expect(resolved(['styles.css'], ".projects-sheet[data-running='true']").get('margin-bottom')).toBe(INSET);
   expect(resolved(['styles.css'], '.devtools').get('margin-top')).toBe(GAP);
   expect(resolved(['styles.css'], '.devtools').get('max-height')).toBe(`calc(100% - var(--devtools-page-min) - ${GAP})`);
 });
 
 test('sheets-are-rounded-and-raised', () => {
-  expect(WORKSPACE_SHEETS.length).toBe(10);
+  expect(WORKSPACE_SHEETS.length).toBe(11);
+  // The page sheet and the workspace's other sheets at --r-lg; what fills the page column at --r-md.
+  expect(WORKSPACE_SHEETS.filter((sheet) => sheet.radius === PAGE_CARD_RADIUS.token).map((sheet) => sheet.selector)).toEqual([
+    '.page-area',
+    '.history-sheet',
+    '.projects-sheet',
+    '.shot-editor-sheet',
+    '.settings-sheet',
+    '.help-sheet',
+  ]);
+  for (const sheet of WORKSPACE_SHEETS) if (sheet.radius !== PAGE_CARD_RADIUS.token) expect(sheet.radius, sheet.name).toBe(SHEET_RADIUS.token);
   for (const sheet of WORKSPACE_SHEETS) {
     const files = sheet.stylesheet === 'styles.css' ? ['styles.css'] : [sheet.stylesheet, 'styles.css'];
     const own = resolved(files, sheet.selector);
-    expect(own.get('border-radius'), sheet.name).toBe(`var(${SHEET_RADIUS.token})`);
+    expect(own.get('border-radius'), sheet.name).toBe(`var(${sheet.radius})`);
     expect(own.get('background'), sheet.name).toBe(`var(${sheet.fill})`);
     expect(own.get('box-shadow'), sheet.name).toBe(`var(${sheet.elevation})`);
     // The edge forced colours draw: a whole-pixel transparent border inside the sheet, or an outline outside it.
@@ -401,6 +429,37 @@ test('sheets-are-rounded-and-raised', () => {
   expect(resolved(['components/agent/agent.css'], '.agent-toggle-badge').get('box-shadow')).toBe('0 0 0 2px var(--bg-window)');
   // The SEO sheet's body: the canvas's 16px in.
   expect(resolved(['styles.css'], '.seo-body').get('padding')).toBe('var(--space-5)');
+});
+
+test('page-sheet-holds-the-header-and-the-page-column', () => {
+  // specs/workspace-layout.feature.md (The page sheet): the sheet takes the page's place in the workspace
+  // row and keeps PAGE_MIN_WIDTH (its outer width); the page column inside it is PAGE_SHEET_INSET in from
+  // its sides and foot, in one padding, and neither it nor the page area keeps a minimum of its own.
+  const sheet = resolved(['styles.css'], '.page-sheet');
+  expect(sheet.get('display')).toBe('flex');
+  expect(sheet.get('flex-direction')).toBe('column');
+  expect(sheet.get('flex')).toBe('1 1 auto');
+  expect(sheet.get('min-width')).toBe('min(var(--page-min-width), 100%)');
+  expect(sheet.get('min-height')).toBe('0');
+  const column = resolved(['styles.css'], '.page-column');
+  const INSET = `var(${PAGE_SHEET_INSET.token})`;
+  expect(column.get('padding')).toBe(`0 ${INSET} ${INSET}`);
+  expect(column.get('min-width')).toBe('0');
+  expect(resolved(['styles.css'], '.page-area').has('min-width')).toBe(false);
+  // Concentric corners: the page sheet's radius less its inset is the page card's.
+  const token = (name: string) => Object.values(SIGNAL_TOKENS).flat().find((t) => t.name === name)?.light;
+  expect(token(PAGE_SHEET_INSET.token)).toBe(`${PAGE_SHEET_INSET.px}px`);
+  expect(token(PAGE_CARD_RADIUS.token)).toBe(`${PAGE_CARD_RADIUS.px}px`);
+  expect(SHEET_RADIUS.px - PAGE_SHEET_INSET.px).toBe(PAGE_CARD_RADIUS.px);
+  // App.tsx: the page sheet holds the page header, then the page column, and sits between the SEO sidebar and the agent panel.
+  const app = read('App.tsx');
+  const at = (text: string) => {
+    const index = app.indexOf(text);
+    expect(index, text).toBeGreaterThan(0);
+    return index;
+  };
+  const order = ['<SeoSidebar', '<div className="page-sheet">', '<PageHeader', '<div className="page-column"', '<PageArea', '<AgentPanel'].map(at);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
 });
 
 test('page-area-collapses-hide-it', () => {
@@ -448,8 +507,8 @@ test('narrow-window-styles', () => {
       expect(outside.get(property), `${wrap.selector} { ${property} } at a width the minimum fits`).not.toBe(value);
     }
   }
-  // The render profile's frame takes the card's radius: its inset band's inner corner is the framed view's.
-  expect(resolved(['styles.css'], '.render-frame').get('border-radius')).toBe('inherit');
+  // No frame is drawn round a profiled tab's view: only a device preset's outline, on the page card.
+  expect(rules(read('styles.css')).filter(({ selector }) => /\.render-frame(?:-header|-summary|-icon|-caveat|-failed|-art|-device)?\b(?!-)/.test(selector))).toEqual([]);
 });
 
 /** Each `@container <name> (<condition>) { … }` block of `file`: its condition and the declarations of its rules by selector. */
@@ -494,7 +553,6 @@ test('tight-gaps-switch-together', () => {
     ['styles.css', '.devtools', 'max-height', `calc(100% - var(--devtools-page-min) - ${T})`],
     ['styles.css', '.prompt-bar', 'margin', `0 ${T} ${T}`],
     ['styles.css', '.find-bar', 'margin', `0 ${T} ${T}`],
-    ['styles.css', '.render-bar', 'margin', `0 ${T} ${T}`],
     ['styles.css', '.update-bar', 'margin', `0 ${T} ${T}`],
   ];
   for (const [file, selector, property, value] of pairs) {

@@ -71,7 +71,11 @@ export type PaletteReturnFocus = (typeof PALETTE_RETURN_FOCUS)[number];
  * it is open, so typing never resizes the page. It is never shorter than `PALETTE_SHEET_MIN_HEIGHT`
  * (the page then keeps less than `PALETTE_PAGE_MIN_VISIBLE`); in a page column shorter than that
  * the palette does not open (it would be cut off) and says so in the status line
- * (`PALETTE_TOO_SHORT_MESSAGE`). Keep these equal to `tokens.css` (a unit test reads it).
+ * (`PALETTE_TOO_SHORT_MESSAGE`). The column is measured by its content box (its height less its
+ * block padding: the page sheet's inset at its foot), which is what the sheet's CSS `100%` resolves
+ * against. While open the palette watches the column, and closes with the same message when it stops
+ * fitting (a band or the DevTools drawer can shrink it under an open palette); focus goes back where
+ * it was, as on Esc. Keep these equal to `tokens.css` (a unit test reads it).
  */
 export const PALETTE_SHEET_HEIGHT = 404;
 export const PALETTE_PAGE_MIN_VISIBLE = 96;

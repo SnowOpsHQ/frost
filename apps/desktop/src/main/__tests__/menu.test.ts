@@ -1,7 +1,9 @@
 // Spec: specs/browser.spec.ts (TAB_SHORTCUT_COUNT), specs/page-commands.spec.ts
 // Acceptance: specs/tabs.feature.md (Menu), specs/page-commands.feature.md (Menu), specs/seo-sidebar.feature.md (Toggle),
 // specs/command-palette.feature.md (palette-menu-item), specs/devtools.feature.md (devtools-menu-item),
-// specs/help.feature.md (Menu: help-menu-items, every-menu-accelerator-is-listed, every-listed-shortcut-exists; specs/help.spec.ts)
+// specs/help.feature.md (Menu: help-menu-items, every-menu-accelerator-is-listed, every-listed-shortcut-exists; specs/help.spec.ts),
+// specs/browser-menu.feature.md (Place and contents: browser-menu-follows-tab, browser-menu-has-no-accelerators,
+// existing-accelerators-unchanged-and-unique; specs/browser-menu.spec.ts)
 import type { MenuItemConstructorOptions } from 'electron';
 import { describe, expect, test, vi } from 'vitest';
 import { CLEAR_BROWSING_DATA } from '@app/specs/browser-session-db.spec';
@@ -9,6 +11,7 @@ import { TAB_SHORTCUT_COUNT } from '@app/specs/browser.spec';
 import { SIDEBAR_TOGGLE_MENU_ID } from '@app/specs/seo-sidebar.spec';
 import { COMMAND_PALETTE_MENU_ID, COMMAND_PALETTE_MENU_LABEL } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID, DEVTOOLS_MENU_LABEL } from '@app/specs/devtools.spec';
+import { BROWSER_MENU_IDS, BROWSER_MENU_LABELS, browserMenuItems, browserMenuModel } from '@app/specs/browser-menu.spec';
 import { acceleratorToShortcut, canonicalShortcut, HELP_MENU, KEYBOARD_SHORTCUTS, shortcutKeysFor, shortcutToAccelerator, SHORTCUTS_SHORTCUT } from '@app/specs/help.spec';
 import { appMenuTemplate, installAppMenu, type AppMenuCommands } from '../menu';
 
@@ -349,6 +352,55 @@ describe('application menu', () => {
     expect(acceleratorToShortcut('CmdOrCtrl+numadd', mac)).toBe('Mod+NumpadAdd');
     expect(acceleratorToShortcut('Ctrl+Tab', mac)).toBe(mac ? 'Ctrl+Tab' : 'Mod+Tab');
     expect(acceleratorToShortcut('Cmd+[', mac)).toBe(mac ? 'Mod+[' : '');
+  });
+
+  test.each(PLATFORMS)('browser-menu-follows-tab (%s)', (platform) => {
+    const template = appMenuTemplate(fakeCommands(), platform);
+    const tops = template.map((menu) => menu.role ?? menu.label);
+    // Right after Tab; every other top-level menu in its old place.
+    expect(tops).toEqual(platform === 'darwin' ? ['appMenu', 'File', 'Edit', 'View', 'History', 'Tab', 'Browser', 'Window', 'help'] : ['File', 'Edit', 'View', 'History', 'Tab', 'Browser', 'help']);
+    const browser = template.find((menu) => menu.label === BROWSER_MENU_LABELS.menu)!;
+    expect(browser.id).toBe(BROWSER_MENU_IDS.menu);
+    // It holds the model's items, and no other menu holds a Browser id.
+    const inBrowser = allItems(browser.submenu as MenuItemConstructorOptions[]).flatMap((item) => (item.id ? [item.id] : []));
+    expect(inBrowser).toEqual(browserMenuItems(browserMenuModel({ windowPresent: false, tab: null })).map((item) => item.id));
+    const elsewhere = template.filter((menu) => menu !== browser).flatMap((menu) => allItems([menu]));
+    expect(elsewhere.filter((item) => item.id?.startsWith('browser-'))).toEqual([]);
+  });
+
+  test.each(PLATFORMS)('browser-menu-has-no-accelerators (%s)', (platform) => {
+    const browser = itemById(appMenuTemplate(fakeCommands(), platform), BROWSER_MENU_IDS.menu);
+    for (const item of allItems(browser.submenu as MenuItemConstructorOptions[])) {
+      expect(item.accelerator, item.id).toBeUndefined();
+      expect(item.role, item.id).toBeUndefined();
+    }
+  });
+
+  // Every accelerator outside Browser is pinned both ways to the shortcuts screen (every-menu-accelerator-is-listed,
+  // every-listed-shortcut-exists) and by the tests above; here: the Browser menu adds none, and they stay unique.
+  test.each(PLATFORMS)('existing-accelerators-unchanged-and-unique (%s)', (platform) => {
+    const template = appMenuTemplate(fakeCommands(), platform);
+    const accelerators = allItems(template).map((item) => item.accelerator).filter((a): a is string => typeof a === 'string');
+    expect(new Set(accelerators).size).toBe(accelerators.length);
+    const withoutBrowser = allItems(template.filter((menu) => menu.id !== BROWSER_MENU_IDS.menu)).map((item) => item.accelerator).filter((a): a is string => typeof a === 'string');
+    expect(accelerators).toEqual(withoutBrowser);
+  });
+
+  test.each(PLATFORMS)('browser-menu-items-call-one-command (%s)', (platform) => {
+    const browserMenuItem = vi.fn();
+    const commands = { ...fakeCommands(), browserMenuItem };
+    const template = appMenuTemplate(commands, platform);
+    const browser = itemById(template, BROWSER_MENU_IDS.menu);
+    const clickable = allItems(browser.submenu as MenuItemConstructorOptions[]).filter((item) => item.click);
+    expect(clickable.length).toBeGreaterThan(30);
+    for (const item of clickable) {
+      click(item);
+      expect(browserMenuItem, item.id).toHaveBeenLastCalledWith(item.id);
+    }
+    expect(browserMenuItem).toHaveBeenCalledTimes(clickable.length);
+    // Optional: a command set without it builds the menu, and a click does nothing.
+    const plain = appMenuTemplate(fakeCommands(), platform);
+    expect(() => click(itemById(plain, BROWSER_MENU_IDS.cacheDisabled))).not.toThrow();
   });
 
   test('install-app-menu-sets-application-menu', async () => {

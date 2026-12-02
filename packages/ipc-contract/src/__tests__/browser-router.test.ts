@@ -1,9 +1,11 @@
-// Spec: specs/browser.spec.ts (WATCH_TIMEOUT_MS, schemas), specs/ipc-sender.spec.ts
+// Spec: specs/browser.spec.ts (WATCH_TIMEOUT_MS, schemas; PopupRenderMenuInputSchema / PopupRenderMenuResultSchema),
+// specs/browser-menu.spec.ts (POPUP_RENDER_MENU_MAX_COORDINATE), specs/ipc-sender.spec.ts
 // Acceptance: specs/browser-chrome.feature.md (Router), specs/tabs.feature.md (Router),
 // specs/permissions.feature.md (Router), specs/seo-panels.feature.md (Router)
 import { TRPCError } from '@trpc/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { ADDRESS_INPUT_MAX_LENGTH, WATCH_TIMEOUT_MS, type BrowserState } from '@app/specs/browser.spec';
+import { POPUP_RENDER_MENU_MAX_COORDINATE } from '@app/specs/browser-menu.spec';
+import { ADDRESS_INPUT_MAX_LENGTH, WATCH_TIMEOUT_MS, type BrowserState, type PopupRenderMenuInput, type PopupRenderMenuResult } from '@app/specs/browser.spec';
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { APP_ORIGIN } from '@app/specs/security-policy.spec';
@@ -47,6 +49,8 @@ function fakeService(version = 3) {
     setRenderProfile: vi.fn((tabId: number) => tabId === 1),
     clearRenderProfile: vi.fn((tabId: number) => tabId === 1),
     openTool: vi.fn((_tool: string) => ({ status: 'refused', reason: 'no-page' }) as const),
+    // The Browser menu's popup (browser-menu.spec.ts).
+    popupRenderMenu: vi.fn(async (_at: PopupRenderMenuInput): Promise<PopupRenderMenuResult> => ({ custom: false })),
     getState: vi.fn(() => current),
     watch: vi.fn(
       (_since: number, _signal?: AbortSignal) =>
@@ -113,6 +117,7 @@ const VALID_INPUT: Record<string, unknown> = {
   setRenderProfile: { tabId: 1, profile: { device: 'phone', userAgent: 'mobile', customUserAgent: '', network: 'none', javascriptDisabled: false, cacheDisabled: false }, pin: false },
   clearRenderProfile: { tabId: 1 },
   openTool: { tool: 'rich-results' },
+  popupRenderMenu: { x: 120, y: 96 },
 };
 const BROWSER_PROCEDURES = Object.keys(VALID_INPUT);
 
@@ -149,6 +154,20 @@ describe('browser router', () => {
       ],
       watch: [undefined, { sinceVersion: -1 }, { sinceVersion: 1.5 }, { sinceVersion: '1' }, { sinceVersion: 1, extra: true }],
       openBackgroundTab: [undefined, 'https://example.com/', {}, { url: '' }, { url: 1 }, { url: 'https://example.com/', extra: true }, { url: `https://example.com/${'x'.repeat(ADDRESS_INPUT_MAX_LENGTH)}` }],
+      // Only the point, in window content px: no tab id, no menu content, nothing out of range.
+      popupRenderMenu: [
+        undefined,
+        {},
+        { x: 1 },
+        { x: -1, y: 0 },
+        { x: 0, y: -0.5 },
+        { x: POPUP_RENDER_MENU_MAX_COORDINATE + 1, y: 0 },
+        { x: 0, y: Number.NaN },
+        { x: Number.POSITIVE_INFINITY, y: 0 },
+        { x: '1', y: 1 },
+        { x: 1, y: 1, tabId: 1 },
+        { x: 1, y: 1, items: [] },
+      ],
     };
     for (const [name, inputs] of Object.entries(malformed)) {
       for (const input of inputs) {
@@ -175,6 +194,22 @@ describe('browser router', () => {
     }
     await procedure(ctx, 'setPageBounds')({ x: 0.5, y: 48, width: 1280, height: 720 });
     expect(service.setPageBounds).toHaveBeenCalledExactlyOnceWith({ x: 0.5, y: 48, width: 1280, height: 720 });
+  });
+
+  test('popup-render-menu-calls-service-with-the-point', async () => {
+    const { service } = fakeService();
+    const ctx = ctxFor(service);
+    await expect(procedure(ctx, 'popupRenderMenu')({ x: 120.5, y: 96 })).resolves.toEqual({ custom: false });
+    expect(service.popupRenderMenu).toHaveBeenLastCalledWith({ x: 120.5, y: 96 });
+    // The bounds are inclusive.
+    await procedure(ctx, 'popupRenderMenu')({ x: 0, y: POPUP_RENDER_MENU_MAX_COORDINATE });
+    expect(service.popupRenderMenu).toHaveBeenLastCalledWith({ x: 0, y: POPUP_RENDER_MENU_MAX_COORDINATE });
+    // A Custom… item chosen: the chrome is told, to focus the custom field.
+    service.popupRenderMenu.mockResolvedValueOnce({ custom: true });
+    await expect(procedure(ctx, 'popupRenderMenu')({ x: 1, y: 1 })).resolves.toEqual({ custom: true });
+    // The result is checked too: anything but `{ custom }` is an internal error.
+    service.popupRenderMenu.mockResolvedValueOnce({ custom: true, tabId: 4 } as unknown as PopupRenderMenuResult);
+    expect((await errorOf(procedure(ctx, 'popupRenderMenu')({ x: 1, y: 1 }))).code).toBe('INTERNAL_SERVER_ERROR');
   });
 
   test('navigate-reports-whether-it-navigated', async () => {

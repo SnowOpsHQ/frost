@@ -28,11 +28,13 @@ import { AGENT_PANEL_WIDTH_RANGE } from '@app/specs/agent-panel.spec';
 import { AGENT_E2E_SCRIPT_SWITCH } from '@app/specs/agent-session.spec';
 import { AGENT_SURFACE_LIMITS, SURFACE_FIXTURE_INPUT, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { HISTORY_MENU_ID, JUMP_BACK_IN_TITLE } from '@app/specs/browser-polish.spec';
+import { BROWSER_MENU_IDS } from '@app/specs/browser-menu.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { GSC_PANEL_COPY } from '@app/specs/gsc-panel.spec';
 import { PERMISSION_PROMPT_ACTIONS } from '@app/specs/permissions.spec';
+import { COOKIES_OFF_HINT, CRAWLER_HONESTY_NOTE, DEFAULT_TAB_OVERRIDES, NOT_THE_REAL_CRAWLER_LABEL, RELOAD_TO_APPLY_LABEL } from '@app/specs/render-profile.spec';
 import { SERP_E2E_PACK_KEY_SWITCH, SERP_E2E_PACK_URL_SWITCH } from '@app/specs/serp-selector-pack.spec';
 import { CRAWL_INTERVAL_MS } from '@app/specs/site-crawl.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
@@ -47,6 +49,7 @@ import { startFakeBackend, type FakeBackend } from './fake-backend';
 import { startFakeGoogle, type FakeGoogle } from './fake-google';
 import { APP_DIR, closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
+import { RC, renderHelpers } from './render-helpers';
 import { SITE_HOST, startProbeSite, type ProbeSite } from './probe-site';
 import { PACK_PATH, PACK_VERSION, SEARCH_HOST, signedTestPack } from './serp-fixtures';
 import { selfSignedCertificate } from './tls';
@@ -191,6 +194,43 @@ const { go, contentsIdAt, menu, press, run, activeTab, closeAllTabs, chromeCaugh
   () => app!,
   () => page,
 );
+const renders = renderHelpers(
+  () => app!,
+  () => page,
+);
+
+/** Back to no render profile and no overrides on the active tab (the Browser menu's two Reset items), so the notes row goes. */
+async function resetRender(): Promise<void> {
+  const tab = await renders.activeTabState();
+  if (tab.renderProfile !== null) {
+    await renders.click(BROWSER_MENU_IDS.resetProfile);
+    await expect.poll(async () => (await renders.activeTabState()).renderProfile).toBeNull();
+  }
+  const overrides = (await renders.activeTabState()).tabOverrides;
+  if (overrides.cssDisabled || overrides.cookiesDisabled || overrides.geolocation !== null) {
+    await renders.click(BROWSER_MENU_IDS.resetOverrides);
+    await expect.poll(async () => (await renders.activeTabState()).tabOverrides).toEqual(DEFAULT_TAB_OVERRIDES);
+  }
+  await expect(renders.control()).toHaveAttribute('data-state', 'rest');
+  await expect(page.getByTestId(RC.notes)).toHaveCount(0);
+}
+
+/** `renders.spyOnPopups()`, keeping the real `Menu.prototype.popup` for `restorePopups()` (the app is shared). */
+async function spyOnPopups(): Promise<void> {
+  await app!.evaluate(({ Menu }) => {
+    const g = globalThis as unknown as { __visualPopup?: typeof Menu.prototype.popup };
+    g.__visualPopup ??= Menu.prototype.popup;
+  });
+  await renders.spyOnPopups();
+}
+
+/** Puts back the `Menu.prototype.popup` that `spyOnPopups()` replaced. */
+async function restorePopups(): Promise<void> {
+  await app!.evaluate(({ Menu }) => {
+    const g = globalThis as unknown as { __visualPopup?: typeof Menu.prototype.popup };
+    if (g.__visualPopup) Menu.prototype.popup = g.__visualPopup;
+  });
+}
 
 /** Launches the app (`PLATFORM_ARGS` first) and gives its window `WINDOW`'s content size. */
 async function launch(args: readonly string[] = [], options: Parameters<typeof launchApp>[1] = {}): Promise<void> {
@@ -205,6 +245,17 @@ async function launch(args: readonly string[] = [], options: Parameters<typeof l
     // chrome out at WINDOW whatever the window's size (as seo-sidebar.e2e.ts's narrow-window test does).
     await page.setViewportSize(WINDOW);
   }
+}
+
+/**
+ * Gives the window `width` (content px, `WINDOW.height` high) and waits until the chrome is laid out at
+ * it. Electron doesn't clamp `setContentSize` to the minimum (tabs.e2e.ts narrowest-window-keeps-the-row-whole).
+ * Locally the chrome's viewport is pinned as in `launch()`, since a tiling window manager keeps its own size.
+ */
+async function setWindowWidth(width: number): Promise<void> {
+  await app!.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setContentSize(size.width, size.height), { width, height: WINDOW.height });
+  if (!process.env['CI']) await page.setViewportSize({ width, height: WINDOW.height });
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
 }
 
 /**
@@ -252,7 +303,9 @@ const CAPTURES = [
   'projects',
   'projects-lower',
   'projects-rankings',
-  'render-profile',
+  'render-on-notes',
+  'render-control-narrow',
+  'render-custom-field',
   'permission-bar',
   'page-error',
   'update-bar',
@@ -454,7 +507,8 @@ test.describe('page surfaces', () => {
     for (const sheet of ['settings', 'history', 'projects']) if ((await page.getByTestId(`${sheet}-view`).count()) > 0) await page.getByTestId(`${sheet}-close`).click();
     if ((await page.getByTestId('shortcuts-view').count()) > 0) await page.getByTestId('shortcuts-view-close').click();
     if ((await page.getByTestId('devtools').count()) > 0) await menu(DEVTOOLS_MENU_ID);
-    if (await page.getByTestId('render-profile-bar').isVisible()) await page.getByTestId('render-profile-close').click();
+    if ((await page.getByTestId(RC.customField).count()) > 0) await page.getByTestId(RC.customCancel).click();
+    await resetRender();
     await closeAllTabs();
     if ((await sidebar().getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
     await expect(sidebar()).toHaveAttribute('data-open', 'true');
@@ -474,18 +528,15 @@ test.describe('page surfaces', () => {
   });
 
   test('narrow-window', async () => {
-    // workspace.e2e.ts narrow-window-keeps-the-sheets-whole: the guide on Overview, the window at its
-    // minimum width (Electron doesn't clamp setContentSize; tabs.e2e.ts narrowest-window-keeps-the-row-whole).
+    // workspace.e2e.ts narrow-window-keeps-the-sheets-whole: the guide on Overview, the window at its minimum width.
     await audit('/guide');
     await showPanel('overview');
     await expect(page.getByTestId('ai-readiness-ring')).toHaveAttribute('data-state', 'partial', { timeout: AUDIT_WAIT });
-    await app!.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0]!.setContentSize(width, 800), NARROW_WINDOW.width);
+    await setWindowWidth(NARROW_WINDOW.width);
     try {
-      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(NARROW_WINDOW.width);
       await capture('narrow-window');
     } finally {
-      await app!.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setContentSize(size.width, size.height), WINDOW);
-      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(WINDOW.width);
+      await setWindowWidth(WINDOW.width);
     }
   });
 
@@ -768,26 +819,66 @@ test.describe('page surfaces', () => {
     await expect(sheet).toHaveCount(0);
   });
 
-  test('render-profile', async () => {
-    // render-profile.e2e.ts: the phone preset and the mobile user agent, applied and reloaded; the editor bar open again.
-    const id = await audit('/guide');
-    await page.getByTestId('render-profile-toggle').click();
-    const bar = page.getByTestId('render-profile-bar');
-    await expect(bar).toBeVisible();
-    await bar.getByTestId('render-device').selectOption('phone');
-    await bar.getByTestId('render-user-agent').selectOption('mobile');
-    await bar.getByTestId('render-apply').click();
-    await page.getByTestId('render-profile-close').click();
-    await expect(bar).toBeHidden();
-    await expect(activeTab().getByTestId('tab-render-profile')).toHaveAttribute('data-status', 'active');
-    await page.getByTestId('render-frame-reload').click();
-    await expect(page.getByTestId('render-frame-reload')).toHaveCount(0);
-    await expect.poll(() => app!.evaluate(({ webContents }, id) => webContents.fromId(id)!.isLoading(), id)).toBe(false);
-    await expect(page.getByTestId('render-frame-summary')).toHaveText('Phone 412×915 · Mobile browser');
-    await page.getByTestId('render-profile-toggle').click();
-    await expect(bar).toBeVisible();
-    await capture('render-profile');
-    await page.getByTestId('render-profile-close').click();
+  test('render-on-notes', async () => {
+    // render-control.e2e.ts (crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch): the phone
+    // preset with Googlebot smartphone, then cookies off for this tab, set through the Browser menu and not
+    // reloaded; the cookies note opens the notes row by itself (it lists the crawler note too). The address
+    // bar's render control is "on" with its label; the status bar's chips write the summary, "Reload to apply"
+    // and the crawler tag; the device outline sits in the page area.
+    await audit('/guide');
+    await renders.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
+    await renders.setOverrides({ cookies: true });
+    await expect.poll(async () => (await renders.activeTabState()).renderProfile?.status).toBe('active');
+    await expect.poll(async () => (await renders.activeTabState()).overridesStatus).toBe('active');
+    await expect(renders.control()).toHaveAttribute('data-state', 'on');
+    await expect(page.getByTestId(RC.label)).toBeVisible();
+    await renders.expectChips(`Phone 412×915 · Googlebot smartphone · ${RELOAD_TO_APPLY_LABEL} · Cookies off`);
+    await expect(page.getByTestId(RC.crawler)).toHaveText(NOT_THE_REAL_CRAWLER_LABEL);
+    await expect(renders.profileChip()).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('render-note-cookies-off')).toHaveText(COOKIES_OFF_HINT);
+    await expect(page.getByTestId('render-note-crawler')).toHaveText(CRAWLER_HONESTY_NOTE);
+    await expect(page.getByTestId(RC.notesClose)).toBeVisible();
+    await expect(page.getByTestId('render-device-outline')).toHaveAttribute('data-status', 'active');
+    await capture('render-on-notes');
+    // The same state at the window's minimum width (as narrow-window): the control's label drops, the status
+    // bar's chips are cut with an ellipsis inside the window.
+    await setWindowWidth(NARROW_WINDOW.width);
+    try {
+      await expect(page.getByTestId(RC.label)).toBeHidden();
+      await expect(renders.control()).toBeVisible();
+      await expect(page.getByTestId(RC.notes)).toBeVisible();
+      const cut = await page.evaluate(() => {
+        const text = document.querySelector<HTMLElement>('[data-testid="status-render-profile"] .status-render-profile-text')!;
+        return { cut: text.scrollWidth > text.clientWidth, inside: document.querySelector('.status-bar')!.getBoundingClientRect().right <= innerWidth + 0.5 };
+      });
+      expect(cut).toEqual({ cut: true, inside: true });
+      await capture('render-control-narrow');
+    } finally {
+      await setWindowWidth(WINDOW.width);
+    }
+    await resetRender();
+  });
+
+  test('render-custom-field', async () => {
+    // render-control.e2e.ts custom-field-set-cancel-escape: the render menu's Custom location… replaces
+    // the page header with the location field (three inputs, more than the user agent's one), its
+    // first input focused. The popup is a spy (native menus never show in a page screenshot).
+    await audit('/guide');
+    await spyOnPopups();
+    try {
+      await renders.choosePopupItem(BROWSER_MENU_IDS.locationOption.custom);
+      await renders.control().click();
+      await expect(page.getByTestId(RC.customField)).toBeVisible();
+      await expect(page.getByTestId(RC.customLatitude)).toBeFocused();
+      await expect(page.getByTestId(RC.customLongitude)).toBeVisible();
+      await expect(page.getByTestId(RC.customAccuracy)).toBeVisible();
+      await capture('render-custom-field', { keepFocus: true });
+      await page.getByTestId(RC.customCancel).click();
+      await expect(page.getByTestId(RC.customField)).toHaveCount(0);
+      expect((await renders.activeTabState()).tabOverrides.geolocation).toBeNull();
+    } finally {
+      await restorePopups();
+    }
   });
 
   test('permission-bar', async () => {

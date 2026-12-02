@@ -1,7 +1,7 @@
 # Feature: per-tab render profiles
 
 Spec: `specs/render-profile.spec.ts` (presets, user agents, network conditions, `RENDER_PROFILE_CDP_METHODS`,
-`fitRenderViewport`, `RENDER_FRAME`, wording) and `specs/render-profile.schema.spec.ts` (`RenderProfileSchema`,
+`fitRenderViewport`, `DEVICE_FIT_INSET`, wording) and `specs/render-profile.schema.spec.ts` (`RenderProfileSchema`,
 the procedures' inputs, `TabRenderProfileSchema`). Phase 2.5 Task 1. Each line maps to one named test.
 
 ## What a profile is
@@ -14,7 +14,9 @@ the procedures' inputs, `TabRenderProfileSchema`). Phase 2.5 Task 1. Each line m
 - The crawler and mobile strings carry the app's own Chromium version where the published strings
   carry the evergreen version; a malformed version becomes `0.0.0.0`. (`user-agent-strings`)
 - With a device preset the page sees the device's width in CSS pixels whatever the window size: the
-  view is scaled down (never up) to fit, centred, inside the page-area frame. (`fit-keeps-device-width`)
+  view is scaled down (never up) to fit, centred, `DEVICE_FIT_INSET` (4px) inside the page area on every
+  side, so its outline is never clipped. Without a device preset a profiled tab's view fills the page
+  area, as an unprofiled one does: there is no frame around it. (`fit-keeps-device-width`)
 
 ## How it is applied
 - Through CDP on the tab's own `webContents.debugger` (in-process, no remote-debugging port or
@@ -81,8 +83,8 @@ the procedures' inputs, `TabRenderProfileSchema`). Phase 2.5 Task 1. Each line m
   session no longer picks one up), and a tampered row is skipped. Pinning or unpinning changes
   another tab already on that site when it next navigates, never under it.
 - `browser.setRenderProfile`'s `pin`: `true` pins the profile to this site, `false` unpins this site
-  (the editor bar's "Pin to this site", unticked), and leaving it out leaves the site's pin as it is
-  (the quick chips and the palette's "Render as …": they set the tab's own profile, which wins on
+  (the render menu's "Pin to this site", unticked), and leaving it out leaves the site's pin as it is
+  (the render menu's profile items and the palette's "Render as …": they set the tab's own profile, which wins on
   this tab, and keep the site's pin for its other visits). (`pin-committed-origin`,
   `quick-profile-keeps-site-pin`, `forgotten-pins-stay-forgotten`)
   (`pin-applies-by-origin`, `pins-in-memory`, `render-profile-pins-roundtrip`, `tampered-pin-rows-skipped`,
@@ -102,14 +104,126 @@ the procedures' inputs, `TabRenderProfileSchema`). Phase 2.5 Task 1. Each line m
 ## Visible state
 - The overridden state is always visible: the tab shows a badge (with the profile in its tooltip and
   accessible name, then " · Reload to apply" while the tab needs a reload or " · not applied" when the
-  profile failed, failed first, as its edge says: dashed or solid, `design-tokens.feature.md`), the status bar a chip with the profile and "Reload to apply", and the page area a
-  frame with the profile, "Reload to apply" and Reset. A crawler user agent shows
-  `CRAWLER_HONESTY_NOTE`. Main lays the tab's view out inside the frame (`fitRenderViewport`) and
-  sends the device's emulated viewport again when the page area changes size; the frame draws the
-  device's outline from the same fit, its corner the view's (the view's own corner is
-  `pageViewRadius`'s framed one, `workspace-layout.feature.md`). The editor bar takes a row of its own under the toolbar, so
+  profile failed, failed first, as its edge says: dashed or solid, `design-tokens.feature.md`), the
+  status bar a chip with the profile and "Reload to apply" (and the crawler tag), and the address
+  bar's render control is "on" (below). Main lays the tab's view out in the page area (`fitRenderViewport`): with no device it fills
+  the area as an unprofiled view does, with a device preset it keeps `DEVICE_FIT_INSET` round it, and
+  main sends the device's emulated viewport again when the area changes size. With a device preset the
+  page area draws the device's outline from the same fit, its corner the view's plus one
+  (`RENDER_DEVICE_OUTLINE_RADIUS`, `workspace-layout.feature.md`); nothing else is drawn there, and
   nothing is ever drawn over a tab's view. (`render-profile-view`, `outline-follows-the-fit`,
-  `view-in-frame`, e2e `render-profile-is-tab-scoped`)
+  `view-fits-the-page-area`, e2e `render-profile-is-tab-scoped`)
+
+## The render control (the Browser-menu plan, D6; moved by lane L5)
+Spec: `render-profile.spec.ts` (`RenderControlProps`, `RENDER_CONTROL_TEST_IDS`, `RENDER_CONTROL_SIZE`,
+`RENDER_CONTROL_TEXT`, `RENDER_LABEL_MIN_ADDRESS_WIDTH_PX`, `RENDER_STATUS_TEXT`), `tabs.spec.ts`
+(`CHROME_ROW`, `ADDRESS_MIN_WIDTH_PX`); view model `apps/desktop/src/renderer/render-control-view.ts`;
+the menu it opens is `browser-menu.feature.md`'s render menu (`browser.popupRenderMenu`). The owner
+asked (lane L5) for the summary to leave the page header and be written only in the status bar, and
+for the control to sit where the reference's "Location ▾" does.
+- **Where.** At the address bar's leading end, inside its box and before the security badge
+  (`CHROME_ROW`'s `render-control`, between Reload and the address input in DOM and Tab order), then
+  a hairline `--divider` rule before the badge. It never drags the window (the row's no-drag rule
+  covers the address bar). It works whatever the page column shows (History and Settings too).
+- **One menu button** (`render-control`): the render icon, the visible label "Render"
+  (`RENDER_CONTROL_TEXT`) and a chevron, an `--h-chip` pill, `aria-haspopup="menu"`,
+  `aria-expanded` while the popup is open. Click, Enter, Space or ArrowDown opens the render menu at
+  its bottom-left (`actions.popupRenderMenu({ x, y })`). When it resolves with `custom: false`, focus
+  returns to the control if it is still mounted and the tab it opened for is still active; with
+  `custom: true` the custom field's first input takes focus. (`render-control-opens-the-menu`, e2e
+  `render-control-opens-the-render-menu`)
+- **It shows no summary.** With no profile and no overrides it rests (`--text-muted`, no fill), named
+  "Render profile" with the tooltip "Render as another device, user agent or network". With a profile
+  or any override it is "on" (`data-state="on"`: `--accent` on `--accent-soft`, the status chip's pair), its
+  name and tooltip the badge's (`badgeLabel`, its "(pinned to this site)" following `pinned`, not
+  `source`), then the overrides' chip text; with overrides alone it is "Render profile: " and their
+  chip text ("Render profile: Cookies off"). So the state is in its name and the visible "Render" is
+  too, always. While the profile's commands are unanswered it is `aria-busy`. When the profile or the
+  overrides failed to apply it is drawn danger (`data-state="failed"`: `--danger-ink` on `--danger-soft`) and
+  carries the warning mark (`render-control-warning`). (`control-state-matrix`,
+  `pin-and-name-follow-pinned`, `control-dom-states`)
+- **The label drops in a narrow bar.** Below `RENDER_LABEL_MIN_ADDRESS_WIDTH_PX` of address bar (a
+  container query on `.address`) the label is hidden and the icon and chevron stay; the name is
+  unchanged. So at the window's minimum (664px, the bar 364px) the input keeps 268px, and with the
+  label dropped the address bar's fixed part is 96px (`ADDRESS_MIN_WIDTH_PX` counts it).
+  (`render-control-sizes-are-the-stylesheets`, `address-minimum-counts-the-control`, e2e
+  `render-label-drops-in-a-narrow-address-bar`)
+- **Announced apart.** Crawler and failure text is said by a visually hidden `role="status"` span
+  (`render-control-status`) in the page header, never by a button: "Not the real crawler", "Render
+  profile not applied", "Tab overrides not applied". The span is always mounted, empty while it has
+  nothing to say (behind the custom field too), so its text arrives in an existing live region.
+  (`crawler-and-failures-are-announced-apart`, `status-span-is-there-before-its-text`)
+- **Reset** is the render menu's and the Browser menu's (Reset Render Profile, Reset Tab Overrides);
+  the control has no Reset of its own. "Reload to apply" is said by the status bar's chip; the
+  toolbar's Reload applies it.
+
+## The status bar's render chips
+- **Only place the summary is written.** The profile chip (`status-render-profile`: the icon, then
+  `chipText`, the summary with " · Reload to apply" or " · not applied") and the overrides chip
+  (`status-tab-overrides`: `tabOverridesSummary`, " · not applied" when they failed, drawn danger).
+  Each title is its full text (the badge's for the profile, its "(pinned to this site)" following
+  `pinned` as the pin mark does; "This tab only: …" for the overrides).
+- **The reload mark** (`render-reload-mark`, the Reload glyph, hidden from the name) is on the profile
+  chip while it says "Reload to apply", and stays when the text truncates, so a narrow window still
+  shows that a reload is needed.
+- **The crawler tag** "Not the real crawler" (`render-crawler-tag`) is on the profile chip whenever
+  its profile sends a crawler user agent, whole; and the pin mark (`render-pin-mark`, text ", Pinned to
+  this site", so the chip's name reads apart from its summary) while `pinned`.
+  (`status-chip-crawler-tag-and-pin`)
+- **They toggle the notes row.** While the tab has any note, each chip is a button with
+  `aria-expanded` and `aria-controls="render-notes"` that opens and closes the row; with no note, and in
+  HTML fullscreen (where the row is not rendered), it is plain text, which has no hover. (`status-chips-toggle-the-notes-row`, e2e `crawler-tag-with-notes-closed`)
+- **Never wider than the window.** The status bar's chips shrink with an ellipsis (their text, never
+  the marks or the crawler tag; a chip squeezed under those clips them at its own edge, never over its
+  neighbour) and nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at
+  the window's minimum, before a reload, "Phone 412×915 · Googlebot smartphone · Reload to apply"
+  and "Cookies off" fit, and the workspace ends at the window's edge. (`status-chips-shrink-and-never-widen-the-chrome`,
+  e2e `status-bar-fits-the-narrowest-window`)
+
+## The notes row
+- **Where.** A row in `.page-sheet` between `.page-header` and `.page-column`
+  (`render-notes`, `role="region"`, "Render notes"), so it pushes the page down and never covers it,
+  sits outside the region the palette measures, and shows over whatever the column holds (History,
+  Settings). Its height is `min(30%, 120px)` at most (`RENDER_NOTES_MAX_HEIGHT`); its list scrolls
+  inside and takes keyboard focus so it can be scrolled. It is not rendered in HTML fullscreen.
+- **Never wider than the sheet.** Its text wraps to the page sheet's width and adds nothing to the
+  sheet's own width (`contain: inline-size`): in a narrow window the page sheet stays at
+  `PAGE_MIN_WIDTH` and the SEO sheet keeps its width with the row open.
+  (e2e `notes-row-never-widens-the-page-sheet`)
+- **What.** Whichever apply to the active tab, in `RENDER_NOTE_KEYS` order, as wrapping text, never
+  truncated: "Pinned to this site"; `CRAWLER_HONESTY_NOTE`; `PROFILE_FAILED_NOTE`; "CSS off
+  (stylesheets)" with `CSS_OFF_HINT`; `COOKIES_OFF_HINT`; the location with `GEOLOCATION_HINT`;
+  `TAB_OVERRIDES_FAILED_NOTE`. Failures are drawn danger, cookies off warn. (`notes-in-order-with-tones`)
+- **Opened and closed** by the status bar's chips (above), and closed by its own close button at its
+  end (`render-notes-close`, "Close render notes"), which hands focus to the profile chip (or the
+  overrides chip). (`notes-close-button-closes-the-row`)
+- **Open state** is kept per tab in the chrome and forgotten when the tab closes. The row opens by
+  itself only when cookies off or one of the two failures (`RENDER_NOTES_THAT_OPEN`) starts to apply
+  to a tab: absent before, present now, also for a tab in the background (its row is open when it is
+  shown). A tab switch never reopens a row that was closed; a tab left with no notes has its row
+  closed. (`notes-open-rule`, `notes-open-in-the-background`, `notes-close-when-nothing-is-left`,
+  `closed-tabs-are-forgotten`, e2e `notes-open-rule-across-a-tab-switch`)
+
+## The custom field
+- **Opened by the menu.** The render menu's Custom… items (user agent, location) make main focus
+  the chrome and publish `BrowserState.renderCustomRequest` (`browser-menu.feature.md`). The chrome
+  opens the field for a request newer than the last it consumed: a request already there when the
+  chrome first sees a state is consumed without opening, the first defined value is new (its `seq`
+  starts at 1), and a request for a tab that is not active is consumed without opening, so it cannot
+  open on return. (`a-request-present-at-mount-is-consumed`, `the-first-optional-value-is-new`,
+  `a-request-for-an-inactive-tab-is-consumed-without-opening`)
+- **The field** (`render-custom-field`) takes the page header's place, which may wrap to more rows:
+  a custom user agent (prefilled with the tab's custom one) or a latitude, longitude and accuracy
+  (`geolocationDraftOf`), then Set and Cancel. Its first input takes focus, and takes it again
+  (what is typed stays) when its Custom… item is chosen again while it is open
+  (`the-same-custom-item-again-refocuses-the-open-field`). Set validates with
+  `profileOfDraft` / `geolocationOfDraft` (an error is shown under the field, `role="alert"`), then
+  applies to the request's tab: the profile with a custom user agent (`editRenderProfile`'s
+  `custom-user-agent` change, then `setRenderProfile`, the site's pin kept) or the tab's location
+  (`setTabOverrides`), closes and returns focus to the address bar's render control. Cancel and Esc
+  close without applying and return focus to it. (e2e `custom-field-set-cancel-escape`)
+- **It ends** without applying when another tab becomes active, the tab closes or it goes into HTML
+  fullscreen. (`the-field-ends-on-tab-change-close-or-fullscreen`)
 
 ## Recorded with audits
 - Every audit records the profile its extraction ran under (`seo.getAudit`'s ready answer,
@@ -227,12 +341,13 @@ Spec: `render-profile.spec.ts` (`TabOverrides`, `DEFAULT_TAB_OVERRIDES`, `GEOLOC
   re-attach after a detach failed) or refused one, else `active` (also when no override has a CDP
   part: CSS off is a page script). Only the latest list's answer settles it.
   (`override-cdp-failure-shown-without-a-profile`)
-- **Visible state:** the render-profile toggle is marked while a tab has overrides; the status bar
-  shows them (`tabOverridesSummary`), the editor bar holds the three switches with their hints, and
-  the Overview's profile note names the overrides an audit ran under. A `failed` status adds
-  "· not applied" to the chip and the toggle's name, and the "This tab only" row shows
+- **Visible state:** the status bar's overrides chip shows them (`tabOverridesSummary`) and the
+  render control is "on"; the notes row carries their hints; the render menu
+  (`browser-menu.feature.md`) holds the three switches; the Overview's profile note names the
+  overrides an audit ran under. A `failed` status adds "· not applied" to the status chip and the
+  control's name, draws both danger with the control's warning mark, and the notes row shows
   `TAB_OVERRIDES_FAILED_NOTE`. (`tab-overrides-failure-shown`,
-  `overrides-failure-shown-in-bar-chip-and-toggle-without-a-profile`)
+  `overrides-failure-shown-without-a-profile`)
 
 ## The page cannot see or defeat it
 - No domain that observes the page is ever enabled (resuming a paused cross-site frame with
@@ -308,7 +423,7 @@ Spec: `render-profile.spec.ts` (`TabOverrides`, `DEFAULT_TAB_OVERRIDES`, `GEOLOC
 ## Command palette (`apps/desktop/src/renderer/__tests__/render-profile-palette.test.ts`)
 Registered with `registerPaletteActions` (`command-palette.spec.ts`) in the Page group:
 - "Render as …", one per `QUICK_RENDER_PROFILES` entry: sets it as the active tab's own profile
-  (`pin` left out: the site's pin, if any, stays), as the editor bar's quick chips do; not offered
+  (`pin` left out: the site's pin, if any, stays), as the render menu's items do; not offered
   while the tab already has exactly it.
 - "Reset render profile": `browser.clearRenderProfile`, offered only while the tab has a profile.
 - "Pin profile to this site": `browser.setRenderProfile` with `pin`, offered only for a tab on a web

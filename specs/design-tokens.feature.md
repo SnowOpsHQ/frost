@@ -49,7 +49,10 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   token sheet names, plus body text, links and on-colour buttons on every surface) reaches its
   WCAG 2.x minimum, 4.5:1 for text and 3:1 for UI, in light and dark, computed from the values in
   `tokens.css` (a translucent fill composited over its opaque surface).
-- **Tab row.** In the values step the active tab followed `--bg-window`, so the retired `--bg-strip`
+- **Tab row.** Today the strip is the page sheet's `--bg-sheet`, an inactive tab `--bg-hover`, a
+  hovered one and the active one `--bg-active`, the active one with `--e-raised` and the `--accent`
+  line (`TAB_STRIP`, which the stylesheet's fills are checked against); how it got there follows. In
+  the values step the active tab followed `--bg-window`, so the retired `--bg-strip`
   and `--bg-tab-hover` were retuned for the interim (the active tab 1.1:1 off the strip, a hovered tab
   between the two, the hairline between inactive tabs 1.1:1 off the strip). The chrome's surface PR
   moved the row onto Signal and dropped both names: the strip is `--bg-window`, an inactive tab
@@ -64,6 +67,15 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   box-shadow beside `--e-raised`), at least 3:1 off the active, inactive and hovered fills and off the
   strip under it, in both themes; a hovered active tab keeps it, a focused one shows `--focus-ring` in
   its place, and forced colours, which drop it, draw the active tab's 1px outline.
+  Since the tabs head the page sheet (`tabs.feature.md`, The page header) the strip is the sheet's
+  `--bg-sheet`, where those fills fail `TAB_STRIP` (the active tab 1.04:1 off it in light, 1.06:1 in
+  dark). The fills are existing tokens, the minimums unchanged: an inactive tab `--bg-hover` (1.105:1
+  light, 1.166:1 dark), a hovered one and the active one `--bg-active` (1.199:1, 1.320:1). A hovered
+  background tab and the active tab share a fill; the `--accent` line and `--e-raised` tell them apart.
+  In light the active tab is a shade darker than the header, not white. `--bg-tab-idle` lost its last
+  user and is gone. The tabs' entries in `CONTRAST_PAIRS` and `TAB_BADGE_FILLS` are rebuilt over
+  `--bg-sheet` from these three fills; the two pairs that also cover the toolbar's tools over
+  `--bg-window` stay.
 - **Graphics-only colours.** `--ok` is under 4.5:1 as text on a card in light (3.30:1; 3.16 on the
   sheet): a graphics colour (3:1), so no rule draws text in it (`GRAPHICS_ONLY_COLOURS`); text in its
   tone takes `--ok-ink`, and an icon draws it by `stroke`. The values step recorded the 21 rules that
@@ -324,8 +336,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   interaction states, where they agree. The two rows it kept are one row since the merged row's PR
   (below). The chrome's classes share no prefix, so its `SIGNAL_SURFACES` entry lists them with
   its keyframes and no `selectorPrefix`; the shared `.icon` (now `--icon-size`) and `.visually-hidden`,
-  the new tab's view, the error panels and the bars later PRs move (the render-profile editor bar and
-  chips, the find bar, History, the update notice) stay out. The rows sit on `--bg-window` (no separate
+  the new tab's view, the error panels and the bars later PRs move (the render profile's parts, the
+  find bar, History, the update notice) stay out. The rows sit on `--bg-window` (no separate
   strip: `--bg-strip` is `removed`); the status bar is `--h-status`, 28px where it was 26
   (`--tabstrip-height`, `--toolbar-height` and `--status-height` are `removed`). Text is Geist from the
   `--text-*` tokens: tabs, the address and the prompt `--text-body`, the status bar `--text-small` with
@@ -337,7 +349,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   flared corners (radial gradients into the toolbar) went. A tab's glyph is `--text-muted` at
   `--icon-sm`, its close button an `--h-badge` circle (`--bg-hover` under the pointer, `--bg-active`
   pressed), and a background tab asking for a permission shows the canvas's `--accent` ring (a 2px
-  border, which forced colours keep) where it had a filled dot with a halo. The toolbar's tools
+  border, which forced colours keep) where it had a filled dot with a halo. (Since the tabs head the page
+  sheet they are `--h-chip` pills on its `--bg-sheet`: Tab row, above.) The toolbar's tools
   (`.tool`, which the agent panel's and the SEO sidebar's headers share) and the new-tab button are
   `--h-control` circles with `--text-muted` icons (`--icon` → `--text-muted`) at `--icon-size`,
   `--bg-hover` hovered, `--bg-active` pressed, and a disabled tool `--text-faint` at half strength
@@ -629,8 +642,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   `--danger-soft`; a tag in the bar (CSS off) a `--bg-surface` chip. **Page-area frame:** one accent,
   no second hue (`--render-accent`, `--render-soft`, `--render-edge` → `--accent`, `--accent-soft`,
   `--accent`, all three `removed`): the 4px edge and the device's outline `--accent`, the 30px header
-  `--accent` with `--on-accent` text (`RENDER_FRAME` keeps its 30px header and 4px inset, so the view
-  doesn't move), its tags outlined in `--on-accent` at 62% (a white 18% fill left their 11px text at
+  `--accent` with `--on-accent` text (the frame kept its 30px header and 4px inset then, so the view
+  didn't move; the frame went with the render control, `render-profile.feature.md`), its tags outlined in `--on-accent` at 62% (a white 18% fill left their 11px text at
   3.5:1 in light; the edge, the one thing that groups a tag, is 3.41:1 on the header in light and 3.42:1 in
   dark, where 45% was 2.48 and 2.38), the failed tag `--danger` with `--on-accent`; its buttons `--h-badge` pills outlined
   the same way (62%, so the controls' edge is no weaker than the static tag's; `CONTRAST_PAIRS` computes it), hovered `--accent-hover`, the primary one (Reload to apply) `--on-accent` with `--accent`
@@ -640,7 +653,13 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   two were the same edge, which forced colours drew as they draw the transparent one at rest, now `Canvas`); the
   status chip an `--h-badge` pill on `--accent-soft` in `--text-small` at weight 500, `--accent` text.
   The toolbar's render toggle, while a profile is in force, is `--accent` on `--accent-soft`, as the SEO
-  toggle pressed; pressed, its edge is `--accent` (`--render-edge`).
+  toggle pressed; pressed, its edge is `--accent` (`--render-edge`). **Lane L5:** the render control is
+  an `--h-chip` pill at the address bar's start ("Render ▾", `--text-small` at weight 500), `--text-muted`
+  at rest (`--text` on `--bg-hover` hovered), `--accent` on `--accent-soft` while on (`--accent-hover`
+  over `--bg-hover` hovered), `--danger-ink` on `--danger-soft` when failed, a 1px transparent border that
+  forced colours draw `Highlight` while on or failed, then a 1px `--divider` rule; the status bar's two
+  chips are buttons (a 1px transparent border, `Highlight` while their notes row is open, `--focus-ring`
+  focused, `--accent-hover` over `--bg-hover` hovered), the crawler tag outlined in their own ink.
   **Error and crash panels:** on `--bg-page` (the page area's; `--bg-surface` since the base face), `--space-7` in; the art keeps its 76px
   badge, now at `--r-lg` with no inset edge, filled with its tone at 10% over the page (opaque, so the
   art's gap strokes match it): `--text-faint` (`--panel-art`, `removed`), `--danger` for a certificate

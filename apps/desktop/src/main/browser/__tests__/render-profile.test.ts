@@ -1,5 +1,5 @@
 // Spec: specs/render-profile.spec.ts (DEVICE_PRESETS, USER_AGENT_TEMPLATES, NETWORK_PRESETS, RENDER_PROFILE_CDP_METHODS,
-// NETWORK_ENABLE_PARAMS, CDP_PROTOCOL_VERSION, fitRenderViewport, RENDER_FRAME, MAX_RENDER_PROFILE_PINS, QUICK_RENDER_PROFILES),
+// NETWORK_ENABLE_PARAMS, CDP_PROTOCOL_VERSION, fitRenderViewport, DEVICE_FIT_INSET, MAX_RENDER_PROFILE_PINS, QUICK_RENDER_PROFILES),
 // specs/render-profile.schema.spec.ts (RenderProfileSchema, TabRenderProfileSchema), RENDER_PROFILE_SESSION_METHODS,
 // TARGET_AUTO_ATTACH_PARAMS, CHILD_RESUME_TIMEOUT_MS, TOP_LEVEL_ONLY_METHODS, WORKER_METHODS, clientHintsBrands
 // Acceptance: specs/render-profile.feature.md
@@ -25,7 +25,7 @@ import {
   NETWORK_PRESET_IDS,
   profileUserAgent,
   QUICK_RENDER_PROFILES,
-  RENDER_FRAME,
+  DEVICE_FIT_INSET,
   RENDER_PROFILE_CDP_METHODS,
   renderProfileSummary,
   USER_AGENT_IDS,
@@ -39,7 +39,7 @@ import {
   type TabOverrides,
 } from '@app/specs/render-profile.spec';
 import { RenderProfileSchema, SetRenderProfileInputSchema, TabOverridesSchema } from '@app/specs/render-profile.schema.spec';
-import { pageViewRadius, SHEET_RADIUS } from '@app/specs/workspace-layout.spec';
+import { PAGE_CARD_RADIUS, pageViewRadius } from '@app/specs/workspace-layout.spec';
 import { commit, FakeHostWindow, FakeTabContents, FakeTabView } from '../../../test/controller-fakes';
 import { fakeEvent, fromPartition } from '../../../test/electron-fake';
 import { createBrowserController, type BrowserController, type HostWindow, type TabView } from '../controller';
@@ -129,21 +129,27 @@ describe('render-profile spec', () => {
   });
 
   test('fit-keeps-device-width', () => {
-    // Room for the phone: unscaled, centred under the frame's header, as tall as the device allows.
+    // Room for the phone: unscaled, centred DEVICE_FIT_INSET below the area's top, as tall as the device allows.
+    const I = DEVICE_FIT_INSET;
+    expect(I).toBe(4);
     const roomy = fitRenderViewport({ width: 1000, height: 1200 }, 'phone');
     expect(roomy.emulation).toEqual({ width: 412, height: 915, scale: 1 });
-    expect(roomy.view).toEqual({ x: RENDER_FRAME.inset + Math.floor((1000 - 2 * RENDER_FRAME.inset - 412) / 2), y: RENDER_FRAME.header, width: 412, height: 915 });
-    // A short page area: the viewport is as tall as the frame.
-    expect(fitRenderViewport({ width: 1000, height: 600 }, 'phone').emulation).toEqual({ width: 412, height: 600 - RENDER_FRAME.header - RENDER_FRAME.inset, scale: 1 });
-    // Too narrow: scaled down, the page still sees the device's width.
+    expect(roomy.view).toEqual({ x: I + Math.floor((1000 - 2 * I - 412) / 2), y: I, width: 412, height: 915 });
+    // A short page area: the viewport is as tall as the room inside the inset.
+    expect(fitRenderViewport({ width: 1000, height: 600 }, 'phone').emulation).toEqual({ width: 412, height: 600 - 2 * I, scale: 1 });
+    expect(fitRenderViewport({ width: 1000, height: 600 }, 'phone').view).toEqual({ x: I + Math.floor((1000 - 2 * I - 412) / 2), y: I, width: 412, height: 600 - 2 * I });
+    // Too narrow: scaled down, the page still sees the device's width, and DEVICE_FIT_INSET stays on every side.
     const narrow = fitRenderViewport({ width: 300, height: 700 }, 'phone');
     expect(narrow.emulation!.width).toBe(412);
-    expect(narrow.emulation!.scale).toBeCloseTo((300 - 2 * RENDER_FRAME.inset) / 412, 5);
-    expect(narrow.view.width).toBeLessThanOrEqual(300 - 2 * RENDER_FRAME.inset);
-    expect(narrow.view.height).toBeLessThanOrEqual(700 - RENDER_FRAME.header - RENDER_FRAME.inset);
-    // Never scaled up; no device: the frame's inside.
+    expect(narrow.emulation!.scale).toBeCloseTo((300 - 2 * I) / 412, 5);
+    expect(narrow.view.x).toBeGreaterThanOrEqual(I);
+    expect(narrow.view.y).toBe(I);
+    expect(narrow.view.x + narrow.view.width).toBeLessThanOrEqual(300 - I);
+    expect(narrow.view.y + narrow.view.height).toBeLessThanOrEqual(700 - I);
+    // Never scaled up; no device: the view fills the page area (there is no frame).
     expect(fitRenderViewport({ width: 4000, height: 3000 }, 'desktop').emulation!.scale).toBe(1);
-    expect(fitRenderViewport({ width: 800, height: 600 }, 'none')).toEqual({ view: { x: RENDER_FRAME.inset, y: RENDER_FRAME.header, width: 800 - 2 * RENDER_FRAME.inset, height: 600 - RENDER_FRAME.header - RENDER_FRAME.inset }, emulation: null });
+    expect(fitRenderViewport({ width: 800, height: 600 }, 'none')).toEqual({ view: { x: 0, y: 0, width: 800, height: 600 }, emulation: null });
+    expect(fitRenderViewport({ width: 800.6, height: 600.4 }, 'none').view).toEqual({ x: 0, y: 0, width: 800, height: 600 });
     // A collapsed page area: nothing negative.
     for (const device of DEVICE_PRESET_IDS) {
       const { view, emulation } = fitRenderViewport({ width: 0, height: 0 }, device);
@@ -853,7 +859,7 @@ describe('render profiles in the controller', () => {
     expect(tabState(id).renderProfile!.status).toBe('failed');
   });
 
-  test('view-in-frame', async () => {
+  test('view-fits-the-page-area', async () => {
     const { id } = await openAt('https://a.example/');
     const view = views[0]!;
     expect(view.setBounds).toHaveBeenLastCalledWith({ x: 0, y: 90, width: 1000, height: 700 });
@@ -872,22 +878,22 @@ describe('render profiles in the controller', () => {
     expect(view.setBounds).toHaveBeenLastCalledWith({ x: 0, y: 90, width: 300, height: 500 });
   });
 
-  test('framed-view-is-rounded', async () => {
-    // specs/workspace-layout.feature.md: inside the frame the view's corner is the card's less the
-    // frame's inset (pageViewRadius, framed); reset, the card's own again.
+  test('profiled-view-keeps-the-card-corner', async () => {
+    // specs/workspace-layout.feature.md: with or without a render profile (and a device preset's fit) the
+    // view's corner is the card's own (pageViewRadius); there is no frame to take an inset off it.
     const { id } = await openAt('https://a.example/');
     const view = views[0]!;
-    expect(view.setBorderRadius).toHaveBeenLastCalledWith(SHEET_RADIUS.px);
+    expect(view.setBorderRadius).toHaveBeenLastCalledWith(PAGE_CARD_RADIUS.px);
     controller.setRenderProfile(id, PHONE_BOT, false);
     await settle();
-    expect(view.setBorderRadius).toHaveBeenLastCalledWith(pageViewRadius({ fullscreen: false, framed: true }));
-    expect(view.setBorderRadius).toHaveBeenLastCalledWith(SHEET_RADIUS.px - RENDER_FRAME.inset);
+    expect(view.setBorderRadius).toHaveBeenLastCalledWith(pageViewRadius({ fullscreen: false }));
+    expect(view.setBorderRadius).toHaveBeenLastCalledWith(PAGE_CARD_RADIUS.px);
     controller.setPageBounds({ x: 0, y: 90, width: 300, height: 500 });
     await settle();
-    expect(view.setBorderRadius).toHaveBeenLastCalledWith(SHEET_RADIUS.px - RENDER_FRAME.inset);
+    expect(view.setBorderRadius).toHaveBeenLastCalledWith(PAGE_CARD_RADIUS.px);
     controller.clearRenderProfile(id);
     await settle();
-    expect(view.setBorderRadius).toHaveBeenLastCalledWith(SHEET_RADIUS.px);
+    expect(view.setBorderRadius).toHaveBeenLastCalledWith(PAGE_CARD_RADIUS.px);
   });
 });
 

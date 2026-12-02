@@ -6,10 +6,11 @@
  *
  * The approved canvas draws the workspace as floating sheets: rounded cards (`--r-lg`) on the
  * window's `--bg-window`, `--space-3` apart and `--space-3` in from the window's left and right edges,
- * with no rules between them. The page is a native view (`WebContentsView`) laid over the page card's
+ * with no rules between them. The page has a sheet of its own (layout 1A of the Browser-menu plan): the
+ * page sheet, headed by the tab strip (`PAGE_HEADER`, `tabs.spec.ts`), with the page card
+ * `PAGE_SHEET_INSET` inside it. The page is a native view (`WebContentsView`) laid over the page card's
  * box; main rounds its corners with `View.setBorderRadius()` to the card's radius (`pageViewRadius`).
  */
-import { RENDER_FRAME } from './render-profile.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH_RANGE, SIDEBAR_RAIL_WIDTH } from './seo-sidebar.spec';
 import { CHROME_MIN_CONTENT_WIDTH_PX } from './tabs.spec';
 
@@ -40,8 +41,22 @@ export function workspaceGap(width: number): number {
   return width < TIGHT_WORKSPACE_BELOW ? WORKSPACE_GAP_TIGHT.px : WORKSPACE_GAP.px;
 }
 
-/** Every sheet's corner, and so the page card's and the native page view's: `--r-lg` ("sheets, rail, page card, palette"). */
+/** Every sheet's corner, the page sheet's too: `--r-lg` ("sheets, rail, page card, palette"). */
 export const SHEET_RADIUS = { token: '--r-lg', px: 16 } as const;
+
+/**
+ * The page sheet's inset (`workspace-layout.feature.md`, The page sheet): the page column sits under
+ * the page header and `--space-1` in from the sheet's other three edges (one padding on the column, so
+ * a collapsed page area cannot double it).
+ */
+export const PAGE_SHEET_INSET = { token: '--space-1', px: 4 } as const;
+
+/**
+ * The corner of what fills the page column (the page card, the native page view, the sheets that take
+ * the card's place and the command palette's card): `--r-md`, concentric with the page sheet's
+ * `SHEET_RADIUS` at `PAGE_SHEET_INSET` in.
+ */
+export const PAGE_CARD_RADIUS = { token: '--r-md', px: 12 } as const;
 
 /**
  * What the workspace row spends on anything but the page and the open panels' own widths, inside the
@@ -64,28 +79,30 @@ export function workspaceRowWidth(contentWidth: number): number {
  * The radius main gives the tab's native view (`View.setBorderRadius`, in CSS px), so its corners are
  * the page card's:
  * - HTML fullscreen: the view fills the window, so it has no corner (0);
- * - a render profile's page-area frame: the view sits `RENDER_FRAME.inset` inside the card, so its
- *   corner is the card's less that inset, concentric with the card's at the bottom (Electron gives a
- *   view one radius for all four corners; the top two sit under the frame's header);
- * - otherwise the card's own (`SHEET_RADIUS`).
+ * - otherwise the card's own (`PAGE_CARD_RADIUS`, 12: the card sits in the page sheet, concentric with
+ *   its `SHEET_RADIUS`; it was `SHEET_RADIUS` before the page sheet), with or without a render profile.
+ *   (A profile's frame took 4px off it, 8, until the render control replaced the frame: the view now
+ *   fills the card without a device preset, and a device preset's view keeps the card's corner
+ *   `DEVICE_FIT_INSET` inside it, `render-profile.spec.ts`.)
  */
-export function pageViewRadius(view: { readonly fullscreen: boolean; readonly framed: boolean }): number {
-  if (view.fullscreen) return 0;
-  return view.framed ? SHEET_RADIUS.px - RENDER_FRAME.inset : SHEET_RADIUS.px;
+export function pageViewRadius(view: { readonly fullscreen: boolean }): number {
+  return view.fullscreen ? 0 : PAGE_CARD_RADIUS.px;
 }
 
 /**
- * The device outline a framed device preset draws around its view (`render-profile-view.ts`, one
- * pixel outside it): its corner is the framed view's, grown by that pixel.
+ * The device outline a device preset draws around its view (`render-profile-view.ts`, one pixel outside
+ * it, in the `DEVICE_FIT_INSET` room): its corner is the view's, grown by that pixel (derived, so it
+ * follows `pageViewRadius`): 13.
  */
-export const RENDER_DEVICE_OUTLINE_RADIUS = SHEET_RADIUS.px - RENDER_FRAME.inset + 1;
+export const RENDER_DEVICE_OUTLINE_RADIUS = pageViewRadius({ fullscreen: false }) + 1;
 
 /**
- * The sheets of the workspace and how each is drawn: its fill, its elevation and the edge forced
- * colours draw (they drop box-shadows and repaint fills). `border`: a transparent 1px border inside
- * the sheet's own width; `outline`: a transparent 1px outline outside its box, for the page card
- * (whose box the native view covers, border and all) and the sheets that fill the page column in its
- * place. Every sheet has `SHEET_RADIUS` corners and clips its content to them.
+ * The sheets of the workspace and how each is drawn: its corner, its fill, its elevation and the edge
+ * forced colours draw (they drop box-shadows and repaint fills). `border`: a transparent 1px border
+ * inside the sheet's own width; `outline`: a transparent 1px outline outside its box, for the page sheet
+ * (so its inset is exactly `PAGE_SHEET_INSET`), the page card (whose box the native view covers, border
+ * and all) and the sheets that fill the page column in its place. The workspace's own sheets have
+ * `SHEET_RADIUS` corners, what fills the page column `PAGE_CARD_RADIUS`; each clips its content to them.
  *
  * `stylesheet` is where the sheet's fill is declared; the shape (radius, elevation, edge) of the page
  * column's sheets is one rule in `styles.css`. A fill is a Signal surface token, never a legacy alias
@@ -96,22 +113,24 @@ export interface WorkspaceSheet {
   readonly name: string;
   readonly selector: string;
   readonly stylesheet: string;
+  readonly radius: typeof SHEET_RADIUS.token | typeof PAGE_CARD_RADIUS.token;
   readonly fill: '--bg-sheet' | '--bg-surface';
   readonly elevation: '--e-sheet' | '--e-ring';
   readonly edge: 'border' | 'outline';
 }
 
 export const WORKSPACE_SHEETS = [
-  { name: 'SEO rail', selector: '.seo-rail', stylesheet: 'styles.css', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
-  { name: 'SEO sheet', selector: '.seo-panel', stylesheet: 'styles.css', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
-  { name: 'page card', selector: '.page-area', stylesheet: 'styles.css', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
-  { name: 'agent panel', selector: '.agent-main', stylesheet: 'components/agent/agent.css', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
-  { name: 'DevTools drawer', selector: '.devtools', stylesheet: 'styles.css', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
-  { name: 'History', selector: '.history-sheet', stylesheet: 'styles.css', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
-  { name: 'Projects', selector: '.projects-sheet', stylesheet: 'styles.css', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
-  { name: 'screenshot editor', selector: '.shot-editor-sheet', stylesheet: 'styles.css', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
-  { name: 'Settings', selector: '.settings-sheet', stylesheet: 'settings.css', fill: '--bg-sheet', elevation: '--e-ring', edge: 'outline' },
-  { name: 'Help, Crawl and AI answers', selector: '.help-sheet', stylesheet: 'help.css', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
+  { name: 'SEO rail', selector: '.seo-rail', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
+  { name: 'SEO sheet', selector: '.seo-panel', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
+  { name: 'page sheet', selector: '.page-sheet', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'outline' },
+  { name: 'page card', selector: '.page-area', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
+  { name: 'agent panel', selector: '.agent-main', stylesheet: 'components/agent/agent.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
+  { name: 'DevTools drawer', selector: '.devtools', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
+  { name: 'History', selector: '.history-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
+  { name: 'Projects', selector: '.projects-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
+  { name: 'screenshot editor', selector: '.shot-editor-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
+  { name: 'Settings', selector: '.settings-sheet', stylesheet: 'settings.css', radius: '--r-md', fill: '--bg-sheet', elevation: '--e-ring', edge: 'outline' },
+  { name: 'Help, Crawl and AI answers', selector: '.help-sheet', stylesheet: 'help.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
 ] as const satisfies readonly WorkspaceSheet[];
 
 /**

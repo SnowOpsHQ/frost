@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// Spec: specs/tabs.spec.ts (CHROME_ROW, NEW_TAB_LABEL)
-// Acceptance: specs/tabs.feature.md (Renderer: chrome-row-dom-order)
+// Spec: specs/tabs.spec.ts (CHROME_ROW, PAGE_HEADER)
+// Acceptance: specs/tabs.feature.md (Renderer: chrome-row-dom-order, page-header-dom-order)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
-import { CHROME_ROW } from '@app/specs/tabs.spec';
+import { CHROME_ROW, PAGE_HEADER } from '@app/specs/tabs.spec';
 
 // Every call to main waits for ever: these tests look at the DOM only.
 vi.mock('../ipc', () => {
@@ -19,6 +19,7 @@ vi.mock('../ipc', () => {
 Element.prototype.scrollIntoView = () => undefined;
 
 const { ChromeRow } = await import('../components/ChromeRow');
+const { PageHeader } = await import('../components/PageHeader');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -35,34 +36,62 @@ afterEach(() => {
 const tab = (id: number): TabState =>
   ({ id, url: '', title: '', loading: false, canGoBack: false, canGoForward: false, error: null, crashed: false, unresponsive: false, permissionPrompt: null, fullscreen: null, zoom: 1 }) as TabState;
 
-function render(tabs: number): HTMLElement {
-  const list = Array.from({ length: tabs }, (_, i) => tab(i + 1));
-  const state = { tabs: list, activeTabId: 1, focusAddressBarSeq: 0 } as unknown as BrowserState;
+const stateOf = (tabs: number) => ({ tabs: Array.from({ length: tabs }, (_, i) => tab(i + 1)), activeTabId: 1, focusAddressBarSeq: 0 }) as unknown as BrowserState;
+
+function renderRow(tabs: number): HTMLElement {
   const agent = { state: null, open: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
-  act(() =>
-    root.render(
-      createElement(ChromeRow, { state, tab: undefined, sidebarOpen: false, onToggleSidebar: () => undefined, profileOpen: false, onToggleProfile: () => undefined, agent }),
-    ),
-  );
+  act(() => root.render(createElement(ChromeRow, { state: stateOf(tabs), tab: undefined, sidebarOpen: false, onToggleSidebar: () => undefined, agent })));
   return host.querySelector<HTMLElement>('[data-testid="chrome-row"]')!;
 }
 
+function renderHeader(tabs: number): HTMLElement {
+  act(() => root.render(createElement(PageHeader, { state: stateOf(tabs), tab: undefined })));
+  return host.querySelector<HTMLElement>('[data-testid="page-header"]')!;
+}
+
+/** Each of `ids` is found under `parent`, in that DOM order. */
+function inOrder(parent: HTMLElement, ids: readonly string[]): void {
+  const controls = ids.map((id) => parent.querySelector(`[data-testid="${id}"]`));
+  expect(controls.map((el) => el !== null)).toEqual(ids.map(() => true));
+  for (let i = 1; i < controls.length; i++) expect(controls[i - 1]!.compareDocumentPosition(controls[i]!) & Node.DOCUMENT_POSITION_FOLLOWING, ids[i]).not.toBe(0);
+}
+
 test('chrome-row-dom-order', () => {
+  const row = renderRow(3);
+  // Each CHROME_ROW control, in that DOM order (the address bar's input sits in its .address box).
+  inOrder(row, CHROME_ROW);
+  // The tabs and New tab are the page header's, not the row's.
+  for (const id of PAGE_HEADER) expect(row.querySelector(`[data-testid="${id}"]`), id).toBeNull();
+  expect(row.querySelector('[role="tablist"]')).toBeNull();
+  // Two groups of tools round the address bar's box, each a child of the row (so each is `no-drag`).
+  const address = row.querySelector('.address')!;
+  expect(address.parentElement).toBe(row);
+  expect(address.previousElementSibling?.classList.contains('nav-buttons')).toBe(true);
+  expect(address.nextElementSibling?.classList.contains('chrome-tools')).toBe(true);
+  // No spacer elements: the row's children are the two groups, the address bar and the loading line.
+  expect([...row.children].map((child) => child.className)).toEqual(['nav-buttons', 'address', 'chrome-tools', 'progress']);
+  // The render control is the address bar's first child, a real button, then its divider, before the badge.
+  const control = address.querySelector<HTMLButtonElement>('[data-testid="render-control"]')!;
+  expect(address.firstElementChild).toBe(control);
+  expect(control.tagName).toBe('BUTTON');
+  expect(control.nextElementSibling?.className).toBe('render-control-divider');
+  expect(control.compareDocumentPosition(address.querySelector('input')!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+});
+
+test('page-header-dom-order', () => {
   for (const tabs of [1, 3]) {
-    const row = render(tabs);
-    // Each CHROME_ROW control, in that DOM order (the address bar's input sits in its .address box).
-    const controls = CHROME_ROW.map((id) => row.querySelector(`[data-testid="${id}"]`));
-    expect(controls.every((el) => el !== null)).toBe(true);
-    for (let i = 1; i < controls.length; i++)
-      expect(controls[i - 1]!.compareDocumentPosition(controls[i]!) & Node.DOCUMENT_POSITION_FOLLOWING, CHROME_ROW[i]).not.toBe(0);
-    // New tab is the tablist's next sibling, a child of the row (so it is `no-drag` as the tools are), and
-    // the address bar's box comes right after it.
-    const list = row.querySelector('[role="tablist"]')!;
-    const plus = row.querySelector<HTMLButtonElement>('[data-testid="new-tab"]')!;
+    const header = renderHeader(tabs);
+    // Each PAGE_HEADER control, in that DOM order.
+    inOrder(header, PAGE_HEADER);
+    // New tab is the tablist's next sibling, a child of the header (never inside the tablist), and the
+    // header's last control: nothing follows it.
+    const list = header.querySelector('[role="tablist"]')!;
+    const plus = header.querySelector<HTMLButtonElement>('[data-testid="new-tab"]')!;
     expect(list.nextElementSibling).toBe(plus);
-    expect(plus.parentElement).toBe(row);
+    expect(plus.parentElement).toBe(header);
     expect(list.contains(plus)).toBe(false);
-    expect(plus.nextElementSibling?.classList.contains('address')).toBe(true);
+    expect(plus.nextElementSibling).toBeNull();
+    expect(header.querySelector('[data-testid="render-control"]')).toBeNull();
     // The tablist holds tabs only, one per open tab.
     expect(list.querySelectorAll('[role="tab"]').length).toBe(tabs);
     expect(list.querySelectorAll('button:not([aria-hidden="true"]), input').length).toBe(0);

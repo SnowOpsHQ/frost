@@ -6,8 +6,9 @@
  * without bundling Zod (strict Trusted Types); the Zod schemas are in `render-profile.schema.spec.ts`.
  *
  * Implemented by `apps/desktop/src/main/browser/render-profile*.ts` (main), the `browser.setRenderProfile`
- * / `browser.clearRenderProfile` procedures, `@app/db` (pins) and the chrome's render-profile bar,
- * frame, tab badge and status-bar chip.
+ * / `browser.clearRenderProfile` procedures, `@app/db` (pins), the Browser menu (`browser-menu.spec.ts`)
+ * and the chrome's render control, notes row and custom field, the device outline, the tab badge and
+ * the status-bar chips.
  */
 
 // ---- What a profile is -----------------------------------------------------------------------
@@ -291,15 +292,16 @@ export const NETWORK_ENABLE_PARAMS = { maxTotalBufferSize: 0, maxResourceBufferS
 /** The CDP protocol version frost attaches with. */
 export const CDP_PROTOCOL_VERSION = '1.3' as const;
 
-// ---- The page-area frame and the emulated viewport ---------------------------------------------
+// ---- The emulated viewport ------------------------------------------------------------------------
 
 /**
- * While a tab has a profile, the page area shows a frame around its view: a header strip
- * (`header` px: the profile, "Reload to apply", Reset) and a border (`inset` px) on the other sides.
- * With a device preset the view is the device's width, scaled down (never up) to fit, centred, and as
- * tall as the device or the page area allows.
+ * How far a device preset's view stays inside the page area on every side (CSS px; the Browser-menu
+ * plan, D6): its outline (`RENDER_DEVICE_OUTLINE_RADIUS`, one pixel outside the view) is drawn in that
+ * room, so the page card never clips it. Without a device preset the view fills the page area, as with
+ * no profile: there is no frame around a profiled tab's view (it was `RENDER_FRAME`, a 30px header and a
+ * 4px accent border, before the render control moved what the header said into the page header).
  */
-export const RENDER_FRAME = { header: 30, inset: 4 } as const;
+export const DEVICE_FIT_INSET = 4;
 
 export interface Rect {
   readonly x: number;
@@ -320,22 +322,24 @@ export interface RenderFit {
 }
 
 /**
- * The fit of `device` in a page area of `area` (`width` × `height`), inside the frame: the view keeps
- * the device's width in CSS px (`scale` = the largest ≤ 1 that fits it) and its height up to the
- * device's or the frame's. Without a device the view fills the frame. Never negative.
+ * The fit of `device` in a page area of `area` (`width` × `height`). Without a device the view fills the
+ * area. With one the view is `DEVICE_FIT_INSET` in from every edge at most: it keeps the device's width
+ * in CSS px (`scale` = the largest ≤ 1 that fits it), centred, and its height up to the device's or the
+ * room's, from the top. Never negative.
  */
 export function fitRenderViewport(area: { readonly width: number; readonly height: number }, device: DevicePresetId): RenderFit {
-  const innerWidth = Math.max(0, Math.floor(area.width) - 2 * RENDER_FRAME.inset);
-  const innerHeight = Math.max(0, Math.floor(area.height) - RENDER_FRAME.header - RENDER_FRAME.inset);
-  const inner: Rect = { x: RENDER_FRAME.inset, y: RENDER_FRAME.header, width: innerWidth, height: innerHeight };
-  if (device === 'none') return { view: inner, emulation: null };
+  const areaWidth = Math.max(0, Math.floor(area.width));
+  const areaHeight = Math.max(0, Math.floor(area.height));
+  if (device === 'none') return { view: { x: 0, y: 0, width: areaWidth, height: areaHeight }, emulation: null };
+  const innerWidth = Math.max(0, areaWidth - 2 * DEVICE_FIT_INSET);
+  const innerHeight = Math.max(0, areaHeight - 2 * DEVICE_FIT_INSET);
   const preset = DEVICE_PRESETS[device];
   const scale = Math.max(0.05, Math.min(1, innerWidth / preset.width));
   const height = Math.max(1, Math.min(preset.height, Math.floor(innerHeight / scale)));
   const width = Math.min(innerWidth, Math.round(preset.width * scale));
   const viewHeight = Math.min(innerHeight, Math.round(height * scale));
   return {
-    view: { x: inner.x + Math.floor((innerWidth - width) / 2), y: inner.y, width, height: viewHeight },
+    view: { x: DEVICE_FIT_INSET + Math.floor((innerWidth - width) / 2), y: DEVICE_FIT_INSET, width, height: viewHeight },
     emulation: { width: preset.width, height, scale },
   };
 }
@@ -422,12 +426,43 @@ export function isCrawlerProfile(profile: RenderProfile): boolean {
   return (CRAWLER_USER_AGENTS as readonly string[]).includes(profile.userAgent);
 }
 
-/** Shown wherever a crawler user agent is in effect (the frame, the bar and the audit's Overview). */
+/** Shown wherever a crawler user agent is in effect (the render notes row and the audit's Overview). */
 export const CRAWLER_HONESTY_NOTE =
   'A crawler user agent only changes what this tab says it is. Requests still come from your network and the page is rendered by frost, so the real crawler may get different responses and render the page differently.';
 
 /** Shown while the page on screen predates the profile. */
 export const RELOAD_TO_APPLY_LABEL = 'Reload to apply' as const;
+
+/**
+ * The render control's `data-testid`s (the Browser-menu plan, D6, as lane L5 moved it): `control` is the
+ * menu button at the address bar's leading end (a `CHROME_ROW` entry, `tabs.spec.ts`), always present,
+ * that pops the render menu up; `label` its visible "Render", which drops in a narrow address bar;
+ * `warning` its warning mark while the profile or the overrides failed; `status` the visually hidden
+ * `role="status"` announcer. The summary is the status bar's alone: its profile chip
+ * (`status-render-profile`) and overrides chip (`status-tab-overrides`) toggle the notes row (`notes`,
+ * closed by `notesClose`); the profile chip carries the crawler tag (`crawler`) and the pin mark (`pin`).
+ * `customField` is the group that replaces the page header's content for a Custom… request, with its
+ * inputs (`customUserAgent`, or `customLatitude` / `customLongitude` / `customAccuracy`), `customSet`
+ * and `customCancel`.
+ */
+export const RENDER_CONTROL_TEST_IDS = {
+  control: 'render-control',
+  label: 'render-control-label',
+  warning: 'render-control-warning',
+  status: 'render-control-status',
+  crawler: 'render-crawler-tag',
+  pin: 'render-pin-mark',
+  reload: 'render-reload-mark',
+  notes: 'render-notes',
+  notesClose: 'render-notes-close',
+  customField: 'render-custom-field',
+  customUserAgent: 'render-custom-user-agent',
+  customLatitude: 'render-custom-latitude',
+  customLongitude: 'render-custom-longitude',
+  customAccuracy: 'render-custom-accuracy',
+  customSet: 'render-custom-set',
+  customCancel: 'render-custom-cancel',
+} as const;
 
 /** Shown when the profile could not be applied. */
 export const PROFILE_FAILED_NOTE = 'This profile could not be applied; the page is shown without it.' as const;
@@ -539,8 +574,8 @@ export const COOKIES_OFF_HINT =
   'Sends no cookies from this tab and keeps none it is sent, as a crawler would. Slightly slows loading in all tabs while on. The page’s script can still read and write cookies through the Cookie Store API, service-worker requests keep their cookies, and if frost cannot apply it to a request, that request is sent as normal.' as const;
 
 /**
- * Shown in the render-profile bar's "This tab only" row and in the status-bar chip's title when the
- * overrides' CDP part could not be applied (`TabState.overridesStatus` `failed`; whole-branch review).
+ * Shown in the render notes row and in the status-bar chip's title when the overrides' CDP part could not
+ * be applied (`TabState.overridesStatus` `failed`; whole-branch review).
  */
 export const TAB_OVERRIDES_FAILED_NOTE = 'Cookies off or the location could not be applied in this tab: the page may get its cookies or your real location.' as const;
 
@@ -562,3 +597,121 @@ export function tabOverridesSummary(overrides: TabOverrides): string {
   if (overrides.geolocation) parts.push(`${TAB_OVERRIDE_LABELS.geolocation} ${geolocationText(overrides.geolocation)}`);
   return parts.join(' · ');
 }
+
+// ---- The render control and the notes row (the Browser-menu plan, D6; lane L5) ---------------------------
+
+/**
+ * The render control (`render-profile.feature.md`, The render control) is one menu button at the address
+ * bar's leading end, in front of the security badge: the render icon, the visible label "Render" and a
+ * chevron, then a hairline divider. It pops the render menu up at its bottom-left
+ * (`browser.popupRenderMenu`); what the menu does is `browser-menu.spec.ts`'s. It shows no summary: it is
+ * "on" (`--accent` on `--accent-soft`) while the tab has a profile or any override, and carries a warning
+ * mark while either failed to apply. The summary is written in the status bar only, whose two chips open
+ * and close the notes row.
+ *
+ * `RenderControlTab` is what it reads of the active tab (a `TabState` fits); `RenderControlProps` its
+ * props.
+ */
+export interface RenderControlTab {
+  readonly id: number;
+  /** HTML fullscreen: the notes row is not rendered, and the custom field closes. */
+  readonly fullscreen: 'notice' | 'full' | null;
+  readonly renderProfile: TabRenderProfile | null;
+  readonly tabOverrides: TabOverrides;
+  readonly overridesStatus: RenderProfileStatus;
+}
+
+export interface RenderControlProps {
+  readonly tab: RenderControlTab | undefined;
+}
+
+/**
+ * The notes row's toggle, which the status bar's chips are (`aria-expanded`, `aria-controls`): whether the
+ * active tab's row is open, and the click that opens or closes it. The chrome keeps the open state per tab.
+ */
+export interface RenderNotesToggle {
+  readonly open: boolean;
+  readonly toggle: () => void;
+}
+
+/** The notes row's DOM id: the status chips' `aria-controls`. */
+export const RENDER_NOTES_ID = 'render-notes' as const;
+
+/** The pin mark's accessible text and the notes row's line while the profile is this site's pin (the frame's tag before). */
+export const PINNED_TO_SITE_LABEL = 'Pinned to this site' as const;
+
+/**
+ * The crawler tag while a crawler user agent is in effect (the frame's tag before): on the status bar's
+ * profile chip, wherever the summary names a crawler. It never truncates: the summary does first.
+ */
+export const NOT_THE_REAL_CRAWLER_LABEL = 'Not the real crawler' as const;
+
+/**
+ * What the control's `role="status"` span announces (never a button): the crawler tag's text, and the two
+ * failures, each in words of its own so a screen reader can tell them apart.
+ */
+export const RENDER_STATUS_TEXT = {
+  crawler: NOT_THE_REAL_CRAWLER_LABEL,
+  profileFailed: 'Render profile not applied',
+  overridesFailed: 'Tab overrides not applied',
+} as const;
+
+/**
+ * The control's accessible name and tooltip with no profile and no overrides (the toggle's, unchanged);
+ * otherwise its name and tooltip are the badge's (`badgeLabel`, then the overrides' text), which begin with
+ * it, so the visible label is in the name.
+ */
+export const RENDER_CONTROL_LABEL = 'Render profile' as const;
+export const RENDER_CONTROL_TITLE = 'Render as another device, user agent or network' as const;
+
+/** The control's visible label, after its icon (the reference's "Location ▾"). */
+export const RENDER_CONTROL_TEXT = 'Render' as const;
+
+/**
+ * The address bar's width (CSS px) below which the control's visible label drops and only its icon and
+ * chevron stay (a container query on the address bar). With the label the input keeps at least 336px
+ * there, a typical origin and a path as long; below it the label's room is the URL's. At the window's
+ * minimum (`CHROME_MIN_CONTENT_WIDTH_PX`) the address bar is 364px, so the label is dropped and the input
+ * keeps 268px; from a 780px window up (the chrome row's fixed 300 plus this) the label shows.
+ */
+export const RENDER_LABEL_MIN_ADDRESS_WIDTH_PX = 480;
+
+/**
+ * The control's sizes (CSS px, the tokens' values), which the address bar's minimum sums
+ * (`ADDRESS_MIN_WIDTH_PX`, `render-control-styles.test.ts`): an `--h-chip` pill whose inline room on
+ * either side is `inline` (`--space-2`, its 1px transparent border included), the icon `--icon-sm`, the
+ * chevron `chevron`, `gap` (`--space-1`) between the icon, the label and the chevron, and `inset`
+ * (`--space-1` plus the address bar's 1px border) between it and the address bar's start, which is the
+ * room its 4px focus ring needs inside the bar's clip. Folded (no label) it is 44 wide.
+ */
+export const RENDER_CONTROL_SIZE = { height: 28, inline: 6, icon: 16, chevron: 12, gap: 4, inset: 5, folded: 44 } as const;
+
+/** The notes row's name, and its close button's name and tooltip. */
+export const RENDER_NOTES_LABEL = 'Render notes' as const;
+export const RENDER_NOTES_CLOSE_LABEL = 'Close render notes' as const;
+
+/**
+ * The notes the row lists, in this order, whichever apply to the active tab: this site's pin, the crawler
+ * caveat, the profile's failure, CSS off (with its hint), cookies off, the location's hint while one is
+ * set, and the overrides' failure. The text wraps; nothing is truncated.
+ */
+export const RENDER_NOTE_KEYS = ['pinned', 'crawler', 'profile-failed', 'css-off', 'cookies-off', 'location', 'overrides-failed'] as const;
+export type RenderNoteKey = (typeof RENDER_NOTE_KEYS)[number];
+
+/**
+ * The notes that must not be missed: the row opens by itself each time one of them starts to apply to a
+ * tab (absent, then present), also while that tab is in the background (the row is open when it is
+ * shown). The others are behind the status bar's chips.
+ */
+export const RENDER_NOTES_THAT_OPEN = ['profile-failed', 'cookies-off', 'overrides-failed'] as const satisfies readonly RenderNoteKey[];
+
+/** The notes row's tallest: `min(30%, 120px)` of the page sheet; its list scrolls inside, reachable by keyboard. */
+export const RENDER_NOTES_MAX_HEIGHT = { percent: 30, px: 120 } as const;
+
+/**
+ * The custom field's group name, by the Custom… item that asked for it (`BrowserState.renderCustomRequest`'s
+ * `kind`), and its two buttons.
+ */
+export const RENDER_CUSTOM_FIELD_LABELS = { 'user-agent': 'Custom user agent', location: 'Custom location' } as const;
+export const RENDER_CUSTOM_SET_LABEL = 'Set' as const;
+export const RENDER_CUSTOM_CANCEL_LABEL = 'Cancel' as const;

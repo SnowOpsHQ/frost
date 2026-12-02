@@ -14,8 +14,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
 ## Decisions
 - **Floating sheets.** The workspace (between the chrome row, with any band under it, and the status
   bar) is the window's `--bg-window` holding rounded sheets, left to right: the SEO rail, the SEO
-  sheet while the sidebar is open, the page column, and the agent panel while it is open. Collapsed,
-  the agent takes no room (no rail and no gap: the page column reaches the workspace's right inset;
+  sheet while the sidebar is open, the page sheet, and the agent panel while it is open. Collapsed,
+  the agent takes no room (no rail and no gap: the page sheet reaches the workspace's right inset;
   its toggle is the chrome row's, `agent-panel.feature.md`, Toggle). The
   sheets are `WORKSPACE_GAP` (`--space-3`, 8px) apart and the same in from the window's left and
   right edges (the workspace's inline padding), but in a workspace narrower than
@@ -24,14 +24,28 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   that ruled the pieces off: the workspace's top `--divider`, the sidebar's right edge, the panel's
   left edge, the agent panel's left edge, the status bar's top rule and the DevTools drawer's top
   edge are gone.
-- **Sheets** (`WORKSPACE_SHEETS`): every one has `SHEET_RADIUS` (`--r-lg`) corners and clips its
-  content to them. The SEO rail, the SEO sheet, the open agent panel and the DevTools
-  drawer are `--bg-sheet` with `--e-sheet` ("rail, sidebar, agent panel")
+- **The page sheet** (plan v4 D1; `tabs.feature.md`, The page header). A `.page-sheet` takes the page
+  column's place in the workspace row (its flex rules and `min-width: min(var(--page-min-width), 100%)`)
+  and holds, in order, the page header (the tabs and New tab), the render notes row while open
+  (`render-profile.feature.md`, The notes row: it pushes the page column down) and the page
+  column. It is `--bg-sheet` with `--e-sheet` and `--r-lg`, clips to its corners, and its forced-colours
+  edge is a 1px transparent **outline** (outside the box), so its inset is exactly `PAGE_SHEET_INSET`
+  (`--space-1`, 4px) and the page card's `PAGE_CARD_RADIUS` (`--r-md`, 12px) is concentric with its 16.
+  The page column keeps every child and rule it had (`PAGE_AREA_COLLAPSES`, the bands and the sheets
+  that replace the page, the palette's parent) and is padded `0 --space-1 --space-1`: one inset, in one
+  place, that a collapsed page area cannot double. `PAGE_MIN_WIDTH` (320) is the sheet's outer width:
+  the page column's minimum is 0 and the page area keeps none of its own, so the view may be 312px
+  wide; no sidebar arithmetic and no narrow-window constant moved.
+- **Sheets** (`WORKSPACE_SHEETS`): every one has its `radius` corners and clips its content to them.
+  The SEO rail, the SEO sheet, the page sheet, the open agent panel and the DevTools drawer are
+  `--r-lg` (`SHEET_RADIUS`); the page card and the sheets that fill the page column in its place are
+  `--r-md` (`PAGE_CARD_RADIUS`), inside the page sheet. The SEO rail, the SEO sheet, the open agent
+  panel and the DevTools drawer are `--bg-sheet` with `--e-sheet` ("rail, sidebar, agent panel")
   and a transparent 1px border inside their own widths (forced colours drop the shadow and repaint
   the fill, and draw the border). The page card (`.page-area`) is `--bg-surface` with
   `--e-ring`, as on the canvas; the sheets that fill the page column in its place (History, Projects,
   the screenshot editor, Settings, and Help's frame, which also holds Crawl and AI answers) keep their
-  own fills and take the page card's shape: `--r-lg`, `--e-ring`. Their forced-colours edge is a
+  own fills and take the page card's shape: `--r-md`, `--e-ring`. Their forced-colours edge is a
   transparent 1px **outline** outside the box: the native view covers the page card's whole box,
   border included, and a border would move the sheets' content. The SEO sidebar's and agent panel's
   wrappers (`.seo`, `.agent`) are plain flex boxes with no fill or edge of their own; the SEO sidebar
@@ -42,13 +56,14 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   card's box (the page area, as before: `setPageBounds`), with no gap and no overlap, and main rounds
   its corners to the card's: `pageViewRadius` through `View.setBorderRadius()` (Electron 45: one
   radius for all four corners, in DIPs, so it matches at 1× and 2×; on Linux, Windows and macOS). Main
-  sets it with the view's bounds (`applyBounds`), so it follows every state: `SHEET_RADIUS` (16) in
-  the workspace, 0 in HTML fullscreen (the view fills the window: no gap, no corner) and
-  `SHEET_RADIUS − RENDER_FRAME.inset` (12) inside a render profile's page-area frame, concentric with
-  the card at the bottom (the frame's inset band, its header and its art are HTML in the card, clipped
-  to its corners; the band takes the card's radius, so its inner corner is the framed view's 12px and
-  no wedge of the card's fill shows between them; a device preset's outline follows the view's corner,
-  `RENDER_DEVICE_OUTLINE_RADIUS`).
+  sets it with the view's bounds (`applyBounds`), so it follows every state: `PAGE_CARD_RADIUS` (12;
+  `SHEET_RADIUS`, 16, before the page sheet) in the workspace, 0 in HTML fullscreen (the view fills the
+  window: no gap, no corner), with or without a render profile: there is no frame around a profiled tab's
+  view (the Browser-menu plan, D6; it took 4px off the corner, 8, until the render control replaced it).
+  Without a device preset the view fills the card; a device preset's view stays `DEVICE_FIT_INSET` (4px)
+  inside it on every side (`fitRenderViewport`), with the card's corner, and its outline, one pixel
+  outside it in that room, follows the view's corner: `RENDER_DEVICE_OUTLINE_RADIUS`, derived as the
+  view's radius + 1 (13).
   The cut-out corners still take the page's clicks (Electron's note); they lie inside the card's box.
 - **The card's box is reported whenever it changes.** The page area reports its box to main on
   every resize, and now also when it moves without changing size: in a window too narrow for the
@@ -81,7 +96,7 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `--space-1` together: the window's edges, rail | sheet, sheet | page, page | agent, the DevTools
   drawer's gap, and the bands' inset and gap above the workspace, so their edges stay on the sheets'.
   The two gaps inside the page column above the page card (the command palette's band and a Projects
-  run's band) stay `--space-3`: they cost no width, and Projects' rules keep to its own container's
+  run's band) are the page sheet's `--space-1` at every width: they cost no width, and Projects' rules keep to its own container's
   queries (`projects-sheet-stacks-by-its-own-width`). One rule:
   `@container chrome (width < 700px)` on `.chrome` (`container: chrome / inline-size`), whose width
   is the workspace's (its stack spans the chrome's one column); the DevTools drawer's section
@@ -127,21 +142,21 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   covers the 4px gap and the pane's own 4px edge beside it (never the page card, which the native view
   covers), so its hit area and focus line stay as they were. Drag, keys, ranges and storage are
   unchanged.
-- **Bands.** The permission prompt, the find bar, the render-profile editor bar and the update notice
-  are chrome rows above the workspace, already `--space-3` in from the window's edges with
+- **Bands.** The permission prompt, the find bar and the update notice are chrome rows above the workspace, already `--space-3` in from the window's edges with
   `--space-3` under each (the canvas's band slot), so their edges line up with the sheets' and a band
   pushes the whole workspace down, alone or together, as before. Unchanged.
-- **The command palette's band** stays at the top of the page column on the window's fill, pushing
-  the page card down; its card is `--r-lg` with `--e-ring` as before. Its padding is the canvas's,
-  `0 0 --space-3` (it was `--space-4` by `--space-5`, with a `--divider` rule under it): the card
-  spans the column's width up to `--palette-width`, centred, and `WORKSPACE_GAP` separates it from the
-  page card. The band's height (`PALETTE_SHEET_HEIGHT`) and the page's minimum below it are unchanged.
+- **The command palette's band** stays at the top of the page column, pushing the page card down. It
+  is transparent (the page sheet shows through; it was the window's fill) and its card is `--r-md` with
+  `--e-ring`. Its padding is `0 0 --space-1` (the canvas's `--space-3` until the page sheet: the gap
+  under it is now the sheet's inset, `PAGE_SHEET_INSET`): the card spans the column's width up to
+  `--palette-width`, centred. The band's height (`PALETTE_SHEET_HEIGHT`) and the page's minimum below it
+  are unchanged (`command-palette.feature.md`).
 - **Sheets in the page column.** History, Projects, the screenshot editor, Settings and Help (and
   Crawl and AI answers in Help's frame) fill the page column as before, as rounded sheets; the page
   area under them is zero-high and hidden (`PAGE_AREA_COLLAPSES`: `visibility: hidden`, so its ring
   and outline do not draw a line at the column's foot). A Projects capture run is a band of
-  `--projects-run-band` above the page card, now a sheet with `WORKSPACE_GAP` under it in place of its
-  `--divider` rule. The error and crash panels and the new-tab view fill the page card and are clipped
+  `--projects-run-band` above the page card, now a sheet with `--space-1` (`PAGE_SHEET_INSET`; it was
+  `WORKSPACE_GAP` before the page sheet) under it in place of its `--divider` rule. The error and crash panels and the new-tab view fill the page card and are clipped
   to its corners.
 - **The DevTools drawer** is a sheet under the workspace row, `WORKSPACE_GAP` below it and as wide as
   the row; it keeps the page at least `DEVTOOLS_HEIGHT.pageMinVisible` above it, gap counted (its CSS
@@ -187,16 +202,26 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `WORKSPACE_GAP` and `SHEET_RADIUS` are their tokens' values in `SIGNAL_TOKENS`;
   `workspaceRowChrome` counts the SEO rail and one to three gaps (the page | agent gap only while the
   agent is open, nothing else for the collapsed agent); `workspaceRowWidth` takes the inset off
-  both sides; `pageViewRadius` is 16, 0 in fullscreen (framed or not) and 12 framed;
-  `RENDER_DEVICE_OUTLINE_RADIUS` is 13.
+  both sides; `pageViewRadius` is 12, 0 in fullscreen, with or without a render profile;
+  `RENDER_DEVICE_OUTLINE_RADIUS` is that radius + 1, 13, and the outline's `rx` reads it.
 - **Scenario: workspace-is-padded-and-gapped** (same file) — `.workspace-stack` has inline padding
   `--space-3` and no block padding, no border, and clips 1px outside itself (`overflow: clip`,
   `overflow-clip-margin: 1px`); `.workspace` and `.seo` have
   `gap: var(--space-3)` and no border, fill or overflow clip; `.agent` has no border or fill; the
   status bar has no border and no fill; no rule in any renderer stylesheet draws a `--divider` edge on
-  `.workspace-stack`, `.seo`, `.seo-panel`, `.agent`, `.status-bar` or `.devtools`.
+  `.workspace-stack`, `.seo`, `.seo-panel`, `.agent`, `.status-bar` or `.devtools`; the command
+  palette's band is padded `0 0 --space-1` and transparent, its card `--r-md`, and a running Projects
+  band's bottom margin is `--space-1`.
+- **Scenario: page-sheet-holds-the-header-and-the-page-column** (same file) — `.page-sheet` is a flex
+  column, `flex: 1 1 auto`, `min-width: min(var(--page-min-width), 100%)`, `min-height: 0`; `.page-column`
+  is padded `0 --space-1 --space-1` (`PAGE_SHEET_INSET`) with `min-width: 0`, and `.page-area` sets no
+  minimum width; `SHEET_RADIUS` less `PAGE_SHEET_INSET` is `PAGE_CARD_RADIUS` (concentric corners); in
+  `App.tsx` the page sheet holds the page header, then the page column with the page area, between the
+  SEO sidebar and the agent panel.
 - **Scenario: sheets-are-rounded-and-raised** (same file) — every `WORKSPACE_SHEETS` entry resolves
-  (its stylesheet, then `styles.css`, which loads last) `border-radius: var(--r-lg)`, its `fill` as
+  (its stylesheet, then `styles.css`, which loads last) its `radius` as its border radius (`--r-lg`
+  for the page sheet and the sheets beside it, `--r-md` for the page card and the sheets that replace
+  it), its `fill` as
   its background, its `elevation` as its box-shadow, its edge (`border: 1px solid transparent`, or
   `outline: 1px solid transparent`) and an overflow that clips (`clip`, or the `hidden` / `auto` it
   had).
@@ -209,8 +234,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `SEO_BODY_NARROW_PADDING`, and each `NARROW_PANEL_WRAPS` rule wraps there (its stylesheet's
   `seo-panel` query) and nowhere outside it, the query coming after every top-level rule of each
   selector it overrides (at the same weight the later rule wins: written before them, it had no
-  effect on the toggles); `.render-frame` takes the card's radius
-  (`border-radius: inherit`).
+  effect on the toggles); no rule styles a render-profile frame round the view (`.render-frame`, its
+  header, its art or device rect): a device preset's outline (`.render-outline`) is all it draws.
 - **Scenario: entrance-animations-end** (same file) — no rule in any renderer stylesheet runs an
   animation with `both` or `forwards` fill.
 - **Scenario: narrow-window-keeps-the-sheets-whole** (e2e `workspace.e2e.ts`) — the chrome laid out
@@ -251,33 +276,35 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
 - **Scenario: drawer-keeps-the-page-gap-counted** (`renderer/__tests__/devtools-view.test.ts`) — the
   drawer's column is its parent's height less the workspace's gap (`WORKSPACE_GAP`, or the tight one).
 - **Scenario: page-view-is-rounded** (`main/browser/__tests__/controller.test.ts`) — with its bounds
-  main sets the view's radius to `pageViewRadius`: 16 in the page area, 0 in HTML fullscreen (notice
-  and full), 16 again on leaving it; one radius with each `setBounds`.
-- **Scenario: framed-view-is-rounded** (`main/browser/__tests__/render-profile.test.ts`) — 12 while
-  the tab has a render profile (the page area resized too), 16 once it is reset.
+  main sets the view's radius to `pageViewRadius`: 12 in the page area, 0 in HTML fullscreen (notice
+  and full), 12 again on leaving it; one radius with each `setBounds`.
+- **Scenario: profiled-view-keeps-the-card-corner** (`main/browser/__tests__/render-profile.test.ts`) —
+  12 while the tab has a render profile with a device preset (the page area resized too), and once it
+  is reset.
 - **Scenario: page-view-matches-the-card** (e2e `workspace.e2e.ts`; Linux, Windows and macOS) — in
   each state (the SEO sidebar open and collapsed, at its narrowest and widest; the agent panel open
-  and collapsed; the find bar and the render-profile editor bar, alone and together; the DevTools
+  and collapsed; the find bar and the render notes row, alone and together; the DevTools
   drawer; the palette's band; two window sizes; a narrow chrome with the page held at its minimum,
   the agent panel opening and collapsing beside the open SEO sheet; with the agent collapsed the card
   reaches the workspace's right inset) the view's bounds equal the page card's box (`x`, `y`,
   `width`, `height` each within 1px), the sheets beside it stand `WORKSPACE_GAP` off it, and the
   radius main last set on the view is `pageViewRadius` of that state, read from a spy the test puts on
   the `View` prototype's `setBorderRadius` (Electron has no getter: this proves the value main passed
-  on each OS, not the drawing, which `page-view-corner-is-drawn-rounded` checks); with a render profile the view
-  sits in the frame (`fitRenderViewport`) with radius 12; in HTML fullscreen it fills the window with
-  radius 0, and gets 16 back on leaving. The permission prompt keeps its own e2e
+  on each OS, not the drawing, which `page-view-corner-is-drawn-rounded` checks); with a render profile and
+  no device preset the view still fills the card, and with a device preset it sits `DEVICE_FIT_INSET`
+  inside it (`fitRenderViewport`), both with radius 12; in HTML fullscreen it fills the window with
+  radius 0, and gets 12 back on leaving. The permission prompt keeps its own e2e
   (`permissions.e2e.ts`: the view starts below the band); the update notice is a band of the same
   slot, so it moves the card as the find bar does.
 - **Scenario: page-view-corner-is-drawn-rounded** (e2e `workspace.e2e.ts`; Linux, Windows and macOS; skipped on
   a Wayland desktop, whose screen capture waits for a person through a portal) — that the corner is drawn
   rounded, not only asked for: a page of one flat colour (`#ff00ff`, the same in an RGBA and a BGRA bitmap) in
   the default state, the window inside its display's work area and in front, the view lined up with the card
-  (as above, radius 16). Main captures the screen (`desktopCapturer`, `types: ['screen']`, at the display's
+  (as above, radius 12). Main captures the screen (`desktopCapturer`, `types: ['screen']`, at the display's
   device pixels) and, at each of the view's four corners, along the diagonal into the view: the pixel one in
   is not the page's colour (a square corner's would be), the pixel half the radius in is, and the first page
-  pixel is within two pixels of where a 16px arc crosses the diagonal (`16 × (1 − 1/√2)`, 4.7px, times the
-  scale). The capture of the view and a margin is attached to the report. First run, CI probe 44184038657:
+  pixel is within two pixels of where the 12px arc crosses the diagonal (`12 × (1 − 1/√2)`, 3.5px, times the
+  scale; 16px and 4.7px before the page sheet). The capture of the view and a margin is attached to the report. First run, CI probe 44184038657:
   on the Linux (xvfb), Windows and macOS runners alike, at 1×, the first page pixel is 5px in at every corner
   and one pixel in is the window's background; with the radius forced to 0 under the spy (probe 44184888383),
   it fails on each, one pixel in the page's colour.

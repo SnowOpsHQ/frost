@@ -18,7 +18,8 @@ line maps to one named test.
   chrome's DOM, so the drawer, like the palette's sheet, takes a band of the chrome: a row under the
   workspace (the page column and the SEO sidebar, since the Batch B integration; a floating sheet
   `WORKSPACE_GAP` under the workspace row since the workspace's layout, `workspace-layout.feature.md`,
-  the gap counted in the page's minimum), so the page area above it shrinks, and the chrome reports the smaller area through the existing
+  the gap counted in the page's minimum; the page area ends the page sheet's `--space-1` inset above
+  the sheet's foot, so one gap plus that inset above the drawer), so the page area above it shrinks, and the chrome reports the smaller area through the existing
   `browser.setPageBounds`. Its height is set by an SVG strut's `height` attribute (never `style=`:
   strict CSP), clamped to `DEVTOOLS_HEIGHT` in the chrome and by `max-height` in the CSS. It is
   resized by dragging its top edge (a `separator`, also Arrow / Page Up and Down). Open, height and
@@ -327,7 +328,8 @@ line maps to one named test.
 ## Chrome helpers (`renderer/__tests__/devtools-view.test.ts`, `devtools-palette.test.ts`)
 - **Scenario: drawer-height-clamped** — the stored height parses or falls back to the default;
   dragging and keys clamp it to `[min, column − pageMinVisible]`, and the resize edge states that
-  range (`aria-valuemin`, `aria-valuemax`, `aria-valuenow`).
+  range (`aria-valuemin`, `aria-valuemax`, `aria-valuenow`). `pageMinVisible` (160px) is the page
+  sheet's height, its 40px header and 4px foot inset included: the tab's view keeps 116px.
 - **Scenario: drawer-state-from-storage** — open, height and tab read back from storage, with
   defaults for missing or bad values.
 - **Scenario: network-filters** — type, third-party only, failed only (a failure or a status from
