@@ -18,7 +18,7 @@ import {
   PALETTE_TOO_SHORT_MESSAGE,
 } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
-import { QUICK_RENDER_PROFILES } from '@app/specs/render-profile.spec';
+import { QUICK_RENDER_PROFILES, RENDER_CONTROL_TEST_IDS } from '@app/specs/render-profile.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { closeApp, launchApp } from './harness';
@@ -613,10 +613,12 @@ test('palette-runs-a-render-profile', async () => {
   await expect(palette()).toHaveCount(0);
   await expect(page.getByTestId('command-palette-status')).toHaveText(`Render profile: ${quick.label}`);
 
-  // On the tab, in the status bar and the frame; after a reload the page sees the crawler's user agent.
+  // On the tab, in the status bar and on the render chip, whose Reload to apply reloads the page: it then
+  // sees the crawler's user agent.
   await expect(badge()).toHaveAttribute('data-status', 'active');
   await expect(chip()).toContainText('Googlebot smartphone');
-  await page.getByTestId('render-frame-reload').click();
+  await expect(page.getByTestId(RENDER_CONTROL_TEST_IDS.chip)).toHaveAttribute('data-summary', /Googlebot smartphone/);
+  await page.getByTestId(RENDER_CONTROL_TEST_IDS.reload).click();
   await expect.poll(() => run(id, 'navigator.userAgent')).toContain('Googlebot');
   await expect.poll(() => run(id, 'innerWidth')).toBe(412);
 
@@ -628,6 +630,7 @@ test('palette-runs-a-render-profile', async () => {
   await expect(palette()).toHaveCount(0);
   await expect(badge()).toHaveCount(0);
   await expect(chip()).toHaveCount(0);
+  await expect(page.getByTestId(RENDER_CONTROL_TEST_IDS.chip)).toHaveCount(0);
   await run(id, 'location.reload()');
   await expect.poll(() => run(id, 'navigator.userAgent')).not.toContain('Googlebot');
 });

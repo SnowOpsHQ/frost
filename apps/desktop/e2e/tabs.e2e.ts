@@ -110,13 +110,13 @@ test('new-tab-button-opens-empty-tab', async () => {
   await expect.poll(attachedViewIds).toEqual([]);
 });
 
-/** Where New tab sits: its gap to the last tab, and against the tablist's, the render-profile toggle's and the header's boxes. */
+/** Where New tab sits: its gap to the last tab, and against the tablist's, the render control's and the header's boxes. */
 const newTabFacts = () =>
   page.getByTestId('page-header').evaluate((el) => {
     const list = el.querySelector('[role="tablist"]')!;
     const last = [...list.querySelectorAll('.tab')].at(-1)!.getBoundingClientRect();
     const plus = el.querySelector('[data-testid="new-tab"]')!.getBoundingClientRect();
-    const toggle = el.querySelector('[data-testid="render-profile-toggle"]')!.getBoundingClientRect();
+    const toggle = el.querySelector('[data-testid="render-control"]')!.getBoundingClientRect();
     const box = el.getBoundingClientRect();
     return {
       afterLastTab: plus.left - last.right,
@@ -124,7 +124,7 @@ const newTabFacts = () =>
       listRight: list.getBoundingClientRect().right,
       size: [plus.width, plus.height],
       inHeader: plus.left >= box.left - 0.5 && plus.right <= box.right + 0.5,
-      // The render-profile toggle at the header's end, after New tab, whole.
+      // The render control at the header's end, after New tab, whole.
       toggleAtEnd: toggle.left >= plus.right && Math.abs(box.right - parseFloat(getComputedStyle(el).paddingRight) - toggle.right) <= 0.5,
       scrolls: list.scrollWidth > list.clientWidth,
     };
@@ -468,11 +468,11 @@ test('chrome-row-holds-address-and-tools', async () => {
         return Math.abs(r.top + r.height / 2 - (box.top + box.height / 2));
       }),
       // No tab, tablist or New tab in the row: they are the page header's.
-      tabsInRow: el.querySelectorAll('[role="tablist"], [role="tab"], [data-testid="new-tab"], [data-testid="render-profile-toggle"]').length,
+      tabsInRow: el.querySelectorAll('[role="tablist"], [role="tab"], [data-testid="new-tab"], [data-testid="render-control"]').length,
       // The address bar centred in the room between the two groups (its auto margins), and those groups'
       // fixed --space-6 margins plus the row's gap on either side of it.
       address: { width: address.width, before: address.left - el.querySelector('.nav-buttons')!.getBoundingClientRect().right, after: el.querySelector('.chrome-tools')!.getBoundingClientRect().left - address.right },
-      bands: ['.prompt-slot', '.render-slot', '.find-slot', '.page-sheet'].map(below),
+      bands: ['.prompt-slot', '.find-slot', '.page-sheet'].map(below),
       bottom: box.bottom,
     };
   }, [...CHROME_ROW]);
@@ -509,9 +509,9 @@ test('page-header-heads-the-page-sheet', async () => {
         const r = c!.getBoundingClientRect();
         return Math.abs(r.top + r.height / 2 - (box.top + box.height / 2));
       }),
-      // New tab right after the tablist, then the render-profile toggle; neither inside it.
+      // New tab right after the tablist, then the render control; neither inside it.
       newTabIsNextSibling: list.nextElementSibling === el.querySelector('[data-testid="new-tab"]'),
-      toggleFollowsNewTab: list.nextElementSibling?.nextElementSibling === el.querySelector('[data-testid="render-profile-toggle"]'),
+      toggleFollowsNewTab: list.nextElementSibling?.nextElementSibling === el.querySelector('[data-testid="render-control"]'),
       listHoldsOnlyTabs: [...list.querySelectorAll('input, button:not([aria-hidden="true"]), [data-testid="new-tab"]')].length === 0,
       tabsInList: list.querySelectorAll('[role="tab"]').length,
       // The page area: right under the header, the sheet's inset in from its other three edges.
@@ -560,7 +560,7 @@ test('chrome-row-tab-order', async () => {
     await page.keyboard.press('Shift+Tab');
     await expect(page.getByTestId(id), `Shift+Tab to ${id}`).toBeFocused();
   }
-  // The page header: the active tab (the tablist's one Tab stop), New tab, the render-profile toggle; and back.
+  // The page header: the active tab (the tablist's one Tab stop), New tab, the render control; and back.
   await activeTab().focus();
   for (const id of PAGE_HEADER.slice(1)) {
     await page.keyboard.press('Tab');
@@ -678,7 +678,7 @@ const headerFacts = () =>
       scrolls: list.scrollWidth > list.clientWidth,
       listWidth: list.getBoundingClientRect().width,
       newTab: size('new-tab'),
-      toggle: size('render-profile-toggle'),
+      toggle: size('render-control'),
       inside: parts.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
     };
   });
@@ -1021,8 +1021,8 @@ test('tab-into-a-half-visible-active-tab', async () => {
     list.scrollLeft = 60;
   });
   expect(await tablist().evaluate((list) => list.scrollLeft)).toBeCloseTo(60, 0);
-  // From the render-profile toggle back over New tab (the tablist's next sibling) into the active tab.
-  await page.getByTestId('render-profile-toggle').focus();
+  // From the render control back over New tab (the tablist's next sibling) into the active tab.
+  await page.getByTestId('render-control').focus();
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByTestId('new-tab')).toBeFocused();
   await page.keyboard.press('Shift+Tab');
