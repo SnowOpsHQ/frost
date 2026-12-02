@@ -4,7 +4,8 @@ Spec: `specs/agent-approvals.spec.ts` (`decide`, `grantOriginFor`, `approvalOrig
 `runTargetFor`, `pageUrlOf`, `isPublicPage`, `isGrantOrigin`, `canGrant`, `isTabBound`,
 `isSafeInputJson`, `TOOL_RUN_VIAS`, `APPROVAL_TIMEOUT_MS`, `APPROVAL_DECISIONS`,
 `TOOL_ACTIVITY_STATUSES`, `TOOL_ERROR_MESSAGES`, `APPROVAL_DISPLAY_MAX_CHARS`, `MAX_AGENT_GRANTS`,
-`AGENT_GRANT_TABLES`, `READ_TOOLS_PREFERENCE_KEY`), `specs/agent-tools.spec.ts` (`AGENT_TOOLS`,
+`AGENT_GRANT_TABLES`, `READ_TOOLS_PREFERENCE_KEY`, `BROKER_ANSWERED_TOOLS`, `isBrokerAnswered`,
+`ShowSurfaceAnswer`, `SHOW_SURFACE_SOURCE`), `specs/agent-tools.spec.ts` (`AGENT_TOOLS`,
 `toolRisk`, `isGrantable`, `isMcpToolName`, `TOOL_ERROR_CODES`, `TOOL_RESULT_MAX_CHARS`,
 `UNSAFE_INPUT_CHARS`, `isSafeInputText`),
 `specs/agent-protocol.schema.ts` (`tool.invoke`, `tool.result`, `ToolResultSchema`,
@@ -65,6 +66,16 @@ named test.
 - **Output is untrusted data.** Every result is `{ untrusted: true, source, data }`, `data` capped at
   `TOOL_RESULT_MAX_CHARS` of JSON text (over it: `{ truncated, originalChars, json }` with the text
   cut), checked with `ToolResultSchema`. Errors carry only `TOOL_ERROR_MESSAGES`.
+- **A tool that runs nothing is answered by the broker** (agent surfaces, `docs/plans/agent-surfaces.md`
+  Decision 7; `BROKER_ANSWERED_TOOLS`, `isBrokerAnswered`). `show_surface` is `read` risk and reads
+  nothing: once the chat's checks pass (allowed for the chat, the agent entitled, a new call id) and
+  `reparse` has parsed its input, the broker checks the surface (`checkSurface`) and answers it as
+  data (`ShowSurfaceAnswer`): `{ shown: true }` or `{ shown: false, refused }`. It never asks (read
+  tools off, a private page and no page in the tab change nothing), never reaches the runner, and
+  `decide()` never sees it. A turn shows at most `AGENT_SURFACE_LIMITS.maxSurfacesPerTurn` surfaces;
+  the next answers `shown: false`, and a new turn (`register`) starts the count again. The resolved
+  surface is kept with the call's activity (`ToolActivity.surface`), the one verdict the session
+  draws.
 - **Grants are cached in main and written at once.** Revoking (one or all) and turning read tools off
   take effect before the write; a grant and read tools on only after it. Until the grants are loaded
   nothing is granted and read tools ask, and what was taken away meanwhile is applied to what the
@@ -127,6 +138,13 @@ named test.
 - `pending-view`: the request view's fields, its truncated display input and `onChange`.
 - `injection-cannot-escalate`: page text telling the model to click leads to an approval request,
   not a click.
+- `surface-never-asks`: `show_surface` is answered `shown: true` with the read switch off, on a
+  private page and with no page in the tab, and the activity keeps the resolved surface; a surface
+  main's check refuses answers `shown: false` with a reason and keeps none; the runner is never
+  called and no approval is asked; a chat whose allowed tools leave it out is `not-allowed`; an
+  input the schema refuses is `invalid-input`.
+- `turn-shows-few-surfaces`: a turn's surface past `maxSurfacesPerTurn` answers `shown: false`; a
+  refused one does not count; a new turn starts the count again.
 - `injection-with-click-grant-by-design`: with a click grant on the site, page text there can steer
   a click (by design; the grants page says so), but not a script, a navigation elsewhere, or a click
   on another site.

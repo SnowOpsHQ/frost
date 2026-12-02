@@ -94,7 +94,7 @@ function fakeDeps() {
     },
     /** The broker runs (or refuses) a call: its activity, then its result. */
     brokerRan: (chatId: string, callId: string, toolName: string, result: ToolResult) => {
-      fake.activity.push({ chatId, callId, toolName, status: result.ok ? 'done' : 'denied', code: result.ok ? null : result.error.code, approvalId: null, updatedAt: 1 });
+      fake.activity.push({ chatId, callId, toolName, status: result.ok ? 'done' : 'denied', code: result.ok ? null : result.error.code, approvalId: null, updatedAt: 1, surface: null });
       for (const listener of [...changes]) listener();
       for (const listener of [...results]) listener(chatId, callId, toolName, result);
     },
