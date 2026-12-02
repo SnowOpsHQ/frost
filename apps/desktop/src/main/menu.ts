@@ -7,7 +7,9 @@ import { COMMAND_PALETTE_MENU_ID, COMMAND_PALETTE_MENU_LABEL } from '@app/specs/
 import { DEVTOOLS_MENU_ACCELERATOR, DEVTOOLS_MENU_ID, DEVTOOLS_MENU_LABEL } from '@app/specs/devtools.spec';
 import { HISTORY_MENU_LABEL, POLISH_MENU_IDS } from '@app/specs/browser-polish.spec';
 import { SETTINGS_MENU } from '@app/specs/account-settings.spec';
+import type { BrowserMenuItemId } from '@app/specs/browser-menu.spec';
 import type { BrowserController } from './browser/controller';
+import { browserApplicationMenu } from './browser-menu';
 import { helpMenu, type HelpMenuCommands } from './help/menu';
 
 // The application menu (spec `tabs.feature.md`, Menu). Tab shortcuts are menu accelerators handled
@@ -34,6 +36,10 @@ export interface AppMenuCommands extends TabCommands, HelpMenuCommands {
   showHistory?(): void;
   // The Settings view (`account-settings.feature.md`), in the window the menu acted on; optional so other fakes need not grow.
   showSettings?(windowId?: number): void;
+  // The Browser menu (`browser-menu.feature.md`): an item was chosen; main acts on the tab its last sync
+  // saw (`createBrowserMenuSync`). Flat and optional, so other fakes need not grow and a `Proxy` fake
+  // answers it like any other key.
+  browserMenuItem?(id: BrowserMenuItemId): void;
 }
 
 /** The menu items browser polish adds (`browser-polish.spec.ts`, `POLISH_MENU_IDS`): File, Edit and History. */
@@ -187,9 +193,13 @@ export function appMenuTemplate(commands: AppMenuCommands, platform: NodeJS.Plat
     ],
   };
 
+  // The Browser menu (`browser-menu.feature.md`): the render settings, right after Tab. Its items are
+  // synced in place from the active tab's state (`browser-menu.ts`); no accelerators.
+  const browser = browserApplicationMenu((id) => commands.browserMenuItem?.(id));
+
   // Help (`help.feature.md`): last in the menu bar on every platform.
   const help = helpMenu(commands);
-  if (!mac) return [file, edit, view, history, tab, help];
+  if (!mac) return [file, edit, view, history, tab, browser, help];
   // The app menu written out (the role's own submenu has no place for Clear Browsing Data…).
   const appMenu: MenuItemConstructorOptions = {
     role: 'appMenu',
@@ -216,6 +226,7 @@ export function appMenuTemplate(commands: AppMenuCommands, platform: NodeJS.Plat
     view,
     history,
     tab,
+    browser,
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] },
     help,
   ];
