@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { SIGNAL_TOKENS } from '@app/specs/design-tokens.spec';
-import { RENDER_FRAME } from '@app/specs/render-profile.spec';
+import { DEVICE_FIT_INSET } from '@app/specs/render-profile.spec';
 import { SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
 import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, CHROME_ROW, PAGE_HEADER_HEIGHT_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
 import { TITLE_BAR_OVERLAY_COLOURS, WINDOW_DRAG_STRIP_PX } from '@app/specs/title-bar.spec';
@@ -348,16 +348,14 @@ test('workspace-layout-values', () => {
   expect(workspaceRowWidth(626) - 320 - workspaceRowChrome({ sidebar: true, agent: false }, workspaceGap(626))).toBe(242);
   expect(workspaceRowWidth(588) - 320 - workspaceRowChrome({ sidebar: true, agent: false }, workspaceGap(588))).toBe(204);
   expect(SEO_BODY_NARROW_PADDING).toEqual({ token: '--space-1', belowContentWidth: 298 });
-  // The page card's corner (PAGE_CARD_RADIUS), concentric with the page sheet's; the frame's inset less inside it.
-  expect(pageViewRadius({ fullscreen: false, framed: false })).toBe(12);
-  expect(pageViewRadius({ fullscreen: true, framed: false })).toBe(0);
-  expect(pageViewRadius({ fullscreen: true, framed: true })).toBe(0);
-  expect(pageViewRadius({ fullscreen: false, framed: true })).toBe(12 - RENDER_FRAME.inset);
-  expect(pageViewRadius({ fullscreen: false, framed: true })).toBe(8);
-  // A device preset's outline, one pixel outside the framed view, follows its corner.
-  expect(RENDER_DEVICE_OUTLINE_RADIUS).toBe(pageViewRadius({ fullscreen: false, framed: true }) + 1);
-  expect(RENDER_DEVICE_OUTLINE_RADIUS).toBe(9);
-  expect(read('components/RenderProfile.tsx')).toMatch(/<rect className="render-frame-device"[^>]*rx=\{RENDER_DEVICE_OUTLINE_RADIUS\}/);
+  // The page card's corner (PAGE_CARD_RADIUS), concentric with the page sheet's, with or without a render profile.
+  expect(pageViewRadius({ fullscreen: false })).toBe(12);
+  expect(pageViewRadius({ fullscreen: true })).toBe(0);
+  // A device preset's outline, one pixel outside its view (in the DEVICE_FIT_INSET room, so never clipped), follows its corner.
+  expect(DEVICE_FIT_INSET).toBeGreaterThanOrEqual(2);
+  expect(RENDER_DEVICE_OUTLINE_RADIUS).toBe(pageViewRadius({ fullscreen: false }) + 1);
+  expect(RENDER_DEVICE_OUTLINE_RADIUS).toBe(13);
+  expect(read('components/RenderProfile.tsx')).toMatch(/<rect className="render-outline-device"[^>]*rx=\{RENDER_DEVICE_OUTLINE_RADIUS\}/);
 });
 
 test('workspace-is-padded-and-gapped', () => {
@@ -509,8 +507,8 @@ test('narrow-window-styles', () => {
       expect(outside.get(property), `${wrap.selector} { ${property} } at a width the minimum fits`).not.toBe(value);
     }
   }
-  // The render profile's frame takes the card's radius: its inset band's inner corner is the framed view's.
-  expect(resolved(['styles.css'], '.render-frame').get('border-radius')).toBe('inherit');
+  // No frame is drawn round a profiled tab's view: only a device preset's outline, on the page card.
+  expect(rules(read('styles.css')).filter(({ selector }) => /\.render-frame(?:-header|-summary|-icon|-caveat|-failed|-art|-device)?\b(?!-)/.test(selector))).toEqual([]);
 });
 
 /** Each `@container <name> (<condition>) { … }` block of `file`: its condition and the declarations of its rules by selector. */

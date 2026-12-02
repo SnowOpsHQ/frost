@@ -111,7 +111,7 @@ async function cardMatches(radius: number, view: (card: Box) => Box = (card) => 
     .toBe('ok');
 }
 
-const PLAIN = pageViewRadius({ fullscreen: false, framed: false });
+const PLAIN = pageViewRadius({ fullscreen: false });
 
 test('default-width-keeps-its-layout', async () => {
   // The default 1280px window (the chrome laid out at that width: a tiling window manager ignores the
@@ -221,16 +221,18 @@ test('page-view-matches-the-card', async () => {
     await page.getByTestId('find-close').click();
     await expect(page.getByTestId('find-bar')).toHaveCount(0);
     await cardMatches(PLAIN);
-    // A render profile: the view sits in the page-area frame, its corner the card's less the inset.
+    // A render profile with no device preset: no frame, the view still fills the card at its corner.
     await page.getByTestId('render-quick-no-javascript').click();
     await page.getByTestId('render-profile-close').click();
-    await expect(page.getByTestId('render-frame')).toBeVisible();
-    await cardMatches(pageViewRadius({ fullscreen: false, framed: true }), (card) => {
+    await expect(page.getByTestId('tab-render-profile')).toBeVisible();
+    await cardMatches(PLAIN, (card) => {
       const { view } = fitRenderViewport(card, 'none');
       return { x: card.x + view.x, y: card.y + view.y, width: view.width, height: view.height };
     });
-    await page.getByTestId('render-frame-reset').click();
-    await expect(page.getByTestId('render-frame')).toHaveCount(0);
+    await page.getByTestId('render-profile-toggle').click();
+    await page.getByTestId('render-reset').click();
+    await page.getByTestId('render-profile-close').click();
+    await expect(page.getByTestId('tab-render-profile')).toHaveCount(0);
     await cardMatches(PLAIN);
     // The DevTools drawer under the row.
     await menu(DEVTOOLS_MENU_ID);

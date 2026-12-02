@@ -57,12 +57,12 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   radius for all four corners, in DIPs, so it matches at 1× and 2×; on Linux, Windows and macOS). Main
   sets it with the view's bounds (`applyBounds`), so it follows every state: `PAGE_CARD_RADIUS` (12;
   `SHEET_RADIUS`, 16, before the page sheet) in the workspace, 0 in HTML fullscreen (the view fills the
-  window: no gap, no corner) and `PAGE_CARD_RADIUS − RENDER_FRAME.inset` (8) inside a render profile's
-  page-area frame, concentric with the card at the bottom (the frame's inset band, its header and its
-  art are HTML in the card, clipped to its corners; the band takes the card's radius, so its inner
-  corner is the framed view's 8px and no wedge of the card's fill shows between them; a device preset's
-  outline follows the view's corner, `RENDER_DEVICE_OUTLINE_RADIUS`, derived as the framed view's
-  radius + 1: 9).
+  window: no gap, no corner), with or without a render profile: there is no frame around a profiled tab's
+  view (the Browser-menu plan, D6; it took 4px off the corner, 8, until the render control replaced it).
+  Without a device preset the view fills the card; a device preset's view stays `DEVICE_FIT_INSET` (4px)
+  inside it on every side (`fitRenderViewport`), with the card's corner, and its outline, one pixel
+  outside it in that room, follows the view's corner: `RENDER_DEVICE_OUTLINE_RADIUS`, derived as the
+  view's radius + 1 (13).
   The cut-out corners still take the page's clicks (Electron's note); they lie inside the card's box.
 - **The card's box is reported whenever it changes.** The page area reports its box to main on
   every resize, and now also when it moves without changing size: in a window too narrow for the
@@ -202,8 +202,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `WORKSPACE_GAP` and `SHEET_RADIUS` are their tokens' values in `SIGNAL_TOKENS`;
   `workspaceRowChrome` counts the SEO rail and one to three gaps (the page | agent gap only while the
   agent is open, nothing else for the collapsed agent); `workspaceRowWidth` takes the inset off
-  both sides; `pageViewRadius` is 12, 0 in fullscreen (framed or not) and 8 framed;
-  `RENDER_DEVICE_OUTLINE_RADIUS` is the framed radius + 1, 9.
+  both sides; `pageViewRadius` is 12, 0 in fullscreen, with or without a render profile;
+  `RENDER_DEVICE_OUTLINE_RADIUS` is that radius + 1, 13, and the outline's `rx` reads it.
 - **Scenario: workspace-is-padded-and-gapped** (same file) — `.workspace-stack` has inline padding
   `--space-3` and no block padding, no border, and clips 1px outside itself (`overflow: clip`,
   `overflow-clip-margin: 1px`); `.workspace` and `.seo` have
@@ -234,8 +234,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `SEO_BODY_NARROW_PADDING`, and each `NARROW_PANEL_WRAPS` rule wraps there (its stylesheet's
   `seo-panel` query) and nowhere outside it, the query coming after every top-level rule of each
   selector it overrides (at the same weight the later rule wins: written before them, it had no
-  effect on the toggles); `.render-frame` takes the card's radius
-  (`border-radius: inherit`).
+  effect on the toggles); no rule styles a render-profile frame round the view (`.render-frame`, its
+  header, its art or device rect): a device preset's outline (`.render-outline`) is all it draws.
 - **Scenario: entrance-animations-end** (same file) — no rule in any renderer stylesheet runs an
   animation with `both` or `forwards` fill.
 - **Scenario: narrow-window-keeps-the-sheets-whole** (e2e `workspace.e2e.ts`) — the chrome laid out
@@ -278,19 +278,21 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
 - **Scenario: page-view-is-rounded** (`main/browser/__tests__/controller.test.ts`) — with its bounds
   main sets the view's radius to `pageViewRadius`: 12 in the page area, 0 in HTML fullscreen (notice
   and full), 12 again on leaving it; one radius with each `setBounds`.
-- **Scenario: framed-view-is-rounded** (`main/browser/__tests__/render-profile.test.ts`) — 8 while
-  the tab has a render profile (the page area resized too), 12 once it is reset.
+- **Scenario: profiled-view-keeps-the-card-corner** (`main/browser/__tests__/render-profile.test.ts`) —
+  12 while the tab has a render profile with a device preset (the page area resized too), and once it
+  is reset.
 - **Scenario: page-view-matches-the-card** (e2e `workspace.e2e.ts`; Linux, Windows and macOS) — in
   each state (the SEO sidebar open and collapsed, at its narrowest and widest; the agent panel open
-  and collapsed; the find bar and the render-profile editor bar, alone and together; the DevTools
+  and collapsed; the find bar and the render notes row, alone and together; the DevTools
   drawer; the palette's band; two window sizes; a narrow chrome with the page held at its minimum,
   the agent panel opening and collapsing beside the open SEO sheet; with the agent collapsed the card
   reaches the workspace's right inset) the view's bounds equal the page card's box (`x`, `y`,
   `width`, `height` each within 1px), the sheets beside it stand `WORKSPACE_GAP` off it, and the
   radius main last set on the view is `pageViewRadius` of that state, read from a spy the test puts on
   the `View` prototype's `setBorderRadius` (Electron has no getter: this proves the value main passed
-  on each OS, not the drawing, which `page-view-corner-is-drawn-rounded` checks); with a render profile the view
-  sits in the frame (`fitRenderViewport`) with radius 8; in HTML fullscreen it fills the window with
+  on each OS, not the drawing, which `page-view-corner-is-drawn-rounded` checks); with a render profile and
+  no device preset the view still fills the card, and with a device preset it sits `DEVICE_FIT_INSET`
+  inside it (`fitRenderViewport`), both with radius 12; in HTML fullscreen it fills the window with
   radius 0, and gets 12 back on leaving. The permission prompt keeps its own e2e
   (`permissions.e2e.ts`: the view starts below the band); the update notice is a band of the same
   slot, so it moves the card as the find bar does.

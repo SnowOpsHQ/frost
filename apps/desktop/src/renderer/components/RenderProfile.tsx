@@ -19,8 +19,6 @@ import {
   NETWORK_LABELS,
   NETWORK_PRESET_IDS,
   QUICK_RENDER_PROFILES,
-  RELOAD_TO_APPLY_LABEL,
-  renderProfileSummary,
   USER_AGENT_IDS,
   USER_AGENT_LABELS,
   type DevicePresetId,
@@ -38,7 +36,6 @@ import {
   badgeLabel,
   chipText,
   draftOf,
-  frameNotes,
   geolocationChoiceOf,
   geolocationDraftOf,
   geolocationOfDraft,
@@ -146,14 +143,19 @@ export function StatusOverridesChip({ tab }: { readonly tab: TabState }) {
   );
 }
 
-/** The page-area frame of a profiled tab (absent in fullscreen and without a profile). */
-export function RenderProfileFrame({ tab, onEdit }: { readonly tab: TabState | undefined; readonly onEdit: () => void }) {
+/**
+ * The device outline of a profiled tab with a device preset (absent in fullscreen, without a profile and
+ * without a device): one pixel outside the tab's view, which main lays out `DEVICE_FIT_INSET` inside the
+ * page area (`fitRenderViewport`), drawn on the page card behind the native view. There is no frame
+ * around the view: what its header said is the page header's render control.
+ */
+export function RenderDeviceOutline({ tab }: { readonly tab: TabState | undefined }) {
   const state = tab?.renderProfile ?? null;
-  if (!tab || !state || tab.fullscreen !== null) return null;
-  return <Frame tab={tab} state={state} onEdit={onEdit} />;
+  if (!tab || !state || tab.fullscreen !== null || state.profile.device === 'none') return null;
+  return <Outline state={state} />;
 }
 
-function Frame({ tab, state, onEdit }: { readonly tab: TabState; readonly state: TabRenderProfile; readonly onEdit: () => void }) {
+function Outline({ state }: { readonly state: TabRenderProfile }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -169,43 +171,11 @@ function Frame({ tab, state, onEdit }: { readonly tab: TabState; readonly state:
     return () => observer.disconnect();
   }, []);
   const outline = outlineRect(state, size.width, size.height);
-  const notes = frameNotes(state);
-  const page = tab.url !== '' && tab.error === null && !tab.crashed;
   return (
-    <div ref={ref} className="render-frame" data-testid="render-frame" data-status={state.status} data-source={state.source} data-device={state.profile.device}>
-      <svg className="render-frame-art" width={size.width} height={size.height} aria-hidden="true" focusable="false">
-        {outline ? <rect className="render-frame-device" x={outline.x} y={outline.y} width={Math.max(0, outline.width)} height={Math.max(0, outline.height)} rx={RENDER_DEVICE_OUTLINE_RADIUS} /> : null}
+    <div ref={ref} className="render-outline" data-testid="render-device-outline" data-status={state.status} data-device={state.profile.device} aria-hidden="true">
+      <svg className="render-outline-art" width={size.width} height={size.height} focusable="false">
+        {outline ? <rect className="render-outline-device" x={outline.x} y={outline.y} width={Math.max(0, outline.width)} height={Math.max(0, outline.height)} rx={RENDER_DEVICE_OUTLINE_RADIUS} /> : null}
       </svg>
-      <div className="render-frame-header" role="group" aria-label="Render profile">
-        <RenderProfileIcon className="render-frame-icon" />
-        <span className="render-frame-summary" data-testid="render-frame-summary" title={badgeLabel(state)}>
-          {renderProfileSummary(state.profile)}
-        </span>
-        {state.source === 'site' ? <span className="render-frame-tag">Pinned to this site</span> : null}
-        {notes.crawler ? (
-          <span className="render-frame-tag render-frame-caveat" data-testid="render-frame-crawler-note" title={CRAWLER_HONESTY_NOTE}>
-            Not the real crawler
-            <span className="visually-hidden">: {CRAWLER_HONESTY_NOTE}</span>
-          </span>
-        ) : null}
-        {notes.failed ? (
-          <span className="render-frame-tag render-frame-failed" data-testid="render-frame-failed" role="status">
-            {notes.failed}
-          </span>
-        ) : null}
-        <span className="render-frame-spacer" />
-        {state.needsReload && page && state.status !== 'failed' ? (
-          <button type="button" className="render-frame-button render-frame-primary" data-testid="render-frame-reload" onClick={() => void actions.reload()}>
-            {RELOAD_TO_APPLY_LABEL}
-          </button>
-        ) : null}
-        <button type="button" className="render-frame-button" data-testid="render-frame-edit" onClick={onEdit}>
-          Edit
-        </button>
-        <button type="button" className="render-frame-button" data-testid="render-frame-reset" title="Back to frost’s defaults for this tab (and unpin this site)" onClick={() => void actions.clearRenderProfile(tab.id)}>
-          Reset
-        </button>
-      </div>
     </div>
   );
 }

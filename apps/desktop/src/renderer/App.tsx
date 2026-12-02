@@ -104,7 +104,7 @@ export function App() {
               <CrawlSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
               <AiAnswersSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
               <SettingsSlot tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-              <PageArea tab={tab} empty={state !== null && empty} onEditProfile={() => setProfileOpen(true)} />
+              <PageArea tab={tab} empty={state !== null && empty} />
             </div>
           </div>
           <AgentPanel tab={tab} agent={agent} />
