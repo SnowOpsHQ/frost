@@ -238,10 +238,11 @@ describe('status bar render chips', () => {
     // Not applied: the text says so, and no reload is asked for.
     act(() => root.render(createElement(StatusProfileChip, { state: profile({ profile: googlebot, needsReload: true, status: 'failed' }), notes: null })));
     expect(byId(IDS.reload)).toBeNull();
-    // No crawler, not pinned: neither.
-    act(() => root.render(createElement(StatusProfileChip, { state: profile(), notes: null })));
+    // No crawler, not pinned (the site's pin edited on the tab: `source` still 'site'): neither, and no pin's words in the title.
+    act(() => root.render(createElement(StatusProfileChip, { state: profile({ source: 'site', pinned: false }), notes: null })));
     expect(byId(IDS.crawler)).toBeNull();
     expect(byId(IDS.pin)).toBeNull();
+    expect(byId('status-render-profile')!.getAttribute('title')).toBe('Render profile: JavaScript off');
   });
 
   test('status-chips-toggle-the-notes-row', () => {
@@ -253,6 +254,14 @@ describe('status bar render chips', () => {
           createElement(StatusBar, { tab: crawler as TabState, notes: { open, toggle }, notice: null, ping: '', connection: 'connected' as const, ...(notes ? {} : { tab: tab({ renderProfile: profile() }) as TabState }) }),
         ),
       );
+    // In HTML fullscreen the notes row is not rendered, so the chips are plain text with nothing to control.
+    for (const fullscreen of ['notice', 'full'] as const) {
+      act(() => root.render(createElement(StatusBar, { tab: { ...crawler, fullscreen } as TabState, notes: { open: true, toggle }, notice: null, ping: '', connection: 'connected' as const })));
+      for (const id of ['status-render-profile', 'status-tab-overrides']) {
+        const chip = byId(id)!;
+        expect([chip.tagName, chip.getAttribute('aria-expanded'), chip.getAttribute('aria-controls')], `${id} ${fullscreen}`).toEqual(['SPAN', null, null]);
+      }
+    }
     chips(false, true);
     for (const id of ['status-render-profile', 'status-tab-overrides']) {
       const chip = byId(id)!;

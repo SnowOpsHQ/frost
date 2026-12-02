@@ -177,7 +177,7 @@ for the control to sit where the reference's "Location ▾" does.
   the marks or the crawler tag; a chip squeezed under those clips them at its own edge, never over its
   neighbour) and nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at
   the window's minimum, before a reload, "Phone 412×915 · Googlebot smartphone · Reload to apply"
-  and "Cookies off" fit, and the workspace ends at the window's edge. (`status-bar-never-widens-the-chrome`,
+  and "Cookies off" fit, and the workspace ends at the window's edge. (`status-chips-shrink-and-never-widen-the-chrome`,
   e2e `status-bar-fits-the-narrowest-window`)
 
 ## The notes row
