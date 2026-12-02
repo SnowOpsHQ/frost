@@ -96,7 +96,7 @@ export default function AgentSurface({ surface, enabled, onPress }: AgentSurface
   );
   const live = enabled && !held;
   return (
-    <div className="tw:flex tw:flex-col tw:gap-2" data-testid={SURFACE_TEST_IDS.surface} data-surface={surface.surfaceId}>
+    <div className="tw:flex tw:flex-col tw:gap-2 tw:wrap-anywhere" data-testid={SURFACE_TEST_IDS.surface} data-surface={surface.surfaceId}>
       {groups(surface.items).map((group): ReactNode => {
         if (Array.isArray(group)) {
           const row = group as readonly SuggestionItem[];

@@ -174,7 +174,7 @@ describe('label-is-what-is-sent', () => {
     expect(button!.textContent).toBe(label);
     // Nothing on the pill truncates, clips or transforms it.
     expect(button!.className).not.toMatch(/truncate|line-clamp|ellipsis|nowrap|overflow-hidden|uppercase|lowercase|capitalize/);
-    expect(button!.className).toContain('tw:wrap-break-word');
+    expect(button!.className).toContain('tw:wrap-anywhere');
     act(() => press(button!));
     expect(onPress).toHaveBeenCalledExactlyOnceWith(label);
   });

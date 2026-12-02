@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { AGENT_E2E_SCRIPT_SWITCH } from '@app/specs/agent-session.spec';
-import { SURFACE_FIXTURE_INPUT, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
+import { AGENT_PANEL_WIDTH_RANGE } from '@app/specs/agent-panel.spec';
+import { AGENT_SURFACE_LIMITS, SURFACE_FIXTURE_INPUT, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
@@ -204,5 +205,37 @@ test('refused-surface-draws-nothing', async () => {
   await expect(card.getByTestId('agent-tool-output')).toContainText('"shown":false');
   await expect(card.getByTestId('agent-tool-output')).toContainText('"refused"');
   await expect(page.getByTestId(SURFACE_TEST_IDS.surface)).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('long-words-stay-in-the-card', async () => {
+  // Text with no place to break (an identifier, a hash), at each field's bound, in the panel at its smallest width.
+  const word = (length: number) => ''.padEnd(length, 'an_identifier_with_no_place_to_break_');
+  const text = word(AGENT_SURFACE_LIMITS.maxTextChars);
+  const label = word(AGENT_SURFACE_LIMITS.maxLabelChars);
+  const unbroken = {
+    components: [
+      { id: 'root', component: 'Column', children: ['score', 'issues', 'ask'] },
+      { id: 'score', component: 'MetricTile', label: text, value: text, caption: text },
+      { id: 'issues', component: 'IssueList', heading: text, issues: [{ severity: 'error', title: text, detail: text }] },
+      { id: 'ask', component: 'Suggestion', label },
+    ],
+  };
+  await launchWith([{ toolCalls: [{ toolName: 'show_surface', input: unbroken }] }, { text: ['Done.'] }]);
+  const separator = page.getByTestId('agent-resize');
+  await separator.focus();
+  await page.keyboard.press('Home');
+  await expect(separator).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
+  await send('Audit this page');
+  const surface = surfaceCards().getByTestId(SURFACE_TEST_IDS.surface);
+  await expect(surface).toBeVisible();
+  await expect(surface.getByTestId(SURFACE_TEST_IDS.suggestion)).toHaveText(label);
+  // Nothing in the surface reaches past the panel, and no element's text spills out of it.
+  const panel = (await page.getByTestId('agent-panel').boundingBox())!;
+  const spills = await surface.evaluate((root, edge) => {
+    const name = (element: Element) => element.getAttribute('data-testid') ?? element.tagName;
+    return [root, ...root.querySelectorAll('*')].filter((element) => element.getBoundingClientRect().right > edge || element.scrollWidth > element.clientWidth + 1).map(name);
+  }, panel.x + panel.width + 0.5);
+  expect(spills).toEqual([]);
   expect(problems).toEqual([]);
 });

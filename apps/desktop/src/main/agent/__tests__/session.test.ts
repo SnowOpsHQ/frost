@@ -363,7 +363,8 @@ describe('session: agent surfaces', () => {
     s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-s', toolName: 'show_surface', input: fixture() });
     await new Promise((resolve) => setTimeout(resolve, 20));
     s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-s', toolName: 'show_surface', input: fixture() });
-    const state = await s.until((next) => card(next, 'call-s') !== undefined);
+    // Whichever of the two the session handles first, the card ends with the broker's view.
+    const state = await s.until((next) => card(next, 'call-s')?.status === 'done');
     expect(card(state, 'call-s')).toMatchObject({ status: 'done', surface: surfaceFixtureView('call-s') });
   });
 

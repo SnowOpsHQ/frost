@@ -102,3 +102,5 @@ vendored shadcn AI components). Each line maps to one named test.
   card appears as for a typed message.
 - `refused-surface-draws-nothing`: a dangling child answers `shown: false` with a reason; the card
   draws no surface.
+- `long-words-stay-in-the-card`: text with no place to break, at each field's bound and in the
+  panel at its smallest width, wraps inside the card; nothing spills past the panel.
