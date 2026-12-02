@@ -26,7 +26,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   edge are gone.
 - **The page sheet** (plan v4 D1; `tabs.feature.md`, The page header). A `.page-sheet` takes the page
   column's place in the workspace row (its flex rules and `min-width: min(var(--page-min-width), 100%)`)
-  and holds, in order, the page header (the tabs, New tab and the render-profile toggle) and the page
+  and holds, in order, the page header (the tabs, New tab and the render control), the render notes row while open
+  (`render-profile.feature.md`, The notes row: it pushes the page column down) and the page
   column. It is `--bg-sheet` with `--e-sheet` and `--r-lg`, clips to its corners, and its forced-colours
   edge is a 1px transparent **outline** (outside the box), so its inset is exactly `PAGE_SHEET_INSET`
   (`--space-1`, 4px) and the page card's `PAGE_CARD_RADIUS` (`--r-md`, 12px) is concentric with its 16.
@@ -141,8 +142,7 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   covers the 4px gap and the pane's own 4px edge beside it (never the page card, which the native view
   covers), so its hit area and focus line stay as they were. Drag, keys, ranges and storage are
   unchanged.
-- **Bands.** The permission prompt, the find bar, the render-profile editor bar and the update notice
-  are chrome rows above the workspace, already `--space-3` in from the window's edges with
+- **Bands.** The permission prompt, the find bar and the update notice are chrome rows above the workspace, already `--space-3` in from the window's edges with
   `--space-3` under each (the canvas's band slot), so their edges line up with the sheets' and a band
   pushes the whole workspace down, alone or together, as before. Unchanged.
 - **The command palette's band** stays at the top of the page column, pushing the page card down. It

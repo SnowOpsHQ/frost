@@ -174,7 +174,7 @@ view model `apps/desktop/src/renderer/render-control-view.ts`; the menu it opens
   truncated: "Pinned to this site"; `CRAWLER_HONESTY_NOTE`; `PROFILE_FAILED_NOTE`; "CSS off
   (stylesheets)" with `CSS_OFF_HINT`; `COOKIES_OFF_HINT`; the location with `GEOLOCATION_HINT`;
   `TAB_OVERRIDES_FAILED_NOTE`. Failures are drawn danger, cookies off warn. (`notes-in-order-with-tones`)
-- **The toggle.** A notes button in the control (`render-control-notes`, shown while any note
+- **The toggle.** A notes button in the control (`render-notes-toggle`, shown while any note
   applies, `aria-expanded`, `aria-controls="render-notes"`) opens and closes the row; the chip is
   described by it (`aria-describedby`).
 - **Open state** is kept per tab in the chrome and forgotten when the tab closes. The row opens by

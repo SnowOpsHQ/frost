@@ -10,7 +10,7 @@ import { HistoryView } from './components/HistoryView';
 import { PageArea } from './components/PagePanels';
 import { PageHeader } from './components/PageHeader';
 import { PromptBar } from './components/PermissionBar';
-import { RenderProfileBar } from './components/RenderProfile';
+import { RenderNotes, useRenderNotes } from './components/RenderControl';
 import { SeoSidebar } from './components/SeoSidebar';
 import { StatusBar } from './components/StatusBar';
 import { UpdateBar } from './components/UpdateBar';
@@ -33,11 +33,11 @@ import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 
 // The browser chrome (spec `browser-chrome.feature.md`, Layout; `tabs.feature.md`). Its rows: the
 // chrome row (the navigation tools, the address bar and the toolbar's toggles, one `--h-chrome` row:
-// `tabs.feature.md`, The chrome row), the permission prompt bar, the render-profile editor bar while
-// open (`render-profile.feature.md`), the find bar while the active tab's is open
+// `tabs.feature.md`, The chrome row), the permission prompt bar, the find bar while the active tab's is open
 // (`browser-polish.feature.md`), the update notice while it has something to show
 // (`update-client.feature.md`), the workspace (the SEO sidebar, then the page sheet: the page header
-// with the tab strip, New tab and the render-profile toggle, over the page column, with the command
+// with the tab strip, New tab and the render control, the render notes row while open
+// (`render-profile.feature.md`), then the page column, with the command
 // palette's sheet or the History sheet over the page area: `workspace-layout.feature.md`,
 // `command-palette.feature.md`, `seo-sidebar.feature.md`; then the agent panel), the SEO devtools drawer while open
 // (`devtools.feature.md`), and the status bar; and the fullscreen notice. The page area takes what
@@ -58,8 +58,8 @@ export function App() {
   const audit = useSeoAudit(tab);
   // The command palette's panel jumps (`command-palette.feature.md`): the sidebar opens on that panel.
   const [panelJump, setPanelJump] = useState<PanelJump | null>(null);
-  // The render-profile editor bar (`render-profile.feature.md`): open per window, under the chrome row.
-  const [profileOpen, setProfileOpen] = useState(false);
+  // The render notes row (`render-profile.feature.md`, The notes row): open or not per tab, kept here.
+  const notes = useRenderNotes(state);
   // Browser polish (`browser-polish.feature.md`): the History sheet (per window) and the active tab's find bar.
   const [historyOpen, closeHistory] = useHistoryView(state?.historyViewSeq, tab);
   // Projects (`projects.feature.md`): the Projects sheet over the page column, like History.
@@ -80,7 +80,6 @@ export function App() {
       <div className="prompt-slot" aria-live="polite">
         {tab?.permissionPrompt ? <PromptBar key={`${tab.id} ${tab.permissionPrompt.id}`} prompt={tab.permissionPrompt} covered={tab.fullscreen !== null} /> : null}
       </div>
-      <div className="render-slot">{profileOpen ? <RenderProfileBar tab={tab} onClose={() => setProfileOpen(false)} /> : null}</div>
       {/* The find bar's row: empty unless the active tab's bar is open, and while the History sheet shows. */}
       <div className="find-slot">{historyOpen ? null : <FindBar find={state?.find} />}</div>
       {/* The update notice's row (`update-client.feature.md`, Chrome): always present, empty unless there is something to act on. */}
@@ -89,9 +88,10 @@ export function App() {
       <div className="workspace-stack">
         <div className="workspace">
           <SeoSidebar tab={tab} open={sidebarOpen} response={empty ? null : audit} onOpenChange={setSidebarOpen} jump={panelJump} notesGeneration={state?.contentNotesGeneration} />
-          {/* The page sheet (`workspace-layout.feature.md`): the page header over the page column. */}
+          {/* The page sheet (`workspace-layout.feature.md`): the page header, the render notes row while open, then the page column. */}
           <div className="page-sheet">
-            <PageHeader state={state} tab={tab} profileOpen={profileOpen} onToggleProfile={() => setProfileOpen((open) => !open)} />
+            <PageHeader state={state} tab={tab} notesOpen={notes.open} onToggleNotes={notes.toggle} />
+            <RenderNotes tab={tab} open={notes.open} />
             {/* The palette's sheet and the History sheet sit above the page area, never under the tab's view (`command-palette.spec.ts`). */}
             <div className="page-column" data-history={historyOpen ? 'open' : undefined}>
               <CommandPalette state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />

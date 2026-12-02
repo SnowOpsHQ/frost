@@ -45,7 +45,7 @@ function renderRow(tabs: number): HTMLElement {
 }
 
 function renderHeader(tabs: number): HTMLElement {
-  act(() => root.render(createElement(PageHeader, { state: stateOf(tabs), tab: undefined, profileOpen: false, onToggleProfile: () => undefined })));
+  act(() => root.render(createElement(PageHeader, { state: stateOf(tabs), tab: undefined, notesOpen: false, onToggleNotes: () => undefined })));
   return host.querySelector<HTMLElement>('[data-testid="page-header"]')!;
 }
 
@@ -60,7 +60,7 @@ test('chrome-row-dom-order', () => {
   const row = renderRow(3);
   // Each CHROME_ROW control, in that DOM order (the address bar's input sits in its .address box).
   inOrder(row, CHROME_ROW);
-  // The tabs, New tab and the render-profile toggle are the page header's, not the row's.
+  // The tabs, New tab and the render control are the page header's, not the row's.
   for (const id of PAGE_HEADER) expect(row.querySelector(`[data-testid="${id}"]`), id).toBeNull();
   expect(row.querySelector('[role="tablist"]')).toBeNull();
   // Two groups of tools round the address bar's box, each a child of the row (so each is `no-drag`).
@@ -78,13 +78,13 @@ test('page-header-dom-order', () => {
     // Each PAGE_HEADER control, in that DOM order.
     inOrder(header, PAGE_HEADER);
     // New tab is the tablist's next sibling, a child of the header (never inside the tablist), and the
-    // render-profile toggle comes right after it.
+    // render control comes right after it.
     const list = header.querySelector('[role="tablist"]')!;
     const plus = header.querySelector<HTMLButtonElement>('[data-testid="new-tab"]')!;
     expect(list.nextElementSibling).toBe(plus);
     expect(plus.parentElement).toBe(header);
     expect(list.contains(plus)).toBe(false);
-    expect(plus.nextElementSibling?.getAttribute('data-testid')).toBe('render-profile-toggle');
+    expect(plus.nextElementSibling?.getAttribute('data-testid')).toBe('render-control');
     // The tablist holds tabs only, one per open tab.
     expect(list.querySelectorAll('[role="tab"]').length).toBe(tabs);
     expect(list.querySelectorAll('button:not([aria-hidden="true"]), input').length).toBe(0);

@@ -142,17 +142,18 @@ test('page-header-holds-the-tabs', () => {
   expect(tablist).toMatch(/scroll-padding-inline:\s*var\(--space-1\);/);
   const token = (name: string) => Number(Object.values(SIGNAL_TOKENS).flat().find((t) => t.name === name)?.light.replace('px', ''));
   expect(token('--h-chip') + 2 * token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
-  // New tab and the render-profile toggle are --h-chip too, so their rings fit; the toggle takes the free room before it.
+  // New tab and the render control's buttons are --h-chip too, so their rings fit; the control takes the free room before it.
   expect(rule('styles.css', '.new-tab')).toMatch(/height:\s*var\(--h-chip\);/);
-  const toggle = rule('styles.css', '.page-header > .render-toggle');
-  expect(toggle).toMatch(/height:\s*var\(--h-chip\);/);
-  expect(toggle).toMatch(/margin-inline-start:\s*auto;/);
+  const buttons = rule('styles.css', '.render-control-button,\n.render-control-tool');
+  expect(buttons).toMatch(/height:\s*var\(--h-chip\);/);
+  expect(rule('styles.css', '.render-control-chip')).toMatch(/height:\s*var\(--h-chip\);/);
+  expect(rule('styles.css', '.page-header > .render-control')).toMatch(/margin-inline-start:\s*auto;/);
 });
 
 test('new-tab-follows-the-tablist', () => {
   // specs/tabs.feature.md (Behaviour: "+" is the tablist's next sibling, not inside its scroller): it
   // follows the last tab, and stays in view at the tablist's end once the tablist scrolls. The rendered
-  // order (tablist, "+", render-profile toggle) is `page-header-dom-order` (renderer/__tests__/chrome-row.test.ts).
+  // order (tablist, "+", render control) is `page-header-dom-order` (renderer/__tests__/chrome-row.test.ts).
   const button = rule('styles.css', '.new-tab');
   expect(button).toMatch(/flex:\s*none;/);
   // 4px toward the tabs (into the gap after the tablist's ring padding).
@@ -553,7 +554,6 @@ test('tight-gaps-switch-together', () => {
     ['styles.css', '.devtools', 'max-height', `calc(100% - var(--devtools-page-min) - ${T})`],
     ['styles.css', '.prompt-bar', 'margin', `0 ${T} ${T}`],
     ['styles.css', '.find-bar', 'margin', `0 ${T} ${T}`],
-    ['styles.css', '.render-bar', 'margin', `0 ${T} ${T}`],
     ['styles.css', '.update-bar', 'margin', `0 ${T} ${T}`],
   ];
   for (const [file, selector, property, value] of pairs) {

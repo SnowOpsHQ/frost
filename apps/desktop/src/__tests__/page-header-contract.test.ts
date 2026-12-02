@@ -19,7 +19,8 @@ function rendererSources(dir: string = RENDERER): string[] {
 
 test('page-header-names-controls-the-chrome-renders', () => {
   const sources = rendererSources().join('\n');
-  expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab', 'render-profile-toggle']);
+  expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab', 'render-control']);
+  expect(PAGE_HEADER.at(-1)).toBe(RENDER_CONTROL_TEST_IDS.control);
   for (const id of PAGE_HEADER) expect(sources, id).toContain(`data-testid="${id}"`);
 });
 
@@ -32,6 +33,10 @@ test('render-control-test-ids-are-unique', () => {
     'chip',
     'reload',
     'reset',
+    'pin',
+    'crawler',
+    'warning',
+    'status',
     'notesToggle',
     'notes',
     'customField',

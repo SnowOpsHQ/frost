@@ -277,8 +277,9 @@ named test.
 - **Scenario: palette-makes-no-network-requests** — typing and browsing the list requests nothing:
   neither the chrome nor the site sees a request.
 - **Scenario: palette-runs-a-render-profile** — a feature's registered action: "Render as Googlebot
-  smartphone" sets that profile on the active tab (badge, status chip, and after a reload the page
-  sees the crawler's user agent); "Reset render profile" is offered then, and restores the defaults.
+  smartphone" sets that profile on the active tab (the tab's badge, the status chip and the page header's
+  render chip, whose "Reload to apply" then reloads the page, which sees the crawler's user agent); "Reset
+  render profile" is offered then, and restores the defaults.
 
 ## Feature actions
 Features register their own actions with `registerPaletteActions` in their own renderer files:
