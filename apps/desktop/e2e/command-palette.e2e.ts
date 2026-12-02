@@ -238,15 +238,18 @@ test('palette-opens-beside-the-devtools-drawer', async () => {
     expect(await columnContent()).toBeGreaterThanOrEqual(PALETTE_SHEET_MIN_HEIGHT);
     await press('chrome', 'K', ['mod']);
     await expect(palette()).toBeVisible();
+    // Measured once its opening animation (6px up, slightly scaled) is over.
+    await palette().evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
     // Inside the column's content box, and the view below the palette's sheet.
     const facts = await page.locator('.page-column').evaluate((el) => {
       const box = el.getBoundingClientRect();
       const bottom = box.bottom - parseFloat(getComputedStyle(el).paddingBottom);
       const card = el.querySelector('[data-testid="command-palette"]')!.getBoundingClientRect();
       const sheet = el.querySelector('[data-testid="command-palette-sheet"]')!.getBoundingClientRect();
-      return { inside: card.top >= box.top - 0.5 && card.bottom <= bottom + 0.5 && card.left >= box.left - 0.5 && card.right <= box.right + 0.5, sheetBottom: sheet.bottom };
+      const inside = card.top >= box.top - 0.5 && card.bottom <= bottom + 0.5 && card.left >= box.left - 0.5 && card.right <= box.right + 0.5;
+      return { inside, sheetBottom: sheet.bottom, boxes: JSON.stringify({ column: [box.top, bottom, box.left, box.right], card: [card.top, card.bottom, card.left, card.right] }) };
     });
-    expect(facts.inside).toBe(true);
+    expect(facts.inside, facts.boxes).toBe(true);
     await expect.poll(async () => (await viewBounds())!.y).toBeGreaterThanOrEqual(Math.floor(facts.sheetBottom));
     // The drawer grown to its most (its End key, sent without moving focus out of the palette): the column
     // no longer holds the palette, which closes and says why; the view takes the page area back.
