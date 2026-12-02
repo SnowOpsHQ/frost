@@ -6003,7 +6003,7 @@ input {
 
 /* ==== Render profiles (Phase 2.5 Task 1, specs/render-profile.feature.md) ======================== */
 /* Signal (specs/design-tokens.feature.md, The rest of the browser chrome): one accent, no second hue.
-   The page header's render control, the notes row under it and the custom field (render-profile.feature.md,
+   The address bar's render control, the notes row under the page header and the custom field (render-profile.feature.md,
    The render control, The notes row, The custom field; RenderControl.tsx). Nothing is ever drawn over a
    tab's view: the notes row pushes the page column down. */
 
@@ -6098,9 +6098,10 @@ input {
   height: 12px;
 }
 
-/* In an address bar narrower than RENDER_LABEL_MIN_ADDRESS_WIDTH_PX the label drops: the icon and the
-   chevron stay, and the room goes to the URL. */
-@container address (width < 480px) {
+/* In an address bar narrower than RENDER_LABEL_MIN_ADDRESS_WIDTH_PX (480px) the label drops: the icon and
+   the chevron stay, and the room goes to the URL. The query measures the bar inside its border and padding
+   (5px at the start, 12px at the end), so it reads 463px. */
+@container address (width < 463px) {
   .render-control-label {
     display: none;
   }
@@ -6336,10 +6337,12 @@ input {
 
 /* The status bar's render chips (render-profile.feature.md, The status bar's render chips): --h-badge pills,
    --accent on --accent-soft, the only place the summary is written. Their text truncates with an ellipsis
-   (their title holds the whole) and the icon, the pin mark and the crawler tag never do, so they shrink and
-   never widen the status bar. While the tab has notes they are buttons that toggle the notes row: hovered
-   --bg-hover over the tint, focused --focus-ring (it fits the status bar's height), pressed (the row open)
-   a Highlight edge under forced colours. The transparent border is that edge. */
+   (their title holds the whole) and the icon, the reload and pin marks and the crawler tag never do, so they
+   shrink and never widen the status bar; a chip squeezed under those fixed parts clips them at its own edge,
+   never over its neighbour. While the tab has notes they are buttons that toggle the notes row: hovered
+   --bg-hover over the tint (a chip that is plain text has no hover), focused --focus-ring (the ring's
+   lowest pixel falls outside the window: the bar leaves 3px under the chip), pressed (the row open) a
+   Highlight edge under forced colours. The transparent border is that edge. */
 .status-render-profile {
   display: flex;
   flex: 0 1 auto;
@@ -6356,10 +6359,12 @@ input {
   font: var(--text-small);
   font-weight: 500;
   white-space: nowrap;
+  overflow: hidden;
   transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.status-render-profile:hover:where(:not(.status-tab-overrides[data-status='failed'])) {
+/* `:where(button)` adds no specificity, so the focus ring's rule after it still replaces this shadow. */
+:where(button).status-render-profile:hover:where(:not(.status-tab-overrides[data-status='failed'])) {
   box-shadow: inset 0 0 0 var(--h-badge) var(--bg-hover);
   color: var(--accent-hover);
 }
@@ -6404,7 +6409,7 @@ input {
   height: 13px;
 }
 
-/* The pin mark while the profile is this site's pin. */
+/* The reload mark while a reload is still needed, and the pin mark while the profile is this site's pin. */
 .status-render-profile-mark {
   display: grid;
   flex: none;

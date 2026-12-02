@@ -194,10 +194,12 @@ export function useRenderNotes(state: BrowserState | null): RenderNotesToggle {
 
 // ---- The custom field --------------------------------------------------------------------------------
 
-/** The field the Custom… items ask for: which, and for which tab. */
+/** The field the Custom… items ask for: which, for which tab, and the request that asked (`seq`). */
 export interface RenderCustomField {
   readonly kind: RenderCustomKind;
   readonly tabId: number;
+  /** The request's sequence number: the same Custom… item chosen again, while the field is open, is a new one. */
+  readonly seq: number;
 }
 
 /**
@@ -227,7 +229,9 @@ export function useRenderCustomField(state: BrowserState | null): { readonly fie
 /** The custom field in the page header: a custom user agent, or a location; Set, Cancel, Esc. */
 export function RenderCustomFieldForm({ field, tab, onDone }: { readonly field: RenderCustomField; readonly tab: RenderControlTab; readonly onDone: () => void }) {
   const first = useRef<HTMLInputElement>(null);
-  useEffect(() => first.current?.focus(), []);
+  // On opening, and when its Custom… item is chosen again while it is open (the menu button is still in the
+  // address bar): what is typed stays, and focus comes back to the first input.
+  useEffect(() => first.current?.focus(), [field.seq]);
   const state = tab.renderProfile;
   const [userAgent, setUserAgent] = useState(() => (state?.profile.userAgent === 'custom' ? state.profile.customUserAgent : ''));
   const [geo, setGeo] = useState<GeolocationDraft>(() => geolocationDraftOf(tab.tabOverrides.geolocation));

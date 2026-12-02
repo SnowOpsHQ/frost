@@ -37,7 +37,8 @@ export function StatusBar({
   else if (tab?.error) status = `Couldn\u2019t load ${panelHost(tab.error.url)}`;
   else if (host) status = security === 'secure' ? `${host} · Secure connection` : `${host} · Not secure`;
   const zoom = tab && tab.url !== '' ? zoomLabel(tab.zoom) : null;
-  const toggle = renderNotes(tab).length > 0 ? notes : null;
+  // No toggle in HTML fullscreen: the notes row is not rendered there, so there is nothing to control.
+  const toggle = tab?.fullscreen === null && renderNotes(tab).length > 0 ? notes : null;
   return (
     <footer className="status-bar" data-testid="status-bar">
       {notice !== null ? (

@@ -39,9 +39,6 @@ const profile = (over: Partial<TabRenderProfile> = {}): TabRenderProfile => ({ p
 
 const tab = (over: Partial<RenderControlTab> = {}): RenderControlTab => ({
   id: 1,
-  url: 'https://example.com/',
-  error: null,
-  crashed: false,
   fullscreen: null,
   renderProfile: null,
   tabOverrides: DEFAULT_TAB_OVERRIDES,
@@ -69,7 +66,7 @@ describe('render control view', () => {
     // Profile and overrides: the badge's name, then the overrides' text.
     expect(renderControlView(tab({ renderProfile: profile(), tabOverrides: cookiesOff }))).toMatchObject({ state: 'on', label: 'Render profile: JavaScript off · Cookies off' });
     // Overrides only: on.
-    expect(renderControlView(tab({ tabOverrides: cookiesOff }))).toMatchObject({ state: 'on', label: 'Cookies off' });
+    expect(renderControlView(tab({ tabOverrides: cookiesOff }))).toMatchObject({ state: 'on', label: 'Render profile: Cookies off' });
     // Profile failed: failed (the warning mark), "not applied" in the name, announced.
     expect(renderControlView(tab({ renderProfile: profile({ status: 'failed', needsReload: true }) }))).toMatchObject({
       state: 'failed',
@@ -77,7 +74,7 @@ describe('render control view', () => {
       status: RENDER_STATUS_TEXT.profileFailed,
     });
     // Overrides failed, with or without a profile.
-    expect(renderControlView(tab({ tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({ state: 'failed', label: 'Cookies off · not applied', status: RENDER_STATUS_TEXT.overridesFailed });
+    expect(renderControlView(tab({ tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({ state: 'failed', label: 'Render profile: Cookies off · not applied', status: RENDER_STATUS_TEXT.overridesFailed });
     expect(renderControlView(tab({ renderProfile: profile({ needsReload: true }), tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({
       state: 'failed',
       label: 'Render profile: JavaScript off · Reload to apply · Cookies off · not applied',
@@ -191,10 +188,10 @@ describe('render custom request', () => {
     const mounted = consumeRenderCustomRequest(RENDER_CUSTOM_UNSEEN, undefined, 1);
     expect(mounted).toEqual({ seen: { ready: true, seq: 0 }, open: null });
     const first = consumeRenderCustomRequest(mounted.seen, { kind: 'location', tabId: 1, seq: 1 }, 1);
-    expect(first).toEqual({ seen: { ready: true, seq: 1 }, open: { kind: 'location', tabId: 1 } });
+    expect(first).toEqual({ seen: { ready: true, seq: 1 }, open: { kind: 'location', tabId: 1, seq: 1 } });
     // The same request again (every later state carries it) does not reopen.
     expect(consumeRenderCustomRequest(first.seen, { kind: 'location', tabId: 1, seq: 1 }, 1).open).toBeNull();
-    expect(consumeRenderCustomRequest(first.seen, { kind: 'user-agent', tabId: 1, seq: 2 }, 1).open).toEqual({ kind: 'user-agent', tabId: 1 });
+    expect(consumeRenderCustomRequest(first.seen, { kind: 'user-agent', tabId: 1, seq: 2 }, 1).open).toEqual({ kind: 'user-agent', tabId: 1, seq: 2 });
   });
 
   test('a-request-for-an-inactive-tab-is-consumed-without-opening', () => {

@@ -55,7 +55,9 @@ export function renderControlView(tab: RenderControlTab | undefined): RenderCont
   const profileFailed = state?.status === 'failed';
   const overridesFailed = overridesFailedNote(tab.tabOverrides, tab.overridesStatus) !== null;
   const crawler = state !== null && isCrawlerProfile(state.profile);
-  const label = [profileLabel(tab), overrides].filter((part) => part !== null).join(' · ');
+  // Every name begins with `RENDER_CONTROL_LABEL` (`badgeLabel` does), overrides alone included, so the visible "Render" is in it.
+  const profile = profileLabel(tab);
+  const label = profile === null ? `${RENDER_CONTROL_LABEL}: ${overrides}` : overrides === null ? profile : `${profile} · ${overrides}`;
   const status = [crawler ? RENDER_STATUS_TEXT.crawler : null, profileFailed ? RENDER_STATUS_TEXT.profileFailed : null, overridesFailed ? RENDER_STATUS_TEXT.overridesFailed : null]
     .filter((part) => part !== null)
     .join('. ');
@@ -168,10 +170,10 @@ export function consumeRenderCustomRequest(
   seen: RenderCustomSeen,
   request: RenderCustomRequest | undefined,
   activeTabId: number | null,
-): { readonly seen: RenderCustomSeen; readonly open: { readonly kind: RenderCustomKind; readonly tabId: number } | null } {
+): { readonly seen: RenderCustomSeen; readonly open: { readonly kind: RenderCustomKind; readonly tabId: number; readonly seq: number } | null } {
   if (!seen.ready) return { seen: { ready: true, seq: request?.seq ?? 0 }, open: null };
   if (!request || request.seq <= seen.seq) return { seen, open: null };
-  return { seen: { ready: true, seq: request.seq }, open: request.tabId === activeTabId ? { kind: request.kind, tabId: request.tabId } : null };
+  return { seen: { ready: true, seq: request.seq }, open: request.tabId === activeTabId ? { kind: request.kind, tabId: request.tabId, seq: request.seq } : null };
 }
 
 /** Whether an open custom field for `tabId` must close without applying: another tab is active, the tab closed, or it is in HTML fullscreen. */

@@ -2644,7 +2644,7 @@ const PANEL_PRIMARY_HOVER = '.panel-button-primary:hover:where(:not(:disabled))'
 const UPDATE_QUIET_HOVER = '.update-quiet:hover:where(:not(:disabled))';
 const FIND_TOOL_HOVER = '.find-tool:hover:where(:not(:disabled))';
 const RENDER_CONTROL_ON_HOVER = ".render-control[data-state='on']:hover";
-const STATUS_CHIP_HOVER = ".status-render-profile:hover:where(:not(.status-tab-overrides[data-status='failed']))";
+const STATUS_CHIP_HOVER = ":where(button).status-render-profile:hover:where(:not(.status-tab-overrides[data-status='failed']))";
 const DEVTOOLS_TAB_HOVER = ".devtools-tab:hover:where(:not([aria-selected='true']))";
 const DEVTOOLS_BUTTON_HOVER = '.devtools-button:hover:where(:not(:disabled))';
 const SEO_TOGGLE_DANGER_HOVER = '.seo-toggle-danger:hover:where(:not(:disabled))';
