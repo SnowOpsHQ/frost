@@ -12,7 +12,7 @@ import {
   SEARCH_URL_TEMPLATE,
   WINDOW_TITLE_MAX_PAGE_TITLE_LENGTH,
 } from '@app/specs/browser.spec';
-import { pageViewRadius, SHEET_RADIUS } from '@app/specs/workspace-layout.spec';
+import { PAGE_CARD_RADIUS, pageViewRadius } from '@app/specs/workspace-layout.spec';
 import { commit, FakeHostWindow, FakeTabContents, FakeTabView } from '../../../test/controller-fakes';
 import { fakeEvent } from '../../../test/electron-fake';
 import { createBrowserController, type BrowserController, type HostWindow, type TabView } from '../controller';
@@ -1218,9 +1218,9 @@ describe('permissions', () => {
       controller.setPageBounds({ x: 8, y: 56, width: 1264, height: 716 });
       const a = openPage('https://a.test/');
       expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(pageViewRadius({ fullscreen: false, framed: false }));
-      expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(SHEET_RADIUS.px);
+      expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(PAGE_CARD_RADIUS.px);
       controller.setPageBounds({ x: 8, y: 56, width: 900, height: 600 });
-      expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(SHEET_RADIUS.px);
+      expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(PAGE_CARD_RADIUS.px);
       enterFullscreen(a.view);
       expect(tabState(a.id).fullscreen).toBe('notice');
       expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(0);
@@ -1229,7 +1229,7 @@ describe('permissions', () => {
       expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(0);
       a.view.webContents.emit('leave-html-full-screen');
       expect(tabState(a.id).fullscreen).toBeNull();
-      expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(SHEET_RADIUS.px);
+      expect(a.view.setBorderRadius).toHaveBeenLastCalledWith(PAGE_CARD_RADIUS.px);
       // Set with the bounds, never after them: each setBounds comes with its radius.
       expect(a.view.setBorderRadius.mock.calls.length).toBe(a.view.setBounds.mock.calls.length);
     } finally {

@@ -415,10 +415,11 @@ async function summaryLayout(): Promise<{ rings: number[]; beside: boolean[]; is
  * The view's corners as the screen shows them (`page-view-corner-is-drawn-rounded`): the screen captured by
  * main (`desktopCapturer`, `types: ['screen']`, at the display's device pixels), sampled at each corner of
  * the view's bounds. Per corner, in device pixels from the corner along its diagonal: whether the pixel one
- * in is the page's colour, whether the pixel `radius / 2` in is, and the first pixel that is.
+ * in is the page's colour, whether the pixel `expected / 2` in is, and the first pixel that is (looked for up
+ * to `expected` in).
  */
-async function cornerPixels(): Promise<{ scale: number; size: { width: number; height: number }; radius: number | null; corners: { corner: string; oneIn: string; halfRadiusIn: string; firstPage: number | null }[]; png: string }> {
-  return app.evaluate(async ({ BrowserWindow, desktopCapturer, screen }) => {
+async function cornerPixels(expected: number): Promise<{ scale: number; size: { width: number; height: number }; radius: number | null; corners: { corner: string; oneIn: string; halfRadiusIn: string; firstPage: number | null }[]; png: string }> {
+  return app.evaluate(async ({ BrowserWindow, desktopCapturer, screen }, arc) => {
     const win = BrowserWindow.getAllWindows()[0]!;
     const view = win.contentView.children[0] as Electron.WebContentsView;
     const radius = (globalThis as { __frostRadii?: WeakMap<object, number> }).__frostRadii?.get(view) ?? null;
@@ -454,8 +455,9 @@ async function cornerPixels(): Promise<{ scale: number; size: { width: number; h
     ).map(([corner, x, y, dx, dy]) => {
       const along = (d: number) => at(x + dx * d, y + dy * d);
       let firstPage: number | null = null;
-      for (let d = 0; d <= 16 * ratio && firstPage === null; d += 1) if (isPage(along(d))) firstPage = d;
-      return { corner, oneIn: `${hex(along(1))}${isPage(along(1)) ? ' page' : ''}`, halfRadiusIn: `${hex(along(8 * ratio))}${isPage(along(8 * ratio)) ? ' page' : ''}`, firstPage };
+      for (let d = 0; d <= arc * ratio && firstPage === null; d += 1) if (isPage(along(d))) firstPage = d;
+      const half = (arc / 2) * ratio;
+      return { corner, oneIn: `${hex(along(1))}${isPage(along(1)) ? ' page' : ''}`, halfRadiusIn: `${hex(along(half))}${isPage(along(half)) ? ' page' : ''}`, firstPage };
     });
     // The view and a margin round it, for the report.
     const margin = 8 * ratio;
@@ -463,7 +465,7 @@ async function cornerPixels(): Promise<{ scale: number; size: { width: number; h
     crop.width = Math.min(size.width - crop.x, Math.round(right - left + 1 + 2 * margin));
     crop.height = Math.min(size.height - crop.y, Math.round(bottom - top + 1 + 2 * margin));
     return { scale: ratio, size, radius, corners, png: image.crop(crop).toPNG().toString('base64') };
-  });
+  }, expected);
 }
 
 test('page-view-corner-is-drawn-rounded', async () => {
@@ -483,17 +485,17 @@ test('page-view-corner-is-drawn-rounded', async () => {
   await cardMatches(PLAIN);
   // A frame or two for the compositor after the last bounds change.
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const shot = await cornerPixels();
+  const shot = await cornerPixels(PLAIN);
   const { png, ...pixels } = shot;
   test.info().annotations.push({ type: 'corners', description: JSON.stringify(pixels) });
   await test.info().attach('page-view-on-screen.png', { body: Buffer.from(png, 'base64'), contentType: 'image/png' });
   expect(shot.radius).toBe(PLAIN);
   for (const corner of shot.corners) {
-    // One pixel in from the corner is outside a 16px arc: never the page's colour (a square corner would be).
+    // One pixel in from the corner is outside the PLAIN (12px) arc: never the page's colour (a square corner would be).
     expect(corner.oneIn, `${corner.corner}: one pixel in`).not.toContain('page');
     // Half the radius in along the diagonal is inside it: the page.
     expect(corner.halfRadiusIn, `${corner.corner}: half the radius in`).toContain('page');
-    // The arc crosses the diagonal at radius × (1 − 1/√2), 4.7px for 16px: the first page pixel is there, within a pixel or two.
+    // The arc crosses the diagonal at radius × (1 − 1/√2), 3.5px for 12px: the first page pixel is there, within a pixel or two.
     const crossing = PLAIN * (1 - Math.SQRT1_2) * shot.scale;
     expect(corner.firstPage, `${corner.corner}: where the arc crosses the diagonal`).not.toBeNull();
     expect(Math.abs(corner.firstPage! - crossing), `${corner.corner}: first page pixel ${corner.firstPage}, arc at ${crossing.toFixed(1)}`).toBeLessThanOrEqual(2 * shot.scale);

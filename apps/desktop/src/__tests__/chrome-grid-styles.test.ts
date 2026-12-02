@@ -348,12 +348,15 @@ test('workspace-layout-values', () => {
   expect(workspaceRowWidth(626) - 320 - workspaceRowChrome({ sidebar: true, agent: false }, workspaceGap(626))).toBe(242);
   expect(workspaceRowWidth(588) - 320 - workspaceRowChrome({ sidebar: true, agent: false }, workspaceGap(588))).toBe(204);
   expect(SEO_BODY_NARROW_PADDING).toEqual({ token: '--space-1', belowContentWidth: 298 });
-  expect(pageViewRadius({ fullscreen: false, framed: false })).toBe(16);
+  // The page card's corner (PAGE_CARD_RADIUS), concentric with the page sheet's; the frame's inset less inside it.
+  expect(pageViewRadius({ fullscreen: false, framed: false })).toBe(12);
   expect(pageViewRadius({ fullscreen: true, framed: false })).toBe(0);
   expect(pageViewRadius({ fullscreen: true, framed: true })).toBe(0);
-  expect(pageViewRadius({ fullscreen: false, framed: true })).toBe(16 - RENDER_FRAME.inset);
+  expect(pageViewRadius({ fullscreen: false, framed: true })).toBe(12 - RENDER_FRAME.inset);
+  expect(pageViewRadius({ fullscreen: false, framed: true })).toBe(8);
   // A device preset's outline, one pixel outside the framed view, follows its corner.
-  expect(RENDER_DEVICE_OUTLINE_RADIUS).toBe(13);
+  expect(RENDER_DEVICE_OUTLINE_RADIUS).toBe(pageViewRadius({ fullscreen: false, framed: true }) + 1);
+  expect(RENDER_DEVICE_OUTLINE_RADIUS).toBe(9);
   expect(read('components/RenderProfile.tsx')).toMatch(/<rect className="render-frame-device"[^>]*rx=\{RENDER_DEVICE_OUTLINE_RADIUS\}/);
 });
 

@@ -83,18 +83,20 @@ export function workspaceRowWidth(contentWidth: number): number {
  * - a render profile's page-area frame: the view sits `RENDER_FRAME.inset` inside the card, so its
  *   corner is the card's less that inset, concentric with the card's at the bottom (Electron gives a
  *   view one radius for all four corners; the top two sit under the frame's header);
- * - otherwise the card's own (`SHEET_RADIUS`).
+ * - otherwise the card's own (`PAGE_CARD_RADIUS`, 12: the card sits in the page sheet, concentric with
+ *   its `SHEET_RADIUS`; it was `SHEET_RADIUS` before the page sheet).
  */
 export function pageViewRadius(view: { readonly fullscreen: boolean; readonly framed: boolean }): number {
   if (view.fullscreen) return 0;
-  return view.framed ? SHEET_RADIUS.px - RENDER_FRAME.inset : SHEET_RADIUS.px;
+  return view.framed ? PAGE_CARD_RADIUS.px - RENDER_FRAME.inset : PAGE_CARD_RADIUS.px;
 }
 
 /**
  * The device outline a framed device preset draws around its view (`render-profile-view.ts`, one
- * pixel outside it): its corner is the framed view's, grown by that pixel.
+ * pixel outside it): its corner is the framed view's, grown by that pixel (derived, so it follows
+ * `pageViewRadius`).
  */
-export const RENDER_DEVICE_OUTLINE_RADIUS = SHEET_RADIUS.px - RENDER_FRAME.inset + 1;
+export const RENDER_DEVICE_OUTLINE_RADIUS = pageViewRadius({ fullscreen: false, framed: true }) + 1;
 
 /**
  * The sheets of the workspace and how each is drawn: its corner, its fill, its elevation and the edge

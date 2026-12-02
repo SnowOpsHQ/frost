@@ -55,13 +55,14 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   card's box (the page area, as before: `setPageBounds`), with no gap and no overlap, and main rounds
   its corners to the card's: `pageViewRadius` through `View.setBorderRadius()` (Electron 45: one
   radius for all four corners, in DIPs, so it matches at 1× and 2×; on Linux, Windows and macOS). Main
-  sets it with the view's bounds (`applyBounds`), so it follows every state: `SHEET_RADIUS` (16) in
-  the workspace, 0 in HTML fullscreen (the view fills the window: no gap, no corner) and
-  `SHEET_RADIUS − RENDER_FRAME.inset` (12) inside a render profile's page-area frame, concentric with
-  the card at the bottom (the frame's inset band, its header and its art are HTML in the card, clipped
-  to its corners; the band takes the card's radius, so its inner corner is the framed view's 12px and
-  no wedge of the card's fill shows between them; a device preset's outline follows the view's corner,
-  `RENDER_DEVICE_OUTLINE_RADIUS`).
+  sets it with the view's bounds (`applyBounds`), so it follows every state: `PAGE_CARD_RADIUS` (12;
+  `SHEET_RADIUS`, 16, before the page sheet) in the workspace, 0 in HTML fullscreen (the view fills the
+  window: no gap, no corner) and `PAGE_CARD_RADIUS − RENDER_FRAME.inset` (8) inside a render profile's
+  page-area frame, concentric with the card at the bottom (the frame's inset band, its header and its
+  art are HTML in the card, clipped to its corners; the band takes the card's radius, so its inner
+  corner is the framed view's 8px and no wedge of the card's fill shows between them; a device preset's
+  outline follows the view's corner, `RENDER_DEVICE_OUTLINE_RADIUS`, derived as the framed view's
+  radius + 1: 9).
   The cut-out corners still take the page's clicks (Electron's note); they lie inside the card's box.
 - **The card's box is reported whenever it changes.** The page area reports its box to main on
   every resize, and now also when it moves without changing size: in a window too narrow for the
@@ -201,8 +202,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `WORKSPACE_GAP` and `SHEET_RADIUS` are their tokens' values in `SIGNAL_TOKENS`;
   `workspaceRowChrome` counts the SEO rail and one to three gaps (the page | agent gap only while the
   agent is open, nothing else for the collapsed agent); `workspaceRowWidth` takes the inset off
-  both sides; `pageViewRadius` is 16, 0 in fullscreen (framed or not) and 12 framed;
-  `RENDER_DEVICE_OUTLINE_RADIUS` is 13.
+  both sides; `pageViewRadius` is 12, 0 in fullscreen (framed or not) and 8 framed;
+  `RENDER_DEVICE_OUTLINE_RADIUS` is the framed radius + 1, 9.
 - **Scenario: workspace-is-padded-and-gapped** (same file) — `.workspace-stack` has inline padding
   `--space-3` and no block padding, no border, and clips 1px outside itself (`overflow: clip`,
   `overflow-clip-margin: 1px`); `.workspace` and `.seo` have
@@ -275,10 +276,10 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
 - **Scenario: drawer-keeps-the-page-gap-counted** (`renderer/__tests__/devtools-view.test.ts`) — the
   drawer's column is its parent's height less the workspace's gap (`WORKSPACE_GAP`, or the tight one).
 - **Scenario: page-view-is-rounded** (`main/browser/__tests__/controller.test.ts`) — with its bounds
-  main sets the view's radius to `pageViewRadius`: 16 in the page area, 0 in HTML fullscreen (notice
-  and full), 16 again on leaving it; one radius with each `setBounds`.
-- **Scenario: framed-view-is-rounded** (`main/browser/__tests__/render-profile.test.ts`) — 12 while
-  the tab has a render profile (the page area resized too), 16 once it is reset.
+  main sets the view's radius to `pageViewRadius`: 12 in the page area, 0 in HTML fullscreen (notice
+  and full), 12 again on leaving it; one radius with each `setBounds`.
+- **Scenario: framed-view-is-rounded** (`main/browser/__tests__/render-profile.test.ts`) — 8 while
+  the tab has a render profile (the page area resized too), 12 once it is reset.
 - **Scenario: page-view-matches-the-card** (e2e `workspace.e2e.ts`; Linux, Windows and macOS) — in
   each state (the SEO sidebar open and collapsed, at its narrowest and widest; the agent panel open
   and collapsed; the find bar and the render-profile editor bar, alone and together; the DevTools
@@ -289,19 +290,19 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   radius main last set on the view is `pageViewRadius` of that state, read from a spy the test puts on
   the `View` prototype's `setBorderRadius` (Electron has no getter: this proves the value main passed
   on each OS, not the drawing, which `page-view-corner-is-drawn-rounded` checks); with a render profile the view
-  sits in the frame (`fitRenderViewport`) with radius 12; in HTML fullscreen it fills the window with
-  radius 0, and gets 16 back on leaving. The permission prompt keeps its own e2e
+  sits in the frame (`fitRenderViewport`) with radius 8; in HTML fullscreen it fills the window with
+  radius 0, and gets 12 back on leaving. The permission prompt keeps its own e2e
   (`permissions.e2e.ts`: the view starts below the band); the update notice is a band of the same
   slot, so it moves the card as the find bar does.
 - **Scenario: page-view-corner-is-drawn-rounded** (e2e `workspace.e2e.ts`; Linux, Windows and macOS; skipped on
   a Wayland desktop, whose screen capture waits for a person through a portal) — that the corner is drawn
   rounded, not only asked for: a page of one flat colour (`#ff00ff`, the same in an RGBA and a BGRA bitmap) in
   the default state, the window inside its display's work area and in front, the view lined up with the card
-  (as above, radius 16). Main captures the screen (`desktopCapturer`, `types: ['screen']`, at the display's
+  (as above, radius 12). Main captures the screen (`desktopCapturer`, `types: ['screen']`, at the display's
   device pixels) and, at each of the view's four corners, along the diagonal into the view: the pixel one in
   is not the page's colour (a square corner's would be), the pixel half the radius in is, and the first page
-  pixel is within two pixels of where a 16px arc crosses the diagonal (`16 × (1 − 1/√2)`, 4.7px, times the
-  scale). The capture of the view and a margin is attached to the report. First run, CI probe 44184038657:
+  pixel is within two pixels of where the 12px arc crosses the diagonal (`12 × (1 − 1/√2)`, 3.5px, times the
+  scale; 16px and 4.7px before the page sheet). The capture of the view and a margin is attached to the report. First run, CI probe 44184038657:
   on the Linux (xvfb), Windows and macOS runners alike, at 1×, the first page pixel is 5px in at every corner
   and one pixel in is the window's background; with the radius forced to 0 under the spy (probe 44184888383),
   it fails on each, one pixel in the page's colour.
