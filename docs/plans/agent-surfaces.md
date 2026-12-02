@@ -152,7 +152,7 @@ hand-written views and its button.
 
 ## Contract (Task 0, the lead; green on its own; both lanes build on this commit)
 
-- [ ] `specs/agent-surfaces.spec.ts` (Zod-free; it imports only `isSafeInputText` from
+- [x] `specs/agent-surfaces.spec.ts` (Zod-free; it imports only `isSafeInputText` from
   `./agent-tools.spec`, as `agent-approvals.spec.ts` does): `AGENT_SURFACE_CATALOG_ID`,
   `AGENT_SURFACE_COMPONENTS`, `AGENT_SURFACE_CATALOG` (A2UI catalog JSON; `Suggestion.label` a plain
   string), `AGENT_SURFACE_LIMITS` (`maxComponents` 24, `maxChars` 8000, `maxViewChars` 12000,
@@ -163,9 +163,9 @@ hand-written views and its button.
   `AgentSurfaceItem`, `SurfaceIssue`), `isSuggestionLabel(text)`, `surfaceMessages(...)`,
   `SURFACE_FIXTURE_INPUT` (a valid `show_surface` input) and `surfaceFixtureView(surfaceId)` (what
   it resolves to), `SURFACE_NOT_DRAWN_MESSAGE`, `SURFACE_TEST_IDS`.
-- [ ] `specs/agent-surfaces.feature.md`: the acceptance scenarios below, by name.
-- [ ] `specs/agent-session.spec.ts`: `AgentToolCardView.surface?: AgentSurfaceView`.
-- [ ] Dependencies, in one commit so the lanes never touch the lockfile:
+- [x] `specs/agent-surfaces.feature.md`: the acceptance scenarios below, by name.
+- [x] `specs/agent-session.spec.ts`: `AgentToolCardView.surface?: AgentSurfaceView`.
+- [x] Dependencies, in one commit so the lanes never touch the lockfile:
   `class-variance-authority`, `clsx`, `tailwind-merge`; dev: `tailwindcss`, `@tailwindcss/vite`,
   `@a2ui/web_core` 0.15.0 (exact; tests only).
 
@@ -174,7 +174,7 @@ turns the tool catalogue's tests red. Lane A adds them together.
 
 ## Lane A: main and runtime (`specs/*.schema.ts`, `specs/agent-tools.spec.ts`, `specs/agent-approvals.spec.ts`, `specs/agent-approvals.feature.md`, `specs/agent-protocol.schema.ts`, `packages/ai-skills`, `apps/agent-runtime`, `apps/desktop/src/main/agent`)
 
-- [ ] **A1 schemas.** `specs/agent-surfaces.schema.ts` (Zod): `ShowSurfaceInputSchema` and
+- [x] **A1 schemas.** `specs/agent-surfaces.schema.ts` (Zod): `ShowSurfaceInputSchema` and
   `AgentSurfaceViewSchema`. `maxChars` is measured on the input's JSON text, as a refine on the
   whole input (the per-field caps add up to more): the AI SDK enforces it in the runtime, but the
   JSON Schema the model reads cannot say it, so the tool's description states the limits in words.
@@ -185,7 +185,7 @@ turns the tool catalogue's tests red. Lane A adds them together.
   keys `__proto__`, `constructor` and `prototype`, a root with no child and an empty text are
   refused; the fixtures parse; a view over `maxViewChars` is refused;
   `z.toJSONSchema` of the input schema has no `$ref`.
-- [ ] **A2 the tool.** `show_surface` in `specs/agent-tools.spec.ts` (`read`, grantable, label
+- [x] **A2 the tool.** `show_surface` in `specs/agent-tools.spec.ts` (`read`, grantable, label
   "Show a result card"); `showSurfaceTool` in `packages/ai-skills/src/tools.ts`; `runner.ts`'s
   exhaustive switch answers `unavailable` for it (the broker never runs it); the
   `AGENT_PROTOCOL_VERSION` bump with its test; fixtures in `approvals-policy.test.ts`
@@ -194,7 +194,7 @@ turns the tool catalogue's tests red. Lane A adds them together.
   `tool.invoke`. Provider request tests (`proxy-rules.test.ts`): the tool's schema goes out on each
   of the four routes and passes main's proxy check (`checkModelRequestBody`); the wire schema has
   no `$ref`, and the set of JSON Schema keywords it uses is pinned.
-- [ ] **A3 main's check.** `apps/desktop/src/main/agent/surface-check.ts`: `checkSurface(id, input)`
+- [x] **A3 main's check.** `apps/desktop/src/main/agent/surface-check.ts`: `checkSurface(id, input)`
   → `{ ok: true, surface } | { ok: false, reason }`; never throws; runs the input schema first and
   `AgentSurfaceViewSchema` last. Tests: the fixture resolves to `surfaceFixtureView(id)`; no root,
   a root that is not a `Column`, a nested `Column`, an id used twice, a child named twice (a
@@ -206,21 +206,21 @@ turns the tool catalogue's tests red. Lane A adds them together.
   conformance test of Decision 13 (`@a2ui/web_core`, a devDependency, imported by this test only),
   and Lane A's half of its guard: no source outside a test under `apps/desktop/src/main`,
   `apps/agent-runtime/src`, `packages/*/src` or `specs` imports `@a2ui/`.
-- [ ] **A4 the broker.** The `show_surface` branch of Decision 7, keeping the resolved surface on
+- [x] **A4 the broker.** The `show_surface` branch of Decision 7, keeping the resolved surface on
   the call's activity. Tests: answered `shown: true` or `shown: false` with a reason; no approval
   with the read switch off, on a private page, with no page; zero runner calls; a chat whose
   allowed tools leave it out is refused as any tool is; the fifth surface of a turn answers
   `shown: false`, and a new turn starts the count again. `ToolActivity` gains the resolved surface
   (its type, and `activity()`'s mapping); `agent-approvals.feature.md` gains the decision and the
   scenario.
-- [ ] **A5 the card.** `session.ts` sets `card.surface` from the broker's activity only
+- [x] **A5 the card.** `session.ts` sets `card.surface` from the broker's activity only
   (Decision 8), in both places a card learns from the broker: where the card is made on
   `chat.tool-call` (it reads the activity) and in `onActivity` (which today copies only status and
   code). `cardView` passes it on; `entrySize` counts it; `entrySnapshot` (which builds each stored
   card field by field) carries it. Tests: an accepted call's card carries exactly the broker's
   view, whichever of the announcement and the broker's answer comes first; a refused call's card
   has none; an announcement whose input differs from the invoked one draws the invoked one.
-- [ ] **A6 stored chats.** Decision 10 in `chat-record.ts`: the row schema (a strict object) reads
+- [x] **A6 stored chats.** Decision 10 in `chat-record.ts`: the row schema (a strict object) reads
   `surface` as `unknown`, the decoder checks it on its own, and a dropped view sets `exact` to
   false itself (`decodeRows` works `exact` out from row counts today, which a dropped view leaves
   equal). Tests: a stored surface is read back; a
@@ -229,18 +229,18 @@ turns the tool catalogue's tests red. Lane A adds them together.
   with a shown surface is saved, the session is rebuilt from the store, and the card draws the
   same view; an entry of the largest size (every card and preview at its cap, `maxSurfacesPerTurn`
   views at `maxViewChars`) fits `STORED_CHAT_ROW_MAX_CHARS` and is read back exact.
-- [ ] **A7 system prompt.** One line, no digits; update the prompt's pinned tests.
+- [x] **A7 system prompt.** One line, no digits; update the prompt's pinned tests.
 
 ## Lane B: renderer (`apps/desktop/src/renderer`, `apps/desktop/vite.renderer.config.ts`, `apps/desktop/src/__tests__/design-tokens.test.ts`, `specs/design-tokens.spec.ts`)
 
-- [ ] **B1 Tailwind, fenced.** `@tailwindcss/vite` in the renderer config; `agent-surface.tw.css`
+- [x] **B1 Tailwind, fenced.** `@tailwindcss/vite` in the renderer config; `agent-surface.tw.css`
   as in Decision 12, with its guards.
-- [ ] **B2 vendored components.** `components/ui/{button,badge,card}.tsx`, `lib/cn.ts`
+- [x] **B2 vendored components.** `components/ui/{button,badge,card}.tsx`, `lib/cn.ts`
   (`extendTailwindMerge({ prefix: 'tw' })`, with a test that prefixed conflicts merge),
   `components/ai-elements/{suggestion,queue}.tsx`, adapted per Decision 11, with headers; the
   guards of Decision 12, the state rules included (focus as an outline, a forced-colours edge,
   dimmed text when disabled).
-- [ ] **B3 the surface.** `AgentSurface.tsx` (default export, loaded on demand): draws an
+- [x] **B3 the surface.** `AgentSurface.tsx` (default export, loaded on demand): draws an
   `AgentSurfaceView` with the B2 components, every value a React text child, `SURFACE_TEST_IDS`. A
   press latches the surface's suggestions at once and calls `onPress(label)`, which answers
   whether a turn started: they stay disabled if it did, and are released if the send was refused
@@ -248,26 +248,26 @@ turns the tool catalogue's tests red. Lane A adds them together.
   (jsdom): draws `surfaceFixtureView(id)`; markup in a value stays text; two rapid presses call
   `onPress` once; a refused send re-enables the suggestions; a disabled surface's suggestions do
   nothing; an 80-character label is drawn whole.
-- [ ] **B4 the card and the chat.** `AgentToolCard` draws `card.surface` when the call is `done`,
+- [x] **B4 the card and the chat.** `AgentToolCard` draws `card.surface` when the call is `done`,
   behind `Suspense` and an error boundary (`SURFACE_NOT_DRAWN_MESSAGE`), and hides the output block
   for a shown surface. `AgentPanel` passes the app-wide `state.running` to `AgentChat`, which
   enables a surface's suggestions only while no turn runs anywhere and no user message follows the
   surface, and sends the label with `agentActions.send`, passing its result back to the surface.
   Component tests. `AgentSettings.tsx`'s read-tools-off line is reworded per Decision 7 (with its
   test).
-- [ ] **B5 no A2UI in the renderer.** A guard: no renderer source imports `@a2ui/`. (Lane A's
+- [x] **B5 no A2UI in the renderer.** A guard: no renderer source imports `@a2ui/`. (Lane A's
   half of Decision 13's guard covers main, the runtime and the packages.)
 
 ## Integration (the lead, after both lanes)
 
-- [ ] Merge the lanes; lint, unit tests, build; the built main bundle, runtime bundle and renderer
+- [x] Merge the lanes; lint, unit tests, build; the built main bundle, runtime bundle and renderer
   assets hold no `@a2ui` and no `lit-html`; the chrome's entry stylesheet holds no `tw:` rule.
-- [ ] `apps/desktop/e2e/agent-surfaces.e2e.ts`: the scenarios marked e2e.
-- [ ] One visual state (light and dark, at the panel's narrow width, with an 80-character
+- [x] `apps/desktop/e2e/agent-surfaces.e2e.ts`: the scenarios marked e2e.
+- [x] One visual state (light and dark, at the panel's narrow width, with an 80-character
   suggestion) for a shown surface; baselines from Linux CI.
-- [ ] `third-party-notices.ts`: the new bundled packages in `NOTICE_PACKAGES` and a block for the
+- [x] `third-party-notices.ts`: the new bundled packages in `NOTICE_PACKAGES` and a block for the
   vendored AI Elements and shadcn/ui sources; regenerate `THIRD_PARTY_NOTICES`.
-- [ ] The CONTRIBUTING sentence, README status, this plan's as-built notes.
+- [x] The CONTRIBUTING sentence, README status, this plan's as-built notes.
 
 ## Acceptance (`specs/agent-surfaces.feature.md`)
 
@@ -311,3 +311,33 @@ turns the tool catalogue's tests red. Lane A adds them together.
   message. That is the cost of "label only": what is drawn is exactly what is sent, a press grants
   nothing, and approvals still apply to whatever the next turn does.
 - Vendored components drift from upstream; the headers record the commit to diff against.
+
+## As built (2026-12-01)
+
+Every task above is done. Where the code differs from the text of the plan:
+
+- **The catalog has a file of its own.** `AGENT_SURFACE_CATALOG_ID`, `AGENT_SURFACE_CATALOG` and
+  `surfaceMessages` are in `specs/agent-surfaces-catalog.spec.ts`, not in `agent-surfaces.spec.ts`
+  (the Contract lists them there). In the shared spec file the catalog's top-level calls kept it in
+  the chrome's entry bundle. Only the conformance test reads the new file, and the guards of
+  Decision 13 refuse an import of it from anything that ships, as they refuse `@a2ui/`.
+- **The guard's roots are wider** than A3 says: all of `apps/desktop/src` (not only `src/main`),
+  `apps/agent-runtime/src`, every `packages/*/src` and `specs`.
+- **A surface needs two components.** `ShowSurfaceInputSchema` asks for the root and at least one
+  other component, so a root alone stops in the runtime (no `tool.invoke`, no card). The end-to-end
+  refusal therefore sends a root that names a missing child beside a real tile, which the schema
+  admits and main's check refuses.
+- **The end-to-end refusal has its own name.** Acceptance calls it `refused-by-the-check`
+  (e2e + unit); the e2e test is `refused-surface-draws-nothing`, and the unit test keeps
+  `refused-by-the-check`.
+- **CONTRIBUTING has a paragraph**, not one sentence, on when copying a component source is allowed.
+- **The settings line** for reading tools off now reads "Reading tools ask first."
+- **The notices test checks the vendored files too:** the list in `third-party-notices.ts` must
+  match the two folders and each file's header (upstream path, commit, licence).
+
+Sizes, measured on the built app: the surface chunk is 35,525 B of JavaScript and 3,536 B of CSS,
+loaded the first time a card is drawn; the chrome's entry stylesheet holds no `tw:` rule; the main
+bundle grew by about 9.6 KB; no bundle holds `@a2ui`, `lit-html` or the catalog's id.
+
+Not proven here, as the Non-goals say: a run against a live model. The scripted model proves the
+path, and the provider request tests prove what goes out on each route.

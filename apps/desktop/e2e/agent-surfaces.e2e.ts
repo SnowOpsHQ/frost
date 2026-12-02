@@ -188,7 +188,12 @@ test('a-press-grants-nothing', async () => {
 
 test('refused-surface-draws-nothing', async () => {
   // The input is well-formed (the schema admits it), but its root names a child that is not there.
-  const dangling = { components: [{ id: 'root', component: 'Column', children: ['gone'] }] };
+  const dangling = {
+    components: [
+      { id: 'root', component: 'Column', children: ['gone'] },
+      { id: 'score', component: 'MetricTile', label: 'Health score', value: '72' },
+    ],
+  };
   await launchWith([{ toolCalls: [{ toolName: 'show_surface', input: dangling }] }, { text: ['That card could not be shown.'] }]);
   await send('Show me something');
   const card = surfaceCards();
