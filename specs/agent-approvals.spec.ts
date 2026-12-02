@@ -116,6 +116,32 @@ export function isSafeInputJson(value: unknown, depth = 0): boolean {
   return Object.entries(value).every(([key, item]) => isSafeInputText(key, 'code') && isSafeInputJson(item, depth + 1));
 }
 
+// ---- Tools the broker answers itself ---------------------------------------------------------
+
+/**
+ * Tools main's broker answers itself as soon as it has parsed the call (agent surfaces, plan
+ * `docs/plans/agent-surfaces.md`, Decision 7): after the chat's checks and `reparse`, before the
+ * policy (`decide`). `show_surface` draws a card in the panel; it reads no page and acts on none,
+ * so it never asks (not with read tools off, not on a private page, not with no page in the tab)
+ * and never reaches the tool runner. It must still be allowed for the chat, and the agent entitled,
+ * as for any tool. So "every tool asks before it runs" holds with read tools off: this tool runs
+ * nothing.
+ */
+export const BROKER_ANSWERED_TOOLS: readonly string[] = ['show_surface'];
+
+/** Whether main's broker answers `toolName` itself (`BROKER_ANSWERED_TOOLS`). */
+export function isBrokerAnswered(toolName: string): boolean {
+  return BROKER_ANSWERED_TOOLS.includes(toolName);
+}
+
+/**
+ * `show_surface`'s answer, as the tool's output (wrapped untrusted like every result, from
+ * `SHOW_SURFACE_SOURCE`): `{ shown: true }`, or `{ shown: false, refused }` with a short reason the
+ * model can act on (main's check, or the turn's `AGENT_SURFACE_LIMITS.maxSurfacesPerTurn`).
+ */
+export type ShowSurfaceAnswer = { readonly shown: true } | { readonly shown: false; readonly refused: string };
+export const SHOW_SURFACE_SOURCE = 'show_surface';
+
 // ---- Origins and pages -----------------------------------------------------------------------
 
 /**

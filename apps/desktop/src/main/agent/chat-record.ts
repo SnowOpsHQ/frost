@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { MAX_STORED_ROWS_PER_CHAT, STORED_CHAT_TITLE_MAX_CHARS } from '@app/specs/agent-data.spec';
+import type { AgentSurfaceView } from '@app/specs/agent-surfaces.spec';
+import { AgentSurfaceViewSchema } from '@app/specs/agent-surfaces.schema';
 import { AgentChatIdSchema } from '@app/specs/agent-ipc.schema';
 import { AGENT_PROTOCOL_LIMITS, AgentIdSchema, ChatMessageSchema, ToolNameSchema, type ChatMessage } from '@app/specs/agent-protocol.schema';
 import { MAX_TOOL_CARDS_PER_TURN, TOOL_CARD_INPUT_PREVIEW_CHARS, TOOL_CARD_OUTPUT_PREVIEW_CHARS, type AgentToolCardView, type AgentUsageView } from '@app/specs/agent-session.spec';
@@ -23,6 +25,8 @@ export interface ToolCardSnapshot {
   readonly code: ToolErrorCode | null;
   readonly inputPreview: string;
   readonly outputPreview: string | null;
+  /** A `show_surface` card's resolved surface (agent surfaces, Decision 10); absent otherwise. */
+  readonly surface?: AgentSurfaceView;
 }
 
 export interface EntrySnapshot {
@@ -100,7 +104,10 @@ const ToolCardRowSchema = z.strictObject({
   code: z.enum(TOOL_ERROR_CODES).nullable(),
   inputPreview: z.string().max(TOOL_CARD_INPUT_PREVIEW_CHARS),
   outputPreview: z.string().max(TOOL_CARD_OUTPUT_PREVIEW_CHARS).nullable(),
+  // Checked on its own (`storedSurface`): a bad view drops the view, never the card or its entry.
+  surface: z.unknown().optional(),
 });
+type ToolCardRow = z.infer<typeof ToolCardRowSchema>;
 
 const EntryRowSchema = z.strictObject({
   kind: z.enum(['user', 'assistant']),
@@ -147,7 +154,15 @@ export function encodeEntries(entries: readonly EntrySnapshot[]): string[] {
     JSON.stringify({
       kind: entry.kind,
       text: entry.text,
-      tools: entry.tools.map((card) => ({ callId: card.callId, toolName: card.toolName, status: card.status, code: card.code, inputPreview: card.inputPreview, outputPreview: card.outputPreview })),
+      tools: entry.tools.map((card) => ({
+        callId: card.callId,
+        toolName: card.toolName,
+        status: card.status,
+        code: card.code,
+        inputPreview: card.inputPreview,
+        outputPreview: card.outputPreview,
+        ...(card.surface !== undefined ? { surface: card.surface } : {}),
+      })),
       ...(entry.skill !== undefined ? { skill: { id: entry.skill.id, name: entry.skill.name } } : {}),
     }),
   );
@@ -187,9 +202,20 @@ export function decodeHead(row: ChatHeadRow, now: number): ChatHead | null {
 }
 
 /**
+ * A stored card's surface, checked again as the view schema checks a fresh one: only on a
+ * `show_surface` card that is done, for that card's own call. `undefined` when it has none or it fails.
+ */
+function storedSurface(card: ToolCardRow, status: AgentToolCardView['status']): AgentSurfaceView | undefined {
+  if (card.surface === undefined || card.toolName !== 'show_surface' || status !== 'done') return undefined;
+  const parsed = AgentSurfaceViewSchema.safeParse(card.surface);
+  return parsed.success && parsed.data.surfaceId === card.callId ? parsed.data : undefined;
+}
+
+/**
  * A stored chat's rows, validated: each message with the protocol's schema and each entry with its
  * own, one that fails left out (`exact` is then `false`: the rows no longer line up with what is
- * stored, so the next save rewrites them). The session re-pairs the history's results with their calls.
+ * stored, so the next save rewrites them). A card's surface that fails its own check is left out
+ * of the card alone, and `exact` is `false` then too. The session re-pairs the history's results with their calls.
  */
 export function decodeRows(rows: ChatRowsRow): { history: ChatMessage[]; entries: EntrySnapshot[]; exact: boolean } {
   const history: ChatMessage[] = [];
@@ -198,6 +224,14 @@ export function decodeRows(rows: ChatRowsRow): { history: ChatMessage[]; entries
     if (parsed.success) history.push(parsed.data);
   }
   const entries: EntrySnapshot[] = [];
+  let surfaceDropped = false;
+  const toCard = (row: ToolCardRow): ToolCardSnapshot => {
+    const { surface: stored, ...card } = row;
+    const settled = { ...card, ...(SETTLED[card.status] ?? {}) };
+    const surface = storedSurface(row, settled.status);
+    if (stored !== undefined && surface === undefined) surfaceDropped = true;
+    return surface === undefined ? settled : { ...settled, surface };
+  };
   for (const text of rows.entries.slice(0, MAX_STORED_ROWS_PER_CHAT)) {
     const parsed = EntryRowSchema.safeParse(parseJson(text));
     if (!parsed.success) continue;
@@ -205,9 +239,9 @@ export function decodeRows(rows: ChatRowsRow): { history: ChatMessage[]; entries
     entries.push({
       kind: entry.kind,
       text: entry.text,
-      tools: entry.kind === 'user' ? [] : entry.tools.map((card) => ({ ...card, ...(SETTLED[card.status] ?? {}) })),
+      tools: entry.kind === 'user' ? [] : entry.tools.map(toCard),
       ...(entry.kind === 'user' && entry.skill !== undefined ? { skill: entry.skill } : {}),
     });
   }
-  return { history, entries, exact: history.length === rows.messages.length && entries.length === rows.entries.length };
+  return { history, entries, exact: !surfaceDropped && history.length === rows.messages.length && entries.length === rows.entries.length };
 }

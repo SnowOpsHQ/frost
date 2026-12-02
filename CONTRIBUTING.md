@@ -6,6 +6,12 @@ phase plans. Do **not** copy code, markup, CSS, or UI assets from any third-part
 not add screenshots or assets of other apps to this repo. If you need behavioral detail,
 capture it in `docs/` as our own prose first, then as a `specs/` artifact.
 
+The rule is about other products. Open-source component sources that are published to be copied
+into a project, under a license compatible with frost's, are not what it forbids when the owner has
+asked for them: the agent's result cards are built from AI Elements and shadcn/ui this way. Each
+copied file names its upstream path, commit and license and says what was changed, and
+`apps/desktop/third-party-notices.ts` (`VENDORED_SOURCES`) lists it.
+
 ## How we build: spec-driven + TDD
 Every task in a phase plan follows the same rhythm:
 1. **Spec first** — author/update a machine-checkable artifact under `specs/` (a Zod schema, a typed

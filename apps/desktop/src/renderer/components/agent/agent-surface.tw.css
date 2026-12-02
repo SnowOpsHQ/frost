@@ -1,0 +1,53 @@
+/* The agent surface's utilities (specs/design-tokens.spec.ts, TAILWIND_FENCE; plan docs/plans/agent-surfaces.md,
+   Decision 12). Tailwind builds this stylesheet, and only the lazily loaded AgentSurface.tsx imports it, so
+   none of it is in the chrome's entry stylesheet.
+   - Tailwind's theme is a reference (nothing of it is emitted) and carries the `tw` prefix: every utility is
+     `tw:…`, so none can match a frost class. No preflight is imported.
+   - source(none): Tailwind scans only the @source paths below (the vendored shadcn components and the surface).
+   - @theme inline: Tailwind's palette, sizes, radii and shadows (literal values) are cleared, and what is left
+     reads the Signal tokens. `inline` emits no custom property (tokens.css stays the one place one is declared
+     on :root); each utility reads the token itself. */
+@import 'tailwindcss/theme.css' theme(reference) prefix(tw);
+@import 'tailwindcss/utilities.css' source(none);
+@source '../ai-elements';
+@source '../ui';
+@source './AgentSurface.tsx';
+
+@theme inline {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+
+  /* Colours: Signal tokens, but a disabled control's text (DISABLED_INK) and GrayText (forced colours only). */
+  --color-background: var(--bg-surface);
+  --color-foreground: var(--text);
+  --color-muted: var(--bg-subtle);
+  --color-muted-foreground: var(--text-muted);
+  --color-border: var(--divider);
+  --color-accent: var(--bg-hover);
+  --color-primary: var(--accent);
+  --color-ok-ink: var(--ok-ink);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-ink: var(--warn-ink);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+  --color-disabled: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  --color-graytext: GrayText;
+
+  /* Type: xs is the --text-small row, sm the --text-body row (size and line height; their tracking is 0). */
+  --text-xs: 12px;
+  --text-xs--line-height: 1.4;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.45;
+
+  /* Radii and the spacing unit: Signal's. */
+  --radius-sm: var(--r-xs);
+  --radius-md: var(--r-sm);
+  --radius-lg: var(--r-md);
+  --radius-xl: var(--r-lg);
+  --spacing: var(--space-1);
+}

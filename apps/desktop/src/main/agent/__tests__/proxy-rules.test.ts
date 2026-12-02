@@ -78,6 +78,29 @@ const sentFor = (route: ModelRoute, modelId: string, effort: ReasoningEffort): R
 };
 const gatewayWith = (providerOptions: object) => ({ ...GATEWAY, providerOptions });
 
+/** The JSON Schema keywords the show_surface schema uses on the wire (any other one is a deliberate change). */
+const SURFACE_WIRE_KEYWORDS = ['$schema', 'type', 'properties', 'required', 'additionalProperties', 'items', 'anyOf', 'const', 'enum', 'minItems', 'maxItems', 'minLength', 'maxLength', 'pattern', 'propertyNames', 'description'] as const;
+
+/** The show_surface tool's input schema in a request body, wherever the route's provider puts it. */
+function surfaceSchemaIn(route: ModelRoute, body: Record<string, unknown>): unknown {
+  type Tool = { name?: string; input_schema?: unknown; parameters?: unknown; inputSchema?: unknown; tools?: Tool[] };
+  const tools = (route === 'chatgpt' ? ((body['tools'] as Tool[])[0]?.tools ?? []) : (body['tools'] as Tool[])) ?? [];
+  const tool = tools.find((item) => item.name === 'show_surface');
+  return route === 'byok-anthropic' ? tool?.input_schema : route === 'gateway' ? tool?.inputSchema : tool?.parameters;
+}
+
+/** Every keyword a JSON Schema uses (property names under `properties` are names, not keywords). */
+function schemaKeywords(schema: unknown, found = new Set<string>()): Set<string> {
+  if (typeof schema !== 'object' || schema === null) return found;
+  for (const [key, value] of Object.entries(schema)) {
+    found.add(key);
+    if (key === 'properties') for (const child of Object.values(value as object)) schemaKeywords(child, found);
+    else if (key === 'anyOf' || key === 'oneOf' || key === 'allOf') for (const child of value as unknown[]) schemaKeywords(child, found);
+    else if (key === 'items' || key === 'additionalProperties' || key === 'propertyNames' || key === 'not') schemaKeywords(value, found);
+  }
+  return found;
+}
+
 describe('proxy rules', () => {
   test('proxy-request-headers-allowlist', () => {
     const hostile: [string, string][] = [
@@ -722,6 +745,31 @@ describe('proxy rules', () => {
       expect(JSON.stringify(tool!.parameters)).toContain('tab-1');
       expect(JSON.stringify(tool!.parameters)).toContain('audit');
       expect(body.tools.some((item) => item.name === 'read_attached_tab')).toBe(false);
+    });
+
+    // Agent surfaces (specs/agent-surfaces.feature.md): the show_surface schema is the catalogue's only
+    // list of components, so it needs keywords the flat tools do not send; they are pinned here.
+    test('schema-goes-out-on-every-route', async () => {
+      const targets: [ModelRoute, AgentModelId][] = [
+        ['byok-anthropic', 'anthropic/claude-sonnet-5-5'],
+        ['byok-openai', 'openai/gpt-5'],
+        ['gateway', 'anthropic/claude-sonnet-5-5'],
+        ['gateway', 'google/gemini-4-argon'],
+        ['chatgpt', CHATGPT_MODEL],
+      ];
+      for (const [route, modelId] of targets) {
+        const request = await captureProviderRequest(route, modelId, 1, [], ['page_audit', 'show_surface']);
+        const headers = filterRequestHeaders(route, request.headers);
+        const text = request.body as string;
+        expect(checkModelRequestBody(route, modelId, text, headers), `${route} ${modelId}`).toEqual({ ok: true, body: text });
+        const schema = surfaceSchemaIn(route, JSON.parse(text) as Record<string, unknown>);
+        expect(schema, `${route} ${modelId}`).toBeDefined();
+        expect(JSON.stringify(schema)).not.toContain('$ref');
+        expect(JSON.stringify(schema)).toContain('"MetricTile"');
+        // The OpenAI provider drops `propertyNames` (the data keys' pattern) itself; main's check still holds them.
+        const expected = route === 'byok-openai' || route === 'chatgpt' ? SURFACE_WIRE_KEYWORDS.filter((keyword) => keyword !== 'propertyNames') : SURFACE_WIRE_KEYWORDS;
+        expect([...schemaKeywords(schema)].sort(), `${route} ${modelId}`).toEqual([...expected].sort());
+      }
     });
 
     test('proxy-accepts-real-provider-requests', async () => {

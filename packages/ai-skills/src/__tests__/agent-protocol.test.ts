@@ -482,12 +482,25 @@ describe('AI checks (protocol version 9, Phase 9 Task 9)', () => {
 // Phase 11 Task 9 (specs/agent-attach.feature.md): one more tool name, so version 10.
 describe('attached tabs (protocol version 10, Phase 11 Task 9)', () => {
   test('protocol-10-accepts-read-attached-tab', () => {
-    expect(AGENT_PROTOCOL_VERSION).toBe(10);
+    expect(AGENT_PROTOCOL_VERSION).toBeGreaterThanOrEqual(10);
     const invoke = { type: 'tool.invoke', chatId: CHAT, callId: 'call_9', toolName: 'read_attached_tab', input: { ref: 'tab-1', part: 'text' } };
     expect(RuntimeToMainMessageSchema.safeParse(invoke).success).toBe(true);
     // A near miss is still not a tool name.
     expect(RuntimeToMainMessageSchema.safeParse({ ...invoke, toolName: 'read_attached_tabs' }).success).toBe(false);
     const start = { ...mainToRuntime[0], allowedTools: [...mainToRuntime[0].allowedTools, 'read_attached_tab'] };
+    expect(MainToRuntimeMessageSchema.safeParse(start).success).toBe(true);
+  });
+});
+
+// Agent surfaces (specs/agent-surfaces.feature.md): one more tool name, so version 11.
+describe('agent surfaces (protocol version 11)', () => {
+  test('protocol-11-accepts-show-surface', () => {
+    expect(AGENT_PROTOCOL_VERSION).toBe(11);
+    const invoke = { type: 'tool.invoke', chatId: CHAT, callId: 'call_11', toolName: 'show_surface', input: { components: [] } };
+    expect(RuntimeToMainMessageSchema.safeParse(invoke).success).toBe(true);
+    expect(RuntimeToMainMessageSchema.safeParse({ ...invoke, type: 'chat.tool-call' }).success).toBe(true);
+    expect(RuntimeToMainMessageSchema.safeParse({ ...invoke, toolName: 'show_surfaces' }).success).toBe(false);
+    const start = { ...mainToRuntime[0], allowedTools: [...mainToRuntime[0].allowedTools, 'show_surface'] };
     expect(MainToRuntimeMessageSchema.safeParse(start).success).toBe(true);
   });
 });

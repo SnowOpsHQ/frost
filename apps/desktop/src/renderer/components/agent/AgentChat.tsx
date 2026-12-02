@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { AgentActiveChatView, AgentMessageView, AgentNoticeView, AgentSetupView } from '@app/specs/agent-session.spec';
 import { AGENT_ATTACH_WORDS } from '@app/specs/agent-panel.spec';
+import { agentActions } from '../../agent-actions';
 import { isAtBottom, setupChecklist, userMessageSkillLabel, visibleNotice } from '../../agent-view';
 import { CloseIcon } from '../../icons';
 import { AgentToolCard } from './AgentToolCard';
@@ -10,8 +11,20 @@ import { ChatgptErrorBanner } from './AgentChatgpt';
 // text as it streams, tool cards, the last turn's error and a refused send's notice. Every text is
 // a React text child (model and page text are never parsed as HTML or Markdown). The list follows
 // the stream while it is scrolled to the bottom and leaves the user's place alone otherwise.
+// A surface's suggestions (`agent-surfaces.feature.md`, suggestions-rest-while-running) may send only
+// while no turn runs anywhere (`running`, app-wide) and no user message follows the surface: a press
+// sends its label through the ordinary send path, as typing it would, and tells the surface whether
+// a turn started.
 
-function Message({ message }: { readonly message: AgentMessageView }) {
+function Message({
+  message,
+  surfaceEnabled,
+  onSurfacePress,
+}: {
+  readonly message: AgentMessageView;
+  readonly surfaceEnabled: boolean;
+  readonly onSurfacePress: (label: string) => Promise<boolean>;
+}) {
   if (message.kind === 'user') {
     // A skill run shows the skill's name and the user's note, never the skill's template.
     const skill = userMessageSkillLabel(message);
@@ -35,7 +48,7 @@ function Message({ message }: { readonly message: AgentMessageView }) {
         </p>
       ) : null}
       {message.tools.map((card) => (
-        <AgentToolCard key={card.callId} card={card} />
+        <AgentToolCard key={card.callId} card={card} surfaceEnabled={surfaceEnabled} onSurfacePress={onSurfacePress} />
       ))}
     </div>
   );
@@ -64,11 +77,14 @@ function SetupHint({ setup, onOpenSettings }: { readonly setup: AgentSetupView; 
 
 export function AgentChat({
   active,
+  running,
   setup,
   notice,
   onOpenSettings,
 }: {
   readonly active: AgentActiveChatView | null;
+  /** Whether a turn runs in any chat (`AgentState.running`). */
+  readonly running: boolean;
   readonly setup: AgentSetupView;
   readonly notice: AgentNoticeView | null;
   readonly onOpenSettings: () => void;
@@ -78,6 +94,9 @@ export function AgentChat({
   const [dismissed, setDismissed] = useState(0);
   const shownNotice = visibleNotice(notice, dismissed);
   const messages = active?.messages ?? [];
+  const lastUser = messages.findLastIndex((message) => message.kind === 'user');
+  const chatId = active?.id ?? null;
+  const pressSurface = useCallback((label: string) => agentActions.send(chatId, label).then((result) => result === 'started'), [chatId]);
 
   // A new chat starts at its end.
   useLayoutEffect(() => {
@@ -104,7 +123,7 @@ export function AgentChat({
           <SetupHint setup={setup} onOpenSettings={onOpenSettings} />
         )
       ) : (
-        messages.map((message) => <Message key={message.id} message={message} />)
+        messages.map((message, index) => <Message key={message.id} message={message} surfaceEnabled={!running && index > lastUser} onSurfacePress={pressSurface} />)
       )}
       {/* A ChatGPT plan failure: main's fixed copy and its recovery ("Manage usage" first at the usage limit). */}
       {active?.error && active.chatgptError ? (

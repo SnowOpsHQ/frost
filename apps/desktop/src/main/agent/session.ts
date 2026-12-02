@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { cleanSlotValue, createBuiltinSkillRegistry, renderSkill, type Skill, type SkillRegistry } from '@app/ai-skills/skills';
 import type { AgentService } from '@app/ipc-contract';
 import { isApprovalDecision, type ApprovalDecision, type ToolActivityStatus } from '@app/specs/agent-approvals.spec';
+import type { AgentSurfaceView } from '@app/specs/agent-surfaces.spec';
 import { CHATGPT_SETUP_MESSAGES, chatgptFailureMessage, chatgptSetupReason, type ChatgptFailure, type ChatgptModelView } from '@app/specs/agent-chatgpt.spec';
 import { AGENT_PROTOCOL_LIMITS, CHAT_BUSY_MESSAGE, type ChatMessage, type LockdownTarget, type ToolCall, type ToolResult } from '@app/specs/agent-protocol.schema';
 import { routeCredentialSlot, type AgentModelSettings, type CredentialSlot, type KeyProtection } from '@app/specs/agent-proxy.spec';
@@ -74,7 +75,7 @@ import {
   type ChatRetention,
   type SkillExportResult,
 } from '@app/specs/agent-data.spec';
-import { toolLabel, type ApprovalBroker, type ApprovalRequestView } from './approvals';
+import { toolLabel, type ApprovalBroker, type ApprovalRequestView, type ToolActivity } from './approvals';
 import type { ChatHistory } from './chat-history';
 import type { ChatHead, ChatSnapshot, EntrySnapshot } from './chat-record';
 import type { CredentialSettings } from './credentials';
@@ -222,7 +223,24 @@ interface ToolCard {
   code: ToolErrorCode | null;
   readonly inputPreview: string;
   outputPreview: string | null;
+  /**
+   * The surface main's broker checked and resolved for this `show_surface` call, set only from the
+   * broker's activity (`surfaceFrom`), never from the runtime's announcement (agent surfaces,
+   * Decision 8); `null` otherwise.
+   */
+  surface: AgentSurfaceView | null;
 }
+
+/**
+ * A card's surface from the broker's activity for its call (the chat's, by call id): only for a
+ * `show_surface` card whose call the broker ran under that same tool name and answered
+ * `shown: true`.
+ */
+const surfaceFrom = (toolName: string, activity: ToolActivity | undefined): AgentSurfaceView | null =>
+  toolName === 'show_surface' && activity !== undefined && activity.toolName === toolName && activity.status === 'done' ? activity.surface : null;
+
+/** A card's surface as JSON text, for the entry's size (characters). */
+const surfaceChars = (surface: AgentSurfaceView | null): number => (surface === null ? 0 : JSON.stringify(surface).length);
 
 interface Entry {
   readonly id: string;
@@ -234,8 +252,8 @@ interface Entry {
   readonly skill?: { readonly id: string; readonly name: string };
 }
 
-/** An entry's size in memory, roughly: its text and its cards' previews (characters). */
-const entrySize = (entry: Entry): number => entry.text.length + entry.tools.reduce((sum, card) => sum + card.inputPreview.length + (card.outputPreview?.length ?? 0) + 64, 0);
+/** An entry's size in memory, roughly: its text and its cards' previews and surfaces (characters). */
+const entrySize = (entry: Entry): number => entry.text.length + entry.tools.reduce((sum, card) => sum + card.inputPreview.length + (card.outputPreview?.length ?? 0) + surfaceChars(card.surface) + 64, 0);
 
 /** A skill run, resolved and checked (before the turn is held). */
 interface SkillRun {
@@ -670,6 +688,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
     code: card.code,
     inputPreview: card.inputPreview,
     outputPreview: card.outputPreview,
+    ...(card.surface !== null ? { surface: card.surface } : {}),
   });
   const entryView = (entry: Entry): AgentMessageView =>
     entry.kind === 'user'
@@ -839,7 +858,15 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
   const entrySnapshot = (entry: Entry): EntrySnapshot => ({
     kind: entry.kind,
     text: entry.text,
-    tools: entry.tools.map((card) => ({ callId: card.callId, toolName: card.toolName, status: card.status, code: card.code, inputPreview: card.inputPreview, outputPreview: card.outputPreview })),
+    tools: entry.tools.map((card) => ({
+      callId: card.callId,
+      toolName: card.toolName,
+      status: card.status,
+      code: card.code,
+      inputPreview: card.inputPreview,
+      outputPreview: card.outputPreview,
+      ...(card.surface !== null ? { surface: card.surface } : {}),
+    })),
     ...(entry.skill !== undefined ? { skill: { id: entry.skill.id, name: entry.skill.name } } : {}),
   });
   const snapshotOf = (chat: Chat): ChatSnapshot => ({
@@ -904,7 +931,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
         chat.entries = rows.entries.map((entry) => ({
           ...newEntry(entry.kind, entry.text),
           streaming: false,
-          tools: entry.tools.map((card) => ({ ...card, label: labelFor(card.toolName) })),
+          tools: entry.tools.map((card) => ({ ...card, label: labelFor(card.toolName), surface: card.surface ?? null })),
           ...(entry.kind === 'user' && entry.skill !== undefined ? { skill: { id: entry.skill.id, name: entry.skill.name } } : {}),
         }));
         // Rows that didn't read back as they were stored: the next save writes the chat anew.
@@ -1090,6 +1117,8 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
           code: activity?.code ?? null,
           inputPreview: cutText(JSON.stringify(event.input) ?? 'null', TOOL_CARD_INPUT_PREVIEW_CHARS),
           outputPreview: null,
+          // The broker may have answered before the announcement came (Decision 8: its verdict alone).
+          surface: surfaceFrom(event.toolName, activity),
         };
         current.cards.set(event.callId, card);
         entry.tools.push(card);
@@ -1153,6 +1182,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
         if (card === undefined) continue;
         card.status = activity.status;
         card.code = activity.code;
+        card.surface = surfaceFrom(card.toolName, activity);
       }
     }
     bump();

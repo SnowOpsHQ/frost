@@ -95,8 +95,9 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `update-bar` | update-bar | the update bar offering 99.0.0 (signed fake feed over TLS) | `update` update-available-download-verify-show |
 | `agent-empty` | agent-empty | the agent panel open, no chat yet | `agent` `launchWith` |
 | `agent-conversation` | agent-conversation | one scripted turn: a `page_text` tool card, then the answer | `agent` agent-chat-export-and-restore (scripted model seam) |
+| `agent-surface` | agent-surface | its own app, the agent panel at its smallest width: one scripted turn whose `show_surface` card draws a metric, three issues and two suggestions, the second the longest a label may be, wrapped | `agent-surfaces` surface-draws-in-the-panel |
 
-46 captures, 92 images. No state is skipped. The ChatGPT route's conversation is not captured: the
+47 captures, 94 images. No state is skipped. The ChatGPT route's conversation is not captured: the
 scripted-model turn already shows the same chat surface without a sign-in.
 
 ## What is compared
@@ -235,6 +236,7 @@ scrolled capture's scroller has something below the fold and reached its offset.
   **devtools-drawer**, **find-bar**, **command-palette**, **settings**, **projects**,
   **render-profile**, **permission-bar**, **page-error** (one app; each starts from one tab, everything closed).
 - **Scenario: agent-empty**, **agent-conversation** (the scripted model seam).
+- **Scenario: agent-surface** (the scripted model seam; the panel at its smallest width).
 - **Scenario: crawl-run**, **ai-answers-run** (gates opened by the e2e switch; the fake data API; the stand-in keychain).
 - **Scenario: seo-serp-ownership**, **seo-visibility-table** (the probe site and its synthetic engine; the signed test pack).
 - **Scenario: seo-search-console** (fake backend and Google).

@@ -3182,3 +3182,121 @@ export const TEXT_TYPE_RULES = [
   // JavaScript's "Not set": a field's missing value, the type of the value beside it (.seo-js-value), italic.
   { stylesheet: 'styles.css', element: ['.seo-missing', '.seo-js-field .seo-missing'], font: '--text-small', style: 'italic', why: `JavaScript's "Not set" (system text before), where a field's value is --text-small` },
 ] as const satisfies readonly TextTypeRule[];
+
+// ---- Tailwind, fenced (agent surfaces) ----------------------------------------------------------
+
+/**
+ * The one stylesheet Tailwind (v4, `@tailwindcss/vite`) builds: the agent surface's, for the vendored
+ * shadcn AI components (plan `docs/plans/agent-surfaces.md`, Decisions 11 and 12; acceptance
+ * `agent-surfaces.feature.md` and this feature's tailwind-stays-fenced). It is fenced off from the chrome:
+ * - only `importedBy` imports it, and that module is loaded on demand, so none of it is in the chrome's
+ *   entry stylesheet;
+ * - its `imports` are Tailwind's theme, as a reference (nothing of it is emitted) and with the `prefix`,
+ *   and Tailwind's utilities; never `tailwindcss` itself or `tailwindcss/preflight.css` (no preflight);
+ * - `source(none)`: Tailwind scans only `sources`, relative to the stylesheet (the vendored folders,
+ *   `vendored` relative to the renderer, and the surface module);
+ * - every utility carries the prefix (`tw:flex`), so none can match a frost class, and a class without it
+ *   makes nothing;
+ * - its one `@theme inline` block clears each namespace in `cleared` (Tailwind's palette, sizes, radii and
+ *   shadows, whose values are literals) and sets only what is listed here. `inline`, so no custom property
+ *   is emitted (`tokens.css` stays the one place one is declared on `:root`) and each utility reads the
+ *   Signal token itself:
+ *   - `colours`: each a Signal token (`tw:bg-muted` is `background-color: var(--bg-subtle)`), but `disabled`
+ *     (`DISABLED_INK`, a disabled control's text) and `graytext` (`GrayText`, used under forced colours only);
+ *     no graphics-only colour (`GRAPHICS_ONLY_COLOURS`), so none can be drawn as text;
+ *   - `type`: Tailwind's `xs` and `sm` sizes are the size and line height of the Signal rows named (their
+ *     tracking is 0), and no other size exists;
+ *   - `radius`: Tailwind's radii are the Signal ones named (`rounded-full` is Tailwind's own);
+ *   - `spacing`: Tailwind's spacing unit is this Signal space (`tw:px-3` is `calc(var(--space-1) * 3)`).
+ * The vendored components' class strings obey the house rules for states, which the stylesheet guards
+ * cannot see in generated utilities: a control shows focus with an outline (`tw:focus-visible:outline-*`,
+ * never `ring`, a box-shadow forced colours drop), has a border (an edge forced colours draw), and dims its
+ * text when disabled (`tw:disabled:text-disabled`, and `GrayText` text and edge under forced colours), with
+ * no opacity.
+ */
+export const TAILWIND_FENCE = {
+  stylesheet: 'components/agent/agent-surface.tw.css',
+  importedBy: 'components/agent/AgentSurface.tsx',
+  prefix: 'tw',
+  imports: ["'tailwindcss/theme.css' theme(reference) prefix(tw)", "'tailwindcss/utilities.css' source(none)"],
+  sources: ['../ai-elements', '../ui', './AgentSurface.tsx'],
+  vendored: ['components/ai-elements/', 'components/ui/'],
+  cleared: ['--color-*', '--text-*', '--radius-*', '--shadow-*', '--inset-shadow-*', '--drop-shadow-*', '--text-shadow-*'],
+  colours: {
+    background: '--bg-surface',
+    foreground: '--text',
+    muted: '--bg-subtle',
+    'muted-foreground': '--text-muted',
+    border: '--divider',
+    accent: '--bg-hover',
+    primary: '--accent',
+    'ok-ink': '--ok-ink',
+    'warn-soft': '--warn-soft',
+    'warn-ink': '--warn-ink',
+    'danger-soft': '--danger-soft',
+    'danger-ink': '--danger-ink',
+    disabled: DISABLED_INK,
+    graytext: 'GrayText',
+  },
+  type: { xs: '--text-small', sm: '--text-body' },
+  radius: { sm: '--r-xs', md: '--r-sm', lg: '--r-md', xl: '--r-lg' },
+  spacing: '--space-1',
+} as const satisfies {
+  readonly stylesheet: string;
+  readonly importedBy: string;
+  readonly prefix: string;
+  readonly imports: readonly string[];
+  readonly sources: readonly string[];
+  readonly vendored: readonly string[];
+  readonly cleared: readonly string[];
+  readonly colours: Readonly<Record<string, string>>;
+  readonly type: Readonly<Record<string, TokenName>>;
+  readonly radius: Readonly<Record<string, TokenName>>;
+  readonly spacing: TokenName;
+};
+
+const SHADCN_UI = { repository: 'github.com/shadcn-ui/ui', commit: 'c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7', licence: 'MIT' } as const;
+const AI_ELEMENTS = { repository: 'github.com/vercel/ai-elements', commit: 'ca8be600bfd01b3131f9bf6134b51602a71f4374', licence: 'Apache-2.0' } as const;
+
+/**
+ * The shadcn components copied into the renderer (plan `docs/plans/agent-surfaces.md`, Decision 11), as shadcn
+ * intends: AI Elements' `Suggestion` and `Queue` item family, and the shadcn/ui primitives they and the surface
+ * need. Each `file` (relative to the renderer) opens with a header naming its `repository`, upstream `path`,
+ * `commit` and `licence`, and saying what frost changed; every file in `TAILWIND_FENCE.vendored` is listed here.
+ * A `control` draws an element the user operates (a button), so its class strings hold `VENDORED_CONTROL_STATES`.
+ */
+export interface VendoredComponent {
+  readonly file: string;
+  readonly repository: string;
+  readonly path: string;
+  readonly commit: string;
+  readonly licence: 'MIT' | 'Apache-2.0';
+  readonly control: boolean;
+}
+
+export const VENDORED_COMPONENTS = [
+  { file: 'components/ui/button.tsx', ...SHADCN_UI, path: 'apps/v4/registry/new-york-v4/ui/button.tsx', control: true },
+  { file: 'components/ui/badge.tsx', ...SHADCN_UI, path: 'apps/v4/registry/new-york-v4/ui/badge.tsx', control: false },
+  { file: 'components/ui/card.tsx', ...SHADCN_UI, path: 'apps/v4/registry/new-york-v4/ui/card.tsx', control: false },
+  { file: 'components/ai-elements/suggestion.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/suggestion.tsx', control: false },
+  { file: 'components/ai-elements/queue.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/queue.tsx', control: false },
+] as const satisfies readonly VendoredComponent[];
+
+/**
+ * The house rules for a control's states, which the cascade guards cannot see in generated utilities, as the
+ * utilities a vendored control's class strings hold (`TAILWIND_FENCE`):
+ * - `focus`: focus shows as an outline (forced colours draw it), the app ring's 2px accent at a 2px offset;
+ * - `edge`: a border, which forced colours draw even where it is transparent or faint;
+ * - `disabled`: disabled text dims to `DISABLED_INK`, and under forced colours its text and edge are `GrayText`;
+ * - `refused`: no `ring` or `shadow` (a box-shadow, which forced colours drop), no `outline-none` or
+ *   `outline-hidden`, and no opacity (a fade dims the colours that say a state, and the focus outline).
+ * And for every vendored file and the surface module, `unclipped`: no utility truncates, clips or transforms text,
+ * so a suggestion's label is drawn whole, character for character (`agent-surfaces.spec.ts`, `isSuggestionLabel`).
+ */
+export const VENDORED_CONTROL_STATES = {
+  focus: ['tw:focus-visible:outline-2', 'tw:focus-visible:outline-offset-2', 'tw:focus-visible:outline-primary'],
+  edge: 'tw:border',
+  disabled: ['tw:disabled:text-disabled', 'tw:forced-colors:disabled:text-graytext', 'tw:forced-colors:disabled:border-graytext'],
+  refused: /(?:^|:)(?:ring|inset-ring|shadow|inset-shadow|drop-shadow|outline-none|outline-hidden|opacity)(?:-|$)/,
+  unclipped: /(?:^|:)(?:truncate|line-clamp-[\w-]+|text-ellipsis|text-clip|text-nowrap|whitespace-nowrap|whitespace-pre|overflow-hidden|overflow-clip|overflow-[xy]-(?:hidden|clip)|uppercase|lowercase|capitalize)$/,
+} as const;

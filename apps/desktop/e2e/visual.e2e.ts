@@ -24,7 +24,9 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { SETTINGS_MENU } from '@app/specs/account-settings.spec';
 import { DATA_API_E2E_SWITCH, DATA_SOURCES_SETTINGS_TEXT, LEGAL_GATES_E2E_SWITCH } from '@app/specs/data-sources.spec';
+import { AGENT_PANEL_WIDTH_RANGE } from '@app/specs/agent-panel.spec';
 import { AGENT_E2E_SCRIPT_SWITCH } from '@app/specs/agent-session.spec';
+import { AGENT_SURFACE_LIMITS, SURFACE_FIXTURE_INPUT, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { HISTORY_MENU_ID, JUMP_BACK_IN_TITLE } from '@app/specs/browser-polish.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
@@ -256,6 +258,7 @@ const CAPTURES = [
   'update-bar',
   'agent-empty',
   'agent-conversation',
+  'agent-surface',
 ] as const;
 type CaptureName = (typeof CAPTURES)[number];
 const baselineFiles = (): string[] => CAPTURES.flatMap((name) => THEMES.map((theme) => `${name}-${theme}.png`));
@@ -896,6 +899,74 @@ test.describe('agent panel', () => {
     await expect(page.getByTestId('agent-assistant-text').last()).toHaveText('The page says where the agent begins.');
     await expect(page.getByTestId('agent-send')).toBeVisible();
     await capture('agent-conversation');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// A card the agent drew (agent-surfaces.e2e.ts): the scripted model calls `show_surface`. Its own app,
+// with the panel at its narrowest, where the longest label a suggestion may have wraps.
+
+test.describe('agent surface', () => {
+  /** A label of `maxLabelChars`: drawn whole, wrapped, never cut (agent-surfaces.feature.md, label-is-what-is-sent). */
+  const LONGEST_LABEL = 'Explain how the missing title and the short description hold this page back most';
+  let scripts: string;
+
+  test.beforeAll(async () => {
+    expect(LONGEST_LABEL).toHaveLength(AGENT_SURFACE_LIMITS.maxLabelChars);
+    const surface = {
+      components: [
+        { id: 'root', component: 'Column', children: ['score', 'issues', 'explain', 'longest'] },
+        ...SURFACE_FIXTURE_INPUT.components.filter((component) => ['score', 'issues', 'explain'].includes(component.id)),
+        { id: 'longest', component: 'Suggestion', label: LONGEST_LABEL },
+      ],
+      data: SURFACE_FIXTURE_INPUT.data,
+    };
+    scripts = await mkdtemp(path.join(tmpdir(), 'frost-e2e-visual-surface-'));
+    const file = path.join(scripts, 'script.json');
+    await writeFile(file, JSON.stringify({ steps: [{ text: ['Here is what I found on this page.'], toolCalls: [{ toolName: 'show_surface', input: surface }] }, { text: ['The missing title is the first thing to fix.'] }] }));
+    await launch([...siteArgs(), `--${AGENT_E2E_SCRIPT_SWITCH}=${file}`, '--password-store=basic']);
+    await go(`${ORIGIN}/start`);
+    await contentsIdAt(`${ORIGIN}/start`);
+    if ((await sidebar().getAttribute('data-open')) === 'true') await page.getByTestId('seo-toggle').click();
+    await page.getByTestId('agent-toggle').click();
+    await expect(page.getByTestId('agent-panel')).toHaveAttribute('data-open', 'true');
+    // The panel at its smallest width (Home on its separator: agent-panel.spec.ts).
+    const separator = page.getByTestId('agent-resize');
+    await separator.focus();
+    await page.keyboard.press('Home');
+    await expect(separator).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
+  });
+
+  test.afterAll(async () => {
+    await closeApp(app);
+    app = undefined;
+    if (scripts) await rm(scripts, { recursive: true, force: true });
+  });
+
+  test('agent-surface', async () => {
+    const input = page.getByTestId('agent-input');
+    await expect(input).toBeEnabled();
+    await input.fill('Audit this page');
+    await input.press('Enter');
+    await expect(page.locator('[data-testid="agent-message"][data-kind="user"]').last()).toHaveText('Audit this page');
+    const surface = page.getByTestId(SURFACE_TEST_IDS.surface);
+    await expect(surface).toBeVisible();
+    await expect(surface.getByTestId(SURFACE_TEST_IDS.issue)).toHaveCount(3);
+    await expect(page.getByTestId('agent-assistant-text').last()).toHaveText('The missing title is the first thing to fix.');
+    await expect(page.getByTestId('agent-send')).toBeVisible();
+    // The longest label is all there, on more than one line, inside the panel.
+    const longest = surface.getByTestId(SURFACE_TEST_IDS.suggestion).last();
+    await expect(longest).toHaveText(LONGEST_LABEL);
+    await expect(longest).toBeEnabled();
+    const fit = await longest.evaluate((el) => {
+      const pill = el.getBoundingClientRect();
+      const panel = el.closest('[data-testid="agent-panel"]')!.getBoundingClientRect();
+      return { lines: Math.round(pill.height / parseFloat(getComputedStyle(el).lineHeight)), inside: pill.left >= panel.left && pill.right <= panel.right, clipped: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight };
+    });
+    expect(fit.lines, 'the longest label wraps').toBeGreaterThan(1);
+    expect(fit.inside, 'the pill stays inside the panel').toBe(true);
+    expect(fit.clipped, 'nothing of the label is clipped').toBe(false);
+    await capture('agent-surface');
   });
 });
 

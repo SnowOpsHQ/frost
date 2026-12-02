@@ -10,6 +10,7 @@ import {
   grantOriginFor,
   isApprovalDecision,
   isAttachedTabTool,
+  isBrokerAnswered,
   isGrantOrigin,
   isPublicPage,
   isSafeInputJson,
@@ -18,9 +19,11 @@ import {
   MAX_TOOL_CALLS_PER_TURN,
   pageUrlOf,
   runTargetFor,
+  SHOW_SURFACE_SOURCE,
   TOOL_ERROR_MESSAGES,
   type ApprovalDecision,
   type RunTarget,
+  type ShowSurfaceAnswer,
   type ToolActivityStatus,
   type ToolRunVia,
 } from '@app/specs/agent-approvals.spec';
@@ -29,10 +32,12 @@ import { completeToolInput, invokeTimeAnswer, SEARCH_TOOL_SOURCES } from '@app/s
 import { AI_SEARCH_LIMITS, AI_SEARCH_UNAVAILABLE_MESSAGES, type AiSearchContext } from '@app/specs/ai-search.spec';
 import { mcpServerIdOf, mcpToolLabel } from '@app/specs/agent-mcp.spec';
 import { pageSource } from '@app/specs/agent-page-tools.spec';
+import { AGENT_SURFACE_LIMITS, type AgentSurfaceView } from '@app/specs/agent-surfaces.spec';
 import { AGENT_TOOLS, ATTACHED_TAB_NOT_READY_NOTE, isAgentToolName, isGrantable, isMcpToolName, MAX_ATTACHED_READS_PER_TURN, TOOL_ERROR_CODES, toolRisk, type AgentToolRisk, type ToolErrorCode } from '@app/specs/agent-tools.spec';
 import type { AgentEntitlements } from './entitlements';
 import type { AgentGrants } from './grants';
 import type { AgentHost, AgentToolInvoke } from './host';
+import { checkSurface } from './surface-check';
 import type { AttachedTabs, AttachedTabTarget } from './tools/attached-tabs';
 import { wrapToolOutput } from './tool-output';
 
@@ -65,6 +70,12 @@ import { wrapToolOutput } from './tool-output';
 // Task 8 review: the model's input is first checked with the model-facing schema (`invalid-input`),
 // and a call past `AI_SEARCH_LIMITS.maxCallsPerTurn` pending, running or run calls of the turn is
 // answered `capped` as data before any card.
+//
+// Agent surfaces (plan `docs/plans/agent-surfaces.md`, Decision 7; `isBrokerAnswered`): the broker
+// answers `show_surface` itself once the chat's checks and `reparse` pass, before `decide()`: it
+// never asks, needs no page and never reaches the runner. Main's check (`checkSurface`) resolves the
+// surface; a turn shows at most `AGENT_SURFACE_LIMITS.maxSurfacesPerTurn`. The resolved surface is
+// kept with the call's activity (`ToolActivity.surface`): the one verdict the session draws.
 
 /** What a tool run gets besides its input. */
 export interface ToolRunContext {
@@ -157,6 +168,11 @@ export interface ToolActivity {
   /** The approval request it waits on (or waited on), `null` if it never asked. */
   readonly approvalId: string | null;
   readonly updatedAt: number;
+  /**
+   * The surface main checked and resolved for a `show_surface` call it answered `shown: true`
+   * (agent surfaces, Decision 8); `null` for every other call and outcome.
+   */
+  readonly surface: AgentSurfaceView | null;
 }
 
 /**
@@ -268,6 +284,8 @@ interface Call {
   /** Set once a `tool.result` was sent (or the turn ended): nothing more is sent for it. */
   settled: boolean;
   controller: AbortController | null;
+  /** `show_surface`'s resolved surface, once the broker answered it `shown: true`. */
+  surface: AgentSurfaceView | null;
 }
 
 /** What main decided a call is: its exact input and what it acts on. */
@@ -297,6 +315,8 @@ interface ChatState {
   readonly seen: Set<string>;
   /** `read_attached_tab` calls this turn, per ref (`MAX_ATTACHED_READS_PER_TURN`). */
   readonly attachedReads: Map<string, number>;
+  /** Surfaces shown this turn (`AGENT_SURFACE_LIMITS.maxSurfacesPerTurn`). */
+  surfaces: number;
   active: boolean;
 }
 
@@ -565,6 +585,7 @@ export function createApprovalBroker(deps: ApprovalBrokerDeps): ApprovalBroker {
       updatedAt: now(),
       settled: false,
       controller: null,
+      surface: null,
     };
     let calls = activities.get(invoke.chatId);
     if (calls === undefined) activities.set(invoke.chatId, (calls = new Map()));
@@ -649,6 +670,11 @@ export function createApprovalBroker(deps: ApprovalBrokerDeps): ApprovalBroker {
       if (input === null) {
         stats.refused += 1;
         fail(call, 'invalid-input');
+        return;
+      }
+      // A tool that runs nothing (`show_surface`): answered here, before the policy, with no card.
+      if (isBrokerAnswered(invoke.toolName)) {
+        answerSurface(call, chat, input.value);
         return;
       }
       // `read_attached_tab`: the ref, resolved for this chat only, is the page the call is decided on.
@@ -743,6 +769,34 @@ export function createApprovalBroker(deps: ApprovalBrokerDeps): ApprovalBroker {
   };
 
   /**
+   * Answers `show_surface` as data: the surface main's check resolved (kept on the call before the
+   * result is sent, so every listener sees it), or why it was not shown. Past the turn's
+   * `maxSurfacesPerTurn` shown surfaces, refused without a check.
+   */
+  const answerSurface = (call: Call, chat: ChatState, input: JsonValue): void => {
+    let answer: ShowSurfaceAnswer;
+    if (chat.surfaces >= AGENT_SURFACE_LIMITS.maxSurfacesPerTurn) {
+      answer = { shown: false, refused: `this turn already showed ${AGENT_SURFACE_LIMITS.maxSurfacesPerTurn} cards, the most one turn may show` };
+    } else {
+      const check = checkSurface(call.callId, input);
+      answer = check.ok ? { shown: true } : { shown: false, refused: check.reason };
+      if (check.ok) {
+        chat.surfaces += 1;
+        call.surface = check.surface;
+      }
+    }
+    const result = wrapToolOutput(call.toolName, SHOW_SURFACE_SOURCE, answer);
+    if (result === null) {
+      call.surface = null;
+      fail(call, 'failed');
+      return;
+    }
+    call.settled = true;
+    send(call.chatId, call.callId, call.toolName, result);
+    setStatus(call, 'done');
+  };
+
+  /**
    * This turn's `run_ai_search` calls that asked the user and are pending, running or ran (done, or
    * failed after it may have sent: counted to be safe); denied and expired ones free their place.
    */
@@ -786,7 +840,7 @@ export function createApprovalBroker(deps: ApprovalBrokerDeps): ApprovalBroker {
       if (disposed) return;
       endTurn(chatId);
       activities.delete(chatId);
-      chats.set(chatId, { chatId, tabId: context.tabId, allowed: new Set(context.allowedTools), seen: new Set(), attachedReads: new Map(), active: true });
+      chats.set(chatId, { chatId, tabId: context.tabId, allowed: new Set(context.allowedTools), seen: new Set(), attachedReads: new Map(), surfaces: 0, active: true });
       changed();
     },
     unregister(chatId) {
@@ -838,6 +892,7 @@ export function createApprovalBroker(deps: ApprovalBrokerDeps): ApprovalBroker {
         code: call.code,
         approvalId: call.approvalId,
         updatedAt: call.updatedAt,
+        surface: call.surface,
       })),
     onChange(listener) {
       listeners.add(listener);

@@ -94,7 +94,7 @@ function fakeDeps() {
     },
     /** The broker runs (or refuses) a call: its activity, then its result. */
     brokerRan: (chatId: string, callId: string, toolName: string, result: ToolResult) => {
-      fake.activity.push({ chatId, callId, toolName, status: result.ok ? 'done' : 'denied', code: result.ok ? null : result.error.code, approvalId: null, updatedAt: 1 });
+      fake.activity.push({ chatId, callId, toolName, status: result.ok ? 'done' : 'denied', code: result.ok ? null : result.error.code, approvalId: null, updatedAt: 1, surface: null });
       for (const listener of [...changes]) listener();
       for (const listener of [...results]) listener(chatId, callId, toolName, result);
     },
@@ -562,6 +562,15 @@ describe('session helpers', () => {
     expect(AGENT_SYSTEM_PROMPT).toMatch(/approval/);
     expect(AGENT_SYSTEM_PROMPT).toMatch(/Never ask for, repeat or reveal an API key/);
     // No dates, times or numbers that would change between turns (prompt caching).
+    expect(AGENT_SYSTEM_PROMPT).not.toMatch(/\d/);
+    expect(AGENT_SYSTEM_PROMPT.length).toBeLessThan(2000);
+  });
+
+  test('system-prompt-says-when-to-show-a-surface: one line names show_surface, and the prompt stays stable', () => {
+    const lines = AGENT_SYSTEM_PROMPT.split('\n').filter((line) => line.includes('show_surface'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^- /);
+    expect(lines[0]).toMatch(/card/);
     expect(AGENT_SYSTEM_PROMPT).not.toMatch(/\d/);
     expect(AGENT_SYSTEM_PROMPT.length).toBeLessThan(2000);
   });

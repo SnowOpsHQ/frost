@@ -19,7 +19,24 @@ import {
   runTargetFor,
   type DecideContext,
 } from '@app/specs/agent-approvals.spec';
+import { AGENT_SURFACE_LIMITS } from '@app/specs/agent-surfaces.spec';
 import { AGENT_TOOL_INPUT_LIMITS as L, AGENT_TOOL_NAMES, AGENT_TOOLS, EXECUTE_JS_MAX_SOURCE_CHARS, TOOL_RESULT_MAX_CHARS } from '@app/specs/agent-tools.spec';
+
+/** A valid `show_surface` input of exactly `chars` characters as JSON: a tile and data text, quotes included (JSON writes each as two). */
+function surfaceOfChars(chars: number): Record<string, unknown> {
+  const data: Record<string, string> = {};
+  const input = { components: [{ id: 'root', component: 'Column', children: ['a'] }, { id: 'a', component: 'MetricTile', label: 'Score', value: { '@path': '/p0' } }], data };
+  for (let n = 0; JSON.stringify(input).length < chars; n += 1) data[`p${n}`] = '"'.repeat(AGENT_SURFACE_LIMITS.maxTextChars);
+  // Trim the last values back to exactly `chars` (one quote is two characters; an 'x' evens it out).
+  const keys = Object.keys(data);
+  for (let k = keys.length - 1; k >= 0 && JSON.stringify(input).length > chars; k -= 1) {
+    const over = JSON.stringify(input).length - chars;
+    const value = data[keys[k]!]!;
+    const quotes = Math.min(value.length, Math.ceil(over / 2));
+    data[keys[k]!] = `${'"'.repeat(value.length - quotes)}${over % 2 === 1 && quotes > 0 ? 'x' : ''}`;
+  }
+  return input;
+}
 
 const context = (overrides: Partial<DecideContext> = {}): DecideContext => ({ grantable: true, hasGrant: false, readToolsAllowed: true, privateOrigin: false, privatePage: false, ...overrides });
 const bools = [true, false];
@@ -168,7 +185,10 @@ describe('approval policy', () => {
       visibility_probes: {},
       run_visibility_probes: {},
       read_attached_tab: { ref: 'tab-3', part: 'audit' },
+      // A surface of exactly `maxChars` (agent surfaces): the schema refuses any longer one.
+      show_surface: surfaceOfChars(AGENT_SURFACE_LIMITS.maxChars),
     };
+    expect(JSON.stringify(worst.show_surface).length).toBe(AGENT_SURFACE_LIMITS.maxChars);
     for (const name of AGENT_TOOL_NAMES) {
       const parsed = getToolDefinition(name).inputSchema.safeParse(worst[name]);
       expect(parsed.success, name).toBe(true);

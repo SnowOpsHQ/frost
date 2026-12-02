@@ -9,7 +9,8 @@ import { ToolResultSchema, type ToolResult } from '@app/specs/agent-protocol.sch
 import { AGENT_TOOLS, EXECUTE_JS_MAX_SOURCE_CHARS, TOOL_ERROR_CODES } from '@app/specs/agent-tools.spec';
 import { createApprovalBroker, unavailableToolRunner } from '../approvals';
 import { createAgentGrants, createMemoryGrantsStore } from '../grants';
-import { createFakeToolHost, flush, OPEN_AI_SEARCH_CONTEXT, setupBroker } from './approval-fakes';
+import { AGENT_SURFACE_LIMITS, SURFACE_FIXTURE_INPUT, surfaceFixtureView } from '@app/specs/agent-surfaces.spec';
+import { ALL_TOOLS, createFakeToolHost, flush, OPEN_AI_SEARCH_CONTEXT, setupBroker } from './approval-fakes';
 
 /** Characters built from their code points (never written raw in this file). */
 const RLO = String.fromCharCode(0x202e);
@@ -42,8 +43,9 @@ describe('approval broker', () => {
     expect(broker.pending()).toEqual([]);
     expect(broker.activity('chat-1')).toEqual([expect.objectContaining({ callId: 'call-1', toolName: 'page_text', status: 'done', code: null, approvalId: null })]);
     // Every read tool of the catalogue runs without asking (the attached-tab reader needs an
-    // attachment: `attached-tabs.test.ts`).
-    const reads = Object.values(AGENT_TOOLS).filter((tool) => tool.risk === 'read' && tool.name !== 'read_attached_tab');
+    // attachment: `attached-tabs.test.ts`; `show_surface` never reaches the runner: the broker
+    // answers it itself, `surface-never-asks`).
+    const reads = Object.values(AGENT_TOOLS).filter((tool) => tool.risk === 'read' && tool.name !== 'read_attached_tab' && tool.name !== 'show_surface');
     const inputs: Record<string, unknown> = { serp_results: { query: 'tea' }, search_intent: { query: 'tea' }, run_ai_search: { query: 'tea' } };
     reads.forEach((tool, i) => fake.invoke(`read-${i}`, tool.name, inputs[tool.name] ?? {}));
     await flush();
@@ -769,5 +771,123 @@ describe('approval broker results (Task 6a)', () => {
     await flush();
     expect(seen.length).toBe(3);
     off();
+  });
+});
+
+// Agent surfaces (specs/agent-approvals.feature.md, Decision 7 of docs/plans/agent-surfaces.md): the
+// broker answers show_surface itself, once it has parsed it.
+describe('show_surface', () => {
+  const WITH_SURFACES = [...ALL_TOOLS, 'show_surface'];
+  /** A broker with `chat-1` registered on tab 7, show_surface allowed. */
+  const setup = async (options: Parameters<typeof setupBroker>[0] = {}) => {
+    const setup = await setupBroker({ ...options, register: false });
+    setup.broker.register('chat-1', { tabId: 7, allowedTools: WITH_SURFACES });
+    return setup;
+  };
+  const fixture = () => JSON.parse(JSON.stringify(SURFACE_FIXTURE_INPUT)) as { components: Record<string, unknown>[]; data: Record<string, unknown> };
+  const answer = (result: ToolResult | undefined) => ok(result).output;
+
+  test('surface-never-asks: answered shown with read tools off, on a private page and with no page', async () => {
+    const cases: [string, Parameters<typeof setupBroker>[0]][] = [
+      ['read tools on', {}],
+      ['read tools off', { readToolsAllowed: false }],
+      ['a private page', { tabUrl: 'http://localhost:3000/admin' }],
+      ['no page in the tab', { tabUrl: null }],
+      ['a page that is not a web page', { tabUrl: 'app://frost/start' }],
+    ];
+    for (const [name, options] of cases) {
+      const { fake, broker, runner } = await setup(options);
+      fake.invoke('call-s', 'show_surface', SURFACE_FIXTURE_INPUT);
+      await flush();
+      expect(answer(fake.results('call-s')[0]), name).toEqual({ untrusted: true, source: 'show_surface', data: { shown: true } });
+      expect(ToolResultSchema.safeParse(fake.results('call-s')[0]).success, name).toBe(true);
+      expect(runner.calls, name).toEqual([]);
+      expect(broker.pending(), name).toEqual([]);
+      expect(broker.stats().asked, name).toBe(0);
+      expect(broker.activity('chat-1'), name).toEqual([expect.objectContaining({ callId: 'call-s', toolName: 'show_surface', status: 'done', code: null, approvalId: null, surface: surfaceFixtureView('call-s') })]);
+    }
+  });
+
+  test('surface-never-asks: a surface the check refuses answers shown false with a reason and keeps none', async () => {
+    const { fake, broker, runner } = await setup();
+    const dangling = fixture();
+    (dangling.components[0]!['children'] as string[]).push('ghost');
+    fake.invoke('call-d', 'show_surface', dangling);
+    const missing = fixture();
+    delete missing.data['score'];
+    fake.invoke('call-m', 'show_surface', missing);
+    await flush();
+    for (const [callId, word] of [['call-d', 'ghost'], ['call-m', '/score']] as const) {
+      const data = answer(fake.results(callId)[0]).data as { shown: boolean; refused: string };
+      expect(data.shown, callId).toBe(false);
+      expect(data.refused, callId).toContain(word);
+      expect(Object.keys(data).sort()).toEqual(['refused', 'shown']);
+    }
+    expect(runner.calls).toEqual([]);
+    expect(broker.activity('chat-1').map((call) => [call.callId, call.status, call.surface])).toEqual([
+      ['call-d', 'done', null],
+      ['call-m', 'done', null],
+    ]);
+  });
+
+  test('surface-never-asks: not allowed for the chat, not entitled, or an input the schema refuses', async () => {
+    // A chat whose allowed tools leave it out (a skill that does not list it) is refused as any tool is.
+    const narrow = await setupBroker();
+    narrow.fake.invoke('call-n', 'show_surface', SURFACE_FIXTURE_INPUT);
+    await flush();
+    expect(errorCode(narrow.fake.results('call-n')[0])).toBe('not-allowed');
+    expect(narrow.broker.activity('chat-1')).toEqual([expect.objectContaining({ callId: 'call-n', status: 'failed', code: 'not-allowed', surface: null })]);
+    // Not entitled to the agent.
+    const unentitled = await setup({ entitlements: { allowed: () => false } as never });
+    unentitled.fake.invoke('call-e', 'show_surface', SURFACE_FIXTURE_INPUT);
+    await flush();
+    expect(errorCode(unentitled.fake.results('call-e')[0])).toBe('not-allowed');
+    // An input the schema refuses, arriving anyway (`refused-call-posts-nothing`, main's half).
+    const { fake, broker, runner } = await setup();
+    const unknown = fixture();
+    unknown.components.push({ id: 'img', component: 'Image', url: 'https://example.com/a.png' });
+    (unknown.components[0]!['children'] as string[]).push('img');
+    const padded = fixture();
+    padded.components[3]!['label'] = ' Explain the title issue';
+    for (const [callId, input] of [['call-u', unknown], ['call-p', padded], ['call-x', { components: [] }]] as const) fake.invoke(callId, 'show_surface', input);
+    await flush();
+    for (const callId of ['call-u', 'call-p', 'call-x']) expect(errorCode(fake.results(callId)[0]), callId).toBe('invalid-input');
+    expect(runner.calls).toEqual([]);
+    expect(broker.activity('chat-1').every((call) => call.surface === null)).toBe(true);
+  });
+
+  test('turn-shows-few-surfaces', async () => {
+    const { fake, broker, runner } = await setup();
+    const max = AGENT_SURFACE_LIMITS.maxSurfacesPerTurn;
+    // A refused surface does not count.
+    const dangling = fixture();
+    (dangling.components[0]!['children'] as string[]).push('ghost');
+    fake.invoke('call-r', 'show_surface', dangling);
+    for (let n = 1; n <= max + 1; n += 1) fake.invoke(`call-${n}`, 'show_surface', SURFACE_FIXTURE_INPUT);
+    await flush();
+    for (let n = 1; n <= max; n += 1) expect(answer(fake.results(`call-${n}`)[0]).data, `call-${n}`).toEqual({ shown: true });
+    const past = answer(fake.results(`call-${max + 1}`)[0]).data as { shown: boolean; refused: string };
+    expect(past.shown).toBe(false);
+    expect(past.refused).toContain(String(max));
+    expect(broker.activity('chat-1').filter((call) => call.surface !== null).length).toBe(max);
+    expect(broker.activity('chat-1').find((call) => call.callId === `call-${max + 1}`)?.surface).toBeNull();
+    // A new turn starts the count again.
+    broker.register('chat-1', { tabId: 7, allowedTools: WITH_SURFACES });
+    fake.invoke('call-next', 'show_surface', SURFACE_FIXTURE_INPUT);
+    await flush();
+    expect(answer(fake.results('call-next')[0]).data).toEqual({ shown: true });
+    // Another chat's turn has its own count.
+    broker.register('chat-2', { tabId: 7, allowedTools: WITH_SURFACES });
+    for (let n = 1; n <= max; n += 1) fake.invoke(`other-${n}`, 'show_surface', SURFACE_FIXTURE_INPUT, 'chat-2');
+    await flush();
+    for (let n = 1; n <= max; n += 1) expect(answer(fake.results(`other-${n}`)[0]).data).toEqual({ shown: true });
+    expect(runner.calls).toEqual([]);
+  });
+
+  test('turn-shows-few-surfaces: every other tool keeps a null surface in its activity', async () => {
+    const { fake, broker } = await setup();
+    fake.invoke('call-1', 'page_text', {});
+    await flush();
+    expect(broker.activity('chat-1')).toEqual([expect.objectContaining({ callId: 'call-1', toolName: 'page_text', status: 'done', surface: null })]);
   });
 });
