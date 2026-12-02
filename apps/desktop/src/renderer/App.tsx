@@ -36,8 +36,8 @@ import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 // `tabs.feature.md`, The chrome row), the permission prompt bar, the find bar while the active tab's is open
 // (`browser-polish.feature.md`), the update notice while it has something to show
 // (`update-client.feature.md`), the workspace (the SEO sidebar, then the page sheet: the page header
-// with the tab strip and New tab, the render notes row while open
-// (`render-profile.feature.md`), then the page column, with the command
+// with the tab strip and New tab, then the page frame with the render notes row while open
+// (`render-profile.feature.md`) and the page column, with the command
 // palette's sheet or the History sheet over the page area: `workspace-layout.feature.md`,
 // `command-palette.feature.md`, `seo-sidebar.feature.md`; then the agent panel), the SEO devtools drawer while open
 // (`devtools.feature.md`), and the status bar; and the fullscreen notice. The page area takes what
@@ -89,23 +89,25 @@ export function App() {
       <div className="workspace-stack">
         <div className="workspace">
           <SeoSidebar tab={tab} open={sidebarOpen} response={empty ? null : audit} onOpenChange={setSidebarOpen} jump={panelJump} notesGeneration={state?.contentNotesGeneration} />
-          {/* The page sheet (`workspace-layout.feature.md`): the page header, the render notes row while open, then the page column. */}
+          {/* The page sheet (`workspace-layout.feature.md`): the page header, then the page frame: the render notes row while open and the page column, inside one outline that the active tab joins. */}
           <div className="page-sheet">
             <PageHeader state={state} tab={tab} />
-            <RenderNotes tab={tab} notes={notes} />
-            {/* The palette's sheet and the History sheet sit above the page area, never under the tab's view (`command-palette.spec.ts`). */}
-            <div className="page-column" data-history={historyOpen ? 'open' : undefined}>
-              <CommandPalette state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
-              {historyOpen ? <HistoryView onClose={closeHistory} /> : null}
-              {projectsOpen ? <Projects tab={tab} onClose={closeProjects} /> : null}
-              <ScreenshotEditorSheet historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-              <ShortcutsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-              <WhatsNewSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-              <DiagnosticsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-              <CrawlSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-              <AiAnswersSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-              <SettingsSlot tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
-              <PageArea tab={tab} empty={state !== null && empty} />
+            <div className="page-frame">
+              <RenderNotes tab={tab} notes={notes} />
+              {/* The palette's sheet and the History sheet sit above the page area, never under the tab's view (`command-palette.spec.ts`). */}
+              <div className="page-column" data-history={historyOpen ? 'open' : undefined}>
+                <CommandPalette state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
+                {historyOpen ? <HistoryView onClose={closeHistory} /> : null}
+                {projectsOpen ? <Projects tab={tab} onClose={closeProjects} /> : null}
+                <ScreenshotEditorSheet historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+                <ShortcutsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+                <WhatsNewSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+                <DiagnosticsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+                <CrawlSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+                <AiAnswersSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+                <SettingsSlot tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+                <PageArea tab={tab} empty={state !== null && empty} />
+              </div>
             </div>
           </div>
           <AgentPanel tab={tab} agent={agent} />

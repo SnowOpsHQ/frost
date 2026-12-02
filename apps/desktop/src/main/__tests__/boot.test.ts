@@ -12,7 +12,9 @@ import {
   CHROME_ROW,
   CHROME_ROW_FIXED_PX,
   CHROME_ROW_MIN_FIT_PX,
+  FOLDER_TAB,
   PAGE_HEADER,
+  PAGE_HEADER_LEAST_WIDTH_PX,
 } from '@app/specs/tabs.spec';
 import {
   CAPTION_BUTTONS_WIDTH_PX,
@@ -88,11 +90,13 @@ describe('main window', () => {
     expect(CHROME_ROW_MIN_FIT_PX).toBeLessThanOrEqual(CHROME_MIN_CONTENT_WIDTH_PX);
     expect(CHROME_MIN_CONTENT_WIDTH_PX - CHROME_ROW_FIXED_PX).toBe(364);
     expect(CHROME_MIN_CONTENT_WIDTH_PX).toBe(664);
-    // The page header's minimum fits the page sheet's (PAGE_MIN_WIDTH): its padding, the active tab at its
-    // readable minimum with its ring room, a gap, then New tab (--h-chip). Nothing else is in the header.
+    // The page header's minimum fits the page sheet's (PAGE_MIN_WIDTH): its padding (the folder tabs start
+    // at the frame's corner), the active tab at its readable minimum with its flares' and ring's room, a gap,
+    // then New tab (--h-chip). Nothing else is in the header.
     expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab']);
-    const header = 2 * space1 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * space1) + space1 + chip;
-    expect(header).toBe(170);
+    const header = FOLDER_TAB.listStart + space1 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * FOLDER_TAB.listPadding.px) + space1 + chip;
+    expect(header).toBe(PAGE_HEADER_LEAST_WIDTH_PX);
+    expect(header).toBe(198);
     expect(header).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
     // The minimum counts the frame (the fake's is 16px wide): the content's minimum plus it; the height is kept.
     // On macOS and Windows the row also gives the window's controls their room (title-bar.spec.ts).

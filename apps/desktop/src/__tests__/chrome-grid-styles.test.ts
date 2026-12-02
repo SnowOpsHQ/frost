@@ -8,14 +8,15 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { SIGNAL_TOKENS } from '@app/specs/design-tokens.spec';
 import { DEVICE_FIT_INSET } from '@app/specs/render-profile.spec';
-import { SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, CHROME_ROW, PAGE_HEADER_HEIGHT_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
+import { PAGE_MIN_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, CHROME_ROW, FOLDER_TAB, PAGE_HEADER_HEIGHT_PX, PAGE_HEADER_LEAST_WIDTH_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
 import { TITLE_BAR_OVERLAY_COLOURS, WINDOW_DRAG_STRIP_PX } from '@app/specs/title-bar.spec';
 import {
   NARROW_PANEL_WRAPS,
   NARROW_WINDOW,
   PAGE_AREA_COLLAPSES,
   PAGE_CARD_RADIUS,
+  PAGE_FRAME,
   PAGE_SHEET_INSET,
   pageViewRadius,
   RENDER_DEVICE_OUTLINE_RADIUS,
@@ -121,13 +122,20 @@ test('page-header-holds-the-tabs', () => {
   expect(header).toMatch(/flex:\s*none;/);
   expect(header).toMatch(/container-type:\s*inline-size;/);
   expect(header).toMatch(/overflow:\s*clip;/);
+  // The tablist reaches the frame's lip under the header (a focused tab's ring is drawn whole there).
+  expect(header).toMatch(new RegExp(`overflow-clip-margin:\\s*var\\(${PAGE_FRAME.lip.token}\\);`));
+  // The tablist starts at the frame's top-left corner's end: the sheet's inset and the frame's radius.
+  expect(header).toMatch(/padding:\s*0 var\(--space-1\) 0 calc\(var\(--space-1\) \+ var\(--r-md\)\);/);
+  expect(PAGE_SHEET_INSET.px + PAGE_CARD_RADIUS.px).toBe(FOLDER_TAB.listStart);
   expect(header).toMatch(new RegExp(`--tab-min:\\s*${TAB_MIN_WIDTH_PX}px;`));
   expect(header).toMatch(new RegExp(`--active-tab-min:\\s*${ACTIVE_TAB_MIN_WIDTH_PX}px;`));
-  // The tablist's least width: the active tab, whole, and its ring room.
-  expect(header).toMatch(/--one-tab:\s*calc\(var\(--active-tab-min\) \+ 2 \* var\(--space-1\)\);/);
-  // Tabs are --h-chip pills that shrink to their minimum (the active one to a readable one), then the tablist scrolls.
+  // The tablist's least width: the active tab, whole, and its flares' and ring's room.
+  expect(header).toMatch(/--one-tab:\s*calc\(var\(--active-tab-min\) \+ 2 \* var\(--space-4\)\);/);
+  // Tabs are folder tabs that shrink to their minimum (the active one to a readable one), then the tablist scrolls.
   const tab = rule('styles.css', '.tab');
-  expect(tab).toMatch(/height:\s*var\(--h-chip\);/);
+  expect(tab).toMatch(new RegExp(`height:\\s*var\\(${FOLDER_TAB.height.token}\\);`));
+  expect(tab).toMatch(new RegExp(`border-radius:\\s*var\\(${FOLDER_TAB.radius.token}\\) var\\(${FOLDER_TAB.radius.token}\\) 0 0;`));
+  expect(tab).toMatch(/border:\s*1px solid transparent;/);
   expect(tab).toMatch(/min-width:\s*var\(--tab-min\);/);
   // A label --space-1 from its × (ACTIVE_TAB_MIN_WIDTH_PX counts on it).
   expect(tab).toMatch(/gap:\s*var\(--space-1\);/);
@@ -137,15 +145,61 @@ test('page-header-holds-the-tabs', () => {
   expect(tablist).toMatch(/flex:\s*1 1 0;/);
   expect(tablist).toMatch(/overflow-x:\s*auto;/);
   expect(tablist).toMatch(/min-width:\s*var\(--one-tab\);/);
-  expect(tablist).toMatch(/height:\s*100%;/);
-  // Room for a focused tab's 4px ring above and below the --h-chip tabs (40 = 28 + 2 × 6), and at either
-  // end, also when focus scrolls a tab into view.
-  expect(tablist).toMatch(/padding:\s*var\(--space-2\) var\(--space-1\);/);
-  expect(tablist).toMatch(/scroll-padding-inline:\s*var\(--space-1\);/);
+  // The header's height and the lip under it: room for a focused tab's 4px ring above the tabs and under
+  // their feet (on the lip), and the flares and ring at either end, also when focus scrolls a tab into view.
+  expect(tablist).toMatch(new RegExp(`height:\\s*calc\\(100% \\+ var\\(${PAGE_FRAME.lip.token}\\)\\);`));
+  expect(tablist).toMatch(/align-self:\s*flex-start;/);
+  expect(tablist).toMatch(/align-items:\s*flex-end;/);
+  expect(tablist).toMatch(new RegExp(`padding:\\s*var\\(--space-2\\) var\\(${FOLDER_TAB.listPadding.token}\\) var\\(${PAGE_FRAME.lip.token}\\);`));
+  expect(tablist).toMatch(new RegExp(`scroll-padding-inline:\\s*var\\(${FOLDER_TAB.listPadding.token}\\);`));
   const token = (name: string) => Number(Object.values(SIGNAL_TOKENS).flat().find((t) => t.name === name)?.light.replace('px', ''));
-  expect(token('--h-chip') + 2 * token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
+  expect(token(FOLDER_TAB.height.token)).toBe(FOLDER_TAB.height.px);
+  expect(token(FOLDER_TAB.radius.token)).toBe(FOLDER_TAB.radius.px);
+  expect(token(FOLDER_TAB.flare.token)).toBe(FOLDER_TAB.flare.px);
+  expect(token(FOLDER_TAB.listPadding.token)).toBe(FOLDER_TAB.listPadding.px);
+  expect(token(PAGE_FRAME.lip.token)).toBe(PAGE_FRAME.lip.px);
+  expect(token(FOLDER_TAB.height.token) + token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
+  // The first tab starts where its flare ends on the frame's straight top edge, with room to spare.
+  expect(FOLDER_TAB.listStart + FOLDER_TAB.listPadding.px).toBe(FOLDER_TAB.firstTabInset);
+  expect(FOLDER_TAB.firstTabInset - FOLDER_TAB.flare.px).toBeGreaterThan(PAGE_SHEET_INSET.px + PAGE_CARD_RADIUS.px);
+  // ... and a focused tab's ring fits beside it at either end of the tablist.
+  expect(FOLDER_TAB.listPadding.px).toBeGreaterThanOrEqual(FOLDER_TAB.flare.px + 4);
+  // The header's least width.
+  expect(FOLDER_TAB.listStart + token('--space-1') + ACTIVE_TAB_MIN_WIDTH_PX + 2 * FOLDER_TAB.listPadding.px + token('--space-1') + token('--h-chip')).toBe(PAGE_HEADER_LEAST_WIDTH_PX);
+  expect(PAGE_HEADER_LEAST_WIDTH_PX).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
   // New tab is --h-chip too, so its ring fits.
   expect(rule('styles.css', '.new-tab')).toMatch(/height:\s*var\(--h-chip\);/);
+});
+
+test('active-tab-is-the-frame', () => {
+  // specs/tabs.feature.md (The page header: folder tabs): the active tab's flares carry the frame's edge
+  // round from its sides onto the frame's top edge, filled with the frame's fill outside their curve.
+  const R = `var(${FOLDER_TAB.flare.token})`;
+  // What both flares share (one rule names both).
+  const both = resolved(['styles.css'], ".tab[data-active='true']::before");
+  expect(both.get('position')).toBe('absolute');
+  expect(both.get('width')).toBe(R);
+  expect(both.get('height')).toBe(R);
+  // Their foot is the tab's foot (its border-box, 1px under its padding box).
+  expect(both.get('bottom')).toBe('-1px');
+  expect(both.get('border')).toBe(`0 solid var(${PAGE_FRAME.edgeProperty})`);
+  expect(both.get('border-bottom-width')).toBe('1px');
+  expect(both.get('clip-path')).toBe('inset(0)');
+  expect(both.get('pointer-events')).toBe('none');
+  const fill = (x: string) => `${x} calc(${R} / 2) 0 calc(${R} / 2) var(--bg-surface)`;
+  for (const [side, rules, offset, edge, corner] of [
+    ['left', resolved(['styles.css'], ".tab[data-active='true']::before"), `calc(${R} / 2)`, 'border-right-width', 'border-bottom-right-radius'],
+    ['right', resolved(['styles.css'], ".tab[data-active='true']::after"), `calc(-1 * ${R} / 2)`, 'border-left-width', 'border-bottom-left-radius'],
+  ] as const) {
+    // Outside the tab, on its side: the left flare's right edge on the tab's padding box's left edge.
+    expect(rules.get(side === 'left' ? 'right' : 'left'), side).toBe('100%');
+    expect(rules.get(edge), side).toBe('1px');
+    expect(rules.get(corner), side).toBe(R);
+    expect(rules.get('box-shadow'), side).toBe(fill(offset));
+  }
+  // A focused tab draws no flares: they would cut its ring's sides at its foot.
+  expect(resolved(['styles.css'], '.tab:has(.tab-main:focus-visible)::before').get('display')).toBe('none');
+  expect(resolved(['styles.css'], '.tab:has(.tab-main:focus-visible)::after').get('display')).toBe('none');
 });
 
 test('new-tab-ends-the-header', () => {
@@ -389,7 +443,7 @@ test('workspace-is-padded-and-gapped', () => {
   // its card and the page card under it; a Projects run's band stands as far off the page card. The
   // DevTools drawer stands the workspace's gap under the row.
   const INSET = `var(${PAGE_SHEET_INSET.token})`;
-  expect(resolved(['styles.css'], '.palette-sheet').get('padding')).toBe(`0 0 ${INSET}`);
+  expect(resolved(['styles.css'], '.palette-sheet').get('padding')).toBe(`0 ${INSET} ${INSET}`);
   expect(resolved(['styles.css'], '.palette-sheet').get('background')).toBe('transparent');
   expect(resolved(['styles.css'], '.palette').get('border-radius')).toBe(`var(${PAGE_CARD_RADIUS.token})`);
   expect(resolved(['styles.css'], ".projects-sheet[data-running='true']").get('margin-bottom')).toBe(INSET);
@@ -398,9 +452,10 @@ test('workspace-is-padded-and-gapped', () => {
 });
 
 test('sheets-are-rounded-and-raised', () => {
-  expect(WORKSPACE_SHEETS.length).toBe(11);
-  // The page sheet and the workspace's other sheets at --r-lg; what fills the page column at --r-md.
+  expect(WORKSPACE_SHEETS.length).toBe(12);
+  // The page sheet and the workspace's other sheets at --r-lg; the page frame and what fills the page column at --r-md.
   expect(WORKSPACE_SHEETS.filter((sheet) => sheet.radius === PAGE_CARD_RADIUS.token).map((sheet) => sheet.selector)).toEqual([
+    '.page-frame',
     '.page-area',
     '.history-sheet',
     '.projects-sheet',
@@ -414,7 +469,8 @@ test('sheets-are-rounded-and-raised', () => {
     const own = resolved(files, sheet.selector);
     expect(own.get('border-radius'), sheet.name).toBe(`var(${sheet.radius})`);
     expect(own.get('background'), sheet.name).toBe(`var(${sheet.fill})`);
-    expect(own.get('box-shadow'), sheet.name).toBe(`var(${sheet.elevation})`);
+    if (sheet.elevation === 'none') expect(own.has('box-shadow'), sheet.name).toBe(false);
+    else expect(own.get('box-shadow'), sheet.name).toBe(sheet.elevation === 'page-edge' ? PAGE_FRAME.ring : `var(${sheet.elevation})`);
     // The edge forced colours draw: a whole-pixel transparent border inside the sheet, or an outline outside it.
     expect(own.get(sheet.edge), sheet.name).toBe('1px solid transparent');
     if (sheet.edge === 'outline') expect(own.has('border'), sheet.name).toBe(false);
@@ -441,9 +497,20 @@ test('page-sheet-holds-the-header-and-the-page-column', () => {
   expect(sheet.get('flex')).toBe('1 1 auto');
   expect(sheet.get('min-width')).toBe('min(var(--page-min-width), 100%)');
   expect(sheet.get('min-height')).toBe('0');
-  const column = resolved(['styles.css'], '.page-column');
+  expect(sheet.get(PAGE_FRAME.edgeProperty)).toBe(PAGE_FRAME.edgeColour);
   const INSET = `var(${PAGE_SHEET_INSET.token})`;
-  expect(column.get('padding')).toBe(`0 ${INSET} ${INSET}`);
+  // The page frame: the sheet's inset in one place (its margin), the lip its top padding.
+  const frame = resolved(['styles.css'], PAGE_FRAME.selector);
+  expect(frame.get('display')).toBe('flex');
+  expect(frame.get('flex-direction')).toBe('column');
+  expect(frame.get('flex')).toBe('1 1 auto');
+  expect(frame.get('min-width')).toBe('0');
+  expect(frame.get('min-height')).toBe('0');
+  expect(frame.get('margin')).toBe(`0 ${INSET} ${INSET}`);
+  expect(frame.get('padding-top')).toBe(`var(${PAGE_FRAME.lip.token})`);
+  expect(frame.has('padding')).toBe(false);
+  const column = resolved(['styles.css'], '.page-column');
+  expect(column.get('padding')).toBe('0');
   expect(column.get('min-width')).toBe('0');
   expect(resolved(['styles.css'], '.page-area').has('min-width')).toBe(false);
   // Concentric corners: the page sheet's radius less its inset is the page card's.
@@ -458,7 +525,7 @@ test('page-sheet-holds-the-header-and-the-page-column', () => {
     expect(index, text).toBeGreaterThan(0);
     return index;
   };
-  const order = ['<SeoSidebar', '<div className="page-sheet">', '<PageHeader', '<div className="page-column"', '<PageArea', '<AgentPanel'].map(at);
+  const order = ['<SeoSidebar', '<div className="page-sheet">', '<PageHeader', '<div className="page-frame">', '<RenderNotes', '<div className="page-column"', '<PageArea', '<AgentPanel'].map(at);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
 });
 
