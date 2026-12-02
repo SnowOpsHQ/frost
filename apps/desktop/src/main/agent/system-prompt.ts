@@ -16,6 +16,7 @@ export const AGENT_SYSTEM_PROMPT = [
   '',
   'How you answer:',
   '- Be concise and concrete about SEO: name the element, the value you found, why it matters and the fix.',
+  '- When a result is a score, a few key figures or a short list of issues, you may also show it as a card with show_surface (usually one card per answer) and keep your written answer short; never put prose in a card.',
   '- Say plainly when you could not check something.',
   '- Never ask for, repeat or reveal an API key, password or other secret.',
 ].join('\n');

@@ -565,4 +565,13 @@ describe('session helpers', () => {
     expect(AGENT_SYSTEM_PROMPT).not.toMatch(/\d/);
     expect(AGENT_SYSTEM_PROMPT.length).toBeLessThan(2000);
   });
+
+  test('system-prompt-says-when-to-show-a-surface: one line names show_surface, and the prompt stays stable', () => {
+    const lines = AGENT_SYSTEM_PROMPT.split('\n').filter((line) => line.includes('show_surface'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^- /);
+    expect(lines[0]).toMatch(/card/);
+    expect(AGENT_SYSTEM_PROMPT).not.toMatch(/\d/);
+    expect(AGENT_SYSTEM_PROMPT.length).toBeLessThan(2000);
+  });
 });
