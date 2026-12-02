@@ -75,7 +75,11 @@ test('label-drops-below-the-threshold', () => {
   expect(rule('.address')).toMatch(/container:\s*address \/ inline-size;/);
   const queries = [...SOURCE.matchAll(/@container\s+address\s*\(([^)]*)\)\s*\{([^{}]*\{[^{}]*\}[^{}]*)\}/g)];
   expect(queries).toHaveLength(1);
-  expect(queries[0]![1]!.replace(/\s+/g, ' ').trim()).toBe(`width < ${RENDER_LABEL_MIN_ADDRESS_WIDTH_PX}px`);
+  // A container query measures the bar inside its border and padding (`inset` at the start, --space-4 at the
+  // end), so the bar's own threshold is written less those.
+  const inner = RENDER_LABEL_MIN_ADDRESS_WIDTH_PX - RENDER_CONTROL_SIZE.inset - token('--space-4');
+  expect(inner).toBe(463);
+  expect(queries[0]![1]!.replace(/\s+/g, ' ').trim()).toBe(`width < ${inner}px`);
   const inside = queries[0]![2]!;
   expect(inside).toMatch(/^\s*\.render-control-label\s*\{\s*display:\s*none;\s*\}\s*$/);
 });
@@ -84,10 +88,15 @@ test('status-chips-shrink-and-never-widen-the-chrome', () => {
   // The chrome's one column is the window's width: no row's content widens it.
   expect(rule('.chrome')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
   expect(rule('.status-bar')).toMatch(/min-width:\s*0;/);
-  // The chips shrink; their text truncates; the icon, the pin mark and the crawler tag never do.
+  // The chips shrink; their text truncates; the icon, the marks and the crawler tag never do, and a chip
+  // squeezed under those clips them at its own edge instead of drawing them over its neighbour.
   const chip = rule('.status-render-profile');
   expect(chip).toMatch(/flex:\s*0 1 auto;/);
   expect(chip).toMatch(/min-width:\s*0;/);
+  expect(chip).toMatch(/overflow:\s*hidden;/);
+  // Only a chip that is a button (a notes toggle) has a hover: plain text does not look clickable.
+  expect(SOURCE).toMatch(/\n:where\(button\)\.status-render-profile:hover:where\(/);
+  expect(SOURCE).not.toMatch(/\n\.status-render-profile:hover/);
   const text = rule('.status-render-profile-text');
   expect(text).toMatch(/min-width:\s*0;/);
   expect(text).toMatch(/overflow:\s*hidden;/);

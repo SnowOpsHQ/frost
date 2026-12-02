@@ -165,9 +165,9 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
 
 /**
  * The tab strip: the page header's tablist (`PageHeader.tsx`; spec `tabs.feature.md`, The page header).
- * It holds only tabs and scrolls sideways once they reach their minimum width; the new-tab button is its
- * next sibling (so it follows the last tab and stays in view when the tabs scroll), the render-profile
- * toggle the one after. Roving tabindex: only the active tab is in the Tab order; Left/Right/Home/End
+ * It holds only tabs, takes the header's free width and scrolls sideways once the tabs reach their minimum
+ * width; the new-tab button is its next sibling, at the header's end (so it stays in view when the tabs
+ * scroll). Roving tabindex: only the active tab is in the Tab order; Left/Right/Home/End
  * move focus inside the tablist.
  */
 export function TabStrip({ state }: { readonly state: BrowserState | null }) {

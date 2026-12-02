@@ -1,8 +1,8 @@
 /**
  * The Browser menu (render settings only; acceptance `browser-menu.feature.md`). One projection of the
  * active tab's render state, `browserMenuModel`, feeds two native menus that main builds from it: a
- * top-level "Browser" menu in the application menu, after Tab, and a popup opened from the page
- * header's render control (`browser.popupRenderMenu`). Every edit of the profile goes through
+ * top-level "Browser" menu in the application menu, after Tab, and a popup opened from the address
+ * bar's render control (`browser.popupRenderMenu`). Every edit of the profile goes through
  * `editRenderProfile`, so both menus (and the chrome's custom field) make the calls the render-profile
  * bar and quick chips make today, and nothing new.
  *

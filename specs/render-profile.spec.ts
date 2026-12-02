@@ -452,6 +452,7 @@ export const RENDER_CONTROL_TEST_IDS = {
   status: 'render-control-status',
   crawler: 'render-crawler-tag',
   pin: 'render-pin-mark',
+  reload: 'render-reload-mark',
   notes: 'render-notes',
   notesClose: 'render-notes-close',
   customField: 'render-custom-field',
@@ -613,10 +614,6 @@ export function tabOverridesSummary(overrides: TabOverrides): string {
  */
 export interface RenderControlTab {
   readonly id: number;
-  /** The committed page (`''`: none); with no error and no crash it is a page a reload can apply a profile to. */
-  readonly url: string;
-  readonly error: object | null;
-  readonly crashed: boolean;
   /** HTML fullscreen: the notes row is not rendered, and the custom field closes. */
   readonly fullscreen: 'notice' | 'full' | null;
   readonly renderProfile: TabRenderProfile | null;

@@ -37,6 +37,7 @@ test('render-control-test-ids-are-unique', () => {
     'status',
     'crawler',
     'pin',
+    'reload',
     'notes',
     'notesClose',
     'customField',

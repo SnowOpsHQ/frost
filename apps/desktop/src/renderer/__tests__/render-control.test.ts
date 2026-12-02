@@ -206,7 +206,7 @@ describe('render control', () => {
   test('overrides-failure-shown-without-a-profile', () => {
     const failed = tab({ tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cookiesDisabled: true }, overridesStatus: 'failed' });
     control(failed);
-    expect(byId(IDS.control)!.getAttribute('aria-label')).toBe('Cookies off · not applied');
+    expect(byId(IDS.control)!.getAttribute('aria-label')).toBe('Render profile: Cookies off · not applied');
     expect(byId(IDS.control)!.getAttribute('data-state')).toBe('failed');
     expect(byId(IDS.status)!.textContent).toBe(RENDER_STATUS_TEXT.overridesFailed);
     act(() => root.render(createElement(RenderNotes, { tab: failed, notes: { ...closedNotes, open: true } })));
@@ -227,9 +227,17 @@ describe('status bar render chips', () => {
     expect(chip.querySelector('.status-render-profile-text')?.textContent).toBe('Phone 412×915 · Googlebot smartphone · Reload to apply');
     expect(byId(IDS.crawler)?.textContent).toBe(NOT_THE_REAL_CRAWLER_LABEL);
     expect(byId(IDS.crawler)?.getAttribute('aria-hidden')).toBe('true');
-    expect(byId(IDS.pin)?.textContent).toBe(PINNED_TO_SITE_LABEL);
-    // The whole text in its title.
-    expect(chip.getAttribute('title')).toContain('Phone 412×915 · Googlebot smartphone');
+    expect(byId(IDS.pin)?.textContent).toBe(`, ${PINNED_TO_SITE_LABEL}`);
+    // The reload mark stays when the text truncates; it is the text's, so hidden from the name.
+    expect(byId(IDS.reload)?.getAttribute('aria-hidden')).toBe('true');
+    // The whole text in its title, the pin's words following `pinned` (the profile here is the tab's own).
+    expect(chip.getAttribute('title')).toBe('Render profile: Phone 412×915 · Googlebot smartphone (pinned to this site) · Reload to apply');
+    // Reloaded: no mark.
+    act(() => root.render(createElement(StatusProfileChip, { state: profile({ profile: googlebot, pinned: true }), notes: null })));
+    expect(byId(IDS.reload)).toBeNull();
+    // Not applied: the text says so, and no reload is asked for.
+    act(() => root.render(createElement(StatusProfileChip, { state: profile({ profile: googlebot, needsReload: true, status: 'failed' }), notes: null })));
+    expect(byId(IDS.reload)).toBeNull();
     // No crawler, not pinned: neither.
     act(() => root.render(createElement(StatusProfileChip, { state: profile(), notes: null })));
     expect(byId(IDS.crawler)).toBeNull();
@@ -340,6 +348,23 @@ describe('custom field', () => {
     header(stateOf([a], 4, { kind: 'user-agent', tabId: 4, seq: 3 }));
     await act(async () => byId(IDS.customCancel)!.click());
     expect(byId(IDS.customField)).toBeNull();
+  });
+
+  test('the-same-custom-item-again-refocuses-the-open-field', () => {
+    const a = tab({ id: 4 });
+    header(stateOf([a], 4));
+    header(stateOf([a], 4, { kind: 'user-agent', tabId: 4, seq: 1 }));
+    const input = byId(IDS.customUserAgent) as HTMLInputElement;
+    type(input, 'Bot/1');
+    // The control is still in the address bar while the field is open: focus goes to it, and its menu's
+    // Custom… item is chosen again (a newer request for the same field).
+    act(() => byId(IDS.control)!.focus());
+    expect(document.activeElement).toBe(byId(IDS.control));
+    header(stateOf([a], 4, { kind: 'user-agent', tabId: 4, seq: 2 }));
+    // The same field, what was typed still in it, its first input focused again.
+    expect(byId(IDS.customUserAgent)).toBe(input);
+    expect(input.value).toBe('Bot/1');
+    expect(document.activeElement).toBe(input);
   });
 
   test('custom-location-sets-the-tab-overrides', async () => {

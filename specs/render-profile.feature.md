@@ -136,8 +136,9 @@ for the control to sit where the reference's "Location ▾" does.
   "Render profile" with the tooltip "Render as another device, user agent or network". With a profile
   or any override it is "on" (`data-state="on"`: `--accent` on `--accent-soft`, the status chip's pair), its
   name and tooltip the badge's (`badgeLabel`, its "(pinned to this site)" following `pinned`, not
-  `source`), then the overrides' chip text, so the state is in its name and the visible "Render" is
-  too. While the profile's commands are unanswered it is `aria-busy`. When the profile or the
+  `source`), then the overrides' chip text; with overrides alone it is "Render profile: " and their
+  chip text ("Render profile: Cookies off"). So the state is in its name and the visible "Render" is
+  too, always. While the profile's commands are unanswered it is `aria-busy`. When the profile or the
   overrides failed to apply it is drawn danger (`data-state="failed"`: `--danger-ink` on `--danger-soft`) and
   carries the warning mark (`render-control-warning`). (`control-state-matrix`,
   `pin-and-name-follow-pinned`, `control-dom-states`)
@@ -160,15 +161,21 @@ for the control to sit where the reference's "Location ▾" does.
 - **Only place the summary is written.** The profile chip (`status-render-profile`: the icon, then
   `chipText`, the summary with " · Reload to apply" or " · not applied") and the overrides chip
   (`status-tab-overrides`: `tabOverridesSummary`, " · not applied" when they failed, drawn danger).
-  Each title is its full text (the badge's for the profile, "This tab only: …" for the overrides).
+  Each title is its full text (the badge's for the profile, its "(pinned to this site)" following
+  `pinned` as the pin mark does; "This tab only: …" for the overrides).
+- **The reload mark** (`render-reload-mark`, the Reload glyph, hidden from the name) is on the profile
+  chip while it says "Reload to apply", and stays when the text truncates, so a narrow window still
+  shows that a reload is needed.
 - **The crawler tag** "Not the real crawler" (`render-crawler-tag`) is on the profile chip whenever
-  its profile sends a crawler user agent, whole; and the pin mark (`render-pin-mark`, text "Pinned to
-  this site") while `pinned`. (`status-chip-crawler-tag-and-pin`)
+  its profile sends a crawler user agent, whole; and the pin mark (`render-pin-mark`, text ", Pinned to
+  this site", so the chip's name reads apart from its summary) while `pinned`.
+  (`status-chip-crawler-tag-and-pin`)
 - **They toggle the notes row.** While the tab has any note, each chip is a button with
-  `aria-expanded` and `aria-controls="render-notes"` that opens and closes the row; with no note it
-  is plain text. (`status-chips-toggle-the-notes-row`, e2e `crawler-tag-with-notes-closed`)
+  `aria-expanded` and `aria-controls="render-notes"` that opens and closes the row; with no note, and in
+  HTML fullscreen (where the row is not rendered), it is plain text, which has no hover. (`status-chips-toggle-the-notes-row`, e2e `crawler-tag-with-notes-closed`)
 - **Never wider than the window.** The status bar's chips shrink with an ellipsis (their text, never
-  the crawler tag) and nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at
+  the marks or the crawler tag; a chip squeezed under those clips them at its own edge, never over its
+  neighbour) and nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at
   the window's minimum, before a reload, "Phone 412×915 · Googlebot smartphone · Reload to apply"
   and "Cookies off" fit, and the workspace ends at the window's edge. (`status-bar-never-widens-the-chrome`,
   e2e `status-bar-fits-the-narrowest-window`)
@@ -207,7 +214,9 @@ for the control to sit where the reference's "Location ▾" does.
   `a-request-for-an-inactive-tab-is-consumed-without-opening`)
 - **The field** (`render-custom-field`) takes the page header's place, which may wrap to more rows:
   a custom user agent (prefilled with the tab's custom one) or a latitude, longitude and accuracy
-  (`geolocationDraftOf`), then Set and Cancel. Its first input takes focus. Set validates with
+  (`geolocationDraftOf`), then Set and Cancel. Its first input takes focus, and takes it again
+  (what is typed stays) when its Custom… item is chosen again while it is open
+  (`the-same-custom-item-again-refocuses-the-open-field`). Set validates with
   `profileOfDraft` / `geolocationOfDraft` (an error is shown under the field, `role="alert"`), then
   applies to the request's tab: the profile with a custom user agent (`editRenderProfile`'s
   `custom-user-agent` change, then `setRenderProfile`, the site's pin kept) or the tab's location

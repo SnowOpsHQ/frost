@@ -11,7 +11,7 @@ import {
   type TabRenderProfile,
 } from '@app/specs/render-profile.spec';
 import { RENDER_DEVICE_OUTLINE_RADIUS } from '@app/specs/workspace-layout.spec';
-import { PinIcon } from '../icons';
+import { PinIcon, ReloadIcon } from '../icons';
 import { actions } from '../ipc';
 import { registerPaletteActions } from '../palette/registry';
 import { renderProfilePaletteSources } from '../render-profile-palette';
@@ -89,7 +89,8 @@ function StatusChip({
 
 /**
  * The status bar's profile chip: the profile, then "Reload to apply" or that it was not applied; the
- * crawler tag while a crawler user agent is in effect, and the pin mark while it is this site's pin.
+ * reload mark while a reload is still needed (it stays when the text truncates), the pin mark while it is
+ * this site's pin, and the crawler tag while a crawler user agent is in effect.
  */
 export function StatusProfileChip({ state, notes }: { readonly state: TabRenderProfile; readonly notes: RenderNotesToggle | null }) {
   return (
@@ -97,15 +98,22 @@ export function StatusProfileChip({ state, notes }: { readonly state: TabRenderP
       notes={notes}
       className="status-render-profile"
       testId="status-render-profile"
-      title={badgeLabel(state)}
+      // The pin's words follow `pinned`, as the mark does and the render control's name (not `source`).
+      title={badgeLabel({ ...state, source: state.pinned ? 'site' : 'tab' })}
       data={{ 'data-needs-reload': state.needsReload, 'data-status': state.status }}
     >
       <RenderProfileIcon className="status-render-profile-icon" />
       <span className="status-render-profile-text">{chipText(state)}</span>
+      {state.needsReload && state.status !== 'failed' ? (
+        // The text says "Reload to apply"; this is what is left of it once the text truncates.
+        <span className="status-render-profile-mark" data-testid={IDS.reload} aria-hidden="true">
+          <ReloadIcon />
+        </span>
+      ) : null}
       {state.pinned ? (
         <span className="status-render-profile-mark" data-testid={IDS.pin}>
           <PinIcon />
-          <span className="visually-hidden">{PINNED_TO_SITE_LABEL}</span>
+          <span className="visually-hidden">, {PINNED_TO_SITE_LABEL}</span>
         </span>
       ) : null}
       {isCrawlerProfile(state.profile) ? (
