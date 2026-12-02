@@ -596,7 +596,11 @@ export interface ForcedColoursPressed extends ForcedColoursBusy {
  */
 export const FORCED_COLOURS_PRESSED = [
   { stylesheet: 'styles.css', element: ['.tool', ".sidebar-toggle[aria-pressed='true']"], why: 'the SEO sidebar\'s and the AI agent\'s toggles (both .sidebar-toggle), pressed (their panel open)' },
-  { stylesheet: 'styles.css', element: ['.tool', ".render-notes-toggle[aria-expanded='true']"], why: 'the render control\'s notes toggle, pressed (its notes row open)' },
+  // The render control's "on" and failed states are fills (--accent-soft, --danger-soft) that forced colours
+  // replace, so they draw a Highlight edge there, as a pressed toggle does (lane L5).
+  { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='on']"], why: 'the address bar\'s render control, on (a profile or an override)' },
+  { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='failed']"], why: 'the address bar\'s render control, failed (its warning mark says so too)' },
+  { stylesheet: 'styles.css', element: ['.status-render-profile', ".status-render-profile[aria-expanded='true']"], why: 'the status bar\'s render chips, pressed (they toggle the notes row; it is open)' },
   // The panels' shared controls (Links, Images, Social and Schema's PR): pressed is a fill (--accent-soft,
   // or the chosen segment's raised --bg-surface), which forced colours replace.
   { stylesheet: 'styles.css', element: ['.seo-toggle', ".seo-toggle[aria-pressed='true']"], why: 'a panel toggle, pressed (Highlight on page, Broken only)' },
@@ -1040,8 +1044,8 @@ export const SIGNAL_SURFACES = [
   // The error and crash panels (specs/browser-chrome.feature.md, PagePanels.tsx); .panel-button is
   // every panel's secondary button too (Changes, Projects, Crawl, AI answers, SERP, …).
   { name: 'page panels: error and crash', stylesheet: 'styles.css', selectorPrefix: '.panel' },
-  // The render profile (specs/render-profile.feature.md): the page header's render control (its chip and
-  // buttons), the notes row, the custom field, the device outline, the tab badge and the status bar's
+  // The render profile (specs/render-profile.feature.md): the address bar's render control (and its
+  // divider), the notes row, the custom field, the device outline, the tab badge and the status bar's
   // chips. Not "The audit's profile
   // (Overview)" (`.seo-audit-profile-*`, Overview's entry).
   {
@@ -1582,12 +1586,13 @@ export const CONTRAST_PAIRS = [
     min: 3,
     why: 'a tab\'s close button, pressed: its --text icon on --bg-active over the tab\'s --bg-active (graphics, 3:1)',
   },
-  { fg: '--text-muted', bg: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab and render control\'s buttons at rest: their --text-muted icon on the page sheet (4.5:1)' },
-  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab and render control\'s buttons, hovered: --text-muted on --bg-hover over the page sheet (4.5:1)' },
-  { fg: '--text-muted', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab and render control\'s buttons, pressed: --text-muted on --bg-active over the page sheet (4.5:1)' },
-  { fg: '--accent', bg: '--accent-soft', over: '--bg-sheet', min: 4.5, why: 'the render chip\'s summary and crawler tag (12px and 11px): --accent on --accent-soft over the page sheet; its icon, pin mark and the pressed notes toggle too (4.5:1)' },
-  { fg: '--accent-hover', bg: '--bg-hover', over: '--accent-soft', under: '--bg-sheet', min: 4.5, why: 'the render chip, hovered: --accent-hover on --bg-hover over its --accent-soft over the page sheet (--accent there is 4.07:1 in dark) (4.5:1)' },
-  { fg: '--danger-ink', bg: '--danger-soft', over: '--bg-sheet', min: 4.5, why: `${INK}: the render chip when the profile or the overrides failed ("· not applied"), on the page sheet` },
+  { fg: '--text-muted', bg: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab at rest: its --text-muted icon on the page sheet (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab, hovered: --text-muted on --bg-hover over the page sheet (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab, pressed: --text-muted on --bg-active over the page sheet (4.5:1)' },
+  // The address bar's render control (lane L5), on the address bar's --bg-surface: at rest --text-muted
+  // (BODY), hovered --text on --bg-hover (the agent panel's buttons' pair), on --accent on --accent-soft (the
+  // agent panel's running chip's pair), failed -ink on -soft (INK).
+  { fg: '--accent-hover', bg: '--bg-hover', over: '--accent-soft', under: '--bg-surface', min: 4.5, why: 'the address bar\'s render control, on and hovered: --accent-hover on --bg-hover over its --accent-soft over the address bar (4.5:1)' },
   {
     fg: '--text',
     bg: '--accent-soft',
@@ -1633,7 +1638,8 @@ export const CONTRAST_PAIRS = [
   { fg: '--text', bg: '--danger-soft', over: '--bg-window', min: 4.5, why: 'a failed update: the notice\'s headline on its --danger-soft band (4.5:1)' },
   { fg: '--text-muted', bg: '--danger-soft', over: '--bg-window', min: 4.5, why: 'a failed update: the notice\'s text on its --danger-soft band (4.5:1)' },
   { fg: '--danger', bg: '--danger-soft', over: '--bg-window', min: 3, why: 'a failed update: the notice\'s alert icon (--danger) on its band (graphics, 3:1)' },
-  { fg: '--accent', bg: '--accent-soft', over: '--bg-window', min: 4.5, why: 'the status bar\'s render-profile chip (--render-accent on --render-soft → --accent on --accent-soft, 12px) (4.5:1)' },
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-window', min: 4.5, why: 'the status bar\'s render-profile chip (--render-accent on --render-soft → --accent on --accent-soft, 12px), its crawler tag (11px) and pin mark too (4.5:1)' },
+  { fg: '--accent-hover', bg: '--bg-hover', over: '--accent-soft', under: '--bg-window', min: 4.5, why: 'a status bar render chip, hovered (it toggles the notes row): --accent-hover on --bg-hover over its --accent-soft over --bg-window (4.5:1)' },
   { fg: '--text-faint', bg: '--text-faint', alpha: 0.1, over: '--bg-surface', min: 3, why: 'an error panel\'s art (--panel-art → --text-faint) on its badge, its tone at 10% over the page (graphics, 3:1)' },
   { fg: '--danger', bg: '--danger', alpha: 0.1, over: '--bg-surface', min: 3, why: 'a certificate error\'s art (--danger) on its badge (graphics, 3:1)' },
   { fg: '--warn', bg: '--warn', alpha: 0.1, over: '--bg-surface', min: 3, why: `${WARN}: a crashed page's art on its badge` },
@@ -1804,6 +1810,12 @@ export interface TextColourRule extends LoadsBefore {
 const UPDATE_BUTTON_HOVER = '.update-button:hover:where(:not(:disabled))';
 const UPDATE_PRIMARY_HOVER = '.update-primary:hover:where(:not(:disabled))';
 const OK_TINT = '--ok as text on its own 14% tint is 2.82:1 in light (11px chips)';
+/** The address bar's render control (lane L5), hovered and focused; and the address bar with its input focused. */
+const RENDER_CONTROL_HOVER = '.render-control:hover';
+const RENDER_CONTROL_FOCUS = '.render-control:focus-visible';
+const RENDER_CONTROL_FOCUS_HOVER = '.render-control:focus-visible:hover';
+const ADDRESS_INPUT_FOCUSED = '.address:has(> .address-input:focus)';
+
 /** A shared control's hover in `styles.css` (TEXT_COLOUR_RULES, FOCUS_RING_RULES and DISABLED_CONTROLS of the panel stylesheets). */
 const CHIP_HOVER = ".seo-chip-button:hover:where(:not(:disabled, [aria-pressed='true']))";
 const PANEL_HOVER = '.panel-button:hover:where(:not(:disabled))';
@@ -1961,15 +1973,17 @@ export const TEXT_COLOUR_RULES = [
   },
   // The rest of the browser chrome (its surface PR): status text takes its -ink.
   { stylesheet: 'styles.css', element: ['.find-count', ".find-count[data-empty='true']"], color: '--danger-ink', why: 'the find bar\'s count with no match (12px, was --danger) on its band' },
-  { stylesheet: 'styles.css', element: ['.render-control-chip'], color: '--accent', background: '--accent-soft', why: 'the render chip: --accent on --accent-soft' },
+  { stylesheet: 'styles.css', element: ['.render-control'], color: '--text-muted', why: 'the address bar\'s render control at rest: --text-muted on the address bar' },
+  { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='on']"], color: '--accent', background: '--accent-soft', why: 'the render control, on: --accent on --accent-soft' },
   {
     stylesheet: 'styles.css',
-    element: ['.render-control-chip', ".render-control-chip[data-failed='true']"],
+    element: ['.render-control', RENDER_CONTROL_HOVER, ".render-control[data-state='failed']"],
     color: '--danger-ink',
     background: '--danger-soft',
-    why: 'the render chip when the profile or the overrides failed: -ink on -soft; the chip\'s own colours must not win',
+    why: 'the render control when the profile or the overrides failed, hovered or not: -ink on -soft; the hover\'s colours must not win',
   },
   { stylesheet: 'styles.css', element: ['.render-notes'], color: '--text-muted', background: '--bg-surface', why: 'the render notes row: --text-muted on --bg-surface' },
+  { stylesheet: 'styles.css', element: ['.status-render-profile'], color: '--accent', background: '--accent-soft', why: 'the status bar\'s render chips: --accent on --accent-soft' },
   { stylesheet: 'styles.css', element: ['.render-note', ".render-note[data-tone='warn']"], color: '--warn-ink', background: '--warn-soft', why: 'the notes row\'s cookies-off note: -ink on -soft' },
   { stylesheet: 'styles.css', element: ['.render-note', ".render-note[data-tone='danger']"], color: '--danger-ink', background: '--danger-soft', why: 'the notes row\'s failure notes: -ink on -soft' },
   { stylesheet: 'styles.css', element: ['.render-custom-error'], color: '--danger-ink', why: 'the custom field\'s error (12px) on the page sheet' },
@@ -2679,8 +2693,8 @@ const PANEL_BUTTON_HOVER = '.panel-button:hover:where(:not(:disabled))';
 const PANEL_PRIMARY_HOVER = '.panel-button-primary:hover:where(:not(:disabled))';
 const UPDATE_QUIET_HOVER = '.update-quiet:hover:where(:not(:disabled))';
 const FIND_TOOL_HOVER = '.find-tool:hover:where(:not(:disabled))';
-const RENDER_CHIP_HOVER = '.render-control-chip:hover';
-const RENDER_RELOAD_HOVER = '.render-control-reload:hover';
+const RENDER_CONTROL_ON_HOVER = ".render-control[data-state='on']:hover";
+const STATUS_CHIP_HOVER = ".status-render-profile:hover:where(:not(.status-tab-overrides[data-status='failed']))";
 const DEVTOOLS_TAB_HOVER = ".devtools-tab:hover:where(:not([aria-selected='true']))";
 const DEVTOOLS_BUTTON_HOVER = '.devtools-button:hover:where(:not(:disabled))';
 const SEO_TOGGLE_DANGER_HOVER = '.seo-toggle-danger:hover:where(:not(:disabled))';
@@ -2774,18 +2788,13 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.tool', TOOL_HOVER, TOOL_PRESSED, '.tool:focus-visible'], why: 'a toolbar tool, focused and pressed' },
   {
     stylesheet: 'styles.css',
-    element: ['.tool', TOOL_HOVER, ".render-notes-toggle[aria-expanded='true']", '.tool:focus-visible'],
-    why: 'the render control\'s notes toggle, pressed (its notes row open), focused and hovered: the --accent-soft fill keeps the ring',
-  },
-  {
-    stylesheet: 'styles.css',
     element: ['.tool', TOOL_HOVER, ".sidebar-toggle[aria-pressed='true']", '.tool:focus-visible'],
     why: 'the SEO sidebar\'s and the AI agent\'s toggles (both .sidebar-toggle), pressed (their panel open), focused and hovered: the --accent-soft fill keeps the ring',
   },
   { stylesheet: 'styles.css', element: ['.tab', TAB_HOVER, TAB_FOCUS], why: 'an inactive tab, focused (the tablist\'s roving focus) and hovered' },
   { stylesheet: 'styles.css', element: ['.tab', ".tab[data-active='true']", TAB_FOCUS], why: 'the active tab, focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.new-tab', '.new-tab:hover', '.new-tab:active', '.new-tab:focus-visible'], why: 'the new-tab button, focused, hovered and pressed' },
-  { stylesheet: 'styles.css', element: ['.address', '.address:focus-within'], why: 'the address bar, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'styles.css', element: ['.address', ADDRESS_INPUT_FOCUSED], why: 'the address bar, its input focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.start-search-field', '.start-search-field:focus-within'], why: 'the new tab\'s search field, focused (:focus-within): its --e-raised edge gives way to --focus-ring, as the address bar\'s' },
   { stylesheet: 'styles.css', element: ['.prompt-button', PROMPT_BUTTON_HOVER, '.prompt-button:focus-visible'], why: 'the permission prompt\'s Allow or Block, focused and hovered' },
   { stylesheet: 'styles.css', element: ['.prompt-dismiss', PROMPT_DISMISS_HOVER, '.prompt-dismiss:focus-visible'], why: 'the permission prompt\'s dismiss button, focused and hovered' },
@@ -2859,14 +2868,24 @@ export const FOCUS_RING_RULES = [
     element: ['.find-tool', FIND_TOOL_HOVER, ".find-case[aria-pressed='true']", '.find-tool:focus-visible'],
     why: 'the find bar\'s Match case, pressed (--e-raised), focused and hovered',
   },
-  { stylesheet: 'styles.css', element: ['.render-control-chip', RENDER_CHIP_HOVER, '.render-control-chip:focus-visible'], why: 'the render chip, focused and hovered: its hover tint is a box-shadow the ring must replace' },
+  { stylesheet: 'styles.css', element: ['.render-control', RENDER_CONTROL_HOVER, RENDER_CONTROL_FOCUS], why: 'the address bar\'s render control at rest, focused and hovered' },
   {
     stylesheet: 'styles.css',
-    element: ['.render-control-chip', RENDER_CHIP_HOVER, ".render-control-chip[data-failed='true']", '.render-control-chip:focus-visible'],
-    why: 'the failed render chip, focused and hovered',
+    element: ['.render-control', RENDER_CONTROL_HOVER, ".render-control[data-state='on']", RENDER_CONTROL_ON_HOVER, RENDER_CONTROL_FOCUS, RENDER_CONTROL_FOCUS_HOVER],
+    why: 'the render control, on, focused and hovered: its hover tint is a box-shadow the ring must replace',
   },
-  { stylesheet: 'styles.css', element: ['.render-control-reload', RENDER_RELOAD_HOVER, '.render-control-reload:focus-visible'], why: 'the render control\'s Reload to apply (primary), focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.render-notes', '.render-notes:focus-visible'], why: 'the render notes row, focused to scroll it' },
+  {
+    stylesheet: 'styles.css',
+    element: ['.render-control', RENDER_CONTROL_HOVER, ".render-control[data-state='failed']", RENDER_CONTROL_FOCUS, RENDER_CONTROL_FOCUS_HOVER],
+    why: 'the failed render control, focused and hovered',
+  },
+  { stylesheet: 'styles.css', element: ['.status-render-profile', STATUS_CHIP_HOVER, '.status-render-profile:focus-visible'], why: 'a status bar render chip (a notes toggle), focused and hovered: its hover tint is a box-shadow the ring must replace' },
+  {
+    stylesheet: 'styles.css',
+    element: ['.status-render-profile', ".status-tab-overrides[data-status='failed']", '.status-render-profile:focus-visible'],
+    why: 'the status bar\'s failed-overrides chip, focused',
+  },
+  { stylesheet: 'styles.css', element: ['.render-notes-list', '.render-notes-list:focus-visible'], why: 'the render notes row\'s list, focused to scroll it' },
   { stylesheet: 'styles.css', element: ['.render-custom-input', '.render-custom-ua', '.render-custom-input:focus-visible'], why: 'the custom field\'s user agent, focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.render-custom-input', '.render-custom-geo', '.render-custom-input:focus-visible'], why: 'the custom field\'s latitude, longitude and accuracy, focused' },
   { stylesheet: 'styles.css', element: ['.render-custom-button', '.render-custom-button:focus-visible'], why: 'the custom field\'s Cancel, focused' },

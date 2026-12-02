@@ -7,9 +7,10 @@ named test.
 
 ## Layout
 The app window shows the chrome (`app://app`): one chrome row (`tabs.feature.md`, The chrome row:
-back, forward, reload ⇄ stop, the address bar and the toolbar's toggles), the bands under it, the page
-sheet (`workspace-layout.feature.md`, The page sheet: the page header with the tab strip, new tab and
-the render control, `tabs.feature.md`, The page header, and the render notes row while open, over the
+back, forward, reload ⇄ stop, the address bar with the render control at its leading end and the
+toolbar's toggles), the bands under it, the page sheet (`workspace-layout.feature.md`, The page sheet:
+the page header with the tab strip and new tab, `tabs.feature.md`, The page header, and the render
+notes row while open, over the
 **page area**), and a slim
 status bar holding the IPC connection indicator
 (`data-testid="ping"`, Phase 0). The active tab's `WebContentsView` is attached to the window's

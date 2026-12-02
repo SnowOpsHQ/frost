@@ -89,9 +89,9 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `projects` | projects | the Projects sheet: a project with two pages | `projects` projects-create-and-add-pages |
 | `projects-lower` | projects | the same, `.projects-main` at its end: search queries, Retention and disk usage, Purge log | |
 | `projects-rankings` | projects | the same project's Rankings view: no site and no reading yet: its toolbar and two notices | `rankings` |
-| `render-chip-notes` | render-chip-notes | the guide with the phone preset and Googlebot smartphone and cookies off for the tab (Browser menu items clicked by id in main, `render-helpers.ts`), reloaded: the page header's unfolded chip (its whole summary, "Not the real crawler", Reset, the notes toggle pressed), the notes row opened by cookies off (the crawler note, then the cookies note), the device outline in the page area | `render-control` reload-to-apply, crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch |
-| `render-chip-folded` | render-chip-notes | the same at the window's 664px minimum (as `narrow-window`): the chip folded to its icon and warning mark, Reset and the notes toggle beside it, the notes row scrolling at its most height | `render-control` folded-chip-keeps-its-name |
-| `render-custom-field` | render-custom-field | the render menu's Custom location… (a spy answers `Menu.popup`): the page header replaced by the location field, latitude focused, longitude, accuracy, Set, Cancel | `render-control` custom-field-set-cancel-escape |
+| `render-on-notes` | render-on-notes | the guide with the phone preset and Googlebot smartphone and cookies off for the tab (Browser menu items clicked by id in main, `render-helpers.ts`), not reloaded: the address bar's render control "on" with its "Render" label, the status bar's profile chip ("· Reload to apply", "Not the real crawler") and overrides chip, the notes row opened by cookies off (the crawler note, then the cookies note) with its close button, the device outline in the page area | `render-control` crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch |
+| `render-control-narrow` | render-on-notes | the same at the window's 664px minimum (as `narrow-window`): the render control's label dropped (icon and chevron), the status bar's chips cut with an ellipsis inside the window, the notes row scrolling at its most height | `render-control` render-label-drops-in-a-narrow-address-bar, status-bar-fits-the-narrowest-window |
+| `render-custom-field` | render-custom-field | the render menu's Custom location… (a spy answers `Menu.popup`, opened from the address bar's render control): the page header replaced by the location field, latitude focused, longitude, accuracy, Set, Cancel | `render-control` custom-field-set-cancel-escape |
 | `permission-bar` | permission-bar | the notification prompt bar, armed | `permissions` allow-grants-and-is-remembered-e2e |
 | `page-error` | page-error | a load Chromium refuses (port 9, `ERR_UNSAFE_PORT`: no request, so nothing varies), the error panel with Try again | `browse-guard` connection-refused-shows-error-panel-e2e |
 | `update-bar` | update-bar | the update bar offering 99.0.0 (signed fake feed over TLS) | `update` update-available-download-verify-show |
@@ -100,15 +100,16 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `agent-surface` | agent-surface | its own app, the agent panel at its smallest width: one scripted turn whose `show_surface` card draws a metric, three issues and two suggestions, the second the longest a label may be, wrapped | `agent-surfaces` surface-draws-in-the-panel |
 
 49 captures, 98 images. No state is skipped. The ChatGPT route's conversation is not captured: the
-scripted-model turn already shows the same chat surface without a sign-in. The page header with no
-render profile and no overrides (the render control as its icon button) is in every capture of a
-loaded page (`seo-overview` and the other `seo-*` states), so it has no capture of its own; the render
+scripted-model turn already shows the same chat surface without a sign-in. The page header (the tabs
+spanning it, New tab at its end) and the address bar's render control at rest are in every capture of
+a loaded page (`seo-overview` and the other `seo-*` states), so they have no capture of their own; the render
 menu itself is native and never in a page screenshot, and the applying state (racy) is not captured.
 
 ## What is compared
 Only what each capture's window shows (measured locally at 1280 × 800):
 - **Everything** of the states that fit their window, and of the chrome around every state (the
-  chrome row with its centred address bar, the page header with the tabs and the render control, bars,
+  chrome row with its centred address bar and the render control at its start, the page header with the
+  tabs and New tab at its end, bars,
   rail, status bar, the agent panel).
 - **Page Speed** (`.seo-body` about 1,690 px tall in a 606 px window): the top, 600–1,206 px and the
   last screen, so every part; **Search Console** (about 1,280 in 636): the top and the end (a 9 px
@@ -242,7 +243,7 @@ scrolled capture's scroller has something below the fold and reached its offset.
 - **Scenario: new-tab**, **jump-back-in-and-history** (a fresh profile).
 - **Scenario: seo-overview**, **seo-on-page**, **seo-links**, **seo-images**, **seo-social**, **seo-schema**, **seo-indexability**, **seo-page-speed**, **seo-compliance**, **seo-changes**, **seo-content**, **seo-javascript**, **seo-serp**, **seo-visibility**, **seo-inspector**,
   **devtools-drawer**, **find-bar**, **command-palette**, **settings**, **projects**,
-  **render-chip-notes**, **render-custom-field**, **permission-bar**, **page-error** (one app; each starts from one tab, everything closed).
+  **render-on-notes**, **render-custom-field**, **permission-bar**, **page-error** (one app; each starts from one tab, everything closed).
 - **Scenario: agent-empty**, **agent-conversation** (the scripted model seam).
 - **Scenario: agent-surface** (the scripted model seam; the panel at its smallest width).
 - **Scenario: crawl-run**, **ai-answers-run** (gates opened by the e2e switch; the fake data API; the stand-in keychain).

@@ -434,26 +434,26 @@ export const CRAWLER_HONESTY_NOTE =
 export const RELOAD_TO_APPLY_LABEL = 'Reload to apply' as const;
 
 /**
- * The render control's `data-testid`s (the Browser-menu plan, D6): the control at the page header's
- * end that replaces the render-profile toggle, bar and frame header. `control` is the control's own
- * element, always present (the icon button itself with no profile or overrides; otherwise the group that
- * holds the chip and its sibling buttons, the last entry of `PAGE_HEADER`); `chip` the summary chip that opens the same
- * Browser menu popup; `reload` its "Reload to apply"; `reset` its Reset (×); `notesToggle` the button
- * that opens the notes row (`notes`); `customField` the group that replaces the header's content for a
- * Custom… request, with its inputs (`customUserAgent`, or `customLatitude` / `customLongitude` /
- * `customAccuracy`), `customSet` and `customCancel`. None of them is any of today's ids.
+ * The render control's `data-testid`s (the Browser-menu plan, D6, as lane L5 moved it): `control` is the
+ * menu button at the address bar's leading end (a `CHROME_ROW` entry, `tabs.spec.ts`), always present,
+ * that pops the render menu up; `label` its visible "Render", which drops in a narrow address bar;
+ * `warning` its warning mark while the profile or the overrides failed; `status` the visually hidden
+ * `role="status"` announcer. The summary is the status bar's alone: its profile chip
+ * (`status-render-profile`) and overrides chip (`status-tab-overrides`) toggle the notes row (`notes`,
+ * closed by `notesClose`); the profile chip carries the crawler tag (`crawler`) and the pin mark (`pin`).
+ * `customField` is the group that replaces the page header's content for a Custom… request, with its
+ * inputs (`customUserAgent`, or `customLatitude` / `customLongitude` / `customAccuracy`), `customSet`
+ * and `customCancel`.
  */
 export const RENDER_CONTROL_TEST_IDS = {
   control: 'render-control',
-  chip: 'render-control-chip',
-  reload: 'render-control-reload',
-  reset: 'render-control-reset',
-  pin: 'render-control-pin',
-  crawler: 'render-control-crawler',
+  label: 'render-control-label',
   warning: 'render-control-warning',
   status: 'render-control-status',
-  notesToggle: 'render-notes-toggle',
+  crawler: 'render-crawler-tag',
+  pin: 'render-pin-mark',
   notes: 'render-notes',
+  notesClose: 'render-notes-close',
   customField: 'render-custom-field',
   customUserAgent: 'render-custom-user-agent',
   customLatitude: 'render-custom-latitude',
@@ -597,22 +597,23 @@ export function tabOverridesSummary(overrides: TabOverrides): string {
   return parts.join(' · ');
 }
 
-// ---- The render control and the notes row (the Browser-menu plan, D6) ---------------------------------
+// ---- The render control and the notes row (the Browser-menu plan, D6; lane L5) ---------------------------
 
 /**
- * The page header's render control (`render-profile.feature.md`, The render control) replaces the toolbar
- * toggle, the editor bar and the page-area frame's header: an icon button with no profile and no tab
- * overrides; otherwise a chip with the profile's summary and the overrides' text, and beside it, as
- * sibling buttons, "Reload to apply", Reset (×) and the notes toggle. Each opens or acts on what the
- * Browser menu (`browser-menu.spec.ts`) and the existing procedures already do: the chip and the icon
- * button pop the menu up at their bottom-left corner (`browser.popupRenderMenu`).
+ * The render control (`render-profile.feature.md`, The render control) is one menu button at the address
+ * bar's leading end, in front of the security badge: the render icon, the visible label "Render" and a
+ * chevron, then a hairline divider. It pops the render menu up at its bottom-left
+ * (`browser.popupRenderMenu`); what the menu does is `browser-menu.spec.ts`'s. It shows no summary: it is
+ * "on" (`--accent` on `--accent-soft`) while the tab has a profile or any override, and carries a warning
+ * mark while either failed to apply. The summary is written in the status bar only, whose two chips open
+ * and close the notes row.
  *
  * `RenderControlTab` is what it reads of the active tab (a `TabState` fits); `RenderControlProps` its
- * props: the tab, and the notes row's open state for it, which the chrome keeps per tab.
+ * props.
  */
 export interface RenderControlTab {
   readonly id: number;
-  /** The committed page (`''`: none); with no error and no crash it is a page "Reload to apply" can reload. */
+  /** The committed page (`''`: none); with no error and no crash it is a page a reload can apply a profile to. */
   readonly url: string;
   readonly error: object | null;
   readonly crashed: boolean;
@@ -625,19 +626,27 @@ export interface RenderControlTab {
 
 export interface RenderControlProps {
   readonly tab: RenderControlTab | undefined;
-  /** Whether the tab's notes row is open (`aria-expanded` on the notes toggle). */
-  readonly notesOpen: boolean;
-  /** The notes toggle's click: opens or closes the tab's notes row. */
-  readonly onToggleNotes: () => void;
 }
 
-/** The notes row's DOM id: the notes toggle's `aria-controls` and the control's `aria-describedby`. */
+/**
+ * The notes row's toggle, which the status bar's chips are (`aria-expanded`, `aria-controls`): whether the
+ * active tab's row is open, and the click that opens or closes it. The chrome keeps the open state per tab.
+ */
+export interface RenderNotesToggle {
+  readonly open: boolean;
+  readonly toggle: () => void;
+}
+
+/** The notes row's DOM id: the status chips' `aria-controls`. */
 export const RENDER_NOTES_ID = 'render-notes' as const;
 
 /** The pin mark's accessible text and the notes row's line while the profile is this site's pin (the frame's tag before). */
 export const PINNED_TO_SITE_LABEL = 'Pinned to this site' as const;
 
-/** The chip's crawler tag while a crawler user agent is in effect (the frame's tag before): it never truncates. */
+/**
+ * The crawler tag while a crawler user agent is in effect (the frame's tag before): on the status bar's
+ * profile chip, wherever the summary names a crawler. It never truncates: the summary does first.
+ */
 export const NOT_THE_REAL_CRAWLER_LABEL = 'Not the real crawler' as const;
 
 /**
@@ -651,25 +660,38 @@ export const RENDER_STATUS_TEXT = {
 } as const;
 
 /**
- * The icon button's name and tooltip (no profile, no overrides): the toggle's, unchanged.
+ * The control's accessible name and tooltip with no profile and no overrides (the toggle's, unchanged);
+ * otherwise its name and tooltip are the badge's (`badgeLabel`, then the overrides' text), which begin with
+ * it, so the visible label is in the name.
  */
 export const RENDER_CONTROL_LABEL = 'Render profile' as const;
 export const RENDER_CONTROL_TITLE = 'Render as another device, user agent or network' as const;
 
-/**
- * Reset (×), one existing call per click: with a profile, the frame's Reset (`browser.clearRenderProfile`,
- * which also unpins this site, as its tooltip says); with tab overrides only, "Back to normal"
- * (`tabOverrides.set` with the defaults). With both it takes two clicks. Its `aria-label` is
- * `profile` whenever a profile is present, else `overrides`.
- */
-export const RENDER_RESET_LABELS = { profile: 'Reset render profile', overrides: 'Reset tab overrides' } as const;
-export const RENDER_RESET_TITLES = {
-  profile: 'Back to frost’s defaults for this tab (and unpin this site)',
-  overrides: 'Back to normal: turn this tab’s overrides off',
-} as const;
+/** The control's visible label, after its icon (the reference's "Location ▾"). */
+export const RENDER_CONTROL_TEXT = 'Render' as const;
 
-/** The notes toggle's name and tooltip. */
+/**
+ * The address bar's width (CSS px) below which the control's visible label drops and only its icon and
+ * chevron stay (a container query on the address bar). With the label the input keeps at least 336px
+ * there, a typical origin and a path as long; below it the label's room is the URL's. At the window's
+ * minimum (`CHROME_MIN_CONTENT_WIDTH_PX`) the address bar is 364px, so the label is dropped and the input
+ * keeps 268px; from a 780px window up (the chrome row's fixed 300 plus this) the label shows.
+ */
+export const RENDER_LABEL_MIN_ADDRESS_WIDTH_PX = 480;
+
+/**
+ * The control's sizes (CSS px, the tokens' values), which the address bar's minimum sums
+ * (`ADDRESS_MIN_WIDTH_PX`, `render-control-styles.test.ts`): an `--h-chip` pill whose inline room on
+ * either side is `inline` (`--space-2`, its 1px transparent border included), the icon `--icon-sm`, the
+ * chevron `chevron`, `gap` (`--space-1`) between the icon, the label and the chevron, and `inset`
+ * (`--space-1` plus the address bar's 1px border) between it and the address bar's start, which is the
+ * room its 4px focus ring needs inside the bar's clip. Folded (no label) it is 44 wide.
+ */
+export const RENDER_CONTROL_SIZE = { height: 28, inline: 6, icon: 16, chevron: 12, gap: 4, inset: 5, folded: 44 } as const;
+
+/** The notes row's name, and its close button's name and tooltip. */
 export const RENDER_NOTES_LABEL = 'Render notes' as const;
+export const RENDER_NOTES_CLOSE_LABEL = 'Close render notes' as const;
 
 /**
  * The notes the row lists, in this order, whichever apply to the active tab: this site's pin, the crawler
@@ -682,32 +704,12 @@ export type RenderNoteKey = (typeof RENDER_NOTE_KEYS)[number];
 /**
  * The notes that must not be missed: the row opens by itself each time one of them starts to apply to a
  * tab (absent, then present), also while that tab is in the background (the row is open when it is
- * shown). The others are marks on the chip, with their full text behind the notes toggle.
+ * shown). The others are behind the status bar's chips.
  */
 export const RENDER_NOTES_THAT_OPEN = ['profile-failed', 'cookies-off', 'overrides-failed'] as const satisfies readonly RenderNoteKey[];
 
-/** The notes row's tallest: `min(30%, 120px)` of the page sheet; it scrolls inside, reachable by keyboard. */
+/** The notes row's tallest: `min(30%, 120px)` of the page sheet; its list scrolls inside, reachable by keyboard. */
 export const RENDER_NOTES_MAX_HEIGHT = { percent: 30, px: 120 } as const;
-
-/**
- * The render control's sizes (CSS px, the tokens' values), which the folded header's budget sums
- * (`render-control-styles.test.ts`): every button is `--h-chip` square (the icon button, the folded chip
- * with no marks, "Reload to apply" folded, Reset and the notes toggle), the chip's icon `--icon-sm` with
- * `chipInline` on either side (its 1px transparent border included), each mark (warning, pin) `mark`
- * wide with no gap of its own once folded, and `gap` (`--space-1`) between the control's buttons, which
- * is also the room a focused button's 4px ring needs (`ringRoom`): only one is focused at a time. The
- * unfolded chip folds once its text would be narrower than `textMin` (a few characters).
- */
-export const RENDER_CONTROL_SIZE = { button: 28, icon: 16, chipInline: 6, mark: 12, gap: 4, ringRoom: 4, textMin: 48 } as const;
-
-/**
- * Whether the folded header still shows Reset. The folded worst case (the active tab at its minimum with
- * its ring room, New tab, the folded chip with both marks, "Reload to apply" as an icon, Reset, the notes
- * toggle, the gaps and the header's padding) is summed from the constants in a unit test and must fit
- * `PAGE_MIN_WIDTH`; if it did not, Reset would be the one thing that gives way (the Browser menu has
- * both Reset items), never a control's ring room. It fits (318 of 320), so Reset stays.
- */
-export const RENDER_RESET_WHEN_FOLDED = true;
 
 /**
  * The custom field's group name, by the Custom… item that asked for it (`BrowserState.renderCustomRequest`'s
