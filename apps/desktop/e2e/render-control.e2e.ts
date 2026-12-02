@@ -351,6 +351,11 @@ test('status-bar-fits-the-narrowest-window', async () => {
       return { right: chip.getBoundingClientRect().right, title: chip.getAttribute('title') ?? '', text: text.textContent ?? '', cut: text.scrollWidth > text.clientWidth, ellipsis: getComputedStyle(text).textOverflow };
     });
     const tag = document.querySelector('[data-testid="render-crawler-tag"]')!;
+    // The profile chip clips what is inside it: its fixed parts are whole only while they end inside its padding box.
+    const profileChip = document.querySelector('[data-testid="status-render-profile"]')!;
+    const inner = profileChip.getBoundingClientRect().right - parseFloat(getComputedStyle(profileChip).borderRightWidth);
+    const mark = document.querySelector('[data-testid="render-reload-mark"]');
+    const box = mark?.getBoundingClientRect();
     return {
       innerWidth,
       scrollWidth: document.documentElement.scrollWidth,
@@ -358,7 +363,9 @@ test('status-bar-fits-the-narrowest-window', async () => {
       chrome: width('.chrome').width,
       workspace: width('.workspace').right,
       chips,
-      tagWhole: tag.scrollWidth <= tag.clientWidth + 0.5,
+      tagWhole: tag.scrollWidth <= tag.clientWidth + 0.5 && tag.getBoundingClientRect().right <= inner + 0.5,
+      // The reload mark: drawn, and inside the chip, so "Reload to apply" is still shown once the text is cut.
+      reloadMark: box ? { width: box.width, inside: box.right <= inner + 0.5 } : null,
     };
   });
   // Nothing is wider than the window: the status bar, the chrome's column and the workspace end at its edge.
@@ -375,6 +382,8 @@ test('status-bar-fits-the-narrowest-window', async () => {
   }
   expect(facts.chips.some((chip) => chip.cut)).toBe(true);
   expect(facts.tagWhole).toBe(true);
+  expect(facts.reloadMark?.width).toBeGreaterThan(0);
+  expect(facts.reloadMark?.inside).toBe(true);
 });
 
 test('notes-open-rule-across-a-tab-switch', async () => {

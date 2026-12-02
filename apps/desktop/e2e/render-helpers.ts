@@ -129,7 +129,8 @@ export function renderHelpers(app: () => ElectronApplication, page: () => Page) 
           const chip = document.querySelector(`[data-testid="${id}"]`);
           if (!chip) return [];
           const text = chip.querySelector('.status-render-profile-text')?.textContent ?? '';
-          return [{ text, titled: (chip.getAttribute('title') ?? '').includes(text) }];
+          // The title's pin words sit inside the summary ("X (pinned to this site) · Reload to apply"), the text has the pin mark instead.
+          return [{ text, titled: (chip.getAttribute('title') ?? '').replace(' (pinned to this site)', '').includes(text) }];
         }),
       );
     const joined = async () => (await read()).map((chip) => chip.text).join(' · ');
