@@ -1,6 +1,6 @@
 // Spec: specs/design-tokens.spec.ts (TAILWIND_FENCE, VENDORED_COMPONENTS, VENDORED_CONTROL_STATES, SIGNAL_TOKENS, LEGACY_TOKEN_MIGRATION, CONTRAST_PAIRS, GRAPHICS_ONLY_COLOURS, SIGNAL_SURFACES, BASE_TYPE, TEXT_TYPE_RULES, HEX_COLOUR_RATCHET, HOVER_OVERLAYS_SKIP_PRESSED, PRESSED_EDGES, STATE_EDGES, DISABLED_CONTROLS, FADES_SPARE_FOCUS, PASS_CHECK, LoadsBefore, CASCADE_CONTEXTS)
 // Acceptance: specs/design-tokens.feature.md
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1986,7 +1986,10 @@ test('tailwind-stays-fenced', async () => {
   // Vite config builds it.
   const name = path.basename(fence.stylesheet);
   const importers = RENDERER_SOURCES.filter((file) => !file.includes('__tests__') && strippedSource(file).includes(name));
-  expect(importers.filter((file) => file !== fence.importedBy)).toEqual([]);
+  expect(importers).toEqual([fence.importedBy]);
+  expect(strippedSource(fence.importedBy)).toContain(`import './${name}';`);
+  // Every source Tailwind scans is there (a folder or the module).
+  for (const pattern of fence.sources) expect(existsSync(path.resolve(FENCE_BASE, pattern)), pattern).toBe(true);
   const vite = readFileSync(fileURLToPath(new URL('../../vite.renderer.config.ts', import.meta.url)), 'utf8');
   expect(vite).toContain("import tailwindcss from '@tailwindcss/vite';");
   expect(vite).toMatch(/plugins: \[react\(\), tailwindcss\(\)\]/);
@@ -2066,7 +2069,7 @@ function classStringProblems(name: string, text: string, control: boolean): stri
   return problems;
 }
 
-test('tailwind-stays-fenced (vendored components)', async () => {
+test('tailwind-stays-fenced (vendored components and the surface module)', async () => {
   // The guard itself: each of these is caught.
   const caught: Record<string, [string, boolean]> = {
     'an unprefixed word in a class string': ["const a = 'tw:flex gap-2';", false],
@@ -2103,10 +2106,11 @@ test('tailwind-stays-fenced (vendored components)', async () => {
     for (const part of [entry.repository, entry.path, entry.commit, `${entry.licence} License`, 'Changed for frost']) expect(header, `${entry.file}'s header names ${part}`).toContain(part);
   }
 
-  // Their class strings, and what Tailwind makes of them.
-  const problems = entries.flatMap((entry) => classStringProblems(entry.file, read(entry.file), entry.control));
+  // Their class strings and the surface module's, and what Tailwind makes of them.
+  const scanned = [...entries.map((entry) => ({ file: entry.file, control: entry.control })), { file: TAILWIND_FENCE.importedBy, control: false }];
+  const problems = scanned.flatMap((entry) => classStringProblems(entry.file, read(entry.file), entry.control));
   expect(problems).toEqual([]);
-  const utilities = [...new Set(entries.flatMap((entry) => utilitiesIn(entry.file, read(entry.file))))];
+  const utilities = [...new Set(scanned.flatMap((entry) => utilitiesIn(entry.file, read(entry.file))))];
   expect(utilities.length).toBeGreaterThan(0);
   const css = (await compileFence(read(TAILWIND_FENCE.stylesheet))).build(utilities);
   expect(utilities.filter((utility) => !generates(css, utility)), 'utilities that make no rule').toEqual([]);
