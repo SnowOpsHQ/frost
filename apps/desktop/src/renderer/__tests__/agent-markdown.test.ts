@@ -235,12 +235,18 @@ describe('agent markdown', () => {
       '-\n  ```\na\n' + '* '.repeat(3000) + 'x',
       // Empty list items, each a tab deeper (their markers end the line).
       Array.from({ length: 400 }, (_, i) => '\t'.repeat(i) + '-').join('\n'),
+      // GFM footnote definitions nest too.
+      '[^a]: - '.repeat(3000).slice(0, 32000) + 'x',
+      '[^a]: '.repeat(5300) + 'x',
+      '[^a]:'.repeat(6000) + 'x',
     ]) {
       expect(tooDeep(text), text.slice(0, 12)).toBe(true);
     }
     // Only spaces and tabs may follow a closing fence: after a no-break space the block is still open.
     expect(tooDeep('```\ncode\n```\u00a0\n' + deep)).toBe(false);
     expect(tooDeep('```\ncode\n``` \t\n' + deep)).toBe(true);
+    // An ordinary footnote is still Markdown.
+    expect(tooDeep('Text.[^1]\n\n[^1]: A footnote.')).toBe(false);
     // Deep indentation before ordinary text (code, say) is not nesting.
     expect(tooDeep(' '.repeat(MARKDOWN_MAX_DEPTH * 4 + 40) + 'const x = 1;')).toBe(false);
     // A backtick "fence" whose info has a backtick is not one, and a shorter or different fence does not close one.
