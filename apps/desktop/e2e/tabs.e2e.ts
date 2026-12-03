@@ -630,8 +630,7 @@ test('active-tab-joins-the-frame', async () => {
   try {
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      // A settle guard after the scheme change: the tab's fill and the frame's are one token, read once they agree.
-      await expect.poll(async () => { const { fills } = await facts(); return fills[0] === fills[1]; }, { message: scheme, timeout: 2000 }).toBe(true);
+      expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), scheme).toBe(scheme === 'dark');
       const f = await facts();
       // Every tab's foot is the header's foot, where the frame starts: no gap.
       for (const foot of f.feet) expect(foot, scheme).toBeCloseTo(0, 0);

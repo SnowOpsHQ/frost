@@ -127,7 +127,6 @@ export const FOLDER_TAB = {
   listStart: 16,
   listPadding: { token: '--space-4', px: 12 },
   firstTabInset: 28,
-  activeLine: 2,
 } as const;
 
 /**
