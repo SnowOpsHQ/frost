@@ -211,11 +211,19 @@ describe('agent chat on AI Elements', () => {
     // the new last message releases the latch.
     await draw(chat([user('u2', 'Second'), reply('a2', '- two'), user('u3', 'Second'), reply('a3', '- two again')]));
     expect(one(AGENT_CHAT_TEST_IDS.retry)).not.toBeNull();
-    // So does another chat.
+    // So does another chat; and the first chat's late refusal never frees the new chat's own send.
+    let refuse: (result: AgentSendResult) => void = () => undefined;
+    calls.send.mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)));
     click(one(AGENT_CHAT_TEST_IDS.retry)!);
     await flush();
     await draw({ ...chat(messages), id: '00000000-0000-4000-8000-000000000002' });
     expect(one(AGENT_CHAT_TEST_IDS.retry)).not.toBeNull();
+    calls.send.mockImplementationOnce(() => new Promise(() => undefined));
+    click(one(AGENT_CHAT_TEST_IDS.retry)!);
+    await flush();
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
+    await act(async () => refuse('busy'));
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
     calls.send.mockClear();
     // While a turn runs (anywhere), no Retry.
     await draw(chat(messages), true);

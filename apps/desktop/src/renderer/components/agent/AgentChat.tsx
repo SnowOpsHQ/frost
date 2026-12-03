@@ -307,11 +307,14 @@ export function AgentChat({
   // The ref holds it between two presses React has not drawn in between.
   const [sending, setSending] = useState(false);
   const sendingNow = useRef(false);
+  // Each send and each release is numbered: a send's late answer frees only its own latch, never a newer one.
+  const sendSeq = useRef(0);
   // Released when a turn shows as running, the chat changes, its last message does (a short turn can finish
   // between two looks at main's state, and a chat at its display limit keeps its message count), or its error.
   const lastMessageId = messages.at(-1)?.id ?? null;
   const lastError = active?.error ?? null;
   useEffect(() => {
+    sendSeq.current += 1;
     sendingNow.current = false;
     setSending(false);
   }, [running, chatId, lastMessageId, messages.length, lastError]);
@@ -320,8 +323,9 @@ export function AgentChat({
       if (sendingNow.current) return;
       sendingNow.current = true;
       setSending(true);
+      const seq = ++sendSeq.current;
       void agentActions.send(chatId, text).then((result) => {
-        if (result === 'started') return;
+        if (result === 'started' || seq !== sendSeq.current) return;
         sendingNow.current = false;
         setSending(false);
       });

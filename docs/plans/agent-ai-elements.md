@@ -293,6 +293,18 @@ GPT-6.2 Sol 7/10, Claude Opus 5.5 8/10, Gemini 4 Neon 8/10, on `981db7de`. Fixed
 - the `[hidden]` rule is scoped to the panel, a caret past the depth bound still shows, and the
   Markdown boundary no longer uses a sentinel string.
 
+## Council round 3 (2026-12-03)
+
+GPT-6.2 Sol 8/10, Claude Opus 5.5 8/10, Gemini 4 Neon 8/10, on `f64a5628`; no blockers. Fixed:
+
+- the nesting check skipped lines after a fence the parser does not read as a top-level code block (a
+  list item's indented fence, or one inside an HTML block): only a first-column fence opens one, none
+  is trusted after a line that could start an HTML block, and only spaces or tabs may follow a closing
+  fence;
+- an empty list item (its marker ends the line) counts as a container;
+- a send's late answer frees only its own latch, not a newer chat's;
+- a reply whose Markdown chunk fails to load keeps its streaming caret.
+
 ## Out of scope
 
 - The Reasoning line (#69).

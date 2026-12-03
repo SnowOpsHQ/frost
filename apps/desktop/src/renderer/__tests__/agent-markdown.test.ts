@@ -231,6 +231,10 @@ describe('agent markdown', () => {
       '1. a\n   ```\n' + '* '.repeat(3000) + 'x',
       '- a\n\n   ~~~\n' + '- '.repeat(3000) + 'x',
       '<div>\n```\n\n' + '* '.repeat(3000) + 'x',
+      '<!--\n```\n-->\n' + '* '.repeat(3000) + 'x',
+      '-\n  ```\na\n' + '* '.repeat(3000) + 'x',
+      // Empty list items, each a tab deeper (their markers end the line).
+      Array.from({ length: 400 }, (_, i) => '\t'.repeat(i) + '-').join('\n'),
     ]) {
       expect(tooDeep(text), text.slice(0, 12)).toBe(true);
     }
