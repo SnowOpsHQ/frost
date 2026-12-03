@@ -138,8 +138,8 @@ to one named test.
   Markdown text, the cards its accepted `show_surface` calls drew (inline, after the text, in call
   order), then a footer with Copy (the reply's raw Markdown, written by main: `agent.copyMessage`
   names the message, and the chrome never touches the clipboard) and, on the last reply only and only while
-  no turn runs, Retry (the last user message again through `agentActions.send`: its text, or its
-  skill with its note). Text and tools are not interleaved.
+  no turn runs, Retry (the last user message's text again through `agentActions.send`; a skill run
+  has no Retry). Text and tools are not interleaved.
 - **Trace** (Decision 6). Each call is one row: a status icon (a spinner while it runs, a check when
   done, a cross when it failed, a slash when denied or expired, a clock while it waits for you), then a
   title from `AGENT_TRACE_TITLES` (`AGENT_TRACE_OTHER` and the label for another tool;

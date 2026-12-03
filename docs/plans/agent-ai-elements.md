@@ -115,8 +115,8 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
    - `AgentMessageView` keeps text and tools apart and does not interleave them. Interleaving by
      stream part is out of scope; it needs a view change.
    - **MessageFooter:** Copy copies the reply's raw Markdown. Retry appears only on the last reply,
-     and only while no turn runs. It resends the last user message through `agentActions.send`:
-     the same text, or the same skill request.
+     and only while no turn runs. It resends the last user message's text through
+     `agentActions.send` (a skill run has no Retry: see the outcome below).
    - **Outcome (Lane A):**
      - Copy needs a new IPC action, `agent.copyMessage({ chatId, messageId })`. The goal above
        assumed an existing one, but the chrome has no clipboard access: every "Copy" in frost is

@@ -2199,7 +2199,8 @@ test('tailwind-stays-fenced (vendored components and the agent panel)', async ()
 test('base-ui-imports-are-the-csp-safe-parts', () => {
   const allowed: readonly string[] = BASE_UI_ALLOWED_IMPORTS;
   const imports = RENDERER_FILES.filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__')).flatMap((file) =>
-    [...read(file).matchAll(/from\s+['"](@base-ui\/[^'"]*)['"]|import\(\s*['"](@base-ui\/[^'"]*)['"]/g)].map((match) => ({ file, from: match[1] ?? match[2] ?? '' })),
+    // `from '…'`, a bare `import '…'`, and `import('…')`.
+    [...read(file).matchAll(/(?:from|import)\s*\(?\s*['"](@base-ui\/[^'"]*)['"]/g)].map((match) => ({ file, from: match[1] ?? '' })),
   );
   // The panel does use Base UI, so the scan cannot pass by finding nothing.
   expect(imports.length).toBeGreaterThan(0);

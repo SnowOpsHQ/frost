@@ -201,6 +201,25 @@ describe('agent markdown', () => {
     // Deep inline nesting draws (past the bound as its source), and never throws.
     draw('*'.repeat(400) + 'a' + '*'.repeat(400));
     expect(host.textContent).toContain('a');
+    // Deep markers inside a fenced code block are code: the reply is still drawn as Markdown.
+    const deep = '> '.repeat(MARKDOWN_MAX_DEPTH + 8) + 'x';
+    for (const fenced of ['```text\n' + deep + '\n```\n\nAfter.', '~~~~\n' + deep + '\n~~~\n~~~~\n\nAfter.']) {
+      expect(tooDeep(fenced), fenced.slice(0, 8)).toBe(false);
+      draw(fenced);
+      expect(one(`[data-testid="${AGENT_CHAT_TEST_IDS.markdown}"]`)!.dataset['plain']).toBeUndefined();
+      expect(one('[data-slot="code-block"]')!.textContent).toContain(deep);
+    }
+    // A backtick "fence" whose info has a backtick is not one, and a shorter or different fence does not close one.
+    expect(tooDeep('``` a`b\n' + deep)).toBe(true);
+    expect(tooDeep('````\n```\n~~~~\n' + deep + '\n````\n' + deep)).toBe(true);
+  });
+
+  test('markdown-tells-when-drawn', () => {
+    const drawn = vi.fn();
+    act(() => root.render(createElement(Markdown, { text: 'One', onDrawn: drawn })));
+    expect(drawn).toHaveBeenCalledTimes(1);
+    act(() => root.render(createElement(Markdown, { text: 'One more', onDrawn: drawn })));
+    expect(drawn).toHaveBeenCalledTimes(2);
   });
 
   test('markdown-caret-ends-the-last-block', () => {

@@ -207,6 +207,16 @@ describe('agent chat on AI Elements', () => {
     await flush();
     expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, 'Second');
     expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
+    // The turn ran and finished between two looks at main's state, in a chat at its display limit (same count):
+    // the new last message releases the latch.
+    await draw(chat([user('u2', 'Second'), reply('a2', '- two'), user('u3', 'Second'), reply('a3', '- two again')]));
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).not.toBeNull();
+    // So does another chat.
+    click(one(AGENT_CHAT_TEST_IDS.retry)!);
+    await flush();
+    await draw({ ...chat(messages), id: '00000000-0000-4000-8000-000000000002' });
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).not.toBeNull();
+    calls.send.mockClear();
     // While a turn runs (anywhere), no Retry.
     await draw(chat(messages), true);
     expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
@@ -415,6 +425,26 @@ describe('the message box on AI Elements', () => {
     await flush();
     expect(one('agent-attach-menu')).toBeNull();
     expect(calls.attachTab).not.toHaveBeenCalled();
+    // The focus request belongs to the button's own opening: closed before its tabs are listed, a later `@`
+    // opening leaves focus in the message field.
+    box({ inputRef });
+    await flush();
+    let list: (tabs: never[]) => void = () => undefined;
+    calls.attachableTabs.mockImplementationOnce(() => new Promise((resolve) => (list = resolve)));
+    click(plus);
+    act(() => void plus.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(one('agent-attach-menu')).toBeNull();
+    const input = one('agent-input') as HTMLTextAreaElement;
+    input.focus();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '@');
+      input.setSelectionRange(1, 1);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+    await act(async () => list([tab] as never[]));
+    expect(one('agent-attach-option')).not.toBeNull();
+    expect(document.activeElement).toBe(input);
     calls.attachableTabs.mockResolvedValue([]);
   });
 });

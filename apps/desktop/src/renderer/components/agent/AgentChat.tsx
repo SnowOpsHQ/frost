@@ -53,6 +53,24 @@ class SurfaceBoundary extends Component<{ readonly children: ReactNode }, { read
   }
 }
 
+/** The reply as plain text: what shows until the Markdown chunk has loaded, and if it never does. */
+function PlainText({ text }: { readonly text: string }) {
+  return <p className="tw:my-0 tw:text-sm tw:whitespace-pre-wrap tw:wrap-anywhere">{text}</p>;
+}
+
+/** Catches a Markdown chunk that fails to load (the renderer's own boundary is inside it): the reply stays plain text. */
+class ChunkBoundary extends Component<{ readonly text: string; readonly children: ReactNode }, { readonly failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  override render() {
+    return this.state.failed ? <PlainText text={this.props.text} /> : this.props.children;
+  }
+}
+
 /** How long "Copied" stays after a copy. */
 const COPIED_MS = 1500;
 
@@ -137,6 +155,7 @@ function AssistantMessage({
   surfaceEnabled,
   onSurfacePress,
   onRetry,
+  onDrawn,
 }: {
   readonly chatId: string | null;
   readonly message: Extract<AgentMessageView, { kind: 'assistant' }>;
@@ -144,6 +163,8 @@ function AssistantMessage({
   readonly onSurfacePress: (label: string) => Promise<boolean>;
   /** Retry's press, on the last reply while no turn runs; `null` otherwise. */
   readonly onRetry: (() => void) | null;
+  /** The reply's Markdown was drawn (it commits on its own when its chunk loads): the list may follow it. */
+  readonly onDrawn: () => void;
 }) {
   const surfaces = message.tools.filter(drawsSurface);
   const copy = chatId !== null && !message.streaming && message.text !== '';
@@ -159,9 +180,11 @@ function AssistantMessage({
       ) : null}
       {message.text !== '' || message.streaming ? (
         <MessageContent from="assistant" data-testid="agent-assistant-text">
-          <Suspense fallback={<p className="tw:my-0 tw:text-sm tw:whitespace-pre-wrap tw:wrap-anywhere">{message.text}</p>}>
-            <Markdown text={message.text} trailer={message.streaming ? <span key="caret" className="agent-caret" aria-hidden="true" /> : null} />
-          </Suspense>
+          <ChunkBoundary text={message.text}>
+            <Suspense fallback={<PlainText text={message.text} />}>
+              <Markdown text={message.text} trailer={message.streaming ? <span key="caret" className="agent-caret" aria-hidden="true" /> : null} onDrawn={onDrawn} />
+            </Suspense>
+          </ChunkBoundary>
         </MessageContent>
       ) : null}
       {surfaces.length > 0 ? (
@@ -276,7 +299,10 @@ export function AgentChat({
   // A starter's or Retry's send latches until main answers and, once a turn started, until it shows as running,
   // so a double press sends once (a second would only be refused as busy).
   const [sending, setSending] = useState(false);
-  useEffect(() => setSending(false), [running, messages.length]);
+  // Released when a turn shows as running, the chat changes, or its last message does (a short turn can finish
+  // between two looks at main's state, and a chat at its display limit keeps its message count).
+  const lastMessageId = messages.at(-1)?.id ?? null;
+  useEffect(() => setSending(false), [running, chatId, lastMessageId, messages.length]);
   const latchedSend = useCallback(
     (text: string) => {
       setSending(true);
@@ -292,6 +318,12 @@ export function AgentChat({
   // request that ran it, so it has no Retry.
   const retry =
     !running && !sending && lastUserMessage?.kind === 'user' && lastUserMessage.skill === undefined && lastReply > lastUser ? () => latchedSend(lastUserMessage.text) : null;
+
+  // A reply's Markdown commits on its own when its chunk loads: follow it to the end if the list was there.
+  const followDrawn = useCallback(() => {
+    const el = scroller.current;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
+  }, []);
 
   // A new chat starts at its end.
   useLayoutEffect(() => {
@@ -323,6 +355,7 @@ export function AgentChat({
               surfaceEnabled={!running && index > lastUser}
               onSurfacePress={pressSurface}
               onRetry={index === lastReply ? retry : null}
+              onDrawn={followDrawn}
             />
           ),
         )

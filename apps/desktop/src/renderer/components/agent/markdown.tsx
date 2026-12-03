@@ -1,4 +1,4 @@
-import { Component, useMemo, type MouseEvent, type ReactNode } from 'react';
+import { Component, useLayoutEffect, useMemo, type MouseEvent, type ReactNode } from 'react';
 import type { Definition, Nodes, Parents, Root, RootContent, Table } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
@@ -30,9 +30,27 @@ export const MARKDOWN_MAX_DEPTH = 32;
 // One container opener at the start of a line: a quote marker, or a list marker followed by a space.
 const CONTAINER_OPENER = / {0,3}(?:>|[*+-](?=[ \t])|\d{1,9}[.)](?=[ \t]))[ \t]?/y;
 
-/** Whether a line of the reply opens more containers than `MARKDOWN_MAX_DEPTH` (or is indented as deep). */
+// A fence that opens or closes a top-level code block: three or more backticks or tildes, indented up to three.
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+
+/**
+ * Whether a line of the reply opens more containers than `MARKDOWN_MAX_DEPTH` (or is indented as deep). Lines
+ * inside a top-level fenced code block are code, not containers, so they are skipped. (Only a fence the parser
+ * agrees is one is skipped: a backtick fence's info has no backtick. A fence missed here, inside a list say, only
+ * makes a reply plain text that could have been drawn; and a parse that overflows anyway is caught.)
+ */
 export function tooDeep(text: string): boolean {
+  let fence: { readonly char: string; readonly length: number } | null = null;
   for (const line of text.split('\n')) {
+    const marks = FENCE.exec(line);
+    if (fence !== null) {
+      if (marks !== null && marks[1]![0] === fence.char && marks[1]!.length >= fence.length && marks[2]!.trim() === '') fence = null;
+      continue;
+    }
+    if (marks !== null && !(marks[1]![0] === '`' && marks[2]!.includes('`'))) {
+      fence = { char: marks[1]![0]!, length: marks[1]!.length };
+      continue;
+    }
     let depth = 0;
     let at = 0;
     for (;;) {
@@ -348,7 +366,9 @@ class MarkdownBoundary extends Component<{ readonly text: string; readonly trail
  * The reply's Markdown as React elements (parsed again only when the text changes). `trailer` (the streaming
  * caret) ends the reply's last paragraph or heading, or follows the reply when it ends otherwise.
  */
-export function Markdown({ text, trailer = null }: { readonly text: string; readonly trailer?: ReactNode }) {
+export function Markdown({ text, trailer = null, onDrawn }: { readonly text: string; readonly trailer?: ReactNode; readonly onDrawn?: () => void }) {
+  // Told after each commit of the reply (its first, when the chunk has just loaded, commits apart from the list).
+  useLayoutEffect(() => onDrawn?.(), [text, onDrawn]);
   return <MarkdownBoundary text={text} trailer={trailer} />;
 }
 

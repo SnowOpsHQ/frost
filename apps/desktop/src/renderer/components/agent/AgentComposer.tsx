@@ -358,7 +358,10 @@ export function AgentComposer({
       if (opening === menuOpenings.current) setMenu((current) => (current === null ? null : { ...current, tabs }));
     });
   };
-  const closeMenu = () => setMenu(null);
+  const closeMenu = () => {
+    focusMenuOnList.current = null;
+    setMenu(null);
+  };
   // Escape out of the menu: focus goes back to the message field (the Skill menu's button while a skill is picked).
   const escapeMenu = () => {
     closeMenu();
@@ -366,15 +369,16 @@ export function AgentComposer({
   };
   // A turn that starts (here or anywhere) closes the menu: no tab is attached mid-turn.
   useEffect(() => {
-    if (busy) setMenu(null);
+    if (busy) closeMenu();
   }, [busy]);
   // Opened from its button, the menu takes focus once its tabs are listed (it sits above the field and the
-  // button, so Tab from the button would leave it): its first tab, else the menu itself.
-  const focusMenuOnList = useRef(false);
+  // button, so Tab from the button would leave it): its first tab, else the menu itself. The request belongs to
+  // that one opening: closing the menu, or an `@` opening, never inherits it.
+  const focusMenuOnList = useRef<number | null>(null);
   const menuBox = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (menu === null || !focusMenuOnList.current || (menu.tabs === null && menu.message === null)) return;
-    focusMenuOnList.current = false;
+    if (menu === null || focusMenuOnList.current !== menuOpenings.current || (menu.tabs === null && menu.message === null)) return;
+    focusMenuOnList.current = null;
     const first = menuBox.current?.querySelector<HTMLButtonElement>('[data-testid="agent-attach-option"]');
     (first ?? menuBox.current)?.focus();
   }, [menu]);
@@ -382,7 +386,7 @@ export function AgentComposer({
   useEffect(() => {
     menuOpenings.current += 1;
     chatSwitches.current += 1;
-    setMenu(null);
+    closeMenu();
   }, [chatId]);
   const attach = (tab: AgentAttachableTab) => {
     if (busy) return;
@@ -509,8 +513,8 @@ export function AgentComposer({
               disabled={busy}
               onClick={() => {
                 if (menu !== null) return closeMenu();
-                focusMenuOnList.current = true;
                 openMenu(null);
+                focusMenuOnList.current = menuOpenings.current;
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && menu !== null) {

@@ -535,6 +535,9 @@ test('agent-model-and-reasoning-settings', async () => {
   await expect(reasoning.locator('option[value="off"]')).toHaveText('Minimal');
 });
 
+/** The stylesheets nothing should have added: `<style>` elements and adopted sheets (Base UI parts, open or shut). */
+const injectedStyles = () => page.evaluate(() => document.querySelectorAll('style').length + document.adoptedStyleSheets.length);
+
 test('agent-toolbar-menus', async () => {
   await launchWith([{ text: ['unused'] }], null);
   const reports: string[] = [];
@@ -555,6 +558,8 @@ test('agent-toolbar-menus', async () => {
   await page.keyboard.press('Enter');
   const levels = page.getByTestId(AGENT_CHAT_TEST_IDS.effortOption);
   await expect(levels).toHaveCount(4);
+  // Open, the menu has injected no stylesheet.
+  expect(await injectedStyles()).toBe(0);
   await expect.poll(() => levels.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset['value']))).toEqual(['auto', 'low', 'medium', 'high']);
   // Arrow down until Medium is highlighted, then pick it.
   for (let step = 0; step < 4; step += 1) {
@@ -576,9 +581,8 @@ test('agent-toolbar-menus', async () => {
   await page.getByTestId('agent-settings-toggle').click();
   await expect(page.getByTestId('agent-model')).toHaveValue('google/gemini-4-argon');
   await expect(page.getByTestId('agent-reasoning')).toHaveValue('medium');
-  // Base UI's menus injected no stylesheet.
-  expect(await page.evaluate(() => document.querySelectorAll('style').length)).toBe(0);
-  expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);
+  // Closed again, Base UI's menus still injected no stylesheet.
+  expect(await injectedStyles()).toBe(0);
   expect(reports).toEqual([]);
 });
 
@@ -603,6 +607,7 @@ test('agent-trace-folds-under-csp', async () => {
   await toggle.click();
   await expect(input).toBeVisible();
   await expect(output).toBeVisible();
+  expect(await injectedStyles()).toBe(0);
   await toggle.focus();
   await page.keyboard.press('Enter');
   await expect(output).toBeHidden();
@@ -612,15 +617,15 @@ test('agent-trace-folds-under-csp', async () => {
   await expect(search).toBeVisible();
   await search.fill('zzz-no-such-skill');
   await expect(page.getByTestId('agent-skill-no-match')).toBeVisible();
+  expect(await injectedStyles()).toBe(0);
   await page.keyboard.press('Escape');
   await expect(search).toHaveCount(0);
   // Opened again, its search starts empty.
   await page.getByTestId('agent-skill-picker').click();
   await expect(page.getByTestId('agent-skill-search')).toHaveValue('');
   await page.keyboard.press('Escape');
-  // The Collapsible and the Popover injected no stylesheet, and nothing was refused.
-  expect(await page.evaluate(() => document.querySelectorAll('style').length)).toBe(0);
-  expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);
+  // Open or shut, the Collapsible and the Popover injected no stylesheet, and nothing was refused.
+  expect(await injectedStyles()).toBe(0);
   expect(reports).toEqual([]);
 });
 
