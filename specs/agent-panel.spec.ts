@@ -268,6 +268,8 @@ export const AGENT_TOOLBAR_WORDS = {
   modelMenu: 'Choose the model',
   effortMenu: 'Choose the reasoning effort',
   effort: 'Effort',
+  /** The Effort button's short word for Auto (the menu says "Auto (the model's default)"). */
+  effortAuto: 'Auto',
   send: 'Send',
   stop: 'Stop',
   run: 'Run skill',

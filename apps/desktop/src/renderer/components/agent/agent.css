@@ -204,6 +204,13 @@
   font: var(--text-mono);
 }
 
+/* The message box's fields and the Skill menu's search (which portals to the body) take the panel's type: with no
+   preflight, a textarea keeps the browser's monospace and an input its own small face. */
+.agent [data-slot="prompt-input"] :is(textarea, input),
+[data-slot="popover-content"] input {
+  font: var(--text-body);
+}
+
 .agent [data-slot="tool-header"][data-panel-open] [data-slot="tool-chevron"] {
   rotate: 90deg;
 }

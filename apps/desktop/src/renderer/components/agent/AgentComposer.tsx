@@ -192,6 +192,8 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
   const model = modelLabel(setup.modelId, setup.chatgpt.models);
   const effort = reasoningSelect(setup);
   const effortLabel = effort.options.find((option) => option.value === effort.value)?.label ?? effort.value;
+  // The button stays short, so the toolbar keeps to its row: "Auto", not "Auto (the model's default)".
+  const effortShort = effort.value === 'auto' ? AGENT_TOOLBAR_WORDS.effortAuto : effortLabel;
   return (
     <>
       <DropdownMenu>
@@ -225,7 +227,7 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
           title={effort.unavailable ?? AGENT_TOOLBAR_WORDS.effortMenu}
           disabled={disabled || effort.disabled}
         >
-          <span className="tw:min-w-0">{AGENT_TOOLBAR_WORDS.effort + ': ' + effortLabel}</span>
+          <span className="tw:min-w-0">{AGENT_TOOLBAR_WORDS.effort + ': ' + effortShort}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent aria-label={AGENT_TOOLBAR_WORDS.effortMenu}>
           <DropdownMenuRadioGroup
@@ -459,8 +461,9 @@ export function AgentComposer({
             }}
           />
         ) : null}
-        <PromptInputFooter data-testid={AGENT_CHAT_TEST_IDS.toolbar}>
-          <PromptInputTools>
+        {/* The menus wrap among themselves; the ring and Send keep the end of the last row. */}
+        <PromptInputFooter className="tw:flex-nowrap tw:items-end" data-testid={AGENT_CHAT_TEST_IDS.toolbar}>
+          <PromptInputTools className="tw:flex-1">
             <PromptInputButton label={AGENT_ATTACH_WORDS.button} data-testid="agent-attach" aria-expanded={menu !== null} disabled={busy} onClick={() => (menu === null ? openMenu(null) : closeMenu())}>
               <PlusIcon />
             </PromptInputButton>
@@ -478,7 +481,7 @@ export function AgentComposer({
             ) : null}
             {setup !== undefined ? <ModelMenus setup={setup} disabled={busy} onFailed={setSaveFailed} /> : null}
           </PromptInputTools>
-          <PromptInputTools>
+          <PromptInputTools className="tw:shrink-0 tw:flex-nowrap">
             <AgentContextMeter active={active} />
             {running ? (
               <Button variant="inverse" size="round" data-testid="agent-stop" aria-label={AGENT_TOOLBAR_WORDS.stop} title={AGENT_TOOLBAR_WORDS.stop} disabled={stopping || stopChatId === null} onClick={stop}>
