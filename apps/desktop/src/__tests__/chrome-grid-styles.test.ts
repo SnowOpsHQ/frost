@@ -461,6 +461,8 @@ test('workspace-is-padded-and-gapped', () => {
   // Inside the page frame the bands above the page share its fill, and the page card draws no ring: each
   // carries the frame's edge so it stands off a white page (workspace-layout.feature.md, cases 3 and 6).
   expect(resolved(['styles.css'], ".projects-sheet[data-running='true']").get('box-shadow')).toBe(`0 1px 0 var(${PAGE_FRAME.edgeProperty})`);
+  // ... as a straight rule across the frame: the band's foot is square.
+  for (const corner of ['border-bottom-right-radius', 'border-bottom-left-radius']) expect(resolved(['styles.css'], ".projects-sheet[data-running='true']").get(corner), corner).toBe('0');
   expect(resolved(['styles.css'], '.render-notes').get('border')).toBe(`1px solid var(${PAGE_FRAME.edgeProperty})`);
   expect(resolved(['styles.css'], '.devtools').get('margin-top')).toBe(GAP);
   expect(resolved(['styles.css'], '.devtools').get('max-height')).toBe(`calc(100% - var(--devtools-page-min) - ${GAP})`);

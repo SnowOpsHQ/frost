@@ -229,7 +229,8 @@ input {
    sides, and its fill down to its open foot, over the frame's edge, so nothing lies between them. Its
    foot has no border, 1px of padding in its place: a border's width snaps to whole device pixels and an
    offset does not, so at a fractional scale factor the flares (placed from its padding box) would miss
-   the foot. Its fill does not ease in: it shows with its outline, at once. A
+   the foot. Its fill does not ease in: it shows with its outline, at once (a tab that stops being the
+   active one is a background tab again, whose fill eases out as a hover's does). A
    2px --accent line along its top edge marks it, 3:1 or more off every tab's fill; a focused active tab
    shows --focus-ring in its place. Forced colours drop the fill, the line and the flares: its border
    (and the transparent outline) marks the active tab there, a background tab's border is Canvas. It
@@ -10212,7 +10213,10 @@ input {
   height: var(--projects-run-band);
   margin-bottom: var(--space-1);
   /* The band and the page under it share the frame's fill: a line in the frame's edge under the band sets
-     it off a white page. */
+     it off a white page. Its foot is square (the sheet's --r-md stays at its top), so the line is a straight
+     rule across the frame, not one that curls up the frame's sides. */
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
   box-shadow: 0 1px 0 var(--page-edge);
 }
 

@@ -630,7 +630,7 @@ test('active-tab-joins-the-frame', async () => {
   try {
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      // The scheme's colours ease (`--dur-fast`): read them once the tab's fill is the frame's.
+      // A settle guard after the scheme change: the tab's fill and the frame's are one token, read once they agree.
       await expect.poll(async () => { const { fills } = await facts(); return fills[0] === fills[1]; }, { message: scheme, timeout: 2000 }).toBe(true);
       const f = await facts();
       // Every tab's foot is the header's foot, where the frame starts: no gap.
@@ -821,12 +821,12 @@ const headerFacts = () =>
     };
   });
 
-/** The focused tab's whole pill (its × too) is inside the tablist's box. */
-const focusedPillInside = () =>
+/** The whole focused tab (its × too) is inside the tablist's box (a focused tab draws no flares). */
+const focusedTabInside = () =>
   tablist().evaluate((list) => {
-    const pill = document.activeElement?.closest('.tab')?.getBoundingClientRect();
+    const tab = document.activeElement?.closest('.tab')?.getBoundingClientRect();
     const box = list.getBoundingClientRect();
-    return pill !== undefined && pill.left >= box.left - 0.5 && pill.right <= box.right + 0.5;
+    return tab !== undefined && tab.left >= box.left - 0.5 && tab.right <= box.right + 0.5;
   });
 
 test('narrow-header-tabs-scroll', async () => {
@@ -897,7 +897,7 @@ test('narrowest-window-keeps-the-row-whole', async () => {
     const head = await headerFacts();
     expect(head.inside).toBe(true);
     await activeTab().focus();
-    await expect.poll(focusedPillInside).toBe(true);
+    await expect.poll(focusedTabInside).toBe(true);
   });
 });
 
@@ -915,7 +915,7 @@ test('narrowest-page-keeps-the-header-whole', async () => {
       expect(facts.activeWidth, `${width}px`).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX - 0.5);
       expect(facts.newTab).toEqual([28, 28]);
       await activeTab().focus();
-      await expect.poll(focusedPillInside, `${width}px`).toBe(true);
+      await expect.poll(focusedTabInside, `${width}px`).toBe(true);
     });
   }
 });
@@ -1069,12 +1069,12 @@ test('arrow-focus-brings-the-whole-tab-in', async () => {
     for (let i = 1; i < 20; i++) {
       await page.keyboard.press('ArrowRight');
       await expect(strip().nth(i)).toBeFocused();
-      await expect.poll(focusedPillInside, `ArrowRight to tab ${i}`).toBe(true);
+      await expect.poll(focusedTabInside, `ArrowRight to tab ${i}`).toBe(true);
     }
     for (let i = 18; i >= 0; i--) {
       await page.keyboard.press('ArrowLeft');
       await expect(strip().nth(i)).toBeFocused();
-      await expect.poll(focusedPillInside, `ArrowLeft to tab ${i}`).toBe(true);
+      await expect.poll(focusedTabInside, `ArrowLeft to tab ${i}`).toBe(true);
     }
   });
 });
@@ -1140,9 +1140,9 @@ test('delete-at-the-minimum-keeps-the-survivor-whole', async () => {
     await page.keyboard.press('Delete');
     await expect(strip()).toHaveCount(19);
     await expect(strip().nth(1)).toBeFocused();
-    await expect.poll(focusedPillInside, "Delete's survivor").toBe(true);
+    await expect.poll(focusedTabInside, "Delete's survivor").toBe(true);
     await chromeSettled();
-    expect(await focusedPillInside()).toBe(true);
+    expect(await focusedTabInside()).toBe(true);
   });
 });
 
@@ -1160,7 +1160,7 @@ test('tab-into-a-half-visible-active-tab', async () => {
   await page.getByTestId('new-tab').focus();
   await page.keyboard.press('Shift+Tab');
   await expect(activeTab()).toBeFocused();
-  await expect.poll(focusedPillInside).toBe(true);
+  await expect.poll(focusedTabInside).toBe(true);
 });
 
 /** The active tab's width, whether its label shows whole, and New tab's gap to the tablist's box. */

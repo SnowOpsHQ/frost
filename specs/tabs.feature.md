@@ -153,7 +153,9 @@ Phase 1 Task 2. Each scenario maps to one named test.
     them meet nothing darkens). A 2px `--accent` line along its top edge, inside the border, marks it
     active (it replaced the accent line along its foot and `--e-raised`); its label is weight 500. Its
     fill shows at once on a switch, with its outline (only its label's colour eases): an eased fill let
-    the frame's edge show through the tab's foot for a moment.
+    the frame's edge show through the tab's foot for a moment. The tab that stops being active is a
+    background tab again, so its fill eases out as a hover's does (accepted: CSS cannot ease a hover out
+    and not this).
     Background tabs have no fill and a `--text-muted` label; hovered, `--bg-hover` inside the border
     (never over the frame's edge under the foot) and a `--text` label. The × shows on the active tab and
     on a hovered one, as before. The header starts the tablist `FOLDER_TAB.listStart` (16px: the sheet's

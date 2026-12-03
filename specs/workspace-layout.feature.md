@@ -77,7 +77,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
     6. **A Projects capture run's band**: a `--bg-surface` sheet under the lip, `--space-1` above the
        page card, inside the frame, with a 1px line in the frame's edge colour under it
        (`box-shadow: 0 1px 0 var(--page-edge)`), which sets the band off a white page as the notes row's
-       border does.
+       border does. Its foot is square, so the line is a straight rule from one side of the frame to
+       the other.
     7. **The render menu's custom field** (`.page-header[data-mode='custom']`): it takes the header's
        place (wrapping to more rows); there is no tab to attach, and the frame, its lip and its top edge
        stay right under the header, wherever its foot is.
@@ -264,7 +265,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   status bar has no border and no fill; no rule in any renderer stylesheet draws a `--divider` edge on
   `.workspace-stack`, `.seo`, `.seo-panel`, `.agent`, `.status-bar` or `.devtools`; the command
   palette's band is padded `0 --space-1 --space-1` and transparent, its card `--r-md`, and a running Projects
-  band's bottom margin is `--space-1`.
+  band's bottom margin is `--space-1`; that band has a square foot with a `0 1px 0 var(--page-edge)`
+  line under it, and the render notes row a `1px solid var(--page-edge)` border.
 - **Scenario: page-sheet-holds-the-header-and-the-page-column** (same file) — `.page-sheet` is a flex
   column, `flex: 1 1 auto`, `min-width: min(var(--page-min-width), 100%)`, `min-height: 0`, and declares
   `--page-edge` as `PAGE_FRAME.edgeColour`; `.page-frame` is a flex column, `flex: 1 1 auto`, `min-width:

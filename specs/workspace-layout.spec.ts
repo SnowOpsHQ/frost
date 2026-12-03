@@ -69,7 +69,7 @@ export const PAGE_CARD_RADIUS = { token: '--r-md', px: 12 } as const;
  * corners, rounded with the rest (`pageViewRadius`), show the lip behind them.
  *
  * Its edge is ONE line, drawn by the frame and the active tab alike: `edgeProperty`, declared on the
- * page sheet as `edgeColour`, an opaque colour (the theme's text at `edgeMix`% over the sheet), so where
+ * page sheet as `edgeColour`, an opaque colour (the theme's text at 12% over the sheet: `TAB_STRIP.edge`, `design-tokens.spec.ts`), so where
  * the frame's ring, the tab's border and its flares meet or overlap the line keeps one strength (a
  * translucent ring, as `--e-ring`, darkens where two strokes overlap). The frame draws it as `ring`, a
  * box-shadow 1px outside its box (so the page card keeps the sheet's inset), and a transparent 1px

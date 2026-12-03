@@ -42,15 +42,15 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
     if (active) showWhole(ref.current);
   }, [active]);
   // The tablist narrowing (a window or page sheet resize) brings the active tab back in only when it cut a
-  // tab that was whole in view, its flares (`FOLDER_TAB.flare` on either side of its foot) included; one
-  // the user scrolled away stays put (`tabs.feature.md`).
+  // tab that was whole in view, its flares included (`FOLDER_TAB.flare` on either side of its foot, their
+  // inner 1px on the tab's own side border); one the user scrolled away stays put (`tabs.feature.md`).
   useEffect(() => {
     const list = ref.current?.closest<HTMLElement>('[role="tablist"]');
     if (!active || !list || typeof ResizeObserver === 'undefined') return;
     const whole = () => {
       const tabBox = ref.current?.closest('.tab')?.getBoundingClientRect();
       const box = list.getBoundingClientRect();
-      const flare = FOLDER_TAB.flare.px;
+      const flare = FOLDER_TAB.flare.px - 1;
       return tabBox !== undefined && tabBox.left - flare >= box.left - 0.5 && tabBox.right + flare <= box.right + 0.5;
     };
     let wasWhole = whole();

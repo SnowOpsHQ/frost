@@ -130,10 +130,10 @@ export const SIGNAL_TOKENS = {
   ],
   radius: [
     { name: '--r-xs', light: '4px', use: 'tab glyphs, key hints, match highlight' },
-    { name: '--r-sm', light: '8px', use: 'rows, inputs inside cards, swatches' },
+    { name: '--r-sm', light: '8px', use: 'rows, inputs inside cards, swatches, the folder tabs\' top corners' },
     { name: '--r-md', light: '12px', use: 'cards, rail items, notices, bands' },
     { name: '--r-lg', light: '16px', use: 'sheets, rail, page card, palette' },
-    { name: '--r-pill', light: '999px', use: 'tabs, address, buttons, chips' },
+    { name: '--r-pill', light: '999px', use: 'address, buttons, chips' },
   ],
   space: [
     { name: '--space-1', light: '4px' },
@@ -2292,7 +2292,7 @@ export const TEXT_COLOUR_RULES = [
     background: '--accent',
     why: 'the chosen range\'s first and last day',
   },
-  // On every tab state (an inactive tab is --bg-hover, a hovered one and the active one --bg-active, over the page header).
+  // On every tab state (a background tab has no fill, a hovered one is --bg-hover over the page header, the active one --bg-surface).
   { stylesheet: 'location.css', element: ['.tab-location'], color: '--accent-hover', background: '--accent-soft', why: 'a location tab\'s badge (11px, was --accent)' },
 ] as const satisfies readonly TextColourRule[];
 
