@@ -60,8 +60,10 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
     2. **The new-tab view, the error and crash panels**: they fill the page card, as before.
     3. **The render notes row** (`render-profile.feature.md`): the first thing in the frame, under the
        lip, on the frame's `--bg-surface` (its own fill is the same token), `--space-1` in from the
-       frame's sides with `--space-1` under it, then the page card. Its `min(30%, 120px)` is now of the
-       frame (the box it is in).
+       frame's sides with `--space-1` under it, then the page card. Its 1px border is the frame's edge
+       colour (`--page-edge`): the row and the page under it share the frame's fill and the page card
+       draws no ring, so without it the browser's notes would read as part of a white page. Its
+       `min(30%, 120px)` is now of the frame (the box it is in).
     4. **The command palette's band** (`command-palette.feature.md`): at the top of the page column,
        under the lip (or the notes row), transparent, so it is the frame's `--bg-surface`; its
        `--e-ring` card is now `--space-1` in from the frame's sides too (padding `0 --space-1
@@ -69,9 +71,13 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
     5. **The sheets that take the page's place** (History, Projects, the screenshot editor, Settings,
        Help's frame with Crawl and AI answers): they stand where the page card stands, under the same
        lip, filling the frame's width to its foot at `--r-md`, their fills their own (Settings keeps
-       its `--bg-sheet`), with no ring of their own.
+       its `--bg-sheet`), with no ring of their own. Where a sheet's fill is not the frame's (Settings),
+       the lip and the frame behind the sheet's rounded top corners show as `--bg-surface`: the active
+       tab joins that band, not the sheet's own fill, as it joins the lip above a page.
     6. **A Projects capture run's band**: a `--bg-surface` sheet under the lip, `--space-1` above the
-       page card, inside the frame.
+       page card, inside the frame, with a 1px line in the frame's edge colour under it
+       (`box-shadow: 0 1px 0 var(--page-edge)`), which sets the band off a white page as the notes row's
+       border does.
     7. **The render menu's custom field** (`.page-header[data-mode='custom']`): it takes the header's
        place (wrapping to more rows); there is no tab to attach, and the frame, its lip and its top edge
        stay right under the header, wherever its foot is.

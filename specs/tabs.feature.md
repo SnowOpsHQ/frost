@@ -141,14 +141,19 @@ Phase 1 Task 2. Each scenario maps to one named test.
     the frame around the page are one surface with one outline. Every tab is `FOLDER_TAB.height`
     (`--h-control`, 34px) high with its foot on the header's foot, its top corners `--r-sm`, its foot
     square, and a 1px border: transparent on a background tab, the frame's edge colour
-    (`PAGE_FRAME.edgeProperty`) round the active tab's top and sides. The active tab is `--bg-surface`
+    (`PAGE_FRAME.edgeProperty`) round the active tab's top and sides. The active tab's foot has no
+    border, 1px of padding in its place: a border's width snaps to whole device pixels and an offset
+    does not, so at a fractional scale factor flares placed past a border would miss the foot. The
+    active tab is `--bg-surface`
     (the frame's fill) and covers the frame's top edge under its foot, so nothing lies between them; a
     concave flare (a quarter circle of `--r-sm`, drawn in the same edge colour, filled with
     `--bg-surface` outside its curve) on either side of its foot carries the line round from the
     tab's side onto the frame's top edge. One line, one strength: up the frame's edge, round the
     flare, over the tab, down the other flare, on along the frame (an opaque colour, so where two of
     them meet nothing darkens). A 2px `--accent` line along its top edge, inside the border, marks it
-    active (it replaced the accent line along its foot and `--e-raised`); its label is weight 500.
+    active (it replaced the accent line along its foot and `--e-raised`); its label is weight 500. Its
+    fill shows at once on a switch, with its outline (only its label's colour eases): an eased fill let
+    the frame's edge show through the tab's foot for a moment.
     Background tabs have no fill and a `--text-muted` label; hovered, `--bg-hover` inside the border
     (never over the frame's edge under the foot) and a `--text` label. The × shows on the active tab and
     on a hovered one, as before. The header starts the tablist `FOLDER_TAB.listStart` (16px: the sheet's
@@ -182,11 +187,11 @@ Phase 1 Task 2. Each scenario maps to one named test.
     background tab's border is `Canvas`, so the active tab is the one outlined.
   - **A focused tab is shown whole:** whenever a tab takes focus (the tablist's keys, Tab or Shift+Tab,
     a click, Delete's neighbour), and again once a Delete's closed tab is gone from the strip, the
-    focused tab's whole pill, its × included, is scrolled into view with the tablist's
+    whole focused tab, its × included, is scrolled into view with the tablist's
     scroll padding; so is the active tab whenever it changes. A tab opened or closed in the
     background leaves the strip where the user scrolled it. When the tablist narrows (the window, a
-    sidebar or the header resized) and that cuts an active tab that was whole in view, it is scrolled
-    back in whole; one the user had scrolled out of view stays where it was.
+    sidebar or the header resized) and that cuts an active tab that was whole in view, its flares
+    included, it is scrolled back in whole; one the user had scrolled out of view stays where it was.
   - **Never scrolled itself:** the header clips what does not fit (`overflow: clip`).
   - **Focus ring:** the tablist spans the header's height and reaches `PAGE_FRAME.lip` (4px) below it,
     over the frame's lip (the header lets it: `overflow-clip-margin`), with `--space-2` above its tabs and
@@ -454,9 +459,12 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   `PAGE_HEADER_LEAST_WIDTH_PX` are those tokens' sums.
 - **Scenario: active-tab-is-the-frame** (same file) — the active tab's flares (`::before`, `::after`)
   are `--r-sm` squares on either side of its foot, their curve `--r-sm`, drawn in `var(--page-edge)`
-  and filled outside the curve with `--bg-surface`; the active tab's border is `var(--page-edge)` with
-  a transparent foot; under forced colours the flares are not drawn and a background tab's border is
-  `Canvas`; a focused tab draws no flares.
+  and filled outside the curve with `--bg-surface`, each with generated `content` (without it nothing
+  is drawn) and its foot on the tab's foot (`bottom: 0`: the active tab's foot has no border, 1px of
+  padding in its place); the active tab eases only its `color`; a focused tab draws no flares. The
+  active tab's border colour (`var(--page-edge)`), and forced colours (the flares not drawn, a
+  background tab's border `Canvas`), are `tab-strip-sets-tabs-off-the-strip`'s
+  (`design-tokens.test.ts`).
 - **Scenario: new-tab-ends-the-header** — the rendered order (the tablist, then New tab) is checked on
   the rendered header, by `page-header-dom-order` (`renderer/__tests__/chrome-row.test.ts`), not on
   source text; `.new-tab` is `flex: none` with no inline margin; no tablist rule is `position: sticky`;
@@ -532,9 +540,12 @@ width, as a narrower or wider page sheet would lay it out).
   frame's and its border colour the frame's edge colour (`--page-edge`, opaque); the active tab's
   flares end on the frame's top edge inside the frame's straight part (the first tab's left flare at
   least `--r-md` right of the frame's left edge, so clear of its corner, and inside the page sheet), and
-  the first tab starts `FOLDER_TAB.firstTabInset` in from the sheet. The active tab's sides are the
-  edge colour and its foot border transparent, so no line runs between it and the frame. How the join
-  and a hovered neighbour look on screen is the visual captures' job, not this scenario's.
+  the first tab starts `FOLDER_TAB.firstTabInset` in from the sheet (read once that tab is the selected
+  one). The flares' boxes come from their computed offsets and both have generated content. The active
+  tab's sides are the edge colour and its foot has no border, so the tab draws no line between itself
+  and the frame (that its fill covers the frame's own edge there is paint order, which only the visual
+  captures show). The colour scheme the scenario sets is put back even when it fails. How the join and a hovered
+  neighbour look on screen is the visual captures' job, not this scenario's.
 - **Scenario: chrome-row-tab-order** — with a page loaded in a background tab and the active one
   (Back and Forward enabled), Tab from Back walks Forward, Reload, the render control, the address bar,
   the SEO sidebar toggle, the AI agent's toggle and the Settings button, in that order, and Shift+Tab
@@ -558,8 +569,9 @@ width, as a narrower or wider page sheet would lay it out).
   `ADDRESS_MIN_WIDTH_PX`) wide and every tool 34×34; the page header is whole and its focused active tab
   whole in the tablist.
 - **Scenario: narrowest-page-keeps-the-header-whole** — with the header at `PAGE_MIN_WIDTH` and at its
-  least width (170px) and four tabs: everything in it is inside its box, the tablist scrolls and is at
-  least the active tab and its ring room wide, the active tab at least `ACTIVE_TAB_MIN_WIDTH_PX` and,
+  least width (`PAGE_HEADER_LEAST_WIDTH_PX`, 198px) and four tabs: everything in it is inside its box,
+  the tablist scrolls and is at least the active tab and its flares' and ring's room
+  (2 × `FOLDER_TAB.listPadding`) wide, the active tab at least `ACTIVE_TAB_MIN_WIDTH_PX` and,
   focused, whole in the tablist; New tab 28×28.
 - **Scenario: narrow-header-keeps-one-tab-readable** — with the header at its least width and one empty
   tab: the tab is `ACTIVE_TAB_MIN_WIDTH_PX` wide and its label `NEW_TAB_LABEL` is whole (`scrollWidth <=
@@ -592,20 +604,23 @@ width, as a narrower or wider page sheet would lay it out).
   inset is gone: Back starts at the row's `--space-4`; leaving fullscreen brings the inset back.
 - **Scenario: arrow-focus-brings-the-whole-tab-in** — in a 1280px window with 20 tabs and the first
   active, ArrowRight from tab to tab past the tablist's visible edge, then ArrowLeft back: after each
-  move the focused tab's whole pill (× included) is inside the tablist's box.
+  move the whole focused tab (× included) is inside the tablist's box.
 - **Scenario: narrowing-keeps-the-active-tab-in-view** — three tabs, the third active and whole in a
   1200px header, focus in the address bar (not in the strip): the header narrowed straight to its least
-  width leaves the active tab's whole pill (× included) inside the tablist, and focus in the address bar.
+  width leaves the whole active tab (× included), with its flares, inside the tablist, and focus in the
+  address bar. Then with twelve tabs in a 560px header, the last active at the tablist's end: the header
+  narrowed by one flare's width (less than the tablist's end padding, so the tab's own box stays in
+  view) is scrolled until the tab's right flare is inside the tablist again.
 - **Scenario: delete-keeps-focus-on-the-neighbour-tab** — Delete on the active tab whose right
   neighbour is an empty tab, and again on one whose right neighbour shows a page: focus stays on the
   neighbour's `role="tab"` (neither the address bar nor that page's WebContents takes it), and
   ArrowLeft then moves focus within the strip.
 - **Scenario: delete-at-the-minimum-keeps-the-survivor-whole** — with the header at `PAGE_MIN_WIDTH` and
-  20 tabs, the first active: ArrowRight, then Delete; the focused survivor's whole pill (× included) is
+  20 tabs, the first active: ArrowRight, then Delete; the whole focused survivor (× included) is
   inside the tablist.
 - **Scenario: tab-into-a-half-visible-active-tab** — with the tablist scrolled so the active tab is
   half out of it, Shift+Tab from New tab into the active tab brings
-  its whole pill (× included) inside the tablist.
+  the whole tab (× included) inside the tablist.
 - **Scenario: below-the-minimum-the-address-bar-gives-way** — with the row 480px wide (a test-only
   width, as a tiling window manager may impose), every tool is 34×34 and inside the row and the address
   bar is narrower than `ADDRESS_MIN_WIDTH_PX`; at 324px (`CHROME_ROW_FIXED_PX` + 24) every tool is still

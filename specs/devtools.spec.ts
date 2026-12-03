@@ -51,8 +51,8 @@ export const DEVTOOLS_DEFAULT_OPEN = false;
  * page frame's lip and its foot inset (`PAGE_FRAME.lip`, `PAGE_SHEET_INSET`, `workspace-layout.spec.ts`)
  * are inside it, so under a drawer at its tallest the tab's view keeps 116px (164 = 116 + 40 + 4 + 4; it
  * was 160 before the folder tabs added the lip). The render notes row, while open, is inside it too
- * (`RENDER_NOTES_MAX_HEIGHT`, `render-profile.spec.ts`: at most 30% of the frame, 36px of its 120, and
- * its 4px foot margin), so the view then keeps 76px.
+ * (`RENDER_NOTES_MAX_HEIGHT`, `render-profile.spec.ts`: at most 30% of the frame's content box, 34.8px
+ * of its 116 under the lip, and its 4px foot margin), so the view then keeps about 77px.
  */
 export const DEVTOOLS_HEIGHT = {
   default: 280,

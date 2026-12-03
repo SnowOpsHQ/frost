@@ -1731,22 +1731,29 @@ export const CONTRAST_PAIRS = [
   // page card, their fields, a chosen run or answer (--text and --text-muted on --accent-soft over
   // --bg-surface, its --accent edge), a row hovered, a destructive button (--danger-ink on --bg-surface,
   // hovered over --bg-hover) and a segment (--text-muted on --bg-subtle, chosen --text on --bg-surface).
-  // New with them: a location tab's badge, which lies on every tab state.
+  // New with them: a location tab's badge, which lies on every tab state (folder tabs: a background tab
+  // has no fill, a hovered one --bg-hover, the active one the frame's --bg-surface).
+  {
+    fg: '--accent-hover',
+    bg: '--accent-soft',
+    over: '--bg-sheet',
+    min: 4.5,
+    why: 'a location tab\'s badge (11px, --accent-hover on --accent-soft) on a background tab (no fill: the page header) (4.5:1)',
+  },
   {
     fg: '--accent-hover',
     bg: '--accent-soft',
     over: '--bg-hover',
     under: '--bg-sheet',
     min: 4.5,
-    why: 'a location tab\'s badge (11px, --accent-hover on --accent-soft) on an inactive tab (--bg-hover over the page header) (4.5:1)',
+    why: 'a location tab\'s badge on a hovered background tab (--bg-hover over the page header) (4.5:1)',
   },
   {
     fg: '--accent-hover',
     bg: '--accent-soft',
-    over: '--bg-active',
-    under: '--bg-sheet',
+    over: '--bg-surface',
     min: 4.5,
-    why: 'a location tab\'s badge on a hovered inactive tab or the active tab (--bg-active over the page header) (4.5:1)',
+    why: 'a location tab\'s badge on the active tab (--bg-surface) (4.5:1)',
   },
   // Later states. The length and width meters' fill is outlined by a 1px --bg-surface boundary (as Page
   // Speed's timing segments), so it meets the card's colour, not the --track: "fits" (--ok) is 2.23:1 on
@@ -1762,10 +1769,10 @@ export const CONTRAST_PAIRS = [
   // Later states: the tab's render-profile badge (--accent-soft, edged --accent when the tab needs a reload,
   // dashed, or its profile failed, solid) on each tab state; the edge against the fill inside it and the
   // tab outside it. Already covered: on the active tab (--accent on --bg-surface, and on --accent-soft over it).
-  { fg: '--accent', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against an inactive tab (--bg-hover over the page header) (graphics, 3:1)' },
-  { fg: '--accent', bg: '--accent-soft', over: '--bg-hover', under: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against its own fill on an inactive tab (graphics, 3:1)' },
-  { fg: '--accent', bg: '--bg-active', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against a hovered inactive tab or the active tab (--bg-active over the page header) (graphics, 3:1)' },
-  { fg: '--accent', bg: '--accent-soft', over: '--bg-active', under: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against its own fill on a hovered inactive tab or the active tab (graphics, 3:1)' },
+  { fg: '--accent', bg: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against a background tab (no fill: the page header) (graphics, 3:1)' },
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against its own fill on a background tab (graphics, 3:1)' },
+  { fg: '--accent', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against a hovered background tab (--bg-hover over the page header) (graphics, 3:1)' },
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-hover', under: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against its own fill on a hovered background tab (graphics, 3:1)' },
 ] as const satisfies readonly ContrastPair[];
 
 /**
@@ -3076,9 +3083,9 @@ export const FOCUS_RING_RULES = [
  * hovered tab's and the strip, in both themes. `activeTab` lists the selectors the active tab matches in
  * `styles.css`, and `activeTabHovered` those it matches under the pointer: each cascade gives a
  * `box-shadow` that is `activeIndicatorShadow`, a `border-color` that is `activeBorder` (the edge round its
- * top and sides, its foot transparent over its own fill, which covers the frame's edge under it) and a
- * `background-clip` of `border-box`; a hovered tab's is `padding-box`, so its fill never lies on the frame's
- * edge under its transparent foot. A focused tab shows `--focus-ring` in place of the line
+ * top and sides; its foot has no border, so its own fill runs to its foot and covers the frame's edge
+ * under it) and a `background-clip` of `border-box`; a hovered tab's is `padding-box`, so its fill never
+ * lies on the frame's edge under its transparent foot. A focused tab shows `--focus-ring` in place of the line
  * (`FOCUS_RING_RULES`), and under forced colours, which drop box-shadows and fills, its border (and 1px
  * transparent outline) is drawn while an inactive tab's border is `Canvas`.
  */
@@ -3090,7 +3097,7 @@ export const TAB_STRIP = {
   minHoverOnStrip: 1.1,
   activeIndicator: '--accent',
   activeIndicatorShadow: 'inset 0 2px 0 var(--accent)',
-  activeBorder: 'var(--page-edge) var(--page-edge) transparent',
+  activeBorder: 'var(--page-edge)',
   minIndicator: 3,
   stripElement: ['.page-sheet'],
   frameElement: ['.page-frame'],
