@@ -17,10 +17,11 @@ test('agent-styles-are-delimited', () => {
   expect(tokens).toContain(`--agent-panel-width: ${AGENT_PANEL_WIDTH}px;`);
   // Collapsed, the agent takes no room: its rail's width is gone (its toggle is the chrome row's).
   expect(tokens).not.toContain('--agent-rail-width');
-  // Approved code wraps: nothing hides past the block's right edge.
-  const codeRule = css.slice(css.indexOf('.agent-code {'), css.indexOf('}', css.indexOf('.agent-code {')));
-  expect(codeRule).toContain('white-space: pre-wrap;');
-  expect(codeRule).toContain('overflow-wrap: anywhere;');
+  // Approved code wraps: nothing hides past the block's right edge (the vendored CodeBlock draws it).
+  const codeBlock = read('components/ai-elements/code-block.tsx');
+  expect(codeBlock).toContain('tw:whitespace-pre-wrap');
+  expect(codeBlock).toContain('tw:wrap-anywhere');
+  expect(read('components/agent/AgentApprovalCard.tsx')).toContain('<CodeBlock');
   expect(css).not.toMatch(/white-space:\s*pre\s*;/);
   // No remote resource or script-ish CSS under the strict CSP.
   expect(css).not.toMatch(/@import|url\(|expression\(/);

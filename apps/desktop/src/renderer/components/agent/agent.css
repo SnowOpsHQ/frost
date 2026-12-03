@@ -179,29 +179,6 @@
   cursor: auto;
 }
 
-/* Messages. Text is plain text (pre-wrap), never markup. */
-.agent-msg {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: 100%;
-}
-
-/* Your messages: --accent-soft at --r-md. */
-.agent-msg-user {
-  align-self: flex-end;
-  max-width: 88%;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-}
-
-.agent-msg-text {
-  margin: 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
 .agent-caret {
   display: inline-block;
   width: 7px;
@@ -250,30 +227,6 @@
   text-align: center;
 }
 
-/* Tool cards: --bg-surface at --r-md with --e-ring, no border. */
-.agent-tool {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
-}
-
-.agent-tool-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.agent-tool-label {
-  flex: 1;
-  min-width: 0;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
 /* A status chip: --h-badge, its tone's -ink on its -soft fill. */
 .agent-chip {
   display: inline-flex;
@@ -309,73 +262,6 @@
   color: var(--warn-ink);
 }
 
-.agent-tool-summary {
-  color: var(--text-muted);
-  font: var(--text-small);
-  cursor: pointer;
-}
-
-.agent-tool-output {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.agent-tool-caption {
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-/* Code and tool input/output: --text-mono on --bg-subtle at --r-sm. */
-.agent-pre,
-.agent-code {
-  margin: 0;
-  padding: var(--space-3);
-  max-height: 180px;
-  overflow: auto;
-  border-radius: var(--r-sm);
-  background: var(--bg-subtle);
-  font: var(--text-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-.agent-pre {
-  color: var(--text-muted);
-}
-
-/* Inside the approval card (a capped flex column), a code or input block never shrinks under three
-   lines: the card scrolls instead. */
-.agent-approval .agent-code,
-.agent-approval .agent-pre {
-  min-height: calc(3lh + 2 * var(--space-3));
-}
-
-/* Approved code wraps: nothing may hide past the right edge (a long run of spaces included). */
-.agent-code {
-  max-height: 260px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* Both are focusable (they scroll): the app's ring, not the browser's outline. */
-.agent-code:focus-visible,
-.agent-pre:focus-visible {
-  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-.agent-approval-more {
-  margin: 0;
-  color: var(--warn-ink);
-  font: var(--text-small);
-}
-
 /* Hints, banners, checklists. A hint is a --bg-surface card with --e-ring. */
 .agent-hint {
   display: flex;
@@ -397,31 +283,6 @@
 .agent-hint-text {
   margin: 0;
   color: var(--text-muted);
-}
-
-.agent-checklist {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.agent-check {
-  display: flex;
-  flex-direction: column;
-  padding-left: var(--space-4);
-  border-left: 3px solid var(--warn);
-}
-
-.agent-check[data-ok='true'] {
-  border-left-color: var(--ok);
-}
-
-.agent-check-label {
-  color: var(--text-faint);
-  font: var(--text-small);
 }
 
 /* A notice: --warn-soft (an error: --danger-soft) at --r-md. */
@@ -464,37 +325,6 @@
   text-decoration-line: underline;
 }
 
-/* The approval card: above the composer, one at a time. Its warning fill and edge are the Migration
-   table's (--warn-soft, --warn). */
-.agent-approval {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  flex: none;
-  max-height: 45%;
-  margin: 0 var(--space-4) var(--space-4);
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  overflow-y: auto;
-  border: 1px solid var(--warn);
-  border-radius: var(--r-md);
-  background: var(--warn-soft);
-  user-select: text;
-}
-
-.agent-approval:focus-visible {
-  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-.agent-approval-title {
-  margin: 0;
-  font: var(--text-heading);
-  overflow-wrap: anywhere;
-}
-
-.agent-approval-label,
 .agent-approval-note,
 .agent-approval-queued,
 .agent-approval-message {
@@ -505,34 +335,6 @@
 
 .agent-approval-note {
   color: var(--warn-ink);
-}
-
-.agent-approval-page {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  margin: 0;
-  font: var(--text-small);
-}
-
-.agent-approval-key {
-  flex: none;
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.agent-approval-url {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.agent-approval-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-3);
 }
 
 /* Buttons: --h-control pills on --bg-surface with --e-raised; hover lays --bg-hover over them. */
@@ -596,48 +398,6 @@
   border-top: 1px solid var(--divider);
 }
 
-.agent-meter {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-1);
-  color: var(--text-faint);
-  font: var(--text-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.agent-meter-bar {
-  flex: 0 0 72px;
-  height: 4px;
-  appearance: none;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: var(--track);
-  overflow: hidden;
-}
-
-.agent-meter-bar::-webkit-progress-bar {
-  background: var(--track);
-}
-
-.agent-meter-bar::-webkit-progress-value {
-  background: var(--accent);
-}
-
-.agent-meter[data-level='high'] .agent-meter-bar::-webkit-progress-value {
-  background: var(--warn);
-}
-
-.agent-meter[data-level='full'] .agent-meter-bar::-webkit-progress-value {
-  background: var(--danger);
-}
-
-.agent-composer {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
-}
-
 /* The message field: --bg-surface with --e-raised (no border) at --r-lg. */
 .agent-input {
   flex: 1;
@@ -666,68 +426,10 @@
   opacity: 0.6;
 }
 
-/* Skills (Task 7): the picker above the composer, and a skill's fields in place of the message. */
-.agent-composer-area {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.agent-skill-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.agent-skill-bar-label {
-  flex: none;
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.agent-skill-select {
-  flex: 1;
-}
-
-.agent-skill-select:disabled {
-  opacity: 0.6;
-}
-
-.agent-skill {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.agent-skill-description {
-  margin: 0;
-  color: var(--text-muted);
-  font: var(--text-small);
-  overflow-wrap: anywhere;
-}
-
-.agent-skill-input {
-  width: 100%;
-}
-
-.agent-skill-input:disabled {
-  opacity: 0.6;
-}
-
 .agent-field-warning {
   margin: 0;
   color: var(--text-muted);
   font: var(--text-small);
-  overflow-wrap: anywhere;
-}
-
-.agent-msg-skill {
-  margin: 0 0 2px;
-  color: var(--text-muted);
-  font: var(--text-small);
-  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -1274,118 +976,4 @@
   gap: var(--space-1);
   min-width: 0;
   padding: 2px var(--space-1);
-}
-
-/* Phase 11 Task 9: @-attached tabs (the composer's chips and menu). */
-.agent-attach-row {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.agent-attachments {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* An attached tab: a --bg-surface pill with a --divider edge, which turns dashed when the tab changed
-   or closed. */
-.agent-attachment {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  padding: 2px 2px 2px var(--space-3);
-  border: 1px solid var(--divider);
-  border-radius: var(--r-pill);
-  background: var(--bg-surface);
-  font: var(--text-small);
-}
-
-.agent-attachment[data-state='changed'],
-.agent-attachment[data-state='closed'] {
-  opacity: 0.7;
-  border-style: dashed;
-}
-
-.agent-attachment-text {
-  display: flex;
-  gap: var(--space-2);
-  min-width: 0;
-  overflow: hidden;
-}
-
-.agent-attachment-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-attachment-origin,
-.agent-attachment-state {
-  flex: 0 0 auto;
-  opacity: 0.7;
-  white-space: nowrap;
-}
-
-.agent-attachment-detach {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--r-pill);
-}
-
-.agent-attach-button {
-  margin-left: auto;
-  font-weight: 600;
-}
-
-.agent-attach-menu {
-  position: absolute;
-  bottom: calc(100% + var(--space-1));
-  left: 0;
-  right: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  max-height: 240px;
-  overflow-y: auto;
-  padding: var(--space-1);
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-overlay);
-}
-
-.agent-attach-option {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: inherit;
-  font: var(--text-body);
-  text-align: start;
-  cursor: pointer;
-}
-
-.agent-attach-option:hover,
-.agent-attach-option:focus-visible {
-  background: var(--accent-soft);
-}
-
-.agent-attach-option:focus-visible {
-  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
 }

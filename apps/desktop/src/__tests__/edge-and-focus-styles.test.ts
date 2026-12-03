@@ -27,13 +27,15 @@ test('ring-edges-keep-a-forced-colours-border', () => {
 });
 
 test('agent-focus-shows-the-ring', () => {
-  for (const selector of ['.agent-attach-option:focus-visible', '.agent-code:focus-visible', '.agent-pre:focus-visible']) {
-    const body = rule('components/agent/agent.css', selector);
-    expect(body, `${selector} shows --focus-ring`).toContain('box-shadow: var(--focus-ring);');
-    // The transparent outline is what forced colours draw (they drop the shadow) and replaces the browser's own.
-    expect(body, `${selector} has the transparent outline`).toMatch(/outline:\s*2px solid transparent;/);
-    expect(body, `${selector} offsets it`).toMatch(/outline-offset:\s*2px;/);
+  // The attach menu's options are the vendored Button and the code blocks the vendored CodeBlock (AI Elements): their
+  // classes draw focus as a 2px accent outline, offset 2px, which forced colours keep.
+  for (const file of ['components/ui/button.tsx', 'components/ai-elements/code-block.tsx']) {
+    const text = read(file);
+    for (const utility of ['tw:focus-visible:outline-2', 'tw:focus-visible:outline-offset-2', 'tw:focus-visible:outline-primary']) expect(text, `${file}: ${utility}`).toContain(utility);
   }
+  expect(read('components/agent/AgentComposer.tsx')).toMatch(/<Button[^>]*data-testid="agent-attach-option"/);
+  // agent.css keeps no rule of its own for them.
+  expect(read('components/agent/agent.css')).not.toMatch(/\.agent-(attach-option|code|pre)\b/);
 });
 
 test('agent-pressed-tool-holds-on-hover', () => {
