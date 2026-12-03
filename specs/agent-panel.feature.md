@@ -155,8 +155,13 @@ to one named test.
   the message field, then a toolbar: Attach, the Skill menu (its search field inside), the Model menu
   (the route's models grouped by provider; `agentActions.setModel`), the Effort menu
   (`reasoningSelect`; `agentActions.setReasoningEffort`), the context ring and percent, and Send (Stop
-  while the chat runs). The Model and Effort menus are disabled while a turn runs and show what
-  Settings shows, because they write the same settings.
+  while the chat runs). The Model, Effort, Skill and Attach menus are disabled while a turn runs: one
+  open when a turn starts (from anywhere) closes, and a pick in it writes nothing. The Model and Effort
+  menus show what Settings shows, because they write the same settings. The box takes the muted fill
+  only while a turn runs, not because Send is disabled. Opened from its button, the Attach menu takes
+  focus (its first tab); Escape on the menu or its button closes it and returns focus to the message
+  field (the Skill menu's button while a skill is picked). The Skill menu's search clears when it
+  closes.
 - **Setup and empty** (Decision 10). The setup checklist is a card of rows, each with an ok or warn
   mark, and "Open agent settings". The empty chat shows the mark, `AGENT_EMPTY_WORDS`, the attach hint
   and `AGENT_STARTER_PROMPTS` as suggestions.
@@ -170,8 +175,16 @@ to one named test.
 - **Scenario: markdown-image-is-never-loaded** — `![alt](https://…)` and a reference image draw a
   link (`agent-markdown-image`) to the URL with the alt text; no `img` exists and no request is made.
 - **Scenario: markdown-only-http-links** — a `javascript:`, `data:`, `file:` or relative link, and a
-  link definition, is text; an `https:` link is an `a` with the URL as its title, and a click (also a
-  modified one) asks main to open it in a new tab and never navigates the panel.
+  link definition, is text, as is a URL with a control character, a space, a backslash or a bidi
+  control (entity-encoded or not) and one with no host (`https:///x`); an `https:` link (any scheme
+  case) is an `a` whose `href` and title are the normalised URL (punycode host), and a left click
+  (also a modified one) or a middle click asks main to open it in a new tab and never navigates the
+  panel; a right click opens nothing. An image inside a link is the link's words, never a second link.
+- **Scenario: markdown-nesting-is-bounded** — a reply with a line that opens more than
+  `MARKDOWN_MAX_DEPTH` quotes or list items (or is indented as deep) is drawn whole as plain text,
+  without parsing; a parse that throws does the same; a reply whose drawing throws shows as plain
+  text (`MarkdownBoundary`) and nothing else of the panel changes. While a reply streams, its caret
+  ends its last paragraph or heading.
 - **Scenario: markdown-streams** — an unclosed fence draws as an open code block; other nodes
   (footnotes, definitions) draw as text.
 
@@ -180,9 +193,11 @@ to one named test.
   status in words, input and output folded under their captions, the output as text.
 - **Scenario: surfaces-draw-after-the-text** — a reply's accepted `show_surface` cards sit after its
   text, in call order; the row reads "Drew a card" and folds only its input.
-- **Scenario: message-footer-copy-and-retry** — Copy writes the raw Markdown; Retry is on the last
-  reply only, hidden while a turn runs, and sends the last user message (text, or skill and note).
-- **Scenario: starters-send-their-label** — the empty chat's starters send exactly their label.
+- **Scenario: message-footer-copy-and-retry** — Copy writes the raw Markdown and announces "Copied"
+  in a polite live region; Retry is on the last reply only, hidden while a turn runs, sends the last
+  user message's text, and sends once however fast it is pressed again. A skill run has no Retry:
+  its shown text is built from its inputs and the page, not the request that ran it.
+- **Scenario: starters-send-their-label** — the empty chat's starters send exactly their label, once.
 - **Scenario: toolbar-model-and-effort-menus** — the Model menu lists `modelOptionGroups` and sends
   `setModel(id)`; the Effort menu lists `reasoningSelect`'s levels and sends
   `setReasoningEffort(level)`; both are disabled while a turn runs; Effort is disabled when only Auto
@@ -195,7 +210,12 @@ to one named test.
   code block; its raw HTML is text, its image is a link with no image request, a `javascript:` link is
   text, and clicking its https link opens a new tab; the CSP reports nothing.
 - **Scenario: agent-toolbar-menus** — the Effort menu opens from the keyboard, moves with the arrows,
-  sets the level (Settings shows it) and closes with Escape; the CSP reports nothing.
+  sets the level (Settings shows it) and closes with Escape; the CSP reports nothing and no `<style>`
+  or adopted stylesheet exists.
+- **Scenario: agent-trace-folds-under-csp** — a folded trace row's input and output are hidden (not
+  only marked `hidden`), a click shows them and Enter folds them again; the Skill menu opens, searches,
+  closes with Escape and opens again with an empty search; the CSP reports nothing and no `<style>` or
+  adopted stylesheet exists.
 
 ## Resize (Phase 11 Task 10, Decision 12)
 - The open panel's edge next to the page is a separator (`AGENT_PANEL_WIDTH_RANGE`,

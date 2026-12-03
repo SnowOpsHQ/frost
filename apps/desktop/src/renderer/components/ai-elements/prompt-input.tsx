@@ -20,10 +20,12 @@ type NoStyle<P> = Omit<P, 'style' | 'dangerouslySetInnerHTML'>;
 export type PromptInputProps = Omit<NoStyle<ComponentProps<'form'>>, 'onSubmit'> & {
   /** Enter in the field or the submit button: the form's own submit, already prevented. */
   readonly onSubmit: () => void;
+  /** The box takes the muted fill while it cannot be used (a turn runs), not merely because Send is disabled. */
+  readonly busy?: boolean;
 };
 
 /** The message box: one bordered box (the chips, the field, the toolbar) in a form. */
-export const PromptInput = ({ className, onSubmit, children, ...props }: PromptInputProps) => (
+export const PromptInput = ({ className, onSubmit, busy = false, children, ...props }: PromptInputProps) => (
   <form
     data-slot="prompt-input"
     className={cn('tw:w-full tw:min-w-0', className)}
@@ -33,7 +35,7 @@ export const PromptInput = ({ className, onSubmit, children, ...props }: PromptI
     }}
     {...props}
   >
-    <InputGroup>{children}</InputGroup>
+    <InputGroup className={busy ? 'tw:bg-muted' : undefined}>{children}</InputGroup>
   </form>
 );
 

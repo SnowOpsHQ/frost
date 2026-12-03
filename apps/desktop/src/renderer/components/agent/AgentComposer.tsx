@@ -138,8 +138,16 @@ function SkillMenu({
   const [query, setQuery] = useState('');
   const matching = pickerSkills(skills, query, skillId);
   const picked = pickedSkill(enabledSkills(skills), skillId);
+  const close = () => {
+    setOpen(false);
+    setQuery('');
+  };
+  // A turn that starts while the menu is open closes it (it does not open again when the turn ends).
+  useEffect(() => {
+    if (disabled) close();
+  }, [disabled]);
   return (
-    <Popover open={open && !disabled} onOpenChange={setOpen}>
+    <Popover open={open && !disabled} onOpenChange={(next) => (next && !disabled ? setOpen(true) : close())}>
       <PopoverTrigger ref={pickerRef} data-testid="agent-skill-picker" aria-label={AGENT_TOOLBAR_WORDS.skillMenu + ': ' + (picked === null ? AGENT_TOOLBAR_WORDS.noSkill : skillDisplayName(picked))} title={AGENT_TOOLBAR_WORDS.skillMenu} disabled={disabled}>
         <SparkleIcon />
         <span className="tw:min-w-0">{picked === null ? AGENT_TOOLBAR_WORDS.skill : skillDisplayName(picked)}</span>
@@ -171,9 +179,11 @@ function SkillMenu({
                 data-testid={AGENT_CHAT_TEST_IDS.skillOption}
                 data-skill={option.value}
                 aria-pressed={option.value === (picked?.id ?? '')}
+                disabled={disabled}
                 onClick={() => {
+                  if (disabled) return;
                   onPick(option.value);
-                  setOpen(false);
+                  close();
                 }}
               >
                 {option.label}
@@ -188,6 +198,13 @@ function SkillMenu({
 
 /** The Model and Effort menus: what Settings shows, written the way Settings writes it. */
 function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupView; readonly disabled: boolean; readonly onFailed: (failed: boolean) => void }) {
+  const [open, setOpen] = useState<'model' | 'effort' | null>(null);
+  // A turn that starts while a menu is open (from a card, the palette or another window) closes it, and no pick
+  // made in it while disabled writes a setting.
+  useEffect(() => {
+    if (disabled) setOpen(null);
+  }, [disabled]);
+  const openChange = (menu: 'model' | 'effort') => (next: boolean) => setOpen(next && !disabled ? menu : null);
   if (setup.allowedModels.length === 0) return null;
   const model = modelLabel(setup.modelId, setup.chatgpt.models);
   const effort = reasoningSelect(setup);
@@ -196,7 +213,7 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
   const effortShort = effort.value === 'auto' ? AGENT_TOOLBAR_WORDS.effortAuto : effortLabel;
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={open === 'model' && !disabled} onOpenChange={openChange('model')} disabled={disabled}>
         <DropdownMenuTrigger data-testid={AGENT_CHAT_TEST_IDS.modelMenu} aria-label={AGENT_TOOLBAR_WORDS.modelMenu + ': ' + model} title={AGENT_TOOLBAR_WORDS.modelMenu} disabled={disabled}>
           <span className="tw:min-w-0">{model}</span>
         </DropdownMenuTrigger>
@@ -204,7 +221,7 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
           <DropdownMenuRadioGroup
             value={setup.modelId}
             onValueChange={(value: unknown) => {
-              if (typeof value === 'string' && value !== setup.modelId) void agentActions.setModel(setup.route, value as AgentSetupView['modelId']).then((stored) => onFailed(!stored));
+              if (!disabled && typeof value === 'string' && value !== setup.modelId) void agentActions.setModel(setup.route, value as AgentSetupView['modelId']).then((stored) => onFailed(!stored));
             }}
           >
             {modelOptionGroups(setup).map((group) => (
@@ -220,7 +237,7 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <DropdownMenu>
+      <DropdownMenu open={open === 'effort' && !disabled && !effort.disabled} onOpenChange={openChange('effort')} disabled={disabled || effort.disabled}>
         <DropdownMenuTrigger
           data-testid={AGENT_CHAT_TEST_IDS.effortMenu}
           aria-label={AGENT_TOOLBAR_WORDS.effortMenu + ': ' + effortLabel}
@@ -234,7 +251,7 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
             value={effort.value}
             onValueChange={(value: unknown) => {
               const level = typeof value === 'string' ? reasoningChoice(value) : null;
-              if (level !== null && level !== effort.value) void agentActions.setReasoningEffort(level).then((stored) => onFailed(!stored));
+              if (!disabled && level !== null && level !== effort.value) void agentActions.setReasoningEffort(level).then((stored) => onFailed(!stored));
             }}
           >
             {effort.options.map((option) => (
@@ -342,6 +359,25 @@ export function AgentComposer({
     });
   };
   const closeMenu = () => setMenu(null);
+  // Escape out of the menu: focus goes back to the message field (the Skill menu's button while a skill is picked).
+  const escapeMenu = () => {
+    closeMenu();
+    (inputRef.current ?? pickerRef?.current)?.focus();
+  };
+  // A turn that starts (here or anywhere) closes the menu: no tab is attached mid-turn.
+  useEffect(() => {
+    if (busy) setMenu(null);
+  }, [busy]);
+  // Opened from its button, the menu takes focus once its tabs are listed (it sits above the field and the
+  // button, so Tab from the button would leave it): its first tab, else the menu itself.
+  const focusMenuOnList = useRef(false);
+  const menuBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (menu === null || !focusMenuOnList.current || (menu.tabs === null && menu.message === null)) return;
+    focusMenuOnList.current = false;
+    const first = menuBox.current?.querySelector<HTMLButtonElement>('[data-testid="agent-attach-option"]');
+    (first ?? menuBox.current)?.focus();
+  }, [menu]);
   // Another chat selected: its own menu, if any, starts afresh.
   useEffect(() => {
     menuOpenings.current += 1;
@@ -349,6 +385,7 @@ export function AgentComposer({
     setMenu(null);
   }, [chatId]);
   const attach = (tab: AgentAttachableTab) => {
+    if (busy) return;
     const at = menu?.at ?? null;
     const opening = menuOpenings.current;
     const switches = chatSwitches.current;
@@ -369,15 +406,16 @@ export function AgentComposer({
   const attachMenu =
     menu !== null ? (
       <div
-        className="tw:flex tw:max-h-60 tw:w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-muted tw:p-1"
+        ref={menuBox}
+        tabIndex={-1}
+        className="tw:flex tw:max-h-60 tw:w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-muted tw:p-1 tw:focus-visible:outline-2 tw:focus-visible:outline-primary"
         role="group"
         aria-label={AGENT_ATTACH_WORDS.menuLabel}
         data-testid="agent-attach-menu"
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault();
-            closeMenu();
-            inputRef.current?.focus();
+            escapeMenu();
           }
         }}
       >
@@ -392,7 +430,7 @@ export function AgentComposer({
           </p>
         ) : null}
         {(menu.tabs ?? []).map((tab) => (
-          <Button key={tab.tabId} variant="ghost" size="sm" className="tw:w-full tw:flex-wrap tw:justify-between tw:text-start tw:text-foreground" data-testid="agent-attach-option" data-tab-id={tab.tabId} onClick={() => attach(tab)}>
+          <Button key={tab.tabId} variant="ghost" size="sm" className="tw:w-full tw:flex-wrap tw:justify-between tw:text-start tw:text-foreground" data-testid="agent-attach-option" data-tab-id={tab.tabId} disabled={busy} onClick={() => attach(tab)}>
             <bdi dir="auto" className="tw:min-w-0 tw:wrap-anywhere">
               {attachmentName(tab)}
             </bdi>
@@ -404,7 +442,7 @@ export function AgentComposer({
 
   return (
     <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1">
-      <PromptInput data-testid="agent-composer" data-mode={skill !== null ? 'skill' : 'message'} onSubmit={skill !== null ? runSkill : send}>
+      <PromptInput data-testid="agent-composer" data-mode={skill !== null ? 'skill' : 'message'} busy={busy} onSubmit={skill !== null ? runSkill : send}>
         {attachMenu !== null || attachments.length > 0 || skill !== null ? (
           <PromptInputHeader>
             {attachMenu}
@@ -464,7 +502,23 @@ export function AgentComposer({
         {/* The menus wrap among themselves; the ring and Send keep the end of the last row. */}
         <PromptInputFooter className="tw:flex-nowrap tw:items-end" data-testid={AGENT_CHAT_TEST_IDS.toolbar}>
           <PromptInputTools className="tw:flex-1">
-            <PromptInputButton label={AGENT_ATTACH_WORDS.button} data-testid="agent-attach" aria-expanded={menu !== null} disabled={busy} onClick={() => (menu === null ? openMenu(null) : closeMenu())}>
+            <PromptInputButton
+              label={AGENT_ATTACH_WORDS.button}
+              data-testid="agent-attach"
+              aria-expanded={menu !== null}
+              disabled={busy}
+              onClick={() => {
+                if (menu !== null) return closeMenu();
+                focusMenuOnList.current = true;
+                openMenu(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && menu !== null) {
+                  event.preventDefault();
+                  escapeMenu();
+                }
+              }}
+            >
               <PlusIcon />
             </PromptInputButton>
             {offered.length > 0 ? (

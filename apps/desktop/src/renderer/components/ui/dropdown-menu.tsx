@@ -5,7 +5,7 @@
 // makes no Trusted Types policy; Task 0's probe ran it under the chrome's CSP: it opens, moves with the arrow keys
 // and closes with Escape); `"use client"` and the icon placeholder are gone; the theme's `cn-*` classes are spelled
 // out as `tw:` utilities on the Signal theme; only the parts the message box draws are kept (`DropdownMenu`, its
-// trigger, content, group, label, separator, radio group and radio item); the trigger is the vendored `Button`
+// trigger, content, group, label, radio group and radio item); the trigger is the vendored `Button`
 // (`ghost`, `xs`); the content opens above its trigger by default, has a border and no shadow, and scrolls when
 // tall (no arbitrary `--available-height`); an item shows focus with the accent outline and its highlight with the
 // hover fill, a disabled one dims its text, and its text wraps; a radio item marks the chosen one with a check;
@@ -65,10 +65,6 @@ function DropdownMenuLabel({ className, ...props }: NoStyle<MenuPrimitive.GroupL
   return <MenuPrimitive.GroupLabel data-slot="dropdown-menu-label" className={cn('tw:px-2 tw:pt-1.5 tw:pb-0.5 tw:text-xs tw:font-semibold tw:text-faint', className)} {...props} />;
 }
 
-function DropdownMenuSeparator({ className, ...props }: NoStyle<MenuPrimitive.Separator.Props>) {
-  return <MenuPrimitive.Separator data-slot="dropdown-menu-separator" className={cn('tw:my-1 tw:border-t tw:border-border', className)} {...props} />;
-}
-
 function DropdownMenuRadioGroup(props: NoStyle<MenuPrimitive.RadioGroup.Props>) {
   return <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />;
 }
@@ -92,4 +88,4 @@ function DropdownMenuRadioItem({ className, children, closeOnClick = true, ...pr
   );
 }
 
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem };
+export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem };

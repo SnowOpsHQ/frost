@@ -49,8 +49,4 @@ function ItemDescription({ className, ...props }: DivProps) {
   return <div data-slot="item-description" className={cn('tw:text-sm tw:text-foreground', className)} {...props} />;
 }
 
-function ItemActions({ className, ...props }: DivProps) {
-  return <div data-slot="item-actions" className={cn('tw:flex tw:items-center tw:gap-2', className)} {...props} />;
-}
-
-export { Item, ItemMedia, ItemContent, ItemTitle, ItemDescription, ItemActions, ItemGroup };
+export { Item, ItemMedia, ItemContent, ItemTitle, ItemDescription, ItemGroup };

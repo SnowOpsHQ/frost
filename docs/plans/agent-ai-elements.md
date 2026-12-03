@@ -54,6 +54,11 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
      keys), and trace rows fold with Base UI's Collapsible. The shadcn/ui copies are its Base UI
      variants (`apps/v4/registry/bases/base/ui/*` at the same commit). The e2e scenario
      `agent-toolbar-menus` keeps the check (keyboard, Escape, no CSP report) in the suite.
+   - **Council round 1:** the kept checks covered Menu only. `agent-trace-folds-under-csp` now
+     folds a trace row and opens the Skill popover, and both e2e scenarios check that no `<style>`
+     element or adopted stylesheet exists. `BASE_UI_ALLOWED_IMPORTS` (guarded in
+     `design-tokens.test.ts`) allows only the `menu`, `popover` and `collapsible` subpaths: the
+     others, and the package root, may inject a `<style>` element or a script.
    - **Cost:** the probe's build grew the chrome's entry script from 1,290,195 B to 1,431,424 B
      (+141 KB minified) for Menu and Collapsible. There is no size guard on the entry bundle in
      the repository (Decision 11 assumed one); sizes are measured and recorded under Task 9.
@@ -85,6 +90,16 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
    - **Other nodes** (definitions, footnotes) are drawn as text.
    - **Streaming:** the reply is re-parsed on each delta, capped at the message length the session
      already bounds, and an unclosed fence draws as an open code block.
+   - **Nesting (council round 1):** a length bound is not a nesting bound. An 8 KB reply of `>`
+     overflowed the parser's stack and took the whole chrome down. So: a line opening more than
+     `MARKDOWN_MAX_DEPTH` (32) quotes or list items, or indented as deep, makes the whole reply plain
+     text before parsing; a parse that throws does the same; a node deeper than the bound is drawn
+     as its source; the tree walks are iterative or depth-bounded; and each reply sits in an error
+     boundary that falls back to its plain text.
+   - **Links (council round 1):** a link's `href` and title are the normalised URL (`URL.href`:
+     punycode host). A written URL with a control character, a space, a backslash, a bidi control or
+     no host is text. Only a left or middle click opens; a right click does not. An image inside a
+     link is the link's words, never a link inside a link.
    - Update the "Inert text" rule in `agent-panel.feature.md` to say this, with scenarios for HTML
      shown as text, an unloaded image, a `javascript:` link drawn as text, and an https link opening
      a tab.
@@ -108,8 +123,12 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
        written by main. So the chrome names the message and main writes the text it holds
        (`AgentCopyMessageInputSchema`; session `copyText` port, Electron's clipboard in `wire.ts`).
        It is sender-guarded and strict, like the other `agent.*` procedures.
-     - A skill run's Retry resends the skill and its note. Its target query is not part of the
-       message view, so it is not resent.
+     - ~~A skill run's Retry resends the skill and its note.~~ Corrected in council round 1: a skill
+       run's shown text is main's `skillEntryText` (the page URL, the target query and the note
+       together), not the request that ran it, so resending it as the note changed the request and
+       moved page data into the user's note. A skill run has no Retry. Keeping each run's request
+       so it can be retried is out of scope.
+     - Retry and the starters latch: a double press sends once.
      - The bubble is `MessageContent` with `from="user"` in the vendored `message.tsx`; there is no
        separate `bubble` file.
 6. **Tool calls as a trace.** Each call is one row: a status icon (spinner while running, check when
@@ -166,6 +185,9 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
       local one (see `frost-screenshot-baseline`).
     - The size guard on the chrome's entry bundle must still pass. If it fails, the Markdown
       renderer moves to a lazy chunk.
+    - **Council round 1:** there is no size guard (Task 0), and the entry script grew 23%. The
+      Markdown renderer and its parser are now a lazy chunk (`AgentChat.tsx`): a reply shows as
+      plain text until it has loaded. Base UI stays in the entry bundle; moving it is not in scope.
 
 ## Tasks
 
@@ -225,6 +247,30 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
   - The notices list every package in the renderer bundle (checked against its source map).
   - Entry bundle at the end: script 1,588,923 B, stylesheet 248,122 B (Task 0: 1,290,086 B and
     250,393 B).
+
+## Council round 1 (2026-12-03)
+
+Claude Opus 5.5 5/10, GPT-6.2 Sol 6/10, Gemini 4 Neon 6/10, on `6e718f3c`. Fixed:
+
+- a deeply nested reply crashed the chrome (Decision 4, Nesting);
+- folded trace rows stayed visible: with no preflight, `ToolContent`'s `flex` beat the browser's
+  `[hidden]` rule, so `agent.css` hides any vendored part Base UI marks `hidden`, and an e2e checks
+  visibility, not the attribute;
+- skill Retry (Decision 5);
+- the Model, Effort, Skill and Attach menus stayed usable when a turn started from elsewhere: they
+  close, and a pick made while disabled writes nothing;
+- the Attach menu sat before its button in tab order: opened from the button it takes focus, and
+  Escape on the menu or the button returns focus to the field (the Skill button while a skill is
+  picked);
+- links (Decision 4, Links);
+- the idle message box took the disabled fill because Send is disabled when empty: the box is
+  muted only while a turn runs;
+- the caret now ends the last paragraph, "Copied" is announced, the Skill search clears on close,
+  the CSP checks cover every Base UI part (Decision 2), the Markdown chunk is lazy (Decision 11),
+  and unused CSS and vendored exports are gone.
+
+Declined as scope: a bundle-size guard, lazy-loading Base UI, and keeping each skill run's request
+for Retry.
 
 ## Out of scope
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Spec: specs/agent-panel.spec.ts (AGENT_CHAT_TEST_IDS, AGENT_MARKDOWN_IMAGE_LABEL)
 // Acceptance: specs/agent-panel.feature.md (Inert text; Markdown: markdown-draws-the-allowlist, markdown-html-is-text,
-// markdown-image-is-never-loaded, markdown-only-http-links, markdown-streams)
+// markdown-image-is-never-loaded, markdown-only-http-links, markdown-nesting-is-bounded, markdown-streams)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -10,13 +10,13 @@ import { AGENT_CHAT_TEST_IDS, AGENT_MARKDOWN_IMAGE_LABEL } from '@app/specs/agen
 const opened = vi.hoisted(() => ({ openBackgroundTab: vi.fn(async (..._args: unknown[]) => 7) }));
 vi.mock('../ipc', () => ({ actions: opened }));
 
-const { Markdown, linkTarget } = await import('../components/agent/markdown');
+const { Markdown, MARKDOWN_MAX_DEPTH, linkTarget, tooDeep } = await import('../components/agent/markdown');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
 let root: Root;
-const draw = (text: string) => act(() => root.render(createElement(Markdown, { text })));
+const draw = (text: string, trailer: ReturnType<typeof createElement> | null = null) => act(() => root.render(createElement(Markdown, { text, trailer })));
 const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)];
 const one = (selector: string) => host.querySelector<HTMLElement>(selector);
 
@@ -144,8 +144,74 @@ describe('agent markdown', () => {
     expect(middle.defaultPrevented).toBe(true);
     expect(opened.openBackgroundTab).toHaveBeenCalledTimes(5);
     expect(opened.openBackgroundTab).toHaveBeenCalledWith('https://example.com/a');
-    expect(linkTarget('https://example.com')).toBe('https://example.com');
-    for (const url of ['javascript:alert(1)', 'data:,x', 'file:///x', '/x', '//example.com/x', 'mailto:a@b.c', 'https://', ' https://example.com']) expect(linkTarget(url), url).toBeNull();
+    // A right click (or a side button) opens nothing.
+    for (const button of [2, 3, 4]) {
+      const aux = new MouseEvent('auxclick', { bubbles: true, cancelable: true, button });
+      act(() => void link.dispatchEvent(aux));
+      expect(aux.defaultPrevented, String(button)).toBe(false);
+    }
+    expect(opened.openBackgroundTab).toHaveBeenCalledTimes(5);
+    // The link is the normalised URL: any scheme case, punycode host, encoded path.
+    expect(linkTarget('https://example.com')).toBe('https://example.com/');
+    expect(linkTarget('HTTPS://Example.COM/a')).toBe('https://example.com/a');
+    expect(linkTarget('https://exämple.com/ü')).toBe('https://xn--exmple-cua.com/%C3%BC');
+    for (const url of [
+      'javascript:alert(1)',
+      'data:,x',
+      'file:///x',
+      '/x',
+      '//example.com/x',
+      'mailto:a@b.c',
+      'https://',
+      ' https://example.com',
+      'https:///evil.com',
+      'https://good.com/\u202eevil',
+      'https://ex\tample.com/',
+      'https://example.com/\nfoo',
+      'https://example.com\\evil.com',
+      'https://exa mple.com/',
+    ])
+      expect(linkTarget(url), JSON.stringify(url)).toBeNull();
+    // Entity-encoded tricks are decoded by the parser first, then refused the same way.
+    draw('[a](&#106;avascript:alert(1)) [b](java&#x09;script:alert(1)) [c](https://good.com/&#x202e;evil) [d](https:///evil.com)');
+    expect(host.querySelector('a')).toBeNull();
+    // An image inside a link is the link's words: one link, to the link's destination.
+    draw('[![chart](https://img.example/a.png)](https://dest.example/page)');
+    expect(all('a').map((a) => a.getAttribute('href'))).toEqual(['https://dest.example/page']);
+    expect(one('a')!.textContent).toBe(`${AGENT_MARKDOWN_IMAGE_LABEL}: chart`);
+    expect(host.querySelector('a a')).toBeNull();
+  });
+
+  test('markdown-nesting-is-bounded', () => {
+    // Deep quotes and deep lists, on one line or by indentation: plain text, never parsed.
+    for (const text of ['>'.repeat(8000) + ' x', '* '.repeat(3000) + 'x', '> '.repeat(MARKDOWN_MAX_DEPTH + 1) + 'x', ' '.repeat(MARKDOWN_MAX_DEPTH * 4 + 1) + '- x']) {
+      expect(tooDeep(text), text.slice(0, 20)).toBe(true);
+      const started = performance.now();
+      draw(text);
+      expect(performance.now() - started).toBeLessThan(500);
+      expect(one(`[data-testid="${AGENT_CHAT_TEST_IDS.markdown}"]`)!.dataset['plain']).toBe('true');
+      expect(host.textContent).toBe(text);
+      expect(host.querySelector('blockquote, ul, ol')).toBeNull();
+    }
+    // At the bound, it is still Markdown.
+    const atBound = '> '.repeat(MARKDOWN_MAX_DEPTH) + 'x';
+    expect(tooDeep(atBound)).toBe(false);
+    draw(atBound);
+    expect(all('blockquote')).toHaveLength(MARKDOWN_MAX_DEPTH);
+    // Deep inline nesting draws (past the bound as its source), and never throws.
+    draw('*'.repeat(400) + 'a' + '*'.repeat(400));
+    expect(host.textContent).toContain('a');
+  });
+
+  test('markdown-caret-ends-the-last-block', () => {
+    const caret = createElement('span', { key: 'caret', 'data-caret': 'true' });
+    draw('Fix these:\n\n- one\n- two', caret);
+    expect(one('[data-caret]')!.parentElement!.textContent).toBe('two');
+    expect(one('li:last-child [data-caret]')).not.toBeNull();
+    // A reply that ends in a code block: the caret follows it.
+    draw('```\ncode', caret);
+    expect(one('[data-caret]')!.closest('[data-slot="code-block"]')).toBeNull();
+    expect(one('[data-caret]')).not.toBeNull();
   });
 
   test('markdown-streams', () => {

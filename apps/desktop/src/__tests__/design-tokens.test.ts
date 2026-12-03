@@ -1,4 +1,4 @@
-// Spec: specs/design-tokens.spec.ts (TAILWIND_FENCE, VENDORED_COMPONENTS, VENDORED_CONTROL_STATES, SIGNAL_TOKENS, LEGACY_TOKEN_MIGRATION, CONTRAST_PAIRS, GRAPHICS_ONLY_COLOURS, SIGNAL_SURFACES, BASE_TYPE, TEXT_TYPE_RULES, HEX_COLOUR_RATCHET, HOVER_OVERLAYS_SKIP_PRESSED, PRESSED_EDGES, STATE_EDGES, TAB_STRIP, FIELD_EDGES, DISABLED_CONTROLS, FADES_SPARE_FOCUS, PASS_CHECK, LoadsBefore, CASCADE_CONTEXTS)
+// Spec: specs/design-tokens.spec.ts (TAILWIND_FENCE, BASE_UI_ALLOWED_IMPORTS, VENDORED_COMPONENTS, VENDORED_CONTROL_STATES, SIGNAL_TOKENS, LEGACY_TOKEN_MIGRATION, CONTRAST_PAIRS, GRAPHICS_ONLY_COLOURS, SIGNAL_SURFACES, BASE_TYPE, TEXT_TYPE_RULES, HEX_COLOUR_RATCHET, HOVER_OVERLAYS_SKIP_PRESSED, PRESSED_EDGES, STATE_EDGES, TAB_STRIP, FIELD_EDGES, DISABLED_CONTROLS, FADES_SPARE_FOCUS, PASS_CHECK, LoadsBefore, CASCADE_CONTEXTS)
 // Acceptance: specs/design-tokens.feature.md
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -35,6 +35,7 @@ import {
   SIGNAL_TOKENS,
   TAB_STRIP,
   TAILWIND_FENCE,
+  BASE_UI_ALLOWED_IMPORTS,
   VENDORED_COMPONENTS,
   VENDORED_CONTROL_STATES,
   TEXT_COLOUR_RULES,
@@ -2192,4 +2193,15 @@ test('tailwind-stays-fenced (vendored components and the agent panel)', async ()
   const css = (await compileFence(read(TAILWIND_FENCE.stylesheet))).build(utilities);
   expect(utilities.filter((utility) => !generates(css, utility)), 'utilities that make no rule').toEqual([]);
   expect(fenceProblems(css)).toEqual([]);
+});
+
+// ---- Base UI under the CSP (BASE_UI_ALLOWED_IMPORTS; agent-panel.feature.md, agent-trace-folds-under-csp)
+test('base-ui-imports-are-the-csp-safe-parts', () => {
+  const allowed: readonly string[] = BASE_UI_ALLOWED_IMPORTS;
+  const imports = RENDERER_FILES.filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__')).flatMap((file) =>
+    [...read(file).matchAll(/from\s+['"](@base-ui\/[^'"]*)['"]|import\(\s*['"](@base-ui\/[^'"]*)['"]/g)].map((match) => ({ file, from: match[1] ?? match[2] ?? '' })),
+  );
+  // The panel does use Base UI, so the scan cannot pass by finding nothing.
+  expect(imports.length).toBeGreaterThan(0);
+  expect(imports.filter((entry) => !allowed.includes(entry.from))).toEqual([]);
 });

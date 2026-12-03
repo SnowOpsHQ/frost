@@ -74,6 +74,7 @@ const draw = async (active: AgentActiveChatView | null, running = false, ready =
   act(() => root.render(createElement(AgentChat, { active, running, setup: setup({ ready }), notice: null, onOpenSettings: () => undefined })));
   await act(async () => {
     await import('../components/agent/AgentSurface');
+    await import('../components/agent/markdown');
   });
 };
 
@@ -187,31 +188,35 @@ describe('agent chat on AI Elements', () => {
     // Main writes the reply's text (its raw Markdown); the chrome names the message only.
     expect(calls.copyMessage).toHaveBeenCalledExactlyOnceWith(CHAT_ID, 'a1');
     expect(copy.getAttribute('aria-label')).toBe(AGENT_MESSAGE_ACTIONS.copied);
+    // ...and announced in a polite live region beside the button.
+    const status = one(AGENT_CHAT_TEST_IDS.copyStatus, footers[0])!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe(AGENT_MESSAGE_ACTIONS.copied);
     await act(async () => void vi.advanceTimersByTime(2000));
+    expect(status.textContent).toBe('');
     expect(copy.getAttribute('aria-label')).toBe(AGENT_MESSAGE_ACTIONS.copy);
     // A refused copy says nothing was copied.
     calls.copyMessage.mockResolvedValueOnce(false);
     click(copy);
     await flush();
     expect(copy.getAttribute('aria-label')).toBe(AGENT_MESSAGE_ACTIONS.copy);
-    // Retry sends the last user message's text.
-    click(one(AGENT_CHAT_TEST_IDS.retry)!);
+    // Retry sends the last user message's text, once however fast it is pressed again.
+    const retry = one(AGENT_CHAT_TEST_IDS.retry)!;
+    click(retry);
+    click(retry);
+    await flush();
     expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, 'Second');
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
     // While a turn runs (anywhere), no Retry.
     await draw(chat(messages), true);
     expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
     // A streaming reply has no footer yet.
     await draw(chat([user('u1', 'First'), reply('a1', 'Partial', [], true)]));
     expect(one(AGENT_CHAT_TEST_IDS.footer)).toBeNull();
-    // A skill run: the skill and its note again.
-    calls.send.mockClear();
-    await draw(chat([user('u1', 'mobile', { id: 'audit-this-page', name: 'Audit this page' }), reply('a1', 'Audited.')]));
-    click(one(AGENT_CHAT_TEST_IDS.retry)!);
-    expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, { skillId: 'audit-this-page', userNote: 'mobile' });
-    calls.send.mockClear();
-    await draw(chat([user('u1', '', { id: 'audit-this-page', name: 'Audit this page' }), reply('a1', 'Audited.')]));
-    click(one(AGENT_CHAT_TEST_IDS.retry)!);
-    expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, { skillId: 'audit-this-page' });
+    // A skill run has no Retry: its shown text is main's (page, target query, note), not the request that ran it.
+    await draw(chat([user('u1', 'Page: https://example.com/\nTarget query: shoes\nmobile', { id: 'audit-this-page', name: 'Audit this page' }), reply('a1', 'Audited.')]));
+    expect(one(AGENT_CHAT_TEST_IDS.footer)).not.toBeNull();
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
     // The user's turn: a bubble (text as text), its skill as a tag above it.
     const bubble = all('agent-message').find((el) => el.dataset['kind'] === 'user')!;
     expect(one('agent-message-skill', bubble)!.textContent).toBe('Skill: Audit this page');
@@ -226,6 +231,9 @@ describe('agent chat on AI Elements', () => {
     const starters = all(AGENT_CHAT_TEST_IDS.starter, one(AGENT_CHAT_TEST_IDS.starters)!) as HTMLButtonElement[];
     expect(starters.map((button) => button.textContent)).toEqual([...AGENT_STARTER_PROMPTS]);
     click(starters[2]!);
+    click(starters[2]!);
+    await flush();
+    // Once, however fast it is pressed again.
     expect(calls.send).toHaveBeenCalledExactlyOnceWith(null, AGENT_STARTER_PROMPTS[2]);
     // Resting while a turn runs anywhere.
     await draw(null, true);
@@ -296,6 +304,25 @@ describe('the message box on AI Elements', () => {
     expect((one(AGENT_CHAT_TEST_IDS.effortMenu) as HTMLButtonElement).disabled).toBe(true);
     expect(one('agent-send')).toBeNull();
     expect(one('agent-stop')).not.toBeNull();
+    // A turn that starts while a menu is open closes it, and it does not open again when the turn ends.
+    calls.setModel.mockClear();
+    box({ setup: ready });
+    await open(one(AGENT_CHAT_TEST_IDS.modelMenu)!);
+    const stale = inDocument(AGENT_CHAT_TEST_IDS.modelOption).find((option) => option.dataset['value'] === 'openai/gpt-5')!;
+    expect(stale).toBeDefined();
+    box({ setup: ready, running: true, stopChatId: CHAT_ID });
+    await flush();
+    expect(inDocument(AGENT_CHAT_TEST_IDS.modelOption)).toHaveLength(0);
+    click(stale);
+    await flush();
+    expect(calls.setModel).not.toHaveBeenCalled();
+    box({ setup: ready });
+    await flush();
+    expect(inDocument(AGENT_CHAT_TEST_IDS.modelOption)).toHaveLength(0);
+    // The idle box has no muted fill (Send is disabled while the field is empty); a running one has.
+    expect(one('agent-composer')!.querySelector('[data-slot="input-group"]')!.className).not.toContain('tw:bg-muted');
+    box({ setup: ready, running: true, stopChatId: CHAT_ID });
+    expect(one('agent-composer')!.querySelector('[data-slot="input-group"]')!.className).toContain('tw:bg-muted');
     // No model to choose (ChatGPT before its account lists one): no menus.
     box({ setup: setup({ route: 'chatgpt', allowedModels: [] }) });
     expect(one(AGENT_CHAT_TEST_IDS.modelMenu)).toBeNull();
@@ -346,8 +373,48 @@ describe('the message box on AI Elements', () => {
     await flush();
     expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, { skillId: 'audit-this-page', userNote: 'mobile' });
     expect(one('agent-composer')!.dataset['mode']).toBe('message');
-    // While a turn runs the menu is disabled.
+    // While a turn runs the menu is disabled; one open when the turn starts closes, its search cleared.
+    box({ skills });
+    await open(one('agent-skill-picker')!);
+    type('zzz');
     box({ skills, running: true, stopChatId: CHAT_ID });
+    await flush();
     expect((one('agent-skill-picker') as HTMLButtonElement).disabled).toBe(true);
+    expect(inDocument(AGENT_CHAT_TEST_IDS.skillMenu)).toHaveLength(0);
+    box({ skills });
+    await flush();
+    expect(inDocument(AGENT_CHAT_TEST_IDS.skillMenu)).toHaveLength(0);
+    await open(one('agent-skill-picker')!);
+    expect((inDocument('agent-skill-search')[0] as HTMLInputElement).value).toBe('');
+  });
+
+  test('attach-menu-focus-and-busy', async () => {
+    const tab = { tabId: 4, title: 'Docs', origin: 'https://docs.example' };
+    calls.attachableTabs.mockResolvedValue([tab] as never[]);
+    const inputRef = { current: null as HTMLTextAreaElement | null };
+    box({ inputRef });
+    const plus = one('agent-attach') as HTMLButtonElement;
+    plus.focus();
+    await open(plus);
+    // Opened from its button, the menu takes focus: its first tab.
+    const option = one('agent-attach-option')!;
+    expect(document.activeElement).toBe(option);
+    // Escape on the menu closes it and returns focus to the message field.
+    act(() => void option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(one('agent-attach-menu')).toBeNull();
+    expect(document.activeElement).toBe(one('agent-input'));
+    // Escape on the button closes it too.
+    plus.focus();
+    await open(plus);
+    act(() => void plus.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(one('agent-attach-menu')).toBeNull();
+    // A turn that starts while it is open closes it: no tab is attached mid-turn.
+    await open(plus);
+    expect(one('agent-attach-menu')).not.toBeNull();
+    box({ inputRef, running: true, stopChatId: CHAT_ID });
+    await flush();
+    expect(one('agent-attach-menu')).toBeNull();
+    expect(calls.attachTab).not.toHaveBeenCalled();
+    calls.attachableTabs.mockResolvedValue([]);
   });
 });

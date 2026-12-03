@@ -21,7 +21,7 @@ function InputGroup({ className, ...props }: NoStyle<ComponentProps<'div'>>) {
       data-slot="input-group"
       role="group"
       className={cn(
-        'tw:relative tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:rounded-xl tw:border tw:border-border tw:bg-background tw:has-focus-visible:border-primary tw:has-focus-visible:outline-3 tw:has-focus-visible:outline-primary-soft tw:has-disabled:bg-muted',
+        'tw:relative tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:rounded-xl tw:border tw:border-border tw:bg-background tw:has-focus-visible:border-primary tw:has-focus-visible:outline-3 tw:has-focus-visible:outline-primary-soft',
         className,
       )}
       {...props}

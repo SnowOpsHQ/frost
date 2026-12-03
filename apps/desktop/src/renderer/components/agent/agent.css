@@ -211,6 +211,12 @@
   font: var(--text-body);
 }
 
+/* A vendored part Base UI hides keeps hidden (a folded trace row's input and output): with no preflight, the
+   browser's own [hidden] rule loses to any display utility on the part (ToolContent's flex). */
+[data-slot][hidden]:not([hidden="until-found"]) {
+  display: none !important;
+}
+
 .agent [data-slot="tool-header"][data-panel-open] [data-slot="tool-chevron"] {
   rotate: 90deg;
 }
@@ -330,18 +336,6 @@
   background: transparent;
   color: var(--accent);
   text-decoration-line: underline;
-}
-
-.agent-approval-note,
-.agent-approval-queued,
-.agent-approval-message {
-  margin: 0;
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.agent-approval-note {
-  color: var(--warn-ink);
 }
 
 /* Buttons: --h-control pills on --bg-surface with --e-raised; hover lays --bg-hover over them. */

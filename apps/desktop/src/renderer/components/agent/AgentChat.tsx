@@ -14,7 +14,6 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } f
 import { AgentSparkIcon } from './agent-icons';
 import { AgentToolCard, drawsSurface } from './AgentToolCard';
 import { ChatgptErrorBanner } from './AgentChatgpt';
-import { Markdown } from './markdown';
 
 // The selected chat (`agent-panel.feature.md`, Chat and The chat on AI Elements; plan
 // `docs/plans/agent-ai-elements.md`, Decisions 4–7 and 10): its messages oldest first, the last turn's error
@@ -23,7 +22,7 @@ import { Markdown } from './markdown';
 // Markdown (`markdown.tsx`: an allowlist of the parsed tree, never an HTML string), the cards its accepted
 // `show_surface` calls drew (inline, after the text, in call order), then a footer: Copy (main writes the
 // reply's raw Markdown: `agent.copyMessage`) and, on the last reply while no turn runs, Retry (the last user
-// message again: its text, or its skill and note). The list follows the stream while it is scrolled to the
+// message's text again; a skill run has none). The list follows the stream while it is scrolled to the
 // bottom and leaves the user's place alone otherwise.
 //
 // A surface's suggestions (`agent-surfaces.feature.md`, suggestions-rest-while-running) and the empty chat's
@@ -33,6 +32,8 @@ import { Markdown } from './markdown';
 // `SURFACE_NOT_DRAWN_MESSAGE` in its place and nothing else of the panel changes.
 
 const AgentSurface = lazy(() => import('./AgentSurface'));
+// The Markdown parser loads with the first reply, not with the chrome; until it has, a reply shows as plain text.
+const Markdown = lazy(() => import('./markdown'));
 
 /** Catches a failed load or a throwing view of one surface. */
 class SurfaceBoundary extends Component<{ readonly children: ReactNode }, { readonly failed: boolean }> {
@@ -113,14 +114,20 @@ function CopyAction({ chatId, messageId }: { readonly chatId: string; readonly m
     return () => clearTimeout(timer);
   }, [copied]);
   return (
-    <MessageAction
-      label={copied ? AGENT_MESSAGE_ACTIONS.copied : AGENT_MESSAGE_ACTIONS.copy}
-      data-testid={AGENT_CHAT_TEST_IDS.copy}
-      data-copied={copied}
-      onClick={() => void agentActions.copyMessage(chatId, messageId).then((ok) => setCopied(ok))}
-    >
-      {copied ? <CheckIcon /> : <CopyIcon />}
-    </MessageAction>
+    <>
+      <MessageAction
+        label={copied ? AGENT_MESSAGE_ACTIONS.copied : AGENT_MESSAGE_ACTIONS.copy}
+        data-testid={AGENT_CHAT_TEST_IDS.copy}
+        data-copied={copied}
+        onClick={() => void agentActions.copyMessage(chatId, messageId).then((ok) => setCopied(ok))}
+      >
+        {copied ? <CheckIcon /> : <CopyIcon />}
+      </MessageAction>
+      {/* "Copied" is announced, not only shown as the button's new name. */}
+      <span className="tw:sr-only" role="status" data-testid={AGENT_CHAT_TEST_IDS.copyStatus}>
+        {copied ? AGENT_MESSAGE_ACTIONS.copied : ''}
+      </span>
+    </>
   );
 }
 
@@ -152,8 +159,9 @@ function AssistantMessage({
       ) : null}
       {message.text !== '' || message.streaming ? (
         <MessageContent from="assistant" data-testid="agent-assistant-text">
-          <Markdown text={message.text} />
-          {message.streaming ? <span className="agent-caret" aria-hidden="true" /> : null}
+          <Suspense fallback={<p className="tw:my-0 tw:text-sm tw:whitespace-pre-wrap tw:wrap-anywhere">{message.text}</p>}>
+            <Markdown text={message.text} trailer={message.streaming ? <span key="caret" className="agent-caret" aria-hidden="true" /> : null} />
+          </Suspense>
         </MessageContent>
       ) : null}
       {surfaces.length > 0 ? (
@@ -265,16 +273,25 @@ export function AgentChat({
   const lastReply = messages.findLastIndex((message) => message.kind === 'assistant');
   const chatId = active?.id ?? null;
   const pressSurface = useCallback((label: string) => agentActions.send(chatId, label).then((result) => result === 'started'), [chatId]);
-  const start = useCallback((label: string) => void agentActions.send(chatId, label), [chatId]);
+  // A starter's or Retry's send latches until main answers and, once a turn started, until it shows as running,
+  // so a double press sends once (a second would only be refused as busy).
+  const [sending, setSending] = useState(false);
+  useEffect(() => setSending(false), [running, messages.length]);
+  const latchedSend = useCallback(
+    (text: string) => {
+      setSending(true);
+      void agentActions.send(chatId, text).then((result) => {
+        if (result !== 'started') setSending(false);
+      });
+    },
+    [chatId],
+  );
+  const start = useCallback((label: string) => (sending ? undefined : latchedSend(label)), [sending, latchedSend]);
   const lastUserMessage = lastUser >= 0 ? messages[lastUser] : undefined;
+  // Retry resends a typed message only: a skill run's shown text is built from its inputs and the page, not the
+  // request that ran it, so it has no Retry.
   const retry =
-    !running && lastUserMessage?.kind === 'user' && lastReply > lastUser
-      ? () =>
-          void agentActions.send(
-            chatId,
-            lastUserMessage.skill !== undefined ? { skillId: lastUserMessage.skill.id, ...(lastUserMessage.text !== '' ? { userNote: lastUserMessage.text } : {}) } : lastUserMessage.text,
-          )
-      : null;
+    !running && !sending && lastUserMessage?.kind === 'user' && lastUserMessage.skill === undefined && lastReply > lastUser ? () => latchedSend(lastUserMessage.text) : null;
 
   // A new chat starts at its end.
   useLayoutEffect(() => {
@@ -290,7 +307,7 @@ export function AgentChat({
       {active?.truncated ? <p className="agent-truncated">Earlier messages are not shown.</p> : null}
       {messages.length === 0 ? (
         setup.ready ? (
-          <EmptyChat running={running} onStart={start} />
+          <EmptyChat running={running || sending} onStart={start} />
         ) : (
           <SetupHint setup={setup} onOpenSettings={onOpenSettings} />
         )

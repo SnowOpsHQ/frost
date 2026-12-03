@@ -3354,6 +3354,14 @@ export const TAILWIND_FENCE = {
   readonly spacing: TokenName;
 };
 
+/**
+ * The Base UI parts the renderer may import (plan `docs/plans/agent-ai-elements.md`, Decision 2): each was read
+ * and run under the chrome's CSP (`style-src 'self'`, `trusted-types 'none'`) and draws no `<style>` element, no
+ * script and no Trusted Types policy. Others do (Select, ScrollArea, Tabs and Slider render a `<style>` or a
+ * prehydration `<script>` in 1.9.0), and the package root re-exports them all, so it may not be imported either.
+ */
+export const BASE_UI_ALLOWED_IMPORTS = ['@base-ui/react/menu', '@base-ui/react/popover', '@base-ui/react/collapsible'] as const;
+
 const SHADCN_UI = { repository: 'github.com/shadcn-ui/ui', commit: 'c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7', licence: 'MIT' } as const;
 const AI_ELEMENTS = { repository: 'github.com/vercel/ai-elements', commit: 'ca8be600bfd01b3131f9bf6134b51602a71f4374', licence: 'Apache-2.0' } as const;
 

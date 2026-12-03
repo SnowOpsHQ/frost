@@ -301,6 +301,8 @@ export const AGENT_CHAT_TEST_IDS = {
   /** The reply's footer and its buttons. */
   footer: 'agent-message-footer',
   copy: 'agent-message-copy',
+  /** The polite live region that announces "Copied". */
+  copyStatus: 'agent-message-copy-status',
   retry: 'agent-message-retry',
   /** The empty chat's starter prompts. */
   starters: 'agent-starters',

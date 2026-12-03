@@ -576,6 +576,51 @@ test('agent-toolbar-menus', async () => {
   await page.getByTestId('agent-settings-toggle').click();
   await expect(page.getByTestId('agent-model')).toHaveValue('google/gemini-4-argon');
   await expect(page.getByTestId('agent-reasoning')).toHaveValue('medium');
+  // Base UI's menus injected no stylesheet.
+  expect(await page.evaluate(() => document.querySelectorAll('style').length)).toBe(0);
+  expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);
+  expect(reports).toEqual([]);
+});
+
+test('agent-trace-folds-under-csp', async () => {
+  await launchWith([{ toolCalls: [{ toolName: 'page_text', input: {} }] }, { text: ['I read the page.'] }], '/markup');
+  const reports: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy|Trusted Type/i.test(message.text())) reports.push(message.text());
+  });
+  await send('What does this page say?');
+  const row = toolCards().first();
+  await expect(row).toHaveAttribute('data-status', 'done');
+  // Folded, the row's input and output are in the document but not shown (Base UI's `hidden` holds against the
+  // part's own display utility).
+  const input = row.getByTestId('agent-tool-input');
+  const output = row.getByTestId('agent-tool-output');
+  await expect(input).toHaveCount(1);
+  await expect(input).toBeHidden();
+  await expect(output).toBeHidden();
+  // A click opens it; Enter on the row's button folds it again.
+  const toggle = row.getByTestId(AGENT_CHAT_TEST_IDS.traceToggle);
+  await toggle.click();
+  await expect(input).toBeVisible();
+  await expect(output).toBeVisible();
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(output).toBeHidden();
+  // The Skill menu (Base UI's Popover) opens, searches and closes with Escape.
+  await page.getByTestId('agent-skill-picker').click();
+  const search = page.getByTestId('agent-skill-search');
+  await expect(search).toBeVisible();
+  await search.fill('zzz-no-such-skill');
+  await expect(page.getByTestId('agent-skill-no-match')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveCount(0);
+  // Opened again, its search starts empty.
+  await page.getByTestId('agent-skill-picker').click();
+  await expect(page.getByTestId('agent-skill-search')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  // The Collapsible and the Popover injected no stylesheet, and nothing was refused.
+  expect(await page.evaluate(() => document.querySelectorAll('style').length)).toBe(0);
+  expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);
   expect(reports).toEqual([]);
 });
 
