@@ -3,7 +3,7 @@
 Spec: `specs/workspace-layout.spec.ts` (`WORKSPACE_GAP`, `SHEET_RADIUS`, `workspaceRowChrome`,
 `workspaceRowWidth`, `pageViewRadius`, `RENDER_DEVICE_OUTLINE_RADIUS`, `WORKSPACE_SHEETS`,
 `PAGE_AREA_COLLAPSES`, `NARROW_WINDOW`, `SEO_BODY_NARROW_PADDING`, `WORKSPACE_GAP_TIGHT`,
-`TIGHT_WORKSPACE_BELOW`, `workspaceGap`, `NARROW_PANEL_WRAPS`). Signal step 3, the last surface: how the pieces sit in the window, not their
+`TIGHT_WORKSPACE_BELOW`, `workspaceGap`, `NARROW_PANEL_WRAPS`, `PAGE_FRAME`). Signal step 3, the last surface: how the pieces sit in the window, not their
 interiors (`design-tokens.feature.md`). Source: the approved canvas's light and dark main screens, its
 agent, Settings and palette screens, and its token sheet (`--r-lg`: "sheets, rail, page card,
 palette"). Code: `apps/desktop/src/renderer/styles.css` (Layout, Workspace, Page area, SEO sidebar,
@@ -26,26 +26,78 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   edge are gone.
 - **The page sheet** (plan v4 D1; `tabs.feature.md`, The page header). A `.page-sheet` takes the page
   column's place in the workspace row (its flex rules and `min-width: min(var(--page-min-width), 100%)`)
-  and holds, in order, the page header (the tabs and New tab), the render notes row while open
-  (`render-profile.feature.md`, The notes row: it pushes the page column down) and the page
-  column. It is `--bg-sheet` with `--e-sheet` and `--r-lg`, clips to its corners, and its forced-colours
-  edge is a 1px transparent **outline** (outside the box), so its inset is exactly `PAGE_SHEET_INSET`
-  (`--space-1`, 4px) and the page card's `PAGE_CARD_RADIUS` (`--r-md`, 12px) is concentric with its 16.
+  and holds, in order, the page header (the tabs and New tab) and the page frame. It is `--bg-sheet`
+  with `--e-sheet` and `--r-lg`, clips to its corners, and its forced-colours edge is a 1px transparent
+  **outline** (outside the box), so its inset is exactly `PAGE_SHEET_INSET` (`--space-1`, 4px) and the
+  frame's and page card's `PAGE_CARD_RADIUS` (`--r-md`, 12px) is concentric with its 16. It declares
+  the frame's edge colour (`PAGE_FRAME.edgeProperty`, `--page-edge`), which the frame and the active
+  tab both read.
   The page column keeps every child and rule it had (`PAGE_AREA_COLLAPSES`, the bands and the sheets
-  that replace the page, the palette's parent) and is padded `0 --space-1 --space-1`: one inset, in one
-  place, that a collapsed page area cannot double. `PAGE_MIN_WIDTH` (320) is the sheet's outer width:
+  that replace the page, the palette's parent) and has no padding: the frame's margin
+  (`0 --space-1 --space-1`) is the one inset, in one place, that a collapsed page area cannot double.
+  `PAGE_MIN_WIDTH` (320) is the sheet's outer width:
   the page column's minimum is 0 and the page area keeps none of its own, so the view may be 312px
   wide; no sidebar arithmetic and no narrow-window constant moved.
+- **The page frame** (`PAGE_FRAME`; the folder tabs, `tabs.feature.md`, The page header). A
+  `.page-frame` right under the page header holds, in order, the render notes row while open
+  (`render-profile.feature.md`, The notes row: it pushes the page column down) and the page column. It
+  is `--bg-surface` at `--r-md`, `PAGE_SHEET_INSET` in from the sheet's sides and foot (its margin), a
+  flex column that takes the sheet's height under the header, and its top is a lip: `--space-1`
+  (`PAGE_FRAME.lip`) of padding above whatever comes first in it. Its edge is `PAGE_FRAME.ring`, a 1px
+  box-shadow of `--page-edge` outside its box (the page card inside keeps the sheet's inset, so no
+  bounds moved sideways), with a transparent 1px outline as the edge forced colours draw. `--page-edge`
+  is `PAGE_FRAME.edgeColour`: the theme's `--text` at 12% over `--bg-sheet`, an opaque colour, because
+  the active tab, its two flares and the frame each draw a stretch of one outline and those stretches
+  meet and overlap; a translucent ring (`--e-ring`, `--e-sheet`) would darken where they do. The page
+  moves down by the lip: main's bounds come from the page card's measured box, so the view follows.
+  - **Decision: everything between the tabs and the page is inside the frame.** The active tab always
+    joins the frame, and the frame runs unbroken from the lip to the page card, as browsers draw an
+    infobar between the tabs and the page. Each case:
+    1. **A page** (the default): the lip, then the page card (`.page-area`) filling the frame's width,
+       its foot on the frame's foot. The native view's corners stay rounded (`pageViewRadius`, 12):
+       behind its top corners is the frame's `--bg-surface`, so lip and page read as one card, on a
+       white page and a black one; its bottom corners are the frame's.
+    2. **The new-tab view, the error and crash panels**: they fill the page card, as before.
+    3. **The render notes row** (`render-profile.feature.md`): the first thing in the frame, under the
+       lip, on the frame's `--bg-surface` (its own fill is the same token), `--space-1` in from the
+       frame's sides with `--space-1` under it, then the page card. Its 1px border is the frame's edge
+       colour (`--page-edge`): the row and the page under it share the frame's fill and the page card
+       draws no ring, so without it the browser's notes would read as part of a white page. Its
+       `min(30%, 120px)` is now of the frame (the box it is in).
+    4. **The command palette's band** (`command-palette.feature.md`): at the top of the page column,
+       under the lip (or the notes row), transparent, so it is the frame's `--bg-surface`; its
+       `--e-ring` card is now `--space-1` in from the frame's sides too (padding `0 --space-1
+       --space-1`), so its ring never lies on the frame's edge.
+    5. **The sheets that take the page's place** (History, Projects, the screenshot editor, Settings,
+       Help's frame with Crawl and AI answers): they stand where the page card stands, under the same
+       lip, filling the frame's width to its foot at `--r-md`, their fills their own (Settings keeps
+       its `--bg-sheet`), with no ring of their own. Where a sheet's fill is not the frame's (Settings),
+       the lip and the frame behind the sheet's rounded top corners show as `--bg-surface`: the active
+       tab joins that band, not the sheet's own fill, as it joins the lip above a page.
+    6. **A Projects capture run's band**: a `--bg-surface` sheet under the lip, `--space-1` above the
+       page card, inside the frame, with a 1px line in the frame's edge colour under it
+       (`box-shadow: 0 1px 0 var(--page-edge)`), which sets the band off a white page as the notes row's
+       border does. Its foot is square, so the line is a straight rule from one side of the frame to
+       the other.
+    7. **The render menu's custom field** (`.page-header[data-mode='custom']`): it takes the header's
+       place (wrapping to more rows); there is no tab to attach, and the frame, its lip and its top edge
+       stay right under the header, wherever its foot is.
+    8. **HTML fullscreen**: the view fills the window (radius 0) and covers the header and the frame;
+       nothing changes.
+    None needed a new layout track or main-process bounds maths: one wrapper element in `App.tsx`
+    around the notes row and the page column.
 - **Sheets** (`WORKSPACE_SHEETS`): every one has its `radius` corners and clips its content to them.
   The SEO rail, the SEO sheet, the page sheet, the open agent panel and the DevTools drawer are
-  `--r-lg` (`SHEET_RADIUS`); the page card and the sheets that fill the page column in its place are
-  `--r-md` (`PAGE_CARD_RADIUS`), inside the page sheet. The SEO rail, the SEO sheet, the open agent
+  `--r-lg` (`SHEET_RADIUS`); the page frame, the page card and the sheets that fill the page column
+  in its place are `--r-md` (`PAGE_CARD_RADIUS`), inside the page sheet. The SEO rail, the SEO sheet, the open agent
   panel and the DevTools drawer are `--bg-sheet` with `--e-sheet` ("rail, sidebar, agent panel")
   and a transparent 1px border inside their own widths (forced colours drop the shadow and repaint
-  the fill, and draw the border). The page card (`.page-area`) is `--bg-surface` with
-  `--e-ring`, as on the canvas; the sheets that fill the page column in its place (History, Projects,
-  the screenshot editor, Settings, and Help's frame, which also holds Crawl and AI answers) keep their
-  own fills and take the page card's shape: `--r-md`, `--e-ring`. Their forced-colours edge is a
+  the fill, and draw the border). The page frame is `--bg-surface` with `PAGE_FRAME.ring`; the page
+  card (`.page-area`) is `--bg-surface` with no elevation (the frame's ring is its edge; it had
+  `--e-ring`, as on the canvas, before the folder tabs); the sheets that fill the page column in its
+  place (History, Projects, the screenshot editor, Settings, and Help's frame, which also holds Crawl
+  and AI answers) keep their own fills and take the page card's shape: `--r-md`, no elevation. Their
+  forced-colours edge (and the frame's) is a
   transparent 1px **outline** outside the box: the native view covers the page card's whole box,
   border included, and a border would move the sheets' content. The SEO sidebar's and agent panel's
   wrappers (`.seo`, `.agent`) are plain flex boxes with no fill or edge of their own; the SEO sidebar
@@ -146,13 +198,15 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `--space-3` under each (the canvas's band slot), so their edges line up with the sheets' and a band
   pushes the whole workspace down, alone or together, as before. Unchanged.
 - **The command palette's band** stays at the top of the page column, pushing the page card down. It
-  is transparent (the page sheet shows through; it was the window's fill) and its card is `--r-md` with
-  `--e-ring`. Its padding is `0 0 --space-1` (the canvas's `--space-3` until the page sheet: the gap
-  under it is now the sheet's inset, `PAGE_SHEET_INSET`): the card spans the column's width up to
+  is transparent (the page frame shows through; the page sheet before the folder tabs, the window's
+  fill before that) and its card is `--r-md` with `--e-ring`. Its padding is `0 --space-1 --space-1`
+  (the canvas's `--space-3` until the page sheet; `0 0 --space-1` until the folder tabs put it inside
+  the frame, whose edge its card's ring would have lain on): the card spans the band's width up to
   `--palette-width`, centred. The band's height (`PALETTE_SHEET_HEIGHT`) and the page's minimum below it
   are unchanged (`command-palette.feature.md`).
 - **Sheets in the page column.** History, Projects, the screenshot editor, Settings and Help (and
-  Crawl and AI answers in Help's frame) fill the page column as before, as rounded sheets; the page
+  Crawl and AI answers in Help's frame) fill the page column as before, as rounded sheets under the
+  frame's lip; the page
   area under them is zero-high and hidden (`PAGE_AREA_COLLAPSES`: `visibility: hidden`, so its ring
   and outline do not draw a line at the column's foot). A Projects capture run is a band of
   `--projects-run-band` above the page card, now a sheet with `--space-1` (`PAGE_SHEET_INSET`; it was
@@ -210,19 +264,23 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `gap: var(--space-3)` and no border, fill or overflow clip; `.agent` has no border or fill; the
   status bar has no border and no fill; no rule in any renderer stylesheet draws a `--divider` edge on
   `.workspace-stack`, `.seo`, `.seo-panel`, `.agent`, `.status-bar` or `.devtools`; the command
-  palette's band is padded `0 0 --space-1` and transparent, its card `--r-md`, and a running Projects
-  band's bottom margin is `--space-1`.
+  palette's band is padded `0 --space-1 --space-1` and transparent, its card `--r-md`, and a running Projects
+  band's bottom margin is `--space-1`; that band has a square foot with a `0 1px 0 var(--page-edge)`
+  line under it, and the render notes row a `1px solid var(--page-edge)` border.
 - **Scenario: page-sheet-holds-the-header-and-the-page-column** (same file) — `.page-sheet` is a flex
-  column, `flex: 1 1 auto`, `min-width: min(var(--page-min-width), 100%)`, `min-height: 0`; `.page-column`
-  is padded `0 --space-1 --space-1` (`PAGE_SHEET_INSET`) with `min-width: 0`, and `.page-area` sets no
-  minimum width; `SHEET_RADIUS` less `PAGE_SHEET_INSET` is `PAGE_CARD_RADIUS` (concentric corners); in
-  `App.tsx` the page sheet holds the page header, then the page column with the page area, between the
-  SEO sidebar and the agent panel.
+  column, `flex: 1 1 auto`, `min-width: min(var(--page-min-width), 100%)`, `min-height: 0`, and declares
+  `--page-edge` as `PAGE_FRAME.edgeColour`; `.page-frame` is a flex column, `flex: 1 1 auto`, `min-width:
+  0`, `min-height: 0`, its margin `0 --space-1 --space-1` (`PAGE_SHEET_INSET`) and its top padding
+  `PAGE_FRAME.lip`; `.page-column` has no padding, `min-width: 0`, and `.page-area` sets no minimum
+  width; `SHEET_RADIUS` less `PAGE_SHEET_INSET` is `PAGE_CARD_RADIUS` (concentric corners); in `App.tsx`
+  the page sheet holds the page header, then the page frame with the render notes row and the page
+  column with the page area, between the SEO sidebar and the agent panel.
 - **Scenario: sheets-are-rounded-and-raised** (same file) — every `WORKSPACE_SHEETS` entry resolves
   (its stylesheet, then `styles.css`, which loads last) its `radius` as its border radius (`--r-lg`
-  for the page sheet and the sheets beside it, `--r-md` for the page card and the sheets that replace
-  it), its `fill` as
-  its background, its `elevation` as its box-shadow, its edge (`border: 1px solid transparent`, or
+  for the page sheet and the sheets beside it, `--r-md` for the page frame, the page card and the
+  sheets that replace it), its `fill` as
+  its background, its `elevation` as its box-shadow (`PAGE_FRAME.ring` for the frame, none for what is
+  inside it), its edge (`border: 1px solid transparent`, or
   `outline: 1px solid transparent`) and an overflow that clips (`clip`, or the `hidden` / `auto` it
   had).
 - **Scenario: page-area-collapses-hide-it** (same file) — every rule that sets the page area's

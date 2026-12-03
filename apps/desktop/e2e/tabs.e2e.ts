@@ -1,4 +1,4 @@
-// Spec: specs/tabs.spec.ts (MAX_TABS, NEW_TAB_LABEL, NOTICE_MESSAGES, RESERVED_TAB_SHORTCUTS, CHROME_ROW, PAGE_HEADER, CHROME_ROW_HEIGHT_PX, PAGE_HEADER_HEIGHT_PX, TAB_MIN_WIDTH_PX, ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, TYPICAL_ORIGIN, CHROME_ROW_FIXED_PX, CHROME_ROW_MIN_FIT_PX, CHROME_MIN_CONTENT_WIDTH_PX),
+// Spec: specs/tabs.spec.ts (MAX_TABS, NEW_TAB_LABEL, NOTICE_MESSAGES, RESERVED_TAB_SHORTCUTS, CHROME_ROW, PAGE_HEADER, CHROME_ROW_HEIGHT_PX, PAGE_HEADER_HEIGHT_PX, TAB_MIN_WIDTH_PX, ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, TYPICAL_ORIGIN, CHROME_ROW_FIXED_PX, CHROME_ROW_MIN_FIT_PX, CHROME_MIN_CONTENT_WIDTH_PX, FOLDER_TAB, PAGE_HEADER_LEAST_WIDTH_PX),
 // specs/title-bar.spec.ts (chromeRowInset, TRAFFIC_LIGHT_POSITION, TRAFFIC_LIGHTS_ZONE_PX, CAPTION_BUTTONS_WIDTH_PX, WINDOW_DRAG_STRIP_PX) · Acceptance: specs/tabs.feature.md (End to end)
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -12,16 +12,18 @@ import {
   CHROME_ROW_FIXED_PX,
   CHROME_ROW_HEIGHT_PX,
   CHROME_ROW_MIN_FIT_PX,
+  FOLDER_TAB,
   MAX_TABS,
   NEW_TAB_LABEL,
   NOTICE_MESSAGES,
   PAGE_HEADER,
   PAGE_HEADER_HEIGHT_PX,
+  PAGE_HEADER_LEAST_WIDTH_PX,
   TAB_MIN_WIDTH_PX,
   TYPICAL_ORIGIN,
 } from '@app/specs/browser.spec';
 import { PAGE_MIN_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { PAGE_SHEET_INSET } from '@app/specs/workspace-layout.spec';
+import { PAGE_CARD_RADIUS, PAGE_FRAME, PAGE_SHEET_INSET } from '@app/specs/workspace-layout.spec';
 import { CAPTION_BUTTONS_WIDTH_PX, chromeRowInset, rowIsTitleBar, TRAFFIC_LIGHT_POSITION, TRAFFIC_LIGHTS_ZONE_PX, WINDOW_DRAG_STRIP_PX, type TitleBarPlatform } from '@app/specs/title-bar.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
@@ -524,7 +526,7 @@ test('chrome-row-holds-address-and-tools', async () => {
 test('page-header-heads-the-page-sheet', async () => {
   await go(`${site.origin}/a`);
   await expect(activeTab()).toHaveAttribute('title', 'Page A');
-  const facts = await header().evaluate((el, ids) => {
+  const facts = await header().evaluate((el, [ids, lip]) => {
     const box = el.getBoundingClientRect();
     const sheet = el.closest('.page-sheet')!.getBoundingClientRect();
     const controls = ids.map((id) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`));
@@ -537,20 +539,23 @@ test('page-header-heads-the-page-sheet', async () => {
       height: box.height,
       found: controls.map((c) => c !== null),
       inOrder: controls.every((c, i) => i === 0 || (controls[i - 1]!.compareDocumentPosition(c!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
-      offCentre: controls.map((c) => {
+      // New tab centred in the header; the tablist from the header's top down over the frame's lip under it.
+      offCentre: controls.map((c, i) => {
         const r = c!.getBoundingClientRect();
-        return Math.abs(r.top + r.height / 2 - (box.top + box.height / 2));
+        return Math.abs(r.top + r.height / 2 - (box.top + (box.height + (i === 0 ? lip : 0)) / 2));
       }),
+      list: [list.getBoundingClientRect().top - box.top, list.getBoundingClientRect().bottom - box.bottom],
       // New tab right after the tablist, not inside it, and the header's last child: nothing else is in the header.
       newTabIsNextSibling: list.nextElementSibling === el.querySelector('[data-testid="new-tab"]'),
       newTabIsLast: el.lastElementChild === el.querySelector('[data-testid="new-tab"]') && el.querySelector('[data-testid="render-control"]') === null,
       listHoldsOnlyTabs: [...list.querySelectorAll('input, button:not([aria-hidden="true"]), [data-testid="new-tab"]')].length === 0,
       tabsInList: list.querySelectorAll('[role="tab"]').length,
-      // The page area: right under the header, the sheet's inset in from its other three edges.
+      // The page frame right under the header; the page area under its lip, the sheet's inset in from its other three edges.
+      frameTop: document.querySelector('.page-frame')!.getBoundingClientRect().top - box.bottom,
       area: { top: area.top - box.bottom, left: area.left - sheet.left, right: sheet.right - area.right, bottom: sheet.bottom - area.bottom },
       areaTop: area.top,
     };
-  }, [...PAGE_HEADER]);
+  }, [[...PAGE_HEADER], PAGE_FRAME.lip.px] as const);
   expect(facts.first).toBe(true);
   expect(facts.atTop).toEqual([0, 0, 0]);
   expect(facts.height).toBe(PAGE_HEADER_HEIGHT_PX);
@@ -561,11 +566,111 @@ test('page-header-heads-the-page-sheet', async () => {
   expect(facts.newTabIsLast).toBe(true);
   expect(facts.listHoldsOnlyTabs).toBe(true);
   expect(facts.tabsInList).toBe(1);
-  for (const [edge, value] of Object.entries(facts.area)) expect(value, edge).toBeCloseTo(edge === 'top' ? 0 : PAGE_SHEET_INSET.px, 0);
-  // The tab's view starts at the page area's top, right under the header.
+  expect(facts.list).toEqual([0, PAGE_FRAME.lip.px]);
+  expect(facts.frameTop).toBeCloseTo(0, 0);
+  for (const [edge, value] of Object.entries(facts.area)) expect(value, edge).toBeCloseTo(edge === 'top' ? PAGE_FRAME.lip.px : PAGE_SHEET_INSET.px, 0);
+  // The tab's view starts at the page area's top, under the header and the frame's lip.
   await expect
     .poll(() => app.evaluate(({ BrowserWindow }) => (BrowserWindow.getAllWindows()[0]!.contentView.children[0] as Electron.WebContentsView).getBounds().y))
     .toBe(Math.round(facts.areaTop));
+});
+
+test('active-tab-joins-the-frame', async () => {
+  // Three tabs, the second active: each tab stands on the header's foot (the frame's top edge), and the
+  // active tab and the frame are one surface with one outline.
+  await go(`${site.origin}/a`);
+  for (const name of ['b', 'c']) {
+    await page.getByTestId('new-tab').click();
+    await go(`${site.origin}/${name}`);
+    await expect(activeTab()).toHaveAttribute('title', `Page ${name.toUpperCase()}`);
+  }
+  await strip().nth(1).click();
+  await expect(strip().nth(1)).toHaveAttribute('aria-selected', 'true');
+  // Focus off the strip: a focused tab draws its ring in place of its flares.
+  await address().focus();
+  /** The header's tabs and the frame: where each stands, the active tab's colours and its flares' boxes. */
+  const facts = () =>
+    header().evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const sheet = el.closest('.page-sheet')!.getBoundingClientRect();
+      const frameEl = document.querySelector('.page-frame')!;
+      const frame = frameEl.getBoundingClientRect();
+      const tabs = [...el.querySelectorAll('.tab')];
+      const active = tabs.find((tab) => tab.querySelector('[aria-selected="true"]') !== null)!;
+      const r = active.getBoundingClientRect();
+      const style = getComputedStyle(active);
+      // A flare's box from its computed offsets against the tab's padding box (absolutely positioned: the
+      // used `left` and `bottom` are pixels from the padding box's left edge and foot).
+      const padding = { left: r.left + parseFloat(style.borderLeftWidth), bottom: r.bottom - parseFloat(style.borderBottomWidth) };
+      const flare = (which: '::before' | '::after') => {
+        const f = getComputedStyle(active, which);
+        const left = padding.left + parseFloat(f.left);
+        return { left, right: left + parseFloat(f.width), foot: padding.bottom - parseFloat(f.bottom), display: f.display, content: f.content, colour: f.borderBottomColor };
+      };
+      const probe = document.createElement('div');
+      probe.style.color = 'var(--page-edge)';
+      el.append(probe);
+      const edge = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        feet: tabs.map((tab) => tab.getBoundingClientRect().bottom - box.bottom),
+        frameTop: frame.top - box.bottom,
+        fills: [style.backgroundColor, getComputedStyle(frameEl).backgroundColor],
+        sides: [style.borderTopColor, style.borderLeftColor, style.borderRightColor],
+        footBorder: parseFloat(style.borderBottomWidth),
+        tabSides: [r.left, r.right],
+        edge,
+        flares: [flare('::before'), flare('::after')],
+        frame: { top: frame.top, left: frame.left, right: frame.right },
+        firstTab: tabs[0]!.getBoundingClientRect().left - sheet.left,
+        sheetLeft: sheet.left,
+      };
+    });
+  // The scheme is put back whatever happens: the window is shared with the scenarios after this one.
+  try {
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), scheme).toBe(scheme === 'dark');
+      const f = await facts();
+      // Every tab's foot is the header's foot, where the frame starts: no gap.
+      for (const foot of f.feet) expect(foot, scheme).toBeCloseTo(0, 0);
+      expect(f.frameTop, scheme).toBeCloseTo(0, 0);
+      // One surface: the active tab's fill is the frame's; its top and sides are the frame's edge, an opaque
+      // colour (so where the tab, its flares and the frame's ring meet nothing darkens); its foot is open
+      // (no border).
+      expect(f.fills[0], scheme).toBe(f.fills[1]);
+      // Opaque: no alpha (`color-mix` serialises as `color(srgb r g b)`; a translucent one adds `/ a`).
+      expect(f.edge, scheme).toMatch(/^(rgb\(\d+, \d+, \d+\)|color\(srgb [\d.]+ [\d.]+ [\d.]+\))$/);
+      for (const side of f.sides) expect(side, scheme).toBe(f.edge);
+      expect(f.footBorder, scheme).toBe(0);
+      // The flares are drawn (generated content, a box), in the same edge, right beside the tab, and end on
+      // the frame's top edge, inside its straight part (clear of its corners).
+      for (const flare of f.flares) {
+        expect(flare.content, scheme).toBe('""');
+        expect(flare.display, scheme).toBe('block');
+        expect(flare.colour, scheme).toBe(f.edge);
+        expect(flare.foot, scheme).toBeCloseTo(f.frame.top, 0);
+        expect(flare.left, scheme).toBeGreaterThanOrEqual(f.frame.left + PAGE_CARD_RADIUS.px);
+        expect(flare.right, scheme).toBeLessThanOrEqual(f.frame.right - PAGE_CARD_RADIUS.px);
+      }
+      // The left flare ends where the tab starts and the right one starts where it ends, less the tab's 1px
+      // border, which the flare's own edge column lies on.
+      expect(f.flares[0]!.right, scheme).toBeCloseTo(f.tabSides[0]! + 1, 0);
+      expect(f.flares[1]!.left, scheme).toBeCloseTo(f.tabSides[1]! - 1, 0);
+    }
+  } finally {
+    await page.emulateMedia({ colorScheme: null });
+  }
+  // The first tab, active: it starts FOLDER_TAB.firstTabInset in from the sheet, its left flare clear of the
+  // frame's rounded corner and inside the page sheet. Read once it is the selected tab: until then the
+  // facts are still the second tab's.
+  await strip().nth(0).click();
+  await expect(strip().nth(0)).toHaveAttribute('aria-selected', 'true');
+  await address().focus();
+  const first = await facts();
+  expect(first.firstTab).toBeCloseTo(FOLDER_TAB.firstTabInset, 0);
+  expect(first.flares[0]!.left).toBeGreaterThanOrEqual(first.frame.left + PAGE_CARD_RADIUS.px);
+  expect(first.flares[0]!.left).toBeGreaterThan(first.sheetLeft);
 });
 
 test('chrome-row-tab-order', async () => {
@@ -665,8 +770,8 @@ async function withRowWidth(width: number, body: () => Promise<void>): Promise<v
   }
 }
 
-/** The page header's least width (boot.test.ts): its padding, the active tab with its ring room, a gap and New tab. */
-const HEADER_MIN_PX = 2 * 4 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * 4) + 4 + 28;
+/** The page header's least width (boot.test.ts): its padding, the active tab with its flares' and ring's room, a gap and New tab. */
+const HEADER_MIN_PX = PAGE_HEADER_LEAST_WIDTH_PX;
 
 /** Opens 12 tabs in a 560px page header: more than its tablist holds at their minimums; restores it after. */
 async function withNarrowHeaderAndManyTabs(body: () => Promise<void>): Promise<void> {
@@ -715,12 +820,12 @@ const headerFacts = () =>
     };
   });
 
-/** The focused tab's whole pill (its × too) is inside the tablist's box. */
-const focusedPillInside = () =>
+/** The whole focused tab (its × too) is inside the tablist's box (a focused tab draws no flares). */
+const focusedTabInside = () =>
   tablist().evaluate((list) => {
-    const pill = document.activeElement?.closest('.tab')?.getBoundingClientRect();
+    const tab = document.activeElement?.closest('.tab')?.getBoundingClientRect();
     const box = list.getBoundingClientRect();
-    return pill !== undefined && pill.left >= box.left - 0.5 && pill.right <= box.right + 0.5;
+    return tab !== undefined && tab.left >= box.left - 0.5 && tab.right <= box.right + 0.5;
   });
 
 test('narrow-header-tabs-scroll', async () => {
@@ -791,7 +896,7 @@ test('narrowest-window-keeps-the-row-whole', async () => {
     const head = await headerFacts();
     expect(head.inside).toBe(true);
     await activeTab().focus();
-    await expect.poll(focusedPillInside).toBe(true);
+    await expect.poll(focusedTabInside).toBe(true);
   });
 });
 
@@ -804,12 +909,12 @@ test('narrowest-page-keeps-the-header-whole', async () => {
       const facts = await headerFacts();
       expect(facts.inside, `${width}px`).toBe(true);
       expect(facts.scrolls, `${width}px`).toBe(true);
-      // The active tab, whole at its readable minimum, and its ring room.
-      expect(facts.listWidth, `${width}px`).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX + 8 - 0.5);
+      // The active tab, whole at its readable minimum, and its flares' and ring's room.
+      expect(facts.listWidth, `${width}px`).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX + 2 * FOLDER_TAB.listPadding.px - 0.5);
       expect(facts.activeWidth, `${width}px`).toBeGreaterThanOrEqual(ACTIVE_TAB_MIN_WIDTH_PX - 0.5);
       expect(facts.newTab).toEqual([28, 28]);
       await activeTab().focus();
-      await expect.poll(focusedPillInside, `${width}px`).toBe(true);
+      await expect.poll(focusedTabInside, `${width}px`).toBe(true);
     });
   }
 });
@@ -963,12 +1068,12 @@ test('arrow-focus-brings-the-whole-tab-in', async () => {
     for (let i = 1; i < 20; i++) {
       await page.keyboard.press('ArrowRight');
       await expect(strip().nth(i)).toBeFocused();
-      await expect.poll(focusedPillInside, `ArrowRight to tab ${i}`).toBe(true);
+      await expect.poll(focusedTabInside, `ArrowRight to tab ${i}`).toBe(true);
     }
     for (let i = 18; i >= 0; i--) {
       await page.keyboard.press('ArrowLeft');
       await expect(strip().nth(i)).toBeFocused();
-      await expect.poll(focusedPillInside, `ArrowLeft to tab ${i}`).toBe(true);
+      await expect.poll(focusedTabInside, `ArrowLeft to tab ${i}`).toBe(true);
     }
   });
 });
@@ -1034,9 +1139,9 @@ test('delete-at-the-minimum-keeps-the-survivor-whole', async () => {
     await page.keyboard.press('Delete');
     await expect(strip()).toHaveCount(19);
     await expect(strip().nth(1)).toBeFocused();
-    await expect.poll(focusedPillInside, "Delete's survivor").toBe(true);
+    await expect.poll(focusedTabInside, "Delete's survivor").toBe(true);
     await chromeSettled();
-    expect(await focusedPillInside()).toBe(true);
+    expect(await focusedTabInside()).toBe(true);
   });
 });
 
@@ -1054,7 +1159,7 @@ test('tab-into-a-half-visible-active-tab', async () => {
   await page.getByTestId('new-tab').focus();
   await page.keyboard.press('Shift+Tab');
   await expect(activeTab()).toBeFocused();
-  await expect.poll(focusedPillInside).toBe(true);
+  await expect.poll(focusedTabInside).toBe(true);
 });
 
 /** The active tab's width, whether its label shows whole, and New tab's gap to the tablist's box. */
@@ -1094,17 +1199,30 @@ test('narrowing-keeps-the-active-tab-in-view', async () => {
   // Focus elsewhere: only the resize may bring the tab back, not a focus.
   await menu('focus-address-bar');
   await expect(address()).toBeFocused();
-  const activePillInside = () =>
-    tablist().evaluate((list) => {
-      const pill = list.querySelector('[role="tab"][aria-selected="true"]')?.closest('.tab')?.getBoundingClientRect();
+  /** The active tab, with its flares (`FOLDER_TAB.flare` on either side of its foot), is inside the tablist's box. */
+  const activeTabInside = () =>
+    tablist().evaluate((list, flare) => {
+      const tab = list.querySelector('[role="tab"][aria-selected="true"]')?.closest('.tab')?.getBoundingClientRect();
       const box = list.getBoundingClientRect();
-      return pill !== undefined && pill.left >= box.left - 0.5 && pill.right <= box.right + 0.5;
-    });
+      return tab !== undefined && tab.left - flare >= box.left - 0.5 && tab.right + flare <= box.right + 0.5;
+    }, FOLDER_TAB.flare.px);
+  const setHeaderWidth = (width: number) => header().evaluate((el, w) => el.style.setProperty('width', `${w}px`), width);
   await withHeaderWidth(1200, async () => {
-    await expect.poll(activePillInside).toBe(true);
+    await expect.poll(activeTabInside).toBe(true);
     // Straight from 1200 to the header's least width (withHeaderWidth's own width, without restoring in between).
-    await header().evaluate((el, w) => el.style.setProperty('width', `${w}px`), HEADER_MIN_PX);
-    await expect.poll(activePillInside, 'the active tab after the header narrowed').toBe(true);
+    await setHeaderWidth(HEADER_MIN_PX);
+    await expect.poll(activeTabInside, 'the active tab after the header narrowed').toBe(true);
+    await expect(address()).toBeFocused();
+  });
+  // Many tabs, the last one active at the tablist's end, its right flare inside the end padding: narrowing by
+  // one flare's width (less than that padding) leaves the tab's own box in view and would cut its flare.
+  await withHeaderWidth(560, async () => {
+    await openTabs(12);
+    await menu('focus-address-bar');
+    await expect(address()).toBeFocused();
+    await expect.poll(activeTabInside).toBe(true);
+    await setHeaderWidth(560 - FOLDER_TAB.flare.px);
+    await expect.poll(activeTabInside, "the active tab's flare after the header narrowed by its width").toBe(true);
     await expect(address()).toBeFocused();
   });
 });

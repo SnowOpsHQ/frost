@@ -7,9 +7,10 @@
  * The approved canvas draws the workspace as floating sheets: rounded cards (`--r-lg`) on the
  * window's `--bg-window`, `--space-3` apart and `--space-3` in from the window's left and right edges,
  * with no rules between them. The page has a sheet of its own (layout 1A of the Browser-menu plan): the
- * page sheet, headed by the tab strip (`PAGE_HEADER`, `tabs.spec.ts`), with the page card
- * `PAGE_SHEET_INSET` inside it. The page is a native view (`WebContentsView`) laid over the page card's
- * box; main rounds its corners with `View.setBorderRadius()` to the card's radius (`pageViewRadius`).
+ * page sheet, headed by the tab strip (`PAGE_HEADER`, `tabs.spec.ts`), with the page frame (`PAGE_FRAME`)
+ * `PAGE_SHEET_INSET` inside it and the page card in the frame. The page is a native view
+ * (`WebContentsView`) laid over the page card's box; main rounds its corners with
+ * `View.setBorderRadius()` to the card's radius (`pageViewRadius`).
  */
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH_RANGE, SIDEBAR_RAIL_WIDTH } from './seo-sidebar.spec';
 import { CHROME_MIN_CONTENT_WIDTH_PX } from './tabs.spec';
@@ -45,18 +46,43 @@ export function workspaceGap(width: number): number {
 export const SHEET_RADIUS = { token: '--r-lg', px: 16 } as const;
 
 /**
- * The page sheet's inset (`workspace-layout.feature.md`, The page sheet): the page column sits under
- * the page header and `--space-1` in from the sheet's other three edges (one padding on the column, so
- * a collapsed page area cannot double it).
+ * The page sheet's inset (`workspace-layout.feature.md`, The page sheet): the page frame sits under the
+ * page header and `--space-1` in from the sheet's other three edges (one margin, on the frame; the page
+ * column inside it has no padding, so a collapsed page area cannot double it).
  */
 export const PAGE_SHEET_INSET = { token: '--space-1', px: 4 } as const;
 
 /**
- * The corner of what fills the page column (the page card, the native page view, the sheets that take
- * the card's place and the command palette's card): `--r-md`, concentric with the page sheet's
- * `SHEET_RADIUS` at `PAGE_SHEET_INSET` in.
+ * The corner of the page frame and of what fills the page column (the page card, the native page view,
+ * the sheets that take the card's place and the command palette's card): `--r-md`, concentric with the
+ * page sheet's `SHEET_RADIUS` at `PAGE_SHEET_INSET` in.
  */
 export const PAGE_CARD_RADIUS = { token: '--r-md', px: 12 } as const;
+
+/**
+ * The page frame (`workspace-layout.feature.md`, The page frame; the folder tabs, `tabs.feature.md`): one
+ * `--bg-surface` card at `PAGE_CARD_RADIUS`, `PAGE_SHEET_INSET` in from the page sheet's sides and foot,
+ * right under the page header. It holds, in order, the render notes row while open and the page column
+ * (the palette's band, the sheets, the page card), so everything between the tabs and the page is inside
+ * one outline. Its top is a `lip` of `--bg-surface` above the page card (or the row under it) that the
+ * active tab joins, so the join reads the same on a white page and a black one; the native view's top
+ * corners, rounded with the rest (`pageViewRadius`), show the lip behind them.
+ *
+ * Its edge is ONE line, drawn by the frame and the active tab alike: `edgeProperty`, declared on the
+ * page sheet as `edgeColour`, an opaque colour (the theme's text at 12% over the sheet: `TAB_STRIP.edge`, `design-tokens.spec.ts`), so where
+ * the frame's ring, the tab's border and its flares meet or overlap the line keeps one strength (a
+ * translucent ring, as `--e-ring`, darkens where two strokes overlap). The frame draws it as `ring`, a
+ * box-shadow 1px outside its box (so the page card keeps the sheet's inset), and a transparent 1px
+ * outline as the edge forced colours draw. The page card and the sheets in the column draw no ring of
+ * their own (it would double the frame's along their sides and foot).
+ */
+export const PAGE_FRAME = {
+  selector: '.page-frame',
+  lip: { token: '--space-1', px: 4 },
+  edgeProperty: '--page-edge',
+  edgeColour: 'color-mix(in srgb, var(--text) 12%, var(--bg-sheet))',
+  ring: '0 0 0 1px var(--page-edge)',
+} as const;
 
 /**
  * What the workspace row spends on anything but the page and the open panels' own widths, inside the
@@ -98,9 +124,11 @@ export const RENDER_DEVICE_OUTLINE_RADIUS = pageViewRadius({ fullscreen: false }
 
 /**
  * The sheets of the workspace and how each is drawn: its corner, its fill, its elevation and the edge
- * forced colours draw (they drop box-shadows and repaint fills). `border`: a transparent 1px border
+ * forced colours draw (they drop box-shadows and repaint fills). Inside the page frame (`PAGE_FRAME`) the
+ * page card and the sheets that fill the page column in its place have no elevation: the frame's ring is
+ * their edge. `border`: a transparent 1px border
  * inside the sheet's own width; `outline`: a transparent 1px outline outside its box, for the page sheet
- * (so its inset is exactly `PAGE_SHEET_INSET`), the page card (whose box the native view covers, border
+ * (so its inset is exactly `PAGE_SHEET_INSET`), the page frame (likewise), the page card (whose box the native view covers, border
  * and all) and the sheets that fill the page column in its place. The workspace's own sheets have
  * `SHEET_RADIUS` corners, what fills the page column `PAGE_CARD_RADIUS`; each clips its content to them.
  *
@@ -115,7 +143,8 @@ export interface WorkspaceSheet {
   readonly stylesheet: string;
   readonly radius: typeof SHEET_RADIUS.token | typeof PAGE_CARD_RADIUS.token;
   readonly fill: '--bg-sheet' | '--bg-surface';
-  readonly elevation: '--e-sheet' | '--e-ring';
+  /** A token's box-shadow; `page-edge`: `PAGE_FRAME.ring`; `none`: no box-shadow (inside the page frame). */
+  readonly elevation: '--e-sheet' | '--e-ring' | 'page-edge' | 'none';
   readonly edge: 'border' | 'outline';
 }
 
@@ -123,14 +152,15 @@ export const WORKSPACE_SHEETS = [
   { name: 'SEO rail', selector: '.seo-rail', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
   { name: 'SEO sheet', selector: '.seo-panel', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
   { name: 'page sheet', selector: '.page-sheet', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'outline' },
-  { name: 'page card', selector: '.page-area', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
+  { name: 'page frame', selector: '.page-frame', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'page-edge', edge: 'outline' },
+  { name: 'page card', selector: '.page-area', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'agent panel', selector: '.agent-main', stylesheet: 'components/agent/agent.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
   { name: 'DevTools drawer', selector: '.devtools', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
-  { name: 'History', selector: '.history-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
-  { name: 'Projects', selector: '.projects-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
-  { name: 'screenshot editor', selector: '.shot-editor-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
-  { name: 'Settings', selector: '.settings-sheet', stylesheet: 'settings.css', radius: '--r-md', fill: '--bg-sheet', elevation: '--e-ring', edge: 'outline' },
-  { name: 'Help, Crawl and AI answers', selector: '.help-sheet', stylesheet: 'help.css', radius: '--r-md', fill: '--bg-surface', elevation: '--e-ring', edge: 'outline' },
+  { name: 'History', selector: '.history-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
+  { name: 'Projects', selector: '.projects-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
+  { name: 'screenshot editor', selector: '.shot-editor-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
+  { name: 'Settings', selector: '.settings-sheet', stylesheet: 'settings.css', radius: '--r-md', fill: '--bg-sheet', elevation: 'none', edge: 'outline' },
+  { name: 'Help, Crawl and AI answers', selector: '.help-sheet', stylesheet: 'help.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
 ] as const satisfies readonly WorkspaceSheet[];
 
 /**

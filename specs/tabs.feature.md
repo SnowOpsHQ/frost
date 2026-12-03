@@ -130,21 +130,50 @@ Phase 1 Task 2. Each scenario maps to one named test.
     - **Minimum window width** with the controls: `CHROME_MIN_CONTENT_WIDTH_PX` plus
       `chromeRowInset(platform)`, the room the row gives the window controls (0 on Linux).
 - **The page header** (`PAGE_HEADER`): the top of the page sheet (`workspace-layout.feature.md`, The
-  page sheet), `PAGE_HEADER_HEIGHT_PX` (40px) high, on the sheet's `--bg-sheet`, `--space-1` in from the
-  sheet's sides. It holds the tablist and New tab (its next sibling, never inside it: a `tablist` holds
-  only `tab`s), and nothing else (the render menu's custom field takes its place while open,
+  page sheet), `PAGE_HEADER_HEIGHT_PX` (40px) high, on the sheet's `--bg-sheet`, right above the page
+  frame (`PAGE_FRAME`). It holds the tablist and New tab (its next sibling, never inside it: a `tablist`
+  holds only `tab`s), and nothing else (the render menu's custom field takes its place while open,
   `render-profile.feature.md`). The tablist takes all the header's width New tab does not, so New tab
-  is at the header's end. Tabs are `--h-chip` (28px) pills that share the tablist's width equally up to
-  224px each and stop there; New tab is `--h-chip`, so its focus ring fits the header.
+  is at the header's end, `--space-1` in from the sheet's side and centred in the header. Tabs are
+  folder tabs (`FOLDER_TAB`, below) that share the tablist's width equally up to 224px each and stop
+  there; New tab is `--h-chip`, so its focus ring fits the header.
+  - **Decision (the owner's option A of the attached-tabs mockups): folder tabs.** The active tab and
+    the frame around the page are one surface with one outline. Every tab is `FOLDER_TAB.height`
+    (`--h-control`, 34px) high with its foot on the header's foot, its top corners `--r-sm`, its foot
+    square, and a 1px border: transparent on a background tab, the frame's edge colour
+    (`PAGE_FRAME.edgeProperty`) round the active tab's top and sides. The active tab's foot has no
+    border, 1px of padding in its place: a border's width snaps to whole device pixels and an offset
+    does not, so at a fractional scale factor flares placed past a border would miss the foot. The
+    active tab is `--bg-surface`
+    (the frame's fill) and covers the frame's top edge under its foot, so nothing lies between them; a
+    concave flare (a quarter circle of `--r-sm`, drawn in the same edge colour, filled with
+    `--bg-surface` outside its curve) on either side of its foot carries the line round from the
+    tab's side onto the frame's top edge. One line, one strength: up the frame's edge, round the
+    flare, over the tab, down the other flare, on along the frame (an opaque colour, so where two of
+    them meet nothing darkens). A 2px `--accent` line along its top edge, inside the border, marks it
+    active (it replaced the accent line along its foot and `--e-raised`); its label is weight 500. Its
+    fill shows at once on a switch, with its outline (only its label's colour eases): an eased fill let
+    the frame's edge show through the tab's foot for a moment. The tab that stops being active is a
+    background tab again, so its fill eases out as a hover's does (accepted: CSS cannot ease a hover out
+    and not this).
+    Background tabs have no fill and a `--text-muted` label; hovered, `--bg-hover` inside the border
+    (never over the frame's edge under the foot) and a `--text` label. The × shows on the active tab and
+    on a hovered one, as before. The header starts the tablist `FOLDER_TAB.listStart` (16px: the sheet's
+    inset and the frame's corner) in from the sheet's edge and the tablist pads its ends by
+    `--space-4`, so the first tab starts 28px in and its flare ends on the frame's straight top edge,
+    clear of its rounded corner; the tablist clips there too, so a tab scrolled partly out of it is cut
+    above the frame's straight edge, never over its corner.
+    Rejected: a title band of tab cells across the top of the page's card (B) and the active pill
+    dropping onto the page's edge (C).
   - **Width, in this order** (measured on the header's own width: it is its own size container, so the
     SEO sheet or the agent panel narrowing the page gets the same order): New tab never shrinks and
     never scrolls. As tabs are added or the page narrows:
     1. the tabs shrink, the background ones down to `TAB_MIN_WIDTH_PX` and the active one down to
        `ACTIVE_TAB_MIN_WIDTH_PX`;
     2. then the tablist scrolls sideways (no scrollbar). It always holds the active tab whole with its
-       ring room (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `--space-1`), where the tab keeps a readable label
+       flares and ring room (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `--space-4`), where the tab keeps a readable label
        (56px: `NEW_TAB_LABEL` whole, or about eight characters of a title).
-    The header's least width is 170px (its padding, that tablist and New tab), under the
+    The header's least width is `PAGE_HEADER_LEAST_WIDTH_PX` (198px: its padding, that tablist and New tab), under the
     page's minimum (`PAGE_MIN_WIDTH`, the sheet's outer width), where one tab at its preferred 224px
     still fits. Narrower (only a test can make it so) it clips from its end. No tab is squeezed under
     its minimum: the tablist's ends clip the tabs scrolled past them.
@@ -153,21 +182,26 @@ Phase 1 Task 2. Each scenario maps to one named test.
       `--space-3`) from its ×, at every width. Rejected: a larger minimum for every tab (many tabs would
       scroll sooner at every width, and a background tab hides its × so it already has 44px of label at
       84px). Like a browser's strip, the active tab stays wider than background tabs when many are open.
-  - **Fills** (`design-tokens.feature.md`, `TAB_STRIP`): on the `--bg-sheet` header an idle tab is
-    `--bg-hover`, a hovered one and the active one `--bg-active`; the active tab keeps its 2px `--accent`
-    underline and `--e-raised`, which tell it from a hovered one.
+  - **Fills** (`design-tokens.feature.md`, `TAB_STRIP`): on the `--bg-sheet` header an idle tab has no
+    fill, a hovered one is `--bg-hover`, the active one `--bg-surface` (the frame's); the active tab's
+    outline and its 2px `--accent` top line tell it from a hovered one. Forced colours drop the fills,
+    the flares and the accent line: the active tab's border (and its transparent outline) is drawn, a
+    background tab's border is `Canvas`, so the active tab is the one outlined.
   - **A focused tab is shown whole:** whenever a tab takes focus (the tablist's keys, Tab or Shift+Tab,
     a click, Delete's neighbour), and again once a Delete's closed tab is gone from the strip, the
-    focused tab's whole pill, its × included, is scrolled into view with the tablist's
+    whole focused tab, its × included, is scrolled into view with the tablist's
     scroll padding; so is the active tab whenever it changes. A tab opened or closed in the
     background leaves the strip where the user scrolled it. When the tablist narrows (the window, a
-    sidebar or the header resized) and that cuts an active tab that was whole in view, it is scrolled
-    back in whole; one the user had scrolled out of view stays where it was.
+    sidebar or the header resized) and that cuts an active tab that was whole in view, its flares
+    included, it is scrolled back in whole; one the user had scrolled out of view stays where it was.
   - **Never scrolled itself:** the header clips what does not fit (`overflow: clip`).
-  - **Focus ring:** the tablist spans the header's height and keeps `--space-2` above and below its tabs
-    and `--space-1` at its ends, also as scroll padding, so a focused tab's `--focus-ring` (4px) is drawn
-    whole inside the scrolling tablist, at either end too. (The ring's inner gap is `--bg-window` on the
-    `--bg-sheet` header: a known, accepted mismatch of one shade.)
+  - **Focus ring:** the tablist spans the header's height and reaches `PAGE_FRAME.lip` (4px) below it,
+    over the frame's lip (the header lets it: `overflow-clip-margin`), with `--space-2` above its tabs and
+    `--space-4` at its ends, also as scroll padding, so a focused tab's `--focus-ring` (4px) is drawn whole
+    round the whole tab inside the scrolling tablist, at either end too, its foot's part on the lip. A
+    focused active tab shows the ring in place of its accent line, and its flares give way to it (they
+    would cut the ring's sides at the foot). (The ring's inner gap is `--bg-window` on the `--bg-sheet`
+    header: a known, accepted mismatch of one shade.)
   - **Never drags:** nothing in the header, nor any of its ancestors, sets `app-region`.
 - **Keyboard contract of the chrome row and the page header.** Nothing a keyboard user could do with
   two rows is lost:
@@ -384,8 +418,9 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   it: 6) + one `--space-1` per gap (6) + `2 × --space-6` (the groups' margins): 300;
   `CHROME_ROW_MIN_FIT_PX` is that plus `ADDRESS_MIN_WIDTH_PX` (552) and at most
   `CHROME_MIN_CONTENT_WIDTH_PX` (664, which leaves the address bar 364); and the page header's least
-  width, `2 × --space-1` + `ACTIVE_TAB_MIN_WIDTH_PX + 2 × --space-1` + `--space-1` + New tab
-  (`--h-chip`), 170, is at most `PAGE_MIN_WIDTH`.
+  width, `PAGE_HEADER_LEAST_WIDTH_PX`: `FOLDER_TAB.listStart` (`--space-1` + `--r-md`) + `--space-1` +
+  `ACTIVE_TAB_MIN_WIDTH_PX + 2 × --space-4` + `--space-1` + New tab (`--h-chip`), 198, is at most
+  `PAGE_MIN_WIDTH`.
 - **Scenario: window-row-is-the-title-bar** — on macOS `createMainWindow()` sets `titleBarStyle:
   'hidden'`, `trafficLightPosition: TRAFFIC_LIGHT_POSITION` and `titleBarOverlay: true`; on Windows
   `titleBarStyle: 'hidden'` and `titleBarOverlay` of `TITLE_BAR_OVERLAY_HEIGHT_PX` (= `CHROME_ROW_HEIGHT_PX`)
@@ -413,13 +448,25 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   no rule, and the tab-width variables are not the row's; no rule of the chrome names the retired
   `.tabstrip` or `.toolbar`.
 - **Scenario: page-header-holds-the-tabs** — `.page-header` is `PAGE_HEADER_HEIGHT_PX` high, `flex:
-  none`, an inline-size container and clips; it holds `--tab-min` (`TAB_MIN_WIDTH_PX`), `--active-tab-min`
-  (`ACTIVE_TAB_MIN_WIDTH_PX`) and `--one-tab` (the active tab and `2 × --space-1`); `.tab` is `--h-chip`
-  high, keeps `--tab-min` and its label `--space-1` from its ×; the active tab keeps `--active-tab-min`;
-  the tablist scrolls sideways, is at least `--one-tab` wide, spans the header's height with `--space-2
-  --space-1` of padding and `--space-1` of scroll padding, and `--h-chip + 2 × --space-2` is
-  `PAGE_HEADER_HEIGHT_PX`; New tab is `--h-chip` high; the tablist grows into the header's free room
-  (`flex: 1 1 0`) and each tab is `flex: 0 1 224px`, so tabs share it equally up to 224px.
+  none`, an inline-size container and clips, `PAGE_FRAME.lip` below its box too (`overflow-clip-margin`);
+  its start padding is `--space-1 + --r-md` (`FOLDER_TAB.listStart`); it holds `--tab-min`
+  (`TAB_MIN_WIDTH_PX`), `--active-tab-min` (`ACTIVE_TAB_MIN_WIDTH_PX`) and `--one-tab` (the active tab
+  and `2 × --space-4`); `.tab` is `--h-control` (`FOLDER_TAB.height`) high with `--r-sm` top corners and a
+  square foot, keeps `--tab-min` and its label `--space-1` from its ×; the active tab keeps
+  `--active-tab-min`; the tablist scrolls sideways, is at least `--one-tab` wide, is the header's height
+  plus `--space-1`, padded `--space-2 --space-4 --space-1` with `--space-4` of scroll padding, sets its
+  tabs on its foot (`align-items: flex-end`), and `--h-control + --space-2` is `PAGE_HEADER_HEIGHT_PX`;
+  New tab is `--h-chip` high; the tablist grows into the header's free room (`flex: 1 1 0`) and each tab
+  is `flex: 0 1 224px`, so tabs share it equally up to 224px; `FOLDER_TAB` and
+  `PAGE_HEADER_LEAST_WIDTH_PX` are those tokens' sums.
+- **Scenario: active-tab-is-the-frame** (same file) — the active tab's flares (`::before`, `::after`)
+  are `--r-sm` squares on either side of its foot, their curve `--r-sm`, drawn in `var(--page-edge)`
+  and filled outside the curve with `--bg-surface`, each with generated `content` (without it nothing
+  is drawn) and its foot on the tab's foot (`bottom: 0`: the active tab's foot has no border, 1px of
+  padding in its place); the active tab eases only its `color`; a focused tab draws no flares. The
+  active tab's border colour (`var(--page-edge)`), and forced colours (the flares not drawn, a
+  background tab's border `Canvas`), are `tab-strip-sets-tabs-off-the-strip`'s
+  (`design-tokens.test.ts`).
 - **Scenario: new-tab-ends-the-header** — the rendered order (the tablist, then New tab) is checked on
   the rendered header, by `page-header-dom-order` (`renderer/__tests__/chrome-row.test.ts`), not on
   source text; `.new-tab` is `flex: none` with no inline margin; no tablist rule is `position: sticky`;
@@ -485,9 +532,22 @@ width, as a narrower or wider page sheet would lay it out).
 - **Scenario: page-header-heads-the-page-sheet** — the page header is the page sheet's first child, at
   its top and as wide as it, `PAGE_HEADER_HEIGHT_PX` high; it holds every `PAGE_HEADER` control in that
   DOM order, each centred in it; New tab is the tablist's next sibling and the header's last child but
-  the hidden render status, no render control is in it, and the tablist holds only tabs; the page area starts right under the header and is
-  `--space-1` (`PAGE_SHEET_INSET`) in from the sheet's sides and foot; the tab's view starts at the page
-  area's top.
+  the hidden render status, no render control is in it, and the tablist holds only tabs; the page frame
+  starts right under the header and the page area `PAGE_FRAME.lip` under that (the lip), `--space-1`
+  (`PAGE_SHEET_INSET`) in from the sheet's sides and foot; the tab's view starts at the page area's top.
+  The tablist is centred in the header with its lip room counted (its top the header's, its foot the
+  lip's), New tab in the header.
+- **Scenario: active-tab-joins-the-frame** — with three tabs, the second active, in light and dark:
+  each tab's foot is the header's foot (the page frame's top), the active tab's computed fill is the
+  frame's and its border colour the frame's edge colour (`--page-edge`, opaque); the active tab's
+  flares end on the frame's top edge inside the frame's straight part (the first tab's left flare at
+  least `--r-md` right of the frame's left edge, so clear of its corner, and inside the page sheet), and
+  the first tab starts `FOLDER_TAB.firstTabInset` in from the sheet (read once that tab is the selected
+  one). The flares' boxes come from their computed offsets and both have generated content. The active
+  tab's sides are the edge colour and its foot has no border, so the tab draws no line between itself
+  and the frame (that its fill covers the frame's own edge there is paint order, which only the visual
+  captures show). The colour scheme the scenario sets is put back even when it fails. How the join and a hovered
+  neighbour look on screen is the visual captures' job, not this scenario's.
 - **Scenario: chrome-row-tab-order** — with a page loaded in a background tab and the active one
   (Back and Forward enabled), Tab from Back walks Forward, Reload, the render control, the address bar,
   the SEO sidebar toggle, the AI agent's toggle and the Settings button, in that order, and Shift+Tab
@@ -511,8 +571,9 @@ width, as a narrower or wider page sheet would lay it out).
   `ADDRESS_MIN_WIDTH_PX`) wide and every tool 34×34; the page header is whole and its focused active tab
   whole in the tablist.
 - **Scenario: narrowest-page-keeps-the-header-whole** — with the header at `PAGE_MIN_WIDTH` and at its
-  least width (170px) and four tabs: everything in it is inside its box, the tablist scrolls and is at
-  least the active tab and its ring room wide, the active tab at least `ACTIVE_TAB_MIN_WIDTH_PX` and,
+  least width (`PAGE_HEADER_LEAST_WIDTH_PX`, 198px) and four tabs: everything in it is inside its box,
+  the tablist scrolls and is at least the active tab and its flares' and ring's room
+  (2 × `FOLDER_TAB.listPadding`) wide, the active tab at least `ACTIVE_TAB_MIN_WIDTH_PX` and,
   focused, whole in the tablist; New tab 28×28.
 - **Scenario: narrow-header-keeps-one-tab-readable** — with the header at its least width and one empty
   tab: the tab is `ACTIVE_TAB_MIN_WIDTH_PX` wide and its label `NEW_TAB_LABEL` is whole (`scrollWidth <=
@@ -545,27 +606,30 @@ width, as a narrower or wider page sheet would lay it out).
   inset is gone: Back starts at the row's `--space-4`; leaving fullscreen brings the inset back.
 - **Scenario: arrow-focus-brings-the-whole-tab-in** — in a 1280px window with 20 tabs and the first
   active, ArrowRight from tab to tab past the tablist's visible edge, then ArrowLeft back: after each
-  move the focused tab's whole pill (× included) is inside the tablist's box.
+  move the whole focused tab (× included) is inside the tablist's box.
 - **Scenario: narrowing-keeps-the-active-tab-in-view** — three tabs, the third active and whole in a
   1200px header, focus in the address bar (not in the strip): the header narrowed straight to its least
-  width leaves the active tab's whole pill (× included) inside the tablist, and focus in the address bar.
+  width leaves the whole active tab (× included), with its flares, inside the tablist, and focus in the
+  address bar. Then with twelve tabs in a 560px header, the last active at the tablist's end: the header
+  narrowed by one flare's width (less than the tablist's end padding, so the tab's own box stays in
+  view) is scrolled until the tab's right flare is inside the tablist again.
 - **Scenario: delete-keeps-focus-on-the-neighbour-tab** — Delete on the active tab whose right
   neighbour is an empty tab, and again on one whose right neighbour shows a page: focus stays on the
   neighbour's `role="tab"` (neither the address bar nor that page's WebContents takes it), and
   ArrowLeft then moves focus within the strip.
 - **Scenario: delete-at-the-minimum-keeps-the-survivor-whole** — with the header at `PAGE_MIN_WIDTH` and
-  20 tabs, the first active: ArrowRight, then Delete; the focused survivor's whole pill (× included) is
+  20 tabs, the first active: ArrowRight, then Delete; the whole focused survivor (× included) is
   inside the tablist.
 - **Scenario: tab-into-a-half-visible-active-tab** — with the tablist scrolled so the active tab is
   half out of it, Shift+Tab from New tab into the active tab brings
-  its whole pill (× included) inside the tablist.
+  the whole tab (× included) inside the tablist.
 - **Scenario: below-the-minimum-the-address-bar-gives-way** — with the row 480px wide (a test-only
   width, as a tiling window manager may impose), every tool is 34×34 and inside the row and the address
   bar is narrower than `ADDRESS_MIN_WIDTH_PX`; at 324px (`CHROME_ROW_FIXED_PX` + 24) every tool is still
   34×34 and inside the row.
 - **Scenario: focused-tab-ring-shows-in-scrolled-tablist** — in the 560px header with 12 tabs, keyboard
   focus moved to the first and to the last tab (Home, End) scrolls it into view with its ring's 4px all
-  round inside the tablist's box.
+  round inside the tablist's box (its foot's part on the frame's lip).
 - **Scenario: background-page-close-closes-tab-e2e** — a background tab whose page calls
   `window.close()` disappears from the strip; the active tab and its view stay.
 - **Scenario: max-tabs-shows-notice** — at `MAX_TABS` tabs one more new tab is refused and the

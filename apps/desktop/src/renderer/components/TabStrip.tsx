@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
+import { FOLDER_TAB } from '@app/specs/tabs.spec';
 import { AlertIcon, CloseIcon, FrostMark, GlobeIcon } from '../icons';
 import { actions } from '../ipc';
 import { TabProfileBadge } from './RenderProfile';
@@ -11,8 +12,8 @@ import { tablistFocusTarget } from '../tablist-keys';
 // styles.css only (strict CSP).
 
 /**
- * Scrolls a tab's whole pill (its × too) into view, with the tablist's scroll padding (the focus
- * ring's room): focus alone would leave a half-visible tab where it is, its ring cut off
+ * Scrolls a whole tab (its × too) into view, with the tablist's scroll padding (the flares' and the
+ * focus ring's room): focus alone would leave a half-visible tab where it is, its ring cut off
  * (`tabs.feature.md`, A focused tab is shown whole).
  */
 function showWhole(tab: Element | null | undefined): void {
@@ -41,14 +42,16 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
     if (active) showWhole(ref.current);
   }, [active]);
   // The tablist narrowing (a window or page sheet resize) brings the active tab back in only when it cut a
-  // tab that was whole in view; one the user scrolled away stays put (`tabs.feature.md`).
+  // tab that was whole in view, its flares included (`FOLDER_TAB.flare` on either side of its foot, their
+  // inner 1px on the tab's own side border); one the user scrolled away stays put (`tabs.feature.md`).
   useEffect(() => {
     const list = ref.current?.closest<HTMLElement>('[role="tablist"]');
     if (!active || !list || typeof ResizeObserver === 'undefined') return;
     const whole = () => {
-      const pill = ref.current?.closest('.tab')?.getBoundingClientRect();
+      const tabBox = ref.current?.closest('.tab')?.getBoundingClientRect();
       const box = list.getBoundingClientRect();
-      return pill !== undefined && pill.left >= box.left - 0.5 && pill.right <= box.right + 0.5;
+      const flare = FOLDER_TAB.flare.px - 1;
+      return tabBox !== undefined && tabBox.left - flare >= box.left - 0.5 && tabBox.right + flare <= box.right + 0.5;
     };
     let wasWhole = whole();
     let width = list.clientWidth;
@@ -174,7 +177,7 @@ export function TabStrip({ state }: { readonly state: BrowserState | null }) {
   const list = useRef<HTMLDivElement>(null);
   const tabIds = state?.tabs.map((tab) => tab.id).join(' ');
   // After a Delete the closed tab goes and the neighbour that took focus may slide out of view (it was
-  // scrolled in before the closed tab went): bring its whole pill back. Other tab changes leave the
+  // scrolled in before the closed tab went): bring the whole tab back. Other tab changes leave the
   // strip where the user scrolled it.
   useLayoutEffect(() => {
     if (!showFocusedAfterDelete) return;

@@ -137,18 +137,20 @@ input {
 /* ---- The page header ------------------------------------------------------------------------ */
 
 /* The top of the page sheet (specs/tabs.feature.md, The page header; workspace-layout.feature.md, The
-   page sheet): PAGE_HEADER_HEIGHT_PX, on the sheet's own --bg-sheet, holding the tablist, which takes all
-   its room but New tab's, and New tab at its end. New tab never shrinks. The tabs share the tablist
-   equally up to 224px each; as room runs out the background tabs shrink to --tab-min and the active one
-   to --active-tab-min, then the tablist scrolls; it always shows the active tab, whole, with its ring
-   room (--one-tab). It is its own size container (it measures its own width, not the window's). It never
-   drags the window, and clips rather than scrolls. */
+   page sheet): PAGE_HEADER_HEIGHT_PX, on the sheet's own --bg-sheet, right above the page frame, holding
+   the tablist, which takes all its room but New tab's, and New tab at its end. New tab never shrinks. The
+   tabs share the tablist equally up to 224px each; as room runs out the background tabs shrink to
+   --tab-min and the active one to --active-tab-min, then the tablist scrolls; it always shows the active
+   tab, whole, with its flares' and ring's room (--one-tab). It is its own size container (it measures its
+   own width, not the window's). It never drags the window, and clips rather than scrolls, but for the
+   frame's lip under it, which the tablist reaches over (a focused tab's ring). The tablist starts at the
+   end of the frame's rounded top-left corner (the sheet's inset and the frame's radius: FOLDER_TAB). */
 .page-header {
   /* TAB_MIN_WIDTH_PX and ACTIVE_TAB_MIN_WIDTH_PX (specs/tabs.spec.ts). */
   --tab-min: 84px;
   --active-tab-min: 122px;
-  /* The active tab, whole, with its ring room: the least the tablist shows. */
-  --one-tab: calc(var(--active-tab-min) + 2 * var(--space-1));
+  /* The active tab, whole, with its flares' and ring's room: the least the tablist shows. */
+  --one-tab: calc(var(--active-tab-min) + 2 * var(--space-4));
   container-type: inline-size;
   display: flex;
   flex: none;
@@ -156,27 +158,30 @@ input {
   gap: var(--space-1);
   min-width: 0;
   height: 40px;
-  padding: 0 var(--space-1);
+  padding: 0 var(--space-1) 0 calc(var(--space-1) + var(--r-md));
   overflow: clip;
+  overflow-clip-margin: var(--space-1);
   font: var(--text-body);
 }
 
 /* The tablist: all the header's room but New tab's (so New tab is at the header's end); its tabs keep
    their 224px while they fit and leave the rest free, then shrink, then it scrolls sideways (no
-   scrollbar). It spans the header's height. Each tab is a pill, an inactive one on --bg-hover, a hovered
-   one and the active one on --bg-active, the active one raised (TAB_STRIP). */
+   scrollbar). Folder tabs (TAB_STRIP; specs/tabs.feature.md): it is the header's height and the frame's
+   lip more, its tabs stand on the header's foot (the frame's top edge), and it clips at its own box, so a
+   tab scrolled partly out of it is cut above the frame's straight top edge, never over its corner. */
 .tabs {
   display: flex;
-  align-items: center;
+  align-self: flex-start;
+  align-items: flex-end;
   gap: var(--space-1);
   flex: 1 1 0;
   min-width: var(--one-tab);
-  height: 100%;
-  /* Room for a focused tab's ring (--focus-ring reaches 4px out) inside the scrolling tablist, above and
-     below the --h-chip tabs too, and as much again where a tab scrolled into view (focus, the active
-     tab) stops at either end. */
-  padding: var(--space-2) var(--space-1);
-  scroll-padding-inline: var(--space-1);
+  height: calc(100% + var(--space-1));
+  /* Room for a focused tab's ring (--focus-ring reaches 4px out) inside the scrolling tablist: above the
+     tabs, under their feet (the lip), and at either end beside the active tab's flares, as much again
+     where a tab scrolled into view (focus, the active tab) stops. */
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  scroll-padding-inline: var(--space-4);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -198,10 +203,15 @@ input {
   flex: 0 1 224px;
   width: 224px;
   min-width: var(--tab-min);
-  height: var(--h-chip);
-  padding: 0 var(--space-2) 0 calc(var(--space-1) + var(--space-2));
-  border-radius: var(--r-pill);
-  background: var(--bg-hover);
+  /* A folder tab (FOLDER_TAB): its top corners rounded, its foot square on the header's foot. Every tab
+     has the 1px border, transparent but on the active tab, so nothing moves on a switch; the padding is
+     1px less for it, so the label keeps its room. A fill stays inside the border: a hovered tab's never
+     lies on the frame's edge under its foot. */
+  height: var(--h-control);
+  padding: 0 calc(var(--space-2) - 1px) 0 calc(var(--space-1) + var(--space-2) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background-clip: padding-box;
   color: var(--text-muted);
   transition:
     background-color var(--dur-fast) var(--ease-out),
@@ -210,25 +220,81 @@ input {
 
 /* The state check sits in :where(), so the hover adds no weight over the focus rule below. */
 .tab:hover:where(:not([data-active='true'])) {
-  background: var(--bg-active);
+  background-color: var(--bg-hover);
   color: var(--text);
 }
 
-/* A hovered background tab shares the active tab's fill (TAB_STRIP): the active one is told apart by its
-   --e-raised shadow and a 2px --accent line along its foot, 3:1 or more off every tab's fill. A focused
-   active tab shows --focus-ring in its place. Forced colours drop the fill and the shadows: the
-   transparent outline marks the active tab there. It keeps a readable label beside its × (--active-tab-min)
-   while background tabs shrink on to --tab-min. */
+/* The active tab and the page frame are one surface with one outline (TAB_STRIP; specs/tabs.feature.md,
+   The page header): the frame's --bg-surface, the frame's edge (--page-edge, opaque) round its top and
+   sides, and its fill down to its open foot, over the frame's edge, so nothing lies between them. Its
+   foot has no border, 1px of padding in its place: a border's width snaps to whole device pixels and an
+   offset does not, so at a fractional scale factor the flares (placed from its padding box) would miss
+   the foot. Its fill does not ease in: it shows with its outline, at once (a tab that stops being the
+   active one is a background tab again, whose fill eases out as a hover's does). A
+   2px --accent line along its top edge marks it, 3:1 or more off every tab's fill; a focused active tab
+   shows --focus-ring in its place. Forced colours drop the fill, the line and the flares: its border
+   (and the transparent outline) marks the active tab there, a background tab's border is Canvas. It
+   keeps a readable label beside its × (--active-tab-min) while background tabs shrink on to --tab-min. */
 .tab[data-active='true'] {
   z-index: 1;
   min-width: var(--active-tab-min);
-  background: var(--bg-active);
-  box-shadow:
-    var(--e-raised),
-    inset 0 -2px 0 var(--accent);
+  padding-bottom: 1px;
+  border-color: var(--page-edge);
+  border-bottom-width: 0;
+  background-color: var(--bg-surface);
+  background-clip: border-box;
+  box-shadow: inset 0 2px 0 var(--accent);
   color: var(--text);
   outline: 1px solid transparent;
   outline-offset: -1px;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+/* The flares: a --r-sm square on either side of the active tab's foot, its curve drawn in the frame's
+   edge from the tab's side (its right or left column is the tab's border's) round to the frame's top edge
+   (its foot is the tab's foot: the foot of its padding box, which has no border under it), filled outside
+   the curve with the frame's --bg-surface, which also covers the tab's border and the frame's edge there.
+   The fill is a box-shadow clipped to the square. */
+.tab[data-active='true']::before,
+.tab[data-active='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: var(--r-sm);
+  height: var(--r-sm);
+  border: 0 solid var(--page-edge);
+  border-bottom-width: 1px;
+  clip-path: inset(0);
+  pointer-events: none;
+}
+
+.tab[data-active='true']::before {
+  right: 100%;
+  border-right-width: 1px;
+  border-bottom-right-radius: var(--r-sm);
+  box-shadow: calc(var(--r-sm) / 2) calc(var(--r-sm) / 2) 0 calc(var(--r-sm) / 2) var(--bg-surface);
+}
+
+.tab[data-active='true']::after {
+  left: 100%;
+  border-left-width: 1px;
+  border-bottom-left-radius: var(--r-sm);
+  box-shadow: calc(-1 * var(--r-sm) / 2) calc(var(--r-sm) / 2) 0 calc(var(--r-sm) / 2) var(--bg-surface);
+}
+
+@media (forced-colors: active) {
+  .tab {
+    border-color: Canvas;
+  }
+
+  .tab[data-active='true'] {
+    border-color: var(--page-edge);
+  }
+
+  .tab[data-active='true']::before,
+  .tab[data-active='true']::after {
+    display: none;
+  }
 }
 
 .tab[data-active='true'] .tab-label {
@@ -251,6 +317,12 @@ input {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
+}
+
+/* The ring goes round the whole tab, its foot's part on the frame's lip: the flares would cut its sides. */
+.tab:has(.tab-main:focus-visible)::before,
+.tab:has(.tab-main:focus-visible)::after {
+  display: none;
 }
 
 .tab-glyph {
@@ -784,8 +856,10 @@ input {
 
 /* The tab's WebContentsView is laid over exactly this box by main, its corners rounded to this
    card's (View.setBorderRadius: pageViewRadius in specs/workspace-layout.spec.ts). The page card:
-   --bg-surface at --r-md (concentric with the page sheet's --r-lg, PAGE_SHEET_INSET in) with --e-ring; its forced-colours edge is an outline outside the box, which the
-   native view (covering the whole box) never hides. What fills it instead of the view (the start
+   --bg-surface at --r-md (concentric with the page sheet's --r-lg, PAGE_SHEET_INSET in), inside the page
+   frame, whose ring is its edge (it draws none of its own) and whose --bg-surface lip shows behind the
+   view's top corners; its forced-colours edge is an outline outside the box, which the native view
+   (covering the whole box) never hides. What fills it instead of the view (the start
    view, the error and crash panels, the render profile's frame) is clipped to its corners. */
 .page-area {
   position: relative;
@@ -794,7 +868,6 @@ input {
   overflow: clip;
   border-radius: var(--r-md);
   background: var(--bg-surface);
-  box-shadow: var(--e-ring);
   outline: 1px solid transparent;
 }
 
@@ -5590,8 +5663,11 @@ input {
    workspace row, which carries the page's flex-item rules there and keeps PAGE_MIN_WIDTH (its outer
    width). --bg-sheet at --r-lg with --e-sheet, clipped to its corners; its forced-colours edge is a
    transparent outline outside the box, so its inset is exactly PAGE_SHEET_INSET. It holds the page
-   header and, under it, the page column. */
+   header and, under it, the page frame. It declares the frame's edge (PAGE_FRAME.edgeColour), which the
+   frame and the active tab both draw: --text at 12% over --bg-sheet, an opaque colour, so where the
+   frame's ring, the tab's border and its flares meet or overlap the line keeps one strength. */
 .page-sheet {
+  --page-edge: color-mix(in srgb, var(--text) 12%, var(--bg-sheet));
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -5604,19 +5680,39 @@ input {
   outline: 1px solid transparent;
 }
 
-/* The page area and, while open, the palette's sheet above it, PAGE_SHEET_INSET in from the page sheet's
-   sides and foot: one padding, in one place, that a collapsed page area cannot double. The palette
-   measures its content box. */
+/* The page frame (specs/workspace-layout.feature.md, The page frame): everything between the tabs and the
+   page, inside one outline that the active tab joins. --bg-surface at --r-md, PAGE_SHEET_INSET in from the
+   sheet's sides and foot (one margin, in one place, that a collapsed page area cannot double); its top is
+   the lip (PAGE_FRAME.lip). Its edge is a 1px --page-edge ring outside its box (the page card inside keeps
+   the sheet's inset), its forced-colours edge a transparent outline. It clips its content to its corners.
+   It holds the render notes row while open and the page column. */
+.page-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 var(--space-1) var(--space-1);
+  padding-top: var(--space-1);
+  overflow: clip;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--page-edge);
+  outline: 1px solid transparent;
+}
+
+/* The page area and, while open, the palette's sheet above it, filling the page frame under its lip. The
+   palette measures its content box. */
 .page-column {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  padding: 0 var(--space-1) var(--space-1);
+  padding: 0;
 }
 
-/* Signal (specs/design-tokens.feature.md, The command palette): a transparent band (the page sheet
+/* Signal (specs/design-tokens.feature.md, The command palette): a transparent band (the page frame
    shows through) holding a --bg-surface card at --r-md with --e-ring, its text on the --text-* type
    tokens (Geist). */
 .palette-sheet {
@@ -5629,9 +5725,10 @@ input {
   /* Never shorter than its minimum: the palette does not open in a column shorter than that. */
   height: max(min(var(--palette-sheet-height), calc(100% - var(--palette-page-min-visible))), var(--palette-sheet-min-height));
   min-height: 0;
-  /* The canvas's band (specs/workspace-layout.feature.md): the card spans the column up to
-     --palette-width, PAGE_SHEET_INSET above the page card under it. */
-  padding: 0 0 var(--space-1);
+  /* The canvas's band (specs/workspace-layout.feature.md): the card spans the band up to --palette-width,
+     PAGE_SHEET_INSET above the page card under it and in from the frame's sides (its ring never lies on
+     the frame's edge). */
+  padding: 0 var(--space-1) var(--space-1);
   background: transparent;
 }
 
@@ -6117,9 +6214,10 @@ input {
 
 /* ---- The notes row ---- */
 
-/* Between the page header and the page column, on --bg-surface at --r-md, inset as the column is; at most
-   RENDER_NOTES_MAX_HEIGHT. Its list scrolls inside (it takes keyboard focus to scroll) and its close
-   button stays at its end. The transparent border is the edge forced colours draw. Its inline size is
+/* In the page frame, under its lip and before the page column, on the frame's --bg-surface at --r-md,
+   --space-1 in from the frame's sides (room for its ring); at most RENDER_NOTES_MAX_HEIGHT of the frame. Its list scrolls inside (it takes keyboard focus to scroll) and its close
+   button stays at its end. Its border is the frame's edge (--page-edge): the row and the page under it
+   share the frame's fill, so the edge is what sets the browser's notes off a white page. Its inline size is
    contained: the notes wrap to the sheet's width and add nothing to it, so an open row never widens the
    page sheet (its flex basis) and squeezes the SEO sheet in a narrow window. */
 .render-notes {
@@ -6128,7 +6226,7 @@ input {
   max-height: min(30%, 120px);
   margin: 0 var(--space-1) var(--space-1);
   overflow: hidden;
-  border: 1px solid transparent;
+  border: 1px solid var(--page-edge);
   border-radius: var(--r-md);
   background: var(--bg-surface);
   color: var(--text-muted);
@@ -6200,12 +6298,14 @@ input {
   box-shadow: var(--focus-ring);
 }
 
-/* It takes the page header's place, which may wrap to more rows while it is open. */
+/* It takes the page header's place, which may wrap to more rows while it is open. It starts --space-1 in
+   from the sheet (the folder tabs' start, at the frame's corner, is the tablist's, not the field's). */
 .page-header[data-mode='custom'] {
   flex-wrap: wrap;
   height: auto;
   min-height: 40px;
   padding-block: var(--space-1);
+  padding-left: var(--space-1);
 }
 
 .render-custom {
@@ -7488,7 +7588,7 @@ input {
    colours draw; the gap counts in the page's minimum. */
 
 .devtools {
-  --devtools-page-min: 160px;
+  --devtools-page-min: 164px;
   position: relative;
   flex: 0 0 auto;
   display: flex;
@@ -10112,6 +10212,12 @@ input {
   flex: 0 0 auto;
   height: var(--projects-run-band);
   margin-bottom: var(--space-1);
+  /* The band and the page under it share the frame's fill: a line in the frame's edge under the band sets
+     it off a white page. Its foot is square (the sheet's --r-md stays at its top), so the line is a straight
+     rule across the frame, not one that curls up the frame's sides. */
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+  box-shadow: 0 1px 0 var(--page-edge);
 }
 
 .projects {
@@ -11325,8 +11431,9 @@ input {
 
 /* specs/workspace-layout.feature.md: History, Projects (and its capture run's band), the screenshot
    editor, Settings and Help's frame (which also holds Crawl and AI answers) take the page card's place
-   and its shape: --r-md (PAGE_CARD_RADIUS) with --e-ring, a transparent outline outside the box as the edge forced colours
-   draw (a border would move their content). Each keeps its own fill and overflow in its own rule. Last
+   and its shape under the page frame's lip: --r-md (PAGE_CARD_RADIUS) with no ring (the frame's is their
+   edge), a transparent outline outside the box as the edge forced colours draw (a border would move
+   their content). Each keeps its own fill and overflow in its own rule. Last
    in the file: settings.css and help.css load before this sheet, and the Projects and screenshot-editor
    sheets' own `outline: none` comes earlier. */
 .history-sheet,
@@ -11335,7 +11442,6 @@ input {
 .settings-sheet,
 .help-sheet {
   border-radius: var(--r-md);
-  box-shadow: var(--e-ring);
   outline: 1px solid transparent;
 }
 

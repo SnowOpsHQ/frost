@@ -705,7 +705,7 @@ export type RenderNoteKey = (typeof RENDER_NOTE_KEYS)[number];
  */
 export const RENDER_NOTES_THAT_OPEN = ['profile-failed', 'cookies-off', 'overrides-failed'] as const satisfies readonly RenderNoteKey[];
 
-/** The notes row's tallest: `min(30%, 120px)` of the page sheet; its list scrolls inside, reachable by keyboard. */
+/** The notes row's tallest: `min(30%, 120px)` of the page frame (the box it is in); its list scrolls inside, reachable by keyboard. */
 export const RENDER_NOTES_MAX_HEIGHT = { percent: 30, px: 120 } as const;
 
 /**
