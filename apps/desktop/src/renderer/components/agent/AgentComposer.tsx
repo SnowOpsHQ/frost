@@ -1,31 +1,62 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { AgentAttachableTab, AgentAttachmentView, AgentSkillView } from '@app/specs/agent-session.spec';
-import { AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS } from '@app/specs/agent-panel.spec';
+import type { AgentActiveChatView, AgentAttachableTab, AgentAttachmentView, AgentSetupView, AgentSkillView } from '@app/specs/agent-session.spec';
+import { AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS, AGENT_CHAT_TEST_IDS, AGENT_TOOLBAR_WORDS } from '@app/specs/agent-panel.spec';
 import { MAX_CHAT_ATTACHMENTS } from '@app/specs/agent-tools.spec';
 import { SKILL_LIBRARY_WORDS } from '@app/specs/agent-data.spec';
 import { CHAT_TEXT_MAX_CHARS } from '@app/specs/agent-session.spec';
 import { SKILL_SLOT_MAX_CHARS } from '@app/specs/skills.spec';
 import { agentActions } from '../../agent-actions';
-import { atMenuTrigger, attachmentName, canSend, composerKey, enabledSkills, pickedSkill, pickerSkills, skillOptionGroups, skillRequest, withoutAtTrigger, type SkillFieldValues } from '../../agent-view';
+import {
+  atMenuTrigger,
+  attachmentName,
+  canSend,
+  composerKey,
+  enabledSkills,
+  modelLabel,
+  modelOptionGroups,
+  pickedSkill,
+  pickerSkills,
+  reasoningChoice,
+  reasoningSelect,
+  skillDisplayName,
+  skillOptionGroups,
+  skillRequest,
+  withoutAtTrigger,
+  type SkillFieldValues,
+} from '../../agent-view';
+import { Attachment, AttachmentInfo, AttachmentRemove, Attachments } from '../ai-elements/attachments';
+import { PromptInput, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from '../ai-elements/prompt-input';
+import { Button } from '../ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+import { AgentContextMeter } from './AgentContextMeter';
 import { SendIcon, StopSquareIcon } from './agent-icons';
 
-// The composer (`agent-panel.feature.md`, Composer): Enter sends, Shift+Enter is a new line. While a
-// turn runs (one at a time, app-wide) the field is disabled and Send becomes Stop. A refused send
-// keeps the text (main raises the notice); a started one clears it.
+// The message box (`agent-panel.feature.md`, Composer and Message box; plan docs/plans/agent-ai-elements.md,
+// Decision 9): one bordered box (the vendored `PromptInput`) holding the attached tabs' chips, the skill's form
+// while a skill is picked, the message field, then a toolbar: Attach, the Skill menu, the Model and Effort menus,
+// the context ring, and Send (Run for a skill; Stop while a turn runs). Enter sends, Shift+Enter is a new line.
+// While a turn runs (one at a time, app-wide) the field and the menus are disabled. A refused send keeps the text
+// (main raises the notice); a started one clears it.
 //
-// Skills (Task 7, `skills.feature.md`, composer-skill-picker): a compact picker above the field lists
-// main's skills. Picking one swaps the message field for the skill's description and the inputs it
-// declares (each optional; Enter in one runs it), and Send for Run. The picker is disabled while a
-// turn runs. Run sends only the skill's id and its inputs: main renders the skill. The picker lists
-// the skills switched on (Phase 8 Task 5, `agent-data.feature.md`, Skills library) and a search box
-// narrows them; a skill picked and then switched off drops back to the message field.
+// Skills (Task 7, `skills.feature.md`, composer-skill-picker): the Skill menu (a popover: its search field sits
+// inside, which a menu's type-ahead would take over) lists "Write a message" and main's skills switched on, under
+// their category headings (Phase 8 Task 5, `agent-data.feature.md`, Skills library); the search narrows them.
+// Picking one swaps the message field for the skill's description and the inputs it declares (each optional;
+// Enter in one runs it), and Send for Run. Run sends only the skill's id and its inputs: main renders the skill.
+// A skill picked and then switched off drops back to the message field.
 //
-// @-attached tabs (Phase 11 Task 9, `agent-attach.feature.md`): typing `@` at the start of a word, or
-// the Attach button, opens a menu of the other open web tabs main lists (title as React text, and
-// origin); picking one asks main to attach it (to the selected chat, or the new chat the next message
-// starts) and drops the `@` typed. The chips show each attachment's (untrusted) title, origin and
-// state, with Detach. The user alone attaches: nothing the model says reaches this menu. The menu is a
-// labelled group of buttons (Tab moves through them, Escape closes it), not an ARIA menu.
+// The Model and Effort menus (the vendored Base UI `dropdown-menu`) write the same settings Settings writes
+// (`agentActions.setModel` on the route in use, `agentActions.setReasoningEffort`), so they show what Settings
+// shows: main's state, changed when it comes back. Effort is disabled when only Auto is offered. A refusal says
+// "That choice could not be saved."
+//
+// @-attached tabs (Phase 11 Task 9, `agent-attach.feature.md`): typing `@` at the start of a word, or the Attach
+// button, opens a menu of the other open web tabs main lists (title as React text, and origin); picking one asks
+// main to attach it (to the selected chat, or the new chat the next message starts) and drops the `@` typed. The
+// chips show each attachment's (untrusted) title, origin and state, with Detach. The user alone attaches: nothing
+// the model says reaches this menu. The menu is a labelled group of buttons (Tab moves through them, Escape closes
+// it), not an ARIA menu.
 
 /** The `@` menu: main's list (`null` while it loads), a refusal to show, and where the `@` was typed. */
 interface AttachMenu {
@@ -35,42 +66,185 @@ interface AttachMenu {
   readonly at: number | null;
 }
 
+const SAVE_FAILED = 'That choice could not be saved.';
+
+const QUIET_TEXT = 'tw:m-0 tw:px-2 tw:py-1 tw:text-xs tw:text-muted-foreground';
+
+const FIELD =
+  'tw:w-full tw:min-w-0 tw:rounded-md tw:border tw:border-border tw:bg-background tw:px-2 tw:py-1 tw:text-sm tw:text-foreground tw:placeholder:text-faint tw:focus-visible:outline-2 tw:focus-visible:outline-offset-1 tw:focus-visible:outline-primary tw:disabled:text-disabled tw:forced-colors:disabled:text-graytext';
+
 function AttachmentChips({ chatId, attachments }: { readonly chatId: string | null; readonly attachments: readonly AgentAttachmentView[] }) {
   if (attachments.length === 0) return null;
   return (
-    <ul className="agent-attachments" data-testid="agent-attachments">
+    <Attachments data-testid="agent-attachments">
       {attachments.map((attachment) => {
         const name = attachmentName(attachment);
         const state = AGENT_ATTACHMENT_STATE_LABELS[attachment.state];
+        const stale = attachment.state === 'changed' || attachment.state === 'closed';
         return (
-          <li key={attachment.ref} className="agent-attachment" data-testid="agent-attachment" data-ref={attachment.ref} data-state={attachment.state}>
-            <span className="agent-attachment-text">
-              <bdi dir="auto" className="agent-attachment-title" data-testid="agent-attachment-title">
+          <Attachment key={attachment.ref} className={stale ? 'tw:border-dashed tw:text-muted-foreground' : undefined} data-testid="agent-attachment" data-ref={attachment.ref} data-state={attachment.state}>
+            <AttachmentInfo>
+              <bdi dir="auto" className="tw:min-w-0 tw:font-medium" data-testid="agent-attachment-title">
                 {name}
               </bdi>
-              <span className="agent-attachment-origin" data-testid="agent-attachment-origin">
+              <span className="tw:text-faint" data-testid="agent-attachment-origin">
                 {attachment.origin}
               </span>
               {state !== '' ? (
-                <span className="agent-attachment-state" data-testid="agent-attachment-state">
+                <span className="tw:text-warn-ink" data-testid="agent-attachment-state">
                   {state}
                 </span>
               ) : null}
-            </span>
-            <button
-              type="button"
-              className="tool agent-attachment-detach"
-              data-testid="agent-attachment-detach"
-              aria-label={`${AGENT_ATTACH_WORDS.detach}: ${name}`}
-              title={AGENT_ATTACH_WORDS.detach}
-              onClick={() => void agentActions.detachTab(chatId, attachment.ref)}
-            >
-              ×
-            </button>
-          </li>
+            </AttachmentInfo>
+            <AttachmentRemove data-testid="agent-attachment-detach" label={AGENT_ATTACH_WORDS.detach + ': ' + name} hint={AGENT_ATTACH_WORDS.detach} onClick={() => void agentActions.detachTab(chatId, attachment.ref)} />
+          </Attachment>
         );
       })}
-    </ul>
+    </Attachments>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+function SparkleIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+    </svg>
+  );
+}
+
+/** The Skill menu: its trigger names the skill picked; the search field and the choices sit inside. */
+function SkillMenu({
+  skills,
+  skillId,
+  disabled,
+  pickerRef,
+  onPick,
+}: {
+  readonly skills: readonly AgentSkillView[];
+  readonly skillId: string;
+  readonly disabled: boolean;
+  readonly pickerRef?: RefObject<HTMLButtonElement | null>;
+  readonly onPick: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const matching = pickerSkills(skills, query, skillId);
+  const picked = pickedSkill(enabledSkills(skills), skillId);
+  return (
+    <Popover open={open && !disabled} onOpenChange={setOpen}>
+      <PopoverTrigger ref={pickerRef} data-testid="agent-skill-picker" aria-label={AGENT_TOOLBAR_WORDS.skillMenu + ': ' + (picked === null ? AGENT_TOOLBAR_WORDS.noSkill : skillDisplayName(picked))} title={AGENT_TOOLBAR_WORDS.skillMenu} disabled={disabled}>
+        <SparkleIcon />
+        <span className="tw:min-w-0">{picked === null ? AGENT_TOOLBAR_WORDS.skill : skillDisplayName(picked)}</span>
+      </PopoverTrigger>
+      <PopoverContent data-testid={AGENT_CHAT_TEST_IDS.skillMenu} aria-label={AGENT_TOOLBAR_WORDS.skillMenu}>
+        <input
+          type="search"
+          className={FIELD}
+          data-testid="agent-skill-search"
+          aria-label={SKILL_LIBRARY_WORDS.searchPlaceholder}
+          placeholder={SKILL_LIBRARY_WORDS.searchPlaceholder}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {query.trim() !== '' && matching.length === 0 ? (
+          <p className={QUIET_TEXT} role="status" data-testid="agent-skill-no-match">
+            {SKILL_LIBRARY_WORDS.noMatch}
+          </p>
+        ) : null}
+        {skillOptionGroups(matching).map((group) => (
+          <div key={group.label ?? ''} role="group" aria-label={group.label ?? AGENT_TOOLBAR_WORDS.noSkill} className="tw:flex tw:flex-col tw:gap-0.5">
+            {group.label !== null ? <p className="tw:m-0 tw:px-2 tw:pt-1.5 tw:pb-0.5 tw:text-xs tw:font-semibold tw:text-faint">{group.label}</p> : null}
+            {group.options.map((option) => (
+              <Button
+                key={option.value}
+                variant="ghost"
+                size="sm"
+                className="tw:w-full tw:justify-start tw:text-start tw:text-foreground tw:wrap-anywhere"
+                data-testid={AGENT_CHAT_TEST_IDS.skillOption}
+                data-skill={option.value}
+                aria-pressed={option.value === (picked?.id ?? '')}
+                onClick={() => {
+                  onPick(option.value);
+                  setOpen(false);
+                }}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The Model and Effort menus: what Settings shows, written the way Settings writes it. */
+function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupView; readonly disabled: boolean; readonly onFailed: (failed: boolean) => void }) {
+  if (setup.allowedModels.length === 0) return null;
+  const model = modelLabel(setup.modelId, setup.chatgpt.models);
+  const effort = reasoningSelect(setup);
+  const effortLabel = effort.options.find((option) => option.value === effort.value)?.label ?? effort.value;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger data-testid={AGENT_CHAT_TEST_IDS.modelMenu} aria-label={AGENT_TOOLBAR_WORDS.modelMenu + ': ' + model} title={AGENT_TOOLBAR_WORDS.modelMenu} disabled={disabled}>
+          <span className="tw:min-w-0">{model}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent aria-label={AGENT_TOOLBAR_WORDS.modelMenu}>
+          <DropdownMenuRadioGroup
+            value={setup.modelId}
+            onValueChange={(value: unknown) => {
+              if (typeof value === 'string' && value !== setup.modelId) void agentActions.setModel(setup.route, value as AgentSetupView['modelId']).then((stored) => onFailed(!stored));
+            }}
+          >
+            {modelOptionGroups(setup).map((group) => (
+              <DropdownMenuGroup key={group.label ?? ''}>
+                {group.label !== null ? <DropdownMenuLabel>{group.label}</DropdownMenuLabel> : null}
+                {group.options.map((option) => (
+                  <DropdownMenuRadioItem key={option.value} value={option.value} data-testid={AGENT_CHAT_TEST_IDS.modelOption} data-value={option.value}>
+                    {option.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuGroup>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          data-testid={AGENT_CHAT_TEST_IDS.effortMenu}
+          aria-label={AGENT_TOOLBAR_WORDS.effortMenu + ': ' + effortLabel}
+          title={effort.unavailable ?? AGENT_TOOLBAR_WORDS.effortMenu}
+          disabled={disabled || effort.disabled}
+        >
+          <span className="tw:min-w-0">{AGENT_TOOLBAR_WORDS.effort + ': ' + effortLabel}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent aria-label={AGENT_TOOLBAR_WORDS.effortMenu}>
+          <DropdownMenuRadioGroup
+            value={effort.value}
+            onValueChange={(value: unknown) => {
+              const level = typeof value === 'string' ? reasoningChoice(value) : null;
+              if (level !== null && level !== effort.value) void agentActions.setReasoningEffort(level).then((stored) => onFailed(!stored));
+            }}
+          >
+            {effort.options.map((option) => (
+              <DropdownMenuRadioItem key={option.value} value={option.value} data-testid={AGENT_CHAT_TEST_IDS.effortOption} data-value={option.value}>
+                {option.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <p className={QUIET_TEXT}>{effort.hint}</p>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }
 
@@ -82,6 +256,8 @@ export function AgentComposer({
   pickerRef,
   skills = [],
   attachments = [],
+  setup,
+  active = null,
 }: {
   /** The selected chat (`null`: the next message starts a new one). */
   readonly chatId: string | null;
@@ -89,20 +265,24 @@ export function AgentComposer({
   /** The running chat, for Stop. */
   readonly stopChatId: string | null;
   readonly inputRef: RefObject<HTMLTextAreaElement | null>;
-  /** The skill picker, which takes focus in the message field's place while a skill is picked. */
-  readonly pickerRef?: RefObject<HTMLSelectElement | null>;
+  /** The Skill menu's button, which takes focus in the message field's place while a skill is picked. */
+  readonly pickerRef?: RefObject<HTMLButtonElement | null>;
   /** The skills main lists (`AgentState.skills`). */
   readonly skills?: readonly AgentSkillView[];
   /** The selected chat's attached tabs, or the new chat's (`AgentState.draftAttachments`). */
   readonly attachments?: readonly AgentAttachmentView[];
+  /** The model and reasoning settings, for the Model and Effort menus (absent: no menus). */
+  readonly setup?: AgentSetupView;
+  /** The selected chat, for the context ring. */
+  readonly active?: AgentActiveChatView | null;
 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [skillId, setSkillId] = useState('');
   const [fields, setFields] = useState<SkillFieldValues>({});
-  const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<AttachMenu | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   // Counts menu openings (and chat switches): a list or attach answer for an earlier one (another chat's) is dropped.
   const menuOpenings = useRef(0);
   // Counts chat switches only: a refusal for a pick in this chat is shown even if the menu was closed and opened again meanwhile.
@@ -111,10 +291,10 @@ export function AgentComposer({
   const full = attachments.length >= MAX_CHAT_ATTACHMENTS;
   const offered = enabledSkills(skills);
   const skill = pickedSkill(offered, skillId);
-  const matching = pickerSkills(skills, query, skillId);
+  const busy = running || sending;
 
-  // Back from a turn: focus returns to the field (the picker while a skill is picked) if disabling it
-  // had dropped focus.
+  // Back from a turn: focus returns to the field (the Skill menu's button while a skill is picked) if
+  // disabling it had dropped focus.
   useEffect(() => {
     if (wasRunning.current && !running) {
       setStopping(false);
@@ -184,174 +364,81 @@ export function AgentComposer({
     });
   };
 
-  const attachRow = (
-    <div className="agent-attach-row">
-      <AttachmentChips chatId={chatId} attachments={attachments} />
-      <button
-        type="button"
-        className="tool agent-attach-button"
-        data-testid="agent-attach"
-        aria-label={AGENT_ATTACH_WORDS.button}
-        title={AGENT_ATTACH_WORDS.button}
-        aria-expanded={menu !== null}
-        disabled={running || sending}
-        onClick={() => (menu === null ? openMenu(null) : closeMenu())}
+  const attachMenu =
+    menu !== null ? (
+      <div
+        className="tw:flex tw:max-h-60 tw:w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-muted tw:p-1"
+        role="group"
+        aria-label={AGENT_ATTACH_WORDS.menuLabel}
+        data-testid="agent-attach-menu"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeMenu();
+            inputRef.current?.focus();
+          }
+        }}
       >
-        @
-      </button>
-      {menu !== null ? (
-        <div
-          className="agent-attach-menu"
-          role="group"
-          aria-label={AGENT_ATTACH_WORDS.menuLabel}
-          data-testid="agent-attach-menu"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              closeMenu();
-              inputRef.current?.focus();
-            }
-          }}
-        >
-          {menu.message !== null ? (
-            <p className="agent-section-text agent-muted" role="status" data-testid="agent-attach-message">
-              {menu.message}
-            </p>
-          ) : null}
-          {menu.tabs !== null && menu.tabs.length === 0 && menu.message === null ? (
-            <p className="agent-section-text agent-muted" role="status" data-testid="agent-attach-none">
-              {AGENT_ATTACH_WORDS.none}
-            </p>
-          ) : null}
-          {(menu.tabs ?? []).map((tab) => (
-            <button key={tab.tabId} type="button" className="agent-attach-option" data-testid="agent-attach-option" data-tab-id={tab.tabId} onClick={() => attach(tab)}>
-              <bdi dir="auto" className="agent-attachment-title">
-                {attachmentName(tab)}
-              </bdi>
-              <span className="agent-attachment-origin">{tab.origin}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-
-  const stopButton = (
-    <button type="button" className="agent-button agent-send" data-testid="agent-stop" disabled={stopping || stopChatId === null} onClick={stop}>
-      <StopSquareIcon />
-      <span>Stop</span>
-    </button>
-  );
+        {menu.message !== null ? (
+          <p className={QUIET_TEXT} role="status" data-testid="agent-attach-message">
+            {menu.message}
+          </p>
+        ) : null}
+        {menu.tabs !== null && menu.tabs.length === 0 && menu.message === null ? (
+          <p className={QUIET_TEXT} role="status" data-testid="agent-attach-none">
+            {AGENT_ATTACH_WORDS.none}
+          </p>
+        ) : null}
+        {(menu.tabs ?? []).map((tab) => (
+          <Button key={tab.tabId} variant="ghost" size="sm" className="tw:w-full tw:flex-wrap tw:justify-between tw:text-start tw:text-foreground" data-testid="agent-attach-option" data-tab-id={tab.tabId} onClick={() => attach(tab)}>
+            <bdi dir="auto" className="tw:min-w-0 tw:wrap-anywhere">
+              {attachmentName(tab)}
+            </bdi>
+            <span className="tw:text-xs tw:text-faint">{tab.origin}</span>
+          </Button>
+        ))}
+      </div>
+    ) : null;
 
   return (
-    <div className="agent-composer-area">
-      {attachRow}
-      {offered.length > 0 ? (
-        <input
-          type="search"
-          className="agent-text-field agent-skill-search"
-          data-testid="agent-skill-search"
-          aria-label={SKILL_LIBRARY_WORDS.searchPlaceholder}
-          placeholder={SKILL_LIBRARY_WORDS.searchPlaceholder}
-          value={query}
-          disabled={running || sending}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      ) : null}
-      {offered.length > 0 && query.trim() !== '' && matching.length === 0 ? (
-        <p className="agent-section-text agent-muted" role="status" data-testid="agent-skill-no-match">
-          {SKILL_LIBRARY_WORDS.noMatch}
-        </p>
-      ) : null}
-      {offered.length > 0 ? (
-        <label className="agent-skill-bar">
-          <span className="agent-skill-bar-label">Skill</span>
-          <select
-            ref={pickerRef}
-            className="agent-select agent-skill-select"
-            data-testid="agent-skill-picker"
-            aria-label="Run a skill"
-            value={skill === null ? '' : skill.id}
-            disabled={running || sending}
-            onChange={(event) => {
-              setSkillId(event.target.value);
-              setFields({});
-            }}
-          >
-            {skillOptionGroups(matching).map((group) => {
-              const options = group.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ));
-              return group.label === null ? (
-                options
-              ) : (
-                <optgroup key={group.label} label={group.label}>
-                  {options}
-                </optgroup>
-              );
-            })}
-          </select>
-        </label>
-      ) : null}
-      {skill !== null ? (
-        <form
-          className="agent-composer"
-          data-testid="agent-composer"
-          data-mode="skill"
-          onSubmit={(event) => {
-            event.preventDefault();
-            runSkill();
-          }}
-        >
-          <div className="agent-skill" data-testid="agent-skill">
-            <p className="agent-skill-description" data-testid="agent-skill-description">
-              {skill.description}
-            </p>
-            {skill.inputs.map((input) => (
-              <input
-                key={input.slot}
-                className="agent-text-field agent-skill-input"
-                data-testid={`agent-skill-input-${input.slot}`}
-                aria-label={input.label}
-                placeholder={input.placeholder ?? input.label}
-                maxLength={SKILL_SLOT_MAX_CHARS[input.slot]}
-                value={fields[input.slot] ?? ''}
-                disabled={running || sending}
-                onChange={(event) => setFields({ ...fields, [input.slot]: event.target.value })}
-              />
-            ))}
-          </div>
-          {running ? (
-            stopButton
-          ) : (
-            <button type="submit" className="agent-button agent-button-primary agent-send" data-testid="agent-skill-run" disabled={sending}>
-              <SendIcon />
-              <span>Run</span>
-            </button>
-          )}
-        </form>
-      ) : (
-        <form
-          className="agent-composer"
-          data-testid="agent-composer"
-          data-mode="message"
-          onSubmit={(event) => {
-            event.preventDefault();
-            send();
-          }}
-        >
-          <textarea
+    <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1">
+      <PromptInput data-testid="agent-composer" data-mode={skill !== null ? 'skill' : 'message'} onSubmit={skill !== null ? runSkill : send}>
+        {attachMenu !== null || attachments.length > 0 || skill !== null ? (
+          <PromptInputHeader>
+            {attachMenu}
+            <AttachmentChips chatId={chatId} attachments={attachments} />
+            {skill !== null ? (
+              <div className="tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:gap-1.5" data-testid="agent-skill">
+                <p className="tw:m-0 tw:text-sm tw:text-muted-foreground tw:wrap-anywhere" data-testid="agent-skill-description">
+                  {skill.description}
+                </p>
+                {skill.inputs.map((input) => (
+                  <input
+                    key={input.slot}
+                    className={FIELD}
+                    data-testid={'agent-skill-input-' + input.slot}
+                    aria-label={input.label}
+                    placeholder={input.placeholder ?? input.label}
+                    maxLength={SKILL_SLOT_MAX_CHARS[input.slot]}
+                    value={fields[input.slot] ?? ''}
+                    disabled={busy}
+                    onChange={(event) => setFields({ ...fields, [input.slot]: event.target.value })}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </PromptInputHeader>
+        ) : null}
+        {skill === null ? (
+          <PromptInputTextarea
             ref={inputRef}
-            className="agent-input"
             data-testid="agent-input"
             aria-label="Message the agent"
-            placeholder={running ? 'The agent is working…' : 'Ask about this page'}
-            rows={3}
+            placeholder={running ? AGENT_TOOLBAR_WORDS.placeholderRunning : AGENT_TOOLBAR_WORDS.placeholder}
+            rows={2}
             maxLength={CHAT_TEXT_MAX_CHARS}
             value={text}
-            disabled={running || sending}
+            disabled={busy}
             onChange={(event) => {
               const value = event.target.value;
               setText(value);
@@ -371,15 +458,46 @@ export function AgentComposer({
               }
             }}
           />
-          {running ? (
-            stopButton
-          ) : (
-            <button type="submit" className="agent-button agent-button-primary agent-send" data-testid="agent-send" disabled={!canSend(text, running, sending)}>
-              <SendIcon />
-              <span>Send</span>
-            </button>
-          )}
-        </form>
+        ) : null}
+        <PromptInputFooter data-testid={AGENT_CHAT_TEST_IDS.toolbar}>
+          <PromptInputTools>
+            <PromptInputButton label={AGENT_ATTACH_WORDS.button} data-testid="agent-attach" aria-expanded={menu !== null} disabled={busy} onClick={() => (menu === null ? openMenu(null) : closeMenu())}>
+              <PlusIcon />
+            </PromptInputButton>
+            {offered.length > 0 ? (
+              <SkillMenu
+                skills={skills}
+                skillId={skill === null ? '' : skill.id}
+                disabled={busy}
+                pickerRef={pickerRef}
+                onPick={(id) => {
+                  setSkillId(id);
+                  setFields({});
+                }}
+              />
+            ) : null}
+            {setup !== undefined ? <ModelMenus setup={setup} disabled={busy} onFailed={setSaveFailed} /> : null}
+          </PromptInputTools>
+          <PromptInputTools>
+            <AgentContextMeter active={active} />
+            {running ? (
+              <Button variant="inverse" size="round" data-testid="agent-stop" aria-label={AGENT_TOOLBAR_WORDS.stop} title={AGENT_TOOLBAR_WORDS.stop} disabled={stopping || stopChatId === null} onClick={stop}>
+                <StopSquareIcon />
+              </Button>
+            ) : skill !== null ? (
+              <PromptInputSubmit label={AGENT_TOOLBAR_WORDS.run} data-testid="agent-skill-run" disabled={sending} icon={<SendIcon />} />
+            ) : (
+              <PromptInputSubmit label={AGENT_TOOLBAR_WORDS.send} data-testid="agent-send" disabled={!canSend(text, running, sending)} icon={<SendIcon />} />
+            )}
+          </PromptInputTools>
+        </PromptInputFooter>
+      </PromptInput>
+      {saveFailed ? (
+        <p className={QUIET_TEXT} role="status" data-testid={AGENT_CHAT_TEST_IDS.toolbarMessage}>
+          {SAVE_FAILED}
+        </p>
+      ) : (
+        <p className="tw:m-0 tw:px-2 tw:text-xs tw:text-faint">{AGENT_TOOLBAR_WORDS.hint}</p>
       )}
     </div>
   );

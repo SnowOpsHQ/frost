@@ -131,11 +131,9 @@ test('agent-panel-palette-requests-move-focus', () => {
   ask({ kind: 'run-skill', skillId: 'audit-this-page' });
   expect(document.activeElement).toBe(byTestId('agent-input'));
   // A skill picked in the composer swaps the message field out: its picker takes focus instead.
-  const picker = byTestId('agent-skill-picker') as HTMLSelectElement;
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(picker, 'rewrite-title-meta');
-    picker.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  // (The Skill menu is a popover: its choices portal to the document's body.)
+  act(() => void byTestId('agent-skill-picker')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  act(() => void document.querySelector<HTMLElement>('[data-testid="agent-skill-option"][data-skill="rewrite-title-meta"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   expect(byTestId('agent-input')).toBeNull();
   ask({ kind: 'run-skill', skillId: 'audit-this-page' });
   expect(document.activeElement).toBe(byTestId('agent-skill-picker'));
@@ -143,7 +141,7 @@ test('agent-panel-palette-requests-move-focus', () => {
   // from the turn, the picker takes focus again.
   (document.activeElement as HTMLElement | null)?.blur();
   show(makeState({ skills: [...SKILLS], running: true }));
-  expect((byTestId('agent-skill-picker') as HTMLSelectElement).disabled).toBe(true);
+  expect((byTestId('agent-skill-picker') as HTMLButtonElement).disabled).toBe(true);
   expect(document.activeElement).toBe(document.body);
   show(makeState({ skills: [...SKILLS] }));
   expect(document.activeElement).toBe(byTestId('agent-skill-picker'));

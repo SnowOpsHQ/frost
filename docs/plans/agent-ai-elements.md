@@ -189,10 +189,24 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
     packages (read from the renderer build's source map), and the e2e `agent-markdown-reply`.
   - Entry bundle after Lane A: script 1,443,924 B (Task 0: 1,290,086 B; Collapsible and the
     Markdown parser), stylesheet 253,289 B (Task 0: 250,393 B).
-- [ ] **Lane B: the message box.**
+- [x] **Lane B: the message box.**
   - Vendored `prompt-input`, `attachment`, `model-selector` and `context`.
   - Rework `AgentComposer.tsx` and `AgentContextMeter.tsx`, plus the panel footer in
     `AgentPanel.tsx`.
+  - Outcome: `prompt-input`, `attachments` and `context` are vendored. `model-selector` is not,
+    because upstream is cmdk inside Radix's Dialog (Decision 2 refuses both). The Model and Effort
+    menus are the vendored Base UI `dropdown-menu`, and the Skill menu is the vendored `popover`,
+    because a menu's type-ahead would take over its search field.
+  - The attach menu (today's labelled group of buttons) now opens inside the box, above the chips,
+    instead of floating over the chat.
+  - The context ring sits in the toolbar. `agent-context` is the group, `agent-context-meter` keeps
+    `data-level`, and `agent-context-meter-text` is the full line (screen-reader text and the title).
+  - A refused Model or Effort choice says "That choice could not be saved." under the box
+    (`agent-toolbar-message`). Otherwise the hint line (`AGENT_TOOLBAR_WORDS.hint`) is there.
+  - Without a model to choose (ChatGPT before its account lists one), the Model and Effort menus are
+    not drawn.
+  - Entry bundle after Lane B: script 1,588,736 B (Base UI's Menu and Popover, with Floating UI),
+    stylesheet 253,777 B.
 - [ ] **Task 9: integrate.**
   - Run the full e2e suite on all three OSes and fix it.
   - Delete agent CSS that is no longer used.

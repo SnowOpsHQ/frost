@@ -312,4 +312,6 @@ export const AGENT_CHAT_TEST_IDS = {
   effortMenu: 'agent-effort-menu',
   effortOption: 'agent-effort-option',
   context: 'agent-context',
+  /** Under the box: a Model or Effort choice main refused. */
+  toolbarMessage: 'agent-toolbar-message',
 } as const;

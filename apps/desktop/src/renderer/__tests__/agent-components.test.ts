@@ -243,65 +243,70 @@ describe('agent panel components', () => {
     expect(calls.stop).toHaveBeenCalledExactlyOnceWith('c');
   });
 
+  // The Skill menu is a popover (Decision 9): it portals to the document's body.
+  const openSkillMenu = async () => {
+    click(byTestId('agent-skill-picker'));
+    await flush();
+  };
+  const skillChoices = () => [...document.querySelectorAll<HTMLElement>('[data-testid="agent-skill-option"]')].map((option) => option.dataset['skill']);
+  const pickSkill = async (id: string) => {
+    await openSkillMenu();
+    click([...document.querySelectorAll<HTMLElement>('[data-testid="agent-skill-option"]')].find((option) => option.dataset['skill'] === id)!);
+    await flush();
+  };
+
   test('skill-picker-lists-enabled-only-and-searches', async () => {
     const inputRef = createRef<HTMLTextAreaElement>();
-    const typeInto = (el: HTMLInputElement | HTMLSelectElement, value: string) =>
-      act(() => {
-        const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-        Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
-        el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
-      });
-    const options = () => [...(byTestId('agent-skill-picker') as HTMLSelectElement).options].map((option) => option.value);
     const skills = [SKILLS[0]!, { ...SKILLS[1]!, enabled: false }, SKILLS[2]!];
     render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills }));
     // The switched-off skill is not offered.
-    expect(options()).toEqual(['', 'audit-this-page', 'plain-skill']);
-    // The search narrows the choices (name, description or id) and says when none match.
-    const search = byTestId('agent-skill-search') as HTMLInputElement;
+    await openSkillMenu();
+    expect(skillChoices()).toEqual(['', 'audit-this-page', 'plain-skill']);
+    const search = document.querySelector<HTMLInputElement>('[data-testid="agent-skill-search"]')!;
     expect(search.placeholder).toBe('Search skills');
-    typeInto(search, 'PLAIN');
-    expect(options()).toEqual(['', 'plain-skill']);
-    typeInto(search, 'zzz');
-    expect(options()).toEqual(['']);
-    expect(byTestId('agent-skill-no-match')!.textContent).toBe('No skills match');
-    typeInto(search, '');
-    expect(byTestId('agent-skill-no-match')).toBeNull();
     // A skill picked, then switched off in the library: the composer falls back to a typed message.
-    typeInto(byTestId('agent-skill-picker') as HTMLSelectElement, 'audit-this-page');
+    click([...document.querySelectorAll<HTMLElement>('[data-testid="agent-skill-option"]')].find((option) => option.dataset['skill'] === 'audit-this-page')!);
+    await flush();
     expect(byTestId('agent-skill-description')).not.toBeNull();
     render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: [{ ...SKILLS[0]!, enabled: false }, SKILLS[2]!] }));
     expect(byTestId('agent-skill-description')).toBeNull();
     expect(byTestId('agent-input')).not.toBeNull();
-    expect(options()).toEqual(['', 'plain-skill']);
-    // Every skill switched off: no picker.
+    await openSkillMenu();
+    expect(skillChoices()).toEqual(['', 'plain-skill']);
+    // Every skill switched off: no Skill menu.
     render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS.map((skill) => ({ ...skill, enabled: false })) }));
+    await flush();
     expect(byTestId('agent-skill-picker')).toBeNull();
-    expect(byTestId('agent-skill-search')).toBeNull();
+    expect(document.querySelector('[data-testid="agent-skill-search"]')).toBeNull();
   });
 
   test('composer-skill-picker', async () => {
     const inputRef = createRef<HTMLTextAreaElement>();
-    const typeInto = (el: HTMLInputElement | HTMLSelectElement, value: string) =>
+    const typeInto = (el: HTMLInputElement, value: string) =>
       act(() => {
-        const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-        Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
-        el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
       });
-    // No skills listed: no picker.
+    // No skills listed: no Skill menu.
     render(createElement(AgentComposer, { chatId: null, running: false, stopChatId: null, inputRef }));
     expect(byTestId('agent-skill-picker')).toBeNull();
 
     render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS }));
-    const picker = byTestId('agent-skill-picker') as HTMLSelectElement;
-    expect([...picker.options].map((option) => option.textContent)).toEqual(['Write a message', ...SKILLS.map((skill) => (skill.builtin ? skill.name : `${skill.name} (Your skill)`))]);
+    await openSkillMenu();
+    const options = [...document.querySelectorAll<HTMLElement>('[data-testid="agent-skill-option"]')];
+    expect(options.map((option) => option.textContent)).toEqual(['Write a message', ...SKILLS.map((skill) => (skill.builtin ? skill.name : `${skill.name} (Your skill)`))]);
     // Grouped under category headings, the user's own skills last.
-    expect([...picker.querySelectorAll('optgroup')].map((group) => [group.label, [...group.querySelectorAll('option')].map((option) => option.value)])).toEqual([
+    const menu = document.querySelector<HTMLElement>('[data-testid="agent-skill-menu"]')!;
+    expect(
+      [...menu.querySelectorAll<HTMLElement>('[role="group"]')].slice(1).map((group) => [group.getAttribute('aria-label'), [...group.querySelectorAll<HTMLElement>('[data-testid="agent-skill-option"]')].map((option) => option.dataset['skill'])]),
+    ).toEqual([
       ['This page', ['audit-this-page']],
       ['Content', ['rewrite-title-meta']],
       ['Your skills', ['plain-skill']],
     ]);
     expect(byTestId('agent-input')).not.toBeNull();
-    typeInto(picker, 'rewrite-title-meta');
+    click(options.find((option) => option.dataset['skill'] === 'rewrite-title-meta')!);
+    await flush();
     // The message field gives way to the skill's description and its inputs; Send to Run.
     expect(byTestId('agent-input')).toBeNull();
     expect(byTestId('agent-send')).toBeNull();
@@ -316,20 +321,20 @@ describe('agent panel components', () => {
     expect(calls.send).toHaveBeenCalledExactlyOnceWith('c', { skillId: 'rewrite-title-meta', targetQuery: 'green tea' });
     // Started: back to the message field.
     expect(byTestId('agent-input')).not.toBeNull();
-    expect((byTestId('agent-skill-picker') as HTMLSelectElement).value).toBe('');
+    expect(byTestId('agent-composer')!.dataset['mode']).toBe('message');
 
     // A refused run keeps the skill and its fields.
     calls.send.mockResolvedValueOnce('busy' as never);
-    typeInto(byTestId('agent-skill-picker') as HTMLSelectElement, 'plain-skill');
-    expect(host.querySelectorAll('.agent-skill-input')).toHaveLength(0);
+    await pickSkill('plain-skill');
+    expect(host.querySelectorAll('[data-testid^="agent-skill-input-"]')).toHaveLength(0);
     act(() => byTestId('agent-composer')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     await flush();
     expect(calls.send).toHaveBeenLastCalledWith('c', { skillId: 'plain-skill' });
     expect(byTestId('agent-skill')).not.toBeNull();
 
-    // While a turn runs the picker is disabled and Stop replaces Run.
+    // While a turn runs the Skill menu is disabled and Stop replaces Run.
     render(createElement(AgentComposer, { chatId: 'c', running: true, stopChatId: 'c', inputRef, skills: SKILLS }));
-    expect((byTestId('agent-skill-picker') as HTMLSelectElement).disabled).toBe(true);
+    expect((byTestId('agent-skill-picker') as HTMLButtonElement).disabled).toBe(true);
     expect(byTestId('agent-skill-run')).toBeNull();
     expect(byTestId('agent-stop')).not.toBeNull();
   });

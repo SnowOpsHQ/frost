@@ -3,7 +3,8 @@
 // AGENT_TOOL_STATUS_LABELS, AGENT_UNTRUSTED_OUTPUT_LABEL, AGENT_MESSAGE_ACTIONS, AGENT_STARTER_PROMPTS, AGENT_EMPTY_WORDS,
 // AGENT_SETUP_WORDS, AGENT_CHAT_TEST_IDS)
 // Acceptance: specs/agent-panel.feature.md (The chat on AI Elements; Chat: trace-rows-title-and-fold, surfaces-draw-after-the-text,
-// message-footer-copy-and-retry, starters-send-their-label); plan docs/plans/agent-ai-elements.md, Decisions 5–7 and 10
+// message-footer-copy-and-retry, starters-send-their-label, toolbar-model-and-effort-menus, toolbar-skill-menu-searches); plan
+// docs/plans/agent-ai-elements.md, Decisions 5–7, 9 and 10
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -17,22 +18,30 @@ import {
   AGENT_TRACE_INPUT_LABEL,
   AGENT_TRACE_OTHER,
   AGENT_TRACE_STATE_TITLES,
+  AGENT_TOOLBAR_WORDS,
   AGENT_TRACE_TITLES,
   AGENT_UNTRUSTED_OUTPUT_LABEL,
 } from '@app/specs/agent-panel.spec';
 import type { AgentActiveChatView, AgentMessageView, AgentSendResult, AgentToolCardView } from '@app/specs/agent-session.spec';
 import { surfaceFixtureView, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
-import { traceIcon, traceTitle } from '../agent-view';
-import { card, setup } from './agent-fixtures';
+import { modelOptionGroups, reasoningSelect, traceIcon, traceTitle } from '../agent-view';
+import { card, setup, SKILLS } from './agent-fixtures';
 
 const calls = vi.hoisted(() => ({
   send: vi.fn(async (..._args: unknown[]): Promise<AgentSendResult> => 'started'),
   copyMessage: vi.fn(async (..._args: unknown[]) => true),
+  setModel: vi.fn(async (..._args: unknown[]) => true),
+  setReasoningEffort: vi.fn(async (..._args: unknown[]) => true),
+  stop: vi.fn(async (..._args: unknown[]) => true),
+  attachableTabs: vi.fn(async (..._args: unknown[]) => []),
+  attachTab: vi.fn(async (..._args: unknown[]) => 'attached'),
+  detachTab: vi.fn(async (..._args: unknown[]) => true),
 }));
 vi.mock('../agent-actions', () => ({ agentActions: calls }));
 vi.mock('../ipc', () => ({ actions: { openBackgroundTab: vi.fn(async () => 1) } }));
 
 const { AgentChat } = await import('../components/agent/AgentChat');
+const { AgentComposer } = await import('../components/agent/AgentComposer');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,8 +81,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  calls.send.mockClear();
-  calls.copyMessage.mockClear();
+  for (const call of Object.values(calls)) call.mockClear();
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -232,5 +240,114 @@ describe('agent chat on AI Elements', () => {
     expect(checks.length).toBeGreaterThan(0);
     expect(checks.some((row) => row.dataset['ok'] === 'false')).toBe(true);
     expect(checks.every((row) => row.querySelector(`[data-slot="item-media"]`) !== null)).toBe(true);
+  });
+});
+
+describe('the message box on AI Elements', () => {
+  // The menus portal to the document's body (Base UI), so they are looked up there.
+  const inDocument = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
+  const box = (props: Partial<Parameters<typeof AgentComposer>[0]> = {}) =>
+    act(() => root.render(createElement(AgentComposer, { chatId: CHAT_ID, running: false, stopChatId: null, inputRef: { current: null }, ...props })));
+  const open = async (trigger: HTMLElement) => {
+    click(trigger);
+    await flush();
+  };
+
+  test('toolbar-model-and-effort-menus', async () => {
+    const ready = setup({ ready: true });
+    box({ setup: ready });
+    const toolbar = one(AGENT_CHAT_TEST_IDS.toolbar)!;
+    const model = one(AGENT_CHAT_TEST_IDS.modelMenu, toolbar) as HTMLButtonElement;
+    expect(model.textContent).toContain('Claude Sonnet 5.5');
+    await open(model);
+    // The route's models, grouped by provider, the one in use checked.
+    const options = inDocument(AGENT_CHAT_TEST_IDS.modelOption);
+    expect(options.map((option) => option.dataset['value'])).toEqual(modelOptionGroups(ready).flatMap((group) => group.options.map((option) => option.value)));
+    expect(options.find((option) => option.getAttribute('aria-checked') === 'true')!.dataset['value']).toBe(ready.modelId);
+    click(options.find((option) => option.dataset['value'] === 'openai/gpt-5')!);
+    await flush();
+    expect(calls.setModel).toHaveBeenCalledExactlyOnceWith('gateway', 'openai/gpt-5');
+    expect(inDocument(AGENT_CHAT_TEST_IDS.modelOption)).toHaveLength(0);
+
+    // The Effort menu: the levels main offers this model, the one in effect checked.
+    const effort = one(AGENT_CHAT_TEST_IDS.effortMenu) as HTMLButtonElement;
+    expect(effort.textContent).toContain(AGENT_TOOLBAR_WORDS.effort);
+    expect(effort.disabled).toBe(false);
+    await open(effort);
+    const levels = inDocument(AGENT_CHAT_TEST_IDS.effortOption);
+    expect(levels.map((level) => level.dataset['value'])).toEqual(reasoningSelect(ready).options.map((option) => option.value));
+    click(levels.find((level) => level.dataset['value'] === 'high')!);
+    await flush();
+    expect(calls.setReasoningEffort).toHaveBeenCalledExactlyOnceWith('high');
+
+    // A refusal says so.
+    calls.setReasoningEffort.mockResolvedValueOnce(false);
+    await open(one(AGENT_CHAT_TEST_IDS.effortMenu)!);
+    click(inDocument(AGENT_CHAT_TEST_IDS.effortOption).find((level) => level.dataset['value'] === 'low')!);
+    await flush();
+    expect(one(AGENT_CHAT_TEST_IDS.toolbarMessage)!.textContent).toBe('That choice could not be saved.');
+
+    // Only Auto offered: Effort is shown but cannot be opened.
+    box({ setup: setup({ ready: true, reasoning: { effort: 'auto', levels: ['auto'] } }) });
+    expect((one(AGENT_CHAT_TEST_IDS.effortMenu) as HTMLButtonElement).disabled).toBe(true);
+    // While a turn runs, both are disabled.
+    box({ setup: ready, running: true, stopChatId: CHAT_ID });
+    expect((one(AGENT_CHAT_TEST_IDS.modelMenu) as HTMLButtonElement).disabled).toBe(true);
+    expect((one(AGENT_CHAT_TEST_IDS.effortMenu) as HTMLButtonElement).disabled).toBe(true);
+    expect(one('agent-send')).toBeNull();
+    expect(one('agent-stop')).not.toBeNull();
+    // No model to choose (ChatGPT before its account lists one): no menus.
+    box({ setup: setup({ route: 'chatgpt', allowedModels: [] }) });
+    expect(one(AGENT_CHAT_TEST_IDS.modelMenu)).toBeNull();
+    expect(one(AGENT_CHAT_TEST_IDS.effortMenu)).toBeNull();
+  });
+
+  test('toolbar-skill-menu-searches', async () => {
+    const skills = [SKILLS[0]!, { ...SKILLS[1]!, enabled: false }, SKILLS[2]!];
+    box({ skills });
+    const picker = one('agent-skill-picker') as HTMLButtonElement;
+    expect(picker.textContent).toContain(AGENT_TOOLBAR_WORDS.skill);
+    await open(picker);
+    const choices = () => inDocument(AGENT_CHAT_TEST_IDS.skillOption).map((option) => option.dataset['skill']);
+    // "Write a message", then the skills switched on, under their headings.
+    expect(choices()).toEqual(['', 'audit-this-page', 'plain-skill']);
+    expect(inDocument(AGENT_CHAT_TEST_IDS.skillOption)[0]!.textContent).toBe(AGENT_TOOLBAR_WORDS.noSkill);
+    const menu = inDocument(AGENT_CHAT_TEST_IDS.skillMenu)[0]!;
+    expect([...menu.querySelectorAll('[role="group"]')].map((group) => group.getAttribute('aria-label'))).toEqual([AGENT_TOOLBAR_WORDS.noSkill, 'This page', 'Your skills']);
+    // The search sits inside and narrows them.
+    const search = inDocument('agent-skill-search')[0] as HTMLInputElement;
+    expect(menu.contains(search)).toBe(true);
+    const type = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    type('PLAIN');
+    expect(choices()).toEqual(['', 'plain-skill']);
+    type('zzz');
+    expect(choices()).toEqual(['']);
+    expect(inDocument('agent-skill-no-match')[0]!.textContent).toBe('No skills match');
+    type('');
+    // Picking one shows its form and Run, and closes the menu.
+    click(inDocument(AGENT_CHAT_TEST_IDS.skillOption).find((option) => option.dataset['skill'] === 'audit-this-page')!);
+    await flush();
+    expect(inDocument(AGENT_CHAT_TEST_IDS.skillMenu)).toHaveLength(0);
+    expect(one('agent-composer')!.dataset['mode']).toBe('skill');
+    expect(one('agent-skill-description')!.textContent).toBe('Summarise the audit.');
+    expect(one('agent-input')).toBeNull();
+    expect(one('agent-send')).toBeNull();
+    expect(one('agent-skill-picker')!.textContent).toContain('Audit this page');
+    const note = one('agent-skill-input-userNote') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(note, ' mobile ');
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    click(one('agent-skill-run')!);
+    await flush();
+    expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, { skillId: 'audit-this-page', userNote: 'mobile' });
+    expect(one('agent-composer')!.dataset['mode']).toBe('message');
+    // While a turn runs the menu is disabled.
+    box({ skills, running: true, stopChatId: CHAT_ID });
+    expect((one('agent-skill-picker') as HTMLButtonElement).disabled).toBe(true);
   });
 });

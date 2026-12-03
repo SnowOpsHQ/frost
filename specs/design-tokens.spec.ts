@@ -3392,6 +3392,11 @@ export const VENDORED_COMPONENTS = [
   { file: 'components/ai-elements/message.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/message.tsx', control: false },
   { file: 'components/ai-elements/tool.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/tool.tsx', control: true },
   { file: 'components/ai-elements/confirmation.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/confirmation.tsx', control: false },
+  // Lane B (the message box): the box and its toolbar, the context ring and the attached tabs' chips. The model
+  // and effort menus are the vendored `dropdown-menu` (upstream's model selector is cmdk in a Radix dialog).
+  { file: 'components/ai-elements/prompt-input.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/prompt-input.tsx', control: false },
+  { file: 'components/ai-elements/context.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/context.tsx', control: false },
+  { file: 'components/ai-elements/attachments.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/attachments.tsx', control: false },
 ] as const satisfies readonly VendoredComponent[];
 
 /**

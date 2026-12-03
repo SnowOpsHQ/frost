@@ -197,7 +197,7 @@ export const VENDORED_SOURCES: readonly VendoredSource[] = [
     commit: 'ca8be600bfd01b3131f9bf6134b51602a71f4374',
     path: 'packages/elements/src',
     directory: 'apps/desktop/src/renderer/components/ai-elements',
-    files: ['code-block.tsx', 'confirmation.tsx', 'message.tsx', 'queue.tsx', 'suggestion.tsx', 'tool.tsx'],
+    files: ['attachments.tsx', 'code-block.tsx', 'confirmation.tsx', 'context.tsx', 'message.tsx', 'prompt-input.tsx', 'queue.tsx', 'suggestion.tsx', 'tool.tsx'],
     license: 'Apache-2.0',
     use: 'The agent panel: its messages, tool trace, approval, message box and result cards. Copied and modified (each file’s header says how).',
     licenseFile: 'LICENSE',

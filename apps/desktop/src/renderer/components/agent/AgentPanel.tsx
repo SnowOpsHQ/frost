@@ -13,7 +13,6 @@ import { AgentChat } from './AgentChat';
 import { AgentChatList } from './AgentChatList';
 import { ChatgptComposerBar } from './AgentChatgpt';
 import { AgentComposer } from './AgentComposer';
-import { AgentContextMeter } from './AgentContextMeter';
 import { AgentGrants } from './AgentGrants';
 import { AgentSettings } from './AgentSettings';
 import { AgentSkills } from './AgentSkills';
@@ -51,8 +50,8 @@ export function AgentPanel({ tab, agent }: { readonly tab: TabState | undefined;
   const { separator } = usePaneLayout('agent', open, aside);
   const settingsToggle = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement | null>(null);
-  // The composer's skill picker: the focus target while a picked skill replaces the message field.
-  const picker = useRef<HTMLSelectElement | null>(null);
+  // The composer's Skill menu button: the focus target while a picked skill replaces the message field.
+  const picker = useRef<HTMLButtonElement | null>(null);
   // Bumped by each palette request, so focus moves even when the panel already shows that view.
   const [requestSeq, setRequestSeq] = useState(0);
   // The latest state, for the palette's requests (a skill runs in the chat on screen).
@@ -193,9 +192,18 @@ export function AgentPanel({ tab, agent }: { readonly tab: TabState | undefined;
             {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} approval={state.approval} covered={covered} context={{ activeChatId: active?.id ?? null, chats: state.chats }} /> : null}
             <footer className="agent-foot">
-              <AgentContextMeter active={active} />
               <ChatgptComposerBar setup={state.setup} />
-              <AgentComposer chatId={active?.id ?? null} running={state.running} stopChatId={runningChatId(state)} inputRef={input} pickerRef={picker} skills={state.skills} attachments={active?.attachments ?? state.draftAttachments ?? []} />
+              <AgentComposer
+                chatId={active?.id ?? null}
+                running={state.running}
+                stopChatId={runningChatId(state)}
+                inputRef={input}
+                pickerRef={picker}
+                skills={state.skills}
+                attachments={active?.attachments ?? state.draftAttachments ?? []}
+                setup={state.setup}
+                active={active}
+              />
             </footer>
           </>
         )}

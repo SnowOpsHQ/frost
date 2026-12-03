@@ -11291,7 +11291,7 @@ AI Elements (source files copied into frost)
 License: Apache-2.0
 Used for: The agent panel: its messages, tool trace, approval, message box and result cards. Copied and modified (each file’s header says how).
 Source: https://github.com/vercel/ai-elements/tree/ca8be600bfd01b3131f9bf6134b51602a71f4374/packages/elements/src
-Files: apps/desktop/src/renderer/components/ai-elements/code-block.tsx, apps/desktop/src/renderer/components/ai-elements/confirmation.tsx, apps/desktop/src/renderer/components/ai-elements/message.tsx, apps/desktop/src/renderer/components/ai-elements/queue.tsx, apps/desktop/src/renderer/components/ai-elements/suggestion.tsx, apps/desktop/src/renderer/components/ai-elements/tool.tsx
+Files: apps/desktop/src/renderer/components/ai-elements/attachments.tsx, apps/desktop/src/renderer/components/ai-elements/code-block.tsx, apps/desktop/src/renderer/components/ai-elements/confirmation.tsx, apps/desktop/src/renderer/components/ai-elements/context.tsx, apps/desktop/src/renderer/components/ai-elements/message.tsx, apps/desktop/src/renderer/components/ai-elements/prompt-input.tsx, apps/desktop/src/renderer/components/ai-elements/queue.tsx, apps/desktop/src/renderer/components/ai-elements/suggestion.tsx, apps/desktop/src/renderer/components/ai-elements/tool.tsx
 
 The license’s full text is given in the web-vitals section above (its terms and conditions, up to "END OF TERMS AND CONDITIONS").
 
