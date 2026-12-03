@@ -239,6 +239,11 @@ describe('agent markdown', () => {
       '[^a]: - '.repeat(3000).slice(0, 32000) + 'x',
       '[^a]: '.repeat(5300) + 'x',
       '[^a]:'.repeat(6000) + 'x',
+      '[^a]: ' + '* '.repeat(3000) + 'x',
+      '[^a]:' + '>'.repeat(8000) + ' x',
+      Array.from({ length: 600 }, (_, i) => '\t'.repeat(i) + '[^a]:').join('\n'),
+      // Indentation between markers counts, not only before the first.
+      Array.from({ length: 400 }, (_, i) => '> ' + '\t'.repeat(i) + '-').join('\n'),
     ]) {
       expect(tooDeep(text), text.slice(0, 12)).toBe(true);
     }

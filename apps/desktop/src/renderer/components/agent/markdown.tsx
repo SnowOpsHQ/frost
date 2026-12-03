@@ -32,15 +32,20 @@ export const MARKDOWN_MAX_DEPTH = 32;
 // An empty list item (its marker ends the line) opens one too, and so does a GFM footnote definition.
 const CONTAINER_OPENER = /[ \t]*(?:>|\[\^[^\]]{1,999}\]:|[*+-](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))[ \t]?/y;
 
-/** How many columns a line's leading spaces and tabs reach (a tab stops at the next multiple of four). */
-function indentColumns(line: string): number {
-  let columns = 0;
-  for (const char of line) {
-    if (char === ' ') columns += 1;
-    else if (char === '\t') columns += 4 - (columns % 4);
-    else break;
+/**
+ * How many columns of spaces and tabs a line's container prefix (its first `end` characters) holds, wherever they
+ * sit in it: before the first marker or between markers (a tab stops at the next multiple of four).
+ */
+function prefixIndent(line: string, end: number): number {
+  let column = 0;
+  let indent = 0;
+  for (let at = 0; at < end; at += 1) {
+    const char = line[at];
+    const width = char === '\t' ? 4 - (column % 4) : 1;
+    if (char === ' ' || char === '\t') indent += width;
+    column += width;
   }
-  return columns;
+  return indent;
 }
 
 // A fence: three or more backticks or tildes, indented up to three. Only one in the first column opens a code
@@ -79,9 +84,9 @@ export function tooDeep(text: string): boolean {
       at += match[0].length;
       if (++depth > MARKDOWN_MAX_DEPTH) return true;
     }
-    // Nested lists can also be opened by indentation, one level per two columns at least: a marker that deep
-    // (a tab reaching the next multiple of four columns) is too deep. Indentation before anything else is not.
-    if (depth > 0 && indentColumns(line) > MARKDOWN_MAX_DEPTH * 4) return true;
+    // Nested lists can also be opened by indentation, one level per two columns at least: markers behind that much
+    // indentation (before or between them) are too deep. Indentation before anything else is not.
+    if (depth > 0 && prefixIndent(line, at) > MARKDOWN_MAX_DEPTH * 4) return true;
   }
   return false;
 }
