@@ -207,11 +207,24 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
     not drawn.
   - Entry bundle after Lane B: script 1,588,736 B (Base UI's Menu and Popover, with Floating UI),
     stylesheet 253,777 B.
-- [ ] **Task 9: integrate.**
+- [x] **Task 9: integrate.**
   - Run the full e2e suite on all three OSes and fix it.
   - Delete agent CSS that is no longer used.
   - Regenerate visual baselines from CI's Linux run.
   - Update `third-party-notices.ts`.
+  - Outcome: 56 `agent.css` rules (and one selector from a list) that no component applies any
+    more are deleted. `agent-styles-are-delimited` and `agent-focus-shows-the-ring` now check the
+    vendored `CodeBlock` and `Button`, which took over the wrapping and the focus outline.
+  - Lane B's CI screenshots showed two faults, fixed before the baselines:
+    - The message field was in the browser's monospace (no preflight). The box's fields and the
+      Skill menu's search now take `--text-body`.
+    - The toolbar wrapped Send onto a row of its own. The menus now wrap among themselves, and the
+      ring and Send keep the end of the last row. The Effort button says "Effort: Auto".
+  - The six agent captures (`agent-empty`, `agent-conversation`, `agent-surface`, light and dark)
+    are the actuals of Linux run 47164290800. No other capture changed.
+  - The notices list every package in the renderer bundle (checked against its source map).
+  - Entry bundle at the end: script 1,588,923 B, stylesheet 248,122 B (Task 0: 1,290,086 B and
+    250,393 B).
 
 ## Out of scope
 
