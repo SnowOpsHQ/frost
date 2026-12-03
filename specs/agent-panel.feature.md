@@ -181,8 +181,10 @@ to one named test.
   (also a modified one) or a middle click asks main to open it in a new tab and never navigates the
   panel; a right click opens nothing. An image inside a link is the link's words, never a second link.
 - **Scenario: markdown-nesting-is-bounded** — a reply with a line that opens more than
-  `MARKDOWN_MAX_DEPTH` quotes or list items (or is indented as deep) is drawn whole as plain text,
-  without parsing; a parse that throws does the same; a reply whose drawing throws shows as plain
+  `MARKDOWN_MAX_DEPTH` quotes or list items, however far its markers are indented (or is indented as
+  deep), is drawn whole as plain text, without parsing (lines inside a top-level fenced code block are
+  not counted; a long run of `>` or `- ` elsewhere, a log separator say, makes a reply plain text too,
+  which is safe); a parse that throws does the same; a reply whose drawing throws shows as plain
   text (`MarkdownBoundary`) and nothing else of the panel changes. While a reply streams, its caret
   ends its last paragraph or heading.
 - **Scenario: markdown-streams** — an unclosed fence draws as an open code block; other nodes

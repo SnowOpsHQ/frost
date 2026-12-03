@@ -28,7 +28,8 @@ import { CodeBlock } from '../ai-elements/code-block';
 export const MARKDOWN_MAX_DEPTH = 32;
 
 // One container opener at the start of a line: a quote marker, or a list marker followed by a space.
-const CONTAINER_OPENER = / {0,3}(?:>|[*+-](?=[ \t])|\d{1,9}[.)](?=[ \t]))[ \t]?/y;
+// Any indent before it: under a list item, a marker indented four or more columns still opens a nested container.
+const CONTAINER_OPENER = /[ \t]*(?:>|[*+-](?=[ \t])|\d{1,9}[.)](?=[ \t]))[ \t]?/y;
 
 // A fence that opens or closes a top-level code block: three or more backticks or tildes, indented up to three.
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;

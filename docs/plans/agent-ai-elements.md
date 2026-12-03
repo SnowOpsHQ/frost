@@ -272,6 +272,21 @@ Claude Opus 5.5 5/10, GPT-6.2 Sol 6/10, Gemini 4 Neon 6/10, on `6e718f3c`. Fixed
 Declined as scope: a bundle-size guard, lazy-loading Base UI, and keeping each skill run's request
 for Retry.
 
+## Council round 2 (2026-12-03)
+
+GPT-6.2 Sol 7/10, Claude Opus 5.5 8/10, on `981db7de`. Fixed:
+
+- the nesting check missed markers indented four or more columns under a list item (a slow parse,
+  not a crash): it counts markers at any indent, and skips lines inside a top-level code fence;
+- a Markdown chunk that fails to load leaves the reply as plain text;
+- the send latch is released when the chat or its last message changes (a chat at its display limit
+  keeps its count);
+- the Attach menu's focus request belongs to the opening from its button: closing the menu, a chat
+  switch or a turn clears it, so a later `@` never moves focus out of the field;
+- the list follows a reply to its end once its Markdown draws;
+- the Base UI guard also catches a bare `import`, and the e2e counts stylesheets while the parts are
+  open.
+
 ## Out of scope
 
 - The Reasoning line (#69).

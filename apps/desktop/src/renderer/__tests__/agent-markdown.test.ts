@@ -184,7 +184,16 @@ describe('agent markdown', () => {
 
   test('markdown-nesting-is-bounded', () => {
     // Deep quotes and deep lists, on one line or by indentation: plain text, never parsed.
-    for (const text of ['>'.repeat(8000) + ' x', '* '.repeat(3000) + 'x', '> '.repeat(MARKDOWN_MAX_DEPTH + 1) + 'x', ' '.repeat(MARKDOWN_MAX_DEPTH * 4 + 1) + '- x']) {
+    for (const text of [
+      '>'.repeat(8000) + ' x',
+      '* '.repeat(3000) + 'x',
+      '> '.repeat(MARKDOWN_MAX_DEPTH + 1) + 'x',
+      ' '.repeat(MARKDOWN_MAX_DEPTH * 4 + 1) + '- x',
+      // Markers indented four or more columns under a list item still nest.
+      '- a\n  - b\n    ' + '+ '.repeat(3000) + 'x',
+      '1.  a\n    ' + '> '.repeat(3000) + 'x',
+      '- a\n\t' + '- '.repeat(MARKDOWN_MAX_DEPTH + 1) + 'x',
+    ]) {
       expect(tooDeep(text), text.slice(0, 20)).toBe(true);
       const started = performance.now();
       draw(text);
