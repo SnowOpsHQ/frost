@@ -29,8 +29,9 @@ export const MARKDOWN_MAX_DEPTH = 32;
 
 // One container opener at the start of a line: a quote marker, or a list marker followed by a space.
 // Any indent before it: under a list item, a marker indented four or more columns still opens a nested container.
-// An empty list item (its marker ends the line) opens one too, and so does a GFM footnote definition.
-const CONTAINER_OPENER = /[ \t]*(?:>|\[\^[^\]]{1,999}\]:|[*+-](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))[ \t]?/y;
+// An empty list item (its marker ends the line) opens one too, and so does a GFM footnote definition (its label
+// may escape a bracket or backslash, as the parser reads it).
+const CONTAINER_OPENER = /[ \t]*(?:>|\[\^(?:\\.|[^\]\\]){1,999}\]:|[*+-](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))[ \t]?/y;
 
 /**
  * How many columns of spaces and tabs a line's container prefix (its first `end` characters) holds, wherever they

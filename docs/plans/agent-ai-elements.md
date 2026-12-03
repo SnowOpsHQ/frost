@@ -309,7 +309,8 @@ GPT-6.2 Sol 8/10, Claude Opus 5.5 8/10, Gemini 4 Neon 8/10, on `f64a5628`; no bl
 
 GPT-6.2 Sol 9/10, Claude Opus 5.5 8/10, Gemini 4 Neon 8/10, on `b7305931`; no blockers. Fixed:
 
-- a GFM footnote definition (`[^label]:`) nests like a quote and now counts as a container;
+- a GFM footnote definition (`[^label]:`, its label read with escapes as the parser reads it) nests
+  like a quote and now counts as a container (round 5: an escaped `]` in the label);
 - the indent bound counts spaces and tabs anywhere in a line's container prefix, not only before its
   first marker (`> ` then a deeply indented list item).
 

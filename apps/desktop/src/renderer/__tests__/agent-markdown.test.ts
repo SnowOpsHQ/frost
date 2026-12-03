@@ -242,6 +242,9 @@ describe('agent markdown', () => {
       '[^a]: ' + '* '.repeat(3000) + 'x',
       '[^a]:' + '>'.repeat(8000) + ' x',
       Array.from({ length: 600 }, (_, i) => '\t'.repeat(i) + '[^a]:').join('\n'),
+      // A label with an escaped bracket is still a footnote's.
+      '[^\\]]: - '.repeat(3500) + 'x',
+      '[^a\\]]: '.repeat(4000) + 'x',
       // Indentation between markers counts, not only before the first.
       Array.from({ length: 400 }, (_, i) => '> ' + '\t'.repeat(i) + '-').join('\n'),
     ]) {
@@ -252,6 +255,7 @@ describe('agent markdown', () => {
     expect(tooDeep('```\ncode\n``` \t\n' + deep)).toBe(true);
     // An ordinary footnote is still Markdown.
     expect(tooDeep('Text.[^1]\n\n[^1]: A footnote.')).toBe(false);
+    expect(tooDeep('[^a\\b]: x')).toBe(false);
     // Deep indentation before ordinary text (code, say) is not nesting.
     expect(tooDeep(' '.repeat(MARKDOWN_MAX_DEPTH * 4 + 40) + 'const x = 1;')).toBe(false);
     // A backtick "fence" whose info has a backtick is not one, and a shorter or different fence does not close one.
