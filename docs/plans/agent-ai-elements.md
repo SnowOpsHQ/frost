@@ -314,6 +314,12 @@ GPT-6.2 Sol 9/10, Claude Opus 5.5 8/10, Gemini 4 Neon 8/10, on `b7305931`; no bl
 - the indent bound counts spaces and tabs anywhere in a line's container prefix, not only before its
   first marker (`> ` then a deeply indented list item).
 
+## Council rounds 5 and 6 (2026-12-03)
+
+Round 5 (Opus and Gemini, on `18ee4ca1`): Claude Opus 5.5 8/10, Gemini 4 Neon 8/10; both found the
+escaped-label footnote case noted above. Round 6 (on `640e2186`): Claude Opus 5.5 9/10, Gemini 4
+Neon 9/10, no findings; with GPT-6.2 Sol's 9/10 from round 4, all three approve.
+
 ## Out of scope
 
 - The Reasoning line (#69).
