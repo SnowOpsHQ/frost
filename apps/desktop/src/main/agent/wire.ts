@@ -1,4 +1,4 @@
-import { MessageChannelMain, safeStorage, session, utilityProcess } from 'electron';
+import { clipboard, MessageChannelMain, safeStorage, session, utilityProcess } from 'electron';
 import { openExternalIfAllowed } from '../security/gesture';
 import { focusWindow } from '../window-focus';
 import { chatgptBrowserOpener } from './chatgpt/opener';
@@ -11,9 +11,10 @@ import type { AgentSessionWithChecks } from './check-port';
 // `ports` is the search tools' data (Task 8, `./ports`: Phase 3's SERP, intent and probes, Phase 4's
 // Search Console); `entitlements` stays a seam for tests. Task 9 adds main's own
 // dialogs (`./dialogs`: "Delete all chats" and the export's save dialog); `sessionStore` already
-// carries the chats' and skills' tables.
+// carries the chats' and skills' tables. The clipboard is the reply's Copy (plan
+// `docs/plans/agent-ai-elements.md`, Decision 5).
 
-export function createAgentService(deps: Omit<AgentServiceDeps, 'electron' | 'buildDir' | 'dialogs' | 'openExternal' | 'focusWindow'>): AgentSessionWithChecks {
+export function createAgentService(deps: Omit<AgentServiceDeps, 'electron' | 'buildDir' | 'dialogs' | 'openExternal' | 'focusWindow' | 'clipboard'>): AgentSessionWithChecks {
   return createAgentServiceFrom({
     ...deps,
     buildDir: __dirname,
@@ -24,5 +25,7 @@ export function createAgentService(deps: Omit<AgentServiceDeps, 'electron' | 'bu
     openExternal: chatgptBrowserOpener(openExternalIfAllowed),
     // A ChatGPT sign-in that succeeds brings the window it was asked from to the front.
     focusWindow,
+    // A reply's Copy (`agent.copyMessage`): main writes the text it holds; the chrome has no clipboard.
+    clipboard,
   });
 }

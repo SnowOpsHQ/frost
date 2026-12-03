@@ -132,6 +132,11 @@ Each line maps to one named test.
 - **Scenario: model-context-windows-cover-allowed-models**, **chat-title**, **history-window**,
   **attach-tool-result**, **isolation-view-is-honest**,
   **system-prompt-is-stable-and-says-tool-output-is-untrusted** — the helpers.
+- **Scenario: copy-message-writes-the-reply** (plan `docs/plans/agent-ai-elements.md`, Decision 5) —
+  `copyMessage(chatId, messageId)` writes the assistant message's text, as main holds it (its raw
+  Markdown, a streaming one's text so far), through the session's `copyText` port and answers `true`;
+  an unknown chat, an unknown message or a user message writes nothing and answers `false`, as does a
+  session without the port.
 
 ## Broker results (`approvals.test.ts`)
 - **Scenario: host-restart-on-request** (`host.test.ts`) — `restart()` kills the runtime, fails its
@@ -150,6 +155,10 @@ Each line maps to one named test.
   (`AgentSetReasoningEffortInputSchema`: `{ effort }`, one of `REASONING_EFFORTS`, strict) passes
   `enforceSender` before its input is read; a provider's wire value, another case, a non-string, a
   missing or extra field is `BAD_REQUEST` and never reaches the service; the answer is a boolean.
+- **Scenario: agent-copy-message-bounds** (plan `docs/plans/agent-ai-elements.md`, Decision 5) —
+  `agent.copyMessage` (`AgentCopyMessageInputSchema`: `{ chatId, messageId }`, strict) passes
+  `enforceSender` before its input is read; a missing, malformed or extra field is `BAD_REQUEST` and
+  never reaches the service; the answer is a boolean.
 - **Scenario: agent-set-key-answer-has-no-key** — `setKey` answers only a fixed result; a refused
   input's error over the transport holds no part of the key (its message is `BAD_REQUEST`, even for
   an unrecognized key named after the key).

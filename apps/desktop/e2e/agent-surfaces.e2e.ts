@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { AGENT_E2E_SCRIPT_SWITCH } from '@app/specs/agent-session.spec';
-import { AGENT_PANEL_WIDTH_RANGE } from '@app/specs/agent-panel.spec';
+import { AGENT_CHAT_TEST_IDS, AGENT_PANEL_WIDTH_RANGE, AGENT_TRACE_TITLES } from '@app/specs/agent-panel.spec';
 import { AGENT_SURFACE_LIMITS, SURFACE_FIXTURE_INPUT, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { closeApp, launchApp } from './harness';
@@ -46,6 +46,8 @@ const SURFACE = {
 const FIRST_LABEL = 'Explain the title issue';
 
 const surfaceCards = () => page.locator('[data-testid="agent-tool-card"][data-tool="show_surface"]');
+// Plan docs/plans/agent-ai-elements.md, Decision 7: the cards are drawn in the reply, after its text.
+const drawnSurfaces = () => page.getByTestId(AGENT_CHAT_TEST_IDS.surfaces);
 const userMessages = () => page.locator('[data-testid="agent-message"][data-kind="user"]');
 const assistantTexts = () => page.getByTestId('agent-assistant-text');
 
@@ -105,8 +107,17 @@ test('surface-draws-in-the-panel', async () => {
   const card = surfaceCards();
   await expect(card).toHaveCount(1);
   await expect(card).toHaveAttribute('data-status', 'done');
-  const surface = card.getByTestId(SURFACE_TEST_IDS.surface);
+  const surface = drawnSurfaces().getByTestId(SURFACE_TEST_IDS.surface);
   await expect(surface).toBeVisible();
+  // In the reply after the text it came with, never inside the call's row.
+  await expect(card.getByTestId(SURFACE_TEST_IDS.surface)).toHaveCount(0);
+  await expect(card.getByTestId(AGENT_CHAT_TEST_IDS.traceToggle)).toContainText(AGENT_TRACE_TITLES.show_surface.done);
+  expect(
+    await page
+      .locator('[data-testid="agent-message"][data-kind="assistant"]')
+      .filter({ has: drawnSurfaces() })
+      .evaluate((message) => [...message.children].map((child) => child.getAttribute('data-testid'))),
+  ).toEqual([AGENT_CHAT_TEST_IDS.trace, 'agent-assistant-text', AGENT_CHAT_TEST_IDS.surfaces, AGENT_CHAT_TEST_IDS.footer]);
   // The metric's value is bound to the data model (a number there, text here).
   const metric = surface.getByTestId(SURFACE_TEST_IDS.metric);
   await expect(metric).toContainText('Health score');
@@ -123,7 +134,7 @@ test('surface-draws-in-the-panel', async () => {
   // The suggestions, drawn whole.
   const suggestions = surface.getByTestId(SURFACE_TEST_IDS.suggestion);
   await expect(suggestions).toHaveText([FIRST_LABEL, 'Show every warning on this page']);
-  // A shown surface stands in for the call's output: the card's output block is not drawn.
+  // A shown surface stands in for the call's output: the row's output block is not drawn.
   await expect(card.getByTestId('agent-tool-output')).toHaveCount(0);
   await expect(assistantTexts().last()).toHaveText('The missing title is the first thing to fix.');
   // Nothing was refused by the CSP or Trusted Types, and no stylesheet or script was injected.
@@ -135,7 +146,7 @@ test('surface-draws-in-the-panel', async () => {
 test('surface-data-is-text', async () => {
   await launchWith([{ toolCalls: [{ toolName: 'show_surface', input: SURFACE }] }, { text: ['Done.'] }]);
   await send('Audit this page');
-  const surface = surfaceCards().getByTestId(SURFACE_TEST_IDS.surface);
+  const surface = drawnSurfaces().getByTestId(SURFACE_TEST_IDS.surface);
   await expect(surface).toBeVisible();
   // The markup is there as the characters the model wrote.
   await expect(surface.getByTestId(SURFACE_TEST_IDS.issue).first()).toContainText(MARKUP);
@@ -148,7 +159,7 @@ test('surface-data-is-text', async () => {
 test('suggestion-sends-its-label', async () => {
   await launchWith([{ toolCalls: [{ toolName: 'show_surface', input: SURFACE }] }, { text: ['The missing title is the first thing to fix.'] }, { text: ['A page without a title gets one made up by the search engine.'] }]);
   await send('Audit this page');
-  const suggestions = surfaceCards().getByTestId(SURFACE_TEST_IDS.suggestion);
+  const suggestions = drawnSurfaces().getByTestId(SURFACE_TEST_IDS.suggestion);
   await expect(assistantTexts().last()).toHaveText('The missing title is the first thing to fix.');
   await expect(page.getByTestId('agent-send')).toBeVisible();
   await expect(suggestions.first()).toBeEnabled();
@@ -174,7 +185,7 @@ test('a-press-grants-nothing', async () => {
     { text: ['I did not open the page.'] },
   ]);
   await send('Audit this page');
-  const suggestions = surfaceCards().getByTestId(SURFACE_TEST_IDS.suggestion);
+  const suggestions = drawnSurfaces().getByTestId(SURFACE_TEST_IDS.suggestion);
   await expect(page.getByTestId('agent-send')).toBeVisible();
   await suggestions.first().click();
   await expect(userMessages().last()).toHaveText(FIRST_LABEL);
@@ -227,7 +238,7 @@ test('long-words-stay-in-the-card', async () => {
   await page.keyboard.press('Home');
   await expect(separator).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
   await send('Audit this page');
-  const surface = surfaceCards().getByTestId(SURFACE_TEST_IDS.surface);
+  const surface = drawnSurfaces().getByTestId(SURFACE_TEST_IDS.surface);
   await expect(surface).toBeVisible();
   await expect(surface.getByTestId(SURFACE_TEST_IDS.suggestion)).toHaveText(label);
   // Nothing in the surface reaches past the panel, and no element's text spills out of it.

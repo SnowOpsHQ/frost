@@ -19,7 +19,7 @@ export type CodeBlockProps = NoStyle<ComponentProps<'div'>> & {
   /** The caption above it (none: no header). */
   readonly caption?: ReactNode;
   /** Props for the `<pre>` (its test id, its label, a ref to measure it, its scroll handler). */
-  readonly preProps?: NoStyle<ComponentProps<'pre'>> & { readonly ref?: Ref<HTMLPreElement> };
+  readonly preProps?: NoStyle<ComponentProps<'pre'>> & { readonly ref?: Ref<HTMLPreElement> } & { readonly [data: `data-${string}`]: string | undefined };
 };
 
 export const CodeBlock = ({ code, caption, preProps, className, ...props }: CodeBlockProps) => {

@@ -1,7 +1,8 @@
 // Spec: specs/agent-ipc.schema.ts (the agent.* inputs; AgentSetReasoningEffortInputSchema, Phase 8 Task 8b),
 // specs/agent-session.spec.ts (answers, AGENT_WATCH_TIMEOUT_MS, AgentSetupView.reasoning), specs/agent-reasoning.spec.ts
 // (REASONING_EFFORTS), specs/ipc-sender.spec.ts, specs/skills.spec.ts (SKILL_LIMITS, SKILL_SLOT_MAX_CHARS)
-// Phase 11 Task 8: specs/agent-ipc.schema.ts (AgentListChatsInputSchema, AgentRenameChatInputSchema, AgentArchiveChatInputSchema),
+// Phase 11 Task 8: specs/agent-ipc.schema.ts (AgentListChatsInputSchema, AgentRenameChatInputSchema, AgentArchiveChatInputSchema,
+// AgentCopyMessageInputSchema: plan docs/plans/agent-ai-elements.md, Decision 5),
 // specs/agent-data.spec.ts (CHAT_SEARCH_MAX_CHARS, CHAT_SEARCH_SNIPPET_CHARS, STORED_CHAT_TITLE_MAX_CHARS)
 // Phase 11 Task 9: specs/agent-ipc.schema.ts (AgentAttachableTabsInputSchema, AgentAttachTabInputSchema, AgentDetachTabInputSchema),
 // specs/agent-session.spec.ts (AGENT_ATTACH_RESULTS, ATTACHABLE_TAB_TITLE_MAX_CHARS, MAX_ATTACHABLE_TABS)
@@ -160,6 +161,7 @@ function fakeAgent(version = 3) {
     listChats: vi.fn(async (_filter: string, _query?: string): Promise<readonly AgentChatSummary[]> => [SUMMARY]),
     renameChat: vi.fn((chatId: string, _title: string) => chatId === CHAT),
     archiveChat: vi.fn((chatId: string, _archived: boolean) => chatId === CHAT),
+    copyMessage: vi.fn((chatId: string, _messageId: string) => chatId === CHAT),
     attachableTabs: vi.fn((_chatId: string | null): readonly AgentAttachableTab[] => [{ tabId: 4, title: 'Other page', origin: 'https://other.example' }]),
     attachTab: vi.fn((_chatId: string | null, _tabId: number, _origin: string): AgentAttachResult => 'attached'),
     detachTab: vi.fn((_chatId: string | null, ref: string) => ref === 'tab-1'),
@@ -241,6 +243,7 @@ const VALID_INPUT: Record<string, unknown> = {
   listChats: { filter: 'active', query: 'oolong' },
   renameChat: { chatId: CHAT, title: 'My title' },
   archiveChat: { chatId: CHAT, archived: true },
+  copyMessage: { chatId: CHAT, messageId: 'entry-2' },
   attachableTabs: { chatId: null },
   attachTab: { chatId: CHAT, tabId: 4, origin: 'https://other.example' },
   detachTab: { chatId: CHAT, ref: 'tab-1' },
@@ -367,6 +370,17 @@ describe('agent router', () => {
         { chatId: CHAT, title: 'ok', titleByUser: false },
       ],
       archiveChat: [undefined, { chatId: CHAT }, { chatId: CHAT, archived: 'yes' }, { chatId: 'x', archived: true }, { chatId: CHAT, archived: true, at: 5 }],
+      copyMessage: [
+        undefined,
+        { chatId: CHAT },
+        { messageId: 'entry-2' },
+        { chatId: 'chat-1', messageId: 'entry-2' },
+        { chatId: CHAT, messageId: '' },
+        { chatId: CHAT, messageId: 'has space' },
+        { chatId: CHAT, messageId: 'e'.repeat(129) },
+        { chatId: CHAT, messageId: 7 },
+        { chatId: CHAT, messageId: 'entry-2', text: 'x' },
+      ],
       attachableTabs: [undefined, {}, { chatId: 'chat-1' }, { chatId: null, all: true }],
       attachTab: [
         undefined,
@@ -533,6 +547,21 @@ describe('agent router', () => {
     await expect(procedure(ctx, 'listChats')({ filter: 'active' })).resolves.toEqual([]);
     service.renameChat.mockReturnValueOnce('yes' as never);
     await expect(procedure(ctx, 'renameChat')({ chatId: CHAT, title: 'Mine' })).resolves.toBe(false);
+  });
+
+  // Plan docs/plans/agent-ai-elements.md, Decision 5: the chrome names the message; main writes its text.
+  test('agent-copy-message-bounds', async () => {
+    const { service } = fakeAgent();
+    const ctx = ctxFor(service);
+    await expect(procedure(ctx, 'copyMessage')({ chatId: CHAT, messageId: 'entry-2' })).resolves.toBe(true);
+    expect(service.copyMessage).toHaveBeenLastCalledWith(CHAT, 'entry-2');
+    await expect(procedure(ctx, 'copyMessage')({ chatId: '6ba7b810-9dad-41d1-80b4-00c04fd430c8', messageId: 'entry-2' })).resolves.toBe(false);
+    service.copyMessage.mockReturnValueOnce('yes' as never);
+    await expect(procedure(ctx, 'copyMessage')({ chatId: CHAT, messageId: 'entry-2' })).resolves.toBe(false);
+    service.copyMessage.mockImplementationOnce(() => {
+      throw new Error('x');
+    });
+    await expect(procedure(ctx, 'copyMessage')({ chatId: CHAT, messageId: 'entry-2' })).resolves.toBe(false);
   });
 
   // Phase 11 Task 9 (specs/agent-attach.feature.md): attach and detach are the user's, from the app window.

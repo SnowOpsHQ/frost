@@ -69,19 +69,27 @@ afterEach(() => {
 });
 
 describe('surface-draws-the-view', () => {
-  test("a done show_surface card draws its surface in place of the output, and keeps its input", async () => {
-    await render(createElement(AgentToolCard, { card: surfaceCard() }));
-    const cardEl = one('agent-tool-card')!;
-    const surface = cardEl.querySelector<HTMLElement>(`[data-testid="${SURFACE_TEST_IDS.surface}"]`);
+  // Plan docs/plans/agent-ai-elements.md, Decision 7: the card is drawn in the reply, after its text; the row folds
+  // only to its input.
+  test('a done show_surface call draws its surface in the reply after the text, and its row keeps only its input', async () => {
+    await drawChat(chat([user('u1'), assistant('a1')]), false);
+    const message = all('agent-message').at(-1)!;
+    const surfaces = message.querySelector<HTMLElement>('[data-testid="agent-surfaces"]')!;
+    const surface = surfaces.querySelector<HTMLElement>(`[data-testid="${SURFACE_TEST_IDS.surface}"]`);
     expect(surface).not.toBeNull();
     expect(surface!.dataset['surface']).toBe('call-s');
+    // After the text, never inside the row.
+    const text = message.querySelector('[data-testid="agent-assistant-text"]')!;
+    expect(text.compareDocumentPosition(surfaces) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(one('agent-tool-card')!.querySelector(`[data-testid="${SURFACE_TEST_IDS.surface}"]`)).toBeNull();
     expect(all(SURFACE_TEST_IDS.metric)).toHaveLength(1);
     expect(all(SURFACE_TEST_IDS.issue)).toHaveLength(3);
     expect(suggestions()).toHaveLength(2);
-    // The output block is hidden for a shown surface; the input stays behind its disclosure.
+    // The output block is gone for a shown surface; the input stays behind the row's fold.
     expect(one('agent-tool-output')).toBeNull();
     expect(one('agent-tool-input')!.textContent).toBe('{"components":[]}');
     expect(one('agent-tool-status')!.textContent).toBe('Done');
+    expect(one('agent-tool-toggle')!.textContent).toContain('Drew a card');
   });
 
   test('a surface on a card that is not done is not drawn, and a card with none shows its output as before', async () => {
@@ -94,10 +102,16 @@ describe('surface-draws-the-view', () => {
     expect(one('agent-tool-output')!.textContent).toBe('{"shown":true}');
   });
 
-  test("a card's suggestions do nothing unless the chat enables them", async () => {
+  test('a row alone never draws the card', async () => {
     await render(createElement(AgentToolCard, { card: surfaceCard() }));
-    expect(suggestions()).toHaveLength(2);
-    expect(suggestions().every((button) => button.disabled)).toBe(true);
+    expect(one(SURFACE_TEST_IDS.surface)).toBeNull();
+    expect(suggestions()).toHaveLength(0);
+  });
+
+  test('several cards draw in call order', async () => {
+    const second = surfaceCard({ callId: 'call-t', surface: surfaceFixtureView('call-t') });
+    await drawChat(chat([user('u1'), assistant('a1', [surfaceCard(), card({ callId: 'call-p', toolName: 'page_text' }), second])]), false);
+    expect(all(SURFACE_TEST_IDS.surface).map((el) => el.dataset['surface'])).toEqual(['call-s', 'call-t']);
   });
 });
 

@@ -20,6 +20,7 @@ import {
   AgentExportSkillsInputSchema,
   AgentImportSkillsInputSchema,
   AgentArchiveChatInputSchema,
+  AgentCopyMessageInputSchema,
   AgentListChatsInputSchema,
   AgentRenameChatInputSchema,
   AgentAttachableTabsInputSchema,
@@ -546,6 +547,18 @@ export const agentRouter = router({
     .use(requireAgent)
     .input(AgentArchiveChatInputSchema)
     .mutation(({ ctx, input }) => ctx.agent.archiveChat(input.chatId, input.archived) === true),
+  /** The reply's Copy (plan `docs/plans/agent-ai-elements.md`, Decision 5): the chrome names the message; main writes its text. */
+  copyMessage: publicProcedure
+    .use(enforceSender)
+    .use(requireAgent)
+    .input(AgentCopyMessageInputSchema)
+    .mutation(({ ctx, input }) => {
+      try {
+        return ctx.agent.copyMessage(input.chatId, input.messageId) === true;
+      } catch {
+        return false;
+      }
+    }),
 
   // ---- Phase 11 Task 9: @-attached tabs (`agent-attach.feature.md`, Decision 11) ----
   // Attaching is the user's, from the app window only: no runtime message reaches these.

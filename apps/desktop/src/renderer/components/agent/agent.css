@@ -219,6 +219,30 @@
   }
 }
 
+/* The chat on AI Elements (plan docs/plans/agent-ai-elements.md): what the fence's utilities cannot say.
+   A reply's code (its blocks and inline code) is in --text-mono. A trace row's chevron turns a quarter
+   when the row is open (Base UI's data-panel-open), and a running call's icon spins (not under reduced
+   motion). */
+.agent :is(pre, code) {
+  font: var(--text-mono);
+}
+
+.agent [data-slot="tool-header"][data-panel-open] [data-slot="tool-chevron"] {
+  rotate: 90deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent [data-slot="tool-icon"][data-icon="running"] svg {
+    animation: agent-spin 0.9s linear infinite;
+  }
+}
+
+@keyframes agent-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
 .agent-truncated {
   margin: 0;
   color: var(--text-faint);

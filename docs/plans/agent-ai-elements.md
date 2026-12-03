@@ -102,6 +102,16 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
    - **MessageFooter:** Copy copies the reply's raw Markdown. Retry appears only on the last reply,
      and only while no turn runs. It resends the last user message through `agentActions.send`:
      the same text, or the same skill request.
+   - **Outcome (Lane A):**
+     - Copy needs a new IPC action, `agent.copyMessage({ chatId, messageId })`. The goal above
+       assumed an existing one, but the chrome has no clipboard access: every "Copy" in frost is
+       written by main. So the chrome names the message and main writes the text it holds
+       (`AgentCopyMessageInputSchema`; session `copyText` port, Electron's clipboard in `wire.ts`).
+       It is sender-guarded and strict, like the other `agent.*` procedures.
+     - A skill run's Retry resends the skill and its note. Its target query is not part of the
+       message view, so it is not resent.
+     - The bubble is `MessageContent` with `from="user"` in the vendored `message.tsx`; there is no
+       separate `bubble` file.
 6. **Tool calls as a trace.** Each call is one row: a status icon (spinner while running, check when
    done, cross on error, slash when denied), then a title built from `toolCardModel`. The title
    reads "Reading …", "Read …", "Failed to read …" or "Denied …".
@@ -112,6 +122,13 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
    - `data-testid`s (`agent-tool-card`, `agent-tool-status`, `agent-tool-input`,
      `agent-tool-output`, `agent-tool-untrusted`) and `data-status`/`data-tool` stay on the row, so
      the e2e suite keeps its hooks.
+   - **Outcome (Lane A):** the vendored `tool.tsx` holds `Trace`, `Tool`, `ToolHeader` and
+     `ToolContent`; the Input and Output blocks are `CodeBlock`s the caller draws, so upstream's
+     `ToolInput` and `ToolOutput` are not copied. The status word stays in `agent-tool-status` as
+     visually hidden text beside the icon. The fence's utilities can make neither keyframes nor group
+     selectors, so the running icon's spin and the chevron's turn are two `agent.css` rules keyed
+     on `data-slot`, `data-icon` and Base UI's `data-panel-open`. The spin stops under reduced
+     motion.
 7. **A2UI surfaces inline.** A `show_surface` row reads "Drew a card" and folds only its input. The
    card itself (`AgentSurface`, still lazy and behind its error boundary) is drawn in the reply
    after the text, not inside the row.
@@ -162,12 +179,16 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
   - Move the Tailwind fence (Decision 3).
   - Vendor the base controls: `input-group`, `item`, `code-block` (plain, without Shiki), and
     `dropdown-menu` or frost's menu.
-- [ ] **Lane A: the message flow.**
+- [x] **Lane A: the message flow.**
   - `markdown.tsx` with unit tests for every allowlisted node and every refused one.
   - Vendored `message`, `bubble`, `trace` / `tool` and `confirmation`.
   - Rework `AgentChat.tsx`, `AgentToolCard.tsx`, `AgentApprovalCard.tsx` and the inline placement
     and restyle of `AgentSurface.tsx`.
   - Setup and empty states, and the MessageFooter.
+  - Also: `agent.copyMessage` (Decision 5's outcome), notices for the Markdown parser's 47 bundled
+    packages (read from the renderer build's source map), and the e2e `agent-markdown-reply`.
+  - Entry bundle after Lane A: script 1,443,924 B (Task 0: 1,290,086 B; Collapsible and the
+    Markdown parser), stylesheet 253,289 B (Task 0: 250,393 B).
 - [ ] **Lane B: the message box.**
   - Vendored `prompt-input`, `attachment`, `model-selector` and `context`.
   - Rework `AgentComposer.tsx` and `AgentContextMeter.tsx`, plus the panel footer in

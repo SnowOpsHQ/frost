@@ -3387,6 +3387,11 @@ export const VENDORED_COMPONENTS = [
   { file: 'components/ai-elements/suggestion.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/suggestion.tsx', control: false },
   { file: 'components/ai-elements/queue.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/queue.tsx', control: false },
   { file: 'components/ai-elements/code-block.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/code-block.tsx', control: false },
+  // Lane A (the message flow): the turn and its bubble, the trace rows (each row's button is a control) and the
+  // approval's Confirmation.
+  { file: 'components/ai-elements/message.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/message.tsx', control: false },
+  { file: 'components/ai-elements/tool.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/tool.tsx', control: true },
+  { file: 'components/ai-elements/confirmation.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/confirmation.tsx', control: false },
 ] as const satisfies readonly VendoredComponent[];
 
 /**

@@ -136,7 +136,8 @@ to one named test.
 - **Messages** (Decision 5). The user's turn is a muted bubble at the end of the line, a skill run's
   name a tag above it. The agent's turn has no bubble: its trace (each tool call, in call order), its
   Markdown text, the cards its accepted `show_surface` calls drew (inline, after the text, in call
-  order), then a footer with Copy (the reply's raw Markdown) and, on the last reply only and only while
+  order), then a footer with Copy (the reply's raw Markdown, written by main: `agent.copyMessage`
+  names the message, and the chrome never touches the clipboard) and, on the last reply only and only while
   no turn runs, Retry (the last user message again through `agentActions.send`: its text, or its
   skill with its note). Text and tools are not interleaved.
 - **Trace** (Decision 6). Each call is one row: a status icon (a spinner while it runs, a check when

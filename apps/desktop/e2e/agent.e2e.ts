@@ -24,6 +24,8 @@ import {
   AGENT_REASONING_HINT,
   AGENT_REASONING_UNAVAILABLE,
   AGENT_SET_KEY_MESSAGES,
+  AGENT_CHAT_TEST_IDS,
+  AGENT_MARKDOWN_IMAGE_LABEL,
   AGENT_TOOL_STATUS_LABELS,
 } from '@app/specs/agent-panel.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH } from '@app/specs/seo-sidebar.spec';
@@ -64,10 +66,12 @@ import { readdir } from 'node:fs/promises';
 
 const SITE_HOST = 'agent.frost-e2e.net';
 
-/** `/start`, `/next`, and `/markup` (visible text that looks like HTML). */
+/** `/start`, `/next`, and `/markup` (visible text that looks like HTML); `requested` lists every path asked for. */
 async function startSite() {
+  const requested: string[] = [];
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? '/', 'http://x').pathname;
+    requested.push(pathname);
     const html = (title: string, body: string) =>
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`);
     if (pathname === '/next') html('Agent next', '<h1>The next page</h1>');
@@ -79,6 +83,7 @@ async function startSite() {
   const { port } = server.address() as AddressInfo;
   return {
     origin: `http://${SITE_HOST}:${port}`,
+    requested,
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();
@@ -418,7 +423,8 @@ test('agent-execute-js-asks-every-time', async () => {
   expect(armed.enabledAt! - armed.appearedAt).toBeGreaterThanOrEqual(APPROVAL_ENABLE_DELAY_MS - 50);
   // Nothing hides past the block's right edge: the padded call wraps into view.
   const layout = await page.getByTestId('agent-approval-code').evaluate((pre) => {
-    const text = pre.querySelector('code')!.firstChild as Text;
+    // The code is the block's text (a CodeBlock: plan docs/plans/agent-ai-elements.md, Decision 8).
+    const text = pre.firstChild as Text;
     const at = text.data.indexOf('fetch');
     const range = document.createRange();
     range.setStart(text, at);
@@ -529,6 +535,63 @@ test('agent-renders-tool-output-as-text', async () => {
   expect(await output.evaluate((el) => el.children.length)).toBe(0);
   expect(await panel().locator('img, b, script').count()).toBe(0);
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
+});
+
+// Plan docs/plans/agent-ai-elements.md, Decision 4: the reply is Markdown, drawn from an allowlist.
+test('agent-markdown-reply', async () => {
+  const pixel = `${site.origin}/pixel.png`;
+  const tracker = `${site.origin}/tracker.png`;
+  const link = `${tlsSite.origin}/next`;
+  const reply = [
+    'Here is **the fix** and a list:',
+    '',
+    '- one',
+    '- two',
+    '',
+    '```js',
+    'document.title = "<b>x</b>";',
+    '```',
+    '',
+    `<img src="${tracker}" onerror="window.__pwned=1">`,
+    '',
+    `![a chart](${pixel})`,
+    '',
+    '[run it](javascript:window.__pwned=2) and [the next page](' + link + ')',
+  ].join('\n');
+  // Streamed in two parts: the reply is parsed again on each.
+  await launchWith([{ text: [reply.slice(0, 40), reply.slice(40)] }]);
+  const reports: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy|Trusted Type/i.test(message.text())) reports.push(message.text());
+  });
+  const tabsBefore = await strip().count();
+  await send('Show me a formatted answer');
+  const text = assistantTexts().last();
+  const markdown = text.getByTestId(AGENT_CHAT_TEST_IDS.markdown);
+  await expect(markdown.locator('strong')).toHaveText('the fix');
+  await expect(markdown.locator('ul > li')).toHaveText(['one', 'two']);
+  await expect(markdown.locator('[data-slot="code-block"] pre')).toHaveText('document.title = "<b>x</b>";');
+  // Raw HTML is its own text; nothing was made from it and nothing ran.
+  await expect(markdown).toContainText(`<img src="${tracker}" onerror="window.__pwned=1">`);
+  // The image is a link to its URL, never loaded.
+  await expect(markdown.getByTestId(AGENT_CHAT_TEST_IDS.image)).toHaveText(`${AGENT_MARKDOWN_IMAGE_LABEL}: a chart`);
+  await expect(markdown.getByTestId(AGENT_CHAT_TEST_IDS.image)).toHaveAttribute('href', pixel);
+  // A `javascript:` link is text.
+  await expect(markdown).toContainText('run it');
+  await expect(markdown.locator('a[href^="javascript:"]')).toHaveCount(0);
+  expect(await panel().locator('img, b, script, iframe').count()).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
+  expect(site.requested.filter((requested) => requested === '/pixel.png' || requested === '/tracker.png')).toEqual([]);
+  // The https link opens a new tab in the background; the panel and its tab stay put.
+  const anchor = markdown.getByTestId(AGENT_CHAT_TEST_IDS.link);
+  await expect(anchor).toHaveAttribute('href', link);
+  await expect(anchor).toHaveAttribute('title', link);
+  const active = await activeTab().getAttribute('data-tab-id');
+  await anchor.click();
+  await expect(strip()).toHaveCount(tabsBefore + 1);
+  expect(await activeTab().getAttribute('data-tab-id')).toBe(active);
+  await expect(panel()).toHaveAttribute('data-open', 'true');
+  expect(reports).toEqual([]);
 });
 
 test('agent-skill-narrows-tools', async () => {

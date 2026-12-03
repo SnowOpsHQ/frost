@@ -48,6 +48,8 @@ export const agentActions = {
   listChats: (filter: ChatListFilter, query: string): Promise<readonly AgentChatSummary[] | null> => ipc.agent.listChats.query({ filter, query }).catch(() => null),
   renameChat: (chatId: string, title: string): Promise<boolean> => ipc.agent.renameChat.mutate({ chatId, title }).catch(() => false),
   archiveChat: (chatId: string, archived: boolean): Promise<boolean> => ipc.agent.archiveChat.mutate({ chatId, archived }).catch(() => false),
+  /** A reply's Copy (plan `docs/plans/agent-ai-elements.md`, Decision 5): main writes the message's text to the clipboard. */
+  copyMessage: (chatId: string, messageId: string): Promise<boolean> => ipc.agent.copyMessage.mutate({ chatId, messageId }).catch(() => false),
   // Phase 11 Task 9: @-attached tabs (the user's only; `null` is the new chat).
   attachableTabs: (chatId: string | null): Promise<readonly AgentAttachableTab[]> => ipc.agent.attachableTabs.query({ chatId }).catch(() => []),
   /** `origin`: the one the menu showed (main refuses the tab if its page has left it). */

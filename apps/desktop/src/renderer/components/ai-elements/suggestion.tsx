@@ -4,7 +4,9 @@
 // TAILWIND_FENCE): every utility carries the `tw:` prefix; `Suggestions` is a wrapping row, not Radix's ScrollArea
 // (which injects a `<style>` element the CSP refuses) in a single unwrapped line; a `Suggestion` draws its
 // `suggestion` and nothing else (no `children`), so what is shown is what a press sends; the pill wraps its label
-// (start-aligned, breaking a long word anywhere) and is never truncated; it builds on the vendored `Button`.
+// (start-aligned, breaking a long word anywhere) and is never truncated; it builds on the vendored `Button`, at its
+// extra-small size (plan docs/plans/agent-ai-elements.md, Decision 7: the panel's pills; the empty chat's starters
+// are the same control).
 import { useCallback, type ComponentProps } from 'react';
 import { Button, type ButtonProps } from '../ui/button';
 import { cn } from '../../lib/cn';
@@ -18,13 +20,13 @@ export type SuggestionProps = Omit<ButtonProps, 'onClick' | 'children'> & {
   onClick?: (suggestion: string) => void;
 };
 
-export const Suggestion = ({ suggestion, onClick, className, variant = 'outline', size = 'sm', ...props }: SuggestionProps) => {
+export const Suggestion = ({ suggestion, onClick, className, variant = 'outline', size = 'xs', ...props }: SuggestionProps) => {
   const handleClick = useCallback(() => {
     onClick?.(suggestion);
   }, [onClick, suggestion]);
 
   return (
-    <Button className={cn('tw:cursor-pointer tw:rounded-full tw:px-4 tw:text-start tw:wrap-anywhere', className)} onClick={handleClick} size={size} type="button" variant={variant} {...props}>
+    <Button className={cn('tw:cursor-pointer tw:rounded-full tw:px-3 tw:text-start tw:wrap-anywhere', className)} onClick={handleClick} size={size} type="button" variant={variant} {...props}>
       {suggestion}
     </Button>
   );

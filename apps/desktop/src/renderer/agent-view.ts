@@ -15,6 +15,9 @@ import {
   AGENT_ROUTE_LABELS,
   AGENT_SET_KEY_MESSAGES,
   AGENT_TOOL_STATUS_LABELS,
+  AGENT_TRACE_OTHER,
+  AGENT_TRACE_STATE_TITLES,
+  AGENT_TRACE_TITLES,
 } from '@app/specs/agent-panel.spec';
 import { isReasoningEffort, type ReasoningEffort } from '@app/specs/agent-reasoning.spec';
 import { CREDENTIAL_SLOTS, routeCredentialSlot, type CredentialSlot } from '@app/specs/agent-proxy.spec';
@@ -66,6 +69,7 @@ import {
   MODEL_PROVIDERS,
   MODEL_ROUTES,
   UNSAFE_INPUT_CHARS,
+  isAgentToolName,
   isAllowedModelId,
   isMcpToolName,
   modelProvider,
@@ -126,6 +130,38 @@ export interface ToolCardModel {
   readonly input: string;
   /** The output preview (untrusted data or the error message), `null` until there is one. */
   readonly output: string | null;
+  /** The trace row's words (plan `docs/plans/agent-ai-elements.md`, Decision 6; `traceTitle`). */
+  readonly title: string;
+  /** The trace row's icon (`traceIcon`). */
+  readonly icon: TraceIcon;
+}
+
+/** A trace row's icon: a spinner, a check, a cross, a slash (denied or expired) or a clock (waiting for the user). */
+export type TraceIcon = 'running' | 'done' | 'failed' | 'stopped' | 'waiting';
+
+const TRACE_ICONS: Readonly<Record<AgentToolCardView['status'], TraceIcon>> = {
+  requested: 'running',
+  'awaiting-approval': 'waiting',
+  running: 'running',
+  done: 'done',
+  denied: 'stopped',
+  failed: 'failed',
+  expired: 'stopped',
+};
+
+export function traceIcon(status: AgentToolCardView['status']): TraceIcon {
+  return TRACE_ICONS[status] ?? 'failed';
+}
+
+/**
+ * A trace row's words (Decision 6): a frost tool's own title for what the call is doing (`doing` until
+ * it ends, `done`, `failed`); another tool's verb, then its label; a call that was not run (waiting,
+ * denied, expired), its state, then the tool's label.
+ */
+export function traceTitle(card: Pick<AgentToolCardView, 'toolName' | 'label' | 'status'>): string {
+  if (card.status === 'awaiting-approval' || card.status === 'denied' || card.status === 'expired') return `${AGENT_TRACE_STATE_TITLES[card.status]}: ${card.label}`;
+  const phase = card.status === 'done' ? 'done' : card.status === 'requested' || card.status === 'running' ? 'doing' : 'failed';
+  return isAgentToolName(card.toolName) ? AGENT_TRACE_TITLES[card.toolName][phase] : `${AGENT_TRACE_OTHER[phase]}: ${card.label}`;
 }
 
 const TONES: Readonly<Record<AgentToolCardView['status'], ToolTone>> = {
@@ -153,6 +189,8 @@ export function toolCardModel(card: AgentToolCardView): ToolCardModel {
     untrusted: isMcpToolName(card.toolName),
     input: card.inputPreview,
     output: card.outputPreview,
+    title: traceTitle(card),
+    icon: traceIcon(card.status),
   };
 }
 
