@@ -199,15 +199,19 @@ function SkillMenu({
 /** The Model and Effort menus: what Settings shows, written the way Settings writes it. */
 function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupView; readonly disabled: boolean; readonly onFailed: (failed: boolean) => void }) {
   const [open, setOpen] = useState<'model' | 'effort' | null>(null);
-  // A turn that starts while a menu is open (from a card, the palette or another window) closes it, and no pick
-  // made in it while disabled writes a setting.
-  useEffect(() => {
-    if (disabled) setOpen(null);
-  }, [disabled]);
-  const openChange = (menu: 'model' | 'effort') => (next: boolean) => setOpen(next && !disabled ? menu : null);
-  if (setup.allowedModels.length === 0) return null;
-  const model = modelLabel(setup.modelId, setup.chatgpt.models);
   const effort = reasoningSelect(setup);
+  const noModels = setup.allowedModels.length === 0;
+  // A turn that starts while a menu is open (from a card, the palette or another window) closes it, and no pick
+  // made in it while disabled writes a setting. A menu that goes away (no models, or no effort for this model)
+  // is closed too, so it never comes back open by itself.
+  useEffect(() => {
+    if (disabled || noModels) setOpen(null);
+    else if (effort.disabled) setOpen((current) => (current === 'effort' ? null : current));
+  }, [disabled, noModels, effort.disabled]);
+  // One menu's close never closes the other.
+  const openChange = (menu: 'model' | 'effort') => (next: boolean) => setOpen((current) => (next && !disabled ? menu : current === menu ? null : current));
+  if (noModels) return null;
+  const model = modelLabel(setup.modelId, setup.chatgpt.models);
   const effortLabel = effort.options.find((option) => option.value === effort.value)?.label ?? effort.value;
   // The button stays short, so the toolbar keeps to its row: "Auto", not "Auto (the model's default)".
   const effortShort = effort.value === 'auto' ? AGENT_TOOLBAR_WORDS.effortAuto : effortLabel;

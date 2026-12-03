@@ -193,6 +193,11 @@ describe('agent markdown', () => {
       '- a\n  - b\n    ' + '+ '.repeat(3000) + 'x',
       '1.  a\n    ' + '> '.repeat(3000) + 'x',
       '- a\n\t' + '- '.repeat(MARKDOWN_MAX_DEPTH + 1) + 'x',
+      // A lone carriage return ends a line.
+      'a\r' + '>'.repeat(8000) + ' x',
+      'a\r' + '* '.repeat(3000) + 'x',
+      // A marker past 128 columns, tabs counting to the next stop.
+      '\t'.repeat(MARKDOWN_MAX_DEPTH + 1) + '- x',
     ]) {
       expect(tooDeep(text), text.slice(0, 20)).toBe(true);
       const started = performance.now();
@@ -218,6 +223,8 @@ describe('agent markdown', () => {
       expect(one(`[data-testid="${AGENT_CHAT_TEST_IDS.markdown}"]`)!.dataset['plain']).toBeUndefined();
       expect(one('[data-slot="code-block"]')!.textContent).toContain(deep);
     }
+    // Deep indentation before ordinary text (code, say) is not nesting.
+    expect(tooDeep(' '.repeat(MARKDOWN_MAX_DEPTH * 4 + 40) + 'const x = 1;')).toBe(false);
     // A backtick "fence" whose info has a backtick is not one, and a shorter or different fence does not close one.
     expect(tooDeep('``` a`b\n' + deep)).toBe(true);
     expect(tooDeep('````\n```\n~~~~\n' + deep + '\n````\n' + deep)).toBe(true);
@@ -240,6 +247,9 @@ describe('agent markdown', () => {
     draw('```\ncode', caret);
     expect(one('[data-caret]')!.closest('[data-slot="code-block"]')).toBeNull();
     expect(one('[data-caret]')).not.toBeNull();
+    // A last paragraph past the depth bound is drawn as its source: the caret still shows, after it.
+    draw('> '.repeat(MARKDOWN_MAX_DEPTH) + 'x', caret);
+    expect(all('[data-caret]')).toHaveLength(1);
   });
 
   test('markdown-streams', () => {

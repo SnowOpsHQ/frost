@@ -245,6 +245,16 @@ describe('agent chat on AI Elements', () => {
     await flush();
     // Once, however fast it is pressed again.
     expect(calls.send).toHaveBeenCalledExactlyOnceWith(null, AGENT_STARTER_PROMPTS[2]);
+    // Even two presses in one batch, before React draws in between, send once.
+    calls.send.mockClear();
+    await draw({ ...chat([]), id: '00000000-0000-4000-8000-000000000003' });
+    const again = all(AGENT_CHAT_TEST_IDS.starter)[1]!;
+    act(() => {
+      again.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      again.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+    expect(calls.send).toHaveBeenCalledOnce();
     // Resting while a turn runs anywhere.
     await draw(null, true);
     expect((all(AGENT_CHAT_TEST_IDS.starter) as HTMLButtonElement[]).every((button) => button.disabled)).toBe(true);
@@ -354,10 +364,12 @@ describe('the message box on AI Elements', () => {
     // The search sits inside and narrows them.
     const search = inDocument('agent-skill-search')[0] as HTMLInputElement;
     expect(menu.contains(search)).toBe(true);
+    // The search shown now (the menu draws a new one each time it opens).
     const type = (value: string) =>
       act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
-        search.dispatchEvent(new Event('input', { bubbles: true }));
+        const field = inDocument('agent-skill-search')[0] as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
       });
     type('PLAIN');
     expect(choices()).toEqual(['', 'plain-skill']);
@@ -387,6 +399,7 @@ describe('the message box on AI Elements', () => {
     box({ skills });
     await open(one('agent-skill-picker')!);
     type('zzz');
+    expect(choices()).toEqual(['']);
     box({ skills, running: true, stopChatId: CHAT_ID });
     await flush();
     expect((one('agent-skill-picker') as HTMLButtonElement).disabled).toBe(true);

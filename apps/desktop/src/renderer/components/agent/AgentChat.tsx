@@ -298,16 +298,26 @@ export function AgentChat({
   const pressSurface = useCallback((label: string) => agentActions.send(chatId, label).then((result) => result === 'started'), [chatId]);
   // A starter's or Retry's send latches until main answers and, once a turn started, until it shows as running,
   // so a double press sends once (a second would only be refused as busy).
+  // The ref holds it between two presses React has not drawn in between.
   const [sending, setSending] = useState(false);
-  // Released when a turn shows as running, the chat changes, or its last message does (a short turn can finish
-  // between two looks at main's state, and a chat at its display limit keeps its message count).
+  const sendingNow = useRef(false);
+  // Released when a turn shows as running, the chat changes, its last message does (a short turn can finish
+  // between two looks at main's state, and a chat at its display limit keeps its message count), or its error.
   const lastMessageId = messages.at(-1)?.id ?? null;
-  useEffect(() => setSending(false), [running, chatId, lastMessageId, messages.length]);
+  const lastError = active?.error ?? null;
+  useEffect(() => {
+    sendingNow.current = false;
+    setSending(false);
+  }, [running, chatId, lastMessageId, messages.length, lastError]);
   const latchedSend = useCallback(
     (text: string) => {
+      if (sendingNow.current) return;
+      sendingNow.current = true;
       setSending(true);
       void agentActions.send(chatId, text).then((result) => {
-        if (result !== 'started') setSending(false);
+        if (result === 'started') return;
+        sendingNow.current = false;
+        setSending(false);
       });
     },
     [chatId],

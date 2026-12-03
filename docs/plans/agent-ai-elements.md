@@ -274,18 +274,24 @@ for Retry.
 
 ## Council round 2 (2026-12-03)
 
-GPT-6.2 Sol 7/10, Claude Opus 5.5 8/10, on `981db7de`. Fixed:
+GPT-6.2 Sol 7/10, Claude Opus 5.5 8/10, Gemini 4 Neon 8/10, on `981db7de`. Fixed:
 
 - the nesting check missed markers indented four or more columns under a list item (a slow parse,
-  not a crash): it counts markers at any indent, and skips lines inside a top-level code fence;
+  not a crash): it counts markers at any indent (a tab to the next stop), ends lines at a lone carriage
+  return too, skips lines inside a top-level code fence, and ignores deep indentation before ordinary
+  text;
 - a Markdown chunk that fails to load leaves the reply as plain text;
-- the send latch is released when the chat or its last message changes (a chat at its display limit
-  keeps its count);
+- the send latch is released when the chat, its last message or its error changes (a chat at its
+  display limit keeps its count), and holds between two presses React has not drawn in between;
 - the Attach menu's focus request belongs to the opening from its button: closing the menu, a chat
   switch or a turn clears it, so a later `@` never moves focus out of the field;
 - the list follows a reply to its end once its Markdown draws;
 - the Base UI guard also catches a bare `import`, and the e2e counts stylesheets while the parts are
-  open.
+  open;
+- a Model or Effort menu that goes away while open (no models, or no effort for the model) is closed,
+  and one menu's close never closes the other;
+- the `[hidden]` rule is scoped to the panel, a caret past the depth bound still shows, and the
+  Markdown boundary no longer uses a sentinel string.
 
 ## Out of scope
 

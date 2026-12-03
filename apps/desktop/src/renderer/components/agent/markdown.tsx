@@ -31,6 +31,17 @@ export const MARKDOWN_MAX_DEPTH = 32;
 // Any indent before it: under a list item, a marker indented four or more columns still opens a nested container.
 const CONTAINER_OPENER = /[ \t]*(?:>|[*+-](?=[ \t])|\d{1,9}[.)](?=[ \t]))[ \t]?/y;
 
+/** How many columns a line's leading spaces and tabs reach (a tab stops at the next multiple of four). */
+function indentColumns(line: string): number {
+  let columns = 0;
+  for (const char of line) {
+    if (char === ' ') columns += 1;
+    else if (char === '\t') columns += 4 - (columns % 4);
+    else break;
+  }
+  return columns;
+}
+
 // A fence that opens or closes a top-level code block: three or more backticks or tildes, indented up to three.
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
@@ -42,7 +53,8 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
  */
 export function tooDeep(text: string): boolean {
   let fence: { readonly char: string; readonly length: number } | null = null;
-  for (const line of text.split('\n')) {
+  // CommonMark's line endings: a lone carriage return ends a line too.
+  for (const line of text.split(/\r\n?|\n/)) {
     const marks = FENCE.exec(line);
     if (fence !== null) {
       if (marks !== null && marks[1]![0] === fence.char && marks[1]!.length >= fence.length && marks[2]!.trim() === '') fence = null;
@@ -61,9 +73,9 @@ export function tooDeep(text: string): boolean {
       at += match[0].length;
       if (++depth > MARKDOWN_MAX_DEPTH) return true;
     }
-    // Nested lists can also be opened by indentation, one level per two columns at least.
-    const indent = /^[ \t]*/.exec(line)?.[0].length ?? 0;
-    if (indent > MARKDOWN_MAX_DEPTH * 4) return true;
+    // Nested lists can also be opened by indentation, one level per two columns at least: a marker that deep
+    // (a tab reaching the next multiple of four columns) is too deep. Indentation before anything else is not.
+    if (depth > 0 && indentColumns(line) > MARKDOWN_MAX_DEPTH * 4) return true;
   }
   return false;
 }
@@ -295,7 +307,8 @@ function definitionsOf(root: Root): Map<string, Definition> {
 /** The last paragraph or heading the reply ends with (down its last children), where a trailer goes. */
 function lastTextBlock(root: Root): Nodes | null {
   let node: Nodes | undefined = root.children.at(-1);
-  for (let depth = 0; node !== undefined && depth <= MARKDOWN_MAX_DEPTH; depth += 1) {
+  // The root's children are drawn at depth 1, so a block found at step `depth` is drawn only below the bound.
+  for (let depth = 0; node !== undefined && depth < MARKDOWN_MAX_DEPTH; depth += 1) {
     if (node.type === 'paragraph' || node.type === 'heading') return node;
     if (node.type !== 'list' && node.type !== 'listItem' && node.type !== 'blockquote') return null;
     node = node.children.at(-1);
@@ -344,21 +357,23 @@ function MarkdownTree({ text, trailer }: { readonly text: string; readonly trail
 }
 
 /** Catches a reply whose drawing throws: it shows as plain text until its text changes. */
-class MarkdownBoundary extends Component<{ readonly text: string; readonly trailer: ReactNode }, { readonly failed: string | null }> {
-  override state: { readonly failed: string | null } = { failed: null };
+type BoundaryState = { readonly failed: boolean; readonly text: string | null };
 
-  static getDerivedStateFromError(): { failed: string | null } {
-    // Which text failed is filled in by componentDidCatch; until then, the one shown now.
-    return { failed: '\u0000' };
+class MarkdownBoundary extends Component<{ readonly text: string; readonly trailer: ReactNode }, BoundaryState> {
+  override state: BoundaryState = { failed: false, text: null };
+
+  static getDerivedStateFromError(): BoundaryState {
+    // Which text failed is filled in by componentDidCatch; until then (`null`), the one shown now.
+    return { failed: true, text: null };
   }
 
   override componentDidCatch(): void {
-    this.setState({ failed: this.props.text });
+    this.setState({ failed: true, text: this.props.text });
   }
 
   override render() {
     const { text, trailer } = this.props;
-    const failed = this.state.failed === '\u0000' || this.state.failed === text;
+    const failed = this.state.failed && (this.state.text === null || this.state.text === text);
     return failed ? <PlainReply text={text} trailer={trailer} /> : <MarkdownTree text={text} trailer={trailer} />;
   }
 }

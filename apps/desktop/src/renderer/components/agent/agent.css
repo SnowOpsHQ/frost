@@ -213,7 +213,7 @@
 
 /* A vendored part Base UI hides keeps hidden (a folded trace row's input and output): with no preflight, the
    browser's own [hidden] rule loses to any display utility on the part (ToolContent's flex). */
-[data-slot][hidden]:not([hidden="until-found"]) {
+.agent [data-slot][hidden]:not([hidden="until-found"]) {
   display: none !important;
 }
 
