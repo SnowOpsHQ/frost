@@ -225,6 +225,15 @@ describe('agent markdown', () => {
     }
     // A fence on a list item's line is the item's: it ends with the list, so the lines after it still count.
     expect(tooDeep('- a\n  ```\nb\n' + deep)).toBe(true);
+    // The parser's own cases: a list item's fence (indented), and a fence inside an HTML block.
+    for (const text of [
+      '- a\n  ```\n' + '>'.repeat(8000) + ' x',
+      '1. a\n   ```\n' + '* '.repeat(3000) + 'x',
+      '- a\n\n   ~~~\n' + '- '.repeat(3000) + 'x',
+      '<div>\n```\n\n' + '* '.repeat(3000) + 'x',
+    ]) {
+      expect(tooDeep(text), text.slice(0, 12)).toBe(true);
+    }
     // Only spaces and tabs may follow a closing fence: after a no-break space the block is still open.
     expect(tooDeep('```\ncode\n```\u00a0\n' + deep)).toBe(false);
     expect(tooDeep('```\ncode\n``` \t\n' + deep)).toBe(true);

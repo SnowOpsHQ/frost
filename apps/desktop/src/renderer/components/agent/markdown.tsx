@@ -55,6 +55,8 @@ const FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
  */
 export function tooDeep(text: string): boolean {
   let fence: { readonly char: string; readonly length: number } | null = null;
+  // Inside an HTML block a fence is HTML, not code; once a line could start one, no fence is trusted after it.
+  let fencesTrusted = true;
   // CommonMark's line endings: a lone carriage return ends a line too.
   for (const line of text.split(/\r\n?|\n/)) {
     const marks = FENCE.exec(line);
@@ -62,7 +64,8 @@ export function tooDeep(text: string): boolean {
       if (marks !== null && marks[2]![0] === fence.char && marks[2]!.length >= fence.length && /^[ \t]*$/.test(marks[3]!)) fence = null;
       continue;
     }
-    if (marks !== null && marks[1] === '' && !(marks[2]![0] === '`' && marks[3]!.includes('`'))) {
+    if (/^ {0,3}</.test(line)) fencesTrusted = false;
+    if (fencesTrusted && marks !== null && marks[1] === '' && !(marks[2]![0] === '`' && marks[3]!.includes('`'))) {
       fence = { char: marks[2]![0]!, length: marks[2]!.length };
       continue;
     }
