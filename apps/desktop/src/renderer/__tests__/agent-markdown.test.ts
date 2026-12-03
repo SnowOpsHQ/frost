@@ -245,6 +245,11 @@ describe('agent markdown', () => {
       // A label with an escaped bracket is still a footnote's.
       '[^\\]]: - '.repeat(3500) + 'x',
       '[^a\\]]: '.repeat(4000) + 'x',
+      '[^\\]]: ' + '>'.repeat(8000) + ' x',
+      '[^\\]]: ' + '* '.repeat(3000) + 'x',
+      Array.from({ length: 600 }, (_, i) => '\t'.repeat(i) + '[^\\]]:').join('\n'),
+      // An escaped line separator in the label is still an escape.
+      '[^\\\u2028]: '.repeat(5300) + 'x',
       // Indentation between markers counts, not only before the first.
       Array.from({ length: 400 }, (_, i) => '> ' + '\t'.repeat(i) + '-').join('\n'),
     ]) {
