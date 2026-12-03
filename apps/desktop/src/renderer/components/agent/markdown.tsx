@@ -42,14 +42,16 @@ function indentColumns(line: string): number {
   return columns;
 }
 
-// A fence that opens or closes a top-level code block: three or more backticks or tildes, indented up to three.
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+// A fence: three or more backticks or tildes, indented up to three. Only one in the first column opens a code
+// block known to be top-level (indented, it may be a list item's, which ends with the list); any closes it.
+const FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
 
 /**
  * Whether a line of the reply opens more containers than `MARKDOWN_MAX_DEPTH` (or is indented as deep). Lines
  * inside a top-level fenced code block are code, not containers, so they are skipped. (Only a fence the parser
- * agrees is one is skipped: a backtick fence's info has no backtick. A fence missed here, inside a list say, only
- * makes a reply plain text that could have been drawn; and a parse that overflows anyway is caught.)
+ * agrees is one, in the first column, is skipped: a backtick fence's info has no backtick. A fence missed here,
+ * inside a list say, only makes a reply plain text that could have been drawn; and a parse that overflows anyway
+ * is caught.)
  */
 export function tooDeep(text: string): boolean {
   let fence: { readonly char: string; readonly length: number } | null = null;
@@ -57,11 +59,11 @@ export function tooDeep(text: string): boolean {
   for (const line of text.split(/\r\n?|\n/)) {
     const marks = FENCE.exec(line);
     if (fence !== null) {
-      if (marks !== null && marks[1]![0] === fence.char && marks[1]!.length >= fence.length && marks[2]!.trim() === '') fence = null;
+      if (marks !== null && marks[2]![0] === fence.char && marks[2]!.length >= fence.length && /^[ \t]*$/.test(marks[3]!)) fence = null;
       continue;
     }
-    if (marks !== null && !(marks[1]![0] === '`' && marks[2]!.includes('`'))) {
-      fence = { char: marks[1]![0]!, length: marks[1]!.length };
+    if (marks !== null && marks[1] === '' && !(marks[2]![0] === '`' && marks[3]!.includes('`'))) {
+      fence = { char: marks[2]![0]!, length: marks[2]!.length };
       continue;
     }
     let depth = 0;

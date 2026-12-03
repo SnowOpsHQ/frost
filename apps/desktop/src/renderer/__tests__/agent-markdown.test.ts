@@ -223,6 +223,11 @@ describe('agent markdown', () => {
       expect(one(`[data-testid="${AGENT_CHAT_TEST_IDS.markdown}"]`)!.dataset['plain']).toBeUndefined();
       expect(one('[data-slot="code-block"]')!.textContent).toContain(deep);
     }
+    // A fence on a list item's line is the item's: it ends with the list, so the lines after it still count.
+    expect(tooDeep('- a\n  ```\nb\n' + deep)).toBe(true);
+    // Only spaces and tabs may follow a closing fence: after a no-break space the block is still open.
+    expect(tooDeep('```\ncode\n```\u00a0\n' + deep)).toBe(false);
+    expect(tooDeep('```\ncode\n``` \t\n' + deep)).toBe(true);
     // Deep indentation before ordinary text (code, say) is not nesting.
     expect(tooDeep(' '.repeat(MARKDOWN_MAX_DEPTH * 4 + 40) + 'const x = 1;')).toBe(false);
     // A backtick "fence" whose info has a backtick is not one, and a shorter or different fence does not close one.

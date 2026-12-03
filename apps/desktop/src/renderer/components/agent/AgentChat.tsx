@@ -54,12 +54,17 @@ class SurfaceBoundary extends Component<{ readonly children: ReactNode }, { read
 }
 
 /** The reply as plain text: what shows until the Markdown chunk has loaded, and if it never does. */
-function PlainText({ text }: { readonly text: string }) {
-  return <p className="tw:my-0 tw:text-sm tw:whitespace-pre-wrap tw:wrap-anywhere">{text}</p>;
+function PlainText({ text, trailer }: { readonly text: string; readonly trailer: ReactNode }) {
+  return (
+    <p className="tw:my-0 tw:text-sm tw:whitespace-pre-wrap tw:wrap-anywhere">
+      {text}
+      {trailer}
+    </p>
+  );
 }
 
 /** Catches a Markdown chunk that fails to load (the renderer's own boundary is inside it): the reply stays plain text. */
-class ChunkBoundary extends Component<{ readonly text: string; readonly children: ReactNode }, { readonly failed: boolean }> {
+class ChunkBoundary extends Component<{ readonly text: string; readonly trailer: ReactNode; readonly children: ReactNode }, { readonly failed: boolean }> {
   override state = { failed: false };
 
   static getDerivedStateFromError(): { failed: boolean } {
@@ -67,7 +72,7 @@ class ChunkBoundary extends Component<{ readonly text: string; readonly children
   }
 
   override render() {
-    return this.state.failed ? <PlainText text={this.props.text} /> : this.props.children;
+    return this.state.failed ? <PlainText text={this.props.text} trailer={this.props.trailer} /> : this.props.children;
   }
 }
 
@@ -167,6 +172,7 @@ function AssistantMessage({
   readonly onDrawn: () => void;
 }) {
   const surfaces = message.tools.filter(drawsSurface);
+  const caret = message.streaming ? <span key="caret" className="agent-caret" aria-hidden="true" /> : null;
   const copy = chatId !== null && !message.streaming && message.text !== '';
   const footer = !message.streaming && (copy || onRetry !== null);
   return (
@@ -180,9 +186,9 @@ function AssistantMessage({
       ) : null}
       {message.text !== '' || message.streaming ? (
         <MessageContent from="assistant" data-testid="agent-assistant-text">
-          <ChunkBoundary text={message.text}>
-            <Suspense fallback={<PlainText text={message.text} />}>
-              <Markdown text={message.text} trailer={message.streaming ? <span key="caret" className="agent-caret" aria-hidden="true" /> : null} onDrawn={onDrawn} />
+          <ChunkBoundary text={message.text} trailer={caret}>
+            <Suspense fallback={<PlainText text={message.text} trailer={caret} />}>
+              <Markdown text={message.text} trailer={caret} onDrawn={onDrawn} />
             </Suspense>
           </ChunkBoundary>
         </MessageContent>
