@@ -1,0 +1,172 @@
+# Agent panel on AI Elements: Implementation Plan
+
+> **For agentic workers:** implement task by task: spec first, then red, then green, one conventional
+> commit per task. Task 0 is the contract every later task builds on. Lanes A and B touch disjoint
+> files (their own CSS files, never a shared one). Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** redraw the inside of the agent panel with shadcn AI Elements patterns: the message list,
+replies, tool calls, approvals, the empty and setup states, and the message box. The panel's frame,
+header, views (Chats, Settings, Grants, Skills, MCP) and every main-process behaviour stay as they
+are. The only new behaviours are formatted (Markdown) replies, Copy and Retry under a reply, and the
+model and effort menus in the message box. Each of these uses an IPC action that already exists.
+
+**Where this comes from:** the mockup the user approved on 2026-12-03. A static HTML copy is kept as
+`docs/plans/agent-ai-elements-mockup.html`. The user's answers:
+1. Keep the model picker in the message box's toolbar. This overrides the Signal note that left it
+   out of scope.
+2. Tool calls become one-line timeline rows that fold open.
+3. The Reasoning ("Thought for 4s") line is deferred to issue #69. The runtime drops the
+   `reasoning-*` stream parts, and the protocol has no message for them.
+4. Replies are formatted (Markdown) and work together with A2UI: `show_surface` cards draw inline in
+   the reply.
+
+**Spec sources:** AI Elements (`ui.shadcn.com/docs/ai-elements`; source `github.com/vercel/ai-elements`,
+Apache-2.0) and shadcn/ui (`github.com/shadcn-ui/ui`, MIT). Record the upstream commit in each
+vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.feature.md`,
+`specs/agent-surfaces.feature.md`, `docs/plans/agent-surfaces.md`, `specs/design-tokens.spec.ts`
+(`TAILWIND_FENCE`, `VENDORED_COMPONENTS`).
+
+## Decisions
+
+1. **Vendored, not installed.** Each pattern is copied into `components/ai-elements/` and each base
+   control into `components/ui/`. Every file's header gives the upstream commit, the licence, and
+   what frost changed. Each file is listed in `third-party-notices.ts` and in
+   `VENDORED_COMPONENTS`. Copy only the parts the panel draws.
+2. **No Radix, and no runtime that injects styles.** Under frost's CSP (`style-src 'self'`,
+   `trusted-types 'none'`), a `<style>` element or a Trusted Types policy breaks the app.
+   - Take the Base UI variant of each pattern. Task 0 proves `@base-ui/react`'s Menu and Collapsible
+     under the real CSP with an e2e probe in Electron: no console CSP violation, and the menu opens,
+     is keyboard-navigable and closes.
+   - If the probe fails, menus are frost's own: a button and a popover list with the
+     `tablist-keys`-style key handling already used by the attach menu. Folding uses
+     `<details>`/`<summary>`. Record the outcome here.
+3. **The Tailwind fence moves from the surface to the panel.** `agent-surface.tw.css` becomes
+   `components/agent/agent-panel.tw.css`, imported by `AgentPanel.tsx`.
+   - It keeps the `tw` prefix, has no preflight, uses `theme(reference)` with `@theme inline` on
+     Signal tokens, and shows focus as an outline.
+   - Its `@source` list names the vendored folders and the agent components.
+   - `TAILWIND_FENCE` and its guard tests in `design-tokens.test.ts` follow the move, and the
+     surface stays lazy.
+   - `agent.css` keeps only the rules the views outside the chat still use. Rules the new chat no
+     longer uses are deleted, not left behind.
+4. **Formatted replies, safely.** Only the assistant's text is parsed as Markdown. User text, page
+   text, tool input and output, and approval facts stay React text children.
+   - **Parser:** `mdast-util-from-markdown` with the `micromark-extension-gfm` /
+     `mdast-util-gfm` pair (tables, strikethrough, task lists, autolinks). It builds a tree and
+     never an HTML string. No Streamdown: it pulls in Shiki, KaTeX and Mermaid, and some of them
+     inject styles.
+   - **Renderer:** frost's own `markdown.tsx` maps an **allowlist** of mdast nodes to React elements:
+     paragraph, text, strong, emphasis, delete, inlineCode, code (as a `CodeBlock`, no syntax
+     colouring), list, listItem (checkbox shown read-only), heading (drawn at body sizes, h1–h6 →
+     one heading style), blockquote, thematicBreak, table, break and link.
+   - **Raw HTML:** `html` nodes are drawn as their literal text.
+   - **Images:** `image` and `imageReference` are drawn as a link and are **never loaded**. A
+     model-written image URL would be a zero-click way to send data out.
+   - **Links:** only `http:` and `https:` become links. Any other scheme is drawn as text. A link
+     shows its full URL in a tooltip and opens in a new frost tab only on click. A modified click
+     does the same; there is no in-page navigation.
+   - **Other nodes** (definitions, footnotes) are drawn as text.
+   - **Streaming:** the reply is re-parsed on each delta, capped at the message length the session
+     already bounds, and an unclosed fence draws as an open code block.
+   - Update the "Inert text" rule in `agent-panel.feature.md` to say this, with scenarios for HTML
+     shown as text, an unloaded image, a `javascript:` link drawn as text, and an https link opening
+     a tab.
+5. **Message layout.**
+   - **The user's turn** is a `Bubble` (muted, end-aligned). A skill run shows the skill's name as a
+     tag above it (`userMessageSkillLabel`).
+   - **The agent's turn** has no bubble. From top to bottom:
+     1. the tool **trace** (Decision 6), in call order;
+     2. the Markdown text;
+     3. the **surfaces**: each `show_surface` call the broker accepted is drawn as its card,
+        inline, after the text and in call order (Decision 7);
+     4. a `MessageFooter`.
+   - `AgentMessageView` keeps text and tools apart and does not interleave them. Interleaving by
+     stream part is out of scope; it needs a view change.
+   - **MessageFooter:** Copy copies the reply's raw Markdown. Retry appears only on the last reply,
+     and only while no turn runs. It resends the last user message through `agentActions.send`:
+     the same text, or the same skill request.
+6. **Tool calls as a trace.** Each call is one row: a status icon (spinner while running, check when
+   done, cross on error, slash when denied), then a title built from `toolCardModel`. The title
+   reads "Reading …", "Read …", "Failed to read …" or "Denied …".
+   - The "Third-party" chip stays on MCP rows.
+   - A row with input or output folds open to an Input `CodeBlock` and an Output `CodeBlock`. The
+     output's header keeps `AGENT_UNTRUSTED_OUTPUT_LABEL`.
+   - Rows are joined by a 1px connector line.
+   - `data-testid`s (`agent-tool-card`, `agent-tool-status`, `agent-tool-input`,
+     `agent-tool-output`, `agent-tool-untrusted`) and `data-status`/`data-tool` stay on the row, so
+     the e2e suite keeps its hooks.
+7. **A2UI surfaces inline.** A `show_surface` row reads "Drew a card" and folds only its input. The
+   card itself (`AgentSurface`, still lazy and behind its error boundary) is drawn in the reply
+   after the text, not inside the row.
+   - The surface's Card, Queue, Badge and Suggestion controls are restyled to the panel's new
+     radii and borders. Their behaviour stays as `agent-surfaces.feature.md` specifies: label-only
+     pills, latch, re-enable on a refused send.
+   - The empty chat's starter prompts use the same `Suggestion` control.
+8. **Approval as Confirmation.** `AgentApprovalCard` is redrawn as a Confirmation: an icon and a
+   title, the facts as a `<dl>` (Page, Opens, Asked by), and the code or exact input in a
+   `CodeBlock`. The answers are Deny (ghost), Allow always and Allow once (primary). Arming, the
+   queued note, the code-more note and every test id stay.
+9. **The message box is a PromptInput.** One bordered box holds, from top to bottom:
+   - **Attachment chips** (globe icon, title, origin, detach). Same actions and test ids.
+   - **The skill form**, when a skill is chosen: its description and inputs, unchanged.
+   - **The textarea.** Enter sends; Shift+Enter adds a line.
+   - **A toolbar**, left to right:
+     - Attach (`+`): opens today's tab list.
+     - The **Skill menu**: the search field sits inside it, replacing the separate search field
+       and `<select>`.
+     - The **Model menu**: the route's catalogue models, grouped by provider. It calls
+       `agentActions.setModel`.
+     - The **Effort menu**: `AgentReasoningView.levels`. It calls `agentActions.setReasoningEffort`.
+     - The **Context** ring and percent (`AgentContextMeter`'s data).
+     - **Send / Stop**: round, Stop while the chat runs.
+   - The Model and Effort menus are disabled while a turn runs. They show the same values as
+     Settings because they write the same settings.
+10. **Setup and empty states.** The setup checklist is a `Card` holding `Item` rows, with an ok or
+    warn dot per row and "Open agent settings". The empty chat shows the mark, "Ask about this
+    page", the hint text and the attach hint, then starter `Suggestion`s. The starter labels are
+    fixed strings in `agent-panel.spec.ts`.
+11. **Test ids and words stay; baselines are redone.**
+    - Every `data-testid` the e2e suite uses keeps its name, and new ones are added in
+      `agent-panel.spec.ts`.
+    - Visual baselines for the agent states are regenerated from CI's Linux render, never from a
+      local one (see `frost-screenshot-baseline`).
+    - The size guard on the chrome's entry bundle must still pass. If it fails, the Markdown
+      renderer moves to a lazy chunk.
+
+## Tasks
+
+- [ ] **Task 0: contract (lead).**
+  - Add this plan and the mockup.
+  - Spec changes:
+    - `agent-panel.feature.md`: the Inert text rule, Markdown scenarios, trace rows, the
+      toolbar menus, Copy and Retry.
+    - `agent-panel.spec.ts`: new test ids, starter suggestions, trace verbs.
+  - Base UI CSP probe (Decision 2).
+  - Move the Tailwind fence (Decision 3).
+  - Vendor the base controls: `input-group`, `item`, `code-block` (plain, without Shiki), and
+    `dropdown-menu` or frost's menu.
+- [ ] **Lane A: the message flow.**
+  - `markdown.tsx` with unit tests for every allowlisted node and every refused one.
+  - Vendored `message`, `bubble`, `trace` / `tool` and `confirmation`.
+  - Rework `AgentChat.tsx`, `AgentToolCard.tsx`, `AgentApprovalCard.tsx` and the inline placement
+    and restyle of `AgentSurface.tsx`.
+  - Setup and empty states, and the MessageFooter.
+- [ ] **Lane B: the message box.**
+  - Vendored `prompt-input`, `attachment`, `model-selector` and `context`.
+  - Rework `AgentComposer.tsx` and `AgentContextMeter.tsx`, plus the panel footer in
+    `AgentPanel.tsx`.
+- [ ] **Task 9: integrate.**
+  - Run the full e2e suite on all three OSes and fix it.
+  - Delete agent CSS that is no longer used.
+  - Regenerate visual baselines from CI's Linux run.
+  - Update `third-party-notices.ts`.
+
+## Out of scope
+
+- The Reasoning line (#69).
+- Sources, Inline Citation, Plan, Queue in chat, Checkpoint, Branch, Terminal, File Tree and Test
+  Results.
+- Editing a sent message.
+- Feedback buttons (thumbs up and down).
+- Interleaving text and tool calls by stream order.
+- The Chats, Settings, Grants, Skills and MCP views.
