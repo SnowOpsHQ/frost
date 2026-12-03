@@ -73,7 +73,7 @@ describe('third-party notices', () => {
       for (const file of source.files) {
         const header = readFileSync(path.join(directory, file), 'utf8').split('\n').slice(0, 4).join('\n');
         expect(header, file).toContain(source.repository.replace('https://', ''));
-        expect(header, file).toContain(`${source.path}/${file}`);
+        expect(header, file).toContain(`${source.paths?.[file] ?? source.path}/${file}`);
         expect(header, file).toContain(source.commit);
       }
     }

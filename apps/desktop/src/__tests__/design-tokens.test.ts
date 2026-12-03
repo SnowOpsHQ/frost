@@ -1907,7 +1907,7 @@ test('hex-colours-do-not-grow', () => {
 
 // ---- Tailwind, fenced (TAILWIND_FENCE; design-tokens.feature.md and agent-surfaces.feature.md, tailwind-stays-fenced)
 //
-// How the guards above treat the agent surface's Tailwind source (`TAILWIND_FENCE.stylesheet`, a `.tw.css`).
+// How the guards above treat the agent panel's Tailwind source (`TAILWIND_FENCE.stylesheet`, a `.tw.css`).
 // It is a renderer stylesheet, so STYLESHEETS and RENDERER_SOURCES hold it:
 // - parsed, and passing: no-other-stylesheet-declares-root-tokens (its custom properties sit in `@theme
 //   inline`, never on `:root`), removed-legacy-tokens-are-gone, graphics-only-colours-draw-no-text (no rule
@@ -2044,15 +2044,15 @@ test('tailwind-stays-fenced', async () => {
   expect(fenceProblems('@media (forced-colors: active) { .tw\\:x:disabled { color: GrayText; } }')).toEqual([]);
   expect(fenceProblems('@layer properties { @supports (x: y) { *, ::before, ::after, ::backdrop { --tw-border-style: solid; } } }')).toEqual([]);
 
-  // Only the surface module imports it (the chrome's entry and every other stylesheet do not), and the renderer's
-  // Vite config builds it.
+  // Only the agent panel imports it (no other module and no other stylesheet does), and the renderer's Vite
+  // config builds it.
   const name = path.basename(fence.stylesheet);
   const importers = RENDERER_SOURCES.filter((file) => !file.includes('__tests__') && strippedSource(file).includes(name));
   expect(importers).toEqual([fence.importedBy]);
   expect(strippedSource(fence.importedBy)).toContain(`import './${name}';`);
-  // ... and that module is loaded on demand: the chrome imports it only with `import()`, never statically.
-  const surfaceModule = path.basename(fence.importedBy).replace(/\.tsx$/, '');
-  const loaders = RENDERER_SOURCES.filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__') && file !== fence.importedBy && strippedSource(file).includes(surfaceModule));
+  // The result cards' module is still loaded on demand: the chrome imports it only with `import()`, never statically.
+  const surfaceModule = path.basename(fence.lazy).replace(/\.tsx$/, '');
+  const loaders = RENDERER_SOURCES.filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__') && file !== fence.lazy && strippedSource(file).includes(surfaceModule));
   expect(loaders.length).toBeGreaterThan(0);
   for (const file of loaders) {
     expect(strippedSource(file), `${file} imports the surface module statically`).not.toMatch(new RegExp(`(?:^|\\n)\\s*import\\s[^;]*['"][./]*${surfaceModule}['"]`));
@@ -2110,7 +2110,7 @@ const PALETTE = /(?:^|[:-])(?:slate|gray|zinc|neutral|stone|red|orange|amber|yel
  * opacity; a `style` prop or `dangerouslySetInnerHTML`; a `<button>` outside the vendored `Button`; and, for a
  * control, a missing focus outline, border or disabled ink.
  */
-function classStringProblems(name: string, text: string, control: boolean): string[] {
+function classStringProblems(name: string, text: string, control: boolean, vendored = true): string[] {
   const problems: string[] = [];
   const prefix = `${TAILWIND_FENCE.prefix}:`;
   const code = stripSourceComments(name, text);
@@ -2118,8 +2118,11 @@ function classStringProblems(name: string, text: string, control: boolean): stri
     const words = literal.split(/\s+/).filter(Boolean);
     if (words.some((word) => word.startsWith(prefix)) && !words.every((word) => word.startsWith(prefix))) problems.push(`${name}: '${literal}' mixes unprefixed words into a class string`);
   }
-  for (const [, literal] of code.matchAll(/className=(?:"([^"]*)"|\{\s*'([^']*)'\s*\})/g)) {
-    for (const word of (literal ?? '').split(/\s+/).filter(Boolean)) if (!word.startsWith(prefix)) problems.push(`${name}: className '${word}' has no prefix`);
+  // A vendored component draws only Tailwind's utilities; the panel's own components keep frost's classes too.
+  if (vendored) {
+    for (const [, literal] of code.matchAll(/className=(?:"([^"]*)"|\{\s*'([^']*)'\s*\})/g)) {
+      for (const word of (literal ?? '').split(/\s+/).filter(Boolean)) if (!word.startsWith(prefix)) problems.push(`${name}: className '${word}' has no prefix`);
+    }
   }
   const utilities = utilitiesIn(name, text);
   for (const utility of utilities) {
@@ -2130,7 +2133,7 @@ function classStringProblems(name: string, text: string, control: boolean): stri
   }
   // Outside string literals: a prop type may name them to leave them out (`Omit<…, 'style'>`).
   if (/\bstyle\s*[=:]|dangerouslySetInnerHTML|innerHTML/.test(code.replace(/'[^'\n]*'|"[^"\n]*"/g, "''"))) problems.push(`${name}: a style prop or HTML injection`);
-  if (!name.endsWith('/ui/button.tsx') && /<button\b/.test(code)) problems.push(`${name}: a <button> outside the vendored Button`);
+  if (vendored && !name.endsWith('/ui/button.tsx') && /<button\b/.test(code)) problems.push(`${name}: a <button> outside the vendored Button`);
   if (control) {
     for (const wanted of [...VENDORED_CONTROL_STATES.focus, VENDORED_CONTROL_STATES.edge, ...VENDORED_CONTROL_STATES.disabled]) {
       if (!utilities.includes(wanted)) problems.push(`${name}: a control without ${wanted}`);
@@ -2139,7 +2142,7 @@ function classStringProblems(name: string, text: string, control: boolean): stri
   return problems;
 }
 
-test('tailwind-stays-fenced (vendored components and the surface module)', async () => {
+test('tailwind-stays-fenced (vendored components and the agent panel)', async () => {
   // The guard itself: each of these is caught.
   const caught: Record<string, [string, boolean]> = {
     'an unprefixed word in a class string': ["const a = 'tw:flex gap-2';", false],
@@ -2176,9 +2179,13 @@ test('tailwind-stays-fenced (vendored components and the surface module)', async
     for (const part of [entry.repository, entry.path, entry.commit, `${entry.licence} License`, 'Changed for frost']) expect(header, `${entry.file}'s header names ${part}`).toContain(part);
   }
 
-  // Their class strings and the surface module's, and what Tailwind makes of them.
-  const scanned = [...entries.map((entry) => ({ file: entry.file, control: entry.control })), { file: TAILWIND_FENCE.importedBy, control: false }];
-  const problems = scanned.flatMap((entry) => classStringProblems(entry.file, read(entry.file), entry.control));
+  // Their class strings and the agent panel's components', and what Tailwind makes of them. The panel's own
+  // components are not vendored: they may draw a frost `<button>`, but their utilities follow the same rules.
+  const components = RENDERER_FILES.filter((file) => file.startsWith(TAILWIND_FENCE.components) && /\.tsx?$/.test(file) && !file.includes('__tests__'));
+  expect(components).toContain(TAILWIND_FENCE.importedBy);
+  expect(components).toContain(TAILWIND_FENCE.lazy);
+  const scanned = [...entries.map((entry) => ({ file: entry.file, control: entry.control, vendored: true })), ...components.map((file) => ({ file, control: false, vendored: false }))];
+  const problems = scanned.flatMap((entry) => classStringProblems(entry.file, read(entry.file), entry.control, entry.vendored));
   expect(problems).toEqual([]);
   const utilities = [...new Set(scanned.flatMap((entry) => utilitiesIn(entry.file, read(entry.file))))];
   expect(utilities.length).toBeGreaterThan(0);

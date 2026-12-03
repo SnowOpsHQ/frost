@@ -34,9 +34,13 @@ vendored shadcn AI components). Each line maps to one named test.
 - **The panel draws what the broker checked.** The card's surface is the broker's resolved view
   (`AgentSurfaceView`), never the runtime's announcement. It is stored with the chat and checked
   again when read.
+- **Drawn in the reply** (plan `docs/plans/agent-ai-elements.md`, Decision 7). The call's trace row
+  reads "Drew a card" and folds only its input; the card itself is drawn in the reply, after the
+  text and in call order, still loaded on demand and behind its error boundary.
 - **shadcn AI components, fenced.** The views are vendored AI Elements and shadcn/ui components on
-  Signal tokens. Tailwind is built into the surface's own lazily loaded stylesheet, with the `tw`
-  prefix, no preflight and no token declared outside `tokens.css`. A2UI's SDK runs in tests only.
+  Signal tokens. Tailwind is built into the agent panel's stylesheet (`agent-panel.tw.css`, since the
+  panel moved to AI Elements), with the `tw` prefix, no preflight and no token declared outside
+  `tokens.css`; the surface module itself is still loaded on demand. A2UI's SDK runs in tests only.
 
 ## Scenarios: schemas (`packages/ai-skills/src/__tests__/agent-surfaces.test.ts`)
 - `refused-by-the-schema`: an unknown component, an unknown property, a `@call`, a fifth suggestion,

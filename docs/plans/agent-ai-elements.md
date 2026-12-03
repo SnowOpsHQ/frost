@@ -40,6 +40,23 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
    - If the probe fails, menus are frost's own: a button and a popover list with the
      `tablist-keys`-style key handling already used by the attach menu. Folding uses
      `<details>`/`<summary>`. Record the outcome here.
+   - **Outcome (Task 0, 2026-12-03): Base UI passes.** `@base-ui/react` 1.9.0 (released
+     2026-10-09), pinned exactly. A Menu (radio items) and a Collapsible were mounted in the
+     panel's footer of the built app and driven by a throwaway Playwright test in Electron under
+     the real CSP: no console error or warning, no CSP or Trusted Types report, and no `<style>`
+     element in the document. The menu opened with Enter on its trigger, moved with the arrow
+     keys, closed with Escape (focus back on the trigger) and closed on a chosen item
+     (`closeOnClick`); the collapsible opened and closed by click and Enter. Reading the source
+     agrees: in 1.9.0 only `Select` and `ScrollArea` render a `<style>` element (the
+     scrollbar-hiding rule) and only the slider and tabs indicator a prehydration `<script>`; the
+     panel uses neither. So menus are Base UI's Menu (the vendored `dropdown-menu`), the Skill menu
+     is a Base UI Popover (its search field sits inside, and a menu's type-ahead would take the
+     keys), and trace rows fold with Base UI's Collapsible. The shadcn/ui copies are its Base UI
+     variants (`apps/v4/registry/bases/base/ui/*` at the same commit). The e2e scenario
+     `agent-toolbar-menus` keeps the check (keyboard, Escape, no CSP report) in the suite.
+   - **Cost:** the probe's build grew the chrome's entry script from 1,290,195 B to 1,431,424 B
+     (+141 KB minified) for Menu and Collapsible. There is no size guard on the entry bundle in
+     the repository (Decision 11 assumed one); sizes are measured and recorded under Task 9.
 3. **The Tailwind fence moves from the surface to the panel.** `agent-surface.tw.css` becomes
    `components/agent/agent-panel.tw.css`, imported by `AgentPanel.tsx`.
    - It keeps the `tw` prefix, has no preflight, uses `theme(reference)` with `@theme inline` on
@@ -135,7 +152,7 @@ vendored file's header, as PR #65 did. Existing contracts: `specs/agent-panel.fe
 
 ## Tasks
 
-- [ ] **Task 0: contract (lead).**
+- [x] **Task 0: contract (lead).**
   - Add this plan and the mockup.
   - Spec changes:
     - `agent-panel.feature.md`: the Inert text rule, Markdown scenarios, trace rows, the

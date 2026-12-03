@@ -4,13 +4,12 @@ import { Queue, QueueItem, QueueItemContent, QueueItemDescription, QueueList, Qu
 import { Suggestion, Suggestions } from '../ai-elements/suggestion';
 import { Badge, type BadgeProps } from '../ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
-import './agent-surface.tw.css';
 
 // A card the agent drew (`agent-surfaces.feature.md`, The panel; plan `docs/plans/agent-surfaces.md`, Decisions 4,
 // 9, 11 and 14): main's checked and resolved view, drawn with the vendored shadcn AI components. A metric is a
 // Card, an issue list a Queue with a Badge per severity, and each run of suggestions a row of Suggestion pills.
 // Every value is a React text child (page text can reach any of them: markup stays text). The module is loaded
-// on demand (`AgentToolCard`), so neither it nor its Tailwind stylesheet is in the chrome's first load, and it
+// on demand (`AgentChat`), and its utilities are the panel's (`agent-panel.tw.css`); it
 // imports no A2UI package and no Zod.
 //
 // A press sends the pill's label and nothing else: `onPress(label)` answers whether a turn started. The surface's

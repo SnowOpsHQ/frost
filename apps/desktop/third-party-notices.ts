@@ -112,7 +112,16 @@ export const NOTICE_PACKAGES: readonly NoticePackage[] = [
   { name: 'class-variance-authority', from: 'apps/desktop', use: 'Class names of the agent’s result cards (the vendored shadcn/ui components).' },
   { name: 'clsx', from: 'apps/desktop', use: 'Class names of the agent’s result cards (the vendored shadcn/ui components).' },
   { name: 'tailwind-merge', from: 'apps/desktop', use: 'Class names of the agent’s result cards (the vendored shadcn/ui components).' },
-  { name: 'tailwindcss', from: 'apps/desktop', use: 'Build time only: it generates the stylesheet of the agent’s result cards, which is bundled.' },
+  { name: 'tailwindcss', from: 'apps/desktop', use: 'Build time only: it generates the stylesheet of the agent panel, which is bundled.' },
+  { name: '@base-ui/react', from: 'apps/desktop', use: 'The agent panel’s menus, popovers and folding rows (the vendored shadcn/ui components’ Base UI variants).' },
+  { name: '@base-ui/utils', from: 'node_modules/@base-ui/react', use: 'Used by @base-ui/react.' },
+  { name: '@floating-ui/react-dom', from: 'node_modules/@base-ui/react', use: 'Used by @base-ui/react (places its menus and popovers).' },
+  { name: '@floating-ui/dom', from: 'node_modules/@floating-ui/react-dom', use: 'Used by @floating-ui/react-dom.' },
+  { name: '@floating-ui/core', from: 'node_modules/@floating-ui/dom', use: 'Used by @floating-ui/dom.' },
+  { name: '@floating-ui/utils', from: 'node_modules/@base-ui/react', use: 'Used by @base-ui/react and Floating UI.' },
+  { name: 'reselect', from: 'node_modules/@base-ui/utils', use: 'Used by @base-ui/utils.' },
+  { name: 'use-sync-external-store', from: 'node_modules/@base-ui/react', use: 'Used by @base-ui/react.' },
+  { name: '@babel/runtime', from: 'node_modules/@base-ui/react', use: 'Used by @base-ui/react (its compiled helpers).' },
 ];
 
 /** Component sources copied into the repository and adapted (their files' headers say what changed). */
@@ -124,6 +133,8 @@ export interface VendoredSource {
   readonly commit: string;
   /** The upstream folder the files came from. */
   readonly path: string;
+  /** Files that came from another upstream folder (file name → folder), e.g. shadcn/ui's Base UI variants. */
+  readonly paths?: Readonly<Record<string, string>>;
   /** Where the copies are (relative to the repository root). */
   readonly directory: string;
   /** The copied files' names in `directory`. */
@@ -145,9 +156,9 @@ export const VENDORED_SOURCES: readonly VendoredSource[] = [
     commit: 'ca8be600bfd01b3131f9bf6134b51602a71f4374',
     path: 'packages/elements/src',
     directory: 'apps/desktop/src/renderer/components/ai-elements',
-    files: ['queue.tsx', 'suggestion.tsx'],
+    files: ['code-block.tsx', 'queue.tsx', 'suggestion.tsx'],
     license: 'Apache-2.0',
-    use: 'The agent’s result cards: the suggestion and the issue list. Copied and modified (each file’s header says how).',
+    use: 'The agent panel: its messages, tool trace, approval, message box and result cards. Copied and modified (each file’s header says how).',
     licenseFile: 'LICENSE',
     licenseText: AI_ELEMENTS_LICENSE,
   },
@@ -157,9 +168,10 @@ export const VENDORED_SOURCES: readonly VendoredSource[] = [
     commit: 'c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7',
     path: 'apps/v4/registry/new-york-v4/ui',
     directory: 'apps/desktop/src/renderer/components/ui',
-    files: ['badge.tsx', 'button.tsx', 'card.tsx'],
+    paths: { 'collapsible.tsx': 'apps/v4/registry/bases/base/ui', 'dropdown-menu.tsx': 'apps/v4/registry/bases/base/ui', 'popover.tsx': 'apps/v4/registry/bases/base/ui' },
+    files: ['badge.tsx', 'button.tsx', 'card.tsx', 'collapsible.tsx', 'dropdown-menu.tsx', 'input-group.tsx', 'item.tsx', 'popover.tsx'],
     license: 'MIT',
-    use: 'The agent’s result cards: the button, badge and card the AI Elements components are built on. Copied and modified (each file’s header says how).',
+    use: 'The agent panel: the controls the AI Elements components are built on (button, badge, card, item, input group, and the Base UI variants of the menu, popover and collapsible). Copied and modified (each file’s header says how).',
     licenseFile: 'LICENSE.md',
     licenseText: SHADCN_UI_LICENSE,
   },
@@ -243,6 +255,7 @@ export function buildThirdPartyNotices(packages: readonly NoticePackage[] = NOTI
       `License: ${source.license}`,
       `Used for: ${source.use}`,
       `Source: ${source.repository}/tree/${source.commit}/${source.path}`,
+      ...[...new Set(Object.values(source.paths ?? {}))].map((folder) => `Also from: ${source.repository}/tree/${source.commit}/${folder} (${source.files.filter((file) => source.paths?.[file] === folder).join(', ')})`),
       `Files: ${source.files.map((file) => `${source.directory}/${file}`).join(', ')}`,
     );
     if (source.license === 'Apache-2.0') parts.push('', 'The license’s full text is given in the web-vitals section above (its terms and conditions, up to "END OF TERMS AND CONDITIONS").');

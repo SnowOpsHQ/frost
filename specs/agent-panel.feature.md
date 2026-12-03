@@ -44,8 +44,21 @@ to one named test.
   `MAX_PENDING_AGENT_WATCHES`); a caller mounting while it runs sees its state at once, and unmounting
   the last caller aborts the poll in flight and forgets the state (the next caller starts afresh). Intents go over the sender-guarded `agent.*` procedures, each with a
   safe fallback on an IPC failure.
-- **Inert text.** Model text, page text and tool output are React text children only (no HTML, no
-  Markdown); tool output sits in a `<pre>` under "untrusted data, shown as text".
+- **Inert text** (plan `docs/plans/agent-ai-elements.md`, Decision 4). Only the assistant's reply is
+  read as Markdown; user text, page text, tool input and output, and approval facts are React text
+  children only. Tool output sits in a `<pre>` under "untrusted data, shown as text".
+  The reply is parsed to a tree (`mdast-util-from-markdown` with the GFM extension: tables,
+  strikethrough, task lists, autolinks), never to an HTML string, and `markdown.tsx` draws an
+  allowlist of its nodes as React elements: paragraph, text, strong, emphasis, delete, inline code,
+  code (a plain `CodeBlock`), list and list item (a task's box drawn read-only), heading (one body-size
+  heading style for h1–h6), blockquote, thematic break, table, break and link. Every other node is
+  drawn as its text: raw `html` as its literal source, a definition or a footnote as text. An image
+  (`image`, `imageReference`) is drawn as a link (`AGENT_MARKDOWN_IMAGE_LABEL` and its alt text) and
+  is never loaded: a model-written image URL would send data out with no click. Only an `http:` or
+  `https:` URL becomes a link; any other scheme (`javascript:`, `data:`, `file:`, a relative URL) is
+  drawn as text. A link shows its whole URL as its title and opens in a new frost tab on click (a
+  modified click too); the panel never navigates. While a reply streams it is parsed again on each
+  delta (its length is the session's bound), and an unclosed fence draws as an open code block.
 - **Approvals.** One card at a time: main's oldest pending request, keyed by its id (never
   reordered under the pointer), "N more waiting" behind it. Allow buttons are disabled for
   `APPROVAL_ENABLE_DELAY_MS` after the card appears (and again after the window regains focus, and
@@ -118,6 +131,70 @@ to one named test.
   a provider's value) and nothing else; a refused store shows "That choice could not be saved."; the
   select reflects main's state, not the click.
 - **Scenario: composer-enter-sends-shift-enter-does-not** — and Stop replaces Send while running.
+
+## The chat on AI Elements (plan `docs/plans/agent-ai-elements.md`)
+- **Messages** (Decision 5). The user's turn is a muted bubble at the end of the line, a skill run's
+  name a tag above it. The agent's turn has no bubble: its trace (each tool call, in call order), its
+  Markdown text, the cards its accepted `show_surface` calls drew (inline, after the text, in call
+  order), then a footer with Copy (the reply's raw Markdown) and, on the last reply only and only while
+  no turn runs, Retry (the last user message again through `agentActions.send`: its text, or its
+  skill with its note). Text and tools are not interleaved.
+- **Trace** (Decision 6). Each call is one row: a status icon (a spinner while it runs, a check when
+  done, a cross when it failed, a slash when denied or expired, a clock while it waits for you), then a
+  title from `AGENT_TRACE_TITLES` (`AGENT_TRACE_OTHER` and the label for another tool;
+  `AGENT_TRACE_STATE_TITLES` and the label for a call that was not run). An MCP row keeps its
+  "Untrusted" chip. A row with input or output folds open to an Input block and an Output block under
+  `AGENT_UNTRUSTED_OUTPUT_LABEL`. Rows are joined by a 1px line. The row keeps `agent-tool-card`,
+  `agent-tool-status` (the status in words, `AGENT_TOOL_STATUS_LABELS`), `agent-tool-input`,
+  `agent-tool-output`, `agent-tool-untrusted`, `data-tool` and `data-status`.
+- **Approval** (Decision 8). The approval card is a Confirmation: an icon and the title, the facts as
+  a list (Page, Opens, Asked by), the code or the exact input in a code block, and Deny, Always allow
+  on this site and Allow once. Arming, the queued count, the code-more hint and every test id stay.
+- **Message box** (Decision 9). One box: the attachment chips, the skill form while a skill is picked,
+  the message field, then a toolbar: Attach, the Skill menu (its search field inside), the Model menu
+  (the route's models grouped by provider; `agentActions.setModel`), the Effort menu
+  (`reasoningSelect`; `agentActions.setReasoningEffort`), the context ring and percent, and Send (Stop
+  while the chat runs). The Model and Effort menus are disabled while a turn runs and show what
+  Settings shows, because they write the same settings.
+- **Setup and empty** (Decision 10). The setup checklist is a card of rows, each with an ok or warn
+  mark, and "Open agent settings". The empty chat shows the mark, `AGENT_EMPTY_WORDS`, the attach hint
+  and `AGENT_STARTER_PROMPTS` as suggestions.
+
+### Markdown (`renderer/__tests__/agent-markdown.test.ts`, jsdom)
+- **Scenario: markdown-draws-the-allowlist** — every allowlisted node becomes its element (`p`,
+  `strong`, `em`, `del`, `code`, a `CodeBlock`, `ul`/`ol`/`li` with a disabled checkbox for a task,
+  one heading style for every level, `blockquote`, `hr`, `table`, `br`, `a`); nothing is set as HTML.
+- **Scenario: markdown-html-is-text** — `<img src=x onerror=…>` and `<script>` in a reply are drawn
+  as their literal text; no element is made and nothing runs.
+- **Scenario: markdown-image-is-never-loaded** — `![alt](https://…)` and a reference image draw a
+  link (`agent-markdown-image`) to the URL with the alt text; no `img` exists and no request is made.
+- **Scenario: markdown-only-http-links** — a `javascript:`, `data:`, `file:` or relative link, and a
+  link definition, is text; an `https:` link is an `a` with the URL as its title, and a click (also a
+  modified one) asks main to open it in a new tab and never navigates the panel.
+- **Scenario: markdown-streams** — an unclosed fence draws as an open code block; other nodes
+  (footnotes, definitions) draw as text.
+
+### Chat (`renderer/__tests__/agent-chat.test.ts`, jsdom)
+- **Scenario: trace-rows-title-and-fold** — a row's title per status and tool, the MCP chip, the
+  status in words, input and output folded under their captions, the output as text.
+- **Scenario: surfaces-draw-after-the-text** — a reply's accepted `show_surface` cards sit after its
+  text, in call order; the row reads "Drew a card" and folds only its input.
+- **Scenario: message-footer-copy-and-retry** — Copy writes the raw Markdown; Retry is on the last
+  reply only, hidden while a turn runs, and sends the last user message (text, or skill and note).
+- **Scenario: starters-send-their-label** — the empty chat's starters send exactly their label.
+- **Scenario: toolbar-model-and-effort-menus** — the Model menu lists `modelOptionGroups` and sends
+  `setModel(id)`; the Effort menu lists `reasoningSelect`'s levels and sends
+  `setReasoningEffort(level)`; both are disabled while a turn runs; Effort is disabled when only Auto
+  is offered.
+- **Scenario: toolbar-skill-menu-searches** — the Skill menu lists "Write a message" and the enabled
+  skills by group, its search narrows them, picking one shows its form and Run.
+
+### End to end (`apps/desktop/e2e/agent.e2e.ts`)
+- **Scenario: agent-markdown-reply** — a scripted reply with Markdown draws a list, bold text and a
+  code block; its raw HTML is text, its image is a link with no image request, a `javascript:` link is
+  text, and clicking its https link opens a new tab; the CSP reports nothing.
+- **Scenario: agent-toolbar-menus** — the Effort menu opens from the keyboard, moves with the arrows,
+  sets the level (Settings shows it) and closes with Escape; the CSP reports nothing.
 
 ## Resize (Phase 11 Task 10, Decision 12)
 - The open panel's edge next to the page is a separator (`AGENT_PANEL_WIDTH_RANGE`,

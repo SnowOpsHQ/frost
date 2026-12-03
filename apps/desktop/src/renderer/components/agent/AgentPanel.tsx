@@ -20,6 +20,7 @@ import { AgentSkills } from './AgentSkills';
 import { AgentSparkIcon, ChatsIcon, SlidersIcon } from './agent-icons';
 import type { AgentPanelControl } from './useAgentPanel';
 import './agent.css';
+import './agent-panel.tw.css';
 
 // The AI agent panel (spec `agent-panel.spec.ts`; acceptance `agent-panel.feature.md`). Docked in
 // the workspace row between the page column and the SEO sidebar: page | agent | SEO. Both may be
