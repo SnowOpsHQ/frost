@@ -226,7 +226,10 @@ input {
 
 /* The active tab and the page frame are one surface with one outline (TAB_STRIP; specs/tabs.feature.md,
    The page header): the frame's --bg-surface, the frame's edge (--page-edge, opaque) round its top and
-   sides, and its fill under its transparent foot, over the frame's edge, so nothing lies between them. A
+   sides, and its fill down to its open foot, over the frame's edge, so nothing lies between them. Its
+   foot has no border, 1px of padding in its place: a border's width snaps to whole device pixels and an
+   offset does not, so at a fractional scale factor the flares (placed from its padding box) would miss
+   the foot. Its fill does not ease in: it shows with its outline, at once. A
    2px --accent line along its top edge marks it, 3:1 or more off every tab's fill; a focused active tab
    shows --focus-ring in its place. Forced colours drop the fill, the line and the flares: its border
    (and the transparent outline) marks the active tab there, a background tab's border is Canvas. It
@@ -234,24 +237,28 @@ input {
 .tab[data-active='true'] {
   z-index: 1;
   min-width: var(--active-tab-min);
-  border-color: var(--page-edge) var(--page-edge) transparent;
+  padding-bottom: 1px;
+  border-color: var(--page-edge);
+  border-bottom-width: 0;
   background-color: var(--bg-surface);
   background-clip: border-box;
   box-shadow: inset 0 2px 0 var(--accent);
   color: var(--text);
   outline: 1px solid transparent;
   outline-offset: -1px;
+  transition: color var(--dur-fast) var(--ease-out);
 }
 
 /* The flares: a --r-sm square on either side of the active tab's foot, its curve drawn in the frame's
    edge from the tab's side (its right or left column is the tab's border's) round to the frame's top edge
-   (its foot is the tab's foot), filled outside the curve with the frame's --bg-surface, which also covers
-   the tab's border and the frame's edge there. The fill is a box-shadow clipped to the square. */
+   (its foot is the tab's foot: the foot of its padding box, which has no border under it), filled outside
+   the curve with the frame's --bg-surface, which also covers the tab's border and the frame's edge there.
+   The fill is a box-shadow clipped to the square. */
 .tab[data-active='true']::before,
 .tab[data-active='true']::after {
   content: '';
   position: absolute;
-  bottom: -1px;
+  bottom: 0;
   width: var(--r-sm);
   height: var(--r-sm);
   border: 0 solid var(--page-edge);
@@ -280,7 +287,7 @@ input {
   }
 
   .tab[data-active='true'] {
-    border-color: var(--page-edge) var(--page-edge) transparent;
+    border-color: var(--page-edge);
   }
 
   .tab[data-active='true']::before,
@@ -6208,7 +6215,8 @@ input {
 
 /* In the page frame, under its lip and before the page column, on the frame's --bg-surface at --r-md,
    --space-1 in from the frame's sides (room for its ring); at most RENDER_NOTES_MAX_HEIGHT of the frame. Its list scrolls inside (it takes keyboard focus to scroll) and its close
-   button stays at its end. The transparent border is the edge forced colours draw. Its inline size is
+   button stays at its end. Its border is the frame's edge (--page-edge): the row and the page under it
+   share the frame's fill, so the edge is what sets the browser's notes off a white page. Its inline size is
    contained: the notes wrap to the sheet's width and add nothing to it, so an open row never widens the
    page sheet (its flex basis) and squeezes the SEO sheet in a narrow window. */
 .render-notes {
@@ -6217,7 +6225,7 @@ input {
   max-height: min(30%, 120px);
   margin: 0 var(--space-1) var(--space-1);
   overflow: hidden;
-  border: 1px solid transparent;
+  border: 1px solid var(--page-edge);
   border-radius: var(--r-md);
   background: var(--bg-surface);
   color: var(--text-muted);
@@ -10203,6 +10211,9 @@ input {
   flex: 0 0 auto;
   height: var(--projects-run-band);
   margin-bottom: var(--space-1);
+  /* The band and the page under it share the frame's fill: a line in the frame's edge under the band sets
+     it off a white page. */
+  box-shadow: 0 1px 0 var(--page-edge);
 }
 
 .projects {

@@ -175,17 +175,28 @@ test('active-tab-is-the-frame', () => {
   // specs/tabs.feature.md (The page header: folder tabs): the active tab's flares carry the frame's edge
   // round from its sides onto the frame's top edge, filled with the frame's fill outside their curve.
   const R = `var(${FOLDER_TAB.flare.token})`;
-  // What both flares share (one rule names both).
-  const both = resolved(['styles.css'], ".tab[data-active='true']::before");
-  expect(both.get('position')).toBe('absolute');
-  expect(both.get('width')).toBe(R);
-  expect(both.get('height')).toBe(R);
-  // Their foot is the tab's foot (its border-box, 1px under its padding box).
-  expect(both.get('bottom')).toBe('-1px');
-  expect(both.get('border')).toBe(`0 solid var(${PAGE_FRAME.edgeProperty})`);
-  expect(both.get('border-bottom-width')).toBe('1px');
-  expect(both.get('clip-path')).toBe('inset(0)');
-  expect(both.get('pointer-events')).toBe('none');
+  // The active tab's foot has no border (1px of padding in its place), so its padding box's foot, which the
+  // flares are placed from, is its own foot at any scale factor (a border's width snaps to device pixels).
+  const active = resolved(['styles.css'], ".tab[data-active='true']");
+  expect(active.get('border-bottom-width')).toBe('0');
+  expect(active.get('padding-bottom')).toBe('1px');
+  // Its fill shows with its outline, at once: only its label's colour eases.
+  expect(active.get('transition')).toBe('color var(--dur-fast) var(--ease-out)');
+  // What both flares share.
+  for (const which of ['::before', '::after'] as const) {
+    const both = resolved(['styles.css'], `.tab[data-active='true']${which}`);
+    // Drawn at all: a pseudo-element without `content` generates no box.
+    expect(both.get('content'), which).toBe("''");
+    expect(both.get('position'), which).toBe('absolute');
+    expect(both.get('width'), which).toBe(R);
+    expect(both.get('height'), which).toBe(R);
+    // Their foot is the tab's foot.
+    expect(both.get('bottom'), which).toBe('0');
+    expect(both.get('border'), which).toBe(`0 solid var(${PAGE_FRAME.edgeProperty})`);
+    expect(both.get('border-bottom-width'), which).toBe('1px');
+    expect(both.get('clip-path'), which).toBe('inset(0)');
+    expect(both.get('pointer-events'), which).toBe('none');
+  }
   const fill = (x: string) => `${x} calc(${R} / 2) 0 calc(${R} / 2) var(--bg-surface)`;
   for (const [side, rules, offset, edge, corner] of [
     ['left', resolved(['styles.css'], ".tab[data-active='true']::before"), `calc(${R} / 2)`, 'border-right-width', 'border-bottom-right-radius'],
@@ -447,6 +458,10 @@ test('workspace-is-padded-and-gapped', () => {
   expect(resolved(['styles.css'], '.palette-sheet').get('background')).toBe('transparent');
   expect(resolved(['styles.css'], '.palette').get('border-radius')).toBe(`var(${PAGE_CARD_RADIUS.token})`);
   expect(resolved(['styles.css'], ".projects-sheet[data-running='true']").get('margin-bottom')).toBe(INSET);
+  // Inside the page frame the bands above the page share its fill, and the page card draws no ring: each
+  // carries the frame's edge so it stands off a white page (workspace-layout.feature.md, cases 3 and 6).
+  expect(resolved(['styles.css'], ".projects-sheet[data-running='true']").get('box-shadow')).toBe(`0 1px 0 var(${PAGE_FRAME.edgeProperty})`);
+  expect(resolved(['styles.css'], '.render-notes').get('border')).toBe(`1px solid var(${PAGE_FRAME.edgeProperty})`);
   expect(resolved(['styles.css'], '.devtools').get('margin-top')).toBe(GAP);
   expect(resolved(['styles.css'], '.devtools').get('max-height')).toBe(`calc(100% - var(--devtools-page-min) - ${GAP})`);
 });
