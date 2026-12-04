@@ -1,9 +1,11 @@
-/* The agent surface's utilities (specs/design-tokens.spec.ts, TAILWIND_FENCE; plan docs/plans/agent-surfaces.md,
-   Decision 12). Tailwind builds this stylesheet, and only the lazily loaded AgentSurface.tsx imports it, so
-   none of it is in the chrome's entry stylesheet.
+/* The agent panel's utilities (specs/design-tokens.spec.ts, TAILWIND_FENCE; plans docs/plans/agent-surfaces.md,
+   Decision 12, and docs/plans/agent-ai-elements.md, Decision 3). Tailwind builds this stylesheet, and only
+   AgentPanel.tsx imports it: the chat, its vendored shadcn and AI Elements components and the result cards
+   draw with it. The cards' module (AgentSurface.tsx) is still loaded on demand.
    - Tailwind's theme is a reference (nothing of it is emitted) and carries the `tw` prefix: every utility is
      `tw:…`, so none can match a frost class. No preflight is imported.
-   - source(none): Tailwind scans only the @source paths below (the vendored shadcn components and the surface).
+   - source(none): Tailwind scans only the @source paths below (the vendored shadcn components and the agent
+     panel's components).
    - @theme inline: Tailwind's palette, sizes, radii and shadows (literal values) are cleared, and what is left
      reads the Signal tokens. `inline` emits no custom property (tokens.css stays the one place one is declared
      on :root); each utility reads the token itself. */
@@ -11,7 +13,7 @@
 @import 'tailwindcss/utilities.css' source(none);
 @source '../ai-elements';
 @source '../ui';
-@source './AgentSurface.tsx';
+@source './';
 
 @theme inline {
   --color-*: initial;
@@ -27,10 +29,20 @@
   --color-foreground: var(--text);
   --color-muted: var(--bg-subtle);
   --color-muted-foreground: var(--text-muted);
+  --color-faint: var(--text-faint);
   --color-border: var(--divider);
   --color-accent: var(--bg-hover);
+  --color-active: var(--bg-active);
+  --color-sheet: var(--bg-sheet);
   --color-primary: var(--accent);
+  --color-primary-hover: var(--accent-hover);
+  --color-primary-soft: var(--accent-soft);
+  --color-on-primary: var(--on-accent);
+  --color-inverse: var(--inverse);
+  --color-on-inverse: var(--on-inverse);
+  --color-ok-soft: var(--ok-soft);
   --color-ok-ink: var(--ok-ink);
+  --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-warn-ink: var(--warn-ink);
   --color-danger-soft: var(--danger-soft);
@@ -38,11 +50,14 @@
   --color-disabled: color-mix(in srgb, var(--text-faint) 50%, transparent);
   --color-graytext: GrayText;
 
-  /* Type: xs is the --text-small row, sm the --text-body row (size and line height; their tracking is 0). */
+  /* Type: xs is the --text-small row, sm the --text-body row, heading the --text-heading row (size and line
+     height; their tracking is 0). */
   --text-xs: 12px;
   --text-xs--line-height: 1.4;
   --text-sm: 13px;
   --text-sm--line-height: 1.45;
+  --text-heading: 15px;
+  --text-heading--line-height: 1.35;
 
   /* Radii and the spacing unit: Signal's. */
   --radius-sm: var(--r-xs);

@@ -119,6 +119,8 @@ export interface AgentServiceDeps {
   readonly focusWindow?: (windowId: number) => void;
   /** Spends app window `windowId`'s live user gesture (main's per-window tracker); default: none, so no sign-in opens. */
   readonly consumeGesture?: (windowId: number) => boolean;
+  /** The system clipboard (Electron's, in main): a reply's Copy writes through it (plan `docs/plans/agent-ai-elements.md`, Decision 5). Default: none. */
+  readonly clipboard?: { writeText(text: string): void };
   readonly log?: (line: string) => void;
 }
 
@@ -136,6 +138,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
   const now = deps.now ?? Date.now;
   const dialogs = deps.dialogs ?? NO_DIALOGS;
   const writeExport = deps.writeExport ?? writePrivateFile;
+  const clipboard = deps.clipboard;
   const history = createChatHistory({ store: deps.sessionStore.agentChats ?? createMemoryChatsStore(), now, log });
   // Each in memory when the database is absent (nothing persists); one memory store holds both, so a re-key moves the switch.
   const memorySkills = createMemorySkillsStore();
@@ -274,6 +277,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
     confirmDeleteAllChats: () => dialogs.confirmDeleteAllChats(),
     confirmRetentionChange: (retention, chats) => dialogs.confirmRetentionChange(retention, chats),
     exportChat,
+    ...(clipboard ? { copyText: (text: string) => clipboard.writeText(text) } : {}),
     skillFiles,
     scripted: e2eAgentScript !== null,
     mcp,

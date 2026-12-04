@@ -146,6 +146,12 @@ export interface AgentService {
   renameChat(chatId: string, title: string): boolean;
   /** Archives a chat (`false`: back to the active list; a message sent to it does that too); `false` for an unknown id. */
   archiveChat(chatId: string, archived: boolean): boolean;
+  /**
+   * Writes assistant message `messageId`'s text (its raw Markdown, as main holds it) to the system
+   * clipboard (plan `docs/plans/agent-ai-elements.md`, Decision 5); `false` for an unknown chat or
+   * message, a user message, or no clipboard.
+   */
+  copyMessage(chatId: string, messageId: string): boolean;
 
   // ---- Phase 11 Task 9: @-attached tabs (`agent-attach.feature.md`, Decision 11) ----
   /**

@@ -210,6 +210,16 @@ export const AgentRenameChatInputSchema = z.strictObject({
 /** `agent.archiveChat`: archive (`true`) or bring back to the active list (`false`). */
 export const AgentArchiveChatInputSchema = z.strictObject({ chatId: AgentChatIdSchema, archived: z.boolean() });
 
+/** A message id in a chat's state (`AgentMessageView.id`; main's own, bounded printable ASCII). */
+export const AgentMessageIdSchema = z.string().min(1).max(128).regex(/^[\x21-\x7e]+$/);
+
+/**
+ * `agent.copyMessage` (plan `docs/plans/agent-ai-elements.md`, Decision 5): main writes the text of
+ * assistant message `messageId` in chat `chatId`, as it holds it, to the system clipboard. The chrome
+ * names the message, never the text, and has no clipboard access of its own.
+ */
+export const AgentCopyMessageInputSchema = z.strictObject({ chatId: AgentChatIdSchema, messageId: AgentMessageIdSchema });
+
 // ---- Phase 11 Task 9: @-attached tabs (`agent-attach.feature.md`, Decision 11) ----------------
 // The user attaches and detaches tabs from the chrome only; the model can never attach one. `chatId`
 // `null` is the new chat the next message starts (its attachments move to that chat). Answers are

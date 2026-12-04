@@ -1,0 +1,471 @@
+// @vitest-environment jsdom
+// Spec: specs/agent-panel.spec.ts (AGENT_TRACE_TITLES, AGENT_TRACE_OTHER, AGENT_TRACE_STATE_TITLES, AGENT_TRACE_INPUT_LABEL,
+// AGENT_TOOL_STATUS_LABELS, AGENT_UNTRUSTED_OUTPUT_LABEL, AGENT_MESSAGE_ACTIONS, AGENT_STARTER_PROMPTS, AGENT_EMPTY_WORDS,
+// AGENT_SETUP_WORDS, AGENT_CHAT_TEST_IDS)
+// Acceptance: specs/agent-panel.feature.md (The chat on AI Elements; Chat: trace-rows-title-and-fold, surfaces-draw-after-the-text,
+// message-footer-copy-and-retry, starters-send-their-label, toolbar-model-and-effort-menus, toolbar-skill-menu-searches); plan
+// docs/plans/agent-ai-elements.md, Decisions 5–7, 9 and 10
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  AGENT_CHAT_TEST_IDS,
+  AGENT_EMPTY_WORDS,
+  AGENT_MESSAGE_ACTIONS,
+  AGENT_SETUP_WORDS,
+  AGENT_STARTER_PROMPTS,
+  AGENT_TOOL_STATUS_LABELS,
+  AGENT_TRACE_INPUT_LABEL,
+  AGENT_TRACE_OTHER,
+  AGENT_TRACE_STATE_TITLES,
+  AGENT_TOOLBAR_WORDS,
+  AGENT_TRACE_TITLES,
+  AGENT_UNTRUSTED_OUTPUT_LABEL,
+} from '@app/specs/agent-panel.spec';
+import type { AgentActiveChatView, AgentMessageView, AgentSendResult, AgentToolCardView } from '@app/specs/agent-session.spec';
+import { surfaceFixtureView, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
+import { modelOptionGroups, reasoningSelect, traceIcon, traceTitle } from '../agent-view';
+import { card, setup, SKILLS } from './agent-fixtures';
+
+const calls = vi.hoisted(() => ({
+  send: vi.fn(async (..._args: unknown[]): Promise<AgentSendResult> => 'started'),
+  copyMessage: vi.fn(async (..._args: unknown[]) => true),
+  setModel: vi.fn(async (..._args: unknown[]) => true),
+  setReasoningEffort: vi.fn(async (..._args: unknown[]) => true),
+  stop: vi.fn(async (..._args: unknown[]) => true),
+  attachableTabs: vi.fn(async (..._args: unknown[]) => []),
+  attachTab: vi.fn(async (..._args: unknown[]) => 'attached'),
+  detachTab: vi.fn(async (..._args: unknown[]) => true),
+}));
+vi.mock('../agent-actions', () => ({ agentActions: calls }));
+vi.mock('../ipc', () => ({ actions: { openBackgroundTab: vi.fn(async () => 1) } }));
+
+const { AgentChat } = await import('../components/agent/AgentChat');
+const { AgentComposer } = await import('../components/agent/AgentComposer');
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+const all = (id: string, within: ParentNode = host) => [...within.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
+const one = (id: string, within: ParentNode = host) => within.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const click = (el: HTMLElement) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const flush = () => act(async () => undefined);
+
+const CHAT_ID = '00000000-0000-4000-8000-000000000001';
+const user = (id: string, text: string, skill?: { id: string; name: string }): AgentMessageView => ({ kind: 'user', id, text, ...(skill ? { skill } : {}) });
+const reply = (id: string, text: string, tools: AgentToolCardView[] = [], streaming = false): AgentMessageView => ({ kind: 'assistant', id, text, tools, streaming });
+const chat = (messages: readonly AgentMessageView[]): AgentActiveChatView => ({
+  id: CHAT_ID,
+  title: 'Chat',
+  tabId: 1,
+  messages,
+  truncated: false,
+  running: false,
+  error: null,
+  chatgptError: null,
+  usage: null,
+  contextTokens: null,
+  contextWindow: null,
+  modelId: null,
+  attachments: [],
+});
+const draw = async (active: AgentActiveChatView | null, running = false, ready = true) => {
+  act(() => root.render(createElement(AgentChat, { active, running, setup: setup({ ready }), notice: null, onOpenSettings: () => undefined })));
+  await act(async () => {
+    await import('../components/agent/AgentSurface');
+    await import('../components/agent/markdown');
+  });
+};
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  for (const call of Object.values(calls)) call.mockClear();
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
+
+describe('agent chat on AI Elements', () => {
+  test('trace-rows-title-and-fold', async () => {
+    // The titles, per status and tool.
+    expect(traceTitle(card({ toolName: 'page_text', status: 'requested' }))).toBe(AGENT_TRACE_TITLES.page_text.doing);
+    expect(traceTitle(card({ toolName: 'page_text', status: 'running' }))).toBe(AGENT_TRACE_TITLES.page_text.doing);
+    expect(traceTitle(card({ toolName: 'page_text', status: 'done' }))).toBe(AGENT_TRACE_TITLES.page_text.done);
+    expect(traceTitle(card({ toolName: 'page_text', status: 'failed' }))).toBe(AGENT_TRACE_TITLES.page_text.failed);
+    for (const status of ['awaiting-approval', 'denied', 'expired'] as const) {
+      expect(traceTitle(card({ toolName: 'execute_javascript', label: 'Run JavaScript on this page', status }))).toBe(`${AGENT_TRACE_STATE_TITLES[status]}: Run JavaScript on this page`);
+    }
+    expect(traceTitle(card({ toolName: 'mcp__docs__search', label: 'Search the docs', status: 'done' }))).toBe(`${AGENT_TRACE_OTHER.done}: Search the docs`);
+    expect(traceTitle(card({ toolName: 'mcp__docs__search', label: 'Search the docs', status: 'running' }))).toBe(`${AGENT_TRACE_OTHER.doing}: Search the docs`);
+    expect(traceTitle(card({ toolName: 'mcp__docs__search', label: 'Search the docs', status: 'failed' }))).toBe(`${AGENT_TRACE_OTHER.failed}: Search the docs`);
+    expect(['requested', 'running', 'done', 'failed', 'denied', 'expired', 'awaiting-approval'].map((status) => traceIcon(status as AgentToolCardView['status']))).toEqual([
+      'running',
+      'running',
+      'done',
+      'failed',
+      'stopped',
+      'stopped',
+      'waiting',
+    ]);
+
+    const markup = '<img src=x onerror="window.__pwned=1"><b>bold</b>';
+    await draw(
+      chat([
+        user('u1', 'Read it'),
+        reply('a1', 'Done.', [
+          card({ callId: 'c1', toolName: 'page_text', inputPreview: '{"tab":"active"}', outputPreview: markup }),
+          card({ callId: 'c2', toolName: 'mcp__docs__search', label: 'Search the docs', status: 'denied', outputPreview: null }),
+        ]),
+      ]),
+    );
+    const trace = one(AGENT_CHAT_TEST_IDS.trace)!;
+    expect(trace.tagName).toBe('OL');
+    const rows = all('agent-tool-card', trace);
+    expect(rows.map((row) => [row.tagName, row.dataset['tool'], row.dataset['status'], row.dataset['untrusted']])).toEqual([
+      ['LI', 'page_text', 'done', 'false'],
+      ['LI', 'mcp__docs__search', 'denied', 'true'],
+    ]);
+    const [read, denied] = rows as [HTMLElement, HTMLElement];
+    const toggle = one(AGENT_CHAT_TEST_IDS.traceToggle, read)!;
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(toggle.textContent).toContain(AGENT_TRACE_TITLES.page_text.done);
+    expect(one('agent-tool-status', read)!.textContent).toBe(AGENT_TOOL_STATUS_LABELS.done);
+    expect(one('agent-tool-untrusted', read)).toBeNull();
+    expect(one('agent-tool-status', denied)!.textContent).toBe(AGENT_TOOL_STATUS_LABELS.denied);
+    expect(one('agent-tool-untrusted', denied)).not.toBeNull();
+    expect(one(AGENT_CHAT_TEST_IDS.traceToggle, denied)!.textContent).toContain(`${AGENT_TRACE_STATE_TITLES.denied}: Search the docs`);
+    // Folded: the input and output are in the document, hidden, under their captions; the output is text.
+    const input = one('agent-tool-input', read)!;
+    const output = one('agent-tool-output', read)!;
+    expect(input.textContent).toBe('{"tab":"active"}');
+    expect(output.textContent).toBe(markup);
+    expect(output.children).toHaveLength(0);
+    expect(input.closest('[data-slot="code-block"]')!.textContent).toContain(AGENT_TRACE_INPUT_LABEL);
+    expect(output.closest('[data-slot="code-block"]')!.textContent).toContain(AGENT_UNTRUSTED_OUTPUT_LABEL);
+    expect(input.closest('[data-slot="tool-content"]')!.hasAttribute('hidden')).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(input.closest('[data-slot="tool-content"]')!.hasAttribute('hidden')).toBe(false);
+    // A call with no output folds to its input only.
+    expect(one('agent-tool-output', denied)).toBeNull();
+    expect(host.querySelector('img, b, script')).toBeNull();
+  });
+
+  test('surfaces-draw-after-the-text', async () => {
+    const surface = card({ callId: 'call-s', toolName: 'show_surface', label: 'Show a result card', outputPreview: '{"shown":true}', surface: surfaceFixtureView('call-s') });
+    await draw(chat([user('u1', 'Audit'), reply('a1', 'Here is **the** card.', [card(), surface])]));
+    const message = all('agent-message').at(-1)!;
+    const order = [...message.children].map((child) => (child as HTMLElement).dataset['testid']);
+    expect(order).toEqual([AGENT_CHAT_TEST_IDS.trace, 'agent-assistant-text', AGENT_CHAT_TEST_IDS.surfaces, AGENT_CHAT_TEST_IDS.footer]);
+    expect(one(SURFACE_TEST_IDS.surface, one(AGENT_CHAT_TEST_IDS.surfaces)!)).not.toBeNull();
+    const row = all('agent-tool-card').find((el) => el.dataset['tool'] === 'show_surface')!;
+    expect(one(AGENT_CHAT_TEST_IDS.traceToggle, row)!.textContent).toContain(AGENT_TRACE_TITLES.show_surface.done);
+    expect(one('agent-tool-input', row)).not.toBeNull();
+    expect(one('agent-tool-output', row)).toBeNull();
+    // The reply's text is Markdown.
+    expect(one('agent-assistant-text')!.querySelector('strong')!.textContent).toBe('the');
+  });
+
+  test('message-footer-copy-and-retry', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const messages = [user('u1', 'First'), reply('a1', '**One**'), user('u2', 'Second'), reply('a2', '- two')];
+    await draw(chat(messages));
+    const footers = all(AGENT_CHAT_TEST_IDS.footer);
+    expect(footers).toHaveLength(2);
+    // Copy on every reply; Retry on the last only.
+    expect(footers.map((footer) => one(AGENT_CHAT_TEST_IDS.copy, footer) !== null)).toEqual([true, true]);
+    expect(footers.map((footer) => one(AGENT_CHAT_TEST_IDS.retry, footer) !== null)).toEqual([false, true]);
+    const copy = one(AGENT_CHAT_TEST_IDS.copy, footers[0])!;
+    expect(copy.getAttribute('aria-label')).toBe(AGENT_MESSAGE_ACTIONS.copy);
+    click(copy);
+    await flush();
+    // Main writes the reply's text (its raw Markdown); the chrome names the message only.
+    expect(calls.copyMessage).toHaveBeenCalledExactlyOnceWith(CHAT_ID, 'a1');
+    expect(copy.getAttribute('aria-label')).toBe(AGENT_MESSAGE_ACTIONS.copied);
+    // ...and announced in a polite live region beside the button.
+    const status = one(AGENT_CHAT_TEST_IDS.copyStatus, footers[0])!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe(AGENT_MESSAGE_ACTIONS.copied);
+    await act(async () => void vi.advanceTimersByTime(2000));
+    expect(status.textContent).toBe('');
+    expect(copy.getAttribute('aria-label')).toBe(AGENT_MESSAGE_ACTIONS.copy);
+    // A refused copy says nothing was copied.
+    calls.copyMessage.mockResolvedValueOnce(false);
+    click(copy);
+    await flush();
+    expect(copy.getAttribute('aria-label')).toBe(AGENT_MESSAGE_ACTIONS.copy);
+    // Retry sends the last user message's text, once however fast it is pressed again.
+    const retry = one(AGENT_CHAT_TEST_IDS.retry)!;
+    click(retry);
+    click(retry);
+    await flush();
+    expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, 'Second');
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
+    // The turn ran and finished between two looks at main's state, in a chat at its display limit (same count):
+    // the new last message releases the latch.
+    await draw(chat([user('u2', 'Second'), reply('a2', '- two'), user('u3', 'Second'), reply('a3', '- two again')]));
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).not.toBeNull();
+    // So does another chat; and the first chat's late refusal never frees the new chat's own send.
+    let refuse: (result: AgentSendResult) => void = () => undefined;
+    calls.send.mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)));
+    click(one(AGENT_CHAT_TEST_IDS.retry)!);
+    await flush();
+    await draw({ ...chat(messages), id: '00000000-0000-4000-8000-000000000002' });
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).not.toBeNull();
+    calls.send.mockImplementationOnce(() => new Promise(() => undefined));
+    click(one(AGENT_CHAT_TEST_IDS.retry)!);
+    await flush();
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
+    await act(async () => refuse('busy'));
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
+    calls.send.mockClear();
+    // While a turn runs (anywhere), no Retry.
+    await draw(chat(messages), true);
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
+    // A streaming reply has no footer yet.
+    await draw(chat([user('u1', 'First'), reply('a1', 'Partial', [], true)]));
+    expect(one(AGENT_CHAT_TEST_IDS.footer)).toBeNull();
+    // A skill run has no Retry: its shown text is main's (page, target query, note), not the request that ran it.
+    await draw(chat([user('u1', 'Page: https://example.com/\nTarget query: shoes\nmobile', { id: 'audit-this-page', name: 'Audit this page' }), reply('a1', 'Audited.')]));
+    expect(one(AGENT_CHAT_TEST_IDS.footer)).not.toBeNull();
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
+    // The user's turn: a bubble (text as text), its skill as a tag above it.
+    const bubble = all('agent-message').find((el) => el.dataset['kind'] === 'user')!;
+    expect(one('agent-message-skill', bubble)!.textContent).toBe('Skill: Audit this page');
+  });
+
+  test('starters-send-their-label', async () => {
+    await draw(null);
+    const empty = one('agent-empty')!;
+    expect(empty.textContent).toContain(AGENT_EMPTY_WORDS.title);
+    expect(empty.textContent).toContain(AGENT_EMPTY_WORDS.text);
+    expect(one('agent-attach-hint', empty)).not.toBeNull();
+    const starters = all(AGENT_CHAT_TEST_IDS.starter, one(AGENT_CHAT_TEST_IDS.starters)!) as HTMLButtonElement[];
+    expect(starters.map((button) => button.textContent)).toEqual([...AGENT_STARTER_PROMPTS]);
+    click(starters[2]!);
+    click(starters[2]!);
+    await flush();
+    // Once, however fast it is pressed again.
+    expect(calls.send).toHaveBeenCalledExactlyOnceWith(null, AGENT_STARTER_PROMPTS[2]);
+    // Even two presses in one batch, before React draws in between, send once.
+    calls.send.mockClear();
+    await draw({ ...chat([]), id: '00000000-0000-4000-8000-000000000003' });
+    const again = all(AGENT_CHAT_TEST_IDS.starter)[1]!;
+    act(() => {
+      again.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      again.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+    expect(calls.send).toHaveBeenCalledOnce();
+    // Resting while a turn runs anywhere.
+    await draw(null, true);
+    expect((all(AGENT_CHAT_TEST_IDS.starter) as HTMLButtonElement[]).every((button) => button.disabled)).toBe(true);
+    // Not set up: the checklist card instead, its rows marked ok or warn.
+    await draw(null, false, false);
+    expect(one('agent-empty')).toBeNull();
+    const hint = one('agent-setup-hint')!;
+    expect(hint.textContent).toContain(AGENT_SETUP_WORDS.title);
+    expect(one('agent-open-settings', hint)!.textContent).toBe(AGENT_SETUP_WORDS.open);
+    const checks = all('agent-check', hint);
+    expect(checks.length).toBeGreaterThan(0);
+    expect(checks.some((row) => row.dataset['ok'] === 'false')).toBe(true);
+    expect(checks.every((row) => row.querySelector(`[data-slot="item-media"]`) !== null)).toBe(true);
+  });
+});
+
+describe('the message box on AI Elements', () => {
+  // The menus portal to the document's body (Base UI), so they are looked up there.
+  const inDocument = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
+  const box = (props: Partial<Parameters<typeof AgentComposer>[0]> = {}) =>
+    act(() => root.render(createElement(AgentComposer, { chatId: CHAT_ID, running: false, stopChatId: null, inputRef: { current: null }, ...props })));
+  const open = async (trigger: HTMLElement) => {
+    click(trigger);
+    await flush();
+  };
+
+  test('toolbar-model-and-effort-menus', async () => {
+    const ready = setup({ ready: true });
+    box({ setup: ready });
+    const toolbar = one(AGENT_CHAT_TEST_IDS.toolbar)!;
+    const model = one(AGENT_CHAT_TEST_IDS.modelMenu, toolbar) as HTMLButtonElement;
+    expect(model.textContent).toContain('Claude Sonnet 5.5');
+    await open(model);
+    // The route's models, grouped by provider, the one in use checked.
+    const options = inDocument(AGENT_CHAT_TEST_IDS.modelOption);
+    expect(options.map((option) => option.dataset['value'])).toEqual(modelOptionGroups(ready).flatMap((group) => group.options.map((option) => option.value)));
+    expect(options.find((option) => option.getAttribute('aria-checked') === 'true')!.dataset['value']).toBe(ready.modelId);
+    click(options.find((option) => option.dataset['value'] === 'openai/gpt-5')!);
+    await flush();
+    expect(calls.setModel).toHaveBeenCalledExactlyOnceWith('gateway', 'openai/gpt-5');
+    expect(inDocument(AGENT_CHAT_TEST_IDS.modelOption)).toHaveLength(0);
+
+    // The Effort menu: the levels main offers this model, the one in effect checked.
+    const effort = one(AGENT_CHAT_TEST_IDS.effortMenu) as HTMLButtonElement;
+    expect(effort.textContent).toContain(AGENT_TOOLBAR_WORDS.effort);
+    expect(effort.disabled).toBe(false);
+    await open(effort);
+    const levels = inDocument(AGENT_CHAT_TEST_IDS.effortOption);
+    expect(levels.map((level) => level.dataset['value'])).toEqual(reasoningSelect(ready).options.map((option) => option.value));
+    click(levels.find((level) => level.dataset['value'] === 'high')!);
+    await flush();
+    expect(calls.setReasoningEffort).toHaveBeenCalledExactlyOnceWith('high');
+
+    // A refusal says so.
+    calls.setReasoningEffort.mockResolvedValueOnce(false);
+    await open(one(AGENT_CHAT_TEST_IDS.effortMenu)!);
+    click(inDocument(AGENT_CHAT_TEST_IDS.effortOption).find((level) => level.dataset['value'] === 'low')!);
+    await flush();
+    expect(one(AGENT_CHAT_TEST_IDS.toolbarMessage)!.textContent).toBe('That choice could not be saved.');
+
+    // Only Auto offered: Effort is shown but cannot be opened.
+    box({ setup: setup({ ready: true, reasoning: { effort: 'auto', levels: ['auto'] } }) });
+    expect((one(AGENT_CHAT_TEST_IDS.effortMenu) as HTMLButtonElement).disabled).toBe(true);
+    // While a turn runs, both are disabled.
+    box({ setup: ready, running: true, stopChatId: CHAT_ID });
+    expect((one(AGENT_CHAT_TEST_IDS.modelMenu) as HTMLButtonElement).disabled).toBe(true);
+    expect((one(AGENT_CHAT_TEST_IDS.effortMenu) as HTMLButtonElement).disabled).toBe(true);
+    expect(one('agent-send')).toBeNull();
+    expect(one('agent-stop')).not.toBeNull();
+    // A turn that starts while a menu is open closes it, and it does not open again when the turn ends.
+    calls.setModel.mockClear();
+    box({ setup: ready });
+    await open(one(AGENT_CHAT_TEST_IDS.modelMenu)!);
+    const stale = inDocument(AGENT_CHAT_TEST_IDS.modelOption).find((option) => option.dataset['value'] === 'openai/gpt-5')!;
+    expect(stale).toBeDefined();
+    box({ setup: ready, running: true, stopChatId: CHAT_ID });
+    await flush();
+    expect(inDocument(AGENT_CHAT_TEST_IDS.modelOption)).toHaveLength(0);
+    click(stale);
+    await flush();
+    expect(calls.setModel).not.toHaveBeenCalled();
+    box({ setup: ready });
+    await flush();
+    expect(inDocument(AGENT_CHAT_TEST_IDS.modelOption)).toHaveLength(0);
+    // The idle box has no muted fill (Send is disabled while the field is empty); a running one has.
+    expect(one('agent-composer')!.querySelector('[data-slot="input-group"]')!.className).not.toContain('tw:bg-muted');
+    box({ setup: ready, running: true, stopChatId: CHAT_ID });
+    expect(one('agent-composer')!.querySelector('[data-slot="input-group"]')!.className).toContain('tw:bg-muted');
+    // No model to choose (ChatGPT before its account lists one): no menus.
+    box({ setup: setup({ route: 'chatgpt', allowedModels: [] }) });
+    expect(one(AGENT_CHAT_TEST_IDS.modelMenu)).toBeNull();
+    expect(one(AGENT_CHAT_TEST_IDS.effortMenu)).toBeNull();
+  });
+
+  test('toolbar-skill-menu-searches', async () => {
+    const skills = [SKILLS[0]!, { ...SKILLS[1]!, enabled: false }, SKILLS[2]!];
+    box({ skills });
+    const picker = one('agent-skill-picker') as HTMLButtonElement;
+    expect(picker.textContent).toContain(AGENT_TOOLBAR_WORDS.skill);
+    await open(picker);
+    const choices = () => inDocument(AGENT_CHAT_TEST_IDS.skillOption).map((option) => option.dataset['skill']);
+    // "Write a message", then the skills switched on, under their headings.
+    expect(choices()).toEqual(['', 'audit-this-page', 'plain-skill']);
+    expect(inDocument(AGENT_CHAT_TEST_IDS.skillOption)[0]!.textContent).toBe(AGENT_TOOLBAR_WORDS.noSkill);
+    const menu = inDocument(AGENT_CHAT_TEST_IDS.skillMenu)[0]!;
+    expect([...menu.querySelectorAll('[role="group"]')].map((group) => group.getAttribute('aria-label'))).toEqual([AGENT_TOOLBAR_WORDS.noSkill, 'This page', 'Your skills']);
+    // The search sits inside and narrows them.
+    const search = inDocument('agent-skill-search')[0] as HTMLInputElement;
+    expect(menu.contains(search)).toBe(true);
+    // The search shown now (the menu draws a new one each time it opens).
+    const type = (value: string) =>
+      act(() => {
+        const field = inDocument('agent-skill-search')[0] as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    type('PLAIN');
+    expect(choices()).toEqual(['', 'plain-skill']);
+    type('zzz');
+    expect(choices()).toEqual(['']);
+    expect(inDocument('agent-skill-no-match')[0]!.textContent).toBe('No skills match');
+    type('');
+    // Picking one shows its form and Run, and closes the menu.
+    click(inDocument(AGENT_CHAT_TEST_IDS.skillOption).find((option) => option.dataset['skill'] === 'audit-this-page')!);
+    await flush();
+    expect(inDocument(AGENT_CHAT_TEST_IDS.skillMenu)).toHaveLength(0);
+    expect(one('agent-composer')!.dataset['mode']).toBe('skill');
+    expect(one('agent-skill-description')!.textContent).toBe('Summarise the audit.');
+    expect(one('agent-input')).toBeNull();
+    expect(one('agent-send')).toBeNull();
+    expect(one('agent-skill-picker')!.textContent).toContain('Audit this page');
+    const note = one('agent-skill-input-userNote') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(note, ' mobile ');
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    click(one('agent-skill-run')!);
+    await flush();
+    expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, { skillId: 'audit-this-page', userNote: 'mobile' });
+    expect(one('agent-composer')!.dataset['mode']).toBe('message');
+    // While a turn runs the menu is disabled; one open when the turn starts closes, its search cleared.
+    box({ skills });
+    await open(one('agent-skill-picker')!);
+    type('zzz');
+    expect(choices()).toEqual(['']);
+    box({ skills, running: true, stopChatId: CHAT_ID });
+    await flush();
+    expect((one('agent-skill-picker') as HTMLButtonElement).disabled).toBe(true);
+    expect(inDocument(AGENT_CHAT_TEST_IDS.skillMenu)).toHaveLength(0);
+    box({ skills });
+    await flush();
+    expect(inDocument(AGENT_CHAT_TEST_IDS.skillMenu)).toHaveLength(0);
+    await open(one('agent-skill-picker')!);
+    expect((inDocument('agent-skill-search')[0] as HTMLInputElement).value).toBe('');
+  });
+
+  test('attach-menu-focus-and-busy', async () => {
+    const tab = { tabId: 4, title: 'Docs', origin: 'https://docs.example' };
+    calls.attachableTabs.mockResolvedValue([tab] as never[]);
+    const inputRef = { current: null as HTMLTextAreaElement | null };
+    box({ inputRef });
+    const plus = one('agent-attach') as HTMLButtonElement;
+    plus.focus();
+    await open(plus);
+    // Opened from its button, the menu takes focus: its first tab.
+    const option = one('agent-attach-option')!;
+    expect(document.activeElement).toBe(option);
+    // Escape on the menu closes it and returns focus to the message field.
+    act(() => void option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(one('agent-attach-menu')).toBeNull();
+    expect(document.activeElement).toBe(one('agent-input'));
+    // Escape on the button closes it too.
+    plus.focus();
+    await open(plus);
+    act(() => void plus.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(one('agent-attach-menu')).toBeNull();
+    // A turn that starts while it is open closes it: no tab is attached mid-turn.
+    await open(plus);
+    expect(one('agent-attach-menu')).not.toBeNull();
+    box({ inputRef, running: true, stopChatId: CHAT_ID });
+    await flush();
+    expect(one('agent-attach-menu')).toBeNull();
+    expect(calls.attachTab).not.toHaveBeenCalled();
+    // The focus request belongs to the button's own opening: closed before its tabs are listed, a later `@`
+    // opening leaves focus in the message field.
+    box({ inputRef });
+    await flush();
+    let list: (tabs: never[]) => void = () => undefined;
+    calls.attachableTabs.mockImplementationOnce(() => new Promise((resolve) => (list = resolve)));
+    click(plus);
+    act(() => void plus.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(one('agent-attach-menu')).toBeNull();
+    const input = one('agent-input') as HTMLTextAreaElement;
+    input.focus();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '@');
+      input.setSelectionRange(1, 1);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+    await act(async () => list([tab] as never[]));
+    expect(one('agent-attach-option')).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    calls.attachableTabs.mockResolvedValue([]);
+  });
+});

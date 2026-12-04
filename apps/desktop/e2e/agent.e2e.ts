@@ -24,7 +24,10 @@ import {
   AGENT_REASONING_HINT,
   AGENT_REASONING_UNAVAILABLE,
   AGENT_SET_KEY_MESSAGES,
+  AGENT_CHAT_TEST_IDS,
+  AGENT_MARKDOWN_IMAGE_LABEL,
   AGENT_TOOL_STATUS_LABELS,
+  AGENT_TOOLBAR_WORDS,
 } from '@app/specs/agent-panel.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH } from '@app/specs/seo-sidebar.spec';
 import { PAGE_SHEET_INSET, WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
@@ -64,10 +67,12 @@ import { readdir } from 'node:fs/promises';
 
 const SITE_HOST = 'agent.frost-e2e.net';
 
-/** `/start`, `/next`, and `/markup` (visible text that looks like HTML). */
+/** `/start`, `/next`, and `/markup` (visible text that looks like HTML); `requested` lists every path asked for. */
 async function startSite() {
+  const requested: string[] = [];
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? '/', 'http://x').pathname;
+    requested.push(pathname);
     const html = (title: string, body: string) =>
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`);
     if (pathname === '/next') html('Agent next', '<h1>The next page</h1>');
@@ -79,6 +84,7 @@ async function startSite() {
   const { port } = server.address() as AddressInfo;
   return {
     origin: `http://${SITE_HOST}:${port}`,
+    requested,
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();
@@ -127,6 +133,18 @@ const toolCards = () => page.getByTestId('agent-tool-card');
 const assistantTexts = () => page.getByTestId('agent-assistant-text');
 
 /** Launches the app playing `steps`, opens `start` in the tab, and opens the agent panel (`userDataDir`: a profile the caller keeps). */
+/** The composer's Skill menu (Decision 9): a popover whose choices portal to the body. */
+const skillMenu = () => page.getByTestId(AGENT_CHAT_TEST_IDS.skillMenu);
+const skillOption = (id: string) => page.locator(`[data-testid="${AGENT_CHAT_TEST_IDS.skillOption}"][data-skill="${id}"]`);
+async function openSkillMenu(): Promise<void> {
+  await page.getByTestId('agent-skill-picker').click();
+  await expect(skillMenu()).toBeVisible();
+}
+async function closeSkillMenu(): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(skillMenu()).toHaveCount(0);
+}
+
 async function launchWith(steps: Step[], start: string | null = '/start', options: { userDataDir?: string } = {}): Promise<number | null> {
   const file = path.join(scripts, `script-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
   await writeFile(file, JSON.stringify({ steps }));
@@ -418,7 +436,8 @@ test('agent-execute-js-asks-every-time', async () => {
   expect(armed.enabledAt! - armed.appearedAt).toBeGreaterThanOrEqual(APPROVAL_ENABLE_DELAY_MS - 50);
   // Nothing hides past the block's right edge: the padded call wraps into view.
   const layout = await page.getByTestId('agent-approval-code').evaluate((pre) => {
-    const text = pre.querySelector('code')!.firstChild as Text;
+    // The code is the block's text (a CodeBlock: plan docs/plans/agent-ai-elements.md, Decision 8).
+    const text = pre.firstChild as Text;
     const at = text.data.indexOf('fetch');
     const range = document.createRange();
     range.setStart(text, at);
@@ -516,6 +535,100 @@ test('agent-model-and-reasoning-settings', async () => {
   await expect(reasoning.locator('option[value="off"]')).toHaveText('Minimal');
 });
 
+/** The stylesheets nothing should have added: `<style>` elements and adopted sheets (Base UI parts, open or shut). */
+const injectedStyles = () => page.evaluate(() => document.querySelectorAll('style').length + document.adoptedStyleSheets.length);
+
+test('agent-toolbar-menus', async () => {
+  await launchWith([{ text: ['unused'] }], null);
+  const reports: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy|Trusted Type/i.test(message.text())) reports.push(message.text());
+  });
+  const toolbar = page.getByTestId(AGENT_CHAT_TEST_IDS.toolbar);
+  // The Model menu: pick Gemini 4 Argon (main's state comes back to the trigger).
+  const model = toolbar.getByTestId(AGENT_CHAT_TEST_IDS.modelMenu);
+  await model.click();
+  await page.locator(`[data-testid="${AGENT_CHAT_TEST_IDS.modelOption}"][data-value="google/gemini-4-argon"]`).click();
+  await expect(page.getByTestId(AGENT_CHAT_TEST_IDS.modelOption)).toHaveCount(0);
+  await expect(model).toContainText('Gemini 4 Argon');
+  // The Effort menu from the keyboard: Enter opens it, the arrows move, Enter picks, Escape closes.
+  const effort = toolbar.getByTestId(AGENT_CHAT_TEST_IDS.effortMenu);
+  await expect(effort).toBeEnabled();
+  await effort.focus();
+  await page.keyboard.press('Enter');
+  const levels = page.getByTestId(AGENT_CHAT_TEST_IDS.effortOption);
+  await expect(levels).toHaveCount(4);
+  // Open, the menu has injected no stylesheet.
+  expect(await injectedStyles()).toBe(0);
+  await expect.poll(() => levels.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset['value']))).toEqual(['auto', 'low', 'medium', 'high']);
+  // Arrow down until Medium is highlighted, then pick it.
+  for (let step = 0; step < 4; step += 1) {
+    if ((await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['value'])) === 'medium') break;
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['value'])).toBe('medium');
+  await page.keyboard.press('Enter');
+  await expect(levels).toHaveCount(0);
+  await expect(effort).toContainText('Medium');
+  await expect(effort).toBeFocused();
+  // Opened again, Escape closes it with nothing changed.
+  await page.keyboard.press('Enter');
+  await expect(levels).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await expect(levels).toHaveCount(0);
+  await expect(effort).toContainText('Medium');
+  // Settings shows what the toolbar set: they write the same settings.
+  await page.getByTestId('agent-settings-toggle').click();
+  await expect(page.getByTestId('agent-model')).toHaveValue('google/gemini-4-argon');
+  await expect(page.getByTestId('agent-reasoning')).toHaveValue('medium');
+  // Closed again, Base UI's menus still injected no stylesheet.
+  expect(await injectedStyles()).toBe(0);
+  expect(reports).toEqual([]);
+});
+
+test('agent-trace-folds-under-csp', async () => {
+  await launchWith([{ toolCalls: [{ toolName: 'page_text', input: {} }] }, { text: ['I read the page.'] }], '/markup');
+  const reports: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy|Trusted Type/i.test(message.text())) reports.push(message.text());
+  });
+  await send('What does this page say?');
+  const row = toolCards().first();
+  await expect(row).toHaveAttribute('data-status', 'done');
+  // Folded, the row's input and output are in the document but not shown (Base UI's `hidden` holds against the
+  // part's own display utility).
+  const input = row.getByTestId('agent-tool-input');
+  const output = row.getByTestId('agent-tool-output');
+  await expect(input).toHaveCount(1);
+  await expect(input).toBeHidden();
+  await expect(output).toBeHidden();
+  // A click opens it; Enter on the row's button folds it again.
+  const toggle = row.getByTestId(AGENT_CHAT_TEST_IDS.traceToggle);
+  await toggle.click();
+  await expect(input).toBeVisible();
+  await expect(output).toBeVisible();
+  expect(await injectedStyles()).toBe(0);
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(output).toBeHidden();
+  // The Skill menu (Base UI's Popover) opens, searches and closes with Escape.
+  await page.getByTestId('agent-skill-picker').click();
+  const search = page.getByTestId('agent-skill-search');
+  await expect(search).toBeVisible();
+  await search.fill('zzz-no-such-skill');
+  await expect(page.getByTestId('agent-skill-no-match')).toBeVisible();
+  expect(await injectedStyles()).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveCount(0);
+  // Opened again, its search starts empty.
+  await page.getByTestId('agent-skill-picker').click();
+  await expect(page.getByTestId('agent-skill-search')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  // Open or shut, the Collapsible and the Popover injected no stylesheet, and nothing was refused.
+  expect(await injectedStyles()).toBe(0);
+  expect(reports).toEqual([]);
+});
+
 test('agent-renders-tool-output-as-text', async () => {
   await launchWith([{ toolCalls: [{ toolName: 'page_text', input: {} }] }, { text: ['I read the page.'] }], '/markup');
   await send('What does this page say?');
@@ -531,6 +644,63 @@ test('agent-renders-tool-output-as-text', async () => {
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
 });
 
+// Plan docs/plans/agent-ai-elements.md, Decision 4: the reply is Markdown, drawn from an allowlist.
+test('agent-markdown-reply', async () => {
+  const pixel = `${site.origin}/pixel.png`;
+  const tracker = `${site.origin}/tracker.png`;
+  const link = `${tlsSite.origin}/next`;
+  const reply = [
+    'Here is **the fix** and a list:',
+    '',
+    '- one',
+    '- two',
+    '',
+    '```js',
+    'document.title = "<b>x</b>";',
+    '```',
+    '',
+    `<img src="${tracker}" onerror="window.__pwned=1">`,
+    '',
+    `![a chart](${pixel})`,
+    '',
+    '[run it](javascript:window.__pwned=2) and [the next page](' + link + ')',
+  ].join('\n');
+  // Streamed in two parts: the reply is parsed again on each.
+  await launchWith([{ text: [reply.slice(0, 40), reply.slice(40)] }]);
+  const reports: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy|Trusted Type/i.test(message.text())) reports.push(message.text());
+  });
+  const tabsBefore = await strip().count();
+  await send('Show me a formatted answer');
+  const text = assistantTexts().last();
+  const markdown = text.getByTestId(AGENT_CHAT_TEST_IDS.markdown);
+  await expect(markdown.locator('strong')).toHaveText('the fix');
+  await expect(markdown.locator('ul > li')).toHaveText(['one', 'two']);
+  await expect(markdown.locator('[data-slot="code-block"] pre')).toHaveText('document.title = "<b>x</b>";');
+  // Raw HTML is its own text; nothing was made from it and nothing ran.
+  await expect(markdown).toContainText(`<img src="${tracker}" onerror="window.__pwned=1">`);
+  // The image is a link to its URL, never loaded.
+  await expect(markdown.getByTestId(AGENT_CHAT_TEST_IDS.image)).toHaveText(`${AGENT_MARKDOWN_IMAGE_LABEL}: a chart`);
+  await expect(markdown.getByTestId(AGENT_CHAT_TEST_IDS.image)).toHaveAttribute('href', pixel);
+  // A `javascript:` link is text.
+  await expect(markdown).toContainText('run it');
+  await expect(markdown.locator('a[href^="javascript:"]')).toHaveCount(0);
+  expect(await panel().locator('img, b, script, iframe').count()).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
+  expect(site.requested.filter((requested) => requested === '/pixel.png' || requested === '/tracker.png')).toEqual([]);
+  // The https link opens a new tab in the background; the panel and its tab stay put.
+  const anchor = markdown.getByTestId(AGENT_CHAT_TEST_IDS.link);
+  await expect(anchor).toHaveAttribute('href', link);
+  await expect(anchor).toHaveAttribute('title', link);
+  const active = await activeTab().getAttribute('data-tab-id');
+  await anchor.click();
+  await expect(strip()).toHaveCount(tabsBefore + 1);
+  expect(await activeTab().getAttribute('data-tab-id')).toBe(active);
+  await expect(panel()).toHaveAttribute('data-open', 'true');
+  expect(reports).toEqual([]);
+});
+
 test('agent-skill-narrows-tools', async () => {
   // The model reaches for `navigate`, which the skill doesn't offer, then reads the page.
   const id = await launchWith([
@@ -538,7 +708,9 @@ test('agent-skill-narrows-tools', async () => {
     { toolCalls: [{ toolName: 'page_text', input: {} }] },
     { text: ['The page reads well.'] },
   ]);
-  await page.getByTestId('agent-skill-picker').selectOption('audit-this-page');
+  await openSkillMenu();
+  await skillOption('audit-this-page').click();
+  await expect(skillMenu()).toHaveCount(0);
   await expect(page.getByTestId('agent-input')).toHaveCount(0);
   const note = page.getByTestId('agent-skill-input-userNote');
   await note.fill('headings first');
@@ -563,9 +735,13 @@ test('agent-skill-narrows-tools', async () => {
 
 test('agent-skill-pack-listed', async () => {
   await launchWith([{ text: ['unused'] }]);
-  // The fourteen built-ins, under their category headings in the picker's order.
-  const groups = page.getByTestId('agent-skill-picker').locator('optgroup');
-  const listed = await groups.evaluateAll((nodes) => nodes.map((node) => [(node as HTMLOptGroupElement).label, [...node.querySelectorAll('option')].map((option) => option.value)] as const));
+  // The fourteen built-ins, under their category headings in the Skill menu's order (after "Write a message").
+  await openSkillMenu();
+  const groups = skillMenu().locator('[role="group"]');
+  await expect(groups.first()).toHaveAttribute('aria-label', AGENT_TOOLBAR_WORDS.noSkill);
+  const listed = (
+    await groups.evaluateAll((nodes, testId) => nodes.map((node) => [node.getAttribute('aria-label'), [...node.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)].map((option) => option.dataset['skill'])] as const), AGENT_CHAT_TEST_IDS.skillOption)
+  ).slice(1);
   const expected = SKILL_CATEGORIES.map((category) => [SKILL_CATEGORY_LABELS[category], BUILTIN_SKILL_IDS.filter((id) => BUILTIN_SKILL_CATEGORY[id] === category)] as const);
   expect(listed).toEqual(expected);
   expect(listed.flatMap(([, ids]) => ids)).toHaveLength(14);
@@ -660,19 +836,22 @@ test('agent-skill-editor-saves', async () => {
   await expect(mine.getByTestId('agent-skill-name')).toHaveText('My page audit');
   await expect(mine.getByTestId('agent-skill-badge')).toHaveText(SKILL_USER_LABEL);
 
-  // It appears in the composer's picker, marked as the user's own.
+  // It appears in the composer's Skill menu, marked as the user's own.
   await backToChat();
-  const option = page.getByTestId('agent-skill-picker').locator('option[value="audit-this-page-copy"]');
-  await expect(option).toHaveText(`My page audit (${SKILL_USER_MARK})`);
+  await openSkillMenu();
+  await expect(skillOption('audit-this-page-copy')).toHaveText(`My page audit (${SKILL_USER_MARK})`);
+  await closeSkillMenu();
 });
 
 test('agent-skill-library-search-and-disable', async () => {
   const profile = await mkdtemp(path.join(tmpdir(), 'frost-e2e-agent-skills-'));
-  const option = () => page.getByTestId('agent-skill-picker').locator('option[value="check-hreflang"]');
+  const option = () => skillOption('check-hreflang');
   const row = () => page.locator('[data-testid="agent-skill-item"][data-skill-id="check-hreflang"]');
   try {
     await launchWith([{ text: ['unused'] }], '/start', { userDataDir: profile });
+    await openSkillMenu();
     await expect(option()).toHaveCount(1);
+    await closeSkillMenu();
     // The library lists every built-in; a search narrows it by name, description or id.
     await openFromSettings('agent-open-skills');
     await expect(page.getByTestId('agent-skill-item')).toHaveCount(BUILTIN_SKILL_IDS.length);
@@ -690,16 +869,20 @@ test('agent-skill-library-search-and-disable', async () => {
     await expect(page.getByTestId('agent-skills-no-match')).toHaveText(SKILL_LIBRARY_WORDS.noMatch);
     await search.fill('');
     await expect(row()).toBeVisible();
-    // ... and is gone from the composer's picker.
+    // ... and is gone from the composer's Skill menu ("Write a message" and the other built-ins).
     await backToChat();
-    await expect(page.getByTestId('agent-skill-picker').locator('option')).toHaveCount(BUILTIN_SKILL_IDS.length);
+    await openSkillMenu();
+    await expect(skillMenu().getByTestId(AGENT_CHAT_TEST_IDS.skillOption)).toHaveCount(BUILTIN_SKILL_IDS.length);
     await expect(option()).toHaveCount(0);
+    await closeSkillMenu();
 
     // Restarted on the same profile: still off.
     await closeApp(app);
     app = undefined;
     await launchWith([{ text: ['unused'] }], '/start', { userDataDir: profile });
+    await openSkillMenu();
     await expect(option()).toHaveCount(0);
+    await closeSkillMenu();
     await openFromSettings('agent-open-skills');
     await expect(row().getByTestId('agent-skill-switch')).not.toBeChecked();
     // Switched on again, it comes back.
@@ -707,7 +890,9 @@ test('agent-skill-library-search-and-disable', async () => {
     await expect(row().getByTestId('agent-skill-switch')).toBeChecked();
     await expect(row().locator('label.agent-toggle')).toHaveText(SKILL_LIBRARY_WORDS.on);
     await backToChat();
+    await openSkillMenu();
     await expect(option()).toHaveCount(1);
+    await closeSkillMenu();
   } finally {
     await closeApp(app);
     app = undefined;

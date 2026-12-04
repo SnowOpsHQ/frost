@@ -1602,9 +1602,11 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   (the edge forced colours draw, as the settings cards'); the box stays the size it was: the hints' 1px of
   padding the border takes comes off their horizontal padding (`calc(var(--space-2) - 1px)`) and, on Help's, the vertical 1px.
 - **Scenario: agent-focus-shows-the-ring** (`apps/desktop/src/__tests__/edge-and-focus-styles.test.ts`; issue #25) — a focused
-  attach-menu option (`.agent-attach-option`) and the agent's two focusable code blocks (`.agent-code`, `.agent-pre`) show
-  focus as the app's ring, as the approval card's and its buttons': `--focus-ring` beside a transparent 2px outline forced
-  colours draw (and the browser's own outline does not), not the option's faint `--accent-soft` fill alone.
+  attach-menu option and the agent's focusable code blocks show focus as a 2px outline in the accent, offset 2px, which
+  forced colours draw, not a hover fill alone. Since the agent panel moved to AI Elements (`docs/plans/agent-ai-elements.md`)
+  the option is the vendored `Button` and the code blocks the vendored `CodeBlock`, whose classes carry it
+  (`focus-visible:outline-2`, `focus-visible:outline-offset-2`, `focus-visible:outline-primary`); `agent.css` keeps no
+  rule of its own for them.
 - **Scenario: agent-pressed-tool-holds-on-hover** (`apps/desktop/src/__tests__/edge-and-focus-styles.test.ts`; issue #25) — a pressed
   agent-head tool (`.agent-head-tool[aria-pressed='true']`, its `--accent-soft` fill and `--accent` icon) keeps its
   pressed look under the pointer: its selector outweighs `.tool:hover`'s `--bg-hover`, whichever stylesheet loads later

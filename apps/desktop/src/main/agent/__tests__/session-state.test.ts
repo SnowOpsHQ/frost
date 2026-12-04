@@ -170,6 +170,51 @@ describe('session state', () => {
     expect(order.sort()).toEqual([0, 1, 2, 3, 4]);
   });
 
+  // Plan docs/plans/agent-ai-elements.md, Decision 5: the reply's Copy is main's (the chrome has no clipboard).
+  test('copy-message-writes-the-reply', async () => {
+    const f = fakeDeps();
+    const copied: string[] = [];
+    const session = createAgentSession({ ...f.deps, copyText: (text: string) => void copied.push(text) });
+    await session.send(null, 'Hello');
+    const chatId = session.getState().active!.id;
+    f.emit({ type: 'chat.delta', chatId, text: '**So' });
+    await vi.advanceTimersByTimeAsync(AGENT_DELTA_COALESCE_MS);
+    const streaming = session.getState().active!.messages.find((message) => message.kind === 'assistant')!;
+    // A streaming reply: its text so far.
+    expect(session.copyMessage(chatId, streaming.id)).toBe(true);
+    f.emit({ type: 'chat.step', chatId, step: 1, text: '**So far**\n\n- one <b>x</b>', toolCalls: [] });
+    f.emit({ type: 'chat.finish', chatId, finishReason: 'stop', steps: 1, usage: { input: null, output: null } });
+    const [user, reply] = session.getState().active!.messages;
+    expect(session.copyMessage(chatId, reply!.id)).toBe(true);
+    expect(copied).toEqual(['**So', '**So far**\n\n- one <b>x</b>']);
+    // A user message, an unknown message or chat: nothing.
+    expect(session.copyMessage(chatId, user!.id)).toBe(false);
+    expect(session.copyMessage(chatId, 'entry-999')).toBe(false);
+    expect(session.copyMessage('00000000-0000-4000-8000-00000000ffff', reply!.id)).toBe(false);
+    expect(copied).toHaveLength(2);
+    // Without the port: nothing, and `false`.
+    const bare = fakeDeps();
+    const other = createAgentSession(bare.deps);
+    await other.send(null, 'Hi');
+    const otherId = other.getState().active!.id;
+    bare.emit({ type: 'chat.step', chatId: otherId, step: 1, text: 'Reply', toolCalls: [] });
+    const otherReply = other.getState().active!.messages.find((message) => message.kind === 'assistant')!;
+    expect(other.copyMessage(otherId, otherReply.id)).toBe(false);
+    // A port that throws: `false`.
+    const broken = fakeDeps();
+    const throwing = createAgentSession({
+      ...broken.deps,
+      copyText: () => {
+        throw new Error('no clipboard');
+      },
+    });
+    await throwing.send(null, 'Hi');
+    const brokenId = throwing.getState().active!.id;
+    broken.emit({ type: 'chat.step', chatId: brokenId, step: 1, text: 'Reply', toolCalls: [] });
+    const brokenReply = throwing.getState().active!.messages.find((message) => message.kind === 'assistant')!;
+    expect(throwing.copyMessage(brokenId, brokenReply.id)).toBe(false);
+  });
+
   test('busy-reply-is-not-a-failure', async () => {
     const f = fakeDeps();
     const session = createAgentSession(f.deps);

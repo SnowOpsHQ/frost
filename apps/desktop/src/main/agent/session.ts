@@ -164,6 +164,8 @@ export interface AgentSessionDeps {
   readonly clearTimeout?: (handle: unknown) => void;
   /** Chat ids (default `crypto.randomUUID`). */
   readonly randomId?: () => string;
+  /** The system clipboard (main's; plan `docs/plans/agent-ai-elements.md`, Decision 5): a reply's Copy. Default: none (`copyMessage` answers `false`). */
+  readonly copyText?: (text: string) => void;
   /** One line per event; never a message, a tool's input or output, or a key. */
   readonly log?: (line: string) => void;
   /**
@@ -1632,6 +1634,17 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
       // The stored row too (nothing under `off`); a chat not stored yet gets it with its next save.
       if (history !== null) void history.rename(chat.id, clean).then((ok) => (ok ? undefined : log('agent session: a chat could not be renamed on disk')));
       return true;
+    },
+    copyMessage(chatId: string, messageId: string) {
+      const chat = typeof chatId === 'string' ? chats.get(chatId) : undefined;
+      const entry = chat?.entries.find((item) => item.id === messageId);
+      if (entry === undefined || entry.kind !== 'assistant' || deps.copyText === undefined) return false;
+      try {
+        deps.copyText(entry.text);
+        return true;
+      } catch {
+        return false;
+      }
     },
     archiveChat(chatId: string, archived: boolean) {
       const chat = typeof chatId === 'string' ? chats.get(chatId) : undefined;
