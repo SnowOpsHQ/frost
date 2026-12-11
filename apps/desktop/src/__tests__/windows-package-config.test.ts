@@ -1,5 +1,7 @@
 // Spec: specs/windows-package.spec.ts · Acceptance: specs/windows-package.feature.md (Forge configuration)
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FuseV1Options } from '@electron/fuses';
 import type { MakerBase } from '@electron-forge/maker-base';
 import type { ForgeArch } from '@electron-forge/shared-types';
@@ -11,11 +13,13 @@ import {
   PACKAGED_ASAR_TOP_LEVEL,
   PACKAGED_RESOURCES_ALLOWLIST,
   WIN_ARCHS,
+  WIN_ICON_FILE,
   WIN_PACKAGE_NAME,
   WIN_SIGNING_OPTIONS,
   WIN_SQUIRREL_OPTIONS,
   WIN_VERSION_STRINGS,
   winArtifacts,
+  winNugetVersion,
   winSetupExe,
 } from '@app/specs/windows-package.spec';
 import { makeForgeConfig } from '../../forge.config';
@@ -51,14 +55,23 @@ describe('forge config (Windows packages)', () => {
 
   test.each(WIN_ARCHS)('squirrel-options-as-specified (%s)', async (arch) => {
     const squirrel = (await windowsMakerConfigs(arch)).get('squirrel');
-    expect(squirrel?.config).toEqual({ ...WIN_SQUIRREL_OPTIONS, setupExe: winSetupExe(packageJson.version, arch) });
+    const setupIcon = path.resolve(fileURLToPath(new URL('../..', import.meta.url)), WIN_ICON_FILE);
+    expect(squirrel?.config).toEqual({ ...WIN_SQUIRREL_OPTIONS, setupExe: winSetupExe(packageJson.version, arch), setupIcon });
+    expect(readFileSync(setupIcon).subarray(0, 4)).toEqual(Buffer.from([0x00, 0x00, 0x01, 0x00]));
     expect(WIN_SQUIRREL_OPTIONS).toMatchObject({ name: WIN_PACKAGE_NAME, noMsi: true });
     // A valid NuGet id (the maker's default would be the packaged package.json#name, `@app/desktop`).
     expect(WIN_PACKAGE_NAME).toMatch(/^[A-Za-z0-9_.]+$/);
     // The artifact paths agree with the options.
     const artifacts = winArtifacts(packageJson.version, arch);
     expect(artifacts.setupExe.endsWith(`/${squirrel?.config['setupExe']}`)).toBe(true);
-    expect(artifacts.nupkg).toBe(`make/squirrel.windows/${arch}/${WIN_SQUIRREL_OPTIONS.name}-${packageJson.version}-full.nupkg`);
+    expect(artifacts.nupkg).toBe(`make/squirrel.windows/${arch}/${WIN_SQUIRREL_OPTIONS.name}-${winNugetVersion(packageJson.version)}-full.nupkg`);
+  });
+
+  test('windows-nuget-version', () => {
+    expect(winNugetVersion('0.1.0')).toBe('0.1.0');
+    expect(winNugetVersion('0.1.0-alpha.1')).toBe('0.1.0-alpha1');
+    expect(winNugetVersion('1.2.3-rc.1+build.4')).toBe('1.2.3-rc1');
+    expect(winArtifacts('0.1.0-alpha.1', 'x64').nupkg).toBe(`make/squirrel.windows/x64/${WIN_PACKAGE_NAME}-0.1.0-alpha1-full.nupkg`);
   });
 
   test('squirrel-arch-fails-closed', async () => {

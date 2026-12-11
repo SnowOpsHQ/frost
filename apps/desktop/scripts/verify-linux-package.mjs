@@ -45,6 +45,7 @@ import {
   PACKAGED_ASAR_TOP_LEVEL,
   PACKAGED_RESOURCES_ALLOWLIST,
   linuxArtifacts,
+  linuxDebVersion,
 } from '../../../specs/linux-package.spec.ts';
 import {
   appEnv,
@@ -178,7 +179,7 @@ await checks.check('deb-metadata', async () => {
   const control = Object.fromEntries([...fields.stdout.matchAll(/^([\w-]+): (.*)$/gm)].map(([, key, value]) => [key, value]));
   const expected = {
     Package: LINUX_PACKAGE_NAME,
-    Version: version,
+    Version: linuxDebVersion(version),
     Architecture: LINUX_DEB_ARCH[args.arch],
     Section: LINUX_DEB_OPTIONS.section,
     Maintainer: LINUX_DEB_OPTIONS.maintainer,

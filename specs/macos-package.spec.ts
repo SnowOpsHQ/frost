@@ -33,6 +33,12 @@ export const MAC_MINIMUM_SYSTEM_VERSION_KEY = 'LSMinimumSystemVersion';
 /** DMG maker image format: ULFO (lzfse-compressed, read-only; macOS 10.11+). */
 export const MAC_DMG_FORMAT = 'ULFO';
 
+/** Extensionless app icon basename under `apps/desktop/` (Packager resolves `.icns` on macOS, `.ico` on Windows). */
+export const APP_ICON_BASENAME = 'assets/icons/icon';
+
+/** macOS app and DMG volume icon under `apps/desktop/`. */
+export const MAC_ICON_FILE = `${APP_ICON_BASENAME}.icns`;
+
 /**
  * Electron fuses flipped at package time (FusesPlugin), by `@electron/fuses` `FuseV1Options` name.
  * `true` = enabled, `false` = disabled. Fuses not listed keep Electron's default.

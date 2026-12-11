@@ -1,5 +1,7 @@
 // Spec: specs/linux-package.spec.ts · Acceptance: specs/linux-package.feature.md (Forge configuration)
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FuseV1Options } from '@electron/fuses';
 import type { MakerBase } from '@electron-forge/maker-base';
 import type { ForgeArch } from '@electron-forge/shared-types';
@@ -11,8 +13,11 @@ import {
   LINUX_DEB_OPTIONS,
   LINUX_DESKTOP_CATEGORIES,
   LINUX_EXECUTABLE_NAME,
+  LINUX_ICON_FILE,
   LINUX_LICENSE,
   LINUX_PACKAGE_NAME,
+  linuxArtifacts,
+  linuxDebVersion,
 } from '@app/specs/linux-package.spec';
 import { PACKAGED_FUSES } from '@app/specs/macos-package.spec';
 import { makeForgeConfig } from '../../forge.config';
@@ -46,18 +51,22 @@ describe('forge config (Linux packages)', () => {
 
   test('deb-options-as-specified', async () => {
     const deb = (await linuxMakerConfigs('x64')).get('deb');
+    const icon = path.resolve(fileURLToPath(new URL('../..', import.meta.url)), LINUX_ICON_FILE);
     // Exactly the spec's options: in particular no `scripts` (no maintainer scripts).
-    expect(deb?.config).toEqual({ options: { ...LINUX_DEB_OPTIONS, categories: [...LINUX_DESKTOP_CATEGORIES] } });
+    expect(deb?.config).toEqual({ options: { ...LINUX_DEB_OPTIONS, categories: [...LINUX_DESKTOP_CATEGORIES], icon } });
     expect(deb?.config.options).not.toHaveProperty('scripts');
+    expect(readFileSync(icon).subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
     expect(packageJson.license).toBe(LINUX_LICENSE);
   });
 
   test.each(LINUX_ARCHS)('appimage-options-as-specified (%s)', async (arch) => {
     const appImage = (await linuxMakerConfigs(arch)).get('AppImage');
+    const icon = path.resolve(fileURLToPath(new URL('../..', import.meta.url)), LINUX_ICON_FILE);
     expect(appImage?.config.options).toEqual({
       name: LINUX_PACKAGE_NAME,
       bin: LINUX_EXECUTABLE_NAME,
       categories: [...LINUX_DESKTOP_CATEGORIES],
+      icon,
       runtime: LINUX_APPIMAGE_RUNTIME[arch].url,
     });
     // A dated release, never the moving `continuous` tag.
@@ -97,5 +106,17 @@ describe('forge config (Linux packages)', () => {
     expect(packageJson.scripts['verify:linux']).toBe('node scripts/verify-linux-package.mjs');
     expect(rootPackageJson.scripts['make:linux']).toBe('pnpm --filter @app/desktop make:linux');
     expect(rootPackageJson.scripts['verify:linux']).toBe('pnpm --filter @app/desktop verify:linux');
+  });
+
+  test('linux-deb-version', () => {
+    expect(linuxDebVersion('0.1.0')).toBe('0.1.0');
+    expect(linuxDebVersion('0.1.0-alpha.1')).toBe('0.1.0~alpha.1');
+    expect(linuxDebVersion('1.2.3-beta.2')).toBe('1.2.3~beta.2');
+    expect(linuxArtifacts('0.1.0-alpha.1', 'x64')).toEqual({
+      packaged: `${LINUX_PACKAGE_NAME}-linux-x64`,
+      zip: `make/zip/linux/x64/${LINUX_PACKAGE_NAME}-linux-x64-0.1.0-alpha.1.zip`,
+      deb: `make/deb/x64/${LINUX_PACKAGE_NAME}_0.1.0~alpha.1_amd64.deb`,
+      appImage: `make/AppImage/x64/${LINUX_PACKAGE_NAME}-0.1.0-alpha.1-x64.AppImage`,
+    });
   });
 });

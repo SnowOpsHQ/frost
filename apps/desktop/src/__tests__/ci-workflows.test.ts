@@ -6,6 +6,8 @@ import {
   CI_DEFAULT_SCOPE,
   CI_LINUX_VERDICT_NAME,
   CI_PLATFORM_JOBS,
+  CI_RELEASE_ARTIFACTS,
+  CI_RELEASE_JOB,
   CI_REQUIRE_BUBBLEWRAP_ENV,
   CI_REQUIRE_INTENT_MODEL_ENV,
   CI_SCOPE_ENV,
@@ -36,7 +38,12 @@ describe('CI pipeline', () => {
     expect(on).toContain(`'${CI_LINUX_VERDICT_NAME}'`);
 
     expect(workflow).toMatch(/^permissions:\n {2}contents: read\n\n/m);
-    expect(workflow.match(/^\s*permissions:/gm)).toHaveLength(1);
+    // Top-level is read-only; only the tag-gated release job declares job-level write permissions.
+    expect(workflow.match(/^\s*permissions:/gm)).toHaveLength(2);
+    for (const { id, text } of jobs) {
+      if (id === CI_RELEASE_JOB) expect(text, id).toMatch(/^ {4}permissions:\n {6}contents: write$/m);
+      else expect(text, id).not.toMatch(/^\s*permissions:/m);
+    }
     expect(workflow).toMatch(/^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
     expect(workflow).toMatch(/^defaults:\n {2}run:\n(?: {4}#.*\n)* {4}shell: bash$/m);
     // No job or step picks another shell.
@@ -48,7 +55,7 @@ describe('CI pipeline', () => {
 
   test('pipeline-jobs', () => {
     const others = [...CI_ALWAYS_JOBS, ...CI_PLATFORM_JOBS];
-    expect(jobs.map(({ id }) => id).sort()).toEqual([...others, CI_VERDICT_JOB].sort());
+    expect(jobs.map(({ id }) => id).sort()).toEqual([...others, CI_VERDICT_JOB, CI_RELEASE_JOB].sort());
     for (const { id, keys } of jobs) {
       expect(keys['timeout-minutes'], id).toMatch(/^\d+$/);
       expect(keys['name'], id).toBeTruthy();
@@ -59,8 +66,10 @@ describe('CI pipeline', () => {
     const verdict = job(CI_VERDICT_JOB);
     expect(verdict.keys['needs']).toBe(`[${others.join(', ')}]`);
     expect(verdict.keys['if']).toBe('${{ always() }}');
+    const release = job(CI_RELEASE_JOB);
+    expect(release.keys['needs']).toBe(CI_VERDICT_JOB);
     // Only the verdict job runs after a failure elsewhere.
-    for (const id of others) expect(job(id).keys['if'] ?? '', id).not.toMatch(/always\(\)|failure\(\)|cancelled\(\)/);
+    for (const id of [...others, CI_RELEASE_JOB]) expect(job(id).keys['if'] ?? '', id).not.toMatch(/always\(\)|failure\(\)|cancelled\(\)/);
   });
 
   test('preflight-plans-the-run', () => {
@@ -260,6 +269,37 @@ describe('CI pipeline', () => {
     for (const step of steps) expect(step['continue-on-error']).toBeUndefined();
   });
 
+  test('release-job', () => {
+    const { steps, keys, text } = job(CI_RELEASE_JOB);
+    expect(keys).toMatchObject({
+      name: 'Draft GitHub Release',
+      needs: CI_VERDICT_JOB,
+      if: "${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}",
+      'runs-on': 'ubuntu-24.04',
+    });
+    expect(text).toMatch(/^ {4}permissions:\n {6}contents: write$/m);
+    expect(steps[0]?.uses).toMatch(/^actions\/checkout@/);
+    expect(steps.some((step) => /^actions\/setup-node@/.test(step.uses ?? '') && /node-version: 24$/m.test(step.with ?? ''))).toBe(true);
+    expect(steps.map((step) => step.uses)).not.toContain(SETUP_USES);
+
+    const downloads = steps.filter((step) => /^actions\/download-artifact@[0-9a-f]{40}\b/.test(step.uses ?? ''));
+    expect(downloads).toHaveLength(CI_RELEASE_ARTIFACTS.length);
+    for (const artifact of CI_RELEASE_ARTIFACTS) {
+      expect(downloads.some((step) => step.with?.includes(`name: ${artifact}`) && step.with?.includes('path: release-artifacts'))).toBe(true);
+    }
+
+    const prepare = stepNamed(steps, 'Prepare draft release');
+    expect(prepare.id).toBe('prepare');
+    expect(prepare.run).toBe('node scripts/release-draft.mjs --artifacts release-artifacts --stage release-stage --notes release-notes.md');
+
+    const publish = stepNamed(steps, 'Create draft GitHub Release');
+    expect(publish.env).toContain('GH_TOKEN: ${{ github.token }}');
+    expect(publish.run).toContain('gh release create');
+    expect(publish.run).toContain('--draft');
+    expect(publish.run).toContain('--verify-tag');
+    expect(publish.run).toContain('--prerelease');
+  });
+
   test('sandbox-stays-on', () => {
     for (const file of [CI_WORKFLOW, SETUP_ACTION]) {
       const text = read(file);
@@ -328,7 +368,7 @@ describe('CI pipeline', () => {
     // Every job that installs uses it right after checkout (and, on Windows, the LF step).
     for (const { id, steps: jobSteps } of jobs) {
       const index = jobSteps.findIndex((step) => step.uses === SETUP_USES);
-      if (id === 'preflight' || id === CI_VERDICT_JOB) {
+      if (id === 'preflight' || id === CI_VERDICT_JOB || id === CI_RELEASE_JOB) {
         expect(index, id).toBe(-1);
         continue;
       }

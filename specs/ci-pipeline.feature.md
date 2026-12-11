@@ -16,7 +16,7 @@ One workflow run, in three stages:
 preflight ─┬─ lint ───────────────────────────────┐
            ├─ security ────────────────────────────┤
            ├─ unit  (a job per platform and shard) ┤
-           ├─ e2e   (a job per platform and shard) ┼─ ci-passed
+           ├─ e2e   (a job per platform and shard) ┼─ ci-passed ─▶ release (v* tags only, draft)
            ├─ package-linux ───────────────────────┤
            ├─ package-macos ───────────────────────┤
            └─ package-windows ─────────────────────┘
@@ -30,13 +30,16 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   filter), for pushes to `main` and to `v*` tags, and on demand (`workflow_dispatch`, e.g.
   `gh workflow run ci.yml --ref <branch>` for a branch without a pull request). On demand it takes
   one input, `scope`: a choice of `CI_SCOPES` (`all`, `linux`) that defaults to `all`. A superseded
-  pull-request run is cancelled; no other run is. The token is read-only (`contents: read`), and
-  every `run` step uses bash (Git Bash on Windows). It is the only workflow in the repository.
+  pull-request run is cancelled; no other run is. The top-level token is read-only
+  (`contents: read`) — only the tag-gated `release` job elevates its own job permissions to
+  `contents: write` — and every `run` step uses bash (Git Bash on Windows). It is the only workflow
+  in the repository.
 - **Scenario: pipeline-jobs** — the jobs are exactly `preflight`, `lint`, `security`, `unit`, `e2e`,
-  `package-linux`, `package-macos`, `package-windows` and `ci-passed`, each with a time limit.
-  `preflight` needs nothing; every job but `ci-passed` needs `preflight` only, so none waits for
-  another; `ci-passed` needs every other job (`CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS`) and runs
-  whatever their results (`always()`).
+  `package-linux`, `package-macos`, `package-windows`, `ci-passed` and `release`, each with a time
+  limit. `preflight` needs nothing; every job in `CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS` except
+  `preflight` needs `preflight` only, so none waits for another; `ci-passed` needs every job in
+  `CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS` and runs whatever their results (`always()`); `release`
+  needs `ci-passed` only and runs only after `ci-passed` succeeds on a `v*` tag push.
 - **Scenario: preflight-plans-the-run** — `preflight` checks out with depth 2 and runs
   `node scripts/ci-plan.mjs plan` in the step `plan`, fed `git diff --name-only HEAD^1 HEAD` for a
   pull request (checked out as its merge commit, whose first parent is the base branch) and nothing
@@ -82,6 +85,21 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   with the `linux` scope, where it is `CI passed (Linux only)` (`CI_LINUX_VERDICT_NAME`): what only
   the Linux jobs earned can never stand in for the required check on that commit. Nothing else in
   the workflow reads the input.
+- **Scenario: release-job** — `release` (`Draft GitHub Release`) runs on `ubuntu-24.04` only when
+  `ci-passed` succeeds on a `v*` tag push (`github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`),
+  with its own `permissions: contents: write` (nothing else in the workflow has write permission). It
+  checks out with `persist-credentials: false`, sets up Node 24 (no workspace install), downloads each
+  verified platform artifact in `CI_RELEASE_ARTIFACTS` (`frost-linux-x64`, `frost-macos-arm64`,
+  `frost-windows-x64`), runs `node scripts/release-draft.mjs` to validate the tag against
+  `apps/desktop/package.json#version`, stage the exact expected verified platform files, generate
+  `CI_RELEASE_CHECKSUMS_FILE` (`SHA256SUMS.txt`), and render the release body from
+  `apps/desktop/release-notes.json`, and then creates a **draft** GitHub Release via
+  `gh release create --draft --verify-tag` (with `--prerelease` when `isPrereleaseVersion(version)`).
+- **Scenario: release-draft-script** — `scripts/release-draft.mjs` refuses a tag that does not match
+  `v<package.json#version>`, refuses a version missing from `apps/desktop/release-notes.json`, refuses
+  missing, empty, duplicate or unexpected files in the downloaded artifacts directory, stages the exact
+  expected verified platform assets plus `SHA256SUMS.txt` into `--stage`, writes the Markdown body to
+  `--notes`, and appends `tag`, `version`, `title` and `prerelease` to `GITHUB_OUTPUT`.
 - **Scenario: sandbox-stays-on** — nothing in the workflow or the setup action passes
   `--no-sandbox`, and `verify:win` never runs with `--static`.
 - **Scenario: actions-are-pinned** — every `uses:` in the workflow and the setup action is either

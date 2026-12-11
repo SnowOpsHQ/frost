@@ -13,11 +13,13 @@ import { libsqlPackageAfterCopy } from './libsql-packaging.ts';
 import { PACKAGED_ASAR_UNPACK } from '@app/specs/sync-package.spec';
 import { copyIntentRuntime } from './intent-runtime.ts';
 import {
+  APP_ICON_BASENAME,
   MAC_APP_CATEGORY,
   MAC_BUNDLE_ID,
   MAC_DMG_FORMAT,
   MAC_ENTITLEMENTS,
   MAC_EXECUTABLE_NAME,
+  MAC_ICON_FILE,
   MAC_PRODUCT_NAME,
   MAC_SIGNING_ENV,
   PACKAGED_FUSES,
@@ -77,6 +79,7 @@ export function makeForgeConfig(env: NodeJS.ProcessEnv = process.env, run: RunCo
       executableName: MAC_EXECUTABLE_NAME,
       appBundleId: MAC_BUNDLE_ID,
       appCategoryType: MAC_APP_CATEGORY,
+      icon: path.resolve(import.meta.dirname, APP_ICON_BASENAME),
       darwinDarkModeSupport: true,
       // Only native files are unpacked, as they cannot be loaded from inside the archive: libSQL's
       // prebuild (specs/sync-package.spec.ts) and the intent runtime's binding and library
@@ -115,7 +118,12 @@ export function makeForgeConfig(env: NodeJS.ProcessEnv = process.env, run: RunCo
         }
       },
     },
-    makers: [new MakerZIP({}, ['darwin', 'linux']), new MakerDMG({ format: MAC_DMG_FORMAT }, ['darwin']), ...linuxMakers(), ...windowsMakers()],
+    makers: [
+      new MakerZIP({}, ['darwin', 'linux']),
+      new MakerDMG({ format: MAC_DMG_FORMAT, icon: path.resolve(import.meta.dirname, MAC_ICON_FILE) }, ['darwin']),
+      ...linuxMakers(),
+      ...windowsMakers(),
+    ],
     plugins: [
       new VitePlugin({
         // Object entries name the bundles (.vite/build/main.cjs, .vite/build/preload.cjs) so the two

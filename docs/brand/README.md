@@ -1,0 +1,39 @@
+# frost Brand Kit
+
+Visual identity and brand assets for **frost** — a desktop SEO browser with an AI agent, built on the **Signal** design system (`apps/desktop/src/renderer/tokens.css`).
+
+## Identity
+
+- **Name:** `frost` (always lowercase in the wordmark; sentence-cased only when required by OS/platform rules)
+- **Mark:** **Crystal Prism** — a faceted hexagonal crystal on matte obsidian-zinc with cool silver and Signal indigo refraction
+- **Tagline:** *Desktop SEO browser with an AI agent.*
+
+## Palette (Signal)
+
+| Role | Token | Hex |
+|---|---|---|
+| Accent (Signal Indigo) | `--accent` | `#4f46e5` |
+| Accent Hover | `--accent-hover` | `#4338ca` |
+| Obsidian Ink / Dark Tile | `--inverse` / `--text` | `#18181b` |
+| Sheet Light | `--bg-sheet` | `#fafafa` |
+| Window Light | `--bg-window` | `#ececee` |
+| Muted Text | `--text-muted` | `#52525b` |
+
+## Typography
+
+- **Primary UI & wordmark:** Geist Sans (bundled in `apps/desktop/src/renderer/fonts.css`), semi-bold (`600`), tight tracking (`-0.03em`) for the lowercase `frost` wordmark.
+- **Technical / code / metrics:** Geist Mono.
+
+## Assets
+
+### Brand Kit (`docs/brand/`)
+- [`mark.svg`](mark.svg) — Monochrome vector Crystal Prism mark (`currentColor`, `48×48` viewBox)
+- [`mark-color.svg`](mark-color.svg) — Full-color vector Crystal Prism tile (`64×64` viewBox)
+- [`lockup-light.svg`](lockup-light.svg) — Horizontal mark + `frost` wordmark for light backgrounds
+- [`lockup-dark.svg`](lockup-dark.svg) — Horizontal mark + `frost` wordmark for dark backgrounds
+- [`social-preview.png`](social-preview.png) — GitHub repository social preview (`1280×640`)
+
+### Desktop Application Icons (`apps/desktop/assets/icons/`)
+- `icon.icns` — macOS app bundle & DMG icon (multi-resolution `16×16` through `1024×1024`, Apple HIG grid inset)
+- `icon.ico` — Windows executable & Squirrel installer icon (`16`, `24`, `32`, `48`, `64`, `128`, `256` px)
+- `icon.png` — Linux `.deb` (`/usr/share/pixmaps/frost.png`) & AppImage icon (`512×512` transparent RGBA PNG)

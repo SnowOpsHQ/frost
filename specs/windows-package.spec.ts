@@ -48,6 +48,9 @@ export const WIN_SQUIRREL_OPTIONS = {
  */
 export const WIN_SIGNING_OPTIONS = ['certificateFile', 'certificatePassword', 'signWithParams', 'windowsSign'] as const;
 
+/** Windows `.exe` and Squirrel installer icon under `apps/desktop/`. */
+export const WIN_ICON_FILE = 'assets/icons/icon.ico';
+
 /** The Squirrel installer's file name. */
 export function winSetupExe(version: string, arch: WinArch): string {
   return `${WIN_PACKAGE_NAME}-${version}-${arch}-setup.exe`;
@@ -150,9 +153,18 @@ export const WIN_LAUNCH_ALIVE_MS = 10_000;
 export const WIN_TAMPER_EXIT_MS = 30_000;
 
 /**
+ * NuGet package version for `version`: `electron-winstaller` drops build metadata and strips dots
+ * from any pre-release suffix (`0.1.0-alpha.1` → `0.1.0-alpha1`) for NuGet SemVer 1.0 `.nupkg` names.
+ */
+export function winNugetVersion(version: string): string {
+  const parts = version.split('+')[0]!.split('-');
+  const mainVersion = parts.shift()!;
+  return parts.length > 0 ? [mainVersion, parts.join('-').replace(/\./g, '')].join('-') : mainVersion;
+}
+
+/**
  * Paths under `apps/desktop/out/` that `electron-forge make --platform win32 --arch <arch>`
- * produces. `version` is `package.json#version`; the `.nupkg` name uses it as is, which holds for a
- * release version (NuGet rewrites a pre-release suffix such as `-beta.1` to `-beta1`).
+ * produces. `version` is `package.json#version`; the `.nupkg` name uses `winNugetVersion(version)`.
  */
 export function winArtifacts(version: string, arch: WinArch) {
   const dir = `${WIN_PACKAGE_NAME}-win32-${arch}`;
@@ -168,7 +180,7 @@ export function winArtifacts(version: string, arch: WinArch) {
     /** `@electron-forge/maker-squirrel`: the per-user installer. */
     setupExe: `${squirrel}/${winSetupExe(version, arch)}`,
     /** Squirrel's full package (what `Setup.exe` installs). */
-    nupkg: `${squirrel}/${WIN_PACKAGE_NAME}-${version}-full.nupkg`,
+    nupkg: `${squirrel}/${WIN_PACKAGE_NAME}-${winNugetVersion(version)}-full.nupkg`,
     /** Squirrel's release list: one `<SHA1> <file name> <size>` line per package. */
     releases: `${squirrel}/RELEASES`,
   } as const;

@@ -32,6 +32,9 @@ export const LINUX_LICENSE = 'AGPL-3.0-only';
 /** The freedesktop.org menu categories of the `.desktop` file, in the deb and the AppImage alike. */
 export const LINUX_DESKTOP_CATEGORIES = ['Network'] as const;
 
+/** Linux `.deb` (`/usr/share/pixmaps/frost.png`) and AppImage icon under `apps/desktop/`. */
+export const LINUX_ICON_FILE = 'assets/icons/icon.png';
+
 /**
  * `@electron-forge/maker-deb` options (electron-installer-debian). `bin` is the executable, since
  * the installer's default is the packaged `package.json#name` (`@app/desktop`). No `scripts`: the
@@ -113,10 +116,16 @@ export const PACKAGED_ASAR_TOP_LEVEL = ['.vite', 'node_modules', 'package.json']
 export const LINUX_LAUNCH_ALIVE_MS = 10_000;
 
 /**
+ * Debian package version for `version`: `electron-installer-debian` rewrites a pre-release suffix
+ * (`-alpha.1`, `-beta.1`, `-rc.1`, …) with `~` so Debian sorts pre-releases before the final release.
+ */
+export function linuxDebVersion(version: string): string {
+  return version.replace(/(\d)[_.+-]?((RC|rc|pre|dev|beta|alpha)[_.+-]?\d*)$/, '$1~$2');
+}
+
+/**
  * Paths under `apps/desktop/out/` that `electron-forge make --platform linux --arch <arch>`
- * produces. `version` is `package.json#version`; the deb name uses it as is, which holds for a
- * release version (electron-installer-debian rewrites a pre-release suffix such as `-beta.1` to
- * `~beta.1`).
+ * produces. `version` is `package.json#version`; the deb name uses `linuxDebVersion(version)`.
  */
 export function linuxArtifacts(version: string, arch: LinuxArch) {
   const dir = `${LINUX_PACKAGE_NAME}-linux-${arch}`;
@@ -125,8 +134,8 @@ export function linuxArtifacts(version: string, arch: LinuxArch) {
     packaged: dir,
     /** `@electron-forge/maker-zip`; it holds the packaged tree as `<packaged>/`. */
     zip: `make/zip/linux/${arch}/${dir}-${version}.zip`,
-    /** `@electron-forge/maker-deb` (electron-installer-debian's `<name>_<version>_<arch>.deb`). */
-    deb: `make/deb/${arch}/${LINUX_PACKAGE_NAME}_${version}_${LINUX_DEB_ARCH[arch]}.deb`,
+    /** `@electron-forge/maker-deb` (electron-installer-debian's `<name>_<debVersion>_<arch>.deb`). */
+    deb: `make/deb/${arch}/${LINUX_PACKAGE_NAME}_${linuxDebVersion(version)}_${LINUX_DEB_ARCH[arch]}.deb`,
     /** `@reforged/maker-appimage` (`<productName>-<version>-<arch>.AppImage`). */
     appImage: `make/AppImage/${arch}/${LINUX_PACKAGE_NAME}-${version}-${arch}.AppImage`,
   } as const;

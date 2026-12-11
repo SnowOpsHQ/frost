@@ -61,7 +61,7 @@ fails its check.
   for every `PACKAGED_FORBIDDEN_SWITCHES` name, and with `--inspect=0`, it exits with code 1 and its
   stderr contains `PACKAGED_DEBUG_REFUSAL` (`security-policy.spec.ts`).
 - **Scenario: deb-metadata** — `linuxArtifacts().deb` exists. `dpkg-deb -f`: `Package` =
-  `LINUX_PACKAGE_NAME`, `Version` = `package.json#version`, `Architecture` = `LINUX_DEB_ARCH[arch]`,
+  `LINUX_PACKAGE_NAME`, `Version` = `linuxDebVersion(package.json#version)`, `Architecture` = `LINUX_DEB_ARCH[arch]`,
   and `Section`, `Maintainer`, `Homepage` from `LINUX_DEB_OPTIONS`. `dpkg-deb -I`: the control
   archive holds `control` only (no maintainer scripts). `dpkg-deb -c`: every entry is owned by
   `root/root` and is one of `LINUX_DEB_INSTALL_PATHS` (a file, or a directory and what lies under

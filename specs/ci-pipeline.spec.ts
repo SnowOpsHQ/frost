@@ -188,6 +188,56 @@ export const CI_PLATFORM_JOBS = ['package-linux', 'package-macos', 'package-wind
 /** The job every other job's result is folded into: the one check to require on `main`. */
 export const CI_VERDICT_JOB = 'ci-passed';
 
+/** The job that creates a draft GitHub Release after `ci-passed` succeeds on a `v*` tag push. */
+export const CI_RELEASE_JOB = 'release';
+
+/** Verified platform package artifacts downloaded by `release` (same names as the package jobs' uploads). */
+export const CI_RELEASE_ARTIFACTS = ['frost-linux-x64', 'frost-macos-arm64', 'frost-windows-x64'] as const;
+
+/** Checksum manifest generated alongside the verified platform artifacts in every draft release. */
+export const CI_RELEASE_CHECKSUMS_FILE = 'SHA256SUMS.txt';
+
+/** Tag prefix that triggers the draft release job (`v<version>`). */
+export const CI_RELEASE_TAG_PREFIX = 'v';
+
+/** Strips `CI_RELEASE_TAG_PREFIX` from a tag (`v0.1.0-alpha.1` → `0.1.0-alpha.1`), or returns `null`. */
+export function releaseVersionOfTag(tag: string): string | null {
+  if (!tag.startsWith(CI_RELEASE_TAG_PREFIX)) return null;
+  const version = tag.slice(CI_RELEASE_TAG_PREFIX.length);
+  return /^\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version) ? version : null;
+}
+
+/** Whether a SemVer string carries a pre-release identifier (marks the GitHub Release as pre-release). */
+export function isPrereleaseVersion(version: string): boolean {
+  return version.split('+')[0]!.includes('-');
+}
+
+/** Formats the Markdown body of a draft GitHub Release from a bundled release-notes entry and SHA-256 lines. */
+export function formatReleaseNotes(input: {
+  readonly version: string;
+  readonly title: string;
+  readonly items: readonly string[];
+  readonly checksums: readonly { readonly file: string; readonly sha256: string }[];
+}): string {
+  const lines = [
+    `## ${input.title}`,
+    '',
+    ...input.items.map((item) => `- ${item}`),
+    '',
+    '### Installation note',
+    '',
+    'These builds are currently unsigned (ad-hoc signed on macOS; unsigned on Windows and Linux) and install by hand.',
+    '',
+    `### Checksums (\`${CI_RELEASE_CHECKSUMS_FILE}\`)`,
+    '',
+    '```text',
+    ...input.checksums.map((entry) => `${entry.sha256}  ${entry.file}`),
+    '```',
+    '',
+  ];
+  return lines.join('\n');
+}
+
 /** The verdict job's name: the check to require on `main`. */
 export const CI_VERDICT_NAME = 'CI passed';
 
