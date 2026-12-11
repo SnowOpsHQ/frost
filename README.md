@@ -1,12 +1,22 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/brand/lockup-light.svg" />
-  <img alt="frost" src="docs/brand/lockup-light.svg" height="52" />
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg" />
+    <img alt="frost" src="docs/brand/lockup-light.svg" height="64" />
+  </picture>
+</p>
 
-A desktop **SEO browser with an AI agent** — a Chromium-based browser with a docked
-SEO analysis sidebar, a local change-history store, and an agent that can drive the
-browser and run SEO skills.
+<p align="center"><strong>Desktop SEO browser with an AI agent.</strong></p>
+
+<p align="center">
+  Local-first · Free and open source (<a href="#license">AGPL-3.0-only</a>)
+  <br />
+  <a href="https://github.com/SnowOpsHQ/frost/releases">Releases</a> ·
+  <a href="apps/desktop/README.md">Desktop app</a> ·
+  <a href="docs/brand/README.md">Brand kit</a>
+</p>
+
+frost is a Chromium-based browser with a docked SEO analysis sidebar, a local change-history
+store, and an agent that can drive the browser and run SEO skills.
 
 ## Status
 - **Phase 0 — Foundations:** done. A pnpm/Turbo monorepo, the hardened Electron shell, the typed
@@ -161,7 +171,7 @@ only as dependencies under their own licenses (see `apps/desktop/THIRD_PARTY_NOT
 
 ## Layout
 - `apps/desktop/` — the Electron app (main, preload, the React chrome, the on-device intent utility
-  process), packaged with Electron Forge.
+  process), packaged with Electron Forge; its icons are in `apps/desktop/assets/icons/`.
 - `apps/agent-runtime/` — the agent runtime (`@app/agent-runtime`): the chat loop, run in an Electron
   utility process with no network globals and no credential.
 - `apps/backend/` — the account API (`@app/backend`): web and desktop sign-in, signed entitlement
@@ -186,6 +196,8 @@ only as dependencies under their own licenses (see `apps/desktop/THIRD_PARTY_NOT
   lists); every scenario maps to a named test.
 - `docs/design/IMPLEMENTATION-PLAN.md` — the design doc (intent, stack, security model, phased roadmap).
 - `docs/plans/` — the executable, spec-driven phase plans (Phases 0–12 and the ChatGPT plan route).
+- `docs/brand/` — the Crystal Prism brand kit: marks, lockups, the social preview and the palette
+  and type notes.
 - `.github/` — the CI pipeline (`workflows/ci.yml`, one staged run ending in the `CI passed` check;
   `specs/ci-pipeline.feature.md`) and its shared install steps (`actions/setup`).
 - `semgrep/`, `security/`, `scripts/` — the CI security gates' rules, baseline and runner,
@@ -204,6 +216,22 @@ only as dependencies under their own licenses (see `apps/desktop/THIRD_PARTY_NOT
 TypeScript + React + Electron Forge · pnpm/Turbo monorepo · typed tRPC IPC with a central
 sender guard · SQLite + Drizzle (local-first) · Vercel AI-SDK agent · security & consented
 telemetry designed in from commit #1.
+
+## Brand
+<p><img src="docs/brand/mark-color.svg" alt="The frost Crystal Prism mark" width="64" height="64" /></p>
+
+frost's mark is the **Crystal Prism**: a faceted hexagonal crystal on an obsidian tile, refracting
+cool silver and indigo (`#4f46e5`, the app's Signal accent). The wordmark is a lowercase `frost`,
+specified in Geist Sans semi-bold. The palette, type and asset notes are in
+[`docs/brand/README.md`](docs/brand/README.md).
+
+| Asset | Use |
+|---|---|
+| [`mark.svg`](docs/brand/mark.svg) | Monochrome mark (`currentColor`) for inline and single-color use |
+| [`mark-color.svg`](docs/brand/mark-color.svg) | Full-color app tile |
+| [`lockup-light.svg`](docs/brand/lockup-light.svg) / [`lockup-dark.svg`](docs/brand/lockup-dark.svg) | Mark and wordmark, for light and dark backgrounds |
+| [`social-preview.png`](docs/brand/social-preview.png) | Repository social preview card (1280×640) |
+| [`apps/desktop/assets/icons/`](apps/desktop/assets/icons) | App icons: `icon.icns` (macOS), `icon.ico` (Windows), `icon.png` (Linux) |
 
 ## License
 Copyright (C) 2026 SnowOpsHQ.
