@@ -140,10 +140,12 @@ export function main(argv, options = { env: process.env }) {
   const checksums = [];
   for (const name of expected) {
     const src = byName.get(name);
-    const dest = path.join(values.stage, name);
+    // GitHub replaces the Debian prerelease separator on upload. Hash and list the download name.
+    const file = name.replaceAll('~', '.');
+    const dest = path.join(values.stage, file);
     copyFileSync(src, dest);
     const sha256 = createHash('sha256').update(readFileSync(dest)).digest('hex');
-    checksums.push({ file: name, sha256 });
+    checksums.push({ file, sha256 });
   }
 
   const checksumsBody = `${checksums.map((c) => `${c.sha256}  ${c.file}`).join('\n')}\n`;

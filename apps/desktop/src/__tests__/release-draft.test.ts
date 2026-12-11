@@ -112,16 +112,20 @@ describe('release-draft-script', () => {
       'frost-win32-x64-0.1.0-alpha.1.zip',
       'frost_0.1.0~alpha.1_amd64.deb',
     ]);
-    expect(readdirSync(fixture.stageDir).sort()).toEqual([...expected, CI_RELEASE_CHECKSUMS_FILE].sort());
-
-    const checksums = readFileSync(path.join(fixture.stageDir, CI_RELEASE_CHECKSUMS_FILE), 'utf8').trim().split('\n');
-    expect(checksums).toHaveLength(expected.length);
-    for (const file of expected) {
-      const digest = createHash('sha256').update(readFileSync(path.join(fixture.stageDir, file))).digest('hex');
-      expect(checksums).toContain(`${digest}  ${file}`);
-    }
+    const deb = 'frost_0.1.0.alpha.1_amd64.deb';
+    const staged = expected.map((file: string) => file.endsWith('.deb') ? deb : file);
+    expect(readdirSync(fixture.stageDir).sort()).toEqual([...staged, CI_RELEASE_CHECKSUMS_FILE].sort());
+    expect(readFileSync(path.join(fixture.stageDir, deb), 'utf8')).toBe('payload:frost_0.1.0~alpha.1_amd64.deb\n');
 
     const notes = readFileSync(fixture.notesOut, 'utf8');
+    const checksums = readFileSync(path.join(fixture.stageDir, CI_RELEASE_CHECKSUMS_FILE), 'utf8').trim().split('\n');
+    expect(checksums).toHaveLength(staged.length);
+    for (const file of staged) {
+      const digest = createHash('sha256').update(readFileSync(path.join(fixture.stageDir, file))).digest('hex');
+      expect(checksums).toContain(`${digest}  ${file}`);
+      expect(notes).toContain(`${digest}  ${file}`);
+    }
+
     expect(notes).toContain('## Initial alpha release');
     expect(notes).toContain('- First public alpha build for Linux, macOS and Windows.');
     expect(notes).toContain('SHA256SUMS.txt');
