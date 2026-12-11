@@ -99,7 +99,9 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   `v<package.json#version>`, refuses a version missing from `apps/desktop/release-notes.json`, refuses
   missing, empty, duplicate or unexpected files in the downloaded artifacts directory, stages the exact
   expected verified platform assets plus `SHA256SUMS.txt` into `--stage`, writes the Markdown body to
-  `--notes`, and appends `tag`, `version`, `title` and `prerelease` to `GITHUB_OUTPUT`.
+  `--notes`, and appends `tag`, `version`, `title` and `prerelease` to `GITHUB_OUTPUT`. For a Debian
+  prerelease the verified input retains its `~` separator. The staged filename, checksum manifest
+  and Markdown use the `.` separator GitHub gives the download, with the package bytes unchanged.
 - **Scenario: sandbox-stays-on** — nothing in the workflow or the setup action passes
   `--no-sandbox`, and `verify:win` never runs with `--static`.
 - **Scenario: actions-are-pinned** — every `uses:` in the workflow and the setup action is either
