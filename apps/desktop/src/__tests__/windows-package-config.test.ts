@@ -16,6 +16,7 @@ import {
   WIN_SQUIRREL_OPTIONS,
   WIN_VERSION_STRINGS,
   winArtifacts,
+  winNugetVersion,
   winSetupExe,
 } from '@app/specs/windows-package.spec';
 import { makeForgeConfig } from '../../forge.config';
@@ -58,7 +59,14 @@ describe('forge config (Windows packages)', () => {
     // The artifact paths agree with the options.
     const artifacts = winArtifacts(packageJson.version, arch);
     expect(artifacts.setupExe.endsWith(`/${squirrel?.config['setupExe']}`)).toBe(true);
-    expect(artifacts.nupkg).toBe(`make/squirrel.windows/${arch}/${WIN_SQUIRREL_OPTIONS.name}-${packageJson.version}-full.nupkg`);
+    expect(artifacts.nupkg).toBe(`make/squirrel.windows/${arch}/${WIN_SQUIRREL_OPTIONS.name}-${winNugetVersion(packageJson.version)}-full.nupkg`);
+  });
+
+  test('windows-nuget-version', () => {
+    expect(winNugetVersion('0.1.0')).toBe('0.1.0');
+    expect(winNugetVersion('0.1.0-alpha.1')).toBe('0.1.0-alpha1');
+    expect(winNugetVersion('1.2.3-rc.1+build.4')).toBe('1.2.3-rc1');
+    expect(winArtifacts('0.1.0-alpha.1', 'x64').nupkg).toBe(`make/squirrel.windows/x64/${WIN_PACKAGE_NAME}-0.1.0-alpha1-full.nupkg`);
   });
 
   test('squirrel-arch-fails-closed', async () => {

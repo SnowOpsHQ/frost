@@ -13,6 +13,8 @@ import {
   LINUX_EXECUTABLE_NAME,
   LINUX_LICENSE,
   LINUX_PACKAGE_NAME,
+  linuxArtifacts,
+  linuxDebVersion,
 } from '@app/specs/linux-package.spec';
 import { PACKAGED_FUSES } from '@app/specs/macos-package.spec';
 import { makeForgeConfig } from '../../forge.config';
@@ -97,5 +99,17 @@ describe('forge config (Linux packages)', () => {
     expect(packageJson.scripts['verify:linux']).toBe('node scripts/verify-linux-package.mjs');
     expect(rootPackageJson.scripts['make:linux']).toBe('pnpm --filter @app/desktop make:linux');
     expect(rootPackageJson.scripts['verify:linux']).toBe('pnpm --filter @app/desktop verify:linux');
+  });
+
+  test('linux-deb-version', () => {
+    expect(linuxDebVersion('0.1.0')).toBe('0.1.0');
+    expect(linuxDebVersion('0.1.0-alpha.1')).toBe('0.1.0~alpha.1');
+    expect(linuxDebVersion('1.2.3-beta.2')).toBe('1.2.3~beta.2');
+    expect(linuxArtifacts('0.1.0-alpha.1', 'x64')).toEqual({
+      packaged: `${LINUX_PACKAGE_NAME}-linux-x64`,
+      zip: `make/zip/linux/x64/${LINUX_PACKAGE_NAME}-linux-x64-0.1.0-alpha.1.zip`,
+      deb: `make/deb/x64/${LINUX_PACKAGE_NAME}_0.1.0~alpha.1_amd64.deb`,
+      appImage: `make/AppImage/x64/${LINUX_PACKAGE_NAME}-0.1.0-alpha.1-x64.AppImage`,
+    });
   });
 });
