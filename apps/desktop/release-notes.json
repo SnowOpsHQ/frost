@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.1.0-alpha.1",
+      "date": "2026-12-11",
+      "title": "First alpha release for macOS, Linux and Windows",
+      "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.1",
+      "items": [
+        "Initial cross-platform alpha builds: macOS arm64 (DMG and zip), Linux x64 (AppImage and deb) and Windows x64 (Squirrel installer and zip).",
+        "Signal design system across the workspace: floating sheets, folder tabs on the page sheet, left-docked SEO sidebar and right-docked AI agent panel.",
+        "Live SEO audit across 16 sidebar panels, served-vs-rendered diff, SERP analysis, crawler visibility probes, Search Console, change history and DOM inspector.",
+        "AI agent with 14 built-in SEO skills, structured result cards in chat, per-site approval grants and MCP server presets.",
+        "Per-tab render profiles and overrides through the Browser menu and address bar render control, plus read-only SEO devtools and local Projects rank tracking."
+      ]
+    },
+    {
       "version": "0.0.0",
       "date": "2026-11-09",
       "title": "A deeper agent, Search Console and everyday SEO tools",
