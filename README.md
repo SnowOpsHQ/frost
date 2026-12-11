@@ -1,4 +1,8 @@
-# frost
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/lockup-light.svg" />
+  <img alt="frost" src="docs/brand/lockup-light.svg" height="52" />
+</picture>
 
 A desktop **SEO browser with an AI agent** — a Chromium-based browser with a docked
 SEO analysis sidebar, a local change-history store, and an agent that can drive the
