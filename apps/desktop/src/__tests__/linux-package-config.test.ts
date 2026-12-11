@@ -1,5 +1,7 @@
 // Spec: specs/linux-package.spec.ts · Acceptance: specs/linux-package.feature.md (Forge configuration)
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FuseV1Options } from '@electron/fuses';
 import type { MakerBase } from '@electron-forge/maker-base';
 import type { ForgeArch } from '@electron-forge/shared-types';
@@ -11,6 +13,7 @@ import {
   LINUX_DEB_OPTIONS,
   LINUX_DESKTOP_CATEGORIES,
   LINUX_EXECUTABLE_NAME,
+  LINUX_ICON_FILE,
   LINUX_LICENSE,
   LINUX_PACKAGE_NAME,
   linuxArtifacts,
@@ -48,18 +51,22 @@ describe('forge config (Linux packages)', () => {
 
   test('deb-options-as-specified', async () => {
     const deb = (await linuxMakerConfigs('x64')).get('deb');
+    const icon = path.resolve(fileURLToPath(new URL('../..', import.meta.url)), LINUX_ICON_FILE);
     // Exactly the spec's options: in particular no `scripts` (no maintainer scripts).
-    expect(deb?.config).toEqual({ options: { ...LINUX_DEB_OPTIONS, categories: [...LINUX_DESKTOP_CATEGORIES] } });
+    expect(deb?.config).toEqual({ options: { ...LINUX_DEB_OPTIONS, categories: [...LINUX_DESKTOP_CATEGORIES], icon } });
     expect(deb?.config.options).not.toHaveProperty('scripts');
+    expect(readFileSync(icon).subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
     expect(packageJson.license).toBe(LINUX_LICENSE);
   });
 
   test.each(LINUX_ARCHS)('appimage-options-as-specified (%s)', async (arch) => {
     const appImage = (await linuxMakerConfigs(arch)).get('AppImage');
+    const icon = path.resolve(fileURLToPath(new URL('../..', import.meta.url)), LINUX_ICON_FILE);
     expect(appImage?.config.options).toEqual({
       name: LINUX_PACKAGE_NAME,
       bin: LINUX_EXECUTABLE_NAME,
       categories: [...LINUX_DESKTOP_CATEGORIES],
+      icon,
       runtime: LINUX_APPIMAGE_RUNTIME[arch].url,
     });
     // A dated release, never the moving `continuous` tag.

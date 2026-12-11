@@ -48,6 +48,9 @@ export const WIN_SQUIRREL_OPTIONS = {
  */
 export const WIN_SIGNING_OPTIONS = ['certificateFile', 'certificatePassword', 'signWithParams', 'windowsSign'] as const;
 
+/** Windows `.exe` and Squirrel installer icon under `apps/desktop/`. */
+export const WIN_ICON_FILE = 'assets/icons/icon.ico';
+
 /** The Squirrel installer's file name. */
 export function winSetupExe(version: string, arch: WinArch): string {
   return `${WIN_PACKAGE_NAME}-${version}-${arch}-setup.exe`;

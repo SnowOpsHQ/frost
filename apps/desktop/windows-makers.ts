@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { MakerSquirrel } from '@electron-forge/maker-squirrel';
 import { MakerZIP } from '@electron-forge/maker-zip';
-import { WIN_ARCHS, WIN_SQUIRREL_OPTIONS, WIN_VERSION_STRINGS, winSetupExe, type WinArch } from '@app/specs/windows-package.spec';
+import { WIN_ARCHS, WIN_ICON_FILE, WIN_SQUIRREL_OPTIONS, WIN_VERSION_STRINGS, winSetupExe, type WinArch } from '@app/specs/windows-package.spec';
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+const WIN_ICON_PATH = path.resolve(import.meta.dirname, WIN_ICON_FILE);
 
 /**
  * The Squirrel options for `arch` (specs/windows-package.spec.ts `WIN_SQUIRREL_OPTIONS`, setup file
@@ -14,7 +16,7 @@ export function squirrelOptions(arch: string, appVersion: string = version) {
   if (!(WIN_ARCHS as readonly string[]).includes(arch)) {
     throw new Error(`forge.config: no Windows build for ${arch} (specs/windows-package.spec.ts WIN_ARCHS)`);
   }
-  return { ...WIN_SQUIRREL_OPTIONS, setupExe: winSetupExe(appVersion, arch as WinArch) };
+  return { ...WIN_SQUIRREL_OPTIONS, setupExe: winSetupExe(appVersion, arch as WinArch), setupIcon: WIN_ICON_PATH };
 }
 
 /**

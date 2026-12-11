@@ -125,28 +125,25 @@ export function GlobeIcon(props: IconProps) {
   );
 }
 
-/** frost's mark: a six-armed ice crystal, each arm with one pair of short branches. */
+/** frost's mark: the faceted hexagonal Crystal Prism (`docs/brand/mark.svg`). */
 export function FrostMark(props: IconProps) {
-  const arms = [0, 60, 120, 180, 240, 300];
   return (
     <svg
       className={props.className ? `mark ${props.className}` : 'mark'}
       viewBox="0 0 48 48"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.4"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
     >
-      {arms.map((angle) => (
-        <g key={angle} transform={`rotate(${angle} 24 24)`}>
-          <path d="M24 24V6" />
-          <path d="M18.5 9.5L24 14l5.5-4.5" />
-        </g>
-      ))}
-      <circle cx="24" cy="24" r="3.2" />
+      <polygon points="24,4 41.32,14 41.32,34 24,44 6.68,34 6.68,14" />
+      <polygon points="24,4 41.32,34 6.68,34" strokeOpacity="0.55" strokeWidth="1.5" />
+      <polygon points="24,44 6.68,14 41.32,14" strokeOpacity="0.55" strokeWidth="1.5" />
+      <polygon points="24,14 32.66,19 32.66,29 24,34 15.34,29 15.34,19" strokeWidth="1.7" />
+      <path d="M24 4V44M6.68 14L41.32 34M41.32 14L6.68 34" strokeOpacity="0.38" strokeWidth="1.4" />
     </svg>
   );
 }

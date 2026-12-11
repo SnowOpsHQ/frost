@@ -32,6 +32,9 @@ export const LINUX_LICENSE = 'AGPL-3.0-only';
 /** The freedesktop.org menu categories of the `.desktop` file, in the deb and the AppImage alike. */
 export const LINUX_DESKTOP_CATEGORIES = ['Network'] as const;
 
+/** Linux `.deb` (`/usr/share/pixmaps/frost.png`) and AppImage icon under `apps/desktop/`. */
+export const LINUX_ICON_FILE = 'assets/icons/icon.png';
+
 /**
  * `@electron-forge/maker-deb` options (electron-installer-debian). `bin` is the executable, since
  * the installer's default is the packaged `package.json#name` (`@app/desktop`). No `scripts`: the

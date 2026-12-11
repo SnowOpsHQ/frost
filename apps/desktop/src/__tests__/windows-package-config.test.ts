@@ -1,5 +1,7 @@
 // Spec: specs/windows-package.spec.ts · Acceptance: specs/windows-package.feature.md (Forge configuration)
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FuseV1Options } from '@electron/fuses';
 import type { MakerBase } from '@electron-forge/maker-base';
 import type { ForgeArch } from '@electron-forge/shared-types';
@@ -11,6 +13,7 @@ import {
   PACKAGED_ASAR_TOP_LEVEL,
   PACKAGED_RESOURCES_ALLOWLIST,
   WIN_ARCHS,
+  WIN_ICON_FILE,
   WIN_PACKAGE_NAME,
   WIN_SIGNING_OPTIONS,
   WIN_SQUIRREL_OPTIONS,
@@ -52,7 +55,9 @@ describe('forge config (Windows packages)', () => {
 
   test.each(WIN_ARCHS)('squirrel-options-as-specified (%s)', async (arch) => {
     const squirrel = (await windowsMakerConfigs(arch)).get('squirrel');
-    expect(squirrel?.config).toEqual({ ...WIN_SQUIRREL_OPTIONS, setupExe: winSetupExe(packageJson.version, arch) });
+    const setupIcon = path.resolve(fileURLToPath(new URL('../..', import.meta.url)), WIN_ICON_FILE);
+    expect(squirrel?.config).toEqual({ ...WIN_SQUIRREL_OPTIONS, setupExe: winSetupExe(packageJson.version, arch), setupIcon });
+    expect(readFileSync(setupIcon).subarray(0, 4)).toEqual(Buffer.from([0x00, 0x00, 0x01, 0x00]));
     expect(WIN_SQUIRREL_OPTIONS).toMatchObject({ name: WIN_PACKAGE_NAME, noMsi: true });
     // A valid NuGet id (the maker's default would be the packaged package.json#name, `@app/desktop`).
     expect(WIN_PACKAGE_NAME).toMatch(/^[A-Za-z0-9_.]+$/);

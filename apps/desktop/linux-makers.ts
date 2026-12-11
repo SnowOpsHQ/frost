@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { MakerDeb } from '@electron-forge/maker-deb';
 import { MakerAppImage } from '@reforged/maker-appimage';
 import {
@@ -5,8 +6,11 @@ import {
   LINUX_DEB_OPTIONS,
   LINUX_DESKTOP_CATEGORIES,
   LINUX_EXECUTABLE_NAME,
+  LINUX_ICON_FILE,
   LINUX_PACKAGE_NAME,
 } from '@app/specs/linux-package.spec';
+
+const LINUX_ICON_PATH = path.resolve(import.meta.dirname, LINUX_ICON_FILE);
 
 /**
  * The pinned AppImage runtime for `arch` (specs/linux-package.spec.ts `LINUX_APPIMAGE_RUNTIME`).
@@ -28,13 +32,14 @@ export function appImageRuntime(arch: string): string {
  */
 export function linuxMakers() {
   return [
-    new MakerDeb({ options: { ...LINUX_DEB_OPTIONS, categories: [...LINUX_DESKTOP_CATEGORIES] } }, ['linux']),
+    new MakerDeb({ options: { ...LINUX_DEB_OPTIONS, categories: [...LINUX_DESKTOP_CATEGORIES], icon: LINUX_ICON_PATH } }, ['linux']),
     new MakerAppImage(
       (arch) => ({
         options: {
           name: LINUX_PACKAGE_NAME,
           bin: LINUX_EXECUTABLE_NAME,
           categories: [...LINUX_DESKTOP_CATEGORIES],
+          icon: LINUX_ICON_PATH,
           runtime: appImageRuntime(arch),
         },
       }),

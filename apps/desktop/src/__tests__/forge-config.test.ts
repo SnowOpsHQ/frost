@@ -14,12 +14,14 @@ import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { VitePlugin } from '@electron-forge/plugin-vite';
 import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
 import {
+  APP_ICON_BASENAME,
   MAC_APP_CATEGORY,
   MAC_ARCHS,
   MAC_BUNDLE_ID,
   MAC_DMG_FORMAT,
   MAC_ENTITLEMENTS,
   MAC_EXECUTABLE_NAME,
+  MAC_ICON_FILE,
   MAC_PRODUCT_NAME,
   MAC_SIGNING_ENV,
   PACKAGED_FUSES,
@@ -86,14 +88,18 @@ describe('forge config (macOS package)', () => {
 
   test('identifies-the-mac-bundle', () => {
     const { packagerConfig } = makeForgeConfig({});
+    const desktopDir = fileURLToPath(new URL('../..', import.meta.url));
     expect(packagerConfig).toMatchObject({
       name: MAC_PRODUCT_NAME,
       executableName: MAC_EXECUTABLE_NAME,
       appBundleId: MAC_BUNDLE_ID,
       appCategoryType: MAC_APP_CATEGORY,
+      icon: path.resolve(desktopDir, APP_ICON_BASENAME),
       darwinDarkModeSupport: true,
       asar: { unpack: PACKAGED_ASAR_UNPACK },
     });
+    const icns = readFileSync(path.resolve(desktopDir, MAC_ICON_FILE));
+    expect(icns.subarray(0, 4).toString('ascii')).toBe('icns');
     expect(packageJson.productName).toBe(MAC_PRODUCT_NAME);
   });
 
@@ -177,10 +183,11 @@ describe('forge config (macOS package)', () => {
 
   test('makes-zip-and-dmg', async () => {
     const byName = await makers();
+    const desktopDir = fileURLToPath(new URL('../..', import.meta.url));
     expect([...byName.keys()].sort()).toEqual(['dmg', 'zip']);
     expect(byName.get('zip')?.platforms.sort()).toEqual(['darwin', 'linux']);
     expect(byName.get('dmg')?.platforms).toEqual(['darwin']);
-    expect(byName.get('dmg')?.config).toMatchObject({ format: MAC_DMG_FORMAT });
+    expect(byName.get('dmg')?.config).toMatchObject({ format: MAC_DMG_FORMAT, icon: path.resolve(desktopDir, MAC_ICON_FILE) });
   });
 
   test('linux-build-unaffected', async () => {
