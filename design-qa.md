@@ -17,12 +17,12 @@ and keyboard navigation checks also passed.
 
 **P2 fixed in code · Windows caption buttons.** Main previously followed the OS even after
 the user picked a different theme. The sending window now receives the matching caption
-palette. Tests cover overriding the OS scheme and returning to System. The native Windows
-test still needs a Windows runner. Forced colors temporarily take precedence without
-overwriting the saved preference.
+palette. On Windows, `theme-matches-window-controls` checks the native call when switching
+to Dark, Light and back to System. Forced colors temporarily take precedence without
+overwriting the saved preference. Checking the visible result with a Windows contrast theme
+is a separate manual step.
 
-No P0, P1 or P2 design findings remain in the tested states. The Linux CI screenshot update
-is a separate outstanding verification step.
+No P0, P1 or P2 design findings remain in the tested states.
 
 ## Visual comparison
 
@@ -94,15 +94,21 @@ and Back to findings returns focus to the original row.
   its worker. Replaying Permission Prompt Bar and Error View together matched all four images.
   After the native fixes, six of the eight local captures matched the first Margin build
   exactly. The two others varied by 1 and 529 pixels, both below the suite's 0.2% threshold.
+- The [Linux capture run](https://github.com/SnowOpsHQ/frost/actions/runs/48982644024)
+  produced the eight requested baselines. Only the check for missing committed images failed,
+  as expected. In Light and Dark, the regular and narrow Overview captures show the findings
+  above the scores. The Theme control stays in the App Settings header at both scroll positions.
+  Comparing the old and new images also showed minor pixel differences along the edges of
+  the active tab and SEO Rail icons. Neither moved.
 
 ## Implementation checklist
 
 - [x] Check System, Light and Dark in App Settings, including relaunch, forced colors and unavailable storage.
 - [x] Verify selection, inspection, return, explicit scroll, stale images and reduced motion.
 - [x] Verify the SEO Rail stays available while the Agent Panel temporarily folds the SEO Sheet.
-- [ ] Refresh the eight intended screenshots using the [Linux CI procedure](specs/visual-baseline.feature.md#baseline-procedure).
+- [x] Refresh the eight intended screenshots using the [Linux CI procedure](specs/visual-baseline.feature.md#baseline-procedure).
   Local screenshots were excluded from the baseline directory.
 - [x] Verify the native macOS controls and sample renderer frame pacing on physical hardware.
-- [ ] Verify native Windows caption buttons and contrast themes, and check spoken screen reader output.
+- [ ] Visually check Windows caption buttons with contrast themes and listen to screen reader output.
 
 Local design QA final result: passed
