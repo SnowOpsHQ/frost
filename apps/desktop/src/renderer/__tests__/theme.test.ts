@@ -2,11 +2,24 @@
 // Spec: specs/margin.feature.md, App Settings
 import { afterEach, expect, test, vi } from 'vitest';
 
+const setWindowTheme = vi.hoisted(() => vi.fn());
+vi.mock('../ipc', () => ({ actions: { setWindowTheme } }));
+
 afterEach(() => {
+  setWindowTheme.mockClear();
   vi.restoreAllMocks();
   vi.resetModules();
   localStorage.clear();
   delete document.documentElement.dataset.theme;
+});
+
+test('theme-matches-window-controls on initial load and preference changes', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  localStorage.setItem('frost.theme', 'dark');
+  const theme = await import('../theme');
+  theme.setTheme('light');
+  theme.setTheme('system');
+  expect(setWindowTheme.mock.calls).toEqual([['dark'], ['light'], ['system']]);
 });
 
 test('theme-survives-reload', async () => {

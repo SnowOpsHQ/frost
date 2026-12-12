@@ -30,7 +30,7 @@ import {
 import { CHROME_ROW_HEIGHT_PX } from '@app/specs/tabs.spec';
 import { HARDENED_WEB_PREFERENCES } from '@app/specs/window-hardening.spec';
 import type { FakeBrowserWindow } from '../../test/electron-fake';
-import { createMainWindow, loadRenderer } from '../window';
+import { createMainWindow, loadRenderer, setWindowTheme } from '../window';
 
 vi.mock('electron', async () => (await import('../../test/electron-fake')).electronFake());
 
@@ -138,6 +138,29 @@ describe('main window', () => {
   });
 
   // Acceptance: specs/tabs.feature.md (The chrome row: the row is the window's title bar)
+  // specs/margin.feature.md, App Settings
+  test.each(PLATFORMS)('theme-matches-window-controls (%s)', async (platform) => {
+    const { nativeTheme } = (await import('electron')) as unknown as { nativeTheme: NodeJS.EventEmitter & { shouldUseDarkColors: boolean } };
+    nativeTheme.shouldUseDarkColors = false;
+    const win = onPlatform(platform, createMainWindow);
+    const overlay = (win as unknown as FakeBrowserWindow).setTitleBarOverlay;
+    try {
+      setWindowTheme(win, 'dark');
+      nativeTheme.emit('updated');
+      setWindowTheme(win, 'light');
+      nativeTheme.shouldUseDarkColors = true;
+      nativeTheme.emit('updated');
+      setWindowTheme(win, 'system');
+      nativeTheme.shouldUseDarkColors = false;
+      nativeTheme.emit('updated');
+      const { light, dark } = TITLE_BAR_OVERLAY_COLOURS;
+      expect(overlay.mock.calls).toEqual(platform === 'win32' ? [[dark], [light], [dark], [light]] : []);
+    } finally {
+      nativeTheme.shouldUseDarkColors = false;
+      nativeTheme.removeAllListeners('updated');
+    }
+  });
+
   test.each(PLATFORMS)('title-bar-overlay-follows-the-theme (%s)', async (platform) => {
     const { nativeTheme } = (await import('electron')) as unknown as { nativeTheme: NodeJS.EventEmitter & { shouldUseDarkColors: boolean } };
     nativeTheme.shouldUseDarkColors = true;

@@ -80,6 +80,12 @@ export type HistoryRemoveInput = z.infer<typeof HistoryRemoveInputSchema>;
 export const SetSearchEngineInputSchema = z.strictObject({ engine: z.enum(SEARCH_ENGINE_IDS) });
 export type SetSearchEngineInput = z.infer<typeof SetSearchEngineInputSchema>;
 
+/** App Settings, specs/margin.feature.md. Only the sender owns the window, main supplies the colors. */
+export const SetWindowThemeInputSchema = z.strictObject({ theme: z.enum(['system', 'light', 'dark']) });
+export type WindowTheme = z.infer<typeof SetWindowThemeInputSchema>['theme'];
+/** No caller-supplied coordinates. See specs/tabs.feature.md, wide-window-buttons-fit-the-row. */
+export const FitWindowButtonsInputSchema = z.strictObject({});
+
 /**
  * Phase 11 Task 10 (Decision 13): `history.retention` answers, and `history.setRetention` stores, how
  * long visits are kept and whether visits to project pages are kept whatever that is.

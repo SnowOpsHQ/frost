@@ -27,9 +27,10 @@ import './settings.css';
 // sign-in that waits for its confirmation; closed by Close, Esc, History opening, another tab or a new
 // document. While a confirmation waits, History and page changes leave it open and Close / Esc cancel
 // the sign-in first, so a waiting confirmation is never hidden. When it closes and focus was inside it,
-// focus goes to the page (else the address bar). Every value comes from main; every change is a procedure.
+// focus goes to the page (else the address bar). The settings sections use main's values and procedures.
 // A section this build has nothing for (accounts or Search Console unconfigured, as main says) is left
 // out, and a request for it lands on the top of the sheet (`settingsSectionsShown`, `settingsLanding`).
+// The header's Theme is a local chrome preference with native Windows colors synced through main.
 // The section list marks the section in view as the content scrolls (`settingsSectionInView`); a
 // request marks its own section until the content is scrolled again.
 

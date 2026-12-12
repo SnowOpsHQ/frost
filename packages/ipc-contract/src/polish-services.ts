@@ -1,4 +1,5 @@
 import type { HistoryClearRange, HistoryRetention, HistoryRetentionResult, SearchEngineId } from '@app/specs/browser-polish.spec';
+import type { WindowTheme } from '@app/specs/browser-polish.schema';
 
 // Browser polish as the `find.*`, `history.*` and `settings.*` procedures see it (Phase 2.5 Task 6;
 // acceptance `browser-polish.feature.md`). Main implements them (the browser controller, the
@@ -85,6 +86,10 @@ export interface HistoryService {
 }
 
 export interface SettingsService {
+  /** Apply the wider macOS controls' predefined insets only to the sending window. */
+  fitWindowButtons(windowId: number): void;
+  /** Synchronize only the sending window's caption buttons with the App Settings preference. */
+  setWindowTheme(windowId: number, theme: WindowTheme): void;
   /** Stores the engine choice and uses it at once; `false` when it could not be stored. Never rejects. */
   setSearchEngine(engine: SearchEngineId): Promise<boolean>;
 }

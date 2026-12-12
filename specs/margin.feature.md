@@ -14,6 +14,16 @@ The example article belongs to a website. No fixture text, pictures or scores sh
 - **Scenario: theme-survives-reload** — Read the choice from the chrome's own local storage before
   mounting React. Ignore invalid input, tolerate denied storage and allow a session-only choice.
   Reopening App Settings or the app restores the chosen preference when storage is available.
+- **Scenario: theme-matches-window-controls** — On Windows, the Chrome Row and caption
+  buttons use the same palette. At startup and on user changes the chrome sends only its
+  preference through `settings.setWindowTheme`. Main accepts a validated choice from the
+  guarded sender and updates only that window. A fixed choice survives OS updates. System
+  immediately resumes following native colors. macOS traffic lights and Linux frames stay native.
+- **Scenario: theme-keeps-page-appearance** — Changing the browser theme leaves the active
+  site's preferred color scheme, document and reading position intact.
+- **Scenario: theme-respects-forced-colors** — When a system contrast theme forces colors,
+  use its light or dark palette for the browser and window controls. Keep the user's saved
+  choice in App Settings and restore it when forced colors turn off.
 
 ## Overview and Images
 

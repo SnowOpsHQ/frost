@@ -85,14 +85,15 @@ Phase 1 Task 2. Each scenario maps to one named test.
     and dragging stay the OS's", on the user's request): on macOS and Windows the window draws no title
     bar strip of its own above the row, and the OS's window controls are drawn over the row's ends.
     - **macOS:** `titleBarStyle: 'hidden'` keeps the traffic lights, placed at `TRAFFIC_LIGHT_POSITION`
-      so they sit vertically centred in the row; Back starts right of their zone
+      so they sit vertically centred in the row. On a measured 100 × 54 zone, use
+      `WIDE_TRAFFIC_LIGHT_POSITION` for the wider native controls. Back starts right of their zone
       (`TRAFFIC_LIGHTS_ZONE_PX`, as much room after the lights as before them). In native fullscreen,
       where the lights are gone, the row starts at its `--space-4` again.
     - **Windows:** `titleBarStyle: 'hidden'` with a title bar overlay: the minimise, maximise and close
       buttons are drawn over the row's right end, `TITLE_BAR_OVERLAY_HEIGHT_PX` (the row's height) high,
       in the row's own colours (`TITLE_BAR_OVERLAY_COLOURS`: the row's `--bg-window` behind and the
-      tools' `--text-muted` for the symbols, light or dark as the OS theme is, which main follows on
-      `nativeTheme`'s `updated`). The row's last tool ends `WINDOW_DRAG_STRIP_PX` left of the buttons
+      tools' `--text-muted` for the symbols). The App Settings theme applies here too. Only
+      System follows `nativeTheme`'s `updated`. The row's last tool ends `WINDOW_DRAG_STRIP_PX` left of the buttons
       (`CAPTION_BUTTONS_WIDTH_PX` wide). In fullscreen Windows hides the buttons but the overlay still
       reports their room (Electron 45), so the row keeps its end inset; frost's window is fullscreen on
       Windows only while a page is (HTML fullscreen), and then the page covers the row.
@@ -427,7 +428,7 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   in the OS theme's `TITLE_BAR_OVERLAY_COLOURS`; on Linux none of `frame`, `titleBarStyle`,
   `titleBarOverlay` and `trafficLightPosition`; never `frame`; `title` is `frost` and the webPreferences
   are unchanged on all three.
-- **Scenario: title-bar-overlay-follows-the-theme** — on Windows, when `nativeTheme` turns dark and
+- **Scenario: title-bar-overlay-follows-the-theme** — on Windows with System, when `nativeTheme` turns dark and
   emits `updated`, the window's overlay is set to the dark colours, and back to the light ones; once
   the window is closed the theme no longer touches it. On macOS and Linux the theme never sets an
   overlay.
@@ -591,7 +592,8 @@ width, as a narrower or wider page sheet would lay it out).
 - **Scenario: chrome-row-is-the-title-bar** — on macOS and Windows the content starts at the window's
   top (content bounds' top and height equal the window's) and the Window Controls Overlay is visible;
   on macOS Back starts at the overlay's `titlebar-area-x`, which is `TRAFFIC_LIGHTS_ZONE_PX`, the
-  overlay's height is the row's (the lights' box) and the lights' position is `TRAFFIC_LIGHT_POSITION`; on Windows the last tool ends at least `WINDOW_DRAG_STRIP_PX`
+  overlay's height is the row's (the lights' box) and the lights' position is `TRAFFIC_LIGHT_POSITION`
+  or `WIDE_TRAFFIC_LIGHT_POSITION` depending on their native size. On Windows the last tool ends at least `WINDOW_DRAG_STRIP_PX`
   left of the caption buttons (the overlay's titlebar area's right edge, `CAPTION_BUTTONS_WIDTH_PX` from
   the window's right edge) and the overlay is the row's height; on Linux there is no visible
   overlay and the row's padding is `--space-4` at both ends. On all three the row's `app-region` is
@@ -602,6 +604,10 @@ width, as a narrower or wider page sheet would lay it out).
   `app-region: drag !important` on its root, body, a button, the button's `::before` and an element in
   a shadow tree: on macOS and Windows all five resolve `none`, and again in the next document the
   tab loads; on Linux they stay `drag` (nothing is inserted; the frame ignores them).
+- **Scenario: wide-window-buttons-fit-the-row** — Only a visible native overlay with the measured
+  100 × 54 zone requests `settings.fitWindowButtons`. Main takes the window ID from the verified
+  sender and supplies the fixed position itself. Never allow a custom coordinate or a different
+  window ID. The resulting 94 × 56 zone must not retrigger the adjustment.
 - **Scenario: fullscreen-row-takes-the-full-width** (macOS) — in native fullscreen the traffic lights'
   inset is gone: Back starts at the row's `--space-4`; leaving fullscreen brings the inset back.
 - **Scenario: arrow-focus-brings-the-whole-tab-in** — in a 1280px window with 20 tabs and the first

@@ -9,6 +9,18 @@ user a redundant audit. Overview now checks the live match when restored. It dis
 The [return capture](docs/ui-reference/browser-perspectives/qa/more.webp) and
 `margin-rechecks-on-return` cover both outcomes. The final run had no page or console errors.
 
+**P2 resolved · macOS Chrome Row.** On macOS 27 the wider traffic lights initially occupied
+100 × 54 DIP, moving Back six pixels right and leaving the controls one pixel above center.
+Frost checks the native overlay and adjusts the insets for this geometry only. The post-fix
+`chrome-row-is-the-title-bar` check measured the intended 94 × 56 DIP zone. The narrow-window
+and keyboard navigation checks also passed.
+
+**P2 fixed in code · Windows caption buttons.** Main previously followed the OS even after
+the user picked a different theme. The sending window now receives the matching caption
+palette. Tests cover overriding the OS scheme and returning to System. The native Windows
+test still needs a Windows runner. Forced colors temporarily take precedence without
+overwriting the saved preference.
+
 No P0, P1 or P2 design findings remain in the tested states. The Linux CI screenshot update
 is a separate outstanding verification step.
 
@@ -54,26 +66,43 @@ skips both effects. A separate 1280 × 800 X11 run toggled the missing-alt findi
 after four warm-ups. From a programmatic click to the observed `aria-expanded` change,
 median latency was 0.9 ms and p95 was 1.0 ms. This measures the DOM update only. Page Card
 bounds held for all 400 animation frame samples. Seven frame intervals exceeded 33.4 ms on
-the virtual display. Hardware frame pacing and end-to-end input latency remain unmeasured.
+the virtual display.
 
-- 3,941 unit tests passed across desktop, SEO core and IPC contract. Three were skipped.
-  93 distinct Electron checks passed across runs, including keyboard focus, theme persistence,
-  Quick open, narrow Agent Panel behavior, live target loss and external URL handling.
-  Type checks, Electronegativity and Semgrep passed.
+On an Apple silicon Mac with motion enabled at the same viewport size, all 400 frame samples
+held the Page Card in place. The median DOM update took 1.6 ms and p95 took 2.0 ms. The
+95th percentile frame interval was 6.8 ms. No interval exceeded 33.4 ms. These are renderer
+timings from a local fixture. They do not measure input-to-display latency. A keyboard-only
+pass also confirmed that Enter opens the finding, Tab reaches the copy and inspect actions,
+and Back to findings returns focus to the original row.
+
+- The final Linux unit results were 3,416 desktop, 347 SEO core and 184 IPC contract tests
+  passed, with three desktop tests skipped. The account loopback timeout test failed under
+  load once, then passed in isolation and in a complete rerun of all 391 desktop test files.
+  The desktop and IPC type checks passed. Semgrep reported zero findings and
+  Electronegativity reported only the nine accepted findings.
+- The initial implementation passed 93 distinct Linux Electron checks across runs, including
+  Quick open, narrow Agent Panel behavior, live target loss and external URL handling. After
+  the native changes, 15 App Settings checks passed on Linux. The Windows-only check was skipped.
+  On macOS, 22 targeted Electron checks and 133 unit tests passed. A full browser relaunch
+  restored the theme. The site's color scheme, document and scroll position survived switching
+  themes on both platforms.
 - The committed CI screenshots failed locally in 39 groups. A controlled comparison rendered
   49 states in both themes from the unchanged `dff9c2f0` build and Margin on the same Linux
   host. **90 of 98 images matched byte for byte.** The remaining eight
   are Overview, narrow Overview and the top and lower App Settings captures in both themes.
   The Error View initially inherited a different SEO Panel after a failed test restarted
   its worker. Replaying Permission Prompt Bar and Error View together matched all four images.
+  After the native fixes, six of the eight local captures matched the first Margin build
+  exactly. The two others varied by 1 and 529 pixels, both below the suite's 0.2% threshold.
 
 ## Implementation checklist
 
-- [x] Check System, Light and Dark in App Settings, including reload and unavailable storage.
+- [x] Check System, Light and Dark in App Settings, including relaunch, forced colors and unavailable storage.
 - [x] Verify selection, inspection, return, explicit scroll, stale images and reduced motion.
 - [x] Verify the SEO Rail stays available while the Agent Panel temporarily folds the SEO Sheet.
 - [ ] Refresh the eight intended screenshots using the [Linux CI procedure](specs/visual-baseline.feature.md#baseline-procedure).
   Local screenshots were excluded from the baseline directory.
-- [ ] Check native window controls on Windows and macOS, screen reader output and hardware frame pacing.
+- [x] Verify the native macOS controls and sample renderer frame pacing on physical hardware.
+- [ ] Verify native Windows caption buttons and contrast themes, and check spoken screen reader output.
 
 Local design QA final result: passed

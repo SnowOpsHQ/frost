@@ -1,7 +1,10 @@
+import type { WindowTheme } from '@app/specs/browser-polish.schema';
+import { actions } from './ipc';
+
 // specs/margin.feature.md. Scope the choice to app:// chrome. Changing Electron's nativeTheme
 // globally would also change the pages under inspection, including the results of future audits.
 const storageKey = 'frost.theme';
-export type Theme = 'system' | 'light' | 'dark';
+export type Theme = WindowTheme;
 
 function read(): Theme {
   try {
@@ -16,14 +19,22 @@ function read(): Theme {
 let preference = read();
 export const currentTheme = () => preference;
 const system = window.matchMedia?.('(prefers-color-scheme: dark)');
+const forced = window.matchMedia?.('(forced-colors: active)');
+const effectivePreference = () => forced?.matches ? 'system' : preference;
 
 function applyTheme() {
-  document.documentElement.dataset.theme = preference === 'system' ? (system?.matches ? 'dark' : 'light') : preference;
+  const choice = effectivePreference();
+  document.documentElement.dataset.theme = choice === 'system' ? (system?.matches ? 'dark' : 'light') : choice;
+}
+
+function applyPreference() {
+  applyTheme();
+  if (navigator.userAgent.includes('Windows')) void actions.setWindowTheme(effectivePreference());
 }
 
 export function setTheme(theme: Theme) {
   preference = theme;
-  applyTheme();
+  applyPreference();
   try {
     window.localStorage.setItem(storageKey, theme);
   } catch {
@@ -32,5 +43,6 @@ export function setTheme(theme: Theme) {
 }
 
 // Loaded once before the first React render. No listener to attach on every settings visit.
-applyTheme();
+applyPreference();
 system?.addEventListener('change', applyTheme);
+forced?.addEventListener('change', applyPreference);

@@ -20,6 +20,7 @@ import { GSC_SCOPE, GscStatusSchema, type GscStatus } from '@app/specs/gsc.schem
 import { IPC_BRIDGE_KEY } from '@app/specs/ipc-transport.spec';
 import { TELEMETRY_CONFIG_ENV, TelemetryStateSchema, type TelemetryState } from '@app/specs/telemetry-consent.schema';
 import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
+import { TITLE_BAR_OVERLAY_COLOURS } from '@app/specs/title-bar.spec';
 import { startFakeBackend, type FakeBackend } from './fake-backend';
 import { startFakeGoogle, type FakeGoogle } from './fake-google';
 import { startFakeTelemetry, type FakeTelemetry } from './fake-telemetry';
@@ -35,7 +36,7 @@ let site: { origin: string; close(): Promise<void> };
 let profile: string;
 let app: ElectronApplication | undefined;
 let page: Page;
-const { go, contentsIdAt, menu, press, chromeCaughtUp } = chromeHelpers(
+const { go, contentsIdAt, run, menu, press, chromeCaughtUp } = chromeHelpers(
   () => app!,
   () => page,
 );
@@ -144,8 +145,84 @@ test('theme-survives-reload', async () => {
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
   await gear().click();
   await expect(theme).toHaveValue('dark');
+  await closeApp(app);
+  app = undefined;
+  await launch();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await gear().click();
+  const restored = page.getByRole('combobox', { name: 'Theme' });
+  await expect(restored).toHaveValue('dark');
+  await restored.selectOption('system');
+  await page.getByTestId('settings-close').click();
+});
+
+test('theme-respects-forced-colors', async () => {
+  const theme = page.getByRole('combobox', { name: 'Theme' });
+  await gear().click();
+  await theme.selectOption('dark');
+  try {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: 'light' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 2000 });
+    await expect(theme).toHaveValue('dark');
+    await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  } finally {
+    await page.emulateMedia({ forcedColors: null, colorScheme: null });
+  }
   await theme.selectOption('system');
   await page.getByTestId('settings-close').click();
+});
+
+// specs/margin.feature.md. The Chrome Row can change color independently of the active site.
+test('theme-keeps-page-appearance', async () => {
+  const url = `${site.origin}/appearance`;
+  await go(url);
+  const id = await contentsIdAt(url);
+  await expect.poll(viewHeight).toBeGreaterThan(0);
+  await run(id, 'document.body.append(...Array.from({length: 200}, () => document.createElement("br"))); window.scrollTo(0, 560)');
+  const state = () => run(id, '({ dark: matchMedia("(prefers-color-scheme: dark)").matches, start: performance.timeOrigin, y: scrollY })');
+  const before = await state();
+  expect(before).toMatchObject({ y: 560 });
+  await gear().click();
+  const theme = page.getByRole('combobox', { name: 'Theme' });
+  for (const choice of ['dark', 'light', 'system']) {
+    await theme.selectOption(choice);
+    expect(await state()).toEqual(before);
+  }
+  await page.keyboard.press('Escape');
+  await expect.poll(viewHeight).toBeGreaterThan(0);
+  expect(await state()).toEqual(before);
+});
+
+test('theme-matches-window-controls', async () => {
+  test.skip(process.platform !== 'win32', 'Only Windows draws the colored caption overlay');
+  // Record the real call after it succeeds. Restore the method even on a failed assertion.
+  await app!.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]!;
+    const original = win.setTitleBarOverlay;
+    const record = { last: {}, restore: () => { win.setTitleBarOverlay = original; } };
+    Object.assign(globalThis, { __frostCaption: record });
+    win.setTitleBarOverlay = function (options) {
+      original.call(this, options);
+      record.last = options;
+    };
+  });
+  try {
+    await gear().click();
+    for (const choice of ['dark', 'light', 'system'] as const) {
+      await page.getByRole('combobox', { name: 'Theme' }).selectOption(choice);
+      const dark = choice === 'system' ? await app!.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors) : choice === 'dark';
+      await expect.poll(() => app!.evaluate(() => (globalThis as unknown as { __frostCaption: { last: object } }).__frostCaption.last))
+        .toEqual(TITLE_BAR_OVERLAY_COLOURS[dark ? 'dark' : 'light']);
+    }
+    await page.keyboard.press('Escape');
+  } finally {
+    await app!.evaluate(() => {
+      const g = globalThis as unknown as { __frostCaption?: { restore(): void } };
+      g.__frostCaption?.restore();
+      delete g.__frostCaption;
+    });
+  }
 });
 
 test('settings-opens-from-palette-and-menu', async () => {

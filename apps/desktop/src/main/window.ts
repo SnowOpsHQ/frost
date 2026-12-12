@@ -2,6 +2,7 @@ import path from 'node:path';
 import { BrowserWindow, nativeTheme, WebContentsView } from 'electron';
 import { APP_ENTRY_URL } from '@app/specs/app-protocol.spec';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
+import type { WindowTheme } from '@app/specs/browser-polish.schema';
 import { CHROME_MIN_CONTENT_WIDTH_PX } from '@app/specs/tabs.spec';
 import { isLocationPartition, LOCATION_WEBRTC_POLICY } from '@app/specs/location-profiles.spec';
 import { chromeRowInset, PAGE_NO_DRAG_CSS, rowIsTitleBar, titleBarOverlayColours, titleBarWindowOptions, type TitleBarPlatform } from '@app/specs/title-bar.spec';
@@ -44,11 +45,26 @@ export function createMainWindow(): BrowserWindow {
   return win;
 }
 
-/** Windows: the caption buttons' overlay takes the row's colours again whenever the OS theme changes. */
+// Only Windows has a themed caption overlay. A global nativeTheme override would affect sites.
+const captionThemes = new WeakMap<BrowserWindow, WindowTheme>();
+
+export function setWindowTheme(win: BrowserWindow, theme: WindowTheme): void {
+  if (!captionThemes.has(win)) return;
+  captionThemes.set(win, theme);
+  const dark = theme === 'system' ? nativeTheme.shouldUseDarkColors : theme === 'dark';
+  win.setTitleBarOverlay(titleBarOverlayColours(dark));
+}
+
 function overlayFollowsTheme(win: BrowserWindow): void {
-  const follow = () => win.setTitleBarOverlay(titleBarOverlayColours(nativeTheme.shouldUseDarkColors));
+  captionThemes.set(win, 'system');
+  const follow = () => {
+    if (captionThemes.get(win) === 'system') setWindowTheme(win, 'system');
+  };
   nativeTheme.on('updated', follow);
-  win.once('closed', () => nativeTheme.off('updated', follow));
+  win.once('closed', () => {
+    captionThemes.delete(win);
+    nativeTheme.off('updated', follow);
+  });
 }
 
 /**

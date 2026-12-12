@@ -36,6 +36,8 @@ function fakes() {
   } satisfies HistoryService;
   const settings = {
     setSearchEngine: vi.fn(async (_engine: string) => true),
+    setWindowTheme: vi.fn(),
+    fitWindowButtons: vi.fn(),
   } satisfies SettingsService;
   return { find, history, settings };
 }
@@ -81,6 +83,8 @@ const VALID_INPUT: Record<string, unknown> = {
   'history.setRetention': { retention: '7d', keepProjectPages: false },
   'history.clearRange': { range: 'hour' },
   'settings.setSearchEngine': { engine: 'duckduckgo' },
+  'settings.setWindowTheme': { theme: 'dark' },
+  'settings.fitWindowButtons': {},
 };
 const PATHS = Object.keys(VALID_INPUT);
 const untouched = (all: Fakes) => {
@@ -99,6 +103,26 @@ async function expectRefused(bad: Record<string, unknown[]>): Promise<void> {
 }
 
 describe('browser polish router', () => {
+  // specs/tabs.feature.md
+  test('wide-window-buttons-fit-the-row for the sender only', async () => {
+    const all = fakes();
+    await expect(procedure(ctxFor(all), 'settings.fitWindowButtons')({})).resolves.toBeNull();
+    expect(all.settings.fitWindowButtons).toHaveBeenCalledExactlyOnceWith(WINDOW_ID);
+    await expectRefused({ 'settings.fitWindowButtons': [{ windowId: 5 }, { x: 20, y: 20 }] });
+  });
+
+  // specs/margin.feature.md. Only a preference can cross the bridge.
+  test('theme-matches-window-controls for the sender only', async () => {
+    const all = fakes();
+    for (const theme of ['system', 'dark', 'light']) {
+      await expect(procedure(ctxFor(all), 'settings.setWindowTheme')({ theme })).resolves.toBeNull();
+      expect(all.settings.setWindowTheme).toHaveBeenLastCalledWith(WINDOW_ID, theme);
+    }
+    await expectRefused({
+      'settings.setWindowTheme': [{}, { theme: '#123456' }, { theme: 'light', windowId: 1 }, { theme: 'dark', symbolColor: 'red' }],
+    });
+  });
+
   test('polish-router-guards-and-validates', async () => {
     const paths = Object.keys(appRouter._def.procedures).filter((p) => /^(find|history|settings)\./.test(p));
     expect(paths.sort()).toEqual([...PATHS].sort());

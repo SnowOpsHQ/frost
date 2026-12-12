@@ -6,6 +6,7 @@ import { app, BrowserWindow, clipboard, ipcMain, Menu, net, safeStorage, session
 import { appRouter, createSenderPolicy } from '@app/ipc-contract';
 import { attachIpcHandler } from '@app/ipc-contract/main';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
+import { WIDE_TRAFFIC_LIGHT_POSITION } from '@app/specs/title-bar.spec';
 import { createAccountMain } from './account/main';
 import { createWindowRegistry } from './app-windows';
 import { createGscMain } from './gsc/main';
@@ -58,7 +59,7 @@ import { handleSquirrelEvent } from './update/squirrel-events';
 import { startUpdateService } from './update/service';
 import { startSyncService } from './sync/service';
 import { createTelemetryMain } from './telemetry/main';
-import { createMainWindow, createTabView, loadRenderer } from './window';
+import { createMainWindow, createTabView, loadRenderer, setWindowTheme } from './window';
 import { createAgentService } from './agent/wire';
 import { aiSearchAdapter, gscAdapter, intentAdapter, probesAdapter, serpAdapter } from './agent/ports';
 import { setupAiSearch } from './ai-search';
@@ -551,7 +552,18 @@ function start(): void {
           settings: sessionStore.settings,
           log: logSession,
         }),
-        settings: searchEngine,
+        settings: {
+          setSearchEngine: searchEngine.setSearchEngine,
+          fitWindowButtons: (windowId) => {
+            if (process.platform !== 'darwin') return;
+            const win = BrowserWindow.fromId(windowId);
+            if (win && !win.isDestroyed() && !win.isFullScreen()) win.setWindowButtonPosition(WIDE_TRAFFIC_LIGHT_POSITION);
+          },
+          setWindowTheme: (windowId, theme) => {
+            const win = BrowserWindow.fromId(windowId);
+            if (win && !win.isDestroyed()) setWindowTheme(win, theme);
+          },
+        },
         update: update.service,
         // The SERP overlay (specs/serp-overlay.feature.md).
         serp: serp.service,

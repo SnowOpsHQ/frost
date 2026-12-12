@@ -110,8 +110,9 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   the icon's `stroke` now (its only `currentColor`), the same pixels. Under forced colours a mark
   coloured by `stroke` keeps its token, where `color` gave `CanvasText`: the lock and the verdict icons
   stay above 3:1 on the forced `Canvas` only because Chromium makes `prefers-color-scheme` follow the
-  contrast theme (`--ok` is about 3.2–3.3:1 on a light `Canvas`, about 12:1 on black), and nothing
-  verifies this on Windows.
+  contrast theme (`--ok` is about 3.2–3.3:1 on a light `Canvas`, about 12:1 on black).
+  While forced colors are active, `theme-respects-forced-colors` follows that scheme even
+  with a saved Light or Dark preference. Native Windows contrast themes still need a visual check.
 - **Text the Signal values left too faint.** A few rules drew text in a token whose Signal value
   falls under 4.5:1 where they use it; the values step points them at a token that passes
   (`TEXT_COLOUR_RULES`), and each pair joins `CONTRAST_PAIRS`. The status bar's failed-overrides
