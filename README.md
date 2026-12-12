@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg" />
-    <img alt="frost" src="docs/brand/lockup-light.svg" height="64" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.png" />
+    <img alt="frost" src="docs/brand/lockup-light.png" height="64" />
   </picture>
 </p>
 
@@ -218,7 +218,7 @@ sender guard · SQLite + Drizzle (local-first) · Vercel AI-SDK agent · securit
 telemetry designed in from commit #1.
 
 ## Brand
-<p><img src="docs/brand/mark-color.svg" alt="The frost Crystal Prism mark" width="64" height="64" /></p>
+<p><img src="apps/desktop/assets/icons/icon.png" alt="The frost Crystal Prism app icon" width="96" height="96" /></p>
 
 frost's mark is the **Crystal Prism**: a faceted hexagonal crystal on an obsidian tile, refracting
 cool silver and indigo (`#4f46e5`, the app's Signal accent). The wordmark is a lowercase `frost`,
@@ -227,9 +227,10 @@ specified in Geist Sans semi-bold. The palette, type and asset notes are in
 
 | Asset | Use |
 |---|---|
+| [`lockup-light.png`](docs/brand/lockup-light.png) / [`lockup-dark.png`](docs/brand/lockup-dark.png) | The app icon and wordmark, for light and dark backgrounds (used above) |
 | [`mark.svg`](docs/brand/mark.svg) | Monochrome mark (`currentColor`) for inline and single-color use |
-| [`mark-color.svg`](docs/brand/mark-color.svg) | Full-color app tile |
-| [`lockup-light.svg`](docs/brand/lockup-light.svg) / [`lockup-dark.svg`](docs/brand/lockup-dark.svg) | Mark and wordmark, for light and dark backgrounds |
+| [`mark-color.svg`](docs/brand/mark-color.svg) | Simplified flat vector of the app tile, for small sizes |
+| [`lockup-light.svg`](docs/brand/lockup-light.svg) / [`lockup-dark.svg`](docs/brand/lockup-dark.svg) | Flat vector lockups, for where a raster won't do |
 | [`social-preview.png`](docs/brand/social-preview.png) | Repository social preview card (1280×640) |
 | [`apps/desktop/assets/icons/`](apps/desktop/assets/icons) | App icons: `icon.icns` (macOS), `icon.ico` (Windows), `icon.png` (Linux) |
 
