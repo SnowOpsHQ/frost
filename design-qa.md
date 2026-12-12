@@ -1,4 +1,69 @@
-# Margin · desktop design QA
+# Relief · selection review
+
+## Visual evidence
+
+The source is option 2 from the selection study. The recording and comparison set stay local so
+the repository contains no FOX page imagery. The review folder is `~/Videos/Frost-Relief-QA/`.
+
+| Evidence | What to check |
+| --- | --- |
+| `option-2.png` | 1487 × 1058 concept, Light above Dark. Each half shows three controls at close range. |
+| `live.png`, `palette.png`, `dpalette.png` | Live FOX, then Overview with Images without alt text expanded beside Command Palette results for “settings”. |
+| `theme.png`, `night.png`, `narrow-open.png` | Open Theme menu with Light hovered and the saved choice checked. The narrow Dark window is 664 × 800. |
+| `pre.png`, `compare.png` | First and final comparisons. The reference is above the corresponding Light and Dark details from Electron. |
+| `~/Videos/Frost-Relief-FOX.mp4` | The 35-second live session at 60 fps includes the Address Bar, Images, return to Overview, the Command Palette and both pointer and keyboard navigation in App Settings. |
+
+The concept has no CSS viewport. Its approximate 2× scale was normalised to 745 × 530 for
+comparison with native-size crops. Linux Electron ran at 1×, so the 1440 × 900 CSS px window
+and the narrow window both have one captured pixel per CSS px.
+
+## Comparison and fixes
+
+- **Full window.** Opening the finding kept the Page Card in place. The light rim and shadow
+  stay on its header. The fix and Inspect images action remain on the SEO Sheet. The active tab
+  and SEO Rail use neutral emphasis. The amber warning triangle keeps its severity meaning.
+  At minimum width, the long title wraps and the Theme control and close button stay reachable.
+- **Type and icons.** The 13 px Geist labels, 12 px metadata, 8 px corners and 28 px icon tiles
+  retain Frost’s existing density. The active result and expanded finding use weight 600.
+  The gear is the same one used in the Chrome Row. The real list retains its group labels,
+  extra results and keyboard hints. It can be longer than the concept’s three-row sample.
+- **P2 resolved, Theme menu.** In the first comparison the field label sat above center,
+  the default triangle crowded the edge and hover nearly matched selection in Dark.
+  The final comparison shows centered text, an inset chevron, a lighter hover and a trailing
+  check on the saved value. The field has a separate neutral ring. Moving focus off the saved
+  value draws an inner outline on the keyboard target.
+- **P2 resolved, Overview.** The old divider continued through the raised header’s upper corners.
+  It now becomes transparent without moving the row. The final crop shows a continuous rounded rim.
+- **Interaction.** The tests cover Enter, Escape, forced colours, switching themes without changing
+  the website, the reduced motion preference, and opening and returning from Images. The live
+  recording uses the website as loaded by Frost. Opening App Settings replaces the Page Card.
+  On this Linux display the native page briefly repaints when the sheet closes.
+- **Diagnostics.** No renderer exception appeared in the recorded session log. The isolated X11
+  session reported unavailable D-Bus services and a Node listener-count warning on startup.
+  This pass did not include a screen reader or a physical Windows contrast-theme review.
+
+## Automated evidence
+
+[Linux screenshot run](https://github.com/SnowOpsHQ/frost/actions/runs/48995779638) ·
+[Overview](apps/desktop/e2e/__screenshots__/visual.e2e.ts/seo-overview-light.png) ·
+[Command Palette](apps/desktop/e2e/__screenshots__/visual.e2e.ts/command-palette-dark.png) ·
+[App Settings](apps/desktop/e2e/__screenshots__/visual.e2e.ts/settings-light.png)
+
+Reviewed 49 Light and 49 Dark captures against the previous baselines. Every view includes the
+shared Chrome Row and Tab Strip. The larger changes are confined to selections, keyboard focus,
+the Command Palette background and the width of the Theme field. The Start View captures also
+pick up the existing Crystal Prism mark from `22ad3f9b`. The previous baselines predated that
+brand change. All images retained their original dimensions. Only CI images were adopted.
+
+No open P0, P1 or P2 findings in the selection treatments.
+
+final result: passed
+
+---
+
+# Margin · original desktop design QA
+
+This earlier review records the initial design. The Relief review above supersedes its selection colours.
 
 ## Findings
 
