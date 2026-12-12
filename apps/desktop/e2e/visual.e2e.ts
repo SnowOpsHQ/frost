@@ -416,6 +416,8 @@ async function capture(name: CaptureName, options: { readonly keepFocus?: boolea
     const backgrounds: string[] = [];
     for (const scheme of THEMES) {
       await page.emulateMedia({ colorScheme: scheme });
+      // System mode applies the media query change to the chrome before we sample it (specs/margin.feature.md).
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
       expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(scheme === 'dark');
       backgrounds.push(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
       await expect.soft(page).toHaveScreenshot(`${name}-${scheme}.png`, STRICT);

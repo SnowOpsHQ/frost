@@ -10,6 +10,7 @@ import type { HighlightMode, ImageFilter } from '@app/specs/seo-sidebar.spec';
 import type { SeoExportKind } from '@app/specs/seo-exports.spec';
 import type { HistoryCursorAnswer, HistoryPageAnswer, HistoryRetentionAnswer, JumpBackInAnswer } from '@app/ipc-contract';
 import type { HistoryClearRange, HistoryRetentionResult, SearchEngineId } from '@app/specs/browser-polish.spec';
+import type { WindowTheme } from '@app/specs/browser-polish.schema';
 import type { CompareAnswer, CopyCsvAnswer, RankCsvKind, RankRange, RankSeriesAnswer, RankTableAnswer, ReadingDatesAnswer, SaveCsvAnswer } from '@app/specs/rankings.spec';
 import type { AddCompetitorAnswer, BulkAddAnswer, BulkSearchesInput, ProjectChangeAnswer, SetSiteAnswer, SetTagsAnswer } from '@app/specs/projects.spec';
 import type { CaptureCadence, EntryKind } from '@app/specs/workspace-db.spec';
@@ -106,6 +107,8 @@ export const actions = {
   reopenClosedTab: () => ipc.history.reopenClosedTab.mutate().catch(() => null),
   showHistory: () => ipc.history.show.mutate().catch(ignore),
   setSearchEngine: (engine: SearchEngineId) => ipc.settings.setSearchEngine.mutate({ engine }).catch(() => false),
+  setWindowTheme: (theme: WindowTheme) => ipc.settings.setWindowTheme.mutate({ theme }).catch(ignore),
+  fitWindowButtons: () => ipc.settings.fitWindowButtons.mutate({}).catch(ignore),
 };
 
 /**

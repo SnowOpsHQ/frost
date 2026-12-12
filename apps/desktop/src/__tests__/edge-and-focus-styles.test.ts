@@ -42,5 +42,5 @@ test('agent-pressed-tool-holds-on-hover', () => {
   // The chrome's hover weighs two classes (`:where()` weighs nothing), and styles.css loads after the agent's
   // sheet, so a tie goes to it: the pressed rule carries three (`.tool`, `.agent-head-tool`, the attribute).
   expect(rule('styles.css', '.tool:hover:where(:not(:disabled))')).toMatch(/background:/);
-  expect(rule('components/agent/agent.css', ".tool.agent-head-tool[aria-pressed='true']")).toContain('accent-soft');
+  expect(rule('components/agent/agent.css', ".tool.agent-head-tool[aria-pressed='true']")).toContain('background: var(--bg-selected)');
 });

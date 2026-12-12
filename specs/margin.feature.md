@@ -1,0 +1,84 @@
+# Feature: Margin and browser appearance
+
+Design reference: [Margin](../docs/ui-reference/browser-perspectives/README.md#1--margin).
+Keep the user's current tab, SEO Rail order, panel pins, saved widths and native page.
+The example article belongs to a website. No fixture text, pictures or scores ship as browser UI.
+
+## App Settings
+
+- **Scenario: theme-follows-system-until-overridden** — The App Settings header always offers
+  a labelled Theme control with System (default), Light and Dark, including a signed-out or
+  unconfigured installation. Changing it immediately applies the matching Signal tokens and
+  native control colour scheme across the chrome, including sheets, without navigating or changing
+  a site's preferred colour scheme. System follows subsequent OS changes. A fixed choice ignores them.
+- **Scenario: theme-survives-reload** — Read the choice from the chrome's own local storage before
+  mounting React. Ignore invalid input, tolerate denied storage and allow a session-only choice.
+  Reopening App Settings or the app restores the chosen preference when storage is available.
+- **Scenario: theme-matches-window-controls** — On Windows, the Chrome Row and caption
+  buttons use the same palette. At startup and on user changes the chrome sends only its
+  preference through `settings.setWindowTheme`. Main accepts a validated choice from the
+  guarded sender and updates only that window. A fixed choice survives OS updates. System
+  immediately resumes following native colors. macOS traffic lights and Linux frames stay native.
+- **Scenario: theme-keeps-page-appearance** — Changing the browser theme leaves the active
+  site's preferred color scheme, document and reading position intact.
+- **Scenario: theme-respects-forced-colors** — When a system contrast theme forces colors,
+  use its light or dark palette for the browser and window controls. Keep the user's saved
+  choice in App Settings and restore it when forced colors turn off.
+
+## Relief selection
+
+- **Scenario: relief-finding-and-command** — In Light and Dark, raise the expanded Overview header
+  and the active Command Palette result on a neutral surface with a fine rim and a shallow shadow.
+  Keep the finding details on the SEO Sheet, retain severity colours and use strong neutral text for
+  the next action. Emphasise matches with type. Show the Settings gear on a charcoal tile when active.
+  Keep selected text, the active tab line and keyboard focus neutral throughout the Workspace.
+  Keyboard focus has a separate two-pixel ring with a gap. Preserve outlines in forced colours.
+- **Scenario: relief-theme-menu** — The Theme control in App Settings keeps native select semantics.
+  In the open menu, a raised row and trailing check show the saved choice while hover uses a flat
+  grey fill. Arrow keys move focus, Enter commits, and Escape cancels without closing App Settings.
+  Use the system picker in forced colours. Keep selection changes immediate under reduced motion.
+
+## Overview and Images
+
+- **Scenario: margin-prioritises-findings** — Put a compact line with errors plus warnings to fix,
+  separate notices and health above the ranked findings. Show blockers before scores. Start with
+  up to OVERVIEW_TOP_ISSUES actionable rows, or notices when there are no actionable rows.
+  A disclosure gives the whole ranked list, including notices. Put the detailed score breakdown,
+  coverage and Highlight everything below the findings. Keep the regular and narrow layouts usable.
+  Every issue button names its severity. One selected Overview row has a raised header and folds
+  out its fix and evidence. Details ease in over 120 ms from 4 px with reduced motion respected.
+  Selection never animates the Page Card's bounds.
+- **Scenario: margin-inspects-and-returns** — Selecting Images without alt text shows a source
+  and an action to copy its full URL from that audit when available. Inspect image opens Images
+  filtered to No alt, with the first matching row expanded and focused even when Images is
+  unpinned from the SEO Rail. Empty alt is decorative.
+  Equivalent shortcuts use the existing No size attrs, Oversized and Lazy, first screen filters.
+  For findings without an Images filter, such as Alt text is very long, focus the Images item
+  on the SEO Rail. Back to findings restores the originating disclosure, scroll position and focus.
+  A direct visit to Images starts unfiltered. Leave this path on a different audit, tab or unrelated
+  panel jump.
+- **Scenario: margin-highlights-only-the-audited-image** — When exactly one image lacks alt and
+  its source is known, selecting the finding outlines the matching live image. A user can request
+  Show on page to bring the match into view. Selection alone never scrolls the page. Main supplies
+  the source from its own current audit. Never guess from a filename. With multiple matches, a
+  missing source, a partial list or a changed target, keep inspection of the facts available.
+  An image URL at the snapshot length limit may be truncated. Withhold Copy image URL
+  and live matching in Overview for that source.
+  Clear the outline when its finding closes, the target is lost or the user leaves Overview.
+  Highlight lazy images and Highlight everything retain their separate meanings.
+- **Scenario: margin-fades-the-outline-once** — At first paint, fade just the verified outline
+  and its label in place over 120 ms using the same easing as the finding. Do not delay the
+  result, animate the inspected image, restart on scroll or animate with reduced motion.
+
+## Workspace
+
+- **Scenario: margin-opens-the-palette-locally** — Quick open in the Overview footer opens
+  the Command Palette. Escape restores focus to the button. Retain inspection timing.
+- **Scenario: margin-lends-room-to-agent** — Below the width that fits both default docks and
+  the minimum Page Sheet, opening the Agent Panel temporarily folds the SEO Sheet. Leave the
+  SEO Rail available, preserve the preference and finding, and restore them on close. An explicit
+  request to reopen the SEO Sheet wins. Keep existing dock behaviour when both fit.
+- **Scenario: margin-rechecks-on-return** — On Back to findings, revalidate the live target.
+  A current match gets its outline back without moving the page, including after Highlight lazy
+  images was enabled in Images. Clear a stale outline and offer a fresh audit if the image changes,
+  including when a replacement finishes loading at the same dimensions.

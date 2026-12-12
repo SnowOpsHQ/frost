@@ -33,6 +33,17 @@ export const TRAFFIC_LIGHT_POSITION = { x: 20, y: 20 } as const;
 export const TRAFFIC_LIGHTS_ZONE_PX = 94;
 
 /**
+ * The wider macOS controls measured on macOS 27 occupy 60 × 14 DIP. With the initial
+ * 20 DIP insets, Electron reports a 100 × 54 zone. Center these controls in the same
+ * 94 × 56 zone, leaving macOS 15's 54 × 16 arrangement and fullscreen untouched.
+ */
+export const WIDE_TRAFFIC_LIGHT_ZONE = { x: 100, height: 54 } as const;
+export const WIDE_TRAFFIC_LIGHT_POSITION = {
+  x: (TRAFFIC_LIGHTS_ZONE_PX - 60) / 2,
+  y: (CHROME_ROW_HEIGHT_PX - 14) / 2,
+} as const;
+
+/**
  * Windows: the width of the caption buttons (minimise, maximise, close) the overlay draws at the row's
  * end (CSS px at 1×: the window's width less the overlay's `titlebar-area-width`).
  */
@@ -58,7 +69,7 @@ export const TITLE_BAR_OVERLAY_COLOURS = {
   dark: { color: '#0f0f11', symbolColor: '#a1a1aa' },
 } as const;
 
-/** The overlay's colours for the OS theme (`nativeTheme.shouldUseDarkColors`). */
+/** The overlay's colours for the effective Chrome Row theme. */
 export function titleBarOverlayColours(dark: boolean): { readonly color: string; readonly symbolColor: string } {
   return dark ? TITLE_BAR_OVERLAY_COLOURS.dark : TITLE_BAR_OVERLAY_COLOURS.light;
 }

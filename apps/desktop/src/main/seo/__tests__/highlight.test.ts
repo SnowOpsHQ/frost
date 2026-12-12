@@ -89,6 +89,50 @@ const PAGE = `<h1>Title</h1><p><a href="/a">Internal</a> <a href="https://exampl
   <a href="/c" rel="NoFollow">Nofollow</a> <a href="mailto:x@example.com">Mail</a> <a href="/hidden" data-nobox>Hidden</a></p><h2>Sub</h2><h3>Deeper</h3>`;
 
 describe('highlight overlay (jsdom)', () => {
+  // specs/margin.feature.md, Overview and Images
+  test('margin-fades-the-outline-once', async () => {
+    const { dom, document, store, boxes, paint } = pageWith('<img src="/photo.png"><img src="/other/photo.png">');
+    const animate = vi.fn();
+    Object.defineProperty(dom.window.Element.prototype, 'animate', { value: animate });
+    let reduced = false;
+    Object.defineProperty(dom.window, 'matchMedia', { value: (query: string) => ({
+      matches: query === (reduced ? '(prefers-reduced-motion: reduce)' : '(prefers-reduced-motion: no-preference)'),
+    }) });
+    const image = document.images[0]!;
+    image.getBoundingClientRect = () => domRect(10, 20, 120, 80);
+    const draw = () => paintHighlight(document as unknown as OverlayDocument, 'missing-alt', OVERLAY_CONFIG, planHighlight, store, [image.src]);
+    await expect(draw()).resolves.toEqual({ mode: 'missing-alt', boxes: 1 });
+    expect(animate.mock.contexts).toEqual([boxes()[0]]);
+    expect(animate).toHaveBeenCalledWith([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    document.dispatchEvent(new dom.window.Event('scroll'));
+    await frames();
+    reduced = true;
+    await expect(draw()).resolves.toEqual({ mode: 'missing-alt', boxes: 1 });
+    expect(animate).toHaveBeenCalledTimes(1);
+    // A duplicate resolved source is ambiguous even when just one copy has a box.
+    document.images[1]!.src = image.src;
+    await expect(draw()).resolves.toEqual({ mode: 'off', boxes: 0 });
+    await paint('off');
+  });
+
+  // specs/margin.feature.md, margin-rechecks-on-return
+  test('margin-rechecks-on-return after a same-size image loads', async () => {
+    const { dom, document, store, state } = pageWith('<img src="/photo.png">');
+    const image = document.images[0]!;
+    image.getBoundingClientRect = () => domRect(10, 20, 120, 80);
+    let current = image.src;
+    Object.defineProperty(image, 'currentSrc', { get: () => current });
+    await paintHighlight(document as unknown as OverlayDocument, 'missing-alt', OVERLAY_CONFIG, planHighlight, store, [current]);
+    // The attribute changes before Chromium commits the new currentSrc.
+    image.src = '/replacement.png';
+    await frames();
+    expect(state()?.boxes()).toBe(1);
+    current = image.src;
+    image.dispatchEvent(new dom.window.Event('load'));
+    await frames();
+    expect(state()).toBeUndefined();
+  });
+
   test('highlight-draws-in-closed-shadow-root', async () => {
     const { document, before, paint, state } = pageWith(PAGE);
     const bodyBefore = document.body.outerHTML;

@@ -1,8 +1,12 @@
 /* frost browser chrome. Bundled by Vite and served from app:// (CSP style-src 'self'): no inline
-   styles anywhere. Light and dark follow the OS (prefers-color-scheme). */
+   styles anywhere. Theme applies to the browser chrome only (specs/margin.feature.md). */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 *,
@@ -231,7 +235,7 @@ input {
    offset does not, so at a fractional scale factor the flares (placed from its padding box) would miss
    the foot. Its fill does not ease in: it shows with its outline, at once (a tab that stops being the
    active one is a background tab again, whose fill eases out as a hover's does). A
-   2px --accent line along its top edge marks it, 3:1 or more off every tab's fill; a focused active tab
+   2px --text-muted line along its top edge marks it, 3:1 or more off every tab's fill; a focused active tab
    shows --focus-ring in its place. Forced colours drop the fill, the line and the flares: its border
    (and the transparent outline) marks the active tab there, a background tab's border is Canvas. It
    keeps a readable label beside its × (--active-tab-min) while background tabs shrink on to --tab-min. */
@@ -243,7 +247,7 @@ input {
   border-bottom-width: 0;
   background-color: var(--bg-surface);
   background-clip: border-box;
-  box-shadow: inset 0 2px 0 var(--accent);
+  box-shadow: inset 0 2px 0 var(--text-muted);
   color: var(--text);
   outline: 1px solid transparent;
   outline-offset: -1px;
@@ -513,8 +517,9 @@ input {
 /* The toolbar's panel toggles, the SEO sidebar's and the AI agent's (AgentToggle.tsx): pressed while
    their panel is open. */
 .sidebar-toggle[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
+  color: var(--text);
 }
 
 .tool:focus-visible {
@@ -613,8 +618,8 @@ input {
   color: var(--text-faint);
 }
 
-.address-input::selection {
-  background: var(--accent-soft);
+::selection {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
 }
 
 /* Loading indicator: a slim accent line sliding along the chrome row's foot. */
@@ -968,10 +973,6 @@ input {
   color: var(--text-faint);
 }
 
-.start-search-input::selection {
-  background: var(--accent-soft);
-}
-
 @keyframes mark-in {
   from {
     opacity: 0;
@@ -1290,7 +1291,7 @@ input {
 .pane-separator:hover::after,
 .pane-separator:active::after,
 .pane-separator:focus-visible::after {
-  background: var(--accent);
+  background: var(--text-muted);
 }
 
 /* In the gap past the sidebar's right edge. */
@@ -1405,7 +1406,7 @@ input {
 }
 
 /* Rail: one icon button per panel, with the panel's status dot. A dot is cut out of what is under it
-   by a halo in that fill (--seo-dot-back): the sheet, a selected item's --bg-surface, the menu's. */
+   by a halo in that fill (--seo-dot-back): the sheet, a selected item's --bg-selected, the menu's. */
 /* A floating sheet of its own at the window's edge, as the panel: --bg-sheet at --r-lg with --e-sheet
    and a transparent border (its items keep their place inside it: 1px less padding). It clips its
    items to its corners. */
@@ -1456,15 +1457,15 @@ input {
   background: var(--bg-active);
 }
 
-/* The open panel's item: raised on --bg-surface with its icon in --accent. A transparent outline is
+/* The open panel's item: raised with a full-contrast icon. A transparent outline is
    the edge forced colours draw (they drop the shadow and the fill). */
 .seo-rail-item[data-selected='true'] {
-  --seo-dot-back: var(--bg-surface);
+  --seo-dot-back: var(--bg-selected);
   outline: 1px solid transparent;
   outline-offset: -1px;
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--accent);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
+  color: var(--text);
 }
 
 .seo-rail-item:focus-visible {
@@ -1604,11 +1605,11 @@ input {
 }
 
 /* The menu moves focus between its items (arrow keys): the focused one takes --focus-ring (the menu's
-   4px padding holds it) over --accent-soft, beside a transparent outline forced colours draw. */
+   4px padding holds it) over --bg-hover, beside a transparent outline forced colours draw. */
 .seo-more-item:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 2px;
-  background: var(--accent-soft);
+  background: var(--bg-hover);
   box-shadow: var(--focus-ring);
   /* Above its neighbours: the 2px gap is narrower than the ring. */
   z-index: 1;
@@ -1644,9 +1645,10 @@ input {
 }
 
 /* The open panel's pin toggle: pressed while the panel is on the rail. */
-.seo-pin[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+.seo-pin[aria-pressed='true']:where(:not(:focus-visible)) {
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
+  color: var(--text);
 }
 
 /* ---- SEO panels: shared parts --------------------------------------------------------------- */
@@ -1821,6 +1823,200 @@ input {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.seo-panel[hidden] {
+  display: none;
+}
+
+.seo-foot:has(.finding-quick) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.finding-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.finding-quick kbd {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-xs);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+  font: var(--text-micro);
+}
+
+.finding-quick:hover {
+  color: var(--text);
+}
+
+.finding-quick:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Margin (specs/margin.feature.md). Raise just the header, leaving the fix on the SEO Sheet. */
+.seo-overview > .seo-issues {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.seo-priorities {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-2);
+  padding: 0 0 var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  color: var(--text-muted);
+  font: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.seo-priorities strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.seo-priorities span:first-of-type {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--divider);
+}
+
+.seo-priorities span:last-child {
+  margin-inline-start: auto;
+  color: var(--text);
+}
+
+.seo-overview .seo-link-button {
+  color: var(--text-muted);
+}
+
+.seo-overview .seo-issue-list {
+  margin: 0;
+}
+
+.seo-overview .seo-issue-head {
+  padding: var(--space-4) var(--space-3);
+  align-items: center;
+}
+
+.seo-overview .seo-issue-meta {
+  margin-top: var(--space-1);
+}
+
+.seo-overview .seo-issue + .seo-issue[data-open='true'] {
+  border-top-color: transparent;
+}
+
+.seo-overview .seo-issue[data-open='true'] .seo-issue-head {
+  background: var(--bg-selected);
+}
+
+.seo-overview .seo-issue[data-open='true'] .seo-issue-head:not(:focus-visible) {
+  box-shadow: var(--e-selected);
+}
+
+.seo-overview .seo-issue[data-open='true'] .seo-issue-title {
+  font-weight: 600;
+}
+
+.seo-overview .seo-issue-body {
+  margin: 0;
+  padding: var(--space-4);
+  animation-duration: var(--dur-fast);
+}
+
+.finding-source,
+.finding-actions,
+.finding-back {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.finding-source {
+  margin-bottom: var(--space-2);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.finding-source .seo-mono {
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-xs);
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.finding-source .tool {
+  margin-inline-start: auto;
+  width: var(--h-chip);
+  height: var(--h-chip);
+}
+
+.finding-actions {
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+}
+
+.finding-actions .seo-link-button,
+.finding-back {
+  color: var(--text);
+  font-weight: 600;
+  width: auto;
+  min-height: var(--h-chip);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.finding-back {
+  margin: var(--space-3) var(--space-5) 0;
+}
+
+.finding-back .icon {
+  transform: rotate(90deg);
+}
+
+.finding-evidence {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.finding-evidence summary {
+  width: fit-content;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.finding-evidence summary:hover {
+  color: var(--text);
+}
+
+@media (forced-colors: active) {
+  .seo-overview .seo-issue[data-open='true'] .seo-issue-head:not(:focus-visible),
+  .palette-option[data-active='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* The summary (seo-sidebar.feature.md, Overview, the summary): the health score, the AI-readiness tile
@@ -2749,7 +2945,7 @@ input {
 
 /* A toggle (aria-pressed) or a one-shot tool, and a row's actions: the canvas's secondary button at
    --h-chip, a pill on --bg-surface with --e-raised; the transparent border is the edge forced colours
-   draw. A hover lays --bg-hover over it; a pressed toggle is --accent on --accent-soft. */
+   draw. A hover lays --bg-hover over it; a pressed toggle has a raised face. */
 .seo-toggle,
 .seo-action {
   display: inline-flex;
@@ -2785,9 +2981,9 @@ input {
 }
 
 .seo-toggle[aria-pressed='true'] {
-  background: var(--accent-soft);
-  box-shadow: none;
-  color: var(--accent);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
+  color: var(--text);
 }
 
 .seo-toggle[aria-pressed='true'] .icon {
@@ -2906,8 +3102,8 @@ input {
 }
 
 .seo-segment[aria-pressed='true'] {
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
   color: var(--text);
 }
 
@@ -2935,7 +3131,7 @@ input {
   font: var(--text-body);
 }
 
-/* The canvas's chips: --h-chip pills on --bg-subtle, pressed --accent on --accent-soft. */
+/* The canvas's chips: --h-chip pills on --bg-subtle, pressed --text on --bg-selected. */
 .seo-chips {
   display: flex;
   flex-wrap: wrap;
@@ -2960,12 +3156,11 @@ input {
   color: var(--text);
 }
 
-/* Pressed: the fill and an --accent edge on the transparent border (the fill alone is 1.06:1 off an
-   unpressed chip in light; PRESSED_EDGES). */
+/* Keep the contrast-tested edge as well as the selected fill (PRESSED_EDGES). */
 .seo-chip-button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  color: var(--text);
 }
 
 .seo-chip-button[aria-pressed='true'] .seo-segment-count {
@@ -5740,7 +5935,7 @@ input {
   min-height: 0;
   border: 1px solid transparent;
   border-radius: var(--r-md);
-  background: var(--bg-surface);
+  background: var(--bg-sheet);
   box-shadow: var(--e-ring);
   color: var(--text);
   font: var(--text-body);
@@ -5828,8 +6023,16 @@ input {
   cursor: pointer;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .palette-option,
+  .palette-option-icon {
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+}
+
 .palette-option[data-active='true'] {
-  background: var(--accent-soft);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
 }
 
 .palette-option-icon {
@@ -5849,8 +6052,8 @@ input {
 }
 
 .palette-option[data-active='true'] .palette-option-icon {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--selection-icon);
+  color: var(--knob);
 }
 
 .palette-option-text {
@@ -5866,16 +6069,16 @@ input {
   text-overflow: ellipsis;
 }
 
-/* The matched letters: --text-body's emphasis weight on an --accent-soft highlight. */
+/* Keep a match legible even when it covers the entire active label. */
 .palette-hit {
-  border-radius: var(--r-xs);
-  background: var(--accent-soft);
+  background: transparent;
   color: inherit;
   font-weight: 500;
 }
 
+.palette-option[data-active='true'] .palette-option-label,
 .palette-option[data-active='true'] .palette-hit {
-  background: var(--bg-surface);
+  font-weight: 600;
 }
 
 .palette-option-detail {
@@ -7194,11 +7397,11 @@ input {
   color: var(--text);
 }
 
-/* Pressed: the fill and an --accent edge on the transparent border (PRESSED_EDGES), as a pressed chip. */
+/* Pressed: the fill and a --text-muted edge on the transparent border (PRESSED_EDGES), as a pressed chip. */
 .seo-ngram-highlight[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  color: var(--text);
 }
 
 .seo-ngram-highlight:focus-visible {
@@ -7611,7 +7814,7 @@ input {
   width: 0;
 }
 
-/* The resize edge: --accent-soft under the pointer, --accent focused. The drawer clips anything drawn
+/* The resize edge: --accent-soft under the pointer, --text-muted focused. The drawer clips anything drawn
    outside it, so the outline forced colours draw sits inside the edge. */
 .devtools-resize {
   position: absolute;
@@ -7631,7 +7834,7 @@ input {
 .devtools-resize:focus-visible {
   outline: 2px solid transparent;
   outline-offset: -2px;
-  background: var(--accent);
+  background: var(--text-muted);
 }
 
 .devtools-body {
@@ -7821,7 +8024,7 @@ input {
 
 .devtools-row-selected,
 .devtools-row-selected:hover {
-  background: var(--accent-soft);
+  background: var(--bg-active);
 }
 
 .devtools-row-failed td {
@@ -8298,9 +8501,9 @@ input {
 
 /* Match case, pressed: the canvas's segmented control's pressed item (the band is --accent-soft already). */
 .find-case[aria-pressed='true'] {
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--accent);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
+  color: var(--text);
 }
 
 .find-tool:focus-visible {
@@ -9676,7 +9879,7 @@ input {
 }
 
 /* A version: an --r-sm row (its transparent border is the edge forced colours draw), --bg-hover under
-   the pointer; the chosen one --accent-soft with an --accent edge (PRESSED_EDGES). */
+   the pointer; the chosen one raised with a --text-muted edge (PRESSED_EDGES). */
 .changes-version {
   display: flex;
   flex-direction: column;
@@ -9698,8 +9901,9 @@ input {
 }
 
 .changes-version[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
 }
 
 /* After the hover and the chosen state; raised so the ring is whole over the next row. */
@@ -10325,7 +10529,7 @@ input {
   list-style: none;
 }
 
-/* A project: an --r-sm row; the chosen one --accent-soft with an --accent edge (PRESSED_EDGES) on the
+/* A project: an --r-sm row; the chosen one raised with a --text-muted edge (PRESSED_EDGES) on the
    transparent border, which forced colours draw only for the chosen one (below). */
 .projects-item {
   display: flex;
@@ -10337,8 +10541,9 @@ input {
 }
 
 .projects-item[data-selected='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
 }
 
 .projects-item-open {
@@ -10885,8 +11090,8 @@ input {
   outline: none;
 }
 
-/* A node: an --r-xs row (its transparent border carries the selected node's --accent edge,
-   PRESSED_EDGES), --bg-hover under the pointer, the selected one --accent-soft. */
+/* A node: an --r-xs row (its transparent border carries the selected node's --text-muted edge,
+   PRESSED_EDGES), --bg-hover under the pointer, the selected one --bg-selected. */
 .inspector-row {
   display: flex;
   align-items: baseline;
@@ -10903,8 +11108,8 @@ input {
 }
 
 .inspector-row[data-selected='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
 }
 
 /* The tree's roving focus is on the item; the ring goes round its row, above its neighbours. */
@@ -11036,12 +11241,12 @@ input {
   gap: var(--space-1);
 }
 
-/* The chosen view: the shared row action pressed, --accent on --accent-soft with an --accent edge on
+/* The chosen view: the shared row action pressed, --text on --bg-selected with a --text-muted edge on
    its transparent border (PRESSED_EDGES). It sets no box-shadow, so the shared focus ring stays. */
 .inspector-view-button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  color: var(--text);
 }
 
 .inspector-view-button[aria-pressed='true'] .icon {
@@ -11114,7 +11319,7 @@ input {
   font: var(--text-mono);
 }
 
-/* A line: matches on --accent-soft, the current one a 2px --accent line on its leading edge (a border,
+/* A line: matches on --bg-active, the current one a 2px --text-muted line on its leading edge (a border,
    which forced colours keep: there the current line is Highlight, the other matches CanvasText). */
 .inspector-source-row {
   display: flex;
@@ -11127,11 +11332,11 @@ input {
 }
 
 .inspector-source-row[data-match='true'] {
-  background: var(--accent-soft);
+  background: var(--bg-active);
 }
 
 .inspector-source-row[aria-current='true'] {
-  border-color: var(--accent);
+  border-color: var(--text-muted);
 }
 
 /* --text-muted, not --text-faint: a matching line's --accent-soft leaves --text-faint under 4.5:1 in dark. */
@@ -11254,7 +11459,7 @@ input {
 }
 
 .shot-editor-swatch[aria-pressed='true'] {
-  border-color: var(--accent);
+  border-color: var(--text-muted);
 }
 
 .shot-editor-swatch:focus-visible {

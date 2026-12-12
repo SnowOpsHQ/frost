@@ -212,7 +212,7 @@ export function createHistoryService(options: HistoryServiceOptions): MainHistor
 }
 
 /** The search engine choice in main: loaded once at startup, stored at once on change. */
-export interface SearchEngineSetting extends SettingsService {
+export interface SearchEngineSetting extends Pick<SettingsService, 'setSearchEngine'> {
   /** The stored choice, read before the first window opens (the default until then). */
   load(): Promise<void>;
   /** The engine in use (the browser state and the page menus read it in main). */

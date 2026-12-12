@@ -1,18 +1,20 @@
-import { useState } from 'react';
-import type { Finding, SeoAudit } from '@app/seo-core';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { missingAltSource, type Finding, type SeoAudit } from '@app/seo-core';
 import { AI_READINESS_COPY } from '@app/specs/ai-readiness.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { PAGE_TYPE_COPY } from '@app/specs/page-type.spec';
 import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORIES, SEO_CATEGORY_LABELS, SEO_SEVERITIES, type SeoCategory } from '@app/specs/seo-rules.spec';
-import { OVERVIEW_TOP_ISSUES, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
+import { OVERVIEW_TOP_ISSUES, SEO_PANELS, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { aiTileView } from '../../ai-readiness-view';
 import { usePageIntent } from '../../hooks/usePageIntent';
 import { useProbes } from '../../hooks/useSerp';
-import { CheckCircleIcon, ChevronIcon, PassCheck } from '../../icons';
+import { panelForCategory } from '../../devtools-view';
+import { actions } from '../../ipc';
+import { CheckCircleIcon, ChevronIcon, CopyIcon, PassCheck } from '../../icons';
 import { intentNote, pageTypeView } from '../../page-type-view';
 import { intentChip } from '../../serp-view';
 import { formatCount } from '../../seo-view';
-import { HighlightToggle } from './actions';
+import { auditRef, HighlightToggle, useFlash } from './actions';
 import { AiChecksCard } from './AiChecksCard';
 import { AiScoreSummary } from './AiReadiness';
 import { PageText, Section, SEVERITY_LABEL, SeverityGlyph } from './parts';
@@ -102,13 +104,20 @@ function CategoryGrid({ audit }: { readonly audit: SeoAudit }) {
 }
 
 /** One ranked issue: its heading row toggles the details. */
-export function Issue({ finding }: { readonly finding: Finding }) {
-  const [open, setOpen] = useState(false);
+export function Issue({ finding, selected, onToggle, children }: {
+  readonly finding: Finding;
+  readonly selected?: boolean;
+  readonly onToggle?: () => void;
+  readonly children?: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const open = selected ?? expanded;
   const detailsId = `seo-issue-${finding.ruleId}`;
   const lead = finding.details.facts[0];
   return (
     <li className="seo-issue" data-testid="seo-issue" data-rule-id={finding.ruleId} data-severity={finding.severity} data-open={open}>
-      <button type="button" className="seo-issue-head" data-testid="seo-issue-toggle" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>
+      <button type="button" className="seo-issue-head" data-testid="seo-issue-toggle" aria-expanded={open} aria-controls={detailsId} onClick={onToggle ?? (() => setExpanded(!open))}>
+        <span className="visually-hidden">{SEVERITY_LABEL[finding.severity][0]} · </span>
         <SeverityGlyph severity={finding.severity} />
         <span className="seo-issue-text">
           <span className="seo-issue-title">{finding.title}</span>
@@ -126,41 +135,122 @@ export function Issue({ finding }: { readonly finding: Finding }) {
       </button>
       {open ? (
         <div className="seo-issue-body" id={detailsId} data-testid="seo-issue-details">
-          <p className="seo-issue-label">Why it matters</p>
-          <p className="seo-issue-copy" data-testid="seo-issue-why">
-            {finding.why}
-          </p>
-          <p className="seo-issue-label">How to fix</p>
-          <p className="seo-issue-copy" data-testid="seo-issue-fix">
-            {finding.fix}
-          </p>
-          {finding.details.facts.length > 0 ? (
-            <dl className="seo-facts" data-testid="seo-issue-facts">
-              {finding.details.facts.map((fact) => (
-                <div className="seo-fact" key={fact.label}>
-                  <dt>{fact.label}</dt>
-                  <dd>
-                    <PageText value={fact.value} lines={2} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-          {finding.details.samples.length > 0 ? (
-            <ul className="seo-samples" data-testid="seo-issue-samples" aria-label="Examples">
-              {finding.details.samples.map((sample, index) => (
-                <li key={index}>
-                  <PageText value={sample} className="seo-mono" />
-                </li>
-              ))}
-              {finding.details.count !== undefined && finding.details.count > finding.details.samples.length ? (
-                <li className="seo-samples-more">and {formatCount(finding.details.count - finding.details.samples.length)} more</li>
-              ) : null}
-            </ul>
-          ) : null}
+          {children ?? (
+            <>
+              <Evidence finding={finding} />
+              <p className="seo-issue-label">How to fix</p>
+              <p className="seo-issue-copy" data-testid="seo-issue-fix">{finding.fix}</p>
+            </>
+          )}
         </div>
       ) : null}
     </li>
+  );
+}
+
+function Evidence({ finding }: { readonly finding: Finding }) {
+  return (
+    <>
+      <p className="seo-issue-label">Why it matters</p>
+      <p className="seo-issue-copy" data-testid="seo-issue-why">
+        {finding.why}
+      </p>
+      {finding.details.facts.length > 0 ? (
+        <dl className="seo-facts" data-testid="seo-issue-facts">
+          {finding.details.facts.map((fact) => (
+            <div className="seo-fact" key={fact.label}>
+              <dt>{fact.label}</dt>
+              <dd>
+                <PageText value={fact.value} lines={2} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {finding.details.samples.length > 0 ? (
+        <ul className="seo-samples" data-testid="seo-issue-samples" aria-label="Examples">
+          {finding.details.samples.map((sample, index) => (
+            <li key={index}>
+              <PageText value={sample} className="seo-mono" />
+            </li>
+          ))}
+          {finding.details.count !== undefined && finding.details.count > finding.details.samples.length ? (
+            <li className="seo-samples-more">and {formatCount(finding.details.count - finding.details.samples.length)} more</li>
+          ) : null}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
+export interface FindingPosition {
+  readonly ruleId: Finding['ruleId'];
+  readonly all: boolean;
+  readonly scroll: number;
+  readonly details: boolean;
+}
+
+function sourceName(src: string): string {
+  try {
+    const url = new URL(src);
+    if (url.protocol === 'data:') return 'Embedded image';
+    return url.pathname.split('/').pop() || url.hostname || src;
+  } catch {
+    return src;
+  }
+}
+
+function FindingActions({ finding, audit, tab, onInspect }: {
+  readonly finding: Finding;
+  readonly audit: SeoAudit;
+  readonly tab: TabState;
+  readonly onInspect: (panel: SeoPanelId) => void;
+}) {
+  const [message, flash] = useFlash();
+  const panel = panelForCategory(finding.category);
+  const src = finding.ruleId === 'images-missing-alt' ? missingAltSource(audit.page) : null;
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    // Do not flash a stale-target message during the initial round trip to the isolated world.
+    if (!src || tab.highlight !== 'off') {
+      setLost(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLost(true), 300);
+    return () => window.clearTimeout(timer);
+  }, [src, tab.highlight]);
+  const label = SEO_PANELS.find(item => item.id === panel)!.label;
+  return (
+    <>
+      {src && (
+        <div className="finding-source">
+          <PageText value={sourceName(src)} className="seo-mono" testId="finding-source" />
+          <button type="button" className="tool" aria-label="Copy image URL" title="Copy image URL"
+            onClick={() => void actions.copyUrl(tab.id, auditRef(audit), src).then(ok => flash(ok ? 'URL copied' : 'Nothing to copy'))}>
+            <CopyIcon />
+          </button>
+          <span role="status">{message}</span>
+        </div>
+      )}
+      <p className="seo-issue-copy" data-testid="seo-issue-fix">{finding.fix}</p>
+      <div className="finding-actions">
+        <button type="button" className="seo-link-button" onClick={() => onInspect(panel)}>
+          {panel === 'images' ? (finding.details.count === 1 ? 'Inspect image' : 'Inspect images') : `Open in ${label}`}
+        </button>
+        {src && !lost && (
+          <button type="button" className="seo-link-button" onClick={() => void actions.setHighlight(tab.id, 'reveal-missing-alt')}>
+            Show on page
+          </button>
+        )}
+      </div>
+      {lost && (
+        <button className="seo-link-button" type="button" onClick={() => void actions.rerunAudit(tab.id)}>Check the page again</button>
+      )}
+      <details className="finding-evidence">
+        <summary>Why and evidence</summary>
+        <Evidence finding={finding} />
+      </details>
+    </>
   );
 }
 
@@ -244,29 +334,98 @@ export function Overview({
   audit,
   tab,
   onOpenPanel,
+  visible = true,
+  restore,
   notesGeneration,
 }: {
   readonly audit: SeoAudit;
   readonly tab: TabState;
   /** Opens another panel of the sidebar (the AI-readiness tile opens Visibility). */
-  readonly onOpenPanel: (panel: SeoPanelId) => void;
+  readonly onOpenPanel: (panel: SeoPanelId, from?: FindingPosition) => void;
+  readonly visible?: boolean;
+  readonly restore?: FindingPosition;
   /** Main's content notes generation (`BrowserState.contentNotesGeneration`), for the target query. */
   readonly notesGeneration?: number;
 }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(restore?.all ?? false);
+  const [selected, setSelected] = useState<Finding['ruleId'] | null>(restore?.ruleId ?? null);
+  const root = useRef<HTMLDivElement>(null);
+  // A return is local to this audit. Browser Back and the page's reading position are untouched.
+  useLayoutEffect(() => {
+    const body = root.current?.closest('.seo-body');
+    if (!restore || !body) return;
+    const row = root.current?.querySelector('[data-open="true"]');
+    const details = row?.querySelector('details');
+    if (details) details.open = restore.details;
+    body.scrollTop = restore.scroll;
+    row?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+  }, [restore]);
+  // A selection may be restored after inspecting a row or lending the width to the Agent Panel.
+  // Check the live element again without scrolling it. Leave other highlight modes alone.
+  const target = visible && selected === 'images-missing-alt' ? missingAltSource(audit.page) : null;
+  const activeMode = useRef(tab.highlight);
+  activeMode.current = tab.highlight;
+  useEffect(() => {
+    if (!target) return;
+    void actions.setHighlight(tab.id, 'missing-alt');
+    return () => {
+      const mode = activeMode.current;
+      if (mode === 'missing-alt' || mode === 'reveal-missing-alt' || mode === 'off') void actions.setHighlight(tab.id, 'off');
+    };
+  }, [target, tab.id]);
   const band = SCORE_BANDS.find((b) => b.id === audit.band)!;
-  const shown = all ? audit.findings : audit.findings.slice(0, OVERVIEW_TOP_ISSUES);
   const passed = audit.passed;
   const blocking = audit.counts.error + audit.counts.warning;
+  const limit = Math.min(blocking || OVERVIEW_TOP_ISSUES, OVERVIEW_TOP_ISSUES);
+  const shown = all ? audit.findings : audit.findings.slice(0, limit);
   return (
-    <div className="seo-overview" data-testid="seo-overview">
+    <div ref={root} className="seo-overview" data-testid="seo-overview">
       {audit.page.partial ? (
         <p className="seo-partial" data-testid="seo-partial">
           This page is very large: frost read part of it before its time limit, so some lists are incomplete.
         </p>
       ) : null}
-      {/* The summary (seo-sidebar.feature.md, Overview, the summary): the scores, the counts and the
-          highlight in one card, the issues straight under it. */}
+      <section className="seo-issues" aria-label="Findings">
+        <header className="seo-priorities">
+          <strong>{formatCount(blocking)} to fix</strong>
+          <span>{plural(audit.counts.info, SEVERITY_LABEL.info)}</span>
+          <span>Health <b>{audit.score}</b></span>
+        </header>
+        {audit.indexable ? null : (
+          <span className="seo-score-summary seo-not-indexable" data-testid="seo-not-indexable">
+            <PageText value={NOT_INDEXABLE_LABEL + ' · ' + audit.indexability.reasons.join(' · ')} lines={2} />
+          </span>
+        )}
+        {audit.findings.length === 0 ? (
+          <div className="seo-all-clear" data-testid="seo-all-clear">
+            <CheckCircleIcon />
+            <span>Every on-page check passed.</span>
+          </div>
+        ) : (
+          <ol className="seo-issue-list">
+            {shown.map((finding) => (
+              <Issue key={finding.ruleId} finding={finding} selected={selected === finding.ruleId}
+                onToggle={() => setSelected(selected === finding.ruleId ? null : finding.ruleId)}>
+                <FindingActions finding={finding} audit={audit} tab={tab} onInspect={(panel) => {
+                  onOpenPanel(panel, {
+                    ruleId: finding.ruleId, all,
+                    scroll: root.current?.closest('.seo-body')?.scrollTop ?? 0,
+                    details: !!root.current?.querySelector('details[open]'),
+                  });
+                }} />
+              </Issue>
+            ))}
+          </ol>
+        )}
+        {audit.findings.length > limit ? (
+          <button type="button" className="seo-link-button" data-testid="seo-show-all" aria-expanded={all} onClick={() => {
+            if (all && !audit.findings.slice(0, limit).some(f => f.ruleId === selected)) setSelected(null);
+            setAll(!all);
+          }}>
+            {all ? 'Show fewer' : `Show all ${formatCount(audit.findings.length)} findings`}
+          </button>
+        ) : null}
+      </section>
       <div className="seo-summary">
         <section className="seo-score-card">
           <ScoreRing score={audit.score} band={audit.band} />
@@ -275,11 +434,6 @@ export function Overview({
             <span className="seo-band" data-band={audit.band} data-testid="seo-band" data-indexable={audit.indexable}>
               {audit.indexable ? band.label : NOT_INDEXABLE_LABEL}
             </span>
-            {audit.indexable ? null : (
-              <span className="seo-score-summary seo-not-indexable" data-testid="seo-not-indexable">
-                <PageText value={audit.indexability.reasons.join(' · ')} lines={2} />
-              </span>
-            )}
             <span className="seo-score-summary">
               {blocking === 0 ? 'No errors or warnings' : `${plural(blocking, ['issue', 'issues'])} to fix`} · {plural(passed, ['check', 'checks'])} passed
             </span>
@@ -300,29 +454,6 @@ export function Overview({
           <HighlightToggle tab={tab} mode="all" label="Highlight everything" testId="seo-highlight-all" />
         </div>
       </div>
-      <section className="seo-issues">
-        <header className="seo-section-head">
-          <h3 className="seo-section-title">{audit.findings.length === 0 ? 'Issues' : 'Top issues'}</h3>
-          {audit.findings.length > 0 ? <span className="seo-badge">{formatCount(audit.findings.length)}</span> : null}
-        </header>
-        {audit.findings.length === 0 ? (
-          <div className="seo-all-clear" data-testid="seo-all-clear">
-            <CheckCircleIcon />
-            <span>Every on-page check passed.</span>
-          </div>
-        ) : (
-          <ol className="seo-issue-list">
-            {shown.map((finding) => (
-              <Issue key={finding.ruleId} finding={finding} />
-            ))}
-          </ol>
-        )}
-        {audit.findings.length > OVERVIEW_TOP_ISSUES ? (
-          <button type="button" className="seo-link-button" data-testid="seo-show-all" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? 'Show fewer' : `Show all ${formatCount(audit.findings.length)} issues`}
-          </button>
-        ) : null}
-      </section>
       <PageCard audit={audit} notesGeneration={notesGeneration} />
       <AiChecksCard audit={audit} tab={tab} />
       <SearchPreview audit={audit} />

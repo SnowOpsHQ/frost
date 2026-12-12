@@ -100,7 +100,7 @@ export {
   type RobotsSitemapRef,
   type XRobotsTag,
 } from './indexability';
-export { altState, filterImages, imageCounts, isLazyInFirstViewport, isOversized, isSvg, lacksDimensions, type AltState } from './images';
+export { altState, filterImages, imageCounts, missingAltSource, isLazyInFirstViewport, isOversized, isSvg, lacksDimensions, type AltState } from './images';
 export { csvCell, filterLinks, linkCounts, linksCsv, relFlags, type LinkCounts, type LinkFilter } from './links';
 export {
   analyseSchema,

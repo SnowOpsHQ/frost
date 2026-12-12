@@ -1,9 +1,10 @@
 // Spec: specs/seo-rules.spec.ts (SEVERITY_WEIGHTS, SCORE_BANDS), specs/seo-sidebar.spec.ts (PanelStatus)
 // Acceptance: specs/seo-rules.feature.md (Audit and score)
 import { describe, expect, test } from 'vitest';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { CHECKS_RULE_SPECS } from '@app/specs/seo-checks.spec';
 import { NOINDEX_SCORE_CAP, SEO_RULE_SPECS, type SeoRuleId, type SeoSeverity } from '@app/specs/seo-rules.spec';
-import { pageFacts, panelStatus, RULES, runAudit, scoreAudit, scoreBand, type Finding, type PageSnapshot } from '../index';
+import { missingAltSource, pageFacts, panelStatus, RULES, runAudit, scoreAudit, scoreBand, type Finding, type PageSnapshot } from '../index';
 import { cleanSecurity, cleanSnapshot, header, okResponse, okRobots, page, robots, servedOf, text } from './fixtures';
 import { withVitals } from './performance-fixtures';
 
@@ -272,4 +273,18 @@ describe('audit', () => {
     // The description shown is the first one with text.
     expect(pageFacts(page({ metaDescriptions: [text(''), text('Second')], metaDescriptionTotal: 2 })).description?.text).toBe('Second');
   });
+});
+
+// specs/margin.feature.md. The same eligibility check runs in chrome and in main.
+test('margin-highlights-only-the-audited-image', () => {
+  const image = { ...cleanSnapshot().images[0]!, alt: null };
+  const one = pageFacts(page({ images: [image], imageTotal: 1 }));
+  expect(missingAltSource(one)).toBe(image.src);
+  const capped = image.src.padEnd(SNAPSHOT_LIMITS.maxUrlChars, 'x');
+  expect(missingAltSource(pageFacts(page({ images: [{ ...image, src: capped }], imageTotal: 1 })))).toBeNull();
+  expect(missingAltSource({ ...one, partial: true })).toBeNull();
+  expect(missingAltSource(pageFacts(page({ images: [image], imageTotal: 2 })))).toBeNull();
+  expect(missingAltSource(pageFacts(page({ images: [image, image], imageTotal: 2 })))).toBeNull();
+  expect(missingAltSource(pageFacts(page({ images: [{ ...image, alt: text('') }], imageTotal: 1 })))).toBeNull();
+  expect(missingAltSource(pageFacts(page({ images: [{ ...image, src: '' }], imageTotal: 1 })))).toBeNull();
 });

@@ -3,7 +3,7 @@
    list. Bundled and served from app:// (CSP style-src 'self'): no inline styles. An engine's text wraps,
    never widens the sheet. Signal (specs/design-tokens.feature.md, The panel stylesheets): the sheet sets
    --text-body on its root (Help's frame sets no font); fields are the field inside a card, an answer a
-   card, the chosen answer and the watched domain --accent-soft with an --accent edge. This sheet loads
+   card, the chosen answer raised and the watched domain in the accent colour. This sheet loads
    before styles.css, so a rule that changes .panel-button names its class too. */
 
 .help:has(> .help-body > .ai-answers) {
@@ -144,8 +144,8 @@
   list-style: none;
 }
 
-/* An answer in the list: a row at --r-sm, --bg-hover hovered; the one shown --accent-soft with an
-   --accent edge (PRESSED_EDGES). */
+/* An answer in the list: a row at --r-sm, --bg-hover hovered; the one shown raised with a
+   --text-muted edge (PRESSED_EDGES). */
 .ai-answers-pick {
   display: flex;
   flex-direction: column;
@@ -166,8 +166,9 @@
 }
 
 .ai-answers-pick[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
 }
 
 .ai-answers-pick[data-watched='true'] .ai-answers-pick-query {

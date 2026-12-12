@@ -3,12 +3,14 @@ import {
   FindCloseInputSchema,
   FindSearchInputSchema,
   FindStepInputSchema,
+  FitWindowButtonsInputSchema,
   HistoryClearRangeInputSchema,
   HistoryListInputSchema,
   HistoryRemoveInputSchema,
   HistoryRetentionResultSchema,
   HistoryRetentionSettingsSchema,
   SetSearchEngineInputSchema,
+  SetWindowThemeInputSchema,
 } from '@app/specs/browser-polish.schema';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
@@ -124,6 +126,24 @@ export const historyRouter = router({
  * engine in use from the browser state (`browser.watch`), not from here.
  */
 export const settingsRouter = router({
+  fitWindowButtons: publicProcedure
+    .use(enforceSender)
+    .use(requireSettings)
+    .input(FitWindowButtonsInputSchema)
+    .mutation(({ ctx }) => {
+      const id = ctx.sender?.windowId;
+      if (typeof id === 'number') ctx.settings.fitWindowButtons(id);
+      return null;
+    }),
+  setWindowTheme: publicProcedure
+    .use(enforceSender)
+    .use(requireSettings)
+    .input(SetWindowThemeInputSchema)
+    .mutation(({ ctx, input }) => {
+      const id = ctx.sender?.windowId;
+      if (typeof id === 'number') ctx.settings.setWindowTheme(id, input.theme);
+      return null;
+    }),
   setSearchEngine: publicProcedure
     .use(enforceSender)
     .use(requireSettings)

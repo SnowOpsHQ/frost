@@ -27,6 +27,7 @@ export function settingsPaletteSources(api: SettingsPaletteApi): PaletteSource[]
       id: action.id,
       label: action.label,
       group: 'browser',
+      icon: action.id === 'settings.telemetry' ? 'panel-speed' : 'settings',
       keywords: ['settings', ...action.keywords],
       focus: 'handler',
       ...(action.signedOutOnly ? { available: () => api.accountStatus() === 'signed-out' } : {}),

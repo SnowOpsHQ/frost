@@ -3,6 +3,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } 
 import type { TabState } from '@app/specs/browser.spec';
 import type { AccountState, AccountStatus } from '@app/specs/account-state.schema';
 import { ACCOUNT_SETTINGS_TEXT, SETTINGS_SECTIONS, SETTINGS_TITLE, settingsLanding, settingsSectionInView, settingsSectionsShown, type SettingsSectionId } from '@app/specs/account-settings.spec';
+import { currentTheme, setTheme, type Theme } from './theme';
 import { CloseIcon } from './icons';
 import { actions } from './ipc';
 import { registerPaletteActions, watchPaletteInputs } from './palette/registry';
@@ -26,9 +27,10 @@ import './settings.css';
 // sign-in that waits for its confirmation; closed by Close, Esc, History opening, another tab or a new
 // document. While a confirmation waits, History and page changes leave it open and Close / Esc cancel
 // the sign-in first, so a waiting confirmation is never hidden. When it closes and focus was inside it,
-// focus goes to the page (else the address bar). Every value comes from main; every change is a procedure.
+// focus goes to the page (else the address bar). The settings sections use main's values and procedures.
 // A section this build has nothing for (accounts or Search Console unconfigured, as main says) is left
 // out, and a request for it lands on the top of the sheet (`settingsSectionsShown`, `settingsLanding`).
+// The header's Theme is a local chrome preference with native Windows colors synced through main.
 // The section list marks the section in view as the content scrolls (`settingsSectionInView`); a
 // request marks its own section until the content is scrolled again.
 
@@ -141,7 +143,8 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
   );
   const entries = SETTINGS_SECTIONS.filter((entry) => sections.includes(entry.id));
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Escape') return;
+    // Let the native picker cancel first. Its option events bubble through the sheet.
+    if (event.key !== 'Escape' || event.defaultPrevented || event.currentTarget.querySelector('select:open')) return;
     event.preventDefault();
     onClose();
   };
@@ -152,6 +155,14 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
           <h1 className="settings-title" id="settings-title">
             {SETTINGS_TITLE}
           </h1>
+          <label className="settings-theme">
+            Theme
+            <select aria-label="Theme" defaultValue={currentTheme()} onChange={(event) => setTheme(event.currentTarget.value as Theme)}>
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
           <button type="button" className="settings-close" data-testid="settings-close" aria-label={closeLabel} title={`${closeLabel} (Esc)`} onClick={onClose}>
             <CloseIcon />
           </button>

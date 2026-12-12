@@ -30,7 +30,7 @@
 }
 
 .projects-view-tab[aria-selected='true'] {
-  border-color: var(--accent);
+  border-color: var(--text-muted);
   color: var(--text);
 }
 
@@ -144,9 +144,9 @@
   font-weight: 400;
 }
 
-/* The selected row: --accent-soft, its search at 600 (and its series opens under the table). */
+/* The selected row: --bg-active, its search at 600 (and its series opens under the table). */
 .rankings-row[data-selected='true'] {
-  background: var(--accent-soft);
+  background: var(--bg-active);
 }
 
 .rankings-row[data-selected='true'] .rankings-row-open {
@@ -409,7 +409,7 @@
 }
 
 .projects-star[aria-pressed='true'] {
-  color: var(--accent);
+  color: var(--text);
 }
 
 .projects-star-icon {

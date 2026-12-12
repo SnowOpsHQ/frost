@@ -310,7 +310,7 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
     await page.setViewportSize({ width: 900, height });
     await expect.poll(padding).toBe('16px');
     // Overview's summary at the default panel width: one card, each 64px ring beside its words, nothing cut,
-    // and the issues straight under it, --space-4 (12px) down (seo-sidebar.feature.md, Overview, the summary).
+    // and the findings straight above it, --space-4 (12px) down (seo-sidebar.feature.md, Overview, the summary).
     expect(await summaryLayout()).toEqual({ rings: [64, 64], beside: [true, true], issuesGap: 12 });
     expect(await cutText(page.locator('.seo-summary'))).toEqual([]);
     // The window's minimum, and the earlier ones (626px before the Settings button joined the chrome row,
@@ -407,8 +407,8 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
 
 /**
  * Overview's summary card: each score row's ring width, whether the ring sits beside its words (it ends
- * where the text column starts or before, their vertical extents overlapping), and the gap from the card
- * to the issues under it.
+ * where the text column starts or before, their vertical extents overlapping), and the gap from the findings
+ * to the summary below (specs/margin.feature.md).
  */
 async function summaryLayout(): Promise<{ rings: number[]; beside: boolean[]; issuesGap: number }> {
   return page.locator('.seo-summary').evaluate((summary) => {
@@ -422,7 +422,7 @@ async function summaryLayout(): Promise<{ rings: number[]; beside: boolean[]; is
       beside.push(!!ring && !!text && ring.right <= text.left + 0.5 && ring.top < text.bottom && text.top < ring.bottom);
     }
     const issues = summary.parentElement!.querySelector('.seo-issues')!.getBoundingClientRect();
-    return { rings, beside, issuesGap: Math.round(issues.top - summary.getBoundingClientRect().bottom) };
+    return { rings, beside, issuesGap: Math.round(summary.getBoundingClientRect().top - issues.bottom) };
   });
 }
 

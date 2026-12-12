@@ -8,6 +8,12 @@ bundled) and spacing are the tokens in `apps/desktop/src/renderer/tokens.css`
 ## Surfaces
 For the canonical working vocabulary, visual shell map, and disambiguation rules across all surfaces, see [`docs/ui-reference/SURFACES.md`](SURFACES.md).
 
+[Three directions for frost](browser-perspectives/README.md) reviews browser workflows. The
+[Margin implementation](../../specs/margin.feature.md) puts actionable findings at the top
+of Overview. Use **App Settings → Theme** to choose System, Light or Dark. The choice stays
+on this computer and applies to Frost's interface. Websites keep their own appearance.
+See the [desktop design QA report](../../design-qa.md) for both themes and the return path from Images.
+
 Summary:
 - **Shell:** one **Chrome Row** (back, forward, reload, the **Address Bar** with the leading **Render Control**, and the right-side toolbar toggles) over the Workspace floating sheets (left to right: **SEO Rail**, collapsible/resizable **SEO Sheet**, **Page Sheet** with **Page Header** / **Tab Strip** and **Page Frame**, and the on-demand **Agent Panel** on the right) and the bottom **SEO Devtools Drawer**.
 - **SEO Panels (16):** Overview; On-Page; Content; Links; Images; Social; Schema; Indexability; Page Speed; Compliance; JavaScript; SERP; Visibility; Search Console; Changes; Inspector.

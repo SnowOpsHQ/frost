@@ -264,7 +264,7 @@ export const SOCIAL_REMOTE_IMAGES = false;
  * and `lazy-images` at once. The chrome names the phrase; main accepts it only when it is one of the
  * tab's ready audit's n-grams or the page's stored target query, and hands the painter its own copy.
  */
-export const HIGHLIGHT_MODES = ['off', 'links', 'headings', 'broken', 'sentences', 'internal', 'external', 'lazy-images', 'keyphrase', 'all'] as const;
+export const HIGHLIGHT_MODES = ['off', 'links', 'headings', 'broken', 'sentences', 'internal', 'external', 'lazy-images', 'keyphrase', 'all', 'missing-alt', 'reveal-missing-alt'] as const;
 export type HighlightMode = (typeof HIGHLIGHT_MODES)[number];
 
 /**
@@ -283,6 +283,9 @@ export const HIGHLIGHT_PANELS: Readonly<Record<Exclude<HighlightMode, 'off'>, Se
   'lazy-images': 'images',
   keyphrase: 'content',
   all: 'overview',
+  // Margin (margin.feature.md). Only the explicit reveal can change the site's scroll position.
+  'missing-alt': 'overview',
+  'reveal-missing-alt': 'overview',
 };
 
 /**
@@ -306,6 +309,7 @@ export const HIGHLIGHT_STYLES = {
   'long-sentence': { color: '#b45309', label: 'long' },
   'complex-sentence': { color: '#be185d', label: 'complex' },
   // Phase 11 Task 2: a lazy image (in the first viewport: the one to fix), a keyphrase occurrence.
+  'missing-alt': { color: '#4f46e5', label: 'Missing alt' },
   lazy: { color: '#0891b2', label: 'lazy' },
   'lazy-first-viewport': { color: '#e11d48', label: 'lazy, first screen' },
   keyphrase: { color: '#16a34a', label: 'phrase' },

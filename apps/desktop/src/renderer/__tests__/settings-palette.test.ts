@@ -11,6 +11,13 @@ import { settingsPaletteSources, watchSettingsAvailability } from '../settings-p
 const ctx = { state: null as BrowserState | null, tab: undefined, audit: null, sidebarOpen: false, chrome: { openPanel: vi.fn(), setSidebarOpen: vi.fn() } } satisfies PaletteContext;
 
 describe('Settings palette actions', () => {
+  // specs/margin.feature.md — relief-finding-and-command
+  test('relief-finding-and-command uses the App Settings gear', () => {
+    const registry = createPaletteRegistry();
+    registry.register(...settingsPaletteSources({ openSettings: vi.fn(), accountStatus: () => null, gscConfigured: () => null }));
+    expect(registry.resolve(ctx).find((action) => action.id === 'settings.open')?.icon).toBe('settings');
+  });
+
   test('settings-palette-actions', async () => {
     const openSettings = vi.fn();
     let status: AccountStatus | null = 'signed-out';

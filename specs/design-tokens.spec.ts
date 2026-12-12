@@ -109,13 +109,15 @@ export const SIGNAL_TOKENS = {
   ],
   state: [
     { name: '--bg-hover', light: 'rgb(24 24 27 / 0.05)', dark: 'rgb(255 255 255 / 0.06)', use: 'laid on a hovered control' },
+    { name: '--bg-selected', light: '#ffffff', dark: '#37373b', use: 'the raised face of a selected control' },
+    { name: '--selection-icon', light: '#424246', dark: '#212123', use: 'the active Command Palette icon tile' },
     { name: '--bg-active', light: 'rgb(24 24 27 / 0.09)', dark: 'rgb(255 255 255 / 0.1)', use: 'laid on a pressed control' },
     { name: '--bg-active-inverse', light: 'rgb(255 255 255 / 0.1)', dark: 'rgb(24 24 27 / 0.09)', use: 'an inverse button pressed or open' },
     {
       name: '--focus-ring',
-      light: '0 0 0 2px #ececee, 0 0 0 4px #4f46e5',
-      dark: '0 0 0 2px #0f0f11, 0 0 0 4px #8b8cf8',
-      use: ':focus-visible (fields :focus-within): a 2px gap in the window colour, then 2px of accent',
+      light: '0 0 0 2px #ececee, 0 0 0 4px #52525b',
+      dark: '0 0 0 2px #0f0f11, 0 0 0 4px #a1a1aa',
+      use: ':focus-visible (fields :focus-within): a 2px gap in the window colour, then 2px of --text-muted',
     },
   ],
   type: [
@@ -146,6 +148,12 @@ export const SIGNAL_TOKENS = {
     { name: '--space-8', light: '48px' },
   ],
   elevation: [
+    {
+      name: '--e-selected',
+      light: 'inset 0 1px 0 rgb(255 255 255 / 0.8), 0 0 0 1px rgb(24 24 27 / 0.06), 0 2px 5px -1px rgb(24 24 27 / 0.16)',
+      dark: 'inset 0 1px 0 rgb(255 255 255 / 0.14), 0 0 0 1px rgb(255 255 255 / 0.06), 0 2px 5px -1px rgb(0 0 0 / 0.45)',
+      use: 'a fine rim and shallow shadow for selection',
+    },
     {
       name: '--e-ring',
       light: '0 0 0 1px rgb(24 24 27 / 0.06)',
@@ -1329,6 +1337,12 @@ const INK = '"Text on a soft status fill uses its -ink colour (≥ 4.5:1)"';
  * on-colour buttons on every surface; checked against `tokens.css` in both themes.
  */
 export const CONTRAST_PAIRS = [
+  { fg: '--text', bg: '--bg-selected', min: 4.5, why: 'selected control labels' },
+  { fg: '--text-muted', bg: '--bg-selected', min: 4.5, why: 'expanded finding metadata' },
+  { fg: '--warn', bg: '--bg-selected', min: 3, why: 'expanded warning' },
+  { fg: '--danger', bg: '--bg-selected', min: 3, why: 'expanded error' },
+  { fg: '--text', bg: '--bg-hover', over: '--bg-subtle', min: 4.5, why: 'hovered option' },
+  { fg: '--knob', bg: '--selection-icon', min: 3, why: 'active Command Palette icon' },
   // Text
   { fg: '--text', bg: '--bg-window', min: 4.5, why: BODY },
   { fg: '--text', bg: '--bg-sheet', min: 4.5, why: BODY },
@@ -1354,26 +1368,11 @@ export const CONTRAST_PAIRS = [
     min: 4.5,
     why: '"An inverse button (Ask frost) uses --bg-active-inverse when pressed or open" (4.5:1)',
   },
-  // Text on the accent tint
-  {
-    fg: '--text',
-    bg: '--accent-soft',
-    over: '--bg-surface',
-    min: 4.5,
-    why: 'the palette\'s selected row, and a match highlight on any other row (--palette-row-active, --palette-hit → --accent-soft) (4.5:1)',
-  },
-  { fg: '--text', bg: '--accent-soft', over: '--bg-sheet', min: 4.5, why: 'your messages in the agent panel (--agent-user → --accent-soft) (4.5:1)' },
-  // The command palette (its surface PR). Already covered above: body text on its card and footer
-  // (--bg-surface, --bg-subtle), a match highlight on the selected row (--text on --bg-surface), a key
-  // hint (--text-muted on --bg-surface), the selected row's icon (--on-accent on --accent) and its
-  // status pill (--on-inverse on --inverse). New with it:
-  {
-    fg: '--text-muted',
-    bg: '--accent-soft',
-    over: '--bg-surface',
-    min: 4.5,
-    why: 'the palette\'s selected row: its detail line and group name (12px, --text-muted); the SEO sidebar\'s focused "More panels" item: its icon (4.5:1)',
-  },
+  // Notices and messages still use the accent tint.
+  { fg: '--text', bg: '--accent-soft', over: '--bg-surface', min: 4.5, why: 'notice text on a card' },
+  { fg: '--text-muted', bg: '--accent-soft', over: '--bg-surface', min: 4.5, why: 'muted notice text on a card' },
+  { fg: '--text', bg: '--accent-soft', over: '--bg-sheet', min: 4.5, why: 'your messages in the agent panel' },
+  // Command Palette
   { fg: '--warn-ink', bg: '--bg-surface', min: 4.5, why: 'the palette\'s confirm step: its caution note (12px, was --caution) on the card (4.5:1)' },
   {
     fg: '--text',
@@ -1432,17 +1431,11 @@ export const CONTRAST_PAIRS = [
   { fg: '--ok-ink', bg: '--bg-sheet', min: 4.5, why: 'Settings\' Search Console headline when connected (15px, was --ok) on the Settings sheet (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'Settings\' close button, hovered: its --text-muted icon on --bg-hover over the sheet (graphics, 3:1)' },
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-surface', min: 3, why: 'Help\'s close button, hovered: its --text-muted icon on --bg-hover over the page card (graphics, 3:1)' },
-  {
-    fg: '--bg-surface',
-    bg: '--accent',
-    min: 3,
-    why: 'a switch that is on: its knob\'s 1px edge (--bg-surface, the card it sits on) against the --accent track, since --knob on --accent is 2.65:1 in dark (graphics, 3:1)',
-  },
+  { fg: '--bg-surface', bg: '--text-muted', min: 3, why: 'the edge of the knob against an enabled switch track' },
   { fg: '--knob', bg: '--switch-off', min: 3, why: 'a switch that is off: its --knob on the --switch-off track (graphics, 3:1)' },
   // The SEO sidebar's frame and shared parts (its surface PR). Already covered above: the header's
   // title and host and the footer on the sheet (--text, --text-faint), cards' text and section titles
-  // on --bg-surface, a selected rail item's --accent icon on --bg-surface, the pressed pin (--accent on
-  // --accent-soft over the sheet), a count badge (--text-muted on --bg-subtle), severity badges and the
+  // on --bg-surface, selected SEO Rail icons and pressed pins (--text on --bg-selected), a count badge (--text-muted on --bg-subtle), severity badges and the
   // chip (-ink on -soft over a card, info --accent on --accent-soft), the rail tip and "More panels"
   // (--text on --bg-surface; a focused item --text on --accent-soft over it, a hovered one on
   // --bg-hover), the hints (--text and --text-muted on the sheet, art --accent on --accent-soft and
@@ -1623,7 +1616,7 @@ export const CONTRAST_PAIRS = [
   // UI and graphics
   { fg: '--switch-off', bg: '--bg-surface', min: 3, why: '"--switch-off is a switch\'s off track (≥ 3:1 against its card)"' },
   { fg: '--switch-off', bg: '--bg-sheet', min: 3, why: 'a Settings select on the sheet itself (Data sources\' provider): its --switch-off edge against the sheet outside it (UI, 3:1)' },
-  { fg: '--accent', bg: '--bg-window', min: 3, why: 'focus ring: "a 2px gap in the window colour, then 2px of accent"' },
+  { fg: '--text-muted', bg: '--bg-window', min: 3, why: 'focus ring: "a 2px gap in the window colour, then 2px of --text-muted"' },
   { fg: '--ok', bg: '--bg-surface', min: 3, why: RING },
   { fg: '--ok', bg: '--bg-sheet', min: 3, why: RING },
   { fg: '--warn', bg: '--bg-surface', min: 3, why: WARN },
@@ -2211,9 +2204,9 @@ export const TEXT_COLOUR_RULES = [
   {
     stylesheet: 'styles.css',
     element: ['.seo-action', '.inspector-view-button', ".inspector-view-button[aria-pressed='true']"],
-    color: '--accent',
-    background: '--accent-soft',
-    why: 'the Inspector\'s chosen view (Tree, Rendered or Served), with an --accent edge (PRESSED_EDGES)',
+    color: '--text',
+    background: '--bg-selected',
+    why: 'the Inspector\'s chosen view (Tree, Rendered or Served), with a --text-muted edge (PRESSED_EDGES)',
   },
   { stylesheet: 'styles.css', element: ['.projects-small-button', '.projects-danger'], color: '--danger-ink', why: 'Delete project and Purge now (was --danger) on their buttons' },
   { stylesheet: 'styles.css', element: ['.projects-run-outcome', ".projects-run-target[data-outcome='captured'] .projects-run-outcome"], color: '--ok-ink', why: 'a capture run\'s target, "Captured" (12px, was --ok)' },
@@ -2272,24 +2265,24 @@ export const TEXT_COLOUR_RULES = [
     stylesheet: 'gsc-panel.css',
     loadsBefore: ['styles.css'],
     element: ['.seo-chip-button', CHIP_HOVER, ".seo-chip-button.gsc-dates[data-active='true']"],
-    color: '--accent',
-    background: '--accent-soft',
+    color: '--text',
+    background: '--bg-selected',
     why: 'Search Console\'s custom dates in force, hovered too (the chip\'s hover is --text)',
   },
   {
     stylesheet: 'gsc-panel.css',
     loadsBefore: ['styles.css'],
     element: ['.seo-select', ".gsc .gsc-select[data-active='true']"],
-    color: '--accent',
+    color: '--text',
     background: '--bg-surface',
     why: 'a Search Console filter in force (a month preset, a country, a device)',
   },
-  { stylesheet: 'gsc-panel.css', element: ['.gsc-cal-day', ".gsc-cal-day[aria-selected='true']"], color: '--accent', background: '--accent-soft', why: 'a calendar day inside the chosen range' },
+  { stylesheet: 'gsc-panel.css', element: ['.gsc-cal-day', ".gsc-cal-day[aria-selected='true']"], color: '--text', background: '--bg-active', why: 'a calendar day inside the chosen range' },
   {
     stylesheet: 'gsc-panel.css',
     element: ['.gsc-cal-day', ".gsc-cal-day[aria-selected='true']", ".gsc-cal-day[data-edge='true']"],
-    color: '--on-accent',
-    background: '--accent',
+    color: '--on-inverse',
+    background: '--inverse',
     why: 'the chosen range\'s first and last day',
   },
   // On every tab state (a background tab has no fill, a hovered one is --bg-hover over the page header, the active one --bg-surface).
@@ -2416,59 +2409,59 @@ export const PRESSED_EDGES = [
   {
     stylesheet: 'styles.css',
     element: ['.seo-chip-button', ".seo-chip-button[aria-pressed='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
-    why: 'a filter chip, pressed (Images\' filters, Content\'s preview chips): an --accent edge beside its --accent-soft fill',
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
+    why: 'a filter chip, pressed (Images\' filters, Content\'s preview chips): a --text-muted edge beside its --bg-selected fill',
   },
   {
     stylesheet: 'styles.css',
     element: ['.seo-ngram-highlight', ".seo-ngram-highlight[aria-pressed='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
-    why: 'Content: an n-gram row\'s highlight button, pressed: an --accent edge beside its --accent-soft fill (it was a 50% --accent edge on a 14% tint)',
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
+    why: 'Content: an n-gram row\'s highlight button, pressed: a --text-muted edge beside its --bg-selected fill',
   },
   // The Changes panel, Projects, Inspector and the screenshot editor (their surface PR): a chosen item whose
-  // --accent-soft fill alone would say it (or, for a swatch, nothing would).
+  // --bg-selected fill alone would say it (or, for a swatch, nothing would).
   {
     stylesheet: 'styles.css',
     element: ['.changes-version', ".changes-version[aria-pressed='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
-    why: 'the Changes panel\'s chosen version: an --accent edge beside its --accent-soft fill (it was a 40% --accent edge)',
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
+    why: 'the Changes panel\'s chosen version: a --text-muted edge beside its --bg-selected fill',
   },
   {
     stylesheet: 'styles.css',
     element: ['.projects-item', ".projects-item[data-selected='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
-    why: 'the Projects sheet\'s chosen project: an --accent edge beside its --accent-soft fill (it was the fill alone)',
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
+    why: 'the Projects sheet\'s chosen project: a --text-muted edge beside its --bg-selected fill (it was the fill alone)',
   },
   {
     stylesheet: 'styles.css',
     element: ['.inspector-row', ".inspector-row[data-selected='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
-    why: 'the Inspector\'s selected node: an --accent edge beside its --accent-soft fill (it was the fill alone)',
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
+    why: 'the Inspector\'s selected node: a --text-muted edge beside its --bg-selected fill (it was the fill alone)',
   },
   {
     stylesheet: 'styles.css',
     element: ['.seo-action', ".inspector-view-button[aria-pressed='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-sheet' }, { bg: '--bg-sheet' }],
-    why: 'the Inspector\'s chosen view: an --accent edge beside its --accent-soft fill, on the sheet',
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-sheet' }],
+    why: 'the Inspector\'s chosen view: a --text-muted edge beside its --bg-selected fill, on the sheet',
   },
   {
     stylesheet: 'styles.css',
     element: ['.shot-editor-swatch', ".shot-editor-swatch[aria-pressed='true']"],
-    edge: '--accent',
+    edge: '--text-muted',
     fills: [{ bg: '--bg-surface' }],
-    why: 'the screenshot editor\'s chosen colour: a 2px --accent ring on the editor\'s sheet',
+    why: 'the screenshot editor\'s chosen colour: a 2px --text-muted ring on the editor\'s sheet',
   },
-  // The panel stylesheets (their surface PR): what is chosen draws an --accent edge beside its fill.
+  // The panel stylesheets (their surface PR): what is chosen draws a --text-muted edge beside its fill.
   {
     stylesheet: 'gsc-panel.css',
     element: ['.gsc-tile', ".gsc-tile[aria-pressed='true']"],
-    edge: '--accent',
+    edge: '--text-muted',
     fills: [{ bg: '--bg-surface' }, { bg: '--bg-sheet' }],
     why: 'Search Console\'s total tile the chart shows: its fill stays --bg-surface, so the edge (and a line inside it) says it',
   },
@@ -2476,30 +2469,30 @@ export const PRESSED_EDGES = [
     stylesheet: 'gsc-panel.css',
     loadsBefore: ['styles.css'],
     element: ['.seo-chip-button', ".seo-chip-button.gsc-dates[data-active='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-sheet' }, { bg: '--bg-sheet' }],
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-sheet' }],
     why: 'Search Console\'s custom dates in force, as a pressed chip, on the panel\'s sheet',
   },
   {
     stylesheet: 'gsc-panel.css',
     loadsBefore: ['styles.css'],
     element: ['.seo-chip-button', ".seo-chip-button.gsc-dates[aria-expanded='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-sheet' }, { bg: '--bg-sheet' }],
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-sheet' }],
     why: 'Search Console\'s custom dates while the calendar is open',
   },
   {
     stylesheet: 'crawl.css',
     element: ['.crawl-run', ".crawl-run[data-selected='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
     why: 'the crawl run the sheet shows, a card on the page card',
   },
   {
     stylesheet: 'ai-answers.css',
     element: ['.ai-answers-pick', ".ai-answers-pick[aria-pressed='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
     why: 'the AI answer the sheet shows, a row on the page card',
   },
   {
@@ -2775,7 +2768,7 @@ export const FOCUS_RING_RULES = [
   {
     stylesheet: 'settings-ai-checks.css',
     element: ['.settings-choice', ".settings-choice[aria-checked='true']", '.settings-choice:focus-visible'],
-    why: 'the chosen AI checks choice, focused: its --accent ring gives way to --focus-ring',
+    why: 'the chosen AI checks choice, focused: its raised face gives way to --focus-ring',
   },
   {
     stylesheet: 'settings-ai-checks.css',
@@ -2813,7 +2806,7 @@ export const FOCUS_RING_RULES = [
     why: 'the SEO sidebar\'s and the AI agent\'s toggles (both .sidebar-toggle), pressed (their panel open), focused and hovered: the --accent-soft fill keeps the ring',
   },
   { stylesheet: 'styles.css', element: ['.tab', TAB_HOVER, TAB_FOCUS], why: 'an inactive tab, focused (the tablist\'s roving focus) and hovered' },
-  { stylesheet: 'styles.css', element: ['.tab', ".tab[data-active='true']", TAB_FOCUS], why: 'the active tab, focused: its --accent top line gives way to --focus-ring' },
+  { stylesheet: 'styles.css', element: ['.tab', ".tab[data-active='true']", TAB_FOCUS], why: 'the active tab, focused: its --text-muted top line gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.new-tab', '.new-tab:hover', '.new-tab:active', '.new-tab:focus-visible'], why: 'the new-tab button, focused, hovered and pressed' },
   { stylesheet: 'styles.css', element: ['.address', ADDRESS_INPUT_FOCUSED], why: 'the address bar, its input focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.start-search-field', '.start-search-field:focus-within'], why: 'the new tab\'s search field, focused (:focus-within): its --e-raised edge gives way to --focus-ring, as the address bar\'s' },
@@ -3021,7 +3014,7 @@ export const FOCUS_RING_RULES = [
   {
     stylesheet: 'gsc-panel.css',
     element: ['.gsc-tile', ".gsc-tile[aria-pressed='true']", '.gsc-tile:focus-visible', ".gsc-tile[aria-pressed='true']:focus-visible"],
-    insetBefore: 'inset 0 0 0 1px var(--accent)',
+    insetBefore: 'inset 0 0 0 1px var(--text-muted)',
     why: 'the tile the chart shows, focused: --focus-ring after its pressed inner line, so both its edges stay',
   },
   {
@@ -3095,8 +3088,8 @@ export const TAB_STRIP = {
   minEdgeOnStrip: 1.25,
   minEdgeOnActive: 1.25,
   minHoverOnStrip: 1.1,
-  activeIndicator: '--accent',
-  activeIndicatorShadow: 'inset 0 2px 0 var(--accent)',
+  activeIndicator: '--text-muted',
+  activeIndicatorShadow: 'inset 0 2px 0 var(--text-muted)',
   activeBorder: 'var(--page-edge)',
   minIndicator: 3,
   stripElement: ['.page-sheet'],

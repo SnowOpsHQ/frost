@@ -9,8 +9,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
 
 ## Decisions
 - **One token source.** Every custom property that lives on `:root` is declared in `tokens.css`,
-  light in a `:root` block and dark in a `@media (prefers-color-scheme: dark)` `:root` block that
-  redefines only the names whose value changes. No other renderer stylesheet declares a custom
+  light in a `:root` block and dark in a `:root[data-theme="dark"]` block that
+  redefines only the names whose value changes. See `margin.feature.md` for the System default and explicit choices. No other renderer stylesheet declares a custom
   property on `:root` (or `html`). Properties scoped to a component's own selector (`.seo-speed`,
   `.tab`, `.seo-ring`, `.devtools`, …) stay beside their rules.
 - **Loaded first.** `main.tsx` imports `tokens.css` before any other stylesheet and before `App`
@@ -65,7 +65,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   `--bg-hover` darkens the strip while the tabs lighten it), and in dark `--bg-tab-idle` and `--bg-hover`
   are one fill with the active tab's within 1.02:1 of it (`--e-raised` about 1.28:1 on the window), so
   no fill says which tab is active (council round 1: on main the active tab joined the toolbar). The
-  active tab carries a 2px `--accent` line along its foot (`TAB_STRIP.activeIndicator`, an inset
+  active tab carries a 2px `--text-muted` line along its foot (`TAB_STRIP.activeIndicator`, an inset
   box-shadow beside `--e-raised`), at least 3:1 off the active, inactive and hovered fills and off the
   strip under it, in both themes; a hovered active tab keeps it, a focused one shows `--focus-ring` in
   its place, and forced colours, which drop it, draw the active tab's 1px outline.
@@ -73,7 +73,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   `--bg-sheet`, where those fills fail `TAB_STRIP` (the active tab 1.04:1 off it in light, 1.06:1 in
   dark). The fills are existing tokens, the minimums unchanged: an inactive tab `--bg-hover` (1.105:1
   light, 1.166:1 dark), a hovered one and the active one `--bg-active` (1.199:1, 1.320:1). A hovered
-  background tab and the active tab share a fill; the `--accent` line and `--e-raised` tell them apart.
+  background tab and the active tab share a fill; the `--text-muted` line and `--e-raised` tell them apart.
   In light the active tab is a shade darker than the header, not white. `--bg-tab-idle` lost its last
   user and is gone. The tabs' entries in `CONTRAST_PAIRS` and `TAB_BADGE_FILLS` are rebuilt over
   `--bg-sheet` from these three fills; the two pairs that also cover the toolbar's tools over
@@ -85,7 +85,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   where they meet (`TAB_STRIP.minEdgeOnStrip` and `minEdgeOnActive`, 1.25:1; it is 1.28:1 off the strip in
   light, 1.39:1 in dark). `minActiveOnStrip` and `minIdleOnStrip` no longer describe the design (no fill
   sets the active tab off, and an inactive tab has none) and are gone; a hovered tab keeps
-  `minHoverOnStrip` (1.1) on `--bg-hover`. The `--accent` line moved from the active tab's foot (now the
+  `minHoverOnStrip` (1.1) on `--bg-hover`. The indicator moved from the active tab's foot (now the
   frame) to its top edge and replaces `--e-raised`; it keeps 3:1 off every tab state and the strip. The
   tabs' `CONTRAST_PAIRS` and `TAB_BADGE_FILLS` are rebuilt from the new fills.
 - **Graphics-only colours.** `--ok` is under 4.5:1 as text on a card in light (3.30:1; 3.16 on the
@@ -110,8 +110,9 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   the icon's `stroke` now (its only `currentColor`), the same pixels. Under forced colours a mark
   coloured by `stroke` keeps its token, where `color` gave `CanvasText`: the lock and the verdict icons
   stay above 3:1 on the forced `Canvas` only because Chromium makes `prefers-color-scheme` follow the
-  contrast theme (`--ok` is about 3.2–3.3:1 on a light `Canvas`, about 12:1 on black), and nothing
-  verifies this on Windows.
+  contrast theme (`--ok` is about 3.2–3.3:1 on a light `Canvas`, about 12:1 on black).
+  While forced colors are active, `theme-respects-forced-colors` follows that scheme even
+  with a saved Light or Dark preference. Native Windows contrast themes still need a visual check.
 - **Text the Signal values left too faint.** A few rules drew text in a token whose Signal value
   falls under 4.5:1 where they use it; the values step points them at a token that passes
   (`TEXT_COLOUR_RULES`), and each pair joins `CONTRAST_PAIRS`. The status bar's failed-overrides
@@ -184,12 +185,19 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   literal colour; its text takes its face and size from a `--text-*` token (`font: var(--text-*)`,
   with that token's letter-spacing beside it in the same rule when it isn't `0`), at most changing the
   weight to a bundled one.
+- **Relief selection** supersedes the earlier accent treatments in the surface migration notes below.
+  Use `--bg-selected` and `--e-selected` for a raised choice. Keep existing contrast-tested edges
+  on pressed chips, selected rows and swatches, using `--text-muted` for the edge. Dense tables use
+  neutral shading in place of shadows. Switches keep their knob and use a neutral track when on.
+  Keep status, branding, data series and primary actions separate from selection. The keyboard
+  focus ring uses `--text-muted` separated by the window colour. App Settings pickers retain native
+  interaction and system colours in forced colours.
 - **The command palette** (the first surface PR) follows the token sheet's Migration notes and the
   approved palette screen: a flat `--bg-window` band (`--palette-sheet`: "no gradients") holding a
-  `--bg-surface` card at `--r-lg` with `--e-ring` and no border or drop shadow (`--palette-shadow`:
-  "a band, not a floating sheet"); `--divider` for its rules; rows at `--r-sm` with the selected one
-  on `--accent-soft` (no side bar) and its icon tile on `--accent`; a match highlight on
-  `--accent-soft` at `--r-xs`, `--bg-surface` on the selected row; key hints on `--bg-surface` with
+  `--bg-sheet` card at `--r-lg` with `--e-ring`. The active row uses `--bg-selected` with
+  `--e-selected` and a `--selection-icon` tile. Match text uses weight alone. See Relief selection
+  in `margin.feature.md` for the corresponding Overview and App Settings states. Use
+  key hints on `--bg-surface` with
   `--e-ring` at `--h-badge`, in `--text-mono`; a `--bg-subtle` footer. Matched letters take
   `--text-body`'s emphasis weight (`TEXT_BODY_EMPHASIS_WEIGHT`), where the screen draws 600. The
   confirm step's Back button is a secondary button on the card: a `--bg-subtle` fill with an
@@ -322,7 +330,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   `--focus-ring` (the menu's 4px padding holds it, and it is drawn above its neighbours) beside a
   transparent outline, over `--accent-soft`, and a hovered one `--bg-hover`. The header follows the agent panel's: no fill of its own, the panel's name at
   `--text-title` over its host in `--text-small`, a `--divider` rule; its tools keep the chrome's `.tool`
-  style. The pressed pin and the toolbar's pressed toggle take `--accent` on `--accent-soft`. Cards
+  style. The pressed pin and toolbar toggles use the raised selection. Cards
   (`.seo-section`, `.seo-score-card`, `.seo-issues`, the skeleton's score card) are `--bg-surface` at
   `--r-md` with `--e-ring` in place of their border (`--seo-card-edge`, `--shadow-card`; a transparent
   1px border stays) with their 12px by 14px padding (`--space-4` by `--space-2` + `--space-3`), so the
@@ -356,7 +364,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   the zoom in `--text-mono`. Tabs are `--h-control` pills `--space-1` apart, as `TAB_STRIP` describes:
   an inactive one on `--bg-tab-idle` in `--text-muted`, a hovered one on `--bg-hover` with its label
   `--text` (`--bg-tab-hover` is `removed`), the active one on `--bg-surface` with `--e-raised`, its label
-  `--text` at `--text-body`'s emphasis weight with a 2px `--accent` line along its foot (an inset
+  `--text` at `--text-body`'s emphasis weight with a 2px `--text-muted` line along its foot (an inset
   box-shadow: the one cue that is not fill, `TAB_STRIP`); the hairlines between inactive tabs and the active tab's
   flared corners (radial gradients into the toolbar) went. A tab's glyph is `--text-muted` at
   `--icon-sm`, its close button an `--h-badge` circle (`--bg-hover` under the pointer, `--bg-active`
@@ -523,8 +531,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   and a transparent border, `--text-small` at weight 500 in `--text`, a leading `--icon-sm` icon in
   `--text-muted` (`--icon`), `--space-3` in before it and `--space-4` after the label (the canvas's 10 and
   14); a hover lays `--bg-hover` over them (an inset box-shadow, its state checks in `:where()`), a pressed
-  toggle is `--accent` on `--accent-soft` with no shadow (it was a 14% `--accent` tint with an `--accent`
-  edge), and under forced colours, which replace both, its edge is `Highlight` (`FORCED_COLOURS_PRESSED`).
+  toggle uses the raised selection, and under forced colours, which replace both, its edge is `Highlight` (`FORCED_COLOURS_PRESSED`).
   Disabled, a toggle or action is the token sheet's disabled control, `--text-faint` on `--bg-subtle` with no
   shadow, where it faded to half, and `GrayText`, text and edge, under forced colours
   (`FORCED_COLOURS_BUSY`). The **toast** is `--on-inverse` on `--inverse` at `--r-pill` with `--e-overlay`
@@ -598,7 +605,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   overlay skips a pressed one (`HOVER_OVERLAYS_SKIP_PRESSED`): the Inspector's Tree, Rendered and Served
   buttons are `.seo-action`s, and `--accent` on `--bg-hover` over the pressed `--accent-soft` was 3.78:1 in
   dark. A nameless entity's "No name" is `--text-muted`, as "No anchor text". A pressed filter chip draws
-  an `--accent` edge on its transparent border (`PRESSED_EDGES`; its fill alone is 1.06:1 off an unpressed
+  a `--text-muted` edge on its transparent border (`PRESSED_EDGES`; its fill alone is 1.06:1 off an unpressed
   chip in light), 3:1 or more on its fill and on the card. Three rules of later panels faded a disabled
   chip by `opacity: 0.5` over the shared rule's `--text-faint` (SERP's snippet sources, Changes' shot
   kinds, the AI judgment's targets in `ai-checks.css`): those declarations went. **Council round 2**: a
@@ -887,7 +894,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   its count `--text-small` at weight 600 in `--text-muted`, the bar `--accent` on `--track` (it was a
   70% mix); the highlight button an `--h-badge` square at `--r-xs` in `--text-muted`, `--text` on
   `--bg-hover` hovered (the hover skips a pressed one: `HOVER_OVERLAYS_SKIP_PRESSED`), pressed `--accent`
-  on `--accent-soft` with an `--accent` edge on its transparent border (`PRESSED_EDGES`; it was a 50%
+  on `--accent-soft` with a `--text-muted` edge on its transparent border (`PRESSED_EDGES`; it was a 50%
   `--accent` edge on a 14% tint) and `Highlight` under forced colours (`FORCED_COLOURS_PRESSED`), focus
   the ring (it was a 2px `--accent` outline); a place mark (T, H1, D, U) an 18px `--r-xs` badge in
   `--text-micro`, a place the phrase is in `--accent` on `--accent-soft`, one it is not in `--text-faint`
@@ -1608,7 +1615,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   (`focus-visible:outline-2`, `focus-visible:outline-offset-2`, `focus-visible:outline-primary`); `agent.css` keeps no
   rule of its own for them.
 - **Scenario: agent-pressed-tool-holds-on-hover** (`apps/desktop/src/__tests__/edge-and-focus-styles.test.ts`; issue #25) — a pressed
-  agent-head tool (`.agent-head-tool[aria-pressed='true']`, its `--accent-soft` fill and `--accent` icon) keeps its
+  agent-head tool (`.agent-head-tool[aria-pressed='true']`, its `--bg-selected` fill and `--text` icon) keeps its
   pressed look under the pointer: its selector outweighs `.tool:hover`'s `--bg-hover`, whichever stylesheet loads later
   (the agent's loads before `styles.css`, so a tie goes to the hover).
 

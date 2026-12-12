@@ -51,6 +51,138 @@
   letter-spacing: -0.01em;
 }
 
+.settings-theme {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.settings-theme select {
+  border: 1px solid var(--divider);
+  border-radius: var(--r-sm);
+  padding-inline: var(--space-3);
+  height: var(--h-control);
+  min-width: 124px;
+  font: var(--text-body);
+  background: var(--bg-surface);
+  color: var(--text);
+}
+
+.settings-theme select:focus-visible,
+.settings-theme select:open {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* App Settings replaces the Page Card, so Chromium's top layer can show the
+   native picker without a WebContentsView covering it. Let the system draw
+   the entire control in forced colours. */
+@media (forced-colors: none) {
+  .settings-sheet select,
+  .settings-sheet select::picker(select) {
+    appearance: base-select;
+  }
+
+  .settings-sheet select {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .settings-sheet select::picker-icon {
+    content: '';
+    width: 6px;
+    height: 6px;
+    margin: 0 3px 3px auto;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+
+  .settings-sheet select::picker(select) {
+    margin-block: var(--space-2);
+    padding: var(--space-1);
+    border: 0;
+    border-radius: var(--r-md);
+    background: var(--bg-subtle);
+    box-shadow: var(--e-sheet);
+    color: var(--text);
+    font: var(--text-body);
+  }
+
+  .settings-sheet option {
+    display: flex;
+    align-items: center;
+    min-height: var(--h-control);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text);
+  }
+
+  .settings-sheet option:disabled {
+    color: var(--text-faint);
+  }
+
+  .settings-sheet option:enabled:hover {
+    background: var(--bg-hover);
+  }
+
+  .settings-sheet option:enabled:checked {
+    position: relative;
+    background: var(--bg-selected);
+    box-shadow: var(--e-selected);
+    font-weight: 500;
+  }
+
+  .settings-sheet option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+  }
+
+  /* The check and raised face already mark the starting option. Show the
+     inner focus ring as soon as the keyboard moves off the saved choice. */
+  .settings-sheet option:checked:focus-visible {
+    outline: none;
+  }
+
+  .settings-sheet option:not(:checked):focus-visible {
+    outline: 2px solid var(--text-muted);
+    outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-sheet select::picker(select) {
+    animation: settings-picker-in var(--dur-fast) var(--ease-out);
+  }
+
+  .settings-sheet option {
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+}
+
+@keyframes settings-picker-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@container settings (width < 400px) {
+  .settings-theme select {
+    min-width: 0;
+  }
+
+  .settings-header {
+    padding: var(--space-4) var(--space-3);
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+}
+
 .settings-close {
   display: grid;
   place-items: center;
@@ -97,13 +229,13 @@
   color: var(--text);
 }
 
-/* The section in view: a raised --bg-surface item. Forced colours drop its fill and shadow, so a
+/* The section in view: a raised selection. Forced colours drop its fill and shadow, so a
    transparent outline (which they draw) marks it there. */
 .settings-nav-item[aria-current='true'] {
   outline: 1px solid transparent;
   outline-offset: -1px;
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
   color: var(--text);
 }
 
@@ -440,7 +572,7 @@
   font-weight: 500;
 }
 
-/* The switch: a --h-badge track (--switch-off, --accent when on) and an 18px --knob. Its transparent
+/* The switch: a --h-badge track (--switch-off, --text-muted when on) and an 18px --knob. Its transparent
    border is the edge forced colours draw (they drop the fill). */
 .settings-switch {
   position: relative;
@@ -456,7 +588,7 @@
 }
 
 .settings-switch[aria-checked='true'] {
-  background: var(--accent);
+  background: var(--text-muted);
 }
 
 .settings-switch-knob {
@@ -467,7 +599,7 @@
   height: 18px;
   border-radius: 50%;
   background: var(--knob);
-  /* An edge in the card's colour: --knob on the --accent track is 2.65:1 in dark, the edge 3:1 or more. */
+  /* The card-coloured edge separates the knob from the enabled track in Dark. */
   box-shadow: 0 0 0 1px var(--bg-surface);
   transition: transform var(--dur-fast) var(--ease-out);
 }
