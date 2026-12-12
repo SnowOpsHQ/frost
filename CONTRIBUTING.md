@@ -54,6 +54,7 @@ task, a fresh reviewer before the next starts, and a whole-branch review at the 
 ## Repo layout
 - `docs/design/` — the design doc.
 - `docs/plans/` — executable phase plans.
-- `docs/ui-reference/` — UI direction notes (frost's own design).
+- `docs/ui-reference/` — UI direction notes (`README.md`) and the canonical application surface vocabulary (`SURFACES.md`).
+- `AGENTS.md` — repository context for coding agents (references `docs/ui-reference/SURFACES.md` and this file).
 - `specs/` — machine-checkable spec artifacts.
 - `apps/`, `packages/` — the app, the backend, the agent runtime and the shared packages (see the README's Layout).

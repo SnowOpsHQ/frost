@@ -6,17 +6,13 @@ bundled) and spacing are the tokens in `apps/desktop/src/renderer/tokens.css`
 (`specs/design-tokens.feature.md`).
 
 ## Surfaces
-- **Shell:** one chrome row (back, forward, reload, the address bar and the toolbar toggles) over
-  the page sheet, whose header holds the tab strip, new tab and the render-profile toggle above the
-  page, with a docked, collapsible, resizable SEO sidebar and an SEO
-  devtools drawer. The agent panel
-  is summoned on demand, so the page gets room by default.
-- **SEO panels:** Overview; On-Page; Content; Links; Images; Social; Schema; Indexability; Page
-  Speed; Compliance; JavaScript; SERP; Visibility; Search Console; Changes; Inspector.
-- **Sheets in the page column:** the command palette, History, Projects, the screenshot editor, Site
-  crawl, AI answers, Diagnostics, What's new, Settings and Help (keyboard shortcuts).
-- **Settings sections:** Account, Search Console, Data sources, Locations, AI checks, Telemetry and
-  History.
+For the canonical working vocabulary, visual shell map, and disambiguation rules across all surfaces, see [`docs/ui-reference/SURFACES.md`](SURFACES.md).
+
+Summary:
+- **Shell:** one **Chrome Row** (back, forward, reload, the **Address Bar** with the leading **Render Control**, and the right-side toolbar toggles) over the Workspace floating sheets (left to right: **SEO Rail**, collapsible/resizable **SEO Sheet**, **Page Sheet** with **Page Header** / **Tab Strip** and **Page Frame**, and the on-demand **Agent Panel** on the right) and the bottom **SEO Devtools Drawer**.
+- **SEO Panels (16):** Overview; On-Page; Content; Links; Images; Social; Schema; Indexability; Page Speed; Compliance; JavaScript; SERP; Visibility; Search Console; Changes; Inspector.
+- **Page-Column Sheets & Bands:** **Command Palette** (top band), **History**, **Projects**, **Screenshot Editor**, **Site Crawl**, **AI Answers**, **App Settings**, and the **Help** sheets (**Keyboard Shortcuts**, **What's New**, **Export Diagnostics**).
+- **App Settings sections:** Account, Search Console, Data sources, Locations, AI checks, Telemetry and History.
 
 ## Principles
 - A persistent, scannable panel rail showing per-panel status (pass / warn / error) at a glance.
