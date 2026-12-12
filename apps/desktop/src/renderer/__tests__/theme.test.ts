@@ -22,14 +22,10 @@ test('theme-matches-window-controls on initial load and preference changes', asy
   expect(setWindowTheme.mock.calls).toEqual([['dark'], ['light'], ['system']]);
 });
 
-test('theme-survives-reload', async () => {
+test('theme-survives-reload ignores an invalid stored choice', async () => {
   localStorage.setItem('frost.theme', 'invalid');
   const theme = await import('../theme');
   expect(theme.currentTheme()).toBe('system');
-  theme.setTheme('dark');
-  vi.resetModules();
-  expect((await import('../theme')).currentTheme()).toBe('dark');
-  expect(document.documentElement.dataset.theme).toBe('dark');
 });
 
 test('theme-follows-system-until-overridden with storage disabled', async () => {

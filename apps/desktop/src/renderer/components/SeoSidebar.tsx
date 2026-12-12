@@ -481,7 +481,8 @@ export function SeoSidebar({
   // it turns it off (`HIGHLIGHT_PANELS`).
   const highlight = tab?.highlight ?? 'off';
   const tabId = tab?.id;
-  useEffect(() => {
+  // Clear the outgoing overlay before Overview's effect restores a selected finding.
+  useLayoutEffect(() => {
     if (tabId !== undefined && highlightToClear(highlight, panel, open)) void actions.setHighlight(tabId, 'off');
   }, [tabId, highlight, panel, open]);
   const current = SEO_PANELS.find((p) => p.id === panel)!;
@@ -495,7 +496,8 @@ export function SeoSidebar({
     setInspection(from && auditKey ? { key: auditKey, position: from } : null);
     setPanel(id);
     onOpenChange(true);
-    focusRail(id);
+    // Filtered Images focuses its matching row, even when its SEO Rail item mounts later.
+    if (id !== 'images' || !from) focusRail(id);
   };
   const select = (id: SeoPanelId) => {
     setInspection(null);

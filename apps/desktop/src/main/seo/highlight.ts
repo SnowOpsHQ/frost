@@ -294,6 +294,8 @@ interface OverlayRoot {
   readonly childElementCount: number;
 }
 interface PageTarget {
+  addEventListener(type: 'load' | 'error', listener: Listener): void;
+  removeEventListener(type: 'load' | 'error', listener: Listener): void;
   readonly src?: string;
   readonly currentSrc?: string;
   readonly isConnected?: boolean;
@@ -855,6 +857,8 @@ export function paintHighlight(
     stopped = true;
     observer?.disconnect();
     edits?.disconnect();
+    image?.removeEventListener('load', request);
+    image?.removeEventListener('error', request);
     view!.removeEventListener('resize', request);
     view!.removeEventListener('pagehide', gone);
     document.removeEventListener('scroll', request, { capture: true });
@@ -876,6 +880,9 @@ export function paintHighlight(
   root.appendChild(host);
   if (image) {
     edits?.observe(image, { attributes: true, attributeFilter: ['alt', 'src', 'srcset', 'sizes'] });
+    // currentSrc may change after the attribute mutation, without a resize.
+    image.addEventListener('load', request);
+    image.addEventListener('error', request);
     observer?.observe(image);
   }
   if (observer) {

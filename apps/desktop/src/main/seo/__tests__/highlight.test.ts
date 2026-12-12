@@ -115,6 +115,24 @@ describe('highlight overlay (jsdom)', () => {
     await paint('off');
   });
 
+  // specs/margin.feature.md, margin-rechecks-on-return
+  test('margin-rechecks-on-return after a same-size image loads', async () => {
+    const { dom, document, store, state } = pageWith('<img src="/photo.png">');
+    const image = document.images[0]!;
+    image.getBoundingClientRect = () => domRect(10, 20, 120, 80);
+    let current = image.src;
+    Object.defineProperty(image, 'currentSrc', { get: () => current });
+    await paintHighlight(document as unknown as OverlayDocument, 'missing-alt', OVERLAY_CONFIG, planHighlight, store, [current]);
+    // The attribute changes before Chromium commits the new currentSrc.
+    image.src = '/replacement.png';
+    await frames();
+    expect(state()?.boxes()).toBe(1);
+    current = image.src;
+    image.dispatchEvent(new dom.window.Event('load'));
+    await frames();
+    expect(state()).toBeUndefined();
+  });
+
   test('highlight-draws-in-closed-shadow-root', async () => {
     const { document, before, paint, state } = pageWith(PAGE);
     const bodyBefore = document.body.outerHTML;

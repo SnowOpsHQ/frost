@@ -50,7 +50,8 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   Selection never animates the Page Card's bounds.
 - **Scenario: margin-inspects-and-returns** — Selecting Images without alt text shows a source
   and an action to copy its full URL from that audit when available. Inspect image opens Images
-  filtered to No alt, with the first matching row expanded and focused. Empty alt is decorative.
+  filtered to No alt, with the first matching row expanded and focused even when Images is
+  unpinned from the SEO Rail. Empty alt is decorative.
   Equivalent shortcuts use the existing No size attrs, Oversized and Lazy, first screen filters.
   Back to findings restores the originating disclosure, scroll position and focus. A direct visit
   to Images starts unfiltered. Leave this path on a different audit, tab or unrelated panel jump.
@@ -59,6 +60,8 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   Show on page to bring the match into view. Selection alone never scrolls the page. Main supplies
   the source from its own current audit. Never guess from a filename. With multiple matches, a
   missing source, a partial list or a changed target, keep inspection of the facts available.
+  An image URL at the snapshot length limit may be truncated. Withhold Copy image URL
+  and live matching in Overview for that source.
   Clear the outline when its finding closes, the target is lost or the user leaves Overview.
   Highlight lazy images and Highlight everything retain their separate meanings.
 - **Scenario: margin-fades-the-outline-once** — At first paint, fade just the verified outline
@@ -74,5 +77,6 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   SEO Rail available, preserve the preference and finding, and restore them on close. An explicit
   request to reopen the SEO Sheet wins. Keep existing dock behaviour when both fit.
 - **Scenario: margin-rechecks-on-return** — On Back to findings, revalidate the live target.
-  A current match gets its outline back without moving the page. If the image changes underneath
-  an active highlight, clear it and offer a fresh audit.
+  A current match gets its outline back without moving the page, including after Highlight lazy
+  images was enabled in Images. Clear a stale outline and offer a fresh audit if the image changes,
+  including when a replacement finishes loading at the same dimensions.

@@ -1,3 +1,4 @@
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { IMAGE_OVERSIZE_FACTOR } from '@app/specs/seo-rules.spec';
 import type { ImageFilter } from '@app/specs/seo-sidebar.spec';
 import type { PageImage, SeoAudit } from './types';
@@ -9,7 +10,9 @@ import type { PageImage, SeoAudit } from './types';
 /** Margin: only an uncapped audit with one missing alt can identify a single source. */
 export function missingAltSource(page: SeoAudit['page']): string | null {
   if (page.partial || page.images.missingAlt !== 1 || page.images.total !== page.imageList.length) return null;
-  return page.imageList.find(image => image.alt === null)?.src || null;
+  const src = page.imageList.find(image => image.alt === null)?.src;
+  // At the extractor's limit a complete URL and a truncated one are indistinguishable.
+  return src && src.length < SNAPSHOT_LIMITS.maxUrlChars ? src : null;
 }
 
 /** `missing`: no `alt` attribute; `decorative`: `alt=""`; `present`: alt text. */

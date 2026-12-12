@@ -638,6 +638,10 @@ async function missingAltFinding() {
 }
 
 test('margin-inspects-and-returns', async () => {
+  await showPanel('images');
+  const pin = page.getByTestId('seo-pin');
+  await pin.click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
   const { finding, toggle } = await missingAltFinding();
   await expect(toggle).toHaveAccessibleName(/warning/i);
   await expect(finding.getByTestId('finding-source')).toHaveText('no-alt.png');
@@ -654,6 +658,8 @@ test('margin-inspects-and-returns', async () => {
   await expect(image.locator('.seo-table-main')).toBeFocused();
   await expect(image).toHaveAttribute('data-open', 'true');
   await expect(image).toContainText('no-alt.png');
+  await pin.click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Back to findings' }).click();
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -727,6 +733,9 @@ test('margin-rechecks-on-return', async () => {
   const { id, finding } = await missingAltFinding();
   await finding.getByRole('button', { name: 'Inspect image', exact: true }).click();
   await expect.poll(() => overlay(id)).toBeNull();
+  const lazy = page.getByTestId('seo-highlight-lazy-images');
+  await lazy.click();
+  await expect(lazy).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Back to findings' }).click();
   await expect.poll(async () => (await overlay(id))?.kinds).toEqual(['Missing alt']);
   await run(id, 'document.querySelector("img:not([alt])").alt = "Description"');
