@@ -53,8 +53,10 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   filtered to No alt, with the first matching row expanded and focused even when Images is
   unpinned from the SEO Rail. Empty alt is decorative.
   Equivalent shortcuts use the existing No size attrs, Oversized and Lazy, first screen filters.
-  Back to findings restores the originating disclosure, scroll position and focus. A direct visit
-  to Images starts unfiltered. Leave this path on a different audit, tab or unrelated panel jump.
+  For findings without an Images filter, such as Alt text is very long, focus the Images item
+  on the SEO Rail. Back to findings restores the originating disclosure, scroll position and focus.
+  A direct visit to Images starts unfiltered. Leave this path on a different audit, tab or unrelated
+  panel jump.
 - **Scenario: margin-highlights-only-the-audited-image** — When exactly one image lacks alt and
   its source is known, selecting the finding outlines the matching live image. A user can request
   Show on page to bring the match into view. Selection alone never scrolls the page. Main supplies

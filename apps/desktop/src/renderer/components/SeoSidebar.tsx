@@ -27,7 +27,7 @@ import { Content } from './seo/Content';
 import { GscPanel } from './seo/GscPanel';
 import { GscIcon } from './seo/gsc-icons';
 import { ContentIcon } from './seo/content-icons';
-import { Images } from './seo/Images';
+import { IMAGE_FINDING_FILTERS, Images } from './seo/Images';
 import { Indexability } from './seo/Indexability';
 import { JavaScript } from './seo/JavaScript';
 import { JavascriptIcon } from './seo/javascript-icons';
@@ -497,7 +497,7 @@ export function SeoSidebar({
     setPanel(id);
     onOpenChange(true);
     // Filtered Images focuses its matching row, even when its SEO Rail item mounts later.
-    if (id !== 'images' || !from) focusRail(id);
+    if (id !== 'images' || !from || !IMAGE_FINDING_FILTERS[from.ruleId]) focusRail(id);
   };
   const select = (id: SeoPanelId) => {
     setInspection(null);

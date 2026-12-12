@@ -108,7 +108,7 @@ function ImageRow({
   );
 }
 
-const FINDING_FILTERS: Partial<Record<SeoRuleId, ImageFilter>> = {
+export const IMAGE_FINDING_FILTERS: Readonly<Partial<Record<SeoRuleId, ImageFilter>>> = {
   'images-missing-alt': 'missing-alt',
   'images-missing-dimensions': 'no-dimensions',
   'images-oversized': 'oversized',
@@ -116,7 +116,7 @@ const FINDING_FILTERS: Partial<Record<SeoRuleId, ImageFilter>> = {
 };
 
 export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonly tab: TabState; readonly rule?: SeoRuleId }) {
-  const initialFilter = rule && FINDING_FILTERS[rule];
+  const initialFilter = rule && IMAGE_FINDING_FILTERS[rule];
   const [filter, setFilter] = useState<ImageFilter>(initialFilter ?? 'all');
   const [openRow, setOpenRow] = useState<number | null>(initialFilter ? 0 : null);
   const table = useRef<HTMLElement>(null);
