@@ -27,10 +27,12 @@ Visual identity and brand assets for **frost** — a desktop SEO browser with an
 ## Assets
 
 ### Brand Kit (`docs/brand/`)
+- [`lockup-light.png`](lockup-light.png) — The app icon (`icon.png`) + Geist SemiBold `frost` wordmark for light backgrounds (`337×124`, transparent; the README header)
+- [`lockup-dark.png`](lockup-dark.png) — The same lockup for dark backgrounds
 - [`mark.svg`](mark.svg) — Monochrome vector Crystal Prism mark (`currentColor`, `48×48` viewBox)
-- [`mark-color.svg`](mark-color.svg) — Full-color vector Crystal Prism tile (`64×64` viewBox)
-- [`lockup-light.svg`](lockup-light.svg) — Horizontal mark + `frost` wordmark for light backgrounds
-- [`lockup-dark.svg`](lockup-dark.svg) — Horizontal mark + `frost` wordmark for dark backgrounds
+- [`mark-color.svg`](mark-color.svg) — Simplified flat vector of the Crystal Prism tile (`64×64` viewBox), for small sizes
+- [`lockup-light.svg`](lockup-light.svg) — Flat vector mark + `frost` wordmark for light backgrounds (the wordmark is SVG text, so it shows in Geist only where Geist is installed and falls back to a system sans-serif elsewhere)
+- [`lockup-dark.svg`](lockup-dark.svg) — Flat vector mark + `frost` wordmark for dark backgrounds
 - [`social-preview.png`](social-preview.png) — GitHub repository social preview (`1280×640`)
 
 ### Desktop Application Icons (`apps/desktop/assets/icons/`)
