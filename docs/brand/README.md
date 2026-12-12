@@ -24,6 +24,11 @@ Visual identity and brand assets for **frost** — a desktop SEO browser with an
 - **Primary UI & wordmark:** Geist Sans (bundled in `apps/desktop/src/renderer/fonts.css`), semi-bold (`600`), tight tracking (`-0.03em`) for the lowercase `frost` wordmark.
 - **Technical / code / metrics:** Geist Mono.
 
+Both flat SVG lockups contain outlines of `Geist-SemiBold.woff2` from the desktop app’s
+[`geist` dependency](../../apps/desktop/package.json). They need no installed fonts.
+The wordmark starts at (80, 45) on the baseline. At 38 px, each of the font’s 1,000 units
+per em scales to 0.038 px, with 30 units removed between letters for tracking.
+
 ## Assets
 
 ### Brand Kit (`docs/brand/`)
@@ -31,7 +36,7 @@ Visual identity and brand assets for **frost** — a desktop SEO browser with an
 - [`lockup-dark.png`](lockup-dark.png) — The same lockup for dark backgrounds
 - [`mark.svg`](mark.svg) — Monochrome vector Crystal Prism mark (`currentColor`, `48×48` viewBox)
 - [`mark-color.svg`](mark-color.svg) — Simplified flat vector of the Crystal Prism tile (`64×64` viewBox), for small sizes
-- [`lockup-light.svg`](lockup-light.svg) — Flat vector mark + `frost` wordmark for light backgrounds (the wordmark is SVG text, so it shows in Geist only where Geist is installed and falls back to a system sans-serif elsewhere)
+- [`lockup-light.svg`](lockup-light.svg) — Flat vector mark + `frost` wordmark for light backgrounds
 - [`lockup-dark.svg`](lockup-dark.svg) — Flat vector mark + `frost` wordmark for dark backgrounds
 - [`social-preview.png`](social-preview.png) — GitHub repository social preview (`1280×640`)
 
