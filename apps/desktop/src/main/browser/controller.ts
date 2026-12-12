@@ -1,6 +1,6 @@
 import type { SavedSession } from '@app/db';
 import type { BrowserService, SeoService, TabOverridesService } from '@app/ipc-contract';
-import { copyValueOf, filterLinks, formatJson, linkTargetKey, linksCsv, pageUrls } from '@app/seo-core';
+import { copyValueOf, filterLinks, formatJson, missingAltSource, linkTargetKey, linksCsv, pageUrls } from '@app/seo-core';
 import { APP_WINDOW_TITLE, MAX_TABS, WINDOW_TITLE_SEPARATOR, type BrowserState, type Notice, type NoticeKind } from '@app/specs/browser.spec';
 import { OPEN_IN_TEMPLATES, type OpenInTemplateId, type OpenToolResult, type PaletteReturnFocus } from '@app/specs/command-palette.spec';
 import { isPublicAddress, openInUrl } from '@app/specs/open-in.spec';
@@ -452,6 +452,10 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
   const highlights = createTabHighlights({
     painter: options.highlight,
     isActive: (tab) => hasWindow() && tab.id === strip.activeTabId,
+    missingAltSource: (tab) => {
+      const response = audits.response(tab);
+      return response.status === 'ready' ? missingAltSource(response.audit.page) : null;
+    },
     textTargets: (tab, mode, phrase) => {
       if (mode !== 'sentences' && mode !== 'keyphrase') return [];
       const response = audits.response(tab);

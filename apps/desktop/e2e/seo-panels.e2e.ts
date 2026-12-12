@@ -623,3 +623,119 @@ test('context-menu-copy-seo-data', async () => {
     });
   }
 });
+
+// specs/margin.feature.md, Overview and Images
+async function missingAltFinding() {
+  // A fresh address prevents the previous case's ready audit from satisfying the wait during reload.
+  const id = await audit(`${site.origin}/images?case=${test.info().title}`);
+  await showPanel('overview');
+  const all = page.getByTestId('seo-show-all');
+  if (await all.isVisible()) await all.click();
+  const finding = page.locator('[data-rule-id="images-missing-alt"]');
+  const toggle = finding.getByTestId('seo-issue-toggle');
+  await toggle.click();
+  return { id, finding, toggle };
+}
+
+test('margin-inspects-and-returns', async () => {
+  const { finding, toggle } = await missingAltFinding();
+  await expect(toggle).toHaveAccessibleName(/warning/i);
+  await expect(finding.getByTestId('finding-source')).toHaveText('no-alt.png');
+  await finding.getByRole('button', { name: 'Copy image URL' }).click();
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(`${site.origin}/img/no-alt.png`);
+  const inspect = finding.getByRole('button', { name: 'Inspect image', exact: true });
+  await inspect.scrollIntoViewIfNeeded();
+  const scroll = () => page.locator('.seo-body').evaluate(el => el.scrollTop);
+  const before = await scroll();
+  await inspect.click();
+  await expect(page.locator('[data-filter="missing-alt"]')).toHaveAttribute('aria-pressed', 'true');
+  const image = page.getByTestId('seo-image-row');
+  await expect(image).toHaveCount(1);
+  await expect(image.locator('.seo-table-main')).toBeFocused();
+  await expect(image).toHaveAttribute('data-open', 'true');
+  await expect(image).toContainText('no-alt.png');
+  await page.getByRole('button', { name: 'Back to findings' }).click();
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(scroll).toBe(before);
+  await showPanel('images');
+  await expect(page.locator('[data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('margin-highlights-only-the-audited-image', async () => {
+  const { id, finding, toggle } = await missingAltFinding();
+  await expect.poll(async () => (await overlay(id))?.kinds).toEqual(['Missing alt']);
+  await run(id, 'window.scrollTo(0, 1800)');
+  await expect.poll(() => run(id, 'window.scrollY')).toBe(1800);
+  await finding.getByRole('button', { name: 'Show on page' }).click();
+  await expect.poll(() => run(id, 'window.scrollY')).toBeLessThan(400);
+  await toggle.click();
+  await expect.poll(() => overlay(id)).toBeNull();
+  await run(id, 'document.querySelector("img:not([alt])").alt = ""');
+  await toggle.click();
+  await expect(finding).toContainText('Check the page again');
+  expect(await overlay(id)).toBeNull();
+});
+
+// specs/margin.feature.md, Workspace
+test('margin-opens-the-palette-locally', async () => {
+  await audit(`${site.origin}/images`);
+  await showPanel('overview');
+  const quick = page.getByRole('button', { name: 'Quick open' });
+  await quick.click();
+  await expect(page.getByTestId('command-palette-input')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(quick).toBeFocused();
+});
+
+test('margin-lends-room-to-agent', async () => {
+  const { toggle } = await missingAltFinding();
+  try {
+    await page.setViewportSize({ width: 1024, height: 720 });
+    await page.getByTestId('agent-toggle').click();
+    await expect(page.getByTestId('seo-rail')).toBeVisible();
+    await expect(page.getByTestId('seo-panel')).toBeHidden();
+    await page.getByTestId('agent-collapse').click();
+    await expect(page.getByTestId('seo-panel')).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('margin-rechecks-on-return', async () => {
+  const { id, finding } = await missingAltFinding();
+  await finding.getByRole('button', { name: 'Inspect image', exact: true }).click();
+  await expect.poll(() => overlay(id)).toBeNull();
+  await page.getByRole('button', { name: 'Back to findings' }).click();
+  await expect.poll(async () => (await overlay(id))?.kinds).toEqual(['Missing alt']);
+  await run(id, 'document.querySelector("img:not([alt])").alt = "Description"');
+  await expect.poll(() => overlay(id)).toBeNull();
+  await expect(finding).toContainText('Check the page again');
+});
+
+test('margin-prioritises-findings without moving the Page Card', async () => {
+  // specs/margin.feature.md, Overview and Images. The detail may ease into place while the
+  // native view stays at its final size, and reduced motion still exposes the same evidence.
+  await audit(`${site.origin}/images?case=motion`);
+  await showPanel('overview');
+  const row = page.getByTestId('seo-issue').first();
+  const head = row.getByTestId('seo-issue-toggle');
+  const body = row.getByTestId('seo-issue-details');
+  const card = page.locator('.page-area');
+  const before = await card.boundingBox();
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await head.click();
+    await expect(body).toHaveCSS('animation-duration', '0.12s');
+    expect(await card.boundingBox()).toEqual(before);
+    await head.click();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await head.click();
+    await expect(body).toHaveCSS('animation-name', 'none');
+    await expect(body.getByTestId('seo-issue-fix')).toBeVisible();
+    expect(await card.boundingBox()).toEqual(before);
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
+});

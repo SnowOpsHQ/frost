@@ -1,0 +1,55 @@
+# Feature: Margin and browser appearance
+
+Design reference: [Margin](../docs/ui-reference/browser-perspectives/README.md#1--margin).
+Keep the user's current tab, SEO Rail order, panel pins, saved widths and native page.
+The example article belongs to a website. No fixture text, pictures or scores ship as browser UI.
+
+## App Settings
+
+- **Scenario: theme-follows-system-until-overridden** — The App Settings header always offers
+  a labelled Theme control with System (default), Light and Dark, including a signed-out or
+  unconfigured installation. Changing it immediately applies the matching Signal tokens and
+  native control colour scheme across the chrome, including sheets, without navigating or changing
+  a site's preferred colour scheme. System follows subsequent OS changes. A fixed choice ignores them.
+- **Scenario: theme-survives-reload** — Read the choice from the chrome's own local storage before
+  mounting React. Ignore invalid input, tolerate denied storage and allow a session-only choice.
+  Reopening App Settings or the app restores the chosen preference when storage is available.
+
+## Overview and Images
+
+- **Scenario: margin-prioritises-findings** — Put a compact line with errors plus warnings to fix,
+  separate notices and health above the ranked findings. Show blockers before scores. Start with
+  up to OVERVIEW_TOP_ISSUES actionable rows, or notices when there are no actionable rows.
+  A disclosure gives the whole ranked list, including notices. Put the detailed score breakdown,
+  coverage and Highlight everything below the findings. Keep the regular and narrow layouts usable.
+  Every issue button names its severity. One selected Overview row has an accent edge and folds
+  out its fix and evidence. Details ease in over 120 ms from 4 px with reduced motion respected.
+  Selection never animates the Page Card's bounds.
+- **Scenario: margin-inspects-and-returns** — Selecting Images without alt text shows a source
+  and an action to copy its full URL from that audit when available. Inspect image opens Images
+  filtered to No alt, with the first matching row expanded and focused. Empty alt is decorative.
+  Equivalent shortcuts use the existing No size attrs, Oversized and Lazy, first screen filters.
+  Back to findings restores the originating disclosure, scroll position and focus. A direct visit
+  to Images starts unfiltered. Leave this path on a different audit, tab or unrelated panel jump.
+- **Scenario: margin-highlights-only-the-audited-image** — When exactly one image lacks alt and
+  its source is known, selecting the finding outlines the matching live image. A user can request
+  Show on page to bring the match into view. Selection alone never scrolls the page. Main supplies
+  the source from its own current audit. Never guess from a filename. With multiple matches, a
+  missing source, a partial list or a changed target, keep inspection of the facts available.
+  Clear the outline when its finding closes, the target is lost or the user leaves Overview.
+  Highlight lazy images and Highlight everything retain their separate meanings.
+- **Scenario: margin-fades-the-outline-once** — At first paint, fade just the verified outline
+  and its label in place over 120 ms using the same easing as the finding. Do not delay the
+  result, animate the inspected image, restart on scroll or animate with reduced motion.
+
+## Workspace
+
+- **Scenario: margin-opens-the-palette-locally** — Quick open in the Overview footer opens
+  the Command Palette. Escape restores focus to the button. Retain inspection timing.
+- **Scenario: margin-lends-room-to-agent** — Below the width that fits both default docks and
+  the minimum Page Sheet, opening the Agent Panel temporarily folds the SEO Sheet. Leave the
+  SEO Rail available, preserve the preference and finding, and restore them on close. An explicit
+  request to reopen the SEO Sheet wins. Keep existing dock behaviour when both fit.
+- **Scenario: margin-rechecks-on-return** — On Back to findings, revalidate the live target.
+  A current match gets its outline back without moving the page. If the image changes underneath
+  an active highlight, clear it and offer a fresh audit.

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } 
 import type { TabState } from '@app/specs/browser.spec';
 import type { AccountState, AccountStatus } from '@app/specs/account-state.schema';
 import { ACCOUNT_SETTINGS_TEXT, SETTINGS_SECTIONS, SETTINGS_TITLE, settingsLanding, settingsSectionInView, settingsSectionsShown, type SettingsSectionId } from '@app/specs/account-settings.spec';
+import { currentTheme, setTheme, type Theme } from './theme';
 import { CloseIcon } from './icons';
 import { actions } from './ipc';
 import { registerPaletteActions, watchPaletteInputs } from './palette/registry';
@@ -152,6 +153,14 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
           <h1 className="settings-title" id="settings-title">
             {SETTINGS_TITLE}
           </h1>
+          <label className="settings-theme">
+            Theme
+            <select aria-label="Theme" defaultValue={currentTheme()} onChange={(event) => setTheme(event.currentTarget.value as Theme)}>
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
           <button type="button" className="settings-close" data-testid="settings-close" aria-label={closeLabel} title={`${closeLabel} (Esc)`} onClick={onClose}>
             <CloseIcon />
           </button>

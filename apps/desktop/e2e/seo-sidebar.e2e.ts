@@ -336,19 +336,19 @@ test('page-text-is-inert-in-sidebar', async () => {
   expect(before).toEqual({ img: 0, script: 0, a: 0 });
   await expect(page.getByTestId('seo-fact-title-value')).toHaveText('<img src=x onerror="top.__pwned=1"> ‮evil');
   await expect(page.getByTestId('seo-heading')).toHaveText(['H1<script>top.__pwned=2</script> heading']);
-  // Every issue expanded: their facts and samples are page text too.
-  await issueIds();
-  for (const toggle of await page.getByTestId('seo-issue-toggle').all()) await toggle.click();
-  await expect(page.getByTestId('seo-issue-details').first()).toBeVisible();
-  const after = await sidebar().evaluate((root) => ({
-    img: root.querySelectorAll('img').length,
-    script: root.querySelectorAll('script').length,
-    a: root.querySelectorAll('a').length,
-    iframe: root.querySelectorAll('iframe').length,
-    style: root.querySelectorAll('[style]').length,
-  }));
-  expect(after).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
-  await expect(page.locator('[data-rule-id="links-javascript-href"]')).toContainText('<a href=javascript:alert(1)>click');
+  // specs/margin.feature.md: Overview now expands one finding at a time. Check the DOM
+  // while each set of facts and samples is present, including the link with hostile text.
+  const ids = await issueIds();
+  expect(ids).toContain('links-javascript-href');
+  for (const id of ids) {
+    const row = page.locator(`[data-rule-id="${id}"]`);
+    await row.getByTestId('seo-issue-toggle').click();
+    await expect(page.getByTestId('seo-issue-details')).toHaveCount(1);
+    await row.locator('summary').click();
+    await expect(row.getByTestId('seo-issue-why')).toBeVisible();
+    await expect(sidebar().locator('img, script, a, iframe, [style]')).toHaveCount(0);
+    if (id === 'links-javascript-href') await expect(row).toContainText('<a href=javascript:alert(1)>click');
+  }
   // Nothing from the page ran in the chrome.
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
 });

@@ -91,7 +91,7 @@ const RENDERER_SOURCES = RENDERER_FILES.filter((name) => /\.(css|tsx?|html)$/.te
 const MIGRATION: readonly LegacyTokenMigration[] = LEGACY_TOKEN_MIGRATION;
 const REMOVED: readonly string[] = MIGRATION.filter((row) => row.removed === true).map((row) => row.legacy);
 
-const DARK = '@media (prefers-color-scheme: dark)';
+const DARK = ':root[data-theme="dark"]';
 const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 /** Words after which a `/` starts a regex literal, not a division. */
 const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
@@ -278,7 +278,7 @@ const TOKENS = TOKENS_CSS.declarations;
 const inContext = (context: readonly string[]) =>
   new Map(TOKENS.filter((d) => d.context.join(' > ') === context.join(' > ')).map((d) => [d.property, d.value]));
 const LIGHT = inContext([':root']);
-const DARK_VALUES = inContext([DARK, ':root']);
+const DARK_VALUES = inContext([DARK]);
 const GROUPS = Object.entries(SIGNAL_TOKENS) as [SignalTokenGroup, readonly SignalToken[]][];
 const SIGNAL_NAMES = new Set<string>(GROUPS.flatMap(([, tokens]) => tokens.map((token) => token.name)));
 
@@ -342,10 +342,10 @@ test('tokens-stylesheet-holds-only-root-tokens', () => {
   expect(STYLESHEETS).toContain(TOKENS_STYLESHEET);
   // tokens.css has :root blocks only, light or dark (no other selector, no other at-rule), and they
   // hold custom properties only.
-  for (const block of TOKENS_CSS.blocks) expect([[':root'], [DARK], [DARK, ':root']], block.join(' > ')).toContainEqual(block);
+  for (const block of TOKENS_CSS.blocks) expect([[':root'], [DARK]], block.join(' > ')).toContainEqual(block);
   for (const d of TOKENS) {
     expect(d.property, d.property).toMatch(/^--/);
-    expect([[':root'], [DARK, ':root']], `${d.property} in ${d.context.join(' > ')}`).toContainEqual(d.context);
+    expect([[':root'], [DARK]], `${d.property} in ${d.context.join(' > ')}`).toContainEqual(d.context);
   }
   // Nothing declared twice in one context (a later duplicate would silently win).
   const seen = new Set<string>();

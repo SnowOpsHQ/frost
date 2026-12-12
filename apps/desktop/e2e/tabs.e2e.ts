@@ -630,6 +630,8 @@ test('active-tab-joins-the-frame', async () => {
   try {
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
+      // System mode applies the media query change to the chrome before we sample it (specs/margin.feature.md).
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
       expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), scheme).toBe(scheme === 'dark');
       const f = await facts();
       // Every tab's foot is the header's foot, where the frame starts: no gap.

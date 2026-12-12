@@ -17,6 +17,7 @@ import {
 } from '@app/specs/seo-sidebar.spec';
 import { AuditArt, ChevronIcon, ComplianceIcon, ImagesIcon, IndexabilityIcon, LinksIcon, MorePanelsIcon, OnPageIcon, OverviewIcon, PassCheck, PinIcon, ReloadIcon, SchemaIcon, SocialIcon, SpeedIcon } from '../icons';
 import { actions } from '../ipc';
+import { shortcutLabel } from '../palette/keys';
 import type { PanelJump } from '../palette/registry';
 import { highlightToClear, isolatedTooltip, railStatuses } from '../seo-view';
 import { hostOf } from '../security';
@@ -33,7 +34,7 @@ import { JavascriptIcon } from './seo/javascript-icons';
 import { Links } from './seo/Links';
 import { OnPage } from './seo/OnPage';
 import { AuditProfileNote } from './seo/AuditProfileNote';
-import { Overview } from './seo/Overview';
+import { Overview, type FindingPosition } from './seo/Overview';
 import { Schema } from './seo/Schema';
 import { Serp } from './seo/Serp';
 import { SerpIcon, VisibilityIcon } from './seo/serp-icons';
@@ -353,13 +354,17 @@ function PanelBody({
   response,
   notesGeneration,
   onOpenPanel,
+  visible,
+  position,
 }: {
+  readonly visible: boolean;
+  readonly position?: FindingPosition;
   readonly tab: TabState | undefined;
   readonly panel: SeoPanelId;
   readonly response: SeoAuditResponse | null;
   readonly notesGeneration?: number;
   /** Opens another panel from inside one (the Overview's AI-readiness tile). */
-  readonly onOpenPanel: (panel: SeoPanelId) => void;
+  readonly onOpenPanel: (panel: SeoPanelId, from?: FindingPosition) => void;
 }) {
   // The SERP and Visibility panels render from main's `serp.*` state, never waiting for the audit (serp-panels.feature.md).
   if (tab && panel === 'serp') return <Serp tab={tab} />;
@@ -383,7 +388,7 @@ function PanelBody({
     case 'links':
       return <Links audit={response.audit} tab={tab} />;
     case 'images':
-      return <Images audit={response.audit} tab={tab} />;
+      return <Images key={`${tab.id}:${response.audit.takenAt}:${position?.ruleId ?? ''}`} audit={response.audit} tab={tab} rule={position?.ruleId} />;
     case 'social':
       return <Social audit={response.audit} tab={tab} />;
     case 'schema':
@@ -400,13 +405,15 @@ function PanelBody({
       return (
         <>
           <AuditProfileNote renderProfile={response.renderProfile ?? null} tabOverrides={response.tabOverrides ?? null} />
-          <Overview audit={response.audit} tab={tab} onOpenPanel={onOpenPanel} notesGeneration={notesGeneration} />
+          <Overview key={`${tab.id}:${response.audit.takenAt}`} restore={position} visible={visible} audit={response.audit} tab={tab} onOpenPanel={onOpenPanel} notesGeneration={notesGeneration} />
         </>
       );
   }
 }
 
 export function SeoSidebar({
+  folded = false,
+  onQuickOpen,
   tab,
   open,
   response,
@@ -418,11 +425,20 @@ export function SeoSidebar({
   readonly open: boolean;
   readonly response: SeoAuditResponse | null;
   readonly onOpenChange: (open: boolean) => void;
+  readonly folded?: boolean;
+  readonly onQuickOpen?: () => void;
   readonly jump?: PanelJump | null;
   /** Main's content notes generation (`BrowserState.contentNotesGeneration`), for the Content panel. */
   readonly notesGeneration?: number;
 }) {
   const [panel, setPanel] = useState<SeoPanelId>(DEFAULT_SEO_PANEL);
+  // An in-sheet drill-down belongs only to the originating document and audit.
+  const [inspection, setInspection] = useState<{ key: string; position: FindingPosition } | null>(null);
+  const auditKey = (open || folded) && tab && response?.status === 'ready' ? `${tab.id}:${tab.documentSeq}:${response.audit.takenAt}:${response.audit.url}` : null;
+  const position = inspection?.key === auditKey ? inspection?.position : undefined;
+  useEffect(() => {
+    if (inspection && !position) setInspection(null);
+  }, [inspection, position]);
   const railItems = useRef(new Map<SeoPanelId, HTMLButtonElement>()).current;
   const moreButton = useRef<HTMLButtonElement | null>(null);
   const aside = useRef<HTMLElement>(null);
@@ -445,6 +461,7 @@ export function SeoSidebar({
   // A command palette jump (`command-palette.feature.md`): open on that panel, focusing its rail item if asked.
   useEffect(() => {
     if (!jump) return;
+    setInspection(null);
     setPanel(jump.panel);
     onOpenChange(true);
     if (jump.focus) focusRail(jump.panel);
@@ -474,12 +491,14 @@ export function SeoSidebar({
   const host = tab ? hostOf(tab.url) : '';
   // A jump from inside a panel (the Overview's AI-readiness tile), as the palette's and the DevTools
   // drawer's jumps do: that panel, with focus on its rail item (the button that asked goes with the old panel).
-  const openFromPanel = (id: SeoPanelId) => {
+  const openFromPanel = (id: SeoPanelId, from?: FindingPosition) => {
+    setInspection(from && auditKey ? { key: auditKey, position: from } : null);
     setPanel(id);
     onOpenChange(true);
     focusRail(id);
   };
   const select = (id: SeoPanelId) => {
+    setInspection(null);
     // The open panel's rail item collapses the sidebar; any other opens it on that panel.
     if (open && id === panel) onOpenChange(false);
     else {
@@ -491,8 +510,8 @@ export function SeoSidebar({
   return (
     <aside ref={aside} className="seo" data-testid="seo-sidebar" data-open={open} aria-label="SEO">
       <Rail open={open} panel={panel} response={response} unpinned={unpinned} onSelect={select} onJump={openFromPanel} onOpenMore={() => onOpenChange(true)} itemRefs={railItems} moreRef={moreButton} />
-      {open ? (
-        <div className="seo-panel" data-testid="seo-panel" data-panel={panel}>
+      {open || folded ? (
+        <div hidden={folded} className="seo-panel" data-testid="seo-panel" data-panel={panel}>
           <header className="seo-head">
             <div className="seo-head-text">
               <h2 className="seo-head-title">{current.label}</h2>
@@ -533,12 +552,24 @@ export function SeoSidebar({
               <ChevronIcon className="seo-collapse-icon" />
             </button>
           </header>
+          {position && panel !== 'overview' ? (
+            <button className="seo-link-button finding-back" type="button" onClick={() => setPanel('overview')}>
+              <ChevronIcon /> Back to findings
+            </button>
+          ) : null}
           <div className="seo-body">
-            <PanelBody tab={tab} panel={panel} response={response} notesGeneration={notesGeneration} onOpenPanel={openFromPanel} />
+            <PanelBody tab={tab} panel={panel} response={response} notesGeneration={notesGeneration} onOpenPanel={openFromPanel} visible={open} position={position} />
           </div>
           {ready && audited ? (
-            <footer className="seo-foot" data-testid="seo-duration" data-ms={Math.round(ready.audit.durationMs)}>
-              Audited {new Date(ready.audit.takenAt).toLocaleTimeString()} · read in {Math.max(1, Math.round(ready.audit.durationMs))} ms
+            <footer className="seo-foot">
+              {panel === 'overview' && onQuickOpen && (
+                <button className="finding-quick" type="button" aria-label="Quick open" onClick={onQuickOpen}>
+                  <kbd>{shortcutLabel('Mod+K', /\bMac/.test(navigator.userAgent))}</kbd> Quick open
+                </button>
+              )}
+              <span data-testid="seo-duration" data-ms={Math.round(ready.audit.durationMs)} title={`Audited ${new Date(ready.audit.takenAt).toLocaleTimeString()}`}>
+                {panel === 'overview' ? 'Read' : `Audited ${new Date(ready.audit.takenAt).toLocaleTimeString()} · read`} in {Math.max(1, Math.round(ready.audit.durationMs))} ms
+              </span>
             </footer>
           ) : null}
         </div>

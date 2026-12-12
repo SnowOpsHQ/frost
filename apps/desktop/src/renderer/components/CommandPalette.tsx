@@ -147,6 +147,7 @@ function Option({
 }
 
 export function CommandPalette({
+  quickOpen,
   state,
   tab,
   audit,
@@ -154,6 +155,7 @@ export function CommandPalette({
   onSidebarOpenChange,
   onPanelJump,
 }: {
+  readonly quickOpen?: number;
   readonly state: BrowserState | null;
   readonly tab: TabState | undefined;
   readonly audit: SeoAuditResponse | null;
@@ -234,8 +236,7 @@ export function CommandPalette({
     return column ? paletteFits(columnContentHeight(column.getBoundingClientRect(), getComputedStyle(column))) : false;
   };
 
-  const openPalette = () => {
-    const fromPage = state?.commandPalette.returnFocus === 'page';
+  const openPalette = (fromPage = state?.commandPalette.returnFocus === 'page') => {
     // Never open invisible: a page column too short for the sheet says so instead.
     if (!columnFits()) {
       flash(PALETTE_TOO_SHORT_MESSAGE);
@@ -253,6 +254,8 @@ export function CommandPalette({
     setOpen(true);
   };
 
+  // A click in Overview always came from chrome, even if the last shortcut came from a page.
+  useSeqChange(quickOpen, () => openPalette(false));
   // Main's request (Mod+K, the menu): open, or close if open.
   useSeqChange(state?.commandPalette.seq, () => (openRef.current ? close(true) : openPalette()));
 

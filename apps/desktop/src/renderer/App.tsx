@@ -54,7 +54,9 @@ export function App() {
   const tab = state?.tabs.find((t) => t.id === state.activeTabId);
   const empty = !tab || (tab.url === '' && !tab.loading);
   const notice = useNotice(state === null ? undefined : state.notice);
-  const [sidebarOpen, setSidebarOpen, toggleSidebar] = useSidebarOpen(state?.toggleSidebarSeq);
+  const agent = useAgentPanel();
+  const [sidebarOpen, setSidebarOpen, toggleSidebar, folded] = useSidebarOpen(state?.toggleSidebarSeq, agent.open);
+  const [quickOpen, setQuickOpen] = useState(0);
   const audit = useSeoAudit(tab);
   // The command palette's panel jumps (`command-palette.feature.md`): the sidebar opens on that panel.
   const [panelJump, setPanelJump] = useState<PanelJump | null>(null);
@@ -65,9 +67,6 @@ export function App() {
   const [historyOpen, closeHistory] = useHistoryView(state?.historyViewSeq, tab);
   // Projects (`projects.feature.md`): the Projects sheet over the page column, like History.
   const [projectsOpen, closeProjects] = useProjectsSheet(historyOpen, closeHistory);
-  // The agent panel (`agent-panel.feature.md`): its open state and main's AgentState, shared by the
-  // chrome row's toggle and the panel (collapsed, it takes no room in the workspace row).
-  const agent = useAgentPanel();
   return (
     <div className="chrome">
       <ChromeRow
@@ -88,7 +87,7 @@ export function App() {
       {/* The workspace and, under it, the devtools drawer's band: the drawer is clamped against their height. */}
       <div className="workspace-stack">
         <div className="workspace">
-          <SeoSidebar tab={tab} open={sidebarOpen} response={empty ? null : audit} onOpenChange={setSidebarOpen} jump={panelJump} notesGeneration={state?.contentNotesGeneration} />
+          <SeoSidebar folded={folded} onQuickOpen={() => setQuickOpen(seq => seq + 1)} tab={tab} open={sidebarOpen} response={empty ? null : audit} onOpenChange={setSidebarOpen} jump={panelJump} notesGeneration={state?.contentNotesGeneration} />
           {/* The page sheet (`workspace-layout.feature.md`): the page header, then the page frame: the render notes row while open and the page column, inside one outline that the active tab joins. */}
           <div className="page-sheet">
             <PageHeader state={state} tab={tab} />
@@ -96,7 +95,7 @@ export function App() {
               <RenderNotes tab={tab} notes={notes} />
               {/* The palette's sheet and the History sheet sit above the page area, never under the tab's view (`command-palette.spec.ts`). */}
               <div className="page-column" data-history={historyOpen ? 'open' : undefined}>
-                <CommandPalette state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
+                <CommandPalette quickOpen={quickOpen} state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
                 {historyOpen ? <HistoryView onClose={closeHistory} /> : null}
                 {projectsOpen ? <Projects tab={tab} onClose={closeProjects} /> : null}
                 <ScreenshotEditorSheet historySeq={state?.historyViewSeq} onOpen={closeHistory} />

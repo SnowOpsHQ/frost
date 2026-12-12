@@ -40,7 +40,7 @@ export interface HighlightPainter {
    * Draws (or removes, for `off`) the overlay; resolves `{ mode, boxes }` once drawn (`mode` `off`:
    * nothing is). `textTargets`: the texts a text mode boxes (`[]` for the others).
    */
-  paint(contents: TabContents, mode: HighlightMode, textTargets: readonly TextHighlightTarget[]): Promise<unknown>;
+  paint(contents: TabContents, mode: HighlightMode, textTargets: readonly TextHighlightTarget[], imageSource?: string): Promise<unknown>;
   /** Resolves why the current overlay ended (`removed`: the page took it out). */
   ended(contents: TabContents): Promise<unknown>;
 }
@@ -55,6 +55,8 @@ export interface TabHighlightsContext {
    * difficult sentences; `keyphrase`: `phrase` as main accepts it, one target or none; `[]` for other modes).
    */
   textTargets(tab: Tab, mode: HighlightMode, phrase?: string): readonly TextHighlightTarget[];
+  /** Only main can supply the audited image URL. */
+  missingAltSource?(tab: Tab): string | null;
   /** The browser state changed (bump and wake `watch`). */
   changed(): void;
 }
@@ -86,6 +88,9 @@ export function createTabHighlights(ctx: TabHighlightsContext): TabHighlights {
       if ((mode === 'keyphrase') !== (phrase !== undefined)) return false;
       const url = contents.getURL();
       if (!isWebUrl(url)) return false;
+      const forImage = mode === 'missing-alt' || mode === 'reveal-missing-alt';
+      const imageSource = forImage ? ctx.missingAltSource?.(tab) : null;
+      if (forImage && !imageSource) return false;
       const textTargets = TEXT_HIGHLIGHT_MODES.includes(mode) ? ctx.textTargets(tab, mode, phrase) : [];
       if (TEXT_HIGHLIGHT_MODES.includes(mode) && textTargets.length === 0) return false;
       const key = withoutFragment(url);
@@ -119,7 +124,8 @@ export function createTabHighlights(ctx: TabHighlightsContext): TabHighlights {
           if (reason === 'removed' && isCurrent()) reset(tab, false);
         }, ignore);
       };
-      painter.paint(contents, mode, textTargets).then(
+      const painting = imageSource ? painter.paint(contents, mode, textTargets, imageSource) : painter.paint(contents, mode, textTargets);
+      painting.then(
         (answer) => settle(answer, true),
         () => settle(undefined, false),
       );

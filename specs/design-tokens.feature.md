@@ -9,8 +9,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
 
 ## Decisions
 - **One token source.** Every custom property that lives on `:root` is declared in `tokens.css`,
-  light in a `:root` block and dark in a `@media (prefers-color-scheme: dark)` `:root` block that
-  redefines only the names whose value changes. No other renderer stylesheet declares a custom
+  light in a `:root` block and dark in a `:root[data-theme="dark"]` block that
+  redefines only the names whose value changes. See `margin.feature.md` for the System default and explicit choices. No other renderer stylesheet declares a custom
   property on `:root` (or `html`). Properties scoped to a component's own selector (`.seo-speed`,
   `.tab`, `.seo-ring`, `.devtools`, …) stay beside their rules.
 - **Loaded first.** `main.tsx` imports `tokens.css` before any other stylesheet and before `App`

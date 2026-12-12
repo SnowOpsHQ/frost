@@ -113,6 +113,41 @@ test.afterAll(async () => {
   if (profile) await rm(profile, { recursive: true, force: true });
 });
 
+// specs/margin.feature.md, App Settings
+test('theme-follows-system-until-overridden', async () => {
+  const theme = page.getByRole('combobox', { name: 'Theme' });
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await gear().click();
+  await expect(theme).toHaveValue('system');
+  const light = await background();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(background).not.toBe(light);
+  const dark = await background();
+  await theme.selectOption('light');
+  await expect.poll(background).toBe(light);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await theme.selectOption('dark');
+  await expect.poll(background).toBe(dark);
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await theme.selectOption('system');
+  await expect.poll(background).toBe(light);
+  await page.emulateMedia({ colorScheme: null });
+  await page.getByTestId('settings-close').click();
+});
+
+test('theme-survives-reload', async () => {
+  await gear().click();
+  const theme = page.getByRole('combobox', { name: 'Theme' });
+  await theme.selectOption('dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await gear().click();
+  await expect(theme).toHaveValue('dark');
+  await theme.selectOption('system');
+  await page.getByTestId('settings-close').click();
+});
+
 test('settings-opens-from-palette-and-menu', async () => {
   await palette('settings.open', 'settings');
   await expect(settings()).toBeVisible();

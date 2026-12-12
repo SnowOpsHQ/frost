@@ -231,7 +231,7 @@ test('title-bar-overlay-colours-are-the-row-tokens', () => {
   // specs/tabs.feature.md (The row is the window's title bar): Windows draws its caption buttons on the
   // row's background with the tools' icon colour, light and dark, from title-bar.spec.ts's literals.
   const tokens = read('tokens.css');
-  const dark = tokens.indexOf('@media (prefers-color-scheme: dark)');
+  const dark = tokens.indexOf(':root[data-theme="dark"]');
   expect(dark).toBeGreaterThan(0);
   const hex = (css: string, name: string) => css.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6});`))?.[1]?.toLowerCase();
   const theme = (css: string) => ({ color: hex(css, '--bg-window'), symbolColor: hex(css, '--text-muted') });

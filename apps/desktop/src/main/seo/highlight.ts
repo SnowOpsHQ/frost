@@ -280,6 +280,7 @@ interface OverlayStyle {
   setProperty(name: string, value: string, priority?: string): void;
 }
 interface OverlayElement {
+  animate?(keyframes: { opacity: number }[], timing: { duration: number; easing: string }): unknown;
   readonly style: OverlayStyle;
   textContent: string | null;
   readonly isConnected: boolean;
@@ -293,6 +294,10 @@ interface OverlayRoot {
   readonly childElementCount: number;
 }
 interface PageTarget {
+  readonly src?: string;
+  readonly currentSrc?: string;
+  readonly isConnected?: boolean;
+  scrollIntoView?(options: { block: 'center'; behavior: 'instant' }): void;
   readonly localName: string;
   getAttribute(name: string): string | null;
   getBoundingClientRect(): HighlightItem['rect'];
@@ -321,6 +326,7 @@ interface ResizeEntry {
   readonly contentRect: { readonly width: number; readonly height: number };
 }
 interface OverlayView {
+  matchMedia?(query: string): { matches: boolean };
   readonly scrollX: number;
   readonly scrollY: number;
   /** The first viewport (`lazy-images`): the top `innerHeight` × `innerWidth` of the document. */
@@ -330,6 +336,7 @@ interface OverlayView {
   removeEventListener(type: 'resize' | 'pagehide', listener: Listener): void;
   requestAnimationFrame?(callback: () => void): number;
   cancelAnimationFrame?(handle: number): void;
+  readonly MutationObserver?: new (callback: () => void) => { observe(target: unknown, options: object): void; disconnect(): void };
   readonly ResizeObserver?: new (callback: (entries: readonly ResizeEntry[]) => void) => { observe(target: unknown): void; disconnect(): void };
 }
 /** The parts of `document` the overlay script uses. */
@@ -434,6 +441,22 @@ export function paintHighlight(
   const view = document.defaultView;
   if (mode === 'off' || !root || !view) return Promise.resolve({ mode: 'off', boxes: 0 });
 
+  // Margin (specs/margin.feature.md). Compare the complete resolved URL, as in extract.ts.
+  // Never substitute a second node on redraw. Only a deliberate reveal may move the page.
+  const imageMode = mode === 'missing-alt' || mode === 'reveal-missing-alt';
+  const matchesImage = (el: PageTarget) => el.getAttribute('alt') === null && (el.currentSrc || el.src) === targets[0];
+  let image: PageTarget | undefined;
+  if (imageMode) {
+    if (!targets[0] || document.images.length > config.maxImages) return Promise.resolve({ mode: 'off', boxes: 0 });
+    for (let i = 0; i < document.images.length; i++) {
+      const candidate = document.images[i]!;
+      if (!matchesImage(candidate)) continue;
+      if (image) return Promise.resolve({ mode: 'off', boxes: 0 });
+      image = candidate;
+    }
+    if (!image) return Promise.resolve({ mode: 'off', boxes: 0 });
+  }
+
   const css = (el: OverlayElement, props: Record<string, string>): void => {
     for (const name of Object.keys(props)) el.style.setProperty(name, props[name]!, 'important');
   };
@@ -503,6 +526,11 @@ export function paintHighlight(
     });
     outline.append(label);
     shadow.append(outline);
+    // Only the overlay is animated. Reusing the box on scroll keeps its opacity steady.
+    // The isolated world cannot read the chrome's --dur-fast and --ease-out tokens.
+    if (image && view.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      outline.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    }
     return { outline, label, key: '' };
   };
   const apply = (boxes: readonly HighlightBox[]): void => {
@@ -716,6 +744,14 @@ export function paintHighlight(
       readonly kind: (el: PageTarget) => HighlightKind | null;
     }
     const sources: Source[] = [];
+    if (image) {
+      if (!image.isConnected || !matchesImage(image) || !shown(image)) {
+        stop('removed');
+        return;
+      }
+      if (mode === 'reveal-missing-alt' && passes === 0) image.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      sources.push({ list: [image], max: 1, kind: () => 'missing-alt' });
+    }
     if (mode === 'links' || mode === 'all') sources.push({ list: document.links, max: config.maxLinks, kind: linkKind });
     if (mode === 'broken') sources.push({ list: document.links, max: config.maxLinks, kind: (el) => (isBroken(el) ? 'broken' : null) });
     if (mode === 'internal' || mode === 'external') sources.push({ list: document.links, max: config.maxLinks, kind: (el) => (linkType(el) !== mode ? null : nofollow(el) ? 'nofollow' : mode) });
@@ -770,6 +806,10 @@ export function paintHighlight(
         return;
       }
       const boxes = plan(items, { x: 0, y: 0 }, config.styles, max);
+      if (image && boxes.length === 0) {
+        stop('removed');
+        return;
+      }
       apply(boxes);
       drawn = boxes.length;
       passes += 1;
@@ -806,12 +846,15 @@ export function paintHighlight(
   };
   const Observer = view.ResizeObserver;
   const observer = typeof Observer === 'function' ? new Observer(onResize) : null;
+  // Observe the selected node only. Normal page churn should not schedule a pass.
+  const edits = image && view.MutationObserver ? new view.MutationObserver(request) : null;
   const gone = (): void => stop('gone');
 
   function stop(reason: OverlayEnd): void {
     if (stopped) return;
     stopped = true;
     observer?.disconnect();
+    edits?.disconnect();
     view!.removeEventListener('resize', request);
     view!.removeEventListener('pagehide', gone);
     document.removeEventListener('scroll', request, { capture: true });
@@ -831,6 +874,10 @@ export function paintHighlight(
   const state: OverlayState = { mode, root: shadow, boxes: () => drawn, draws: () => passes, ended, stop };
   store[config.key] = state;
   root.appendChild(host);
+  if (image) {
+    edits?.observe(image, { attributes: true, attributeFilter: ['alt', 'src', 'srcset', 'sizes'] });
+    observer?.observe(image);
+  }
   if (observer) {
     observer.observe(root);
     if (document.body) observer.observe(document.body);
@@ -872,7 +919,7 @@ export const OVERLAY_CONFIG: OverlayConfig = {
  * JSON data, and only for their modes.
  */
 export function highlightScript(mode: HighlightMode, targets: readonly string[] = [], textTargets: readonly TextHighlightTarget[] = []): string {
-  const outlined = mode === 'broken' ? targets.slice(0, SNAPSHOT_LIMITS.maxLinks) : [];
+  const outlined = mode === 'broken' ? targets.slice(0, SNAPSHOT_LIMITS.maxLinks) : mode === 'missing-alt' || mode === 'reveal-missing-alt' ? targets.slice(0, 1) : [];
   const call = `(${paintHighlight.toString()})(document, ${JSON.stringify(mode)}, ${JSON.stringify(OVERLAY_CONFIG)}, ${planHighlight.toString()}, globalThis, ${JSON.stringify(outlined)}`;
   if (!TEXT_HIGHLIGHT_MODES.includes(mode)) return `${call})`;
   const every = EVERY_OCCURRENCE_MODES.includes(mode);

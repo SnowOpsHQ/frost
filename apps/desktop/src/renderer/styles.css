@@ -1,8 +1,12 @@
 /* frost browser chrome. Bundled by Vite and served from app:// (CSP style-src 'self'): no inline
-   styles anywhere. Light and dark follow the OS (prefers-color-scheme). */
+   styles anywhere. Theme applies to the browser chrome only (specs/margin.feature.md). */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 *,
@@ -1821,6 +1825,189 @@ input {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.seo-panel[hidden] {
+  display: none;
+}
+
+.seo-foot:has(.finding-quick) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.finding-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.finding-quick kbd {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-xs);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+  font: var(--text-micro);
+}
+
+.finding-quick:hover {
+  color: var(--accent);
+}
+
+.finding-quick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Margin (specs/margin.feature.md). Fine rules separate the findings. Only the selected
+   row gets an accent edge, leaving the severity glyph independent of selection. */
+.seo-overview > .seo-issues {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.seo-priorities {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-2);
+  padding: 0 0 var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  color: var(--text-muted);
+  font: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.seo-priorities strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.seo-priorities span:first-of-type {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--divider);
+}
+
+.seo-priorities span:last-child {
+  margin-inline-start: auto;
+  color: var(--text);
+}
+
+.seo-overview .seo-issue-list {
+  margin: 0;
+}
+
+.seo-overview .seo-issue-head {
+  padding: var(--space-4) var(--space-3);
+  align-items: center;
+}
+
+.seo-overview .seo-issue-meta {
+  margin-top: var(--space-1);
+}
+
+.seo-overview .seo-issue[data-open='true'] {
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+  border-inline-start: 3px solid var(--accent);
+}
+
+.seo-overview .seo-issue[data-open='true'] .seo-issue-head {
+  padding-inline-start: calc(var(--space-3) - 3px);
+  background: var(--accent-soft);
+  border-radius: var(--r-xs) var(--r-sm) 0 0;
+}
+
+.seo-overview .seo-issue-body {
+  margin: 0;
+  padding: var(--space-4);
+  animation-duration: var(--dur-fast);
+}
+
+.finding-source,
+.finding-actions,
+.finding-back {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.finding-source {
+  margin-bottom: var(--space-2);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.finding-source .seo-mono {
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-xs);
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.finding-source .tool {
+  margin-inline-start: auto;
+  width: var(--h-chip);
+  height: var(--h-chip);
+}
+
+.finding-actions {
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+}
+
+.finding-actions .seo-link-button,
+.finding-back {
+  width: auto;
+  min-height: var(--h-chip);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.finding-back {
+  margin: var(--space-3) var(--space-5) 0;
+}
+
+.finding-back .icon {
+  transform: rotate(90deg);
+}
+
+.finding-evidence {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.finding-evidence summary {
+  width: fit-content;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.finding-evidence summary:hover {
+  color: var(--text);
+}
+
+@media (forced-colors: active) {
+  .seo-overview .seo-issue[data-open='true'] {
+    border-inline-start-color: Highlight;
+  }
 }
 
 /* The summary (seo-sidebar.feature.md, Overview, the summary): the health score, the AI-readiness tile

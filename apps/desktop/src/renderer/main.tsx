@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import './tokens.css';
 // Right after the tokens: the bundled Geist faces (fonts.css, @font-face only; loaded only when a rule uses them).
 import './fonts.css';
+import './theme';
 // Before `App`: the chrome's uncaught errors go to main from here on (kept only when `errors` is on).
 import './settings-telemetry-errors';
 import { App } from './App';

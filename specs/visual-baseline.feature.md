@@ -24,8 +24,8 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
   local run also pins the chrome's layout viewport (`page.setViewportSize`), because a tiling
   window manager (Hyprland) resizes the window whenever it likes.
 - **Themes**: each state as `<state>-light.png` and `<state>-dark.png`. The theme is the chrome
-  page's emulated `prefers-color-scheme` (`page.emulateMedia({ colorScheme })`; theming is pure CSS
-  `@media (prefers-color-scheme: dark)` in `src/renderer/*.css`); `nativeTheme.themeSource` is not
+  page's emulated `prefers-color-scheme` (`page.emulateMedia({ colorScheme })`; System mode tracks
+  that media query and sets the theme of the chrome root); `nativeTheme.themeSource` is not
   needed. Every capture checks that `matchMedia('(prefers-color-scheme: dark)')` follows the
   emulation and that the body's computed background differs between light and dark.
 - **Each capture is the visible window only** (1280 × 800; `narrow-window` 664 × 800). A surface longer than its scroller gets

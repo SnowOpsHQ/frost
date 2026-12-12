@@ -1,10 +1,16 @@
 import { IMAGE_OVERSIZE_FACTOR } from '@app/specs/seo-rules.spec';
 import type { ImageFilter } from '@app/specs/seo-sidebar.spec';
-import type { PageImage } from './types';
+import type { PageImage, SeoAudit } from './types';
 
 // What the Images panel and the image rules say about one image (spec `seo-rules.spec.ts`,
 // `IMAGE_OVERSIZE_FACTOR`; `seo-sidebar.spec.ts`, `IMAGE_FILTERS`; acceptance
 // `seo-panels.feature.md`, Images).
+
+/** Margin: only an uncapped audit with one missing alt can identify a single source. */
+export function missingAltSource(page: SeoAudit['page']): string | null {
+  if (page.partial || page.images.missingAlt !== 1 || page.images.total !== page.imageList.length) return null;
+  return page.imageList.find(image => image.alt === null)?.src || null;
+}
 
 /** `missing`: no `alt` attribute; `decorative`: `alt=""`; `present`: alt text. */
 export type AltState = 'missing' | 'decorative' | 'present';

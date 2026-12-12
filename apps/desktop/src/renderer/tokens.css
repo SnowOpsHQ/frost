@@ -1,7 +1,6 @@
 /* frost's design tokens: the one place a custom property is declared on :root (specs/design-tokens.spec.ts,
    specs/design-tokens.feature.md). Imported first by main.tsx, so every rule that reads a token comes after it.
-   Bundled by Vite and served from app:// (CSP style-src 'self'). Light and dark follow the OS
-   (prefers-color-scheme); a dark block redefines only the names whose value changes.
+   Bundled by Vite and served from app:// (CSP style-src 'self'). System follows the OS via theme.ts; a dark block redefines only the names whose value changes.
 
    Two parts:
    1. Legacy tokens: the properties that used to sit in a :root block of styles.css, settings.css,
@@ -144,52 +143,50 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* ---- Colour: surfaces */
-    --bg-window: #0f0f11;
-    --bg-sheet: #161618;
-    --bg-subtle: #232326;
-    --bg-surface: #1c1c1f;
-    --inverse: #f4f4f5;
-    --track: #3f3f46;
-    --switch-off: #71717a;
-    --knob: #f4f4f5;
+:root[data-theme="dark"] {
+  /* ---- Colour: surfaces */
+  --bg-window: #0f0f11;
+  --bg-sheet: #161618;
+  --bg-subtle: #232326;
+  --bg-surface: #1c1c1f;
+  --inverse: #f4f4f5;
+  --track: #3f3f46;
+  --switch-off: #71717a;
+  --knob: #f4f4f5;
 
-    /* ---- Colour: text, on-colour and rules */
-    --text: #f4f4f5;
-    --text-muted: #a1a1aa;
-    --text-faint: #8b8b94;
-    --on-accent: #0f0f11;
-    --on-inverse: #18181b;
-    --divider: rgb(255 255 255 / 0.08);
+  /* ---- Colour: text, on-colour and rules */
+  --text: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --text-faint: #8b8b94;
+  --on-accent: #0f0f11;
+  --on-inverse: #18181b;
+  --divider: rgb(255 255 255 / 0.08);
 
-    /* ---- Colour: accent */
-    --accent: #8b8cf8;
-    --accent-hover: #a5a6fa;
-    --accent-soft: rgb(139 140 248 / 0.16);
+  /* ---- Colour: accent */
+  --accent: #8b8cf8;
+  --accent-hover: #a5a6fa;
+  --accent-soft: rgb(139 140 248 / 0.16);
 
-    /* ---- Colour: status */
-    --ok: #4ade80;
-    --ok-soft: rgb(74 222 128 / 0.12);
-    --ok-ink: #86efac;
-    --warn: #fbbf24;
-    --warn-soft: rgb(251 191 36 / 0.12);
-    --warn-ink: #fcd34d;
-    --danger: #f87171;
-    --danger-soft: rgb(248 113 113 / 0.12);
-    --danger-ink: #fca5a5;
+  /* ---- Colour: status */
+  --ok: #4ade80;
+  --ok-soft: rgb(74 222 128 / 0.12);
+  --ok-ink: #86efac;
+  --warn: #fbbf24;
+  --warn-soft: rgb(251 191 36 / 0.12);
+  --warn-ink: #fcd34d;
+  --danger: #f87171;
+  --danger-soft: rgb(248 113 113 / 0.12);
+  --danger-ink: #fca5a5;
 
-    /* ---- State */
-    --bg-hover: rgb(255 255 255 / 0.06);
-    --bg-active: rgb(255 255 255 / 0.1);
-    --bg-active-inverse: rgb(24 24 27 / 0.09);
-    --focus-ring: 0 0 0 2px #0f0f11, 0 0 0 4px #8b8cf8;
+  /* ---- State */
+  --bg-hover: rgb(255 255 255 / 0.06);
+  --bg-active: rgb(255 255 255 / 0.1);
+  --bg-active-inverse: rgb(24 24 27 / 0.09);
+  --focus-ring: 0 0 0 2px #0f0f11, 0 0 0 4px #8b8cf8;
 
-    /* ---- Elevation */
-    --e-ring: 0 0 0 1px rgb(255 255 255 / 0.1);
-    --e-raised: 0 0 0 1px rgb(255 255 255 / 0.1);
-    --e-sheet: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 32px -16px rgb(0 0 0 / 0.7);
-    --e-overlay: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 40px -12px rgb(0 0 0 / 0.6);
-  }
+  /* ---- Elevation */
+  --e-ring: 0 0 0 1px rgb(255 255 255 / 0.1);
+  --e-raised: 0 0 0 1px rgb(255 255 255 / 0.1);
+  --e-sheet: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 32px -16px rgb(0 0 0 / 0.7);
+  --e-overlay: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 40px -12px rgb(0 0 0 / 0.6);
 }

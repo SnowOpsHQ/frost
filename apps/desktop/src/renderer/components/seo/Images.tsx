@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { altState, filterImages, imageCounts, isLazyInFirstViewport, isOversized, lacksDimensions, type AltState, type PageImage, type SeoAudit } from '@app/seo-core';
+import type { SeoRuleId } from '@app/specs/seo-rules.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { IMAGE_FILTERS, type ImageFilter } from '@app/specs/seo-sidebar.spec';
 import { exportStatus } from '../../export-palette';
@@ -107,16 +108,28 @@ function ImageRow({
   );
 }
 
-export function Images({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
-  const [filter, setFilter] = useState<ImageFilter>('all');
-  const [openRow, setOpenRow] = useState<number | null>(null);
+const FINDING_FILTERS: Partial<Record<SeoRuleId, ImageFilter>> = {
+  'images-missing-alt': 'missing-alt',
+  'images-missing-dimensions': 'no-dimensions',
+  'images-oversized': 'oversized',
+  'images-lazy-in-first-viewport': 'lazy-first-viewport',
+};
+
+export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonly tab: TabState; readonly rule?: SeoRuleId }) {
+  const initialFilter = rule && FINDING_FILTERS[rule];
+  const [filter, setFilter] = useState<ImageFilter>(initialFilter ?? 'all');
+  const [openRow, setOpenRow] = useState<number | null>(initialFilter ? 0 : null);
+  const table = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (initialFilter) table.current?.querySelector<HTMLButtonElement>('.seo-table-main')?.focus();
+  }, [initialFilter]);
   const [message, flash] = useFlash();
   const page = audit.page;
   const list = page.imageList;
   const counts = useMemo(() => imageCounts(list), [list]);
   const rows = useMemo(() => filterImages(list, filter), [list, filter]);
-  return (
-    <div className="seo-images" data-testid="seo-images">
+  const overview = (
+    <>
       <PanelIssues audit={audit} categories={['images']} clean="No image issues found." />
 
       <section className="seo-section">
@@ -160,7 +173,12 @@ export function Images({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
         <p className="seo-note">Images are listed from the page; frost does not load them here.</p>
       </section>
 
-      <section className="seo-section seo-table-section">
+    </>
+  );
+  return (
+    <div className="seo-images" data-testid="seo-images">
+      {initialFilter ? null : overview}
+      <section ref={table} className="seo-section seo-table-section">
         <div className="seo-chips" role="group" aria-label="Show images">
           {IMAGE_FILTERS.map((value) => (
             <button
@@ -208,6 +226,7 @@ export function Images({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
           </ul>
         )}
       </section>
+      {initialFilter ? overview : null}
       <Flash message={message} testId="seo-images-flash" />
     </div>
   );
