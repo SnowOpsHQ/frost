@@ -45,6 +45,23 @@ per em scales to 0.038 px, with 30 units removed between letters for tracking.
 - `icon.ico` — Windows executable & Squirrel installer icon (`16`, `24`, `32`, `48`, `64`, `128`, `256` px)
 - `icon.png` — Linux `.deb` (`/usr/share/pixmaps/frost.png`) & AppImage icon (`512×512` transparent RGBA PNG)
 
+## README themes
+
+Keep the glossy PNGs in the [README](../../README.md) header using
+[GitHub’s `<picture>` pattern](https://github.blog/changelog/2022-05-19-specify-theme-context-for-images-in-markdown-beta/).
+It gives other renderers one image with a light fallback. GitHub also supports
+[`#gh-dark-mode-only` and `#gh-light-mode-only`](https://github.blog/changelog/2021-11-24-specify-theme-context-for-images-in-markdown/).
+Those worked in GitHub’s Markdown styles, but viewers that ignore the fragments can show both images.
+
+On the public repository at `04bcdc1f`, the header’s `currentSrc` followed the browser in
+automatic mode. To check fixed themes, we set GitHub’s `data-color-mode` locally and mounted a
+fresh copy of its `<themed-picture>` for each combination. With either browser preference,
+GitHub disabled the dark source on white and enabled it on dark, showing one 64 px high
+lockup in all four cases. Changing the attribute alone left the already mounted picture
+unchanged. This check covers initial selection. We didn’t test switching a signed-in
+account’s theme. Without GitHub’s script, the browser preference can differ from the
+page background.
+
 ## Social preview
 
 Count each available ID in [`SEO_PANELS`](../../specs/seo-sidebar.spec.ts) once.

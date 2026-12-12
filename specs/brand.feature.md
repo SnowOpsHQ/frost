@@ -10,3 +10,7 @@ Acceptance tests live in `apps/desktop/src/__tests__/brand.test.ts`.
   the 1280×640 social preview. Count each available `SEO_PANELS` ID once, including SEO Panels
   without audit categories. Check the artwork visually when the count changes.
   For publication, compare GitHub’s custom Open Graph image with the tracked PNG byte for byte.
+- **Scenario: readme-glossy-lockup** — The README header uses a single 64 px high picture
+  with the glossy dark PNG for dark mode and the glossy light PNG as fallback. The Brand
+  section keeps the 96×96 app icon. On GitHub, check the selected image against the page
+  background in both themes, including when the browser prefers the opposite theme.
