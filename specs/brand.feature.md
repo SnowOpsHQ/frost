@@ -6,3 +6,7 @@ Acceptance tests live in `apps/desktop/src/__tests__/brand.test.ts`.
   tile and accessible name. The lowercase wordmark uses the same Geist Sans SemiBold outlines
   in both, in #18181b on light and #fafafa on dark. It renders without any installed fonts.
   Compare against the bundled 600 face at 38 px, baseline (80, 45) and −0.03 em tracking.
+- **Scenario: social-preview-panel-count** — The brand kit transcribes the panel count on
+  the 1280×640 social preview. Count each available `SEO_PANELS` ID once, including SEO Panels
+  without audit categories. Check the artwork visually when the count changes.
+  For publication, compare GitHub’s custom Open Graph image with the tracked PNG byte for byte.
