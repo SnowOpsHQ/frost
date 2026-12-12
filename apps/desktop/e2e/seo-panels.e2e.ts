@@ -678,6 +678,26 @@ test('margin-highlights-only-the-audited-image', async () => {
 });
 
 // specs/margin.feature.md, Workspace
+// specs/margin.feature.md — Relief selection
+test('relief-finding-and-command', async () => {
+  const { toggle } = await missingAltFinding();
+  await expect(toggle).not.toHaveCSS('box-shadow', 'none');
+  await page.getByRole('button', { name: 'Quick open' }).click();
+  await page.getByTestId('command-palette-input').fill('settings');
+  const active = page.locator(".palette-option[data-active='true']");
+  // Both controls ease into their state. Compare after their own transitions settle.
+  await expect(active).toHaveAttribute('data-action', 'settings.open');
+  await expect.poll(() => page.evaluate(() => {
+    const header = document.querySelector(".seo-overview .seo-issue[data-open='true'] .seo-issue-head")!;
+    const result = document.querySelector(".palette-option[data-active='true']")!;
+    const face = getComputedStyle(header).backgroundColor;
+    return face !== 'rgba(0, 0, 0, 0)' && face === getComputedStyle(result).backgroundColor;
+  })).toBe(true);
+  await expect(active).not.toHaveCSS('box-shadow', 'none');
+  await expect(active.locator('.palette-hit').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.keyboard.press('Escape');
+});
+
 test('margin-opens-the-palette-locally', async () => {
   await audit(`${site.origin}/images`);
   await showPanel('overview');

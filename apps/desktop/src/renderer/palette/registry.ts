@@ -46,6 +46,7 @@ export const PALETTE_ICON_NAMES = [
   'tab-new',
   'tab-close',
   'tab-switch',
+  'settings',
   'clear',
   'panel-changes',
   'panel-inspector',

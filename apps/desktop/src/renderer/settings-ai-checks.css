@@ -21,10 +21,10 @@
   text-align: start;
 }
 
-/* The chosen one: an --accent-soft row ringed in --accent (the approved Settings screen). */
+/* The chosen one: a raised row and a filled radio mark. */
 .settings-choice[aria-checked='true'] {
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
 }
 
 .settings-choice[aria-disabled='true'] {
@@ -43,7 +43,7 @@
   box-shadow: var(--focus-ring);
 }
 
-/* The radio: a --switch-off ring, a thick --accent one when chosen (borders: forced colours draw both). */
+/* The radio: a --switch-off ring, a thick --text one when chosen (borders: forced colours draw both). */
 .settings-choice-mark {
   flex: none;
   width: var(--icon-size);
@@ -55,5 +55,5 @@
 }
 
 .settings-choice[aria-checked='true'] .settings-choice-mark {
-  border: 5px solid var(--accent);
+  border: 5px solid var(--text);
 }

@@ -86,9 +86,11 @@
 
   /* ---- State */
   --bg-hover: rgb(24 24 27 / 0.05);
+  --bg-selected: #ffffff;
+  --selection-icon: #424246;
   --bg-active: rgb(24 24 27 / 0.09);
   --bg-active-inverse: rgb(255 255 255 / 0.1);
-  --focus-ring: 0 0 0 2px #ececee, 0 0 0 4px #4f46e5;
+  --focus-ring: 0 0 0 2px #ececee, 0 0 0 4px #52525b;
 
   /* ---- Type: Geist and Geist Mono (font shorthand; letter-spacing is in the spec's TYPE row) */
   --text-display: 600 24px/1.15 Geist, system-ui, sans-serif;
@@ -118,6 +120,7 @@
   --space-8: 48px;
 
   /* ---- Elevation */
+  --e-selected: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 0 0 1px rgb(24 24 27 / 0.06), 0 2px 5px -1px rgb(24 24 27 / 0.16);
   --e-ring: 0 0 0 1px rgb(24 24 27 / 0.06);
   --e-raised: 0 1px 2px rgb(24 24 27 / 0.08), 0 0 0 1px rgb(24 24 27 / 0.05);
   --e-sheet: 0 0 0 1px rgb(24 24 27 / 0.05), 0 8px 24px -12px rgb(24 24 27 / 0.18);
@@ -180,11 +183,14 @@
 
   /* ---- State */
   --bg-hover: rgb(255 255 255 / 0.06);
+  --bg-selected: #37373b;
+  --selection-icon: #212123;
   --bg-active: rgb(255 255 255 / 0.1);
   --bg-active-inverse: rgb(24 24 27 / 0.09);
-  --focus-ring: 0 0 0 2px #0f0f11, 0 0 0 4px #8b8cf8;
+  --focus-ring: 0 0 0 2px #0f0f11, 0 0 0 4px #a1a1aa;
 
   /* ---- Elevation */
+  --e-selected: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 0 0 1px rgb(255 255 255 / 0.06), 0 2px 5px -1px rgb(0 0 0 / 0.45);
   --e-ring: 0 0 0 1px rgb(255 255 255 / 0.1);
   --e-raised: 0 0 0 1px rgb(255 255 255 / 0.1);
   --e-sheet: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 32px -16px rgb(0 0 0 / 0.7);

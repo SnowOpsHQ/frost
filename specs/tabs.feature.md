@@ -151,7 +151,7 @@ Phase 1 Task 2. Each scenario maps to one named test.
     `--bg-surface` outside its curve) on either side of its foot carries the line round from the
     tab's side onto the frame's top edge. One line, one strength: up the frame's edge, round the
     flare, over the tab, down the other flare, on along the frame (an opaque colour, so where two of
-    them meet nothing darkens). A 2px `--accent` line along its top edge, inside the border, marks it
+    them meet nothing darkens). A 2px `--text-muted` line along its top edge, inside the border, marks it
     active (it replaced the accent line along its foot and `--e-raised`); its label is weight 500. Its
     fill shows at once on a switch, with its outline (only its label's colour eases): an eased fill let
     the frame's edge show through the tab's foot for a moment. The tab that stops being active is a
@@ -185,8 +185,8 @@ Phase 1 Task 2. Each scenario maps to one named test.
       84px). Like a browser's strip, the active tab stays wider than background tabs when many are open.
   - **Fills** (`design-tokens.feature.md`, `TAB_STRIP`): on the `--bg-sheet` header an idle tab has no
     fill, a hovered one is `--bg-hover`, the active one `--bg-surface` (the frame's); the active tab's
-    outline and its 2px `--accent` top line tell it from a hovered one. Forced colours drop the fills,
-    the flares and the accent line: the active tab's border (and its transparent outline) is drawn, a
+    outline and its 2px `--text-muted` top line tell it from a hovered one. Forced colours drop the fills,
+    the flares and the active line: the active tab's border (and its transparent outline) is drawn, a
     background tab's border is `Canvas`, so the active tab is the one outlined.
   - **A focused tab is shown whole:** whenever a tab takes focus (the tablist's keys, Tab or Shift+Tab,
     a click, Delete's neighbour), and again once a Delete's closed tab is gone from the strip, the
@@ -200,7 +200,7 @@ Phase 1 Task 2. Each scenario maps to one named test.
     over the frame's lip (the header lets it: `overflow-clip-margin`), with `--space-2` above its tabs and
     `--space-4` at its ends, also as scroll padding, so a focused tab's `--focus-ring` (4px) is drawn whole
     round the whole tab inside the scrolling tablist, at either end too, its foot's part on the lip. A
-    focused active tab shows the ring in place of its accent line, and its flares give way to it (they
+    focused active tab shows the ring in place of its active line, and its flares give way to it (they
     would cut the ring's sides at the foot). (The ring's inner gap is `--bg-window` on the `--bg-sheet`
     header: a known, accepted mismatch of one shade.)
   - **Never drags:** nothing in the header, nor any of its ancestors, sets `app-region`.

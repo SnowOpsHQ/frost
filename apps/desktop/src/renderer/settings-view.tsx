@@ -143,7 +143,8 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
   );
   const entries = SETTINGS_SECTIONS.filter((entry) => sections.includes(entry.id));
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Escape') return;
+    // Let the native picker cancel first. Its option events bubble through the sheet.
+    if (event.key !== 'Escape' || event.defaultPrevented || event.currentTarget.querySelector('select:open')) return;
     event.preventDefault();
     onClose();
   };

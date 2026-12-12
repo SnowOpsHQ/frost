@@ -102,11 +102,11 @@
   justify-self: start;
 }
 
-/* A filter in force (a month preset, a country, a device): an --accent edge on its transparent border and
-   --accent text; Highlight under forced colours. Its value says which. */
+/* A filter in force (a month preset, a country, a device): a --text-muted edge on its transparent border and
+   --text; Highlight under forced colours. Its value says which. */
 .gsc .gsc-select[data-active='true'] {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--text-muted);
+  color: var(--text);
 }
 
 .gsc-dates,
@@ -119,9 +119,9 @@
    chip's own hover (--text, in styles.css) never wins. */
 .seo-chip-button.gsc-dates[data-active='true'],
 .seo-chip-button.gsc-dates[aria-expanded='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  color: var(--text);
 }
 
 .gsc-cal-pop {
@@ -230,17 +230,17 @@
   background: var(--bg-hover);
 }
 
-/* The chosen range: an --accent-soft band in --accent, its first and last day filled --accent. */
+/* A continuous band joins two high-contrast endpoints. */
 .gsc-cal-day[aria-selected='true'] {
   border-radius: 0;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--bg-active);
+  color: var(--text);
 }
 
 .gsc-cal-day[data-edge='true'] {
   border-radius: var(--r-sm);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--inverse);
+  color: var(--on-inverse);
   font-weight: 600;
 }
 
@@ -328,7 +328,7 @@
 }
 
 /* A tile is a card button; hover lays --bg-hover over it (not over the pressed one: its line would go).
-   The tile the chart shows keeps its fill and draws a 2px --accent edge: its border and a line inside it. */
+   The tile the chart shows keeps its fill and draws a 2px --text-muted edge: its border and a line inside it. */
 .gsc-tile {
   display: flex;
   flex-direction: column;
@@ -353,9 +353,9 @@
 }
 
 .gsc-tile[aria-pressed='true'] {
-  border-color: var(--accent);
+  border-color: var(--text-muted);
   box-shadow:
-    inset 0 0 0 1px var(--accent),
+    inset 0 0 0 1px var(--text-muted),
     var(--e-ring);
 }
 
@@ -370,7 +370,7 @@
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow:
-    inset 0 0 0 1px var(--accent),
+    inset 0 0 0 1px var(--text-muted),
     var(--focus-ring);
 }
 

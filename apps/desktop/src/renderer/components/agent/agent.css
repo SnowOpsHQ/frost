@@ -148,8 +148,8 @@
 /* `.tool` too: the chrome's `.tool:hover` (loaded after this sheet) ties a bare `.agent-head-tool`
    pressed rule, and would take its fill while hovered. */
 .tool.agent-head-tool[aria-pressed='true'] {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--text);
+  background: var(--bg-selected);
 }
 
 /* Collapse: the chevron points to the window edge the panel folds toward (its rail). */
@@ -434,7 +434,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Chats: rows at --r-sm, the selected one on --accent-soft. */
+/* Chats: rows at --r-sm, the selected one raised. */
 .agent-chats {
   display: flex;
   flex-direction: column;
@@ -453,7 +453,8 @@
 }
 
 .agent-chat-item[data-selected='true'] {
-  background: var(--accent-soft);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
 }
 
 .agent-chat-select {
@@ -852,9 +853,9 @@
 }
 
 .agent-mcp-chips button.agent-chip[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent);
+  background: var(--bg-selected);
+  color: var(--text);
+  border-color: var(--text-muted);
 }
 
 .agent-mcp-preset-note {
@@ -924,9 +925,9 @@
 }
 
 .agent-chats-filter button.agent-chip[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent);
+  background: var(--bg-selected);
+  color: var(--text);
+  border-color: var(--text-muted);
 }
 
 .agent-chat-select {
@@ -948,15 +949,11 @@
   white-space: nowrap;
 }
 
-/* A search match: --accent-soft at --r-xs; --bg-surface on the selected chat (the palette's highlight). */
+/* Matches use type emphasis, as in the Command Palette. */
 .agent-chat-snippet mark {
-  border-radius: var(--r-xs);
-  background: var(--accent-soft);
+  background: transparent;
   color: inherit;
-}
-
-.agent-chat-item[data-selected='true'] .agent-chat-snippet mark {
-  background: var(--bg-surface);
+  font-weight: 600;
 }
 
 .agent-chat-action {

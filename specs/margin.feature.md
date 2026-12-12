@@ -25,6 +25,19 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   use its light or dark palette for the browser and window controls. Keep the user's saved
   choice in App Settings and restore it when forced colors turn off.
 
+## Relief selection
+
+- **Scenario: relief-finding-and-command** — In Light and Dark, raise the expanded Overview header
+  and the active Command Palette result on a neutral surface with a fine rim and a shallow shadow.
+  Keep the finding details on the SEO Sheet, retain severity colours and use strong neutral text for
+  the next action. Emphasise matches with type. Show the Settings gear on a charcoal tile when active.
+  Keep selected text, the active tab line and keyboard focus neutral throughout the Workspace.
+  Keyboard focus has a separate two-pixel ring with a gap. Preserve outlines in forced colours.
+- **Scenario: relief-theme-menu** — The Theme control in App Settings keeps native select semantics.
+  In the open menu, a raised row and trailing check show the saved choice while hover uses a flat
+  grey fill. Arrow keys move focus, Enter commits, and Escape cancels without closing App Settings.
+  Use the system picker in forced colours. Keep selection changes immediate under reduced motion.
+
 ## Overview and Images
 
 - **Scenario: margin-prioritises-findings** — Put a compact line with errors plus warnings to fix,
@@ -32,7 +45,7 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   up to OVERVIEW_TOP_ISSUES actionable rows, or notices when there are no actionable rows.
   A disclosure gives the whole ranked list, including notices. Put the detailed score breakdown,
   coverage and Highlight everything below the findings. Keep the regular and narrow layouts usable.
-  Every issue button names its severity. One selected Overview row has an accent edge and folds
+  Every issue button names its severity. One selected Overview row has a raised header and folds
   out its fix and evidence. Details ease in over 120 ms from 4 px with reduced motion respected.
   Selection never animates the Page Card's bounds.
 - **Scenario: margin-inspects-and-returns** — Selecting Images without alt text shows a source

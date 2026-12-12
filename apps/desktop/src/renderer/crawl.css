@@ -3,8 +3,8 @@
    Bundled and served from app:// (CSP style-src 'self'): no inline styles. Page text wraps or
    ellipsises, never widens the sheet: the table scrolls inside its own box. Signal
    (specs/design-tokens.feature.md, The panel stylesheets): the sheet sets --text-body on its root (Help's
-   frame sets no font); fields are the field inside a card, a run a card (the one shown --accent-soft with
-   an --accent edge), Pages and Site structure a segmented control. This sheet loads before styles.css,
+   frame sets no font); fields are the field inside a card, a run a card (the chosen run has a
+   --text-muted edge), Pages and Site structure a segmented control. This sheet loads before styles.css,
    so a rule that changes .panel-button names its class too. */
 
 .help:has(> .help-body > .crawl) {
@@ -169,7 +169,7 @@
   list-style: none;
 }
 
-/* A run: a card on the page card; the one the sheet shows --accent-soft with an --accent edge
+/* A run: a card on the page card; the one the sheet shows is raised with a --text-muted edge
    (PRESSED_EDGES). */
 .crawl-run {
   display: flex;
@@ -182,8 +182,9 @@
 }
 
 .crawl-run[data-selected='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
 }
 
 .crawl-run-head {

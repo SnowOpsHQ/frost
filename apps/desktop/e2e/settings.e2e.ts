@@ -114,6 +114,28 @@ test.afterAll(async () => {
   if (profile) await rm(profile, { recursive: true, force: true });
 });
 
+// specs/margin.feature.md, Relief selection
+test('relief-theme-menu', async () => {
+  await gear().click();
+  const theme = page.getByRole('combobox', { name: 'Theme' });
+  const open = page.locator('select:open');
+  await expect(theme).toHaveCSS('appearance', 'base-select');
+  await theme.click();
+  await expect(open).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(open).toHaveCount(0);
+  await expect(theme).toBeFocused();
+  await expect(theme).toHaveValue('system');
+  await page.keyboard.press('Space');
+  await expect(open).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(theme).toHaveValue('light');
+  await theme.selectOption('system');
+  await page.getByTestId('settings-close').click();
+});
+
 // specs/margin.feature.md, App Settings
 test('theme-follows-system-until-overridden', async () => {
   const theme = page.getByRole('combobox', { name: 'Theme' });
@@ -164,6 +186,7 @@ test('theme-respects-forced-colors', async () => {
     await page.emulateMedia({ forcedColors: 'active', colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 2000 });
     await expect(theme).toHaveValue('dark');
+    await expect(theme).toHaveCSS('appearance', 'auto');
     await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   } finally {
