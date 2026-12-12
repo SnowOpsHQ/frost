@@ -31,7 +31,7 @@ Visual identity and brand assets for **frost** — a desktop SEO browser with an
 - [`lockup-dark.png`](lockup-dark.png) — The same lockup for dark backgrounds
 - [`mark.svg`](mark.svg) — Monochrome vector Crystal Prism mark (`currentColor`, `48×48` viewBox)
 - [`mark-color.svg`](mark-color.svg) — Simplified flat vector of the Crystal Prism tile (`64×64` viewBox), for small sizes
-- [`lockup-light.svg`](lockup-light.svg) — Flat vector mark + `frost` wordmark for light backgrounds (the wordmark is SVG text, so it needs Geist installed)
+- [`lockup-light.svg`](lockup-light.svg) — Flat vector mark + `frost` wordmark for light backgrounds (the wordmark is SVG text, so it shows in Geist only where Geist is installed and falls back to a system sans-serif elsewhere)
 - [`lockup-dark.svg`](lockup-dark.svg) — Flat vector mark + `frost` wordmark for dark backgrounds
 - [`social-preview.png`](social-preview.png) — GitHub repository social preview (`1280×640`)
 
