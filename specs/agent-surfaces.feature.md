@@ -63,8 +63,9 @@ vendored shadcn AI components). Each line maps to one named test.
   refused without throwing.
 - `view-is-bounded`: even an input exactly at `maxChars` may expand. Every accepted view is a
   fresh copy within `maxViewChars` and passes `AgentSurfaceViewSchema`.
-- `turn-shows-few-surfaces` (`approvals.test.ts`): a turn's surface past `maxSurfacesPerTurn`
-  answers `shown: false`; a new turn starts the count again.
+- `turn-shows-few-surfaces` (`approvals.test.ts`): a compact input that resolves beyond
+  `maxViewChars` returns `shown: false` without consuming a slot. After `maxSurfacesPerTurn`
+  cards, the broker refuses the next one. A new turn starts the count again.
 - `surfaces-are-a2ui`: the actual expanded components for each accepted case pass the strict
   A2UI SDK over the catalog. The tool refuses raw graphs, including ones the SDK would reject.
 

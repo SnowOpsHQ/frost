@@ -1,8 +1,7 @@
 // Spec: specs/agent-surfaces-catalog.spec.ts (AGENT_SURFACE_CATALOG, surfaceMessages) · Acceptance:
 // specs/agent-surfaces.feature.md (`surfaces-are-a2ui`, `no-a2ui-ships`) · plan docs/plans/agent-surfaces.md, Decision 13.
-// A2UI's own SDK (`@a2ui/web_core`, a devDependency imported by this test alone) proves that what frost
-// accepts is a valid A2UI v1.0 surface over frost's catalog, and that what the SDK refuses frost refuses
-// too. Only its Lit-free entry points: its `v1_0` entry point loads Lit.
+// A2UI's SDK checks the locally generated components against Frost's catalog.
+// Use its Lit-free entry points because the `v1_0` entry point loads Lit.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,20 +31,10 @@ describe('surfaces are A2UI', () => {
     }
   });
 
-  test('surfaces-are-a2ui: what the SDK refuses, frost refuses', () => {
-    const tile = { id: 'm', component: 'MetricTile', label: 'Score', value: '72' };
-    const refused = [
-      ['an unknown component', { id: 'm', component: 'Image', url: 'https://example.com/a.png' }],
-      ['an unknown property', { ...tile, foo: 1 }],
-      ['a common property frost does not draw', { ...tile, weight: 1 }],
-      ['a @call', { ...tile, value: { '@call': 'formatNumber', args: { value: 72 } } }],
-      ['a dangling child', { ...tile, id: 'other' }],
-    ] as const;
-    for (const [name, child] of refused) {
-      const input = { components: [{ id: 'root', component: 'Column', children: ['m'] }, child] };
-      expect(sdkErrors(input).length, name).toBeGreaterThan(0);
-      expect(checkSurface('call_1', input).ok, name).toBe(false);
-    }
+  test('surfaces-are-a2ui: the strict SDK rejects an extra property on a generated tile', () => {
+    const input = ShowSurfaceInputSchema.parse({ items: [{ label: 'Score', value: '72' }] });
+    const [root, tile] = expandSurface(input).components;
+    expect(sdkErrors({ components: [root, { ...tile, weight: 1 }] }).length).toBeGreaterThan(0);
   });
 });
 

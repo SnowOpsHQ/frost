@@ -834,13 +834,14 @@ describe('show_surface', () => {
   test('turn-shows-few-surfaces', async () => {
     const { fake, broker, runner } = await setup();
     const max = AGENT_SURFACE_LIMITS.maxSurfacesPerTurn;
-    // A refused surface does not count.
-    fake.invoke('call-r', 'show_surface', { items: [] });
+    // The compact input fits (7,900 characters), but the resolved view exceeds maxViewChars.
+    const issues = Array(10).fill({ severity: 'error', title: 'x' });
+    fake.invoke('call-r', 'show_surface', { items: Array(23).fill({ issues }) });
     for (let n = 1; n <= max + 1; n += 1) fake.invoke(`call-${n}`, 'show_surface', SURFACE_FIXTURE_INPUT);
     await flush();
     for (let n = 1; n <= max; n += 1) expect(answer(fake.results(`call-${n}`)[0]).data, `call-${n}`).toEqual({ shown: true });
     const past = answer(fake.results(`call-${max + 1}`)[0]).data as { shown: boolean; refused: string };
-    expect(errorCode(fake.results('call-r')[0])).toBe('invalid-input');
+    expect(answer(fake.results('call-r')[0]).data).toEqual({ shown: false, refused: expect.stringContaining(String(AGENT_SURFACE_LIMITS.maxViewChars)) });
     expect(past.shown).toBe(false);
     expect(Object.keys(past).sort()).toEqual(['refused', 'shown']);
     expect(broker.pending()).toEqual([]);
