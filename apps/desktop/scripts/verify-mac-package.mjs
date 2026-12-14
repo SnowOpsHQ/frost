@@ -3,7 +3,7 @@
 // specs/macos-package.feature.md, "Built bundle"): the .app in the build tree and the published zip
 // and dmg. Run on macOS after `pnpm make:mac`:
 //
-//   node apps/desktop/scripts/verify-mac-package.mjs [--out <apps/desktop/out>] [--arch arm64]
+//   node apps/desktop/scripts/verify-mac-package.mjs [--out <apps/desktop/out>] [--arch arm64] [--release]
 //
 // Each scenario prints `PASS <name>` or `FAIL <name>: <reason>`; any failure exits 1.
 // The specs are plain erasable TypeScript, loaded with Node's built-in type stripping (Node >= 22.18).
@@ -31,6 +31,7 @@ import { PACKAGED_DEBUG_REFUSAL, PACKAGED_FORBIDDEN_SWITCHES } from '../../../sp
 // libSQL's unpacked prebuild and runtime packages (specs/sync-package.spec.ts), checked as on Linux and Windows.
 import { assertAsarNodeModules, assertLibsqlLoads, assertSyncReplicaOpens, assertUnpackedAllowlist } from './verify-package-common.mjs';
 import { INTENT_LIMITS, INTENT_SELFTEST_FAILED, INTENT_SELFTEST_OK, INTENT_SELFTEST_SWITCH } from '../../../specs/intent-classifier.spec.ts';
+import { verifyMacDistribution } from '../mac-distribution.ts';
 import { INTENT_NATIVE_FILES } from '../intent-runtime.ts';
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,6 +39,7 @@ const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { values: args } = parseArgs({
   options: {
     out: { type: 'string', default: path.join(DESKTOP, 'out') },
+    release: { type: 'boolean', default: false },
     arch: { type: 'string', default: MAC_ARCHS[0] },
   },
 });
@@ -79,12 +81,20 @@ function verifySignature(bundle) {
   assert(existsSync(bundle), `missing ${bundle}`);
   const verify = run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', bundle]);
   assert(verify.status === 0, verify.out);
+  if (args.release) {
+    verifyMacDistribution(bundle, process.env.APPLE_SIGNING_IDENTITY?.trim() ?? '', (command, argv) => {
+      const result = run(command, argv);
+      assert(result.status === 0, `${command} failed for ${bundle}: ${result.out}`);
+      return result.out;
+    });
+  }
 }
 /** `ad-hoc` or `Developer ID`, read from the bundle's signature (not from the environment). */
 function signingMode(bundle) {
-  const { status, out } = run('codesign', ['-dv', bundle]);
+  const { status, out } = run('codesign', ['--display', '--verbose=4', bundle]);
   if (status !== 0) return 'unsigned';
-  return /^Signature=adhoc$/m.test(out) ? 'ad-hoc' : 'Developer ID';
+  if (/^Signature=adhoc$/m.test(out)) return 'ad-hoc';
+  return /^Authority=Developer ID Application: /m.test(out) ? 'Developer ID' : 'unknown';
 }
 /** Runs `fn(dir)` with a fresh temporary directory, always removed afterwards. */
 async function withTempDir(prefix, fn) {
@@ -159,7 +169,7 @@ await check('bundle-arch', () => {
 
 await check('signature-verifies', () => {
   verifySignature(appPath);
-  assert(mode !== 'unsigned', `codesign -dv found no signature on ${appPath}`);
+  assert(mode === 'ad-hoc' || mode === 'Developer ID', `${mode} signature on ${appPath}`);
 });
 
 await check('entitlements-as-specified', () => {
@@ -262,8 +272,9 @@ await check('zip-app-verifies', () =>
 );
 
 await check('dmg-app-verifies', () => {
-  const mountpoint = mkdtempSync(path.join(tmpdir(), 'frost-dmg-'));
   const dmg = path.resolve(args.out, artifacts.dmg);
+  if (args.release) verifySignature(dmg);
+  const mountpoint = mkdtempSync(path.join(tmpdir(), 'frost-dmg-'));
   const attach = run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mountpoint, dmg]);
   try {
     assert(attach.status === 0, attach.out);

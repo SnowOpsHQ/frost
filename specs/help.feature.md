@@ -54,6 +54,9 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   `ReleaseNotesSchema` and list `apps/desktop/package.json`'s version; the schema refuses a link off
   frost's repository, a query string, an item over 200 characters, more than 10 items, 51 releases and
   a repeated version.
+- **Scenario: release-notes-match-current-tag** — the first entry in What's New matches the
+  desktop package version and links to its exact `v<version>` GitHub release. For the second
+  alpha, keep the first alpha's entry and link intact.
 - **Scenario: release-notes-bundled-not-read-from-disk** — `main/help` imports the JSON statically and
   never reads a file (no `fs`, `readFile` or path to the notes at runtime).
 - **Scenario: whats-new-once-after-version-change** — first run: records the version, shows nothing;

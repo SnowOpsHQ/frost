@@ -129,6 +129,8 @@ describe('release-draft-script', () => {
     expect(notes).toContain('## Initial alpha release');
     expect(notes).toContain('- First public alpha build for Linux, macOS and Windows.');
     expect(notes).toContain('SHA256SUMS.txt');
+    expect(notes).toContain('signed with Developer ID and notarized by Apple');
+    expect(notes).toContain('Windows and Linux builds are unsigned');
 
     const outputs = readFileSync(fixture.outputFile, 'utf8');
     expect(outputs).toContain('tag=v0.1.0-alpha.1\n');
