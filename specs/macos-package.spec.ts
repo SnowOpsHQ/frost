@@ -54,12 +54,15 @@ export const PACKAGED_FUSES = {
 export type PackagedFuse = keyof typeof PACKAGED_FUSES;
 
 /**
- * Real signing + notarization is wired only when **all** of these are set (non-empty); otherwise
+ * For ordinary make:mac, signing + notarization is wired only when **all** of these are set (non-empty); otherwise
  * the build is ad-hoc signed (the only option without an Apple Developer ID).
  * - `APPLE_SIGNING_IDENTITY` → `osxSign.identity` (e.g. `Developer ID Application: … (TEAMID)`).
  * - `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` → `osxNotarize` (notarytool).
  */
 export const MAC_SIGNING_ENV = ['APPLE_SIGNING_IDENTITY', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID'] as const;
+
+// Explicit sign:mac and release:mac builds require the full common name from security find-identity.
+export const MAC_DEVELOPER_ID = /^Developer ID Application: .+ \(([A-Z0-9]{10})\)$/;
 
 /**
  * Entitlements for a Developer ID (hardened runtime) build: V8's JIT only. Ad-hoc builds carry no

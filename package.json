@@ -14,6 +14,8 @@
     "lint:workflows": "uvx --from actionlint-py==1.7.12.25 actionlint -shellcheck= -pyflakes=",
     "test:e2e": "turbo run test:e2e",
     "make:mac": "pnpm --filter @app/desktop make:mac",
+    "sign:mac": "pnpm --filter @app/desktop sign:mac",
+    "release:mac": "pnpm --filter @app/desktop release:mac",
     "verify:mac": "pnpm --filter @app/desktop verify:mac",
     "make:linux": "pnpm --filter @app/desktop make:linux",
     "verify:linux": "pnpm --filter @app/desktop verify:linux",

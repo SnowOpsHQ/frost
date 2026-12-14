@@ -885,8 +885,8 @@ manifest).
   deleted if it differs. Requests go through a separate in-memory session with no cookies, no
   referrer and only a `User-Agent: frost/<version> (update check)` header; the install ID that
   decides staged rollout stays on the device.
-- **Unsigned builds install by hand.** frost has no code-signing certificates, so no build can
-  update itself: once verified, the notice says "This build can't update itself: install it by
+- **Install updates by hand.** In-place updates are disabled even on Developer ID builds.
+  After verification, the notice says "This build can't update itself: install it by
   hand" and **Show file** reveals the file in your file manager (frost never opens or runs it).
 
 ## Sync (groundwork, off)
@@ -1262,30 +1262,44 @@ Artifacts, under `apps/desktop/out/`:
 - `make/dmg/arm64/frost-<version>-arm64.dmg` (ULFO)
 
 ## macOS signing
-By default the app is **ad-hoc signed**. A build made on your own Mac is not quarantined and opens
-normally. A **downloaded** build (e.g. the `frost-macos-arm64` artifact of a CI run, a zip
-holding the `.zip` and the `.dmg` above) is quarantined, and Gatekeeper refuses it because it is not
-notarized. macOS 15 and later no longer offer Control-click › Open; either:
 
-- **(a)** remove the quarantine attribute before mounting the dmg:
-  `xattr -d com.apple.quarantine ~/Downloads/frost-*.dmg` (or, after copying the app out,
-  `xattr -dr com.apple.quarantine /Applications/frost.app`); or
-- **(b)** try to open the app once, then go to System Settings › Privacy & Security and click
-  **Open Anyway** (macOS asks once more to confirm).
+Use **`pnpm release:mac`** for direct distribution. The regular CI download and a default
+`pnpm make:mac` use ad-hoc signatures. They can pass `pnpm verify:mac` locally and still be
+blocked by Gatekeeper after download.
 
-Developer ID signing and notarization turn on only when **all four** variables are set when running
-`make:mac`; otherwise none of them is used:
+On an Apple Silicon Mac with Xcode and the dependencies above, run
+`security find-identity -v -p codesigning`. Use the full name of a valid **Developer ID Application**
+identity with its private key in your unlocked Keychain. Substitute the name and team below.
 
-| Variable | Used for |
-| --- | --- |
-| `APPLE_SIGNING_IDENTITY` | `osxSign.identity`, e.g. `Developer ID Application: Name (TEAMID)` (in the keychain) |
-| `APPLE_ID` | notarytool Apple ID |
-| `APPLE_APP_SPECIFIC_PASSWORD` | notarytool app-specific password |
-| `APPLE_TEAM_ID` | notarytool team id |
+```sh
+export APPLE_SIGNING_IDENTITY='Developer ID Application: Example (TEAM123456)'
+export APPLE_NOTARY_PROFILE='frost'
 
-Real signing uses the hardened runtime with only `com.apple.security.cs.allow-jit`
-(`MAC_ENTITLEMENTS` in `specs/macos-package.spec.ts`). It has not been exercised yet (no Developer
-ID); CI never receives these secrets.
+# Once per Keychain, unless you already have a notarytool profile.
+# Enter an app-specific password at the secure prompt.
+xcrun notarytool store-credentials "$APPLE_NOTARY_PROFILE" --apple-id you@example.com --team-id TEAM123456
+
+# From the repository root
+pnpm release:mac
+```
+
+The release command uses the hardened runtime with only `com.apple.security.cs.allow-jit`.
+It submits the signed app to Apple for notarization and staples the ticket before building
+the ZIP and DMG. It then signs, submits and staples the DMG itself. It never publishes the files.
+Only distribute the ZIP and DMG from **a successful release run**. A failed run can leave
+incomplete or older files in `out/`.
+
+To recheck those files, keep `APPLE_SIGNING_IDENTITY` set and run `pnpm verify:mac --release`.
+It checks the signer, team, timestamp, stapled ticket and Gatekeeper acceptance for the app,
+the app inside each download and the disk image, plus the package checks above. For a final
+smoke test, download the artifact to another Mac and launch the app from Applications.
+See [Apple’s distribution guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution).
+
+For a local signing test without uploading anything, set only `APPLE_SIGNING_IDENTITY` and
+run `pnpm sign:mac`. This produces just the signed app. It has no notarization ticket.
+The older `make:mac` path still supports app notarization when all four of
+`APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` are set.
+It skips the separate disk image signing and release checks. CI receives no signing credentials.
 
 ## Building on Linux
 Prerequisites: Node ≥ 24 and pnpm 12.15.0 (as above), `dpkg-deb` (the deb maker and the deb
@@ -1374,5 +1388,4 @@ prebuild, which pnpm installs only on Windows (see
 Remove that directory afterwards. `--static` skips `libsql-loads` off Windows.
 
 ## Follow-ups
-App icon (Electron's default for now), x64/universal builds, signing in CI, a hosted update feed and
-in-place updates (they need signed builds).
+x64/universal builds, signing in CI, a hosted update feed and in-place updates.

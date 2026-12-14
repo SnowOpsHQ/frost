@@ -10,6 +10,22 @@ named test or check.
 Build: `pnpm make:mac` (= `electron-forge make --platform darwin --arch arm64` in `@app/desktop`),
 then `node apps/desktop/scripts/verify-mac-package.mjs`.
 
+## Local distribution on an Apple Silicon Mac
+- **Scenario: signed-build-requires-developer-id** — `pnpm sign:mac` packages a local app with
+  hardened runtime and the full `APPLE_SIGNING_IDENTITY` (Developer ID Application with team ID).
+  No upload or makers. Both this command and `pnpm release:mac` must fail on missing or invalid
+  identity, never fall back to ad-hoc. Ordinary `make:mac` keeps the behavior below.
+- **Scenario: release-requires-notary-profile** — `pnpm release:mac` requires a nonblank
+  `APPLE_NOTARY_PROFILE` for notarytool. Forge signs, notarizes and staples the app before making
+  the ZIP and DMG. The profile supplies authentication without passing a password to Forge.
+- **Scenario: release-signs-and-notarizes-dmg** — on release only, sign the finished DMG with
+  the same identity and secure timestamp, then submit it to Apple and staple its ticket.
+  Fail on missing or ambiguous DMG, signing failure or failed notarization.
+- **Scenario: release-verifies-downloads** — the release command ends with `verify:mac --release`.
+  Require strict signatures from the requested Developer ID and team, secure timestamps, hardened
+  runtime (apps), valid stapled tickets and Gatekeeper acceptance on the built app, both extracted
+  apps and DMG itself. Reject ad-hoc, unknown signers, missing tickets and failed assessments.
+
 ## Forge configuration (`forge-config.test.ts`)
 - **Scenario: identifies-the-mac-bundle** — `packagerConfig` sets `name` = `MAC_PRODUCT_NAME`,
   `executableName` = `MAC_EXECUTABLE_NAME`, `appBundleId` = `MAC_BUNDLE_ID`, `appCategoryType` =
@@ -18,7 +34,7 @@ then `node apps/desktop/scripts/verify-mac-package.mjs`.
   runtime's binding and library, `intent-classifier.feature.md`, Packaging); `package.json#productName`
   is `MAC_PRODUCT_NAME`.
 - **Scenario: flips-the-spec-fuses** — the FusesPlugin config holds exactly `PACKAGED_FUSES`.
-- **Scenario: ad-hoc-signs-when-unsigned** — without the full `MAC_SIGNING_ENV` set (each variable
+- **Scenario: ad-hoc-signs-when-unsigned** — in ordinary builds without the full `MAC_SIGNING_ENV` set (each variable
   missing or empty in turn), there is no `osxSign` / `osxNotarize`, and the fuse flip resets the
   ad-hoc signature (`resetAdHocDarwinSignature: true`; Apple Silicon kills arm64 code whose
   signature no longer matches; explicit even though the hook below re-seals everything, so the
@@ -48,7 +64,7 @@ Every check prints `PASS <name>` or `FAIL <name>: <reason>`; any failure exits n
   arch (`lipo -archs`).
 - **Scenario: signature-verifies** — `codesign --verify --deep --strict` passes on the `.app`.
   The signing mode is read from the bundle, not the environment: `codesign -dv` reporting
-  `Signature=adhoc` means ad-hoc, anything else Developer ID.
+  `Signature=adhoc` means ad-hoc, only a Developer ID Application authority qualifies as Developer ID.
 - **Scenario: entitlements-as-specified** — `codesign -d --entitlements - --xml` on the `.app`:
   ad-hoc → no entitlements at all (empty, no keys); Developer ID → exactly `MAC_ENTITLEMENTS`.
 - **Scenario: fuses-read-back** — `@electron/fuses` reads the packaged app's fuse wire and every
@@ -99,6 +115,5 @@ the pipeline's `unit` and `e2e` jobs on the same image.
   in other jobs: use a run's artifacts only when its `ci-passed` check succeeded.
 
 ## Follow-ups (not in this task)
-- App icon (Electron's default icon is used for now).
 - x64 / universal builds; Developer ID signing + notarization in CI (secrets); signed auto-update
   (design doc Phase 7).

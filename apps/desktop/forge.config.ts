@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import type { ForgeConfig } from '@electron-forge/shared-types';
+import { notarize } from '@electron/notarize';
 import { MakerDMG } from '@electron-forge/maker-dmg';
 import { MakerZIP } from '@electron-forge/maker-zip';
 import { VitePlugin } from '@electron-forge/plugin-vite';
@@ -16,6 +17,7 @@ import {
   APP_ICON_BASENAME,
   MAC_APP_CATEGORY,
   MAC_BUNDLE_ID,
+  MAC_DEVELOPER_ID,
   MAC_DMG_FORMAT,
   MAC_ENTITLEMENTS,
   MAC_EXECUTABLE_NAME,
@@ -27,33 +29,43 @@ import {
 
 type MacSigning = Pick<NonNullable<ForgeConfig['packagerConfig']>, 'osxSign' | 'osxNotarize'>;
 
-/**
- * Developer ID signing + notarization, only when every `MAC_SIGNING_ENV` variable is set
- * (specs/macos-package.spec.ts); otherwise `null` and the build is ad-hoc signed. A partial set is
- * most likely a typo or a missing secret, so the missing names are reported (the build stays
- * ad-hoc).
- */
+// Ordinary development builds may fall back to ad-hoc. Explicit signing and release builds cannot.
 export function macSigningFromEnv(env: NodeJS.ProcessEnv): MacSigning | null {
-  const missing = MAC_SIGNING_ENV.filter((name) => !env[name]);
-  if (missing.length > 0) {
-    if (missing.length < MAC_SIGNING_ENV.length) {
-      console.warn(`forge.config: ad-hoc signing; Developer ID signing also needs ${missing.join(', ')}`);
+  const mode = env['FROST_MAC_BUILD'];
+  const identity = env['APPLE_SIGNING_IDENTITY']?.trim();
+  let osxNotarize: MacSigning['osxNotarize'];
+  if (mode === 'sign' || mode === 'release') {
+    if (!identity || !MAC_DEVELOPER_ID.test(identity)) {
+      throw new Error('APPLE_SIGNING_IDENTITY must be the full Developer ID Application certificate name');
     }
-    return null;
+    if (mode === 'release') {
+      const keychainProfile = env['APPLE_NOTARY_PROFILE']?.trim();
+      if (!keychainProfile) throw new Error('APPLE_NOTARY_PROFILE must name a notarytool Keychain profile');
+      osxNotarize = { keychainProfile };
+    }
+  } else {
+    const missing = MAC_SIGNING_ENV.filter((name) => !env[name]?.trim());
+    if (missing.length > 0) {
+      if (missing.length < MAC_SIGNING_ENV.length) {
+        console.warn(`forge.config: ad-hoc signing; Developer ID signing also needs ${missing.join(', ')}`);
+      }
+      return null;
+    }
+    osxNotarize = {
+      appleId: env['APPLE_ID'] ?? '',
+      appleIdPassword: env['APPLE_APP_SPECIFIC_PASSWORD'] ?? '',
+      teamId: env['APPLE_TEAM_ID'] ?? '',
+    };
   }
   return {
+    osxNotarize,
     osxSign: {
-      identity: env['APPLE_SIGNING_IDENTITY'],
+      identity,
       // A signing failure fails the build (Packager's default only warns).
       continueOnError: false,
       // Hardened runtime with only the entitlements V8 needs (osx-sign's defaults also request
       // camera, microphone, location, …).
       optionsForFile: () => ({ hardenedRuntime: true, entitlements: [...MAC_ENTITLEMENTS] }),
-    },
-    osxNotarize: {
-      appleId: env['APPLE_ID'] ?? '',
-      appleIdPassword: env['APPLE_APP_SPECIFIC_PASSWORD'] ?? '',
-      teamId: env['APPLE_TEAM_ID'] ?? '',
     },
   };
 }
@@ -100,6 +112,22 @@ export function makeForgeConfig(env: NodeJS.ProcessEnv = process.env, run: RunCo
       packageAfterCopy: async (config, buildPath, electronVersion, platform, arch) => {
         await libsqlPackageAfterCopy(config, buildPath, electronVersion, platform, arch);
         copyIntentRuntime(buildPath, platform, arch);
+      },
+      // Forge has already notarized and stapled the app before either maker ran.
+      // The disk image has its own signature and ticket.
+      postMake: async (_config, results) => {
+        const credentials = signing?.osxNotarize;
+        if (!credentials || !('keychainProfile' in credentials)) return;
+        const identity = typeof signing.osxSign === 'object' && signing.osxSign.identity;
+        if (!identity) throw new Error('Missing macOS release signing identity');
+        const images = results
+          .filter((result) => result.platform === 'darwin')
+          .flatMap((result) => result.artifacts)
+          .filter((file) => file.endsWith('.dmg'));
+        const [dmg] = images;
+        if (!dmg || images.length !== 1) throw new Error('Expected exactly one macOS release DMG');
+        run('codesign', ['--force', '--sign', identity, '--timestamp', dmg]);
+        await notarize({ appPath: dmg, ...credentials });
       },
       // Packager rewrites Info.plist and renames the bundle after the fuse flip re-signed it, so
       // the bundle seal no longer matches (`codesign --verify --strict` fails). Without a real

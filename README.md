@@ -134,8 +134,10 @@ store, and an agent that can drive the browser and run SEO skills.
 
   The plan and how it was built:
   [`docs/plans/phase-11-practitioner-tooling.md`](docs/plans/phase-11-practitioner-tooling.md).
+- **macOS distribution:** [Developer ID signing and notarization](apps/desktop/README.md#macos-signing)
+  run locally with `pnpm release:mac`. CI artifacts remain ad-hoc signed.
 - **Next:** finishing sync (the switch to turn it on, a worker thread, a real server), and code
-  signing for macOS and Windows.
+  signing for Windows.
 
 ## Locations
 See search results as they look from another place, through your own proxy (Settings › Locations;
