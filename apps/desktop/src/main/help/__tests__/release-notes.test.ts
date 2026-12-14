@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
 import { RELEASE_NOTES_LIMITS, ReleaseNotesSchema, type ReleaseNotes } from '@app/specs/whats-new.schema';
+import { FROST_REPOSITORY_URL } from '@app/specs/help.spec';
 import packageJson from '../../../../package.json';
 import bundledJson from '../../../../release-notes.json';
 import { loadReleaseNotes } from '../release-notes';
@@ -51,6 +52,13 @@ describe('release notes', () => {
     expect(ReleaseNotesSchema.safeParse({ releases: [base, base] }).success).toBe(false);
     // Newest first.
     expect(ReleaseNotesSchema.safeParse({ releases: [{ ...base, version: '0.0.1', date: '2026-01-01' }, { ...base, version: '0.0.2', date: '2026-02-01' }] }).success).toBe(false);
+  });
+
+  test('release-notes-match-current-tag', () => {
+    expect(bundledJson.releases[0]).toMatchObject({
+      version: packageJson.version,
+      url: `${FROST_REPOSITORY_URL}/releases/tag/v${packageJson.version}`,
+    });
   });
 
   test('release-notes-bundled-not-read-from-disk', () => {
