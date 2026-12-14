@@ -10,13 +10,13 @@ scenario maps to one named test. The security gates themselves are in `ci-gates.
 each package job checks is in `linux-package.feature.md`, `macos-package.feature.md` and
 `windows-package.feature.md`.
 
-One workflow run, in three stages:
+One workflow run, with two additional jobs on release tags:
 
 ```
 preflight ─┬─ lint ───────────────────────────────┐
            ├─ security ────────────────────────────┤
            ├─ unit  (a job per platform and shard) ┤
-           ├─ e2e   (a job per platform and shard) ┼─ ci-passed ─▶ release (v* tags only, draft)
+           ├─ e2e   (a job per platform and shard) ┼─ ci-passed ─▶ sign-macos ─▶ release (draft)
            ├─ package-linux ───────────────────────┤
            ├─ package-macos ───────────────────────┤
            └─ package-windows ─────────────────────┘
@@ -35,11 +35,11 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   `contents: write` — and every `run` step uses bash (Git Bash on Windows). It is the only workflow
   in the repository.
 - **Scenario: pipeline-jobs** — the jobs are exactly `preflight`, `lint`, `security`, `unit`, `e2e`,
-  `package-linux`, `package-macos`, `package-windows`, `ci-passed` and `release`, each with a time
+  `package-linux`, `package-macos`, `package-windows`, `ci-passed`, `sign-macos` and `release`, each with a time
   limit. `preflight` needs nothing; every job in `CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS` except
   `preflight` needs `preflight` only, so none waits for another; `ci-passed` needs every job in
-  `CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS` and runs whatever their results (`always()`); `release`
-  needs `ci-passed` only and runs only after `ci-passed` succeeds on a `v*` tag push.
+  `CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS` and runs whatever their results (`always()`). Only a
+  `v*` tag push that passes `ci-passed` can run `sign-macos`. Only successful signing can run `release`.
 - **Scenario: preflight-plans-the-run** — `preflight` checks out with depth 2 and runs
   `node scripts/ci-plan.mjs plan` in the step `plan`, fed `git diff --name-only HEAD^1 HEAD` for a
   pull request (checked out as its merge commit, whose first parent is the base branch) and nothing
@@ -85,11 +85,18 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   with the `linux` scope, where it is `CI passed (Linux only)` (`CI_LINUX_VERDICT_NAME`): what only
   the Linux jobs earned can never stand in for the required check on that commit. Nothing else in
   the workflow reads the input.
+- **Scenario: signed-macos-release** — on a `v*` tag push after green CI, `sign-macos` uses
+  the protected `macos-release` environment on macos-15. Before importing credentials check that
+  the tag matches the desktop version and the commit is on main. Only its signing step receives
+  the certificate, password and notarization credentials. Install dependencies first. Use a
+  temporary Keychain, remove it and the PKCS#12 file on success or failure, then run
+  `pnpm verify:mac --release` before uploading the ZIP and DMG as `frost-macos-arm64-signed`.
+  Missing credentials or a failed check prevent drafting. Ordinary package jobs remain secret-free.
 - **Scenario: release-job** — `release` (`Draft GitHub Release`) runs on `ubuntu-24.04` only when
-  `ci-passed` succeeds on a `v*` tag push (`github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`),
+  `sign-macos` succeeds on a `v*` tag push (`github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`),
   with its own `permissions: contents: write` (nothing else in the workflow has write permission). It
   checks out with `persist-credentials: false`, sets up Node 24 (no workspace install), downloads each
-  verified platform artifact in `CI_RELEASE_ARTIFACTS` (`frost-linux-x64`, `frost-macos-arm64`,
+  verified platform artifact in `CI_RELEASE_ARTIFACTS` (`frost-linux-x64`, `frost-macos-arm64-signed`,
   `frost-windows-x64`), runs `node scripts/release-draft.mjs` to validate the tag against
   `apps/desktop/package.json#version`, stage the exact expected verified platform files, generate
   `CI_RELEASE_CHECKSUMS_FILE` (`SHA256SUMS.txt`), and render the release body from
@@ -102,6 +109,7 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   `--notes`, and appends `tag`, `version`, `title` and `prerelease` to `GITHUB_OUTPUT`. For a Debian
   prerelease the verified input retains its `~` separator. The staged filename, checksum manifest
   and Markdown use the `.` separator GitHub gives the download, with the package bytes unchanged.
+  The draft identifies macOS as Developer ID signed and Apple notarized, Windows and Linux as unsigned.
 - **Scenario: sandbox-stays-on** — nothing in the workflow or the setup action passes
   `--no-sandbox`, and `verify:win` never runs with `--static`.
 - **Scenario: actions-are-pinned** — every `uses:` in the workflow and the setup action is either
@@ -110,7 +118,7 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   the version `package.json#packageManager` pins, Node 24 with pnpm's store cached, Electron's
   download cache for the platform keyed by the Electron version in `pnpm-lock.yaml` (so a lockfile
   change that leaves Electron alone downloads nothing), then `pnpm install --frozen-lockfile`.
-  Every job that installs the workspace uses it right after checkout. That Node is also the floor
+  Every job that installs the workspace uses it after checkout. Signing checks the tag first. That Node is also the floor
   the repository states (`package.json#engines`: `>=24`, and the desktop README's prerequisites):
   no older Node is tested, so none is promised. Under Node 22.18, the earlier floor, the telemetry
   unit tests fail: there a promise made inside an `AsyncLocalStorage` run carries own properties,

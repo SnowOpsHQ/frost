@@ -114,6 +114,14 @@ the pipeline's `unit` and `e2e` jobs on the same image.
   the job. No signing secret reaches the job. The upload no longer waits for the e2e, which runs
   in other jobs: use a run's artifacts only when its `ci-passed` check succeeded.
 
+## GitHub release signing (`ci-pipeline.feature.md`, `signed-macos-release`)
+- **Scenario: release-uses-temporary-keychain** — when `APPLE_NOTARY_KEYCHAIN` is provided,
+  pass its path alongside the profile for both notarization requests. When absent, retain the
+  local profile lookup. The CI runner imports just the Developer ID identity into a temporary
+  Keychain. Neither the PKCS#12 inputs nor raw notarization credentials reach Forge.
+- **Scenario: signing-keychain-cleanup** — remove temporary signing files and the Keychain
+  and restore the previous search list even if signing fails. Never fall back to ad-hoc.
+
 ## Follow-ups (not in this task)
-- x64 / universal builds; Developer ID signing + notarization in CI (secrets); signed auto-update
+- x64 / universal builds; signed auto-update
   (design doc Phase 7).

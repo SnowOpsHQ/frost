@@ -188,11 +188,19 @@ export const CI_PLATFORM_JOBS = ['package-linux', 'package-macos', 'package-wind
 /** The job every other job's result is folded into: the one check to require on `main`. */
 export const CI_VERDICT_JOB = 'ci-passed';
 
-/** The job that creates a draft GitHub Release after `ci-passed` succeeds on a `v*` tag push. */
+// The only job that uses the protected macos-release environment, after a green CI verdict.
+export const CI_MAC_SIGN_JOB = 'sign-macos';
+export const CI_MAC_SIGN_ENVIRONMENT = 'macos-release';
+export const CI_MAC_SIGN_SECRETS = [
+  'MAC_CERTIFICATE_P12_BASE64', 'MAC_CERTIFICATE_PASSWORD', 'APPLE_SIGNING_IDENTITY',
+  'APPLE_ID', 'APPLE_TEAM_ID', 'APPLE_APP_SPECIFIC_PASSWORD',
+] as const;
+
+/** The job that creates a draft GitHub Release after macOS signing succeeds on a `v*` tag push. */
 export const CI_RELEASE_JOB = 'release';
 
 /** Verified platform package artifacts downloaded by `release` (same names as the package jobs' uploads). */
-export const CI_RELEASE_ARTIFACTS = ['frost-linux-x64', 'frost-macos-arm64', 'frost-windows-x64'] as const;
+export const CI_RELEASE_ARTIFACTS = ['frost-linux-x64', 'frost-macos-arm64-signed', 'frost-windows-x64'] as const;
 
 /** Checksum manifest generated alongside the verified platform artifacts in every draft release. */
 export const CI_RELEASE_CHECKSUMS_FILE = 'SHA256SUMS.txt';
@@ -226,7 +234,7 @@ export function formatReleaseNotes(input: {
     '',
     '### Installation note',
     '',
-    'These builds are currently unsigned (ad-hoc signed on macOS; unsigned on Windows and Linux) and install by hand.',
+    'The macOS app is signed with Developer ID and notarized by Apple. Windows and Linux builds are unsigned. Install updates by hand.',
     '',
     `### Checksums (\`${CI_RELEASE_CHECKSUMS_FILE}\`)`,
     '',

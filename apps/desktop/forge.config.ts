@@ -41,7 +41,8 @@ export function macSigningFromEnv(env: NodeJS.ProcessEnv): MacSigning | null {
     if (mode === 'release') {
       const keychainProfile = env['APPLE_NOTARY_PROFILE']?.trim();
       if (!keychainProfile) throw new Error('APPLE_NOTARY_PROFILE must name a notarytool Keychain profile');
-      osxNotarize = { keychainProfile };
+      const keychain = env['APPLE_NOTARY_KEYCHAIN']?.trim();
+      osxNotarize = keychain ? { keychainProfile, keychain } : { keychainProfile };
     }
   } else {
     const missing = MAC_SIGNING_ENV.filter((name) => !env[name]?.trim());

@@ -5,6 +5,9 @@ import {
   CI_ALWAYS_JOBS,
   CI_DEFAULT_SCOPE,
   CI_LINUX_VERDICT_NAME,
+  CI_MAC_SIGN_JOB,
+  CI_MAC_SIGN_ENVIRONMENT,
+  CI_MAC_SIGN_SECRETS,
   CI_PLATFORM_JOBS,
   CI_RELEASE_ARTIFACTS,
   CI_RELEASE_JOB,
@@ -55,7 +58,7 @@ describe('CI pipeline', () => {
 
   test('pipeline-jobs', () => {
     const others = [...CI_ALWAYS_JOBS, ...CI_PLATFORM_JOBS];
-    expect(jobs.map(({ id }) => id).sort()).toEqual([...others, CI_VERDICT_JOB, CI_RELEASE_JOB].sort());
+    expect(jobs.map(({ id }) => id).sort()).toEqual([...others, CI_VERDICT_JOB, CI_MAC_SIGN_JOB, CI_RELEASE_JOB].sort());
     for (const { id, keys } of jobs) {
       expect(keys['timeout-minutes'], id).toMatch(/^\d+$/);
       expect(keys['name'], id).toBeTruthy();
@@ -67,9 +70,9 @@ describe('CI pipeline', () => {
     expect(verdict.keys['needs']).toBe(`[${others.join(', ')}]`);
     expect(verdict.keys['if']).toBe('${{ always() }}');
     const release = job(CI_RELEASE_JOB);
-    expect(release.keys['needs']).toBe(CI_VERDICT_JOB);
+    expect(release.keys['needs']).toBe(CI_MAC_SIGN_JOB);
     // Only the verdict job runs after a failure elsewhere.
-    for (const id of [...others, CI_RELEASE_JOB]) expect(job(id).keys['if'] ?? '', id).not.toMatch(/always\(\)|failure\(\)|cancelled\(\)/);
+    for (const id of [...others, CI_MAC_SIGN_JOB, CI_RELEASE_JOB]) expect(job(id).keys['if'] ?? '', id).not.toMatch(/always\(\)|failure\(\)|cancelled\(\)/);
   });
 
   test('preflight-plans-the-run', () => {
@@ -269,11 +272,41 @@ describe('CI pipeline', () => {
     for (const step of steps) expect(step['continue-on-error']).toBeUndefined();
   });
 
+  test('signed-macos-release', () => {
+    const { keys, steps } = job(CI_MAC_SIGN_JOB);
+    expect(keys).toMatchObject({
+      needs: CI_VERDICT_JOB, environment: CI_MAC_SIGN_ENVIRONMENT, 'runs-on': 'macos-15',
+      if: "${{ github.event_name == 'push' && github.event.deleted == false && startsWith(github.ref, 'refs/tags/v') }}",
+    });
+    expect(steps[0]?.with).toContain('fetch-depth: 0');
+    const guard = stepNamed(steps, 'Check release tag');
+    expect(guard.run).toContain('git merge-base --is-ancestor HEAD origin/main');
+    expect(guard.run).toContain('GITHUB_REF_NAME');
+    expect(guard.run).toContain('apps/desktop/package.json');
+    const sign = stepNamed(steps, 'Sign and notarize');
+    expect(sign.run).toBe('bash apps/desktop/scripts/ci-sign-mac.sh');
+    for (const secret of CI_MAC_SIGN_SECRETS) expect(sign.env).toContain(`${secret}: \${{ secrets.${secret} }}`);
+    const verify = stepNamed(steps, 'Verify notarized downloads');
+    expect(verify.run).toBe('pnpm verify:mac --release');
+    expect(verify.env).toBe('APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}');
+    for (const { steps: allSteps } of jobs) {
+      for (const step of allSteps) if (step !== sign && step !== verify) expect(JSON.stringify(step)).not.toContain('secrets.');
+    }
+    const upload = stepNamed(steps, 'Upload notarized zip and dmg');
+    expect(steps).toEqual([steps[0], guard, expect.objectContaining({ uses: SETUP_USES }), sign, verify, upload]);
+    expect(upload.uses).toMatch(/^actions\/upload-artifact@/);
+    expect(upload.with).toContain('name: frost-macos-arm64-signed');
+    expect(upload.with).toContain('apps/desktop/out/make/zip/darwin/arm64/*.zip');
+    expect(upload.with).toContain('apps/desktop/out/make/dmg/arm64/*.dmg');
+    expect(upload.with).toContain('if-no-files-found: error');
+    expect(upload.if).toBeUndefined();
+  });
+
   test('release-job', () => {
     const { steps, keys, text } = job(CI_RELEASE_JOB);
     expect(keys).toMatchObject({
       name: 'Draft GitHub Release',
-      needs: CI_VERDICT_JOB,
+      needs: CI_MAC_SIGN_JOB,
       if: "${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}",
       'runs-on': 'ubuntu-24.04',
     });
@@ -284,6 +317,7 @@ describe('CI pipeline', () => {
 
     const downloads = steps.filter((step) => /^actions\/download-artifact@[0-9a-f]{40}\b/.test(step.uses ?? ''));
     expect(downloads).toHaveLength(CI_RELEASE_ARTIFACTS.length);
+    expect(stepNamed(steps, 'Download macOS artifacts').with).toMatch(/^name: frost-macos-arm64-signed$/m);
     for (const artifact of CI_RELEASE_ARTIFACTS) {
       expect(downloads.some((step) => step.with?.includes(`name: ${artifact}`) && step.with?.includes('path: release-artifacts'))).toBe(true);
     }
@@ -372,7 +406,7 @@ describe('CI pipeline', () => {
         expect(index, id).toBe(-1);
         continue;
       }
-      expect(jobSteps[index - 1]?.uses, id).toMatch(/^actions\/checkout@/);
+      expect(jobSteps[id === CI_MAC_SIGN_JOB ? index - 2 : index - 1]?.uses, id).toMatch(/^actions\/checkout@/);
       expect(jobSteps.filter((step) => step.uses === SETUP_USES), id).toHaveLength(1);
       for (const step of jobSteps) expect(step.run ?? '', id).not.toMatch(/pnpm install/);
     }

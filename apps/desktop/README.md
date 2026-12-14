@@ -1299,7 +1299,43 @@ For a local signing test without uploading anything, set only `APPLE_SIGNING_IDE
 run `pnpm sign:mac`. This produces just the signed app. It has no notarization ticket.
 The older `make:mac` path still supports app notarization when all four of
 `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` are set.
-It skips the separate disk image signing and release checks. CI receives no signing credentials.
+It skips the separate disk image signing and release checks. Ordinary CI jobs receive no signing credentials.
+
+## Releasing from GitHub Actions
+
+1. Update the version in `apps/desktop/package.json` and add the matching entry to
+   `apps/desktop/release-notes.json`. Merge to `main` before tagging.
+2. Push a new tag named `v<version>` on that commit. Once **CI passed** succeeds, review the tag,
+   commit, workflow and signing code in the Actions run, then approve the **macos-release**
+   deployment. Never approve an untrusted revision. A manual CI run does not sign or draft.
+3. **Sign and notarize macOS arm64** builds fresh on a hosted Mac, signs the app and disk image,
+   submits both to Apple and staples the tickets. The runner removes the temporary Keychain
+   before `pnpm verify:mac --release` runs. A failure blocks the draft. Check the failing
+   step and rerun failed jobs after fixing credentials or a transient Apple service failure.
+4. Review the draft GitHub Release, its release notes and `SHA256SUMS.txt` before publishing.
+   Only `frost-macos-arm64-signed` supplies the macOS downloads. The similarly named
+   `frost-macos-arm64` is the ad-hoc build from the regular package job.
+
+### Signing credentials
+
+Use the repository's **macos-release** environment. Limit deployments to selected **tags** matching
+`v*`, require a trusted reviewer and disable administrator bypass. Keep all six values as environment
+secrets. Never put them in repository-wide secrets or in the checkout.
+
+| Secret | Value |
+| --- | --- |
+| `MAC_CERTIFICATE_P12_BASE64` | Base64 of a password-protected PKCS#12 export containing only the Developer ID Application certificate and its private key |
+| `MAC_CERTIFICATE_PASSWORD` | Password used to encrypt that export |
+| `APPLE_SIGNING_IDENTITY` | Full name from `security find-identity -v -p codesigning` |
+| `APPLE_TEAM_ID` | Team ID in parentheses at the end of the identity |
+| `APPLE_ID` | Apple Account email for notarization |
+| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for that account |
+
+When renewing the certificate, update both PKCS#12 secrets together and confirm the identity and
+team still match. Use GitHub's environment settings or pipe values to
+`gh secret set <NAME> --env macos-release`. The hosted Mac creates its own short-lived
+`frost-ci` notarytool profile. It needs no access to the maintainer's Mac.
+See [GitHub's certificate guide](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications).
 
 ## Building on Linux
 Prerequisites: Node ≥ 24 and pnpm 12.15.0 (as above), `dpkg-deb` (the deb maker and the deb
@@ -1388,4 +1424,4 @@ prebuild, which pnpm installs only on Windows (see
 Remove that directory afterwards. `--static` skips `libsql-loads` off Windows.
 
 ## Follow-ups
-x64/universal builds, signing in CI, a hosted update feed and in-place updates.
+x64/universal builds, a hosted update feed and in-place updates.

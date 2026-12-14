@@ -33,6 +33,16 @@ describe('macOS distribution', () => {
     expect(config.packagerConfig?.osxNotarize).toEqual({ keychainProfile: 'frost' });
   });
 
+  test('release-uses-temporary-keychain', async () => {
+    const credentials = { keychainProfile: 'frost', keychain: '/runner temp/signing.keychain-db' };
+    const config = makeForgeConfig({ ...release, APPLE_NOTARY_KEYCHAIN: credentials.keychain }, vi.fn());
+    expect(config.packagerConfig?.osxNotarize).toEqual(credentials);
+    const mock = vi.mocked(notarize);
+    await config.hooks?.postMake?.({} as never, [{ artifacts: ['/a.dmg'], platform: 'darwin', arch: 'arm64', packageJSON: {} }]);
+    expect(mock).toHaveBeenCalledWith({ appPath: '/a.dmg', ...credentials });
+    mock.mockClear();
+  });
+
   test('release-signs-and-notarizes-dmg', async () => {
     const run = vi.fn();
     const postMake = async (env: NodeJS.ProcessEnv, artifacts: string[]) =>
