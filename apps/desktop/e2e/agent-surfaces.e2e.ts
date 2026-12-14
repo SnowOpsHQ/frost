@@ -35,13 +35,10 @@ const { go } = chromeHelpers(
   () => page,
 );
 
-/** The fixture surface, with markup in a bound issue's detail. */
+/** The standard compact call with markup in the first issue's detail. */
+const [score, list, ...suggestions] = SURFACE_FIXTURE_INPUT.items;
 const SURFACE = {
-  components: SURFACE_FIXTURE_INPUT.components,
-  data: {
-    score: SURFACE_FIXTURE_INPUT.data.score,
-    issues: [{ severity: 'error', title: 'Title is missing', detail: `The page has no title element. ${MARKUP}` }, ...SURFACE_FIXTURE_INPUT.data.issues.slice(1)],
-  },
+  items: [score, { ...list, issues: [{ ...list.issues[0], detail: `The page has no title element. ${MARKUP}` }, ...list.issues.slice(1)] }, ...suggestions],
 };
 const FIRST_LABEL = 'Explain the title issue';
 
@@ -118,7 +115,9 @@ test('surface-draws-in-the-panel', async () => {
       .filter({ has: drawnSurfaces() })
       .evaluate((message) => [...message.children].map((child) => child.getAttribute('data-testid'))),
   ).toEqual([AGENT_CHAT_TEST_IDS.trace, 'agent-assistant-text', AGENT_CHAT_TEST_IDS.surfaces, AGENT_CHAT_TEST_IDS.footer]);
-  // The metric's value is bound to the data model (a number there, text here).
+  // The trace keeps compact arguments. Only main builds the A2UI components.
+  await expect(card.getByTestId('agent-tool-input')).toContainText('"items"');
+  await expect(card.getByTestId('agent-tool-input')).not.toContainText('"components"');
   const metric = surface.getByTestId(SURFACE_TEST_IDS.metric);
   await expect(metric).toContainText('Health score');
   await expect(metric).toContainText('72');
@@ -199,23 +198,18 @@ test('a-press-grants-nothing', async () => {
 });
 
 test('refused-surface-draws-nothing', async () => {
-  // The input is well-formed (the schema admits it), but its root names a child that is not there.
-  const dangling = {
-    components: [
-      { id: 'root', component: 'Column', children: ['gone'] },
-      { id: 'score', component: 'MetricTile', label: 'Health score', value: '72' },
-    ],
-  };
-  await launchWith([{ toolCalls: [{ toolName: 'show_surface', input: dangling }] }, { text: ['That card could not be shown.'] }]);
+  const max = AGENT_SURFACE_LIMITS.maxSurfacesPerTurn;
+  const toolCalls = Array.from({ length: max + 1 }, (_, n) => ({ toolName: 'show_surface', input: { items: [{ label: 'Score', value: String(n) }] } }));
+  await launchWith([{ toolCalls }, { text: ['That card could not be shown.'] }]);
   await send('Show me something');
-  const card = surfaceCards();
-  await expect(card).toHaveCount(1);
-  await expect(card).toHaveAttribute('data-status', 'done');
+  await expect(surfaceCards()).toHaveCount(max + 1);
   await expect(assistantTexts().last()).toHaveText('That card could not be shown.');
-  // The model was told why; nothing was drawn.
-  await expect(card.getByTestId('agent-tool-output')).toContainText('"shown":false');
-  await expect(card.getByTestId('agent-tool-output')).toContainText('"refused"');
-  await expect(page.getByTestId(SURFACE_TEST_IDS.surface)).toHaveCount(0);
+  const refused = surfaceCards().filter({ has: page.getByTestId('agent-tool-output') });
+  await expect(refused).toHaveCount(1);
+  await expect(refused).toHaveAttribute('data-status', 'done');
+  await expect(refused.getByTestId('agent-tool-output')).toContainText('"shown":false');
+  await expect(refused.getByTestId('agent-tool-output')).toContainText('"refused"');
+  await expect(page.getByTestId(SURFACE_TEST_IDS.surface)).toHaveCount(max);
   expect(problems).toEqual([]);
 });
 
@@ -225,11 +219,10 @@ test('long-words-stay-in-the-card', async () => {
   const text = word(AGENT_SURFACE_LIMITS.maxTextChars);
   const label = word(AGENT_SURFACE_LIMITS.maxLabelChars);
   const unbroken = {
-    components: [
-      { id: 'root', component: 'Column', children: ['score', 'issues', 'ask'] },
-      { id: 'score', component: 'MetricTile', label: text, value: text, caption: text },
-      { id: 'issues', component: 'IssueList', heading: text, issues: [{ severity: 'error', title: text, detail: text }] },
-      { id: 'ask', component: 'Suggestion', label },
+    items: [
+      { label: text, value: text, caption: text },
+      { heading: text, issues: [{ severity: 'error', title: text, detail: text }] },
+      { suggest: label },
     ],
   };
   await launchWith([{ toolCalls: [{ toolName: 'show_surface', input: unbroken }] }, { text: ['Done.'] }]);

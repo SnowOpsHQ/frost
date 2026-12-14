@@ -4,11 +4,21 @@
 > commit per task. Two lanes run in parallel on the lead's contract commit (Task 0) and touch disjoint
 > files; the lead integrates. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** in a chat that runs no skill, frost's agent can answer with a small card drawn in its panel
-(a score, the issues to fix first, and suggestions for what to ask next) instead of a paragraph. The
-model describes the card with the A2UI protocol (v1.0, a2ui.org). Main checks it against a frost
-catalog and resolves it; the panel draws the resolved card with shadcn's AI components. A suggestion
-sends its visible label as the user's next message and nothing else.
+## Compact JSON for Agent Result Cards
+
+The model calls `show_surface` with an ordered `items` array. A metric supplies `label` and
+`value` as displayed strings with optional `caption` and `tone`. A list supplies `issues` and an
+optional `heading`. A suggestion supplies just `suggest`. Each issue keeps its named fields.
+The runtime and main check this compact input. Main creates the A2UI v1.0 `Column` and assigns
+`c0`, `c1`, … in display order. The 8,000-character budget covers the tool arguments. The
+12,000-character budget still covers the resolved view. The Agent Panel draws the same checked
+view, including in existing chats whose IDs predate this change.
+
+This supersedes the model-written component graph and bindings in the original plan below.
+The four-component catalog, SDK conformance tests, broker permissions and label-only suggestions
+still apply. See `specs/agent-surfaces.feature.md` for the current contract.
+
+## Original implementation plan
 
 **Where this comes from:** the spike of 2026-12-01 (worktree `spike-a2ui`, branch
 `spike/a2ui-agent-surfaces`, uncommitted): `specs/agent-surfaces.spec.ts`,

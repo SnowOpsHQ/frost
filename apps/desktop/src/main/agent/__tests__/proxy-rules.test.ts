@@ -79,7 +79,7 @@ const sentFor = (route: ModelRoute, modelId: string, effort: ReasoningEffort): R
 const gatewayWith = (providerOptions: object) => ({ ...GATEWAY, providerOptions });
 
 /** The JSON Schema keywords the show_surface schema uses on the wire (any other one is a deliberate change). */
-const SURFACE_WIRE_KEYWORDS = ['$schema', 'type', 'properties', 'required', 'additionalProperties', 'items', 'anyOf', 'const', 'enum', 'minItems', 'maxItems', 'minLength', 'maxLength', 'pattern', 'propertyNames', 'description'] as const;
+const SURFACE_WIRE_KEYWORDS = ['$schema', 'type', 'properties', 'required', 'additionalProperties', 'items', 'anyOf', 'enum', 'minItems', 'maxItems', 'minLength', 'maxLength'] as const;
 
 /** The show_surface tool's input schema in a request body, wherever the route's provider puts it. */
 function surfaceSchemaIn(route: ModelRoute, body: Record<string, unknown>): unknown {
@@ -748,7 +748,7 @@ describe('proxy rules', () => {
     });
 
     // Agent surfaces (specs/agent-surfaces.feature.md): the show_surface schema is the catalogue's only
-    // list of components, so it needs keywords the flat tools do not send; they are pinned here.
+    // list of items, so it needs keywords the flat tools do not send; they are pinned here.
     test('schema-goes-out-on-every-route', async () => {
       const targets: [ModelRoute, AgentModelId][] = [
         ['byok-anthropic', 'anthropic/claude-sonnet-5-5'],
@@ -765,10 +765,10 @@ describe('proxy rules', () => {
         const schema = surfaceSchemaIn(route, JSON.parse(text) as Record<string, unknown>);
         expect(schema, `${route} ${modelId}`).toBeDefined();
         expect(JSON.stringify(schema)).not.toContain('$ref');
-        expect(JSON.stringify(schema)).toContain('"MetricTile"');
-        // The OpenAI provider drops `propertyNames` (the data keys' pattern) itself; main's check still holds them.
-        const expected = route === 'byok-openai' || route === 'chatgpt' ? SURFACE_WIRE_KEYWORDS.filter((keyword) => keyword !== 'propertyNames') : SURFACE_WIRE_KEYWORDS;
-        expect([...schemaKeywords(schema)].sort(), `${route} ${modelId}`).toEqual([...expected].sort());
+        expect(schema).toMatchObject({ type: 'object', required: ['items'], additionalProperties: false, properties: { items: { type: 'array', minItems: 1, maxItems: 23 } } });
+        expect(JSON.stringify(schema)).toContain('"suggest"');
+        expect(JSON.stringify(schema)).not.toMatch(/"components"|"data"|"id"|@path|MetricTile/);
+        expect([...schemaKeywords(schema)].sort(), `${route} ${modelId}`).toEqual([...SURFACE_WIRE_KEYWORDS].sort());
       }
     });
 

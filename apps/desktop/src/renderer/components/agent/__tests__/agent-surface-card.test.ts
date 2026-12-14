@@ -35,7 +35,7 @@ const flush = () => act(async () => undefined);
 
 const CHAT_ID = '00000000-0000-4000-8000-000000000001';
 const surfaceCard = (changes = {}) =>
-  card({ callId: 'call-s', toolName: 'show_surface', label: 'Show a result card', inputPreview: '{"components":[]}', outputPreview: '{"shown":true}', surface: surfaceFixtureView('call-s'), ...changes });
+  card({ callId: 'call-s', toolName: 'show_surface', label: 'Show a result card', inputPreview: '{"items":[{"suggest":"Explain"}]}', outputPreview: '{"shown":true}', surface: surfaceFixtureView('call-s'), ...changes });
 const assistant = (id: string, tools = [surfaceCard()]): AgentMessageView => ({ kind: 'assistant', id, text: 'Here is the page.', tools, streaming: false });
 const user = (id: string, text = 'Audit this page'): AgentMessageView => ({ kind: 'user', id, text });
 const chat = (messages: readonly AgentMessageView[], changes: Partial<AgentActiveChatView> = {}): AgentActiveChatView => ({
@@ -87,7 +87,7 @@ describe('surface-draws-the-view', () => {
     expect(suggestions()).toHaveLength(2);
     // The output block is gone for a shown surface; the input stays behind the row's fold.
     expect(one('agent-tool-output')).toBeNull();
-    expect(one('agent-tool-input')!.textContent).toBe('{"components":[]}');
+    expect(one('agent-tool-input')!.textContent).toBe('{"items":[{"suggest":"Explain"}]}');
     expect(one('agent-tool-status')!.textContent).toBe('Done');
     expect(one('agent-tool-toggle')!.textContent).toContain('Drew a card');
   });

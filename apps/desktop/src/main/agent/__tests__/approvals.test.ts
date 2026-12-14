@@ -784,7 +784,6 @@ describe('show_surface', () => {
     setup.broker.register('chat-1', { tabId: 7, allowedTools: WITH_SURFACES });
     return setup;
   };
-  const fixture = () => JSON.parse(JSON.stringify(SURFACE_FIXTURE_INPUT)) as { components: Record<string, unknown>[]; data: Record<string, unknown> };
   const answer = (result: ToolResult | undefined) => ok(result).output;
 
   test('surface-never-asks: answered shown with read tools off, on a private page and with no page', async () => {
@@ -808,28 +807,6 @@ describe('show_surface', () => {
     }
   });
 
-  test('surface-never-asks: a surface the check refuses answers shown false with a reason and keeps none', async () => {
-    const { fake, broker, runner } = await setup();
-    const dangling = fixture();
-    (dangling.components[0]!['children'] as string[]).push('ghost');
-    fake.invoke('call-d', 'show_surface', dangling);
-    const missing = fixture();
-    delete missing.data['score'];
-    fake.invoke('call-m', 'show_surface', missing);
-    await flush();
-    for (const [callId, word] of [['call-d', 'ghost'], ['call-m', '/score']] as const) {
-      const data = answer(fake.results(callId)[0]).data as { shown: boolean; refused: string };
-      expect(data.shown, callId).toBe(false);
-      expect(data.refused, callId).toContain(word);
-      expect(Object.keys(data).sort()).toEqual(['refused', 'shown']);
-    }
-    expect(runner.calls).toEqual([]);
-    expect(broker.activity('chat-1').map((call) => [call.callId, call.status, call.surface])).toEqual([
-      ['call-d', 'done', null],
-      ['call-m', 'done', null],
-    ]);
-  });
-
   test('surface-never-asks: not allowed for the chat, not entitled, or an input the schema refuses', async () => {
     // A chat whose allowed tools leave it out (a skill that does not list it) is refused as any tool is.
     const narrow = await setupBroker();
@@ -844,12 +821,10 @@ describe('show_surface', () => {
     expect(errorCode(unentitled.fake.results('call-e')[0])).toBe('not-allowed');
     // An input the schema refuses, arriving anyway (`refused-call-posts-nothing`, main's half).
     const { fake, broker, runner } = await setup();
-    const unknown = fixture();
-    unknown.components.push({ id: 'img', component: 'Image', url: 'https://example.com/a.png' });
-    (unknown.components[0]!['children'] as string[]).push('img');
-    const padded = fixture();
-    padded.components[3]!['label'] = ' Explain the title issue';
-    for (const [callId, input] of [['call-u', unknown], ['call-p', padded], ['call-x', { components: [] }]] as const) fake.invoke(callId, 'show_surface', input);
+    const unknown = { items: [...SURFACE_FIXTURE_INPUT.items, { id: 'img', component: 'Image', url: 'https://example.com/a.png' }] };
+    const padded = { items: [{ suggest: ' Explain the title issue' }] };
+    const graph = { components: [{ id: 'root', component: 'Column', children: ['m'] }, { id: 'm', component: 'MetricTile', label: 'Score', value: '72' }] };
+    for (const [callId, input] of [['call-u', unknown], ['call-p', padded], ['call-x', graph]] as const) fake.invoke(callId, 'show_surface', input);
     await flush();
     for (const callId of ['call-u', 'call-p', 'call-x']) expect(errorCode(fake.results(callId)[0]), callId).toBe('invalid-input');
     expect(runner.calls).toEqual([]);
@@ -860,14 +835,15 @@ describe('show_surface', () => {
     const { fake, broker, runner } = await setup();
     const max = AGENT_SURFACE_LIMITS.maxSurfacesPerTurn;
     // A refused surface does not count.
-    const dangling = fixture();
-    (dangling.components[0]!['children'] as string[]).push('ghost');
-    fake.invoke('call-r', 'show_surface', dangling);
+    fake.invoke('call-r', 'show_surface', { items: [] });
     for (let n = 1; n <= max + 1; n += 1) fake.invoke(`call-${n}`, 'show_surface', SURFACE_FIXTURE_INPUT);
     await flush();
     for (let n = 1; n <= max; n += 1) expect(answer(fake.results(`call-${n}`)[0]).data, `call-${n}`).toEqual({ shown: true });
     const past = answer(fake.results(`call-${max + 1}`)[0]).data as { shown: boolean; refused: string };
+    expect(errorCode(fake.results('call-r')[0])).toBe('invalid-input');
     expect(past.shown).toBe(false);
+    expect(Object.keys(past).sort()).toEqual(['refused', 'shown']);
+    expect(broker.pending()).toEqual([]);
     expect(past.refused).toContain(String(max));
     expect(broker.activity('chat-1').filter((call) => call.surface !== null).length).toBe(max);
     expect(broker.activity('chat-1').find((call) => call.callId === `call-${max + 1}`)?.surface).toBeNull();

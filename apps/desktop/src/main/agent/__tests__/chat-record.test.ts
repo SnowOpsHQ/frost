@@ -71,6 +71,15 @@ describe('stored surfaces', () => {
     expect(decodeRows(rowsOf([plain]))).toMatchObject({ exact: true, entries: [{}, { tools: [plain] }] });
   });
 
+  test('stored-surface-is-rechecked: an older card keeps its original component IDs and preview', () => {
+    const view = surfaceFixtureView('call-s');
+    const ids = ['score', 'issues', 'explain', 'warnings'];
+    const legacy = shownCard('call-s', { ...view, items: view.items.map((item, i) => ({ ...item, id: ids[i] })) });
+    const decoded = decodeRows(rowsOf([legacy]));
+    expect(decoded.exact).toBe(true);
+    expect(decoded.entries[1]!.tools).toStrictEqual([legacy]);
+  });
+
   test('stored-surface-is-rechecked: a tampered surface is dropped, its card and entry stay, and the chat is not exact', () => {
     const tampered: [string, (card: Record<string, unknown>) => void][] = [
       ['markup as an item', (card) => ((card['surface'] as { items: unknown[] }).items.push({ kind: 'html', id: 'x', html: '<img src=x onerror=alert(1)>' }))],

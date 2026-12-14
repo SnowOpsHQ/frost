@@ -1,7 +1,7 @@
 /**
  * Agent surfaces: a small card the agent draws in its panel (plan `docs/plans/agent-surfaces.md`;
- * acceptance `agent-surfaces.feature.md`). The model describes the card with the A2UI protocol
- * (v1.0, a2ui.org) in a `show_surface` call; main checks it and resolves it; the panel draws the
+ * acceptance `agent-surfaces.feature.md`). The model sends compact items in `show_surface`.
+ * Main checks them, builds the A2UI v1.0 components and resolves them. The panel draws the
  * resolved view. Plain values and pure functions, importing only the import-free
  * `agent-tools.spec.ts`, so the chrome renderer uses them without Zod or an A2UI package. The Zod
  * schemas are in `agent-surfaces.schema.ts` (main and runtime only). The A2UI catalog is in
@@ -25,9 +25,9 @@ export const ISSUE_SEVERITY_LABELS: { readonly [S in IssueSeverity]: string } = 
 export const AGENT_SURFACE_LIMITS = {
   /** Components in a surface, the root included. */
   maxComponents: 24,
-  /** The whole input as JSON text (characters). */
+  /** The compact tool arguments as JSON text, before local A2UI expansion (characters). */
   maxChars: 8000,
-  /** The resolved view as JSON text (characters): two lists bound to the same data count twice. */
+  /** The resolved view as JSON text (characters), including the generated IDs. */
   maxViewChars: 12000,
   /** Surfaces one turn may show (the broker refuses the next): bounds a stored entry. */
   maxSurfacesPerTurn: 4,
@@ -39,15 +39,11 @@ export const AGENT_SURFACE_LIMITS = {
   maxTextChars: 240,
   /** A suggestion's label (characters). */
   maxLabelChars: 80,
-  /** A component id or a data key (characters; see `SURFACE_KEY_PATTERN`). */
+  /** A component ID in a resolved view, including older chats (characters). */
   maxKeyChars: 32,
 } as const;
 
-/**
- * A component id or a data key: letters, digits, `_` and `-` (and never `__proto__`, `constructor`
- * or `prototype`, which the schema refuses by name). A binding's path is `/` and one data key, so
- * no key holds `/` or `~` and a JSON Pointer reading names the same value as a plain lookup.
- */
+/** Stored views can have older model-assigned IDs. The schema also excludes reserved names. */
 export const SURFACE_KEY_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 
 // ---- A suggestion's label -----------------------------------------------------------------------
@@ -70,7 +66,7 @@ export interface SurfaceIssue {
   readonly detail: string | null;
 }
 
-/** One drawn item, in the root's order. Every binding is already resolved: these are the shown strings. */
+/** One drawn item, in the root's order. These are the shown strings. */
 export type AgentSurfaceItem =
   | { readonly kind: 'metric'; readonly id: string; readonly label: string; readonly value: string; readonly caption: string | null; readonly tone: MetricTone }
   | { readonly kind: 'issues'; readonly id: string; readonly heading: string | null; readonly issues: readonly SurfaceIssue[] }
@@ -89,23 +85,21 @@ export interface AgentSurfaceView {
 
 // ---- Fixtures (tests on both sides use the same surface) ----------------------------------------
 
-/** A valid `show_surface` input. Its `score` and `issues` are bound to the data model. */
+/** The compact tool arguments for the standard audit card, in display order. */
 export const SURFACE_FIXTURE_INPUT = {
-  components: [
-    { id: 'root', component: 'Column', children: ['score', 'issues', 'explain', 'warnings'] },
-    { id: 'score', component: 'MetricTile', label: 'Health score', value: { '@path': '/score' }, caption: 'out of 100', tone: 'warn' },
-    { id: 'issues', component: 'IssueList', heading: 'Fix first', issues: { '@path': '/issues' } },
-    { id: 'explain', component: 'Suggestion', label: 'Explain the title issue' },
-    { id: 'warnings', component: 'Suggestion', label: 'Show every warning on this page' },
+  items: [
+    { label: 'Health score', value: '72', caption: 'out of 100', tone: 'warn' },
+    {
+      issues: [
+        { severity: 'error', title: 'Title is missing', detail: 'The page has no <title> element.' },
+        { severity: 'warning', title: 'Meta description is short', detail: '48 characters; aim for 120 to 160.' },
+        { severity: 'notice', title: 'One image has no alt text' },
+      ],
+      heading: 'Fix first',
+    },
+    { suggest: 'Explain the title issue' },
+    { suggest: 'Show every warning on this page' },
   ],
-  data: {
-    score: 72,
-    issues: [
-      { severity: 'error', title: 'Title is missing', detail: 'The page has no <title> element.' },
-      { severity: 'warning', title: 'Meta description is short', detail: '48 characters; aim for 120 to 160.' },
-      { severity: 'notice', title: 'One image has no alt text' },
-    ],
-  },
 } as const;
 
 /** What `SURFACE_FIXTURE_INPUT` resolves to for the call `surfaceId`. */
@@ -113,10 +107,10 @@ export function surfaceFixtureView(surfaceId: string): AgentSurfaceView {
   return {
     surfaceId,
     items: [
-      { kind: 'metric', id: 'score', label: 'Health score', value: '72', caption: 'out of 100', tone: 'warn' },
+      { kind: 'metric', id: 'c0', label: 'Health score', value: '72', caption: 'out of 100', tone: 'warn' },
       {
         kind: 'issues',
-        id: 'issues',
+        id: 'c1',
         heading: 'Fix first',
         issues: [
           { severity: 'error', title: 'Title is missing', detail: 'The page has no <title> element.' },
@@ -124,8 +118,8 @@ export function surfaceFixtureView(surfaceId: string): AgentSurfaceView {
           { severity: 'notice', title: 'One image has no alt text', detail: null },
         ],
       },
-      { kind: 'suggestion', id: 'explain', label: 'Explain the title issue' },
-      { kind: 'suggestion', id: 'warnings', label: 'Show every warning on this page' },
+      { kind: 'suggestion', id: 'c2', label: 'Explain the title issue' },
+      { kind: 'suggestion', id: 'c3', label: 'Show every warning on this page' },
     ],
   };
 }
