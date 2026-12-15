@@ -647,13 +647,158 @@ test('help-shortcuts-sheet', async () => {
   await contentsIdAt(`${site.origin}/h/shortcuts`);
   await expect(sheet).toHaveCount(0);
 
-  // Help › frost Help and Report an Issue: exactly the fixed pages, to the system browser (stubbed).
+  // Help › frost Help opens the fixed README.
   await stubOpenExternal();
   try {
     await menu('help-frost');
-    await menu('help-report-issue');
-    await expect.poll(openedExternally).toEqual([HELP_URLS.help, HELP_URLS.issue]);
+    await expect.poll(openedExternally).toEqual([HELP_URLS.help]);
   } finally {
+    await restoreOpenExternal();
+  }
+});
+
+// Acceptance: specs/feedback.feature.md. Never open a browser or touch the system clipboard.
+test('feedback-entry-and-draft', async () => {
+  const sheet = page.getByTestId('feedback-view');
+  const message = sheet.getByRole('textbox', { name: 'What’s on your mind?' });
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await page.getByRole('button', { name: 'Send feedback' }).click();
+  await expect(message).toBeFocused();
+  await expect(sheet.getByRole('button', { name: 'Review draft' })).toBeDisabled();
+  await message.fill('More detail in Page Speed');
+  await message.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await menu('help-feedback');
+  await expect(message).toHaveValue('More detail in Page Speed');
+  await menu('help-shortcuts');
+  await expect(sheet).toHaveCount(0);
+  await press('chrome', 'K', ['mod']);
+  await page.getByTestId('command-palette-input').fill('send feedback');
+  await page.getByTestId('command-palette-input').press('Enter');
+  await expect(message).toBeFocused();
+  await expect(page.getByTestId('shortcuts-view')).toHaveCount(0);
+  await sheet.getByText('Feature request', { exact: true }).click();
+  await expect(sheet.getByRole('textbox', { name: 'What would you like to do?' })).toHaveValue('More detail in Page Speed');
+  await sheet.getByRole('button', { name: 'Review draft' }).click();
+  await expect(sheet.getByLabel('Issue title')).toHaveValue('[Feature] More detail in Page Speed');
+  await expect(sheet.getByTestId('feedback-body')).toHaveText('More detail in Page Speed');
+  try {
+    await page.setViewportSize({ width: NARROW_WINDOW.width, height: 700 });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(NARROW_WINDOW.width);
+    expect(await sidewaysScroll(sheet)).toBe(0);
+    expect(await cutText(sheet)).toEqual([]);
+    await sheet.getByText('Edit feedback').click();
+    expect(await sidewaysScroll(sheet)).toBe(0);
+    expect(await cutText(sheet)).toEqual([]);
+  } finally {
+    await page.setViewportSize(before);
+  }
+  await sheet.getByText('Discard draft').click();
+  await sheet.getByText('Discard', { exact: true }).click();
+  await expect(message).toHaveValue('');
+  await page.getByTestId('feedback-view-close').click();
+});
+
+test('feedback-review-before-open', async () => {
+  await chromeCaughtUp();
+  await stubOpenExternal();
+  try {
+    await menu('help-report-issue');
+    const sheet = page.getByTestId('feedback-view');
+    const message = sheet.getByRole('textbox', { name: 'What went wrong?' });
+    await expect(message).toBeFocused();
+    await message.fill('Links disappear after reload');
+    await sheet.locator('summary').click();
+    const steps = sheet.getByRole('textbox', { name: 'Steps to reproduce' });
+    await steps.fill('Start over');
+    await steps.clear();
+    await expect(steps).toBeFocused({ timeout: 1500 });
+    await steps.fill('Open Links, then reload the page.');
+    await sheet.getByLabel('Include app details').check();
+    await message.press('ControlOrMeta+Enter');
+    const title = sheet.getByLabel('Issue title');
+    await expect(title).toHaveValue('[Bug] Links disappear after reload');
+    const body = sheet.getByTestId('feedback-body');
+    await expect(body).toContainText('### Steps to reproduce');
+    await expect(body).toContainText('Open Links, then reload the page.');
+    await expect(body).toContainText('Frost ');
+    await title.fill('The link list is blank & empty');
+    expect(await openedExternally()).toEqual([]);
+    await sheet.getByRole('button', { name: 'Open in GitHub' }).click();
+    await expect.poll(async () => (await openedExternally()).length).toBe(1);
+    const opened = new URL((await openedExternally())[0]!);
+    expect(opened.origin + opened.pathname).toBe(HELP_URLS.issue);
+    expect([...opened.searchParams]).toEqual([['title', await title.inputValue()], ['body', await body.textContent()]]);
+    await expect(sheet.getByRole('status')).toContainText('Nothing has been posted');
+    await sheet.getByText('Edit feedback').click();
+    await expect(message).toHaveValue('Links disappear after reload');
+    await sheet.getByText('Discard draft').click();
+    await sheet.getByText('Discard', { exact: true }).click();
+    await page.getByTestId('feedback-view-close').click();
+  } finally {
+    await restoreOpenExternal();
+  }
+});
+
+// specs/feedback.feature.md: exercise actual PNG processing, with the clipboard and browser stubbed.
+test('feedback-clipboard-and-length', async () => {
+  await chromeCaughtUp();
+  await stubOpenExternal();
+  await app.evaluate(({ clipboard }) => {
+    const { write, writeText } = clipboard;
+    const copies: string[] = [];
+    Object.assign(globalThis, { feedbackCopies: copies, restoreCopies: () => Object.assign(clipboard, { write, writeText }) });
+    clipboard.writeText = async (text) => { copies.push(text); };
+    clipboard.write = async (items) => { copies.push(items[0]!.types.join(',')); };
+  });
+  const copies = () => app.evaluate(() => (globalThis as unknown as { feedbackCopies: string[] }).feedbackCopies);
+  try {
+    await menu('help-feedback');
+    const sheet = page.getByTestId('feedback-view');
+    const message = sheet.locator('#feedback-message');
+    const picker = sheet.locator('input[type=file]');
+    await message.fill('A screenshot of the problem');
+    await picker.setInputFiles({ name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('bad png') });
+    await expect(sheet.getByRole('alert')).toBeVisible();
+    const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]!);
+    await picker.setInputFiles({ name: 'secret-file.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await expect(sheet.getByRole('img')).toBeVisible();
+    await sheet.getByText('Remove', { exact: true }).click();
+    await expect(sheet.getByRole('img')).toHaveCount(0);
+    await message.evaluate((el, png) => {
+      const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([bytes], 'private.png', { type: 'image/png' }));
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, png);
+    await expect(sheet.getByRole('img')).toBeVisible();
+    await sheet.getByText('Review draft').click();
+    await expect(sheet.getByText(/copy the screenshot for you/)).toBeVisible();
+    expect(await copies()).toEqual([]);
+    await sheet.getByText('Open in GitHub').click();
+    await expect(sheet.getByRole('status')).toContainText('Paste the copied screenshot');
+    expect(await copies()).toEqual(['image/png']);
+    const opened = new URL((await openedExternally())[0]!);
+    expect(opened.searchParams.get('body')).toBe('A screenshot of the problem');
+    expect([...opened.searchParams.keys()]).toEqual(['title', 'body']);
+    await sheet.getByText('Edit feedback').click();
+    const long = '雪'.repeat(1000);
+    await message.fill(long);
+    await sheet.getByText('Review draft').click();
+    await expect(sheet.getByText(/too long for a link/)).toBeVisible();
+    await sheet.getByText('Open in GitHub').click();
+    await expect(sheet.getByRole('status')).toContainText('Paste the copied body');
+    expect(await copies()).toEqual(['image/png', long]);
+    expect(new URL((await openedExternally())[1]!).searchParams.has('body')).toBe(false);
+    await sheet.getByText('Copy screenshot').click();
+    await expect(sheet.getByRole('status')).toContainText('Screenshot copied');
+    expect(await copies()).toEqual(['image/png', long, 'image/png']);
+    await sheet.getByText('Edit feedback').click();
+    await sheet.getByText('Discard draft').click();
+    await sheet.getByText('Discard', { exact: true }).click();
+    await page.getByTestId('feedback-view-close').click();
+  } finally {
+    await app.evaluate(() => { (globalThis as unknown as { restoreCopies: () => void }).restoreCopies(); });
     await restoreOpenExternal();
   }
 });

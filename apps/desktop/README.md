@@ -562,8 +562,16 @@ it was built: `docs/plans/phase-11-practitioner-tooling.md`.
   visits forever (the default) or for a set time, optionally keeping project pages; it can be
   cleared by a time range and filtered by project, with each page's change count. Anything that
   would delete visits asks first in main's dialog.
-- **Help.** A Help menu (frost Help and Report an Issue open fixed pages of frost's repository in
-  your browser), a **Keyboard Shortcuts** sheet built from the app's own shortcut list (Mod+/),
+- **Feedback.** Choose **Feedback** in the Status Bar or **Send Feedback…** in Help or the
+  Command Palette. **Report an Issue…** starts a bug report. Type a message, optionally add
+  details, pick or paste a screenshot, or include the displayed Frost version, OS and architecture.
+  Esc keeps the draft in this window until you discard it or close the window.
+  **Review draft** (Mod+Enter) shows the title and body locally. Remove private details before
+  choosing **Open in GitHub**. The draft text in the URL may stay in browser history. Paste
+  the screenshot from the clipboard on GitHub. For long reports, paste the copied body first
+  and return to Frost to copy any screenshot. Only you can post the public issue on GitHub.
+- **Help.** The Help menu includes a link to frost's README, a **Keyboard Shortcuts** sheet built
+  from the app's own shortcut list (Mod+/),
   **What's New** once after an update (bundled notes, no network), and a **setup checklist** on the
   new-tab page that you can hide.
 - **Export Diagnostics…** (Help menu or palette) builds a report for a bug report: versions,

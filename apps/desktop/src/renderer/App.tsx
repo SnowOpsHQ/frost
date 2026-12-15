@@ -27,6 +27,7 @@ import { useProjectsSheet } from './components/changes/projects-sheet';
 import { ScreenshotEditorSheet } from './components/changes/ScreenshotEditor';
 import { ShortcutsSheet } from './components/ShortcutsView';
 import { WhatsNewSheet } from './components/WhatsNewView';
+import { FeedbackSheet } from './components/FeedbackView';
 import { DiagnosticsSheet } from './components/DiagnosticsView';
 import { CrawlSheet } from './components/crawl/CrawlSheet';
 import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
@@ -101,6 +102,7 @@ export function App() {
                 <ScreenshotEditorSheet historySeq={state?.historyViewSeq} onOpen={closeHistory} />
                 <ShortcutsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
                 <WhatsNewSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+                <FeedbackSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
                 <DiagnosticsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
                 <CrawlSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
                 <AiAnswersSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />

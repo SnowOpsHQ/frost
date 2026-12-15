@@ -42,13 +42,27 @@ export function trackUserGesture(contents: WebContents, now: () => number): User
 
 /**
  * Opens `url` with `shell.openExternal` if `resolveExternalOpen` allows it (allowlisted scheme,
- * strict string rules, a real gesture), passing the parsed `href`, never the raw input. Answers
- * whether it was opened.
+ * strict string rules, a real gesture), passing the parsed `href`, never the raw input. Returns
+ * the OS promise or null if the policy refused the URL.
  */
-export function openExternalIfAllowed(url: string, userGesture: boolean): boolean {
+function externalOpen(url: string, userGesture: boolean): Promise<void> | null {
   const target = parseExternalUrl(url);
-  if (!target || resolveExternalOpen(url, { userGesture }) !== 'allow') return false;
+  if (!target || resolveExternalOpen(url, { userGesture }) !== 'allow') return null;
+  return shell.openExternal(target.href);
+}
+
+/** Feedback needs the OS result so a failed launch leaves a retryable draft. */
+export async function waitForExternalOpen(url: string, userGesture: boolean): Promise<boolean> {
+  const opening = externalOpen(url, userGesture);
+  if (!opening) return false;
+  await opening;
+  return true;
+}
+
+export function openExternalIfAllowed(url: string, userGesture: boolean): boolean {
+  const opening = externalOpen(url, userGesture);
+  if (!opening) return false;
   // A fixed message: the error can carry the URL (a code, a token in a query).
-  shell.openExternal(target.href).catch(() => console.error('frost: openExternal failed'));
+  opening.catch(() => console.error('frost: openExternal failed'));
   return true;
 }

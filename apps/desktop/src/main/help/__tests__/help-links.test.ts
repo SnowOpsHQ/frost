@@ -5,7 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { HELP_URLS } from '@app/specs/help.spec';
 import type { ReleaseNotes } from '@app/specs/whats-new.schema';
 import { resolveExternalOpen } from '../../security/policy';
-import { openExternalIfAllowed } from '../../security/gesture';
+import { openExternalIfAllowed, waitForExternalOpen } from '../../security/gesture';
 import { openHelpLink } from '../links';
 
 vi.mock('electron', async () => (await import('../../../test/electron-fake')).electronFake());
@@ -76,4 +76,14 @@ test('help-links-go-through-resolve-external-open', () => {
 
   // An opener that refuses (the policy said no): reported, not claimed.
   expect(openHelpLink({ link: 'help' }, true, { ...deps, open: () => false })).toBe('unavailable');
+});
+
+// specs/feedback.feature.md — the asynchronous path shares the same policy and reports OS rejection.
+test('feedback-opener-waits-for-the-guarded-browser-launch', async () => {
+  expect(await waitForExternalOpen(HELP_URLS.issue, false)).toBe(false);
+  expect(await waitForExternalOpen('file:///report', true)).toBe(false);
+  expect(openExternal).not.toHaveBeenCalled();
+  openExternal.mockRejectedValueOnce(new Error('no handler'));
+  await expect(waitForExternalOpen(HELP_URLS.issue, true)).rejects.toThrow('no handler');
+  expect(openExternal).toHaveBeenCalledExactlyOnceWith(HELP_URLS.issue);
 });

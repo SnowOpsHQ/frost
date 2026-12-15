@@ -384,6 +384,23 @@ test('status-bar-fits-the-narrowest-window', async () => {
   expect(facts.tagWhole).toBe(true);
   expect(facts.reloadMark?.width).toBeGreaterThan(0);
   expect(facts.reloadMark?.inside).toBe(true);
+  // specs/feedback.feature.md: share the status text's room, keeping the chips in place.
+  const feedback = page.getByRole('button', { name: 'Send feedback' });
+  await expect(feedback).toBeVisible();
+  const layout = await feedback.evaluate((button) => {
+    const text = document.querySelector('.status-text')!.getBoundingClientRect();
+    const gap = button.getBoundingClientRect().left - text.right;
+    const chip = document.querySelector('[data-testid="status-render-profile"]')!;
+    const width = chip.getBoundingClientRect().width;
+    const parent = button.parentNode!;
+    const after = button.nextSibling;
+    button.remove();
+    const without = chip.getBoundingClientRect().width;
+    parent.insertBefore(button, after);
+    return { gap, width, without };
+  });
+  expect(layout.gap).toBeGreaterThan(0);
+  expect(layout.width).toBeCloseTo(layout.without, 0);
 });
 
 test('notes-open-rule-across-a-tab-switch', async () => {

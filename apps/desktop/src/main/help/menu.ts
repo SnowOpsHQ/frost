@@ -13,6 +13,8 @@ export interface HelpMenuCommands {
   showShortcuts?(windowId?: number): void;
   /** What's New, in window `windowId`. */
   showWhatsNew?(windowId?: number): void;
+  /** Help → Send Feedback or Report an Issue (feedback.feature.md). */
+  showFeedback?(windowId: number | undefined, request: 'feedback' | 'report-issue'): void;
   /** A `HELP_URLS` page in the system browser. */
   openHelpLink?(link: HelpLink): void;
   /** The Export Diagnostics sheet, in window `windowId` (Phase 11 Task 12). */
@@ -21,7 +23,11 @@ export interface HelpMenuCommands {
 
 function itemFor(item: HelpMenuItem, commands: HelpMenuCommands): MenuItemConstructorOptions {
   const base: MenuItemConstructorOptions = { id: item.id, label: item.label, ...(item.shortcut === undefined ? {} : { accelerator: shortcutToAccelerator(item.shortcut) }) };
-  switch (item.action) {
+  const action = item.action;
+  switch (action) {
+    case 'feedback':
+    case 'report-issue':
+      return { ...base, click: (_item, win) => commands.showFeedback?.(win?.id, action) };
     case 'shortcuts':
       return { ...base, click: (_item, win) => commands.showShortcuts?.(win?.id) };
     case 'whats-new':

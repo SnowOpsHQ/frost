@@ -1,8 +1,10 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, clipboard, ClipboardItem, nativeImage } from 'electron';
 import type { HelpService } from '@app/ipc-contract';
 import type { Diagnostics } from '../diagnostics/report';
 import { isAppVersion } from '@app/specs/help.spec';
-import { openExternalIfAllowed } from '../security/gesture';
+import { electronImaging } from '../screenshots/imaging';
+import { handleFeedback } from './feedback';
+import { openExternalIfAllowed, waitForExternalOpen } from '../security/gesture';
 import { openHelpLink } from './links';
 import type { HelpMenuCommands } from './menu';
 import { loadReleaseNotes } from './release-notes';
@@ -11,9 +13,9 @@ import { createWhatsNew, type WhatsNewSettings } from './whats-new';
 
 // Help in main (Phase 11 Task 11, Decision 14; acceptance `help.feature.md`): the Help menu's commands
 // and the `help.*` service. Nothing here touches the network or reads a file: the notes are bundled
-// (`release-notes.ts`), the pages are fixed (`HELP_URLS`) and open only through
-// `openExternalIfAllowed` on a gesture (a menu click; for the chrome, a live click or key in the
-// sender's window, spent).
+// (`release-notes.ts`), pages have fixed destinations (`HELP_URLS`) and only the reviewed
+// Feedback draft can add query parameters. Every open uses the external-open policy with
+// a menu click or a live activation in the sender's window.
 
 export interface HelpMainDeps {
   /** Electron's `app` (its version, and `will-quit` to answer waiting watches). */
@@ -45,6 +47,8 @@ export function createHelpMain(deps: HelpMainDeps): HelpMain {
   });
   deps.app.once('will-quit', () => requests.dispose());
   const links = { notes, open: openExternalIfAllowed };
+  const platform = process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux';
+  const imaging = electronImaging({ clipboard, ClipboardItem, nativeImage });
   return {
     service: {
       state: requests.state,
@@ -53,6 +57,13 @@ export function createHelpMain(deps: HelpMainDeps): HelpMain {
       takeWhatsNew: whatsNew.take,
       // The gesture is spent only once the request names something to open.
       openLink: (windowId, link) => openHelpLink(link, () => deps.consumeGesture(windowId), links),
+      feedbackInfo: () => isAppVersion(version) ? `Frost ${version} · ${platform} · ${process.arch}` : null,
+      feedback: (windowId, input) => handleFeedback(windowId, input, {
+        consumeGesture: deps.consumeGesture,
+        copyText: (body) => clipboard.writeText(body),
+        copyImage: imaging.copy,
+        open: waitForExternalOpen,
+      }),
       diagnostics: () => deps.diagnostics.report(),
       saveDiagnostics: (windowId, input) => deps.diagnostics.save(windowId, input),
     },
@@ -61,6 +72,7 @@ export function createHelpMain(deps: HelpMainDeps): HelpMain {
       showWhatsNew: (windowId) => requests.show('whats-new', windowId),
       // A menu click is a user gesture.
       openHelpLink: (link) => void openHelpLink({ link }, true, links),
+      showFeedback: (windowId, request) => requests.show(request, windowId),
       showDiagnostics: (windowId) => requests.show('diagnostics', windowId),
     },
   };
