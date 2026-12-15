@@ -93,6 +93,15 @@ describe('CI pipeline', () => {
     expect(preflight.steps.map((step) => step.uses)).not.toContain(SETUP_USES);
   });
 
+  test('website-pull-requests', () => {
+    const lint = job('lint');
+    expect(lint.steps[0]?.with).toContain('fetch-depth: 2');
+    const website = stepNamed(lint.steps, 'Check website');
+    expect(website.if).toBe("github.event_name == 'pull_request'");
+    expect(website.run).toContain('git diff --quiet HEAD^1 HEAD -- website/');
+    expect(website.run).toContain('cd website\nnpm ci\nnpm run ci');
+  });
+
   test('matrices-come-from-the-plan', () => {
     for (const id of ['unit', 'e2e']) {
       const { text, keys } = job(id);

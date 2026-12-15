@@ -45,6 +45,10 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   pull request (checked out as its merge commit, whose first parent is the base branch) and nothing
   otherwise, with the `scope` input in `CI_SCOPE_ENV` (empty for every event but a run on demand).
   The job's outputs `platforms`, `unit` and `e2e` are that step's.
+- **Scenario: website-pull-requests** — The lint job checks out the merge commit
+  and its parents. On a pull request that changes `website/`, it installs the
+  site's locked dependencies and runs its production checks in that directory.
+  Only Cloudflare deploys the site (see `specs/website.feature.md`).
 - **Scenario: matrices-come-from-the-plan** — `unit` and `e2e` take their whole matrix from
   `preflight`'s `unit` and `e2e` outputs, never stop the other shards when one fails
   (`fail-fast: false`) and run on `matrix.os`. Each package job runs only when `platforms` is
@@ -161,7 +165,7 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   that needs only Linux (fetching screenshot baselines, `visual-baseline.feature.md`) should not
   take them.
 - **Scenario: plan-follows-a-pull-requests-files** — for a pull request, `platforms` is off only
-  when every changed file is Linux-only (`CI_LINUX_ONLY_PATHS`: `docs/`, `semgrep/`, `security/`,
+  when every changed file is Linux-only (`CI_LINUX_ONLY_PATHS`: `docs/`, `semgrep/`, `security/`, `website/`,
   `LICENSE`; or a Markdown file at the repository root). Then the plan holds Linux jobs only. One
   file anywhere else turns it on: under `apps/`, `packages/`, `specs/`, `scripts/` or `.github/`, a
   root file such as `pnpm-lock.yaml`, `.gitattributes` or a name not yet known, a Markdown file
