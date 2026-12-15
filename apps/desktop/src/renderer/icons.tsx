@@ -395,6 +395,16 @@ export function ComplianceIcon(props: IconProps) {
   );
 }
 
+export function ThemeIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.5v17" />
+      <path d="M12 6a6 6 0 0 1 0 12Z" fill="currentColor" />
+    </Icon>
+  );
+}
+
 /** An expander's chevron (points down; rotated by styles.css when collapsed). */
 export function ChevronIcon(props: IconProps) {
   return (

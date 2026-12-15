@@ -224,13 +224,13 @@ export function isPrereleaseVersion(version: string): boolean {
 export function formatReleaseNotes(input: {
   readonly version: string;
   readonly title: string;
-  readonly items: readonly string[];
+  readonly items: readonly (string | { readonly lead: string; readonly text: string })[];
   readonly checksums: readonly { readonly file: string; readonly sha256: string }[];
 }): string {
   const lines = [
     `## ${input.title}`,
     '',
-    ...input.items.map((item) => `- ${item}`),
+    ...input.items.map((item) => typeof item === 'string' ? `- ${item}` : `- ${item.lead} ${item.text}`),
     '',
     '### Installation note',
     '',

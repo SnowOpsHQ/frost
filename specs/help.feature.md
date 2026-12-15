@@ -55,6 +55,9 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   `ReleaseNotesSchema` and list `apps/desktop/package.json`'s version; the schema refuses a link off
   frost's repository, a query string, an item over 200 characters, more than 10 items, 51 releases and
   a repeated version.
+- **Scenario: release-note-highlights** — an item can be plain text or a highlight with an icon
+  name from the fixed set, a short lead and supporting text. The joined sentence has the same
+  200-character limit as a plain item. Older entries need no conversion.
 - **Scenario: release-notes-match-current-tag** — the first entry in What's New matches the
   desktop package version and links to its exact `v<version>` GitHub release. For the second
   alpha, keep the first alpha's entry and link intact.
@@ -75,6 +78,19 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   `openLink`; answers are schema-checked (a service answer outside the schema is refused).
 
 ## Chrome
+- **Scenario: whats-new-highlights-and-changelog** (`renderer/__tests__/whats-new-view.test.ts`) —
+  What’s New features the first bundled release once, with a Latest label, version, date, title and
+  highlights visible on open. Changelog lists the remaining releases in order. Each starts collapsed
+  with its version, date and title visible. Expanding a row reveals its notes and, only when supplied,
+  its GitHub action. Opening a row never opens a link. Link failures appear by the action.
+  Dates keep their calendar day in every time zone.
+- **Scenario: whats-new-timeline** (`whats-new-view.test.ts`) — the latest release starts a dated
+  timeline with an accented marker. Its highlights pair a decorative icon with an emphasized lead.
+  Earlier releases keep their complete text in expandable Changelog rows, with quieter markers.
+  Dates sit left of the line and move beside the version or below it when the Page Column is narrow.
+- **Scenario: whats-new-short-history** (`whats-new-view.test.ts`) — omit Changelog with fewer than
+  two releases. Show the running version separately if it differs from the latest. Empty notes and
+  an unavailable answer each have a short message.
 - **Scenario: whats-new-shown-once-across-remounts** (`renderer/__tests__/whats-new-view.test.ts`) —
   `help.takeWhatsNew` is asked once per chrome (a module-level promise), even when the sheet mounts,
   unmounts and mounts again (StrictMode); a `true` answer shows What's New once, after the active tab
@@ -126,3 +142,6 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 - **Scenario: whats-new-after-version-change** — a first launch shows no What's New; after the
   stored version is changed, the next launch shows it with the running version's notes; closed, the
   launch after shows nothing.
+- **Scenario: whats-new-changelog** — searching for “changelog” in the Command Palette opens What’s
+  New. The latest highlights stay visible while the keyboard opens and closes an earlier release.
+  Opening the sheet again starts with earlier releases collapsed.

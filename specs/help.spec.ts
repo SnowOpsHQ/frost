@@ -270,7 +270,7 @@ export const MAX_PENDING_HELP_WATCHES = 4;
 export const HELP_PALETTE_ACTIONS = [
   { id: 'help.explore', label: 'Explore frost', keywords: ['help', 'sample', 'audit', 'getting started', 'headings'] },
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', keywords: ['keys', 'hotkeys', 'help', 'cheat sheet'] },
-  { id: 'help.whats-new', label: 'What’s new in frost', keywords: ['release notes', 'changes', 'version', 'help'] },
+  { id: 'help.whats-new', label: 'What’s new in frost', keywords: ['release notes', 'changelog', 'changes', 'version', 'help'] },
   { id: 'help.open-help', label: 'frost Help', keywords: ['docs', 'documentation', 'readme', 'support'] },
   { id: 'help.feedback', label: 'Send feedback', keywords: ['feature request', 'idea', 'suggestion', 'improvement', 'github'] },
   { id: 'help.report-issue', label: 'Report an issue', keywords: ['bug report', 'report a bug', 'support', 'github'] },
@@ -306,8 +306,11 @@ export const WHATS_NEW_TEXT = {
   close: 'Close What’s new',
   /** Before the running version. */
   current: 'You’re on version',
-  releaseLink: 'Release page on GitHub',
+  latest: 'Latest',
+  changelog: 'Changelog',
+  releaseLink: 'View on GitHub',
   empty: 'No release notes are bundled with this build.',
+  unavailable: 'Couldn’t load release notes. Reopen What’s New to try again.',
 } as const;
 
 /** The optional first audit invitation and the local practice page (help.feature.md). */

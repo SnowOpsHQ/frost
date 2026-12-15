@@ -2,7 +2,7 @@
 // specs/tabs.spec.ts (RESERVED_TAB_SHORTCUTS['find-in-page' | 'reopen-closed-tab']), specs/browser.spec.ts (BROWSE_PARTITION)
 // Acceptance: specs/browser-polish.feature.md (End to end; History retention, ranges and projects:
 // history-project-filter-and-clear-hour); specs/help.feature.md (End to end: help-shortcuts-sheet,
-// whats-new-after-version-change, explore-sample-audit, explore-return; specs/help.spec.ts, specs/browser-session-db.spec.ts
+// whats-new-after-version-change, whats-new-changelog, explore-sample-audit, explore-return; specs/help.spec.ts, specs/browser-session-db.spec.ts
 // DB_FILE_NAME); specs/browser-polish.feature.md (New-tab page: start-view-column)
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -17,6 +17,7 @@ import { CLEAR_HISTORY, CLEAR_HISTORY_RANGE, clearHistoryRangeMessage, HISTORY_A
 import { DB_FILE_NAME } from '@app/specs/browser-session-db.spec';
 import { EXPLORE_FROST, HELP_URLS, KEYBOARD_SHORTCUTS, SHORTCUTS_TEXT, WHATS_NEW_SEEN_SETTING_KEY } from '@app/specs/help.spec';
 import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
+import type { ReleaseNotes } from '@app/specs/whats-new.schema';
 import { APP_DIR, closeApp, launchApp } from './harness';
 import { chromeHelpers, cutText, sidewaysScroll } from './helpers';
 
@@ -791,9 +792,40 @@ test('feedback-clipboard-and-length', async () => {
   }
 });
 
+test('whats-new-changelog', async () => {
+  await chromeCaughtUp();
+  await press('chrome', 'K', ['mod']);
+  const input = page.getByTestId('command-palette-input');
+  await input.fill('changelog');
+  await expect(page.locator('[data-testid="command-palette-option"][aria-selected="true"]')).toHaveAttribute('data-action', 'help.whats-new');
+  await input.press('Enter');
+
+  const sheet = page.getByTestId('whats-new-view');
+  const latest = sheet.getByRole('article').getByRole('list');
+  const earlier = sheet.locator('details').first();
+  const summary = earlier.locator('summary');
+  await expect(latest).toBeVisible();
+  await expect(summary).toBeVisible();
+  await expect(earlier.locator('ul')).toBeHidden();
+  await summary.press('Enter');
+  await expect(earlier.locator('ul')).toBeVisible();
+  await expect(latest).toBeVisible();
+  await summary.press('Space');
+  await expect(earlier.locator('ul')).toBeHidden();
+  await summary.click();
+  await expect(earlier.locator('ul')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await menu('help-whats-new');
+  await expect(summary).toBeVisible();
+  await expect(earlier.locator('ul')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+});
+
 test('whats-new-after-version-change', async () => {
   const version = (JSON.parse(readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')) as { version: string }).version;
-  const notes = JSON.parse(readFileSync(path.join(APP_DIR, 'release-notes.json'), 'utf8')) as { releases: { version: string; title: string; items: string[] }[] };
+  const notes = JSON.parse(readFileSync(path.join(APP_DIR, 'release-notes.json'), 'utf8')) as ReleaseNotes;
   const current = notes.releases.find((release) => release.version === version)!;
   expect(current).toBeDefined();
   const profile = await mkdtemp(path.join(tmpdir(), 'frost-e2e-whats-new-'));
@@ -826,7 +858,8 @@ test('whats-new-after-version-change', async () => {
     await expect(page.getByTestId('whats-new-version')).toContainText(version);
     const release = page.locator(`[data-testid="whats-new-release"][data-version="${version}"]`);
     await expect(release).toContainText(current.title);
-    await expect(release).toContainText(current.items[0]!);
+    const first = current.items[0]!;
+    await expect(release).toContainText(typeof first === 'string' ? first : `${first.lead} ${first.text}`);
     await expect.poll(stored).toBe(version);
     await page.getByTestId('whats-new-view-close').click();
     await expect(whatsNew()).toHaveCount(0);

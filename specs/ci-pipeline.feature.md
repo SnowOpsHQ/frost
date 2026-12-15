@@ -106,7 +106,8 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   `CI_RELEASE_CHECKSUMS_FILE` (`SHA256SUMS.txt`), and render the release body from
   `apps/desktop/release-notes.json`, and then creates a **draft** GitHub Release via
   `gh release create --draft --verify-tag` (with `--prerelease` when `isPrereleaseVersion(version)`).
-- **Scenario: release-draft-script** — `scripts/release-draft.mjs` refuses a tag that does not match
+- **Scenario: release-draft-script** — release notes include both plain items and the full sentences
+  from What’s New highlights, without their icon names. `scripts/release-draft.mjs` refuses a tag that does not match
   `v<package.json#version>`, refuses a version missing from `apps/desktop/release-notes.json`, refuses
   missing, empty, duplicate or unexpected files in the downloaded artifacts directory, stages the exact
   expected verified platform assets plus `SHA256SUMS.txt` into `--stage`, writes the Markdown body to

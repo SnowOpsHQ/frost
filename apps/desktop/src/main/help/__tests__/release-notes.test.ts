@@ -1,6 +1,6 @@
 // Spec: specs/whats-new.schema.ts (ReleaseNotesSchema, RELEASE_NOTES_LIMITS), specs/help.spec.ts (WHATS_NEW_SEEN_SETTING_KEY, isAppVersion)
 // Acceptance: specs/help.feature.md (Release notes: release-notes-valid-and-current-version-present,
-// release-notes-bundled-not-read-from-disk, whats-new-once-after-version-change)
+// release-note-highlights, release-notes-bundled-not-read-from-disk, whats-new-once-after-version-change)
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +52,15 @@ describe('release notes', () => {
     expect(ReleaseNotesSchema.safeParse({ releases: [base, base] }).success).toBe(false);
     // Newest first.
     expect(ReleaseNotesSchema.safeParse({ releases: [{ ...base, version: '0.0.1', date: '2026-01-01' }, { ...base, version: '0.0.2', date: '2026-02-01' }] }).success).toBe(false);
+  });
+
+  test('release-note-highlights', () => {
+    const valid = (highlight: unknown) => ReleaseNotesSchema.safeParse({ releases: [{ ...bundledJson.releases[0], items: [highlight, 'Plain text'] }] }).success;
+    const highlight = { icon: 'theme', lead: 'Themes', text: 'x'.repeat(RELEASE_NOTES_LIMITS.maxItemChars - 'Themes '.length) };
+    expect(valid(highlight)).toBe(true);
+    expect(valid({ ...highlight, text: highlight.text + 'x' })).toBe(false);
+    expect(valid({ ...highlight, icon: 'https://example.com/icon' })).toBe(false);
+    expect(valid({ ...highlight, lead: 'Two\nX' })).toBe(false);
   });
 
   test('release-notes-match-current-tag', () => {

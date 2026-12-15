@@ -44,12 +44,21 @@ const OneLine = (max: number) =>
     // One line of plain text: no control characters (the chrome renders it as React text).
     .refine((text) => !/[\u0000-\u001f\u007f\u2028\u2029]/.test(text) && text.trim() === text, { message: 'one trimmed line' });
 
+const HighlightSchema = z
+  .strictObject({
+    icon: z.enum(['overview', 'images', 'theme', 'verified']),
+    lead: OneLine(RELEASE_NOTES_LIMITS.maxItemChars),
+    text: OneLine(RELEASE_NOTES_LIMITS.maxItemChars),
+  })
+  .refine(({ lead, text }) => lead.length + 1 + text.length <= RELEASE_NOTES_LIMITS.maxItemChars, { message: 'highlight is too long' });
+export type ReleaseHighlight = z.infer<typeof HighlightSchema>;
+
 /** One release: its version, date (`YYYY-MM-DD`), a title, 1–10 short items, and optionally its page. */
 export const ReleaseNoteSchema = z.strictObject({
   version: AppVersionSchema,
   date: z.iso.date(),
   title: OneLine(RELEASE_NOTES_LIMITS.maxTitleChars),
-  items: z.array(OneLine(RELEASE_NOTES_LIMITS.maxItemChars)).min(1).max(RELEASE_NOTES_LIMITS.maxItems),
+  items: z.array(z.union([OneLine(RELEASE_NOTES_LIMITS.maxItemChars), HighlightSchema])).min(1).max(RELEASE_NOTES_LIMITS.maxItems),
   url: z.string().refine(isReleaseUrl, { message: 'not a page of frost’s repository' }).optional(),
 });
 export type ReleaseNote = z.infer<typeof ReleaseNoteSchema>;

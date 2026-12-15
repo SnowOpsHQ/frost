@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { HELP_LINK_NOTES, WHATS_NEW_TEXT, type HelpOpenResult } from '@app/specs/help.spec';
+import { HELP_LINK_NOTES, WHATS_NEW_TEXT } from '@app/specs/help.spec';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
-import type { WhatsNewAnswer } from '@app/specs/whats-new.schema';
+import type { ReleaseHighlight, ReleaseNote, WhatsNewAnswer } from '@app/specs/whats-new.schema';
+import { ChevronIcon, ComplianceIcon, ImagesIcon, OverviewIcon, ThemeIcon } from '../icons';
 import { HelpSheetFrame, helpActions, useHelpSheet, type HelpSheetProps } from './ShortcutsView';
 
 // What's New (Phase 11 Task 11, SL-117; acceptance `help.feature.md`): the release notes bundled with
@@ -20,12 +21,60 @@ let takeOnce: Promise<boolean> | null = null;
 /** Whether the version-change What's New is still to show in this chrome. */
 let toShow: 'unknown' | 'yes' | 'shown' = 'unknown';
 
+// The bundle holds calendar dates. Formatting midnight UTC in local time can move them back a day.
+const monthDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const highlightIcons = { overview: OverviewIcon, images: ImagesIcon, theme: ThemeIcon, verified: ComplianceIcon } satisfies Record<ReleaseHighlight['icon'], typeof ThemeIcon>;
+
+function ReleaseMeta({ release, latest = false }: { release: ReleaseNote; latest?: boolean }) {
+  return (
+    <span className="whats-new-meta">
+      <bdi className="whats-new-number" data-testid={latest ? 'whats-new-version' : undefined}>v{release.version}</bdi>
+      {latest ? <span className="whats-new-latest">{WHATS_NEW_TEXT.latest}</span> : null}
+      <time dateTime={release.date}>
+        {monthDay.format(new Date(release.date))}<span className="whats-new-comma">,</span>{' '}
+        <span className="whats-new-year">{release.date.slice(0, 4)}</span>
+      </time>
+    </span>
+  );
+}
+
+function ReleaseNotes({ release, latest = false }: { release: ReleaseNote; latest?: boolean }) {
+  const [note, setNote] = useState<string | null>(null);
+  const openRelease = async () => {
+    const result = await helpActions.openLink({ link: 'release', version: release.version });
+    setNote(result === 'opened' ? null : HELP_LINK_NOTES[result]);
+  };
+  return (
+    <>
+      <ul className="whats-new-items">
+        {release.items.map((item, i) => {
+          if (typeof item === 'string' || !latest) {
+            return <li key={i}><bdi dir="auto">{typeof item === 'string' ? item : `${item.lead} ${item.text}`}</bdi></li>;
+          }
+          const Icon = highlightIcons[item.icon];
+          return (
+            <li key={i} className="whats-new-highlight">
+              <Icon />
+              <bdi dir="auto"><strong>{item.lead}</strong> {item.text}</bdi>
+            </li>
+          );
+        })}
+      </ul>
+      {release.url ? (
+        <button type="button" className="help-link whats-new-link" data-testid="whats-new-link" aria-label={`${WHATS_NEW_TEXT.releaseLink} (v${release.version})`} onClick={openRelease}>
+          {WHATS_NEW_TEXT.releaseLink} <span aria-hidden="true">↗</span>
+        </button>
+      ) : null}
+      {note ? <p className="help-note" role="status">{note}</p> : null}
+    </>
+  );
+}
+
 /** The App slot: What's New while it is open. */
 export function WhatsNewSheet(props: HelpSheetProps) {
   const { open, focusSeq, show, close } = useHelpSheet('whats-new', props);
   const [pending, setPending] = useState(toShow === 'yes');
-  const [answer, setAnswer] = useState<WhatsNewAnswer | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<WhatsNewAnswer | null>();
   // Once per chrome: main says whether this run follows a version change.
   useEffect(() => {
     let live = true;
@@ -50,7 +99,6 @@ export function WhatsNewSheet(props: HelpSheetProps) {
   useEffect(() => {
     if (!open) return;
     let live = true;
-    setNote(null);
     void helpActions.whatsNew().then((next) => {
       if (live) setAnswer(next);
     });
@@ -59,44 +107,46 @@ export function WhatsNewSheet(props: HelpSheetProps) {
     };
   }, [open]);
   if (!open) return null;
-  const openRelease = (version: string) => {
-    void helpActions.openLink({ link: 'release', version }).then((result: HelpOpenResult) => setNote(result === 'opened' ? null : HELP_LINK_NOTES[result]));
-  };
+  const [latest, ...earlier] = answer?.releases ?? [];
   return (
     <HelpSheetFrame testId="whats-new-view" title={WHATS_NEW_TEXT.title} closeLabel={WHATS_NEW_TEXT.close} focusSeq={focusSeq} onClose={close}>
-      {answer?.currentVersion ? (
-        <p className="help-note" data-testid="whats-new-version">
+      {answer?.currentVersion && answer.currentVersion !== latest?.version ? (
+        <p className="help-note">
           {WHATS_NEW_TEXT.current} <bdi dir="auto">{answer.currentVersion}</bdi>
         </p>
       ) : null}
-      {note !== null ? (
-        <p className="help-note" role="status">
-          {note}
-        </p>
-      ) : null}
-      {answer && answer.releases.length === 0 ? <p className="help-note">{WHATS_NEW_TEXT.empty}</p> : null}
-      {answer?.releases.map((release) => (
-        <article key={release.version} className="whats-new-release" data-testid="whats-new-release" data-version={release.version} aria-labelledby={`whats-new-${release.version}`}>
-          <h2 className="whats-new-title" id={`whats-new-${release.version}`}>
-            <bdi dir="auto">{release.title}</bdi>
-          </h2>
-          <p className="whats-new-meta">
-            <bdi dir="auto">{release.version}</bdi> · <time dateTime={release.date}>{release.date}</time>
-          </p>
-          <ul className="whats-new-items">
-            {release.items.map((item, i) => (
-              <li key={i}>
-                <bdi dir="auto">{item}</bdi>
-              </li>
-            ))}
-          </ul>
-          {release.url !== undefined ? (
-            <button type="button" className="help-link" data-testid="whats-new-link" onClick={() => openRelease(release.version)}>
-              {WHATS_NEW_TEXT.releaseLink}
-            </button>
+      {answer === null ? <p className="help-note" role="status">{WHATS_NEW_TEXT.unavailable}</p> : null}
+      {answer && !latest ? <p className="help-note">{WHATS_NEW_TEXT.empty}</p> : null}
+      {latest ? (
+        <div className="whats-new-timeline">
+          <article className="whats-new-release" data-testid="whats-new-release" data-version={latest.version} aria-labelledby="whats-new-title">
+            <ReleaseMeta release={latest} latest />
+            <h2 className="whats-new-title" id="whats-new-title">
+              <bdi dir="auto">{latest.title}</bdi>
+            </h2>
+            <ReleaseNotes release={latest} latest />
+          </article>
+          {earlier.length > 0 ? (
+            <section className="whats-new-changelog" aria-labelledby="whats-new-changelog">
+              <h2 id="whats-new-changelog">{WHATS_NEW_TEXT.changelog}</h2>
+              {earlier.map((release) => (
+                <div className="whats-new-release" key={release.version}>
+                  <details className="whats-new-entry" data-testid="whats-new-release" data-version={release.version}>
+                    <summary>
+                      <span>
+                        <ReleaseMeta release={release} />
+                        <bdi dir="auto">{release.title}</bdi>
+                      </span>
+                      <ChevronIcon />
+                    </summary>
+                    <ReleaseNotes release={release} />
+                  </details>
+                </div>
+              ))}
+            </section>
           ) : null}
-        </article>
-      ))}
+        </div>
+      ) : null}
     </HelpSheetFrame>
   );
 }
