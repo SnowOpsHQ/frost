@@ -188,26 +188,104 @@
 
 /* ---- What's New ---- */
 
-.whats-new-release,
-.whats-new-changelog {
+.whats-new-timeline {
+  container: releases / inline-size;
+  padding-top: var(--space-3);
   overflow-wrap: anywhere;
 }
 
-.whats-new-release {
-  /* Keep the text aligned with the sheet heading and changelog, even beside both docks. */
-  margin-inline: calc(-1 * var(--space-5));
-  padding: var(--space-5) calc(var(--space-5) - 1px);
-  border: 1px solid var(--divider);
-  border-radius: var(--r-md);
+/* One segment per release and one across the Changelog heading. Each grows with its
+   content, so opening a long entry moves the rest of the timeline together. */
+.whats-new-release,
+.whats-new-changelog h2 {
+  --axis: 74px;
+  --indent: 101px;
+  position: relative;
+  padding-inline-start: var(--indent);
+}
+
+.whats-new-release::before,
+.whats-new-changelog h2::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--axis);
+  width: 1px;
+  background: color-mix(in srgb, var(--text-faint) 40%, var(--bg-surface));
+  pointer-events: none;
+}
+
+.whats-new-timeline > article::before {
+  top: var(--space-4);
+}
+
+.whats-new-release:last-child::before {
+  bottom: auto;
+  height: var(--space-4);
+}
+
+.whats-new-timeline > article:only-child::before {
+  display: none;
+}
+
+.whats-new-release::after {
+  content: "";
+  position: absolute;
+  top: var(--space-4);
+  inset-inline-start: calc(var(--axis) + 0.5px);
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--switch-off);
+  border-radius: 50%;
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 4px var(--bg-surface);
+  pointer-events: none;
+}
+
+.whats-new-timeline > article::after {
+  width: var(--space-4);
+  height: var(--space-4);
+  border: 2px solid var(--bg-surface);
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 6px var(--accent-soft);
+}
+
+.whats-new-release:has(details[open], summary:hover, summary:focus-visible)::after {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--bg-surface), 0 0 0 7px var(--accent-soft);
 }
 
 .whats-new-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-height: var(--space-6);
   gap: var(--space-1) var(--space-3);
-  color: var(--text-faint);
   font: var(--text-small);
+  color: var(--text-faint);
+}
+
+.whats-new-meta time {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 2px;
+  width: calc(var(--axis) - 20px);
+  text-align: end;
+  font: var(--text-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.whats-new-comma {
+  display: none;
+}
+
+.whats-new-year {
+  display: block;
+  font: var(--text-small);
+  color: var(--text-faint);
 }
 
 .whats-new-number {
@@ -216,24 +294,25 @@
 }
 
 .whats-new-latest {
-  padding: var(--space-1) var(--space-3);
+  padding: 3px var(--space-3);
   border-radius: var(--r-pill);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-hover);
   font: var(--text-micro);
   letter-spacing: 0.01em;
 }
 
 .whats-new-title {
-  margin: var(--space-4) 0;
+  margin: var(--space-3) 0 var(--space-5);
   font: var(--text-title);
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
 .whats-new-items {
-  margin: 0;
+  margin: var(--space-4) 0 0;
   padding-inline-start: var(--space-5);
+  color: var(--text-muted);
   user-select: text;
 }
 
@@ -241,28 +320,55 @@
   margin-top: var(--space-3);
 }
 
-.whats-new-release li::marker {
-  color: var(--accent);
+.whats-new-highlight {
+  display: flex;
+  gap: 10px;
+  margin-inline-start: calc(-1 * var(--space-5));
+}
+
+.whats-new-items li + .whats-new-highlight {
+  margin-top: var(--space-4);
+}
+
+.whats-new-highlight strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.whats-new-highlight .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-top: 2px;
 }
 
 .whats-new-link {
-  margin-top: var(--space-4);
+  margin-top: var(--space-5);
   min-height: var(--h-badge);
   font: var(--text-small);
   font-weight: 500;
 }
 
-.whats-new-changelog {
-  margin-top: var(--space-7);
-}
-
 .whats-new-changelog h2 {
-  margin: 0 0 var(--space-3);
-  font: var(--text-heading);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding-block: 30px 20px;
+  color: var(--text-faint);
+  font: var(--text-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.whats-new-entry {
-  border-bottom: 1px solid var(--divider);
+.whats-new-changelog h2::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--divider);
+}
+
+.whats-new-changelog .whats-new-release:not(:last-child) {
+  padding-bottom: 30px;
 }
 
 .whats-new-entry summary {
@@ -270,21 +376,21 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-inline: calc(-1 * var(--space-3));
-  padding: var(--space-4) var(--space-3);
+  margin-inline-start: calc(-1 * var(--indent));
+  padding-inline-start: var(--indent);
   border-radius: var(--r-sm);
   cursor: pointer;
+  font: var(--text-heading);
   font-weight: 500;
 }
 
 .whats-new-entry summary:hover {
-  background: var(--bg-hover);
+  color: var(--accent-hover);
 }
 
 .whats-new-entry summary:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
 }
 
 .whats-new-entry .whats-new-meta {
@@ -299,12 +405,54 @@
   transform: rotate(180deg);
 }
 
-.whats-new-entry[open] {
-  padding-bottom: var(--space-5);
+/* On a narrow Page Column the same date wraps with the version, freeing the date column. */
+@container releases (width < 565px) {
+  .whats-new-release,
+  .whats-new-changelog h2 {
+    --axis: 9px;
+    --indent: 30px;
+  }
+
+  .whats-new-meta time {
+    position: static;
+    width: auto;
+    color: var(--text-faint);
+    font: var(--text-small);
+  }
+
+  .whats-new-comma,
+  .whats-new-year {
+    display: inline;
+  }
+
+  .whats-new-entry summary {
+    font: var(--text-body);
+    font-weight: 500;
+  }
+
+  .whats-new-highlight {
+    gap: var(--space-2);
+  }
+
+  .whats-new-changelog h2 {
+    padding-block: var(--space-6) var(--space-5);
+  }
+
+  .whats-new-changelog .whats-new-release:not(:last-child) {
+    padding-bottom: var(--space-6);
+  }
 }
 
-.whats-new-entry .whats-new-items {
-  color: var(--text-muted);
+@container releases (width < 282px) {
+  .whats-new-meta time {
+    flex-basis: 100%;
+    text-align: start;
+  }
+
+  .whats-new-title {
+    font: var(--text-heading);
+    margin-bottom: var(--space-4);
+  }
 }
 
 /* ---- Start View and Explore frost ---- */

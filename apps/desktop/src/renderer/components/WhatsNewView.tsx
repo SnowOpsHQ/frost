@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { HELP_LINK_NOTES, WHATS_NEW_TEXT } from '@app/specs/help.spec';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
-import type { ReleaseNote, WhatsNewAnswer } from '@app/specs/whats-new.schema';
-import { ChevronIcon } from '../icons';
+import type { ReleaseHighlight, ReleaseNote, WhatsNewAnswer } from '@app/specs/whats-new.schema';
+import { ChevronIcon, ComplianceIcon, ImagesIcon, OverviewIcon, ThemeIcon } from '../icons';
 import { HelpSheetFrame, helpActions, useHelpSheet, type HelpSheetProps } from './ShortcutsView';
 
 // What's New (Phase 11 Task 11, SL-117; acceptance `help.feature.md`): the release notes bundled with
@@ -22,19 +22,23 @@ let takeOnce: Promise<boolean> | null = null;
 let toShow: 'unknown' | 'yes' | 'shown' = 'unknown';
 
 // The bundle holds calendar dates. Formatting midnight UTC in local time can move them back a day.
-const releaseDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+const monthDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const highlightIcons = { overview: OverviewIcon, images: ImagesIcon, theme: ThemeIcon, verified: ComplianceIcon } satisfies Record<ReleaseHighlight['icon'], typeof ThemeIcon>;
 
 function ReleaseMeta({ release, latest = false }: { release: ReleaseNote; latest?: boolean }) {
   return (
     <span className="whats-new-meta">
-      {latest ? <span className="whats-new-latest">{WHATS_NEW_TEXT.latest}</span> : null}
       <bdi className="whats-new-number" data-testid={latest ? 'whats-new-version' : undefined}>v{release.version}</bdi>
-      <time dateTime={release.date}>{releaseDate.format(new Date(release.date))}</time>
+      {latest ? <span className="whats-new-latest">{WHATS_NEW_TEXT.latest}</span> : null}
+      <time dateTime={release.date}>
+        {monthDay.format(new Date(release.date))}<span className="whats-new-comma">,</span>{' '}
+        <span className="whats-new-year">{release.date.slice(0, 4)}</span>
+      </time>
     </span>
   );
 }
 
-function ReleaseNotes({ release }: { release: ReleaseNote }) {
+function ReleaseNotes({ release, latest = false }: { release: ReleaseNote; latest?: boolean }) {
   const [note, setNote] = useState<string | null>(null);
   const openRelease = async () => {
     const result = await helpActions.openLink({ link: 'release', version: release.version });
@@ -43,11 +47,18 @@ function ReleaseNotes({ release }: { release: ReleaseNote }) {
   return (
     <>
       <ul className="whats-new-items">
-        {release.items.map((item, i) => (
-          <li key={i}>
-            <bdi dir="auto">{item}</bdi>
-          </li>
-        ))}
+        {release.items.map((item, i) => {
+          if (typeof item === 'string' || !latest) {
+            return <li key={i}><bdi dir="auto">{typeof item === 'string' ? item : `${item.lead} ${item.text}`}</bdi></li>;
+          }
+          const Icon = highlightIcons[item.icon];
+          return (
+            <li key={i} className="whats-new-highlight">
+              <Icon />
+              <bdi dir="auto"><strong>{item.lead}</strong> {item.text}</bdi>
+            </li>
+          );
+        })}
       </ul>
       {release.url ? (
         <button type="button" className="help-link whats-new-link" data-testid="whats-new-link" aria-label={`${WHATS_NEW_TEXT.releaseLink} (v${release.version})`} onClick={openRelease}>
@@ -88,7 +99,6 @@ export function WhatsNewSheet(props: HelpSheetProps) {
   useEffect(() => {
     if (!open) return;
     let live = true;
-    setAnswer(undefined);
     void helpActions.whatsNew().then((next) => {
       if (live) setAnswer(next);
     });
@@ -108,30 +118,34 @@ export function WhatsNewSheet(props: HelpSheetProps) {
       {answer === null ? <p className="help-note" role="status">{WHATS_NEW_TEXT.unavailable}</p> : null}
       {answer && !latest ? <p className="help-note">{WHATS_NEW_TEXT.empty}</p> : null}
       {latest ? (
-        <article className="whats-new-release" data-testid="whats-new-release" data-version={latest.version} aria-labelledby="whats-new-title">
-          <ReleaseMeta release={latest} latest />
-          <h2 className="whats-new-title" id="whats-new-title">
-            <bdi dir="auto">{latest.title}</bdi>
-          </h2>
-          <ReleaseNotes release={latest} />
-        </article>
-      ) : null}
-      {earlier.length > 0 ? (
-        <section className="whats-new-changelog" aria-labelledby="whats-new-changelog">
-          <h2 id="whats-new-changelog">{WHATS_NEW_TEXT.changelog}</h2>
-          {earlier.map((release) => (
-            <details key={release.version} className="whats-new-entry" data-testid="whats-new-release" data-version={release.version}>
-              <summary>
-                <span>
-                  <ReleaseMeta release={release} />
-                  <bdi dir="auto">{release.title}</bdi>
-                </span>
-                <ChevronIcon />
-              </summary>
-              <ReleaseNotes release={release} />
-            </details>
-          ))}
-        </section>
+        <div className="whats-new-timeline">
+          <article className="whats-new-release" data-testid="whats-new-release" data-version={latest.version} aria-labelledby="whats-new-title">
+            <ReleaseMeta release={latest} latest />
+            <h2 className="whats-new-title" id="whats-new-title">
+              <bdi dir="auto">{latest.title}</bdi>
+            </h2>
+            <ReleaseNotes release={latest} latest />
+          </article>
+          {earlier.length > 0 ? (
+            <section className="whats-new-changelog" aria-labelledby="whats-new-changelog">
+              <h2 id="whats-new-changelog">{WHATS_NEW_TEXT.changelog}</h2>
+              {earlier.map((release) => (
+                <div className="whats-new-release" key={release.version}>
+                  <details className="whats-new-entry" data-testid="whats-new-release" data-version={release.version}>
+                    <summary>
+                      <span>
+                        <ReleaseMeta release={release} />
+                        <bdi dir="auto">{release.title}</bdi>
+                      </span>
+                      <ChevronIcon />
+                    </summary>
+                    <ReleaseNotes release={release} />
+                  </details>
+                </div>
+              ))}
+            </section>
+          ) : null}
+        </div>
       ) : null}
     </HelpSheetFrame>
   );

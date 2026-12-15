@@ -42,7 +42,7 @@ function createFixture(version: string, options: { readonly dropAsset?: string; 
           version: options.notesVersion ?? version,
           date: '2026-12-11',
           title: 'Initial alpha release',
-          items: ['First public alpha build for Linux, macOS and Windows.'],
+          items: ['First public alpha build for Linux, macOS and Windows.', { icon: 'theme', lead: 'Themes', text: 'follow your system.' }],
         },
       ],
     }),
@@ -128,6 +128,7 @@ describe('release-draft-script', () => {
 
     expect(notes).toContain('## Initial alpha release');
     expect(notes).toContain('- First public alpha build for Linux, macOS and Windows.');
+    expect(notes).toContain('- Themes follow your system.');
     expect(notes).toContain('SHA256SUMS.txt');
     expect(notes).toContain('signed with Developer ID and notarized by Apple');
     expect(notes).toContain('Windows and Linux builds are unsigned');

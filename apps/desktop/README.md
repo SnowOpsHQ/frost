@@ -575,7 +575,7 @@ it was built: `docs/plans/phase-11-practitioner-tooling.md`.
   also try from the Start View. The invitation disappears after your first successful audit or
   when you dismiss it. You can always reopen the sample from Help.
 - **What’s New** opens once after an update. Choose **Help → What’s New** or search for
-  “changelog” in the Command Palette to revisit the highlights. Expand a previous version under
+  “changelog” in the Command Palette to revisit the release timeline. Expand a previous version under
   **Changelog** to read its notes. All notes are available offline.
 - **Export Diagnostics…** (Help menu or palette) builds a report for a bug report: versions,
   platform, the applied migrations, which features are on (never their settings), and main's own
@@ -1316,7 +1316,9 @@ It skips the separate disk image signing and release checks. Ordinary CI jobs re
 
 1. Update the version in `apps/desktop/package.json` and put the matching entry first in
    `apps/desktop/release-notes.json`. What’s New features that entry and lists the rest under
-   Changelog. The same title and items go into the draft GitHub Release. Merge to `main` before tagging.
+   Changelog. Each item can be a sentence or a highlight with an `icon` (`overview`, `images`,
+   `theme` or `verified`), a short `lead` and the remaining `text`. Earlier releases and the draft
+   GitHub Release show the full sentence as plain text. Merge to `main` before tagging.
 2. Push a new tag named `v<version>` on that commit. Once **CI passed** succeeds, review the tag,
    commit, workflow and signing code in the Actions run, then approve the **macos-release**
    deployment. Never approve an untrusted revision. A manual CI run does not sign or draft.

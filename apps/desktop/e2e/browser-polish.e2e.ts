@@ -17,6 +17,7 @@ import { CLEAR_HISTORY, CLEAR_HISTORY_RANGE, clearHistoryRangeMessage, HISTORY_A
 import { DB_FILE_NAME } from '@app/specs/browser-session-db.spec';
 import { EXPLORE_FROST, HELP_URLS, KEYBOARD_SHORTCUTS, SHORTCUTS_TEXT, WHATS_NEW_SEEN_SETTING_KEY } from '@app/specs/help.spec';
 import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
+import type { ReleaseNotes } from '@app/specs/whats-new.schema';
 import { APP_DIR, closeApp, launchApp } from './harness';
 import { chromeHelpers, cutText, sidewaysScroll } from './helpers';
 
@@ -824,7 +825,7 @@ test('whats-new-changelog', async () => {
 
 test('whats-new-after-version-change', async () => {
   const version = (JSON.parse(readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')) as { version: string }).version;
-  const notes = JSON.parse(readFileSync(path.join(APP_DIR, 'release-notes.json'), 'utf8')) as { releases: { version: string; title: string; items: string[] }[] };
+  const notes = JSON.parse(readFileSync(path.join(APP_DIR, 'release-notes.json'), 'utf8')) as ReleaseNotes;
   const current = notes.releases.find((release) => release.version === version)!;
   expect(current).toBeDefined();
   const profile = await mkdtemp(path.join(tmpdir(), 'frost-e2e-whats-new-'));
@@ -857,7 +858,8 @@ test('whats-new-after-version-change', async () => {
     await expect(page.getByTestId('whats-new-version')).toContainText(version);
     const release = page.locator(`[data-testid="whats-new-release"][data-version="${version}"]`);
     await expect(release).toContainText(current.title);
-    await expect(release).toContainText(current.items[0]!);
+    const first = current.items[0]!;
+    await expect(release).toContainText(typeof first === 'string' ? first : `${first.lead} ${first.text}`);
     await expect.poll(stored).toBe(version);
     await page.getByTestId('whats-new-view-close').click();
     await expect(whatsNew()).toHaveCount(0);

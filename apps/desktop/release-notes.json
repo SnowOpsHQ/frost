@@ -6,10 +6,10 @@
       "title": "Prioritized SEO findings, themes and signed Mac downloads",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.2",
       "items": [
-        "Overview shows the most important issues first. Expand a finding for evidence and a suggested fix.",
-        "After inspecting an image, use Back to findings to return to your spot in Overview.",
-        "Choose System, Light or Dark in App Settings. The page you’re auditing keeps its own appearance.",
-        "The Apple Silicon DMG and ZIP include a signed app and Apple’s notarization ticket for offline checks."
+        { "icon": "overview", "lead": "Overview", "text": "ranks findings by impact. Expand one for evidence and a suggested fix." },
+        { "icon": "images", "lead": "Back to findings", "text": "returns you to your spot after you inspect an image." },
+        { "icon": "theme", "lead": "Themes", "text": "let you choose System, Light or Dark in App Settings." },
+        { "icon": "verified", "lead": "Mac downloads", "text": "include the signed, notarized app for Apple Silicon." }
       ]
     },
     {

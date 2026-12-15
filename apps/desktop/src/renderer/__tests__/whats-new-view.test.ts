@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Spec: specs/help.spec.ts (WHATS_NEW_TEXT), specs/whats-new.schema.ts (WhatsNewAnswerSchema)
 // Acceptance: specs/help.feature.md (Chrome: whats-new-shown-once-across-remounts,
-// whats-new-highlights-and-changelog, whats-new-short-history)
+// whats-new-highlights-and-changelog, whats-new-timeline, whats-new-short-history)
 import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -93,7 +93,7 @@ test('whats-new-highlights-and-changelog', async () => {
   expect(feature.textContent).toContain(latest.title);
   expect(feature.textContent).toContain(latest.items[0]);
   expect(feature.querySelector('time')!.dateTime).toBe(latest.date);
-  expect(feature.querySelector('time')!.textContent).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(latest.date)));
+  expect(feature.querySelector('time')!.textContent).toBe('Nov 1, 2026');
   expect(sheet()!.textContent!.split(latest.version)).toHaveLength(2);
 
   const history = sheet()!.querySelector('section')!;
@@ -117,6 +117,19 @@ test('whats-new-highlights-and-changelog', async () => {
   await act(async () => row.querySelector('button')!.click());
   expect(openLink).toHaveBeenCalledWith({ link: 'release', version: previous.version });
   expect(row.querySelector('[role="status"]')!.textContent).toBe(HELP_LINK_NOTES.unavailable);
+});
+
+test('whats-new-timeline', async () => {
+  const highlight = { icon: 'theme', lead: 'Themes', text: 'follow your system.' } as const;
+  const previous = { ...latest, version: '1.1.0', date: '2026-10-01', items: [highlight] };
+  whatsNew.mockResolvedValueOnce({ currentVersion: latest.version, releases: [{ ...latest, items: [highlight, 'Plain text'] }, previous] });
+  mount(undefined);
+  await act(async () => void requestHelpSheet('whats-new'));
+  const feature = sheet()!.querySelector('article')!;
+  expect(feature.querySelector('li strong')!.textContent).toBe('Themes');
+  expect(feature.querySelector('li svg')!.getAttribute('aria-hidden')).toBe('true');
+  expect([...feature.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Themes follow your system.', 'Plain text']);
+  expect(sheet()!.querySelector('details li')!.textContent).toBe('Themes follow your system.');
 });
 
 test('whats-new-short-history', async () => {
