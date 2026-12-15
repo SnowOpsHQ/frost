@@ -243,18 +243,19 @@ describe('AI checks', () => {
     expect(costNote({ route: 'claude-code', modelId: 'claude-code/default' })).toBe(AGENT_CLI_WORDS.aiChecks);
     expect(costNote({ route: 'gateway', modelId: 'anthropic/claude-sonnet-5-5' })).toBe(AI_CHECKS_COPY.cost.replace('{model}', 'Claude Sonnet 5.5').replace('{route}', AGENT_ROUTE_LABELS.gateway));
 
-    const state = {
-      mode: 'auto',
+    const state: AiChecksState = {
+      mode: 'automatic',
+      tabId: 1,
       url: 'https://example.com/',
       version: 1,
-      model: null,
+      model: { route: 'pi', modelId: 'pi/default' },
       check: { status: 'unavailable', reason: 'no-model' },
-    } as unknown as AiChecksState;
-    const onCliRoute = aiChecksCardView(state, 'https://example.com/', null, [], 'pi');
+    };
+    const onCliRoute = aiChecksCardView(state, state.url, null);
     expect(onCliRoute).toMatchObject({ kind: 'unavailable', reason: 'no-model', message: AGENT_CLI_WORDS.aiChecks });
     // Another route keeps the existing reason.
-    expect(aiChecksCardView(state, 'https://example.com/', null, [], 'gateway')).toMatchObject({ message: AI_CHECKS_COPY.reasons['no-model'] });
-    expect(aiChecksCardView(state, 'https://example.com/', null)).toMatchObject({ message: AI_CHECKS_COPY.reasons['no-model'] });
+    expect(aiChecksCardView({ ...state, model: { route: 'gateway', modelId: 'openai/gpt-5' } }, state.url, null)).toMatchObject({ message: AI_CHECKS_COPY.reasons['no-model'] });
+    expect(aiChecksCardView({ ...state, model: null }, state.url, null)).toMatchObject({ message: AI_CHECKS_COPY.reasons['no-model'] });
   });
 });
 

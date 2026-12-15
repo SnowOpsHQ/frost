@@ -8,7 +8,6 @@ import type { CliRoute } from '@app/specs/agent-tools.spec';
 
 /** Kept on every platform when set (exact names; proxies in both cases). */
 const COMMON = [
-  'PATH',
   'LANG',
   'LANGUAGE',
   'LC_ALL',

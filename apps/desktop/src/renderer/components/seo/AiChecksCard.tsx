@@ -142,8 +142,8 @@ function Judgment({ judgment, children }: { readonly judgment: AiJudgmentView; r
 /** The Overview's "AI judgment" card: the page type (the on-device one beside it when they differ), intent, quality and the suggested target, as text. */
 export function AiChecksCard({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
   const state = useAiChecks(tab.id);
-  const agentSetup = useAgentState()?.setup;
-  const view = aiChecksCardView(state, audit.url, audit.pageType.type, agentSetup?.chatgpt.models, agentSetup?.route ?? null);
+  const chatgptModels = useAgentState()?.setup.chatgpt.models;
+  const view = aiChecksCardView(state, audit.url, audit.pageType.type, chatgptModels);
   if (view.kind === 'off') return <OffLine view={view} testId="ai-checks-card" tabId={tab.id} />;
   return (
     <Frame view={view} title={COPY.cardTitle} testId="ai-checks-card">
@@ -189,8 +189,8 @@ export function AiChecksCard({ audit, tab }: { readonly audit: SeoAudit; readonl
  */
 export function AiChecksQuality({ url, tab, notes }: { readonly url: string; readonly tab: TabState; readonly notes: ContentNotesApi }) {
   const state = useAiChecks(tab.id);
-  const agentSetup = useAgentState()?.setup;
-  const view = aiChecksCardView(state, url, null, agentSetup?.chatgpt.models, agentSetup?.route ?? null);
+  const chatgptModels = useAgentState()?.setup.chatgpt.models;
+  const view = aiChecksCardView(state, url, null, chatgptModels);
   if (view.kind === 'off') return <OffLine view={view} testId="ai-checks-quality" tabId={tab.id} />;
   if (view.kind !== 'ready') {
     return (

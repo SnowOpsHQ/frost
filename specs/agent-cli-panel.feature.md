@@ -36,7 +36,8 @@ this computer (not that it is signed in or has allowance left), `allowedModels` 
 - **Scenario: cli-setup-checklist** — With a CLI route not ready, the empty chat's setup card lists
   the route, the model and the program (its not-found guidance), with no key, keychain or ChatGPT
   line. With it ready, the empty chat shows the usual starter prompts.
-- **Scenario: cli-ai-checks-unavailable** — With a CLI route selected, the AI checks Settings
+- **Scenario: cli-ai-checks-unavailable** — With a CLI route selected in the AI checks state,
+  without needing a second agent state update, the AI checks Settings
   section's cost line and the AI judgment card's "no model" reason say that AI checks don't run on
   a local program and that another route is needed for them, instead of naming the program as the
   checks' model.

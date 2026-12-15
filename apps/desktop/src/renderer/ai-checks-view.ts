@@ -92,17 +92,9 @@ const pageKey = (url: string): string => modelPageUrl(url) ?? '';
  * The card for `state` (`null`: not answered yet), for the page the panel shows (`url`) with its
  * on-device page type. A state or answer for another page (the tab moved on) shows as loading.
  * `chatgptModels`: the ChatGPT account's listed models (`agent.watch`'s `setup.chatgpt.models`), so a
- * plan model is named as the Settings section names it, not by its id. `agentRoute`: the agent
- * settings' route (`agent.watch`), so with a local CLI selected the "no model" reason says checks
- * don't run there rather than that the model isn't set up (`agent-cli-panel.feature.md`).
+ * plan model is named as the Settings section names it, not by its id.
  */
-export function aiChecksCardView(
-  state: AiChecksState | null,
-  url: string,
-  heuristic: PageType | null,
-  chatgptModels: readonly ChatgptModelView[] = [],
-  agentRoute: ModelRoute | null = null,
-): AiChecksCardView {
+export function aiChecksCardView(state: AiChecksState | null, url: string, heuristic: PageType | null, chatgptModels: readonly ChatgptModelView[] = []): AiChecksCardView {
   if (state !== null && state.mode === 'off') return { kind: 'off', message: COPY.offLine, action: OPEN_SETTINGS };
   if (state === null || state.url === '' || state.url !== pageKey(url)) return { kind: 'loading', message: COPY.settings.loading };
   const cost = costNote(state.model === null ? null : { ...state.model, modelName: modelLabel(state.model.modelId as AgentModelId, chatgptModels) });
@@ -117,7 +109,7 @@ export function aiChecksCardView(
     case 'unavailable': {
       if (check.reason === 'off') return { kind: 'off', message: COPY.offLine, action: OPEN_SETTINGS };
       const action = REASON_ACTIONS[check.reason];
-      const message = check.reason === 'no-model' && isCliRoute(agentRoute) ? AGENT_CLI_WORDS.aiChecks : COPY.reasons[check.reason];
+      const message = check.reason === 'no-model' && isCliRoute(state.model?.route) ? AGENT_CLI_WORDS.aiChecks : COPY.reasons[check.reason];
       return { kind: 'unavailable', reason: check.reason, message, cost: action?.kind === 'check' ? cost : null, action };
     }
     case 'ready': {

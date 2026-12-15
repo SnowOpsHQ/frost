@@ -110,7 +110,7 @@ describe('cli-minimal-env', () => {
   test('POSIX: an allowlist, home from main, private TMPDIR, quiet flags', () => {
     for (const route of CLI_ROUTES) {
       const env = cliEnv({ route, source: INHERITED, platform: 'linux', home: '/home/u', tempDir: '/tmp/frost-cli-1/tmp' });
-      expect(env['PATH']).toBe('/usr/bin:/bin');
+      expect(env['PATH']).toBeUndefined(); // Only the launcher supplies the filtered search folders.
       expect(env['HOME']).toBe('/home/u');
       expect(env['USER']).toBe('u');
       expect(env['LANG']).toBe('en_US.UTF-8');
@@ -158,7 +158,7 @@ describe('cli-minimal-env', () => {
       home: 'C:\\Users\\u',
       tempDir: 'C:\\T\\frost-cli-1\\tmp',
     });
-    expect(env['PATH']).toBe('C:\\Windows');
+    expect(env['PATH']).toBeUndefined();
     expect(env['SystemRoot']).toBe('C:\\Windows');
     expect(env['APPDATA']).toBe('C:\\Users\\u\\AppData\\Roaming');
     expect(env['USERPROFILE']).toBe('C:\\Users\\u');
