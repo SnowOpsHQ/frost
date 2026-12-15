@@ -52,8 +52,8 @@ to one named test.
   renders, so the gear (`SETTINGS_BUTTON.section` stays `account`), the menu's Settings…, Mod+, and the
   palette's "Settings" all open the sheet at its top in such a build, focused on that section's
   heading. "Search Console settings" is offered in the palette only while its section is shown
-  (`whileShown`); "Sign in to frost" already needs `signed-out`. Other ways in that ask for Search
-  Console (the start view's checklist) land on the top too.
+  (`whileShown`); "Sign in to frost" already needs `signed-out`. Explore frost also offers Search Console
+  only when configured.
 - **The section list follows the scroll (2026-11-19).** The list marks (`aria-current`) the section in
   view, not only the one last asked for: the last whose heading is at or above a third of the content's
   height from its top, the first while none is, and the last once the content is scrolled to its end
@@ -132,6 +132,7 @@ to one named test.
 - `settings-nav-keeps-a-request-through-layout` — Telemetry asked for near the end of the content; Search Console then left out (the content shorter, its scroll clamped) and the content resized (clamped again): Telemetry stays current through both scrolls the layout caused; a scroll by the user afterwards hands the list back to the section in view.
 - `settings-nav-keeps-a-request-when-the-clamp-is-seen-first` — the other ordering of the same layout: Telemetry asked for; the content already shorter and its scroll clamped when the sheet works out the list again for Search Console leaving, the clamp's scroll event only after that; then the content resized with its clamp seen by the resize before its scroll event (a `ResizeObserver` stands in for jsdom's missing one): Telemetry stays current through both; a scroll by the user to the top hands the list back to Account. The one test guards the scroll handler's clamp branch and `recompute`'s pin together, not either alone.
 - `settings-nav-keeps-a-request-through-a-resize-seen-last` — Telemetry asked for, then the content resized and its scroll clamped, the scroll event before the resize is seen: Telemetry stays current; a scroll by the user to the top hands the list back to Account.
+- `settings-target-survives-async-content` — keep a requested heading in view as sections finish loading above it. A user scroll releases the request.
 
 ## Opening and closing (`apps/desktop/src/renderer/__tests__/settings-open.test.ts`)
 - `settings-opens-on-request` — a request opens Settings on its section and asks for focus each time.

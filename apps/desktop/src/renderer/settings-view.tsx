@@ -119,8 +119,12 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
     const box = content.current;
     if (!box) return;
     const recompute = () => {
-      // The layout may have clamped the scroll (its event can come before or after this): move the pin.
-      if (pinned.current !== null) pin();
+      // A late answer can grow an earlier section without resizing the scroll box. Follow the
+      // requested heading until the user scrolls, without stealing focus from a control.
+      if (pinned.current !== null) {
+        box.querySelector<HTMLElement>(`#${headingId(section)}`)?.scrollIntoView({ block: 'start' });
+        pin();
+      }
       const inView = sectionInViewRef.current();
       setCurrent((last) => (pinned.current !== null && sections.includes(last) ? last : (inView ?? last)));
     };
@@ -128,8 +132,9 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
     if (typeof ResizeObserver === 'undefined') return;
     const resized = new ResizeObserver(recompute);
     resized.observe(box);
+    for (const child of box.querySelectorAll('.settings-section')) resized.observe(child);
     return () => resized.disconnect();
-  }, [sections]);
+  }, [sections, section]);
   // Closed for any reason with focus inside: the sheet's nodes are gone, so focus fell to the body.
   // Checked once this commit's effects ran: a sheet that replaced this one has focused itself by then
   // (React runs this cleanup before the new sheet's mount effect), and keeps focus.

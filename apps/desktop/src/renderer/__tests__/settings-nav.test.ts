@@ -261,6 +261,23 @@ describe('the sheet', () => {
     expect(current()).toEqual([['settings-nav-account', 'true']]);
   });
 
+  // specs/account-settings.feature.md
+  test('settings-target-survives-async-content', async () => {
+    const resized = observeResizes();
+    render();
+    await act(async () => void requestSettings('telemetry'));
+    const { view, scrolled } = layOutContent();
+    const heading = host.querySelector<HTMLElement>('#settings-section-telemetry')!;
+    const align = vi.spyOn(heading, 'scrollIntoView');
+    await resized();
+    expect(align).toHaveBeenCalledWith({ block: 'start' });
+    align.mockClear();
+    view.scrollTop = 400;
+    await scrolled();
+    await resized();
+    expect(align).not.toHaveBeenCalled();
+  });
+
   test('settings-nav-keeps-a-request-when-the-clamp-is-seen-first', async () => {
     const resized = observeResizes();
     store.account = account('signed-out');
