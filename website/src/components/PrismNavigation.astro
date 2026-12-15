@@ -1,0 +1,48 @@
+---
+import { BookOpen, RotateCcwClock, Layers } from "@lucide/astro";
+import { Image } from "astro:assets";
+import prism from "../assets/prism.png";
+import { repository } from "../lib/release";
+import BrandIcon from "./BrandIcon.astro";
+
+const links = [
+  { name: "Features", href: "#features", icon: Layers },
+  { name: "Docs", href: "/docs/", icon: BookOpen },
+  { name: "Changelog", href: repository + "/releases", icon: RotateCcwClock },
+  { name: "GitHub", href: repository },
+];
+---
+<nav class="prism-nav" aria-label="Main">
+  <div class="frosted-fan" aria-hidden="true"></div>
+  <div class="crossing" aria-hidden="true"></div>
+  <svg aria-hidden="true" class="trajectory" width="1" height="1" overflow="visible">
+    <g class="orbit-line" fill="none">
+      <path class="orbit" stroke="currentColor" pathLength="1" />
+      {links.map(() => <circle r="1.7" fill="currentColor" />)}
+    </g>
+    <g class="streams" fill="#b9d8ff38" stroke="#d7e6ff75" stroke-width=".9">
+      {links.map(() => <path />)}
+    </g>
+  </svg>
+  <button type="button" id="prism" aria-label="Open navigation" aria-controls="prism-links" aria-expanded="false" hidden>
+    <span class="sphere">
+      <span class="jewel"><Image src={prism} width={156} alt="" loading="eager" draggable="false" /></span>
+      <span class="glint"></span>
+      <span class="dots"><i></i><i></i><i></i></span>
+    </span>
+  </button>
+  <div id="prism-links">
+    {links.map(({ name, href, icon: Icon }) => (
+      <a href={href}>
+        <span class="drop" aria-hidden="true">
+          <span class="shine"></span>
+          {Icon ? <Icon stroke-width={1.65} /> : <BrandIcon name="github" />}
+        </span>
+        <span class="caption">{name}</span>
+      </a>
+    ))}
+  </div>
+</nav>
+<script>
+  import "../lib/prism";
+</script>

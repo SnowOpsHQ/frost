@@ -1,12 +1,18 @@
 ---
 import { ChevronDown, Download } from "@lucide/astro";
+import clear from "../assets/clear.webp";
+import PrismNavigation from "../components/PrismNavigation.astro";
 import Shell from "../components/Shell.astro";
 import BrandIcon from "../components/BrandIcon.astro";
 import Showcase from "../components/Showcase.astro";
 import { platforms, tag, release } from "../lib/release";
 ---
 <Shell title="frost — Free, open-source SEO browser" description="Audit pages as you browse, compare changes, and ask an AI agent what to fix. Download frost for macOS, Windows, or Linux.">
+  <PrismNavigation slot="navigation" />
   <section class="hero" aria-labelledby="headline">
+    <a class="frost-home" href="#top" aria-label="frost home">
+      <img class="display-clear" src={clear.src} width={clear.width} height={clear.height} alt="frost" fetchpriority="high" />
+    </a>
     <h1 id="headline">The browser <span>for <em>SEO.</em></span></h1>
     <p>Audit pages, track changes, and get help from an AI agent<br /> as you browse. Free and open source.</p>
     <div class="pill split">
@@ -27,35 +33,37 @@ import { platforms, tag, release } from "../lib/release";
   <Showcase />
 </Shell>
 <style>
-  .hero {
-    padding: clamp(36px, 2.85vw, 46px) 0 clamp(38px, 3.23vw, 54px);
-    text-align: center;
+  .hero { padding: clamp(100px, 8.3vw, 136px) 0 clamp(40px, 3.48vw, 60px); text-align: center; }
+  .frost-home { display: block; width: fit-content; max-width: 82%; margin: auto; position: relative; }
+  .display-clear { display: block; width: clamp(264px, 29vw, 452px); max-width: 100%; height: auto; }
+  .frost-home::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    mask: url("../assets/clear.webp") center / contain no-repeat;
+    background: linear-gradient(116deg, transparent 37%, #a7ceff50 43%, white 50%, #effdff83 52%, transparent 61%);
+    background-size: 290% 100%; background-position: 0% center; mix-blend-mode: screen;
+    animation: glint 1.74s ease-in-out .61s backwards;
   }
+  @keyframes glint { from { background-position: 100% center; } }
   h1 {
-    font-size: clamp(3rem, 1rem + 5.6vw, 6.5rem);
-    text-wrap: balance;
-    line-height: 1;
+    font-weight: 510; letter-spacing: -.043em;
+    line-height: 1.13; font-size: clamp(1.95rem, 2.72vw, 2.75rem);
+    margin: clamp(20px, 1.71vw, 28px) auto 0;
   }
   h1 span { display: inline-block; max-width: 100%; }
-  em {
-    color: var(--accent);
-    font-style: normal;
-    letter-spacing: -.06em;
-  }
+  em { color: var(--accent); font-style: normal; font-weight: 535; }
   .hero p {
-    font-weight: 450;
-    color: var(--muted); font-size: var(--lead); line-height: 1.36; letter-spacing: 0;
-    margin: clamp(10px, .7vw, 15px) auto 0;
-    max-width: 90%;
+    font-size: clamp(1rem, 1.306vw, 1.28rem); color: var(--muted);
+    line-height: 1.5; letter-spacing: -.012em; max-width: 90%;
+    margin: clamp(10px, .84vw, 14px) auto 0;
   }
   .split {
     width: fit-content; max-width: calc(100% - 2rem);
-    font-size: clamp(1.125rem, .55rem + 1vw, 1.5rem);
-    margin: clamp(28px, 2.23vw, 38px) auto 0;
+    font-size: clamp(1.055rem, 1.42vw, 1.35rem); font-weight: 535; letter-spacing: -.023em;
+    margin: clamp(23px, 2.05vw, 32px) auto 0;
   }
   .split :is(a, button) {
     display: none; gap: .53em; align-items: center; justify-content: center;
-    min-height: 2.64em; padding: 0 1.2em 0 1.65em; border-radius: 99px 0 0 99px;
+    min-height: 2.8em; padding: 0 1.2em 0 1.65em; border-radius: 99px 0 0 99px;
   }
   .split .static-download { display: flex; border-radius: 99px; padding-inline: 1.4em; }
   :global([data-platform="mac"]) .split .mac,
@@ -68,41 +76,35 @@ import { platforms, tag, release } from "../lib/release";
   .split .choose::before { position: absolute; content: ""; left: 0; height: 50%; border-left: 1px solid currentColor; opacity: .48; }
   .split .choose :global(svg) { width: 1.1em; stroke-width: 2.2; }
   .meta {
-    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .78em;
-    font-size: clamp(.875rem, .5rem + .65vw, 1.125rem); line-height: 1.4;
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .65em; letter-spacing: -.005em;
+    font-size: clamp(.835rem, 1vw, 1rem); line-height: 1.4;
     color: var(--muted);
     margin-top: clamp(12px, .94vw, 16px);
   }
   .meta :is(a, button) { min-block-size: 24px; display: inline-flex; align-items: center; }
-  .meta button { text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+  .meta button { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 58%, transparent); text-underline-offset: .22em; text-decoration-thickness: 1px; }
   .meta .silicon { display: none; }
   :global([data-platform="mac"]) .meta .silicon { display: flex; gap: inherit; }
   .meta :is(a, button):hover { color: var(--blue); }
-  @media (max-width: 62.5rem) {
-    h1 { font-size: clamp(3.25rem, 1rem + 5.8vw, 4.75rem); }
-    .hero p { font-size: 1.0625rem; }
-  }
   @media (max-width: 43.75rem) {
-    .hero { padding: clamp(14px, 4vw, 28px) 0 28px; }
-    h1 { font-size: clamp(2.75rem, 1rem + 9.25vw, 4.6875rem); line-height: .98; }
-    h1 span { display: block; }
+    .hero { padding-block: 114px 30px; }
+    .display-clear { width: clamp(187px, 53vw, 252px); }
+    h1 { font-size: clamp(1.44rem, 6.35vw, 1.93rem); margin-top: 20px; }
+    h1 span { display: inline; }
     .hero p {
-      font-size: clamp(.9375rem, .5rem + 1.8vw, 1.125rem); line-height: 1.38;
-      max-width: min(83%, 25.3125rem); margin-top: 13px; text-wrap: balance;
+      font-size: clamp(.9375rem, 3.85vw, 1rem); line-height: 1.45;
+      max-width: min(85%, 385px); margin-top: 10px; text-wrap: balance;
     }
     .hero br { display: none; }
-    .split { font-size: 1.0625rem; margin-top: 20px; }
-    .split :is(a, button) { min-height: 2.8em; }
-    .meta { font-size: .8125rem; }
+    .split { margin-top: 21px; font-size: 1rem; }
+    .meta { font-size: .79rem; }
   }
   @container page (width <= 23.75rem) {
     .split :is(a, .fallback) { padding-inline: 1em .65em; }
-    .split { font-size: .9375rem; }
-    .meta, .meta .silicon { gap: .45em; font-size: .75rem; }
+    .meta .silicon { gap: .45em; }
   }
   @container page (width < 18rem) {
     .hero { padding-inline: 12px; }
-    h1 { font-size: 2.25rem; }
     .split { max-width: 100%; }
     .split :is(a, .fallback) { padding: .5em .8em; border-radius: inherit; }
     .split .choose { display: none; }

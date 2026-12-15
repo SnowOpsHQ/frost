@@ -58,7 +58,7 @@ const schema = canonical && structuredData({ url: canonical, title, description,
     )}
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href={prism.src} />
-    <link rel="preload" href={spaceGrotesk} as="font" type="font/woff2" crossorigin />
+    {!mobileSky && <link rel="preload" href={spaceGrotesk} as="font" type="font/woff2" crossorigin />}
     <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
     <noscript>
       <style is:inline>
@@ -83,7 +83,7 @@ const schema = canonical && structuredData({ url: canonical, title, description,
       document.documentElement.dataset.platform = platform;
     </script>
   </head>
-  <body class:list={[{ docs: docs || notFound }]}>
+  <body class:list={[{ docs: docs || notFound, home: !docs && !notFound }]}>
     <a class="skip" href="#main">Skip to content</a>
     {mobileSky && (
       <picture class="landscape" aria-hidden="true">
@@ -92,25 +92,27 @@ const schema = canonical && structuredData({ url: canonical, title, description,
         <Image src={alpine} alt="" loading="eager" fetchpriority="high" widths={[1024, 1280, 1536]} sizes="100vw" />
       </picture>
     )}
-    <header class="site-header wrap">
-      <Brand />
-      <nav aria-label="Main">
-        <button type="button" class="menu" aria-label="Toggle navigation" popovertarget="navigation" aria-controls="navigation">
-          <Menu /><X />
-        </button>
-        <div id="navigation" popover="auto">
-          <a href="/#features">Features</a>
-          <a href="/docs/" aria-current={docs ? "page" : undefined}>Docs</a>
-          <a href={`${repository}/releases`}>Changelog</a>
-        </div>
-      </nav>
-      <a class="github" href={repository} aria-label="GitHub">
-        <BrandIcon name="github" /><span>GitHub</span><ArrowUpRight size="1em" />
-      </a>
-    </header>
+    <slot name="navigation">
+      <header class="site-header wrap">
+        <Brand />
+        <nav aria-label="Main">
+          <button type="button" class="menu" aria-label="Toggle navigation" popovertarget="navigation" aria-controls="navigation">
+            <Menu /><X />
+          </button>
+          <div id="navigation" popover="auto">
+            <a href="/#features">Features</a>
+            <a href="/docs/" aria-current={docs ? "page" : undefined}>Docs</a>
+            <a href={`${repository}/releases`}>Changelog</a>
+          </div>
+        </nav>
+        <a class="github" href={repository} aria-label="GitHub">
+          <BrandIcon name="github" /><span>GitHub</span><ArrowUpRight size="1em" />
+        </a>
+      </header>
+    </slot>
     <main id="main" tabindex="-1"><slot /></main>
     <footer class="site-footer wrap">
-      <Brand />
+      <Brand clear={!docs && !notFound} />
       <nav aria-label="Footer">
         <a href="/docs/">Docs</a>
         <a href={repository}>GitHub <ArrowUpRight size="1em" /></a>
@@ -142,9 +144,9 @@ const schema = canonical && structuredData({ url: canonical, title, description,
     window.addEventListener("pagehide", () => dialog.close());
   }
 
-  const header = document.querySelector<HTMLElement>(".site-header")!;
-  const nav = document.querySelector<HTMLElement>("#navigation")!;
-  if ("popover" in HTMLElement.prototype) {
+  const header = document.querySelector<HTMLElement>(".site-header");
+  const nav = document.querySelector<HTMLElement>("#navigation");
+  if (header && nav && "popover" in HTMLElement.prototype) {
     // Fit the links between the brand and GitHub, even with enlarged fonts.
     let lastWidth = 0;
     const observer = new ResizeObserver(() => {

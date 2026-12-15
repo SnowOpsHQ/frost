@@ -76,3 +76,22 @@ sheet.addEventListener("toggle", event => {
   const overhang = row.getBoundingClientRect().bottom - sheet.getBoundingClientRect().bottom;
   if (overhang > 0) sheet.scrollTop += overhang + 4;
 }, true);
+
+// Reflect the pointer in the decorative rim without placing a hit target over the demo.
+const reveal = new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) return;
+  document.body.classList.add("crystallize");
+  reveal.disconnect();
+}, { threshold: .18 });
+reveal.observe(demo);
+
+const ice = demo.querySelector<HTMLElement>(".ice")!;
+const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+demo.addEventListener("pointermove", event => {
+  if (event.pointerType === "touch" || !motion.matches) return;
+  const box = ice.getBoundingClientRect();
+  ice.style.setProperty("--x", event.clientX - box.left + "px");
+  ice.style.setProperty("--y", event.clientY - box.top + "px");
+  ice.classList.add("lit");
+});
+demo.addEventListener("pointerleave", () => ice.classList.remove("lit"));

@@ -54,6 +54,7 @@ After deployment, check HTTPS on both hosts, the redirect for `https://www.frost
 
 Before publishing, check both pages on the production preview.
 
+- At 1024 × 1024 and at 900 × 1600 with a 20px browser default font, choose Features from the prism and click the center of Render profiles in the demo toolbar. Confirm the demo switches to Render profiles and the prism stays closed. A quick mouse click on the prism followed by moving away should dismiss the links.
 - Navigate with Tab, Shift+Tab, arrow keys, Home and End. Open the installer picker, close it with Escape and check that focus returns to the button.
 - Follow links to individual docs sections and confirm the highlighted topic changes. Check that searching for text in an inactive tab reveals its panel in browsers that support `hidden="until-found"`.
 - Try a 320 CSS pixel viewport, 200% text size, dark mode, forced colors and reduced motion. At larger text sizes, scroll the tab strips to reach additional tabs.
@@ -74,4 +75,4 @@ Keep each pair named `seo-<panel id>-{light,dark}.png` using the IDs in `src/lib
 4. Run `npm run ci`, then merge the website update to `main` through a pull request. Cloudflare deploys the site.
 5. Run `npm run check:release -- --live` after deployment. Check that the homepage, installation guide and `/llms.txt` all point to the published release.
 
-The official Crystal Prism icon and social preview come from the [frost brand kit](https://github.com/SnowOpsHQ/frost/tree/v0.1.0-alpha.2/docs/brand). The site uses Space Grotesk, with Geist for the wordmark and app preview. Both fonts are served locally. The alpine backgrounds and the architecture photograph are generated artwork.
+The official Crystal Prism icon and social preview come from the [frost brand kit](https://github.com/SnowOpsHQ/frost/tree/v0.1.0-alpha.2/docs/brand). The homepage uses Geist with the Clear wordmark. The guide and error page retain Space Grotesk. The homepage prism opens on hover, tap or keyboard activation. On mobile it tucks into the top edge while scrolling. The two decorative ice assets follow the preview’s responsive layout. Both fonts are served locally. The alpine backgrounds and the architecture photograph are generated artwork.
