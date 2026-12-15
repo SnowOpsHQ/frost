@@ -213,8 +213,9 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - **Scenario: noindex-page-is-not-indexable** — a page whose only problem is
   `<meta name="googlebot" content="noindex">` scores at most `NOINDEX_SCORE_CAP` and its score
   card says "Not indexable" and names googlebot.
-- **Scenario: empty-tab-shows-hint** — an empty tab shows the sidebar's hint, no score; the rail
-  lists all eleven panels (`SEO_PANELS`; Content and JavaScript since Phase 2.5), each with a status.
+- **Scenario: empty-tab-shows-hint** — on an empty tab, Overview shows a hint and “No page selected”
+  in the SEO Sheet footer. Omit the score and Audit action. Reserve “Audit unavailable” for an
+  actual unavailable response. The SEO Rail lists every panel in `SEO_PANELS` with its status.
 - **Scenario: narrow-window-keeps-page-usable** — with the chrome 500 px wide the tab's view keeps
   `PAGE_MIN_WIDTH` less the page sheet's inset at both sides (312px), the sidebar narrows (the rail stays), and a click in the page still lands.
 

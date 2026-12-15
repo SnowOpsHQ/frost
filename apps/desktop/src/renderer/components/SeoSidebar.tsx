@@ -662,7 +662,7 @@ export function SeoSidebar({
   }, [tabId, highlight, panel, open]);
   const current = SEO_PANELS.find((p) => p.id === panel)!;
   // Tools without scored checks publish their own footer status.
-  const audited = !sample && current.categories.length > 0;
+  const audited = !sample && tab !== undefined && response !== null && current.categories.length > 0;
   const status = sample ? 'Practice only' : (toolStatus ?? 'No page selected');
   const ready = response?.status === 'ready' ? response : null;
   const address = ready?.url ?? tab?.url ?? '';

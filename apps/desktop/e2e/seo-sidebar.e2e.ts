@@ -190,6 +190,8 @@ test.afterAll(async () => {
 test('empty-tab-shows-hint', async () => {
   await expect(sidebar()).toHaveAttribute('data-open', 'true');
   await expect(page.getByTestId('seo-empty')).toBeVisible();
+  await expect(sidebar().locator('.seo-foot [role="status"]')).toHaveText('No page selected');
+  await expect(page.getByTestId('seo-rerun')).toHaveCount(0);
   await expect(score()).toHaveCount(0);
   // The rail lists every panel, and every one is built now (Schema, Indexability, Page Speed and
   // Compliance have suites of their own: seo-schema, seo-indexability, seo-speed and
