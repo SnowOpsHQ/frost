@@ -17,7 +17,7 @@ import { createMcpManager, createMcpSecrets, createMemoryMcpStore, nodeMcpDeps, 
 import type { AiSearchContext } from '@app/specs/ai-search.spec';
 import { resolveAgentPorts, type AgentPorts } from './ports';
 import { createAgent, type AgentElectron } from './index';
-import { cliAvailable, runCli } from './cli';
+import { cliAvailable, finishPendingCliStops, runCli } from './cli';
 import { createAgentSession } from './session';
 import { createAgentCheckPort, type AgentSessionWithChecks } from './check-port';
 import { createSkillFiles, type SkillFileDialogs, type SkillFilesFs } from './skill-files';
@@ -309,6 +309,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
     mcp.killAll();
     void mcp.dispose();
     agent.dispose();
+    finishPendingCliStops();
   });
   // The AI checks' port (Phase 9 Task 10, `check-port.ts`): the host's check transport, main's own route and model.
   return Object.assign(session, { checks: createAgentCheckPort({ host: agent.host, settings: agent.settings, credentials: agent.credentials, chatgpt: agent.chatgpt, onKeysChange, start: () => agent.start() }) });

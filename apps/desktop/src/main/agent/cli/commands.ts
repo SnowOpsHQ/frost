@@ -83,7 +83,7 @@ const parseJson = (text: string): unknown => {
 
 /** The reply text, trailing whitespace removed; an empty one is a failed call. */
 function replyText(route: CliRoute, text: string): string {
-  const trimmed = text.replace(/\s+$/u, '');
+  const trimmed = text.trimEnd();
   if (trimmed === '') throw new CliFailure('failed', route);
   return trimmed;
 }

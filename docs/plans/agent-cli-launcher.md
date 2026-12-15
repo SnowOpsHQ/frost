@@ -6,7 +6,7 @@ Part of [Local CLI routes](agent-cli-routes.md). Acceptance:
 
 This note records, in our own words, what we learned from each installed program's `--help` and
 its public documentation. It is the reference for the fixed command lines. Versions checked on
-2026-12-14: Claude Code 2.1.346, Antigravity CLI 1.5.30, Pi (package of the same date). No
+2026-12-14 were Claude Code 2.1.346, Antigravity CLI 1.5.30 and Pi 1.10.0. No
 provider was called and no credential was read while writing it.
 
 ## Interface
@@ -32,9 +32,9 @@ stderr goes to the null device, because it can contain account or diagnostic tex
 `result`, `subtype` `success`, `is_error` false and the text in `result`.
 
 Controls used:
-- `--safe-mode` turns off CLAUDE.md files, skills, installed plugins, hooks, MCP servers, custom
-  commands and agents. It keeps the user's normal sign-in. `--bare` would also do this, but it reads
-  only an API key, so a subscription sign-in would not work there. frost does not use it.
+- `--safe-mode` turns off CLAUDE.md files, skills, installed plugins, user hooks, MCP servers,
+  custom commands and agents. It keeps the user's normal sign-in. Organization policies and
+  managed hooks may still apply.
 - `--tools ''` removes every built-in tool. `--strict-mcp-config` with no `--mcp-config` loads no
   MCP server. `--disable-slash-commands` turns off skills and commands.
   `--permission-prompts none` denies anything that would wait for a person. `--no-chrome` turns off
@@ -80,9 +80,10 @@ Controls used:
 
 ## Environment
 
-The environment is an allowlist. It contains locale and time zone; `PATH`; the home folder from
-main and the account names; the XDG folders and the D-Bus session address with `XDG_RUNTIME_DIR`
-(a CLI may keep its sign-in in the system keyring); proxy and CA-bundle settings; and the Windows
+The environment is an allowlist. `PATH` uses the same absolute folders as executable detection,
+so tools launched from Finder can find their interpreters. The other entries include locale and
+time zone, the home folder from main, account names, XDG folders, the D-Bus session address
+with `XDG_RUNTIME_DIR` for sign-in, proxy and CA-bundle settings, and the Windows
 system and profile folders. It also contains the route's own config-folder variable
 (`CLAUDE_CONFIG_DIR`, `PI_CODING_AGENT_DIR`). `TMPDIR` (Windows: `TEMP` and `TMP`) points into the
 run's private folder. `NO_COLOR=1` and `TERM=dumb` are set. Nothing else passes. That includes
@@ -94,10 +95,12 @@ key from frost or the user's shell.
 
 Each call creates `frost-cli-XXXX/` in the system temp folder with owner-only permissions. Inside
 it are an empty `work/` (the working directory) and a `tmp/`. The whole folder is removed after the
-process closes, or after twice the grace period if it never closes.
+process closes, or after twice the grace period if an inherited pipe stays open. In that case
+frost closes the pipe and discards any incomplete reply.
 
 On POSIX the child leads its own process group. Every end of a call (success, failure, too much
-output, abort) sends `SIGTERM` to the group, then `SIGKILL` after `stopGraceMs`. This also stops
+output, abort) sends `SIGTERM` to the group. If the group still exists, frost sends `SIGKILL`
+after `stopGraceMs`, or immediately when the app quits. This also stops
 anything the CLI started, and lets stdout close when a leftover child still holds it. On Windows,
 while the process is still running, the tree is force-ended with
 `%SystemRoot%\System32\taskkill.exe /T /F` (absolute path). An exited process is never signalled,

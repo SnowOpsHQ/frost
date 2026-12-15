@@ -18,6 +18,7 @@ import { AI_CHECK_LIMITS } from '@app/specs/ai-checks.spec';
 import { cliModelId, cliRequestUrl, isAllowedModelRequest, isCliRoute, MODEL_REQUESTS, MODEL_ROUTES, type CliRoute, type HttpModelRoute } from '@app/specs/agent-tools.spec';
 import type { ChatgptAuth, ChatgptTokenFailure } from './chatgpt/service';
 import { createStreamScanner, readErrorAnswer } from './chatgpt/responses';
+import { CliFailure } from './cli/failure';
 import type { CredentialStore } from './credentials';
 import type { AgentFetchEvent, AgentHost } from './host';
 import { coalescedLog } from './log';
@@ -405,9 +406,9 @@ export function createModelProxy(deps: ModelProxyDeps): ModelProxy {
     try {
       const text = await deps.runCli(route, input.data.prompt, entry.controller.signal);
       if (!entry.settled) await stream(requestId, entry, new Response(text));
-    } catch {
+    } catch (error) {
       // Never pass on CLI diagnostics, which can quote the request or account.
-      fail(requestId, entry, 'network');
+      fail(requestId, entry, error instanceof CliFailure && error.code === 'too-large' ? 'too-large' : 'network');
     }
   };
 

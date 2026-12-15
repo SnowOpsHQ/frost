@@ -9,7 +9,7 @@ import { createCliLauncher, type CliChild, type CliLauncherDeps, type CliSpawnOp
 /** A child process whose stdout the test writes and whose stdin it reads. */
 function fakeChild(pid = 4242) {
   const events = new EventEmitter();
-  const stdout = new EventEmitter();
+  const stdout = Object.assign(new EventEmitter(), { destroy: vi.fn() });
   const stdinEvents = new EventEmitter();
   const written: string[] = [];
   const signals: string[] = [];
@@ -26,7 +26,7 @@ function fakeChild(pid = 4242) {
       },
       on: (event: string, listener: (error: unknown) => void) => stdinEvents.on(event, listener),
     },
-    stdout: { on: (event: string, listener: (chunk: Buffer) => void) => stdout.on(event, listener) },
+    stdout,
     on: ((event: string, listener: Parameters<EventEmitter['on']>[1]) => events.on(event, listener)) as CliChild['on'],
     kill: (signal?: NodeJS.Signals) => {
       signals.push(`child:${signal ?? 'SIGTERM'}`);
@@ -35,10 +35,12 @@ function fakeChild(pid = 4242) {
   };
   return {
     child,
+    stdout,
     written,
     signals,
     stdinEnded: () => ended,
     stdinError: (error: unknown) => stdinEvents.emit('error', error),
+    stdoutError: (error: unknown) => stdout.emit('error', error),
     out: (text: string | Buffer) => stdout.emit('data', typeof text === 'string' ? Buffer.from(text) : text),
     finish: (code: number | null, signal: string | null = null) => {
       events.emit('exit', code, signal);
@@ -178,6 +180,18 @@ describe('cli-prompt-bounds', () => {
   });
 });
 
+test('cli-child-path: a Finder launch can find the interpreter for an installed script', async () => {
+  const t = setup({ pathEnv: '/usr/bin::./bin:/bin', home: '/Users/u' }, 'darwin');
+  t.executables.clear();
+  t.executables.add('/opt/homebrew/bin/pi');
+  const run = t.launcher.runCli('pi', 'hello', new AbortController().signal);
+  const fake = await spawnedChild(t);
+  fake.out('answer');
+  fake.finish(0);
+  await expect(run).resolves.toBe('answer');
+  expect(t.spawned[0]?.options.env['PATH']).toBe('/usr/bin:/bin:/Users/u/.local/bin:/opt/homebrew/bin:/usr/local/bin');
+});
+
 describe('cli-spawn-options and cli-prompt-on-stdin', () => {
   test('fixed command and argv, private cwd, minimal env, no shell, own group, stderr ignored', async () => {
     const t = setup();
@@ -287,6 +301,19 @@ describe('cli-parse-failures (process)', () => {
   });
 });
 
+test.each(['pipe', 'encoding'])('cli-unreadable-stdout: %s error discards partial text', async (kind) => {
+  const t = setup();
+  const run = t.launcher.runCli('pi', 'hi', new AbortController().signal);
+  const fake = await spawnedChild(t);
+  fake.out('partial');
+  if (kind === 'pipe') fake.stdoutError(new Error('private error'));
+  else fake.out(Buffer.from([0xff]));
+  fake.finish(0);
+  const error = await failureOf(run);
+  expect(error.code).toBe('bad-output');
+  expect(error.message).not.toMatch(/partial|private/);
+});
+
 describe('cli-bounded-stdout', () => {
   test('stdout over the cap stops the process and rejects too-large', async () => {
     const t = setup();
@@ -296,6 +323,46 @@ describe('cli-bounded-stdout', () => {
     for (let sent = 0; sent <= CLI_LAUNCHER_LIMITS.maxStdoutBytes; sent += chunk.length) fake.out(chunk);
     expect((await failureOf(run)).code).toBe('too-large');
     expect(t.groupSignals).toContain('4242:SIGTERM');
+  });
+});
+
+test('cli-exit-drain: an inherited stdout handle cannot stall a completed Windows process', async () => {
+  const t = setup({}, 'win32');
+  const run = t.launcher.runCli('claude-code', 'hi', new AbortController().signal);
+  const fake = await spawnedChild(t);
+  fake.out(claudeReply('partial'));
+  fake.exit(0);
+  vi.advanceTimersByTime(CLI_LAUNCHER_LIMITS.stopGraceMs * 2);
+  expect(fake.stdout.destroy).toHaveBeenCalledTimes(1);
+  expect((await failureOf(run)).code).toBe('bad-output');
+  expect(t.trees).toEqual([]);
+});
+
+describe('cli-quit-cleanup', () => {
+  test('finish pending process group stops immediately on quit, exactly once', async () => {
+    const t = setup();
+    const controller = new AbortController();
+    const run = t.launcher.runCli('pi', 'x', controller.signal);
+    await spawnedChild(t);
+    controller.abort();
+    await failureOf(run);
+    t.launcher.finishPendingStops();
+    expect(t.groupSignals).toEqual(['4242:SIGTERM', '4242:SIGKILL']);
+    t.launcher.finishPendingStops();
+    vi.advanceTimersByTime(CLI_LAUNCHER_LIMITS.stopGraceMs);
+    expect(t.groupSignals).toHaveLength(2);
+  });
+
+  test('a missing group on exit is never signalled again', async () => {
+    const t = setup();
+    const run = t.launcher.runCli('pi', 'x', new AbortController().signal);
+    const fake = await spawnedChild(t);
+    t.killGroupGone();
+    fake.out('answer');
+    fake.finish(0);
+    await run;
+    vi.advanceTimersByTime(CLI_LAUNCHER_LIMITS.stopGraceMs);
+    expect(t.groupSignals).toEqual(['4242:SIGTERM']);
   });
 });
 

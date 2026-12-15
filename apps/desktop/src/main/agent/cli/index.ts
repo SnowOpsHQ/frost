@@ -13,6 +13,11 @@ export { createCliLauncher, type CliLauncher, type CliLauncherDeps } from './lau
 let launcher: CliLauncher | null = null;
 const defaultLauncher = (): CliLauncher => (launcher ??= createCliLauncher(nodeCliDeps()));
 
+/** Complete any pending grace periods synchronously on app quit. */
+export function finishPendingCliStops(): void {
+  launcher?.finishPendingStops();
+}
+
 /** Whether the route's executable is installed (looked up, never started). */
 export async function cliAvailable(route: CliRoute): Promise<boolean> {
   return defaultLauncher().cliAvailable(route);

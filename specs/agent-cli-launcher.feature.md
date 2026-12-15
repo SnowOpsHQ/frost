@@ -42,6 +42,8 @@ falls back to another route.
   POSIX, with stderr discarded → `cli-spawn-options`
 
 ## Environment and working directory
+- Scenario: the child uses the same absolute search folders as detection, including the macOS
+  install folders so script interpreters can be found from Finder → `cli-child-path`
 - Scenario: the environment is an allowlist: locale, the user's home and account names, main's
   `PATH`, XDG folders and the session bus (for the CLI's own login and keyring), proxy and CA
   settings, Windows system folders, and the route's own config folder variable
@@ -52,6 +54,10 @@ falls back to another route.
   after the process ends, on success and on failure → `cli-private-cwd`
 
 ## Reply
+- Scenario: a broken output stream or invalid UTF-8 rejects `bad-output` without returning a
+  partial reply or exposing the stream error → `cli-unreadable-stdout`
+- Scenario: removing trailing whitespace takes linear time even for long runs of spaces in the
+  middle of a reply → `cli-linear-reply`
 - Scenario: the reply is the final assistant text with trailing whitespace removed: Claude Code's
   JSON `result` (`type` `result`, `subtype` `success`, `is_error` false); Antigravity's first
   `result` event with status `SUCCESS`; Pi's stdout. → `cli-parse-final-text`
@@ -61,6 +67,11 @@ falls back to another route.
   `too-large` → `cli-bounded-stdout`
 
 ## Stop and cleanup
+- Scenario: on app quit, immediately finish any pending POSIX group kills after the agent stops.
+  Never schedule a second signal for a group already gone when its leader exited.
+  → `cli-quit-cleanup`
+- Scenario: if a descendant holds stdout open after the parent exits, allow a bounded drain
+  period and then reject the incomplete reply and close the pipe → `cli-exit-drain`
 - Scenario: an aborted signal (before or during the run) rejects `aborted` at once; the process
   group gets `SIGTERM`, then `SIGKILL` after `CLI_LAUNCHER_LIMITS.stopGraceMs`. On Windows the
   process tree is force-ended with the system `taskkill.exe` by absolute path.

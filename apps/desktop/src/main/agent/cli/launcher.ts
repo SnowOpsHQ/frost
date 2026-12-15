@@ -21,7 +21,11 @@ export interface CliChild {
     end(): void;
     on(event: 'error', listener: (error: unknown) => void): unknown;
   } | null;
-  readonly stdout: { on(event: 'data', listener: (chunk: Buffer) => void): unknown } | null;
+  readonly stdout: {
+    destroy(): void;
+    on(event: 'data', listener: (chunk: Buffer) => void): unknown;
+    on(event: 'error', listener: (error: unknown) => void): unknown;
+  } | null;
   on(event: 'error', listener: (error: NodeJS.ErrnoException) => void): unknown;
   on(event: 'exit' | 'close', listener: (code: number | null, signal: string | null) => void): unknown;
   kill(signal?: NodeJS.Signals): boolean;
@@ -69,14 +73,16 @@ export interface CliLauncherDeps {
 export interface CliLauncher {
   cliAvailable(route: CliRoute): Promise<boolean>;
   runCli(route: CliRoute, prompt: string, signal: AbortSignal): Promise<string>;
+  /** Called after aborting all turns on quit, when grace timers may never fire. */
+  finishPendingStops(): void;
 }
 
 export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
   const posix = deps.platform !== 'win32';
   const graceMs = deps.stopGraceMs ?? CLI_LAUNCHER_LIMITS.stopGraceMs;
-
-  const resolve = (route: CliRoute) =>
-    resolveCliExecutable(CLI_EXECUTABLES[route], cliSearchFolders({ pathEnv: deps.pathEnv, platform: deps.platform, home: deps.home }), deps.platform, deps.isExecutable);
+  const pendingStops = new Set<() => void>();
+  const folders = cliSearchFolders(deps);
+  const resolve = (route: CliRoute) => resolveCliExecutable(CLI_EXECUTABLES[route], folders, deps.platform, deps.isExecutable);
 
   const removeQuietly = (dir: string) => {
     deps.removeDir(dir).catch(() => undefined);
@@ -88,7 +94,10 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
       try {
         child = deps.spawn(executable, CLI_ARGS[route], {
           cwd: dir.cwd,
-          env: cliEnv({ route, source: deps.env, platform: deps.platform, home: deps.home, tempDir: dir.tmp }),
+          env: {
+            ...cliEnv({ route, source: deps.env, platform: deps.platform, home: deps.home, tempDir: dir.tmp }),
+            PATH: folders.join(posix ? ':' : ';'),
+          },
           stdio: ['pipe', 'pipe', 'ignore'],
           shell: false,
           windowsHide: true,
@@ -105,6 +114,7 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
       let gone = false;
       let removed = false;
       let terminating = false;
+      let drainTimer: ReturnType<typeof setTimeout> | undefined;
       let exitCode: number | null = null;
       let chunks: Buffer[] = [];
       let size = 0;
@@ -112,6 +122,7 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
       const removeOnce = () => {
         if (removed) return;
         removed = true;
+        clearTimeout(drainTimer);
         removeQuietly(dir.root);
       };
 
@@ -129,12 +140,13 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
         if (typeof child.pid === 'number') {
           try {
             deps.killGroup(child.pid, sig);
-            return;
+            return true;
           } catch {
             // No such group any more: try the child itself.
           }
         }
         signalChild(sig);
+        return !exited;
       };
 
       /** Stops the process and what it started, once; removes the folder once it has gone (or after a cap). */
@@ -142,9 +154,16 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
         if (terminating) return;
         terminating = true;
         if (posix) {
-          signalGroup('SIGTERM');
-          const kill = setTimeout(() => signalGroup('SIGKILL'), graceMs);
-          (kill as { unref?: () => void }).unref?.();
+          if (signalGroup('SIGTERM')) {
+            const forceStop = () => {
+              pendingStops.delete(forceStop);
+              clearTimeout(kill);
+              signalGroup('SIGKILL');
+            };
+            const kill = setTimeout(forceStop, graceMs);
+            kill.unref();
+            pendingStops.add(forceStop);
+          }
         } else if (!exited) {
           // Windows has no process group to signal and an exited pid may be reused: only while it runs.
           if (typeof child.pid === 'number') {
@@ -158,8 +177,13 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
         }
         if (gone) removeOnce();
         else {
-          const cap = setTimeout(removeOnce, graceMs * 2);
-          (cap as { unref?: () => void }).unref?.();
+          drainTimer = setTimeout(() => {
+            // A descendant can keep the pipe open even after the CLI exits.
+            settle(() => rejectPromise(new CliFailure('bad-output', route)));
+            child.stdout?.destroy();
+            removeOnce();
+          }, graceMs * 2);
+          drainTimer.unref();
         }
       };
 
@@ -194,13 +218,14 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
         gone = true;
         if (exitCode === null) exitCode = code;
         if (!settled) {
-          const stdout = Buffer.concat(chunks).toString('utf8');
+          const output = chunks;
           settle(() => {
             if (exitCode !== 0) {
               rejectPromise(new CliFailure('failed', route));
               return;
             }
             try {
+              const stdout = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(output));
               resolvePromise(parseCliReply(route, stdout));
             } catch (error) {
               rejectPromise(error instanceof CliFailure ? error : new CliFailure('bad-output', route));
@@ -214,6 +239,7 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
         settle(() => rejectPromise(new CliFailure('spawn-failed', route)));
         return;
       }
+      child.stdout.on('error', () => settle(() => rejectPromise(new CliFailure('bad-output', route))));
       child.stdout.on('data', (chunk: Buffer) => {
         if (settled) return;
         size += chunk.length;
@@ -235,6 +261,10 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
   }
 
   return {
+    finishPendingStops() {
+      for (const forceStop of pendingStops) forceStop();
+    },
+
     async cliAvailable(route) {
       if (!isCliRoute(route)) return false;
       return (await resolve(route)) !== null;

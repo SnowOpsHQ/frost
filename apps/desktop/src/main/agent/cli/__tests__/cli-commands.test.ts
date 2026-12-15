@@ -90,6 +90,13 @@ describe('cli-prompt-on-stdin', () => {
   });
 });
 
+test('cli-linear-reply: long internal whitespace does not block the main process', () => {
+  const reply = 'first' + ' '.repeat(48_000) + 'last';
+  const start = performance.now();
+  expect(parseCliReply('pi', reply + '  \n')).toBe(reply);
+  expect(performance.now() - start).toBeLessThan(500);
+});
+
 describe('cli-parse-final-text', () => {
   test('Claude Code: the JSON result field', () => {
     const stdout = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Hello there.\n', session_id: 'x', total_cost_usd: 0 });

@@ -4,6 +4,7 @@ import type { MainToRuntimeMessage } from '@app/specs/agent-protocol.schema';
 import { AGENT_PROXY_LIMITS } from '@app/specs/agent-proxy.spec';
 import { CLI_ROUTES, cliModelId, cliRequestUrl, DEFAULT_MODEL_ID, MODEL_REQUESTS, type CliRoute } from '@app/specs/agent-tools.spec';
 import { createCheckHarness } from './check-harness';
+import { CliFailure } from '../cli/failure';
 
 afterEach(() => vi.useRealTimers());
 
@@ -52,6 +53,14 @@ test('cli-proxy: rejects other routes, headers, programs and arguments, even on 
   }
   expect(h.runCli).not.toHaveBeenCalled();
   expect(h.fetch).not.toHaveBeenCalled();
+  h.host.dispose();
+});
+
+test('cli-proxy: an oversized reply retains its error code', async () => {
+  const h = await setup('pi', async () => { throw new CliFailure('too-large', 'pi'); });
+  h.runtime.post(request('pi'));
+  await h.flush();
+  expect(h.answersTo('r1')).toMatchObject([{ type: 'fetch.error', code: 'too-large' }]);
   h.host.dispose();
 });
 

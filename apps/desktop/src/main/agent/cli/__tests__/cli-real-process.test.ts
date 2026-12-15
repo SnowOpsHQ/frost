@@ -48,6 +48,15 @@ afterEach(() => {
 });
 
 describe.skipIf(!posix)('cli-real-process', () => {
+  test('cli-child-path: an env node shebang works from a per-user install outside PATH', async () => {
+    const local = path.join(scratch, '.local/bin');
+    fs.mkdirSync(local, { recursive: true });
+    fs.symlinkSync(process.execPath, path.join(local, 'node'));
+    fs.writeFileSync(path.join(local, 'pi'), '#!/usr/bin/env node\nprocess.stdin.resume(); console.log("ok");\n', { mode: 0o700 });
+    const launcher = createCliLauncher({ ...nodeCliDeps(), home: scratch, pathEnv: bin, env: { PATH: bin } });
+    await expect(launcher.runCli('pi', 'hello', new AbortController().signal)).resolves.toBe('ok');
+  });
+
   test('a fake claude answers from stdin, in an empty private folder, with the minimal env', async () => {
     fakeCli(
       'claude',

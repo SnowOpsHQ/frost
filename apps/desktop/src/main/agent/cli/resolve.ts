@@ -25,7 +25,7 @@ export function cliSearchFolders(input: CliSearchInput): string[] {
   const seen = new Set<string>();
   const kept: string[] = [];
   for (const folder of folders) {
-    if (folder === '' || !p.isAbsolute(folder)) continue;
+    if (!p.isAbsolute(folder) || /[\0\r\n]/.test(folder) || folder.includes(p.delimiter)) continue;
     const key = win ? folder.toLowerCase() : folder;
     if (seen.has(key)) continue;
     seen.add(key);
