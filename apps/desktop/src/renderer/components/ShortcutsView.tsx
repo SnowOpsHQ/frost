@@ -16,13 +16,12 @@ import { closeCrawl, onCrawlOpened } from './crawl/crawl-sheet';
 import { closeAiAnswers, onAiAnswersOpened } from './ai-answers/ai-answers-sheet';
 import { closeScreenshotEditor, onScreenshotEditorOpened } from '../screenshot-editor';
 import { createWatchStore } from '../settings-store';
-import { markSetupStep } from './SetupChecklist';
 import '../help.css';
 
 // The keyboard shortcuts screen (Phase 11 Task 11, SL-118; acceptance `help.feature.md`), and what the
 // Help sheets share. A sheet fills the page column while open (the page area below is laid out
 // zero-high by `help.css`, so the tab's view never covers it). It opens from Help › Keyboard Shortcuts
-// (Mod+/; main's `help.watch` counter), the palette and the setup checklist; it closes on Close, Esc,
+// (Mod+/; main's `help.watch` counter), the palette and Explore frost; it closes on Close, Esc,
 // a page change, and another sheet opening (Help, Settings, History, Projects, the screenshot editor: one at a time). The table is `KEYBOARD_SHORTCUTS` as
 // this platform shows it (⌘ on macOS, Ctrl elsewhere). Every string is frost's own.
 
@@ -63,7 +62,7 @@ export interface HelpSheetProps {
  * Settings (unless a sign-in waits for its confirmation there; then it stays shut and `show` answers
  * `false`), Projects, the screenshot editor and History; it closes when the other Help sheet,
  * Settings, Projects, the screenshot editor or History opens, and when another tab shows or a new document commits in this one. It opens on a request for
- * it (the palette, the checklist, the menu's counter: its first value is history). `focusSeq` rises
+ * it (the palette, the Start View, the menu's counter: its first value is history). `focusSeq` rises
  * with every request. An alias can request the same sheet with a different initial choice
  * (Report an Issue opens Feedback with Bug report selected).
  */
@@ -185,10 +184,6 @@ function Keys({ shortcut }: { readonly shortcut: KeyboardShortcut }) {
 /** The App slot: the keyboard shortcuts sheet while it is open. */
 export function ShortcutsSheet(props: HelpSheetProps) {
   const { open, focusSeq, close } = useHelpSheet('shortcuts', props);
-  // Opening it is the checklist's "Learn the keyboard shortcuts".
-  useEffect(() => {
-    if (open) markSetupStep('shortcuts');
-  }, [open]);
   if (!open) return null;
   return (
     <HelpSheetFrame testId="shortcuts-view" title={SHORTCUTS_TEXT.title} closeLabel={SHORTCUTS_TEXT.close} focusSeq={focusSeq} onClose={close}>

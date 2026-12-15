@@ -1,5 +1,5 @@
 /**
- * Help, keyboard shortcuts, What's New and the new-tab setup checklist (Phase 11 Task 11, SL-005,
+ * Help, keyboard shortcuts, What's New and Explore frost (Phase 11 Task 11, SL-005,
  * SL-117, SL-118, SL-126; plan Decisions 14–15; acceptance `help.feature.md`). Plain values with no
  * Zod, so the chrome renderer can use them (its strict Trusted Types CSP blocks Zod's eval probe). The
  * release notes and Help schemas are in `whats-new.schema.ts` and `feedback.schema.ts`.
@@ -218,7 +218,7 @@ export type HelpLink = keyof typeof HELP_URLS;
 export const FROST_REPOSITORY_URL = 'https://github.com/SnowOpsHQ/frost' as const;
 
 /** What a Help menu item does (`diagnostics`: Task 12's Export Diagnostics… sheet). */
-export type HelpMenuAction = 'feedback' | 'report-issue' | 'shortcuts' | 'whats-new' | 'link' | 'diagnostics';
+export type HelpMenuAction = 'explore' | 'feedback' | 'report-issue' | 'shortcuts' | 'whats-new' | 'link' | 'diagnostics';
 
 export interface HelpMenuItem {
   readonly id: string;
@@ -240,6 +240,7 @@ export const HELP_MENU = {
   label: 'Help',
   role: 'help',
   items: [
+    { id: 'help-explore', label: 'Explore frost', action: 'explore', group: 0 },
     { id: 'help-shortcuts', label: 'Keyboard Shortcuts', action: 'shortcuts', shortcut: SHORTCUTS_SHORTCUT, group: 0 },
     { id: 'help-whats-new', label: 'What’s New', action: 'whats-new', group: 0 },
     { id: 'help-frost', label: 'frost Help', action: 'link', link: 'help', group: 1 },
@@ -251,7 +252,7 @@ export const HELP_MENU = {
 } as const;
 
 /** The sheets Help opens in the chrome (`diagnostics`: Task 12's Export Diagnostics…). */
-export const HELP_SHEETS = ['shortcuts', 'whats-new', 'diagnostics', 'feedback', 'report-issue'] as const;
+export const HELP_SHEETS = ['explore', 'shortcuts', 'whats-new', 'diagnostics', 'feedback', 'report-issue'] as const;
 export type HelpSheet = (typeof HELP_SHEETS)[number];
 
 /**
@@ -267,6 +268,7 @@ export const MAX_PENDING_HELP_WATCHES = 4;
 
 /** The palette's Help actions (group `browser`). */
 export const HELP_PALETTE_ACTIONS = [
+  { id: 'help.explore', label: 'Explore frost', keywords: ['help', 'sample', 'audit', 'getting started', 'headings'] },
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', keywords: ['keys', 'hotkeys', 'help', 'cheat sheet'] },
   { id: 'help.whats-new', label: 'What’s new in frost', keywords: ['release notes', 'changes', 'version', 'help'] },
   { id: 'help.open-help', label: 'frost Help', keywords: ['docs', 'documentation', 'readme', 'support'] },
@@ -308,51 +310,13 @@ export const WHATS_NEW_TEXT = {
   empty: 'No release notes are bundled with this build.',
 } as const;
 
-// ---- The setup checklist --------------------------------------------------------------------------
-
-/**
- * The new-tab page's setup checklist (Decision 15), in order. Each is derived from state the chrome
- * already reads, nothing remote: `agent` from the agent's setup (`setup.ready`), `search-console` from
- * `gsc.watch` (`connected`), `project` from `projects.list` (a project besides Unfiled), `privacy` and
- * `shortcuts` from the chrome's own record (`SETUP_CHECKLIST_STORAGE_KEY`) that the Telemetry settings
- * and the shortcuts screen were opened. Each item's button opens where it is done.
- */
-export const SETUP_CHECKLIST_ITEMS = [
-  { id: 'agent', label: 'Set up the AI agent', action: 'Open agent settings' },
-  { id: 'search-console', label: 'Connect Search Console', action: 'Open Search Console settings' },
-  { id: 'project', label: 'Create a project', action: 'Open projects' },
-  { id: 'privacy', label: 'Review your privacy settings', action: 'Open privacy settings' },
-  { id: 'shortcuts', label: 'Learn the keyboard shortcuts', action: 'Show shortcuts' },
-] as const;
-export type SetupChecklistItemId = (typeof SETUP_CHECKLIST_ITEMS)[number]['id'];
-
-/**
- * The items the checklist lists (help.feature.md, "Only what this build has"): every one but
- * `search-console` while main says this build has no Search Console client (`gsc.watch`'s
- * `configured: false`, when Settings leaves that section out too: `settingsSectionsShown`). Until main
- * answers (`null`/`undefined`) every item shows, as Settings shows every section.
- */
-export function setupItemsShown(gscConfigured: boolean | null | undefined): (typeof SETUP_CHECKLIST_ITEMS)[number][] {
-  return SETUP_CHECKLIST_ITEMS.filter((item) => item.id !== 'search-console' || gscConfigured !== false);
-}
-
-/**
- * The chrome's own `localStorage` key (app://app, like `SIDEBAR_STORAGE_KEY`): JSON
- * `{ dismissed, privacy, shortcuts }` booleans. Anything else reads as all `false`.
- */
-export const SETUP_CHECKLIST_STORAGE_KEY = 'frost.setup-checklist' as const;
-
-export const SETUP_CHECKLIST_TEXT = {
-  title: 'Get started',
-  dismiss: 'Hide this checklist',
-  done: 'Done',
-  progress: (done: number, total: number) => `${done} of ${total} done`,
+/** The optional first audit invitation and the local practice page (help.feature.md). */
+export const EXPLORE_FROST = {
+  title: 'Explore frost',
+  close: 'Close Explore frost',
+  hint: 'Open a page to discover SEO issues and suggested fixes.',
+  action: 'Try a sample audit',
+  dismiss: 'Dismiss',
+  hiddenKey: 'frost.start-hint-hidden',
+  legacyKey: 'frost.setup-checklist',
 } as const;
-
-/**
- * The checklist's layout (help.feature.md, Chrome: setup-checklist-layout). A card at least this wide (its
- * content box, px) lays each row out as three aligned columns: the step mark, the label, and the action, every
- * action as wide as the widest so their left and right edges line up. Narrower (the page area beside the SEO
- * sidebar in a narrow window), each action goes under its label, at the label's left edge.
- */
-export const SETUP_CHECKLIST_COLUMNS_MIN_PX = 440;

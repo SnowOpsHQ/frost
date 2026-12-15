@@ -33,6 +33,7 @@ function fakeCommands() {
     openCommandPalette: vi.fn(),
     toggleDevtools: vi.fn(),
     clearBrowsingData: vi.fn(),
+    showExplore: vi.fn(),
     showShortcuts: vi.fn(),
     showWhatsNew: vi.fn(),
     openHelpLink: vi.fn(),
@@ -284,6 +285,8 @@ describe('application menu', () => {
     // Each click calls its own command, with the window the menu acted on.
     const window = { id: 41 };
     const clickIn = (id: string) => (itemById(template, id).click as unknown as (...args: unknown[]) => void)(itemById(template, id), window, {});
+    clickIn('help-explore');
+    expect(commands.showExplore).toHaveBeenCalledExactlyOnceWith(41);
     clickIn('help-shortcuts');
     expect(commands.showShortcuts).toHaveBeenCalledExactlyOnceWith(41);
     clickIn('help-whats-new');
@@ -301,7 +304,7 @@ describe('application menu', () => {
     expect(itemById(template, 'help-diagnostics').label).toBe('Export Diagnostics…');
     clickIn('help-diagnostics');
     expect(commands.showDiagnostics).toHaveBeenCalledExactlyOnceWith(41);
-    for (const [name, fn] of Object.entries(commands)) if (!['showShortcuts', 'showWhatsNew', 'openHelpLink', 'showDiagnostics', 'showFeedback'].includes(name)) expect(fn, name).not.toHaveBeenCalled();
+    for (const [name, fn] of Object.entries(commands)) if (!['showExplore', 'showShortcuts', 'showWhatsNew', 'openHelpLink', 'showDiagnostics', 'showFeedback'].includes(name)) expect(fn, name).not.toHaveBeenCalled();
     // No other item takes Mod+/ (nor any key the shortcuts screen lists twice: see every-listed-shortcut-exists).
     expect(allItems(template).filter((item) => item.accelerator === 'CmdOrCtrl+/')).toHaveLength(1);
   });

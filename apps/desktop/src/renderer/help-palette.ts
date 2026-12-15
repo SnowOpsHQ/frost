@@ -56,6 +56,7 @@ export function helpPaletteSources(api: HelpPaletteApi): PaletteSource[] {
     },
   };
   return [
+    sheet('explore'),
     sheet('shortcuts', { shortcut: SHORTCUTS_SHORTCUT }),
     sheet('whats-new'),
     link,

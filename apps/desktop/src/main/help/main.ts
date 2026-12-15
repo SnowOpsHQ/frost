@@ -68,6 +68,7 @@ export function createHelpMain(deps: HelpMainDeps): HelpMain {
       saveDiagnostics: (windowId, input) => deps.diagnostics.save(windowId, input),
     },
     menu: {
+      showExplore: (windowId) => requests.show('explore', windowId),
       showShortcuts: (windowId) => requests.show('shortcuts', windowId),
       showWhatsNew: (windowId) => requests.show('whats-new', windowId),
       // A menu click is a user gesture.

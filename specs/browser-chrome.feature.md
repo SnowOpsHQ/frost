@@ -205,7 +205,11 @@ closed).
 The address bar's text is a pure reducer (`renderer/address-field.ts`): what the user is typing
 (`draft`), else the text just submitted (`submitted`), else the tab's URL.
 - **Scenario: address-field-shows-typed-text-while-pending** — after Enter the submitted text stays
-  until the URL changes or the load ends; Escape and blur drop the draft.
+  until a document commits, the URL changes or the load ends. Escape and blur drop the draft.
+- **Scenario: address-field-same-url-commit** (`renderer/__tests__/start-search.test.ts`) — after a
+  visit from Start Search, submitting the same address without its scheme should show the full
+  committed URL again, even when the whole reload fits between two browser state updates. A draft
+  typed during the reload still takes priority.
 - **Scenario: address-field-reverts-when-navigate-fails** — a `navigate` that rejects or answers
   `false` (a no-op) clears the submitted text, so the field shows the tab's URL again.
 

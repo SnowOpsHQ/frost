@@ -1,4 +1,4 @@
-/* Help: the keyboard shortcuts and What's New sheets, and the new-tab setup checklist (Phase 11
+/* Help: the Help sheets and the optional Start View invitation (Phase 11
    Task 11, specs/help.feature.md). Bundled and served from app:// (CSP style-src 'self'): no inline
    styles. Tab views are drawn above the chrome's DOM, so while a Help sheet is open it fills the page
    column and the page area shrinks to nothing (as the History and Settings sheets). */
@@ -211,197 +211,187 @@
   font: var(--text-body);
 }
 
-/* ---- New-tab setup checklist ---- */
-
-/* A card as wide as the start view's search field and "Jump back in" (the start view scrolls when it is
-   taller than the page: styles.css, .start). Its own width lays its rows out (below). */
-.setup {
+/* ---- Start View and Explore frost ---- */
+.start-invite {
   width: min(640px, 92%);
-  margin-top: var(--space-6);
-  /* A transparent border (forced colours draw it as the edge) inside the same box. */
-  padding: 11px 15px;
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
-  text-align: start;
-  container: setup / inline-size;
-}
-
-.setup-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-3);
-}
-
-.setup-title {
-  margin: 0;
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.setup-progress {
-  flex: 1;
-  color: var(--text-faint);
-  font: var(--text-small);
-  white-space: nowrap;
-}
-
-/* Hide this checklist: a quiet chip-height text button, its text in line with the actions' right edge;
-   hover lays --bg-hover under it. */
-.setup-dismiss {
-  height: var(--h-chip);
-  margin-inline-end: calc(-1 * var(--space-3));
-  padding: 0 calc(var(--space-3) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--text-muted);
-  font: var(--text-small);
-  white-space: nowrap;
-}
-
-.setup-dismiss:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-/* The progress meter: a 4px segment per item, filled from the left (N done: the first N), --bg-active, then --ok (a
-   graphic, as the step marks; kept under forced colours for the same reason). */
-.setup-meter {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: var(--space-1);
-  margin: var(--space-2) 0 var(--space-3);
-}
-
-.setup-meter-step {
-  height: 4px;
-  border-radius: var(--r-pill);
-  background: var(--bg-active);
-  forced-color-adjust: none;
-}
-
-.setup-meter-step[data-done='true'] {
-  background: var(--ok);
-}
-
-/* One grid for every row (help.feature.md, the checklist's layout): the step mark, the label, the action.
-   The action column is as wide as the widest action, and each action fills it, so their edges line up. */
-.setup-items {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) max-content;
-  column-gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.setup-item {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-  min-height: var(--h-control);
-}
-
-/* A 14px circle: a 1px --switch-off ring (a whole pixel: Chromium drew the 1.5px it was as 1px at 1×),
-   filled --ok (a graphic, 3:1) when done. */
-.setup-check {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--switch-off);
-  border-radius: 50%;
-  /* Kept under forced colours (FORCED_COLOURS_KEPT): they would repaint the done disc as the canvas,
-     and a step done would look like one not done. */
-  forced-color-adjust: none;
-}
-
-.setup-item[data-done='true'] .setup-check {
-  border-color: var(--ok);
-  background: var(--ok);
-}
-
-.setup-label {
-  min-width: 0;
-  color: var(--text);
+  margin-top: var(--space-4);
   font: var(--text-body);
-}
-
-.setup-item[data-done='true'] .setup-label {
   color: var(--text-muted);
 }
 
-/* In the action column's middle, as an action's text. */
-.setup-done {
-  justify-self: center;
-  color: var(--ok-ink);
-  font: var(--text-small);
+.start-invite p {
+  margin: 0 0 var(--space-2);
 }
 
-/* A small button: an --h-chip pill on --bg-surface with --e-raised, the column's width; hover lays
-   --bg-hover over it. */
-.setup-action {
-  justify-self: stretch;
-  height: var(--h-chip);
-  padding: 0 11px;
+.explore-button,
+.explore-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--r-pill);
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
+  font: var(--text-body);
+  cursor: pointer;
+}
+
+.explore-button {
+  min-height: var(--h-control);
+  padding: 0 var(--space-5);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.explore-button:hover {
+  background: var(--accent-hover);
+}
+
+.explore-link {
+  min-height: var(--h-chip);
+  padding: 0 var(--space-3);
+  background: transparent;
+  color: var(--accent);
+}
+
+.explore-link:hover {
+  background: var(--bg-hover);
+}
+
+.explore-link[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+
+.explore-dismiss {
+  color: var(--text-muted);
   font: var(--text-small);
-  font-weight: 500;
-  white-space: nowrap;
 }
 
-.setup-action:hover {
-  box-shadow:
-    inset 0 0 0 var(--h-chip) var(--bg-hover),
-    var(--e-raised);
-}
-
-/* After the hovers: a hovered control keeps its focus ring. */
-.setup-action:focus-visible,
-.setup-dismiss:focus-visible {
-  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
+.explore-button:focus-visible,
+.explore-link:focus-visible,
+.explore-tools summary:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 
-/* A card narrower than SETUP_CHECKLIST_COLUMNS_MIN_PX (help.spec.ts; the page area beside the SEO sidebar in
-   a narrow window): each action under its label, at the label's left edge and its own width. */
-@container setup (width < 440px) {
-  .setup-items {
-    grid-template-columns: 14px minmax(0, 1fr);
-  }
+.explore-preview {
+  border-radius: var(--r-md);
+  background: var(--bg-subtle);
+}
 
-  .setup-item {
-    row-gap: var(--space-1);
-    padding-block: var(--space-2);
-  }
+.explore-bar,
+.explore-actions,
+.explore-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
 
-  .setup-action,
-  .setup-done {
-    grid-column: 2;
-    justify-self: start;
-  }
+.explore-bar {
+  font: var(--text-small);
+  color: var(--text-muted);
+}
 
-  /* The title and Hide on the first line, "N of M done" on its own under them (Hide never wraps alone). */
-  .setup-title {
-    flex: 1;
-  }
+.explore-preview .explore-bar {
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--divider);
+}
 
-  .setup-progress {
-    flex-basis: 100%;
-    order: 1;
-  }
+.explore-article {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6);
+}
+
+.explore-heading,
+.explore-result h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font: var(--text-heading);
+}
+
+.explore-article h3 {
+  font: var(--text-body);
+  font-weight: 600;
+}
+
+.explore-article h1 {
+  font: var(--text-display);
+  letter-spacing: -0.02em;
+}
+
+.explore-heading[data-highlighted='true'] {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+.explore-heading span {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-xs);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.explore-article p,
+.explore-result p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font: var(--text-body);
+}
+
+.explore-check {
+  gap: var(--space-5);
+  padding: var(--space-6) 0;
+  border-bottom: 1px solid var(--divider);
+  margin-bottom: var(--space-4);
+}
+
+.explore-result {
+  flex: 1 1 300px;
+}
+
+.explore-result svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.explore-result .explore-success {
+  color: var(--ok-ink);
+}
+
+.explore-tools summary {
+  cursor: pointer;
+  padding: var(--space-2);
+  border-radius: var(--r-sm);
+}
+
+.explore-footer {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.explore-tools {
+  flex: 1 1 104px;
+}
+
+.explore-tools summary {
+  width: fit-content;
+  margin-left: auto;
+}
+
+.explore-actions {
+  justify-content: flex-end;
 }
 
 /* ---- Export Diagnostics (Phase 11 Task 12, specs/diagnostics.feature.md) ---- */

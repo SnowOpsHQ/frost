@@ -130,8 +130,8 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
   a frost-drawn monogram of the host, the title and the host (no favicon, nothing remote) and opens
   its page in the tab. (`jump-back-in-dedupes`, e2e `new-tab-page-jump-back-in`)
 - **The start view, top to bottom:** the FrostMark, the `frost` wordmark, a search field, "Jump back in"
-  (when there are visits) and the setup checklist (`help.feature.md`), one centred column: the field,
-  "Jump back in" and the checklist share one width (`min(640px, 92%)`), so their edges line up.
+  (when there are visits) or the optional first audit invitation (`help.feature.md`). The field,
+  "Jump back in" and the invitation share one width (`min(640px, 92%)`), so their edges line up.
 - **One way to say it (Decision, UI polish round 2).** `ADDRESS_PROMPT` ("Search or enter address") is
   the address bar's placeholder and the search field's placeholder and accessible name; the start view
   has no tagline (it repeated the address bar's placeholder under the wordmark). Rejected: a different
@@ -162,7 +162,7 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
   URL, as in the address bar.
 - **Scenario: start-view-column** (e2e `browser-polish.e2e.ts`) — at the default window, in the window's
   minimum (`NARROW_WINDOW`) with the SEO sidebar open and with it closed: the search field, "Jump back in"
-  and the checklist have the same left and right edges, nothing in the start view scrolls sideways, and
+  and the first audit invitation have the same left and right edges, nothing in the start view scrolls sideways, and
   no text in it is cut (`cutText`), but a "Jump back in" tile's title and host, which ellipsise by design
   (the tile's tooltip is its full URL).
 

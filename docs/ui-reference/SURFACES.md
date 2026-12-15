@@ -151,6 +151,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 | **App Settings Sheet** | Scroll-spied section list + 7 sections: **Account**, **Search Console**, **Data sources**, **Locations**, **AI checks**, **Telemetry**, **History** (unconfigured optional sections omitted). | `settings-view.tsx` + `settings-*.tsx` · `account-settings.spec.ts` |
 | **Site Crawl Sheet** | Start form, live-polled runs list, **Site Pages**, and **Site Structure** (uses `HelpSheetFrame`; gated behind legal review). | `crawl/CrawlSheet.tsx`, `SitePages.tsx`, `SiteStructure.tsx` |
 | **AI Answers Sheet** | Ask form, saved answers & citations, watched domain highlighting, engine/retention settings (uses `HelpSheetFrame`; gated behind legal review). | `ai-answers/AiAnswers.tsx`, `AiAnswer.tsx` |
+| **Help: Explore frost** | Interactive local sample audit, also available from the Start View. | `Explore.tsx` |
 | **Help: Keyboard Shortcuts** | Categorized shortcut reference (`HelpSheetFrame`). | `ShortcutsView.tsx` |
 | **Help: What’s New** | Release notes feed (`HelpSheetFrame`). | `WhatsNewView.tsx` |
 | **Help: Feedback** | Draft general feedback, a bug report or a feature request and review it before opening a public GitHub issue form (`HelpSheetFrame`). | `FeedbackView.tsx` · `feedback.feature.md` |
@@ -159,7 +160,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 #### Page Card Contents (`.page-area` · `PagePanels.tsx`)
 - **Live Web View**: Main-process `WebContentsView` matching `.page-area` bounds, with optional **Render Device Outline** (`RenderProfile.tsx`) when a device preset scales the viewport.
 - **Page Fallbacks** *(shown instead of a live web view)*:
-  - **Start View** (New-Tab view): frost mark/wordmark, **Start Search**, **Jump Back In** tiles, and **Setup Checklist** (`StartView.tsx`, `SetupChecklist.tsx`).
+  - **Start View** (New-Tab view): frost mark/wordmark, **Start Search**, and either **Jump Back In** tiles or an optional invitation to **Explore frost** (`StartView.tsx`).
   - **Error View** (`ErrorPanel` in `PagePanels.tsx`): Load failures (certificate refused, unreachable, offline, generic) with Retry / Go Back.
   - **Crash View** (`CrashPanel` in `PagePanels.tsx`): Crashed tab renderer recovery with Reload.
 

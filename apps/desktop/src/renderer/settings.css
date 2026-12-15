@@ -243,6 +243,7 @@
    absolutely positioned) is laid out inside it: never past the window, where it made the page itself
    scroll and `scrollIntoView` moved the whole app up. */
 .settings-content {
+  overflow-anchor: none;
   position: relative;
   flex: 1 1 auto;
   min-width: 0;

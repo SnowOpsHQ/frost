@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import type { HistoryVisitAnswer, JumpBackInAnswer } from '@app/ipc-contract';
 import { ADDRESS_PROMPT, JUMP_BACK_IN_TITLE } from '@app/specs/browser-polish.spec';
+import { EXPLORE_FROST } from '@app/specs/help.spec';
+import { requestHelpSheet } from '../help-palette';
 import { monogram, visitHost, visitLabel } from '../history-view';
 import { useAddressInput } from '../hooks/useAddressInput';
 import { FrostMark, SearchIcon } from '../icons';
 import { actions } from '../ipc';
 import { isolatedTooltip } from '../seo-view';
-import { SetupChecklist } from './SetupChecklist';
+import '../help.css';
 
-// An empty tab's start view in the browser chrome (`App.tsx`; spec `browser-chrome.feature.md`, Layout). Styling is the
-// bundled styles.css only (strict CSP). "Jump back in" (spec `browser-polish.feature.md`, New-tab page):
+// An empty tab's start view in the browser chrome (`App.tsx`; spec `browser-chrome.feature.md`, Layout). Styling is in
+// the bundled styles.css and help.css (strict CSP). "Jump back in" (spec `browser-polish.feature.md`, New-tab page):
 // the most visited and recent pages from the local `recent_visits`, as frost-drawn tiles (a monogram,
 // the title and the host as text; no favicon, nothing remote); a tile opens its page in this tab.
-// Phase 11 Task 11 (`help.feature.md`): the setup checklist under it, from local state only.
 // UI polish round 2 (`browser-polish.feature.md`, New-tab page): a search field under the wordmark, on the
 // address bar's own path (`useAddressInput`); it never takes focus by itself (the address bar keeps the caret).
 
@@ -47,6 +48,48 @@ function Tile({ visit }: { readonly visit: HistoryVisitAnswer }) {
   );
 }
 
+// Only a local preference. Never record the URL or the outcome of a practice audit.
+let hiddenInMemory = false;
+export function hideStartHint(): void {
+  try {
+    if (localStorage.getItem(EXPLORE_FROST.hiddenKey) !== '1') localStorage.setItem(EXPLORE_FROST.hiddenKey, '1');
+  } catch {
+    hiddenInMemory = true;
+  }
+}
+
+function hintHidden(): boolean {
+  if (hiddenInMemory) return true;
+  try {
+    if (localStorage.getItem(EXPLORE_FROST.hiddenKey) === '1') return true;
+    const old: unknown = JSON.parse(localStorage.getItem(EXPLORE_FROST.legacyKey) ?? 'null');
+    return typeof old === 'object' && old !== null && 'dismissed' in old && old.dismissed === true;
+  } catch {
+    return false;
+  }
+}
+
+function StartInvitation() {
+  const [hidden, setHidden] = useState(hintHidden);
+  if (hidden) return null;
+  const dismiss = () => {
+    hideStartHint();
+    setHidden(true);
+    document.querySelector<HTMLInputElement>('[data-testid="start-search-input"]')?.focus();
+  };
+  return (
+    <div className="start-invite" data-testid="start-invite">
+      <p>{EXPLORE_FROST.hint}</p>
+      <button type="button" className="explore-link" data-testid="start-sample" onClick={() => requestHelpSheet('explore')}>
+        {EXPLORE_FROST.action}
+      </button>
+      <button type="button" className="explore-link explore-dismiss" data-testid="start-dismiss" onClick={dismiss}>
+        {EXPLORE_FROST.dismiss}
+      </button>
+    </div>
+  );
+}
+
 export function StartView({ tabId }: { readonly tabId?: number | undefined }) {
   const [tiles, setTiles] = useState<JumpBackInAnswer | null>(null);
   // Read again for each empty tab shown.
@@ -76,8 +119,7 @@ export function StartView({ tabId }: { readonly tabId?: number | undefined }) {
             ))}
           </ul>
         </section>
-      ) : null}
-      <SetupChecklist tabId={tabId} />
+      ) : tiles ? <StartInvitation key={tabId} /> : null}
     </section>
   );
 }

@@ -16,7 +16,7 @@ export function AddressBar({ tab, focusSeq }: { readonly tab: TabState | undefin
   const url = tab?.url ?? '';
   const empty = url === '';
   const tabId = tab?.id;
-  const { field, focusAll, inputProps } = useAddressInput({ id: tabId, url, loading: tab?.loading === true });
+  const { field, focusAll, inputProps } = useAddressInput({ id: tabId, url, documentSeq: tab?.documentSeq ?? 0, loading: tab?.loading === true });
 
   // An empty tab puts the caret in the address bar, unless keyboard focus is on a tab: the tablist's
   // Delete keeps it on the neighbour tab (`tabs.feature.md`), even when that tab is empty.

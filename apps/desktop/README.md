@@ -571,9 +571,10 @@ it was built: `docs/plans/phase-11-practitioner-tooling.md`.
   the screenshot from the clipboard on GitHub. For long reports, paste the copied body first
   and return to Frost to copy any screenshot. Only you can post the public issue on GitHub.
 - **Help.** The Help menu includes a link to frost's README, a **Keyboard Shortcuts** sheet built
-  from the app's own shortcut list (Mod+/),
-  **What's New** once after an update (bundled notes, no network), and a **setup checklist** on the
-  new-tab page that you can hide.
+  from the app's own shortcut list (Mod+/), **What's New** once after an update (bundled notes,
+  no network), and **Explore frost**, a local sample audit you can also try from the Start View.
+  The invitation disappears after your first successful audit or when you dismiss it. You can
+  always reopen the sample from Help.
 - **Export Diagnostics…** (Help menu or palette) builds a report for a bug report: versions,
   platform, the applied migrations, which features are on (never their settings), and main's own
   recent warnings and errors. Every line is scrubbed when it is recorded and again when the report

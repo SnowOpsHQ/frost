@@ -13,6 +13,8 @@ import { actions } from '../ipc';
 export interface AddressTarget {
   readonly id: number | undefined;
   readonly url: string;
+  /** A new document may commit at the same URL between updates, with no observed loading state. */
+  readonly documentSeq?: number;
   readonly loading: boolean;
 }
 
@@ -22,7 +24,7 @@ export function useAddressInput(tab: AddressTarget) {
   const selectOnMouseUp = useRef(false);
 
   useEffect(() => dispatch({ type: 'tab-switched' }), [tab.id]);
-  useEffect(() => dispatch({ type: 'url-changed' }), [tab.url]);
+  useEffect(() => dispatch({ type: 'url-changed' }), [tab.url, tab.documentSeq]);
   useEffect(() => {
     if (!tab.loading) dispatch({ type: 'load-ended' });
   }, [tab.loading]);

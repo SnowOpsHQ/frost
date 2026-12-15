@@ -140,7 +140,7 @@ store, and an agent that can drive the browser and run SEO skills.
   - **Agent:** search, rename and archive chats; attach up to three other tabs to a chat.
   - **Workspace:** resizable sidebar and agent panes, panels pinned to the rail, history retention
     and clearing by time range.
-  - **Help:** keyboard shortcuts, What's New, a setup checklist, and Export Diagnostics, a scrubbed
+  - **Help:** keyboard shortcuts, What's New, a local sample audit, and Export Diagnostics, a scrubbed
     report you review and save yourself (frost never sends it).
 
   The plan and how it was built:
