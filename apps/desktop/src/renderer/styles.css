@@ -9165,6 +9165,10 @@ input {
   white-space: nowrap;
 }
 
+.update-bar[data-kind='ready'] .update-text {
+  white-space: normal;
+}
+
 .update-headline {
   color: var(--text);
   font-weight: 600;

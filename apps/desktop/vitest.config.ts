@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [webVitalsSource()],
   test: {
     environment: 'node',
+    // Let Node load the same release metadata as the feed CLI. Desktop CI doesn't install Astro.
+    server: { deps: { external: [/[/\\]website[/\\]src[/\\]lib[/\\]release\.ts$/] } },
     // The default 5 s per test and hook is too tight on a shared CI runner under load (macOS most of
     // all): correct tests that take well under a second alone have timed out there. 20 s still
     // catches a hang.

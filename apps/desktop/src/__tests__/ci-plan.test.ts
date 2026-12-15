@@ -127,6 +127,8 @@ describe('planCi', () => {
     }
 
     const everyPlatform = [
+      'apps/desktop/package.json',
+      'packages/ipc-contract/package.json',
       'apps/desktop/src/main/index.ts',
       'apps/agent-runtime/src/index.ts',
       'apps/backend/src/index.ts',

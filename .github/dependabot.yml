@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    # Dependabot's "daily" skips weekends. Chromium fixes cannot wait for Monday.
+    schedule:
+      interval: "cron"
+      cronjob: "17 5 * * *"
+    allow:
+      - dependency-name: "electron"
+    versioning-strategy: increase
+    commit-message:
+      prefix: "chore(engine)"

@@ -17,7 +17,7 @@ import { createPaletteRegistry, type PaletteContext } from '../palette/registry'
 import { updatePaletteSources } from '../update-palette';
 import { checkOutcome, downloadPercent, formatBytes, updateBarView } from '../update-view';
 
-const state = (status: UpdateStatus, checks: UpdateChecks = 'on', version = 5): UpdateState => ({ version, currentVersion: '1.2.0', checks, lastCheckedAt: null, status });
+const state = (status: UpdateStatus, checks: UpdateChecks = 'on', version = 5): UpdateState => ({ version, currentVersion: '1.2.0', electronVersion: '45.7.0', chromiumVersion: '156.0.0.0', canStage: false, checks, lastCheckedAt: null, status });
 const AVAILABLE: UpdateStatus = { kind: 'available', version: '1.3.0', notes: 'frost 1.3.0\n\n- <b>Fixes</b>.', releasedAt: '2026-10-28T00:00:00Z', required: false, size: 84_213_000 };
 
 describe('update bar view', () => {
@@ -74,11 +74,12 @@ describe('update bar view', () => {
     expect(updateBarView(state({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'frost-1.3.0-x64-setup.exe' }))).toEqual({
       kind: 'ready',
       key: 'ready:1.3.0',
-      text: "frost 1.3.0 is downloaded and verified. This build can't update itself: install it by hand.",
+      text: "frost 1.3.0 is downloaded and verified. Open the file to install it.",
       canShowFile: true,
     });
-    // `restart` (unreachable today): no button that could not act.
-    expect(updateBarView(state({ kind: 'ready', version: '1.3.0', install: 'restart', fileName: 'x' }))).toEqual({ kind: 'ready', key: 'ready:1.3.0', text: 'frost 1.3.0 is downloaded and verified.', canShowFile: false });
+    expect(updateBarView(state({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'frost.AppImage' })))
+      .toMatchObject({ text: expect.stringMatching(/move the AppImage.*make it executable.*before opening/i) });
+    expect(updateBarView(state({ kind: 'ready', version: '1.3.0', install: 'restart', fileName: 'x' }))).toEqual({ kind: 'ready', key: 'ready:1.3.0', text: 'frost 1.3.0 is ready. Restart to finish updating.', canShowFile: false });
   });
 
   test('update-bar-error', () => {

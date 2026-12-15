@@ -2,7 +2,7 @@
 import './diagnostics/install';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { app, BrowserWindow, clipboard, ipcMain, Menu, net, safeStorage, session, shell, webContents, type WebContents } from 'electron';
+import { app, autoUpdater, BrowserWindow, clipboard, ipcMain, Menu, net, safeStorage, session, shell, webContents, type WebContents } from 'electron';
 import { appRouter, createSenderPolicy } from '@app/ipc-contract';
 import { attachIpcHandler } from '@app/ipc-contract/main';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
@@ -407,7 +407,7 @@ function start(): void {
   const windows = createWindowRegistry();
   const senderPolicy = createSenderPolicy({ knownWindowIds: windows.knownWindowIds, devServerUrl });
 
-  function openMainWindow(): void {
+  function openMainWindow(): number {
     const win = createMainWindow();
     windows.track(win);
     registerSecurity(session.defaultSession, win, securityOptions);
@@ -421,6 +421,7 @@ function start(): void {
       console.error('failed to load renderer', err);
       app.quit();
     });
+    return windowId;
   }
 
   void runStartup(async () => {
@@ -484,9 +485,19 @@ function start(): void {
     serpParams.bind(serp.readApi);
     // Main and preload are bundled side by side into .vite/build (CJS); the renderer is in .vite/renderer.
     handleAppProtocol(path.join(__dirname, '../renderer', MAIN_WINDOW_VITE_NAME));
-    // Updates (specs/update-client.feature.md): off unless a feed is configured; every step past a check waits for the user.
+    // Packaged builds may stage a verified update. Restart remains a user action (specs/engine-updates.feature.md).
     // Never throws and returns at once (the client is built in the background; a failure leaves updates disabled).
-    const update = startUpdateService({ app, net, session, shell, log: logSession });
+    // The native updater can report an error after staging timed out or while quitting.
+    const nativeUpdates = app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32');
+    if (nativeUpdates) autoUpdater.on('error', () => logSession('Native update failed'));
+    const update = startUpdateService({
+      app, net, session, shell, log: logSession,
+      ...(nativeUpdates && { updater: autoUpdater }),
+      relaunch: (image) => {
+        app.relaunch({ execPath: image, args: [] });
+        app.quit();
+      },
+    });
     app.once('will-quit', () => update.dispose());
     // Sync (specs/sync-engine.feature.md): off unless userData/frost-sync.json turns it on; never throws, runs in the background.
     const sync = startSyncService({ app, safeStorage, sessionFile: sessionStore.file, log: logSession, crawls: crawl.service, projects });
@@ -508,7 +519,7 @@ function start(): void {
     // entitlements port is passed (it must not be wired to the account; specs/entitlements-client.feature.md).
     const agent = createAgentService({ app, browser, webContents, sessionStore, log: logSession, consumeGesture: (windowId) => account.gestures.consume(windowId), aiSearch, ports: { serp: serpAdapter(serp.readApi, aiSearchAdapter(aiSearch)), intent: intentAdapter(serp.readApi), probes: probesAdapter(serp.readApi), gsc: gscAdapter(gsc.service) } });
     // Help, keyboard shortcuts and What's New (specs/help.feature.md): bundled notes, fixed pages opened on a gesture only.
-    const help = createHelpMain({ app, settings: sessionStore.settings, consumeGesture: (windowId) => account.gestures.consume(windowId), log: logSession, diagnostics: createDiagnosticsMain({ app, sessionStore, telemetry: telemetryMain.service, agent, gsc: gsc.service, sync, log: logSession }) });
+    const help = createHelpMain({ app, started, openWindow: openMainWindow, settings: sessionStore.settings, consumeGesture: (windowId) => account.gestures.consume(windowId), log: logSession, diagnostics: createDiagnosticsMain({ app, sessionStore, telemetry: telemetryMain.service, agent, gsc: gsc.service, sync, log: logSession }) });
     // AI checks (specs/ai-checks.feature.md): off by default; only the audit's cookieless served HTML (peeked), on the agent's own route and model.
     // Location profiles (specs/location-profiles.feature.md): the user's own proxies on in-memory, browse-class partitions; the one proxy `login` listener.
     const locations = setupLocations({ app, safeStorage, store: sessionStore.locationProfiles, browser, log: logSession });

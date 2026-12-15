@@ -123,5 +123,5 @@ the pipeline's `unit` and `e2e` jobs on the same image.
   and restore the previous search list even if signing fails. Never fall back to ad-hoc.
 
 ## Follow-ups (not in this task)
-- x64 / universal builds; signed auto-update
+- x64 / universal builds
   (design doc Phase 7).

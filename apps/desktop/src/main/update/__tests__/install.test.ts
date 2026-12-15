@@ -1,0 +1,91 @@
+// Acceptance: specs/engine-updates.feature.md (native-handoff, appimage-replacement)
+import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { stageNative, replaceAppImage, selectInstall, type StagingInput } from '../install';
+import { sha256Hex } from './fake-feed';
+
+const bytes = Buffer.from('a verified release');
+const artifact = { size: bytes.length, sha256: sha256Hex(bytes), url: 'https://example.org/package' };
+let dir: string;
+let input: StagingInput;
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'frost-stage-'));
+  input = { artifact, file: path.join(dir, 'download'), version: '1.2.3-alpha.4', signal: new AbortController().signal };
+  await writeFile(input.file, bytes);
+});
+afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+test.each(['darwin', 'win32'] as const)('native-handoff %s', async (platform) => {
+  let announce!: (value: string) => void;
+  const feed = new Promise<string>((resolve) => { announce = resolve; });
+  const updater = Object.assign(new EventEmitter(), {
+    setFeedURL: ({ url }: { url: string }) => announce(url),
+    checkForUpdates: vi.fn(), quitAndInstall: vi.fn(),
+  });
+  const staged = stageNative(input, platform, updater);
+  const url = await feed;
+  expect(new URL(url).hostname).toBe('127.0.0.1');
+  expect((await fetch(new URL('/RELEASES', url))).status).toBe(404);
+  const win = platform === 'win32';
+  const metadata = await fetch(win ? new URL('RELEASES?id=frost', url) : url);
+  const name = 'frost-1.2.3-alpha4-full.nupkg';
+  let file: string;
+  if (win) {
+    expect((await metadata.text()).trim()).toBe(`${createHash('sha1').update(bytes).digest('hex')} ${name} ${bytes.length}`);
+    file = new URL(name, url).href;
+  } else {
+    const json = await metadata.json();
+    expect(json).toMatchObject({ size: bytes.length, sha256: artifact.sha256 });
+    file = json.url;
+  }
+  // A path swap after verification cannot change the bytes Squirrel reads.
+  await writeFile(input.file, 'changed');
+  expect(Buffer.from(await (await fetch(file)).arrayBuffer())).toEqual(bytes);
+  updater.emit('update-downloaded');
+  const restart = await staged;
+  expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  restart();
+  expect(updater.quitAndInstall).toHaveBeenCalledOnce();
+  await expect(fetch(url)).rejects.toThrow();
+  await expect(stageNative(input, platform, updater)).rejects.toThrow();
+  expect(updater.checkForUpdates).toHaveBeenCalledOnce();
+});
+
+test('native-handoff fails closed and closes the endpoint on native rejection', async () => {
+  let url = '';
+  const updater = Object.assign(new EventEmitter(), {
+    setFeedURL: (feed: { url: string }) => { url = feed.url; },
+    checkForUpdates: () => updater.emit('error', new Error('untrusted bundle')), quitAndInstall: vi.fn(),
+  });
+  await expect(stageNative(input, 'darwin', updater)).rejects.toThrow();
+  await expect(fetch(url)).rejects.toThrow();
+  expect(updater.quitAndInstall).not.toHaveBeenCalled();
+});
+
+test.skipIf(process.platform !== 'linux')('appimage-replacement', async () => {
+  const target = path.join(dir, 'frost.AppImage');
+  await writeFile(target, 'old', { mode: 0o755 });
+  const original = await stat(target);
+  await writeFile(input.file, 'tampered');
+  await expect(replaceAppImage(input, target, original)).rejects.toThrow();
+  expect(await readFile(target, 'utf8')).toBe('old');
+  await writeFile(input.file, bytes);
+  await replaceAppImage(input, target, original);
+  expect(await readFile(target)).toEqual(bytes);
+  expect((await stat(target)).mode & 0o777).toBe(0o755);
+  await expect(replaceAppImage(input, target, original)).rejects.toThrow();
+  const link = path.join(dir, 'link.AppImage');
+  await symlink(target, link);
+  await expect(replaceAppImage(input, link, await stat(target))).rejects.toThrow();
+});
+
+test('selects matching manual packages outside eligible installations', async () => {
+  const deps = { arch: 'x64', env: {}, execPath: '/usr/lib/frost/frost', isPackaged: true, platform: 'linux' };
+  expect(await selectInstall(deps)).toEqual({ platformKey: 'linux-x64-deb' });
+  expect(await selectInstall({ ...deps, platform: 'win32' })).toEqual({ platformKey: 'win32-x64' });
+  expect(await selectInstall({ ...deps, isPackaged: false })).toEqual({ platformKey: 'linux-x64' });
+});

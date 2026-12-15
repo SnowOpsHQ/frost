@@ -14,14 +14,14 @@ describe('resolveFeed', () => {
     const table: [string | undefined, string | undefined, boolean, string | null][] = [
       // Nothing configured.
       [undefined, undefined, false, null],
-      [undefined, undefined, true, null],
+      [undefined, undefined, true, 'https://frostbrowser.app/updates/stable.json'],
       ['', '', false, null],
       // The env, packaged or not.
       [HTTPS, undefined, false, HTTPS],
       [HTTPS, undefined, true, HTTPS],
       // The switch: unpackaged only, and it wins there.
       [undefined, HTTPS, false, HTTPS],
-      [undefined, HTTPS, true, null],
+      [undefined, HTTPS, true, 'https://frostbrowser.app/updates/stable.json'],
       ['https://env.frost.example.com/f.json', HTTPS, false, HTTPS],
       ['https://env.frost.example.com/f.json', HTTPS, true, 'https://env.frost.example.com/f.json'],
       // http: only to a loopback literal, unpackaged.
@@ -48,13 +48,13 @@ describe('resolveFeed', () => {
       ['https://', undefined, false, null],
     ];
     for (const [envValue, switchValue, isPackaged, expected] of table) {
-      const feed = resolveFeed({ env: env(envValue), switchValue, isPackaged });
+      const feed = resolveFeed({ env: env(envValue), switchValue, isPackaged, currentVersion: '1.0.0' });
       expect([envValue, switchValue, isPackaged, feed?.url ?? null]).toEqual([envValue, switchValue, isPackaged, expected]);
     }
     // Exactly MAX_FEED_URL_CHARS is fine.
     const long = `https://updates.frost.example.com/${'a'.repeat(MAX_FEED_URL_CHARS - 'https://updates.frost.example.com/'.length)}`;
     expect(long).toHaveLength(MAX_FEED_URL_CHARS);
-    expect(resolveFeed({ env: env(long), switchValue: undefined, isPackaged: true })?.url).toBe(long);
+    expect(resolveFeed({ currentVersion: '1.0.0', env: env(long), switchValue: undefined, isPackaged: true })?.url).toBe(long);
   });
 
   test('trusted-keys-switch', () => {
@@ -70,4 +70,12 @@ describe('resolveFeed', () => {
       expect([bad, resolveTrustedKeys({ switchValue: bad, isPackaged: false })]).toEqual([bad, {}]);
     }
   });
+});
+
+// specs/engine-updates.feature.md
+test('packaged-feed', () => {
+  const input = { currentVersion: '1.0.0-beta.1', env: {}, isPackaged: true, switchValue: undefined };
+  expect(resolveFeed(input)?.url).toBe('https://frostbrowser.app/updates/preview.json');
+  expect(resolveFeed({ ...input, env: { [UPDATE_FEED_ENV]: '' } })).toBeNull();
+  expect(resolveFeed({ ...input, isPackaged: false })).toBeNull();
 });

@@ -11,7 +11,7 @@ test-results/
 .vite/
 *.tsbuildinfo
 
-# Update signing (pnpm sign:update-manifest): a private key or a signed envelope never belongs in the
-# repo. Keys live in the maintainer's private key store; envelopes are generated locally.
+# Keep private keys and local signing output out of the repository.
+# Only reviewed public envelopes in website/public/updates are published.
 *.pem
 *.signed.json

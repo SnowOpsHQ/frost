@@ -133,13 +133,12 @@ request too, and a failed shard fails the run and uploads its Playwright report.
   `windows-2025`. Before checkout, `git config --global core.autocrlf false` (the packaged files
   keep the repository's LF line endings). Then: the shared setup (frozen-lockfile install),
   `make:win` (which packages the app itself), `verify:win` (never `--static`), then uploads
-  `Setup.exe` and the zip as `frost-windows-x64` (7 days) only if `verify:win` succeeded. Every
+  `Setup.exe`, the full nupkg and the zip as `frost-windows-x64` (7 days) only if `verify:win` succeeded. Every
   action is pinned to a commit SHA (`actions-are-pinned`, `ci-pipeline.feature.md`).
 
 ## Known limits
 - No signing (see above); x64 only; Electron's default icon.
 - Squirrel installs per user into `%LocalAppData%\frost` (no administrator rights, no MSI) and
-  includes its `Update.exe`, but frost never runs it: no Squirrel update feed exists, and frost's
-  own update check (Phase 7 Tasks 3–5) does not use Squirrel.
+  uses its `Update.exe` with a temporary local feed after signature and package verification.
 - Not exercised by any check: running `Setup.exe` (installing, and so the shortcuts `Update.exe`
   creates) and uninstalling. Only `--squirrel-obsolete` is run against the packaged app.

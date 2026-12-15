@@ -20,6 +20,8 @@ import { createWhatsNew, type WhatsNewSettings } from './whats-new';
 export interface HelpMainDeps {
   /** Electron's `app` (its version, and `will-quit` to answer waiting watches). */
   readonly app: { getVersion(): string; once(event: 'will-quit', listener: () => void): unknown };
+  readonly started: Promise<unknown>;
+  readonly openWindow: () => number;
   readonly settings: WhatsNewSettings;
   /** Whether app window `windowId` has a live, unspent activation (the account's `gestures.consume`). */
   readonly consumeGesture: (windowId: number) => boolean;
@@ -45,6 +47,7 @@ export function createHelpMain(deps: HelpMainDeps): HelpMain {
       return { windowId: win.id, focus: () => win.webContents.focus() };
     },
   });
+  let pendingAbout: number | undefined;
   deps.app.once('will-quit', () => requests.dispose());
   const links = { notes, open: openExternalIfAllowed };
   const platform = process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux';
@@ -52,7 +55,14 @@ export function createHelpMain(deps: HelpMainDeps): HelpMain {
   return {
     service: {
       state: requests.state,
-      watch: requests.watch,
+      watch(windowId, sinceSeq, signal) {
+        // The first snapshot is history. Deliver the menu request when the new window polls again.
+        if (windowId === pendingAbout && sinceSeq >= 0) {
+          pendingAbout = undefined;
+          requests.show('about', windowId);
+        }
+        return requests.watch(windowId, sinceSeq, signal);
+      },
       whatsNew: whatsNew.answer,
       takeWhatsNew: whatsNew.take,
       // The gesture is spent only once the request names something to open.
@@ -70,6 +80,10 @@ export function createHelpMain(deps: HelpMainDeps): HelpMain {
     menu: {
       showExplore: (windowId) => requests.show('explore', windowId),
       showShortcuts: (windowId) => requests.show('shortcuts', windowId),
+      showAbout: (windowId) => void deps.started.then(() => {
+        if (windowId === undefined && BrowserWindow.getAllWindows().length === 0) pendingAbout = deps.openWindow();
+        else requests.show('about', windowId);
+      }, () => undefined),
       showWhatsNew: (windowId) => requests.show('whats-new', windowId),
       // A menu click is a user gesture.
       openHelpLink: (link) => void openHelpLink({ link }, true, links),

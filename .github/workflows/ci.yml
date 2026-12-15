@@ -395,6 +395,7 @@ jobs:
           name: frost-windows-x64
           path: |
             apps/desktop/out/make/squirrel.windows/x64/*-setup.exe
+            apps/desktop/out/make/squirrel.windows/x64/*-full.nupkg
             apps/desktop/out/make/zip/win32/x64/*.zip
           if-no-files-found: error
           retention-days: 7

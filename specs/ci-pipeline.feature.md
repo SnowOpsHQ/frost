@@ -32,8 +32,8 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   one input, `scope`: a choice of `CI_SCOPES` (`all`, `linux`) that defaults to `all`. A superseded
   pull-request run is cancelled; no other run is. The top-level token is read-only
   (`contents: read`) — only the tag-gated `release` job elevates its own job permissions to
-  `contents: write` — and every `run` step uses bash (Git Bash on Windows). It is the only workflow
-  in the repository.
+  `contents: write` — and every `run` step uses bash (Git Bash on Windows). This is the only build workflow. The separate read-only
+  engine monitor runs on a schedule (engine-updates.feature.md).
 - **Scenario: pipeline-jobs** — the jobs are exactly `preflight`, `lint`, `security`, `unit`, `e2e`,
   `package-linux`, `package-macos`, `package-windows`, `ci-passed`, `sign-macos` and `release`, each with a time
   limit. `preflight` needs nothing; every job in `CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS` except
@@ -112,7 +112,7 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   from What’s New highlights, without their icon names. `scripts/release-draft.mjs` refuses a tag that does not match
   `v<package.json#version>`, refuses a version missing from `apps/desktop/release-notes.json`, refuses
   missing, empty, duplicate or unexpected files in the downloaded artifacts directory, stages the exact
-  expected verified platform assets plus `SHA256SUMS.txt` into `--stage`, writes the Markdown body to
+  expected verified platform assets (including the full Squirrel package) plus `SHA256SUMS.txt` into `--stage`, writes the Markdown body to
   `--notes`, and appends `tag`, `version`, `title` and `prerelease` to `GITHUB_OUTPUT`. For a Debian
   prerelease the verified input retains its `~` separator. The staged filename, checksum manifest
   and Markdown use the `.` separator GitHub gives the download, with the package bytes unchanged.
@@ -216,8 +216,8 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   workflow runs it before anything is installed).
 
 ## Not covered
-- **Publishing.** The pipeline uploads the verified packages as run artifacts and publishes
-  nothing: no GitHub Release, no update feed (`update-manifest.feature.md`). A package artifact is
+- **Publishing.** The release job stops at a draft. Maintainers publish verified releases and
+  sign the website feeds separately (`engine-updates.feature.md`). A package artifact is
   uploaded once its own job's checks passed, whatever the other jobs did, so use the artifacts of a
   run only when its `ci-passed` job succeeded.
 - **Requiring the check.** Branch protection is a repository setting, not a file: nothing here

@@ -53,7 +53,7 @@ describe('CI pipeline', () => {
     for (const { steps } of jobs) for (const step of steps) expect(step.shell).toBeUndefined();
 
     // The one workflow: the platform packages are jobs of it.
-    expect(readdirSync(new URL('../../../../.github/workflows/', import.meta.url)).sort()).toEqual(['ci.yml']);
+    expect(readdirSync(new URL('../../../../.github/workflows/', import.meta.url)).sort()).toEqual(['ci.yml', 'engine-watch.yml']);
   });
 
   test('pipeline-jobs', () => {

@@ -590,3 +590,45 @@ describe('update client', () => {
     expect((await broken.checkNow()).status).toEqual({ kind: 'error', reason: 'feed-unreachable' });
   });
 });
+
+// specs/engine-updates.feature.md
+test('stage-verified-only', async () => {
+  const restart = vi.fn();
+  const stage = vi.fn(async () => restart);
+  const options = { isPackaged: true, feed: { url: `https://${HOST}/feed.json` }, stage };
+  serve(manifest());
+  const { client, timers } = await makeClient(options);
+  expect((await client.checkNow()).status.kind).toBe('available');
+  expect(stage).not.toHaveBeenCalled();
+  expect(client.restart()).toBe(false);
+  timers.fire();
+  await settle(client);
+  expect(client.state().status).toMatchObject({ kind: 'ready', install: 'restart' });
+  expect(stage).toHaveBeenCalledWith(expect.objectContaining({ artifact: ARTIFACT, version: '1.3.0' }));
+  expect(restart).not.toHaveBeenCalled();
+  expect(client.restart()).toBe(true);
+  expect(client.restart()).toBe(false);
+  expect(restart).toHaveBeenCalledOnce();
+
+  feed.route('/frost-1.3.0.AppImage', { body: Buffer.alloc(BYTES.length) });
+  const bad = await makeClient(options);
+  bad.timers.fire();
+  await settle(bad.client);
+  expect(bad.client.state().status).toMatchObject({ kind: 'error', reason: 'hash-mismatch' });
+  expect(stage).toHaveBeenCalledOnce();
+  expect(bad.client.restart()).toBe(false);
+});
+
+test('stage failure recovers with the manual installer', async () => {
+  const { client, timers } = await makeClient({
+    isPackaged: true, feed: { url: `https://${HOST}/feed.json` },
+    stage: async () => { throw new Error('read-only install'); },
+  });
+  serve(manifest());
+  timers.fire();
+  await settle(client);
+  expect(client.state().status).toMatchObject({ kind: 'error', reason: 'install-failed' });
+  expect(client.restart()).toBe(false);
+  expect((await checkAgain(client)).status.kind).toBe('available');
+  expect((await client.download()).status).toMatchObject({ kind: 'ready', install: 'manual' });
+});

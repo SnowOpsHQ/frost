@@ -709,3 +709,62 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* About frost shares the Help sheet frame and the Update Notice's action style. */
+.about-content {
+  max-width: 480px;
+  margin: var(--space-6) auto;
+  font: var(--text-body);
+}
+
+.about-product,
+.about-automatic {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.about-product span,
+.about-versions dt {
+  color: var(--text-muted);
+}
+
+.about-mark {
+  width: 48px;
+  height: 48px;
+  color: var(--accent);
+}
+
+.about-versions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3) var(--space-6);
+  margin: var(--space-5) 0;
+  padding-block: var(--space-5);
+  border-block: 1px solid var(--divider);
+}
+
+.about-versions dd {
+  margin: 0;
+  font: var(--text-mono);
+  overflow-wrap: anywhere;
+}
+
+.about-heading {
+  margin: 0 0 var(--space-2);
+  font: var(--text-heading);
+}
+
+.about-content .update-button {
+  height: var(--h-control);
+}
+
+.about-automatic {
+  margin-top: var(--space-5);
+  cursor: pointer;
+}
+
+.about-automatic input {
+  accent-color: var(--accent);
+  margin: 0;
+}

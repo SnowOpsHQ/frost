@@ -2,6 +2,7 @@ import {
   FEED_URL_CHARS_PATTERN,
   MAX_FEED_URL_CHARS,
   MAX_SWITCH_KEY_CHARS,
+  updateFeedUrl,
   UPDATE_FEED_ENV,
   UPDATE_LOOPBACK_HOSTS,
 } from '@app/specs/update-client.spec';
@@ -16,21 +17,23 @@ export const isLoopbackLiteral = (hostname: string): boolean => (UPDATE_LOOPBACK
 
 /**
  * The feed URL: the `UPDATE_FEED_SWITCH` value (unpackaged builds only; it wins), else the
- * `UPDATE_FEED_ENV` variable; `null` (no feed, the client is `disabled`) when neither is set or the
+ * `UPDATE_FEED_ENV` variable, else the packaged channel. Disabled when the
  * one that is set breaks a rule: printable ASCII, at most `MAX_FEED_URL_CHARS`, parses, no user name
  * or password, `https:` with a host, or `http:` to a loopback literal in an unpackaged build.
  */
 export function resolveFeed({
+  currentVersion,
   env,
   switchValue,
   isPackaged,
 }: {
+  currentVersion: string;
   env: Readonly<Record<string, string | undefined>>;
   switchValue: string | undefined;
   isPackaged: boolean;
 }): { url: string } | null {
   const fromSwitch = isPackaged ? '' : (switchValue ?? '');
-  const text = fromSwitch !== '' ? fromSwitch : (env[UPDATE_FEED_ENV] ?? '');
+  const text = fromSwitch !== '' ? fromSwitch : (env[UPDATE_FEED_ENV] ?? (isPackaged ? updateFeedUrl(currentVersion) : ''));
   if (text === '' || text.length > MAX_FEED_URL_CHARS || !FEED_URL_CHARS_PATTERN.test(text) || !URL.canParse(text)) return null;
   const url = new URL(text);
   if (url.username !== '' || url.password !== '' || url.hostname === '') return null;

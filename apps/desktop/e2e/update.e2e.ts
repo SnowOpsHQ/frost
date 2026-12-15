@@ -179,7 +179,7 @@ test('update-available-download-verify-show', async () => {
 
   await page.getByTestId('update-download').click();
   await expect(bar()).toHaveAttribute('data-kind', 'ready', { timeout: 30_000 });
-  await expect(page.getByTestId('update-text')).toHaveText(updateReadyManualText(VERSION));
+  await expect(page.getByTestId('update-text')).toHaveText(updateReadyManualText(VERSION, artifactFileName(VERSION, PLATFORM!)));
   expect(paths()).toEqual(['/feed.json', '/frost-artifact']);
   // The artifact request carries no more than the manifest request.
   const artifactRequest = feed.requests[1]!;
@@ -300,4 +300,37 @@ test('no-feed-no-update-ui', async () => {
   // Without a feed no prefs file (so no install ID) is created.
   const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
   expect(await readdir(userData)).not.toContain(UPDATE_PREFS_FILE);
+});
+
+// Acceptance: specs/engine-updates.feature.md (about-engine)
+test('about-engine', async () => {
+  serveOffer();
+  feed.route('/frost-artifact', { body: BYTES });
+  await launch();
+  await stubShell();
+  const versions = await app!.evaluate(({ app }) => [app.getVersion(), process.versions.electron, process.versions.chrome]);
+  await menu('help-about');
+  const about = page.getByTestId('about-view');
+  await expect(about).toBeVisible();
+  for (const version of versions) await expect(about).toContainText(version!);
+  const automatic = about.getByRole('checkbox');
+  await expect(automatic).not.toBeChecked();
+  // This controlled checkbox changes only after main has persisted the preference.
+  await automatic.click();
+  await expect(slot()).toHaveAttribute('data-update-status', 'idle');
+  await expect(automatic).toBeChecked();
+  await automatic.click();
+  await expect(slot()).toHaveAttribute('data-update-status', 'off');
+  await expect(automatic).not.toBeChecked();
+  await about.getByRole('button', { name: 'Check for Updates' }).click();
+  await expect(about).toContainText(VERSION);
+  await page.getByTestId('update-later').click();
+  await about.getByRole('button', { name: 'Download' }).click();
+  await expect(about.getByRole('button', { name: 'Show file' })).toBeVisible();
+  await page.getByTestId('update-dismiss').click();
+  await page.getByTestId('about-view-close').click();
+  await runFromPalette('about frost', 'help.about');
+  await about.getByRole('button', { name: 'Show file' }).click();
+  await expect.poll(async () => (await shellRecord()).shown.length).toBe(1);
+  expect((await shellRecord()).opened).toEqual([]);
 });

@@ -36,6 +36,7 @@ function fakeCommands() {
     showExplore: vi.fn(),
     showShortcuts: vi.fn(),
     showWhatsNew: vi.fn(),
+    showAbout: vi.fn(),
     openHelpLink: vi.fn(),
     showDiagnostics: vi.fn(),
     showFeedback: vi.fn(),
@@ -112,7 +113,7 @@ describe('application menu', () => {
     const host = template.find((menu) => Array.isArray(menu.submenu) && menu.submenu.includes(item))!;
     if (platform === 'darwin') {
       expect(host.role).toBe('appMenu');
-      expect((host.submenu as MenuItemConstructorOptions[]).map((entry) => entry.role).filter(Boolean)).toEqual(['about', 'services', 'hide', 'hideOthers', 'unhide', 'quit']);
+      expect((host.submenu as MenuItemConstructorOptions[]).map((entry) => entry.role).filter(Boolean)).toEqual(['services', 'hide', 'hideOthers', 'unhide', 'quit']);
     } else {
       expect(host.label).toBe('File');
     }
@@ -291,6 +292,12 @@ describe('application menu', () => {
     expect(commands.showShortcuts).toHaveBeenCalledExactlyOnceWith(41);
     clickIn('help-whats-new');
     expect(commands.showWhatsNew).toHaveBeenCalledExactlyOnceWith(41);
+    clickIn('help-about');
+    expect(commands.showAbout).toHaveBeenCalledExactlyOnceWith(41);
+    if (platform === 'darwin') {
+      clickIn('app-about');
+      expect(commands.showAbout).toHaveBeenCalledTimes(2);
+    }
     clickIn('help-frost');
     expect(commands.openHelpLink).toHaveBeenLastCalledWith('help');
     // specs/feedback.feature.md: both open the local composer in this window.
@@ -304,7 +311,7 @@ describe('application menu', () => {
     expect(itemById(template, 'help-diagnostics').label).toBe('Export Diagnostics…');
     clickIn('help-diagnostics');
     expect(commands.showDiagnostics).toHaveBeenCalledExactlyOnceWith(41);
-    for (const [name, fn] of Object.entries(commands)) if (!['showExplore', 'showShortcuts', 'showWhatsNew', 'openHelpLink', 'showDiagnostics', 'showFeedback'].includes(name)) expect(fn, name).not.toHaveBeenCalled();
+    for (const [name, fn] of Object.entries(commands)) if (!['showExplore', 'showShortcuts', 'showWhatsNew', 'showAbout', 'openHelpLink', 'showDiagnostics', 'showFeedback'].includes(name)) expect(fn, name).not.toHaveBeenCalled();
     // No other item takes Mod+/ (nor any key the shortcuts screen lists twice: see every-listed-shortcut-exists).
     expect(allItems(template).filter((item) => item.accelerator === 'CmdOrCtrl+/')).toHaveLength(1);
   });

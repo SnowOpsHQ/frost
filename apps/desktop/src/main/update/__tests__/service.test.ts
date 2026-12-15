@@ -41,7 +41,7 @@ function fakeShell() {
 
 /** A client stand-in answering `status` with `file` as its verified file. */
 function fakeClient(status: UpdateStatus, file: string | null): UpdateClient {
-  const state = (): UpdateState => ({ version: 1, currentVersion: '1.2.0', checks: 'on', lastCheckedAt: null, status });
+  const state = (): UpdateState => ({ version: 1, currentVersion: '1.2.0', electronVersion: '45.7.0', chromiumVersion: '156.0.0.0', canStage: false, checks: 'on', lastCheckedAt: null, status });
   return {
     state,
     watch: async () => state(),
@@ -50,6 +50,7 @@ function fakeClient(status: UpdateStatus, file: string | null): UpdateClient {
     skip: async () => state(),
     setChecks: async () => state(),
     readyFile: () => file,
+    restart: () => false,
     lastCheck: () => null,
     dispose: () => undefined,
   };
@@ -197,20 +198,17 @@ describe('startUpdateService', () => {
     // Every e2e switch is one a packaged build refuses to start with (verify:mac/linux/win probe them).
     for (const name of [UPDATE_FEED_SWITCH, UPDATE_PUBLIC_KEY_SWITCH, UPDATE_TEST_CERT_SWITCH, E2E_PUBLIC_HOSTS_SWITCH]) expect(PACKAGED_FORBIDDEN_SWITCHES).toContain(name);
 
-    // Packaged: the switches are ignored: no feed (disabled), no pin; the session is still the hardened in-memory one.
+    // Packaged: the switches are ignored, the website feed is used, no pin; the session is still the hardened in-memory one.
     const packaged = fakeElectron({ isPackaged: true, switches: SWITCHES });
     const quiet = startUpdateService(packaged.deps);
     try {
-      expect((await ready(quiet)).status.kind).toBe('disabled');
-      // No feed: no prefs file (and so no install ID) is ever created.
-      expect(await readdir(userData)).not.toContain(UPDATE_PREFS_FILE);
+      expect((await ready(quiet)).status.kind).toBe('idle');
+      expect(await readdir(userData)).toContain(UPDATE_PREFS_FILE);
       expect(packaged.fromPartition).toHaveBeenCalledWith(UPDATE_PARTITION, { cache: false });
       expect(packaged.session.setUserAgent).toHaveBeenCalledWith(updateUserAgent('1.2.0'));
       expect(packaged.session.webRequest.onBeforeSendHeaders).toHaveBeenCalledTimes(1);
       expect(packaged.session.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1);
       expect(packaged.session.setCertificateVerifyProc).not.toHaveBeenCalled();
-      // A user action with no feed makes no request.
-      await quiet.service.check();
       expect(packaged.net.request).not.toHaveBeenCalled();
     } finally {
       quiet.dispose();

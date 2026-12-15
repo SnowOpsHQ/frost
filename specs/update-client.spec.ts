@@ -10,13 +10,10 @@
  * Plain values and types with no imports, so the chrome can use them too.
  *
  * ## Consent and privacy
- * - With no feed configured the client is `disabled` and makes no request at all. No build ships a
- *   feed today (there is no hosting), so this is the state of every build, dev and tests included.
- * - `checks: 'off'` (the user's setting) stops the automatic checks. "Check now" is itself a user
- *   action, so it still checks once.
- * - Nothing is downloaded until the user asks (`download()`, from `available` only), and nothing is
- *   installed by the client at all: on every build today the user installs the verified file by
- *   hand (`install: 'manual'`).
+ * - Packaged builds check the website. An explicit empty override or an unconfigured development
+ *   build is disabled. Turning checks off stops background checks and automatic downloads.
+ * - A scheduled offer can stage a verified update on supported installations. A manual check
+ *   always waits for Download. Restart is a separate user action.
  * - A feed or artifact request sends **only** the request line, `Host`, and
  *   `User-Agent: frost/<version> (update check)` (`updateUserAgent`): no cookies, no credentials,
  *   no referrer, no install ID, no other header frost adds. Main makes it through a dedicated
@@ -51,6 +48,14 @@
  */
 
 // ---- Feed --------------------------------------------------------------------------------------
+
+export function updateFeedUrl(version: string): string {
+  return updateChannelUrl(version.includes('-') ? 'preview' : 'stable');
+}
+
+export function updateChannelUrl(channel: 'preview' | 'stable'): string {
+  return `https://frostbrowser.app/updates/${channel}.json`;
+}
 
 /** The environment variable naming the feed URL (any build). */
 export const UPDATE_FEED_ENV = 'FROST_UPDATE_FEED_URL';
@@ -192,19 +197,12 @@ export interface UpdatePrefs {
 // ---- Install -----------------------------------------------------------------------------------
 
 /**
- * How a ready update is installed:
- * - `restart`: Electron's `autoUpdater` applies it on restart. Only possible on a macOS build
- *   signed with an Apple Developer ID (Squirrel.Mac refuses anything else) or a Squirrel.Windows
- *   install fed a Squirrel `RELEASES` feed.
- * - `manual`: the user opens the verified file themselves ("Show file").
- *
- * **Every build today is `manual`.** frost has no Developer ID, and the feed publishes the
- * `Setup.exe`, not a `RELEASES` feed, so `autoUpdater` can apply nothing. `CURRENT_INSTALL_MODE` is
- * what main passes; `restart` stays unreachable until both of those exist.
+ * A native updater or an atomic AppImage replacement must finish staging before restart is
+ * offered. Unsupported installations can only reveal a verified download.
  */
 export const UPDATE_INSTALL_MODES = ['manual', 'restart'] as const;
 export type UpdateInstallMode = (typeof UPDATE_INSTALL_MODES)[number];
-export const CURRENT_INSTALL_MODE: UpdateInstallMode = 'manual';
+
 
 // ---- State -------------------------------------------------------------------------------------
 
@@ -238,6 +236,7 @@ export const UPDATE_ERROR_REASONS = [
   'stale',
   'older-than-seen',
   'download-failed',
+  'install-failed',
   'too-large',
   'hash-mismatch',
   'size-mismatch',
@@ -282,6 +281,9 @@ export interface UpdateState {
   readonly version: number;
   /** The running app's version. */
   readonly currentVersion: string;
+  readonly electronVersion: string;
+  readonly chromiumVersion: string;
+  readonly canStage: boolean;
   /** The user's setting. */
   readonly checks: UpdateChecks;
   /** When the last check finished (ISO 8601), `null` before the first. */
@@ -326,6 +328,7 @@ export const UPDATE_BAR_LABELS = {
   skip: 'Skip this version',
   later: 'Later',
   showFile: 'Show file',
+  restart: 'Restart to update',
   dismiss: 'Dismiss',
 } as const;
 
@@ -335,10 +338,13 @@ export const updateAvailableText = (version: string): string => `frost ${version
 export const UPDATE_REQUIRED_TEXT = 'This update is required: this version is no longer supported.';
 /** "Downloading frost X.Y.Z…" (the bar adds the percentage). */
 export const updateDownloadingText = (version: string): string => `Downloading frost ${version}…`;
-/** `ready` with `install: 'manual'` (every build today). */
-export const updateReadyManualText = (version: string): string => `frost ${version} is downloaded and verified. This build can't update itself: install it by hand.`;
-/** `ready` with `install: 'restart'` (unreachable today, `CURRENT_INSTALL_MODE`): no install button is offered. */
-export const updateReadyRestartText = (version: string): string => `frost ${version} is downloaded and verified.`;
+/** `ready` with `install: 'manual'`. */
+export const updateReadyManualText = (version: string, fileName: string): string =>
+  fileName.endsWith('.AppImage')
+    ? `frost ${version} verified. Move the AppImage to a permanent folder and make it executable before opening it.`
+    : `frost ${version} is downloaded and verified. Open the file to install it.`;
+/** `ready` with `install: 'restart'`. */
+export const updateReadyRestartText = (version: string): string => `frost ${version} is ready. Restart to finish updating.`;
 
 /** The update bar's line for each error (frost's own words; never a server's text). */
 export const UPDATE_ERROR_MESSAGES: Readonly<Record<UpdateErrorReason, string>> = {
@@ -347,6 +353,7 @@ export const UPDATE_ERROR_MESSAGES: Readonly<Record<UpdateErrorReason, string>> 
   'bad-envelope': 'The update feed’s signature didn’t verify, so it was ignored.',
   stale: 'The update offer has expired or isn’t valid yet.',
   'older-than-seen': 'The update feed offered an older release than one already seen, so it was ignored.',
+  'install-failed': 'Couldn’t stage the update. Check again to download the manual installer.',
   'download-failed': 'The update couldn’t be downloaded.',
   'too-large': 'The download was larger than signed, so it was discarded.',
   'hash-mismatch': 'The download didn’t match its signed checksum, so it was deleted.',

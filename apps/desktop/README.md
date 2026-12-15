@@ -791,6 +791,9 @@ their logs** (each surface says so):
   document, URL and user agent, with the tab's render-profile user agent when one is in effect.
 - **Link, sitemap and hreflang checks**, only when you start them (see above), with the tab's
   render-profile user agent when one is in effect.
+- **Browser updates** from frostbrowser.app and GitHub Releases (see [Updates](#updates)).
+  The isolated in-memory session sends frost's version in the user agent, without cookies or a
+  referrer. The rollout identifier stays on the device.
 - **Selector pack updates**, only on "Check for selector updates": the pack and its `.sig` (a
   second try of both if the release moved in between), from the latest GitHub release's asset
   `serp-selectors.json`. `https:` only, 256 KB, 10 s.
@@ -879,26 +882,27 @@ pinned to the address checked, so a name whose answer changes between the check 
 proxy, the proxy resolves the name itself.
 
 ## Updates
-Acceptance: `specs/update-client.feature.md` (and `update-manifest.feature.md` for the signed
-manifest).
-- **Off unless a feed is configured.** No build ships a feed, and **no feed is hosted yet**, so every
-  build today (dev, tests, packaged) makes no update request and shows nothing about updates (the
-  command palette offers no update action either).
-- **Pointing a build at a feed.** Set `FROST_UPDATE_FEED_URL` to an `https:` URL before starting
-  frost (any build); unpackaged builds also take `--frost-update-feed=<url>` (which wins), and
-  `http:` only to `127.0.0.1` / `[::1]`. The feed serves an envelope signed with
-  `pnpm sign:update-manifest`; frost trusts only the public key compiled into it.
-- **What happens.** With a feed, frost checks 30 s after start and then every 6 h (automatic checks
-  can be turned off in the command palette: Turn Automatic Update Checks Off / On; Check for Updates
-  checks once either way). A verified, newer offer shows a notice under the find bar's row (under the toolbar when no find bar is open): Release notes
-  (plain text), Download, Skip this version (not for a required update) and Later. Nothing
-  downloads until you click Download; the file is checked against its signed size and SHA-256 and
-  deleted if it differs. Requests go through a separate in-memory session with no cookies, no
-  referrer and only a `User-Agent: frost/<version> (update check)` header; the install ID that
-  decides staged rollout stays on the device.
-- **Install updates by hand.** In-place updates are disabled even on Developer ID builds.
-  After verification, the notice says "This build can't update itself: install it by
-  hand" and **Show file** reveals the file in your file manager (frost never opens or runs it).
+
+**Help → About frost** shows the running frost, Chromium and Electron versions, the last check,
+update status and automatic check preference. The Command Palette also opens About frost.
+See [Shipping Chromium fixes](../../docs/engine-maintenance.md) for triage, signing and renewal.
+
+- Packaged builds check `https://frostbrowser.app/updates/preview.json` for prereleases and
+  `stable.json` for stable releases. The first check runs after about 30 seconds, then every
+  six hours with jitter. Turn automatic checks off in About frost or the Command Palette.
+  **Check for Updates** still works and waits for **Download**.
+- Automatic checks can download and stage a newer release for an installed macOS app, a per-user
+  Windows Squirrel installation or a writable, user-owned mounted AppImage. frost verifies the
+  Ed25519 signature, freshness, version, artifact size and SHA-256 before staging. A temporary
+  loopback server hands the verified package to the native updater on macOS and Windows. Linux
+  replaces the AppImage atomically. Choose **Restart to update** when ready.
+- Other installations use **Download** and **Show file**. Install the verified file by hand.
+  Debian users get the deb. Portable Windows users get Setup.exe. If staging fails, check again
+  for a manual download. The Update Notice can be dismissed and About frost retains the action.
+- Development builds are offline by default. Set `FROST_UPDATE_FEED_URL` to an HTTPS URL to
+  override the feed or an empty value to disable it. Only unpackaged builds accept the
+  `--frost-update-feed=<url>` switch and loopback HTTP for tests. Packaged builds trust only
+  compiled public keys.
 
 ## Sync (groundwork, off)
 Acceptance: `specs/sync-config.feature.md`, `specs/sync-engine.feature.md`.
@@ -1329,8 +1333,8 @@ It skips the separate disk image signing and release checks. Ordinary CI jobs re
 4. Review the draft GitHub Release, its release notes and `SHA256SUMS.txt` before publishing.
    Only `frost-macos-arm64-signed` supplies the macOS downloads. The similarly named
    `frost-macos-arm64` is the ad-hoc build from the regular package job.
-5. Publish the verified release, preserving its prerelease status. Confirm that all six downloads
-   and the checksum file are public. Then [update the website downloads](../../website/README.md#update-a-download)
+5. Publish the verified release, preserving its prerelease status. Confirm the six downloads,
+   full Squirrel package and checksum file are public. Then [update the website downloads and signed feeds](../../website/README.md#update-a-download)
    and verify the deployed site for the same tag.
 
 ### Signing credentials
@@ -1418,10 +1422,9 @@ that run, and only when the run's `CI passed` check succeeded. `verify:win` fail
 
 `Setup.exe` installs per user into `%LocalAppData%\frost` (no administrator rights; there is no MSI)
 and starts frost. Installing creates Start-menu and desktop shortcuts and uninstalling removes them:
-frost handles Squirrel's install events by running Squirrel's `Update.exe` for the shortcuts only,
-then exits (`src/main/update/squirrel-events.ts`). frost never asks `Update.exe` to update: an
-update is installed by hand (see Updates). The zip
-needs no installer: unzip it anywhere and run `frost.exe`.
+frost handles the shortcut events and exits (`src/main/update/squirrel-events.ts`). During a normal
+session Electron's updater can stage a verified full package for Squirrel (see [Updates](#updates)).
+For a portable install, unzip the zip anywhere and run `frost.exe`.
 
 `verify:win` checks the fuses, the files in `resources/` and `app.asar`, libSQL (as on Linux), the ASAR integrity
 resource in `frost.exe` (Electron checks `app.asar`'s header hash at startup on Windows) and that a
@@ -1441,4 +1444,4 @@ prebuild, which pnpm installs only on Windows (see
 Remove that directory afterwards. `--static` skips `libsql-loads` off Windows.
 
 ## Follow-ups
-x64/universal builds, a hosted update feed and in-place updates.
+macOS x64 and universal builds.

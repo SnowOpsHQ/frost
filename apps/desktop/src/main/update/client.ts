@@ -1,6 +1,5 @@
 import path from 'node:path';
 import {
-  CURRENT_INSTALL_MODE,
   MAX_PENDING_UPDATE_WATCHES,
   UPDATE_FETCH_LIMITS,
   UPDATE_PROGRESS_STEPS,
@@ -9,7 +8,6 @@ import {
   updateUserAgent,
   type UpdateChecks,
   type UpdateErrorReason,
-  type UpdateInstallMode,
   type UpdatePrefs,
   type UpdateState,
   type UpdateStatus,
@@ -18,13 +16,14 @@ import { MAX_ENVELOPE_BYTES, UPDATE_PUBLIC_KEYS, type UpdateArtifact, type Updat
 import { downloadArtifact, pruneDownloads, type DownloadFailure } from './download';
 import { getBytes, type UpdateGetDeps, type UpdateGetFailure, type UpdateHop, type UpdateResolve } from './fetch';
 import { checkFreshness, compareVersions, decide, verifyEnvelope } from './manifest';
+import type { StageUpdate } from './install';
 import type { UpdatePrefsStore } from './prefs';
 
 // The update client (spec `update-client.spec.ts`; acceptance `update-client.feature.md`, Client).
 // A state machine in main: `disabled` without a feed (no request, ever), `off` while the user has
 // automatic checks off, else `idle` → `checking` → `up-to-date` | `available` | `error`; then, only
-// on `download()` (the user's consent), `downloading` → `ready` | `error`. It never installs
-// anything: `ready` names how the user installs it (`manual` on every build today).
+// on Download or eligible scheduled checks, `downloading` → `ready` | `error`. A staged update
+// supplies a private restart callback. Main never forces a running session to close.
 //
 // A check: the feed's bytes (capped at `MAX_ENVELOPE_BYTES`) → `verifyEnvelope` against the trusted
 // keys → the high-water mark (an older verified manifest is a replay: `older-than-seen`) → `decide`
@@ -45,8 +44,8 @@ export interface UpdateClientDeps {
   readonly currentVersion: string;
   /** `updatePlatformKey(process.platform, process.arch)`; `null`: nothing is ever offered. */
   readonly platformKey: UpdatePlatform | null;
-  /** How a ready update installs (default `CURRENT_INSTALL_MODE`, `manual`). */
-  readonly installMode?: UpdateInstallMode;
+  /** Packaged installations only. Returns the restart action after staging succeeds. */
+  readonly stage?: StageUpdate;
   /** `app.getPath('userData')`: downloads go to its `updates/`. */
   readonly userData: string;
   readonly prefs: UpdatePrefsStore;
@@ -83,6 +82,7 @@ export interface UpdateClient {
   setChecks(checks: UpdateChecks): Promise<UpdateState>;
   /** Main-only: the verified file's path once `ready` ("Show file"), else `null`. Never sent to the chrome. */
   readyFile(): string | null;
+  restart(): boolean;
   /** Main-only: what the last check found. */
   lastCheck(): UpdateCheckOutcome | null;
   /** Stops the schedule, any request, and answers every watcher. */
@@ -150,7 +150,9 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
   const random = deps.random ?? Math.random;
   const timers = deps.timers ?? DEFAULT_TIMERS;
   const keys = deps.keys ?? UPDATE_PUBLIC_KEYS;
-  const installMode = deps.installMode ?? CURRENT_INSTALL_MODE;
+  let stage = deps.isPackaged ? deps.stage : undefined;
+  let restart: (() => void) | undefined;
+  let platformKey = deps.platformKey;
   const log = deps.log ?? (() => undefined);
   const getDeps: UpdateGetDeps = { hop: deps.hop, resolve: deps.resolve, isPackaged: deps.isPackaged, userAgent: updateUserAgent(deps.currentVersion) };
 
@@ -173,7 +175,9 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
   /** Pending watches, oldest first: their wake-up check → their early finish. */
   const waiters = new Map<() => void, () => void>();
 
-  const snapshot = (): UpdateState => ({ version, currentVersion: deps.currentVersion, checks: prefs.checks, lastCheckedAt, status });
+  const snapshot = (): UpdateState => ({ version, currentVersion: deps.currentVersion,
+    electronVersion: process.versions.electron ?? '', chromiumVersion: process.versions.chrome ?? '',
+    canStage: !!stage, checks: prefs.checks, lastCheckedAt, status });
   const changed = (): void => {
     version += 1;
     for (const wake of [...waiters.keys()]) wake();
@@ -214,7 +218,7 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
   };
   async function scheduledCheck(): Promise<void> {
     if (disposed || prefs.checks === 'off') return;
-    if (checking === null && downloading === null && ready === null) await check();
+    if (checking === null && downloading === null && ready === null) await check(true);
     schedule(UPDATE_SCHEDULE.intervalMs);
   }
 
@@ -231,7 +235,7 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
     return order > 0 || (order === 0 && Date.parse(manifest.releasedAt) > Date.parse(mark.releasedAt));
   };
 
-  async function runCheck(feedUrl: string): Promise<UpdateState> {
+  async function runCheck(feedUrl: string, automatic: boolean): Promise<UpdateState> {
     lastCheckStart = now();
     set({ kind: 'checking' });
     try {
@@ -243,9 +247,9 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
       const { manifest } = verified;
       if (prefs.highWaterMark !== undefined && olderThanMark(manifest, prefs.highWaterMark)) return failCheck('older-than-seen');
       const decision =
-        deps.platformKey === null
+        platformKey === null
           ? ({ kind: 'no-artifact', version: manifest.version } as const)
-          : decide(manifest, { currentVersion: deps.currentVersion, platformKey: deps.platformKey, installId: prefs.installId, skippedVersion: prefs.skippedVersion });
+          : decide(manifest, { currentVersion: deps.currentVersion, platformKey, installId: prefs.installId, skippedVersion: prefs.skippedVersion });
       // A pre-release this build is never offered does not raise the mark (a later release hotfix below it must not look like a replay).
       if (decision.kind !== 'prerelease-ignored' && aboveMark(manifest, prefs.highWaterMark)) {
         // Re-checked against the latest mark inside the write queue: the mark only ever rises.
@@ -255,6 +259,8 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
       outcome = { kind: 'decided', decision: decision.kind, version: decision.version };
       if (decision.kind === 'available' || decision.kind === 'required') {
         offer = { manifest, artifact: decision.artifact, required: decision.kind === 'required' };
+        // No transient Skip/Download buttons while a scheduled check starts staging.
+        if (automatic && stage && prefs.checks === 'on' && platformKey && !disposed) return startDownload(offer, platformKey);
         set({ kind: 'available', version: decision.version, notes: decision.notes, releasedAt: decision.releasedAt, required: decision.kind === 'required', size: decision.artifact.size });
       } else {
         offer = null;
@@ -269,11 +275,11 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
     }
   }
 
-  function check(): Promise<UpdateState> {
+  function check(automatic = false): Promise<UpdateState> {
     const feed = deps.feed;
     if (feed === null || disposed) return Promise.resolve(snapshot());
     if (checking !== null) return checking;
-    checking = runCheck(feed.url).finally(() => {
+    checking = runCheck(feed.url, automatic).finally(() => {
       checking = null;
     });
     return checking;
@@ -281,7 +287,7 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
 
   // ---- Download ----------------------------------------------------------------------------------
 
-  async function runDownload(held: Offer, platformKey: UpdatePlatform): Promise<UpdateState> {
+  async function runDownload(held: Offer, targetPlatform: UpdatePlatform): Promise<UpdateState> {
     const target = held.manifest.version;
     try {
       // The manifest must still be fresh now, not only when it was checked.
@@ -297,7 +303,7 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
       const result = await downloadArtifact({
         userData: deps.userData,
         version: target,
-        platformKey,
+        platformKey: targetPlatform,
         artifact: held.artifact,
         get: getDeps,
         signal: lifetime.signal,
@@ -315,8 +321,23 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
         set({ kind: 'error', reason: downloadReason(result.reason), version: target });
         return snapshot();
       }
+      if (stage) {
+        try {
+          const action = await stage({ file: result.file, version: target, artifact: held.artifact, signal: lifetime.signal });
+          if (disposed) return snapshot();
+          restart = action;
+        } catch {
+          if (disposed) return snapshot();
+          // Never present a raw NuGet package as an installer. A retry gets the manual format.
+          stage = undefined;
+          if (deps.platformKey === 'win32-x64-squirrel') platformKey = 'win32-x64';
+          lastCheckStart = Number.NEGATIVE_INFINITY;
+          set({ kind: 'error', reason: 'install-failed', version: target });
+          return snapshot();
+        }
+      }
       ready = result.file;
-      set({ kind: 'ready', version: target, install: installMode, fileName: path.basename(result.file) });
+      set({ kind: 'ready', version: target, install: restart ? 'restart' : 'manual', fileName: path.basename(result.file) });
       return snapshot();
     } catch (error) {
       log(`update download failed (${error instanceof Error ? error.message : String(error)})`);
@@ -324,6 +345,13 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
       set({ kind: 'error', reason: 'internal', version: target });
       return snapshot();
     }
+  }
+
+  function startDownload(held: Offer, targetPlatform: UpdatePlatform) {
+    downloading = runDownload(held, targetPlatform).finally(() => {
+      downloading = null;
+    });
+    return downloading;
   }
 
   // ---- Start ---------------------------------------------------------------------------------------
@@ -363,21 +391,29 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
 
     async checkNow() {
       if (deps.feed === null || disposed) return snapshot();
-      if (checking !== null) return checking;
       if (downloading !== null || ready !== null) return snapshot();
+      if (checking !== null) return checking;
       if (now() - lastCheckStart < UPDATE_SCHEDULE.manualMinIntervalMs) return snapshot();
       return check();
     },
 
     async download() {
       if (downloading !== null) return downloading;
-      const held = offer;
-      const platformKey = deps.platformKey;
-      if (disposed || status.kind !== 'available' || held === null || platformKey === null) return snapshot();
-      downloading = runDownload(held, platformKey).finally(() => {
-        downloading = null;
-      });
-      return downloading;
+      if (disposed || status.kind !== 'available' || !offer || !platformKey) return snapshot();
+      return startDownload(offer, platformKey);
+    },
+
+    restart() {
+      if (disposed || status.kind !== 'ready' || !restart) return false;
+      const action = restart;
+      restart = undefined;
+      try {
+        action();
+        return true;
+      } catch {
+        restart = action;
+        return false;
+      }
     },
 
     async skip() {

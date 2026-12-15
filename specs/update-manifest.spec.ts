@@ -112,18 +112,20 @@ export const ED25519_SIGNATURE_BYTES = 64;
  * The platforms an artifact can be published for (`<process.platform>-<process.arch>`), with the
  * package each one expects (the `make:*` outputs, `macos-package.spec.ts`, `linux-package.spec.ts`,
  * `windows-package.spec.ts`) and the fixed extension the client saves it with:
- * - `darwin-arm64`: the zip of `frost.app` (macOS can't update an unsigned app in place, so the
- *   user unzips and moves it by hand), `.zip`;
+ * - `darwin-arm64`: the signed zip of `frost.app`, `.zip`;
+ * - `linux-x64-deb` and `win32-x64-squirrel` select installed package formats, `.deb` and `.nupkg`;
  * - `linux-x64`: the AppImage, `.AppImage`;
  * - `win32-x64`: the Squirrel `…-setup.exe`, `.exe`.
  *
  * A manifest lists at least one of them; a platform with no artifact gets `no-artifact`.
  */
-export const UPDATE_PLATFORMS = ['darwin-arm64', 'linux-x64', 'win32-x64'] as const;
+export const UPDATE_PLATFORMS = ['darwin-arm64', 'linux-x64', 'linux-x64-deb', 'win32-x64', 'win32-x64-squirrel'] as const;
 export type UpdatePlatform = (typeof UPDATE_PLATFORMS)[number];
 export const UPDATE_ARTIFACT_KINDS = {
   'darwin-arm64': { package: 'zip', extension: 'zip' },
   'linux-x64': { package: 'AppImage', extension: 'AppImage' },
+  'linux-x64-deb': { package: 'deb', extension: 'deb' },
+  'win32-x64-squirrel': { package: 'nupkg', extension: 'nupkg' },
   'win32-x64': { package: 'Setup.exe', extension: 'exe' },
 } as const satisfies Record<UpdatePlatform, { package: string; extension: string }>;
 
