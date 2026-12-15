@@ -41,6 +41,9 @@ this computer (not that it is signed in or has allowance left), `allowedModels` 
   section's cost line and the AI judgment card's "no model" reason say that AI checks don't run on
   a local program and that another route is needed for them, instead of naming the program as the
   checks' model.
+- **Scenario: model-setup-refreshes-no-model** — When switching from a route without a saved
+  key to a local program, `aiChecks.watch` immediately reports the new selection even though
+  both choices produce `no-model`. No check starts on the local program.
 - **Scenario: cli-route-switching** — Switching between a CLI route and any other route repaints
   the settings from main's answer: the Keys section, the ChatGPT account section and the Local
   program section each show only on their routes.

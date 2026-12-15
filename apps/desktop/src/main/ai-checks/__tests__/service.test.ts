@@ -50,7 +50,7 @@ function fakeAgent() {
     for (const listener of [...checkListeners]) listener(event);
   };
   const port = {
-    current: vi.fn(() => model ?? MODEL),
+    current: vi.fn<AgentCheckPort['current']>(() => model ?? MODEL),
     model: vi.fn(async () => model),
     start: vi.fn(async () => true),
     startCheck: vi.fn((start: AgentCheckStart) => {
@@ -700,6 +700,15 @@ describe('ai checks service', () => {
     await h.service.setMode('automatic');
     await h.look();
     expect(h.view()).toEqual({ status: 'unavailable', reason: 'no-model' });
+    // specs/agent-cli-panel.feature.md: the route changed even though both selections lack a checks model.
+    const { version } = h.service.state(1);
+    const update = h.service.watch(1, version);
+    h.agent.port.current.mockReturnValueOnce({ route: 'pi', modelId: 'pi/default' });
+    h.agent.modelChanged();
+    await h.settle();
+    expect(h.service.state(1).version).toBeGreaterThan(version);
+    expect(await update).toMatchObject({ model: { route: 'pi' }, check: { reason: 'no-model' } });
+    expect(h.agent.starts).toHaveLength(0);
     // A key is stored (or the plan signed in, or the model set): the port says so, and the page is looked at again.
     h.agent.setModel(MODEL);
     h.agent.modelChanged();
