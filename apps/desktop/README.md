@@ -571,10 +571,12 @@ it was built: `docs/plans/phase-11-practitioner-tooling.md`.
   the screenshot from the clipboard on GitHub. For long reports, paste the copied body first
   and return to Frost to copy any screenshot. Only you can post the public issue on GitHub.
 - **Help.** The Help menu includes a link to frost's README, a **Keyboard Shortcuts** sheet built
-  from the app's own shortcut list (Mod+/), **What's New** once after an update (bundled notes,
-  no network), and **Explore frost**, a local sample audit you can also try from the Start View.
-  The invitation disappears after your first successful audit or when you dismiss it. You can
-  always reopen the sample from Help.
+  from the app's own shortcut list (Mod+/), and **Explore frost**, a local sample audit you can
+  also try from the Start View. The invitation disappears after your first successful audit or
+  when you dismiss it. You can always reopen the sample from Help.
+- **What’s New** opens once after an update. Choose **Help → What’s New** or search for
+  “changelog” in the Command Palette to revisit the highlights. Expand a previous version under
+  **Changelog** to read its notes. All notes are available offline.
 - **Export Diagnostics…** (Help menu or palette) builds a report for a bug report: versions,
   platform, the applied migrations, which features are on (never their settings), and main's own
   recent warnings and errors. Every line is scrubbed when it is recorded and again when the report
@@ -1312,8 +1314,9 @@ It skips the separate disk image signing and release checks. Ordinary CI jobs re
 
 ## Releasing from GitHub Actions
 
-1. Update the version in `apps/desktop/package.json` and add the matching entry to
-   `apps/desktop/release-notes.json`. Merge to `main` before tagging.
+1. Update the version in `apps/desktop/package.json` and put the matching entry first in
+   `apps/desktop/release-notes.json`. What’s New features that entry and lists the rest under
+   Changelog. The same title and items go into the draft GitHub Release. Merge to `main` before tagging.
 2. Push a new tag named `v<version>` on that commit. Once **CI passed** succeeds, review the tag,
    commit, workflow and signing code in the Actions run, then approve the **macos-release**
    deployment. Never approve an untrusted revision. A manual CI run does not sign or draft.

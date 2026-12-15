@@ -153,7 +153,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 | **AI Answers Sheet** | Ask form, saved answers & citations, watched domain highlighting, engine/retention settings (uses `HelpSheetFrame`; gated behind legal review). | `ai-answers/AiAnswers.tsx`, `AiAnswer.tsx` |
 | **Help: Explore frost** | Interactive local sample audit, also available from the Start View. | `Explore.tsx` |
 | **Help: Keyboard Shortcuts** | Categorized shortcut reference (`HelpSheetFrame`). | `ShortcutsView.tsx` |
-| **Help: What’s New** | Release notes feed (`HelpSheetFrame`). | `WhatsNewView.tsx` |
+| **Help: What’s New** | Latest release highlights and a Changelog with expandable earlier releases (`HelpSheetFrame`). | `WhatsNewView.tsx` |
 | **Help: Feedback** | Draft general feedback, a bug report or a feature request and review it before opening a public GitHub issue form (`HelpSheetFrame`). | `FeedbackView.tsx` · `feedback.feature.md` |
 | **Help: Export Diagnostics** | Scrubbed local diagnostics preview & manual save (`HelpSheetFrame`). | `DiagnosticsView.tsx` |
 

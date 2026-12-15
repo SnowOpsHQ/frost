@@ -3,13 +3,13 @@
     {
       "version": "0.1.0-alpha.2",
       "date": "2026-12-14",
-      "title": "Signed Mac downloads, prioritized SEO findings and a choice of themes",
+      "title": "Prioritized SEO findings, themes and signed Mac downloads",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.2",
       "items": [
-        "On Apple Silicon, install frost from the DMG or ZIP. Both include the signed app and its Apple notarization ticket so Gatekeeper can verify it offline.",
-        "Overview now puts the most important SEO findings above the score breakdown. Expand a finding to see the evidence and how to fix it.",
-        "Inspect an image issue from Overview, then use Back to findings to return to the same spot in the list.",
-        "Choose System, Light or Dark in App Settings. frost remembers your choice without changing the appearance of the page you’re auditing."
+        "Overview shows the most important issues first. Expand a finding for evidence and a suggested fix.",
+        "After inspecting an image, use Back to findings to return to your spot in Overview.",
+        "Choose System, Light or Dark in App Settings. The page you’re auditing keeps its own appearance.",
+        "The Apple Silicon DMG and ZIP include a signed app and Apple’s notarization ticket for offline checks."
       ]
     },
     {

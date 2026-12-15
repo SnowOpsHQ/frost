@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
 // Spec: specs/help.spec.ts (WHATS_NEW_TEXT), specs/whats-new.schema.ts (WhatsNewAnswerSchema)
-// Acceptance: specs/help.feature.md (Chrome: whats-new-shown-once-across-remounts)
+// Acceptance: specs/help.feature.md (Chrome: whats-new-shown-once-across-remounts,
+// whats-new-highlights-and-changelog, whats-new-short-history)
 import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { HELP_LINK_NOTES, WHATS_NEW_TEXT } from '@app/specs/help.spec';
+import type { WhatsNewAnswer } from '@app/specs/whats-new.schema';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const never = () => new Promise<never>(() => undefined);
+const latest = { version: '1.2.0', date: '2026-11-01', title: 'New things', items: ['A thing'] };
+const whatsNew = vi.fn(async (): Promise<WhatsNewAnswer> => ({ currentVersion: latest.version, releases: [latest] }));
+const openLink = vi.fn(async () => 'unavailable');
 let answerTake: (take: boolean) => void = () => undefined;
 const takeWhatsNew = vi.fn(
   () =>
@@ -19,9 +25,9 @@ vi.mock('../ipc', () => ({
   ipc: {
     help: {
       takeWhatsNew: { mutate: () => takeWhatsNew() },
-      whatsNew: { query: async () => ({ currentVersion: '1.2.0', releases: [{ version: '1.2.0', date: '2026-11-01', title: 'New things', items: ['A thing'] }] }) },
+      whatsNew: { query: whatsNew },
       watch: { query: never },
-      openLink: { mutate: async () => 'opened' },
+      openLink: { mutate: openLink },
     },
     gsc: { watch: { query: never } },
     account: { watch: { query: never }, settingsWatch: { query: never } },
@@ -30,6 +36,7 @@ vi.mock('../ipc', () => ({
 }));
 
 const { WhatsNewSheet } = await import('../components/WhatsNewView');
+const { requestHelpSheet } = await import('../help-palette');
 
 const roots: Root[] = [];
 const host = document.createElement('div');
@@ -72,4 +79,63 @@ test('whats-new-shown-once-across-remounts', async () => {
   await act(async () => undefined);
   expect(sheet()).toBeNull();
   expect(takeWhatsNew).toHaveBeenCalledOnce();
+});
+
+test('whats-new-highlights-and-changelog', async () => {
+  const previous = { version: '1.1.0', date: '2026-10-01', title: 'Earlier changes', items: ['One', 'Two'], url: 'https://github.com/SnowOpsHQ/frost/releases/tag/v1.1.0' };
+  const first = { version: '1.0.0', date: '2026-09-01', title: 'First release', items: ['First feature'] };
+  whatsNew.mockResolvedValueOnce({ currentVersion: latest.version, releases: [latest, previous, first] });
+  mount(undefined);
+  await act(async () => void requestHelpSheet('whats-new'));
+
+  const feature = sheet()!.querySelector('article')!;
+  expect(feature.textContent).toContain(WHATS_NEW_TEXT.latest);
+  expect(feature.textContent).toContain(latest.title);
+  expect(feature.textContent).toContain(latest.items[0]);
+  expect(feature.querySelector('time')!.dateTime).toBe(latest.date);
+  expect(feature.querySelector('time')!.textContent).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(latest.date)));
+  expect(sheet()!.textContent!.split(latest.version)).toHaveLength(2);
+
+  const history = sheet()!.querySelector('section')!;
+  expect(history.querySelector('h2')!.textContent).toBe(WHATS_NEW_TEXT.changelog);
+  const rows = [...history.querySelectorAll('details')];
+  expect(rows).toHaveLength(2);
+  for (const [i, release] of [previous, first].entries()) {
+    const summary = rows[i]!.querySelector('summary')!;
+    expect(rows[i]!.open).toBe(false);
+    expect(summary.textContent).toContain(release.title);
+    expect(summary.textContent).toContain(release.version);
+    expect(summary.querySelector('time')!.dateTime).toBe(release.date);
+  }
+  const row = rows[0]!;
+  act(() => row.querySelector('summary')!.click());
+  expect(row.open).toBe(true);
+  expect(rows[1]!.open).toBe(false);
+  expect([...row.querySelectorAll('li')].map((item) => item.textContent)).toEqual(previous.items);
+  expect(rows[1]!.querySelector('button')).toBeNull();
+  expect(openLink).not.toHaveBeenCalled();
+  await act(async () => row.querySelector('button')!.click());
+  expect(openLink).toHaveBeenCalledWith({ link: 'release', version: previous.version });
+  expect(row.querySelector('[role="status"]')!.textContent).toBe(HELP_LINK_NOTES.unavailable);
+});
+
+test('whats-new-short-history', async () => {
+  mount(undefined);
+  whatsNew.mockResolvedValueOnce({ currentVersion: '1.3.0', releases: [latest] });
+  await act(async () => void requestHelpSheet('whats-new'));
+  expect(sheet()!.textContent).toContain('1.3.0');
+  expect(sheet()!.textContent).toContain(latest.version);
+  expect(sheet()!.textContent).not.toContain(WHATS_NEW_TEXT.changelog);
+
+  const close = () => act(() => host.querySelector<HTMLButtonElement>('[data-testid="whats-new-view-close"]')!.click());
+  close();
+  whatsNew.mockResolvedValueOnce({ currentVersion: null, releases: [] });
+  await act(async () => void requestHelpSheet('whats-new'));
+  expect(sheet()!.textContent).toContain(WHATS_NEW_TEXT.empty);
+  expect(sheet()!.textContent).not.toContain(WHATS_NEW_TEXT.changelog);
+
+  close();
+  whatsNew.mockRejectedValueOnce(new Error('unavailable'));
+  await act(async () => void requestHelpSheet('whats-new'));
+  expect(sheet()!.textContent).toContain(WHATS_NEW_TEXT.unavailable);
 });

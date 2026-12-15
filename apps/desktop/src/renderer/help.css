@@ -188,27 +188,123 @@
 
 /* ---- What's New ---- */
 
-.whats-new-release {
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--divider);
+.whats-new-release,
+.whats-new-changelog {
+  overflow-wrap: anywhere;
 }
 
-.whats-new-title {
-  margin: 0;
-  font: var(--text-heading);
+.whats-new-release {
+  /* Keep the text aligned with the sheet heading and changelog, even beside both docks. */
+  margin-inline: calc(-1 * var(--space-5));
+  padding: var(--space-5) calc(var(--space-5) - 1px);
+  border: 1px solid var(--divider);
+  border-radius: var(--r-md);
 }
 
 .whats-new-meta {
-  margin: 2px 0 var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
   color: var(--text-faint);
   font: var(--text-small);
 }
 
+.whats-new-number {
+  color: var(--text-muted);
+  font: var(--text-mono);
+}
+
+.whats-new-latest {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+}
+
+.whats-new-title {
+  margin: var(--space-4) 0;
+  font: var(--text-title);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
 .whats-new-items {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  user-select: text;
+}
+
+.whats-new-items li + li {
+  margin-top: var(--space-3);
+}
+
+.whats-new-release li::marker {
+  color: var(--accent);
+}
+
+.whats-new-link {
+  margin-top: var(--space-4);
+  min-height: var(--h-badge);
+  font: var(--text-small);
+  font-weight: 500;
+}
+
+.whats-new-changelog {
+  margin-top: var(--space-7);
+}
+
+.whats-new-changelog h2 {
   margin: 0 0 var(--space-3);
-  padding-inline-start: 18px;
-  color: var(--text);
-  font: var(--text-body);
+  font: var(--text-heading);
+}
+
+.whats-new-entry {
+  border-bottom: 1px solid var(--divider);
+}
+
+.whats-new-entry summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-inline: calc(-1 * var(--space-3));
+  padding: var(--space-4) var(--space-3);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.whats-new-entry summary:hover {
+  background: var(--bg-hover);
+}
+
+.whats-new-entry summary:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.whats-new-entry .whats-new-meta {
+  margin-bottom: var(--space-1);
+}
+
+.whats-new-entry .icon {
+  color: var(--text-muted);
+}
+
+.whats-new-entry[open] .icon {
+  transform: rotate(180deg);
+}
+
+.whats-new-entry[open] {
+  padding-bottom: var(--space-5);
+}
+
+.whats-new-entry .whats-new-items {
+  color: var(--text-muted);
 }
 
 /* ---- Start View and Explore frost ---- */

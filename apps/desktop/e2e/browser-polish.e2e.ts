@@ -2,7 +2,7 @@
 // specs/tabs.spec.ts (RESERVED_TAB_SHORTCUTS['find-in-page' | 'reopen-closed-tab']), specs/browser.spec.ts (BROWSE_PARTITION)
 // Acceptance: specs/browser-polish.feature.md (End to end; History retention, ranges and projects:
 // history-project-filter-and-clear-hour); specs/help.feature.md (End to end: help-shortcuts-sheet,
-// whats-new-after-version-change, explore-sample-audit, explore-return; specs/help.spec.ts, specs/browser-session-db.spec.ts
+// whats-new-after-version-change, whats-new-changelog, explore-sample-audit, explore-return; specs/help.spec.ts, specs/browser-session-db.spec.ts
 // DB_FILE_NAME); specs/browser-polish.feature.md (New-tab page: start-view-column)
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -789,6 +789,37 @@ test('feedback-clipboard-and-length', async () => {
     await app.evaluate(() => { (globalThis as unknown as { restoreCopies: () => void }).restoreCopies(); });
     await restoreOpenExternal();
   }
+});
+
+test('whats-new-changelog', async () => {
+  await chromeCaughtUp();
+  await press('chrome', 'K', ['mod']);
+  const input = page.getByTestId('command-palette-input');
+  await input.fill('changelog');
+  await expect(page.locator('[data-testid="command-palette-option"][aria-selected="true"]')).toHaveAttribute('data-action', 'help.whats-new');
+  await input.press('Enter');
+
+  const sheet = page.getByTestId('whats-new-view');
+  const latest = sheet.getByRole('article').getByRole('list');
+  const earlier = sheet.locator('details').first();
+  const summary = earlier.locator('summary');
+  await expect(latest).toBeVisible();
+  await expect(summary).toBeVisible();
+  await expect(earlier.locator('ul')).toBeHidden();
+  await summary.press('Enter');
+  await expect(earlier.locator('ul')).toBeVisible();
+  await expect(latest).toBeVisible();
+  await summary.press('Space');
+  await expect(earlier.locator('ul')).toBeHidden();
+  await summary.click();
+  await expect(earlier.locator('ul')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await menu('help-whats-new');
+  await expect(summary).toBeVisible();
+  await expect(earlier.locator('ul')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
 });
 
 test('whats-new-after-version-change', async () => {
