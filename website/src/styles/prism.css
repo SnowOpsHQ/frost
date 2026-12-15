@@ -1,0 +1,242 @@
+.home {
+  --prism-size: clamp(64px, 5.25vw, 78px);
+  --prism-inset: clamp(24px, 3vw, 54px);
+}
+.prism-nav {
+  --size: clamp(54px, 4.05vw, 64px); --crystal: #d9edff; --halo: #789ef338; --track: #cadfff73;
+  --glass: linear-gradient(156deg, #87a4d38a 0%, #526892bb 17%, #37476ecc 44%, #25345ee3 76%, #516a9ac9 100%);
+  --shadow: 0 8px 17px #050d2438, 0 2px 4px #02081c2e;
+  --rim: inset 0 1px 1px #ffffffdf, inset 0 -1px 2px #89baff88, inset 0 0 0 1px #ccdcff54, inset 0 0 9px #98bcff45;
+  --tint: #162343; --caption: #f4f8ff; --gleam: #b1d9ff; --glyph: #eef6ff;
+  --cast: 0 1px 5px #0a1839a6; color: var(--caption); position: fixed; z-index: 9;
+  right: var(--prism-inset); top: clamp(18px, 1.8vw, 32px); width: var(--prism-size); height: var(--prism-size);
+  isolation: isolate; pointer-events: none; -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-color-scheme: light) {
+  .prism-nav {
+    --crystal: #273b73; --halo: #6586d947; --track: #384f9570;
+    --glass: linear-gradient(164deg, #fffffffc, #f6fbffbf 19%, #d1e1f9cc 69%, #b8ccf1c9 100%);
+    --shadow: 0 7px 18px #15387424, 0 2px 5px #24386329;
+    --rim: inset 0 1.4px 1px #fff, inset 0 -1px 1px #96addeb0, inset 0 0 0 1px #fff9, inset 0 0 7px #f6faffcc;
+    --tint: #d8e3ff; --caption: #17264a; --gleam: #527fe9; --glyph: #253967;
+    --cast: 0 1px 5px #ffffffde;
+  }
+}
+#prism {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: var(--prism-size);
+  height: var(--prism-size); border-radius: 50%; overflow: visible; touch-action: manipulation;
+  cursor: pointer; pointer-events: auto; z-index: 4; transition: none;
+  box-shadow:
+    0 4px 9px #07163e42,
+    0 9px 30px #0a1c403b,
+    0 0 28px var(--halo);
+}
+#prism:focus-visible, #prism-links a:focus-visible { outline-offset: 4px; outline: 2px solid var(--crystal); }
+#prism::before {
+  content: ""; position: absolute; inset: -2px; border-radius: 50%;
+  background: conic-gradient(
+    from 175deg,
+    #e3f9ff9c,
+    #a5b6eb40 18%,
+    #9eaaf29c 29%,
+    #ffffffed 41%,
+    #cbdaff52 53%,
+    #edefffbd 66%,
+    #b0c2e95c 74%,
+    #fff 92%,
+    #e3f9ff9c
+  );
+  opacity: 0.7;
+}
+.sphere, .jewel, .glint, .sphere:before, .sphere:after {
+  position: absolute; inset: 0; display: block; border-radius: 50%;
+}
+.sphere {
+  isolation: isolate; overflow: hidden;
+  background:
+    radial-gradient(ellipse 63% 35% at 43% 7%, #fcffff85, transparent 78%),
+    radial-gradient(ellipse 60% 36% at 62% 100%, #99c3ff78, transparent 88%),
+    radial-gradient(circle at 50% 40%, #496bb3 0%, #223668 51%, #17284f 68%, #6f94c4 88%);
+  box-shadow:
+    inset 1px 1px 2px #ffffffbf,
+    inset -1px -2px 2px #a6c1f7af,
+    inset 0 0 5px #a6c9ff96;
+}
+.sphere:after {
+  content: "";
+  background:
+    radial-gradient(ellipse 47% 17% at 49% 5%, #fff7, transparent),
+    radial-gradient(ellipse 8% 20% at 5% 43%, #c3e2ff94, transparent),
+    radial-gradient(ellipse 10% 29% at 97% 62%, #b3d5ff63, transparent),
+    linear-gradient(138deg, #fff3, transparent 37%, transparent 64%, #e1f6ff23);
+  box-shadow: inset 0 0 0 0.8px #e7f3ffb8;
+}
+.sphere:before {
+  content: ""; inset: 3.3%; border-top: 1.5px solid #c9e3ffb8; border-right: 1px solid transparent;
+  transform: rotate(-26deg);
+}
+.jewel {
+  filter: drop-shadow(0 1px 2px #0b174aaf) drop-shadow(0 0 4px #90bdf874);
+  transform: translateY(-4.5%);
+}
+.jewel img {
+  position: absolute; width: 94%; height: 94%; top: 3%; left: 3%; object-fit: contain;
+  clip-path: polygon(50.05% 15.1%, 80.46% 32.68%, 80.46% 67.48%, 50.05% 85.1%, 19.51% 67.48%, 19.51% 32.68%);
+  filter: brightness(1.14) saturate(1.28) contrast(1.03); pointer-events: none;
+}
+.glint {
+  background: linear-gradient(118deg, transparent 38%, #eaffff9c 49%, transparent 60%);
+  background-size: 370% 100%; background-position: 112% center; mix-blend-mode: screen;
+}
+.dots {
+  position: absolute; z-index: 1; bottom: 11%; left: 50%; transform: translateX(-50%); width: 26%;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.dots i {
+  border-radius: 50%; background: #f2f9ff; box-shadow: 0 0 3px #142660a3; width: 19%;
+  aspect-ratio: 1; display: block;
+}
+
+.trajectory, .crossing, #prism-links {
+  position: absolute; top: 50%; left: 50%; overflow: visible; pointer-events: none;
+}
+.crossing {
+  width: calc(var(--rx) + 112px); height: calc(var(--ry) + 134px);
+  transform: translate(calc(-100% + 52px), -63px); clip-path: ellipse(92% 92% at 90% 10%);
+}
+.prism-nav[data-open] .crossing { pointer-events: auto; }
+.trajectory { color: var(--track); z-index: 0; }
+.orbit { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.orbit-line { opacity: 0; }
+#prism-links { z-index: 1; width: 0; height: 0; }
+#prism-links a {
+  position: absolute; left: 0; top: 0; margin-top: calc(var(--size) / -2); display: flex;
+  flex-flow: column nowrap; align-items: center; justify-content: flex-start; gap: 8px;
+  width: max-content; min-width: var(--size); padding: 0 3px 3px;
+  font-size: clamp(0.875rem, 1.05vw, 1.0625rem); text-decoration: none; font-weight: 510;
+  line-height: 1.24; letter-spacing: -0.016em; white-space: nowrap; pointer-events: none;
+  opacity: 0; outline: none; transform-origin: 50% calc(var(--size) / 2); transition: none;
+  user-select: none; -webkit-user-select: none; touch-action: manipulation;
+}
+#prism-links a .caption {
+  padding: 0 2px; text-shadow: var(--cast); color: var(--caption); transition: transform 0.24s;
+}
+#prism-links .drop {
+  position: relative; display: grid; place-items: center; flex: none; width: var(--size);
+  height: var(--size); border-radius: 50%; isolation: isolate; background: var(--glass);
+  box-shadow: var(--rim), var(--shadow); -webkit-backdrop-filter: blur(17px) saturate(170%);
+  backdrop-filter: blur(17px) saturate(170%); color: var(--glyph);
+  transition:
+    scale 0.28s cubic-bezier(0.2, 0.79, 0.24, 1.55),
+    box-shadow 0.22s,
+    filter 0.22s;
+}
+.drop:before, .drop:after, .shine {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+}
+.drop:before {
+  inset: 2px;
+  background:
+    radial-gradient(ellipse 48% 16% at 42% 4%, #ffffff81, transparent 80%),
+    radial-gradient(ellipse 59% 21% at 62% 97%, #bceaff44, transparent 87%);
+}
+.drop:after {
+  inset: 3px; border-top: 1px solid #f7fbff81; transform: rotate(-27deg);
+  background: radial-gradient(ellipse 6% 19% at 2% 53%, #f5fcff78, transparent);
+}
+.shine {
+  background: linear-gradient(117deg, transparent 39%, #ffffff87 50%, transparent 61%);
+  background-size: 380% 100%; background-position: 115% center; mix-blend-mode: screen;
+}
+#prism-links a:is(:hover, :focus-visible) .drop {
+  scale: 1.102;
+  box-shadow:
+    var(--rim),
+    var(--shadow),
+    0 0 0 1px var(--glyph),
+    0 0 24px color-mix(in srgb, var(--gleam) 42%, transparent);
+  filter: brightness(1.11);
+}
+#prism-links a:is(:hover, :focus-visible) .caption { transform: translateY(2px); }
+#prism-links a:focus-visible .drop { outline: 2px solid var(--crystal); outline-offset: 4px; }
+#prism-links[inert] a { pointer-events: none !important; }
+@media (forced-colors: active) {
+  #prism, .drop { border: 2px solid ButtonText; }
+  #prism-links a .caption { background: Canvas; }
+  .prism-nav .frosted-fan { background: Canvas !important; }
+}
+.prism-nav .frosted-fan {
+  position: fixed; pointer-events: none; z-index: -2; inset: 0 0 auto auto; opacity: 0;
+  width: calc(var(--rx) + 188px); height: calc(var(--ry) + 175px);
+  mask-image: radial-gradient(ellipse 100% 96% at 95% 4%, black 60%, #0008 75%, transparent 99%);
+  background:
+    radial-gradient(ellipse at 88% 14%, color-mix(in srgb, var(--gleam) 11%, transparent), transparent 38%),
+    color-mix(in srgb, var(--tint) 43%, transparent);
+  -webkit-backdrop-filter: blur(11px); backdrop-filter: blur(11px);
+}
+#prism-links a .drop { overflow: hidden; }
+#prism-links a .drop svg { z-index: 2; width: 24px; height: 24px; filter: none; }
+#prism-links a:last-child .drop svg { width: 26px; height: 26px; }
+
+@media (width<=1030px) {
+  .prism-nav { --size: 48px; }
+  #prism-links a { font-size: 0.8125rem; gap: 6px; }
+  #prism-links a .drop svg { width: 21px; height: 21px; }
+  #prism-links a:last-child .drop svg { width: 23px; height: 23px; }
+  .prism-nav .frosted-fan { width: calc(var(--rx) + 117px); height: calc(var(--ry) + 162px); }
+}
+@media (width<=812px) {
+  .prism-nav {
+    --prism-size: 56px; --size: 50px; --rest-top: 21px; top: var(--rest-top); inset-inline: 0;
+    margin-inline: auto;
+  }
+  /* Move only the button. The frosted layer stays fixed to the viewport. */
+  #prism { translate: 0 calc((-54% - var(--rest-top)) * var(--tuck, 0)); }
+  #prism:focus-visible { translate: none; }
+  #prism::after { content: ""; position: absolute; inset: 0 0 calc(-23px * var(--tuck, 0)) 0; }
+  .prism-nav[data-open] #prism::after { top: calc(-1 * var(--rest-top) - 4px); }
+
+  .prism-nav .crossing {
+    width: min(100vw, calc(2 * var(--rx) + 72px)); height: calc(var(--ry) + 104px);
+    transform: translate(-50%, -37px); clip-path: ellipse(52% 94% at 50% 6%);
+  }
+  .prism-nav .frosted-fan {
+    width: 100vw; height: 100vh; height: 100dvh; mask-image: none;
+    background: color-mix(in srgb, var(--tint) 45%, transparent); -webkit-backdrop-filter: blur(19px);
+    backdrop-filter: blur(19px);
+  }
+  .prism-nav[data-open] .frosted-fan { pointer-events: auto; }
+}
+@media (width<370px) {
+  .prism-nav { --prism-size: 51px; --size: 46px; --rest-top: 19px; }
+  #prism-links a { font-size: 0.78125rem; }
+}
+
+/* Keep the real links in the document if the script is unavailable. */
+.prism-nav:has(#prism[hidden]) {
+  position: absolute; inset: 1rem 0 auto; margin: auto; width: 100%; height: auto;
+}
+#prism[hidden] ~ #prism-links {
+  position: static; width: auto; height: auto; display: flex; flex-wrap: wrap;
+  justify-content: center; gap: 0.25em 1em;
+}
+#prism[hidden] ~ #prism-links a {
+  position: static; opacity: 1; margin: 0; padding: 0.5em 0; pointer-events: auto;
+}
+#prism[hidden] ~ #prism-links .drop { display: none; }
+
+/* Keep enlarged labels readable when they no longer fit on an arc. */
+.prism-nav[data-list] .trajectory { display: none; }
+.prism-nav[data-list] #prism-links {
+  top: calc(100% + 8px); left: auto; right: 0; width: min(15rem, 94vw); height: auto;
+  max-height: calc(100dvh - 124px); overflow: auto; overscroll-behavior: contain; padding: 12px;
+  border-radius: 24px; background: var(--tint); box-shadow: var(--shadow); pointer-events: auto;
+}
+.prism-nav[data-list] #prism-links[inert] { visibility: hidden; pointer-events: none; }
+.prism-nav[data-list] #prism-links a {
+  position: static; margin: 0; width: 100%; padding: 8px 0; flex-direction: row; gap: 14px;
+  transform: none !important;
+}
+@media (width <= 812px) {
+  .prism-nav[data-list] #prism-links { left: 50%; right: auto; translate: -50% 0; }
+}

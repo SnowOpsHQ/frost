@@ -118,3 +118,16 @@ test("machine-readable guide links to every published topic and the current rele
   for (const html of [home, docs]) assert.match(html, /rel="describedby" href="\/llms.txt"/);
   assert.match(read("dist/_redirects"), /^\/sitemap\.xml\s+\/sitemap-index\.xml\s+301$/m);
 });
+
+test("prism navigation keeps homepage destinations available in the static build", () => {
+  const navigation = home.match(/<nav\b[^>]*aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  assert.ok(navigation?.includes('aria-controls="prism-links"'));
+  assert.deepEqual([...navigation.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(match => match[1]), [
+    "#features", "/docs/", repository + "/releases", repository,
+  ]);
+  assert.ok(home.includes('id="features"'));
+  for (const page of [docs, missing]) {
+    assert.ok(page.includes('aria-label="frost home"'));
+    assert.ok(page.includes('id="navigation"'));
+  }
+});

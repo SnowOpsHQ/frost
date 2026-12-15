@@ -220,6 +220,13 @@
   .sheet summary { gap: .4em; padding-inline: 0; }
   .devices button { max-width: 100%; }
 }
+@media (width > 812px) {
+  /* The centered demo's right margin already clears part of the fixed prism. */
+  .toolbar {
+    --gutter: calc(50vw - 50cqw);
+    padding-inline-end: max(.66cqw, var(--prism-size) + var(--prism-inset) - var(--gutter) + 4px);
+  }
+}
 @media (forced-colors: active) {
   .demo { --dim: CanvasText; --edge: CanvasText; }
   .window, .window :is(.pass, .warning, ins, del), .arrows svg { color: CanvasText; }
@@ -228,3 +235,48 @@
   .window :focus-visible { outline-color: Highlight; }
   .ring { border: 2px solid CanvasText; }
 }
+
+/* The outer 66 of 1240 units (32 of 354 on phones) sit beyond the window.
+   Nine-slicing lets the edges stretch without distorting the corners. */
+@property --freeze {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+.demo { position: relative; isolation: isolate; }
+.ice {
+  --overhang: 5.32cqw;
+  --rim: url("../assets/ice-wide.webp") 424 / 17.1cqw;
+  position: absolute; inset: calc(-1 * var(--overhang)); z-index: 2;
+  pointer-events: none;
+  border-image: var(--rim);
+  filter: drop-shadow(0 1px 1px #244f8c66) drop-shadow(0 0 3px #95d4ff61);
+}
+@container (width <= 41.5rem) {
+  .ice {
+    --overhang: min(9.04cqw, 42px);
+    --rim: url("../assets/ice-phone.webp") 282 / min(26.55cqw, 125px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ice {
+    animation: freeze 2.55s ease-in-out;
+    mask-image:
+      radial-gradient(ellipse 70% 90% at top left, black var(--freeze), transparent calc(var(--freeze) + 6%)),
+      radial-gradient(ellipse 80% 75% at bottom right, black var(--freeze), transparent calc(var(--freeze) + 7%)),
+      radial-gradient(ellipse 55% 65% at top right, black var(--freeze), transparent calc(var(--freeze) + 5%)),
+      radial-gradient(ellipse 60% 60% at bottom left, black var(--freeze), transparent calc(var(--freeze) + 7%));
+  }
+  @keyframes freeze { from { --freeze: -8%; } }
+  .ice::after {
+    content: ""; position: absolute; inset: 0; border-image: var(--rim);
+    filter: brightness(1.9); mix-blend-mode: screen;
+    mask-image: radial-gradient(circle at var(--x) var(--y), black, transparent min(22cqw, 240px));
+    opacity: 0; transition: opacity .24s;
+  }
+  .ice.lit::after { opacity: 1; }
+}
+@media (forced-colors: active) { .ice { display: none; } }
+
+/* Start the two highlights together, even when the preview begins below the fold. */
+.home:not(.crystallize) .ice, .home:not(.crystallize) .frost-home::after { animation-play-state: paused; }

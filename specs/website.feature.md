@@ -37,3 +37,23 @@ requires neither the desktop toolchain nor access to a Cloudflare account.
   to the homepage, every guide section, the source repository and the current
   release. It uses the configured origin. The public `/sitemap.xml` shortcut
   redirects permanently to the index advertised in `robots.txt`.
+
+## Homepage
+
+- **Scenario: prism navigation** — The Clear wordmark sits above the Geist headline.
+  The crystal button replaces the header on the homepage. Hover or activate it to
+  reveal Features, Docs, Changelog and GitHub. Moving between links keeps them
+  open. Mouse departure dismisses the fan even after a quick click. Escape or
+  choosing a link closes it. Features leaves the demo toolbar usable at all
+  widths, including with enlarged fonts. Keyboard focus stays visible in a
+  scrollable list. Links work by keyboard and without scripting. The guide and
+  error page retain their home links and conventional navigation.
+- **Scenario: mobile prism** — On viewports up to 812 CSS pixels wide, the centered
+  button opens a symmetrical downward arc over a blurred backdrop at any scroll
+  position. Opening and closing leave the page in place. Scrolling down tucks
+  the closed crystal partly above the top edge. Hovering or tapping the visible
+  portion restores it and opens the menu. Scrolling to the top restores it.
+- **Scenario: crystal rim** — Ice forms around the outside of the interactive
+  preview, with reflected light on the wordmark and near the pointer. The artwork
+  does not intercept controls or change the layout. Reduced motion shows the
+  finished effect without animation.

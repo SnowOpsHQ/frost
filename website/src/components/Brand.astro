@@ -1,7 +1,11 @@
 ---
 import { Image } from "astro:assets";
 import prism from "../assets/prism.png";
+import clear from "../assets/clear.webp";
+
+interface Props { clear?: boolean }
 ---
 <a href="/" class="brand" aria-label="frost home">
-  <Image src={prism} alt="" width={60} densities={[1, 2]} loading="eager" quality={90} />frost
+  <Image src={prism} alt="" width={60} densities={[1, 2]} loading="eager" quality={90} />
+  {Astro.props.clear ? <img class="word" src={clear.src} width={clear.width} height={clear.height} alt="" loading="lazy" /> : "frost"}
 </a>
