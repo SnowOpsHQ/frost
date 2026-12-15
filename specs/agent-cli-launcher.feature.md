@@ -38,6 +38,9 @@ falls back to another route.
   startup data and never write the prompt on failure, timeout or abort. The list of tools may
   still include built-ins, hence the per-turn confirmation in `cli-antigravity-consent`.
   → `cli-antigravity-startup`
+- Scenario: a signed-out Antigravity can emit a `result` with status `ERROR` before `init`.
+  Withhold the prompt and return `failed` so the user gets sign-in guidance. Never pass
+  the program's diagnostics to the chat. → `cli-antigravity-startup-error`
 - Scenario: after startup, Antigravity's stream must make progress within the proxy's idle
   timeout. Claude Code and Pi return a single final reply, so only the total deadline applies
   to them. → `cli-antigravity-idle`
@@ -52,8 +55,8 @@ falls back to another route.
 ## Environment and working directory
 - Scenario: the child uses the same absolute search folders as detection, including the macOS
   install folders so script interpreters can be found from Finder → `cli-child-path`
-- Scenario: the environment is an allowlist: locale, the user's home and account names, main's
-  `PATH`, XDG folders and the session bus (for the CLI's own login and keyring), proxy and CA
+- Scenario: the launcher supplies the filtered `PATH` from detection. The environment allowlist
+  keeps locale, home and account names, XDG folders and the session bus, proxy and CA
   settings, Windows system folders, and the route's own config folder variable
   (`CLAUDE_CONFIG_DIR`, `PI_CODING_AGENT_DIR`). No API key, token, `NODE_OPTIONS`,
   `ELECTRON_RUN_AS_NODE` or other inherited variable passes. `TMPDIR`/`TEMP`/`TMP` point at the

@@ -1,6 +1,6 @@
 import { CLI_EXECUTABLES, isCliRoute, type CliRoute } from '@app/specs/agent-tools.spec';
 import { AGENT_PROXY_LIMITS } from '@app/specs/agent-proxy.spec';
-import { CLI_ARGS, cliStdin, isAntigravityStartup, parseCliReply } from './commands';
+import { CLI_ARGS, antigravityStartup, cliStdin, parseCliReply } from './commands';
 import { cliEnv } from './env';
 import { CLI_LAUNCHER_LIMITS, CliFailure } from './failure';
 import { cliSearchFolders, resolveCliExecutable } from './resolve';
@@ -276,7 +276,8 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
           if (newline < 0) return;
           try {
             const line = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, end));
-            if (!isAntigravityStartup(line)) return unreadable();
+            const status = antigravityStartup(line);
+            if (status !== 'ready') return settle(() => rejectPromise(new CliFailure(status, route)));
           } catch {
             return unreadable();
           }

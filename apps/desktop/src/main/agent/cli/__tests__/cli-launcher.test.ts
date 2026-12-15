@@ -233,6 +233,18 @@ describe('cli-spawn-options and cli-prompt-on-stdin', () => {
     await expect(run).resolves.toBe('hi back');
   });
 
+  test('cli-antigravity-startup-error: a failed sign-in before init withholds the prompt and gives sign-in guidance', async () => {
+    const t = setup();
+    const run = t.launcher.runCli('antigravity', 'secret', new AbortController().signal);
+    const fake = await spawnedChild(t);
+    fake.out('{"event":"result","result":{"status":"ERROR","error":"private account detail"}}\n');
+    fake.finish(1);
+    const failure = await failureOf(run);
+    expect(fake.written).toEqual([]);
+    expect(failure.code).toBe('failed');
+    expect(failure.message).not.toContain('private account detail');
+  });
+
   test('cli-antigravity-idle: progress resets the timer and a stalled stream stops', async () => {
     const t = setup();
     const run = t.launcher.runCli('antigravity', 'hello', new AbortController().signal);

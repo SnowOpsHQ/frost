@@ -99,11 +99,14 @@ const parseJson = (text: string): unknown => {
 };
 
 /** The first event precedes the prompt. The list is a catalogue, not proof of isolation. */
-export function isAntigravityStartup(line: string): boolean {
+export function antigravityStartup(line: string): 'ready' | 'failed' | 'bad-output' {
   const event = parseJson(line);
-  if (!isRecord(event) || event['event'] !== 'init') return false;
+  if (!isRecord(event)) return 'bad-output';
+  // A sign-in failure can arrive before init. Never expose the program's diagnostic.
+  if (event['event'] === 'result' && isRecord(event['result']) && event['result']['status'] === 'ERROR') return 'failed';
   const init = event['init'];
-  return isRecord(init) && init['agent'] === ANTIGRAVITY_AGENT_NAME && init['permission_mode'] === 'request-review' && Array.isArray(init['tools']);
+  if (event['event'] !== 'init' || !isRecord(init) || init['agent'] !== ANTIGRAVITY_AGENT_NAME || init['permission_mode'] !== 'request-review' || !Array.isArray(init['tools'])) return 'bad-output';
+  return 'ready';
 }
 
 /** The reply text, trailing whitespace removed; an empty one is a failed call. */

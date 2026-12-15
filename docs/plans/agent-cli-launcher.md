@@ -53,6 +53,9 @@ turn once stdin is closed. The output is NDJSON: an `init` event, `step_update` 
 as failures. A prompt passed with `-p` together with stream-json input would be dropped, so the
 launcher does not pass `-p`.
 
+When authentication fails, the first event can instead be a `result` with status `ERROR`.
+Stop without sending the prompt and offer the usual sign-in guidance. Ignore the diagnostic text.
+
 Before a new turn, main asks in a native dialog whether to send the conversation and any page
 data or tool results to Antigravity. Declining preserves the draft. Confirmation covers the
 steps for that message only. The installed CLI can still advertise native tools, including
