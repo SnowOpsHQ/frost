@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { CI_PLATFORMS, CI_RUNNERS, planCi } from '@app/specs/ci-pipeline.spec';
 
-const read = (name: string) => readFileSync(new URL('../../../../' + name, import.meta.url), 'utf8');
+// @ts-expect-error Plain ESM release script, exercised directly.
+import { assetNames, buildManifest, engineLag } from '../../../../scripts/engine-updates.mjs';
+import { read } from './workflow-text';
 
 test('engine-dependency', () => {
   const files = ['apps/desktop/package.json', 'packages/ipc-contract/package.json'];
@@ -22,4 +24,40 @@ test('engine-dependency', () => {
       expect(plan.e2e.some((job) => job.os === CI_RUNNERS[platform] && job.gating)).toBe(true);
     }
   }
+});
+
+// Acceptance: specs/engine-updates.feature.md (release-feed, engine-watch)
+test('release-feed', () => {
+  const version = '1.2.3-beta.5';
+  const files = Object.values(assetNames(version)) as string[];
+  expect(files).toContain('frost-1.2.3-beta5-full.nupkg');
+  expect(files).toContain('frost_1.2.3.beta.5_amd64.deb');
+  const sha = 'a'.repeat(64);
+  const checksums = files.map((name) => `${sha}  ${name}\n`).join('');
+  const assets = files.map((name) => ({
+    name, browser_download_url: `https://github.com/SnowOpsHQ/frost/releases/download/v${version}/${name}`,
+    state: 'uploaded', size: 123, digest: `sha256:${sha}`,
+  }));
+  const release = { tag_name: 'v' + version, prerelease: true, draft: false, assets };
+  const build = (changes = {}, sums = checksums) => buildManifest({ version, title: 'Fix' }, { ...release, ...changes }, sums, true);
+  expect(build()).toMatchObject({ version, minimumVersion: version, rolloutPercent: 100, artifacts: {
+    'win32-x64-squirrel': { size: 123, sha256: sha }, 'linux-x64-deb': { size: 123 },
+  } });
+  expect(() => build({ draft: true })).toThrow();
+  expect(() => build({ prerelease: false })).toThrow();
+  expect(() => build({ assets: assets.filter(({ name }) => !name.endsWith('.nupkg')) })).toThrow();
+  expect(() => build({}, checksums.replace(sha, '0'.repeat(64)))).toThrow();
+  assets[0]!.browser_download_url = 'https://example.org/other';
+  expect(() => build()).toThrow();
+});
+
+test('engine-watch', () => {
+  const now = Date.parse('2026-11-15T12:00Z');
+  const registry = { 'dist-tags': { latest: '45.1.0' }, time: { '45.1.0': '2026-11-13T10:30Z' } };
+  expect(engineLag('45.0.0', registry, now)).toMatchObject({ latest: '45.1.0', hours: 49 });
+  expect(engineLag('45.1.0', registry, now)).toBeNull();
+  const workflow = read('.github/workflows/engine-watch.yml');
+  expect(workflow).toContain('contents: read');
+  expect(workflow).not.toMatch(/secrets\.|: write/);
+  expect(workflow).toContain('node scripts/engine-updates.mjs --watch');
 });

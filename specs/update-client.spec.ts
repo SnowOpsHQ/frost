@@ -52,6 +52,10 @@
 
 // ---- Feed --------------------------------------------------------------------------------------
 
+export function updateFeedUrl(version: string): string {
+  return `https://frostbrowser.app/updates/${version.includes('-') ? 'preview' : 'stable'}.json`;
+}
+
 /** The environment variable naming the feed URL (any build). */
 export const UPDATE_FEED_ENV = 'FROST_UPDATE_FEED_URL';
 

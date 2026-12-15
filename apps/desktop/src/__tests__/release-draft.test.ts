@@ -60,7 +60,7 @@ function createFixture(version: string, options: { readonly dropAsset?: string; 
   }
   for (const arch of WIN_ARCHS) {
     const a = winArtifacts(version, arch);
-    relativePaths.push(a.setupExe, a.zip);
+    relativePaths.push(a.setupExe, a.zip, a.nupkg);
   }
 
   for (const rel of relativePaths) {
@@ -108,6 +108,7 @@ describe('release-draft-script', () => {
       'frost-0.1.0-alpha.1-arm64.dmg',
       'frost-0.1.0-alpha.1-x64-setup.exe',
       'frost-0.1.0-alpha.1-x64.AppImage',
+      'frost-0.1.0-alpha1-full.nupkg',
       'frost-darwin-arm64-0.1.0-alpha.1.zip',
       'frost-win32-x64-0.1.0-alpha.1.zip',
       'frost_0.1.0~alpha.1_amd64.deb',

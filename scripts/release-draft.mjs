@@ -35,7 +35,7 @@ export function expectedReleaseAssets(version) {
   }
   for (const arch of WIN_ARCHS) {
     const a = winArtifacts(version, arch);
-    files.push(path.posix.basename(a.setupExe), path.posix.basename(a.zip));
+    files.push(path.posix.basename(a.setupExe), path.posix.basename(a.zip), path.posix.basename(a.nupkg));
   }
   return files.sort();
 }

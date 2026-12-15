@@ -122,6 +122,7 @@ describe('CI pipeline (platform packages)', () => {
     for (const arch of WIN_ARCHS) {
       const { setupExe, zip } = winArtifacts('0.0.0', arch);
       expect(upload.with).toContain(`apps/desktop/out/${path.posix.dirname(setupExe)}/*-setup.exe`);
+      expect(upload.with).toContain(`apps/desktop/out/${path.posix.dirname(setupExe)}/*-full.nupkg`);
       expect(upload.with).toContain(`apps/desktop/out/${path.posix.dirname(zip)}/*.zip`);
     }
     expect(upload.with).toContain('if-no-files-found: error');
