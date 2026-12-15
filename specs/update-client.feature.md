@@ -12,13 +12,13 @@ port, envelopes signed with an Ed25519 key generated per run and injected as the
 Each scenario maps to one named test. Nothing here contacts a real host; only the e2e scenarios
 (Chrome, below) launch Electron.
 
-**Honest install.** No build today can be updated in place: frost has no Apple Developer ID, and
-the feed publishes the Windows `Setup.exe`, not a Squirrel `RELEASES` feed. So every build is
-`install: 'manual'`: the client downloads and verifies the file, and the user installs it by hand.
+**Installation.** See `engine-updates.feature.md`. A scheduled check may stage a verified
+update on supported packaged installations. A manual check only offers the download.
+Manual recovery reveals a file. Restart is offered only after successful staging.
 
 ## Feed (`feed.test.ts`)
 - **Scenario: feed-rules** — `resolveFeed({ env, switchValue, isPackaged })`, as a table:
-  - nothing set, or empty strings: no feed (`null`);
+  - packaged defaults to the website channel for its running version. An empty override disables it. Unpackaged defaults to no feed;
   - `FROST_UPDATE_FEED_URL=https://updates.frost.example.com/feed.json`: that URL, packaged or not;
   - the switch `--frost-update-feed` is read only when unpackaged, and then wins over the env; a
     packaged build ignores it (the env still applies);
@@ -135,7 +135,7 @@ the feed publishes the Windows `Setup.exe`, not a Squirrel `RELEASES` feed. So e
 - **Scenario: required-cannot-be-skipped** — a manifest whose `minimumVersion` is above the running
   one: `available` with `required: true`, even at 0 % rollout or with that version skipped; `skip()`
   changes nothing.
-- **Scenario: download-needs-consent** — nothing requests the artifact until `download()`;
+- **Scenario: download-needs-consent** — after a manual check nothing requests the artifact until `download()`;
   `download()` outside `available` is a no-op; with it: `downloading` (bytes, total), then `ready`
   with `install: 'manual'` and the file name (no path); `readyFile()` gives the verified path.
 - **Scenario: download-errors-shown** — a tampered artifact: `error` `hash-mismatch` with the
@@ -205,8 +205,7 @@ is no separate notes procedure.
   `shell.showItemInFolder` with exactly `readyFile()` (a regular file, checked first) and answers
   `true`. It never calls `openExternal` or `openPath` and never runs the file.
 - **Scenario: install-refused-unless-ready** — in every other state, or when the ready file is gone
-  or is not a regular file: `false`, and the shell is not touched. `restart` mode (unreachable today)
-  is refused too until Electron's `autoUpdater` holds the update.
+  or is not a regular file: `false`, and the shell is not touched. `restart` mode needs a main-owned callback from successful staging.
 - **Scenario: download-starts-not-awaits** — `download()` answers the `downloading` state at once;
   `check()`, `skip()` and `setChecks()` answer the client's state after the step.
 - **Scenario: switches-unpackaged-only** — the feed, public-key, test-certificate and e2e public-host
@@ -240,7 +239,7 @@ no request of its own: everything goes through `update.*`.
 - **Scenario: update-bar-downloading** — `updateDownloadingText` and the progress (a `progress`
   element and a whole percentage, `0` for a zero total).
 - **Scenario: update-bar-ready** — `install: 'manual'`: `updateReadyManualText`, Show file
-  (`update.install`) and Dismiss; `restart`: `updateReadyRestartText` and Dismiss only.
+  (`update.install`) and Dismiss; `restart`: `updateReadyRestartText`, Restart to update and Dismiss.
 - **Scenario: update-bar-error** — `UPDATE_ERROR_MESSAGES[reason]` and Dismiss; a dismissal is keyed
   by the state version the error came with, so the same error after a new check shows again, even
   when the chrome never saw the states in between.

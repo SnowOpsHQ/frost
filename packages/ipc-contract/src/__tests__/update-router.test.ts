@@ -13,7 +13,7 @@ import { appRouter, createSenderPolicy, enforceSender, type IpcContext, type Upd
 afterEach(() => vi.useRealTimers());
 
 const WINDOW_ID = 7;
-const state = (version: number, checks: UpdateChecks = 'on'): UpdateState => ({ version, currentVersion: '1.2.0', checks, lastCheckedAt: null, status: { kind: 'idle' } });
+const state = (version: number, checks: UpdateChecks = 'on'): UpdateState => ({ version, currentVersion: '1.2.0', electronVersion: '45.7.0', chromiumVersion: '156.0.0.0', canStage: false, checks, lastCheckedAt: null, status: { kind: 'idle' } });
 
 function fakeUpdate() {
   let release: ((s: UpdateState) => void) | null = null;

@@ -2,7 +2,7 @@
 import './diagnostics/install';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { app, BrowserWindow, clipboard, ipcMain, Menu, net, safeStorage, session, shell, webContents, type WebContents } from 'electron';
+import { app, autoUpdater, BrowserWindow, clipboard, ipcMain, Menu, net, safeStorage, session, shell, webContents, type WebContents } from 'electron';
 import { appRouter, createSenderPolicy } from '@app/ipc-contract';
 import { attachIpcHandler } from '@app/ipc-contract/main';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
@@ -486,7 +486,17 @@ function start(): void {
     handleAppProtocol(path.join(__dirname, '../renderer', MAIN_WINDOW_VITE_NAME));
     // Updates (specs/update-client.feature.md): off unless a feed is configured; every step past a check waits for the user.
     // Never throws and returns at once (the client is built in the background; a failure leaves updates disabled).
-    const update = startUpdateService({ app, net, session, shell, log: logSession });
+    // The native updater can report an error after staging timed out or while quitting.
+    const nativeUpdates = app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32');
+    if (nativeUpdates) autoUpdater.on('error', () => logSession('Native update failed'));
+    const update = startUpdateService({
+      app, net, session, shell, log: logSession,
+      ...(nativeUpdates && { updater: autoUpdater }),
+      relaunch: (image) => {
+        app.relaunch({ execPath: image, args: [] });
+        app.quit();
+      },
+    });
     app.once('will-quit', () => update.dispose());
     // Sync (specs/sync-engine.feature.md): off unless userData/frost-sync.json turns it on; never throws, runs in the background.
     const sync = startSyncService({ app, safeStorage, sessionFile: sessionStore.file, log: logSession, crawls: crawl.service, projects });

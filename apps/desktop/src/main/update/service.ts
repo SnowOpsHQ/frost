@@ -11,7 +11,7 @@ import {
   updateUserAgent,
   type UpdateState,
 } from '@app/specs/update-client.spec';
-import { updatePlatformKey } from '@app/specs/update-manifest.spec';
+import { selectInstall } from './install';
 import { withE2ePublicHosts } from '../seo/fetcher';
 import { createUpdateClient, type UpdateClient } from './client';
 import { resolveFeed, resolveTrustedKeys } from './feed';
@@ -29,9 +29,7 @@ import { createPrefsStore } from './prefs';
 // and for good if building it fails (one log line), the service answers a `disabled` state at
 // version 0, so the chrome shows nothing and startup never waits on, or breaks over, updates.
 //
-// `install()` never installs: on every build today (`install: 'manual'`) it reveals the verified file
-// in the system file manager (`shell.showItemInFolder`); the user opens it. It never calls
-// `openExternal` or `openPath` and never runs anything.
+// Only a successfully staged update can restart. Manual installation reveals a file, never runs it.
 //
 // The e2e seams, unpackaged builds only (a packaged build refuses to start with any of these
 // switches, `PACKAGED_FORBIDDEN_SWITCHES`): the feed (`UPDATE_FEED_SWITCH`) and public key
@@ -71,15 +69,7 @@ export function createUpdateService(client: UpdateClient, deps: { readonly shell
     install: async () => {
       const { status } = client.state();
       if (status.kind !== 'ready') return false;
-      switch (status.install) {
-        case 'manual':
-          break;
-        case 'restart':
-          // TODO(update-restart): `autoUpdater.quitAndInstall()`, once a signed build's `autoUpdater` has
-          // itself downloaded this update (`update-downloaded`). Unreachable today: `CURRENT_INSTALL_MODE`
-          // is `manual` on every build (update-client.spec.ts, Install), so nothing is faked here.
-          return false;
-      }
+      if (status.install === 'restart') return client.restart();
       const file = client.readyFile();
       if (file === null || !(await isFile(file))) return false;
       // Still the same verified file after the check (a new check or download may have moved on).
@@ -125,6 +115,8 @@ export interface StartUpdateDeps {
     getPath(name: 'userData'): string;
     readonly commandLine: { getSwitchValue(name: string): string };
   };
+  readonly updater?: Electron.AutoUpdater;
+  readonly relaunch?: (image: string) => void;
   readonly net: UpdateNet;
   readonly session: { fromPartition(partition: string, options: { cache: boolean }): unknown };
   readonly shell: UpdateShell;
@@ -134,7 +126,9 @@ export interface StartUpdateDeps {
 }
 
 /** The state while the client is being built, or for good when that failed: nothing to show. */
-const disabledState = (currentVersion: string): UpdateState => ({ version: 0, currentVersion, checks: 'on', lastCheckedAt: null, status: { kind: 'disabled' } });
+const disabledState = (currentVersion: string): UpdateState => ({ version: 0, currentVersion,
+  electronVersion: process.versions.electron ?? '', chromiumVersion: process.versions.chrome ?? '',
+  canStage: false, checks: 'on', lastCheckedAt: null, status: { kind: 'disabled' } });
 
 /**
  * `UpdateService` over a client still being built (`pending`): `disabled` at version 0 until it is
@@ -226,18 +220,24 @@ export function startUpdateService(deps: StartUpdateDeps): { readonly service: U
     const resolve = e2eHosts === '' ? netResolve(updateSession) : withE2ePublicHosts(netResolve(updateSession), e2eHosts.split(','));
 
     // The prefs store does no I/O until read, and the client reads it only when there is a feed.
-    pending = createUpdateClient({
-      feed: resolveFeed({ env: deps.env ?? process.env, switchValue: switchValue(UPDATE_FEED_SWITCH), isPackaged }),
+    const env = deps.env ?? process.env;
+    const feed = resolveFeed({ env, switchValue: switchValue(UPDATE_FEED_SWITCH), isPackaged, currentVersion });
+    pending = selectInstall({
+      isPackaged: isPackaged && feed !== null, platform: process.platform, arch: process.arch, execPath: process.execPath, env,
+      ...(deps.updater && { updater: deps.updater }),
+      ...(deps.relaunch && { relaunch: deps.relaunch }),
+    }).then((installation) => createUpdateClient({
+      ...installation,
+      feed,
       keys: resolveTrustedKeys({ switchValue: switchValue(UPDATE_PUBLIC_KEY_SWITCH), isPackaged }),
       currentVersion,
-      platformKey: updatePlatformKey(process.platform, process.arch),
       userData,
       prefs: createPrefsStore(userData, { log }),
       hop: netTransport(deps.net, updateSession as unknown as Electron.Session),
       resolve,
       isPackaged,
       log,
-    }).catch(failed);
+    })).catch(failed);
   } catch (error) {
     pending = Promise.resolve(failed(error));
   }
