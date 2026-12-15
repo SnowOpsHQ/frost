@@ -38,7 +38,9 @@ task, a fresh reviewer before the next starts, and a whole-branch review at the 
   Run them locally with `pnpm security:electronegativity`, `pnpm security:semgrep` (needs `uv`) and
   `pnpm test:e2e` (needs a display). Accepting an Electronegativity finding means adding it, with a
   one-line rationale, to `security/electronegativity-baseline.json` in a reviewed PR.
-- CI is one workflow, `.github/workflows/ci.yml` (`specs/ci-pipeline.feature.md`): a `preflight` job
+- For Chromium fixes, follow [Shipping Chromium fixes](docs/engine-maintenance.md). The separate
+  read-only engine monitor checks released versions twice daily.
+- Build and release CI runs in `.github/workflows/ci.yml` (`specs/ci-pipeline.feature.md`): a `preflight` job
   plans the run, then lint, the security gates, the unit and e2e shards on Linux, macOS and Windows
   and the three package jobs run side by side, and `CI passed` is green only if every one of them
   did what the plan said. Pull requests and pushes to `main` confined to `website/`, `docs/` and

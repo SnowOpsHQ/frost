@@ -105,8 +105,8 @@ store, and an agent that can drive the browser and run SEO skills.
   [`docs/plans/phase-6-change-intelligence.md`](docs/plans/phase-6-change-intelligence.md).
 - **Phase 7 — Cross-platform packaging, signed auto-update and sync groundwork:** built. Linux
   (AppImage, deb, zip) and Windows (Squirrel installer, zip) packages beside the macOS one, each
-  verified in CI; an Ed25519-signed, staged update manifest, with nothing downloaded or installed
-  without a click (updates install by hand); and a libSQL driver seam with
+  verified in CI. [Browser updates](docs/engine-maintenance.md) use signed manifests and can
+  stage verified packages for the next restart. A libSQL driver seam provides
   the groundwork for opt-in sync of change intelligence. The plan and how it was built:
   [`docs/plans/phase-7-sync-update-platforms.md`](docs/plans/phase-7-sync-update-platforms.md).
 - **Phase 8 — Free and AI-complete:** built. 14 built-in SEO skills in four groups, a skills
@@ -217,7 +217,8 @@ only as dependencies under their own licenses (see `apps/desktop/THIRD_PARTY_NOT
   `specs/ci-pipeline.feature.md`) and its shared install steps (`actions/setup`).
 - `semgrep/`, `security/`, `scripts/` — the CI security gates' rules, baseline and runner,
   `scripts/ci-plan.mjs` (what a CI run covers, and its verdict), and
-  `scripts/sign-selectors.mjs` (`pnpm sign:selectors`, for maintainers signing a selector pack) and
+  `scripts/sign-selectors.mjs` (`pnpm sign:selectors`, for maintainers signing a selector pack),
+  `scripts/engine-updates.mjs` (preparing and checking browser updates), and
   `scripts/sign-update-manifest.mjs` (`pnpm sign:update-manifest`, for signing an update manifest).
 
 ## Getting started

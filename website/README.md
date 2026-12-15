@@ -71,8 +71,9 @@ Keep each pair named `seo-<panel id>-{light,dark}.png` using the IDs in `src/lib
 
 1. After publishing each [GitHub Release](https://github.com/SnowOpsHQ/frost/releases), review the release notes for platform support and signing changes.
 2. Set the version without the leading `v` in `src/lib/release.ts`. Check filenames, architecture and signing text there, and the platform instructions in `src/components/Install.astro`. Update the signing summary in `src/components/Downloads.astro` if needed.
-3. Run `npm run check:release` to compare all six installer URLs and the checksum URL against the newest public GitHub release, including prereleases. This command needs internet access. Normal builds are independent of that API.
-4. Run `npm run ci`, then merge the website update to `main` through a pull request. Cloudflare deploys the site.
-5. Run `npm run check:release -- --live` after deployment. Check that the homepage, installation guide and `/llms.txt` all point to the published release.
+3. [Prepare, sign and verify the update feeds](../docs/engine-maintenance.md#prepare-sign-and-renew-a-feed) in this PR. Update the installation guide when the first updater-enabled release ships. Users on alpha.3 or earlier must install it manually.
+4. Run `npm run check:release` to compare all six installer URLs and the checksum URL against the newest public GitHub release, including prereleases. This command needs internet access. Normal builds are independent of that API.
+5. Run `npm run ci`, then merge the website update to `main` through a pull request. Cloudflare deploys the site.
+6. Run `npm run check:release -- --live` after deployment and `node scripts/engine-updates.mjs --watch` from the repository root. Check that the homepage, installation guide and `/llms.txt` all point to the published release.
 
 The official Crystal Prism icon and social preview come from the [frost brand kit](https://github.com/SnowOpsHQ/frost/tree/v0.1.0-alpha.2/docs/brand). The homepage uses Geist with the Clear wordmark. The guide and error page retain Space Grotesk. The homepage prism opens on hover, tap or keyboard activation. On mobile it tucks into the top edge while scrolling. The two decorative ice assets follow the preview’s responsive layout. Both fonts are served locally. The alpine backgrounds and the architecture photograph are generated artwork.

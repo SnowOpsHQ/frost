@@ -25,8 +25,8 @@ export interface UpdateService {
   /** Turns automatic checks on or off (saved); the state after. */
   setChecks(checks: UpdateChecks): Promise<UpdateState>;
   /**
-   * "Show file": on `ready` with `install: 'manual'`, reveals the verified file in the system file
-   * manager (`shell.showItemInFolder`, never `openExternal`, never running it). Whether it did.
+   * When ready, reveal a manual download or request restart through the staged updater.
+   * The renderer never supplies a path or executable.
    */
   install(): Promise<boolean>;
 }
@@ -57,7 +57,7 @@ async function watchUpdate(update: UpdateService, sinceVersion: number): Promise
 
 /**
  * `watch` answers `UpdateState` once it changes after `sinceVersion`; `check`, `download`, `skip` and
- * `setChecks` the state after their step; `install` whether the verified file was shown.
+ * `setChecks` the state after their step; `install` whether the ready action succeeded.
  */
 export const updateRouter = router({
   watch: publicProcedure

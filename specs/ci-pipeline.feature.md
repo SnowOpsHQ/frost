@@ -216,8 +216,8 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   workflow runs it before anything is installed).
 
 ## Not covered
-- **Publishing.** The pipeline uploads the verified packages as run artifacts and publishes
-  nothing: no GitHub Release, no update feed (`update-manifest.feature.md`). A package artifact is
+- **Publishing.** The release job stops at a draft. Maintainers publish verified releases and
+  sign the website feeds separately (`engine-updates.feature.md`). A package artifact is
   uploaded once its own job's checks passed, whatever the other jobs did, so use the artifacts of a
   run only when its `ci-passed` job succeeded.
 - **Requiring the check.** Branch protection is a repository setting, not a file: nothing here

@@ -181,7 +181,7 @@ with a strict Zod input (`specs/update-router.schema.ts`): `watch({ sinceVersion
 `-1` up to `MAX_SAFE_INTEGER`), `setChecks({ checks: 'on' | 'off' })`, and no input at all for
 `check`, `download`, `skip`, `install`. `watch` answers `UpdateState`; `check`, `download`, `skip` and
 `setChecks` answer the `UpdateState` after the step (`download` once it has started, not finished);
-`install` answers whether it showed the file. Release notes travel in the state as plain text: there
+`install` answers whether it showed the file or requested a staged restart. Release notes travel in the state as plain text: there
 is no separate notes procedure.
 - **Scenario: every-update-procedure-enforces-sender** — every `update.*` procedure, called from a
   foreign origin, with a valid, a malformed or no input: `FORBIDDEN`, and the service is never
@@ -246,7 +246,7 @@ no request of its own: everything goes through `update.*`.
 - **Scenario: update-palette** — with a feed: "Check for Updates" (answers what the check found:
   `updateAvailableText`, `UPDATE_PALETTE_MESSAGES.upToDate`, or the error's message) and "Turn
   Automatic Update Checks Off" while on, "…On" while off. Without a feed (`disabled`), or before the
-  first state: none of them is offered (nothing update-related shows).
+  first state, omit these update commands. About frost still shows version information.
 
 ### e2e (`apps/desktop/e2e/update.e2e.ts`)
 Against a TLS fake feed (`__tests__/fake-feed.ts` over Node `https` with a per-run self-signed
