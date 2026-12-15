@@ -23,8 +23,9 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
   matching the website version. Match asset names, URLs, sizes, GitHub digests and published
   checksums. Include the macOS zip, AppImage, Debian package and Windows installer. Starting
   with the next release also require the verified full Squirrel package for Windows updates.
-  Sign locally with the existing Ed25519 signer. Critical releases set minimumVersion to
-  the fixed version. Renew before expiry. Check the signature and compare the deployed feed
+  Desktop CI must verify the published feed against website release metadata using only the
+  workspace install, without installing Astro. Sign locally with the existing Ed25519 signer.
+  Critical releases set minimumVersion to the fixed version. Renew before expiry. Check the signature and compare the deployed feed
   with the reviewed bytes. A prerelease cannot replace the stable feed.
 - **channel-renewal** — Check every active feed, even while a newer preview is out. Allow
   renewal of either. Stable tracks the highest public stable version. Preview tracks the
