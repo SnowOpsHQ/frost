@@ -97,7 +97,7 @@ export async function stageNative(input: StagingInput, platform: 'darwin' | 'win
       updater.once('update-not-available', fail);
       updater.once('update-downloaded', ready);
       try {
-        updater.setFeedURL({ url: origin + base });
+        updater.setFeedURL({ url: origin + base + (win ? '/' : '') });
         updater.checkForUpdates();
       } catch {
         fail();
@@ -109,13 +109,22 @@ export async function stageNative(input: StagingInput, platform: 'darwin' | 'win
 
 /** Stage on the destination filesystem. Never fall back to truncating the running image. */
 export async function replaceAppImage(input: StagingInput, image: string, original: Stats): Promise<void> {
-  const bytes = await verifiedBytes(input);
   const dir = await mkdtemp(path.join(path.dirname(image), '.frost-update-'));
   const temp = path.join(dir, 'frost.AppImage');
   try {
-    const file = await open(temp, 'wx', 0o600);
+    const file = await open(temp, 'wx+', 0o600);
     try {
-      await file.writeFile(bytes);
+      const source = await open(input.file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      try {
+        const info = await source.stat();
+        if (!info.isFile() || info.size !== input.artifact.size) throw new Error('Update size changed');
+        await file.writeFile(source.createReadStream({ end: info.size - 1 }), { signal: input.signal });
+      } finally {
+        await source.close();
+      }
+      const hash = createHash('sha256');
+      for await (const chunk of file.createReadStream({ start: 0, autoClose: false })) hash.update(chunk);
+      if (hash.digest('hex') !== input.artifact.sha256) throw new Error('Update digest changed');
       await file.chmod(original.mode & 0o755);
       await file.sync();
     } finally {
@@ -159,7 +168,7 @@ export async function selectInstall({ isPackaged, platform, arch, execPath, env,
       return { platformKey: 'win32-x64-squirrel', stage: (input) => stageNative(input, 'win32', updater) };
     }
     if (platformKey !== 'linux-x64') return manual;
-    if (execPath === path.join(LINUX_DEB_APP_DIR, 'frost')) return { platformKey: 'linux-x64-deb' };
+    if (execPath === path.posix.join(LINUX_DEB_APP_DIR, 'frost')) return { platformKey: 'linux-x64-deb' };
     const { APPIMAGE: image, APPDIR: mount } = env;
     if (!image || !mount || !relaunch || !path.isAbsolute(image) || !path.isAbsolute(mount) ||
         !image.endsWith('.AppImage') || execPath !== path.join(mount, LINUX_APPIMAGE_APP_DIR, 'frost')) return manual;

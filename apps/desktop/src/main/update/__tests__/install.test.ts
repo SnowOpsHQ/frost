@@ -31,12 +31,12 @@ test.each(['darwin', 'win32'] as const)('native-handoff %s', async (platform) =>
   expect(new URL(url).hostname).toBe('127.0.0.1');
   expect((await fetch(new URL('/RELEASES', url))).status).toBe(404);
   const win = platform === 'win32';
-  const metadata = await fetch(win ? url + '/RELEASES?id=frost' : url);
+  const metadata = await fetch(win ? new URL('RELEASES?id=frost', url) : url);
   const name = 'frost-1.2.3-alpha4-full.nupkg';
   let file: string;
   if (win) {
     expect((await metadata.text()).trim()).toBe(`${createHash('sha1').update(bytes).digest('hex')} ${name} ${bytes.length}`);
-    file = url + '/' + name;
+    file = new URL(name, url).href;
   } else {
     const json = await metadata.json();
     expect(json).toMatchObject({ size: bytes.length, sha256: artifact.sha256 });

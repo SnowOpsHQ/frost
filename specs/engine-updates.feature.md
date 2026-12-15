@@ -37,6 +37,7 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
   an unverified download, or a renderer-selected path to a native installer.
 - **native-handoff** — For macOS and installed Squirrel Windows builds, serve only verified
   bytes to Electron's native updater over a temporary, randomly addressed loopback endpoint.
+  Resolve Windows RELEASES and package URLs relative to the private feed directory.
   Bind only to loopback and close after staging, error, cancellation or timeout. Only native
   confirmation permits Restart to update. Retain manual recovery for unsupported packages.
 - **appimage-replacement** — For a user-owned, mounted frost AppImage, verify a sibling

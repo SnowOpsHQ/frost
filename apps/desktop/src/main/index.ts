@@ -484,7 +484,7 @@ function start(): void {
     serpParams.bind(serp.readApi);
     // Main and preload are bundled side by side into .vite/build (CJS); the renderer is in .vite/renderer.
     handleAppProtocol(path.join(__dirname, '../renderer', MAIN_WINDOW_VITE_NAME));
-    // Updates (specs/update-client.feature.md): off unless a feed is configured; every step past a check waits for the user.
+    // Packaged builds may stage a verified update. Restart remains a user action (specs/engine-updates.feature.md).
     // Never throws and returns at once (the client is built in the background; a failure leaves updates disabled).
     // The native updater can report an error after staging timed out or while quitting.
     const nativeUpdates = app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32');
