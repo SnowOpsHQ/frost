@@ -1,6 +1,7 @@
 // specs/engine-updates.feature.md. Main owns the installation type, paths and restart capability.
 import { createHash, randomUUID } from 'node:crypto';
 import type { Stats } from 'node:fs';
+import { renameOver, syncDirectoryOf } from '../durable';
 import { access, constants, lstat, mkdtemp, open, readFile, rename, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -125,7 +126,8 @@ export async function replaceAppImage(input: StagingInput, image: string, origin
       throw new Error('AppImage changed');
     }
     input.signal.throwIfAborted();
-    await rename(temp, image);
+    await renameOver({ rename }, temp, image);
+    await syncDirectoryOf({ open }, image);
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
