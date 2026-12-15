@@ -1,0 +1,84 @@
+---
+import { Download, ArrowUpRight } from "@lucide/astro";
+import BrandIcon from "./BrandIcon.astro";
+import { checksums, platforms, release } from "../lib/release";
+
+const steps = {
+  mac: [
+    "Download the DMG for macOS.",
+    "Open it and drag frost to Applications.",
+    "Launch frost from your Applications folder.",
+  ],
+  windows: [
+    "Download the EXE installer for 64-bit Windows.",
+    "Open the installer and follow the prompts.",
+    "Launch frost from the Start menu.",
+  ],
+  linux: [
+    "Download the AppImage for x64 Linux.",
+    "Open the file’s permissions and allow it to run as a program.",
+    "Open the AppImage. On Debian or Ubuntu, you can install the DEB package instead.",
+  ],
+};
+---
+<div class="platforms" role="tablist" aria-label="Operating system">
+  {platforms.map(({id, name}, i) => (
+    <button type="button" role="tab" id={id} aria-selected={i === 0} tabindex={i === 0 ? 0 : -1}>
+      <BrandIcon name={id} />{name}
+    </button>
+  ))}
+</div>
+{platforms.map(({id, name, architecture, primary, alternate, signing}, i) => (
+  <div id={`install-${id}`} role="tabpanel" aria-labelledby={id} hidden={i !== 0}>
+    <h2>{id === "mac" ? architecture : `${name} ${architecture}`}</h2>
+    <ol>{steps[id].map(step => <li>{step}</li>)}</ol>
+    <div class="install-links">
+      <a class="pill" href={primary.url}><Download />Download {primary.label}</a>
+      <a class="alt" href={alternate.url}>{alternate.label === "ZIP" ? "ZIP archive" : "DEB package"} <ArrowUpRight /></a>
+    </div>
+    <p class="note">{signing} Install <a href={release}>alpha updates</a> manually. <a href={checksums}>Checksums</a></p>
+  </div>
+))}
+<script>
+  import { tabs } from "../lib/tabs";
+  const group = document.querySelector<HTMLElement>(".platforms")!;
+  const select = tabs(group);
+  const current = document.documentElement.dataset.platform;
+  if (current && group.querySelector(`#${current}`)) select(current);
+</script>
+<style>
+  .platforms, button, .install-links, .install-links a { display: flex; align-items: center; }
+  .platforms { gap: 1em; margin: 1.05em 0 1.67em; border-bottom: 1px solid var(--rule); }
+  button {
+    position: relative; gap: .68em; color: var(--muted);
+    font-size: .96em; font-weight: 580; padding: .75em 1em;
+  }
+  button:hover, [aria-selected="true"] { color: var(--blue); }
+  [aria-selected="true"]::after {
+    content: ""; position: absolute; inset: auto 0 0; border-bottom: 3px solid currentColor;
+  }
+  [role="tabpanel"]:not([hidden]) { animation: appear .2s ease-out; }
+  h2 { font-size: 1.83em; }
+  ol { padding-left: 1.6em; margin: .75em 0 1.3em; }
+  li { padding-left: .48em; margin-block: .25em; }
+  .install-links { gap: .9em 1.8em; flex-wrap: wrap; font-size: .98em; }
+  .install-links .pill { padding: .58em 1.4em; gap: .64em; }
+  .install-links :global(svg) { width: 1.1em; height: 1.1em; }
+  .alt { color: var(--blue); gap: .25em; }
+  .note { margin-top: 1.1em; font-size: .85em; color: var(--muted); }
+  a:not(.pill) { text-decoration: underline; text-underline-offset: .23em; text-decoration-thickness: 1px; }
+  a:not(.pill):hover { color: var(--blue); }
+  @container page (width <= 43.75rem) {
+    .platforms { justify-content: space-between; gap: 0; }
+    button { padding-inline: .5em; gap: .4em; font-size: .9em; }
+    h2 { font-size: 1.5em; }
+    li { padding: 0; }
+    .install-links { font-size: .93em; gap: 1.2em; }
+    .install-links .pill { padding: .7em 1.1em; }
+  }
+  @container page (width < 19rem) {
+    button { flex: none; flex-direction: column; }
+    .install-links .pill { padding-inline: .7em; }
+    ol { padding-left: 1.15em; }
+  }
+</style>

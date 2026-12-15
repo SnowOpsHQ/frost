@@ -1,0 +1,165 @@
+---
+import { ChevronDown } from "@lucide/astro";
+import Shell from "../components/Shell.astro";
+import Install from "../components/Install.astro";
+import SeoPanels from "../components/SeoPanels.astro";
+import { topics } from "../lib/guide";
+import { repository } from "../lib/release";
+---
+<Shell title="frost docs — Installation, SEO audits and rank tracking" description="Install frost, run your first SEO audit, explore 16 panels, and learn to compare page versions, track rankings, and set up the AI agent.">
+  <div class="guide wrap">
+    <aside>
+      <button class="contents" aria-expanded="false" aria-controls="topics">On this page <ChevronDown /></button>
+      <nav id="topics" aria-label="Documentation">
+        {topics.map(([anchor, title]) => (
+          <a href={`#${anchor}`}>{title}</a>
+        ))}
+      </nav>
+    </aside>
+    <article>
+      <section tabindex="-1" id="getting-started">
+        <h1>Getting started</h1>
+        <p>Download the alpha for your desktop. You can run your first audit without an account.</p>
+        <Install />
+      </section>
+      <section tabindex="-1" id="first-audit">
+        <h2>Your first audit</h2>
+        <p>Enter a URL in frost. When the page loads, open <strong>Overview</strong> in the SEO sidebar. You’ll see a health score out of 100 and a list of findings in priority order.</p>
+        <p>Open a finding to see the evidence and a suggested fix. For example, if an image needs alt text, inspect it in <strong>Images</strong>. After updating your site, reload the page to check the result.</p>
+        <p>To toggle the sidebar, choose <strong>View → SEO Sidebar</strong>. Use <kbd>⌘ K</kbd> on Mac or <kbd>Ctrl K</kbd> on Windows and Linux to find a panel or command by name.</p>
+      </section>
+      <section tabindex="-1" id="seo-panels">
+        <h2>SEO panels</h2>
+        <p>Explore the 16 panels in frost with sample data. Some checks run automatically. Others, like checking link status, only send requests when you start them.</p>
+        <SeoPanels />
+      </section>
+      <section tabindex="-1" id="ai-agent">
+        <h2>AI agent</h2>
+        <p>Open the sparkle icon in the toolbar and choose <strong>Agent settings</strong>. Sign in with your ChatGPT plan or enter your own OpenAI, Anthropic, or Vercel AI Gateway key. Select a model.</p>
+        <p>With a page open, try asking “Which three issues should I fix first?” You can also choose <strong>Skill</strong> in the chat box to run one of 14 built-in SEO skills.</p>
+        <p>Your chosen provider receives the conversation and any page data the agent uses. Review requests for actions like clicking a link. You can manage site permissions in <strong>Site grants</strong>.</p>
+      </section>
+      <section tabindex="-1" id="render-profiles">
+        <h2>Render profiles</h2>
+        <p>Choose <strong>Render</strong> in the address bar. Try a phone viewport, change the network speed, or switch off JavaScript. Reload the page to apply the profile to this tab.</p>
+        <p>Open <strong>JavaScript</strong> to compare the original HTML with the rendered page. Look for headings, links, or canonical tags that appear only after scripts run.</p>
+        <p>A crawler profile changes the user agent. The request still comes from your connection, so a real crawler may receive different content. Choose <strong>Reset</strong> to return to normal browsing.</p>
+      </section>
+      <section tabindex="-1" id="rank-tracking">
+        <h2>Rank tracking</h2>
+        <p>Open <strong>Projects</strong> from the Changes panel or the command palette. Create a project, set its site in Settings, and add the search queries you want to track.</p>
+        <p>Choose <strong>Capture now</strong> to open the saved searches. Repeat on a later date with the same search settings. Open <strong>Rankings</strong> to compare positions or export the results to CSV.</p>
+        <p>Rankings come from search results captured on this device. In this alpha, you start captures manually.</p>
+      </section>
+      <section tabindex="-1" id="change-history">
+        <h2>Change history</h2>
+        <p>Before you publish an edit, open <strong>Changes</strong> and select <strong>Capture now</strong>. Reload after publishing and capture the same URL with the same render profile.</p>
+        <p>Select two versions to compare text, metadata, structured data, and audit findings. If the page hasn’t changed, frost records another capture of the existing version.</p>
+        <p>Captures and screenshots stay on your device. In Projects, you can set how many versions or days to keep.</p>
+        <p>Found a problem in the alpha? <a href={`${repository}/issues`}>Report it on GitHub</a>.</p>
+      </section>
+    </article>
+  </div>
+</Shell>
+<script>
+  const contents = document.querySelector<HTMLButtonElement>(".contents")!;
+  const links = document.querySelectorAll<HTMLAnchorElement>("#topics a");
+
+  contents.addEventListener("click", () => {
+    contents.setAttribute("aria-expanded", String(contents.getAttribute("aria-expanded") !== "true"));
+  });
+  for (const link of links) {
+    link.addEventListener("click", () => contents.setAttribute("aria-expanded", "false"));
+  }
+
+  const nativeTracking = CSS.supports("scroll-target-group: auto") && CSS.supports("selector(:target-current)");
+  function markTopic(current: HTMLAnchorElement | null) {
+    if (!current) return;
+    for (const link of links) {
+      if (link === current) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+      if (!nativeTracking) link.classList.toggle("current", link === current);
+    }
+  }
+
+  if (nativeTracking) {
+    // CSS paints the active link. Mirror it for assistive technology after scrolling.
+    const readCurrent = () => markTopic(document.querySelector("#topics a:target-current"));
+    // An instant jump can fire scrollend before the browser updates :target-current.
+    const sync = () => requestAnimationFrame(() => requestAnimationFrame(readCurrent));
+    document.addEventListener("scrollend", sync);
+    window.addEventListener("pageshow", sync);
+    const layout = new ResizeObserver(sync);
+    layout.observe(document.querySelector("article")!);
+    layout.observe(document.querySelector("#topics")!);
+  } else {
+    const sections = [...document.querySelectorAll<HTMLElement>("article section")];
+    const footer = document.querySelector("footer")!;
+    const visible = new Set<Element>();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      const index = visible.has(footer) ? sections.length - 1 : sections.findIndex(section => visible.has(section));
+      markTopic(links[index]);
+    }, { rootMargin: "-80px 0px 0px" });
+    for (const section of sections) observer.observe(section);
+    observer.observe(footer);
+  }
+</script>
+<style>
+  .guide {
+    display: grid; grid-template-columns: 19.5% minmax(0, 1fr); gap: 4%;
+    padding-top: clamp(42px, 3.46vw, 56px);
+    font-size: clamp(1.0625rem, .5rem + .93vw, 1.375rem); line-height: 1.5; letter-spacing: -.005em;
+    margin-bottom: 4em;
+  }
+  aside { border-right: 1px solid var(--rule); margin-top: .68em; }
+  .contents { display: none; }
+  #topics {
+    scroll-target-group: auto;
+    position: sticky; top: 2em; display: grid; font-size: .97em;
+    max-height: calc(100dvh - 3em); overflow: auto;
+  }
+  #topics a { position: relative; padding: .4em 0 .4em 1em; }
+  #topics a:hover, article a { color: var(--blue); }
+  #topics a:focus-visible { outline-offset: -3px; }
+  #topics a:is(:target-current, .current) { font-weight: 620; color: var(--blue); }
+  #topics a:is(:target-current, .current)::before {
+    content: ""; position: absolute; border-left: 3px solid currentColor; left: 0; inset-block: .4em;
+    border-radius: 10px;
+  }
+  article { min-width: 0; }
+  article a { text-decoration: underline; text-underline-offset: .16em; }
+  h1 { font-size: clamp(3.125rem, 1rem + 4vw, 4.875rem); line-height: 1; }
+  h2 { font-size: clamp(2.25rem, 1rem + 2.4vw, 3.375rem); }
+  strong { font-weight: 610; }
+  p { max-width: 60ch; margin-top: .65em; color: var(--ink); text-wrap: pretty; }
+  p + p { margin-top: 1em; }
+  kbd { font: 520 .85em "Space Grotesk", sans-serif; background: var(--tint); padding: .05em .35em; border-radius: 5px; display: inline-block; max-width: 100%; }
+  section { scroll-margin-top: 40px; }
+  section:focus-visible { outline: none; }
+  section:focus-visible > :is(h1, h2) { position: relative; }
+  section:focus-visible > :is(h1, h2)::before {
+    content: ""; position: absolute; inset: .13em auto .08em -10px;
+    border-inline-start: 3px solid var(--focus);
+  }
+  section + section { margin-top: 1.6em; padding-top: 1.6em; border-top: 1px solid var(--rule); }
+  @container page (43.75rem < width <= 62.5rem) {
+    .guide { grid-template-columns: 25% 1fr; }
+    #topics { font-size: .9em; }
+  }
+  @container page (width <= 43.75rem) {
+    .guide { display: block; padding-top: 10px; }
+    aside { border: 0; margin: 0 0 24px; }
+    .contents {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: .7em 0; width: 100%; border-bottom: 1px solid var(--rule); font-size: 1rem;
+    }
+    #topics { position: static; max-height: none; padding-top: .48em; }
+    .contents[aria-expanded="false"] + #topics { display: none; }
+    .contents[aria-expanded="true"] :global(svg) { transform: rotate(180deg); }
+    h1 { font-size: clamp(2.4375rem, 1rem + 6vw, 3.375rem); }
+  }
+</style>

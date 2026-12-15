@@ -95,7 +95,7 @@ describe('planCi', () => {
   });
 
   test('plan-follows-a-pull-requests-files', () => {
-    const linuxOnly = ['docs/plans/phase-7.md', 'docs/ui-reference/shot.png', 'semgrep/ipc-sender-guard.yml', 'security/electronegativity-baseline.json', 'LICENSE', 'README.md', 'CONTRIBUTING.md'];
+    const linuxOnly = ['docs/plans/phase-7.md', 'docs/ui-reference/shot.png', 'semgrep/ipc-sender-guard.yml', 'security/electronegativity-baseline.json', 'website/src/pages/index.astro', 'website/package-lock.json', 'LICENSE', 'README.md', 'CONTRIBUTING.md'];
     for (const file of linuxOnly) expect(isLinuxOnlyPath(file), file).toBe(true);
     for (const changed of [[], linuxOnly, [linuxOnly[0] as string]]) {
       const plan = planCi({ event: 'pull_request', changed });
@@ -132,6 +132,7 @@ describe('planCi', () => {
       'LICENSE.txt',
       'LICENSE/a',
       'securityx/a',
+      'website-old/a',
       'x/docs/a.md',
       'x/LICENSE',
       // Not at the root, or not Markdown.

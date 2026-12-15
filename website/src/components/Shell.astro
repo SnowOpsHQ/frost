@@ -1,0 +1,167 @@
+---
+import { ArrowUpRight, ArrowDown, Menu, X } from "@lucide/astro";
+import { Image, getImage } from "astro:assets";
+import alpine from "../assets/alpine.webp";
+import portrait from "../assets/alpine-portrait.webp";
+import prism from "../assets/prism.png";
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import spaceGrotesk from "@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url";
+import Brand from "./Brand.astro";
+import BrandIcon from "./BrandIcon.astro";
+import Downloads from "./Downloads.astro";
+import { repository } from "../lib/release";
+import { structuredData } from "../lib/structured-data";
+import "../styles/base.css";
+
+interface Props { title: string; description: string; notFound?: boolean }
+const { title, description, notFound = false } = Astro.props;
+const docs = Astro.url.pathname.startsWith("/docs");
+const mobileSky = !docs && !notFound && await getImage({ src: portrait, widths: [540, 750, 887] });
+const socialImage = new URL("/social-preview.png", Astro.site).href;
+const socialAlt = "frost, a free, open-source desktop SEO browser with an AI agent and 16 SEO panels.";
+const canonical = !notFound && new URL(Astro.url.pathname, Astro.site).href;
+const schema = canonical && structuredData({ url: canonical, title, description, image: socialImage, article: docs });
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {notFound && <meta name="robots" content="noindex" />}
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#1b2542" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#d6dffc" media="(prefers-color-scheme: light)" />
+    {canonical && (
+      <>
+        <link rel="canonical" href={canonical} />
+        <link rel="describedby" href="/llms.txt" type="text/plain" />
+        <meta property="og:site_name" content="frost" />
+        <meta property="og:type" content={docs ? "article" : "website"} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:image" content={socialImage} />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content="1280" />
+        <meta property="og:image:height" content="640" />
+        <meta property="og:image:alt" content={socialAlt} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
+        <meta name="twitter:image" content={socialImage} />
+        <meta name="twitter:image:alt" content={socialAlt} />
+        <script type="application/ld+json" is:inline set:html={JSON.stringify(schema).replace(/</g, "\\u003c")} />
+      </>
+    )}
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href={prism.src} />
+    <link rel="preload" href={spaceGrotesk} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
+    <noscript>
+      <style is:inline>
+        .feature-tabs, .platforms, .contents, [commandfor], .demo, .meta > span { display: none !important; }
+        body .landscape { mask-image: linear-gradient(black 30%, transparent 48%); }
+        [role=tabpanel][hidden] { display: block !important; }
+        .panel-explorer :is(.panel-tabs, .panel-picker, .enlarge) { display: none !important; }
+        .panel-explorer { display: block !important; }
+        .panel-explorer h3 { display: block !important; margin-bottom: .6em; }
+        #topics { display: grid !important; }
+        [role=tabpanel] { margin-top: 2rem; }
+      </style>
+    </noscript>
+    <script is:inline>
+      // Select an installer before first paint. Leave unidentified or mobile devices on the picker.
+      const agent = navigator.userAgent;
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile|CrOS/i.test(agent)
+        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const platform = isMobile ? "" : /Macintosh/.test(agent) ? "mac"
+        : /Windows.*(Win64|x64|WOW64)/.test(agent) ? "windows"
+        : /Linux (x86_64|amd64)/i.test(agent) ? "linux" : "";
+      document.documentElement.dataset.platform = platform;
+    </script>
+  </head>
+  <body class:list={[{ docs: docs || notFound }]}>
+    <a class="skip" href="#main">Skip to content</a>
+    {mobileSky && (
+      <picture class="landscape" aria-hidden="true">
+        <source media="(max-width: 43.75rem)" srcset={mobileSky.srcSet.attribute} sizes="100vw"
+          width={portrait.width} height={portrait.height} />
+        <Image src={alpine} alt="" loading="eager" fetchpriority="high" widths={[1024, 1280, 1536]} sizes="100vw" />
+      </picture>
+    )}
+    <header class="site-header wrap">
+      <Brand />
+      <nav aria-label="Main">
+        <button type="button" class="menu" aria-label="Toggle navigation" popovertarget="navigation" aria-controls="navigation">
+          <Menu /><X />
+        </button>
+        <div id="navigation" popover="auto">
+          <a href="/#features">Features</a>
+          <a href="/docs/" aria-current={docs ? "page" : undefined}>Docs</a>
+          <a href={`${repository}/releases`}>Changelog</a>
+        </div>
+      </nav>
+      <a class="github" href={repository} aria-label="GitHub">
+        <BrandIcon name="github" /><span>GitHub</span><ArrowUpRight size="1em" />
+      </a>
+    </header>
+    <main id="main" tabindex="-1"><slot /></main>
+    <footer class="site-footer wrap">
+      <Brand />
+      <nav aria-label="Footer">
+        <a href="/docs/">Docs</a>
+        <a href={repository}>GitHub <ArrowUpRight size="1em" /></a>
+        <button class="pill" type="button" commandfor="downloads" command="show-modal">Download <ArrowDown size="1em" /></button>
+        <noscript><a class="pill" href="/docs/">Download <ArrowDown size="1em" /></a></noscript>
+      </nav>
+    </footer>
+    <Downloads />
+  </body>
+</html>
+<script>
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) {
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      // A drag that starts inside the dialog shouldn't dismiss it.
+      const outside = (event: PointerEvent) => {
+        const rect = dialog.getBoundingClientRect();
+        return event.clientX < rect.left || event.clientX > rect.right
+          || event.clientY < rect.top || event.clientY > rect.bottom;
+      };
+      let pressedOutside = false;
+      dialog.addEventListener("pointerdown", event => {
+        pressedOutside = event.button === 0 && outside(event);
+      });
+      dialog.addEventListener("pointerup", event => {
+        if (pressedOutside && outside(event)) dialog.close();
+        pressedOutside = false;
+      });
+    }
+    window.addEventListener("pagehide", () => dialog.close());
+  }
+
+  const header = document.querySelector<HTMLElement>(".site-header")!;
+  const nav = document.querySelector<HTMLElement>("#navigation")!;
+  if ("popover" in HTMLElement.prototype) {
+    // Fit the links between the brand and GitHub, even with enlarged fonts.
+    let lastWidth = 0;
+    const observer = new ResizeObserver(() => {
+      const width = header.clientWidth;
+      if (nav.hasAttribute("popover") && width <= lastWidth) return;
+      lastWidth = width;
+      const open = nav.matches(":popover-open");
+      nav.removeAttribute("popover");
+      if (header.scrollWidth > width) {
+        nav.setAttribute("popover", "auto");
+        if (open) nav.showPopover();
+      }
+    });
+    observer.observe(header);
+    observer.observe(nav);
+    nav.addEventListener("click", event => {
+      if (nav.matches(":popover-open") && event.target instanceof HTMLAnchorElement) nav.hidePopover();
+    });
+  }
+</script>

@@ -1,0 +1,76 @@
+# frost website
+
+Static Astro site for [frost](https://github.com/SnowOpsHQ/frost). The preview uses local illustrations and sample audit data. It makes no requests to the example site, an AI provider, or the GitHub API. Downloads link directly to GitHub Releases.
+
+## Run locally
+
+Run these commands from `website/` with Node 24 and npm. The site has its own lockfile so it builds without the Electron workspace.
+
+```sh
+npm ci
+npm run dev
+```
+
+The home page is at `/` and the installation guide is at `/docs/`.
+
+## Check a production build
+
+```sh
+npm run ci
+npm run check:release
+npm run deploy -- --dry-run
+npm run preview:cloudflare
+```
+
+`npm run ci` type-checks the site, runs the web guidance scanner, builds the static pages and tests the output. GitHub runs these checks for pull requests that change `website/`. The release check separately verifies the downloads on GitHub.
+
+The dry run builds the site and checks the Wrangler configuration locally. The Cloudflare preview serves `dist/` using the same static asset routing as production. Check `/`, `/docs/#seo-panels`, and an unknown path for the custom 404 page. Only fingerprinted assets under `/_astro/` have immutable caching.
+
+## Publish to Cloudflare
+
+[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) serves the site without a database or application server. The production origin defaults to `https://frostbrowser.app`. Leave `SITE_URL` unset for production. Override it only to build for another origin. It controls canonical links, social metadata, structured data, the sitemap, `robots.txt` and `llms.txt`.
+
+The `frost-website` Worker connects to `SnowOpsHQ/frost` in **Settings → Builds**. Keep the automatic deployment credentials in Cloudflare. GitHub CI needs no deploy token or registrar access.
+
+| Workers Builds setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | `website` |
+| Watch paths (include) | `website/*` |
+| Build variable | `SKIP_DEPENDENCY_INSTALL=true` |
+| Build command | `npm ci && npm run ci` |
+| Deploy command | `npx wrangler deploy` |
+| Non-production branch builds | Disabled |
+
+The explicit install uses the site's npm lockfile. For a manual deployment, sign in with `npx wrangler login`, confirm the account with `npx wrangler whoami` and run `npm run deploy`.
+
+Porkbun is the registrar and Cloudflare serves DNS. Wrangler manages both custom domains. A [Single Redirect](https://developers.cloudflare.com/rules/url-forwarding/examples/redirect-www-to-root/) in the Cloudflare zone sends HTTP and `www` traffic to the HTTPS apex and preserves the path and query string. This rule is independent of Worker deployments.
+
+After deployment, check HTTPS on both hosts, the redirect for `https://www.frostbrowser.app/docs/?from=www`, and the URLs in [the sitemap index](https://frostbrowser.app/sitemap-index.xml). `/sitemap.xml` redirects to that index. Check that [the machine-readable guide](https://frostbrowser.app/llms.txt) points to the current release and the sections in `src/lib/guide.ts`.
+
+## Check the web experience
+
+`npm run check:web` runs the pinned [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) legacy scanner with telemetry off. It checks a subset of the guides. Review any matches in context, especially code that only runs in browsers missing a feature.
+
+Before publishing, check both pages on the production preview.
+
+- Navigate with Tab, Shift+Tab, arrow keys, Home and End. Open the installer picker, close it with Escape and check that focus returns to the button.
+- Follow links to individual docs sections and confirm the highlighted topic changes. Check that searching for text in an inactive tab reveals its panel in browsers that support `hidden="until-found"`.
+- Try a 320 CSS pixel viewport, 200% text size, dark mode, forced colors and reduced motion. At larger text sizes, scroll the tab strips to reach additional tabs.
+- With JavaScript off, follow the download link to the guide and confirm all six installer links are available.
+- Run Lighthouse on both routes. Check the largest visible image and layout shifts after changes to artwork or fonts.
+
+## Update the SEO panel screenshots
+
+The light and dark PNGs in `src/assets/panels/` come from [frost’s v0.1.0-alpha.2 desktop visual tests](https://github.com/SnowOpsHQ/frost/tree/v0.1.0-alpha.2/apps/desktop/e2e/__screenshots__/visual.e2e.ts). They show the real app with sample data. The tests hide changing values such as load times and capture timestamps.
+
+Keep each pair named `seo-<panel id>-{light,dark}.png` using the IDs in `src/lib/guide.ts`. For SERP and Visibility, use the populated `seo-serp-ownership` and `seo-visibility-table` captures. The original files are 1280 × 800. If the app layout changes, check the sidebar crop in `src/components/SeoPanels.astro` and update the alt text.
+
+## Update a download
+
+1. Review the [release notes](https://github.com/SnowOpsHQ/frost/releases), especially platform support and signing changes.
+2. Set the version without the leading `v` in `src/lib/release.ts`. Check filenames, architecture and signing text there, and the platform instructions in `src/components/Install.astro`. Update the signing summary in `src/components/Downloads.astro` if needed.
+3. Run `npm run check:release` to compare all six installer URLs and the checksum URL against the public GitHub API. This command needs internet access. Normal builds are independent of that API.
+4. Build and check the main download, the alternative formats, and the guide before publishing.
+
+The official Crystal Prism icon and social preview come from the [frost brand kit](https://github.com/SnowOpsHQ/frost/tree/v0.1.0-alpha.2/docs/brand). The site uses Space Grotesk, with Geist for the wordmark and app preview. Both fonts are served locally. The alpine backgrounds and the architecture photograph are generated artwork.

@@ -1,0 +1,94 @@
+---
+import { ArrowUpRight, Download, X } from "@lucide/astro";
+import BrandIcon from "./BrandIcon.astro";
+import { checksums, platforms, tag, release } from "../lib/release";
+---
+<dialog id="downloads" aria-labelledby="downloads-title" closedby="any">
+  <div class="dialog-body">
+    <form method="dialog">
+      <button aria-label="Close downloads" autofocus><X /></button>
+    </form>
+    <h2 id="downloads-title">Download frost</h2>
+    <a class="version" href={release}>{tag} <ArrowUpRight /></a>
+    <ul>
+      {platforms.map(({ id, name, architecture, primary, alternate }) => (
+        <li>
+          <div class="system">
+            <BrandIcon name={id} />
+            <div><strong>{name}</strong><span>{architecture}</span></div>
+          </div>
+          <div class="formats">
+            {[primary, alternate].map(({label, url}) => (
+              <a href={url} aria-label={`Download ${name} ${label} for ${architecture}`}>
+                <Download />{label}
+              </a>
+            ))}
+          </div>
+        </li>
+      ))}
+    </ul>
+    <p>The macOS app is signed and notarized. Windows and Linux builds are unsigned. Install alpha updates manually.</p>
+    <div class="links">
+      <a href="/docs/">Installation guide <ArrowUpRight /></a>
+      <a href={checksums}>SHA-256 checksums <Download /></a>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  if (!("commandForElement" in HTMLButtonElement.prototype)) {
+    const dialog = document.querySelector<HTMLDialogElement>("#downloads")!;
+    for (const trigger of document.querySelectorAll('[commandfor="downloads"]')) {
+      trigger.addEventListener("click", () => dialog.showModal());
+    }
+  }
+</script>
+
+<style>
+  dialog {
+    color: var(--ink);
+    width: min(32.5rem, 94%);
+    max-width: none;
+    max-height: 90dvh;
+    border: 0;
+    border-radius: 26px;
+    padding: 0;
+    background: linear-gradient(var(--tint), var(--paper) 30%);
+    box-shadow: 0 20px 100px #08132e4a;
+  }
+  dialog[open] { animation: appear .22s ease-out; }
+  .dialog-body { padding: clamp(20px, 5vw, 32px); }
+  form { float: right; }
+  button {
+    height: 36px; width: 36px; border-radius: 50%; background: var(--paper);
+    display: grid; place-items: center; box-shadow: 0 2px 6px #132c6810;
+  }
+  button:hover, .formats a:hover { background: var(--hover); }
+  button :global(svg) { width: 19px; }
+  h2 { font-size: clamp(1.5rem, 1rem + 3vw, 2rem); }
+  a { min-height: 24px; display: inline-flex; align-items: center; gap: 4px; font-size: .9rem; }
+  .version { color: var(--muted); margin-top: 4px; }
+  a :global(svg) { width: 1em; height: 1em; }
+  ul { padding: 0; margin: 22px 0; border-top: 1px solid var(--rule); }
+  li, .system, .formats, .links { display: flex; align-items: center; gap: 12px; }
+  li, .links { justify-content: space-between; flex-wrap: wrap; }
+  li { padding: 18px 0; border-bottom: 1px solid var(--rule); }
+  .system :global(svg) { width: 26px; height: 26px; }
+  .system span { display: block; color: var(--muted); font-size: .86rem; }
+  .formats { flex-wrap: wrap; gap: 6px; }
+  .formats a {
+    padding: 10px 14px; border-radius: 20px; font-weight: 550; background: var(--tint);
+  }
+  .formats a:first-child { background: var(--ink); color: var(--paper); }
+  .formats a:first-child:hover { background: var(--blue); }
+  p { color: var(--muted); line-height: 1.55; font-size: .925rem; }
+  .links { margin-top: 18px; color: var(--blue); font-weight: 550; }
+  .links a:hover, .version:hover { text-decoration: underline; }
+  @media (max-width: 26.875rem) {
+    .system { gap: 8px; font-size: .95rem; }
+    .system :global(svg) { width: 21px; }
+    .formats a { font-size: .825rem; padding: 10px; }
+    .system span { font-size: .78rem; }
+    .links a { font-size: .825rem; }
+  }
+</style>

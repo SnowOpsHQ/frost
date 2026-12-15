@@ -50,7 +50,7 @@ export const CI_E2E_GATING: Readonly<Record<CiPlatform, boolean>> = { linux: tru
  * Any path not listed here runs every platform, so a new kind of file is covered until someone
  * decides it need not be.
  */
-export const CI_LINUX_ONLY_PATHS = ['docs/', 'semgrep/', 'security/', 'LICENSE'] as const;
+export const CI_LINUX_ONLY_PATHS = ['docs/', 'semgrep/', 'security/', 'website/', 'LICENSE'] as const;
 
 /** A Markdown file at the repository root (`README.md`, `CONTRIBUTING.md`) is Linux-only too. */
 export const CI_LINUX_ONLY_ROOT_PATTERN = /^[^/]+\.md$/;

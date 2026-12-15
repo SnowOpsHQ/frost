@@ -1,0 +1,16 @@
+---
+import { siApple, siGithub, siLinux } from "simple-icons";
+import type { Platform } from "../lib/release";
+
+interface Props { name: Platform | "github" }
+
+const paths = {
+  github: siGithub.path,
+  mac: siApple.path,
+  linux: siLinux.path,
+  windows: "M1 1h10.4v10.4H1zm11.6 0H23v10.4H12.6zM1 12.6h10.4V23H1zm11.6 0H23V23H12.6z",
+};
+---
+<svg aria-hidden="true" viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="currentColor">
+  <path d={paths[Astro.props.name]} />
+</svg>
