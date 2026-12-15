@@ -20,6 +20,8 @@ Summary:
 - **Page-Column Sheets & Bands:** **Command Palette** (top band), **History**, **Projects**, **Screenshot Editor**, **Site Crawl**, **AI Answers**, **App Settings**, and the **Help** sheets (**Keyboard Shortcuts**, **What's New**, **Feedback**, **Export Diagnostics**).
 - **App Settings sections:** Account, Search Console, Data sources, Locations, AI checks, Telemetry and History.
 
+[SEO Sheet UX review](seo-sheet-review/README.md) compares the SEO Rail, More Panels, shared SEO Sheet controls and all 16 SEO Panels. The interactive review lets you shortlist proposals.
+
 ## Principles
 - A persistent, scannable panel rail showing per-panel status (pass / warn / error) at a glance.
   Panels you do not use can be unpinned into a "More panels" menu, whose dot shows the worst status
