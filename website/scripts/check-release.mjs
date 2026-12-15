@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { checksums, platforms, repository, tag } from "../src/lib/release.ts";
+import { parseArgs } from "node:util";
+import { release, repository, tag } from "../src/lib/release.ts";
+import { assets, checkDownloadLinks } from "./release-links.mjs";
 
+const { values: { live } } = parseArgs({ options: { live: { type: "boolean" } } });
 const slug = new URL(repository).pathname;
 const response = await fetch(`https://api.github.com/repos${slug}/releases`, {
   headers: { Accept: "application/vnd.github+json" },
@@ -10,17 +13,23 @@ if (!response.ok) throw new Error(`GitHub releases returned HTTP ${response.stat
 
 const releases = await response.json();
 const published = releases.filter(r => !r.draft).sort((a, b) => b.published_at.localeCompare(a.published_at));
-const current = published.find(r => r.tag_name === tag);
-assert(current, `Cannot find ${tag} in the most recent published releases`);
+const current = published[0];
+assert(current, "No published GitHub releases found");
+assert.equal(tag, current.tag_name, `Update src/lib/release.ts to the newest published release, ${current.tag_name}`);
 
-const links = [...platforms.flatMap(p => [p.primary.url, p.alternate.url]), checksums];
-assert.equal(new Set(links).size, links.length, "Duplicate release link");
-for (const url of links) {
+for (const url of assets) {
   const file = current.assets.find(asset => asset.browser_download_url === url);
   assert(file?.state === "uploaded" && file.size > 0, `Missing or incomplete release asset: ${url}`);
 }
 
-console.log(`Verified all ${links.length} asset links for ${tag}.`);
-if (published[0].tag_name !== tag) {
-  console.warn(`A newer build is available: ${published[0].tag_name}. Review its notes before updating src/lib/release.ts.`);
+console.log(`Verified all ${assets.size} asset links for ${tag}.`);
+if (live) {
+  for (const path of ["/", "/docs/", "/llms.txt"]) {
+    const page = await fetch(`https://frostbrowser.app${path}`, { signal: AbortSignal.timeout(15000) });
+    assert(page.ok, `${path} returned HTTP ${page.status}`);
+    const text = await page.text();
+    if (path === "/llms.txt") assert(text.includes(`](${release})`), `Missing ${release} on ${path}`);
+    else checkDownloadLinks(text, path);
+    console.log(`Verified ${tag} on ${page.url}`);
+  }
 }

@@ -68,9 +68,10 @@ Keep each pair named `seo-<panel id>-{light,dark}.png` using the IDs in `src/lib
 
 ## Update a download
 
-1. Review the [release notes](https://github.com/SnowOpsHQ/frost/releases), especially platform support and signing changes.
+1. After publishing each [GitHub Release](https://github.com/SnowOpsHQ/frost/releases), review the release notes for platform support and signing changes.
 2. Set the version without the leading `v` in `src/lib/release.ts`. Check filenames, architecture and signing text there, and the platform instructions in `src/components/Install.astro`. Update the signing summary in `src/components/Downloads.astro` if needed.
-3. Run `npm run check:release` to compare all six installer URLs and the checksum URL against the public GitHub API. This command needs internet access. Normal builds are independent of that API.
-4. Build and check the main download, the alternative formats, and the guide before publishing.
+3. Run `npm run check:release` to compare all six installer URLs and the checksum URL against the newest public GitHub release, including prereleases. This command needs internet access. Normal builds are independent of that API.
+4. Run `npm run ci`, then merge the website update to `main` through a pull request. Cloudflare deploys the site.
+5. Run `npm run check:release -- --live` after deployment. Check that the homepage, installation guide and `/llms.txt` all point to the published release.
 
 The official Crystal Prism icon and social preview come from the [frost brand kit](https://github.com/SnowOpsHQ/frost/tree/v0.1.0-alpha.2/docs/brand). The site uses Space Grotesk, with Geist for the wordmark and app preview. Both fonts are served locally. The alpine backgrounds and the architecture photograph are generated artwork.

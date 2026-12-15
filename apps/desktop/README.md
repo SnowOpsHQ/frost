@@ -1329,6 +1329,9 @@ It skips the separate disk image signing and release checks. Ordinary CI jobs re
 4. Review the draft GitHub Release, its release notes and `SHA256SUMS.txt` before publishing.
    Only `frost-macos-arm64-signed` supplies the macOS downloads. The similarly named
    `frost-macos-arm64` is the ad-hoc build from the regular package job.
+5. Publish the verified release, preserving its prerelease status. Confirm that all six downloads
+   and the checksum file are public. Then [update the website downloads](../../website/README.md#update-a-download)
+   and verify the deployed site for the same tag.
 
 ### Signing credentials
 
