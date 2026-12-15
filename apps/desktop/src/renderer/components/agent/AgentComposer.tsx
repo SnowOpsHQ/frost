@@ -220,7 +220,7 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
   return (
     <>
       <DropdownMenu open={open === 'model' && !disabled} onOpenChange={openChange('model')} disabled={disabled}>
-        <DropdownMenuTrigger data-testid={AGENT_CHAT_TEST_IDS.modelMenu} aria-label={AGENT_TOOLBAR_WORDS.modelMenu + ': ' + model} title={AGENT_TOOLBAR_WORDS.modelMenu} disabled={disabled}>
+        <DropdownMenuTrigger className="tw:px-1" data-testid={AGENT_CHAT_TEST_IDS.modelMenu} aria-label={AGENT_TOOLBAR_WORDS.modelMenu + ': ' + model} title={AGENT_TOOLBAR_WORDS.modelMenu} disabled={disabled}>
           <AgentLogo name={modelLogo(setup.modelId)} />
           <span className="tw:min-w-0">{model}</span>
         </DropdownMenuTrigger>
@@ -249,6 +249,7 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
       </DropdownMenu>
       <DropdownMenu open={open === 'effort' && !disabled && !effort.disabled} onOpenChange={openChange('effort')} disabled={disabled || effort.disabled}>
         <DropdownMenuTrigger
+          className="tw:px-1"
           data-testid={AGENT_CHAT_TEST_IDS.effortMenu}
           aria-label={AGENT_TOOLBAR_WORDS.effortMenu + ': ' + effortLabel}
           title={effort.unavailable ?? AGENT_TOOLBAR_WORDS.effortMenu}

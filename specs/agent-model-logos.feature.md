@@ -25,6 +25,10 @@ its own model. frost has no access to that choice.
 - **Scenario: agent-model-menu-logos** — The Agent Composer Model button and each
   option show their model logo beside the name. They update from main's selection.
   No model button or logo appears if there are no models to choose.
+- **Scenario: agent-logo-toolbar-fit** — At the default Agent Panel width the
+  default model logo and label fit alongside Effort on the same row after a
+  reply, with the context meter and Send visible. Narrower panels and longer
+  labels may wrap.
 - **Scenario: agent-logo-assets** — Only a fixed set of local images from the
   MIT-licensed `@lobehub/icons-static-svg` package can supply logos. No remote
   requests, injected SVG markup or inline styling. Logos use CSS content or

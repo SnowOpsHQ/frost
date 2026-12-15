@@ -991,6 +991,12 @@ test.describe('agent panel', () => {
     await expect(page.getByTestId('agent-tool-card').first()).toHaveAttribute('data-status', 'done');
     await expect(page.getByTestId('agent-assistant-text').last()).toHaveText('The page says where the agent begins.');
     await expect(page.getByTestId('agent-send')).toBeVisible();
+    // specs/agent-model-logos.feature.md — agent-logo-toolbar-fit
+    await expect(page.getByTestId('agent-context-meter')).toBeVisible();
+    await expect(page.getByTestId('agent-model-menu').locator('[data-logo]')).toBeVisible();
+    const model = await page.getByTestId('agent-model-menu').boundingBox();
+    const effort = await page.getByTestId('agent-effort-menu').boundingBox();
+    expect(model!.y, 'agent-logo-toolbar-fit').toBe(effort!.y);
     await capture('agent-conversation');
   });
 });
