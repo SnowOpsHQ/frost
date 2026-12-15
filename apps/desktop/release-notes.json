@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.1.0-alpha.3",
+      "date": "2026-12-15",
+      "title": "A clearer SEO Sheet and a hands-on sample audit",
+      "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.3",
+      "items": [
+        { "icon": "overview", "lead": "Overview", "text": "keeps fixes in view and groups optional notices below them. Jump straight to the affected image from a finding." },
+        { "icon": "images", "lead": "Images and Links", "text": "let you filter by selecting a count. Copy an image URL from its row or export just the links in view." },
+        { "icon": "verified", "lead": "Explore frost", "text": "includes a sample article. Fix a skipped heading level and check the result without changing your page." },
+        { "icon": "theme", "lead": "Agent Chat", "text": "can use Claude Code, Antigravity or Pi installed on your computer. Choose a program in Agent Settings." },
+        { "icon": "overview", "lead": "Feedback", "text": "shows you the exact bug report or feature request before you open it on GitHub." }
+      ]
+    },
+    {
       "version": "0.1.0-alpha.2",
       "date": "2026-12-14",
       "title": "Prioritized SEO findings, themes and signed Mac downloads",

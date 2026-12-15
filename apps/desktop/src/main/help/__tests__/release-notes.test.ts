@@ -68,6 +68,11 @@ describe('release notes', () => {
       version: packageJson.version,
       url: `${FROST_REPOSITORY_URL}/releases/tag/v${packageJson.version}`,
     });
+    const history = bundledJson.releases.slice(1).filter((release) => release.url);
+    expect(history.slice(-2).map((release) => release.version)).toEqual(['0.1.0-alpha.2', '0.1.0-alpha.1']);
+    for (const { version, url } of history) {
+      expect(url).toBe(`${FROST_REPOSITORY_URL}/releases/tag/v${version}`);
+    }
   });
 
   test('release-notes-bundled-not-read-from-disk', () => {
