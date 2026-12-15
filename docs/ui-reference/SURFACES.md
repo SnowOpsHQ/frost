@@ -121,7 +121,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 | **Agent Header** | View title, active chat heading, New Chat, Chats toggle, Agent Settings toggle, Collapse button. | `AgentPanel.tsx` |
 | **Chat View** *(default)* | Message thread, tool activity cards (**Agent Tool Cards**), and A2UI **Agent Result Cards** (`show_surface`, rendered via shadcn/AI Elements). | `AgentChat.tsx`, `AgentToolCard.tsx`, `AgentSurface.tsx` |
 | **Chats View** | Search, rename, switch, and archive local chat history. | `AgentChatList.tsx` |
-| **Agent Settings View** | Model routes (Anthropic/OpenAI key, AI Gateway, ChatGPT plan), Reasoning level, chat retention, MCP server presets/connections, links to Site Grants & Skills. | `AgentSettings.tsx`, `AgentMcp.tsx` |
+| **Agent Settings View** | Model routes (Anthropic/OpenAI key, AI Gateway, ChatGPT plan, or an installed program: Claude Code, Antigravity, Pi), Reasoning level, chat retention, MCP server presets/connections, links to Site Grants & Skills. On a program route a **Local program** section replaces the keys (`specs/agent-cli-panel.feature.md`). | `AgentSettings.tsx`, `AgentMcp.tsx` |
 | **Site Grants View** | Per-origin standing permissions and read-tool switch. | `AgentGrants.tsx` |
 | **Skills View** | Built-in and imported SEO skills library, search, toggle, export/import, editor. | `AgentSkills.tsx` |
 | **Approval Card** | Persistent footer gate showing one pending tool/action confirmation at a time (oldest first). | `AgentApprovalCard.tsx` |
@@ -213,7 +213,7 @@ Use these distinctions whenever a term is overloaded in the codebase:
    - **Devtools Tab** — one of the 5 views inside the SEO Devtools Drawer.
 4. **“Settings” (3 distinct scopes — always qualify):**
    - **App Settings** — the Page-Column Sheet (`Mod+,` / Chrome Row gear; 7 sections).
-   - **Agent Settings** — the internal view inside the Agent Panel (model routes, reasoning, retention, MCP).
+   - **Agent Settings** — the internal view inside the Agent Panel (model routes, including installed programs, reasoning, retention, MCP).
    - **Project Settings** — the tab inside the Projects Sheet (site, competitors, cadence).
 5. **“Page Card” vs. “Page Type Card”:**
    - **Page Card** — `.page-area` inside the Page Frame (holds the native `WebContentsView` or Page Fallback).

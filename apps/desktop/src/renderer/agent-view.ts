@@ -1,5 +1,7 @@
 import {
   AGENT_ANSWER_MESSAGES,
+  AGENT_CLI_MODEL_LABELS,
+  AGENT_CLI_WORDS,
   AGENT_KEY_PROTECTION_MESSAGES,
   AGENT_KEY_SET_LABEL,
   AGENT_KEY_SLOT_LABELS,
@@ -12,6 +14,7 @@ import {
   AGENT_REASONING_LABELS,
   AGENT_REASONING_OPENAI_OFF_LABEL,
   AGENT_REASONING_UNAVAILABLE,
+  AGENT_ROUTE_GROUP_LABELS,
   AGENT_ROUTE_LABELS,
   AGENT_SET_KEY_MESSAGES,
   AGENT_TOOL_STATUS_LABELS,
@@ -66,17 +69,23 @@ import {
   AGENT_TOOL_NAMES,
   AGENT_TOOLS,
   ALLOWED_MODEL_IDS,
+  CLI_EXECUTABLES,
+  CLI_ROUTES,
+  HTTP_MODEL_ROUTES,
   MODEL_PROVIDERS,
-  MODEL_ROUTES,
   UNSAFE_INPUT_CHARS,
+  cliModelId,
   isAgentToolName,
   isAllowedModelId,
+  isCliModelId,
+  isCliRoute,
   isMcpToolName,
   modelProvider,
   routeModelId,
   type AgentModelId,
   type AgentToolName,
   type AgentToolRisk,
+  type CliRoute,
   type ModelRoute,
 } from '@app/specs/agent-tools.spec';
 import {
@@ -347,15 +356,37 @@ export function contextMeter(active: Pick<AgentActiveChatView, 'contextTokens' |
 
 export const routeLabel = (route: ModelRoute): string => AGENT_ROUTE_LABELS[route] ?? route;
 /** A model's name: the catalogue's, or for a ChatGPT model its account list's `display_name` (`setup.chatgpt.models`). */
-export const modelLabel = (modelId: AgentModelId, chatgptModels: readonly ChatgptModelView[] = []): string =>
-  isAllowedModelId(modelId) ? (AGENT_MODEL_LABELS[modelId] ?? modelId) : (chatgptModels.find((model) => model.id === modelId)?.label ?? modelId);
+export function modelLabel(modelId: AgentModelId, chatgptModels: readonly ChatgptModelView[] = []): string {
+  if (isAllowedModelId(modelId)) return AGENT_MODEL_LABELS[modelId] ?? modelId;
+  // A CLI route's one model, named by its program (`agent-cli-panel.feature.md`, cli-model-label).
+  if (isCliModelId(modelId)) return AGENT_CLI_MODEL_LABELS[cliRouteOf(modelId)];
+  return chatgptModels.find((model) => model.id === modelId)?.label ?? modelId;
+}
+/** The CLI route a CLI model id (`<route>/default`) belongs to. */
+const cliRouteOf = (modelId: string): CliRoute => CLI_ROUTES.find((route) => cliModelId(route) === modelId) ?? CLI_ROUTES[0];
 export const slotLabel = (slot: CredentialSlot): string => AGENT_KEY_SLOT_LABELS[slot] ?? slot;
 /** The key slot the route uses, `null` for the `chatgpt` route (a sign-in, not a key). */
 export const slotForRoute = (route: ModelRoute): CredentialSlot | null => routeCredentialSlot(route);
 
-/** Every route, the ChatGPT plan ("ChatGPT plan", a sign-in rather than a key) included. */
+export interface RouteOptionGroup {
+  readonly label: string;
+  readonly options: readonly { readonly value: ModelRoute; readonly label: string }[];
+}
+
+/**
+ * Every route, in two groups (`agent-cli-panel.feature.md`, cli-route-options): those with a key or the
+ * ChatGPT plan (a sign-in rather than a key), then the programs installed on this computer.
+ */
+export function routeOptionGroups(): readonly RouteOptionGroup[] {
+  return [
+    { label: AGENT_ROUTE_GROUP_LABELS.http, options: HTTP_MODEL_ROUTES.map((value) => ({ value, label: routeLabel(value) })) },
+    { label: AGENT_ROUTE_GROUP_LABELS.cli, options: CLI_ROUTES.map((value) => ({ value, label: routeLabel(value) })) },
+  ];
+}
+
+/** Every route, flat, in `routeOptionGroups`' order. */
 export function routeOptions(): readonly { readonly value: ModelRoute; readonly label: string }[] {
-  return MODEL_ROUTES.map((value) => ({ value, label: routeLabel(value) }));
+  return routeOptionGroups().flatMap((group) => group.options);
 }
 
 /** The model choices: exactly the setup's `allowedModels` (what the selected route serves; on `chatgpt` the account's list, by its names). */
@@ -430,9 +461,19 @@ export const reasoningChoice = (value: string): ReasoningEffort | null => (isRea
  * when it is empty (main would refuse the pair).
  */
 export function modelForRoute(route: ModelRoute, current: AgentModelId, chatgptModels: readonly ChatgptModelView[] = []): AgentModelId | null {
+  // A CLI route has one model: the program's own default (`cliModelId`).
+  if (isCliRoute(route)) return cliModelId(route);
   if (route === 'chatgpt') return chatgptModels.some((model) => model.id === current) ? current : (chatgptModels[0]?.id ?? null);
   if (routeModelId(route, current) !== null) return current;
   return ALLOWED_MODEL_IDS.find((id) => routeModelId(route, id) !== null) ?? null;
+}
+
+/**
+ * A CLI route's program line (`agent-cli-panel.feature.md`, cli-detection-wording): its executable's
+ * name and whether main found it (`AgentSetupView.ready`). Never says the program is signed in.
+ */
+export function cliProgramLine(route: CliRoute, found: boolean): string {
+  return `${CLI_EXECUTABLES[route]} ${found ? AGENT_CLI_WORDS.found : AGENT_CLI_WORDS.missing}`;
 }
 
 /**
@@ -494,7 +535,7 @@ export function runtimeLine(runtime: AgentSetupView['runtime']): string {
 }
 
 export interface ChecklistItem {
-  readonly id: 'route' | 'model' | 'key' | 'keychain' | 'isolation';
+  readonly id: 'route' | 'model' | 'key' | 'keychain' | 'program' | 'isolation';
   readonly label: string;
   readonly value: string;
   readonly ok: boolean;
@@ -502,6 +543,15 @@ export interface ChecklistItem {
 
 /** The setup checklist (the settings page and the empty chat's hint). */
 export function setupChecklist(setup: AgentSetupView): readonly ChecklistItem[] {
+  // A CLI route keeps no key and has no sign-in in frost: its line is the program (cli-setup-checklist).
+  if (isCliRoute(setup.route)) {
+    return [
+      { id: 'route', label: 'Model route', value: routeLabel(setup.route), ok: true },
+      { id: 'model', label: 'Model', value: modelLabel(setup.modelId), ok: setup.allowedModels.includes(setup.modelId) },
+      { id: 'program', label: AGENT_CLI_WORDS.checklistLabel, value: cliProgramLine(setup.route, setup.ready), ok: setup.ready },
+      { id: 'isolation', label: 'Isolation', value: isolationLine(setup), ok: setup.isolation.networkGlobalsRemoved },
+    ];
+  }
   const slot = slotForRoute(setup.route);
   const hasKey = slot !== null && setup.keys[slot] === true;
   return [

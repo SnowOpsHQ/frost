@@ -11,7 +11,7 @@ import { CHATGPT_UI } from './agent-chatgpt.spec';
 import type { CredentialSlot, KeyProtection } from './agent-proxy.spec';
 import type { ReasoningEffort } from './agent-reasoning.spec';
 import type { AgentAnswerResult, AgentAttachmentState, AgentAttachResult, AgentSetKeyResult, AgentToolCardView } from './agent-session.spec';
-import type { AgentToolName, ModelId, ModelProvider, ModelRoute } from './agent-tools.spec';
+import type { AgentToolName, CliRoute, ModelId, ModelProvider, ModelRoute } from './agent-tools.spec';
 
 // ---- Layout ----------------------------------------------------------------------------------
 
@@ -69,7 +69,56 @@ export const AGENT_ROUTE_LABELS: Readonly<Record<ModelRoute, string>> = {
   'byok-anthropic': 'Your own Anthropic key',
   'byok-openai': 'Your own OpenAI key',
   chatgpt: CHATGPT_UI.routeLabel,
+  // Installed CLIs (`agent-cli-panel.feature.md`): each named by its program.
+  'claude-code': 'Claude Code',
+  antigravity: 'Antigravity',
+  pi: 'Pi',
 };
+
+/**
+ * The route select's two groups (`agent-cli-panel.feature.md`, cli-route-options): the routes frost
+ * reaches over HTTP with a key or the ChatGPT plan (`HTTP_MODEL_ROUTES`), then the installed programs
+ * (`CLI_ROUTES`).
+ */
+export const AGENT_ROUTE_GROUP_LABELS = {
+  http: 'With a key or plan',
+  cli: 'With a program on this computer',
+} as const;
+
+/** A CLI route's one model (`cliModelId(route)`): the program's own default, named by the program. */
+export const AGENT_CLI_MODEL_LABELS: Readonly<Record<CliRoute, string>> = {
+  'claude-code': 'Claude Code default',
+  antigravity: 'Antigravity default',
+  pi: 'Pi default',
+};
+
+/**
+ * The Local program section of Agent Settings on a CLI route (`agent-cli-panel.feature.md`,
+ * cli-account-guidance and cli-detection-wording). Shown in place of the key and ChatGPT sections.
+ * frost only knows whether the executable was found (`AgentSetupView.ready`), never whether the
+ * program is signed in or has allowance left, so no line says it is.
+ */
+export const AGENT_CLI_WORDS = {
+  title: 'Local program',
+  /** Per route: what to do outside frost before the first message. */
+  setup: {
+    'claude-code':
+      'Install Claude Code and sign in to it in a terminal, outside frost. You can use a Claude subscription that includes Claude Code, or any other account Claude Code accepts.',
+    antigravity: 'Install the Antigravity command-line tool and sign in to it in a terminal, outside frost.',
+    pi: 'Install Pi and sign in to it in a terminal, outside frost.',
+  } satisfies Readonly<Record<CliRoute, string>>,
+  /** The executable's name precedes these (`claude`, `agy`, `pi`: `CLI_EXECUTABLES`). */
+  found: 'was found on this computer. frost can’t tell whether it is signed in or has allowance left; if not, the reply will say so.',
+  missing: 'wasn’t found on this computer. Install it and sign in to it outside frost, then send a message.',
+  /** The checklist's program line: its label, then `found` / `missing` after the executable's name. */
+  checklistLabel: 'Program',
+  account: 'Each message uses the program’s own account, model and allowance. frost keeps no key or sign-in for it and never reads its credentials.',
+  trust:
+    'The program is trusted software on your computer and runs outside the agent process isolation. It receives this chat’s messages, the page data the agent reads and tool results.',
+  retention: 'The program and its provider may keep their own copy of what is sent, under their terms. Deleting a chat in frost doesn’t delete it there.',
+  /** AI checks never start a program (`agent-cli.feature.md`, cli-chat-only). */
+  aiChecks: 'AI checks don’t run on a local program. Choose a route with a key or plan to use them.',
+} as const;
 
 /** The catalogue models' names (a ChatGPT model's name is its account list's `display_name`). */
 export const AGENT_MODEL_LABELS: Readonly<Record<ModelId, string>> = {
