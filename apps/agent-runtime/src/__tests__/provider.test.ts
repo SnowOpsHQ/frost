@@ -11,13 +11,14 @@ import type { RuntimeToMainMessage } from '@app/specs/agent-protocol.schema';
 import { CHATGPT_FORBIDDEN_BODY_FIELDS, CHATGPT_TOOL_NAMESPACE, type ChatgptModelView } from '@app/specs/agent-chatgpt.spec';
 import { checkModelRequest, filterRequestHeaders, MAX_OUTPUT_TOKENS } from '@app/specs/agent-proxy.spec';
 import { reasoningFieldsOf, reasoningLevels, reasoningWire, type ReasoningEffort } from '@app/specs/agent-reasoning.spec';
-import { ALLOWED_MODEL_IDS, byProvider, GATEWAY_ONLY_PROVIDERS, isAllowedModelRequest, MODEL_REQUESTS, MODEL_ROUTES, routeModelId, type AgentModelId, type ModelRoute } from '@app/specs/agent-tools.spec';
+import { ALLOWED_MODEL_IDS, byProvider, GATEWAY_ONLY_PROVIDERS, HTTP_MODEL_ROUTES, isAllowedModelRequest, MODEL_REQUESTS, MODEL_ROUTES, routeModelId, type AgentModelId, type HttpModelRoute, type ModelRoute } from '@app/specs/agent-tools.spec';
 import { createModel, ModelNotAllowedError, PLACEHOLDER_API_KEY } from '../provider';
 import { CREDENTIAL_HEADERS, createProxyFetch } from '../proxy-fetch';
 import { chatStart, startHarness, stubNetworkGlobals } from './harness';
 
 const CHATGPT_MODEL = 'chatgpt/gpt-6.1-sol' as const;
-const MODEL_FOR_ROUTE: Record<ModelRoute, AgentModelId> = {
+// The HTTP routes' models; the local CLI routes have no HTTP target (cli-model.test.ts).
+const MODEL_FOR_ROUTE: Record<HttpModelRoute, AgentModelId> = {
   'byok-anthropic': 'anthropic/claude-sonnet-5-5',
   'byok-openai': 'openai/gpt-5',
   gateway: 'anthropic/claude-sonnet-5-5',
@@ -42,7 +43,7 @@ describe('providers', () => {
   beforeEach(stubNetworkGlobals);
   afterEach(() => vi.unstubAllGlobals());
 
-  test.each(MODEL_ROUTES)('provider-endpoints-match-allowlist (%s)', async (route) => {
+  test.each(HTTP_MODEL_ROUTES)('provider-endpoints-match-allowlist (%s)', async (route) => {
     const requests = await capture(route, MODEL_FOR_ROUTE[route]);
     expect(requests.length).toBe(1);
     const request = requests[0]!;
@@ -66,7 +67,7 @@ describe('providers', () => {
     }
   });
 
-  test.each(MODEL_ROUTES)('provider-proxy-errors-not-retried (%s)', async (route) => {
+  test.each(HTTP_MODEL_ROUTES)('provider-proxy-errors-not-retried (%s)', async (route) => {
     const h = startHarness({ modelFactory: createModel });
     h.onMessage((message) => {
       if (message.type === 'fetch.request') h.send({ type: 'fetch.error', requestId: message.requestId, code: 'refused', message: 'not on the allowlist' });
@@ -114,7 +115,7 @@ describe('providers', () => {
     }
   });
 
-  test.each(MODEL_ROUTES)('provider-output-capped (%s)', async (route) => {
+  test.each(HTTP_MODEL_ROUTES)('provider-output-capped (%s)', async (route) => {
     const h = startHarness({ modelFactory: createModel });
     h.onMessage((message) => {
       if (message.type === 'fetch.request') h.send({ type: 'fetch.error', requestId: message.requestId, code: 'refused', message: 'test' });

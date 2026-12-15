@@ -2,6 +2,7 @@
 // main's messages to the chat turns, the AI checks (Phase 9 Task 9, `check.ts`) and the proxied
 // fetch, one turn at a time per chat id and one run per check id.
 import { AGENT_PROTOCOL_VERSION, CHAT_BUSY_MESSAGE, type RuntimeToMainMessage, type ToolResult } from '@app/specs/agent-protocol.schema';
+import { isCliRoute } from '@app/specs/agent-tools.spec';
 import { runChat, chatErrorMessage, type ChatRun, type ChatStart } from './chat';
 import { runCheck, type CheckStart } from './check';
 import { createModel, type ModelFactory } from './provider';
@@ -93,6 +94,12 @@ export function startRuntime(port: RuntimePort, options: RuntimeOptions = {}): R
       return;
     }
     const { checkId } = start;
+    // AI checks never run a local CLI (agent-cli.feature.md, cli-chat-only): the protocol refuses
+    // such a `check.start` already; this holds even if it did not.
+    if (isCliRoute(start.route)) {
+      post({ type: 'check.error', checkId, code: 'failed' });
+      return;
+    }
     const controller = new AbortController();
     // The check's own proxied fetch: the same as a turn's, with its one `fetch.request` tagged.
     const checkProxy = createProxyFetch((message) => post(message.type === 'fetch.request' ? { ...message, checkId } : message), options.newRequestId);
