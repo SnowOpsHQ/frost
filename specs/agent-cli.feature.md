@@ -26,3 +26,7 @@ runtime adapter and Agent Settings.
 - **Scenario: cli-integration** — With a fake local launcher, each route answers through the real
   runtime and keeps chat history. Tool requests wait for the Approval Card as usual. Denial is sent
   back to the model without running the tool. No connected account or network is needed for tests.
+- **Scenario: cli-desktop-round-trip** — In the built desktop app on POSIX, choose each installed
+  CLI in Agent Settings and send a message through the Agent Composer. Only the selected program's
+  response appears. Test programs on an isolated PATH stand in for the three CLIs. No API key,
+  scripted runtime or provider is involved. Switching back to the gateway restores its key fields.
