@@ -15,7 +15,7 @@ import {
 } from '@app/specs/agent-proxy.spec';
 import { effectiveEffort } from '@app/specs/agent-reasoning.spec';
 import { AI_CHECK_LIMITS } from '@app/specs/ai-checks.spec';
-import { isAllowedModelRequest, MODEL_REQUESTS, MODEL_ROUTES } from '@app/specs/agent-tools.spec';
+import { isAllowedModelRequest, MODEL_REQUESTS, MODEL_ROUTES, type HttpModelRoute } from '@app/specs/agent-tools.spec';
 import type { ChatgptAuth, ChatgptTokenFailure } from './chatgpt/service';
 import { createStreamScanner, readErrorAnswer } from './chatgpt/responses';
 import type { CredentialStore } from './credentials';
@@ -180,13 +180,13 @@ const TOKEN_FAILURES: Readonly<Record<ChatgptTokenFailure, { readonly refusal: P
 };
 
 /** Each route's tool fields, and its output-cap field (`null`: the route sends none, the ChatGPT plan). */
-const CHECK_TOOL_FIELDS: Readonly<Record<AgentModelSettings['route'], readonly string[]>> = {
+const CHECK_TOOL_FIELDS: Readonly<Record<HttpModelRoute, readonly string[]>> = {
   'byok-anthropic': ['tools', 'tool_choice'],
   'byok-openai': ['tools', 'tool_choice', 'parallel_tool_calls'],
   gateway: ['tools', 'toolChoice'],
   chatgpt: ['tools', 'tool_choice', 'parallel_tool_calls'],
 };
-const CHECK_OUTPUT_CAP_FIELD: Readonly<Record<AgentModelSettings['route'], string | null>> = {
+const CHECK_OUTPUT_CAP_FIELD: Readonly<Record<HttpModelRoute, string | null>> = {
   'byok-anthropic': 'max_tokens',
   'byok-openai': 'max_output_tokens',
   gateway: 'maxOutputTokens',
@@ -203,7 +203,7 @@ const OUTPUT_CAP_FIELDS: readonly string[] = ['max_tokens', 'max_output_tokens',
  * `AI_CHECK_LIMITS.maxOutputTokens` in its route's own cap field (required on the key routes and
  * the gateway, as for a turn); on the ChatGPT plan no cap field at all. `null`: it may go out.
  */
-function checkRequestShape(route: AgentModelSettings['route'], checkedBody: string): ProxyRefusal | null {
+function checkRequestShape(route: HttpModelRoute, checkedBody: string): ProxyRefusal | null {
   let body: unknown;
   try {
     body = JSON.parse(checkedBody);

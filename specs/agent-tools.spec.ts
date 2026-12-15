@@ -199,7 +199,33 @@ export const AGENT_TOOL_INPUT_LIMITS = {
  * key that takes `provider/model` ids, or the user's ChatGPT plan (`chatgpt`: Sign in with ChatGPT,
  * `agent-chatgpt.spec.ts`; OpenAI models from the account's own list, `chatgpt/<slug>` ids).
  */
-export const MODEL_ROUTES = ['byok-anthropic', 'byok-openai', 'gateway', 'chatgpt'] as const;
+export const HTTP_MODEL_ROUTES = ['byok-anthropic', 'byok-openai', 'gateway', 'chatgpt'] as const;
+export type HttpModelRoute = (typeof HTTP_MODEL_ROUTES)[number];
+
+/** Agent Chat alone can use the installed program's own account and model (agent-cli.feature.md). */
+export const CLI_ROUTES = ['claude-code', 'antigravity', 'pi'] as const;
+export type CliRoute = (typeof CLI_ROUTES)[number];
+export type CliModelId = `${CliRoute}/default`;
+export const CLI_EXECUTABLES = { 'claude-code': 'claude', antigravity: 'agy', pi: 'pi' } as const satisfies Record<CliRoute, string>;
+
+export function isCliRoute(route: unknown): route is CliRoute {
+  return typeof route === 'string' && (CLI_ROUTES as readonly string[]).includes(route);
+}
+
+export function cliModelId(route: CliRoute): CliModelId {
+  return `${route}/default`;
+}
+
+export function isCliModelId(modelId: unknown): modelId is CliModelId {
+  return CLI_ROUTES.some((route) => cliModelId(route) === modelId);
+}
+
+/** Internal discriminator on the bounded model request channel. Never a network destination. */
+export function cliRequestUrl(route: CliRoute): string {
+  return `app://agent-cli/${route}`;
+}
+
+export const MODEL_ROUTES = [...HTTP_MODEL_ROUTES, ...CLI_ROUTES] as const;
 export type ModelRoute = (typeof MODEL_ROUTES)[number];
 
 /** The routes that use a stored key (`agent-proxy.spec.ts`, `ROUTE_CREDENTIAL_SLOT`); `chatgpt` uses the sign-in's tokens. */
@@ -264,15 +290,16 @@ export function isAllowedModelId(modelId: unknown): modelId is ModelId {
 
 /**
  * Any model id a route may carry: a catalogue id (`ModelId`, closed: every `Record<ModelId, …>`
- * stays total) or a ChatGPT id (`ChatgptModelId`, `chatgpt/<slug>`, open: the account lists them).
+ * stays total), a ChatGPT id (open: the account lists them), or a CLI's fixed default id.
  * Settings, `chat.start` and the views carry this; code that indexes a catalogue record narrows
- * with `isAllowedModelId` first. The two sets never overlap.
+ * with `isAllowedModelId` first. The sets never overlap.
  */
-export type AgentModelId = ModelId | ChatgptModelId;
+export type HttpModelId = ModelId | ChatgptModelId;
+export type AgentModelId = HttpModelId | CliModelId;
 
-/** Whether `modelId` is a catalogue id or a well-formed ChatGPT id (`isChatgptModelId`). */
+/** Whether `modelId` is a catalogue, ChatGPT or CLI id. */
 export function isAgentModelId(modelId: unknown): modelId is AgentModelId {
-  return isAllowedModelId(modelId) || isChatgptModelId(modelId);
+  return isAllowedModelId(modelId) || isChatgptModelId(modelId) || isCliModelId(modelId);
 }
 
 /** The provider of an allowed model id (its prefix), or `null` for any other id (a ChatGPT id included). */
@@ -302,6 +329,7 @@ export function isGatewayOnlyProvider(provider: unknown): provider is GatewayOnl
  * check, not this format check.)
  */
 export function routeModelId(route: ModelRoute, modelId: string): string | null {
+  if (isCliRoute(route)) return modelId === cliModelId(route) ? 'default' : null;
   if (route === 'chatgpt') return isChatgptModelId(modelId) ? chatgptSlugOf(modelId) : null;
   const provider = modelProvider(modelId);
   if (provider === null) return null;
@@ -319,7 +347,7 @@ export interface ModelRequestTarget {
 }
 
 /**
- * The only requests main's model proxy sends for each route: one method and one exact URL each
+ * The only requests main's model proxy sends for each HTTP route: one method and one exact URL each
  * (the providers' text generation endpoints at their default base URLs), not the provider's whole
  * API. A request goes out only if `isAllowedModelRequest` holds for the configured route.
  */
@@ -327,6 +355,10 @@ export const MODEL_REQUESTS: Readonly<Record<ModelRoute, readonly ModelRequestTa
   'byok-anthropic': [{ method: 'POST', url: 'https://api.anthropic.com/v1/messages' }],
   'byok-openai': [{ method: 'POST', url: 'https://api.openai.com/v1/responses' }],
   gateway: [{ method: 'POST', url: 'https://ai-gateway.vercel.sh/v4/ai/language-model' }],
+  // No HTTP destination or credential on a local CLI route.
+  'claude-code': [],
+  antigravity: [],
+  pi: [],
   // The ChatGPT plan's one inference endpoint (`CHATGPT_ENDPOINTS.responses`; a test keeps them equal).
   chatgpt: [{ method: 'POST', url: 'https://api.openai.com/v1/responses' }],
 };

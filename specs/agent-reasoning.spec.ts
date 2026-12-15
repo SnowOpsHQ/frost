@@ -113,7 +113,7 @@ function reasoningFamily(route: ModelRoute, modelId: string): ReasoningFamily | 
   const provider = modelId.slice(0, modelId.indexOf('/'));
   if (route === 'byok-anthropic') return provider === 'anthropic' ? 'anthropic' : null;
   if (route === 'byok-openai') return provider === 'openai' ? 'openai' : null;
-  return provider === 'anthropic' || provider === 'openai' || provider === 'google' ? provider : null;
+  return route === 'gateway' && (provider === 'anthropic' || provider === 'openai' || provider === 'google') ? provider : null;
 }
 
 /**
@@ -142,6 +142,9 @@ export function reasoningWire(route: ModelRoute, modelId: string, effort: Reason
  * structural options (the allowlist in `agent-proxy.spec.ts` decides those).
  */
 export const REASONING_FIELDS: Readonly<Record<ModelRoute, readonly string[]>> = {
+  'claude-code': [],
+  antigravity: [],
+  pi: [],
   'byok-anthropic': ['thinking', 'output_config.effort'],
   'byok-openai': ['reasoning.effort'],
   chatgpt: ['reasoning.effort'],
@@ -182,6 +185,10 @@ function wireAsBody(route: ModelRoute, wire: ReasoningWire): Json {
       return wire.openai === undefined ? {} : { reasoning: { effort: wire.openai.reasoningEffort } };
     case 'gateway':
       return { providerOptions: wire };
+    case 'claude-code':
+    case 'antigravity':
+    case 'pi':
+      return {};
   }
 }
 

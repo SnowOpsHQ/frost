@@ -495,7 +495,7 @@ describe('attached tabs (protocol version 10, Phase 11 Task 9)', () => {
 // Agent surfaces (specs/agent-surfaces.feature.md): compact show_surface arguments since version 12.
 describe('agent surfaces (protocol version 12)', () => {
   test('protocol-12-compact-surface', () => {
-    expect(AGENT_PROTOCOL_VERSION).toBe(12);
+    expect(AGENT_PROTOCOL_VERSION).toBeGreaterThanOrEqual(12);
     const invoke = { type: 'tool.invoke', chatId: CHAT, callId: 'call_12', toolName: 'show_surface', input: { items: [{ suggest: 'Explain' }] } };
     expect(RuntimeToMainMessageSchema.safeParse(invoke).success).toBe(true);
     expect(RuntimeToMainMessageSchema.safeParse({ ...invoke, type: 'chat.tool-call' }).success).toBe(true);

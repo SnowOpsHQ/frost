@@ -235,7 +235,7 @@ export interface AgentReasoningView {
 
 export interface AgentSetupView {
   readonly route: ModelRoute;
-  /** A catalogue id, or a `chatgpt/<slug>` on the `chatgpt` route. */
+  /** A catalogue id, a CLI default id, or a `chatgpt/<slug>` on the `chatgpt` route. */
   readonly modelId: AgentModelId;
   /** The models the selected route serves (on `chatgpt`, the account's listed models). */
   readonly allowedModels: readonly AgentModelId[];
@@ -247,7 +247,8 @@ export interface AgentSetupView {
   readonly reasoning: AgentReasoningView;
   /**
    * Whether a turn can start: the route's key is set, or on `chatgpt` signed in with plan usage on
-   * and the model in the account's last list (or the e2e seam is on).
+   * and the model in the account's last list, or the selected CLI executable was found (or the e2e
+   * seam is on). Only the CLI itself knows whether its account can answer.
    */
   readonly ready: boolean;
   readonly protection: KeyProtection;

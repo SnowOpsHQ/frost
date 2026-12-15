@@ -8,7 +8,6 @@ import {
 } from '@app/specs/agent-protocol.schema';
 import { AGENT_HOST_LIMITS, AGENT_PROXY_LIMITS, AGENT_RUNTIME_FILE, AGENT_SERVICE_NAME, MAX_MODEL_REQUESTS_PER_CHECK, MAX_MODEL_REQUESTS_PER_TURN, restartDelayMs } from '@app/specs/agent-proxy.spec';
 import { AGENT_E2E_SCRIPT_ENV } from '@app/specs/agent-session.spec';
-import type { AgentModelId, ModelRoute } from '@app/specs/agent-tools.spec';
 import { coalescedLog } from './log';
 
 // The agent host (Phase 5 Task 3, plan decision 6; acceptance `specs/agent-host.feature.md`, Host):
@@ -100,11 +99,7 @@ export type AgentToolInvoke = Extract<RuntimeToMainMessage, { type: 'tool.invoke
 export type AgentCheckEvent = Extract<RuntimeToMainMessage, { type: 'check.finish' | 'check.error' }>;
 export type AgentCheckStart = Omit<Extract<MainToRuntimeMessage, { type: 'check.start' }>, 'type'>;
 /** The check a request belongs to, as main started it (resolved by the host, never the runtime's word). */
-export interface AgentCheckTarget {
-  readonly checkId: string;
-  readonly route: ModelRoute;
-  readonly modelId: AgentModelId;
-}
+export type AgentCheckTarget = Readonly<Pick<AgentCheckStart, 'checkId' | 'route' | 'modelId'>>;
 /**
  * Proxied model requests and their aborts. A check's request carries `check` (the host resolved its
  * `checkId` against the live checks); a turn's has none.
@@ -263,7 +258,7 @@ export function createAgentHost(deps: AgentHostDeps): AgentHost {
    * started it, and the requests it may still make (`MAX_MODEL_REQUESTS_PER_CHECK`, spent by its
    * one tagged `fetch.request`). A chat ending never touches them, nor a check ending the chats.
    */
-  const liveChecks = new Map<string, { readonly route: ModelRoute; readonly modelId: AgentModelId; budget: number }>();
+  const liveChecks = new Map<string, Omit<AgentCheckTarget, 'checkId'> & { budget: number }>();
   /**
    * Checks main stopped whose runtime answer is still due: that one answer is taken quietly (not a
    * strike, not passed on: main already answered `aborted`). Cleared with the runtime.
@@ -547,7 +542,7 @@ export function createAgentHost(deps: AgentHostDeps): AgentHost {
         stats.outboundRefused += 1;
         return false;
       }
-      liveChecks.set(outbound.checkId, { route: outbound.route, modelId: outbound.modelId as AgentModelId, budget: MAX_MODEL_REQUESTS_PER_CHECK });
+      liveChecks.set(outbound.checkId, { route: outbound.route, modelId: outbound.modelId, budget: MAX_MODEL_REQUESTS_PER_CHECK });
     }
     if (outbound.type === 'check.stop' && !liveChecks.has(outbound.checkId)) {
       stats.outboundRefused += 1;
