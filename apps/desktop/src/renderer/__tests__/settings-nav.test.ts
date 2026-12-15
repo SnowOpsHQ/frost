@@ -136,8 +136,8 @@ describe('the sheet', () => {
     const scrolled = () => act(async () => void box.dispatchEvent(new Event('scroll')));
     return { view, scrolled };
   };
-  /** Stands in for the `ResizeObserver` jsdom lacks (until the test ends); the returned call reports a resize. */
-  const observeResizes = () => {
+  /** Report a resize of one element, only to observers watching it. */
+  const observeResizes = (selector = '.settings-content') => {
     const observing = new Set<() => void>();
     vi.stubGlobal(
       'ResizeObserver',
@@ -146,11 +146,11 @@ describe('the sheet', () => {
         constructor(callback: ResizeObserverCallback) {
           this.#report = () => callback([], this as unknown as ResizeObserver);
         }
-        observe() {
-          observing.add(this.#report);
+        observe(target: Element) {
+          if (target.matches(selector)) observing.add(this.#report);
         }
-        unobserve() {
-          observing.delete(this.#report);
+        unobserve(target: Element) {
+          if (target.matches(selector)) observing.delete(this.#report);
         }
         disconnect() {
           observing.delete(this.#report);
@@ -263,7 +263,7 @@ describe('the sheet', () => {
 
   // specs/account-settings.feature.md
   test('settings-target-survives-async-content', async () => {
-    const resized = observeResizes();
+    const resized = observeResizes('[data-testid="settings-locations"]');
     render();
     await act(async () => void requestSettings('telemetry'));
     const { view, scrolled } = layOutContent();
