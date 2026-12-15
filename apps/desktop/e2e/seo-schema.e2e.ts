@@ -216,7 +216,19 @@ test('schema-suggestion-leaves-raw-and-focuses-node', async () => {
   await block(0).locator('[data-testid="seo-schema-view"][data-view="raw"]').click();
   await expect(block(0).getByTestId('seo-schema-raw')).toBeVisible();
   await page.getByRole('button', { name: /Review optional properties/ }).click();
-  await expect(entity('Organization').getByTestId('seo-entity-toggle')).toBeFocused();
+  const organization = entity('Organization').getByTestId('seo-entity-toggle');
+  await expect(organization).toBeFocused();
+  // 07C. A manual view switch must not replay the suggestion.
+  await organization.click();
+  await expect(organization).toHaveAttribute('aria-expanded', 'false');
+  await block(0).locator('[data-testid="seo-schema-view"][data-view="raw"]').click();
+  const tree = block(0).locator('[data-testid="seo-schema-view"][data-view="tree"]');
+  await tree.click();
+  await expect(tree).toBeFocused();
+  await expect(organization).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('button', { name: /Review optional properties/ }).click();
+  await expect(organization).toBeFocused();
+  await expect(organization).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('schema-syntax-error-shows-location', async () => {

@@ -314,9 +314,15 @@ function BlockCard({ block, entities, issues, tab, audit }: { readonly block: Sc
   const tree = useTree();
   const { flash, target, index } = tree;
   const [view, setView] = useState<SchemaView>(block.status === 'valid' ? 'tree' : 'raw');
+  // Deliver each suggestion alongside the switch to Tree. Manual view changes leave
+  // this request untouched so they preserve the user's focus and node expansion.
+  const request = target && index.get(target.key)?.block === block.index ? target : null;
+  const [treeTarget, setTreeTarget] = useState<TreeContext['target']>(null);
   useEffect(() => {
-    if (target && index.get(target.key)?.block === block.index) setView('tree');
-  }, [target, index, block.index]);
+    if (!request) return;
+    setView('tree');
+    setTreeTarget(request);
+  }, [request]);
   const own = issues.filter((issue) => issue.block === block.index && issue.entity === null);
   const types = schemaTypeSummary(entities);
   return (
@@ -359,8 +365,7 @@ function BlockCard({ block, entities, issues, tab, audit }: { readonly block: Sc
       <NodeIssues issues={own} />
       {block.status === 'valid' && (
         <div hidden={view !== 'tree'}>
-          {/* Keep expansion state mounted, but deliver the focus request only to the visible tree. */}
-          <Tree.Provider value={view === 'tree' ? tree : { ...tree, target: null }}>
+          <Tree.Provider value={{ ...tree, target: treeTarget }}>
             <EntityList entities={entities} testId="seo-schema-tree" />
           </Tree.Provider>
         </div>
