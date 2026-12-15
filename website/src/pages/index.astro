@@ -1,0 +1,131 @@
+---
+import { ChevronDown, Download } from "@lucide/astro";
+import Shell from "../components/Shell.astro";
+import BrandIcon from "../components/BrandIcon.astro";
+import Showcase from "../components/Showcase.astro";
+import { platforms, tag, release, repository, version } from "../lib/release";
+
+const application = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "frost",
+  url: Astro.site?.href,
+  description: "A desktop SEO browser with live page audits, local change history, and an AI agent.",
+  applicationCategory: "BrowserApplication",
+  operatingSystem: platforms.map(p => p.name),
+  softwareVersion: version,
+  isAccessibleForFree: true,
+  license: `${repository}/blob/${tag}/LICENSE`,
+  downloadUrl: platforms.map(p => p.primary.url),
+  releaseNotes: release,
+};
+---
+<Shell title="frost — The browser for SEO" description="Audit pages as you browse, compare changes, and ask an AI agent what to fix. Download the free, open-source SEO browser for macOS, Windows, and Linux.">
+  <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(application)} />
+  <section class="hero" aria-labelledby="headline">
+    <h1 id="headline">The browser <span>for <em>SEO.</em></span></h1>
+    <p>Audit pages, track changes, and get help from an AI agent<br /> as you browse. Free and open source.</p>
+    <div class="pill split">
+      {platforms.map(({id, name, architecture, primary}) => (
+        <a class={id} href={primary.url} title={`${name} · ${architecture} · ${primary.label}`}>
+          <BrandIcon name={id} />Download for {name}
+        </a>
+      ))}
+      <button class="fallback" type="button" commandfor="downloads" command="show-modal"><Download />Download frost</button>
+      <noscript><a class="static-download" href="/docs/"><Download />Download frost</a></noscript>
+      <button class="choose" type="button" commandfor="downloads" command="show-modal" aria-label="Choose a different installer"><ChevronDown /></button>
+    </div>
+    <div class="meta">
+      <span class="silicon">Apple silicon <span aria-hidden="true">·</span></span>
+      <a href={release}>{tag}</a><span aria-hidden="true">·</span><button type="button" commandfor="downloads" command="show-modal">All downloads</button>
+    </div>
+  </section>
+  <Showcase />
+</Shell>
+<style>
+  .hero {
+    padding: clamp(36px, 2.85vw, 46px) 0 clamp(38px, 3.23vw, 54px);
+    text-align: center;
+  }
+  h1 {
+    font-size: clamp(3rem, 1rem + 5.6vw, 6.5rem);
+    text-wrap: balance;
+    line-height: 1;
+  }
+  h1 span { display: inline-block; max-width: 100%; }
+  em {
+    color: var(--accent);
+    font-style: normal;
+    letter-spacing: -.06em;
+  }
+  .hero p {
+    font-weight: 450;
+    color: var(--muted); font-size: var(--lead); line-height: 1.36; letter-spacing: 0;
+    margin: clamp(10px, .7vw, 15px) auto 0;
+    max-width: 90%;
+  }
+  .split {
+    width: fit-content; max-width: calc(100% - 2rem);
+    font-size: clamp(1.125rem, .55rem + 1vw, 1.5rem);
+    margin: clamp(28px, 2.23vw, 38px) auto 0;
+  }
+  .split :is(a, button) {
+    display: none; gap: .53em; align-items: center; justify-content: center;
+    min-height: 2.64em; padding: 0 1.2em 0 1.65em; border-radius: 99px 0 0 99px;
+  }
+  .split .static-download { display: flex; border-radius: 99px; padding-inline: 1.4em; }
+  :global([data-platform="mac"]) .split .mac,
+  :global([data-platform="windows"]) .split .windows,
+  :global([data-platform="linux"]) .split .linux,
+  :global([data-platform=""]) .split .fallback, .split .choose { display: flex; }
+  .split :is(a, button):hover { background-color: #ffffff13; }
+  .split :is(a, button) :global(svg) { height: 1.15em; width: 1.15em; }
+  .split .choose { flex: none; align-self: stretch; position: relative; padding: 0; width: 2.85em; border-radius: 0 99px 99px 0; }
+  .split .choose::before { position: absolute; content: ""; left: 0; height: 50%; border-left: 1px solid currentColor; opacity: .48; }
+  .split .choose :global(svg) { width: 1.1em; stroke-width: 2.2; }
+  .meta {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .78em;
+    font-size: clamp(.875rem, .5rem + .65vw, 1.125rem); line-height: 1.4;
+    color: var(--muted);
+    margin-top: clamp(12px, .94vw, 16px);
+  }
+  .meta :is(a, button) { min-block-size: 24px; display: inline-flex; align-items: center; }
+  .meta button { text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+  .meta .silicon { display: none; }
+  :global([data-platform="mac"]) .meta .silicon { display: flex; gap: inherit; }
+  .meta :is(a, button):hover { color: var(--blue); }
+  @media (max-width: 62.5rem) {
+    h1 { font-size: clamp(3.25rem, 1rem + 5.8vw, 4.75rem); }
+    .hero p { font-size: 1.0625rem; }
+  }
+  @media (max-width: 43.75rem) {
+    .hero { padding: clamp(14px, 4vw, 28px) 0 28px; }
+    h1 { font-size: clamp(2.75rem, 1rem + 9.25vw, 4.6875rem); line-height: .98; }
+    h1 span { display: block; }
+    .hero p {
+      font-size: clamp(.9375rem, .5rem + 1.8vw, 1.125rem); line-height: 1.38;
+      max-width: min(83%, 25.3125rem); margin-top: 13px; text-wrap: balance;
+    }
+    .hero br { display: none; }
+    .split { font-size: 1.0625rem; margin-top: 20px; }
+    .split :is(a, button) { min-height: 2.8em; }
+    .meta { font-size: .8125rem; }
+  }
+  @container page (width <= 23.75rem) {
+    .split :is(a, .fallback) { padding-inline: 1em .65em; }
+    .split { font-size: .9375rem; }
+    .meta, .meta .silicon { gap: .45em; font-size: .75rem; }
+  }
+  @container page (width < 18rem) {
+    .hero { padding-inline: 12px; }
+    h1 { font-size: 2.25rem; }
+    .split { max-width: 100%; }
+    .split :is(a, .fallback) { padding: .5em .8em; border-radius: inherit; }
+    .split .choose { display: none; }
+    .meta { row-gap: .25em; }
+  }
+  @container page (width < 12rem) {
+    .split :is(a, .fallback) :global(svg) { display: none; }
+    .meta > span[aria-hidden] { display: none; }
+  }
+</style>

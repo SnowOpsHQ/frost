@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "frost-website",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "frostbrowser.app", "custom_domain": true },
+    { "pattern": "www.frostbrowser.app", "custom_domain": true }
+  ],
+  "workers_dev": false,
+  "preview_urls": false
+}

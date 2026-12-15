@@ -1,0 +1,21 @@
+---
+import Shell from "../components/Shell.astro";
+---
+<Shell title="Page not found — frost" description="Go to the frost homepage or open the installation guide." notFound>
+  <div class="wrap">
+    <p>404</p>
+    <h1>Page not found</h1>
+    <nav aria-label="Find your way back">
+      <a class="pill" href="/">Back to frost</a>
+      <a href="/docs/">Open the docs</a>
+    </nav>
+  </div>
+</Shell>
+<style>
+  .wrap { text-align: center; padding-block: clamp(4rem, 18svh, 12rem); }
+  p { color: var(--blue); font-size: var(--lead); font-weight: 600; }
+  h1 { margin: .25em auto .6em; font-size: clamp(2.75rem, 1rem + 5.6vw, 6.5rem); }
+  nav { display: flex; gap: 1.25em; flex-wrap: wrap; align-items: center; justify-content: center; font-size: var(--lead); }
+  .pill { padding: .65em 1.25em; }
+  nav a:last-child { color: var(--blue); text-decoration: underline; text-underline-offset: .2em; }
+</style>

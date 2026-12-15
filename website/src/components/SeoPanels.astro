@@ -1,0 +1,184 @@
+---
+import { ChevronDown, ChevronLeft, ChevronRight, Maximize2, X } from "@lucide/astro";
+import { panels } from "../lib/guide";
+
+const screenshots = import.meta.glob<ImageMetadata>("../assets/panels/*.png", {
+  eager: true, import: "default",
+});
+const examples = panels.map(panel => {
+  const path = `../assets/panels/seo-${panel.id}`;
+  const light = screenshots[`${path}-light.png`];
+  const dark = screenshots[`${path}-dark.png`];
+  if (!light || !dark) throw new Error(`Missing frost screenshots for ${panel.name}`);
+  return { ...panel, light, dark };
+});
+---
+<div class="panel-explorer">
+  <div class="panel-tabs" role="tablist" aria-label="SEO panels" aria-orientation="vertical">
+    {examples.map(({ id, name, icon: Icon }, i) => (
+      <button type="button" role="tab" id={`panel-${id}`} aria-selected={i === 0} tabindex={i === 0 ? 0 : -1}>
+        <Icon />{name}<ChevronRight class="current" />
+      </button>
+    ))}
+  </div>
+
+  <div class="panel-picker">
+    <button type="button" aria-label="Previous panel"><ChevronLeft /></button>
+    <div>
+      <select aria-label="SEO panel">
+        {examples.map(({ id, name }) => <option value={`panel-${id}`}>{name}</option>)}
+      </select>
+      <ChevronDown />
+    </div>
+    <button type="button" aria-label="Next panel"><ChevronRight /></button>
+  </div>
+
+  {examples.map(({ id, name, task, light, dark, alt }, i) => (
+    <div role="tabpanel" aria-labelledby={`panel-${id}`} hidden={i !== 0} data-name={name}>
+      <h3>{name}</h3>
+      <p>{task}</p>
+      <div class="shot">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset={dark.src} />
+          <img src={light.src} width={light.width} height={light.height} alt={alt} loading="lazy" decoding="async" />
+        </picture>
+        <button type="button" class="enlarge" aria-label={`Enlarge ${name} screenshot`} aria-haspopup="dialog">
+          <Maximize2 />
+        </button>
+      </div>
+    </div>
+  ))}
+</div>
+<dialog id="panel-viewer" aria-labelledby="panel-title" closedby="any">
+  <form method="dialog">
+    <h1 id="panel-title"></h1>
+    <button aria-label="Close screenshot" autofocus><X /></button>
+  </form>
+  <div class="viewport" role="region" tabindex="0" aria-label="Enlarged screenshot">
+    <div class="shot"></div>
+  </div>
+</dialog>
+
+<script>
+  import { tabs } from "../lib/tabs";
+
+  const explorer = document.querySelector<HTMLElement>(".panel-explorer")!;
+  const picker = explorer.querySelector("select")!;
+  const [previous, next] = explorer.querySelectorAll<HTMLButtonElement>(".panel-picker button");
+  const select = tabs(explorer.querySelector(".panel-tabs")!, id => { picker.value = id; });
+
+  picker.addEventListener("change", () => select(picker.value));
+  function step(direction: number) {
+    const index = (picker.selectedIndex + direction + picker.length) % picker.length;
+    select(picker.options[index].value);
+  }
+  previous.addEventListener("click", () => step(-1));
+  next.addEventListener("click", () => step(1));
+
+  const viewer = document.querySelector<HTMLDialogElement>("#panel-viewer")!;
+  const title = viewer.querySelector("h1")!;
+  const viewport = viewer.querySelector<HTMLElement>(".viewport")!;
+  const frame = viewer.querySelector(".shot")!;
+  for (const button of explorer.querySelectorAll(".enlarge")) {
+    button.addEventListener("click", () => {
+      const panel = button.closest<HTMLElement>('[role="tabpanel"]')!;
+      title.textContent = panel.dataset.name!;
+      frame.replaceChildren(panel.querySelector("picture")!.cloneNode(true));
+      viewer.showModal();
+      // On narrow phones, start with the panel text in view. The icon rail is to its left.
+      viewport.scrollTo(Math.min(64, viewport.scrollWidth - viewport.clientWidth), 0);
+    });
+  }
+</script>
+
+<style>
+  .panel-explorer {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 6%;
+    align-items: start;
+    margin-top: 1.5em;
+    padding-top: 1.25em;
+    border-top: 1px solid var(--rule);
+    container-type: inline-size;
+  }
+  .panel-tabs { display: grid; gap: .12em; font-size: .95em; }
+  .panel-tabs button {
+    display: flex; align-items: center; gap: .7em;
+    padding: .5em .75em; text-align: start;
+    border-radius: .6em; font-weight: 500; line-height: 1.35;
+  }
+  .panel-tabs [aria-selected="false"]:hover, .panel-picker button:hover, form button:hover { background: var(--mist); }
+  .panel-tabs [aria-selected="true"] { color: var(--blue); background: var(--tint); font-weight: 630; }
+  .panel-tabs [aria-selected="false"] .current { visibility: hidden; }
+  .panel-tabs .current { margin-left: auto; width: 1em; }
+  :global(.panel-explorer svg), form :global(svg) { width: 1.1em; height: 1.1em; }
+  h3, .panel-picker { display: none; }
+  [role="tabpanel"] { grid-area: 1 / 2; width: min(100%, 432px); margin-inline: auto; }
+  [role="tabpanel"]:not([hidden]) { animation: appear .2s ease-out; }
+  p { margin: 0 0 1em; min-height: 3lh; color: var(--muted); font-size: .95em; text-wrap: pretty; }
+  .shot {
+    position: relative; overflow: hidden;
+    aspect-ratio: 432 / 732;
+    background: var(--mist);
+    border-radius: 1em;
+    box-shadow: 0 0 0 1px var(--rule), 0 8px 24px #101b4012;
+  }
+  /* Show the rail and panel (x 0–432, y 48–780) of each original 1280×800 capture. */
+  .shot img {
+    position: absolute; inset: 0;
+    width: 100%; height: calc(100% * 800 / 732);
+    object-fit: cover; object-position: left top; transform: translateY(-6%);
+  }
+  .enlarge {
+    position: absolute; inset: 0; width: 100%; border-radius: inherit;
+    cursor: zoom-in; display: flex; align-items: end; justify-content: end;
+    padding: .65em;
+  }
+  .enlarge :global(svg) {
+    box-sizing: content-box; padding: .48em; width: 1em; height: 1em;
+    background: var(--paper); border: 1px solid var(--rule); border-radius: 50%;
+    box-shadow: 0 2px 8px #0001;
+  }
+  .enlarge:hover :global(svg) { color: var(--blue); border-color: currentColor; }
+  .enlarge:focus-visible { outline-offset: -3px; }
+  dialog {
+    width: min(35rem, 96%); max-width: none; max-height: 94dvh;
+    background: var(--paper); color: var(--ink); border: 0; border-radius: 1.2em;
+    padding: 0 .75em .75em; box-shadow: 0 20px 90px #0004;
+  }
+  dialog[open] { animation: appear .2s ease-out; }
+  .viewport {
+    overflow: auto; max-height: calc(94dvh - 5em);
+    overscroll-behavior: contain; border-radius: .8em;
+  }
+  .viewport .shot { min-width: 432px; }
+  form {
+    display: flex; justify-content: space-between; align-items: center; padding-block: .5em;
+  }
+  h1 { font-size: 1.25rem; padding-inline: .35em; }
+  form button, .panel-picker button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 50%; }
+
+  @container (width < 36rem) {
+    .panel-tabs { display: none; }
+    [role="tabpanel"] { grid-area: 2 / 1 / auto / -1; }
+    .panel-picker {
+      grid-area: 1 / 1 / auto / -1;
+      display: flex; gap: .6em; justify-content: space-between;
+      margin: 0 auto 1em; width: min(100%, 432px);
+    }
+    .panel-picker button, select { background: var(--paper); border: 1px solid var(--rule); }
+    .panel-picker div { flex: 1; min-width: 0; position: relative; }
+    select {
+      appearance: none; width: 100%; height: 100%; border-radius: .65em;
+      padding: .5em 2em .5em .8em; font: inherit; font-weight: 600;
+      color: var(--ink); cursor: pointer;
+    }
+    .panel-picker div :global(svg) { position: absolute; top: 50%; right: .7em; transform: translateY(-50%); pointer-events: none; }
+  }
+  @container (width < 16rem) {
+    .panel-picker { flex-wrap: wrap; }
+    .panel-picker div { flex-basis: 100%; order: -1; }
+    select { padding-inline-start: .5em; font-size: .88em; }
+  }
+</style>

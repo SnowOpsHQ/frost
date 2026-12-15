@@ -10,6 +10,7 @@
 <p align="center">
   Local-first · Free and open source (<a href="#license">AGPL-3.0-only</a>)
   <br />
+  <a href="https://frostbrowser.app/">Website</a> ·
   <a href="https://github.com/SnowOpsHQ/frost/releases">Releases</a> ·
   <a href="apps/desktop/README.md">Desktop app</a> ·
   <a href="docs/brand/README.md">Brand kit</a>
@@ -183,6 +184,7 @@ no third-party code, bundles, or UI assets.** Third-party open-source libraries 
 only as dependencies under their own licenses (see `apps/desktop/THIRD_PARTY_NOTICES`).
 
 ## Layout
+- [`website/`](website/README.md) — the public Astro site, downloads and user guide at [frostbrowser.app](https://frostbrowser.app/).
 - `apps/desktop/` — the Electron app (main, preload, the React chrome, the on-device intent utility
   process), packaged with Electron Forge; its icons are in `apps/desktop/assets/icons/`.
 - `apps/agent-runtime/` — the agent runtime (`@app/agent-runtime`): the chat loop, run in an Electron
