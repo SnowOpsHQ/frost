@@ -2,6 +2,8 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { CliRoute } from '@app/specs/agent-tools.spec';
+import { ANTIGRAVITY_AGENT, ANTIGRAVITY_AGENT_NAME } from './commands';
 import type { CliLauncherDeps, CliSpawn } from './launcher';
 
 // The launcher's operating-system pieces (main only; tests pass fakes, or these with a fake CLI on
@@ -22,14 +24,19 @@ export async function isExecutableFile(file: string): Promise<boolean> {
   }
 }
 
-/** A new owner-only folder in the system temp folder with an empty `work` and a `tmp` inside. */
-export async function makeCliRunDir(): Promise<{ root: string; cwd: string; tmp: string }> {
+/** A private workspace. Only Antigravity needs a fixed agent definition. */
+export async function makeCliRunDir(route: CliRoute): Promise<{ root: string; cwd: string; tmp: string }> {
   const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'frost-cli-'));
   const cwd = path.join(root, 'work');
   const tmp = path.join(root, 'tmp');
   try {
     await fs.promises.mkdir(cwd, { mode: 0o700 });
     await fs.promises.mkdir(tmp, { mode: 0o700 });
+    if (route === 'antigravity') {
+      const agents = path.join(cwd, '.agents', 'agents');
+      await fs.promises.mkdir(agents, { recursive: true, mode: 0o700 });
+      await fs.promises.writeFile(path.join(agents, ANTIGRAVITY_AGENT_NAME + '.md'), ANTIGRAVITY_AGENT, { mode: 0o600, flag: 'wx' });
+    }
   } catch (error) {
     await removeCliRunDir(root);
     throw error;

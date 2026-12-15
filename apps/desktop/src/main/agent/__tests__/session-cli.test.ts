@@ -4,7 +4,7 @@ import { CLI_EXECUTABLES, CLI_ROUTES, cliModelId, type CliRoute } from '@app/spe
 import { setupSession } from './session-fakes';
 
 let current: Awaited<ReturnType<typeof setupSession>> | undefined;
-const setup = async (options: Parameters<typeof setupSession>[0]) => (current = await setupSession({ key: false, ...options }));
+const setup = async (options: Parameters<typeof setupSession>[0]) => (current = await setupSession({ key: false, confirmAntigravity: async () => true, ...options }));
 afterEach(() => {
   current?.stop();
   current = undefined;
@@ -37,9 +37,27 @@ test.each(CLI_ROUTES)('cli-session: detection, missing program and recovery (%s)
   expect(s.session.getState().setup.ready).toBe(true);
 });
 
+test('cli-antigravity-consent: refusal or dialog failure shares nothing and acceptance lasts one turn', async () => {
+  const confirmAntigravity = vi.fn(async () => false).mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce(true);
+  const runCli = vi.fn(async () => 'hello');
+  const s = await setup({ cliAvailable: async () => true, confirmAntigravity, runCli });
+  await s.session.setModel('antigravity', 'antigravity/default');
+  expect(await s.session.send(null, 'private')).toBe('setup-needed');
+  expect(s.session.getState().notice!.message).not.toContain('private');
+  expect(s.session.getState().chats).toEqual([]);
+  expect(s.starts()).toEqual([]);
+  expect(await s.session.send(null, 'go ahead')).toBe('started');
+  const state = await s.until((next) => !next.running);
+  expect(await s.session.send(state.active!.id, 'do not send')).toBe('setup-needed');
+  expect(s.session.getState().active!.messages).toEqual(state.active!.messages);
+  expect(confirmAntigravity).toHaveBeenCalledTimes(3);
+  expect(runCli).toHaveBeenCalledTimes(1);
+});
+
 test.each(CLI_ROUTES)('cli-integration: typed turns, follow-up history and no frost key (%s)', async (route) => {
   const runCli = vi.fn(async (_route: CliRoute, _prompt: string, _signal: AbortSignal) => 'Page summary');
-  const s = await setup({ cliAvailable: async () => true, runCli });
+  const confirmAntigravity = vi.fn(async () => true);
+  const s = await setup({ cliAvailable: async () => true, runCli, confirmAntigravity });
   const readKey = vi.spyOn(s.agent.credentials, 'hasKey');
   expect(await s.session.setModel(route, cliModelId(route))).toBe(true);
   expect(await s.session.setReasoningEffort('high')).toBe(true);
@@ -51,6 +69,7 @@ test.each(CLI_ROUTES)('cli-integration: typed turns, follow-up history and no fr
   expect(await s.session.send(state.active!.id, 'Explain that')).toBe('started');
   await s.until((next) => !next.running);
   expect(runCli).toHaveBeenCalledTimes(2);
+  expect(confirmAntigravity).toHaveBeenCalledTimes(route === 'antigravity' ? 2 : 0);
   expect(runCli.mock.calls[1]![0]).toBe(route);
   const prompt = runCli.mock.calls[1]![1];
   for (const text of ['Check my page', 'Page summary', 'Explain that']) expect(prompt).toContain(text);

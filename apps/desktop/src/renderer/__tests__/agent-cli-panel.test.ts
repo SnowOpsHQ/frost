@@ -153,10 +153,12 @@ describe('Local program section', () => {
 
     render(settings(onCli('antigravity', false)));
     expect(byTestId('agent-cli')!.textContent).toContain(AGENT_CLI_WORDS.setup.antigravity);
+    expect(AGENT_CLI_WORDS.setup.antigravity).toMatch(/own tools.*approval/i);
     expect(byTestId('agent-cli')!.textContent).not.toContain(AGENT_CLI_WORDS.setup['claude-code']);
   });
 
   test('cli-detection-wording', () => {
+    expect(AGENT_CLI_WORDS.found).not.toContain('the reply will say so');
     for (const route of CLI_ROUTES) {
       const exe = CLI_EXECUTABLES[route];
       expect(view.cliProgramLine(route, true)).toBe(`${exe} ${AGENT_CLI_WORDS.found}`);

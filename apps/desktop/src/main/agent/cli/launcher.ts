@@ -1,12 +1,13 @@
 import { CLI_EXECUTABLES, isCliRoute, type CliRoute } from '@app/specs/agent-tools.spec';
-import { CLI_ARGS, cliStdin, parseCliReply } from './commands';
+import { AGENT_PROXY_LIMITS } from '@app/specs/agent-proxy.spec';
+import { CLI_ARGS, cliStdin, isAntigravityStartup, parseCliReply } from './commands';
 import { cliEnv } from './env';
 import { CLI_LAUNCHER_LIMITS, CliFailure } from './failure';
 import { cliSearchFolders, resolveCliExecutable } from './resolve';
 
 // The launcher (acceptance `specs/agent-cli-launcher.feature.md`; detail in
 // `docs/plans/agent-cli-launcher.md`). One call runs the route's fixed executable once: no shell,
-// a fixed argument list, the prompt on stdin (then closed), an allowlisted environment, an empty
+// a fixed argument list, the prompt on stdin (then closed), an allowlisted environment, a
 // private working directory, stdout bounded and stderr discarded. The caller's abort signal (main's
 // proxy owns the deadline) stops it: `SIGTERM` to its process group, then `SIGKILL` after
 // `stopGraceMs` (Windows: the tree force-ended with `taskkill`). Every end signals the group, so
@@ -42,7 +43,7 @@ export interface CliSpawnOptions {
 
 export type CliSpawn = (command: string, args: readonly string[], options: CliSpawnOptions) => CliChild;
 
-/** A run's private folder: `cwd` (empty) and `tmp` inside `root`, which is removed afterwards. */
+/** A run's private folder: `cwd` and `tmp` inside `root`, which is removed afterwards. */
 export interface CliRunDir {
   readonly root: string;
   readonly cwd: string;
@@ -60,7 +61,7 @@ export interface CliLauncherDeps {
   /** The user's home folder. */
   readonly home: string;
   readonly platform: NodeJS.Platform;
-  readonly makeRunDir: () => Promise<CliRunDir>;
+  readonly makeRunDir: (route: CliRoute) => Promise<CliRunDir>;
   readonly removeDir: (dir: string) => Promise<void>;
   /** Signals a POSIX process group (`process.kill(-pid, signal)`). */
   readonly killGroup: (pid: number, signal: NodeJS.Signals) => void;
@@ -115,6 +116,8 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
       let removed = false;
       let terminating = false;
       let drainTimer: ReturnType<typeof setTimeout> | undefined;
+      let startupTimer: ReturnType<typeof setTimeout> | undefined;
+      let idleTimer: ReturnType<typeof setTimeout> | undefined;
       let exitCode: number | null = null;
       let chunks: Buffer[] = [];
       let size = 0;
@@ -192,6 +195,8 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
       function settle(finish: () => void) {
         if (settled) return;
         settled = true;
+        clearTimeout(startupTimer);
+        clearTimeout(idleTimer);
         signal.removeEventListener('abort', onAbort);
         chunks = [];
         size = 0;
@@ -220,7 +225,7 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
         if (!settled) {
           const output = chunks;
           settle(() => {
-            if (exitCode !== 0) {
+            if (exitCode !== 0 || startupTimer !== undefined) {
               rejectPromise(new CliFailure('failed', route));
               return;
             }
@@ -239,7 +244,23 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
         settle(() => rejectPromise(new CliFailure('spawn-failed', route)));
         return;
       }
-      child.stdout.on('error', () => settle(() => rejectPromise(new CliFailure('bad-output', route))));
+      const stdin = child.stdin;
+      stdin.on('error', () => undefined);
+      const sendPrompt = () => {
+        if (settled || exited) return;
+        try {
+          stdin.write(cliStdin(route, prompt));
+          stdin.end();
+        } catch {
+          settle(() => rejectPromise(new CliFailure('failed', route)));
+        }
+      };
+      const unreadable = () => settle(() => rejectPromise(new CliFailure('bad-output', route)));
+      const timeout = () => settle(() => rejectPromise(new CliFailure('timeout', route)));
+      if (route === 'antigravity') {
+        startupTimer = setTimeout(timeout, CLI_LAUNCHER_LIMITS.startupTimeoutMs);
+      }
+      child.stdout.on('error', unreadable);
       child.stdout.on('data', (chunk: Buffer) => {
         if (settled) return;
         size += chunk.length;
@@ -248,15 +269,24 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
           return;
         }
         chunks.push(chunk);
+        if (startupTimer !== undefined) {
+          const newline = chunk.indexOf(10);
+          const end = newline < 0 ? size : size - chunk.length + newline;
+          if (end > CLI_LAUNCHER_LIMITS.maxStartupBytes) return unreadable();
+          if (newline < 0) return;
+          try {
+            const line = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, end));
+            if (!isAntigravityStartup(line)) return unreadable();
+          } catch {
+            return unreadable();
+          }
+          clearTimeout(startupTimer);
+          startupTimer = undefined;
+          idleTimer = setTimeout(timeout, AGENT_PROXY_LIMITS.idleTimeoutMs);
+          sendPrompt();
+        } else idleTimer?.refresh();
       });
-      // A CLI that closes stdin early (EPIPE) is judged by its exit, not by this.
-      child.stdin.on('error', () => undefined);
-      try {
-        child.stdin.write(cliStdin(route, prompt));
-        child.stdin.end();
-      } catch {
-        // Its exit decides.
-      }
+      if (route !== 'antigravity') sendPrompt();
     });
   }
 
@@ -280,7 +310,7 @@ export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
       if (signal.aborted) throw new CliFailure('aborted', route);
       let dir: CliRunDir;
       try {
-        dir = await deps.makeRunDir();
+        dir = await deps.makeRunDir(route);
       } catch {
         throw new CliFailure('spawn-failed', route);
       }

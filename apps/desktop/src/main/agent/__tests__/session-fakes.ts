@@ -27,6 +27,7 @@ export async function setupSession(
     /** With a fake CLI, exercise the real runtime model adapter and proxy. */
     runCli?: CreateAgentDeps['runCli'];
     cliAvailable?: AgentSessionDeps['cliAvailable'];
+    confirmAntigravity?: AgentSessionDeps['confirmAntigravity'];
     scripted?: boolean;
     entitlements?: AgentEntitlements;
     outcomes?: Parameters<typeof createFakeRunner>[0];
@@ -114,6 +115,7 @@ export async function setupSession(
   const session = createAgentSession({
     host: agent.host,
     ...(options.cliAvailable ? { cliAvailable: options.cliAvailable } : {}),
+    ...(options.confirmAntigravity ? { confirmAntigravity: options.confirmAntigravity } : {}),
     approvals: agent.approvals,
     credentials: agent.credentials,
     settings: agent.settings,

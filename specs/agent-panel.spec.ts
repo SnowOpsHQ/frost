@@ -102,22 +102,31 @@ export const AGENT_CLI_WORDS = {
   title: 'Local program',
   /** Per route: what to do outside frost before the first message. */
   setup: {
-    'claude-code':
-      'Install Claude Code and sign in to it in a terminal, outside frost. You can use a Claude subscription that includes Claude Code, or any other account Claude Code accepts.',
-    antigravity: 'Install the Antigravity command-line tool and sign in to it in a terminal, outside frost.',
-    pi: 'Install Pi and sign in to it in a terminal, outside frost.',
+    'claude-code': 'Install Claude Code and sign in from a terminal. You can use a Claude subscription that includes Claude Code.',
+    antigravity: 'Install Antigravity CLI and sign in from a terminal. It may use its own tools without frost’s approval. frost asks before each message.',
+    pi: 'Install Pi and sign in from a terminal. Choose a built-in provider. Pi extensions are disabled in frost.',
   } satisfies Readonly<Record<CliRoute, string>>,
   /** The executable's name precedes these (`claude`, `agy`, `pi`: `CLI_EXECUTABLES`). */
-  found: 'was found on this computer. frost can’t tell whether it is signed in or has allowance left; if not, the reply will say so.',
-  missing: 'wasn’t found on this computer. Install it and sign in to it outside frost, then send a message.',
+  found: 'was found on this computer. frost can’t check sign-in or remaining usage.',
+  missing: 'wasn’t found on this computer. Install it and sign in from a terminal.',
   /** The checklist's program line: its label, then `found` / `missing` after the executable's name. */
   checklistLabel: 'Program',
-  account: 'Each message uses the program’s own account, model and allowance. frost keeps no key or sign-in for it and never reads its credentials.',
-  trust:
-    'The program is trusted software on your computer and runs outside the agent process isolation. It receives this chat’s messages, the page data the agent reads and tool results.',
-  retention: 'The program and its provider may keep their own copy of what is sent, under their terms. Deleting a chat in frost doesn’t delete it there.',
+  account: 'Messages use the program’s account, default model and usage allowance. frost never reads or stores its credentials.',
+  trust: 'Only use a program you trust. It runs outside the agent sandbox and receives chat messages, page data and tool results.',
+  retention: 'The program and its provider may keep copies even after you delete this chat in frost.',
   /** AI checks never start a program (`agent-cli.feature.md`, cli-chat-only). */
   aiChecks: 'AI checks don’t run on a local program. Choose a route with a key or plan to use them.',
+} as const;
+
+/** Main asks once per Antigravity turn, before starting any program. */
+export const ANTIGRAVITY_CONFIRMATION = {
+  type: 'warning',
+  message: 'Send this message to Antigravity?',
+  detail: 'Antigravity receives the conversation, page data and tool results for this turn. It may keep copies and use its own tools, including web search and browser actions, without asking for approval in frost. Only continue if you trust the program and the content you’re sharing.',
+  buttons: ['Cancel', 'Send once'],
+  defaultId: 0,
+  cancelId: 0,
+  noLink: true,
 } as const;
 
 /** The catalogue models' names (a ChatGPT model's name is its account list's `display_name`). */

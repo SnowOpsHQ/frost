@@ -20,6 +20,7 @@ test('cli-desktop-round-trip', async () => {
         ? JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: reply })
         : route === 'antigravity' ? JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: reply } }) : reply;
       const fixture = `#!/usr/bin/env node
+${route === 'antigravity' ? "console.log(JSON.stringify({event:'init',init:{agent:'frost-chat',permission_mode:'request-review',tools:['search_web']}}));" : ''}
 const input = require('node:fs').readFileSync(0, 'utf8');
 const prompt = ${route === 'antigravity' ? 'JSON.parse(input).message.content' : 'input'};
 if (!prompt.includes('Question for ${name}') || process.env.ANTHROPIC_API_KEY || process.argv.join(' ').includes('Question for')) process.exit(1);
@@ -29,6 +30,15 @@ console.log(${JSON.stringify(stdout)});
     }
     const launched = await launchApp([], { env: { PATH: dir, HOME: dir, ANTHROPIC_API_KEY: 'must-stay-in-main' } });
     app = launched.app;
+    await app.evaluate(({ dialog }) => {
+      const calls: Electron.MessageBoxOptions[] = [];
+      Object.assign(globalThis, { agentCliDialogs: calls });
+      dialog.showMessageBox = (async (...args: unknown[]) => {
+        calls.push(args.at(-1) as Electron.MessageBoxOptions);
+        // Decline the first Antigravity turn, then send the same draft.
+        return { response: calls.length === 1 ? 0 : 1, checkboxChecked: false };
+      }) as typeof dialog.showMessageBox;
+    });
     const { page } = launched;
     await page.getByTestId('agent-toggle').click();
     const settings = page.getByTestId('agent-settings-toggle');
@@ -43,8 +53,17 @@ console.log(${JSON.stringify(stdout)});
       await settings.click();
       await input.fill(`Question for ${CLI_EXECUTABLES[route]}`);
       await input.press('Enter');
+      if (route === 'antigravity') {
+        await expect(page.getByTestId('agent-notice')).toContainText('Nothing was sent to Antigravity.');
+        await expect(input).toHaveValue('Question for agy');
+        await expect(page.locator('[data-testid="agent-message"][data-kind="assistant"]')).toHaveCount(1);
+        await input.press('Enter');
+      }
       await expect(page.locator('[data-testid="agent-message"][data-kind="assistant"]').last()).toContainText(`Reply from ${CLI_EXECUTABLES[route]}`);
     }
+    const dialogs = await app.evaluate(() => (globalThis as typeof globalThis & { agentCliDialogs: Electron.MessageBoxOptions[] }).agentCliDialogs);
+    const confirmation = { message: expect.stringContaining('Antigravity'), defaultId: 0, cancelId: 0, buttons: ['Cancel', 'Send once'] };
+    expect(dialogs).toMatchObject([confirmation, confirmation]);
     await settings.click();
     await picker.selectOption('gateway');
     await expect(page.getByTestId('agent-cli')).toHaveCount(0);

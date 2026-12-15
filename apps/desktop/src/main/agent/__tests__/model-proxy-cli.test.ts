@@ -56,11 +56,14 @@ test('cli-proxy: rejects other routes, headers, programs and arguments, even on 
   h.host.dispose();
 });
 
-test('cli-proxy: an oversized reply retains its error code', async () => {
-  const h = await setup('pi', async () => { throw new CliFailure('too-large', 'pi'); });
+test.each([
+  ['too-large', 'too-large'], ['not-found', 'cli-not-found'], ['spawn-failed', 'cli-spawn-failed'],
+  ['bad-output', 'cli-bad-output'], ['failed', 'cli-failed'], ['aborted', 'aborted'], ['timeout', 'timeout'], ['bad-input', 'refused'],
+] as const)('cli-proxy: preserve a safe error code for %s', async (failure, code) => {
+  const h = await setup('pi', async () => { throw new CliFailure(failure, 'pi'); });
   h.runtime.post(request('pi'));
   await h.flush();
-  expect(h.answersTo('r1')).toMatchObject([{ type: 'fetch.error', code: 'too-large' }]);
+  expect(h.answersTo('r1')).toMatchObject([{ type: 'fetch.error', code }]);
   h.host.dispose();
 });
 

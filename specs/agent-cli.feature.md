@@ -15,11 +15,17 @@ runtime adapter and Agent Settings.
   POST, no headers and JSON containing only `model` ("default") and `prompt` (nonempty text).
   This address is a message discriminator only. Main never fetches it. A successful reply is UTF-8
   text. A failed launch has a fixed, actionable error. An oversized reply preserves the
-  `too-large` error code. No fallback or raw diagnostics.
+  `too-large` error code. Missing programs, launch failures, program failures and unreadable
+  responses use distinct fixed codes. No fallback or raw diagnostics.
 - **Scenario: cli-lifecycle** — Stop, abort, teardown, runtime failure, turn end and timeout cancel
   the pending CLI call. Late results are ignored. All host request budgets still apply.
 - **Scenario: cli-chat-only** — AI checks have no configured model while a CLI is selected.
   A check can never trigger the launcher.
+- **Scenario: cli-antigravity-consent** — Ask in a main-owned native dialog before each new
+  Antigravity turn. The program can expose its own tools even with a restricted custom agent.
+  Explain the information it receives and the risk of actions outside frost's approvals.
+  Cancel is the default. A refusal, no dialog or dialog failure launches nothing and adds
+  nothing to history. Consent covers only that message and its tool round trips.
 - **Scenario: cli-turn-binding** — Main remembers which CLI, if any, it started a chat on.
   A CLI turn is exclusive, with at most one launcher request in flight. Requests for a different
   route, requests after Stop and extra request fields cannot run a program. Changing Agent Settings
@@ -30,4 +36,5 @@ runtime adapter and Agent Settings.
 - **Scenario: cli-desktop-round-trip** — In the built desktop app on POSIX, choose each installed
   CLI in Agent Settings and send a message through the Agent Composer. Only the selected program's
   response appears. Test programs on an isolated PATH stand in for the three CLIs. No API key,
-  scripted runtime or provider is involved. Switching back to the gateway restores its key fields.
+  scripted runtime or provider is involved. Cancelling Antigravity leaves the draft intact, and
+  a new send asks again. Switching back to the gateway restores its key fields.

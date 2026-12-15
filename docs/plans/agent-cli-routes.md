@@ -11,7 +11,8 @@ A user-initiated turn can use the same history, skills, attached tabs and approv
 routes. The runtime encodes one model step as text for the CLI. A structured request for a frost
 tool goes through the usual runtime validation, main-process broker and approval UI. The CLI's own
 coding tools are disabled or restricted with the provider's controls. The programs are trusted
-local software outside the utility process isolation. The first version returns a complete reply
+local software outside the utility process isolation. Antigravity can still advertise native
+tools, so main asks for confirmation before sending each message to it. The first version returns a complete reply
 per step, with no token estimates from the CLI. AI checks must never start CLI processes.
 
 Main validates the active turn and selected route, then runs a fixed executable without a shell,

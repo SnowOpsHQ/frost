@@ -53,7 +53,15 @@ turn once stdin is closed. The output is NDJSON: an `init` event, `step_update` 
 as failures. A prompt passed with `-p` together with stream-json input would be dropped, so the
 launcher does not pass `-p`.
 
-Controls used:
+Before a new turn, main asks in a native dialog whether to send the conversation and any page
+data or tool results to Antigravity. Declining preserves the draft. Confirmation covers the
+steps for that message only. The installed CLI can still advertise native tools, including
+browser actions and web search. These are outside frost's approval system.
+
+- `--agent frost-chat` loads a private [custom agent](https://antigravity.google/docs/subagents/?app=cli)
+  that excludes default components, specifies an empty tool list and turns command execution
+  off. The launcher waits for its [startup event](https://antigravity.google/docs/cli/headless/)
+  to report that agent and the request-review permission mode before sending the prompt.
 - `--settings` with a session-only JSON object (never saved) that denies `read_file(*)`,
   `write_file(*)`, `command(*)`, `read_url(*)`, `execute_url(*)`, `download_url(*)` and `mcp(*)`.
   Deny rules win over ask and allow rules. In headless mode, an action that needs approval is
@@ -94,7 +102,8 @@ key from frost or the user's shell.
 ## Working directory and cleanup
 
 Each call creates `frost-cli-XXXX/` in the system temp folder with owner-only permissions. Inside
-it are an empty `work/` (the working directory) and a `tmp/`. The whole folder is removed after the
+it are a `work/` folder (empty except for Antigravity's agent definition) and a `tmp/` folder.
+The whole folder is removed after the
 process closes, or after twice the grace period if an inherited pipe stays open. In that case
 frost closes the pipe and discards any incomplete reply.
 
@@ -116,9 +125,6 @@ because Windows may reuse its pid.
   is present.
 - `--no-extensions` also turns off provider extensions for Pi. A user whose Pi account comes from
   an extension provider will see `failed`.
-- Antigravity's session settings are assumed to merge with the user's own settings rather than
-  replace them. Its documentation says deny wins over ask and allow, so a user's allow rule cannot
-  reopen a tool. This was not run against a live session.
-- Claude Code's `result` text and Antigravity's `response` are assumed to be only the final
-  assistant text, as both programs document. No tool output can be mixed in, because tools are
-  off.
+- Antigravity 1.5.30 still reported native tools at startup in a disposable profile, even with
+  the custom agent selected. We have not verified which tools a signed-in model can invoke or
+  how local settings affect permissions. Treat it as trusted software with its own privileges.

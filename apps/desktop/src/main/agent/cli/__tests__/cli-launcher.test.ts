@@ -2,6 +2,7 @@
 // Acceptance: specs/agent-cli-launcher.feature.md (all sections; fake processes only)
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { AGENT_PROXY_LIMITS } from '@app/specs/agent-proxy.spec';
 import { CLI_ARGS } from '../commands';
 import { CLI_LAUNCHER_LIMITS, CliFailure } from '../failure';
 import { createCliLauncher, type CliChild, type CliLauncherDeps, type CliSpawnOptions } from '../launcher';
@@ -219,14 +220,49 @@ describe('cli-spawn-options and cli-prompt-on-stdin', () => {
     await expect(run).resolves.toBe('done');
   });
 
-  test('Antigravity gets one stream-json line on stdin', async () => {
+  test('cli-antigravity-startup: wait for the requested agent before sending the stream-json line', async () => {
     const t = setup();
     const run = t.launcher.runCli('antigravity', 'hello', new AbortController().signal);
     const fake = await spawnedChild(t);
+    fake.out('{"event":"init","init":');
+    expect(fake.written).toEqual([]);
+    fake.out('{"agent":"frost-chat","permission_mode":"request-review","tools":["search_web"]}}\n');
     expect(JSON.parse(fake.written.join(''))).toEqual({ event: 'user', message: { content: 'hello' } });
     fake.out(`${JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'hi back\n' } })}\n`);
     fake.finish(0);
     await expect(run).resolves.toBe('hi back');
+  });
+
+  test('cli-antigravity-idle: progress resets the timer and a stalled stream stops', async () => {
+    const t = setup();
+    const run = t.launcher.runCli('antigravity', 'hello', new AbortController().signal);
+    const fake = await spawnedChild(t);
+    fake.out('{"event":"init","init":{"agent":"frost-chat","permission_mode":"request-review","tools":[]}}\n');
+    vi.advanceTimersByTime(AGENT_PROXY_LIMITS.idleTimeoutMs - 1);
+    fake.out('{"event":"step_update"}\n');
+    vi.advanceTimersByTime(AGENT_PROXY_LIMITS.idleTimeoutMs - 1);
+    expect(t.groupSignals).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(t.groupSignals).toEqual(['4242:SIGTERM']);
+    expect((await failureOf(run)).code).toBe('timeout');
+  });
+
+  test.each(['wrong agent', 'always-proceed', 'timeout', 'abort', 'invalid', 'oversized', 'invalid encoding'])('cli-antigravity-startup: withhold the prompt on %s', async (why) => {
+    const t = setup();
+    const controller = new AbortController();
+    const run = t.launcher.runCli('antigravity', 'secret', controller.signal);
+    const fake = await spawnedChild(t);
+    expect(fake.written).toEqual([]);
+    if (why === 'timeout') vi.advanceTimersByTime(30_000);
+    else if (why === 'abort') controller.abort();
+    else if (why === 'invalid') fake.out('{"event":"result"}\n');
+    else if (why === 'invalid encoding') fake.out(Buffer.concat([Buffer.from('{"x":"'), Buffer.from([255]), Buffer.from('","event":"init","init":{"agent":"frost-chat","permission_mode":"request-review","tools":[]}}\n')]));
+    else if (why === 'oversized') fake.out('x'.repeat(70_000));
+    else fake.out(JSON.stringify({ event: 'init', init: { agent: why === 'wrong agent' ? 'default' : 'frost-chat', permission_mode: why === 'always-proceed' ? why : 'request-review', tools: [] } }) + '\n');
+    fake.out('{"event":"init","init":{"agent":"frost-chat","permission_mode":"request-review","tools":[]}}\n');
+    expect(fake.written).toEqual([]);
+    expect(t.groupSignals).toEqual(['4242:SIGTERM']);
+    await expect(run).rejects.toBeInstanceOf(CliFailure);
   });
 
   test('Windows: not detached, the .exe path', async () => {

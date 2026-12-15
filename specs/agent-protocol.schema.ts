@@ -42,7 +42,8 @@ import { AI_CHECK_ERROR_CODES, AI_CHECK_LIMITS } from './ai-checks.spec';
  * 11: the `show_surface` tool (agent surfaces, `agent-surfaces.spec.ts`): `ToolNameSchema` accepts
  *    one more name.
  * 12: `show_surface` carries compact items in `chat.tool-call` and `tool.invoke` (agent-surfaces.feature.md).
- * 13: chat.start also accepts local CLI routes and their default model ids. Checks stay HTTP-only.
+ * 13: chat.start also accepts local CLI routes and their default model ids. fetch.error carries
+ *     fixed CLI failure codes. Checks stay HTTP-only.
  */
 export const AGENT_PROTOCOL_VERSION = 13;
 
@@ -334,7 +335,7 @@ export const MainToRuntimeMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('fetch.error'),
     requestId: AgentIdSchema,
-    code: z.enum(['refused', 'network', 'aborted', 'timeout', 'too-large']),
+    code: z.enum(['refused', 'network', 'aborted', 'timeout', 'too-large', 'cli-not-found', 'cli-spawn-failed', 'cli-bad-output', 'cli-failed']),
     message: z.string().max(L.maxErrorChars),
   }),
 ]);

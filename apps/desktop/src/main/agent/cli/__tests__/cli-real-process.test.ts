@@ -87,15 +87,17 @@ process.stdin.on('end', () => {
     await until(() => !fs.existsSync(path.dirname(report.cwd)));
   });
 
-  test('a fake agy answers over stream-json', async () => {
+  test('cli-antigravity-startup: a fake agy reads the private agent definition and answers over stream-json', async () => {
     fakeCli(
       'agy',
       `
+const agent = require('node:fs').readFileSync('.agents/agents/frost-chat.md', 'utf8');
+if (!['name: frost-chat', 'excludeDefaultComponents: true', 'tools: []', 'commandExecutionPolicy: off'].every(field => agent.includes(field))) process.exit(1);
+process.stdout.write(JSON.stringify({ event: 'init', init: { agent: 'frost-chat', permission_mode: 'request-review', tools: [] } }) + '\\n');
 let input = '';
 process.stdin.on('data', (chunk) => { input += chunk; });
 process.stdin.on('end', () => {
   const message = JSON.parse(input.trim());
-  process.stdout.write(JSON.stringify({ event: 'init', init: {} }) + '\\n');
   process.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'got: ' + message.message.content + '\\n' } }) + '\\n');
 });`,
     );

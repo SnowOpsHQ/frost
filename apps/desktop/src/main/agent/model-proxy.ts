@@ -18,7 +18,7 @@ import { AI_CHECK_LIMITS } from '@app/specs/ai-checks.spec';
 import { cliModelId, cliRequestUrl, isAllowedModelRequest, isCliRoute, MODEL_REQUESTS, MODEL_ROUTES, type CliRoute, type HttpModelRoute } from '@app/specs/agent-tools.spec';
 import type { ChatgptAuth, ChatgptTokenFailure } from './chatgpt/service';
 import { createStreamScanner, readErrorAnswer } from './chatgpt/responses';
-import { CliFailure } from './cli/failure';
+import { CliFailure, type CliFailureCode } from './cli/failure';
 import type { CredentialStore } from './credentials';
 import type { AgentFetchEvent, AgentHost } from './host';
 import { coalescedLog } from './log';
@@ -155,6 +155,21 @@ const ERROR_TEXT: Readonly<Record<FetchErrorCode, string>> = {
   aborted: 'The model request was stopped.',
   timeout: 'The model took too long to answer.',
   'too-large': "The model's answer was too large.",
+  'cli-not-found': 'The program was not found.',
+  'cli-spawn-failed': 'The program could not start.',
+  'cli-bad-output': 'The program returned an unreadable reply.',
+  'cli-failed': 'The program did not answer.',
+};
+
+const CLI_FETCH_ERRORS: Readonly<Record<CliFailureCode, FetchErrorCode>> = {
+  'not-found': 'cli-not-found',
+  'spawn-failed': 'cli-spawn-failed',
+  'bad-output': 'cli-bad-output',
+  failed: 'cli-failed',
+  'bad-input': 'refused',
+  'too-large': 'too-large',
+  aborted: 'aborted',
+  timeout: 'timeout',
 };
 
 interface Live {
@@ -408,7 +423,7 @@ export function createModelProxy(deps: ModelProxyDeps): ModelProxy {
       if (!entry.settled) await stream(requestId, entry, new Response(text));
     } catch (error) {
       // Never pass on CLI diagnostics, which can quote the request or account.
-      fail(requestId, entry, error instanceof CliFailure && error.code === 'too-large' ? 'too-large' : 'network');
+      fail(requestId, entry, error instanceof CliFailure ? CLI_FETCH_ERRORS[error.code] : 'network');
     }
   };
 

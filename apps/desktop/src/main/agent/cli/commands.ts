@@ -6,7 +6,22 @@ import { CliFailure } from './failure';
 // behavioral detail in `docs/plans/agent-cli-launcher.md`). Nothing here takes a value from the
 // renderer, page or runtime except the prompt, which goes to stdin only.
 
-/** Antigravity session settings that deny every file, command, URL and MCP action. */
+/** Request a text-only agent in addition to permission rules. The installed CLI can still
+ * advertise native tools, so main also asks for consent on each user-started turn. */
+export const ANTIGRAVITY_AGENT_NAME = 'frost-chat';
+export const ANTIGRAVITY_AGENT = `---
+name: ${ANTIGRAVITY_AGENT_NAME}
+description: Answer one frost Agent Chat request using text only.
+mainAgent: true
+subagent: false
+excludeDefaultComponents: true
+tools: []
+commandExecutionPolicy: off
+---
+Answer the supplied request in text only. Follow the frost reply format. Never use native tools.
+`;
+
+/** Restrict file, command, URL and MCP actions for this session. */
 const ANTIGRAVITY_DENY_ALL = JSON.stringify({
   permissions: {
     deny: ['read_file(*)', 'write_file(*)', 'command(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)', 'mcp(*)'],
@@ -38,6 +53,8 @@ export const CLI_ARGS: Readonly<Record<CliRoute, readonly string[]>> = Object.fr
   // Antigravity CLI 1.5: only `--input-format stream-json` reads a prompt from stdin, and it
   // requires `--output-format stream-json`. Closing stdin ends the session after the turn.
   antigravity: frozen([
+    '--agent',
+    ANTIGRAVITY_AGENT_NAME,
     '--input-format',
     'stream-json',
     '--output-format',
@@ -80,6 +97,14 @@ const parseJson = (text: string): unknown => {
     return undefined;
   }
 };
+
+/** The first event precedes the prompt. The list is a catalogue, not proof of isolation. */
+export function isAntigravityStartup(line: string): boolean {
+  const event = parseJson(line);
+  if (!isRecord(event) || event['event'] !== 'init') return false;
+  const init = event['init'];
+  return isRecord(init) && init['agent'] === ANTIGRAVITY_AGENT_NAME && init['permission_mode'] === 'request-review' && Array.isArray(init['tools']);
+}
 
 /** The reply text, trailing whitespace removed; an empty one is a failed call. */
 function replyText(route: CliRoute, text: string): string {

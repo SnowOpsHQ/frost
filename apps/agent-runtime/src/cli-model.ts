@@ -225,11 +225,20 @@ export function createCliModel(route: CliRoute, fetch: FetchFunction, newCallId:
  */
 export function cliErrorMessage(error: unknown, route: CliRoute): string {
   const name = CLI_PROGRAM_NAMES[route];
+  const command = `\`${CLI_EXECUTABLES[route]}\``;
   const setup = `${name} could not answer. Check that it is installed (\`${CLI_EXECUTABLES[route]}\`) and signed in, then try again.`;
   for (let current: unknown = error, depth = 0; current !== null && typeof current === 'object' && depth < 8; depth += 1) {
     if (current instanceof CliReplyError) return `${name} asked for a frost tool in a form frost could not read, so nothing was run. Try again.`;
     if (current instanceof ProxyFetchError) {
       switch (current.code) {
+        case 'cli-not-found':
+          return `${name} was not found. Install ${command} and sign in from a terminal.`;
+        case 'cli-spawn-failed':
+          return `${name} could not start. Check that ${command} runs in a terminal.`;
+        case 'cli-bad-output':
+          return `frost could not read the response from ${name}. Check that ${command} is up to date.`;
+        case 'cli-failed':
+          return `${name} did not answer. Check your sign-in, usage limits and installed version in ${command}.`;
         case 'refused':
           return `frost did not start ${name} for this chat. Check the Agent Settings, then try again.`;
         case 'timeout':

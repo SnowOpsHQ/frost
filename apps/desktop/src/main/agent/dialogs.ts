@@ -11,6 +11,7 @@ import {
   type ChatRetention,
 } from '@app/specs/agent-data.spec';
 import { mcpStartDialog } from '@app/specs/agent-mcp.spec';
+import { ANTIGRAVITY_CONFIRMATION } from '@app/specs/agent-panel.spec';
 import type { McpStartPrompt } from './mcp';
 import type { AgentDialogs } from './service';
 
@@ -36,6 +37,12 @@ const SKILL_FILE_FILTERS = [{ name: SKILL_FILE_FILTER_NAME, extensions: [SKILL_F
 const parentWindow = (): BrowserWindow | null => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((win) => !win.isDestroyed()) ?? null;
 
 export const electronAgentDialogs: AgentDialogs = {
+  async confirmAntigravity() {
+    const options = { ...ANTIGRAVITY_CONFIRMATION, buttons: [...ANTIGRAVITY_CONFIRMATION.buttons] };
+    const parent = parentWindow();
+    const { response } = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+    return response === 1;
+  },
   async confirmDeleteAllChats() {
     const options = { ...DELETE_ALL_CHATS.dialog, buttons: [...DELETE_ALL_CHATS.dialog.buttons] };
     const parent = parentWindow();

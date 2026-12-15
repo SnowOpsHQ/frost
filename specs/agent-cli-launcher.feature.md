@@ -5,7 +5,7 @@ Plan [Local CLI routes](../docs/plans/agent-cli-routes.md); behavioral detail in
 Routes and executable names: `CLI_ROUTES`, `CLI_EXECUTABLES` in `agent-tools.spec.ts`. Code:
 `apps/desktop/src/main/agent/cli/`. Each scenario names the test that checks it.
 
-The launcher exports two functions. `cliAvailable(route)` answers whether the route's executable
+`cliAvailable(route)` answers whether the route's executable
 is installed and never starts it. `runCli(route, prompt, signal)` runs one model step and resolves
 with the plain final assistant text, or rejects with a `CliFailure`. The main proxy owns the
 deadline and passes the abort signal. The launcher never reads a credential, runs a login or
@@ -26,13 +26,21 @@ falls back to another route.
 - Scenario: each route's argument list is a fixed constant. No prompt, user data, path or setting
   from the renderer, page or runtime reaches argv. → `cli-fixed-argv`
   - `claude-code`: print mode with JSON output, no session persistence, safe mode (no CLAUDE.md,
-    skills, plugins, hooks or MCP servers), no built-in tools, strict MCP config with none listed,
+    skills, plugins, user hooks or MCP servers), no built-in tools, strict MCP config with none listed,
     slash commands off, permission prompts denied, Chrome off.
-  - `antigravity`: `stream-json` input and output (the only way it reads a prompt on stdin),
-    slash commands off, terminal sandbox on, and session settings that deny every file, command,
-    URL and MCP action.
+  - `antigravity`: `stream-json` input and output, a dedicated `frost-chat` agent, slash commands
+    off, terminal sandbox on, and session deny rules for file, command, URL and MCP actions.
   - `pi`: print mode with text output, no session, no tools, extensions, MCP, skills, prompt
     templates, themes or context files, project-local files ignored, offline startup.
+- Scenario: only Antigravity receives a workspace agent file. It disables default components,
+  requests no tools and turns command execution off. Before sending the prompt, require a valid
+  first `init` event naming `frost-chat` and `request-review` within 30 seconds. Reject unexpected
+  startup data and never write the prompt on failure, timeout or abort. The list of tools may
+  still include built-ins, hence the per-turn confirmation in `cli-antigravity-consent`.
+  → `cli-antigravity-startup`
+- Scenario: after startup, Antigravity's stream must make progress within the proxy's idle
+  timeout. Claude Code and Pi return a single final reply, so only the total deadline applies
+  to them. → `cli-antigravity-idle`
 - Scenario: the prompt goes only to stdin, which is then closed. Claude Code and Pi read plain
   text; Antigravity reads one `{"event":"user","message":{"content":…}}` line.
   → `cli-prompt-on-stdin`
@@ -50,7 +58,8 @@ falls back to another route.
   (`CLAUDE_CONFIG_DIR`, `PI_CODING_AGENT_DIR`). No API key, token, `NODE_OPTIONS`,
   `ELECTRON_RUN_AS_NODE` or other inherited variable passes. `TMPDIR`/`TEMP`/`TMP` point at the
   run's private folder; colour and update checks are off. → `cli-minimal-env`
-- Scenario: each run gets a new private temporary folder with an empty working directory, removed
+- Scenario: each run gets a new private working directory, empty apart from the fixed agent
+  definition for Antigravity. The launcher removes the directory
   after the process ends, on success and on failure → `cli-private-cwd`
 
 ## Reply

@@ -67,6 +67,8 @@ Plan [Local CLI routes](../docs/plans/agent-cli-routes.md); contract
   malformed-request message after one request.
 - **Scenario: cli-errors-actionable** — each `fetch.error` code and a non-2xx answer give the fixed
   sentence for the route's program, with one request (no retry), and never main's message.
+  A missing program, a failed launch, a failed turn and an unreadable response lead to distinct
+  installation, startup, sign-in or version guidance.
 - **Scenario: cli-abort** — Stop while the CLI request is pending posts `fetch.abort` for it, the turn
   finishes `aborted`, and a late answer is ignored.
 - **Scenario: cli-no-checks** — a `check.start` naming a CLI route is dropped by the protocol and

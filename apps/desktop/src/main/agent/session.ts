@@ -135,6 +135,7 @@ export interface AgentSessionDeps {
   readonly credentials: CredentialSettings;
   /** Checks for the installed program only. Account readiness is the CLI's responsibility. */
   readonly cliAvailable?: (route: CliRoute) => Promise<boolean>;
+  readonly confirmAntigravity?: () => Promise<boolean>;
   /** `chatgptModels`: the account's last list, as main's proxy reads it (the levels a ChatGPT model offers). */
   readonly settings: Pick<AgentSettings, 'current' | 'set' | 'onChange'> & Partial<Pick<AgentSettings, 'chatgptModels'>>;
   readonly entitlements: AgentEntitlements;
@@ -1356,6 +1357,16 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
 
     if (!scripted && isCliRoute(settings.route)) {
       if (!(await detectCli(settings.route))) return setupNeeded(settings.route);
+      if (settings.route === 'antigravity') {
+        if (disposed || deps.settings.current().route !== settings.route) return refuse('setup-needed', 'Nothing was sent to Antigravity.');
+        let confirmed = false;
+        try {
+          confirmed = (await deps.confirmAntigravity?.()) === true;
+        } catch {
+          // A missing or failed native dialog gives no consent.
+        }
+        if (!confirmed || disposed) return refuse('setup-needed', 'Nothing was sent to Antigravity.');
+      }
     } else if (!scripted) {
       let hasKey = false;
       const slot = routeCredentialSlot(settings.route);

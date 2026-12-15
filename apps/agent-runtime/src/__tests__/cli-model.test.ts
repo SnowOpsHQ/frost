@@ -233,6 +233,10 @@ describe('CLI route model adapter', () => {
   });
 
   const errors: readonly [Reply, string][] = [
+    [{ error: 'cli-not-found' }, 'Claude Code was not found. Install `claude` and sign in from a terminal.'],
+    [{ error: 'cli-spawn-failed' }, 'Claude Code could not start. Check that `claude` runs in a terminal.'],
+    [{ error: 'cli-bad-output' }, 'frost could not read the response from Claude Code. Check that `claude` is up to date.'],
+    [{ error: 'cli-failed' }, 'Claude Code did not answer. Check your sign-in, usage limits and installed version in `claude`.'],
     [{ error: 'network' }, 'Claude Code could not answer. Check that it is installed (`claude`) and signed in, then try again.'],
     [{ status: 500, text: 'Traceback: token sk-secret' }, 'Claude Code could not answer. Check that it is installed (`claude`) and signed in, then try again.'],
     [{ error: 'refused' }, 'frost did not start Claude Code for this chat. Check the Agent Settings, then try again.'],

@@ -34,6 +34,8 @@ describe('cli-fixed-argv', () => {
       '--no-chrome',
     ]);
     expect(CLI_ARGS.antigravity).toEqual([
+      '--agent',
+      'frost-chat',
       '--input-format',
       'stream-json',
       '--output-format',

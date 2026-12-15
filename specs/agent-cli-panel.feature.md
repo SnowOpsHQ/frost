@@ -31,7 +31,8 @@ this computer (not that it is signed in or has allowance left), `allowedModels` 
 - **Scenario: cli-detection-wording** — With the program found, the section says it was found and
   that frost cannot tell whether it is signed in or has allowance left. Without it, the section
   names the executable and says to install it and sign in outside frost. Neither says the account
-  is signed in or verified.
+  is signed in or verified. Detection promises no diagnosis of a failed reply. Antigravity
+  guidance warns that its own tools may run outside frost's approval system.
 - **Scenario: cli-setup-checklist** — With a CLI route not ready, the empty chat's setup card lists
   the route, the model and the program (its not-found guidance), with no key, keychain or ChatGPT
   line. With it ready, the empty chat shows the usual starter prompts.
