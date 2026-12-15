@@ -315,10 +315,13 @@ test('about-engine', async () => {
   for (const version of versions) await expect(about).toContainText(version!);
   const automatic = about.getByRole('checkbox');
   await expect(automatic).not.toBeChecked();
-  await automatic.check();
+  // This controlled checkbox changes only after main has persisted the preference.
+  await automatic.click();
   await expect(slot()).toHaveAttribute('data-update-status', 'idle');
-  await automatic.uncheck();
+  await expect(automatic).toBeChecked();
+  await automatic.click();
   await expect(slot()).toHaveAttribute('data-update-status', 'off');
+  await expect(automatic).not.toBeChecked();
   await about.getByRole('button', { name: 'Check for Updates' }).click();
   await expect(about).toContainText(VERSION);
   await page.getByTestId('update-later').click();

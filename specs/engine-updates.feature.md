@@ -55,4 +55,5 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
   the request after its Help subscription initializes. Show the actual app, Electron and Chromium versions, check status,
   a Check for Updates button, automatic check preferences and available download/restart
   actions, even after an Update Notice was dismissed. Only the sender-guarded service
-  supplies state and takes actions.
+  supplies state and takes actions. The checkbox reflects the saved preference once main
+  finishes writing, including on a slow disk.
