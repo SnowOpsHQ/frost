@@ -214,6 +214,8 @@ test('changes-diff-by-region', async () => {
   await page.getByTestId('changes-unchanged-toggle').click();
   await expect(page.getByTestId('changes-unchanged')).toContainText(DIFF_REGION_LABELS.footer);
   // Selecting the first version: nothing older in its lane.
+  await expect(versions().nth(1)).toBeHidden();
+  await page.getByTestId('changes-history').locator('summary').click();
   await versions().nth(1).click();
   await expect(diff()).toHaveAttribute('data-state', 'first');
   // Roving tabindex: only the selected version is in the Tab order.

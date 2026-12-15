@@ -6,7 +6,6 @@ import { checksActions } from '../../hooks/useChecks';
 import { LinksIcon, StopIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
-import { HighlightToggle } from './actions';
 
 // The Links panel's link check (acceptance `seo-checks.feature.md`, Panels): "Check links" (and Stop
 // while it runs), its progress, a count per outcome, the "Broken only" filter and the broken-link
@@ -42,7 +41,7 @@ export function LinkChecks({ tab, run, brokenOnly, onBrokenOnly }: { readonly ta
   return (
     <section className="seo-section seo-checks" data-testid="seo-link-checks" data-status={run.status}>
       <header className="seo-section-head">
-        <h3 className="seo-section-title">Link status</h3>
+        <h3 className="seo-section-title">Destination checks</h3>
         {checked ? (
           <span className="seo-badge" data-testid="seo-link-checks-progress">
             {formatCount(run.settled)} / {formatCount(run.total)}
@@ -62,14 +61,13 @@ export function LinkChecks({ tab, run, brokenOnly, onBrokenOnly }: { readonly ta
             <span>{checked ? 'Check again' : 'Check links'}</span>
           </button>
         )}
-        {counts.broken > 0 ? <HighlightToggle tab={tab} mode="broken" label="Highlight broken" testId="seo-highlight-broken" /> : null}
         {checked ? (
           <button type="button" className="seo-toggle" data-testid="seo-links-broken-only" aria-pressed={brokenOnly} disabled={counts.broken === 0 && !brokenOnly} onClick={() => onBrokenOnly(!brokenOnly)}>
             <span>Broken only</span>
           </button>
         ) : null}
       </div>
-      <p className="seo-checks-summary" data-testid="seo-link-checks-summary" aria-live="polite">
+      <p hidden={!checked} className="seo-checks-summary" data-testid="seo-link-checks-summary" aria-live="polite">
         {runSummary(run.status, run.settled, run.total)}
       </p>
       {checked ? (

@@ -14,12 +14,26 @@ import { Issue } from './Overview';
 // links: "Open in new tab" is a button that asks main (`browser.openBackgroundTab`, http(s) only).
 
 /** The ranked issues of `categories` (each expands to why / how to fix / samples); a line when there are none. */
-export function PanelIssues({ audit, categories, clean, testId }: { readonly audit: SeoAudit; readonly categories: readonly SeoCategory[]; readonly clean: string; readonly testId?: string }) {
-  const mine = audit.findings.filter((finding) => categories.includes(finding.category));
+export function PanelIssues({
+  audit,
+  categories,
+  clean,
+  testId,
+  title = 'Issues',
+  exclude,
+}: {
+  readonly audit: SeoAudit;
+  readonly categories: readonly SeoCategory[];
+  readonly clean: string;
+  readonly title?: string;
+  readonly exclude?: string;
+  readonly testId?: string;
+}) {
+  const mine = audit.findings.filter((finding) => categories.includes(finding.category) && finding.ruleId !== exclude);
   return (
     <section className="seo-issues" data-testid={testId}>
       <header className="seo-section-head">
-        <h3 className="seo-section-title">Issues</h3>
+        <h3 className="seo-section-title">{title}</h3>
         {mine.length > 0 ? <span className="seo-badge">{formatCount(mine.length)}</span> : null}
       </header>
       {mine.length === 0 ? (
@@ -126,4 +140,14 @@ export function HighlightToggle({ tab, mode, label, testId }: { readonly tab: Ta
       <span>{label}</span>
     </button>
   );
+}
+
+export function sourceName(src: string): string {
+  try {
+    const url = new URL(src);
+    if (url.protocol === 'data:') return 'Embedded image';
+    return url.pathname.split('/').pop() || url.hostname || src;
+  } catch {
+    return src;
+  }
 }

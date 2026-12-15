@@ -341,6 +341,29 @@ export function Content({ audit, tab, notesGeneration }: { readonly audit: SeoAu
   return (
     <div className="seo-content" data-testid="seo-content">
       <Section title="Search preview" testId="seo-content-snippet">
+        <nav className="seo-panel-tools" aria-label="Writing tools">
+          {[
+            ['query', 'Query'],
+            ['ngrams', 'Phrases'],
+            ['readability', 'Readability'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              className="seo-link-button"
+              type="button"
+              onClick={(e) => {
+                const section = e.currentTarget.closest('.seo-content')?.querySelector<HTMLElement>(`[data-testid="seo-content-${id}"]`);
+                if (section) {
+                  section.tabIndex = -1;
+                  section.focus({ preventScroll: true });
+                  section.scrollIntoView({ block: 'start' });
+                }
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         {/* Keyed by the page: a draft selected on one page is never shown against another. */}
         <SnippetEditor key={audit.url} audit={audit} tab={tab} notes={notes} flash={flash} />
       </Section>
@@ -358,7 +381,8 @@ export function Content({ audit, tab, notesGeneration }: { readonly audit: SeoAu
         <Readability audit={audit} />
         <Sentences audit={audit} tab={tab} />
       </Section>
-      <Section title="Your notes" testId="seo-content-notes">
+      <details className="sheet-details" data-testid="seo-content-notes">
+        <summary>Local notes and drafts</summary>
         <p className="seo-note seo-notes-line">Target queries and drafts are kept on this computer, for every page you wrote them for. Clear Browsing Data keeps them unless you tick its box.</p>
         <div className="seo-panel-tools">
           <button
@@ -371,7 +395,7 @@ export function Content({ audit, tab, notesGeneration }: { readonly audit: SeoAu
             <span>Delete all notes…</span>
           </button>
         </div>
-      </Section>
+      </details>
       <Flash message={message} testId="seo-content-flash" />
     </div>
   );

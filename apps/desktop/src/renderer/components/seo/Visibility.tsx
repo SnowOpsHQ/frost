@@ -1,3 +1,4 @@
+import { useSheetStatus } from './sheet-status';
 import { useId, useRef, useState } from 'react';
 import type { SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
@@ -58,6 +59,7 @@ function ProbeCellView({ agent, cell }: { readonly agent: ProbeAgentId; readonly
 function ProbeResults({ table }: { readonly table: ProbeTable }) {
   // `null`: the comparison's own choice (the first crawler that differs).
   const [chosen, setChosen] = useState<ProbeAgentId | null>(null);
+  const [diffFirst, setDiffFirst] = useState(true);
   const tableId = useId();
   const comparison = probeComparison(table, chosen);
   if (comparison === null) return null;
@@ -92,6 +94,9 @@ function ProbeResults({ table }: { readonly table: ProbeTable }) {
           </button>
         ))}
       </div>
+      <button type="button" className="seo-chip-button" aria-pressed={diffFirst} onClick={() => setDiffFirst(!diffFirst)}>
+        Differences first
+      </button>
       <table className="serp-table visibility-table" id={tableId} data-testid="visibility-table" data-agent={column.agent}>
         <caption className="visually-hidden">{`${column.label} compared with the browser`}</caption>
         <thead>
@@ -102,7 +107,7 @@ function ProbeResults({ table }: { readonly table: ProbeTable }) {
           </tr>
         </thead>
         <tbody>
-          {comparison.rows.map((row) => (
+          {(diffFirst ? [...comparison.rows].sort((a, b) => Number(b.cell.diff) - Number(a.cell.diff)) : comparison.rows).map((row) => (
             <tr key={row.fact} data-testid="visibility-fact" data-fact={row.fact}>
               <th scope="row">{row.label}</th>
               <ProbeCellView agent={baseline.agent} cell={row.baseline} />
@@ -158,7 +163,7 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
   const table = probes ? probeTable(probes) : null;
   return (
     <Section title="Visibility probes" testId="visibility-probes">
-      <p className="seo-note visibility-disclosure" data-testid="visibility-disclosure">
+      <p className="seo-note visibility-disclosure" tabIndex={-1} data-testid="visibility-disclosure">
         {PROBE_DISCLOSURE}
       </p>
       <div className="seo-panel-tools">
@@ -282,11 +287,15 @@ export function QueryIntent() {
 /** `audit`: the tab's ready audit as the sidebar shows it (`null`: none yet). */
 export function Visibility({ tab, audit }: { readonly tab: TabState; readonly audit: SeoAudit | null }) {
   const probes = useProbes(tab.id);
+  useSheetStatus(probes?.status === 'running' ? 'Probes running…' : probes?.status === 'done' ? 'Probes complete' : probes?.status === 'stopped' ? 'Probes stopped' : 'Probes not run');
   return (
     <div className="visibility" data-testid="visibility-panel">
       <AiReadiness audit={audit} probes={probes} />
       <Probes tab={tab} probes={probes} />
-      <QueryIntent />
+      <details className="sheet-details">
+        <summary>Query intent</summary>
+        <QueryIntent />
+      </details>
     </div>
   );
 }

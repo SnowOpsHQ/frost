@@ -261,7 +261,7 @@ const sourceText = () => page.getByTestId('inspector-source-row').evaluateAll((r
 test('inspector-search-selects-node', async () => {
   await showView('tree');
   // A CSS selector: the H1, chosen from the matches, opens the tree to it and shows its details.
-  await page.getByTestId('inspector-search-mode').selectOption('selector');
+  await page.getByTestId('inspector-search-mode').getByRole('button', { name: 'CSS selector' }).click();
   await page.getByTestId('inspector-search-query').fill('main h1.hero');
   await page.getByTestId('inspector-search-run').click();
   await expect(page.getByTestId('inspector-search-status')).toHaveText('1 match');
@@ -274,7 +274,7 @@ test('inspector-search-selects-node', async () => {
   await expect(details()).toHaveAttribute('data-tag', 'h1');
   await expect(fact('inspector-seo', 'Heading level')).toHaveText('H1');
   // Own text, case-insensitive: the link inside the paragraph.
-  await page.getByTestId('inspector-search-mode').selectOption('text');
+  await page.getByTestId('inspector-search-mode').getByRole('button', { name: 'Text' }).click();
   await page.getByTestId('inspector-search-query').fill('A LINK');
   await page.getByTestId('inspector-search-query').press('Enter');
   await expect(page.getByTestId('inspector-search-match')).toHaveCount(1);
@@ -283,7 +283,7 @@ test('inspector-search-selects-node', async () => {
   await expect(details()).toHaveAttribute('data-tag', 'a');
   await expect(row('1.1.1.0')).toHaveAttribute('aria-selected', 'true');
   // A selector the page's browser does not understand.
-  await page.getByTestId('inspector-search-mode').selectOption('selector');
+  await page.getByTestId('inspector-search-mode').getByRole('button', { name: 'CSS selector' }).click();
   await page.getByTestId('inspector-search-query').fill('h1[');
   await page.getByTestId('inspector-search-run').click();
   await expect(page.getByTestId('inspector-search-status')).toHaveText(INSPECTOR_REFUSAL_MESSAGES['invalid-selector']);

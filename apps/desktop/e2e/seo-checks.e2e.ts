@@ -193,6 +193,7 @@ test('link-check-statuses-e2e', async () => {
   await expect(page.getByTestId('seo-link-row')).toHaveCount(1);
   await page.getByTestId('seo-links-broken-only').click();
   // The broken highlight outlines the one broken link.
+  await page.locator('.seo-links summary').filter({ hasText: 'Highlight on page' }).click();
   await page.getByTestId('seo-highlight-broken').click();
   await expect(page.getByTestId('seo-highlight-broken')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => overlay(id)).toEqual({ mode: 'broken', boxes: 1, kinds: ['broken'] });
@@ -246,6 +247,7 @@ test('sitemap-gzip-bomb-e2e', async () => {
 test('hreflang-reciprocity-e2e', async () => {
   await audited(`${site.origin}/en`, 'indexability');
   await expect(page.getByTestId('seo-hreflang-checks-notice')).toHaveText(CHECKS_VISIBILITY_NOTICE);
+  await page.locator('summary').filter({ hasText: 'Language alternatives' }).click();
   await page.getByTestId('seo-hreflang-checks-start').click();
   await expect(page.getByTestId('seo-hreflang-checks')).toHaveAttribute('data-status', 'done', { timeout: CHECK_WAIT });
   const rows = page.getByTestId('seo-hreflang-check-row');

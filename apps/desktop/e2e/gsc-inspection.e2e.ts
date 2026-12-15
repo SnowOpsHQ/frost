@@ -178,6 +178,14 @@ test('inspection-only-on-click', async () => {
   await expect(card('index')).toHaveAttribute('data-state', 'idle');
   await expect(card('index').getByTestId('gsc-inspection-message')).toHaveText(GSC_INSPECTION_COPY.states.idle.message);
   await expect(action('index')).toHaveText(GSC_INSPECTION_COPY.states.idle.actionLabel);
+  // seo-sheet-workflows.feature.md 08A. Navigation never initiates inspection or a performance read.
+  const reads = google.queries.length;
+  await page.getByTestId('seo-index-inspection').click();
+  await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', 'search-console');
+  await expect(action('index')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Indexability' }).click();
+  await expect(page.getByTestId('seo-index-inspection')).toBeFocused();
+  expect(google.queries).toHaveLength(reads);
   await openPanel('schema');
   await expect(card('rich')).toHaveAttribute('data-state', 'idle');
   await openPanel('indexability');

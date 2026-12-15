@@ -173,7 +173,7 @@ test('js-injected-title-canonical-links', async () => {
 test('js-identical-page', async () => {
   await openJavascript(`${site.origin}/static`);
   await expect(jsState()).toHaveAttribute('data-state', 'identical');
-  await expect(page.getByTestId('seo-js-verdict')).toHaveText('JS-independent');
+  await expect(page.getByTestId('seo-js-verdict')).toHaveText(`${await page.getByTestId('seo-js-field').count()} of ${await page.getByTestId('seo-js-field').count()} fields match`);
   await expect(page.locator('[data-testid="seo-js-field"]:not([data-status="same"])')).toHaveCount(0);
   await expect(page.locator('[data-testid="seo-js-issues"] [data-testid="seo-issue"]')).toHaveCount(0);
   // A reload is a new document: the served HTML is fetched again.

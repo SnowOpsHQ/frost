@@ -123,7 +123,7 @@ export function ownershipNote(ownership: SerpOwnership): string | null {
 export interface ResultRow {
   readonly rank: number;
   readonly type: SerpResultType;
-  /** Organic results and ads numbered by their own count (`Organic 3`, `Ad 1`); a feature its type. */
+  /** Organic results and ads numbered by their own count (`Organic position 3`, `Ad 1`); a feature its type. */
   readonly typeLabel: string;
   readonly title: string;
   readonly domain: string | null;
@@ -133,7 +133,7 @@ export function resultRows(snapshot: SerpReady): ResultRow[] {
   return snapshot.results.map((result) => ({
     rank: result.rank,
     type: result.type,
-    typeLabel: result.position === null ? SERP_OUTLINE_STYLES[result.type].label : `${SERP_OUTLINE_STYLES[result.type].label} ${result.position}`,
+    typeLabel: result.position === null ? SERP_OUTLINE_STYLES[result.type].label : `${result.type === 'organic' ? 'Organic position' : SERP_OUTLINE_STYLES[result.type].label} ${result.position}`,
     title: result.title.trim() === '' ? NO_TITLE : result.title,
     domain: result.domain,
   }));

@@ -1,3 +1,4 @@
+import { useSheetStatus } from './sheet-status';
 import { useEffect, useRef, useState } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { INTENT_ENABLE_MESSAGES, INTENT_ENABLE_PROMPT, type IntentState } from '@app/specs/intent-classifier.spec';
@@ -174,6 +175,7 @@ function Ownership({ snapshot }: { readonly snapshot: SerpReady }) {
   const note = ownershipNote(snapshot.ownership);
   return (
     <Section title={ownershipTitle(snapshot.ownership)} badge={<span className="seo-badge">{formatCount(rows.length)}</span>} testId="serp-ownership">
+      <p className="seo-note">Organic share excludes ads.</p>
       {rows.length === 0 ? (
         <p className="seo-empty-line">No organic results with a link on this page.</p>
       ) : (
@@ -225,11 +227,12 @@ function Results({ snapshot }: { readonly snapshot: SerpReady }) {
   const rows = resultRows(snapshot);
   return (
     <Section title="Results" badge={<span className="seo-badge">{formatCount(rows.length)}</span>} testId="serp-results">
+      <p className="seo-note">List position · Result and organic position</p>
       <ol className="serp-results" aria-label="Results in page order">
         {rows.map((row) => (
           <li key={row.rank} className="serp-result" data-testid="serp-result" data-type={row.type} data-rank={row.rank}>
             <span className="serp-result-rank">
-              <span className="visually-hidden">Rank </span>
+              <span className="visually-hidden">List position </span>
               {row.rank}
             </span>
             <span className="serp-result-main">
@@ -322,6 +325,7 @@ function StateCard({ view }: { readonly view: SerpStateView }) {
 export function Serp({ tab }: { readonly tab: TabState }) {
   const state = useSerp(tab.id);
   const [intentState, refreshIntent] = useIntentState(state?.version ?? null);
+  useSheetStatus(state?.serp.status === 'ready' ? `${state.serp.snapshot.results.length} results on page` : state ? 'No results read' : 'Reading results…');
   // Leaving the panel (another panel, a collapsed sidebar) turns the tab's outlines off, and the
   // palette stops trusting a state no panel watches any more.
   // `requested` covers a toggle whose answer the watch has not brought back yet (an extra off is a no-op).
@@ -349,26 +353,37 @@ export function Serp({ tab }: { readonly tab: TabState }) {
   return (
     <div className="serp" data-testid="serp-panel" data-state={state.serp.status}>
       {params ? <ParamsBar params={params} /> : null}
-      {params ? <SearchTools state={state} /> : null}
-      {params ? <OpenInAi tabId={tab.id} testId="serp-open-in" /> : null}
-      {params ? <IntentLine state={state} intentState={intentState} onEnabled={refreshIntent} /> : null}
       {ready ? (
         <>
-          <OutlineToggle
-            tab={tab}
-            on={state.outlines}
-            onToggle={(on) => {
-              requested.current = on;
-            }}
-          />
           <Composition snapshot={ready} />
           <Ownership snapshot={ready} />
-          <Results snapshot={ready} />
         </>
       ) : (
         <StateCard view={view} />
       )}
-      <PackCard pack={state.pack} />
+      <SearchTools
+        state={state}
+        tools={
+          <>
+            {params && <OpenInAi tabId={tab.id} testId="serp-open-in" />}
+            {params && <IntentLine state={state} intentState={intentState} onEnabled={refreshIntent} />}
+            <PackCard pack={state.pack} />
+          </>
+        }
+      >
+        {ready && (
+          <>
+            <OutlineToggle
+              tab={tab}
+              on={state.outlines}
+              onToggle={(on) => {
+                requested.current = on;
+              }}
+            />
+            <Results snapshot={ready} />
+          </>
+        )}
+      </SearchTools>
     </div>
   );
 }

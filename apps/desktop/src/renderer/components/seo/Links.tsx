@@ -84,67 +84,21 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
   const shown = brokenOnly ? rows.filter((link) => resultOf(link)?.kind === 'broken') : rows;
   return (
     <div className="seo-links" data-testid="seo-links">
-      <PanelIssues audit={audit} categories={['links']} clean="No link issues found." />
-
       <section className="seo-section" data-testid="seo-links-section">
         <header className="seo-section-head">
-          <h3 className="seo-section-title">Links</h3>
-          <span className="seo-badge" data-testid="seo-links-total-count">
-            {formatCount(page.links.total)}
-          </span>
+          <h3 className="seo-section-title">Link markup</h3>
+          <span className="seo-note">{linkRun.status === 'idle' ? 'Destinations unchecked' : `${linkRun.settled} of ${linkRun.total} checked`}</span>
         </header>
-        <div className="seo-stats seo-stats-3">
-          <div className="seo-stat">
-            <span className="seo-stat-value" data-testid="seo-links-count-internal">
-              {formatCount(counts.internal)}
-            </span>
-            <span className="seo-stat-label">Internal</span>
-          </div>
-          <div className="seo-stat">
-            <span className="seo-stat-value" data-testid="seo-links-count-external">
-              {formatCount(counts.external)}
-            </span>
-            <span className="seo-stat-label">External</span>
-          </div>
-          <div className="seo-stat">
-            <span className="seo-stat-value" data-testid="seo-links-count-other">
-              {formatCount(counts.other)}
-            </span>
-            <span className="seo-stat-label">Other</span>
-          </div>
-        </div>
-        <p className="seo-rel-counts" data-testid="seo-links-rel-counts">
-          {LINK_REL_FLAGS.map((flag) => (
-            <span key={flag} className="seo-rel-count">
-              <span className="seo-flag" data-flag={flag}>
-                {flag}
-              </span>
-              <span data-testid={`seo-links-count-${flag}`}>{formatCount(counts[flag])}</span>
-            </span>
-          ))}
-        </p>
+        {audit.findings.some((f) => f.category === 'links') ? (
+          <PanelIssues audit={audit} categories={['links']} clean="" title="Markup findings" />
+        ) : (
+          <p className="seo-note">No markup issues found.</p>
+        )}
         {capped ? (
           <p className="seo-note" data-testid="seo-links-capped">
             Showing the first {formatCount(list.length)} of {formatCount(page.links.total)} links.
           </p>
         ) : null}
-        <div className="seo-panel-tools">
-          <HighlightToggle tab={tab} mode="links" label="Highlight on page" testId="seo-highlight-links" />
-          <HighlightToggle tab={tab} mode="internal" label="Internal" testId="seo-highlight-internal" />
-          <HighlightToggle tab={tab} mode="external" label="External" testId="seo-highlight-external" />
-          <button
-            type="button"
-            className="seo-toggle"
-            data-testid="seo-links-copy-csv"
-            disabled={shown.length === 0}
-            onClick={() => {
-              void actions.copyLinksCsv(tab.id, auditRef(audit), filter, brokenOnly).then((copied) => flash(copied === null ? 'Nothing to copy' : `Copied ${formatCount(copied)} ${copied === 1 ? 'link' : 'links'} as CSV`));
-            }}
-          >
-            <CopyIcon />
-            <span>Copy as CSV</span>
-          </button>
-        </div>
       </section>
 
       <LinkChecks
@@ -159,22 +113,6 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
 
       <section className="seo-section seo-table-section">
         <div className="seo-filters">
-          <label className="seo-search">
-            <SearchIcon />
-            <input
-              type="search"
-              className="seo-search-input"
-              data-testid="seo-links-search"
-              placeholder="Search URLs and anchor text"
-              aria-label="Search links"
-              value={query}
-              spellCheck={false}
-              onChange={(event) => {
-                setQuery(linkQuery(event.target.value));
-                setOpenRow(null);
-              }}
-            />
-          </label>
           <div className="seo-segmented" role="group" aria-label="Link type">
             {LINK_TYPE_FILTERS.map((value) => (
               <button
@@ -190,7 +128,9 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
                 }}
               >
                 {TYPE_LABELS[value]}
-                <span className="seo-segment-count">{formatCount(value === 'all' ? counts.all : counts[value])}</span>
+                <span className="seo-segment-count" data-testid={value === 'all' ? 'seo-links-total-count' : `seo-links-count-${value}`}>
+                  {formatCount(value === 'all' ? counts.all : counts[value])}
+                </span>
               </button>
             ))}
           </div>
@@ -211,6 +151,57 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
               </option>
             ))}
           </select>
+          <p className="seo-rel-counts" data-testid="seo-links-rel-counts">
+            {LINK_REL_FLAGS.map((flag) => (
+              <span key={flag} className="seo-rel-count">
+                <span className="seo-flag" data-flag={flag}>
+                  {flag}
+                </span>
+                <span data-testid={`seo-links-count-${flag}`}>{formatCount(counts[flag])}</span>
+              </span>
+            ))}
+          </p>
+          <label className="seo-search">
+            <SearchIcon />
+            <input
+              type="search"
+              className="seo-search-input"
+              data-testid="seo-links-search"
+              placeholder="Search URLs and anchor text"
+              aria-label="Search links"
+              value={query}
+              spellCheck={false}
+              onChange={(event) => {
+                setQuery(linkQuery(event.target.value));
+                setOpenRow(null);
+              }}
+            />
+          </label>
+        </div>
+        <div className="seo-panel-tools">
+          <details className="sheet-details">
+            <summary>Highlight on page{['internal', 'external', 'links', 'broken'].includes(tab.highlight) && ` · ${tab.highlight}`}</summary>
+            <HighlightToggle tab={tab} mode="links" label="All links" testId="seo-highlight-links" />
+            <HighlightToggle tab={tab} mode="internal" label="Internal" testId="seo-highlight-internal" />
+            <HighlightToggle tab={tab} mode="external" label="External" testId="seo-highlight-external" />
+            {linkRun.results.some((result) => result.kind === 'broken') && <HighlightToggle tab={tab} mode="broken" label="Broken" testId="seo-highlight-broken" />}
+          </details>
+          <button
+            type="button"
+            className="seo-toggle"
+            data-testid="seo-links-copy-csv"
+            disabled={shown.length === 0}
+            onClick={() => {
+              void actions
+                .copyLinksCsv(tab.id, auditRef(audit), filter, brokenOnly)
+                .then((copied) => flash(copied === null ? 'Nothing to copy' : `Copied ${formatCount(copied)} ${copied === 1 ? 'link' : 'links'} as CSV`));
+            }}
+          >
+            <CopyIcon />
+            <span>
+              Copy {formatCount(shown.length)} {shown.length === 1 ? 'row' : 'rows'} as CSV
+            </span>
+          </button>
         </div>
         <p className="seo-table-count" data-testid="seo-links-shown" data-count={shown.length}>
           {shown.length === list.length ? `${formatCount(shown.length)} ${shown.length === 1 ? 'link' : 'links'}` : `${formatCount(shown.length)} of ${formatCount(list.length)} links match`}

@@ -230,6 +230,7 @@ test('lcp-late-image-e2e', async () => {
   await expect(hero).toContainText(`${site.origin}/hero.png`);
   // "Open in new tab": a background tab, the page stays.
   const tabs = await strip().count();
+  await chrome.locator('summary').filter({ hasText: 'Largest files' }).click();
   await hero.getByTestId('seo-speed-open').click();
   await expect(strip()).toHaveCount(tabs + 1);
   await contentsIdAt(`${site.origin}/hero.png`);

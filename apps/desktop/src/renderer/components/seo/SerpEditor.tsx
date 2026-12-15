@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from 'react';
 import { AI_DESTINATION_NOTE, AI_DESTINATION_ROW_LABEL, AI_SEARCH_DESTINATIONS, aiDestinationHost, aiDestinationLabel, openDestinationMessage } from '@app/specs/ai-destinations.spec';
 import type { ProjectSummary } from '@app/specs/projects.spec';
 import type { EditorState } from '@app/specs/serp-param-editor.spec';
@@ -224,9 +224,10 @@ function Track({ model, onClose }: { readonly model: SerpEditorModel; readonly o
  * the reason when the search cannot be a saved search), and whichever of the two is open. The
  * palette opens either through `requestSerpEditor`.
  */
-export function SearchTools({ state }: { readonly state: SerpTabState }) {
+export function SearchTools({ state, children, tools }: { readonly state: SerpTabState; readonly children?: ReactNode; readonly tools?: ReactNode }) {
   const model = useMemo(() => serpEditorModel(state), [state]);
   const [mode, setMode] = useState<SerpEditorMode | null>(null);
+  const disclosure = useRef<HTMLDetailsElement>(null);
   const editButton = useRef<HTMLButtonElement | null>(null);
   const trackButton = useRef<HTMLButtonElement | null>(null);
   const reasonId = useId();
@@ -235,6 +236,7 @@ export function SearchTools({ state }: { readonly state: SerpTabState }) {
   useEffect(() => {
     const take = () => {
       const requested = takeSerpEditorRequest(tabId);
+      if (requested === 'track' && disclosure.current) disclosure.current.open = true;
       if (requested !== null) setMode(requested);
     };
     take();
@@ -248,7 +250,13 @@ export function SearchTools({ state }: { readonly state: SerpTabState }) {
     lastKey.current = pageKey;
   }, [pageKey]);
 
-  if (model === null) return null;
+  if (model === null)
+    return (
+      <>
+        {children}
+        {tools}
+      </>
+    );
   const track = trackView(model);
   const close = () => {
     const button = mode === 'track' ? trackButton.current : editButton.current;
@@ -275,26 +283,34 @@ export function SearchTools({ state }: { readonly state: SerpTabState }) {
         >
           Edit search
         </button>
-        <button
-          ref={trackButton}
-          type="button"
-          className="panel-button"
-          data-testid="serp-track-open"
-          aria-expanded={mode === 'track'}
-          aria-describedby={track.reason === null ? undefined : reasonId}
-          disabled={track.search === null}
-          onClick={() => setMode(mode === 'track' ? null : 'track')}
-        >
-          Track this search…
-        </button>
       </div>
-      {track.reason === null ? null : (
-        <p className="seo-note" id={reasonId} data-testid="serp-track-reason">
-          {track.reason}
-        </p>
-      )}
       {mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} tabId={tabId} onClose={close} /> : null}
-      {mode === 'track' && track.search !== null ? <Track key={pageKey} model={model} onClose={close} /> : null}
+      {children}
+      <details className="sheet-details serp-toolbox" ref={disclosure}>
+        <summary>Tools · Tracking, engines, intent and selectors</summary>
+        <div className="seo-panel-tools">
+          <button
+            ref={trackButton}
+            type="button"
+            className="panel-button"
+            data-testid="serp-track-open"
+            aria-expanded={mode === 'track'}
+            aria-describedby={track.reason === null ? undefined : reasonId}
+            disabled={track.search === null}
+            onClick={() => setMode(mode === 'track' ? null : 'track')}
+          >
+            Track this search…
+          </button>
+        </div>
+        {track.reason === null ? null : (
+          <p className="seo-note" id={reasonId} data-testid="serp-track-reason">
+            {track.reason}
+          </p>
+        )}
+
+        {mode === 'track' && track.search !== null ? <Track key={pageKey} model={model} onClose={close} /> : null}
+        {tools}
+      </details>
     </div>
   );
 }

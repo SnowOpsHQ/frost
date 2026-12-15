@@ -15,13 +15,32 @@ import {
   type PanelStatus,
   type SeoPanelId,
 } from '@app/specs/seo-sidebar.spec';
-import { AuditArt, ChevronIcon, ComplianceIcon, ImagesIcon, IndexabilityIcon, LinksIcon, MorePanelsIcon, OnPageIcon, OverviewIcon, PassCheck, PinIcon, ReloadIcon, SchemaIcon, SocialIcon, SpeedIcon } from '../icons';
+import {
+  AuditArt,
+  ChevronIcon,
+  ComplianceIcon,
+  ImagesIcon,
+  IndexabilityIcon,
+  LinksIcon,
+  MorePanelsIcon,
+  OnPageIcon,
+  OverviewIcon,
+  PassCheck,
+  PinIcon,
+  ReloadIcon,
+  SchemaIcon,
+  SocialIcon,
+  SpeedIcon,
+} from '../icons';
 import { actions } from '../ipc';
 import { shortcutLabel } from '../palette/keys';
 import type { PanelJump } from '../palette/registry';
 import { highlightToClear, isolatedTooltip, railStatuses } from '../seo-view';
 import { hostOf } from '../security';
 import { isAlwaysPinned, morePanels, railPanels, usePaneLayout, useSidebarPins, worstStatus } from '../sidebar-layout';
+import { a11yView } from '../compliance-view';
+import { auditRef } from './seo/actions';
+import { SheetStatus } from './seo/sheet-status';
 import { Compliance } from './seo/Compliance';
 import { Content } from './seo/Content';
 import { GscPanel } from './seo/GscPanel';
@@ -46,7 +65,7 @@ import { ChangesIcon, InspectorIcon } from './changes/changes-icons';
 import { Inspector } from './changes/Inspector';
 
 // The SEO sidebar (spec `seo-sidebar.spec.ts`; acceptance `seo-sidebar.feature.md`, Sidebar): docked
-// right of the page area, the open panel and then the persistent rail at the window's edge. The
+// left of the Page Sheet, with the persistent SEO Rail at the window’s edge. The
 // audit lives in main (`seo.getAudit`); this renders it. Styling is the bundled styles.css only
 // (strict CSP); page-derived text is React text only (`seo/parts.tsx`). Phase 11 Task 10: the open
 // panel's width is the user's (its separator, `sidebar-layout.ts`), and the rail shows the pinned
@@ -79,6 +98,8 @@ const PANEL_ICONS: Readonly<Record<SeoPanelId, typeof OverviewIcon>> = {
   'search-console': GscIcon,
 };
 
+const STATUS_LABELS: Readonly<Record<PanelStatus, string>> = { pass: 'Passed', warn: 'Warnings', error: 'Errors' };
+
 const PANEL_LABELS: ReadonlyMap<SeoPanelId, string> = new Map(SEO_PANELS.map((p) => [p.id, p.available ? p.label : `${p.label} · ${COMING_SOON_LABEL}`]));
 
 /** "More panels": the unpinned panels as a menu drawn over the open panel, beside the rail. */
@@ -86,21 +107,25 @@ function MoreMenu({
   panels,
   statuses,
   at,
+  onPin,
   onSelect,
   onClose,
 }: {
   readonly panels: readonly SeoPanelId[];
   readonly statuses: Partial<Record<SeoPanelId, PanelStatus>>;
+  readonly onPin: (ids: SeoPanelId[]) => void;
   readonly at: { readonly x: number; readonly y: number };
   readonly onSelect: (panel: SeoPanelId) => void;
   /** `refocus`: give focus back to the More button (Escape, Tab). */
   readonly onClose: (refocus: boolean) => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
-  const items = () => [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+  const [pins, setPins] = useState<SeoPanelId[] | null>(null);
+  const managing = pins !== null;
+  const items = () => [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ?? [])];
   useLayoutEffect(() => {
     items()[0]?.focus();
-  }, []);
+  }, [managing]);
   useEffect(() => {
     // A press anywhere else closes it.
     const away = (event: PointerEvent) => {
@@ -131,7 +156,23 @@ function MoreMenu({
         const Icon = PANEL_ICONS[id];
         const status = statuses[id];
         return (
-          <button key={id} type="button" role="menuitem" tabIndex={-1} className="seo-more-item" data-testid="seo-more-item" data-panel={id} data-status={status} onClick={() => onSelect(id)}>
+          <button
+            key={id}
+            type="button"
+            role={managing ? 'menuitemcheckbox' : 'menuitem'}
+            aria-checked={pins?.includes(id)}
+            tabIndex={-1}
+            className="seo-more-item"
+            data-testid="seo-more-item"
+            data-panel={id}
+            data-status={status}
+            aria-description={status && STATUS_LABELS[status]}
+            onClick={() => {
+              if (!pins) return onSelect(id);
+              setPins(pins.includes(id) ? pins.filter((pin) => pin !== id) : [...pins, id]);
+            }}
+          >
+            {pins && <span aria-hidden="true">{pins.includes(id) ? '☑' : '☐'}</span>}
             <Icon />
             <span className="seo-more-label">{PANEL_LABELS.get(id)}</span>
             {status ? (
@@ -142,6 +183,9 @@ function MoreMenu({
           </button>
         );
       })}
+      <button className="seo-more-item pin-mode" type="button" role="menuitem" tabIndex={-1} onClick={() => (pins ? onPin(pins) : setPins([]))}>
+        {managing ? 'Done' : 'Manage pins'}
+      </button>
     </div>
   );
 }
@@ -151,6 +195,7 @@ function Rail({
   panel,
   response,
   unpinned,
+  togglePinned,
   onSelect,
   onJump,
   onOpenMore,
@@ -160,6 +205,7 @@ function Rail({
   readonly open: boolean;
   readonly panel: SeoPanelId;
   readonly response: SeoAuditResponse | null;
+  readonly togglePinned: (id: SeoPanelId) => void;
   readonly unpinned: ReadonlySet<SeoPanelId>;
   readonly onSelect: (panel: SeoPanelId) => void;
   /** Opens a panel from the More menu (never collapses), focusing its rail item. */
@@ -172,6 +218,24 @@ function Rail({
   const statuses = railStatuses(response);
   const shown = railPanels(unpinned, open ? panel : null);
   const more = morePanels(unpinned);
+  const list = useRef<HTMLDivElement>(null);
+  const [below, setBelow] = useState(0);
+  const [overflow, setOverflow] = useState(false);
+  function measure() {
+    const el = list.current;
+    if (!el) return;
+    const bottom = el.getBoundingClientRect().bottom;
+    const control = el.nextElementSibling;
+    const reserve = control?.classList.contains('rail-scroll') ? control.getBoundingClientRect().height + parseFloat(getComputedStyle(el).rowGap) : 0;
+    setOverflow(el.scrollHeight > el.clientHeight + reserve + 1);
+    setBelow([...el.children].filter((child) => child.getBoundingClientRect().bottom > bottom + 1).length);
+  }
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(measure);
+    observer.observe(list.current!);
+    measure();
+    return () => observer.disconnect();
+  }, [unpinned, open, panel]);
   const moreStatus = worstStatus(statuses, more);
   // The hovered item's label, drawn beside it over the open panel (the native `title` waits ~1 s).
   // Collapsed, the tab's view sits beside the rail and would cover it: the native `title` stays.
@@ -206,7 +270,7 @@ function Rail({
     setMenuAsked(false);
     const r = moreRef.current?.getBoundingClientRect();
     // Beside the button, kept inside the window (each item is 34 px, plus the menu's padding).
-    if (r) setMenuAt({ x: r.right + 8, y: Math.max(8, Math.min(r.top, window.innerHeight - 8 - (more.length * 34 + 10))) });
+    if (r) setMenuAt({ x: r.right + 8, y: Math.max(8, Math.min(r.top, window.innerHeight - 8 - ((more.length + 1) * 34 + 10))) });
   }, [menuAsked, open, moreRef, more.length]);
   const closeMenu = (refocus: boolean) => {
     setMenuAt(null);
@@ -214,98 +278,146 @@ function Rail({
   };
   return (
     <>
-    <nav className="seo-rail" aria-label="SEO panels" data-testid="seo-rail" onScroll={hideTip}>
-      {shown.map((id) => {
-        const item = SEO_PANELS.find((p) => p.id === id)!;
-        const Icon = PANEL_ICONS[item.id];
-        const status = statuses[item.id];
-        const selected = open && item.available && item.id === panel;
-        const label = PANEL_LABELS.get(item.id)!;
-        return (
+      <nav className="seo-rail" aria-label="SEO panels" data-testid="seo-rail">
+        <div
+          ref={list}
+          className="seo-rail-list"
+          onScroll={(event) => {
+            measure();
+            // Moving focus can scroll the list before the tooltip delay has elapsed.
+            const el = event.currentTarget;
+            const focused = el.querySelector<HTMLElement>(':focus-visible');
+            if (open && focused) {
+              const bounds = el.getBoundingClientRect();
+              const item = focused.getBoundingClientRect();
+              if (item.top >= bounds.top && item.bottom <= bounds.bottom) {
+                showTip(focused, focused.getAttribute('aria-label')!);
+                return;
+              }
+            }
+            hideTip();
+          }}
+        >
+          {shown.map((id) => {
+            const item = SEO_PANELS.find((p) => p.id === id)!;
+            const Icon = PANEL_ICONS[item.id];
+            const status = statuses[item.id];
+            const selected = open && item.available && item.id === panel;
+            const label = PANEL_LABELS.get(item.id)!;
+            return (
+              <button
+                key={item.id}
+                ref={(el) => {
+                  if (el) itemRefs.set(item.id, el);
+                  else itemRefs.delete(item.id);
+                }}
+                type="button"
+                className="seo-rail-item"
+                data-testid="seo-rail-item"
+                data-panel={item.id}
+                data-status={status}
+                data-selected={selected}
+                data-unpinned={unpinned.has(item.id) ? 'true' : undefined}
+                aria-current={selected ? 'page' : undefined}
+                aria-disabled={!item.available}
+                disabled={!item.available}
+                aria-label={label}
+                aria-description={status && STATUS_LABELS[status]}
+                onFocus={(e) => {
+                  e.currentTarget.scrollIntoView({ block: 'nearest' });
+                  if (open && e.currentTarget.matches(':focus-visible')) showTip(e.currentTarget, label);
+                }}
+                onBlur={hideTip}
+                title={open ? undefined : label}
+                onPointerEnter={(e) => open && showTip(e.currentTarget, label)}
+                onPointerLeave={hideTip}
+                onClick={() => {
+                  hideTip();
+                  onSelect(item.id);
+                }}
+              >
+                <Icon />
+                {status ? (
+                  <span className="seo-rail-dot" data-status={status} aria-hidden="true">
+                    {status === 'pass' ? <PassCheck /> : null}
+                  </span>
+                ) : null}
+                <span className="seo-rail-label">{item.available ? item.label : 'Soon'}</span>
+              </button>
+            );
+          })}
+        </div>
+        {overflow && (
           <button
-            key={item.id}
+            type="button"
+            className="rail-scroll"
+            data-testid="seo-rail-down"
+            aria-label={below ? `${below} panels below, scroll down` : 'Scroll to first panel'}
+            onClick={() => {
+              const el = list.current;
+              if (el) el.scrollTop = below ? el.scrollTop + el.clientHeight : 0;
+            }}
+          >
+            {below ? `↓ ${below}` : '↑'}
+          </button>
+        )}
+        {more.length > 0 ? (
+          <button
             ref={(el) => {
-              if (el) itemRefs.set(item.id, el);
-              else itemRefs.delete(item.id);
+              moreRef.current = el;
             }}
             type="button"
-            className="seo-rail-item"
-            data-testid="seo-rail-item"
-            data-panel={item.id}
-            data-status={status}
-            data-selected={selected}
-            data-unpinned={unpinned.has(item.id) ? 'true' : undefined}
-            aria-current={selected ? 'page' : undefined}
-            aria-disabled={!item.available}
-            disabled={!item.available}
-            aria-label={label}
-            title={open ? undefined : label}
-            onPointerEnter={(e) => open && showTip(e.currentTarget, label)}
+            className="seo-rail-item seo-rail-more"
+            data-testid="seo-rail-more"
+            data-status={moreStatus ?? undefined}
+            aria-haspopup="menu"
+            aria-expanded={menuAt !== null}
+            aria-label={MORE_PANELS_LABEL}
+            aria-description={moreStatus ? STATUS_LABELS[moreStatus] : undefined}
+            onFocus={(e) => open && e.currentTarget.matches(':focus-visible') && showTip(e.currentTarget, MORE_PANELS_LABEL)}
+            onBlur={hideTip}
+            title={open ? undefined : MORE_PANELS_LABEL}
+            onPointerEnter={(e) => open && showTip(e.currentTarget, MORE_PANELS_LABEL)}
             onPointerLeave={hideTip}
             onClick={() => {
               hideTip();
-              onSelect(item.id);
+              if (menuAt !== null) return closeMenu(false);
+              onOpenMore();
+              setMenuAsked(true);
             }}
           >
-            <Icon />
-            {status ? (
-              <span className="seo-rail-dot" data-status={status} aria-hidden="true">
-                {status === 'pass' ? <PassCheck /> : null}
+            <MorePanelsIcon />
+            {moreStatus ? (
+              <span className="seo-rail-dot" data-status={moreStatus} aria-hidden="true">
+                {moreStatus === 'pass' ? <PassCheck /> : null}
               </span>
             ) : null}
-            <span className="seo-rail-label">{item.available ? item.label : 'Soon'}</span>
+            <span className="seo-rail-label">{MORE_PANELS_LABEL}</span>
           </button>
-        );
-      })}
-      {more.length > 0 ? (
-        <button
-          ref={(el) => {
-            moreRef.current = el;
-          }}
-          type="button"
-          className="seo-rail-item seo-rail-more"
-          data-testid="seo-rail-more"
-          data-status={moreStatus ?? undefined}
-          aria-haspopup="menu"
-          aria-expanded={menuAt !== null}
-          aria-label={MORE_PANELS_LABEL}
-          title={open ? undefined : MORE_PANELS_LABEL}
-          onPointerEnter={(e) => open && showTip(e.currentTarget, MORE_PANELS_LABEL)}
-          onPointerLeave={hideTip}
-          onClick={() => {
-            hideTip();
-            if (menuAt !== null) return closeMenu(false);
-            onOpenMore();
-            setMenuAsked(true);
-          }}
-        >
-          <MorePanelsIcon />
-          {moreStatus ? (
-            <span className="seo-rail-dot" data-status={moreStatus} aria-hidden="true">
-              {moreStatus === 'pass' ? <PassCheck /> : null}
-            </span>
-          ) : null}
-          <span className="seo-rail-label">{MORE_PANELS_LABEL}</span>
-        </button>
+        ) : null}
+      </nav>
+      {tip ? (
+        <div className="seo-rail-tip" data-testid="seo-rail-tip" role="presentation" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>
+          {tip.label}
+        </div>
       ) : null}
-    </nav>
-    {tip ? (
-      <div className="seo-rail-tip" data-testid="seo-rail-tip" role="presentation" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>
-        {tip.label}
-      </div>
-    ) : null}
-    {menuAt !== null && open ? (
-      <MoreMenu
-        panels={more}
-        statuses={statuses}
-        at={menuAt}
-        onClose={closeMenu}
-        onSelect={(id) => {
-          setMenuAt(null);
-          onJump(id);
-        }}
-      />
-    ) : null}
+      {menuAt !== null && open ? (
+        <MoreMenu
+          panels={more}
+          onPin={(pins) => {
+            pins.forEach(togglePinned);
+            closeMenu(pins.length !== more.length);
+            if (pins.length === more.length) itemRefs.get(panel)?.focus();
+          }}
+          statuses={statuses}
+          at={menuAt}
+          onClose={closeMenu}
+          onSelect={(id) => {
+            setMenuAt(null);
+            onJump(id);
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -348,7 +460,12 @@ function Hint({ title, message, testId, reason, retry }: { readonly title: strin
   );
 }
 
+type Shortcut = (to: 'content' | 'images' | 'links' | 'search-console', source: HTMLElement, destination: string) => void;
+
 function PanelBody({
+  retry,
+  inspection,
+  shortcut,
   tab,
   panel,
   response,
@@ -357,6 +474,9 @@ function PanelBody({
   visible,
   position,
 }: {
+  readonly retry?: () => void;
+  readonly inspection: boolean;
+  readonly shortcut: Shortcut;
   readonly visible: boolean;
   readonly position?: FindingPosition;
   readonly tab: TabState | undefined;
@@ -373,16 +493,15 @@ function PanelBody({
   if (panel === 'changes') return <Changes tab={tab} response={response} />; // Phase 6: history shows whatever the audit's state.
   if (panel === 'inspector') return <Inspector tab={tab} />; // Phase 6 Task 8: the page's DOM, whatever the audit's state.
   // Search Console has no rules: it does not wait for the audit (`gsc-panel.feature.md`).
-  if (panel === 'search-console') return <GscPanel tab={tab} />;
+  if (panel === 'search-console') return <GscPanel tab={tab} inspection={inspection} />;
   if (!tab || response === null) return <Hint testId="seo-empty" title="No page yet" message="Open a web page and frost audits it here: a health score, ranked issues and what search engines read." />;
   if (response.status === 'pending') return <Skeleton />;
   if (response.status === 'unavailable') {
-    const retry = RETRYABLE.has(response.reason) ? () => void actions.rerunAudit(tab.id) : undefined;
     return <Hint testId="seo-unavailable" reason={response.reason} title="Audit unavailable" message={SEO_UNAVAILABLE_MESSAGES[response.reason]} retry={retry} />;
   }
   switch (panel) {
     case 'on-page':
-      return <OnPage audit={response.audit} tab={tab} />;
+      return <OnPage shortcut={shortcut} audit={response.audit} tab={tab} />;
     case 'content':
       return <Content audit={response.audit} tab={tab} notesGeneration={notesGeneration} />;
     case 'links':
@@ -392,9 +511,9 @@ function PanelBody({
     case 'social':
       return <Social audit={response.audit} tab={tab} />;
     case 'schema':
-      return <Schema audit={response.audit} tab={tab} />;
+      return <Schema key={response.audit.takenAt} audit={response.audit} tab={tab} />;
     case 'indexability':
-      return <Indexability audit={response.audit} tab={tab} />;
+      return <Indexability shortcut={shortcut} audit={response.audit} tab={tab} />;
     case 'speed':
       return <Speed audit={response.audit} tab={tab} renderProfile={response.renderProfile ?? null} />;
     case 'compliance':
@@ -405,7 +524,16 @@ function PanelBody({
       return (
         <>
           <AuditProfileNote renderProfile={response.renderProfile ?? null} tabOverrides={response.tabOverrides ?? null} />
-          <Overview key={`${tab.id}:${response.audit.takenAt}`} restore={position} visible={visible} audit={response.audit} tab={tab} onOpenPanel={onOpenPanel} notesGeneration={notesGeneration} />
+          <Overview
+            accessibility={a11yView(response.accessibilityRun ?? IDLE_A11Y_RUN, response.audit.compliance.accessibility).kind}
+            key={`${tab.id}:${response.audit.takenAt}`}
+            restore={position}
+            visible={visible}
+            audit={response.audit}
+            tab={tab}
+            onOpenPanel={onOpenPanel}
+            notesGeneration={notesGeneration}
+          />
         </>
       );
   }
@@ -438,6 +566,40 @@ export function SeoSidebar({
   // An in-sheet drill-down belongs only to the originating document and audit.
   const [inspection, setInspection] = useState<{ key: string; position: FindingPosition } | null>(null);
   const auditKey = (open || folded) && tab && response?.status === 'ready' ? `${tab.id}:${tab.documentSeq}:${response.audit.takenAt}:${response.audit.url}` : null;
+  const [route, setRoute] = useState<{ key: string; origin: SeoPanelId; source: string; scroll: number; destination: string } | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const addressButton = useRef<HTMLButtonElement>(null);
+  const [copied, setCopied] = useState('');
+  const [toolStatus, setToolStatus] = useState<string | null>(null);
+  const [requested, setRequested] = useState(false);
+  useLayoutEffect(() => {
+    setExpanded(false);
+    setCopied('');
+    const el = body.current;
+    if (route && route.key !== auditKey) setRoute(null);
+    if (!el) return;
+    const returning = route?.origin === panel;
+    if (!route || route.key !== auditKey) {
+      // Overview restores the exact evidence position in its own layout effect.
+      if (panel !== 'overview' || inspection?.key !== auditKey) el.scrollTop = 0;
+      return;
+    }
+    el.scrollTop = returning ? route.scroll : 0;
+    const target = el.querySelector<HTMLElement>(`[data-testid="${returning ? route.source : route.destination}"]`);
+    if (target) {
+      if (target.tabIndex < 0) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      if (!returning) target.scrollIntoView({ block: 'nearest' });
+    }
+    if (returning) setRoute(null);
+  }, [panel, auditKey]);
+  const shortcut: Shortcut = (to, source, destination) => {
+    if (!auditKey) return;
+    setRoute({ key: auditKey, origin: panel, source: source.dataset.testid!, scroll: body.current?.scrollTop ?? 0, destination });
+    setInspection(null);
+    setPanel(to);
+  };
   const position = inspection?.key === auditKey ? inspection?.position : undefined;
   useEffect(() => {
     if (inspection && !position) setInspection(null);
@@ -464,6 +626,7 @@ export function SeoSidebar({
   // A command palette jump (`command-palette.feature.md`): open on that panel, focusing its rail item if asked.
   useEffect(() => {
     if (!jump) return;
+    setRoute(null);
     setInspection(null);
     setPanel(jump.panel);
     onOpenChange(true);
@@ -489,13 +652,25 @@ export function SeoSidebar({
     if (tabId !== undefined && highlightToClear(highlight, panel, open)) void actions.setHighlight(tabId, 'off');
   }, [tabId, highlight, panel, open]);
   const current = SEO_PANELS.find((p) => p.id === panel)!;
-  // A panel without rules (Search Console) shows neither the audit's rerun button nor its footer.
-  const audited = current.categories.length > 0;
+  // Tools without scored checks publish their own footer status.
+  const audited = !sample && current.categories.length > 0;
+  const status = sample ? 'Practice only' : (toolStatus ?? 'No page selected');
   const ready = response?.status === 'ready' ? response : null;
-  const host = tab ? hostOf(tab.url) : '';
+  const address = ready?.url ?? tab?.url ?? '';
+  const host = hostOf(address);
+  const path = host ? new URL(address).pathname : '';
+  const pending = requested || response?.status === 'pending';
+  const rerun =
+    tab && !pending && canRerun(response)
+      ? () => {
+          setRequested(true);
+          void actions.rerunAudit(tab.id).finally(() => setRequested(false));
+        }
+      : undefined;
   // A jump from inside a panel (the Overview's AI-readiness tile), as the palette's and the DevTools
   // drawer's jumps do: that panel, with focus on its rail item (the button that asked goes with the old panel).
   const openFromPanel = (id: SeoPanelId, from?: FindingPosition) => {
+    setRoute(null);
     setInspection(from && auditKey ? { key: auditKey, position: from } : null);
     setPanel(id);
     onOpenChange(true);
@@ -504,6 +679,7 @@ export function SeoSidebar({
   };
   const select = (id: SeoPanelId) => {
     setInspection(null);
+    setRoute(null);
     // The open panel's rail item collapses the sidebar; any other opens it on that panel.
     if (open && id === panel) onOpenChange(false);
     else {
@@ -514,15 +690,48 @@ export function SeoSidebar({
   const pinned = !unpinned.has(panel);
   return (
     <aside ref={aside} className="seo" data-testid="seo-sidebar" data-open={open} aria-label="SEO">
-      <Rail open={open} panel={panel} response={response} unpinned={unpinned} onSelect={select} onJump={openFromPanel} onOpenMore={() => onOpenChange(true)} itemRefs={railItems} moreRef={moreButton} />
+      <Rail
+        open={open}
+        panel={panel}
+        response={response}
+        unpinned={unpinned}
+        togglePinned={togglePinned}
+        onSelect={select}
+        onJump={openFromPanel}
+        onOpenMore={() => onOpenChange(true)}
+        itemRefs={railItems}
+        moreRef={moreButton}
+      />
       {open || folded ? (
         <div hidden={folded} className="seo-panel" data-testid="seo-panel" data-panel={panel}>
           <header className="seo-head">
             <div className="seo-head-text">
               <h2 className="seo-head-title">{current.label}</h2>
-              <span className="seo-head-sub" data-testid="seo-audit-url" title={isolatedTooltip(ready?.url ?? tab?.url ?? '')}>
-                {sample ? 'Sample audit' : host || 'SEO audit'}
-              </span>
+              {sample ? (
+                <span className="seo-head-sub" data-testid="seo-audit-url">Sample audit</span>
+              ) : host && (
+                <button
+                  ref={addressButton}
+                  type="button"
+                  className="sheet-address"
+                  data-testid="seo-address"
+                  aria-expanded={expanded}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setExpanded(false);
+                  }}
+                  onClick={() => {
+                    setExpanded(!expanded);
+                    setCopied('');
+                  }}
+                >
+                  <span className="seo-head-sub" data-testid="seo-audit-url" title={isolatedTooltip(address)}>
+                    <bdi>{host}</bdi>
+                    <bdi dir="rtl">
+                      <bdi dir="ltr">{path}</bdi>
+                    </bdi>
+                  </span>
+                </button>
+              )}
             </div>
             {isAlwaysPinned(panel) ? null : (
               <button
@@ -537,46 +746,94 @@ export function SeoSidebar({
                 <PinIcon />
               </button>
             )}
-            {audited ? (
-              <button
-                type="button"
-                className="tool seo-head-tool"
-                data-testid="seo-rerun"
-                aria-label="Run the audit again"
-                title="Run the audit again"
-                disabled={!tab || !canRerun(response)}
-                onClick={() => tab && void actions.rerunAudit(tab.id)}
-              >
+            {audited && response?.status !== 'unavailable' ? (
+              <button type="button" className="tool seo-head-tool sheet-audit" data-testid="seo-rerun" aria-label="Run the audit again" title="Run the audit again" disabled={!rerun} onClick={rerun}>
                 <ReloadIcon />
+                <span>{pending ? 'Auditing…' : 'Audit'}</span>
               </button>
             ) : null}
-            <button type="button" className="tool seo-head-tool" data-testid="seo-collapse" aria-label="Collapse the SEO sidebar" title="Collapse (Ctrl/⌘+Shift+S)" onClick={() => {
+            <button
+              type="button"
+              className="tool seo-head-tool"
+              data-testid="seo-collapse"
+              aria-label="Collapse the SEO sidebar"
+              title="Collapse (Ctrl/⌘+Shift+S)"
+              onClick={() => {
                 onOpenChange(false);
                 focusItem.current = panel;
-              }}>
+              }}
+            >
               <ChevronIcon className="seo-collapse-icon" />
             </button>
           </header>
+          {expanded && (
+            <div
+              className="sheet-full-address"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setExpanded(false);
+                  addressButton.current?.focus();
+                }
+              }}
+            >
+              <bdi data-testid="seo-full-url">{address}</bdi>
+              {tab && ready && (
+                <button
+                  type="button"
+                  className="seo-toggle"
+                  onClick={() => {
+                    void actions.copyValue(tab.id, auditRef(ready.audit), 'url').then((ok) => setCopied(ok ? 'Copied' : 'Could not copy'));
+                  }}
+                >
+                  Copy URL
+                </button>
+              )}{' '}
+              <span role="status">{copied}</span>
+            </div>
+          )}
+          {route && route.key === auditKey && panel !== route.origin && (
+            <button className="seo-link-button finding-back" type="button" onClick={() => setPanel(route.origin)}>
+              <ChevronIcon /> Back to {PANEL_LABELS.get(route.origin)}
+            </button>
+          )}
           {position && panel !== 'overview' ? (
             <button className="seo-link-button finding-back" type="button" onClick={() => setPanel('overview')}>
               <ChevronIcon /> Back to findings
             </button>
           ) : null}
-          <div className="seo-body">
-            {sample ?? <PanelBody tab={tab} panel={panel} response={response} notesGeneration={notesGeneration} onOpenPanel={openFromPanel} visible={open} position={position} />}
+          <div ref={body} className="seo-body">
+            {sample ?? (
+              <SheetStatus.Provider value={setToolStatus}>
+                <PanelBody
+                  retry={rerun}
+                  inspection={route?.origin === 'indexability' && route.key === auditKey}
+                  shortcut={shortcut}
+                  tab={tab}
+                  panel={panel}
+                  response={response}
+                  notesGeneration={notesGeneration}
+                  onOpenPanel={openFromPanel}
+                  visible={open}
+                  position={position}
+                />
+              </SheetStatus.Provider>
+            )}
           </div>
-          {ready && audited ? (
-            <footer className="seo-foot">
-              {panel === 'overview' && onQuickOpen && (
-                <button className="finding-quick" type="button" aria-label="Quick open" onClick={onQuickOpen}>
-                  <kbd>{shortcutLabel('Mod+K', /\bMac/.test(navigator.userAgent))}</kbd> Quick open
-                </button>
-              )}
-              <span data-testid="seo-duration" data-ms={Math.round(ready.audit.durationMs)} title={`Audited ${new Date(ready.audit.takenAt).toLocaleTimeString()}`}>
-                {panel === 'overview' ? 'Read' : `Audited ${new Date(ready.audit.takenAt).toLocaleTimeString()} · read`} in {Math.max(1, Math.round(ready.audit.durationMs))} ms
-              </span>
-            </footer>
-          ) : null}
+          <footer className="seo-foot">
+            {ready && audited && !pending ? (
+              <details data-testid="seo-duration" data-ms={Math.round(ready.audit.durationMs)}>
+                <summary>Audited {new Date(ready.audit.takenAt).toLocaleTimeString()}</summary>
+                Read in {Math.max(1, Math.round(ready.audit.durationMs))} ms
+              </details>
+            ) : (
+              <span role="status">{audited ? (pending ? 'Auditing this page…' : 'Audit unavailable') : status}</span>
+            )}
+            {onQuickOpen && (
+              <button className="finding-quick" type="button" aria-label="Quick open" onClick={onQuickOpen}>
+                <kbd>{shortcutLabel('Mod+K', /\bMac/.test(navigator.userAgent))}</kbd> Quick open
+              </button>
+            )}
+          </footer>
         </div>
       ) : null}
       {open ? <div className="pane-separator seo-separator" data-testid="seo-resize" {...separator} /> : null}

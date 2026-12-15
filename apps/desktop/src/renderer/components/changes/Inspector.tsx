@@ -1,3 +1,4 @@
+import { useSheetStatus } from '../seo/sheet-status';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import {
@@ -170,6 +171,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const [announce, setAnnounce] = useState('');
   const [outlined, setOutlined] = useState(false);
   const isPicking = usePicking(tabId);
+  useSheetStatus(isPicking ? 'Picking an element' : status === 'ready' ? 'Connected to page' : status === 'loading' ? 'Reading page…' : 'Page unavailable');
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const pendingFocus = useRef<string | null>(null);
   /** The row whose node the hover outline is on (`null`: none). */
@@ -179,6 +181,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const [view, setView] = useState<View>('tree');
   const [searchMode, setSearchMode] = useState<InspectorSearchMode>('text');
   const [searchQuery, setSearchQuery] = useState('');
+  const searchId = useRef(0);
   const [search, setSearch] = useState<Search | null>(null);
   const [source, setSourceState] = useState<Source | null>(null);
   const sourceRef = useRef<Source | null>(null);
@@ -393,9 +396,10 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     const docToken = tokenRef.current;
     const query = searchQuery.replace(CONTROL, ' ');
     if (docToken === null || query.trim() === '') return;
+    const id = ++searchId.current;
     setSearch({ status: 'loading' });
     const answer = await ipc.inspector.search.query({ tabId, docToken, mode: searchMode, query }).catch(() => null);
-    if (tokenRef.current !== docToken) return;
+    if (tokenRef.current !== docToken || searchId.current !== id) return;
     if (answer?.status === 'refused' && answer.reason === 'stale') {
       void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
       return void load(false, refusalText('stale'));
@@ -493,6 +497,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     return callback;
   };
 
+  const selectedPath = details && tree.get(details.key)?.path;
   const renderItem = (key: string, level: number) => {
     const entry = tree.get(key);
     if (!entry) return null;
@@ -576,9 +581,19 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   return (
     <div className="changes inspector" data-testid="inspector" data-state={status}>
       <div className="inspector-actions">
-        <button type="button" className="panel-button panel-button-primary inspector-pick" data-testid="inspector-pick" disabled={isPicking || status !== 'ready'} aria-describedby={`${ids}-pick-note`} onClick={() => void startPick(tabId, tokenRef.current)}>
+        <button
+          type="button"
+          className="panel-button panel-button-primary inspector-pick"
+          data-testid={isPicking ? 'inspector-pick-cancel' : 'inspector-pick'}
+          disabled={!isPicking && status !== 'ready'}
+          aria-describedby={`${ids}-pick-note`}
+          onClick={() => {
+            if (isPicking) void ipc.inspector.cancelPick.mutate({ tabId }).catch(() => false);
+            else void startPick(tabId, tokenRef.current);
+          }}
+        >
           <PickGlyph />
-          <span>{INSPECTOR_LABELS.pick}</span>
+          <span>{isPicking ? INSPECTOR_LABELS.cancelPick : INSPECTOR_LABELS.pick}</span>
         </button>
         {outlined && !isPicking ? (
           <button
@@ -596,14 +611,15 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         ) : null}
       </div>
       <p className="changes-note" id={`${ids}-pick-note`}>
-        {INSPECTOR_PICK_NOTE}
+        An overlay catches clicks while you pick. The page can detect it and some events.
       </p>
+      <details className="sheet-details">
+        <summary>What the page can see</summary>
+        {INSPECTOR_PICK_NOTE}
+      </details>
       {isPicking ? (
         <div className="changes-shot-selecting" role="status" aria-live="polite" data-testid="inspector-pick-hint">
           <span>{INSPECTOR_PICK_HINT}</span>
-          <button type="button" className="seo-action" data-testid="inspector-pick-cancel" onClick={() => void ipc.inspector.cancelPick.mutate({ tabId }).catch(() => false)}>
-            {INSPECTOR_LABELS.cancelPick}
-          </button>
         </div>
       ) : null}
       <p className="changes-status" role="status" aria-live="polite" data-testid="inspector-status">
@@ -639,27 +655,58 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
               void runSearch();
             }}
           >
-            <select className="projects-select inspector-search-mode" aria-label={INSPECTOR_LABELS.search} data-testid="inspector-search-mode" value={searchMode} onChange={(event) => setSearchMode(event.target.value === 'selector' ? 'selector' : 'text')}>
-              <option value="text">{INSPECTOR_LABELS.searchModeText}</option>
-              <option value="selector">{INSPECTOR_LABELS.searchModeSelector}</option>
-            </select>
+            <div className="seo-segmented inspector-search-mode" role="group" aria-label="Search by" data-testid="inspector-search-mode">
+              {(['text', 'selector'] as const).map((mode) => (
+                <button
+                  type="button"
+                  className="seo-segment"
+                  key={mode}
+                  aria-pressed={searchMode === mode}
+                  onClick={() => {
+                    if (mode === searchMode) return;
+                    searchId.current++;
+                    setSearch(null);
+                    setSearchMode(mode);
+                  }}
+                >
+                  {mode === 'text' ? 'Text' : 'CSS selector'}
+                </button>
+              ))}
+            </div>
             <input
               className="projects-input"
               type="search"
               spellCheck={false}
               autoComplete="off"
-              aria-label={INSPECTOR_LABELS.searchQuery}
-              placeholder={INSPECTOR_LABELS.searchQuery}
+              aria-label={searchMode === 'text' ? 'Search element text' : 'Search by CSS selector'}
+              placeholder={searchMode === 'text' ? 'Text, e.g. Contact us' : 'CSS, e.g. main h2'}
               maxLength={INSPECTOR_SEARCH_LIMITS.maxQueryChars}
               data-testid="inspector-search-query"
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
+              onChange={(event) => {
+                searchId.current++;
+                setSearch(null);
+                setSearchQuery(event.target.value);
+              }}
             />
             <button type="submit" className="seo-action" data-testid="inspector-search-run" disabled={status !== 'ready' || searchQuery.trim() === ''}>
               {INSPECTOR_LABELS.searchRun}
             </button>
           </form>
           <SearchResults search={search} onChoose={(match) => void reveal(match.path)} />
+          {selectedPath && (
+            <p className="changes-note full-value" data-testid="inspector-path">
+              Selected ·{' '}
+              <bdi>
+                {Array.from({ length: selectedPath.length + 1 }, (_, i) => {
+                  const entry = tree.get(pathKey(selectedPath.slice(0, i)));
+                  return entry ? rowLabel(entry.row) : '';
+                })
+                  .filter(Boolean)
+                  .join(' › ')}
+              </bdi>
+            </p>
+          )}
           <ul className="inspector-tree" role="tree" aria-label={INSPECTOR_LABELS.tree} data-testid="inspector-tree" onKeyDown={onTreeKey}>
             {renderItem(ROOT_KEY, 1)}
           </ul>

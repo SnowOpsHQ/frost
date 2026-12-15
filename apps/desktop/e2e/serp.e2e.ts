@@ -79,6 +79,7 @@ async function ensurePack(): Promise<void> {
   await openPanel('serp');
   const status = page.getByTestId('serp-pack-status');
   if ((await status.getAttribute('data-version')) === String(PACK_VERSION)) return;
+  if (await page.locator('.serp-toolbox:not([open])').count()) await page.locator('.serp-toolbox > summary').click();
   await page.getByTestId('serp-pack-update').click();
   await expect(status).toHaveAttribute('data-version', String(PACK_VERSION), { timeout: READ_WAIT });
 }
@@ -126,6 +127,7 @@ test('serp-pack-update-installs', async () => {
   await load(searchUrl('green tea', '&gl=uk&hl=en'));
   await openPanel('serp');
   expect(packRequests()).toEqual([]);
+  if (await page.locator('.serp-toolbox:not([open])').count()) await page.locator('.serp-toolbox > summary').click();
   await page.getByTestId('serp-pack-update').click();
   await expect(page.getByTestId('serp-pack-status')).toHaveAttribute('data-version', String(PACK_VERSION), { timeout: READ_WAIT });
   await expect(page.getByTestId('serp-pack-status')).toHaveAttribute('data-source', 'remote');
@@ -135,6 +137,7 @@ test('serp-pack-update-installs', async () => {
   // The active tab is read again with the new pack at once.
   await expect(panelState()).toHaveAttribute('data-state', 'ready', { timeout: READ_WAIT });
   // A second check finds nothing newer.
+  if (await page.locator('.serp-toolbox:not([open])').count()) await page.locator('.serp-toolbox > summary').click();
   await page.getByTestId('serp-pack-update').click();
   await expect(page.getByTestId('serp-pack-outcome')).toHaveText(PACK_UPDATE_MESSAGES['not-newer'], { timeout: READ_WAIT });
   // Two checks: the pack and its signature twice, nothing more.
@@ -170,6 +173,9 @@ test('serp-composition-and-ownership', async () => {
   await expect(page.getByTestId('serp-ownership-note')).toHaveCount(0);
   // The results in page order.
   const results = await page.getByTestId('serp-result').evaluateAll((items) => items.map((item) => item.getAttribute('data-type')));
+  // seo-sheet-workflows.feature.md 12B. Both an ad and an organic result have position 1.
+  await expect(page.getByTestId('serp-result').first()).not.toContainText('Organic position');
+  await expect(page.getByTestId('serp-result').nth(2)).toContainText('Organic position 1');
   expect(results).toEqual(['ad', 'featured-snippet', 'organic', 'organic', 'people-also-ask', 'people-also-ask', 'organic']);
   // The tables are real table markup with header cells.
   await expect(page.getByTestId('serp-ownership-table').locator('thead th')).toHaveCount(4);
@@ -386,6 +392,7 @@ test('serp-intent-fake', async () => {
   await expect(page.getByTestId('serp-intent-confidence')).toHaveText(/^\d{1,3}%$/);
   // The Visibility panel's query box classifies any typed query, locally.
   await openPanel('visibility');
+  await page.locator('.visibility > details > summary').filter({ hasText: 'Query intent' }).click();
   await page.getByTestId('visibility-query-input').fill('how to brew green tea');
   await page.getByTestId('visibility-classify').click();
   await expect(page.getByTestId('visibility-intent-result')).toHaveAttribute('data-state', 'ready', { timeout: READ_WAIT });

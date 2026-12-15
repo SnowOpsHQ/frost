@@ -155,6 +155,9 @@ const AUDIT_WAIT = AUDIT_DEBOUNCE_MS + EXTRACT_TIMEOUT_MS + 5_000;
 async function showPanel(panel: 'overview' | 'on-page' | 'links' | 'images' | 'social'): Promise<void> {
   if ((await sidebar().getAttribute('data-open')) !== 'true' || (await page.getByTestId('seo-panel').getAttribute('data-panel')) !== panel) await railItem(panel).click();
   await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', panel);
+  if (panel === 'links' && (await page.getByTestId('seo-highlight-links').isHidden())) {
+    await page.locator('.seo-links summary').filter({ hasText: 'Highlight on page' }).click();
+  }
 }
 
 /** Loads `url` in the active tab and waits for its ready audit (On-Page shows its URL). */
@@ -377,13 +380,16 @@ test('social-fields-without-remote-requests', async () => {
   // The cards are drawn from the text, each from its own chain, with a placeholder image and its declared size.
   await expect(page.getByTestId('seo-social-card-title')).toHaveText('Share me: the open graph card');
   await expect(page.getByTestId('seo-social-card-large')).toContainText('What the card says under its headline.');
-  await expect(page.getByTestId('seo-social-large-sources')).toHaveText('Title from Open Graph · description from Open Graph');
+  await expect(page.getByTestId('seo-social-large-sources')).toHaveText('Title from Open Graph · description from Open Graph · image from Open Graph');
+  await page.getByRole('button', { name: 'Compare both' }).click();
   await expect(page.getByTestId('seo-social-summary-title')).toHaveText('A shorter title for the summary card');
-  await expect(page.getByTestId('seo-social-summary-sources')).toHaveText('Title from Twitter tags · description from Open Graph');
+  await expect(page.getByTestId('seo-social-summary-sources')).toHaveText('Title from Twitter tags · description from Open Graph · image from Twitter tags');
   await expect(page.getByTestId('seo-social-card-summary')).toContainText('Loopback Times');
   await expect(page.getByTestId('seo-social-summary-image-url')).toHaveText(`${site.origin}/tw-image.png`);
   await expect(page.getByTestId('seo-social-image-size')).toHaveText('Declared 1200 × 630 px');
-  for (const rule of ['og-image-not-https', 'twitter-card-missing']) await expect(page.locator(`[data-rule-id="${rule}"]`), rule).toHaveCount(1);
+  await expect(page.locator('[data-rule-id="twitter-card-missing"]')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'og:image needs a secure URL' })).toBeVisible();
+  await expect(page.locator('.seo-social .full-value')).toHaveText(`${site.origin}/og-image.png`);
   await expect(railItem('social')).toHaveAttribute('data-status', 'warn');
   expect(await sidebarElements()).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
   // Neither the chrome nor the page ever fetched the share images.

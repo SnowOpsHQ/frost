@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { socialPreview, type SeoAudit, type SocialCard, type SocialImage, type SocialSource } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SOCIAL_TAGS, type SocialTag } from '@app/specs/seo-limits.spec';
@@ -38,7 +39,7 @@ function Sources({ card, testId }: { readonly card: SocialCard; readonly testId:
   const part = (label: string, value: SocialCard['title']) => `${label} ${value.source === 'none' ? 'missing' : SOURCE_LABEL[value.source]}`;
   return (
     <p className="seo-note seo-card-source" data-testid={testId}>
-      {part('Title', card.title)} · {part('description', card.description)}
+      {part('Title', card.title)} · {part('description', card.description)} · image {card.image ? SOURCE_LABEL[card.image.source] : 'missing'}
     </p>
   );
 }
@@ -66,51 +67,80 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const preview = socialPreview(audit.page);
   const { large, summary } = preview;
   const site = preview.siteName ?? preview.domain;
-  const sameImage = large.image !== null && summary.image !== null && large.image.resolved === summary.image.resolved;
+  const [mode, setMode] = useState('Open Graph');
+  const insecure = audit.findings.find((f) => f.ruleId === 'og-image-not-https');
+  const sameImage = !!large.image?.resolved && summary.image !== null && large.image.resolved === summary.image.resolved;
   return (
     <div className="seo-social" data-testid="seo-social">
-      <PanelIssues audit={audit} categories={['social']} clean="Every social tag check passed." />
+      {insecure && (
+        <Section title="og:image needs a secure URL">
+          <bdi className="seo-mono full-value">{audit.page.social['og:image']}</bdi>
+          <p className="seo-note">Publish the image over HTTPS and verify it loads. Set og:image to that absolute URL.</p>
+          {large.image?.resolved && <UrlActions tabId={tab.id} audit={audit} url={large.image.resolved} openLabel="Open image" flash={flash} />}
+        </Section>
+      )}
+      {(!insecure || audit.findings.some((f) => f.category === 'social' && f !== insecure)) && (
+        <PanelIssues audit={audit} exclude={insecure?.ruleId} categories={['social']} clean="Every social tag check passed." />
+      )}
 
       <Section title="Share preview" testId="seo-social-preview">
+        <div className="seo-chips" role="group" aria-label="Preview">
+          {['Open Graph', 'Twitter', 'Compare both'].map((label) => (
+            <button type="button" className="seo-chip-button" aria-pressed={mode === label} key={label} onClick={() => setMode(label)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {sameImage && <p className="seo-note">Both cards share the same image.</p>}
         <p className="seo-note seo-preview-note">Drawn by frost from the tags. The page’s image is not loaded here.</p>
-        <p className="seo-card-heading">Large image card · Open Graph</p>
-        <figure className="seo-card seo-card-large" data-testid="seo-social-card-large">
-          <div className="seo-card-image" data-has-image={large.image !== null}>
-            <ImagePlaceholderArt />
-            <span className="seo-card-image-label">{large.image ? (preview.imageSize ?? 'Image') : 'No image'}</span>
-          </div>
-          <figcaption className="seo-card-body">
-            <PageText value={preview.domain.toUpperCase()} className="seo-card-domain" />
-            <PageText value={large.title.value || 'No title'} className="seo-card-title" lines={2} testId="seo-social-card-title" />
-            {large.description.value ? <PageText value={large.description.value} className="seo-card-description" lines={2} testId="seo-social-card-description" /> : null}
-          </figcaption>
-        </figure>
-        <Sources card={large} testId="seo-social-large-sources" />
-        <p className="seo-card-heading">Summary card · Twitter card tags</p>
-        <figure className="seo-card seo-card-summary" data-testid="seo-social-card-summary" data-card={preview.card ?? 'none'}>
-          <div className="seo-card-thumb" data-has-image={summary.image !== null}>
-            <ImagePlaceholderArt />
-          </div>
-          <figcaption className="seo-card-body">
-            <PageText value={summary.title.value || 'No title'} className="seo-card-title" lines={2} testId="seo-social-summary-title" />
-            {summary.description.value ? <PageText value={summary.description.value} className="seo-card-description" lines={2} /> : null}
-            <PageText value={site} className="seo-card-domain" />
-          </figcaption>
-        </figure>
-        <Sources card={summary} testId="seo-social-summary-sources" />
-        <dl className="seo-rows seo-card-sources">
-          <FactRow label="Card type" value={preview.card} testId="seo-social-card-type" />
-        </dl>
-        {large.image ? <CardImage label="Large card image" image={large.image} size={preview.imageSize} tab={tab} audit={audit} flash={flash} testId="seo-social-image" /> : null}
-        {summary.image && !sameImage ? <CardImage label="Summary card image" image={summary.image} tab={tab} audit={audit} flash={flash} testId="seo-social-summary-image" /> : null}
+        <div hidden={mode === 'Twitter'}>
+          <p className="seo-card-heading">Large image card · Open Graph</p>
+          <figure className="seo-card seo-card-large" data-testid="seo-social-card-large">
+            <div className="seo-card-image" data-has-image={large.image !== null}>
+              <ImagePlaceholderArt />
+              <span className="seo-card-image-label">{large.image ? (preview.imageSize ?? 'Image') : 'No image'}</span>
+            </div>
+            <figcaption className="seo-card-body">
+              <PageText value={preview.domain.toUpperCase()} className="seo-card-domain" />
+              <PageText value={large.title.value || 'No title'} className="seo-card-title" lines={2} testId="seo-social-card-title" />
+              {large.description.value ? <PageText value={large.description.value} className="seo-card-description" lines={2} testId="seo-social-card-description" /> : null}
+            </figcaption>
+          </figure>
+          <Sources card={large} testId="seo-social-large-sources" />
+        </div>
+        <div hidden={mode === 'Open Graph'}>
+          <p className="seo-card-heading">Summary card · Twitter card tags</p>
+          <figure className="seo-card seo-card-summary" data-testid="seo-social-card-summary" data-card={preview.card ?? 'none'}>
+            <div className="seo-card-thumb" data-has-image={summary.image !== null}>
+              <ImagePlaceholderArt />
+            </div>
+            <figcaption className="seo-card-body">
+              <PageText value={summary.title.value || 'No title'} className="seo-card-title" lines={2} testId="seo-social-summary-title" />
+              {summary.description.value ? <PageText value={summary.description.value} className="seo-card-description" lines={2} /> : null}
+              <PageText value={site} className="seo-card-domain" />
+            </figcaption>
+          </figure>
+          <Sources card={summary} testId="seo-social-summary-sources" />
+          <dl className="seo-rows seo-card-sources">
+            <FactRow label="Card type" value={preview.card} testId="seo-social-card-type" />
+          </dl>
+        </div>
+        {large.image && (sameImage || mode !== 'Twitter') ? (
+          <CardImage label="Large card image" image={large.image} size={preview.imageSize} tab={tab} audit={audit} flash={flash} testId="seo-social-image" />
+        ) : null}
+        {summary.image && !sameImage && mode !== 'Open Graph' ? (
+          <CardImage label="Summary card image" image={summary.image} tab={tab} audit={audit} flash={flash} testId="seo-social-summary-image" />
+        ) : null}
       </Section>
 
-      <Section title="Open Graph">
+      <details className="sheet-details">
+        <summary>Open Graph tags</summary>
         <TagRows tags={OG_TAGS} values={audit.page.social} ogUrl={audit.page.ogUrl} />
-      </Section>
-      <Section title="Twitter card">
+      </details>
+      <details className="sheet-details">
+        <summary>Twitter card tags</summary>
         <TagRows tags={TWITTER_TAGS} values={audit.page.social} />
-      </Section>
+      </details>
       <Flash message={message} testId="seo-social-flash" />
     </div>
   );

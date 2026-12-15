@@ -186,6 +186,9 @@ test('schema-valid-page-shows-clean-tree', async () => {
   await expect(items).toHaveCount(3);
   expect(await items.getByTestId('seo-entity-name').allTextContents()).toEqual(['Home', 'Shoes', 'Trail shoe']);
   // A nested node opens to its properties.
+  await page.locator('.block-index button').nth(2).click();
+  await expect(block(2)).toBeVisible();
+  await expect(block(0)).toBeHidden();
   const offer = prop(entity('Product'), 'offers').locator('[data-testid="seo-entity"][data-types="Offer"]');
   await expect(offer).toHaveAttribute('data-open', 'false');
   await offer.getByTestId('seo-entity-toggle').click();
@@ -203,6 +206,7 @@ test('schema-valid-page-shows-clean-tree', async () => {
   await expect(page.getByTestId('seo-schema-flash')).toHaveText('JSON copied');
   await block(2).locator('[data-testid="seo-schema-view"][data-view="tree"]').click();
   await expect(block(2).getByTestId('seo-schema-tree')).toBeVisible();
+  await expect(offer).toHaveAttribute('data-open', 'true');
 });
 
 test('schema-syntax-error-shows-location', async () => {
@@ -296,10 +300,12 @@ test('schema-hostile-page-is-bounded', async () => {
   const tops = markup.locator('[data-testid="seo-schema-tree-microdata"] > [data-testid="seo-entity"]');
   await expect(tops).toHaveCount(SCHEMA_PANEL_LIMITS.entitiesShown);
   await expect(markup.locator('[data-testid="seo-schema-tree-microdata"] > [data-testid="seo-entity"][data-open="true"]')).toHaveCount(SCHEMA_PANEL_LIMITS.openTopLevel);
+  await page.locator('.block-index button').filter({ hasText: 'Microdata' }).click();
   await markup.locator(':scope > [data-testid="seo-schema-show-more"]').click();
   await expect(tops).toHaveCount(2 * SCHEMA_PANEL_LIMITS.entitiesShown);
   const markupChars = await markup.getByTestId('seo-prop-value').evaluateAll((values) => values.reduce((sum, v) => sum + (v.textContent ?? '').length, 0));
   expect(markupChars).toBeLessThanOrEqual(SNAPSHOT_LIMITS.maxMarkupTotalChars);
+  await page.locator('.block-index button').first().click();
   // Copy JSON on the cut block copies what was kept, and says so.
   await block(0).getByTestId('seo-schema-copy').click();
   await expect(page.getByTestId('seo-schema-flash')).toHaveText('Partial text copied (the block was cut)');

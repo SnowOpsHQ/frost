@@ -205,7 +205,17 @@ function verdictOf(kind: GscInspectionCardKind, view: GscInspectionView): GscCod
 }
 
 /** "Google's view" (`index`) or "Detected by Google" (`rich`) for `url`; `auditCanonical`: the canonical frost read (Indexability). */
-export function GscInspectionCard({ kind, url, auditCanonical }: { readonly kind: GscInspectionCardKind; readonly url: string; readonly auditCanonical?: string | null }) {
+export function GscInspectionCard({
+  kind,
+  url,
+  auditCanonical,
+  onInspection,
+}: {
+  readonly onInspection?: (el: HTMLElement) => void;
+  readonly kind: GscInspectionCardKind;
+  readonly url: string;
+  readonly auditCanonical?: string | null;
+}) {
   const { status, entry, inspect, openLink } = useGscInspection(url);
   const [message, flash] = useFlash();
   const view = gscInspectionView({ gsc: status, url, entry, now: Date.now(), ...(kind === 'index' ? { auditCanonical: auditCanonical ?? null } : {}) });
@@ -226,6 +236,11 @@ export function GscInspectionCard({ kind, url, auditCanonical }: { readonly kind
           </Pill>
         ) : null}
       </header>
+      {onInspection && (
+        <button className="seo-link-button" type="button" data-testid="seo-index-inspection" onClick={(e) => onInspection(e.currentTarget)}>
+          URL Inspection in Search Console
+        </button>
+      )}
       <p className="gsc-inspect-message" data-testid="gsc-inspection-message">
         {view.copy.message}
       </p>

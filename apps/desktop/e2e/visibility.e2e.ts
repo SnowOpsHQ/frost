@@ -232,6 +232,7 @@ test('visibility-probes-stop', async () => {
 test('serp-intent-model-missing', async () => {
   await load(`${site.origin}/page`);
   await openVisibility();
+  await chrome.locator('.visibility > details > summary').filter({ hasText: 'Query intent' }).click();
   await chrome.getByTestId('visibility-query-input').fill('green tea price');
   await chrome.getByTestId('visibility-classify').click();
   await expect(chrome.getByTestId('visibility-intent-result')).toHaveAttribute('data-state', 'model-missing');
@@ -312,6 +313,10 @@ test('ai-readiness-static-score-before-probes', async () => {
   for (const [id, status] of Object.entries(STATIC_CHECKS)) await expect(aiCheck(id as AiReadinessCheckId)).toHaveAttribute('data-status', status);
   await expect(aiCheck('agent-reachability')).toHaveAttribute('data-status', 'not-checked');
   await expect(aiCheck('llms-txt')).toHaveAttribute('data-status', 'not-checked');
+  // seo-sheet-workflows.feature.md 13B. The shortcut discloses the request without initiating it.
+  await chrome.getByTestId('review-probes').click();
+  await expect(chrome.getByTestId('visibility-disclosure')).toBeFocused();
+  await expect(chrome.getByTestId('visibility-run')).toBeEnabled();
   // The Overview's tile says the same.
   await railItem('overview').click();
   await expect(chrome.getByTestId('ai-readiness-tile').getByTestId('ai-readiness-score')).toHaveText(String(score.score));

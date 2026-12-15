@@ -66,32 +66,32 @@ export function ScreenshotControls({ tab, projectId, announce, saved }: {
 
   return (
     <div className="changes-shot" data-testid="screenshot-controls" data-running={running ?? ''}>
-      <div className="changes-shot-row" role="group" aria-labelledby={labelId}>
-        <span className="changes-shot-label" id={labelId}>
-          Screenshot
-        </span>
-        <div className="seo-segmented changes-shot-kinds">
-          {KINDS.map(({ kind, label }) => (
-            <button
-              key={kind}
-              type="button"
-              className="seo-segment changes-shot-kind-button"
-              data-testid={`screenshot-${kind}`}
-              data-busy={running === kind}
-              disabled={!enabled}
-              // The full page's note is said with it, and shown below.
-              title={kind === 'full' ? FULL_PAGE_SCROLL_NOTE : undefined}
-              aria-describedby={kind === 'full' ? noteId : undefined}
-              onClick={() => take(kind)}
-            >
-              {running === kind && kind !== 'area' ? 'Saving…' : label}
-            </button>
-          ))}
+      <details className="sheet-details">
+        <summary id={labelId}>Screenshots{running && ' · In progress'}</summary>
+        <p className="changes-note changes-shot-note" id={noteId} data-testid="screenshot-full-note">
+          {FULL_PAGE_SCROLL_NOTE}
+        </p>
+        <div className="changes-shot-row" role="group" aria-labelledby={labelId}>
+          <div className="seo-segmented changes-shot-kinds">
+            {KINDS.map(({ kind, label }) => (
+              <button
+                key={kind}
+                type="button"
+                className="seo-segment changes-shot-kind-button"
+                data-testid={`screenshot-${kind}`}
+                data-busy={running === kind}
+                disabled={!enabled}
+                // Explain scrolling before capture.
+                title={kind === 'full' ? FULL_PAGE_SCROLL_NOTE : undefined}
+                aria-describedby={kind === 'full' ? noteId : undefined}
+                onClick={() => take(kind)}
+              >
+                {running === kind && kind !== 'area' ? 'Saving…' : label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      <p className="changes-note changes-shot-note" id={noteId} data-testid="screenshot-full-note">
-        {FULL_PAGE_SCROLL_NOTE}
-      </p>
+      </details>
       {running === 'area' ? (
         <div className="changes-shot-selecting" role="status" aria-live="polite" data-testid="screenshot-area-hint">
           <span>{AREA_SELECT_HINT}</span>

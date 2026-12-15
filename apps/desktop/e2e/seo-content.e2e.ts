@@ -383,18 +383,22 @@ test('serp-preview-schema-facts-and-variants', async () => {
   const variant = (name: string) => page.locator(`[data-testid="seo-serp-variant"][data-variant="${name}"]`);
   const card = page.getByTestId('seo-serp-variant-card');
   const lines = () => card.getByTestId('seo-serp-card-line').allTextContents();
+  await page.locator('.format-menu summary').click();
   await variant('top-stories').click();
   await expect(card).toHaveAttribute('data-variant', 'top-stories');
   await expect(page.getByTestId('seo-serp-desktop')).toHaveCount(0);
   expect(await lines()).toEqual(['L' + RICH_SITE_NAME, 'How to brew sencha', 'Mar 4, 2025']);
+  await page.locator('.format-menu summary').click();
   await variant('video').click();
   await expect(card).toHaveAttribute('data-variant', 'video');
   expect(await lines()).toEqual(['2:05', 'Brewing sencha in two minutes', `${RICH_SITE_NAME} · Mar 1, 2025`]);
+  await page.locator('.format-menu summary').click();
   await variant('recipe').click();
   await expect(card).toHaveAttribute('data-variant', 'recipe');
   expect(await lines()).toEqual(['Iced sencha', 'L' + RICH_SITE_NAME, '1 hr 10 min · Makes 2 glasses']);
   await expect(page.getByTestId('seo-serp-preview-note')).toHaveText(SERP_PREVIEW_NOTE);
   expect(await sidebar().evaluate((root) => root.querySelectorAll('img').length)).toBe(0);
+  await page.locator('.format-menu summary').click();
   await variant('standard').click();
   await expect(page.getByTestId('seo-serp-desktop')).toBeVisible();
 
@@ -551,10 +555,12 @@ test('delete-all-notes-and-clear-browsing-data', async () => {
   // The panel's "Delete all notes": cancelled, nothing goes; confirmed, every note goes.
   await writeNotes();
   calls = await stubMessageBoxes([{ response: 1, checkboxChecked: false }, { response: 0, checkboxChecked: false }]);
+  await page.getByTestId('seo-content-notes').locator('summary').click();
   await page.getByTestId('seo-notes-delete-all').click();
   await expect(page.getByTestId('seo-content-flash')).toHaveText('Nothing was deleted');
   expect((await calls())[0]).toMatchObject({ message: 'Delete all content notes?' });
   expect(await storedNotes()).toEqual({ query: 'loose leaf', drafts: 1 });
+  await page.getByTestId('seo-content-notes').locator('summary').click();
   await page.getByTestId('seo-notes-delete-all').click();
   await expect(page.getByTestId('seo-content-flash')).toHaveText('Every content note deleted');
   // The open panel drops them at once.
