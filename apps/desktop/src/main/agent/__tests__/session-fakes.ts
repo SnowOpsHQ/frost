@@ -9,7 +9,7 @@ import { AgentE2eScriptSchema } from '@app/specs/agent-e2e-script.schema';
 import type { MainToRuntimeMessage } from '@app/specs/agent-protocol.schema';
 import type { AgentState } from '@app/specs/agent-session.spec';
 import { createDefaultAgentEntitlements, type AgentEntitlements } from '../entitlements';
-import { createAgent } from '../index';
+import { createAgent, type CreateAgentDeps } from '../index';
 import type { McpManager } from '../mcp';
 import { createAgentSession, type AgentSessionDeps } from '../session';
 import { createAttachedTabs } from '../tools/attached-tabs';
@@ -24,6 +24,9 @@ export async function setupSession(
   options: {
     steps?: unknown[];
     key?: boolean;
+    /** With a fake CLI, exercise the real runtime model adapter and proxy. */
+    runCli?: CreateAgentDeps['runCli'];
+    cliAvailable?: AgentSessionDeps['cliAvailable'];
     scripted?: boolean;
     entitlements?: AgentEntitlements;
     outcomes?: Parameters<typeof createFakeRunner>[0];
@@ -57,7 +60,7 @@ export async function setupSession(
     child.onPort = (port: FakePort) => {
       const runtimePort: RuntimePort = { post: (message) => port.postMessage(message), onMessage: (listener) => port.on('message', (event: { data: unknown }) => listener(event.data)) };
       runtimeSide = runtimePort;
-      startRuntime(runtimePort, { modelFactory: createScriptedModelFactory(script), lockdown: { removed: ['fetch', 'WebSocket', 'EventSource'], failed: [], permissionModel: false } });
+      startRuntime(runtimePort, { ...(options.runCli ? {} : { modelFactory: createScriptedModelFactory(script) }), lockdown: { removed: ['fetch', 'WebSocket', 'EventSource'], failed: [], permissionModel: false } });
     };
   });
   const entitlements = options.entitlements ?? createDefaultAgentEntitlements();
@@ -86,6 +89,7 @@ export async function setupSession(
         }),
       },
     },
+    ...(options.runCli ? { runCli: options.runCli } : {}),
     userData: '/user-data',
     buildDir: '/app/.vite/build',
     packaged: true,
@@ -109,6 +113,7 @@ export async function setupSession(
   let ids = 0;
   const session = createAgentSession({
     host: agent.host,
+    ...(options.cliAvailable ? { cliAvailable: options.cliAvailable } : {}),
     approvals: agent.approvals,
     credentials: agent.credentials,
     settings: agent.settings,

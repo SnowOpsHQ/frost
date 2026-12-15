@@ -17,6 +17,7 @@ import { createMcpManager, createMcpSecrets, createMemoryMcpStore, nodeMcpDeps, 
 import type { AiSearchContext } from '@app/specs/ai-search.spec';
 import { resolveAgentPorts, type AgentPorts } from './ports';
 import { createAgent, type AgentElectron } from './index';
+import { cliAvailable, runCli } from './cli';
 import { createAgentSession } from './session';
 import { createAgentCheckPort, type AgentSessionWithChecks } from './check-port';
 import { createSkillFiles, type SkillFileDialogs, type SkillFilesFs } from './skill-files';
@@ -218,6 +219,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
   });
   const agent = createAgent({
     electron: deps.electron,
+    ...(e2eAgentScript === null ? { runCli } : {}),
     userData: deps.app.getPath('userData'),
     buildDir: deps.buildDir,
     packaged: deps.app.isPackaged,
@@ -256,6 +258,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
   };
   const session = createAgentSession({
     host: agent.host,
+    cliAvailable,
     approvals: agent.approvals,
     credentials,
     settings: agent.settings,
