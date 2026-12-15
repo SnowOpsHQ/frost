@@ -493,7 +493,10 @@ function PanelBody({
   if (panel === 'changes') return <Changes tab={tab} response={response} />; // Phase 6: history shows whatever the audit's state.
   if (panel === 'inspector') return <Inspector tab={tab} />; // Phase 6 Task 8: the page's DOM, whatever the audit's state.
   // Search Console has no rules: it does not wait for the audit (`gsc-panel.feature.md`).
-  if (panel === 'search-console') return <GscPanel tab={tab} inspection={inspection} />;
+  if (panel === 'search-console') {
+    const canonical = response?.status === 'ready' ? response.audit.indexability.canonical.effective : undefined;
+    return <GscPanel tab={tab} inspection={inspection} auditCanonical={canonical} />;
+  }
   if (!tab || response === null) return <Hint testId="seo-empty" title="No page yet" message="Open a web page and frost audits it here: a health score, ranked issues and what search engines read." />;
   if (response.status === 'pending') return <Skeleton />;
   if (response.status === 'unavailable') {
@@ -525,7 +528,7 @@ function PanelBody({
         <>
           <AuditProfileNote renderProfile={response.renderProfile ?? null} tabOverrides={response.tabOverrides ?? null} />
           <Overview
-            accessibility={a11yView(response.accessibilityRun ?? IDLE_A11Y_RUN, response.audit.compliance.accessibility).kind}
+            accessibility={a11yView(response.accessibilityRun ?? IDLE_A11Y_RUN, response.audit.compliance.accessibility)}
             key={`${tab.id}:${response.audit.takenAt}`}
             restore={position}
             visible={visible}
@@ -563,9 +566,11 @@ export function SeoSidebar({
 }) {
   const [panel, setPanel] = useState<SeoPanelId>(DEFAULT_SEO_PANEL);
   const sample = panel === 'overview' ? sampleOutline : null;
-  // An in-sheet drill-down belongs only to the originating document and audit.
+  // An Overview finding belongs only to the originating document and audit.
   const [inspection, setInspection] = useState<{ key: string; position: FindingPosition } | null>(null);
   const auditKey = (open || folded) && tab && response?.status === 'ready' ? `${tab.id}:${tab.documentSeq}:${response.audit.takenAt}:${response.audit.url}` : null;
+  // Shortcuts follow a document across rescoring. Only a finding needs an exact audit timestamp.
+  const documentKey = tab ? `${tab.id}:${tab.documentSeq}:${tab.url.split('#')[0]}` : null;
   const [route, setRoute] = useState<{ key: string; origin: SeoPanelId; source: string; scroll: number; destination: string } | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -575,12 +580,15 @@ export function SeoSidebar({
   const [requested, setRequested] = useState(false);
   useLayoutEffect(() => {
     setExpanded(false);
-    setCopied('');
     const el = body.current;
-    if (route && route.key !== auditKey) setRoute(null);
+    if (route && route.key !== documentKey) {
+      // Leave the dedicated inspection view without mounting Search Console performance.
+      if (route.origin === 'indexability' && panel === 'search-console') setPanel('indexability');
+      setRoute(null);
+    }
     if (!el) return;
     const returning = route?.origin === panel;
-    if (!route || route.key !== auditKey) {
+    if (!route || route.key !== documentKey) {
       // Overview restores the exact evidence position in its own layout effect.
       if (panel !== 'overview' || inspection?.key !== auditKey) el.scrollTop = 0;
       return;
@@ -593,10 +601,11 @@ export function SeoSidebar({
       if (!returning) target.scrollIntoView({ block: 'nearest' });
     }
     if (returning) setRoute(null);
-  }, [panel, auditKey]);
+  }, [panel, documentKey]);
+  useEffect(() => setCopied(''), [tab?.url, panel]);
   const shortcut: Shortcut = (to, source, destination) => {
-    if (!auditKey) return;
-    setRoute({ key: auditKey, origin: panel, source: source.dataset.testid!, scroll: body.current?.scrollTop ?? 0, destination });
+    if (!documentKey) return;
+    setRoute({ key: documentKey, origin: panel, source: source.dataset.testid!, scroll: body.current?.scrollTop ?? 0, destination });
     setInspection(null);
     setPanel(to);
   };
@@ -782,7 +791,7 @@ export function SeoSidebar({
                   type="button"
                   className="seo-toggle"
                   onClick={() => {
-                    void actions.copyValue(tab.id, auditRef(ready.audit), 'url').then((ok) => setCopied(ok ? 'Copied' : 'Could not copy'));
+                    void actions.copyUrl(tab.id, auditRef(ready.audit), { currentPage: true }).then((ok) => setCopied(ok ? 'Copied' : 'Could not copy'));
                   }}
                 >
                   Copy URL
@@ -791,7 +800,7 @@ export function SeoSidebar({
               <span role="status">{copied}</span>
             </div>
           )}
-          {route && route.key === auditKey && panel !== route.origin && (
+          {route && route.key === documentKey && panel !== route.origin && (
             <button className="seo-link-button finding-back" type="button" onClick={() => setPanel(route.origin)}>
               <ChevronIcon /> Back to {PANEL_LABELS.get(route.origin)}
             </button>
@@ -806,7 +815,7 @@ export function SeoSidebar({
               <SheetStatus.Provider value={setToolStatus}>
                 <PanelBody
                   retry={rerun}
-                  inspection={route?.origin === 'indexability' && route.key === auditKey}
+                  inspection={route?.origin === 'indexability'}
                   shortcut={shortcut}
                   tab={tab}
                   panel={panel}

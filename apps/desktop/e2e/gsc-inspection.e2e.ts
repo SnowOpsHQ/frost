@@ -186,6 +186,11 @@ test('inspection-only-on-click', async () => {
   await page.getByRole('button', { name: 'Back to Indexability' }).click();
   await expect(page.getByTestId('seo-index-inspection')).toBeFocused();
   expect(google.queries).toHaveLength(reads);
+  await page.getByTestId('seo-index-inspection').click();
+  await load('/guide/moved');
+  await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', 'indexability');
+  expect(google.queries).toHaveLength(reads);
+  await load('/guide/tea#brewing');
   await openPanel('schema');
   await expect(card('rich')).toHaveAttribute('data-state', 'idle');
   await openPanel('indexability');
@@ -244,6 +249,14 @@ test('inspection-index-and-canonical-card', async () => {
   else await expect(railItem('indexability')).toHaveAttribute('data-status', status);
   // Google's strings are inert, isolated text.
   expect(await index.locator('[data-google-text]').evaluateAll((nodes) => nodes.every((node) => node.tagName === 'BDI' && node.getAttribute('dir') === 'auto' && node.children.length === 0))).toBe(true);
+
+  // The dedicated inspection route keeps the same canonical and never falls through to performance.
+  const reads = google.queries.length;
+  await page.getByTestId('seo-index-inspection').click();
+  await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', 'search-console');
+  await expect(card('index').getByTestId('gsc-inspection-audit-canonical')).toHaveText(url('/guide/moved'));
+  await page.getByRole('button', { name: 'Back to Indexability' }).click();
+  expect(google.queries).toHaveLength(reads);
 
   // "Open in Search Console": main opens its own cached link (on Google's host); the chrome never has it.
   const link = (fakeInspection(url('/guide/moved'), `${site.origin}/`) as { inspectionResult: { inspectionResultLink: string } }).inspectionResult.inspectionResultLink;

@@ -16,7 +16,7 @@ import type { A11yViolation, InsecureResource } from '@app/specs/seo-snapshot.sp
 import { OpenTabIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
-import { a11yLiveText, a11yNote, a11yView, countLabel, mixedNote, elapsedSeconds, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySignals, securitySummary, type A11yView } from '../../compliance-view';
+import { a11yLiveText, a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySignals, securitySummary, type A11yView } from '../../compliance-view';
 import type { Tone } from '../../indexability-view';
 import { formatCount, openableUrl } from '../../seo-view';
 import { Issue } from './Overview';
@@ -59,7 +59,7 @@ function Pill({ tone, children, testId }: { readonly tone: Tone; readonly childr
 
 // ---- Security ------------------------------------------------------------------------------------
 
-function SecurityVerdictCard({ security, status }: { readonly status: A11yView['kind']; readonly security: SecurityReport }) {
+function SecurityVerdictCard({ security, status }: { readonly status: A11yView; readonly security: SecurityReport }) {
   const Icon = VERDICT_ICON[security.verdict];
   return (
     <section className="seo-verdict seo-sec-verdict" data-testid="seo-security-verdict" data-verdict={security.verdict}>
@@ -75,7 +75,7 @@ function SecurityVerdictCard({ security, status }: { readonly status: A11yView['
         </span>
       </div>
       <p className="seo-verdict-summary">{securitySummary(security)}</p>
-      <p className="seo-note">Accessibility · {status === 'idle' ? 'Not run' : status === 'running' || status === 'scoring' ? 'Checking…' : status === 'results' ? 'Run complete' : 'Incomplete'}</p>
+      <p className="seo-note">Accessibility · {a11ySummary(status)}</p>
       <ul className="seo-signals" aria-label="Security signals">
         {securitySignals(security).map((signal) => (
           <li key={signal.id} className="seo-signal" data-signal={signal.id} data-tone={signal.tone} data-testid={`seo-security-signal-${signal.id}`}>
@@ -450,7 +450,7 @@ export function Compliance({ audit, tab, run }: { readonly audit: SeoAudit; read
   const { security, accessibility } = audit.compliance;
   return (
     <div className="seo-index seo-compliance" data-testid="seo-compliance">
-      <SecurityVerdictCard security={security} status={a11yView(run, accessibility).kind} />
+      <SecurityVerdictCard security={security} status={a11yView(run, accessibility)} />
       <SecurityFindings audit={audit} security={security} />
       <AccessibilityCard tab={tab} run={run} report={accessibility} flash={flash} />
       <details className="sheet-details">

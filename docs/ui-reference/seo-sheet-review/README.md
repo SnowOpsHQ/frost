@@ -10,7 +10,7 @@ a plain-text list. Picks are local to that viewer and never apply changes to Fro
 
 **Restore navigation.** At 1280 × 600, open Changes, unpin it and switch to Images.
 In that state More Panels starts 126 px below the visible SEO Rail. Scrolling the
-wheel over the icons leaves the scroll offset at zero. The [rail overflow rule](../../../apps/desktop/src/renderer/styles.css#L10170)
+wheel over the icons leaves the scroll offset at zero. The [rail overflow rule](https://github.com/SnowOpsHQ/frost/blob/d1286ee283f6f04c8e526d5cb59d73098119f95a/apps/desktop/src/renderer/styles.css#L10170-L10178)
 only enables scrolling while Changes is present. [17A](index.html#17A) keeps More
 Panels reachable regardless of the saved pins. Verify this first with a short window,
 then with the SEO Devtools Drawer open.

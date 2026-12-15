@@ -1313,8 +1313,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
         const tab = strip.tabs.find((t) => t.id === tabId);
         return tab !== undefined && highlights.set(tab, mode, phrase);
       },
-      // All three copy only what the tab's ready audit holds, through main's clipboard, and only from
-      // the audit the panel shows (`SeoAuditRefSchema`).
+      // Main owns the clipboard and verifies the audit shown in the SEO Sheet for every copy.
       copyLinksCsv: (tabId, shown, filter, brokenOnly) => {
         const response = audits.response(strip.tabs.find((tab) => tab.id === tabId));
         if (!options.clipboard || response.status !== 'ready' || !sameAudit(response.audit, shown)) return null;
@@ -1327,8 +1326,10 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       },
       copyUrl: (tabId, shown, url) => {
         const response = audits.response(strip.tabs.find((tab) => tab.id === tabId));
-        if (!options.clipboard || response.status !== 'ready' || !sameAudit(response.audit, shown) || !pageUrls(response.audit.page).has(url)) return false;
-        options.clipboard.writeText(url);
+        if (!options.clipboard || response.status !== 'ready' || !sameAudit(response.audit, shown)) return false;
+        if (typeof url === 'string' && !pageUrls(response.audit.page).has(url)) return false;
+        // The displayed address is credential-free and includes the current fragment even when the snapshot is older.
+        options.clipboard.writeText(typeof url === 'string' ? url : response.url);
         return true;
       },
       copySchemaJson: (tabId, shown, index) => {

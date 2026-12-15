@@ -186,7 +186,8 @@ test('link-check-statuses-e2e', async () => {
   expect(checkRequests(['/ok', '/missing']).map((entry) => entry.method)).toEqual(expect.arrayContaining(['HEAD']));
   expect(checkRequests(['/blocked/x'])).toEqual([]);
   // The finished check re-scores the audit: the broken link is an issue.
-  await expect.poll(() => issueIds('[data-testid="seo-links"]'), { timeout: AUDIT_WAIT }).toEqual(expect.arrayContaining(['links-broken']));
+  await expect.poll(() => issueIds('[data-testid="seo-link-checks"]'), { timeout: AUDIT_WAIT }).toEqual(expect.arrayContaining(['links-broken', 'links-internal-redirect']));
+  expect(await issueIds('[data-testid="seo-links-section"]')).not.toContain('links-broken');
   // Broken only.
   await page.getByTestId('seo-links-broken-only').click();
   await expect(page.getByTestId('seo-links-shown')).toHaveAttribute('data-count', '1');

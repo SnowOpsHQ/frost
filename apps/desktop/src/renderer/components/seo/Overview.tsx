@@ -5,7 +5,7 @@ import type { TabState } from '@app/specs/browser.spec';
 import { PAGE_TYPE_COPY } from '@app/specs/page-type.spec';
 import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORIES, SEO_CATEGORY_LABELS, SEO_SEVERITIES, type SeoCategory } from '@app/specs/seo-rules.spec';
 import { SEO_PANELS, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
-import type { A11yView } from '../../compliance-view';
+import { a11ySummary, type A11yView } from '../../compliance-view';
 import { aiTileView } from '../../ai-readiness-view';
 import { usePageIntent } from '../../hooks/usePageIntent';
 import { useProbes } from '../../hooks/useSerp';
@@ -78,11 +78,11 @@ function SearchPreview({ audit }: { readonly audit: SeoAudit }) {
 }
 
 /** Each category's checks at a glance: passed, or its worst finding's severity and how many failed. */
-function CategoryGrid({ audit, accessibility }: { readonly audit: SeoAudit; readonly accessibility: A11yView['kind'] }) {
+function CategoryGrid({ audit, accessibility }: { readonly audit: SeoAudit; readonly accessibility: A11yView }) {
   const rows = SEO_CATEGORIES.map((category: SeoCategory) => {
     const findings = audit.findings.filter((f) => f.category === category);
     const worst = SEO_SEVERITIES.find((severity) => findings.some((f) => f.severity === severity));
-    const unchecked = category === 'accessibility' && accessibility !== 'results';
+    const unchecked = category === 'accessibility' && (accessibility.kind !== 'results' || accessibility.report.partial);
     return { category, unchecked, findings: findings.length, worst };
   });
   return (
@@ -92,13 +92,15 @@ function CategoryGrid({ audit, accessibility }: { readonly audit: SeoAudit; read
       </header>
       <ul className="seo-categories" data-testid="seo-categories">
         {rows.map((row) => (
-          <li key={row.category} className="seo-category" data-status={row.unchecked ? 'unchecked' : (row.worst ?? 'pass')} data-category={row.category} data-count={row.findings}>
+          <li key={row.category} className="seo-category" data-status={row.worst ?? (row.unchecked ? 'unchecked' : 'pass')} data-category={row.category} data-count={row.findings}>
             <span className="seo-category-dot" aria-hidden="true">
               {row.unchecked || row.worst ? null : <PassCheck />}
             </span>
             <span className="seo-category-name">{SEO_CATEGORY_LABELS[row.category]}</span>
             {row.unchecked ? (
-              <span className="seo-category-state">{accessibility === 'running' || accessibility === 'scoring' ? 'Running' : accessibility === 'idle' ? 'Not run' : 'Incomplete'}</span>
+              <span className="seo-category-state">
+                {a11ySummary(accessibility)}{row.findings > 0 && ` · ${plural(row.findings, ['issue', 'issues'])}`}
+              </span>
             ) : row.worst ? (
               <span className="seo-category-state">{plural(row.findings, ['issue', 'issues'])}</span>
             ) : (
@@ -346,7 +348,7 @@ export function Overview({
   onOpenPanel,
   visible = true,
   restore,
-  accessibility = 'idle',
+  accessibility = { kind: 'idle' },
   notesGeneration,
 }: {
   readonly audit: SeoAudit;
@@ -354,7 +356,7 @@ export function Overview({
   /** Opens another panel of the sidebar (the AI-readiness tile opens Visibility). */
   readonly onOpenPanel: (panel: SeoPanelId, from?: FindingPosition) => void;
   readonly visible?: boolean;
-  readonly accessibility?: A11yView['kind'];
+  readonly accessibility?: A11yView;
   readonly restore?: FindingPosition;
   /** Main's content notes generation (`BrowserState.contentNotesGeneration`), for the target query. */
   readonly notesGeneration?: number;

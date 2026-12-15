@@ -5,11 +5,11 @@ import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter
 import { CopyIcon, SearchIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { formatCount, linkQuery } from '../../seo-view';
-import { auditRef, Flash, HighlightToggle, PanelIssues, UrlActions, useFlash } from './actions';
+import { auditRef, Flash, HighlightToggle, IssueList, UrlActions, useFlash } from './actions';
 import { PageText } from './parts';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the link check, its row status and "Broken only".
 import type { LinkCheckResult } from '@app/specs/seo-checks.spec';
-import { IDLE_LINK_RUN } from '@app/specs/seo-checks.spec';
+import { CHECKS_RULE_SPECS, IDLE_LINK_RUN } from '@app/specs/seo-checks.spec';
 import { checksFor, linkResultIndex } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { LinkChecks, LinkStatusChip } from './LinkChecks';
@@ -19,6 +19,7 @@ import { LinkChecks, LinkStatusChip } from './LinkChecks';
 // Copy as CSV (main formats the rows shown, "Broken only" included, and writes its own clipboard); the highlight toggle.
 // Every href is text: a row opens its actions (open in a background tab through main, copy).
 
+const DESTINATION_RULES: ReadonlySet<string> = new Set(CHECKS_RULE_SPECS.filter((rule) => rule.category === 'links').map((rule) => rule.id));
 const TYPE_LABELS: Readonly<Record<LinkTypeFilter, string>> = { all: 'All', internal: 'Internal', external: 'External', other: 'Other' };
 const REL_LABELS: Readonly<Record<LinkRelFilter, string>> = { all: 'Any rel', nofollow: 'nofollow', sponsored: 'sponsored', ugc: 'ugc', followed: 'Followed (none of them)' };
 const KIND_TAG: Readonly<Record<PageLink['kind'], string>> = { internal: 'int', external: 'ext', other: 'other' };
@@ -78,6 +79,9 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
   const counts = useMemo(() => linkCounts(list), [list]);
   const rows = useMemo(() => filterLinks(list, filter), [list, type, rel, filter.query]);
   const capped = page.links.total > list.length;
+  const findings = audit.findings.filter((finding) => finding.category === 'links');
+  const markup = findings.filter((finding) => !DESTINATION_RULES.has(finding.ruleId));
+  const destinations = findings.filter((finding) => DESTINATION_RULES.has(finding.ruleId));
   const linkRun = checksFor(useChecks(tab.id), tab.id)?.links ?? IDLE_LINK_RUN;
   const resultOf = useMemo(() => linkResultIndex(linkRun), [linkRun]);
   const [brokenOnly, setBrokenOnly] = useState(false);
@@ -89,11 +93,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
           <h3 className="seo-section-title">Link markup</h3>
           <span className="seo-note">{linkRun.status === 'idle' ? 'Destinations unchecked' : `${linkRun.settled} of ${linkRun.total} checked`}</span>
         </header>
-        {audit.findings.some((f) => f.category === 'links') ? (
-          <PanelIssues audit={audit} categories={['links']} clean="" title="Markup findings" />
-        ) : (
-          <p className="seo-note">No markup issues found.</p>
-        )}
+        {markup.length ? <IssueList findings={markup} /> : <p className="seo-note">No markup issues found.</p>}
         {capped ? (
           <p className="seo-note" data-testid="seo-links-capped">
             Showing the first {formatCount(list.length)} of {formatCount(page.links.total)} links.
@@ -103,6 +103,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
 
       <LinkChecks
         tab={tab}
+        findings={destinations}
         run={linkRun}
         brokenOnly={brokenOnly}
         onBrokenOnly={(on) => {

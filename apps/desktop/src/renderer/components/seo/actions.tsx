@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SeoAudit } from '@app/seo-core';
+import type { Finding, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoCategory } from '@app/specs/seo-rules.spec';
 import type { HighlightMode } from '@app/specs/seo-sidebar.spec';
@@ -19,13 +19,11 @@ export function PanelIssues({
   categories,
   clean,
   testId,
-  title = 'Issues',
   exclude,
 }: {
   readonly audit: SeoAudit;
   readonly categories: readonly SeoCategory[];
   readonly clean: string;
-  readonly title?: string;
   readonly exclude?: string;
   readonly testId?: string;
 }) {
@@ -33,19 +31,25 @@ export function PanelIssues({
   return (
     <section className="seo-issues" data-testid={testId}>
       <header className="seo-section-head">
-        <h3 className="seo-section-title">{title}</h3>
+        <h3 className="seo-section-title">Issues</h3>
         {mine.length > 0 ? <span className="seo-badge">{formatCount(mine.length)}</span> : null}
       </header>
       {mine.length === 0 ? (
         <p className="seo-empty-line seo-all-clear-line">{clean}</p>
       ) : (
-        <ol className="seo-issue-list">
-          {mine.map((finding) => (
-            <Issue key={finding.ruleId} finding={finding} />
-          ))}
-        </ol>
+        <IssueList findings={mine} />
       )}
     </section>
+  );
+}
+
+export function IssueList({ findings }: { readonly findings: readonly Finding[] }) {
+  return (
+    <ol className="seo-issue-list">
+      {findings.map((finding) => (
+        <Issue key={finding.ruleId} finding={finding} />
+      ))}
+    </ol>
   );
 }
 

@@ -424,7 +424,7 @@ function Queries({ view, metric }: { readonly view: GscPanelView; readonly metri
   );
 }
 
-export function GscPanel({ tab, inspection }: { readonly inspection?: boolean; readonly tab: TabState | undefined }) {
+export function GscPanel({ tab, inspection, auditCanonical }: { readonly inspection?: boolean; readonly auditCanonical?: string | null; readonly tab: TabState | undefined }) {
   const gsc = useGscStatus();
   const prefs = useSyncExternalStore(gscPrefs.subscribe, gscPrefs.get);
   const base = { gsc, url: tab?.url ?? '', prefs, answers: null, pending: false, now: Date.now() };
@@ -443,7 +443,7 @@ export function GscPanel({ tab, inspection }: { readonly inspection?: boolean; r
     return (
       <div className="gsc" data-testid="gsc-panel">
         <h3 className="seo-section-title">URL Inspection</h3>
-        <GscInspectionCard kind="index" url={tab.url} />
+        <GscInspectionCard kind="index" url={tab.url} auditCanonical={auditCanonical} />
       </div>
     );
   const act = (action: GscPanelAction) => {

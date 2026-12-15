@@ -90,6 +90,7 @@ async function startSchemaServer() {
     const pathname = new URL(request.url ?? '/', 'http://x').pathname;
     const html = (body: string) => response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(body);
     if (pathname === '/valid') html(VALID_PAGE(origin));
+    else if (pathname === '/optional') html(page_('Organization', ld({ ...ORGANIZATION(origin), sameAs: undefined })));
     else if (pathname === '/malformed') html(MALFORMED_PAGE);
     else if (pathname === '/microdata') html(MICRODATA_PAGE);
     else if (pathname === '/hostile') html(HOSTILE_PAGE);
@@ -207,6 +208,15 @@ test('schema-valid-page-shows-clean-tree', async () => {
   await block(2).locator('[data-testid="seo-schema-view"][data-view="tree"]').click();
   await expect(block(2).getByTestId('seo-schema-tree')).toBeVisible();
   await expect(offer).toHaveAttribute('data-open', 'true');
+});
+
+// seo-sheet-workflows.feature.md 07B. The destination tree must be visible when focus moves.
+test('schema-suggestion-leaves-raw-and-focuses-node', async () => {
+  await audit(`${site.origin}/optional`);
+  await block(0).locator('[data-testid="seo-schema-view"][data-view="raw"]').click();
+  await expect(block(0).getByTestId('seo-schema-raw')).toBeVisible();
+  await page.getByRole('button', { name: /Review optional properties/ }).click();
+  await expect(entity('Organization').getByTestId('seo-entity-toggle')).toBeFocused();
 });
 
 test('schema-syntax-error-shows-location', async () => {

@@ -449,9 +449,14 @@ export type SeoLinksCsvInput = z.infer<typeof SeoLinksCsvInputSchema>;
 /**
  * `seo.copyUrl` input: the tab, the audit the panel shows, and a URL that audit lists, parsed
  * (`pageUrls`: a link's `href`, an image's `src`, the canonical, `og:url` or a social image, each
- * as `URL.href`). Any other value copies nothing.
+ * as `URL.href`). The SEO Sheet header can instead request the current display address from
+ * main with `{ currentPage: true }`. The renderer never supplies its own unrestricted string.
  */
-export const SeoCopyUrlInputSchema = z.strictObject({ tabId: z.int().positive(), audit: SeoAuditRefSchema, url: urlText.min(1) });
+export const SeoCopyUrlInputSchema = z.strictObject({
+  tabId: z.int().positive(),
+  audit: SeoAuditRefSchema,
+  url: z.union([urlText.min(1), z.strictObject({ currentPage: z.literal(true) })]),
+});
 export type SeoCopyUrlInput = z.infer<typeof SeoCopyUrlInputSchema>;
 
 /**

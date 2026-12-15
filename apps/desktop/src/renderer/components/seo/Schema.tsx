@@ -311,9 +311,9 @@ function RawView({ block }: { readonly block: SchemaBlock }) {
 }
 
 function BlockCard({ block, entities, issues, tab, audit }: { readonly block: SchemaBlock; readonly entities: readonly SchemaEntity[]; readonly issues: readonly SchemaIssue[]; readonly tab: TabState; readonly audit: SeoAudit }) {
-  const { flash } = useTree();
+  const tree = useTree();
+  const { flash, target, index } = tree;
   const [view, setView] = useState<SchemaView>(block.status === 'valid' ? 'tree' : 'raw');
-  const { target, index } = useTree();
   useEffect(() => {
     if (target && index.get(target.key)?.block === block.index) setView('tree');
   }, [target, index, block.index]);
@@ -359,7 +359,10 @@ function BlockCard({ block, entities, issues, tab, audit }: { readonly block: Sc
       <NodeIssues issues={own} />
       {block.status === 'valid' && (
         <div hidden={view !== 'tree'}>
-          <EntityList entities={entities} testId="seo-schema-tree" />
+          {/* Keep expansion state mounted, but deliver the focus request only to the visible tree. */}
+          <Tree.Provider value={view === 'tree' ? tree : { ...tree, target: null }}>
+            <EntityList entities={entities} testId="seo-schema-tree" />
+          </Tree.Provider>
         </div>
       )}
       {view === 'raw' && <RawView block={block} />}

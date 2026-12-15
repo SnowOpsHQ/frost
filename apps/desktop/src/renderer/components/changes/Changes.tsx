@@ -577,7 +577,7 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
             ) : null}
             {state.moreFailed ? <p className="seo-empty-line">More versions could not be read.</p> : null}
           </details>
-          <DiffView onSelect={select} lane={lane} to={to} compareWith={compareWith} onCompare={setCompareWith} hasMore={state.next !== null} onLoadMore={history.loadMore} />
+          <DiffView onSelect={setSelected} lane={lane} to={to} compareWith={compareWith} onCompare={setCompareWith} hasMore={state.next !== null} onLoadMore={history.loadMore} />
         </>
       ) : null}
       <ScreenshotGallery url={pageUrlOf(tab.url)} generation={shots} />

@@ -138,6 +138,8 @@ describe('seo router', () => {
         { tabId: 1, url: 'https://example.com/' },
         { tabId: 1, audit: { ...AUDIT, takenAt: 'now' }, url: 'https://example.com/' },
         { tabId: 1, audit: AUDIT, url: '' },
+        { tabId: 1, audit: AUDIT, url: { currentPage: false } },
+        { tabId: 1, audit: AUDIT, url: { currentPage: true, href: 'https://other.example/' } },
         { tabId: 1, audit: AUDIT, url: 5 },
         { tabId: 1, audit: AUDIT, url: `https://example.com/${'x'.repeat(SNAPSHOT_LIMITS.maxUrlChars)}` },
         { tabId: 1, audit: AUDIT, url: 'https://example.com/', extra: 1 },

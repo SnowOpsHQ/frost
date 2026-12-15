@@ -5,6 +5,7 @@ import type { PageCommand } from '@app/specs/page-commands.spec';
 import type { PermissionDecision } from '@app/specs/permissions.spec';
 import type { RenderProfile } from '@app/specs/render-profile.spec';
 import type { HighlightMode } from '@app/specs/seo-sidebar.spec';
+import type { SeoCopyUrlInput } from '@app/specs/seo-snapshot.spec';
 import type { AccountService } from './account-service';
 import type { ChecksService } from './checks-service';
 import type { AgentService } from './agent-service';
@@ -151,9 +152,10 @@ export interface SeoService {
   copyLinksCsv(tabId: number, audit: SeoAuditRef, filter: LinkFilter, brokenOnly: boolean): number | null;
   /**
    * Writes `url` to the system clipboard if the tab's ready audit is the one the panel shows
-   * (`audit`) and lists it (`pageUrls`, parsed hrefs); else `false`, nothing written.
+   * (`audit`) and lists it (`pageUrls`, parsed hrefs). For `currentPage` main uses the current
+   * display address of that same ready audit. Otherwise returns false without writing.
    */
-  copyUrl(tabId: number, audit: SeoAuditRef, url: string): boolean;
+  copyUrl(tabId: number, audit: SeoAuditRef, url: SeoCopyUrlInput['url']): boolean;
   /**
    * Writes JSON-LD block `block` of the tab's ready audit to the system clipboard, if that audit is
    * the one the panel shows (`audit`): pretty-printed (`formatJson`) when it parsed, its text as kept

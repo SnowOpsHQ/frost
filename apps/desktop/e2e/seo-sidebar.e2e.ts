@@ -638,6 +638,16 @@ test('seo-sheet-workflows', async () =>
     await page.getByRole('button', { name: 'Copy URL', exact: true }).click();
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(`${site.origin}/guides/cold-brew`);
     await page.keyboard.press('Escape');
+    // The fragment can change without a new audit, and can exceed the snapshot cap.
+    const id = await contentsIdAt(`${site.origin}/guides/cold-brew`);
+    const anchor = 'a'.repeat(2200);
+    await run(id, `location.hash = "${anchor}"`);
+    await page.getByTestId('seo-address').click();
+    const current = `${site.origin}/guides/cold-brew#${anchor}`;
+    await expect(page.getByTestId('seo-full-url')).toHaveText(current);
+    await page.getByRole('button', { name: 'Copy URL', exact: true }).click();
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(current);
+    await page.keyboard.press('Escape');
     const mobile = page.getByTestId('seo-mobile-cut');
     await mobile.click();
     await expect(page.getByTestId('seo-serp-mobile')).toBeVisible();

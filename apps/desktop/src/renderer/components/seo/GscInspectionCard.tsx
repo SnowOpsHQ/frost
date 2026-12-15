@@ -218,7 +218,7 @@ export function GscInspectionCard({
 }) {
   const { status, entry, inspect, openLink } = useGscInspection(url);
   const [message, flash] = useFlash();
-  const view = gscInspectionView({ gsc: status, url, entry, now: Date.now(), ...(kind === 'index' ? { auditCanonical: auditCanonical ?? null } : {}) });
+  const view = gscInspectionView({ gsc: status, url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
   if (view === null) return null;
   const verdict = verdictOf(kind, view);
   const act = (action: GscInspectionAction) => {

@@ -1,3 +1,4 @@
+import type { Finding } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { CHECKS_VISIBILITY_NOTICE, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
 import { checksPaletteSources } from '../../checks-palette';
@@ -6,6 +7,7 @@ import { checksActions } from '../../hooks/useChecks';
 import { LinksIcon, StopIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
+import { IssueList } from './actions';
 
 // The Links panel's link check (acceptance `seo-checks.feature.md`, Panels): "Check links" (and Stop
 // while it runs), its progress, a count per outcome, the "Broken only" filter and the broken-link
@@ -34,7 +36,7 @@ export function LinkStatusChip({ result, pending }: { readonly result: LinkCheck
   );
 }
 
-export function LinkChecks({ tab, run, brokenOnly, onBrokenOnly }: { readonly tab: TabState; readonly run: LinkRunState; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
+export function LinkChecks({ tab, run, findings, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly tab: TabState; readonly run: LinkRunState; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
   const running = run.status === 'running';
   const counts = linkKindCounts(run);
   const checked = run.status !== 'idle';
@@ -79,6 +81,7 @@ export function LinkChecks({ tab, run, brokenOnly, onBrokenOnly }: { readonly ta
           ))}
         </ul>
       ) : null}
+      {findings.length > 0 && <IssueList findings={findings} />}
     </section>
   );
 }
