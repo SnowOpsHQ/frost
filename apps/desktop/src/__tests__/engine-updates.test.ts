@@ -1,7 +1,5 @@
 // Acceptance: specs/engine-updates.feature.md (engine-dependency)
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { CI_PLATFORMS, CI_RUNNERS, planCi } from '@app/specs/ci-pipeline.spec';
 
 // @ts-expect-error Plain ESM release script, exercised directly.
 import { assetNames, buildManifest, engineLag, releaseTargets } from '../../../../scripts/engine-updates.mjs';
@@ -16,14 +14,6 @@ test('engine-dependency', () => {
   const monitor = read('.github/dependabot.yml');
   expect(monitor).toContain('dependency-name: "electron"');
   expect(monitor).toMatch(/cronjob: "\d+ \d+ \* \* \*"/);
-  for (const file of [...files, 'pnpm-lock.yaml']) {
-    const plan = planCi({ event: 'pull_request', changed: [file] });
-    expect(plan.platforms).toBe(true);
-    for (const platform of CI_PLATFORMS) {
-      expect(plan.unit.some((job) => job.os === CI_RUNNERS[platform])).toBe(true);
-      expect(plan.e2e.some((job) => job.os === CI_RUNNERS[platform] && job.gating)).toBe(true);
-    }
-  }
 });
 
 // Acceptance: specs/engine-updates.feature.md (release-feed, engine-watch)

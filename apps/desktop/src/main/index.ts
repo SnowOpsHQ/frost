@@ -407,7 +407,7 @@ function start(): void {
   const windows = createWindowRegistry();
   const senderPolicy = createSenderPolicy({ knownWindowIds: windows.knownWindowIds, devServerUrl });
 
-  function openMainWindow(): void {
+  function openMainWindow(): number {
     const win = createMainWindow();
     windows.track(win);
     registerSecurity(session.defaultSession, win, securityOptions);
@@ -421,6 +421,7 @@ function start(): void {
       console.error('failed to load renderer', err);
       app.quit();
     });
+    return windowId;
   }
 
   void runStartup(async () => {
@@ -518,7 +519,7 @@ function start(): void {
     // entitlements port is passed (it must not be wired to the account; specs/entitlements-client.feature.md).
     const agent = createAgentService({ app, browser, webContents, sessionStore, log: logSession, consumeGesture: (windowId) => account.gestures.consume(windowId), aiSearch, ports: { serp: serpAdapter(serp.readApi, aiSearchAdapter(aiSearch)), intent: intentAdapter(serp.readApi), probes: probesAdapter(serp.readApi), gsc: gscAdapter(gsc.service) } });
     // Help, keyboard shortcuts and What's New (specs/help.feature.md): bundled notes, fixed pages opened on a gesture only.
-    const help = createHelpMain({ app, settings: sessionStore.settings, consumeGesture: (windowId) => account.gestures.consume(windowId), log: logSession, diagnostics: createDiagnosticsMain({ app, sessionStore, telemetry: telemetryMain.service, agent, gsc: gsc.service, sync, log: logSession }) });
+    const help = createHelpMain({ app, started, openWindow: openMainWindow, settings: sessionStore.settings, consumeGesture: (windowId) => account.gestures.consume(windowId), log: logSession, diagnostics: createDiagnosticsMain({ app, sessionStore, telemetry: telemetryMain.service, agent, gsc: gsc.service, sync, log: logSession }) });
     // AI checks (specs/ai-checks.feature.md): off by default; only the audit's cookieless served HTML (peeked), on the agent's own route and model.
     // Location profiles (specs/location-profiles.feature.md): the user's own proxies on in-memory, browse-class partitions; the one proxy `login` listener.
     const locations = setupLocations({ app, safeStorage, store: sessionStore.locationProfiles, browser, log: logSession });

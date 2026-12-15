@@ -179,7 +179,7 @@ test('update-available-download-verify-show', async () => {
 
   await page.getByTestId('update-download').click();
   await expect(bar()).toHaveAttribute('data-kind', 'ready', { timeout: 30_000 });
-  await expect(page.getByTestId('update-text')).toHaveText(updateReadyManualText(VERSION));
+  await expect(page.getByTestId('update-text')).toHaveText(updateReadyManualText(VERSION, artifactFileName(VERSION, PLATFORM!)));
   expect(paths()).toEqual(['/feed.json', '/frost-artifact']);
   // The artifact request carries no more than the manifest request.
   const artifactRequest = feed.requests[1]!;

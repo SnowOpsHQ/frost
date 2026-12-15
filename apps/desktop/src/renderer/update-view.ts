@@ -77,7 +77,7 @@ export function updateBarView(state: UpdateState | null): UpdateBarView {
       return { kind: 'downloading', key: `downloading:${status.version}`, text: updateDownloadingText(status.version), bytes: status.bytes, total: status.total, percent: downloadPercent(status.bytes, status.total) };
     case 'ready':
       return status.install === 'manual'
-        ? { kind: 'ready', key: `ready:${status.version}`, text: updateReadyManualText(status.version), canShowFile: true }
+        ? { kind: 'ready', key: `ready:${status.version}`, text: updateReadyManualText(status.version, status.fileName), canShowFile: true }
         : { kind: 'ready', key: `ready:${status.version}`, text: updateReadyRestartText(status.version), canShowFile: false };
     case 'error':
       // Keyed by the state's version: an error after a new check (or any change) is a new notice, even

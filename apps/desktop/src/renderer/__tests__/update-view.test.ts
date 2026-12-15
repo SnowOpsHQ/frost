@@ -77,6 +77,8 @@ describe('update bar view', () => {
       text: "frost 1.3.0 is downloaded and verified. Open the file to install it.",
       canShowFile: true,
     });
+    expect(updateBarView(state({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'frost.AppImage' })))
+      .toMatchObject({ text: expect.stringMatching(/move the AppImage.*make it executable.*before opening/i) });
     expect(updateBarView(state({ kind: 'ready', version: '1.3.0', install: 'restart', fileName: 'x' }))).toEqual({ kind: 'ready', key: 'ready:1.3.0', text: 'frost 1.3.0 is ready. Restart to finish updating.', canShowFile: false });
   });
 

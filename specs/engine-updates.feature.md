@@ -11,7 +11,8 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
   gating unit, end-to-end and package checks on Linux, macOS and Windows.
 - **engine-watch** — A read-only scheduled job checks the public feed against the latest
   release and flags stale signatures and outstanding stable Electron upgrades. Compare the
-  previously shipped engine with the tag, even when main already has the upgrade. Report the
+  previously shipped engine with the tag, even when main already has the upgrade. A broken
+  feed must not suppress other channel checks or engine lag reports. Report the
   upstream date and elapsed hours. Triage immediately, aim to publish applicable critical fixes
   within 24 hours and escalate by 48 hours. Ship independently of feature work, using the same
   reviewed tag, signing and publication process.
@@ -46,9 +47,11 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
 - **appimage-replacement** — For a user-owned, mounted frost AppImage, verify a sibling
   temporary copy and atomically replace the original on the same filesystem. Preserve the
   running session until a normal restart or user action. Never elevate or overwrite symlinks.
-  System packages use their matching manual installer.
+  System packages use their matching manual installer. Manual AppImage recovery instructs the
+  user to move the file out of temporary storage and make it executable before launching.
 - **about-engine** — Help (and the macOS application menu) and the Command Palette open an
-  About frost Help sheet. Show the actual app, Electron and Chromium versions, check status,
+  About frost Help sheet. With the last window closed on macOS, reopen a window and deliver
+  the request after its Help subscription initializes. Show the actual app, Electron and Chromium versions, check status,
   a Check for Updates button, automatic check preferences and available download/restart
   actions, even after an Update Notice was dismissed. Only the sender-guarded service
   supplies state and takes actions.

@@ -339,7 +339,10 @@ export const UPDATE_REQUIRED_TEXT = 'This update is required: this version is no
 /** "Downloading frost X.Y.Z…" (the bar adds the percentage). */
 export const updateDownloadingText = (version: string): string => `Downloading frost ${version}…`;
 /** `ready` with `install: 'manual'`. */
-export const updateReadyManualText = (version: string): string => `frost ${version} is downloaded and verified. Open the file to install it.`;
+export const updateReadyManualText = (version: string, fileName: string): string =>
+  fileName.endsWith('.AppImage')
+    ? `frost ${version} verified. Move the AppImage to a permanent folder and make it executable before opening it.`
+    : `frost ${version} is downloaded and verified. Open the file to install it.`;
 /** `ready` with `install: 'restart'`. */
 export const updateReadyRestartText = (version: string): string => `frost ${version} is ready. Restart to finish updating.`;
 

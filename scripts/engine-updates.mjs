@@ -111,6 +111,16 @@ function checkEngine(version, registry) {
   }
 }
 
+// A broken feed must not hide another channel or the shipped engine's age.
+async function check(label, run) {
+  try {
+    await run();
+  } catch (error) {
+    console.error(`::error::${label} — ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
 async function main() {
   const { values } = parseArgs({ options: {
     prepare: { type: 'boolean' }, critical: { type: 'boolean' }, watch: { type: 'boolean' }, channel: { type: 'string' },
@@ -127,22 +137,25 @@ async function main() {
     if (batch.length < 100) break;
   }
   const newest = releases.filter((r) => !r.draft).sort((a, b) => b.published_at.localeCompare(a.published_at))[0];
-  assert.equal(newest?.tag_name, 'v' + version, 'Update the website version to the published release');
+  await check('Website', () => assert.equal(newest?.tag_name, 'v' + version, 'Update the website version to the published release'));
   const targets = releaseTargets(releases, compareVersions);
   if (values.prepare) {
+    if (process.exitCode) return;
     const channel = values.channel ?? (newest.prerelease ? 'preview' : 'stable');
     assert(Object.hasOwn(targets, channel) && targets[channel], 'No published release for this channel');
     console.log(JSON.stringify(await prepare(targets[channel], values.critical), null, 2));
     return;
   }
-  const registry = values.watch && await (await get('https://registry.npmjs.org/electron')).json();
-  for (const release of new Set(Object.values(targets))) {
-    const expected = await prepare(release, false);
-    for (const [channel, target] of Object.entries(targets)) {
-      if (target === release) await verify(channel, expected, verifyEnvelope, values.watch);
-    }
-    if (registry) checkEngine(expected.version, registry);
+  for (const [channel, release] of Object.entries(targets)) {
+    await check(channel, async () => verify(channel, await prepare(release, false), verifyEnvelope, values.watch));
   }
+  if (!values.watch) return;
+  await check('Electron registry', async () => {
+    const registry = await (await get('https://registry.npmjs.org/electron')).json();
+    for (const release of new Set(Object.values(targets))) {
+      await check(release.tag_name, () => checkEngine(release.tag_name.slice(1), registry));
+    }
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
