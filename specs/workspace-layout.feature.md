@@ -301,7 +301,9 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   Overview and the agent collapsed: no agent panel is rendered and the page card ends
   `WORKSPACE_GAP_TIGHT` from the chrome's right edge, the gaps between the
   sheets `WORKSPACE_GAP_TIGHT`, the SEO sheet the row less the page's minimum and `workspaceRowChrome`
-  (280px; 242 at 626, 204 at 588), the page `PAGE_MIN_WIDTH`; the workspace's gap is `WORKSPACE_GAP_TIGHT` at a chrome one pixel
+  (280px; 242 at 626, 204 at 588), the page `PAGE_MIN_WIDTH`. At 664px the SEO Sheet footer keeps
+  the audit time and Quick open on one line for both one- and two-digit hours, including seconds and AM or PM.
+  The workspace's gap is `WORKSPACE_GAP_TIGHT` at a chrome one pixel
   under `TIGHT_WORKSPACE_BELOW` and `WORKSPACE_GAP` at it and in a 776px chrome; the SEO body's
   padding is `--space-1` (it is `--space-5` at a width the panel's minimum fits); on Overview the
   body doesn't scroll sideways, and neither the score card's text column (and each line in it) nor

@@ -11792,6 +11792,11 @@ input {
     padding: var(--space-1);
   }
 
+  /* Leave room for a two-digit hour without moving Quick open at the window minimum. */
+  .seo-foot {
+    padding-inline-start: var(--space-3);
+  }
+
   /* What keeps everything on one line wraps (NARROW_PANEL_WRAPS): Overview's summary keeps each ring
      beside its words, the rings 48px and the card's padding --space-3 (the 64px ring stacked above them
      would grow the card tall), a section head's badge under its title, a long toggle or action label

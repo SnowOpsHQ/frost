@@ -349,6 +349,26 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
       // doesn't scroll sideways, the score card's text column and each of its lines, and the first toggle
       // or action, are no wider inside than their boxes (scrollWidth <= clientWidth).
       await expect.poll(padding).toBe('4px');
+      if (width === NARROW_WINDOW.width) {
+        // Measure both clock widths without changing the live audit or depending on the runner's time.
+        const rows = await page.locator('.seo-foot').evaluate((footer) => {
+          const sample = footer.cloneNode(true) as HTMLElement;
+          footer.after(sample);
+          try {
+            const summary = sample.querySelector('summary')!;
+            const quick = sample.querySelector('.finding-quick')!;
+            return ['9:59:59 AM', '12:59:59 PM'].map((time) => {
+              summary.textContent = `Audited ${time}`;
+              const audit = summary.getBoundingClientRect();
+              const button = quick.getBoundingClientRect();
+              return audit.right <= button.left && audit.top >= button.top && audit.bottom <= button.bottom;
+            });
+          } finally {
+            sample.remove();
+          }
+        });
+        expect(rows).toEqual([true, true]);
+      }
       const facts = await page.locator('.seo-body').evaluate((body) => {
         const limit = body.getBoundingClientRect().right - parseFloat(getComputedStyle(body).paddingRight);
         const card = body.querySelector('.seo-score-card')!;

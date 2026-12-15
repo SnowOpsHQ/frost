@@ -59,8 +59,8 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   name from the fixed set, a short lead and supporting text. The joined sentence has the same
   200-character limit as a plain item. Older entries need no conversion.
 - **Scenario: release-notes-match-current-tag** — the first entry in What's New matches the
-  desktop package version and links to its exact `v<version>` GitHub release. For the second
-  alpha, keep the first alpha's entry and link intact.
+  desktop package version and links to its exact `v<version>` GitHub release. Changelog keeps
+  prior tagged releases in order, each with its original release link.
 - **Scenario: release-notes-bundled-not-read-from-disk** — `main/help` imports the JSON statically and
   never reads a file (no `fs`, `readFile` or path to the notes at runtime).
 - **Scenario: whats-new-once-after-version-change** — first run: records the version, shows nothing;
