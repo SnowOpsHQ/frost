@@ -101,9 +101,9 @@ Every check prints `PASS <name>` or `FAIL <name>: <reason>`; any failure exits n
 
 ## CI (`.github/workflows/ci.yml`, job `package-macos`)
 Checked by `platform-workflows.test.ts` (the named test below), by actionlint (the pipeline's
-`Gate: actionlint`) and by the workflow runs themselves. When the job runs is the pipeline's plan
-(`ci-pipeline.feature.md`): always (pushes to `main`, `v*` tags, manual runs), except for a pull
-request that changes only Linux-only paths. The unit tests and the e2e (a real macOS window) run in
+`Gate: actionlint`) and by the workflow runs themselves. The job runs whenever the pipeline selects
+all platforms (`ci-pipeline.feature.md`), including every `v*` tag push.
+The unit tests and the e2e (a real macOS window) run in
 the pipeline's `unit` and `e2e` jobs on the same image.
 - **Scenario: macos-ci-job** — job `package-macos` (`Package · macOS arm64`) on `macos-15`
   (arm64): the shared setup (frozen-lockfile install), `make:mac` (which packages the app itself),

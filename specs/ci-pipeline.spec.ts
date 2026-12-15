@@ -42,28 +42,18 @@ export const CI_E2E_SHARDS = { linux: 4, macos: 3, windows: 4 } as const satisfi
  */
 export const CI_E2E_GATING: Readonly<Record<CiPlatform, boolean>> = { linux: true, macos: true, windows: true };
 
-/**
- * What only the Linux jobs read. A pull request that changes nothing else runs lint, the security
- * gates and the Linux unit and e2e jobs, and skips macOS, Windows and the three package jobs. A
- * name ending in `/` is a directory at the repository root; the others are files there.
- *
- * Any path not listed here runs every platform, so a new kind of file is covered until someone
- * decides it need not be.
- */
-export const CI_LINUX_ONLY_PATHS = ['docs/', 'semgrep/', 'security/', 'website/', 'LICENSE'] as const;
-
-/** A Markdown file at the repository root (`README.md`, `CONTRIBUTING.md`) is Linux-only too. */
-export const CI_LINUX_ONLY_ROOT_PATTERN = /^[^/]+\.md$/;
-
-/** The event whose plan follows its changed files. */
 export const CI_PULL_REQUEST_EVENT = 'pull_request';
+
+/** Only this push ref can narrow its plan by changed paths. Tags always run every platform. */
+export function isMainPush(event: string, ref?: string): boolean {
+  return event === 'push' && ref === 'refs/heads/main';
+}
 
 /** The event of a run on demand (`gh workflow run ci.yml --ref <branch>`): the only one with a scope. */
 export const CI_DISPATCH_EVENT = 'workflow_dispatch';
 
 /**
- * What a run on demand covers, its `scope` input (`-f scope=linux`): `all`, every platform, as a
- * push to `main`; `linux`, the Linux jobs only, as a pull request that changes Linux-only paths.
+ * The `scope` input on demand selects every platform (`all`) or Linux jobs only (`linux`).
  *
  * `linux` is enough to fetch screenshot baselines (specs/visual-baseline.feature.md), which only
  * the Linux e2e jobs make, and it leaves the macOS runners to the runs that need them: one full
@@ -82,9 +72,14 @@ export function isCiScope(value: string): value is CiScope {
   return (CI_SCOPES as readonly string[]).includes(value);
 }
 
+/** Website files, documentation assets and Markdown at any depth, including package READMEs. */
+function isWebsiteOrDocumentation(file: string): boolean {
+  return file.startsWith('website/') || file.startsWith('docs/') || /\.md$/i.test(file);
+}
+
+/** Pull requests also skip platform jobs for security rules, baselines and the license. */
 export function isLinuxOnlyPath(file: string): boolean {
-  if (CI_LINUX_ONLY_ROOT_PATTERN.test(file)) return true;
-  return CI_LINUX_ONLY_PATHS.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
+  return isWebsiteOrDocumentation(file) || file.startsWith('semgrep/') || file.startsWith('security/') || file === 'LICENSE';
 }
 
 /** One `unit` job (a `matrix.include` entry). */
@@ -124,21 +119,23 @@ export interface CiPlan {
 }
 
 /**
- * The run's plan. `changed` is the pull request's changed files (repository-relative, as
- * `git diff --name-only` prints them); it is ignored for every other event. `scope` is what a run
- * on demand asked for (`CI_DEFAULT_SCOPE` when left out); it is ignored for every other event, so
- * a push to `main` and a pull request can never be narrowed by it. `e2eGating` is `CI_E2E_GATING`
- * unless given (the tests give one with a platform off, which the workflow never does).
+ * `changed` holds repository-relative paths for a pull request or the whole push to main.
+ * An empty push diff also covers an unavailable base, so keep full coverage in that case.
+ * Only a manual run honors `scope`. Tests can override `e2eGating` to simulate a platform off.
  */
 export function planCi(input: {
   readonly event: string;
+  readonly ref?: string | undefined;
   readonly changed: readonly string[];
   readonly scope?: CiScope;
   readonly e2eGating?: Readonly<Record<CiPlatform, boolean>>;
 }): CiPlan {
   const pullRequest = input.event === CI_PULL_REQUEST_EVENT;
   const linuxOnDemand = input.event === CI_DISPATCH_EVENT && (input.scope ?? CI_DEFAULT_SCOPE) === 'linux';
-  const platforms = pullRequest ? !input.changed.every(isLinuxOnlyPath) : !linuxOnDemand;
+  const linuxOnly = linuxOnDemand ||
+    (pullRequest && input.changed.every(isLinuxOnlyPath)) ||
+    (isMainPush(input.event, input.ref) && input.changed.length > 0 && input.changed.every(isWebsiteOrDocumentation));
+  const platforms = !linuxOnly;
   const unit: CiUnitJob[] = [];
   const e2e: CiE2eJob[] = [];
   for (const platform of CI_PLATFORMS) {

@@ -79,14 +79,20 @@ describe('CI pipeline', () => {
     const preflight = job('preflight');
     expect(preflight.keys['runs-on']).toBe('ubuntu-24.04');
     expect(preflight.steps[0]?.uses).toMatch(/^actions\/checkout@/);
-    expect(preflight.steps[0]?.with).toContain('fetch-depth: 2');
+    expect(preflight.steps[0]?.with).toContain("fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '0' || '2' }}");
     const plan = stepNamed(preflight.steps, 'Plan');
     expect(plan.id).toBe('plan');
     // The scope a run on demand asked for (empty for every other event).
-    expect(plan.env).toBe(`${CI_SCOPE_ENV}: \${{ inputs.scope }}`);
-    expect(plan.run).toBe(
-      ['if [ "$GITHUB_EVENT_NAME" = pull_request ]; then', 'git diff --name-only HEAD^1 HEAD | node scripts/ci-plan.mjs plan', 'else', 'node scripts/ci-plan.mjs plan < /dev/null', 'fi'].join('\n'),
-    );
+    expect(plan.env).toContain(`${CI_SCOPE_ENV}: \${{ inputs.scope }}`);
+    expect(plan.env).toContain('PUSH_BEFORE: ${{ github.event.before }}');
+    expect(plan.run).toBe([
+      'if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then',
+      'git diff --no-renames --name-only -z HEAD^1 HEAD',
+      'elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && -n "$PUSH_BEFORE" ]] &&',
+      'git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then',
+      'git diff --no-renames --name-only -z "$PUSH_BEFORE" HEAD',
+      'fi | node scripts/ci-plan.mjs plan',
+    ].join('\n'));
     expect(preflight.text).toMatch(/^ {4}outputs:\n {6}platforms: \$\{\{ steps\.plan\.outputs\.platforms \}\}\n {6}unit: \$\{\{ steps\.plan\.outputs\.unit \}\}\n {6}e2e: \$\{\{ steps\.plan\.outputs\.e2e \}\}$/m);
     // Node 24 for the script's type stripping; nothing is installed.
     expect(preflight.steps.some((step) => /^actions\/setup-node@/.test(step.uses ?? '') && /node-version: 24$/m.test(step.with ?? ''))).toBe(true);

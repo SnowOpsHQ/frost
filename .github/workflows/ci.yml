@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: "all: every platform, as a push to main. linux: the Linux jobs only (enough for screenshot baselines); its verdict is 'CI passed (Linux only)', not the required check."
+        description: "all: every platform. linux: the Linux jobs only (enough for screenshot baselines), with a separate 'CI passed (Linux only)' verdict."
         type: choice
         options: [all, linux]
         default: all
@@ -46,28 +46,31 @@ jobs:
       unit: ${{ steps.plan.outputs.unit }}
       e2e: ${{ steps.plan.outputs.e2e }}
     steps:
-      # Depth 2: a pull request's merge commit and its parents, for the plan's changed files.
+      # PRs need the merge commit and its parents. A main push can span several commits.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '0' || '2' }}
 
       # The plan script loads its spec with Node's type stripping. Nothing is installed.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
 
-      # A pull request is checked out as its merge commit, whose first parent is the base branch.
+      # Compare PRs to the base parent and main to the pre-push commit. Include both sides
+      # of moves. A missing push base sends no paths, which keeps every platform enabled.
       - name: Plan
         id: plan
         env:
           CI_SCOPE: ${{ inputs.scope }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            git diff --name-only HEAD^1 HEAD | node scripts/ci-plan.mjs plan
-          else
-            node scripts/ci-plan.mjs plan < /dev/null
-          fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git diff --no-renames --name-only -z HEAD^1 HEAD
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && -n "$PUSH_BEFORE" ]] &&
+               git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            git diff --no-renames --name-only -z "$PUSH_BEFORE" HEAD
+          fi | node scripts/ci-plan.mjs plan
 
   lint:
     name: Lint

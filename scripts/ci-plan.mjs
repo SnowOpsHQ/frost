@@ -2,11 +2,11 @@
 // The CI pipeline's plan and verdict (specs/ci-pipeline.spec.ts; acceptance:
 // specs/ci-pipeline.feature.md), run by .github/workflows/ci.yml:
 //
-//   git diff --name-only HEAD^1 HEAD | node scripts/ci-plan.mjs plan     (job `preflight`)
+//   git diff --no-renames --name-only -z HEAD^1 HEAD | node scripts/ci-plan.mjs plan  (PR preflight)
 //   node scripts/ci-plan.mjs verdict                                     (job `ci-passed`)
 //
-// `plan` reads the event from GITHUB_EVENT_NAME, for a pull request its changed files from stdin
-// (one per line), and the scope a run on demand asked for from CI_SCOPE (empty: the default). It
+// `plan` reads GITHUB_EVENT_NAME and GITHUB_REF, changed files on stdin for PRs and main pushes,
+// and the scope a run on demand asked for from CI_SCOPE (empty: the default). It
 // appends `platforms`, `unit` and `e2e` to the file named by GITHUB_OUTPUT
 // (the two matrices as `{"include":[…]}`), a table of the planned jobs to the file named by
 // GITHUB_STEP_SUMMARY, and prints the plan.
@@ -20,7 +20,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { CI_DEFAULT_SCOPE, CI_DISPATCH_EVENT, CI_PULL_REQUEST_EVENT, CI_SCOPE_ENV, CI_SCOPES, ciVerdict, isCiScope, planCi } = await import('../specs/ci-pipeline.spec.ts');
+const { CI_DEFAULT_SCOPE, CI_DISPATCH_EVENT, CI_PULL_REQUEST_EVENT, CI_SCOPE_ENV, CI_SCOPES, ciVerdict, isCiScope, isMainPush, planCi } = await import('../specs/ci-pipeline.spec.ts');
 
 const USAGE = 'usage: node scripts/ci-plan.mjs plan|verdict';
 
@@ -61,8 +61,10 @@ export function main(argv, options) {
       stderr(`ci-plan: ${CI_SCOPE_ENV} is not one of ${CI_SCOPES.join(', ')} (${JSON.stringify(scope)})`);
       return 1;
     }
-    const changed = event === CI_PULL_REQUEST_EVENT ? lines((options.stdin ?? (() => readFileSync(0, 'utf8')))()) : [];
-    const plan = planCi({ event, changed, scope });
+    const ref = env['GITHUB_REF'];
+    const readChanges = event === CI_PULL_REQUEST_EVENT || isMainPush(event, ref);
+    const changed = readChanges ? paths((options.stdin ?? (() => readFileSync(0, 'utf8')))()) : [];
+    const plan = planCi({ event, ref, changed, scope });
     const outputs = [`platforms=${plan.platforms}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`];
     for (const line of outputs) stdout(line);
     if (env['GITHUB_OUTPUT']) append(env['GITHUB_OUTPUT'], `${outputs.join('\n')}\n`);
@@ -91,8 +93,9 @@ export function main(argv, options) {
 }
 
 /** @param {string} text */
-function lines(text) {
-  return text.split(/\r?\n/).filter((line) => line !== '');
+function paths(text) {
+  // Git uses -z to preserve unusual filenames. Also accept line-oriented input for local use.
+  return text.split(text.includes('\0') ? '\0' : /\r?\n/).filter((file) => file !== '');
 }
 
 /**
@@ -103,7 +106,7 @@ function lines(text) {
  */
 function summary(event, changed, plan) {
   const why =
-    event !== CI_PULL_REQUEST_EVENT
+    event !== CI_PULL_REQUEST_EVENT && changed.length === 0
       ? plan.platforms
         ? `a \`${event}\` run covers every platform`
         : `this \`${CI_DISPATCH_EVENT}\` run asked for the Linux jobs only`

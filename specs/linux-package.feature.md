@@ -81,8 +81,8 @@ fails its check.
 
 ## CI (`.github/workflows/ci.yml`, job `package-linux`)
 Checked by `platform-workflows.test.ts` (the named test below), by actionlint (the pipeline's
-`Gate: actionlint`) and by the workflow runs themselves. When the job runs is the pipeline's plan
-(`ci-pipeline.feature.md`): always, except for a pull request that changes only Linux-only paths.
+`Gate: actionlint`) and by the workflow runs themselves. The job runs whenever the pipeline selects
+all platforms (`ci-pipeline.feature.md`), including every `v*` tag push.
 - **Scenario: linux-package-ci-job** — job `package-linux` (`Package · Linux x64`) on
   `ubuntu-24.04`: the shared setup (frozen-lockfile install), the apt packages the makers and
   checks need, `make:linux` (which packages the app itself: no separate `build`), the

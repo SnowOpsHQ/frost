@@ -50,7 +50,7 @@ const platformOf = (os: string): CiPlatform => {
 const shards = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}/${n}`);
 
 describe('planCi', () => {
-  test('plan-runs-everything-outside-pull-requests', () => {
+  test('plan-defaults-to-every-platform', () => {
     for (const event of ['push', 'workflow_dispatch', 'schedule', 'merge_group', '']) {
       for (const changed of [[], ['docs/a.md'], ['apps/desktop/src/main/index.ts']]) {
         const plan = planCi({ event, changed });
@@ -63,6 +63,27 @@ describe('planCi', () => {
         // The default scope, named or not, changes nothing.
         expect(planCi({ event, changed, scope: CI_DEFAULT_SCOPE }), event).toEqual(full);
       }
+    }
+  });
+
+  test('website-and-documentation-only', () => {
+    const main = { event: 'push', ref: 'refs/heads/main' };
+    const site = ['website/src/lib/release.ts', 'website/package-lock.json'];
+    const docs = ['docs/ui-reference/shot.png', 'AGENTS.md', 'apps/desktop/README.md', 'specs/website.feature.md', 'packages/db/README.MD'];
+    const linux = planCi({ event: 'pull_request', changed: ['docs/a.md'] });
+    for (const trigger of [{ event: 'pull_request' }, main]) {
+      for (const changed of [site, docs, [...site, ...docs]]) {
+        expect(planCi({ ...trigger, changed })).toEqual(linux);
+        for (const file of ['apps/desktop/src/main/index.ts', 'specs/website.spec.ts', '.github/workflows/ci.yml', 'website-old/a.js']) {
+          expect(planCi({ ...trigger, changed: [...changed, file] }), file).toEqual(full);
+        }
+      }
+    }
+    for (const changed of [[], ['security/baseline.json'], ['semgrep/rule.yml']]) {
+      expect(planCi({ ...main, changed })).toEqual(full);
+    }
+    for (const ref of ['refs/tags/v0.1.0-alpha.3', 'refs/heads/main-next']) {
+      expect(planCi({ event: 'push', ref, changed: [...site, ...docs] })).toEqual(full);
     }
   });
 
@@ -86,8 +107,7 @@ describe('planCi', () => {
       expect(planCi({ event: CI_DISPATCH_EVENT, changed, scope: 'all' })).toEqual(full);
       expect(planCi({ event: CI_DISPATCH_EVENT, changed })).toEqual(full);
     }
-    // No other event can be narrowed: a push to `main` and a tag always run everything, and a
-    // pull request's plan follows its files alone.
+    // Only a manual run takes its scope from the input.
     for (const event of ['push', 'schedule', 'merge_group', '']) expect(planCi({ event, changed: [], scope: 'linux' }), event).toEqual(full);
     for (const changed of [['docs/a.md'], ['package.json']]) {
       expect(planCi({ event: 'pull_request', changed, scope: 'linux' })).toEqual(planCi({ event: 'pull_request', changed }));
@@ -108,12 +128,10 @@ describe('planCi', () => {
 
     const everyPlatform = [
       'apps/desktop/src/main/index.ts',
-      'apps/desktop/README.md',
       'apps/agent-runtime/src/index.ts',
       'apps/backend/src/index.ts',
       'packages/db/src/migrations.ts',
       'specs/ci-pipeline.spec.ts',
-      'specs/ci-pipeline.feature.md',
       'scripts/ci-plan.mjs',
       '.github/workflows/ci.yml',
       '.github/actions/setup/action.yml',
@@ -125,18 +143,17 @@ describe('planCi', () => {
       '.gitattributes',
       '.gitignore',
       'a-new-file',
-      'new-folder/a.md',
+      'new-folder/a.md.ts',
       // Only starts like a listed path.
       'docs.txt',
-      'docsx/a.md',
+      'docsx/a.js',
       'LICENSE.txt',
       'LICENSE/a',
       'securityx/a',
       'website-old/a',
-      'x/docs/a.md',
+      'x/docs/a.js',
       'x/LICENSE',
-      // Not at the root, or not Markdown.
-      'apps/README.md',
+      // Not plain Markdown.
       'README.mdx',
       'README.md/a',
       '.md/a',
@@ -326,7 +343,19 @@ describe('scripts/ci-plan.mjs', () => {
     expect(app.out[0]).toBe('platforms=true');
     expect([...app.files.keys()]).toEqual(['out']);
 
-    // Any other event: the full plan, without reading stdin; without the two variables, only printed.
+    const main = { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', GITHUB_STEP_SUMMARY: 'summary' };
+    const paths = 'website/src/lib/release.ts\0apps/desktop/README.md\0specs/website.feature.md\0docs/café.md\0';
+    const merged = run(['plan'], main, paths);
+    expect(merged.out).toEqual(expected(linuxOnlyPlan));
+    expect(merged.files.get('summary')).toContain('**skipped** (4 changed file(s)');
+    expect(run(['plan'], main, '').out).toEqual(expected(full));
+    expect(run(['plan'], main, 'apps/code.ts\0docs/moved.md\0').out).toEqual(expected(full));
+    expect(run(['plan'], main, 'apps/code.ts\nwebsite/a.js\0').out).toEqual(expected(full));
+    const tag = run(['plan'], { ...main, GITHUB_REF: 'refs/tags/v0.1.0-alpha.3' }, paths);
+    expect(tag.reads).toBe(0);
+    expect(tag.out).toEqual(expected(full));
+
+    // A push without a known ref uses the full plan without reading stdin.
     const push = run(['plan'], { GITHUB_EVENT_NAME: 'push' }, 'docs/a.md\n');
     expect(push.code).toBe(0);
     expect(push.out).toEqual(expected(full));
