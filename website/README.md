@@ -28,7 +28,7 @@ The dry run builds the site and checks the Wrangler configuration locally. The C
 
 ## Publish to Cloudflare
 
-[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) serves the site without a database or application server. The production origin defaults to `https://frostbrowser.app`. Leave `SITE_URL` unset for production. Override it only to build for another origin. It controls canonical links, social metadata, structured data, the sitemap and `robots.txt`.
+[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) serves the site without a database or application server. The production origin defaults to `https://frostbrowser.app`. Leave `SITE_URL` unset for production. Override it only to build for another origin. It controls canonical links, social metadata, structured data, the sitemap, `robots.txt` and `llms.txt`.
 
 The `frost-website` Worker connects to `SnowOpsHQ/frost` in **Settings → Builds**. Keep the automatic deployment credentials in Cloudflare. GitHub CI needs no deploy token or registrar access.
 
@@ -46,7 +46,7 @@ The explicit install uses the site's npm lockfile. For a manual deployment, sign
 
 Porkbun is the registrar and Cloudflare serves DNS. Wrangler manages both custom domains. A [Single Redirect](https://developers.cloudflare.com/rules/url-forwarding/examples/redirect-www-to-root/) in the Cloudflare zone sends HTTP and `www` traffic to the HTTPS apex and preserves the path and query string. This rule is independent of Worker deployments.
 
-After deployment, check HTTPS on both hosts, the redirect for `https://www.frostbrowser.app/docs/?from=www`, and the URLs in `https://frostbrowser.app/sitemap-index.xml`.
+After deployment, check HTTPS on both hosts, the redirect for `https://www.frostbrowser.app/docs/?from=www`, and the URLs in [the sitemap index](https://frostbrowser.app/sitemap-index.xml). `/sitemap.xml` redirects to that index. Check that [the machine-readable guide](https://frostbrowser.app/llms.txt) points to the current release and the sections in `src/lib/guide.ts`.
 
 ## Check the web experience
 

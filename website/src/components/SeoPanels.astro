@@ -51,7 +51,7 @@ const examples = panels.map(panel => {
 </div>
 <dialog id="panel-viewer" aria-labelledby="panel-title" closedby="any">
   <form method="dialog">
-    <h1 id="panel-title"></h1>
+    <h2 id="panel-title">SEO panel screenshot</h2>
     <button aria-label="Close screenshot" autofocus><X /></button>
   </form>
   <div class="viewport" role="region" tabindex="0" aria-label="Enlarged screenshot">
@@ -76,7 +76,7 @@ const examples = panels.map(panel => {
   next.addEventListener("click", () => step(1));
 
   const viewer = document.querySelector<HTMLDialogElement>("#panel-viewer")!;
-  const title = viewer.querySelector("h1")!;
+  const title = viewer.querySelector("#panel-title")!;
   const viewport = viewer.querySelector<HTMLElement>(".viewport")!;
   const frame = viewer.querySelector(".shot")!;
   for (const button of explorer.querySelectorAll(".enlarge")) {
@@ -156,7 +156,7 @@ const examples = panels.map(panel => {
   form {
     display: flex; justify-content: space-between; align-items: center; padding-block: .5em;
   }
-  h1 { font-size: 1.25rem; padding-inline: .35em; }
+  h2 { font-size: 1.25rem; padding-inline: .35em; }
   form button, .panel-picker button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 50%; }
 
   @container (width < 36rem) {

@@ -10,6 +10,7 @@ import Brand from "./Brand.astro";
 import BrandIcon from "./BrandIcon.astro";
 import Downloads from "./Downloads.astro";
 import { repository } from "../lib/release";
+import { structuredData } from "../lib/structured-data";
 import "../styles/base.css";
 
 interface Props { title: string; description: string; notFound?: boolean }
@@ -17,7 +18,9 @@ const { title, description, notFound = false } = Astro.props;
 const docs = Astro.url.pathname.startsWith("/docs");
 const mobileSky = !docs && !notFound && await getImage({ src: portrait, widths: [540, 750, 887] });
 const socialImage = new URL("/social-preview.png", Astro.site).href;
+const socialAlt = "frost, a free, open-source desktop SEO browser with an AI agent and 16 SEO panels.";
 const canonical = !notFound && new URL(Astro.url.pathname, Astro.site).href;
+const schema = canonical && structuredData({ url: canonical, title, description, image: socialImage, article: docs });
 ---
 <!doctype html>
 <html lang="en">
@@ -31,19 +34,32 @@ const canonical = !notFound && new URL(Astro.url.pathname, Astro.site).href;
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#1b2542" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#d6dffc" media="(prefers-color-scheme: light)" />
-    <meta property="og:title" content={title} />
-    <meta property="og:type" content="website" />
-    {canonical && <link rel="canonical" href={canonical} />}
-    {canonical && <meta property="og:url" content={canonical} />}
-    <meta property="og:description" content={description} />
-    <meta property="og:image" content={socialImage} />
-    <meta property="og:image:alt" content="frost — Desktop SEO browser with an AI agent" />
-    <meta name="twitter:card" content="summary_large_image" />
+    {canonical && (
+      <>
+        <link rel="canonical" href={canonical} />
+        <link rel="describedby" href="/llms.txt" type="text/plain" />
+        <meta property="og:site_name" content="frost" />
+        <meta property="og:type" content={docs ? "article" : "website"} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:image" content={socialImage} />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content="1280" />
+        <meta property="og:image:height" content="640" />
+        <meta property="og:image:alt" content={socialAlt} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
+        <meta name="twitter:image" content={socialImage} />
+        <meta name="twitter:image:alt" content={socialAlt} />
+        <script type="application/ld+json" is:inline set:html={JSON.stringify(schema).replace(/</g, "\\u003c")} />
+      </>
+    )}
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href={prism.src} />
     <link rel="preload" href={spaceGrotesk} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
-    <slot name="head" />
     <noscript>
       <style is:inline>
         .feature-tabs, .platforms, .contents, [commandfor], .demo, .meta > span { display: none !important; }

@@ -15,3 +15,18 @@ requires neither the desktop toolchain nor access to a Cloudflare account.
   the apex and www hostnames. Cloudflare builds changes to `website/*` on
   `main` and runs `npx wrangler deploy` only after the site checks pass.
   Pull requests run the same checks in GitHub CI without deployment credentials.
+
+## Search and sharing
+
+- **Scenario: page metadata** — The homepage and guide each have one primary
+  heading, one descriptive title, one distinct description and one absolute
+  canonical link. Their Open Graph and X cards match the page and describe the
+  actual preview image. The error page stays out of search and has no canonical.
+- **Scenario: structured data** — The homepage identifies the site and the free
+  browser in JSON-LD. The offer, supported systems and installer URLs match the
+  published release. The guide describes a technical article about the same
+  application. Missing pages have no structured data.
+- **Scenario: machine-readable guide** — A Markdown index at `/llms.txt` points
+  to the homepage, every guide section, the source repository and the current
+  release. It uses the configured origin. The public `/sitemap.xml` shortcut
+  redirects permanently to the index advertised in `robots.txt`.

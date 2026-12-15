@@ -3,25 +3,9 @@ import { ChevronDown, Download } from "@lucide/astro";
 import Shell from "../components/Shell.astro";
 import BrandIcon from "../components/BrandIcon.astro";
 import Showcase from "../components/Showcase.astro";
-import { platforms, tag, release, repository, version } from "../lib/release";
-
-const application = {
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: "frost",
-  url: Astro.site?.href,
-  description: "A desktop SEO browser with live page audits, local change history, and an AI agent.",
-  applicationCategory: "BrowserApplication",
-  operatingSystem: platforms.map(p => p.name),
-  softwareVersion: version,
-  isAccessibleForFree: true,
-  license: `${repository}/blob/${tag}/LICENSE`,
-  downloadUrl: platforms.map(p => p.primary.url),
-  releaseNotes: release,
-};
+import { platforms, tag, release } from "../lib/release";
 ---
-<Shell title="frost — The browser for SEO" description="Audit pages as you browse, compare changes, and ask an AI agent what to fix. Download the free, open-source SEO browser for macOS, Windows, and Linux.">
-  <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(application)} />
+<Shell title="frost — Free, open-source SEO browser" description="Audit pages as you browse, compare changes, and ask an AI agent what to fix. Download frost for macOS, Windows, or Linux.">
   <section class="hero" aria-labelledby="headline">
     <h1 id="headline">The browser <span>for <em>SEO.</em></span></h1>
     <p>Audit pages, track changes, and get help from an AI agent<br /> as you browse. Free and open source.</p>
