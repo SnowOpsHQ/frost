@@ -19,3 +19,10 @@ runtime adapter and Agent Settings.
   the pending CLI call. Late results are ignored. All host request budgets still apply.
 - **Scenario: cli-chat-only** — AI checks have no configured model while a CLI is selected.
   A check can never trigger the launcher.
+- **Scenario: cli-turn-binding** — Main remembers which CLI, if any, it started a chat on.
+  A CLI turn is exclusive, with at most one launcher request in flight. Requests for a different
+  route, requests after Stop and extra request fields cannot run a program. Changing Agent Settings
+  during startup cannot redirect a message. A CLI turn cannot send a follow-up via an HTTP route.
+- **Scenario: cli-integration** — With a fake local launcher, each route answers through the real
+  runtime and keeps chat history. Tool requests wait for the Approval Card as usual. Denial is sent
+  back to the model without running the tool. No connected account or network is needed for tests.

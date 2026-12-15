@@ -245,6 +245,13 @@ export type HeaderList = z.infer<typeof HeaderListSchema>;
 
 const bytes = (max: number) => z.instanceof(Uint8Array).refine((value) => value.byteLength <= max, { message: 'over its byte cap' });
 
+// The only body for a CLI step (agent-cli.feature.md). Main bounds the whole request in bytes
+// before parsing. No path, arguments, tool switches or user-selected model can cross this boundary.
+export const CliRequestBodySchema = z.strictObject({
+  model: z.literal('default'),
+  prompt: z.string().max(L.maxRequestBodyBytes).refine((text) => text.trim().length > 0),
+});
+
 // ---- main → runtime --------------------------------------------------------------------------
 
 /** Starts a turn: the chat so far, ending with the user's new message. */

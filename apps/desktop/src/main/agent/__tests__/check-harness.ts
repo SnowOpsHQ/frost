@@ -10,7 +10,7 @@ import type { AgentModelSettings } from '@app/specs/agent-proxy.spec';
 import type { ChatgptModelView } from '@app/specs/agent-chatgpt.spec';
 import { createCredentialStore } from '../credentials';
 import { createAgentHost, type AgentChatEvent, type AgentCheckEvent } from '../host';
-import { createModelProxy, type ModelProxyChatgpt, type ProxyRequestInit } from '../model-proxy';
+import { createModelProxy, type ModelProxyDeps, type ModelProxyChatgpt, type ProxyRequestInit } from '../model-proxy';
 import { createFakeChannel, createFakeFork, createFakeSafeStorage, createMemoryFs, type FakePort } from './fakes';
 
 export const HARNESS_KEY = 'sk-check-harness-key-0123456789';
@@ -27,6 +27,7 @@ export interface FetchCall {
 export async function createCheckHarness(options: {
   settings: AgentModelSettings;
   modelFactory?: ModelFactory;
+  runCli?: ModelProxyDeps['runCli'];
   chatgptModels?: readonly ChatgptModelView[];
   chatgpt?: ModelProxyChatgpt;
   /** `false`: the host alone (its `onFetch` events are the test's to count). */
@@ -74,7 +75,7 @@ export async function createCheckHarness(options: {
     });
     return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
   });
-  const proxy = options.withProxy === false ? null : createModelProxy({ host, credentials, settings, fetch, log, ...(options.chatgpt ? { chatgpt: options.chatgpt } : {}) });
+  const proxy = options.withProxy === false ? null : createModelProxy({ host, credentials, settings, fetch, log, ...(options.runCli ? { runCli: options.runCli } : {}), ...(options.chatgpt ? { chatgpt: options.chatgpt } : {}) });
   const chats: AgentChatEvent[] = [];
   const checks: AgentCheckEvent[] = [];
   host.onChat((event) => chats.push(event));

@@ -1,5 +1,5 @@
 import { chatgptAnswerFailure, type ChatgptFailure, type ChatgptModelView } from '@app/specs/agent-chatgpt.spec';
-import { AGENT_PROTOCOL_LIMITS, type MainToRuntimeMessage } from '@app/specs/agent-protocol.schema';
+import { AGENT_PROTOCOL_LIMITS, CliRequestBodySchema, type MainToRuntimeMessage } from '@app/specs/agent-protocol.schema';
 import {
   AGENT_PROXY_LIMITS,
   checkModelRequest,
@@ -15,7 +15,7 @@ import {
 } from '@app/specs/agent-proxy.spec';
 import { effectiveEffort } from '@app/specs/agent-reasoning.spec';
 import { AI_CHECK_LIMITS } from '@app/specs/ai-checks.spec';
-import { isAllowedModelRequest, MODEL_REQUESTS, MODEL_ROUTES, type HttpModelRoute } from '@app/specs/agent-tools.spec';
+import { cliModelId, cliRequestUrl, isAllowedModelRequest, isCliRoute, MODEL_REQUESTS, MODEL_ROUTES, type CliRoute, type HttpModelRoute } from '@app/specs/agent-tools.spec';
 import type { ChatgptAuth, ChatgptTokenFailure } from './chatgpt/service';
 import { createStreamScanner, readErrorAnswer } from './chatgpt/responses';
 import type { CredentialStore } from './credentials';
@@ -115,6 +115,8 @@ export interface ModelProxyDeps {
    * loopback fake; what the runtime may ask for is unchanged.
    */
   readonly chatgptResponsesUrl?: string;
+  /** Only a matching, live CLI turn may launch the program. Never receives a key or a URL. */
+  readonly runCli?: (route: CliRoute, prompt: string, signal: AbortSignal) => Promise<string>;
   readonly fetch: ProxyFetchFunction;
   readonly setTimeout?: (callback: () => void, ms: number) => unknown;
   readonly clearTimeout?: (handle: unknown) => void;
@@ -373,6 +375,42 @@ export function createModelProxy(deps: ModelProxyDeps): ModelProxy {
     finish(requestId, entry, { type: 'fetch.end', requestId });
   };
 
+  // Agent Chat only (agent-cli.feature.md). The program and lifetime come from the host, and
+  // the internal address is never passed to Electron. The runtime can supply only a text prompt.
+  const handleCli = async (request: FetchRequest, settings: AgentModelSettings) => {
+    const { requestId, cliTurn } = request;
+    const { route, modelId } = settings;
+    if (!cliTurn || cliTurn.signal.aborted || cliTurn.route !== route || modelId !== cliModelId(cliTurn.route)) {
+      return refuse(requestId, 'model');
+    }
+    if (request.method !== 'POST' || request.url !== cliRequestUrl(route) || request.headers.length > 0) return refuse(requestId, 'endpoint');
+    if (Array.from(live.values()).some((entry) => entry.checkId === null)) return refuse(requestId, 'busy');
+    const body = bodyText(request.body);
+    if (body === 'body-missing' || body === 'body-encoding' || body === 'body-size') return refuse(requestId, body);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return refuse(requestId, 'body-json');
+    }
+    const input = CliRequestBodySchema.safeParse(parsed);
+    if (!input.success) return refuse(requestId, 'body-field');
+    if (!deps.runCli) return refuse(requestId, 'key-unavailable');
+
+    const entry: Live = { checkId: null, controller: new AbortController(), settled: false, idle: null, total: null, reader: null };
+    live.set(requestId, entry);
+    cliTurn.signal.addEventListener('abort', () => finish(requestId, entry, null), { signal: entry.controller.signal, once: true });
+    // Print mode returns one final answer. The overall cap covers its entire wait.
+    entry.total = setTimer(() => fail(requestId, entry, 'timeout'), limits.maxRequestMs);
+    try {
+      const text = await deps.runCli(route, input.data.prompt, entry.controller.signal);
+      if (!entry.settled) await stream(requestId, entry, new Response(text));
+    } catch {
+      // Never pass on CLI diagnostics, which can quote the request or account.
+      fail(requestId, entry, 'network');
+    }
+  };
+
   const handleRequest = async (request: FetchRequest) => {
     const { requestId } = request;
     // The route and model are main's (read once loaded); the runtime's say nothing here. Everything
@@ -405,6 +443,7 @@ export function createModelProxy(deps: ModelProxyDeps): ModelProxy {
       return;
     }
     const settings = deps.settings.current();
+    if (request.cliTurn !== undefined || isCliRoute(settings.route)) return handleCli(request, settings);
     const { route, modelId } = settings;
     /** Whether the request fits the route the running turn began on (a switch since): not the runtime's fault. */
     const madeForPrevious = (body: string): boolean =>

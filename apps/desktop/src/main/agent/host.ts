@@ -7,6 +7,7 @@ import {
   type RuntimeToMainMessage,
 } from '@app/specs/agent-protocol.schema';
 import { AGENT_HOST_LIMITS, AGENT_PROXY_LIMITS, AGENT_RUNTIME_FILE, AGENT_SERVICE_NAME, MAX_MODEL_REQUESTS_PER_CHECK, MAX_MODEL_REQUESTS_PER_TURN, restartDelayMs } from '@app/specs/agent-proxy.spec';
+import { isCliRoute, type CliRoute } from '@app/specs/agent-tools.spec';
 import { AGENT_E2E_SCRIPT_ENV } from '@app/specs/agent-session.spec';
 import { coalescedLog } from './log';
 
@@ -102,9 +103,12 @@ export type AgentCheckStart = Omit<Extract<MainToRuntimeMessage, { type: 'check.
 export type AgentCheckTarget = Readonly<Pick<AgentCheckStart, 'checkId' | 'route' | 'modelId'>>;
 /**
  * Proxied model requests and their aborts. A check's request carries `check` (the host resolved its
- * `checkId` against the live checks); a turn's has none.
+ * `checkId` against the live checks). Only main can attach a CLI turn and its cancellation signal.
  */
-export type AgentFetchEvent = Extract<RuntimeToMainMessage, { type: 'fetch.abort' }> | (Extract<RuntimeToMainMessage, { type: 'fetch.request' }> & { readonly check?: AgentCheckTarget });
+export type AgentFetchEvent = Extract<RuntimeToMainMessage, { type: 'fetch.abort' }> | (Extract<RuntimeToMainMessage, { type: 'fetch.request' }> & {
+  readonly check?: AgentCheckTarget;
+  readonly cliTurn?: { readonly route: CliRoute; readonly signal: AbortSignal };
+});
 
 export interface AgentHostStats {
   /** Inbound messages dropped: invalid, before `ready`, a second `ready`, or for a chat main didn't start. */
@@ -245,6 +249,13 @@ export function createAgentHost(deps: AgentHostDeps): AgentHost {
   let consecutiveFailures = 0;
   let restartTimer: unknown = null;
   const pendingChats = new Set<string>();
+  // The request protocol shares a budget across chats and carries no trusted chat id. A local
+  // program therefore has its own exclusive turn. Stop revokes it even if the runtime ignores Stop.
+  let cliTurn: { chatId: string; route: CliRoute; controller: AbortController } | null = null;
+  const endCliTurn = () => {
+    cliTurn?.controller.abort();
+    cliTurn = null;
+  };
   /**
    * Model requests the running turns may still make: `MAX_MODEL_REQUESTS_PER_TURN` for each turn
    * started, shared by the turns running at once. Shared on purpose: a `fetch.request` names no chat
@@ -282,6 +293,7 @@ export function createAgentHost(deps: AgentHostDeps): AgentHost {
 
   /** A chat ended: with none left, no model request is wanted any more. */
   const endChat = (chatId: string) => {
+    if (cliTurn?.chatId === chatId) endCliTurn();
     pendingChats.delete(chatId);
     if (pendingChats.size === 0) fetchBudget = 0;
   };
@@ -289,6 +301,7 @@ export function createAgentHost(deps: AgentHostDeps): AgentHost {
   /** Fails every running chat and every live check (the runtime that ran them is gone). */
   const failPendingChats = () => {
     const chatIds = [...pendingChats];
+    endCliTurn();
     pendingChats.clear();
     fetchBudget = 0;
     const checkIds = [...liveChecks.keys()];
@@ -452,7 +465,7 @@ export function createAgentHost(deps: AgentHostDeps): AgentHost {
           return;
         }
         // A turn's request (unchanged by checks).
-        if (pendingChats.size === 0) {
+        if (pendingChats.size === 0 || cliTurn?.controller.signal.aborted) {
           refuseFetch(instance, message.requestId, 'no-chat');
           return;
         }
@@ -461,7 +474,8 @@ export function createAgentHost(deps: AgentHostDeps): AgentHost {
           return;
         }
         fetchBudget -= 1;
-        fetches.emit(message);
+        if (cliTurn === null) fetches.emit(message);
+        else fetches.emit({ ...message, cliTurn: { route: cliTurn.route, signal: cliTurn.controller.signal } });
         return;
       case 'fetch.abort':
         fetches.emit(message);
@@ -528,14 +542,16 @@ export function createAgentHost(deps: AgentHostDeps): AgentHost {
     }
     const outbound = parsed.data;
     if (outbound.type === 'chat.start') {
-      if (pendingChats.has(outbound.chatId)) {
+      if (pendingChats.has(outbound.chatId) || cliTurn !== null || (isCliRoute(outbound.route) && pendingChats.size > 0)) {
         // The runtime would answer "busy"; main keeps one turn per chat too.
         stats.outboundRefused += 1;
         return false;
       }
+      if (isCliRoute(outbound.route)) cliTurn = { chatId: outbound.chatId, route: outbound.route, controller: new AbortController() };
       pendingChats.add(outbound.chatId);
       fetchBudget += MAX_MODEL_REQUESTS_PER_TURN;
     }
+    if (outbound.type === 'chat.stop' && cliTurn?.chatId === outbound.chatId) cliTurn.controller.abort();
     if (outbound.type === 'check.start') {
       if (liveChecks.has(outbound.checkId) || stoppedChecks.has(outbound.checkId)) {
         // One run per check id (a stopped one's answer is still due).
@@ -606,6 +622,7 @@ export function createAgentHost(deps: AgentHostDeps): AgentHost {
       if (restartTimer !== null) clearTimer(restartTimer);
       restartTimer = null;
       if (current !== null) abandon(current);
+      endCliTurn();
       pendingChats.clear();
       fetchBudget = 0;
       liveChecks.clear();
