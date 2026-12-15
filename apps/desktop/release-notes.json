@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.1.0-alpha.4",
+      "date": "2026-12-15",
+      "title": "Automatic update checks and a newer Chromium",
+      "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.4",
+      "items": [
+        { "icon": "verified", "lead": "Upgrading from alpha.3 or earlier?", "text": "Install alpha.4 manually. From this version onward, frost checks for updates automatically and verifies each download." },
+        { "icon": "overview", "lead": "Help → About frost", "text": "shows your browser and engine versions. Check for updates here or turn automatic checks off." },
+        { "icon": "verified", "lead": "Restart when you’re ready.", "text": "Installed Mac and Windows apps and writable Linux AppImages can prepare updates in the background. Debian and portable Windows users install updates by hand." },
+        { "icon": "theme", "lead": "Chromium 156.0.8078.129", "text": "ships with frost through Electron 45.7.0." }
+      ]
+    },
+    {
       "version": "0.1.0-alpha.3",
       "date": "2026-12-15",
       "title": "A clearer SEO Sheet and a hands-on sample audit",

@@ -133,6 +133,9 @@ describe('release-draft-script', () => {
     expect(notes).toContain('SHA256SUMS.txt');
     expect(notes).toContain('signed with Developer ID and notarized by Apple');
     expect(notes).toContain('Windows and Linux builds are unsigned');
+    expect(notes).toContain('Help → About frost');
+    expect(notes).toContain('`-setup.exe`');
+    expect(notes).toContain('`.nupkg`');
 
     const outputs = readFileSync(fixture.outputFile, 'utf8');
     expect(outputs).toContain('tag=v0.1.0-alpha.1\n');
