@@ -60,7 +60,7 @@ describe('release notes', () => {
     expect(valid(highlight)).toBe(true);
     expect(valid({ ...highlight, text: highlight.text + 'x' })).toBe(false);
     expect(valid({ ...highlight, icon: 'https://example.com/icon' })).toBe(false);
-    expect(valid({ ...highlight, lead: 'Two\nlines' })).toBe(false);
+    expect(valid({ ...highlight, lead: 'Two\nX' })).toBe(false);
   });
 
   test('release-notes-match-current-tag', () => {
