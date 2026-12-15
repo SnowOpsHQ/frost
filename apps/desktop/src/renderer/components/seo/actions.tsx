@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SeoAudit } from '@app/seo-core';
+import type { Finding, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoCategory } from '@app/specs/seo-rules.spec';
 import type { HighlightMode } from '@app/specs/seo-sidebar.spec';
@@ -14,8 +14,20 @@ import { Issue } from './Overview';
 // links: "Open in new tab" is a button that asks main (`browser.openBackgroundTab`, http(s) only).
 
 /** The ranked issues of `categories` (each expands to why / how to fix / samples); a line when there are none. */
-export function PanelIssues({ audit, categories, clean, testId }: { readonly audit: SeoAudit; readonly categories: readonly SeoCategory[]; readonly clean: string; readonly testId?: string }) {
-  const mine = audit.findings.filter((finding) => categories.includes(finding.category));
+export function PanelIssues({
+  audit,
+  categories,
+  clean,
+  testId,
+  exclude,
+}: {
+  readonly audit: SeoAudit;
+  readonly categories: readonly SeoCategory[];
+  readonly clean: string;
+  readonly exclude?: string;
+  readonly testId?: string;
+}) {
+  const mine = audit.findings.filter((finding) => categories.includes(finding.category) && finding.ruleId !== exclude);
   return (
     <section className="seo-issues" data-testid={testId}>
       <header className="seo-section-head">
@@ -25,13 +37,19 @@ export function PanelIssues({ audit, categories, clean, testId }: { readonly aud
       {mine.length === 0 ? (
         <p className="seo-empty-line seo-all-clear-line">{clean}</p>
       ) : (
-        <ol className="seo-issue-list">
-          {mine.map((finding) => (
-            <Issue key={finding.ruleId} finding={finding} />
-          ))}
-        </ol>
+        <IssueList findings={mine} />
       )}
     </section>
+  );
+}
+
+export function IssueList({ findings }: { readonly findings: readonly Finding[] }) {
+  return (
+    <ol className="seo-issue-list">
+      {findings.map((finding) => (
+        <Issue key={finding.ruleId} finding={finding} />
+      ))}
+    </ol>
   );
 }
 
@@ -126,4 +144,14 @@ export function HighlightToggle({ tab, mode, label, testId }: { readonly tab: Ta
       <span>{label}</span>
     </button>
   );
+}
+
+export function sourceName(src: string): string {
+  try {
+    const url = new URL(src);
+    if (url.protocol === 'data:') return 'Embedded image';
+    return url.pathname.split('/').pop() || url.hostname || src;
+  } catch {
+    return src;
+  }
 }

@@ -171,6 +171,9 @@ test('explore-sample-audit', async () => {
   await page.getByTestId('start-sample').press('Enter');
   await expect(page.locator('#explore-view-title')).toBeFocused();
   await expect(page.getByTestId('sample-outline')).toContainText('H3');
+  await expect(sidebar.getByTestId('seo-audit-url')).toHaveText('Sample audit');
+  await expect(sidebar.getByTestId('seo-rerun')).toHaveCount(0);
+  await expect(sidebar.locator('.seo-foot')).toContainText('Practice only');
   const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   try {
     await page.setViewportSize({ width: NARROW_WINDOW.width, height: 800 });

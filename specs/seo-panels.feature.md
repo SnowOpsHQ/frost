@@ -19,7 +19,9 @@ image and social rules: `seo-rules.feature.md`) and `specs/browser.spec.ts` (`Ta
   lists, as its parsed `href` (`pageUrls`: the page, canonical, og:url, link hrefs, image sources,
   both cards' images; raw tag strings are not admitted). `audit` is the audit the panel rendered
   (`SeoAuditRefSchema`: its `url` and `takenAt`); when main's ready audit is another one, nothing
-  is copied.
+  is copied. The SEO Sheet header uses the same audit guard and sends `{ currentPage: true }`
+  in place of a URL string. Main copies the complete credential-free address it displayed,
+  including any newer fragment (`seo-sheet-workflows.feature.md`).
 - **Remote images are never loaded into the chrome** (`SOCIAL_REMOTE_IMAGES = false`): the CSP stays
   `img-src 'self' data:`. The Images panel lists sources as text; the Social previews show a neutral
   placeholder graphic, the image URL and its declared size (`og:image:width` × `og:image:height`).

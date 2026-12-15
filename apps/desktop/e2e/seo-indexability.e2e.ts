@@ -145,11 +145,13 @@ test('robots-disallow-e2e', async () => {
   await audit(`${s.origin}/drafts/post`);
   await expect(verdict()).toHaveAttribute('data-verdict', 'not-indexable');
   await expect(page.getByTestId('seo-index-reason')).toHaveText(['robots.txt blocks Googlebot (line 3: Disallow: /drafts/)']);
-  expect(await issueIds()).toEqual(expect.arrayContaining(['robots-txt-blocks-googlebot', 'robots-txt-no-sitemap']));
+  expect(await issueIds()).toContain('robots-txt-blocks-googlebot');
+  await expect(page.getByTestId('seo-index-sitemaps-none')).toContainText('/sitemap.xml');
   await expect(railItem('indexability')).toHaveAttribute('data-status', 'error');
   await expect(agent('Googlebot')).toHaveAttribute('data-allowed', 'false');
   await expect(agent('Googlebot').getByTestId('seo-index-robots-rule')).toHaveText('Line 3 · Disallow: /drafts/');
   // View robots.txt: the file as text.
+  await page.getByTestId('seo-index-signal-robots').locator('summary').click();
   await page.getByTestId('seo-index-view-robots').click();
   expect(await page.getByTestId('seo-index-robots-text').evaluate((pre) => pre.textContent)).toBe('# keep crawlers out of drafts\nUser-agent: *\nDisallow: /drafts/\n');
   // Fetched once by main (cached for the origin), with no cookie and frost's usual user agent.
@@ -208,6 +210,7 @@ test('robots-fetch-is-bounded-e2e', async () => {
   await expect(page.getByTestId('seo-index-robots-outcome')).toHaveText('Fetched · 200 · 512.0 kB (cut at the limit)');
   // The rule past the cap was never read.
   await expect(agent('Googlebot')).toHaveAttribute('data-allowed', 'true');
+  await page.getByTestId('seo-index-signal-robots').locator('summary').click();
   await page.getByTestId('seo-index-view-robots').click();
   await expect(page.getByTestId('seo-index-robots-cut')).toContainText('over 500 KiB (512,000 bytes)');
 
@@ -225,6 +228,7 @@ test('robots-fetch-is-bounded-e2e', async () => {
   const slow = await site({ '/robots.txt': (_request, response) => void hung.push(response), '/page': page200() });
   const started = Date.now();
   await audit(`${slow.origin}/page`, { settled: false });
+  await page.getByTestId('seo-index-signal-robots').locator('summary').click();
   await expect(page.getByTestId('seo-index-robots-pending')).toBeVisible();
   await expect(page.getByTestId('seo-index-robots-outcome')).toHaveText('Fetching robots.txt…');
   await expect(verdict()).toHaveAttribute('data-verdict', 'pending');

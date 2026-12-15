@@ -170,6 +170,10 @@ describe('Overview checks by category', () => {
       if (row.dataset.category === 'title') {
         expect(row.dataset.status).toBe('error');
         expect(checks).toHaveLength(0);
+      } else if (row.dataset.category === 'accessibility') {
+        expect(row.dataset.status).toBe('unchecked');
+        expect(checks).toHaveLength(0);
+        expect(row.textContent).toContain('Not run');
       } else {
         expect(row.dataset.status).toBe('pass');
         expect(checks).toHaveLength(1);
@@ -186,26 +190,25 @@ describe('Overview score card', () => {
     // The audit's own count (rules that ran and found nothing), not the catalog's size less the
     // findings: rules that never ran on the page are not passes.
     await show({}, 7);
-    expect(one('.seo-score-text')!.textContent).toContain('No errors or warnings · 7 checks passed');
+    expect(one('.seo-score-text')!.textContent).toContain('7 checks passed');
   });
 });
 
 describe('Overview summary', () => {
   // specs/margin.feature.md, Overview and Images
   test('margin-prioritises-findings', async () => {
-    // The health score, the AI-readiness tile, the counts and "Highlight everything" are one card, in that
-    // order, after the issues (seo-sidebar.feature.md, Overview, the summary); "Open AI readiness" sits in the
-    // tile's words, under its basis, and every count keeps its test id.
+    // seo-sheet-workflows.feature.md 01A. Fix counts lead. The score and passes appear once.
     await show({}, 7);
     const summary = one('.seo-summary')!;
     expect(summary).not.toBeNull();
-    const parts = ['.seo-score-card', '[data-testid="ai-readiness-tile"]', '.seo-counts', '[data-testid="seo-highlight-all"]'].map((selector) => summary.querySelector(selector));
+    const parts = ['.seo-score-card', '[data-testid="ai-readiness-tile"]', '[data-testid="seo-highlight-all"]'].map((selector) => summary.querySelector(selector));
     for (const part of parts) expect(part).not.toBeNull();
     for (let i = 1; i < parts.length; i++) expect(parts[i - 1]!.compareDocumentPosition(parts[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(one('.seo-issues')!.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(summary.contains(one('.seo-issues'))).toBe(false);
     expect(one('.seo-priorities')!.textContent).toContain('0 to fix');
-    for (const severity of ['error', 'warning', 'info']) expect(summary.querySelector(`[data-testid="seo-count-${severity}"]`)).not.toBeNull();
+    expect(summary.querySelector('.seo-counts')).toBeNull();
+    for (const severity of ['error', 'warning']) expect(one('.seo-priorities')!.querySelector(`[data-testid="seo-count-${severity}"]`)).not.toBeNull();
     const open = summary.querySelector('[data-testid="ai-readiness-open"]')!;
     const words = summary.querySelector('[data-testid="ai-readiness-tile"] .seo-score-text')!;
     expect(words.contains(open)).toBe(true);

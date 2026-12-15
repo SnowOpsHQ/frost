@@ -1,3 +1,5 @@
+import { useSheetStatus } from '../seo/sheet-status';
+import { inlineDiff } from '@app/change-intel';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
@@ -241,7 +243,7 @@ function useDiff(fromId: string | null, toId: string | null): { readonly state: 
 }
 
 function ChangeItem({ change }: { readonly change: Change }) {
-  const segments = change.segments && change.segments.length > 0 ? change.segments : null;
+  const segments = change.segments?.length ? change.segments : change.before && change.after && (change.field === 'title' || change.field === 'link') ? inlineDiff(change.before, change.after) : null;
   return (
     <li className="changes-change" data-testid="changes-change" data-field={change.field} data-kind={change.kind}>
       <div className="changes-change-head">
@@ -252,36 +254,34 @@ function ChangeItem({ change }: { readonly change: Change }) {
           {CHANGE_KIND_LABELS[change.kind]}
         </span>
       </div>
-      {segments ? (
-        <p className="changes-segments" data-testid="changes-change-segments">
-          <bdi dir="auto">
-            {segments.map((segment, i) => (
-              <span key={i} className="changes-segment" data-op={segment.op} data-testid="changes-segment">
-                {segment.text}
-              </span>
-            ))}
-          </bdi>
-        </p>
-      ) : (
-        <dl className="changes-sides">
-          {change.before !== null ? (
-            <>
-              <dt>Before</dt>
+      <dl className="changes-sides" data-testid={segments ? 'changes-change-segments' : undefined}>
+        {(['before', 'after'] as const).map((side) => {
+          const value = change[side];
+          const other = side === 'before' ? 'ins' : 'del';
+          return (
+            <div key={side}>
+              <dt>{side === 'before' ? 'Before' : 'After'}</dt>
               <dd>
-                <Text value={change.before} testId="changes-change-before" />
+                {value === null ? (
+                  <span className="seo-missing">None</span>
+                ) : segments ? (
+                  <bdi dir="auto" data-testid={`changes-change-${side}`}>
+                    {segments
+                      .filter((segment) => segment.op !== other)
+                      .map((segment, i) => (
+                        <span key={i} className="changes-segment" data-op={segment.op} data-testid="changes-segment">
+                          {segment.text}
+                        </span>
+                      ))}
+                  </bdi>
+                ) : (
+                  <Text value={value} testId={`changes-change-${side}`} />
+                )}
               </dd>
-            </>
-          ) : null}
-          {change.after !== null ? (
-            <>
-              <dt>After</dt>
-              <dd>
-                <Text value={change.after} testId="changes-change-after" />
-              </dd>
-            </>
-          ) : null}
-        </dl>
-      )}
+            </div>
+          );
+        })}
+      </dl>
       {change.context !== null && change.context !== '' ? (
         <p className="changes-context" data-testid="changes-change-context">
           <span className="changes-context-label">{contextLabel(change.field)}</span> <Text value={change.context} />
@@ -308,8 +308,26 @@ function DiffBody({ diff }: { readonly diff: SnapshotDiff }) {
         </p>
       ) : null}
       {groups.length === 0 ? <p className="seo-empty-line" data-testid="changes-diff-same">These versions read the same.</p> : null}
+      {groups.length > 0 && (
+        <nav className="seo-chips" aria-label="Changed regions">
+          {groups.map((group) => (
+            <button
+              key={group.region}
+              type="button"
+              className="seo-chip-button"
+              onClick={(e) => {
+                const section = e.currentTarget.closest('.changes-diff')?.querySelector<HTMLElement>(`[data-region="${group.region}"]`);
+                section?.focus({ preventScroll: true });
+                section?.scrollIntoView({ block: 'start' });
+              }}
+            >
+              {group.label} · {formatCount(regionCount(diff.summary[group.region]))}
+            </button>
+          ))}
+        </nav>
+      )}
       {groups.map((group) => (
-        <section key={group.region} className="changes-region" data-testid="changes-diff-region" data-region={group.region}>
+        <section tabIndex={-1} key={group.region} className="changes-region" data-testid="changes-diff-region" data-region={group.region}>
           <h4 className="changes-region-title">
             <span>{group.label}</span> <span className="seo-badge">{formatCount(regionCount(diff.summary[group.region]))}</span>
           </h4>
@@ -338,9 +356,18 @@ function DiffBody({ diff }: { readonly diff: SnapshotDiff }) {
   );
 }
 
-function DiffView({ lane, to, compareWith, onCompare, hasMore, onLoadMore }: {
+function DiffView({
+  lane,
+  to,
+  onSelect,
+  compareWith,
+  onCompare,
+  hasMore,
+  onLoadMore,
+}: {
   readonly lane: Lane;
   readonly to: HistoryVersion;
+  readonly onSelect: (versionId: string) => void;
   readonly compareWith: string | null;
   readonly onCompare: (versionId: string) => void;
   readonly hasMore: boolean;
@@ -348,6 +375,12 @@ function DiffView({ lane, to, compareWith, onCompare, hasMore, onLoadMore }: {
 }) {
   const from = compareFrom(lane, to.versionId, compareWith);
   const older = olderInLane(lane, to.versionId);
+  const day = new Date(to.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  const shared = from && new Date(from.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) === day;
+  const time = (version: HistoryVersion) => {
+    const instant = new Date(version.createdAt);
+    return shared && instant.toLocaleDateString(undefined, { dateStyle: 'medium' }) === day ? instant.toLocaleTimeString(undefined, { timeStyle: 'medium' }) : versionTime(version.createdAt);
+  };
   const { state, retry } = useDiff(from?.versionId ?? null, to.versionId);
   const shown = from === null ? (to.parentVersionId === null ? 'first' : hasMore ? 'more' : 'removed') : state === null || state.status === 'loading' ? 'loading' : state.status === 'error' ? 'error' : state.diff === null ? 'none' : 'ready';
   const diff = state?.status === 'ready' ? state.diff : null;
@@ -357,21 +390,31 @@ function DiffView({ lane, to, compareWith, onCompare, hasMore, onLoadMore }: {
         <h3 className="seo-section-title">What changed</h3>
         {shown === 'ready' && diff ? <span className="seo-badge">{formatCount(diff.changeCount)}</span> : null}
       </header>
-      <p className="changes-pair">
-        <span className="changes-pair-label">Version of</span> <span className="changes-pair-time">{versionTime(to.createdAt)}</span>
-      </p>
-      {older.length > 0 ? (
+      {shared && <p className="changes-note changes-pair-time">{day}</p>}
+      <div className="version-pair">
+        {older.length > 0 && (
+          <label className="changes-compare">
+            <span className="changes-pair-label">Before</span>
+            <select className="seo-select" data-testid="changes-compare" value={from?.versionId ?? ''} onChange={(event) => onCompare(event.target.value)}>
+              {older.map((version) => (
+                <option key={version.versionId} value={version.versionId}>
+                  {time(version)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="changes-compare">
-          <span className="changes-pair-label">Compare with…</span>
-          <select className="seo-select" data-testid="changes-compare" value={from?.versionId ?? ''} onChange={(event) => onCompare(event.target.value)}>
-            {older.map((version) => (
+          <span className="changes-pair-label">After</span>
+          <select className="seo-select" data-testid="changes-after" value={to.versionId} onChange={(event) => onSelect(event.target.value)}>
+            {lane.versions.map((version) => (
               <option key={version.versionId} value={version.versionId}>
-                {`${versionTime(version.createdAt)} · ${captureCountText(version.captureCount)}`}
+                {time(version)}
               </option>
             ))}
           </select>
         </label>
-      ) : null}
+      </div>
       {shown === 'first' ? <p className="seo-empty-line">First capture: there is nothing to compare it with yet.</p> : null}
       {shown === 'removed' ? <p className="seo-empty-line">Earlier versions removed: the version before this one is no longer kept.</p> : null}
       {shown === 'more' ? (
@@ -454,6 +497,15 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
 
   const lanes = groupByLane(versions);
   const lane = shownLane(lanes, chosenLane ?? versions.find((version) => version.versionId === captured)?.laneKey ?? null);
+  useSheetStatus(
+    busy
+      ? 'Saving version…'
+      : state.status === 'loading'
+        ? 'Reading versions…'
+        : state.status === 'error'
+          ? 'History unavailable'
+          : `${countBadge(versions.length, state.next !== null)} saved ${versions.length === 1 ? 'version' : 'versions'}`,
+  );
   const to = lane ? (lane.versions.find((version) => version.versionId === selected) ?? lane.versions[0]!) : null;
   const select = (versionId: string) => {
     setSelected(versionId);
@@ -466,7 +518,7 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
         <div className="changes-capture-row">
           <button type="button" className="panel-button panel-button-primary changes-capture" data-testid="changes-capture" data-busy={busy} disabled={!capturable || busy} onClick={() => void capture()}>
             <CaptureGlyph />
-            <span>{busy ? 'Capturing…' : 'Capture now'}</span>
+            <span>{busy ? 'Capturing…' : 'Save version'}</span>
           </button>
           <ProjectPicker url={pageUrlOf(tab.url)} />
         </div>
@@ -494,7 +546,13 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
           </button>
         </div>
       ) : null}
-      {state.status === 'ready' && lane === null ? <Hint testId="changes-empty" title="No captures of this page yet" message="Capture now keeps what this page tells search engines, so later captures can show what changed, region by region." /> : null}
+      {state.status === 'ready' && lane === null ? (
+        <Hint
+          testId="changes-empty"
+          title="No captures of this page yet"
+          message="Save version keeps what this page tells search engines, so later captures can show what changed, region by region."
+        />
+      ) : null}
       {state.status === 'ready' && lane !== null && to !== null ? (
         <>
           {lanes.length > 1 ? (
@@ -509,11 +567,8 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
               }}
             />
           ) : null}
-          <section className="seo-section changes-history" data-testid="changes-history" data-lane={lane.key}>
-            <header className="seo-section-head">
-              <h3 className="seo-section-title">History</h3>
-              <span className="seo-badge">{countBadge(lane.versions.length, state.next !== null)}</span>
-            </header>
+          <details className="sheet-details changes-history" data-testid="changes-history" data-lane={lane.key}>
+            <summary>History · {countBadge(lane.versions.length, state.next !== null)}</summary>
             <VersionList lane={lane} selected={to.versionId} onSelect={select} />
             {state.next !== null ? (
               <button type="button" className="seo-action changes-load-more" data-testid="changes-load-more" data-busy={state.loadingMore} disabled={state.loadingMore} onClick={history.loadMore}>
@@ -521,8 +576,8 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
               </button>
             ) : null}
             {state.moreFailed ? <p className="seo-empty-line">More versions could not be read.</p> : null}
-          </section>
-          <DiffView lane={lane} to={to} compareWith={compareWith} onCompare={setCompareWith} hasMore={state.next !== null} onLoadMore={history.loadMore} />
+          </details>
+          <DiffView onSelect={setSelected} lane={lane} to={to} compareWith={compareWith} onCompare={setCompareWith} hasMore={state.next !== null} onLoadMore={history.loadMore} />
         </>
       ) : null}
       <ScreenshotGallery url={pageUrlOf(tab.url)} generation={shots} />

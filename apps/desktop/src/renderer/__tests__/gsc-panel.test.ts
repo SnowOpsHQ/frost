@@ -106,19 +106,17 @@ describe('GscPanel', () => {
   test('custom-range-only-from-its-button', async () => {
     expect(await mount(gsc({}))).toBe('loading');
     const dialog = () => host.querySelector('[role="dialog"]');
-    const select = host.querySelector<HTMLSelectElement>('[data-testid="gsc-range-select"]')!;
-    // The select holds the month presets only; a `change` to any option (as arrowing through a closed
-    // select fires on Windows and Linux) applies it and never opens the calendar.
-    const values = [...select.options].map((option) => option.value);
-    expect(values).toEqual(['', '3m', '6m', '12m', '16m']);
-    for (const value of [...values.slice(1), ...values.slice(1).reverse()]) {
-      act(() => {
-        select.value = value;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      expect(dialog(), value).toBeNull();
-      expect(select.value).toBe(value);
+    const picker = host.querySelector<HTMLElement>('[data-testid="gsc-range-select"]')!;
+    const presets = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="gsc-range"]')];
+    expect(presets.map((button) => button.dataset.days)).toEqual(['7', '28', '90', '3m', '6m', '12m', '16m']);
+    for (const preset of presets) {
+      act(() => picker.click());
+      act(() => preset.click());
+      expect(dialog()).toBeNull();
+      expect(preset.getAttribute('aria-pressed')).toBe('true');
+      expect(document.activeElement).toBe(picker);
     }
+    act(() => picker.click());
     // The Custom range button opens it (a dialog popup) …
     const button = host.querySelector<HTMLButtonElement>('[data-testid="gsc-custom-range"]')!;
     expect(button.textContent).toBe(GSC_FILTER_TEXT.customOption);
@@ -134,7 +132,7 @@ describe('GscPanel', () => {
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });
     expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(button);
+    expect(document.activeElement).toBe(picker);
     expect(button.getAttribute('aria-expanded')).toBe('false');
   }, 30_000);
 });

@@ -190,6 +190,8 @@ test.afterAll(async () => {
 test('empty-tab-shows-hint', async () => {
   await expect(sidebar()).toHaveAttribute('data-open', 'true');
   await expect(page.getByTestId('seo-empty')).toBeVisible();
+  await expect(sidebar().locator('.seo-foot [role="status"]')).toHaveText('No page selected');
+  await expect(page.getByTestId('seo-rerun')).toHaveCount(0);
   await expect(score()).toHaveCount(0);
   // The rail lists every panel, and every one is built now (Schema, Indexability, Page Speed and
   // Compliance have suites of their own: seo-schema, seo-indexability, seo-speed and
@@ -368,6 +370,8 @@ test('busy-page-times-out-then-retries', async () => {
 test('rail-tooltip-shows-quickly', async () => {
   await audit(`${site.origin}/guides/cold-brew`);
   const tip = page.getByTestId('seo-rail-tip');
+  const linkStatus = await railItem('links').getAttribute('data-status');
+  await expect(railItem('links')).toHaveAccessibleDescription(linkStatus === 'error' ? 'Errors' : linkStatus === 'warn' ? 'Warnings' : 'Passed');
   await railItem('links').hover();
   await expect(tip).toHaveText('Links', { timeout: RAIL_TOOLTIP_DELAY_MS + 400 });
   await expect(railItem('links')).not.toHaveAttribute('title');
@@ -622,5 +626,95 @@ test('unpin-into-more', async () => {
     ({ app, page } = await launchApp([], { userDataDir: profile }));
     await expect(page.getByTestId('seo-rail-more')).toBeVisible();
     await expect(railItem('links')).toHaveCount(0);
+  });
+});
+
+// Acceptance: specs/seo-sheet-workflows.feature.md. Exercise actual transitions on a single audit.
+test('seo-sheet-workflows', async () =>
+  inFreshApp(1280, async () => {
+    await audit(`${site.origin}/guides/cold-brew`);
+    await expect(page.getByTestId('seo-onpage')).toContainText('Self-canonical');
+    await expect(page.getByTestId('seo-rerun')).toContainText('Audit');
+    await page.getByTestId('seo-address').click();
+    await expect(page.getByTestId('seo-full-url')).toHaveText(`${site.origin}/guides/cold-brew`);
+    await page.getByRole('button', { name: 'Copy URL', exact: true }).click();
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(`${site.origin}/guides/cold-brew`);
+    await page.keyboard.press('Escape');
+    // The fragment can change without a new audit, and can exceed the snapshot cap.
+    const id = await contentsIdAt(`${site.origin}/guides/cold-brew`);
+    const anchor = 'a'.repeat(2200);
+    await run(id, `location.hash = "${anchor}"`);
+    await page.getByTestId('seo-address').click();
+    const current = `${site.origin}/guides/cold-brew#${anchor}`;
+    await expect(page.getByTestId('seo-full-url')).toHaveText(current);
+    await page.getByRole('button', { name: 'Copy URL', exact: true }).click();
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(current);
+    await page.keyboard.press('Escape');
+    const mobile = page.getByTestId('seo-mobile-cut');
+    await mobile.click();
+    await expect(page.getByTestId('seo-serp-mobile')).toBeVisible();
+    await expect(page.getByTestId('seo-serp-desktop')).toBeHidden();
+    await page.getByRole('button', { name: 'Compare both' }).click();
+    await expect(page.getByTestId('seo-serp-desktop')).toBeVisible();
+    await page.getByRole('button', { name: 'Back to On-Page' }).click();
+    await expect(mobile).toBeFocused();
+    await page.getByTestId('seo-jump-links').click();
+    await expect(page.getByTestId('seo-links')).toContainText('Destinations unchecked');
+    await expect(page.getByTestId('seo-links-copy-csv')).toContainText('3');
+    await page.getByRole('button', { name: 'Back to On-Page' }).click();
+    await expect(page.getByTestId('seo-jump-links')).toBeFocused();
+    await page.getByTestId('seo-jump-images').click();
+    await expect(page.getByTestId('seo-image-row')).toContainText('jar.png');
+    await expect(page.getByTestId('seo-image-natural')).toBeHidden();
+    await railItem('social').click();
+    await expect(page.getByTestId('seo-social-card-summary')).toBeHidden();
+    await page.getByRole('button', { name: 'Compare both' }).click();
+    await expect(page.getByTestId('seo-social-card-summary')).toBeVisible();
+    await showPanel('overview');
+    await expect(page.locator('[data-category="accessibility"]')).toContainText('Not run');
+    await expect(page.locator('.seo-priorities')).not.toContainText('Health');
+    await audit(`${site.origin}/bad`);
+    await showPanel('overview');
+    const fixes = await page.locator('[data-testid="seo-issue"]:not([data-severity="info"])').count();
+    expect(fixes).toBeGreaterThan(3);
+    await expect(page.locator('[data-testid="seo-issue"][data-severity="info"]')).toHaveCount(0);
+    await page.getByTestId('seo-show-all').click();
+    expect(await page.getByTestId('seo-issue').count()).toBeGreaterThan(fixes);
+  }));
+
+test('rail-manages-pins-at-short-height', async () => {
+  await inFreshApp(1280, async () => {
+    await audit(`${site.origin}/guides/cold-brew`);
+    await page.setViewportSize({ width: 1280, height: 600 });
+    for (const id of ['changes', 'images']) {
+      await railItem(id).click();
+      await page.getByTestId('seo-pin').click();
+    }
+    await railItem('overview').click();
+    const more = page.getByTestId('seo-rail-more');
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('seo-rail-down')).toBeVisible();
+    await page.getByTestId('seo-rail-down').click();
+    await expect(railItem('inspector')).toBeInViewport({ ratio: 1 });
+    // Keyboard navigation scrolls the focused item into view and keeps its label visible.
+    await page.getByTestId('seo-rail-down').click();
+    await page.keyboard.press('Shift+Tab');
+    await expect(railItem('inspector')).toBeFocused();
+    await expect(railItem('inspector')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('seo-rail-tip')).toHaveText('Inspector');
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Manage pins' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Images' }).click();
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(railItem('images')).toHaveCount(0);
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Manage pins' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Changes' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Images' }).click();
+    await page.getByRole('menuitem', { name: 'Done' }).click();
+    await expect(more).toHaveCount(0);
+    await expect(railItem('overview')).toBeFocused();
+    await expect(railItem('changes')).toHaveCount(1);
   });
 });

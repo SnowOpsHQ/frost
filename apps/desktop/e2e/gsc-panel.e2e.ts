@@ -80,6 +80,7 @@ async function showData(scope: GscQueryScope, days: GscRangeDays): Promise<void>
   await openPanel();
   if (!(await page.getByTestId('address').inputValue()).includes(`${new URL(site.origin).host}${PAGE_PATH}`)) await go(pageUrl());
   await scopeButton(scope).click();
+  await page.getByTestId('gsc-range-select').click();
   await rangeButton(days).click();
   await expect(scopeButton(scope)).toHaveAttribute('aria-pressed', 'true');
   await expect(rangeButton(days)).toHaveAttribute('aria-pressed', 'true');
@@ -206,6 +207,7 @@ test.describe.serial('the Search Console panel', () => {
     // The fake holds the new read until it is released, so the pending state is there to see.
     const release = google.holdQueries();
     try {
+      await page.getByTestId('gsc-range-select').click();
       await rangeButton(7).click();
       await expect(rangeButton(7)).toHaveAttribute('aria-pressed', 'true');
       // The last data stays shown, dimmed, until the new read answers.
@@ -232,6 +234,12 @@ test.describe.serial('the Search Console panel', () => {
     await expect(page.getByTestId('gsc-query-text').first()).toHaveText('fake query 1');
     await expect(page.getByTestId('gsc-query-clicks').first()).toHaveText('1,000');
     await expect(page.getByTestId('gsc-query-text').nth(1)).toHaveText('fake query 2');
+    // seo-sheet-workflows.feature.md 14C. One visible value per query, plus details and a complete table.
+    await rows.first().locator('summary').click();
+    await expect(rows.first().getByTestId('gsc-query-ctr')).toBeVisible();
+    await page.getByRole('button', { name: 'Full table' }).click();
+    await expect(page.locator('.gsc-queries-table thead')).toHaveCSS('position', 'sticky');
+    await page.getByRole('button', { name: 'Full table' }).click();
     const read = google.queries.filter((q) => (q.body.dimensions as string[] | undefined)?.[0] === 'query' && q.body.startDate === gscDateRange(7, Date.now()).start).at(-1)!;
     expect(read.body).toMatchObject({ rowLimit: GSC_LIMITS.maxTopQueries });
   });
@@ -302,6 +310,7 @@ test.describe.serial('the Search Console panel', () => {
     const opener = page.getByTestId('gsc-custom-range');
     await expect(opener).toHaveText(GSC_FILTER_TEXT.customOption);
     await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await page.getByTestId('gsc-range-select').click();
     await opener.click();
     const calendar = page.getByTestId('gsc-calendar');
     await expect(calendar).toBeVisible();
@@ -319,7 +328,7 @@ test.describe.serial('the Search Console panel', () => {
     await calendar.locator(`td[data-date="${end}"]`).click();
     // The second pick applies the range and closes the calendar; focus goes back to its button.
     await expect(calendar).toHaveCount(0);
-    await expect(opener).toBeFocused();
+    await expect(page.getByTestId('gsc-range-select')).toBeFocused();
     await expect(opener).toHaveAttribute('aria-expanded', 'false');
     await expect(opener).toHaveAttribute('data-active', 'true');
     await expect(opener).toHaveAttribute('aria-label', `${GSC_FILTER_TEXT.customButton}: ${day(start)} – ${day(end)}`);
@@ -337,11 +346,11 @@ test.describe.serial('the Search Console panel', () => {
     await showData('page', 28);
     const before = dateQueries().length;
     const select = page.getByTestId('gsc-range-select');
-    await expect(select).not.toHaveAttribute('data-active', 'true');
-    await expect(select.locator('option[value="16m"]')).toHaveText(GSC_RANGE_PRESET_LABELS['16m']);
-    await select.selectOption('16m');
-    // A month preset applies at once: no calendar.
-    await expect(select).toHaveAttribute('data-active', 'true');
+    await select.click();
+    const months = page.locator('[data-testid="gsc-range"][data-days="16m"]');
+    await expect(months).toHaveText(GSC_RANGE_PRESET_LABELS['16m']);
+    await months.click();
+    await expect(select).toContainText(GSC_RANGE_PRESET_LABELS['16m']);
     await expect(page.getByTestId('gsc-calendar')).toHaveCount(0);
     await expect(rangeButton(28)).toHaveAttribute('aria-pressed', 'false');
     // One read, from the first day Search Console still holds to the lag day.
@@ -358,6 +367,7 @@ test.describe.serial('the Search Console panel', () => {
 
   test('gsc-panel-country-device-filters', async () => {
     await showData('page', 28);
+    await page.getByTestId('gsc-filter-summary').click();
     const country = page.getByTestId('gsc-country');
     const device = page.getByTestId('gsc-device');
     // The countries the fake answered for this page and range, named (in name order); no filter yet.
@@ -406,6 +416,7 @@ test.describe.serial('the Search Console panel', () => {
     });
 
     // Leaves no filter for the other tests.
+    if (await page.getByTestId('gsc-clear-filters').isHidden()) await page.getByTestId('gsc-filter-summary').click();
     await page.getByTestId('gsc-clear-filters').click();
     await expect(page.getByTestId('gsc-total-clicks')).toHaveText('60');
 
@@ -460,12 +471,14 @@ test.describe.serial('the Search Console panel', () => {
       expect(await page.locator('.seo-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     });
     google.countryRows = () => fakeCountryRows();
+    if (await page.getByTestId('gsc-clear-filters').isHidden()) await page.getByTestId('gsc-filter-summary').click();
     await page.getByTestId('gsc-clear-filters').click();
     await expect(page.getByTestId('gsc-total-clicks')).toHaveText('60');
   });
 
   test('gsc-panel-clear-filters', async () => {
     await showData('property', 28);
+    if (await page.getByTestId('gsc-country').isHidden()) await page.getByTestId('gsc-filter-summary').click();
     await page.getByTestId('gsc-country').selectOption('usa');
     await page.getByTestId('gsc-device').selectOption('DESKTOP');
     // The property's rows, with both filters echoed: 600 clicks / 10.

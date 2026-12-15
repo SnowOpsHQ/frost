@@ -26,6 +26,7 @@ const BLOCK_STATUS_LABEL: Readonly<Record<SchemaBlock['status'], string>> = { va
 
 /** What every node of the tree needs: the whole tree by key and its issues by node. */
 interface TreeContext {
+  readonly target: { key: number } | null;
   readonly index: ReadonlyMap<number, SchemaEntity>;
   readonly issues: ReadonlyMap<number, readonly SchemaIssue[]>;
   readonly flash: (message: string) => void;
@@ -84,7 +85,7 @@ function NodeIssues({ issues }: { readonly issues: readonly SchemaIssue[] }) {
         <li key={i} className="seo-node-issue" data-testid="seo-entity-issue" data-rule-id={issue.ruleId} data-severity={issue.severity}>
           <SeverityGlyph severity={issue.severity} />
           <span className="seo-node-issue-text">
-            <span className="seo-node-issue-title">{RULE_TITLES.get(issue.ruleId) ?? issue.ruleId}</span>
+            <span className="seo-node-issue-title">{issue.ruleId === 'schema-recommended-missing' ? 'Optional properties' : (RULE_TITLES.get(issue.ruleId) ?? issue.ruleId)}</span>
             <PageText value={issue.detail} className="seo-node-issue-detail" lines={3} testId="seo-entity-issue-detail" />
           </span>
         </li>
@@ -167,8 +168,15 @@ function PropValues({ name, values, path }: { readonly name: string; readonly va
 }
 
 function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEntity; readonly path: readonly number[]; readonly defaultOpen: boolean }) {
-  const { issues: byNode, index } = useTree();
+  const { issues: byNode, index, target } = useTree();
   const [open, setOpen] = useState(defaultOpen);
+  const heading = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (target?.key !== entity.key || !entity.topLevel) return;
+    setOpen(true);
+    heading.current?.focus();
+    heading.current?.scrollIntoView({ block: 'start' });
+  }, [target, entity.key, entity.topLevel]);
   const issues = byNode.get(entity.key) ?? [];
   const worst = worstOf(issues);
   // A node describing part of a typed one (the same @id) is shown as adding to it.
@@ -178,7 +186,7 @@ function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEnti
   const inner = [...path, entity.key];
   return (
     <li className="seo-entity" data-testid="seo-entity" data-key={entity.key} data-types={entity.types.join(' ')} data-extends={entity.extends ?? undefined} data-syntax={entity.syntax} data-top={entity.topLevel} data-open={open} data-status={worst ?? 'pass'}>
-      <button type="button" className="seo-entity-head" data-testid="seo-entity-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" ref={heading} className="seo-entity-head" data-testid="seo-entity-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         <ChevronIcon className="seo-chevron" />
         <span className="seo-entity-types">
           {extended ? (
@@ -232,7 +240,10 @@ function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEnti
 
 /** A card's top-level nodes: the first `entitiesShown` (the first `openTopLevel` of them open), then "Show more". */
 function EntityList({ entities, testId }: { readonly entities: readonly SchemaEntity[]; readonly testId?: string }) {
-  const [shown, more] = useShown(entities.length, SCHEMA_PANEL_LIMITS.entitiesShown);
+  const { target } = useTree();
+  const [limit, setLimit] = useState<number>(SCHEMA_PANEL_LIMITS.entitiesShown);
+  const shown = Math.max(limit, entities.findIndex((e) => e.key === target?.key) + 1);
+  const more = () => setLimit(moreShown(shown, entities.length, SCHEMA_PANEL_LIMITS.entitiesShown));
   if (entities.length === 0) return <p className="seo-empty-line">No nodes in it.</p>;
   return (
     <>
@@ -300,8 +311,18 @@ function RawView({ block }: { readonly block: SchemaBlock }) {
 }
 
 function BlockCard({ block, entities, issues, tab, audit }: { readonly block: SchemaBlock; readonly entities: readonly SchemaEntity[]; readonly issues: readonly SchemaIssue[]; readonly tab: TabState; readonly audit: SeoAudit }) {
-  const { flash } = useTree();
+  const tree = useTree();
+  const { flash, target, index } = tree;
   const [view, setView] = useState<SchemaView>(block.status === 'valid' ? 'tree' : 'raw');
+  // Deliver each suggestion alongside the switch to Tree. Manual view changes leave
+  // this request untouched so they preserve the user's focus and node expansion.
+  const request = target && index.get(target.key)?.block === block.index ? target : null;
+  const [treeTarget, setTreeTarget] = useState<TreeContext['target']>(null);
+  useEffect(() => {
+    if (!request) return;
+    setView('tree');
+    setTreeTarget(request);
+  }, [request]);
   const own = issues.filter((issue) => issue.block === block.index && issue.entity === null);
   const types = schemaTypeSummary(entities);
   return (
@@ -342,7 +363,14 @@ function BlockCard({ block, entities, issues, tab, audit }: { readonly block: Sc
         </button>
       </div>
       <NodeIssues issues={own} />
-      {view === 'tree' && block.status === 'valid' ? <EntityList entities={entities} testId="seo-schema-tree" /> : <RawView block={block} />}
+      {block.status === 'valid' && (
+        <div hidden={view !== 'tree'}>
+          <Tree.Provider value={{ ...tree, target: treeTarget }}>
+            <EntityList entities={entities} testId="seo-schema-tree" />
+          </Tree.Provider>
+        </div>
+      )}
+      {view === 'raw' && <RawView block={block} />}
       {block.droppedKeys > 0 ? (
         <p className="seo-note" data-testid="seo-schema-dropped">
           Ignored {plural(block.droppedKeys, 'key', 'keys')} named __proto__, constructor or prototype.
@@ -376,33 +404,39 @@ function Summary({ audit }: { readonly audit: SeoAudit }) {
     <section className="seo-section seo-schema-summary" data-testid="seo-schema-summary" data-status={status}>
       <div className="seo-schema-verdict">
         <span className="seo-status-dot" data-status={status} data-testid="seo-schema-status" aria-hidden="true" />
-        <span className="seo-schema-verdict-text">{STATUS_LABEL[status]}</span>
+        <span className="seo-schema-verdict-text">{plural(report.blockTotal, 'JSON-LD block', 'JSON-LD blocks')}</span>
         <span className="seo-badge" data-testid="seo-schema-entity-count" data-count={report.entityCount}>
           {plural(report.entityCount, 'node', 'nodes')}
         </span>
       </div>
-      <ul className="seo-type-list" aria-label="Top-level nodes by type">
-        {types.map((t) => (
-          <li key={t.type} className="seo-type-count" data-testid="seo-schema-type" data-type={t.type} data-count={t.count}>
-            <PageText value={t.type} className="seo-type-badge" />
-            <span className="seo-type-count-n">{formatCount(t.count)}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="seo-schema-meta">
-        <span className="seo-schema-syntaxes" data-testid="seo-schema-syntaxes">
-          {bySyntax.map(([syntax, n]) => `${SCHEMA_SYNTAX_LABELS[syntax]} ${formatCount(n)}`).join(' · ')}
-        </span>
-        <span className="seo-schema-severities">
-          {severities.map(([severity, n]) => (
-            <span key={severity} className="seo-schema-severity" data-severity={severity} data-testid={`seo-schema-count-${severity}`} data-count={n}>
-              <SeverityGlyph severity={severity} />
-              {formatCount(n)}
-              <span className="visually-hidden"> {n === 1 ? SEVERITY_LABEL[severity][0] : SEVERITY_LABEL[severity][1]}</span>
-            </span>
+      <p className="seo-note">
+        {formatCount(report.entities.length)} top-level · {formatCount(report.entityCount - report.entities.length)} nested
+      </p>
+      <details className="sheet-details">
+        <summary>{STATUS_LABEL[status]} · Types and formats</summary>
+        <ul className="seo-type-list" aria-label="Top-level nodes by type">
+          {types.map((t) => (
+            <li key={t.type} className="seo-type-count" data-testid="seo-schema-type" data-type={t.type} data-count={t.count}>
+              <PageText value={t.type} className="seo-type-badge" />
+              <span className="seo-type-count-n">{formatCount(t.count)}</span>
+            </li>
           ))}
-        </span>
-      </div>
+        </ul>
+        <div className="seo-schema-meta">
+          <span className="seo-schema-syntaxes" data-testid="seo-schema-syntaxes">
+            {bySyntax.map(([syntax, n]) => `${SCHEMA_SYNTAX_LABELS[syntax]} ${formatCount(n)}`).join(' · ')}
+          </span>
+          <span className="seo-schema-severities">
+            {severities.map(([severity, n]) => (
+              <span key={severity} className="seo-schema-severity" data-severity={severity} data-testid={`seo-schema-count-${severity}`} data-count={n}>
+                <SeverityGlyph severity={severity} />
+                {formatCount(n)}
+                <span className="visually-hidden"> {n === 1 ? SEVERITY_LABEL[severity][0] : SEVERITY_LABEL[severity][1]}</span>
+              </span>
+            ))}
+          </span>
+        </div>
+      </details>
     </section>
   );
 }
@@ -420,7 +454,9 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
     }
     return { index: entityIndex(report.entities), issues };
   }, [report]);
-  const context: TreeContext = { ...tree, flash };
+  const [selected, setSelected] = useState<number | 'microdata' | 'rdfa'>(report.blocks[0]?.index ?? (report.markup.microdata.total ? 'microdata' : 'rdfa'));
+  const [target, setTarget] = useState<{ key: number } | null>(null);
+  const context: TreeContext = { ...tree, flash, target };
   const byBlock = (index: number) => report.entities.filter((entity) => entity.syntax === 'json-ld' && entity.block === index);
   const markup = (syntax: 'microdata' | 'rdfa') => report.entities.filter((entity) => entity.syntax === syntax);
   const none = report.blockTotal === 0 && report.markup.microdata.total === 0 && report.markup.rdfa.total === 0;
@@ -438,18 +474,70 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
         ) : (
           <Summary audit={audit} />
         )}
-        <PanelIssues audit={audit} categories={['schema']} clean="No structured data issues found." />
-        <GscInspectionCard kind="rich" url={tab.url} />
+        {report.issues
+          .filter((issue) => issue.ruleId === 'schema-recommended-missing')
+          .map((issue) => {
+            const entity = issue.entity === null ? null : tree.index.get(issue.entity);
+            if (!entity) return null;
+            return (
+              <button
+                key={entity.key}
+                className="seo-link-button"
+                type="button"
+                onClick={() => {
+                  setSelected(entity.syntax === 'json-ld' ? entity.block! : entity.syntax);
+                  setTarget({ key: entity.key });
+                }}
+              >
+                Review optional properties · <bdi>{entity.types.join(', ')}</bdi> #{entity.key + 1}
+              </button>
+            );
+          })}
+        {audit.findings.some((f) => f.category === 'schema' && f.ruleId !== 'schema-recommended-missing') && (
+          <PanelIssues audit={audit} categories={['schema']} exclude="schema-recommended-missing" clean="No structured data issues found." />
+        )}
+        {!none && (
+          <nav className="block-index" aria-label="Structured data blocks">
+            {report.blocks.map((block) => {
+              const entity = byBlock(block.index)[0];
+              return (
+                <button type="button" key={block.index} className="seo-chip-button" aria-pressed={selected === block.index} onClick={() => setSelected(block.index)}>
+                  <bdi>{entity?.types[0] || BLOCK_STATUS_LABEL[block.status]}</bdi>
+                  <span>JSON-LD · {block.index + 1}</span>
+                </button>
+              );
+            })}
+            {(['microdata', 'rdfa'] as const).map(
+              (syntax) =>
+                report.markup[syntax].total > 0 && (
+                  <button type="button" key={syntax} className="seo-chip-button" aria-pressed={selected === syntax} onClick={() => setSelected(syntax)}>
+                    {SCHEMA_SYNTAX_LABELS[syntax]}
+                  </button>
+                ),
+            )}
+          </nav>
+        )}
         {report.blocks.map((block) => (
-          <BlockCard key={`${audit.takenAt}:${block.index}`} block={block} entities={byBlock(block.index)} issues={report.issues} tab={tab} audit={audit} />
+          <div key={block.index} hidden={selected !== block.index}>
+            <BlockCard block={block} entities={byBlock(block.index)} issues={report.issues} tab={tab} audit={audit} />
+          </div>
         ))}
         {report.blockTotal > report.blocks.length ? (
           <p className="seo-note" data-testid="seo-schema-blocks-capped">
             Showing the first {formatCount(report.blocks.length)} of {formatCount(report.blockTotal)} JSON-LD blocks.
           </p>
         ) : null}
-        {report.markup.microdata.total > 0 ? <MarkupCard syntax="microdata" entities={markup('microdata')} read={report.markup.microdata.read} total={report.markup.microdata.total} /> : null}
-        {report.markup.rdfa.total > 0 ? <MarkupCard syntax="rdfa" entities={markup('rdfa')} read={report.markup.rdfa.read} total={report.markup.rdfa.total} /> : null}
+        {report.markup.microdata.total > 0 ? (
+          <div hidden={selected !== 'microdata'}>
+            <MarkupCard syntax="microdata" entities={markup('microdata')} read={report.markup.microdata.read} total={report.markup.microdata.total} />
+          </div>
+        ) : null}
+        {report.markup.rdfa.total > 0 ? (
+          <div hidden={selected !== 'rdfa'}>
+            <MarkupCard syntax="rdfa" entities={markup('rdfa')} read={report.markup.rdfa.read} total={report.markup.rdfa.total} />
+          </div>
+        ) : null}
+        <GscInspectionCard kind="rich" url={tab.url} />
         <Flash message={message} testId="seo-schema-flash" />
       </div>
     </Tree.Provider>

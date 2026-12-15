@@ -136,10 +136,10 @@ describe('SERP panel view model', () => {
   test('serp-result-rows', () => {
     const rows = resultRows(SNAPSHOT);
     expect(rows.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(rows.map((row) => row.typeLabel)).toEqual(['Ad 1', 'Featured snippet', 'Organic 1', 'Related questions', 'Organic 2', 'Organic 3']);
+    expect(rows.map((row) => row.typeLabel)).toEqual(['Ad 1', 'Featured snippet', 'Organic position 1', 'Related questions', 'Organic position 2', 'Organic position 3']);
     expect(rows[4]!.title).toBe(NO_TITLE);
     expect(rows[3]!.domain).toBeNull();
-    expect(rows[2]).toEqual({ rank: 3, type: 'organic', typeLabel: 'Organic 1', title: 'Green tea guide', domain: 'tea.example' });
+    expect(rows[2]).toEqual({ rank: 3, type: 'organic', typeLabel: 'Organic position 1', title: 'Green tea guide', domain: 'tea.example' });
   });
 
   test('serp-intent-chip', () => {

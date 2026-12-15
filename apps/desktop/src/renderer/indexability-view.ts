@@ -160,12 +160,12 @@ export function verdictSignals(report: IndexabilityReport): Signal[] {
 export function verdictSummary(verdict: IndexabilityVerdict): string {
   switch (verdict) {
     case 'not-indexable':
-      return 'Search engines will not show this page in results:';
+      return 'This page has signals that can prevent indexing.';
     case 'pending':
-      return 'Nothing found so far keeps search engines out; frost is still reading robots.txt.';
+      return 'No block found so far. Still reading robots.txt.';
     case 'canonicalised':
-      return 'It can be indexed, but asks search engines to index another URL instead:';
+      return 'This page points search engines to another canonical URL.';
     default:
-      return 'Nothing here keeps search engines from indexing this page.';
+      return 'The signals checked on this page permit indexing.';
   }
 }

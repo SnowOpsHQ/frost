@@ -6,8 +6,6 @@ import {
   JS_CRAWLER_NOTE,
   JS_FIELD_STATUS_LABELS,
   JS_PARTIAL_NOTE,
-  JS_VERDICT_LABELS,
-  JS_VERDICT_SUMMARIES,
   SERVED_RETRYABLE_REASONS,
   SERVED_UNAVAILABLE_MESSAGES,
   type JsFieldStatus,
@@ -62,7 +60,7 @@ function RefetchButton({ tab, flash }: { readonly tab: TabState; readonly flash:
       }
     >
       <ReloadIcon />
-      <span>Fetch again</span>
+      <span>Fetch again without cookies</span>
     </button>
   );
 }
@@ -89,12 +87,17 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
           {message}
         </p>
         {report.finalUrl ? <FactRow label="Answered by" value={report.finalUrl} mono /> : null}
-        {RETRYABLE.has(report.reason) ? <RefetchButton tab={tab} flash={flash} /> : null}
+        {RETRYABLE.has(report.reason) ? (
+          <>
+            <p className="seo-note">{FETCH_DISCLOSURE}</p>
+            <RefetchButton tab={tab} flash={flash} />
+          </>
+        ) : null}
       </section>
     );
   }
   const { metrics } = report;
-  const tone = report.verdict === 'independent' ? 'ok' : report.verdict === 'partly' ? 'warn' : 'error';
+  const matches = report.fields.filter((f) => f.status === 'same').length;
   return (
     <section className="seo-verdict seo-js-state" data-verdict={`js-${report.verdict}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict}>
       <div className="seo-verdict-head">
@@ -102,34 +105,43 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
           <JavascriptIcon />
         </span>
         <span className="seo-verdict-text">
-          <span className="seo-eyebrow">{report.status === 'identical' ? 'Identical' : 'Verdict'}</span>
+          <span className="seo-eyebrow">Served HTML vs. rendered page</span>
           <span className="seo-verdict-label" data-testid="seo-js-verdict">
-            {JS_VERDICT_LABELS[report.verdict]}
+            {matches} of {report.fields.length} fields match
           </span>
         </span>
       </div>
-      <p className="seo-verdict-summary">
-        {report.status === 'identical' ? 'The served HTML and the rendered page read the same for every compared field.' : JS_VERDICT_SUMMARIES[report.verdict]}
+      <p className="seo-note">
+        Fetched as <bdi data-testid="seo-js-user-agent">{report.fetch.userAgent ?? 'frost’s own user agent'}</bdi>
       </p>
-      <ul className="seo-signals" aria-label="Measures">
-        <li className="seo-signal" data-tone={tone} data-testid="seo-js-signal-words">
-          <span className="seo-signal-dot" aria-hidden="true" />
-          <span className="seo-signal-label">Words</span>
-          <span className="seo-signal-value">
-            {formatCount(metrics.servedWords)} → {formatCount(metrics.renderedWords)}
-          </span>
-        </li>
-        <li className="seo-signal" data-tone={metrics.linksAdded > 0 ? 'warn' : 'ok'} data-testid="seo-js-signal-links">
-          <span className="seo-signal-dot" aria-hidden="true" />
-          <span className="seo-signal-label">Links added</span>
-          <span className="seo-signal-value">{formatCount(metrics.linksAdded)}</span>
-        </li>
-        <li className="seo-signal" data-tone={report.changed > 0 ? 'warn' : 'ok'} data-testid="seo-js-signal-fields">
-          <span className="seo-signal-dot" aria-hidden="true" />
-          <span className="seo-signal-label">Fields changed</span>
-          <span className="seo-signal-value">{formatCount(report.changed)}</span>
-        </li>
-      </ul>
+      {report.partial && (
+        <p className="seo-js-note" data-tone="warn" data-testid="seo-js-partial">
+          {JS_PARTIAL_NOTE}
+        </p>
+      )}
+      <table className="compare-totals">
+        <thead>
+          <tr>
+            <th>Totals</th>
+            <th>Served</th>
+            <th>Rendered</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[
+            ['Words', metrics.servedWords, metrics.renderedWords],
+            ['Links', report.links.served, report.links.rendered],
+            ['Headings', report.headings.served, report.headings.rendered],
+            ['Schema', report.structuredData.served, report.structuredData.rendered],
+          ].map(([name, before, after]) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              <td>{formatCount(Number(before))}</td>
+              <td>{formatCount(Number(after))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
@@ -139,18 +151,12 @@ function FetchCard({ report, tab, flash }: { readonly report: JavascriptComparis
   return (
     <Section title="Served HTML" testId="seo-js-fetch">
       <dl className="seo-rows">
-        <FactRow label="Fetched as" value={fetch.userAgent ?? 'frost’s own user agent'} testId="seo-js-user-agent" />
         <FactRow label="Status" value={String(fetch.status)} testId="seo-js-status" />
         <FactRow label="Answered by" value={fetch.finalUrl} mono />
         <FactRow label="Size" value={`${formatCount(fetch.bytes)} bytes${fetch.truncated ? ' (cut)' : ''}`} />
         <FactRow label="Redirects" value={formatCount(fetch.redirects)} />
-        <FactRow label="Time" value={`${formatCount(Math.round(fetch.durationMs))} ms`} />
+        <FactRow label="Time" value={`${formatCount(Math.round(fetch.durationMs))} ms`} testId="seo-js-duration" />
       </dl>
-      {report.partial ? (
-        <p className="seo-js-note" data-tone="warn" data-testid="seo-js-partial">
-          {JS_PARTIAL_NOTE}
-        </p>
-      ) : null}
       <p className="seo-js-note" data-testid="seo-js-disclosure">
         {FETCH_DISCLOSURE}
       </p>
@@ -232,17 +238,11 @@ function ItemList({ title, items, total, testId, flash }: { readonly title: stri
 }
 
 function ListCard({ title, diff, testId, flash }: { readonly title: string; readonly diff: JsListDiff; readonly testId: string; readonly flash: (message: string) => void }) {
-  const same = diff.addedTotal === 0 && diff.removedTotal === 0;
+  if (diff.addedTotal === 0 && diff.removedTotal === 0) return null;
   return (
-    <Section title={title} testId={testId} badge={<span className="seo-js-counts">{`${formatCount(diff.served)} served · ${formatCount(diff.rendered)} rendered`}</span>}>
-      {same ? (
-        <p className="seo-empty-line seo-all-clear-line">The same in the served HTML and after JavaScript.</p>
-      ) : (
-        <>
-          <ItemList title="Added by JavaScript" items={diff.added} total={diff.addedTotal} testId={`${testId}-added`} flash={flash} />
-          <ItemList title="Only in served HTML" items={diff.removed} total={diff.removedTotal} testId={`${testId}-removed`} flash={flash} />
-        </>
-      )}
+    <Section title={title} testId={testId}>
+      <ItemList title="Added by JavaScript" items={diff.added} total={diff.addedTotal} testId={`${testId}-added`} flash={flash} />
+      <ItemList title="Only in served HTML" items={diff.removed} total={diff.removedTotal} testId={`${testId}-removed`} flash={flash} />
     </Section>
   );
 }
@@ -254,15 +254,29 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
   return (
     <div className="seo-js" data-testid="seo-javascript">
       <StateCard audit={audit} tab={tab} flash={flash} />
-      <PanelIssues audit={audit} categories={CATEGORIES} clean="No JavaScript issues: what crawlers read first is what people see." testId="seo-js-issues" />
+      {audit.findings.some((f) => f.category === 'javascript') && <PanelIssues audit={audit} categories={CATEGORIES} clean="" testId="seo-js-issues" />}
       {comparison ? (
         <>
           <Section title="Compared fields" testId="seo-js-fields" badge={comparison.changed > 0 ? <span className="seo-badge">{formatCount(comparison.changed)}</span> : undefined}>
             <ul className="seo-js-fields">
-              {comparison.fields.map((field) => (
-                <FieldRow key={field.id} field={field} />
-              ))}
+              {comparison.fields
+                .filter((field) => field.status !== 'same')
+                .map((field) => (
+                  <FieldRow key={field.id} field={field} />
+                ))}
             </ul>
+            {comparison.fields.some((field) => field.status === 'same') && (
+              <details className="sheet-details">
+                <summary>Matching fields · {comparison.fields.filter((field) => field.status === 'same').length}</summary>
+                <ul className="seo-js-fields">
+                  {comparison.fields
+                    .filter((field) => field.status === 'same')
+                    .map((field) => (
+                      <FieldRow key={field.id} field={field} />
+                    ))}
+                </ul>
+              </details>
+            )}
           </Section>
           <ListCard title="Links" diff={comparison.links} testId="seo-js-links" flash={flash} />
           <ListCard title="Headings" diff={comparison.headings} testId="seo-js-headings" flash={flash} />

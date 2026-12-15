@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frost · SEO Sheet design review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,light-dark(#202024,#f1f1f4));font:14px/1.46 var(--font-sans,system-ui,sans-serif)}
+body,select,button,input,textarea{font-family:var(--font-sans,system-ui,sans-serif)}
+main{--ink:var(--foreground,light-dark(#202024,#f1f1f4));--soft:color-mix(in srgb,var(--ink) 76%,var(--background,light-dark(#fff,#141416)));--hair:var(--border,light-dark(#dedee4,#444449));--paper:var(--card,light-dark(#fff,#232329));--tint:var(--secondary,light-dark(#f2f2f6,#32323a));--spot:light-dark(#4b42c8,#b9b5ff);--shade:color-mix(in srgb,var(--spot) 8%,transparent);--curve:var(--radius,10px);max-width:980px;margin:auto;padding-block:4px 14px}
+@media(prefers-color-scheme:dark){html{color-scheme:dark}}
+button,select,input,textarea{color:inherit;font:inherit}
+button,select{background:var(--paper);border:1px solid var(--hair);border-radius:var(--curve);cursor:pointer;min-height:34px;font-weight:550;padding:6px 11px;font-size:13px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover,select:hover{background:var(--tint)}
+button:disabled{opacity:.55;cursor:default}
+button[aria-pressed=true],button[aria-current=true]{box-shadow:inset 0 0 0 1px var(--spot);color:var(--spot);background:var(--shade);border-color:transparent}
+button.darkbtn{background:var(--ink);color:var(--background,light-dark(white,#17171a));border-color:transparent}
+button.darkbtn:hover{opacity:.86}
+button svg{width:16px;height:16px}
+button,select,input,summary,textarea{touch-action:manipulation}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--spot);outline-offset:2px}
+[hidden]{display:none!important}
+.top,.rowbar,.nav,.switch,.rightbar,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.top{justify-content:space-between;gap:9px;border-bottom:1px solid var(--hair);padding-bottom:12px}
+.switch{gap:2px;padding:3px;background:var(--tint);border-radius:calc(var(--curve) + 2px)}
+.switch button{min-height:30px;border:0;background:none;color:var(--soft);font-size:13px;padding:5px 11px}
+.switch button[aria-current=true]{color:var(--ink);background:var(--paper);box-shadow:0 1px 4px #0002}
+.count{font-size:11px;font-weight:650;min-width:20px;padding:1px 5px;background:var(--tint);border-radius:7px;color:var(--soft);font-variant-numeric:tabular-nums}
+#picks .count{color:inherit;background:color-mix(in srgb,currentColor 15%,transparent)}
+.rowbar{justify-content:space-between;gap:8px;padding-top:12px}
+h1,h2,h3,p{margin:0}
+h1,h2{font-size:21px;font-weight:640;letter-spacing:-.035em;line-height:1.2}
+#assessment{font-size:12px;color:var(--soft)}
+#finding{font-size:14px;line-height:1.48;margin:9px 0 12px;max-width:84ch}
+#jump{min-width:0;max-width:220px;flex:1}
+#previous,#next{padding:6px;width:34px}
+.nav{flex-wrap:nowrap;min-width:0}
+#position{font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+#choices{border-block:1px solid var(--hair)}
+.choice{display:flex;align-items:center;gap:10px;padding:9px 4px 9px 6px;position:relative}
+.choice+.choice{border-top:1px solid var(--hair)}
+.choice:has(input:checked){background:var(--shade)}
+.choice label{display:flex;flex:1;align-items:flex-start;cursor:pointer;gap:10px;min-width:0}
+input[type=checkbox]{width:17px;height:17px;cursor:pointer;flex-shrink:0;margin:2px 0 0;accent-color:var(--spot)}
+.choice small,.muted,.deckfoot,#notice,#readme{color:var(--soft);font-size:12.5px}
+.choice small{display:block;margin-top:2px;line-height:1.45;font-size:13px}
+.choice b{font-size:13.5px;font-weight:620;line-height:1.35}
+.id{font:600 12px/1.4 var(--font-mono,ui-monospace,monospace);color:var(--spot);margin-right:8px}
+.locate,.simple{background:none;border-color:transparent;min-height:30px;color:var(--soft);padding:4px 7px;font-size:12px}
+.locate{border-color:var(--hair);min-width:52px}
+.priority{font-size:11px;font-weight:600;color:var(--spot);display:inline-block;white-space:nowrap;padding:1px 6px;background:var(--shade);border-radius:4px;margin-left:8px}
+.captions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 9px}
+#state{max-width:143px;font-size:12px;padding:4px 6px;min-height:30px}
+#theme,#focusOff{font-size:12px;min-height:30px}
+#comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;max-width:752px;margin:0 auto}
+#comparison.wide{max-width:858px}
+.frame{container-type:inline-size;min-width:0}
+#before img{display:block;width:100%;height:auto;max-width:100%;border-radius:15px;box-shadow:0 0 0 1px var(--hair);margin:auto}
+#before img.narrow{width:min(100%,280px)}
+#before{max-width:360px;margin:auto}
+#after{margin:auto;width:fit-content}
+.wide #before{max-width:416px}
+.framecap{display:flex;gap:7px;align-items:baseline;font-size:13px;margin-bottom:8px;font-weight:630}
+.framecap small{color:var(--soft);font-size:12px;font-weight:450}
+.framecap .id{font-size:12px}
+#single{display:none}
+#guidance{margin-top:11px;color:var(--soft);font-size:12px;line-height:1.5}
+details{font-size:13px;border-top:1px solid var(--hair);margin-top:13px}
+summary{padding:10px 0;cursor:pointer;font-weight:550}
+details p{margin:5px 0 9px;max-width:82ch}
+.deckfoot{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+#search,#output{border:1px solid var(--hair);border-radius:var(--curve);width:100%;padding:10px 12px;background:transparent}
+#search{margin:14px 0 3px}
+#list h2{margin:16px 0 6px}
+#list .navlink{padding:3px 2px;font-size:15px;font-weight:640;letter-spacing:-.02em;background:none;border:0}
+.listrow{border-bottom:1px solid var(--hair);padding:8px 0 9px}
+.listrow .choice{padding-block:6px;border:0}
+#list:has(#intro:not([hidden])) #results{max-height:none}
+#results{max-height:765px;overflow:auto;overscroll-behavior:contain;margin-top:8px;padding-right:5px}
+#results .choice{padding-left:5px}
+#output{height:120px;font-size:13px;resize:vertical;margin:9px 0}
+#notice{min-height:18px;margin-top:6px}
+#tools{margin:10px 0}
+#list .actions{margin-top:9px}
+#readme{margin-top:8px}
+#readme b{color:var(--ink)}
+@media(max-width:675px){
+  .rowbar{gap:8px}.nav{max-width:100%}
+  .top{gap:7px}.top .switch{width:100%;justify-content:space-between}.top .switch button{flex:1;padding-inline:5px}
+  .rightbar{width:100%;justify-content:space-between}.choice{gap:5px;padding-left:3px}.choice label{gap:8px}
+  .choice b{font-size:13px}.choice small{font-size:12.5px}.locate{padding:4px 6px;min-width:45px}
+  .framecap{justify-content:center}.deckfoot{flex-wrap:wrap}#single{display:flex}
+  #comparison,#comparison.wide{display:block;max-width:416px}
+  #comparison[data-side=before] .proposed,#comparison[data-side=after] .actual{display:none}
+  h1,h2{font-size:20px}.captions{margin-top:10px}.id{font-size:11px}
+  #position{display:none}
+}
+@media(max-width:430px){.nav{width:100%}#jump{max-width:unset}#position{display:block}.priority{margin-left:4px}.switch button{font-size:12px}}
+/* Static Frost comparison frames. Local names keep the review independent from app CSS. */
+#after{--p:#fafafa;--q:#fff;--s:#f0f0f3;--e:#18181b;--m:#565660;--rule:#e2e2e6;--ok:#166534;--g:#dcfce7;--w:#92400e;--a:#fef3c7;--d:#b91c1c;--r:#fee2e2;--x:#4f46e5;--y:#eeedff;--on:#fff;--back:#ececee;--lift:0 0 0 1px #00000010,0 2px 5px -1px #0002;--wpx:360px;
+ color:var(--e);font:400 13px/1.45 Geist,"Inter",system-ui,sans-serif;letter-spacing:-.012em;font-variant-numeric:tabular-nums;zoom:min(1,calc(100cqi / var(--wpx)))}
+#after.night{--p:#161618;--q:#1c1c1f;--s:#26262a;--e:#f4f4f5;--m:#b4b4bf;--rule:#333337;--ok:#86efac;--g:#163328;--w:#fcd34d;--a:#392d17;--d:#fca5a5;--r:#421f23;--x:#a7a8ff;--y:#282847;--on:#111116;--back:#101012;--lift:0 0 0 1px #ffffff24,0 2px 6px #0005}
+.wide #after{--wpx:416px}
+.sheet,.railcol{background:var(--p);border-radius:16px;box-shadow:0 0 0 1px var(--rule)}
+.sheet{display:flex;flex-direction:column;width:360px;height:716px;overflow:hidden}
+.sheethead,.sheetfoot,.line,.belt,.railcol,.dock{display:flex;align-items:center}
+.sheethead{height:58px;flex-shrink:0;border-bottom:1px solid var(--rule);padding:0 16px;gap:17px}
+.sheethead .titleline{flex:1;min-width:0}
+.sheethead .hint{margin:0}
+.sheetbody{padding:14px 16px;overflow:auto;overscroll-behavior:contain;flex:1;scrollbar-width:thin;min-height:0}
+.sheetfoot{justify-content:space-between;font-size:12px;padding:10px 16px;border-top:1px solid var(--rule);color:var(--m);min-height:36px}
+.sheet .part+.part{margin-top:14px;border-top:1px solid var(--rule);padding-top:13px}
+.sheethead .part+.part{border:0;padding:0;margin:0}
+#after .part.marked{outline:2px solid var(--x);outline-offset:3px;border-radius:7px;background:color-mix(in srgb,var(--x) 6%,var(--p))}
+#after .sheetfoot.marked{outline-offset:-3px}
+#after b{font-weight:620}
+#after p{margin:6px 0;font-size:13px;line-height:1.5}
+#after .big{font-size:18px;line-height:1.35;font-weight:650;letter-spacing:-.028em}
+#after .cap{font-size:11px;font-weight:650;letter-spacing:.055em;color:var(--m);text-transform:uppercase}
+#after .lead{font-weight:550;font-size:16px;line-height:1.32}
+.ico{display:inline-flex;vertical-align:middle;align-items:center;flex-shrink:0;justify-content:center}
+.ico svg{width:16px;height:16px}
+.left{transform:rotate(90deg)}.right{transform:rotate(-90deg)}
+.sheethead .ico svg,.railcol .ico svg{width:18px;height:18px}
+.pinned{border-radius:50%;height:32px;width:32px;box-shadow:var(--lift);background:var(--q)}
+.hint,.small{font-size:12px;color:var(--m);line-height:1.43}
+.hint{margin:4px 0}
+.cap+.line,.cap+.belt{margin-top:7px}
+.line{justify-content:space-between;gap:8px;min-height:31px}
+.line>div:first-child{min-width:0}
+.line>div+div{text-align:right;flex-shrink:0;max-width:80%}
+.line.ruled{min-height:39px;border-bottom:1px solid var(--rule)}
+.line.ruled:last-child{border:0}
+.item{min-height:60px;padding:9px 0}
+.item .belt{flex-wrap:nowrap;align-items:flex-start}
+.item .ico{margin-top:1px}.item .hint{margin:1px 0}
+.file{padding:5px 8px;background:var(--s);border-radius:7px;margin:6px 0}
+.spaced{margin-top:9px}
+.belt{flex-wrap:wrap;gap:7px}
+.belt+.hint,.hint+.belt,.box+.belt,.field+.line,.cap+.box,.belt+.cap,.line+.cap,.switcher+.line,.line+.switcher,.switcher+.field,.switcher+.box,.box+.line,.line+.box,.line+.belt,.belt+.line,.hint+.line{margin-top:9px}
+.box{padding:12px;background:var(--q);border:1px solid var(--rule);border-radius:12px}
+.box.flat{padding:2px 12px}
+.box.raised{border:0;box-shadow:var(--lift);padding:8px 12px 10px;margin:6px 0}
+.raised .item{min-height:44px;padding:3px 0}
+.raised p+.belt{margin-top:10px}
+.box.note{background:var(--y);border:0;padding:8px 12px}
+.act,.tag,.switcher,.field{display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12px;line-height:1.3;font-weight:540;color:var(--e)}
+.act,.field{min-height:33px;padding:6px 10px;border-radius:9px;border:1px solid var(--rule);background:var(--q)}
+.act.primary,.act.current{color:var(--on);background:var(--x);border-color:transparent}
+.act.current{background:var(--e);color:var(--p)}
+.field{width:100%;justify-content:flex-start;gap:8px;color:var(--m);font-weight:400;min-height:38px}
+.switcher{background:var(--s);padding:3px;border-radius:10px;gap:1px;width:auto;min-width:0;max-width:100%}
+.part>.switcher,.sheetbody>.switcher{width:100%}
+.switcher span{flex:1 1 auto;white-space:nowrap;text-align:center;padding:7px 8px;color:var(--m);border-radius:8px}
+.switcher span:first-child{background:var(--q);color:var(--e);box-shadow:var(--lift)}
+.tag{color:var(--m);background:var(--s);padding:4px 7px;font-size:11.5px;font-weight:610;border-radius:6px}
+.mono{font:12px/1.5 var(--font-mono,ui-monospace,monospace);overflow-wrap:anywhere;letter-spacing:-.025em}
+.ok,.tag.good,ins{color:var(--ok)}.tag.good,ins{background:var(--g)}
+.amber,.tag.care{color:var(--w)}.tag.care{background:var(--a)}
+.red,.tag.bad,del{color:var(--d)}.tag.bad,del{background:var(--r)}
+.blue{color:var(--x)}.chosen{background:var(--y)}
+.illustration{height:110px;overflow:hidden;border-radius:8px;background:var(--y);margin-bottom:8px}
+.illustration svg{display:block;width:100%;height:100%;fill:color-mix(in srgb,var(--x) 18%,var(--y))}
+.illustration rect{fill:var(--y)}
+.matrix{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:14px 7px;text-align:right}
+.matrix>*:nth-child(3n+1){text-align:left}
+.days{display:grid;grid-template-columns:repeat(3,1fr) 2fr;gap:3px;margin:12px 0 6px}
+.days div{font-size:11px;text-align:center;padding:9px 0;color:var(--m);background:var(--y);border-radius:6px}
+.days div:last-child{background:var(--s)}.days b{display:block;color:var(--e);font-size:14px}
+.dock{width:416px;height:716px;position:relative;background:var(--back);gap:8px;border-radius:15px}
+.dock.short,.short .sheet{height:516px}
+.railcol{width:48px;flex-shrink:0;height:100%;flex-direction:column;padding:7px 0;gap:3px}
+.railitem,.railmore,.morebelow{height:38px;width:38px;display:flex;align-items:center;justify-content:center;position:relative;color:var(--m);border-radius:12px}
+.railitem.active{box-shadow:var(--lift);color:var(--e);background:var(--q)}
+.point{position:absolute;top:4px;right:4px;width:9px;height:9px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.railitem .point svg{width:11px;height:11px;color:var(--ok)}
+.Error{border-radius:2px;background:var(--d)}.Warning{border:2px solid var(--w)}
+.railmore{flex-direction:column;font-size:10px;background:var(--s)}
+.morebelow{margin-top:auto;font-size:11px}
+.floattip,.pop{position:absolute;background:var(--q);border-radius:10px;box-shadow:0 0 0 1px var(--rule),0 8px 25px #0003}
+.floattip{padding:7px 12px;top:172px;left:57px;font-size:12px;font-weight:610}
+.pop{width:281px;padding:15px;left:55px;bottom:24px}
+.popfoot{padding-top:12px;border-top:1px solid var(--rule);margin-top:9px}
+.pop .part+.part{margin-top:13px}
+.pop .ico,.sheethead .ico{flex-shrink:0}
+.railmore .point{top:1px;right:1px}
+.part>.belt+.box,.box+.act,.act+.line{margin-top:7px}
+.part>.line+.line:has(.act){margin-top:5px}
+.railcol .railitem.active{outline-offset:2px}
+.short .railitem.active{outline:2px solid var(--m)}
+.short .sheetbody{padding-bottom:5px}
+#after .part.marked.floattip{background:var(--q)}
+#after .part.marked.titleline{outline-offset:0}
+#after .small+.right{margin-left:3px}
+#after .sheetfoot .small{font-size:11.5px}
+#after .matrix b:first-of-type{color:var(--m)}
+.short .railcol .morebelow{color:var(--e);background:var(--s)}
+#assessment{font-weight:520}
+#position{letter-spacing:.01em}
+#position,#tally{white-space:nowrap}
+#results .summary{margin-bottom:4px;padding:0 5px 6px 0;font-size:13px;color:var(--soft)}
+#guide,#guidance,#notice{font-size:12px}
+#output{white-space:pre-wrap}
+@media(min-width:676px){.framecap{padding-left:1px}}
+@media(max-width:500px){.rightbar{justify-content:space-between}#guide{font-size:11.5px}}
+@media(max-width:350px){.top .switch button{font-size:11px;padding-inline:3px}.choice label{gap:6px}.locate{align-self:start}}
+
+</style>
+</head>
+<body>
+<main>
+<nav class="top" aria-label="Review views">
+  <div class="switch">
+    <button id="detail" aria-current="true">Compare</button>
+    <button id="browse">All ideas <span class="count">57</span></button>
+    <button id="start">Start here <span class="count">6</span></button>
+  </div>
+  <div class="rightbar"><span id="position" aria-live="polite">01 / 19</span>
+    <button id="picks" class="darkbtn">My picks <span class="count" id="tally" aria-live="polite">0</span></button>
+  </div>
+</nav>
+<section id="entry">
+  <div class="rowbar">
+    <div class="actions"><h1 id="surface" tabindex="-1"></h1><span id="assessment"></span></div>
+    <nav class="nav" aria-label="Move between surfaces">
+      <button id="previous" aria-label="Previous surface"></button>
+      <select id="jump" aria-label="Jump to surface"></select>
+      <button id="next" aria-label="Next surface"></button>
+    </nav>
+  </div>
+  <p id="finding"></p>
+  <div id="choices" role="group" aria-label="Pick any changes"></div>
+  <div class="captions">
+    <div class="actions"><label class="muted" for="state">Before</label>
+      <select id="state"></select><button id="theme" title="Switch comparison theme">Dark view</button>
+    </div>
+    <div class="switch" id="single"><button id="seeCurrent">Before</button><button id="seeProposal" aria-current="true">After</button></div>
+    <button id="focusOff" hidden>Show all changes</button>
+    <span class="muted" id="guide">Check to pick · Show to highlight</span>
+  </div>
+  <div id="comparison" data-side="after">
+    <div class="frame actual">
+      <div class="framecap">Before <small>Frost desktop</small></div>
+      <div id="before"></div>
+    </div>
+    <div class="frame proposed">
+      <div class="framecap">After <small id="afterLabel" aria-live="polite">Proposed layout</small></div>
+      <div id="after"></div>
+    </div>
+  </div>
+  <p id="guidance"></p>
+  <details id="verify">
+    <summary>What to keep and how to test</summary>
+    <p id="keep"></p>
+    <p><b>Acceptance check</b>　<span id="validate"></span></p>
+  </details>
+  <div class="deckfoot">
+    <button id="allThree">Pick all three</button>
+    <button id="advance"></button>
+  </div>
+</section>
+<section id="list" hidden>
+  <h2 id="listHeading" tabindex="-1"></h2>
+  <p id="readme"></p>
+  <input id="search" type="search" placeholder="Find a surface, recommendation or ID" aria-label="Filter recommendations">
+  <div id="tools" hidden>
+    <label for="output" class="muted">Selection to share</label>
+    <textarea readonly id="output" spellcheck="false"></textarea>
+    <div class="actions"><button class="darkbtn" id="copy">Copy picks</button>
+      <button id="save">Save text</button>
+      <button id="clear" class="simple">Clear all</button><button id="undo" hidden>Undo clear</button></div>
+    <p id="notice" role="status"></p>
+  </div>
+  <div id="intro" hidden class="actions"><button id="addSix">Pick these six</button></div>
+  <div id="results" tabindex="0" aria-label="Matching recommendations"></div>
+</section>
+<details id="method">
+  <summary>Scope, evidence and limitations</summary>
+  <p><b>Frost desktop · d1286ee2 · December 14, 2026.</b> I reviewed the SEO Rail, More Panels, shared SEO Sheet controls and all 16 SEO Panels. The separate SEO Devtools Drawer, Page Sheet and Agent Panel are outside this review.</p>
+  <p><b>What I tested</b>　I ran the Linux Electron build against Frost’s local fixtures, opened each SEO Panel in light and dark and followed a missing-alt finding into Images and back. I also checked pinning, a short window, the narrow Overview, two captured versions, a synthetic results page, visibility probes and a simulated Search Console connection.</p>
+  <p><b>How to read this</b>　Before images are fresh captures. Additional views show related states in light mode. Most frames use a 360 px SEO Sheet in a 1280 × 800 window. The short SEO Rail test used 1280 × 600. After frames are static proposals with sample data. Use Show to locate an idea, and check any combination to save it. The controls drawn inside the proposals are illustrative. No action here changes Frost.</p>
+  <p><b>Limits</b>　The recommendations are design judgments. Fixture metrics are illustrative, including the sparse Search Console data. No live accounts, participant studies, screen readers, high zoom, forced colors or other operating systems were tested. Keyboard observations cover the tested paths only. Validate proposed focus order, accessible names, contrast, reduced motion and reflow before shipping.</p>
+  <p><b>Selection</b>　Picks stay in this viewer and use local storage where available. Copy or save your list before closing. Nothing is sent automatically.</p>
+</details>
+</main>
+
+<!-- Current desktop captures from the local Electron fixtures. -->
+<template class="evidence" id="shot-finding-light"><img width="360" height="716" src="captures/01-finding-light.png" alt=""></template>
+<template class="evidence" id="shot-finding-dark"><img width="360" height="716" src="captures/01-finding-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-overview-light"><img width="360" height="716" src="captures/01-seo-overview-light.png" alt=""></template>
+<template class="evidence" id="shot-narrow-window-light"><img width="280" height="716" src="captures/01-narrow-window-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-overview-end"><img width="360" height="716" src="captures/01-seo-overview-end.png" alt=""></template>
+<template class="evidence" id="shot-seo-on-page-light"><img width="360" height="716" src="captures/02-seo-on-page-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-on-page-dark"><img width="360" height="716" src="captures/02-seo-on-page-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-on-page-end"><img width="360" height="716" src="captures/02-seo-on-page-end.png" alt=""></template>
+<template class="evidence" id="shot-seo-content-light"><img width="360" height="716" src="captures/03-seo-content-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-content-dark"><img width="360" height="716" src="captures/03-seo-content-dark.png" alt=""></template>
+<template class="evidence" id="shot-snippet-light"><img width="360" height="716" src="captures/03-snippet-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-content-lower-light"><img width="360" height="716" src="captures/03-seo-content-lower-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-links-light"><img width="360" height="716" src="captures/04-seo-links-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-links-dark"><img width="360" height="716" src="captures/04-seo-links-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-links-end"><img width="360" height="716" src="captures/04-seo-links-end.png" alt=""></template>
+<template class="evidence" id="shot-seo-images-light"><img width="360" height="716" src="captures/05-seo-images-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-images-dark"><img width="360" height="716" src="captures/05-seo-images-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-images-end"><img width="360" height="716" src="captures/05-seo-images-end.png" alt=""></template>
+<template class="evidence" id="shot-inspected-light"><img width="360" height="716" src="captures/05-inspected-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-social-light"><img width="360" height="716" src="captures/06-seo-social-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-social-dark"><img width="360" height="716" src="captures/06-seo-social-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-social-end"><img width="360" height="716" src="captures/06-seo-social-end.png" alt=""></template>
+<template class="evidence" id="shot-seo-schema-light"><img width="360" height="716" src="captures/07-seo-schema-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-schema-dark"><img width="360" height="716" src="captures/07-seo-schema-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-schema-end"><img width="360" height="716" src="captures/07-seo-schema-end.png" alt=""></template>
+<template class="evidence" id="shot-seo-indexability-light"><img width="360" height="716" src="captures/08-seo-indexability-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-indexability-dark"><img width="360" height="716" src="captures/08-seo-indexability-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-indexability-end"><img width="360" height="716" src="captures/08-seo-indexability-end.png" alt=""></template>
+<template class="evidence" id="shot-seo-page-speed-light"><img width="360" height="716" src="captures/09-seo-page-speed-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-page-speed-dark"><img width="360" height="716" src="captures/09-seo-page-speed-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-page-speed-middle-light"><img width="360" height="716" src="captures/09-seo-page-speed-middle-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-page-speed-lower-light"><img width="360" height="716" src="captures/09-seo-page-speed-lower-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-compliance-light"><img width="360" height="716" src="captures/10-seo-compliance-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-compliance-dark"><img width="360" height="716" src="captures/10-seo-compliance-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-compliance-end"><img width="360" height="716" src="captures/10-seo-compliance-end.png" alt=""></template>
+<template class="evidence" id="shot-seo-javascript-light"><img width="360" height="716" src="captures/11-seo-javascript-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-javascript-dark"><img width="360" height="716" src="captures/11-seo-javascript-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-javascript-end"><img width="360" height="716" src="captures/11-seo-javascript-end.png" alt=""></template>
+<template class="evidence" id="shot-serp-ready-light"><img width="360" height="716" src="captures/12-serp-ready-light.png" alt=""></template>
+<template class="evidence" id="shot-serp-ready-dark"><img width="360" height="716" src="captures/12-serp-ready-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-serp-ownership-light"><img width="360" height="716" src="captures/12-seo-serp-ownership-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-serp-light"><img width="360" height="716" src="captures/12-seo-serp-light.png" alt=""></template>
+<template class="evidence" id="shot-visible-top-light"><img width="360" height="716" src="captures/13-visible-top-light.png" alt=""></template>
+<template class="evidence" id="shot-visible-top-dark"><img width="360" height="716" src="captures/13-visible-top-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-visibility-light"><img width="360" height="716" src="captures/13-seo-visibility-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-visibility-table-light"><img width="360" height="716" src="captures/13-seo-visibility-table-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-search-console-light"><img width="360" height="716" src="captures/14-seo-search-console-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-search-console-dark"><img width="360" height="716" src="captures/14-seo-search-console-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-search-console-lower-light"><img width="360" height="716" src="captures/14-seo-search-console-lower-light.png" alt=""></template>
+<template class="evidence" id="shot-gsc-closed-light"><img width="360" height="716" src="captures/14-gsc-closed-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-changes-light"><img width="360" height="716" src="captures/15-seo-changes-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-changes-dark"><img width="360" height="716" src="captures/15-seo-changes-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-changes-lower-light"><img width="360" height="716" src="captures/15-seo-changes-lower-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-inspector-light"><img width="360" height="716" src="captures/16-seo-inspector-light.png" alt=""></template>
+<template class="evidence" id="shot-seo-inspector-dark"><img width="360" height="716" src="captures/16-seo-inspector-dark.png" alt=""></template>
+<template class="evidence" id="shot-rail-hidden-light"><img width="416" height="516" src="captures/17-rail-hidden-light.png" alt=""></template>
+<template class="evidence" id="shot-rail-hidden-dark"><img width="416" height="516" src="captures/17-rail-hidden-dark.png" alt=""></template>
+<template class="evidence" id="shot-rail-short-light"><img width="416" height="516" src="captures/17-rail-short-light.png" alt=""></template>
+<template class="evidence" id="shot-rail-light"><img width="416" height="716" src="captures/17-rail-light.png" alt=""></template>
+<template class="evidence" id="shot-more-light"><img width="416" height="716" src="captures/18-more-light.png" alt=""></template>
+<template class="evidence" id="shot-more-dark"><img width="416" height="716" src="captures/18-more-dark.png" alt=""></template>
+<template class="evidence" id="shot-seo-overview-dark"><img width="360" height="716" src="captures/19-seo-overview-dark.png" alt=""></template>
+<!-- Frost icons from apps/desktop/src/renderer -->
+<template id="i-ChevronIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 10l5 5 5-5"></path></svg></template>
+<template id="i-ReloadIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18.6 13.2A6.8 6.8 0 1 1 16.8 7"></path><path d="M18.8 3.8v4.4h-4.4"></path></svg></template>
+<template id="i-PinIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 4h6"></path><path d="M10 4v5l-3 4h10l-3-4V4"></path><path d="M12 13v7"></path></svg></template>
+<template id="i-ErrorGlyph"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.2"></circle><path d="M9.2 9.2l5.6 5.6"></path><path d="M14.8 9.2l-5.6 5.6"></path></svg></template>
+<template id="i-WarningGlyph"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.3 4.9a2 2 0 0 1 3.4 0l7 12.2A2 2 0 0 1 19 20H5a2 2 0 0 1-1.7-2.9z"></path><path d="M12 9.8v3.8"></path><path d="M12 16.6h.01"></path></svg></template>
+<template id="i-InfoGlyph"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.2"></circle><path d="M12 11.2v4.8"></path><path d="M12 8h.01"></path></svg></template>
+<template id="i-CheckCircleIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.2"></circle><path d="M8.4 12.3l2.5 2.5 4.8-5"></path></svg></template>
+<template id="i-SearchIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="5.8"></circle><path d="M15.2 15.2L19.5 19.5"></path></svg></template>
+<template id="i-BackIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5.5"></path><path d="M11 6l-6 6 6 6"></path></svg></template>
+<template id="i-ForwardIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h13.5"></path><path d="M13 6l6 6-6 6"></path></svg></template>
+<template id="i-CopyIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8.5" y="8.5" width="11" height="11" rx="2"></rect><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"></path></svg></template>
+<template id="i-HighlightIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8"></path><path d="M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8"></path><path d="M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16"></path><path d="M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"></path><rect x="8.2" y="9.5" width="7.6" height="5" rx="1.2"></rect></svg></template>
+<template id="i-OpenTabIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 5h6v6"></path><path d="M19 5l-8 8"></path><path d="M17 14v3.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 17.5v-9A1.5 1.5 0 0 1 6.5 7H10"></path></svg></template>
+<template id="i-PlusIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5.5v13"></path><path d="M5.5 12h13"></path></svg></template>
+<template id="i-OverviewIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.2 16.5a8 8 0 1 1 15.6 0"></path><path d="M12 14.2l3.6-4.4"></path><circle cx="12" cy="14.6" r="1.4"></circle><path d="M6.9 18.5h10.2"></path></svg></template>
+<template id="i-OnPageIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 3.8h7.6l4.4 4.4v11a1.6 1.6 0 0 1-1.6 1.6H6.5a1.6 1.6 0 0 1-1.6-1.6V5.4a1.6 1.6 0 0 1 1.6-1.6z"></path><path d="M14 3.9v4.4h4.4"></path><path d="M8.2 12h7.2"></path><path d="M8.2 15.2h7.2"></path><path d="M8.2 8.8h3"></path></svg></template>
+<template id="i-ContentIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.5 20.5H6.8a1.8 1.8 0 0 1-1.8-1.8V5.3a1.8 1.8 0 0 1 1.8-1.8h8.4a1.8 1.8 0 0 1 1.8 1.8v4.2"></path><path d="M8.2 8h5.6M8.2 11.3h4.2M8.2 14.6h2.6"></path><path d="M15.6 20.6l.5-2.4 3.9-3.9a1.3 1.3 0 0 1 1.9 1.9l-3.9 3.9z"></path></svg></template>
+<template id="i-LinksIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.2 13.8a3.6 3.6 0 0 0 5.1 0l3-3a3.6 3.6 0 0 0-5.1-5.1l-1 1"></path><path d="M13.8 10.2a3.6 3.6 0 0 0-5.1 0l-3 3a3.6 3.6 0 0 0 5.1 5.1l1-1"></path></svg></template>
+<template id="i-ImagesIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.8" y="5" width="16.4" height="14" rx="2.2"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M4.2 17l4.6-4.4 3.4 3.2 2.6-2.4 5 4.4"></path></svg></template>
+<template id="i-SocialIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="17" cy="6.2" r="2.4"></circle><circle cx="7" cy="12" r="2.4"></circle><circle cx="17" cy="17.8" r="2.4"></circle><path d="M9.1 10.8l5.8-3.4"></path><path d="M9.1 13.2l5.8 3.4"></path></svg></template>
+<template id="i-SchemaIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8.5 4.5c-2 0-2.6 1-2.6 2.6v2.2c0 1.2-.8 2.2-2.1 2.7 1.3.5 2.1 1.5 2.1 2.7v2.2c0 1.6.6 2.6 2.6 2.6"></path><path d="M15.5 4.5c2 0 2.6 1 2.6 2.6v2.2c0 1.2.8 2.2 2.1 2.7-1.3.5-2.1 1.5-2.1 2.7v2.2c0 1.6-.6 2.6-2.6 2.6"></path><path d="M12 12h.01"></path></svg></template>
+<template id="i-IndexabilityIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5 5"></path><path d="M8 10.5h5"></path></svg></template>
+<template id="i-SpeedIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.2 3.5L5.8 13.3h5.6l-1 7.2 7.4-9.8h-5.6z"></path></svg></template>
+<template id="i-ComplianceIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3.6l7 2.6v5.3c0 4.6-2.9 8.3-7 10.2-4.1-1.9-7-5.6-7-10.2V6.2z"></path><path d="M8.8 12.2l2.2 2.2 4.2-4.4"></path></svg></template>
+<template id="i-JavascriptIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 3.5h8l3 3v4"></path><path d="M14.5 3.5v3h3"></path><path d="M6.5 3.5v17h4"></path><path d="M15 13.5l-3 3.5 3 3.5"></path><path d="M19 13.5l3 3.5-3 3.5"></path></svg></template>
+<template id="i-SerpIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="5" rx="2.5"></rect><path d="M6.5 12.5h11"></path><path d="M6.5 16h7"></path><path d="M6.5 19.5h9"></path></svg></template>
+<template id="i-VisibilityIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 12c2.4-4.2 5.6-6.3 9.5-6.3s7.1 2.1 9.5 6.3c-2.4 4.2-5.6 6.3-9.5 6.3S4.9 16.2 2.5 12z"></path><rect x="9" y="9.5" width="6" height="5" rx="1.4"></rect><path d="M12 9.5V8"></path></svg></template>
+<template id="i-GscIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 17.5l4.5-4.5 3 2.5 4-5"></path><path d="M3.5 20.5h17"></path><circle cx="17" cy="7.5" r="3.5"></circle><path d="M19.6 10.1l1.9 1.9"></path></svg></template>
+<template id="i-ChangesIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8.5 5.5V4.2c0-.4.3-.7.7-.7h9.6c.4 0 .7.3.7.7v11.6c0 .4-.3.7-.7.7h-1.3"></path><rect x="4.5" y="7.5" width="11" height="13" rx="1.2"></rect><circle cx="10" cy="14" r="3.2"></circle><path d="M10 12.4V14l1.2.8"></path></svg></template>
+<template id="i-InspectorIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3"></path><path d="M11 10.5 19.5 14l-3.7 1.3-1.3 3.7z"></path></svg></template>
+<template id="i-MorePanelsIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="6" cy="12" r="1.3"></circle><circle cx="12" cy="12" r="1.3"></circle><circle cx="18" cy="12" r="1.3"></circle></svg></template>
+<template id="i-PickGlyph"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6"></circle><path d="M10 2.5V5M10 15v2.5M2.5 10H5M15 10h2.5"></path><path d="m13 13 7 3-3 1-1 3z"></path></svg></template>
+<template id="i-ImagePlaceholderArt"><svg class="seo-placeholder-art" viewBox="0 0 120 63" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect class="seo-placeholder-bg" x="0" y="0" width="120" height="63"></rect><circle class="seo-placeholder-shape" cx="86" cy="20" r="7"></circle><path class="seo-placeholder-shape" d="M0 63 L34 30 L54 48 L70 36 L120 63 Z"></path></svg></template>
+<template id="i-DesktopIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.2" y="4.5" width="17.6" height="11.5" rx="1.8"></rect><path d="M9 19.6h6M12 16v3.6"></path></svg></template>
+<template id="i-MobileIcon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7" y="3" width="10" height="18" rx="2.2"></rect><path d="M10.8 17.9h2.4"></path></svg></template>
+
+<script>
+// Names follow SURFACES.md. Each row links a capture set, the observation, a strength,
+// a validation check and three independent decisions, ordered by priority.
+const reviews = [
+  ['Overview', 'Polish', 'finding|Expanded,seo-overview-light|At entry,narrow-window-light|280 px,seo-overview-end|Checks',
+    'The health score and issue counts appear twice. The expanded row gives “Inspect image” and “Show on page” equal weight, even though they do different things.',
+    'Keep ranked issues and the return path. Inspect image opened the matching row and Back to findings restored keyboard focus.',
+    'Try one match, multiple matches and a changed image. Only offer a page jump for a verified target. Returning should preserve the selected row and scroll position.',
+    ['Summarize health once', 'Lead with three fixes, split by severity. Put the score and 88 passes in one compact summary below the work.'],
+    ['Make Inspect image the primary action', 'Use a filled button for inspection. Keep Show on page secondary and put Copy URL beside the filename.'],
+    ['Separate notices from fixes', 'Replace “Show all 10” with a disclosure for the seven notices. Keep an all-findings view and never hide a remaining fix.']],
+  ['On-Page', 'Polish', 'seo-on-page|At entry,seo-on-page-end|Outline',
+    'The URL and canonical are both cut off. The description passes the character check here but the mobile preview in Content cuts it short.',
+    'Keep the exact character counts, pixel estimates and indented heading outline. These answer different questions.',
+    'Test URLs that differ only at the last character or in a query parameter. Wrap long values, preserve the full string for copy and announce the comparison in words.',
+    ['Compare the two addresses', 'Show “Self-canonical” only when the addresses match. Expose the full URL once, or show both with the differing segment marked.'],
+    ['Distinguish length from fit', 'Keep the length verdict and add the mobile width warning beside the description. Open the matching Content preview.'],
+    ['Turn totals into shortcuts', 'Put a compact heading outline above one row of links to Content, Links and Images. Land on the relevant list with a return path.']],
+  ['Content', 'Long scroll', 'seo-content|At entry,snippet-light|Widths,seo-content-lower-light|Readability',
+    'The desktop and mobile previews fill the opening view. The 711 px description exceeds the mobile estimate by 31 px, but that warning is a scroll away.',
+    'Keep local drafts separate from the page and retain the estimated width caveat. The preview correctly shows different cutoffs.',
+    'Switch devices with an unsaved draft. Preserve edits and target query. At 280 px every width status should be readable without hover.',
+    ['Put the cutoff beside the preview', 'Show the device with a cutoff first. Pair it with its width budget, a desktop switch and Compare both.'],
+    ['Group optional formats', 'Replace the three disabled format pills with one format menu. List eligibility reasons there and keep New draft visible.'],
+    ['Link directly to writing tools', 'Keep the Snippet Editor first and link straight to Query, Phrases and Readability. Keep the local notes and delete action in a dedicated disclosure.']],
+  ['Links', 'Unclear status', 'seo-links|At entry,seo-links-end|Destinations',
+    '“No link issues found” appears above “Not checked yet”. Both refer to real checks, but only one covers whether the destinations respond.',
+    'Keep checks user-initiated and keep the request disclosure visible before the click. The existing CSV respects the active filters.',
+    'Check an idle run, one blocked request and a partial list. Announce coverage changes and retain the actual export count whenever filters change.',
+    ['Distinguish markup checks from destination checks', 'Name the local check and show “Destinations unchecked” beside it. Keep the cookie and logging disclosure with Check links.'],
+    ['Use counts as filters', 'Merge the repeated type counts into one filter above search. Show relations in the same area and bring both destination rows into view.'],
+    ['Label the scope of each action', 'Put highlight modes in one menu. Label the CSV action with the number of visible rows so page highlights and filtered exports stay distinct.']],
+  ['Images', 'Long scroll', 'seo-images|At entry,seo-images-end|File list,inspected-light|From Overview',
+    'The same missing alt is counted in Issues, the summary and the filters. On direct entry the affected file is below the first screen.',
+    'Keep All on direct entry and No alt on the Overview route. Keep missing alt distinct from an empty decorative attribute. Never load page images in the SEO Sheet.',
+    'Try duplicate filenames and an intentionally empty alt. The visible path and accessible name must disambiguate rows. Confirm Back to findings restores focus.',
+    ['Combine counts and filters', 'Use the issue totals as selectable filters. Group zero-count filters under More and keep the list in page order.'],
+    ['Lead each row with the filename', 'Show the source tail, alt state and rendered size first. Put attributes and natural dimensions in expandable details, with the full URL available.'],
+    ['Bring actions to the file', 'Give the affected row a direct Copy URL action and a separate Open action. Keep lazy-image highlighting with its count, away from missing-alt work.']],
+  ['Social', 'Polish', 'seo-social|At entry,seo-social-end|Tags',
+    'The warning cuts off the image URL. The same placeholder appears in two previews before the full address and tag sources become visible.',
+    'Keep Frost’s local illustration and fallback logic. A preview must never request an image from the page.',
+    'Compare missing, relative and non-HTTPS values. Expose the raw value and source with keyboard access. A fallback should never look author-supplied.',
+    ['Put the failing tag first', 'Name og:image, show the full HTTP address and give the fix and copy action together. Don’t assume an HTTPS version exists.'],
+    ['Use one preview slot', 'Switch between Open Graph and Twitter instead of stacking both illustrations. Keep Compare available and flag a shared image.'],
+    ['Show where text came from', 'Summarize inherited title, description and image values together. Expand the original tag rows for missing and overridden fields.']],
+  ['Schema', 'Polish', 'seo-schema|At entry,seo-schema-end|Other blocks',
+    'The UI counts eight nodes and three JSON-LD blocks, then reports the same optional improvement at three levels. It takes work to find its owner.',
+    'Keep separate Tree and Raw views and block-scoped copy. The distinction between valid markup and optional enrichment matters.',
+    'Test a malformed block beside two valid blocks. Never collapse parse errors with suggestions. Confirm notices focus the correct node and Copy names the selected block.',
+    ['Label blocks and nodes separately', 'Use three named blocks as the index, with eight nested and top-level nodes counted separately. Show the format for each block.'],
+    ['Attach the notice to its property', 'Call sameAs an optional Organization suggestion once. Take the user directly to that node from the summary.'],
+    ['Keep one block in focus', 'Use one Tree, Raw and Copy toolbar for the selected block. Keep sibling blocks one row away and preserve per-block expansion.']],
+  ['Indexability', 'Unclear status', 'seo-indexability|At entry,seo-indexability-end|Sitemaps',
+    'The verdict is easy to find. Below it a missing sitemap declaration appears as an issue, while the action to check the fallback file is much farther down.',
+    'Keep the evidence for each crawler and the original HTTP response. A page can be eligible without being in a search index.',
+    'Try a noindex directive and a conflicting canonical. Put blockers first, label unknown results explicitly and never request a sitemap on expansion alone.',
+    ['Scope the verdict', 'Say what the current page permits. Add a separate route to URL Inspection in Search Console for actual Google index status when available.'],
+    ['Connect the sitemap notice to its check', 'Place the missing declaration, fallback path and on-demand check together. Explain who sees the request before it runs.'],
+    ['Turn summary cells into evidence rows', 'Make each HTTP, robots, canonical and language result expand in place. Keep redirects, raw headers and agent-specific matches one step away.']],
+  ['Page Speed', 'Unclear status', 'seo-page-speed|At entry,seo-page-speed-middle-light|Issues,seo-page-speed-lower-light|Export',
+    'Live appears at the top. Only below the vitals does the panel explain that the score and SEO Rail use a different measurement. Two metric names are clipped.',
+    'Keep the one-visit lab caveat and the distinction between an interaction still needed and a measured zero.',
+    'After an interaction, check that live INP updates without moving keyboard focus. Switching to audit values must preserve time, units and export scope.',
+    ['Show which reading counts', 'Place Live and At audit time together. Identify the reading used for health, the SEO Rail and CSV before the metrics.'],
+    ['Use full-width metric rows', 'Align labels, values and bands. Give INP a plain instruction, keep thresholds in each detail and distinguish core from supporting metrics.'],
+    ['Bring the live notice forward', 'Place the compression notice above a compact diagnostic index. Show useful totals at rest, with full timing and request tables on demand.']],
+  ['Compliance', 'Long scroll', 'seo-compliance|At entry,seo-compliance-end|Accessibility,seo-overview-end|Overview checks',
+    'Overview marks Accessibility as passed on this fixture. In Compliance, the on-demand test is still idle, below the entire security header table.',
+    'Keep security and accessibility independent. The accessibility check should stay explicit and explain its impact on the score.',
+    'Test an idle check, an in-progress run and an error. Move focus only on request. A skipped, failed or unrun check must never appear as a pass.',
+    ['Surface the unchecked test', 'Use “Not run” in Overview and beside the security verdict until the test runs. Keep the cost and scoring note next to its button.'],
+    ['Split errors from advice', 'Make the HTTPS error the first fix. Put four advisory items in a separate expandable group with a text label for severity.'],
+    ['Unify header evidence', 'Combine each notice with the matching header value and remedy. Separate not applicable from missing and retain the raw table.']],
+  ['JavaScript', 'Repetition', 'seo-javascript|At entry,seo-javascript-end|Fetch details',
+    'Fourteen “Same” badges and repeated success messages fill almost three screenfuls. The user agent that fetched the comparison is near the bottom.',
+    'Keep field-level evidence and separate server and rendered values. The result only describes what Frost compared.',
+    'Change a single title and test a failed fetch. Focus the first difference only on request. Keep an unavailable comparison distinct from zero changes.',
+    ['State the comparison precisely', 'Replace the broad “JS-independent” label with a count of matched fields and the two sources. Show the fetching identity with the result.'],
+    ['Collapse unchanged fields', 'Put changes first when present. On this page, offer one labeled disclosure for all 14 matches and a short count summary.'],
+    ['Align served and rendered values', 'Show totals in two named columns. Put response details and the explicit cookie-free fetch action together, with a logging note.']],
+  ['SERP', 'Long scroll', 'serp-ready|Results page,seo-serp-ownership-light|Ownership,seo-serp-light|Other page',
+    'For “green tea”, external AI actions and model setup come before the seven results. The first organic entry has overall rank three, which is easy to misread.',
+    'Keep query, engine, device and page visible. The ordinary-page state correctly states that Frost does not start a search by itself.',
+    'Use a result page with ads and a regular article. Verify organic numbering, disabled tracking reasons, and explicit consent before sending a query or downloading a model.',
+    ['Lead with results and ownership', 'Put composition and organic share immediately below the query. Keep Edit search and feature outlines near the evidence.'],
+    ['Label both rank systems', 'Give list position its own column. Label organic position separately and state that ownership excludes ads.'],
+    ['Move setup below the results', 'Group tracking, external engines, intent and selectors under tools, keeping prerequisites and send disclosures visible before each action.']],
+  ['Visibility', 'Unclear status', 'visible-top|Readiness,seo-visibility-light|Before probes,seo-visibility-table-light|Probe fixture',
+    'A full green 100 is based on three of four checks. The probe action comes after several screens of explanation. A perfect-looking result can obscure missing coverage.',
+    'Keep unscored agents separate. Probe requests use this computer and a changed user agent, so they cannot prove what an actual crawler saw.',
+    'Test unrun, partial and completed probes. Preserve all request and blocking disclosures before consent. Report changed facts in text as well as color.',
+    ['Lead with the number of completed checks', 'Lead with “3 of 4 checked” and mark 100 as partial. Name the pending check and keep this score separate from page health.'],
+    ['Move the probe entry up', 'Link directly to the full request review from the unchecked row. Require an explicit Run after the disclosure. Never probe automatically.'],
+    ['Separate evidence from explanation', 'Show a short status row for each check. Expand methodology, unscored agents and query intent independently. Offer differences first after a run.']],
+  ['Search Console', 'Unclear status', 'seo-search-console|Connected,seo-search-console-lower-light|Queries,gsc-closed-light|Signed out',
+    'The 28-day fixture has data for just three days. The line stops on the left and the explanation of the selected period is below 25 query rows.',
+    'Keep page versus property scope and read-only connection messaging. Preserve the accessible daily data table and the original metric units.',
+    'Test stale, empty and complete ranges. Keyboard users must be able to read exact dates and values. Missing days must never be plotted as zero.',
+    ['Put coverage on the chart', 'Label the requested range and last data date together. Mark days without observations and offer the exact daily values.'],
+    ['Consolidate date and filter controls', 'Use one range picker with presets and custom dates. Summarize country and device in an editable row, keeping scope and active filters explicit.'],
+    ['Make queries readable at 360 px', 'Keep the query and selected metric in view. Expand a row for the other values and retain a full-table view with persistent headers.']],
+  ['Changes', 'Long scroll', 'seo-changes|Two versions,seo-changes-lower-light|Full diff',
+    'Version capture, screenshots and project assignment share one area. The same two timestamps then repeat in History and the comparison, leaving little room for the changes.',
+    'Keep immutable versions, region counts and the full-page scrolling warning. A screenshot and an audit version are different records.',
+    'Test the first capture, a deleted predecessor and two versions seconds apart. Identify additions and removals with text. Do not imply that a screenshot belongs to a version.',
+    ['Separate the two capture types', 'Make Save version the primary action and give Screenshots its own menu. Keep the project destination visible and disclose scrolling before full-page capture.'],
+    ['Show the comparison once', 'Pair Before and After selectors with complete times and the shared date. Fold history behind its count while comparing.'],
+    ['Make edits easy to scan', 'Use region links and line-by-line Before and After values. Highlight changed words without running deleted and added words together.']],
+  ['Inspector', 'Polish', 'seo-inspector|Tree',
+    'The placeholder is visibly cut off between the selector and Search. A paragraph about picking takes more room than the initial tree, and the small disclosure arrows are easy to miss.',
+    'Keep read-only inspection, keyboard tree navigation and explicit disclosure that the page can detect the picker overlay.',
+    'Search by CSS selector with a keyboard. Expand, select and return to the same node. Check cancellation and focus return with the picker active.',
+    ['Give search its own line', 'Put Text and CSS selector above a full-width query field. Adapt the example and accessible label to the chosen mode.'],
+    ['Shorten the picker briefing', 'Explain the overlay in two lines and keep the full event details available before picking. Make Cancel occupy the same location while active.'],
+    ['Make the tree easier to navigate', 'Use taller disclosure rows and more generous targets. Add a visible path to the selected node and retain arrow-key behavior.']],
+  ['SEO Rail', 'Navigation bug', 'rail-hidden|Changes unpinned,rail-short-light|All pinned,rail-light|Tall window',
+    'At 1280 × 600, unpinning Changes left More Panels 126 px below the visible SEO Rail. The wheel could no longer scroll the list because its scrolling rule depends on Changes being pinned.',
+    'Keep the existing icon order, saved pins and distinct status shapes. The illustrated rail has one unpinned panel and Images is active.',
+    'At 600 px height, unpin Changes. Wheel, Tab and reverse Tab must reach Inspector and More Panels. Repeat with the SEO Devtools Drawer open and with forced colors.',
+    ['Keep More Panels within reach', 'Let the icon list scroll regardless of which panels are pinned. Reserve space for More Panels whenever a panel is unpinned.'],
+    ['Show when more icons are below', 'Show how many panels are below the viewport, with a down control that advances the list. Keep the focused item in view.'],
+    ['Label focus and status', 'Show the same concise label on keyboard focus and hover. Include status in the accessible description. Never draw over the native Page Card.']],
+  ['More Panels', 'Polish', 'more|Eight unpinned',
+    'Eight choices appear without a heading. Two small rings indicate warnings, but neither the reason for this list nor the way to pin an item back is visible.',
+    'Keep the existing order, arrow-key navigation and Escape returning focus to More Panels. Opening a panel temporarily should remain possible.',
+    'Test the last unpinned item, Escape and a short window. Keep pinning separate from opening, with a clear return target when the menu disappears.',
+    ['Explain the list', 'Use a named header with the unpinned count and a one-line explanation. Keep the menu inside the SEO Sheet and scroll a long list.'],
+    ['Spell out each status', 'Add readable status words alongside the shapes. Distinguish panels without an audit from checked panels with no issues.'],
+    ['Offer pinning in place', 'Provide a separate Manage pins mode so a user can restore several panels without opening each. Preserve focus and make changes reversible.']],
+  ['SEO Sheet', 'Polish', 'seo-overview|At entry,narrow-window-light|280 px,finding-light|Finding',
+    'The header shows only the host. Two tabs on the same site look alike. The refresh icon and “Read in 7 ms” footer emphasize duration over which page and when.',
+    'Keep the resizable sheet, keyboard separator, collapse control and Quick open shortcut. Keep on-demand tools distinct from the page audit.',
+    'Compare two tabs on the same host. At the 280 px constrained width, keep page identity and keyboard access to controls. Verify pending, partial and retry states.',
+    ['Keep the path visible', 'Use a second line with the host and a distinctive path tail. Provide a focusable full-address disclosure with safe copy.'],
+    ['Name the audit action', 'Give the rerun control a visible Audit label when space permits. During a run announce progress, prevent duplicate requests and expose Retry only for recoverable failures.'],
+    ['Standardize the footer', 'Keep Quick open in a consistent position. Show audit time first, with read duration in details. Use tool-specific status on panels without audit data.']]
+];
+const starting = ['17A','04A','13A','05A','03A','10A'];
+
+
+// Static comparison frames. Use Frost's own icons, rendered from its React components.
+// The review's selectors, evidence controls and pick list are the interactive layer.
+const $ = s => document.querySelector(s);
+const icon = (name,css='') => '<span class="ico '+css+'">'+$('#i-'+name).innerHTML+'</span>';
+const arrow = icon('ChevronIcon','right'), down = icon('ChevronIcon'), copyIcon = icon('CopyIcon');
+const check = icon('CheckCircleIcon','ok'), warn = icon('WarningGlyph','amber'), err = icon('ErrorGlyph','red'), info=icon('InfoGlyph','blue');
+const row=(left,right='',css='')=>`<div class="line ${css}"><div>${left}</div>${right?'<div>'+right+'</div>':''}</div>`;
+const belt=(...items)=>`<div class="belt">${items.join('')}</div>`;
+const label=t=>`<div class="cap">${t}</div>`;
+const big=t=>`<div class="big">${t}</div>`;
+const hint=t=>`<div class="hint">${t}</div>`;
+const small=t=>`<span class="small">${t}</span>`;
+const mono=t=>`<span class="mono">${t}</span>`;
+const act=(t,k='')=>`<span class="act ${k}">${t}</span>`;
+const mainAct=t=>act(t,'primary');
+const tag=(t,k='')=>`<span class="tag ${k}">${t}</span>`;
+const ok=t=>tag(t,'good'), caution=t=>tag(t,'care'), bad=t=>tag(t,'bad');
+const box=(text,css='')=>`<div class="box ${css}">${text}</div>`;
+const input=t=>`<div class="field">${icon('SearchIcon')} ${t}</div>`;
+const switcher=(...items)=>`<div class="switcher">${items.map(x=>'<span>'+x+'</span>').join('')}</div>`;
+const jump=(x,y='')=>row('<b>'+x+'</b>',small(y)+' '+arrow,'ruled');
+const item=(ic,title,sub,tail=arrow)=>row(belt(ic,'<div><b>'+title+'</b>'+hint(sub)+'</div>'),tail,'item');
+const guide='Cold-brew coffee at home: a simple guide';
+const host='visual.frost-e2e.net', address='http://'+host+'/guide';
+const cut='How to make smooth cold-brew coffee at home: the ratio, the grind, steeping times and storage, with no…';
+const description=cut.slice(0,-1)+' special kit.';
+const mediaDir='/img/';
+const endpoint='http://'+host+mediaDir+'cover.png';
+const total=row(big('3 to fix'),belt(bad('1 error'),caution('2 warnings')));
+const issue=item(err,'Page is not served over HTTPS','Security · /guide');
+const imgIssue=item(warn,'Image without alt text','Images · 1 of 2',down);
+const socialIssue=item(warn,'Open Graph image uses HTTP','Social · cover.png');
+const focusIssue=box(imgIssue+row(mono('steps.png'),act(copyIcon+' Copy URL'),'file')+
+  '<p>Describe the image, or use '+mono('alt=""')+' if it’s decorative.</p>'+belt(mainAct('Inspect image'),act(icon('HighlightIcon')+' Show on page'))+
+  hint(arrow+' Why and evidence'),'raised');
+const notices=jump('7 notices','Expand')+row(small('View all 10 findings'),small('Highlight everything'));
+const health=box(row('<b>Health</b> '+caution('64'),small('88 checks passed')+arrow,'ruled')+
+  row('<b>AI readiness</b>',small('3 of 4 checked')+arrow,'ruled'),'flat');
+const slots=[
+  // Overview
+  [],
+  // On-Page
+  [label('Address & indexing')+row('<b>Canonical</b>',ok('Self-canonical'))+
+    row(mono(address),copyIcon,'file')+jump('Page details','en · robots · viewport'),
+   row(label('Search appearance'),small('Preview in Content')+arrow)+row('<b>Title</b>',ok('40 characters'))+
+    '<p>'+guide+'</p>'+hint('369 of ~580 px · fits')+row('<b>Meta description</b>',ok('115 characters'),'spaced')+
+    '<p>'+description+'</p>'+row(small('Desktop fits'),caution('Mobile cuts at ~680 px')+arrow),
+   row(label('5 headings'),small('Highlight · CSV'))+row(tag('H1')+' Cold-brew coffee at home')+
+    row(tag('H2')+' What you need',small('2 subheadings')+arrow)+row(tag('H2')+' Storing it')+
+    belt(act('440 words '+arrow),act('2 links '+arrow),act('2 images '+warn))],
+  // Content
+  [switcher('Mobile','Desktop','Compare both')+
+    box(hint(host+'  ›  Guides  ›  Cold brew')+'<p class="blue lead">'+guide+'</p><p>'+cut+'</p>')+
+    row('Title · 369 / ~580 px',ok('Fits'))+row('Description · 711 / ~680 px',caution('31 px over'))+
+    hint('Approximate widths. Desktop description fits.'),
+   row('<b>This page</b>',mainAct(icon('PlusIcon')+' New draft'))+
+    row('Format',act('Standard '+down))+jump('Preview fields & copy options')+hint('Drafts stay on this computer.'),
+   label('Jump to section')+belt(act('Target query '+arrow),act('Phrases '+arrow),act('Readability '+arrow))+jump('Local notes','Drafts and queries')],
+  // Links
+  [row(big('2 links'),ok('Markup passed'))+
+    box(row('<b>Destinations unchecked</b>',mainAct('Check links'))+hint('Frost sends requests without cookies. Sites can log these requests.')),
+   switcher('All  2','Internal  2','External  0','Other  0')+input('Find a URL or anchor')+
+    row(act('Any rel '+down),small('2 of 2 links'))+
+    item(icon('LinksIcon'),'Home',mono('http://'+host+'/'))+item(icon('LinksIcon'),'Guides',mono('http://'+host+'/guides/')),
+   belt(act(icon('HighlightIcon')+' Highlight on page '+down),act(copyIcon+' Copy 2 as CSV'))+
+    hint('Export includes the visible rows.')],
+  // Images
+  [row(big('2 images'),caution('1 missing alt'))+
+    belt(act('All  2','current'),act('No alt  1'),act('More filters '+down))+hint('Page order · No images fetched by Frost.'),
+   item(icon('ImagesIcon'),'jar.png','A jar of cold brew',ok('Alt set'))+row(small(mediaDir+'jar.png'),small('320 × 200 shown')+arrow)+
+    box(row('<b>'+warn+' steps.png</b>',caution('Missing alt'))+hint(mono('http://'+host+mediaDir+'steps.png'))+
+       row('Shown', '<b>160 × 100</b>')+row('Attributes','160 × 100')+row('File dimensions','1 × 1'),'raised'),
+   belt(mainAct(copyIcon+' Copy URL'),act(icon('OpenTabIcon')+' Open image'))+
+    jump('Why alt text matters')+row(small('List tools'),act(copyIcon+' Copy 2 as CSV'))+row('First-screen lazy images · 0',small('Highlight unavailable'))],
+  // Social
+  [row(warn+' <b>og:image needs HTTPS</b>',act(copyIcon+' Copy'))+
+    row(mono(endpoint),'','file')+hint('Use an absolute HTTPS image URL. No size declared.'),
+   switcher('Open Graph','Twitter','Compare')+
+    box('<div class="illustration">'+$('#i-ImagePlaceholderArt').innerHTML+'</div>'+hint(host.toUpperCase())+
+      '<b>Cold-brew coffee at home</b>'+hint('The ratio, the grind and the steeping time.'))+hint('Illustration only · shared image URL · never loaded'),
+   label('Field sources')+row('<b>Open Graph</b>',small('Title, description and image'))+
+    row('<b>Twitter</b>',small('Falls back to Open Graph'))+jump('Inspect original tags','Both formats')],
+  // Schema
+  [row(big('3 JSON-LD blocks'),ok('Valid'))+hint('8 nodes in total · No Microdata or RDFa')+
+    box(row('<b>1 · Organization</b>',caution('1 suggestion')+down,'ruled')+jump('2 · BreadcrumbList','3 items')+jump('3 · Product','Cold-brew jar'),'flat'),
+   label('Organization  /  Frost Test Kitchen')+
+    box(row(info+' <b>Optional · sameAs</b>',arrow)+hint('Add a verified identity URL if one is available.'),'note'),
+   row(switcher('Tree','Raw'),act(copyIcon+' Copy block 1'))+row(mono('@id'),mono('http://'+host+'/#org'),'ruled')+
+    row(mono('name'),'Frost Test Kitchen','ruled')+row(mono('url'),mono('http://'+host+'/'),'ruled')+jump('logo',mediaDir+'logo.png')],
+  // Indexability
+  [row(big(check+' Indexable'),ok('No blockers'))+hint('This page permits indexing. Google index status is unknown.')+jump('URL Inspection','Search Console'),
+   box(row(info+' <b>No sitemap in robots.txt</b>',tag('Notice'))+
+    '<p>Check '+mono('/sitemap.xml')+' for this page.</p>'+hint('Cookie-free requests from this computer can appear in site logs.')+belt(mainAct('Check sitemaps'))),
+   label('Evidence')+jump('HTTP response','200 · No redirects')+jump('Robots directives','None sent')+
+    jump('robots.txt','3 allowed')+jump('Canonical','Self')+jump('hreflang','None declared')],
+  // Page Speed
+  [row(switcher('Live','At audit time'),act('Re-measure'))+hint('Health, SEO Rail and CSV use the audit reading.')+
+    row(big('Good so far'),ok('Live · this visit'))+hint('One local lab visit. Real visitor data may differ.'),
+   label('Core Web Vitals')+row('<b>LCP</b> '+small('Largest Contentful Paint'),ok('372 ms · Good'),'ruled')+
+    row('<b>CLS</b> '+small('Cumulative Layout Shift'),ok('0.000 · Good'),'ruled')+
+    row('<b>INP</b> '+small('Interaction to Next Paint')+hint('Interact with the page to measure.'),tag('Pending'),'ruled')+
+    row('Other timings',small('FCP 372 ms · TTFB 61 ms')),
+   box(row(info+' <b>Uncompressed text</b>',small('Live')+arrow),'note')+jump('Navigation','165 ms')+
+    jump('Requests','3 · 6.7 kB')+jump('Hosts & DOM','1 host · 32 elements')+act(copyIcon+' Copy audit CSV')],
+  // Compliance
+  [row(big('Security'),bad('Not secure'))+
+    box(row('<b>Accessibility</b>',tag('Not run'))+hint('Runs a heavier check on demand. Critical and serious findings can affect health.')+belt(mainAct('Run accessibility check'))),
+   label('Security findings')+item(err,'Serve this page over HTTPS','1 error · /guide')+row('<b>4 header notices</b>',down),
+   box(jump('Content-Security-Policy','Missing')+jump('X-Content-Type-Options','Missing')+jump('X-Frame-Options','Missing')+
+     jump('Referrer-Policy','Missing'),'flat')+jump('Raw headers','6 entries')+row('HSTS & mixed content',tag('N/A on HTTP'))],
+  // JavaScript
+  [big(check+' All 14 fields match')+hint('Served HTML compared with the rendered DOM.')+
+    row('Fetched as',tag('Frost user agent')),
+   row('<b>Differences</b>',ok('0 changes'))+jump('Show unchanged fields','14')+
+    hint('This comparison covers the fields Frost read. Other page behavior can still depend on scripts.'),
+   box('<div class="matrix"><b>Content</b><b>Served</b><b>Rendered</b><span>Words</span><b>440</b><b>440</b><span>Links</span><b>2</b><b>2</b><span>Headings</span><b>5</b><b>5</b><span>JSON-LD</span><b>3</b><b>3</b></div>')+
+    jump('Response','200 · 4,800 bytes')+hint('The site can log this request. Frost sends no cookies.')+belt(act(icon('ReloadIcon')+' Fetch again'))],
+  // SERP
+  [row(big('green tea'),act('Edit search'))+hint('Frost test search · Desktop · Page 1')+
+    row(label('7 results'),small('Outline features')+arrow)+belt(tag('3 organic'),tag('1 ad'),tag('1 snippet'),tag('2 questions'))+
+    box(row('<b>Organic share</b>',small('Ads excluded'))+row('brewguide.example','<b>2 of 3 · 67%</b>')+row('leafhouse.example','1 of 3 · 33%')),
+   row(label('Position on page'),label('Type'))+row('1　Buy tea online',tag('Ad'),'ruled')+
+    row('2　What green tea is',tag('Snippet'),'ruled')+row('3　A guide to green tea',ok('Organic #1'),'ruled')+
+    row('4　Leaf house',ok('Organic #2'),'ruled')+jump('3 more results'),
+   jump('Search tools','Track · Open in · Intent')+hint('Tracking requires a supported engine and project.')+row(small('Selector pack'),small('v1000 '+arrow))],
+  // Visibility
+  [label('AI readiness')+row(big('3 of 4 checked'),caution('Partial score · 100'))+
+    hint('Separate from page health. This measures access signals, not actual AI answers.'),
+   box(row('<b>Can agents reach this page?</b>',tag('Not run'))+
+    '<p>Probes change the user agent on requests from your computer. Sites may log or block them.</p>'+
+    belt(mainAct('Review probe requests '+arrow))+hint('Review risks before choosing to run.')),
+   label('Completed checks')+jump('Indexable','Pass')+jump('AI search crawlers allowed','Pass')+jump('Content in served HTML','Pass')+
+    jump('How scoring works')+jump('Live fetch & training','Unscored')+jump('Query intent','Off')],
+  // Search Console
+  [box(row('<b>Clicks · 60</b>',caution('3 days with data'))+hint('Nov 16 – Dec 13, 2026 · Data through Nov 18')+
+    '<div class="days"><div><b>10</b>Nov 16</div><div><b>20</b>Nov 17</div><div><b>30</b>Nov 18</div><div><b>No data</b>Nov 19 – Dec 13</div></div>'+
+    row(small('Daily values'),small('Show chart')+arrow)),
+   switcher('This page','Whole property')+row(act('28 days '+down),act('All countries · All devices '+down))+
+    hint('Property · http://'+host+'/')+row('600 impressions',small('10.0% CTR · Position 3.3')),
+   row(label('Top queries · 25'),small('Full table')+arrow)+row('<b>Query</b>','<b>Clicks</b> '+down,'ruled')+
+    row('fake query 1','1,000 '+down)+hint('10,000 impressions · 10.0% CTR · Position 1.0')+
+    row('fake query 2','999 '+arrow,'ruled')+row('fake query 3','998 '+arrow,'ruled')],
+  // Changes
+  [row(mainAct('Save version'),act('Screenshots  0 '+down))+row('Project',act('Unfiled '+down))+
+    hint('Full-page screenshots scroll the page.'),
+   row(big('5 changes'),act('History  2 '+down))+hint('Dec 14, 2026 · /changes')+
+    box(row('<b>Before</b>','11:29:59 PM '+down,'ruled')+row('<b>After</b>','11:30:00 PM '+down,'ruled'),'flat'),
+   belt(act('Head 1','current'),act('Main content 1'),act('Navigation 3'))+label('Title')+
+    row(tag('Before'),'Cold brew at home: a starter guide')+
+    row(tag('After'),'Cold brew at home: the complete guide')+
+    label('Steeping time')+row(tag('Before'),'Steep … <del>twelve</del> hours')+
+    row(tag('After'),'Steep … <ins>sixteen</ins> hours')+jump('Navigation','3 changes')],
+  // Inspector
+  [row(label('Find in tree'),switcher('Text','CSS selector'))+input('Find text, e.g. Cold brew')+hint('Press Enter to search.'),
+   row(mainAct(icon('PickGlyph')+' Pick element'),small('How picking works')+arrow)+hint('A detectable overlay takes your clicks while picking. The page underneath won’t receive them.'),
+   switcher('Tree','Rendered','Served')+row(small('Selected path'),mono('html › body'))+
+    box(row(down+mono('&lt;html&gt;'),'','ruled')+row('　　 '+arrow+mono('&lt;head&gt;'),'','ruled')+
+    row('　　 '+arrow+mono('&lt;body&gt;'),tag('Selected'),'ruled chosen'),'flat')+jump('Element details','body')+hint('Use arrow keys to move, expand and collapse.')],
+];
+
+
+const num=i=>String(i+1).padStart(2,'0');
+const code=(i,j)=>num(i)+'ABC'[j];
+const part=(i,j,html,css='')=>`<div class="part ${css}" data-part="${code(i,j)}">${html}</div>`;
+const panelIcons=['Overview','OnPage','Content','Links','Images','Social','Schema','Indexability','Speed','Compliance','Javascript','Serp','Visibility','Gsc','Changes','Inspector'];
+const stateFor=['Error','Warning','Pass','Pass','Warning','Warning','Pass','Pass','Pass','Error','Pass'];
+const panelIcon=i=>icon(panelIcons[i]+'Icon');
+
+const header=(i,site,tools,extra='')=>`<div class="sheethead"><div class="titleline">${big(reviews[i][0])}${hint(site)}</div>${extra}${tools}${icon('ChevronIcon','left')}</div>`;
+const body=(html)=>'<div class="sheetbody">'+html+'</div>';
+const footer=(i)=>'<div class="sheetfoot">'+(i===0?'<b>Ctrl+K　Quick open</b>':'')+small(i===0?'Read in 7 ms':'Audited 11:'+['28:57','29:13','31:23','29:18','29:22','29:26','29:30','29:35','29:39','29:52','30:16'][i]+' PM · Read in '+[7,14,6,15,19,24,18,18,30,38,17][i]+' ms')+'</div>';
+function sheet(i) {
+  const tools=(i!==0?icon('PinIcon','pinned'):'')+(i<=10?icon('ReloadIcon'):'');
+  const order=[1,13,15].includes(i)?[1,0,2]:[0,1,2];
+  const content=i===0
+    ? part(0,0,total)+issue+part(0,1,focusIssue)+socialIssue+part(0,2,notices)+part(0,0,health)
+    : order.map(j=>part(i,j,slots[i][j])).join('');
+  return '<div class="sheet">'+header(i,i===11?'search.frost-e2e.net':host,tools)+body(content)+(i<11?footer(i):'')+'</div>';
+}
+function rail(which) {
+  const open=which===17;
+  const entries=open?[0,1,2,6,7,8,9,10]:[0,1,2,3,4,5,6,7,8,9];
+  const buttons=entries.map(i=>'<span class="railitem '+(i===(open?0:4)?'active':'')+'">'+panelIcon(i)+
+    '<span class="point '+stateFor[i]+'">'+(stateFor[i]==='Pass'?icon('CheckCircleIcon'):'')+'</span></span>').join('');
+  const more='<div class="railmore">'+icon('MorePanelsIcon')+'<b>More</b>'+(open?'<span class="point Warning"></span>':'')+'</div>';
+  const tools=open?'':icon('PinIcon','pinned');
+  const shell=header(open?0:4,host,tools+icon('ReloadIcon'))+body(open?total+issue+imgIssue.replace(down,arrow)+socialIssue+notices+health:
+    slots[4][0]+slots[4][1]+belt(mainAct(copyIcon+' Copy URL'),act(icon('OpenTabIcon')+' Open image')));
+  if(!open) return '<div class="dock short"><div class="railcol">'+buttons+
+    part(16,1,down+'<b>5</b>','morebelow')+part(16,0,more)+'</div><div class="sheet">'+shell+'</div>'+
+    part(16,2,'Images · Warning','floattip')+'</div>';
+  const items=[3,4,5,11,12,13,14,15].map(n=>row(belt(panelIcon(n),reviews[n][0]),n===3?ok(check+' Pass'):n<6?caution(warn+' Warning'):small('Unscored'),'ruled')).join('');
+  return '<div class="dock"><div class="railcol">'+buttons+more+'</div><div class="sheet">'+shell+'</div><div class="pop">'+
+    part(17,0,row(big('More Panels'),tag('8 unpinned'))+hint('Open once, or pin to keep on the SEO Rail.'))+
+    part(17,1,items)+part(17,2,row(act(icon('PinIcon')+' Manage pins'),small('Esc to close')),'popfoot')+'</div></div>';
+}
+function shared() {
+  return '<div class="sheet"><div class="sheethead">'+part(18,0,big('Overview')+hint(host+'<b>/guide</b> '+down),'titleline')+
+    part(18,1,act(icon('ReloadIcon')+' Audit'))+icon('ChevronIcon','left')+'</div>'+
+    body(total+issue+imgIssue.replace(down,arrow)+socialIssue+notices+health+jump('Page','Product')+jump('Search preview')+jump('Checks by category'))+
+    part(18,2,'<b>Ctrl+K　Quick open</b>'+small('Audited 11:28 PM '+down),'sheetfoot')+'</div>';
+}
+function proposal(i){
+  return i<16?sheet(i):i<18?rail(i):shared();
+}
+
+const entries = reviews.map(([name,status,images,observation,strength,validation,...ideas],i)=>({
+  i,name,status,observation,strength,validation,images:images.split(',').map(x=>x.split('|')),
+  ideas:ideas.map(([title,why],j)=>({id:code(i,j),title,why,i,j}))
+}));
+const ideas=entries.flatMap(x=>x.ideas);
+const key='frost.seo.review.v1';
+const selected=new Set();
+let view='detail',current=0,night=window.matchMedia?.('(prefers-color-scheme: dark)').matches??false,undoList=[],activeID='',stored=true;
+try {
+  const picked=JSON.parse(localStorage.getItem(key)||'[]');
+  if(Array.isArray(picked)) for(const id of picked)if(ideas.some(x=>x.id===id))selected.add(id);
+} catch { stored=false; }
+const navs=['detail','browse','start','picks'];
+const setCurrent=(el,is)=>el.setAttribute('aria-current',String(is));
+function textForExport(){
+  return ideas.filter(x=>selected.has(x.id)).map(x=>x.id+' · '+entries[x.i].name+' — '+x.title+'\n'+x.why).join('\n\n');
+}
+function update(){
+  try { localStorage.setItem(key,JSON.stringify([...selected])); } catch {stored=false}
+  $('#tally').textContent=selected.size;
+  for(const input of document.querySelectorAll('input[type=checkbox]'))input.checked=selected.has(input.value);
+  $('#allThree').textContent=entries[current].ideas.every(x=>selected.has(x.id))?'Remove all three':'Pick all three';
+  $('#output').value=textForExport();
+  for(const id of ['copy','save','clear'])$('#'+id).disabled=!selected.size;
+  $('#notice').textContent=stored?'Picks saved locally. Copy or save to share.':'Picks are in memory. Copy or save before closing.';
+  $('#undo').hidden=undoList.length===0;
+  $('#addSix').disabled=starting.every(id=>selected.has(id));
+  $('#addSix').textContent=$('#addSix').disabled?'All six picked':'Pick these six';
+  for(const e of entries){
+    const n=e.ideas.filter(x=>selected.has(x.id)).length;
+    $('#jump').options[e.i].textContent=num(e.i)+'  '+e.name+(n?'  ·  '+n+'/3':'');
+  }
+}
+function choice(x,compact){
+  const picked=selected.has(x.id);
+  const hint=starting.includes(x.id)&&view!=='start'?'<span class="priority">Start here</span>':'';
+  return `<div class="choice">
+    <label><input type="checkbox" value="${x.id}" ${picked?'checked':''}><span>
+    <span class="id">${x.id}</span><b>${x.title}</b>${hint}
+    ${compact?'':'<small>'+x.why+'</small>'}</span></label>
+    <button class="locate" data-idea="${x.id}" aria-label="Show ${x.id} in the proposal" aria-pressed="false">${view==='detail'?'Show':'View'}</button></div>`;
+}
+function side(value){
+  $('#comparison').dataset.side=value;
+  setCurrent($('#seeCurrent'),value==='before');
+  setCurrent($('#seeProposal'),value==='after');
+}
+function before(){
+  const item=entries[current],index=+$('#state').value||0;
+  const [base,name]=item.images[index];
+  const filename=index===0?base+(night?'-dark':'-light'):base;
+  const template=$('#shot-'+filename);
+  const img=template.content.querySelector('img').cloneNode();
+  img.alt=item.name+' in Frost · '+name+'. '+item.observation;
+  img.classList.toggle('narrow',base==='narrow-window-light');
+  $('#before').replaceChildren(img);
+  $('#after').classList.toggle('night',night);
+  $('#theme').textContent=night?'Light view':'Dark view';
+  $('#guidance').textContent=index>0?'Alternate capture in light mode. The proposal stays on the main workflow.':
+    'The proposal combines all three changes. Your picks are independent. '+(current===16?'Short window · Changes unpinned.':'');
+}
+function spotlight(id){
+  activeID=id;
+  for(const region of document.querySelectorAll('#after [data-part]'))region.classList.toggle('marked',region.dataset.part===id);
+  for(const button of document.querySelectorAll('#choices .locate')){
+    const on=button.dataset.idea===id;
+    button.setAttribute('aria-pressed',String(on));
+    button.textContent=on?'Hide':'Show';
+  }
+  $('#focusOff').hidden=!id;
+  $('#guide').hidden=!!id;
+  $('#afterLabel').textContent=id?id+' highlighted':'Proposed layout';
+  const scroller=$('#after .sheetbody');
+  if(scroller)scroller.scrollTop=0;
+  if(!id)return;
+  side('after');
+  const hit=$('#after [data-part="'+id+'"]');
+  if(scroller && scroller.contains(hit) && hit.getBoundingClientRect().bottom>scroller.getBoundingClientRect().bottom){
+    scroller.scrollTop=Math.max(0,hit.offsetTop-scroller.offsetTop-65);
+  }
+  if(hit && hit.getBoundingClientRect().top > window.innerHeight-80) $('#comparison').scrollIntoView?.({block:'start'});
+}
+function changeHeader(mode){
+  view=mode;
+  for(const id of navs)setCurrent($('#'+id),id===mode);
+  $('#entry').hidden=mode!=='detail';
+  $('#list').hidden=mode==='detail';
+}
+function go(i,show='',move=false){
+  current=(i+entries.length)%entries.length;
+  const e=entries[current];
+  changeHeader('detail');
+  $('#position').textContent=num(current)+' / 19';
+  $('#jump').value=current;
+  $('#surface').textContent=e.name;
+  $('#assessment').textContent='· '+e.status;
+  $('#finding').textContent=e.observation;
+  $('#keep').textContent=e.strength;
+  $('#validate').textContent=e.validation;
+  $('#choices').innerHTML=e.ideas.map(x=>choice(x,false)).join('');
+  $('#state').innerHTML=e.images.map((x,k)=>'<option value="'+k+'">'+x[1]+'</option>').join('');
+  $('#state').disabled=e.images.length===1;
+  $('#comparison').classList.toggle('wide',i===16||i===17);
+  $('#after').innerHTML=proposal(current);
+  $('#advance').innerHTML=entries[(current+1)%entries.length].name+' '+icon('ForwardIcon');
+  $('#verify').open=false;
+  before();
+  side('after');
+  update();
+  if(move){
+    $('#surface').focus({preventScroll:true});
+    $('#detail').scrollIntoView?.({block:'nearest'});
+  }
+  spotlight(show);
+}
+function results(){
+  const q=$('#search').value.trim().toLowerCase();
+  const rows=view==='start'?starting.map(id=>ideas.find(x=>x.id===id)):ideas;
+  let last=-1,content='';
+  for(const x of rows){
+    const e=entries[x.i];
+    if(view==='picks'&&!selected.has(x.id))continue;
+    if(q&&!([x.id,e.name,x.title,x.why].join(' ').toLowerCase().includes(q)))continue;
+    if(last!==x.i){
+      if(last>=0)content+='</div>';
+      content+='<div class="listrow"><button class="navlink" data-go="'+x.i+'">'+num(x.i)+'　'+e.name+arrow+'</button>';
+      if(view==='browse')content+='<p class="summary"><b>'+e.status+'</b>　'+e.observation+'</p>';
+      last=x.i;
+    }
+    content+=choice(x,view!=='start');
+  }
+  $('#results').innerHTML=content?content+'</div>':'<p class="muted">'+(view==='picks'&&!selected.size?'Nothing selected yet. Check an idea in Compare or Start here.':'No matching ideas. Try a panel name or ID.')+'</p>';
+}
+function list(mode){
+  changeHeader(mode);
+  $('#listHeading').textContent={browse:'All 57 recommendations',start:'The six changes I’d make first',picks:'My picks'}[mode];
+  $('#readme').textContent={
+    browse:'Ordered by priority within each surface. Check any combination, or open View to see a proposal.',
+    start:'Restore access first, make unfinished checks explicit, then bring the evidence and next action into view. View opens the comparison for each pick.',
+    picks:'Copy the list to share your decisions, or save it as plain text. Uncheck a row to remove it.'
+  }[mode];
+  $('#search').value='';
+  $('#search').hidden=mode!=='browse';
+  $('#tools').hidden=mode!=='picks';
+  $('#intro').hidden=mode!=='start';
+  $('#position').textContent='19 surfaces';
+  results();update();
+  $('#results').scrollTop=0;
+}
+for(const mode of navs)$('#'+mode).onclick=()=>mode==='detail'?go(current):list(mode);
+$('#previous').innerHTML=icon('BackIcon');
+$('#next').innerHTML=icon('ForwardIcon');
+$('#jump').innerHTML=entries.map(x=>'<option value="'+x.i+'">'+x.name+'</option>').join('');
+$('#next').onclick=()=>go(current+1);
+$('#previous').onclick=()=>go(current-1);
+$('#advance').onclick=()=>go(current+1,'',true);
+$('#jump').onchange=()=>go(+$('#jump').value);
+$('#theme').onclick=()=>{night=!night;$('#state').value=0;before();};
+$('#seeCurrent').onclick=()=>side('before');
+$('#seeProposal').onclick=()=>side('after');
+$('#state').onchange=()=>{before();side('before');};
+$('#focusOff').onclick=()=>spotlight('');
+$('#search').oninput=results;
+document.addEventListener('change',e=>{
+  if(e.target.type!=='checkbox')return;
+  if(e.target.checked)selected.add(e.target.value);
+  else selected.delete(e.target.value);
+  update();
+  if(view==='picks'){
+    const row=e.target.closest('.choice');
+    const next=row.nextElementSibling||row.previousElementSibling;
+    results();
+    const focus=next?.querySelector('input')?.value;
+    ($('#results input[value="'+focus+'"]')||$('#results input')||$('#listHeading')).focus();
+  }
+});
+document.addEventListener('click',event=>{
+  const btn=event.target.closest('button');
+  if(!btn)return;
+  if(btn.dataset.go!==undefined)go(+btn.dataset.go,'',true);
+  if(btn.dataset.idea){
+    const id=btn.dataset.idea;
+    if(view==='detail')spotlight(id===activeID?'':id);
+    else go(Number(id.slice(0,2))-1,id,true);
+  }
+});
+$('#allThree').onclick=()=>{
+  const group=entries[current].ideas;
+  const remove=group.every(x=>selected.has(x.id));
+  for(const x of group)remove?selected.delete(x.id):selected.add(x.id);
+  update();
+};
+$('#addSix').onclick=()=>{for(const id of starting)selected.add(id);update();};
+$('#clear').onclick=()=>{undoList=[...selected];selected.clear();update();results();$('#undo').focus();};
+$('#undo').onclick=()=>{undoList.forEach(id=>selected.add(id));undoList=[];update();results();$('#clear').focus();};
+$('#copy').onclick=async()=>{
+  const field=$('#output');
+  field.focus();field.select();
+  let copied=false;
+  try{await navigator.clipboard.writeText(field.value);copied=true;}catch{try{copied=document.execCommand('copy');}catch{}}
+  $('#notice').textContent=copied?'Copied your picks.':'Selection highlighted. Use Ctrl+C or ⌘C to copy.';
+};
+$('#save').onclick=()=>{
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([textForExport()+'\n'],{type:'text/plain;charset=utf-8'}));
+  link.download='frost-seo-picks.txt';
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+  $('#notice').textContent='If downloads are blocked in this viewer, use Copy picks.';
+};
+const initial=ideas.find(x=>'#'+x.id===location.hash);
+if(initial)go(initial.i,initial.id);else go(0);
+
+</script>
+</body>
+</html>

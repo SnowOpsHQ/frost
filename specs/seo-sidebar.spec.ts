@@ -110,9 +110,6 @@ export const COMING_SOON_LABEL = 'Coming soon' as const;
 /** Hover delay before a rail item's label shows (panel open; the native `title` takes ~1 s). */
 export const RAIL_TOOLTIP_DELAY_MS = 120;
 
-/** How many ranked issues Overview lists before "Show all". */
-export const OVERVIEW_TOP_ISSUES = 5;
-
 /**
  * The sidebar docks left of the page area: at the window's left edge the rail (`SIDEBAR_RAIL_WIDTH`
  * CSS px), then the panel (`SIDEBAR_PANEL_WIDTH`). Collapsing hides the panel only: the rail

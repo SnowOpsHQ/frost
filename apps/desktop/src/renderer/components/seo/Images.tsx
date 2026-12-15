@@ -7,7 +7,7 @@ import { exportStatus } from '../../export-palette';
 import { CopyIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { declaredSize, formatCount, formatSize, oversizeRatio } from '../../seo-view';
-import { auditRef, Flash, HighlightToggle, PanelIssues, UrlActions, useFlash } from './actions';
+import { sourceName, auditRef, Flash, HighlightToggle, PanelIssues, UrlActions, useFlash } from './actions';
 import { PageText } from './parts';
 
 // Images (acceptance `seo-panels.feature.md`, Images): each image's source (text; only http(s)
@@ -27,10 +27,6 @@ const FILTER_LABELS: Readonly<Record<ImageFilter, string>> = {
 const ALT_LABELS: Readonly<Record<AltState, string>> = { missing: 'Missing alt', decorative: 'Decorative (alt="")', present: 'Alt' };
 
 /** A `data:` URL's start only (they can be huge and say nothing to a person). */
-function sourceLabel(src: string): string {
-  return src.startsWith('data:') ? `${src.slice(0, 40)}…` : src;
-}
-
 function ImageRow({
   image,
   audit,
@@ -63,29 +59,16 @@ function ImageRow({
     >
       <button type="button" className="seo-table-main" aria-expanded={open} onClick={onToggle}>
         <span className="seo-table-line">
+          <PageText value={image.src ? sourceName(image.src) : 'No source'} className="seo-table-title seo-mono" />
+          <span data-testid="seo-image-rendered">{formatSize(image.rendered) ?? 'not rendered'}</span>
+        </span>
+        <span className="seo-table-line">
           <span className="seo-alt" data-alt={alt}>
             {ALT_LABELS[alt]}
           </span>
           {alt === 'present' ? <PageText value={image.alt!.text} className="seo-table-title" testId="seo-image-alt" /> : <span className="seo-table-title" />}
         </span>
-        {image.src === '' ? <span className="seo-missing seo-table-sub">No source</span> : <PageText value={sourceLabel(image.src)} className="seo-table-sub seo-mono" testId="seo-image-src" />}
-        <span className="seo-image-facts">
-          <span className="seo-image-fact" data-missing={declaredSize(image.width, image.height) === null}>
-            <span className="seo-image-fact-label">Attrs</span>
-            <PageText value={declaredSize(image.width, image.height) ?? 'none'} testId="seo-image-declared" />
-          </span>
-          <span className="seo-image-fact">
-            <span className="seo-image-fact-label">Shown</span>
-            <span data-testid="seo-image-rendered">{formatSize(image.rendered) ?? 'not rendered'}</span>
-          </span>
-          <span className="seo-image-fact">
-            <span className="seo-image-fact-label">File</span>
-            <span data-testid="seo-image-natural">{formatSize(image.natural) ?? 'not loaded'}</span>
-          </span>
-        </span>
         <span className="seo-table-line seo-image-flags">
-          {loading ? <PageText value={`loading=${loading}`} className="seo-flag seo-flag-plain" testId="seo-image-loading" /> : null}
-          {image.inFirstViewport ? <span className="seo-flag seo-flag-plain">first screen</span> : null}
           {noSize ? (
             <span className="seo-flag" data-flag="warn">
               no width/height
@@ -103,7 +86,24 @@ function ImageRow({
           ) : null}
         </span>
       </button>
-      {open ? <UrlActions tabId={tabId} audit={audit} url={image.src} openLabel="Open image in new tab" flash={flash} /> : null}
+      <div className="file-details" hidden={!open}>
+        <bdi className="seo-mono" data-testid="seo-image-src">
+          {image.src}
+        </bdi>
+        <span className="seo-image-facts">
+          <span className="seo-image-fact" data-missing={declaredSize(image.width, image.height) === null}>
+            <span className="seo-image-fact-label">Attrs</span>
+            <PageText value={declaredSize(image.width, image.height) ?? 'none'} testId="seo-image-declared" />
+          </span>
+          <span className="seo-image-fact">
+            <span className="seo-image-fact-label">File</span>
+            <span data-testid="seo-image-natural">{formatSize(image.natural) ?? 'not loaded'}</span>
+          </span>
+        </span>
+        {loading ? <PageText value={`loading=${loading}`} className="seo-flag seo-flag-plain" testId="seo-image-loading" /> : null}
+        {image.inFirstViewport ? <span className="seo-flag seo-flag-plain">first screen</span> : null}
+      </div>
+      {open || alt === 'missing' || oversized || lazyFirst || noSize ? <UrlActions tabId={tabId} audit={audit} url={image.src} openLabel="Open" flash={flash} /> : null}
     </li>
   );
 }
@@ -128,78 +128,44 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
   const list = page.imageList;
   const counts = useMemo(() => imageCounts(list), [list]);
   const rows = useMemo(() => filterImages(list, filter), [list, filter]);
-  const overview = (
-    <>
-      <PanelIssues audit={audit} categories={['images']} clean="No image issues found." />
-
-      <section className="seo-section">
-        <header className="seo-section-head">
-          <h3 className="seo-section-title">Images</h3>
-          <span className="seo-badge" data-testid="seo-images-total-count">
-            {formatCount(page.images.total)}
-          </span>
-        </header>
-        <div className="seo-stats seo-stats-2">
-          <div className="seo-stat" data-tone={counts['missing-alt'] > 0 ? 'warn' : undefined}>
-            <span className="seo-stat-value" data-testid="seo-images-count-missing-alt">
-              {formatCount(counts['missing-alt'])}
-            </span>
-            <span className="seo-stat-label">Missing alt</span>
-          </div>
-          <div className="seo-stat" data-tone={counts['no-dimensions'] > 0 ? 'warn' : undefined}>
-            <span className="seo-stat-value" data-testid="seo-images-count-no-dimensions">
-              {formatCount(counts['no-dimensions'])}
-            </span>
-            <span className="seo-stat-label">No width / height</span>
-          </div>
-          <div className="seo-stat" data-tone={counts.oversized > 0 ? 'warn' : undefined}>
-            <span className="seo-stat-value" data-testid="seo-images-count-oversized">
-              {formatCount(counts.oversized)}
-            </span>
-            <span className="seo-stat-label">Oversized</span>
-          </div>
-          <div className="seo-stat" data-tone={counts['lazy-first-viewport'] > 0 ? 'warn' : undefined}>
-            <span className="seo-stat-value" data-testid="seo-images-count-lazy-first-viewport">
-              {formatCount(counts['lazy-first-viewport'])}
-            </span>
-            <span className="seo-stat-label">Lazy in first screen</span>
-          </div>
-        </div>
+  const empty = IMAGE_FILTERS.filter((value) => value !== 'all' && !counts[value]);
+  const filterButton = (value: ImageFilter) => (
+    <button
+      key={value}
+      type="button"
+      className="seo-chip-button"
+      data-testid="seo-images-filter"
+      data-filter={value}
+      aria-pressed={filter === value}
+      onClick={() => {
+        setFilter(value);
+        setOpenRow(null);
+      }}
+    >
+      {FILTER_LABELS[value]}
+      <span className="seo-segment-count" data-testid={value === 'all' ? 'seo-images-total-count' : `seo-images-count-${value}`}>
+        {formatCount(counts[value])}
+      </span>
+    </button>
+  );
+  return (
+    <div className="seo-images" data-testid="seo-images">
+      <section ref={table} className="seo-section seo-table-section">
         {page.images.total > list.length ? (
           <p className="seo-note" data-testid="seo-images-capped">
             Showing the first {formatCount(list.length)} of {formatCount(page.images.total)} images.
           </p>
         ) : null}
-        <p className="seo-note">Images are listed from the page; frost does not load them here.</p>
-      </section>
-
-    </>
-  );
-  return (
-    <div className="seo-images" data-testid="seo-images">
-      {initialFilter ? null : overview}
-      <section ref={table} className="seo-section seo-table-section">
         <div className="seo-chips" role="group" aria-label="Show images">
-          {IMAGE_FILTERS.map((value) => (
-            <button
-              key={value}
-              type="button"
-              className="seo-chip-button"
-              data-testid="seo-images-filter"
-              data-filter={value}
-              aria-pressed={filter === value}
-              onClick={() => {
-                setFilter(value);
-                setOpenRow(null);
-              }}
-            >
-              {FILTER_LABELS[value]}
-              <span className="seo-segment-count">{formatCount(counts[value])}</span>
-            </button>
-          ))}
+          {IMAGE_FILTERS.filter((value) => value === 'all' || counts[value] > 0).map(filterButton)}
+          {empty.length > 0 && (
+            <details className="sheet-details">
+              <summary>More</summary>
+              {empty.map(filterButton)}
+            </details>
+          )}
         </div>
         <div className="seo-panel-tools">
-          <HighlightToggle tab={tab} mode="lazy-images" label="Highlight lazy images" testId="seo-highlight-lazy-images" />
           <button
             type="button"
             className="seo-toggle"
@@ -226,7 +192,15 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
           </ul>
         )}
       </section>
-      {initialFilter ? overview : null}
+      <PanelIssues audit={audit} categories={['images']} clean="No image issues found." />
+      <div className="seo-panel-tools">
+        <HighlightToggle
+          tab={tab}
+          mode="lazy-images"
+          label={`Highlight lazy images on page (${list.filter((image) => image.loading?.trim().toLowerCase() === 'lazy').length})`}
+          testId="seo-highlight-lazy-images"
+        />
+      </div>
       <Flash message={message} testId="seo-images-flash" />
     </div>
   );

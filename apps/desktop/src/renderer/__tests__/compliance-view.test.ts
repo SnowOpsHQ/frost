@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { AccessibilityReport, SecurityReport } from '@app/seo-core';
 import { A11Y_FAIL_MESSAGES, A11Y_PANEL_NODES, A11Y_TIMEOUT_MS, IDLE_A11Y_RUN, type AccessibilityRunState } from '@app/specs/seo-compliance.spec';
-import { a11yNote, a11yView, countLabel, mixedNote, elapsedSeconds, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySignals, securitySummary } from '../compliance-view';
+import { a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySignals, securitySummary } from '../compliance-view';
 
 const done: Extract<AccessibilityReport, { status: 'done' }> = {
   status: 'done',
@@ -108,6 +108,8 @@ describe('compliance view helpers', () => {
     expect(mixedNote(unknown.mixed)).toMatch(/cut/);
     expect(mixedNote(security().mixed)).toBeNull();
     // A partial run says not every rule ran; a timed-out one that the page may stay busy.
+    expect(a11ySummary({ kind: 'results', report: { ...done, partial: true } })).toBe('Partial');
+    expect(a11ySummary({ kind: 'results', report: done })).toBe('Run complete');
     expect(a11yNote({ kind: 'results', report: { ...done, partial: true } })).toMatch(/not every rule/i);
     expect(a11yNote({ kind: 'results', report: done })).toBeNull();
     expect(a11yNote({ kind: 'timed-out' })).toMatch(/busy/);

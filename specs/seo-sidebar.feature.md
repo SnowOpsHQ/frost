@@ -139,15 +139,14 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   disabled, labelled `COMING_SOON_LABEL`, without a dot. Since Tasks 5 and 6 every panel is available.
   Unpinned panels are in the rail's "More panels" menu (`MORE_PANELS_LABEL`), whose dot is the worst
   status it holds; an open unpinned panel also shows on the rail while it is open.
-- A rail item's label shows as a tooltip within `RAIL_TOOLTIP_DELAY_MS` of hovering it while the
+- A rail item's label shows as a tooltip within `RAIL_TOOLTIP_DELAY_MS` of hovering or focusing it while the
   panel is open (drawn over the panel; moving to the next item shows its label at once). With the
   panel collapsed the tab's view sits beside the rail and would cover it, so the item keeps the
   native `title` tooltip instead.
-- Overview: the score ring (0–100, coloured by band) with the band's label, how many issues to fix
-  and how many checks passed (`SeoAudit.passed`: only rules that ran, `seo-rules.feature.md`,
-  passed-counts-rules-that-ran), error / warning / info counts, and the top `OVERVIEW_TOP_ISSUES`
-  ranked issues ("Show all" for the rest). Each issue expands to its why, its fix and its facts and
-  samples.
+- Overview (see `seo-sheet-workflows.feature.md`): keep every error and warning visible in
+  ranked order. Opening the notices disclosure shows all findings. Each issue expands to its
+  reason, remedy, facts and samples. Show the health score and count of checks that ran and
+  passed (`SeoAudit.passed`, `seo-rules.feature.md`) once below the findings.
 - Overview, "Page" card (Phase 9 Task 8, `page-type.feature.md`): the page type worked out on this
   device (`audit.pageType`), its confidence and the signals that decided it; and the intent of the
   page's target query (the Content panel's), classified on this device only when a target is set
@@ -156,7 +155,7 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   AI-readiness score (pending, or the score with "Based on k of n checks"), separate from the health
   score, and "Open AI readiness", which opens the Visibility panel and moves focus to its rail item.
 - Overview, Margin (`margin.feature.md`): lead with the compact status and ranked findings, then
-  the detailed summary. The summary keeps the health score, AI-readiness tile, counts by severity
+  the detailed summary. The summary keeps the health score, AI-readiness tile
   and "Highlight everything" together. Its 64px rings stay beside their words, 48px under the
   panel's minimum. The gap from the findings to the summary is 12px. See
   `margin-prioritises-findings` and `narrow-window-keeps-the-sheets-whole`.
@@ -214,8 +213,9 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - **Scenario: noindex-page-is-not-indexable** — a page whose only problem is
   `<meta name="googlebot" content="noindex">` scores at most `NOINDEX_SCORE_CAP` and its score
   card says "Not indexable" and names googlebot.
-- **Scenario: empty-tab-shows-hint** — an empty tab shows the sidebar's hint, no score; the rail
-  lists all eleven panels (`SEO_PANELS`; Content and JavaScript since Phase 2.5), each with a status.
+- **Scenario: empty-tab-shows-hint** — on an empty tab, Overview shows a hint and “No page selected”
+  in the SEO Sheet footer. Omit the score and Audit action. Reserve “Audit unavailable” for an
+  actual unavailable response. The SEO Rail lists every panel in `SEO_PANELS` with its status.
 - **Scenario: narrow-window-keeps-page-usable** — with the chrome 500 px wide the tab's view keeps
   `PAGE_MIN_WIDTH` less the page sheet's inset at both sides (312px), the sidebar narrows (the rail stays), and a click in the page still lands.
 

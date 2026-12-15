@@ -52,28 +52,28 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `new-tab` | new-tab | a fresh profile's empty tab: Start Search, sample invitation, the SEO Sheet’s hint | `seo-sidebar` empty-tab-shows-hint |
 | `new-tab-jump-back-in` | jump-back-in-and-history | the new tab after five visits with Jump Back In and no invitation | `browser-polish` new-tab-page-jump-back-in |
 | `history` | jump-back-in-and-history | the History sheet listing the same visits | `browser-polish` history-lists-searches-deletes-clears |
-| `seo-overview` | seo-overview | the guide page, sidebar on Overview (score, issues, AI readiness 3 of 4) | `seo-sidebar` good-page-scores-high |
+| `seo-overview` | seo-overview | the guide page, Overview with ranked fixes, notices, health and AI readiness | `seo-sidebar` good-page-scores-high |
 | `narrow-window` | narrow-window | the same at the window's 664px minimum (the chrome laid out 664 × 800, as `tabs` narrowest-window-keeps-the-row-whole does): the SEO sheet 280px wide, the agent collapsed (its toggle a chrome-row tool, no rail) | `workspace` narrow-window-keeps-the-sheets-whole |
 | `seo-on-page` | seo-on-page | On-Page facts and headings | `seo-sidebar` |
 | `seo-links` | seo-links | Links: the guide's two links, their counts, tools and table | `seo-panels` |
 | `seo-images` | seo-images | Images: the guide's two images, one without alt | `seo-panels` |
-| `seo-social` | seo-social | Social: the Open Graph and summary cards drawn from the tags | `seo-panels` |
-| `seo-schema` | seo-schema | Schema: three valid JSON-LD blocks, the tree | `seo-schema` schema-valid-page-shows-clean-tree |
+| `seo-social` | seo-social | Social: the insecure image finding and the Open Graph preview | `seo-panels` |
+| `seo-schema` | seo-schema | Schema: three JSON-LD blocks and the selected tree | `seo-schema` schema-valid-page-shows-clean-tree |
 | `seo-indexability` | seo-indexability | Indexability: the guide indexable, its signals, issues and HTTP response | `seo-indexability` indexable-page-e2e |
 | `seo-page-speed` | seo-page-speed | Page Speed, live: LCP, CLS, FCP and TTFB measured, all good | `seo-speed` `measure` |
-| `seo-page-speed-middle` | seo-page-speed | the same, `.seo-body` at 600 px: the vitals' end, Issues, Navigation timing, Requests | |
+| `seo-page-speed-middle` | seo-page-speed | diagnostics open, `.seo-body` at 600 px, including navigation timing | |
 | `seo-page-speed-lower` | seo-page-speed | the same, `.seo-body` at its end: Requests, Largest requests, Hosts, DOM | |
 | `seo-compliance` | seo-compliance | Compliance: the guide's security verdict, issues and headers, the check not run | `seo-compliance` missing-headers-show-issues-e2e |
 | `seo-search-console` | seo-search-console | Search Console connected to the fake Google: this page, 28 days, the clicks chart | `gsc-panel` not-connected, page-totals-and-chart |
 | `seo-search-console-lower` | seo-search-console | the same at its end: the top queries, the freshness line | |
 | `seo-changes` | seo-changes | Changes: two captures, the diff by region | `changes` capture-first-version, diff-by-region |
-| `seo-changes-lower` | seo-changes | the same at its end: the rest of the diff, Screenshots | |
-| `seo-content` | seo-content | Content: the guide's result preview (its variants disabled), the width meters and tools | `seo-content` |
+| `seo-changes-lower` | seo-changes | the rest of the region diff, with history and Screenshots collapsed | |
+| `seo-content` | seo-content | Content: the guide’s mobile cutoff, format menu, width meters and tools | `seo-content` |
 | `seo-content-lower` | seo-content | the same at its end: readability, a long difficult sentence, the notes | |
 | `seo-javascript` | seo-javascript | JavaScript: the guide served and rendered alike | `seo-javascript` |
 | `seo-serp` | seo-serp | SERP: the guide is no result page (the bundled selectors) | `serp` serp-not-a-result-page |
 | `seo-serp-ownership` | seo-serp-ownership | SERP on the synthetic engine's "green tea" page, read with the signed test pack (installed once through "Check for selector updates"), `.seo-body` from the composition down: the bar and counts, Who owns page 1's table, the results' start | `serp` serp-composition-and-ownership |
-| `seo-visibility` | seo-visibility | Visibility before a run, `.seo-body` at its end: the disclosure, the run button, the query box (AI readiness above) | `visibility` |
+| `seo-visibility` | seo-visibility | Visibility before a run, `.seo-body` at its end: the disclosure, the run button and collapsed query intent (AI readiness above) | `visibility` |
 | `seo-visibility-table` | seo-visibility-table | Visibility after a probe run on the probe site's page, `.seo-body` from the run's summary down: the crawler chips (Googlebot, GPTBot and ClaudeBot marked as differing) and the table comparing Googlebot (the first that differs, chosen) with the browser in three columns (Fact, Browser (frost), Googlebot smartphone, its noindex cell marked), its rows from HTTP status to Visible text, the modelled-directives note, robots.txt as read | `visibility` visibility-probes-per-agent |
 | `seo-inspector` | seo-inspector | the Inspector on the guide: the DOM tree, its root open (head and body) | `inspector` inspector-tree-expands-to-h1 |
 | `devtools-drawer` | devtools-drawer | the SEO devtools drawer on Console | `devtools` |
@@ -93,7 +93,7 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `render-control-narrow` | render-on-notes | the same at the window's 664px minimum (as `narrow-window`): the render control's label dropped (icon and chevron), the status bar's profile chip cut with an ellipsis inside the window, the notes row open | `render-control` render-label-drops-in-a-narrow-address-bar, status-bar-fits-the-narrowest-window |
 | `render-custom-field` | render-custom-field | the render menu's Custom location… (a spy answers `Menu.popup`, opened from the address bar's render control): the page header replaced by the location field, latitude focused, longitude, accuracy, Set, Cancel | `render-control` custom-field-set-cancel-escape |
 | `permission-bar` | permission-bar | the notification prompt bar, armed | `permissions` allow-grants-and-is-remembered-e2e |
-| `page-error` | page-error | a load Chromium refuses (port 9, `ERR_UNSAFE_PORT`: no request, so nothing varies), the error panel with Try again | `browse-guard` connection-refused-shows-error-panel-e2e |
+| `page-error` | page-error | a load Chromium refuses (port 9, `ERR_UNSAFE_PORT`), the Error View with Try again and On-Page showing Audit unavailable, including when run alone | `browse-guard` connection-refused-shows-error-panel-e2e |
 | `update-bar` | update-bar | the update bar offering 99.0.0 (signed fake feed over TLS) | `update` update-available-download-verify-show |
 | `agent-empty` | agent-empty | the Agent Panel open, the default lab logo above the starter prompts and beside the model name | `agent` `launchWith` |
 | `agent-conversation` | agent-conversation | one scripted turn with a `page_text` tool card and answer, the Model button with its logo beside Effort, the context meter and Send | `agent` agent-chat-export-and-restore (scripted model seam), `agent-model-logos` agent-logo-toolbar-fit |
@@ -169,12 +169,14 @@ fails by name rather than as an image difference. Then every capture waits until
   effect. It draws such text without glyphs (`color` / `fill: transparent`), so the element's box,
   background and border are still compared, and every hidden element sits where its width moves
   nothing else:
-  - every state: the audit footer, "Audited <time> · read in <n> ms";
-  - Changes: the versions' capture times, "Version of <time>", the compare picker's text;
+  - every state: the audit footer’s time and expandable read duration;
+  - Changes: the shared capture date and the times in History, Before and After;
   - History: the visit times (a fixed column);
-  - Search Console: "Through <date>", the chart's date ticks, and the freshness line (also clipped to
+  - JavaScript: the served HTML fetch duration (a single value in its own column). Check that
+    the duration is visible in milliseconds before applying the screenshot stylesheet.
+  - Search Console: the single-line range summary, "Through <date>", the chart's date ticks, and the freshness line (also clipped to
     one line, as its three dates could change how it wraps);
-  - Page Speed: the vitals' values and their meter markers (the zones stay), the "updated … ago"
+  - Page Speed: the load time, the vitals' values and their meter markers (the zones stay), the "updated … ago"
     line, the largest requests' durations (the last item of their row: the fixture's requests are
     never cached or third-party), and the Navigation card's total badge (hidden whole; it sits at
     the end of the card's header), waterfall bars and TTFB / DOM ready / Load (three equal grid

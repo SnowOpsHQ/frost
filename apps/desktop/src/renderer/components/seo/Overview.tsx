@@ -4,7 +4,8 @@ import { AI_READINESS_COPY } from '@app/specs/ai-readiness.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { PAGE_TYPE_COPY } from '@app/specs/page-type.spec';
 import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORIES, SEO_CATEGORY_LABELS, SEO_SEVERITIES, type SeoCategory } from '@app/specs/seo-rules.spec';
-import { OVERVIEW_TOP_ISSUES, SEO_PANELS, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
+import { SEO_PANELS, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
+import { a11ySummary, type A11yView } from '../../compliance-view';
 import { aiTileView } from '../../ai-readiness-view';
 import { usePageIntent } from '../../hooks/usePageIntent';
 import { useProbes } from '../../hooks/useSerp';
@@ -14,7 +15,7 @@ import { CheckCircleIcon, ChevronIcon, CopyIcon, PassCheck } from '../../icons';
 import { intentNote, pageTypeView } from '../../page-type-view';
 import { intentChip } from '../../serp-view';
 import { formatCount } from '../../seo-view';
-import { auditRef, HighlightToggle, useFlash } from './actions';
+import { sourceName, auditRef, HighlightToggle, useFlash } from './actions';
 import { AiChecksCard } from './AiChecksCard';
 import { AiScoreSummary } from './AiReadiness';
 import { PageText, Section, SEVERITY_LABEL, SeverityGlyph } from './parts';
@@ -77,11 +78,12 @@ function SearchPreview({ audit }: { readonly audit: SeoAudit }) {
 }
 
 /** Each category's checks at a glance: passed, or its worst finding's severity and how many failed. */
-function CategoryGrid({ audit }: { readonly audit: SeoAudit }) {
+function CategoryGrid({ audit, accessibility }: { readonly audit: SeoAudit; readonly accessibility: A11yView }) {
   const rows = SEO_CATEGORIES.map((category: SeoCategory) => {
     const findings = audit.findings.filter((f) => f.category === category);
     const worst = SEO_SEVERITIES.find((severity) => findings.some((f) => f.severity === severity));
-    return { category, findings: findings.length, worst };
+    const unchecked = category === 'accessibility' && (accessibility.kind !== 'results' || accessibility.report.partial);
+    return { category, unchecked, findings: findings.length, worst };
   });
   return (
     <section className="seo-section" aria-label="Checks by category">
@@ -90,12 +92,20 @@ function CategoryGrid({ audit }: { readonly audit: SeoAudit }) {
       </header>
       <ul className="seo-categories" data-testid="seo-categories">
         {rows.map((row) => (
-          <li key={row.category} className="seo-category" data-status={row.worst ?? 'pass'} data-category={row.category} data-count={row.findings}>
+          <li key={row.category} className="seo-category" data-status={row.worst ?? (row.unchecked ? 'unchecked' : 'pass')} data-category={row.category} data-count={row.findings}>
             <span className="seo-category-dot" aria-hidden="true">
-              {row.worst ? null : <PassCheck />}
+              {row.unchecked || row.worst ? null : <PassCheck />}
             </span>
             <span className="seo-category-name">{SEO_CATEGORY_LABELS[row.category]}</span>
-            {row.worst ? <span className="seo-category-state">{plural(row.findings, ['issue', 'issues'])}</span> : <span className="visually-hidden">passed</span>}
+            {row.unchecked ? (
+              <span className="seo-category-state">
+                {a11ySummary(accessibility)}{row.findings > 0 && ` · ${plural(row.findings, ['issue', 'issues'])}`}
+              </span>
+            ) : row.worst ? (
+              <span className="seo-category-state">{plural(row.findings, ['issue', 'issues'])}</span>
+            ) : (
+              <span className="visually-hidden">passed</span>
+            )}
           </li>
         ))}
       </ul>
@@ -104,7 +114,14 @@ function CategoryGrid({ audit }: { readonly audit: SeoAudit }) {
 }
 
 /** One ranked issue: its heading row toggles the details. */
-export function Issue({ finding, selected, onToggle, children }: {
+export function Issue({
+  finding,
+  showSeverity,
+  selected,
+  onToggle,
+  children,
+}: {
+  readonly showSeverity?: boolean;
   readonly finding: Finding;
   readonly selected?: boolean;
   readonly onToggle?: () => void;
@@ -117,12 +134,12 @@ export function Issue({ finding, selected, onToggle, children }: {
   return (
     <li className="seo-issue" data-testid="seo-issue" data-rule-id={finding.ruleId} data-severity={finding.severity} data-open={open}>
       <button type="button" className="seo-issue-head" data-testid="seo-issue-toggle" aria-expanded={open} aria-controls={detailsId} onClick={onToggle ?? (() => setExpanded(!open))}>
-        <span className="visually-hidden">{SEVERITY_LABEL[finding.severity][0]} · </span>
+        {!showSeverity && <span className="visually-hidden">{SEVERITY_LABEL[finding.severity][0]} · </span>}
         <SeverityGlyph severity={finding.severity} />
         <span className="seo-issue-text">
           <span className="seo-issue-title">{finding.title}</span>
           <span className="seo-issue-meta">
-            {SEO_CATEGORY_LABELS[finding.category]}
+            {showSeverity ? SEVERITY_LABEL[finding.severity][0] : SEO_CATEGORY_LABELS[finding.category]}
             {lead ? (
               <>
                 {' · '}
@@ -190,16 +207,6 @@ export interface FindingPosition {
   readonly details: boolean;
 }
 
-function sourceName(src: string): string {
-  try {
-    const url = new URL(src);
-    if (url.protocol === 'data:') return 'Embedded image';
-    return url.pathname.split('/').pop() || url.hostname || src;
-  } catch {
-    return src;
-  }
-}
-
 function FindingActions({ finding, audit, tab, onInspect }: {
   readonly finding: Finding;
   readonly audit: SeoAudit;
@@ -225,16 +232,21 @@ function FindingActions({ finding, audit, tab, onInspect }: {
       {src && (
         <div className="finding-source">
           <PageText value={sourceName(src)} className="seo-mono" testId="finding-source" />
-          <button type="button" className="tool" aria-label="Copy image URL" title="Copy image URL"
-            onClick={() => void actions.copyUrl(tab.id, auditRef(audit), src).then(ok => flash(ok ? 'URL copied' : 'Nothing to copy'))}>
-            <CopyIcon />
+          <button
+            type="button"
+            className="seo-toggle"
+            aria-label="Copy image URL"
+            title="Copy image URL"
+            onClick={() => void actions.copyUrl(tab.id, auditRef(audit), src).then((ok) => flash(ok ? 'URL copied' : 'Nothing to copy'))}
+          >
+            <CopyIcon /> Copy URL
           </button>
           <span role="status">{message}</span>
         </div>
       )}
       <p className="seo-issue-copy" data-testid="seo-issue-fix">{finding.fix}</p>
       <div className="finding-actions">
-        <button type="button" className="seo-link-button" onClick={() => onInspect(panel)}>
+        <button type="button" className={panel === 'images' ? 'panel-button panel-button-primary' : 'seo-link-button'} onClick={() => onInspect(panel)}>
           {panel === 'images' ? (finding.details.count === 1 ? 'Inspect image' : 'Inspect images') : `Open in ${label}`}
         </button>
         {src && !lost && (
@@ -336,6 +348,7 @@ export function Overview({
   onOpenPanel,
   visible = true,
   restore,
+  accessibility = { kind: 'idle' },
   notesGeneration,
 }: {
   readonly audit: SeoAudit;
@@ -343,6 +356,7 @@ export function Overview({
   /** Opens another panel of the sidebar (the AI-readiness tile opens Visibility). */
   readonly onOpenPanel: (panel: SeoPanelId, from?: FindingPosition) => void;
   readonly visible?: boolean;
+  readonly accessibility?: A11yView;
   readonly restore?: FindingPosition;
   /** Main's content notes generation (`BrowserState.contentNotesGeneration`), for the target query. */
   readonly notesGeneration?: number;
@@ -376,8 +390,29 @@ export function Overview({
   const band = SCORE_BANDS.find((b) => b.id === audit.band)!;
   const passed = audit.passed;
   const blocking = audit.counts.error + audit.counts.warning;
-  const limit = Math.min(blocking || OVERVIEW_TOP_ISSUES, OVERVIEW_TOP_ISSUES);
-  const shown = all ? audit.findings : audit.findings.slice(0, limit);
+  const shown = audit.findings.filter((f) => f.severity !== 'info');
+  const notices = audit.findings.filter((f) => f.severity === 'info');
+  const renderIssues = (rows: readonly Finding[]) => (
+    <ol className="seo-issue-list">
+      {rows.map((finding) => (
+        <Issue key={finding.ruleId} finding={finding} selected={selected === finding.ruleId} onToggle={() => setSelected(selected === finding.ruleId ? null : finding.ruleId)}>
+          <FindingActions
+            finding={finding}
+            audit={audit}
+            tab={tab}
+            onInspect={(panel) => {
+              onOpenPanel(panel, {
+                ruleId: finding.ruleId,
+                all,
+                scroll: root.current?.closest('.seo-body')?.scrollTop ?? 0,
+                details: !!root.current?.querySelector('details[open]'),
+              });
+            }}
+          />
+        </Issue>
+      ))}
+    </ol>
+  );
   return (
     <div ref={root} className="seo-overview" data-testid="seo-overview">
       {audit.page.partial ? (
@@ -388,43 +423,45 @@ export function Overview({
       <section className="seo-issues" aria-label="Findings">
         <header className="seo-priorities">
           <strong>{formatCount(blocking)} to fix</strong>
-          <span>{plural(audit.counts.info, SEVERITY_LABEL.info)}</span>
-          <span>Health <b>{audit.score}</b></span>
+          {(['error', 'warning'] as const).map((severity) => (
+            <span key={severity} data-testid={`seo-count-${severity}`} data-count={audit.counts[severity]}>
+              {plural(audit.counts[severity], SEVERITY_LABEL[severity])}
+            </span>
+          ))}
         </header>
         {audit.indexable ? null : (
           <span className="seo-score-summary seo-not-indexable" data-testid="seo-not-indexable">
             <PageText value={NOT_INDEXABLE_LABEL + ' · ' + audit.indexability.reasons.join(' · ')} lines={2} />
           </span>
         )}
-        {audit.findings.length === 0 ? (
+        {blocking === 0 ? (
           <div className="seo-all-clear" data-testid="seo-all-clear">
             <CheckCircleIcon />
-            <span>Every on-page check passed.</span>
+            <span>{notices.length ? 'No errors or warnings.' : 'Every on-page check passed.'}</span>
           </div>
         ) : (
-          <ol className="seo-issue-list">
-            {shown.map((finding) => (
-              <Issue key={finding.ruleId} finding={finding} selected={selected === finding.ruleId}
-                onToggle={() => setSelected(selected === finding.ruleId ? null : finding.ruleId)}>
-                <FindingActions finding={finding} audit={audit} tab={tab} onInspect={(panel) => {
-                  onOpenPanel(panel, {
-                    ruleId: finding.ruleId, all,
-                    scroll: root.current?.closest('.seo-body')?.scrollTop ?? 0,
-                    details: !!root.current?.querySelector('details[open]'),
-                  });
-                }} />
-              </Issue>
-            ))}
-          </ol>
+          renderIssues(shown)
         )}
-        {audit.findings.length > limit ? (
-          <button type="button" className="seo-link-button" data-testid="seo-show-all" aria-expanded={all} onClick={() => {
-            if (all && !audit.findings.slice(0, limit).some(f => f.ruleId === selected)) setSelected(null);
-            setAll(!all);
-          }}>
-            {all ? 'Show fewer' : `Show all ${formatCount(audit.findings.length)} findings`}
-          </button>
-        ) : null}
+        {notices.length > 0 && (
+          <>
+            <button
+              type="button"
+              className="seo-link-button notice-toggle"
+              data-testid="seo-show-all"
+              aria-expanded={all}
+              onClick={() => {
+                if (all && notices.some((f) => f.ruleId === selected)) setSelected(null);
+                setAll(!all);
+              }}
+            >
+              <span data-testid="seo-count-info" data-count={notices.length}>
+                {all ? 'Hide' : 'Show'} {plural(notices.length, SEVERITY_LABEL.info)}
+              </span>
+              <ChevronIcon />
+            </button>
+            {all && renderIssues(notices)}
+          </>
+        )}
       </section>
       <div className="seo-summary">
         <section className="seo-score-card">
@@ -434,21 +471,10 @@ export function Overview({
             <span className="seo-band" data-band={audit.band} data-testid="seo-band" data-indexable={audit.indexable}>
               {audit.indexable ? band.label : NOT_INDEXABLE_LABEL}
             </span>
-            <span className="seo-score-summary">
-              {blocking === 0 ? 'No errors or warnings' : `${plural(blocking, ['issue', 'issues'])} to fix`} · {plural(passed, ['check', 'checks'])} passed
-            </span>
+            <span className="seo-score-summary">{plural(passed, ['check', 'checks'])} passed</span>
           </div>
         </section>
         <AiReadinessTile audit={audit} tab={tab} onOpenPanel={onOpenPanel} />
-        <div className="seo-counts" role="list" aria-label="Issues by severity">
-          {SEO_SEVERITIES.map((severity) => (
-            <span key={severity} className="seo-count" role="listitem" data-severity={severity} data-testid={`seo-count-${severity}`} data-count={audit.counts[severity]}>
-              <SeverityGlyph severity={severity} />
-              <span className="seo-count-value">{formatCount(audit.counts[severity])}</span>
-              <span className="seo-count-label">{audit.counts[severity] === 1 ? SEVERITY_LABEL[severity][0] : SEVERITY_LABEL[severity][1]}</span>
-            </span>
-          ))}
-        </div>
         {/* Links, headings and lazy images outlined on the page at once (Phase 11, `all`). */}
         <div className="seo-panel-tools">
           <HighlightToggle tab={tab} mode="all" label="Highlight everything" testId="seo-highlight-all" />
@@ -457,7 +483,7 @@ export function Overview({
       <PageCard audit={audit} notesGeneration={notesGeneration} />
       <AiChecksCard audit={audit} tab={tab} />
       <SearchPreview audit={audit} />
-      <CategoryGrid audit={audit} />
+      <CategoryGrid accessibility={accessibility} audit={audit} />
     </div>
   );
 }

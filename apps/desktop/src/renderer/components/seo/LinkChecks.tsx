@@ -1,3 +1,4 @@
+import type { Finding } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { CHECKS_VISIBILITY_NOTICE, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
 import { checksPaletteSources } from '../../checks-palette';
@@ -6,7 +7,7 @@ import { checksActions } from '../../hooks/useChecks';
 import { LinksIcon, StopIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
-import { HighlightToggle } from './actions';
+import { IssueList } from './actions';
 
 // The Links panel's link check (acceptance `seo-checks.feature.md`, Panels): "Check links" (and Stop
 // while it runs), its progress, a count per outcome, the "Broken only" filter and the broken-link
@@ -35,14 +36,14 @@ export function LinkStatusChip({ result, pending }: { readonly result: LinkCheck
   );
 }
 
-export function LinkChecks({ tab, run, brokenOnly, onBrokenOnly }: { readonly tab: TabState; readonly run: LinkRunState; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
+export function LinkChecks({ tab, run, findings, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly tab: TabState; readonly run: LinkRunState; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
   const running = run.status === 'running';
   const counts = linkKindCounts(run);
   const checked = run.status !== 'idle';
   return (
     <section className="seo-section seo-checks" data-testid="seo-link-checks" data-status={run.status}>
       <header className="seo-section-head">
-        <h3 className="seo-section-title">Link status</h3>
+        <h3 className="seo-section-title">Destination checks</h3>
         {checked ? (
           <span className="seo-badge" data-testid="seo-link-checks-progress">
             {formatCount(run.settled)} / {formatCount(run.total)}
@@ -62,14 +63,13 @@ export function LinkChecks({ tab, run, brokenOnly, onBrokenOnly }: { readonly ta
             <span>{checked ? 'Check again' : 'Check links'}</span>
           </button>
         )}
-        {counts.broken > 0 ? <HighlightToggle tab={tab} mode="broken" label="Highlight broken" testId="seo-highlight-broken" /> : null}
         {checked ? (
           <button type="button" className="seo-toggle" data-testid="seo-links-broken-only" aria-pressed={brokenOnly} disabled={counts.broken === 0 && !brokenOnly} onClick={() => onBrokenOnly(!brokenOnly)}>
             <span>Broken only</span>
           </button>
         ) : null}
       </div>
-      <p className="seo-checks-summary" data-testid="seo-link-checks-summary" aria-live="polite">
+      <p hidden={!checked} className="seo-checks-summary" data-testid="seo-link-checks-summary" aria-live="polite">
         {runSummary(run.status, run.settled, run.total)}
       </p>
       {checked ? (
@@ -81,6 +81,7 @@ export function LinkChecks({ tab, run, brokenOnly, onBrokenOnly }: { readonly ta
           ))}
         </ul>
       ) : null}
+      {findings.length > 0 && <IssueList findings={findings} />}
     </section>
   );
 }

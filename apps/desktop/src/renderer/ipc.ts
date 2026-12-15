@@ -7,6 +7,7 @@ import type { PageCommand } from '@app/specs/page-commands.spec';
 import type { PermissionDecision } from '@app/specs/permissions.spec';
 import type { RenderProfile, TabOverrides } from '@app/specs/render-profile.spec';
 import type { HighlightMode, ImageFilter } from '@app/specs/seo-sidebar.spec';
+import type { SeoCopyUrlInput } from '@app/specs/seo-snapshot.spec';
 import type { SeoExportKind } from '@app/specs/seo-exports.spec';
 import type { HistoryCursorAnswer, HistoryPageAnswer, HistoryRetentionAnswer, JumpBackInAnswer } from '@app/ipc-contract';
 import type { HistoryClearRange, HistoryRetentionResult, SearchEngineId } from '@app/specs/browser-polish.spec';
@@ -45,7 +46,7 @@ export const actions = {
   /** Copies the filtered links of the audit on screen (with `brokenOnly`, the broken ones) as CSV through main's clipboard; resolves how many rows (`null`: nothing copied). */
   copyLinksCsv: (tabId: number, audit: SeoAuditRef, filter: LinkFilter, brokenOnly: boolean) => ipc.seo.copyLinksCsv.mutate({ tabId, audit, filter, brokenOnly }).catch(() => null),
   /** Copies a URL the audit on screen lists through main's clipboard; resolves whether it was copied. */
-  copyUrl: (tabId: number, audit: SeoAuditRef, url: string) => ipc.seo.copyUrl.mutate({ tabId, audit, url }).catch(() => false),
+  copyUrl: (tabId: number, audit: SeoAuditRef, url: SeoCopyUrlInput['url']) => ipc.seo.copyUrl.mutate({ tabId, audit, url }).catch(() => false),
   /** Copies one JSON-LD block of the audit on screen through main's clipboard (main formats it); resolves whether it was copied. */
   copySchemaJson: (tabId: number, audit: SeoAuditRef, block: number) => ipc.seo.copySchemaJson.mutate({ tabId, audit, block }).catch(() => false),
   /**

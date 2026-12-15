@@ -114,9 +114,9 @@ describe('indexability view helpers', () => {
       ['canonical', 'None', 'muted'],
     ]);
     expect(values(report({ http: null }))[0]).toEqual(['http', 'Not seen', 'muted']);
-    expect(verdictSummary('indexable')).toMatch(/^Nothing/);
-    expect(verdictSummary('not-indexable')).toMatch(/will not show/);
-    expect(verdictSummary('canonicalised')).toMatch(/another URL/);
+    expect(verdictSummary('indexable')).toMatch(/permit indexing/);
+    expect(verdictSummary('not-indexable')).toMatch(/can prevent indexing/);
+    expect(verdictSummary('canonicalised')).toMatch(/another canonical URL/);
     expect(verdictSummary('pending')).toMatch(/robots.txt/);
     const pendingRobots = report({ verdict: 'pending', robots: robots({ outcome: 'pending', status: null, agents: [agent({ allowed: null, groupAgents: [] })] }) });
     expect(values(pendingRobots)[3]).toEqual(['robots', 'Checking…', 'muted']);

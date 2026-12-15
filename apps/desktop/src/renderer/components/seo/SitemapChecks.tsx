@@ -55,7 +55,7 @@ export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly r
         <StartStop running={running} done={checked} start={() => void checksActions.checkSitemaps(tab.id)} stop={() => void checksActions.stop(tab.id, 'sitemaps')} label="Check sitemaps" testId="seo-sitemap-checks" />
       </div>
       {!checked ? (
-        <p className="seo-empty-line">Reads the sitemaps robots.txt lists (or /sitemap.xml), follows sitemap indexes, and tells whether this page is listed.</p>
+        <p className="seo-empty-line">Follows sitemap indexes to check whether this page is listed.</p>
       ) : (
         <>
           <dl className="seo-rows">

@@ -16,10 +16,11 @@ import type { A11yViolation, InsecureResource } from '@app/specs/seo-snapshot.sp
 import { OpenTabIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
-import { a11yLiveText, a11yNote, a11yView, countLabel, mixedNote, elapsedSeconds, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySignals, securitySummary, type A11yView } from '../../compliance-view';
+import { a11yLiveText, a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySignals, securitySummary, type A11yView } from '../../compliance-view';
 import type { Tone } from '../../indexability-view';
 import { formatCount, openableUrl } from '../../seo-view';
-import { Flash, PanelIssues, useFlash } from './actions';
+import { Issue } from './Overview';
+import { Flash, useFlash } from './actions';
 import { A11yArt, AccessibilityIcon, ElementIcon, HeadersIcon, LocalHostIcon, MixedContentIcon, PlayIcon, ShieldCheckIcon, ShieldOffIcon, ShieldWarnIcon, StopwatchIcon } from './compliance-icons';
 import { PageText } from './parts';
 
@@ -58,7 +59,7 @@ function Pill({ tone, children, testId }: { readonly tone: Tone; readonly childr
 
 // ---- Security ------------------------------------------------------------------------------------
 
-function SecurityVerdictCard({ security }: { readonly security: SecurityReport }) {
+function SecurityVerdictCard({ security, status }: { readonly status: A11yView; readonly security: SecurityReport }) {
   const Icon = VERDICT_ICON[security.verdict];
   return (
     <section className="seo-verdict seo-sec-verdict" data-testid="seo-security-verdict" data-verdict={security.verdict}>
@@ -74,6 +75,7 @@ function SecurityVerdictCard({ security }: { readonly security: SecurityReport }
         </span>
       </div>
       <p className="seo-verdict-summary">{securitySummary(security)}</p>
+      <p className="seo-note">Accessibility · {a11ySummary(status)}</p>
       <ul className="seo-signals" aria-label="Security signals">
         {securitySignals(security).map((signal) => (
           <li key={signal.id} className="seo-signal" data-signal={signal.id} data-tone={signal.tone} data-testid={`seo-security-signal-${signal.id}`}>
@@ -83,6 +85,57 @@ function SecurityVerdictCard({ security }: { readonly security: SecurityReport }
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+const headerRules: Record<string, string> = {
+  'hsts-missing': 'strict-transport-security',
+  'hsts-short-max-age': 'strict-transport-security',
+  'csp-missing': 'content-security-policy',
+  'csp-unsafe-inline': 'content-security-policy',
+  'nosniff-missing': 'x-content-type-options',
+  'clickjacking-unprotected': 'x-frame-options',
+  'referrer-policy-missing': 'referrer-policy',
+  'referrer-policy-unsafe': 'referrer-policy',
+};
+
+function SecurityFindings({ audit, security }: { readonly audit: SeoAudit; readonly security: SecurityReport }) {
+  const findings = audit.findings.filter((f) => f.category === 'security');
+  const fixes = findings.filter((f) => f.severity !== 'info');
+  const advisory = findings.filter((f) => f.severity === 'info');
+  const rows = (items: typeof findings) => (
+    <ol className="seo-issue-list">
+      {items.map((finding) => {
+        const header = security.headers.find((row) => row.name === headerRules[finding.ruleId]);
+        return (
+          <Issue showSeverity key={finding.ruleId} finding={finding}>
+            {header && (
+              <p className="seo-note full-value">
+                {header.label} · {HEADER_STATE_LABELS[header.state]}{' '}
+                {header.values.map((value, i) => (
+                  <bdi key={i}>{value}</bdi>
+                ))}
+              </p>
+            )}
+            <p className="seo-issue-copy" data-testid="seo-issue-fix">
+              {finding.fix}
+            </p>
+          </Issue>
+        );
+      })}
+    </ol>
+  );
+  return (
+    <section className="seo-issues security-findings" data-testid="seo-security-issues">
+      <h3 className="seo-section-title">{fixes.length ? `${fixes.length} to fix` : 'No security errors or warnings'}</h3>
+      {rows(fixes)}
+      {advisory.length > 0 && (
+        <details className="sheet-details">
+          <summary>Advisory items · {advisory.length}</summary>
+          {rows(advisory)}
+        </details>
+      )}
     </section>
   );
 }
@@ -106,7 +159,7 @@ function HeadersCard({ security }: { readonly security: SecurityReport }) {
             {row.values.length > 0 ? (
               <span className="seo-sec-header-values">
                 {row.values.map((value, index) => (
-                  <PageText key={index} value={value} className="seo-mono" lines={3} testId="seo-security-header-value" />
+                  <PageText key={index} value={value} className="seo-mono" testId="seo-security-header-value" />
                 ))}
               </span>
             ) : null}
@@ -397,11 +450,14 @@ export function Compliance({ audit, tab, run }: { readonly audit: SeoAudit; read
   const { security, accessibility } = audit.compliance;
   return (
     <div className="seo-index seo-compliance" data-testid="seo-compliance">
-      <SecurityVerdictCard security={security} />
-      <PanelIssues audit={audit} categories={['security']} clean="Every security check passed." testId="seo-security-issues" />
-      <HeadersCard security={security} />
-      <MixedCard security={security} />
+      <SecurityVerdictCard security={security} status={a11yView(run, accessibility)} />
+      <SecurityFindings audit={audit} security={security} />
       <AccessibilityCard tab={tab} run={run} report={accessibility} flash={flash} />
+      <details className="sheet-details">
+        <summary>Raw security headers · {security.headers.length}</summary>
+        <HeadersCard security={security} />
+      </details>
+      <MixedCard security={security} />
       <Flash message={message} testId="seo-compliance-flash" />
     </div>
   );

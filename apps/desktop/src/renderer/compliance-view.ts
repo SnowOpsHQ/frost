@@ -99,6 +99,14 @@ export function a11yView(run: AccessibilityRunState, report: AccessibilityReport
   return run.status === 'done' ? { kind: 'scoring' } : { kind: 'idle' };
 }
 
+// Keep both summaries honest when axe returned usable results before its deadline.
+export function a11ySummary(view: A11yView) {
+  if (view.kind === 'idle') return 'Not run';
+  if (view.kind === 'running' || view.kind === 'scoring') return 'Checking…';
+  if (view.kind === 'results') return view.report.partial ? 'Partial' : 'Run complete';
+  return 'Incomplete';
+}
+
 /** Whole seconds since `startedAt`, at most the run's time cap (for the progress line). */
 export function elapsedSeconds(startedAt: number, now: number): number {
   return Math.max(0, Math.min(Math.floor((now - startedAt) / 1_000), A11Y_TIMEOUT_MS / 1_000));

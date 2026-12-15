@@ -128,7 +128,8 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   labels and outlines and try changing the H3 to H2. Recheck the actual heading sequence, announce
   the result, allow undo and reset on close. Trying the fix directly reveals the labels for comparison
   unless the user explicitly hid them. On a blank tab with Overview visible, show the matching
-  outline there too. The practice page works independently with the SEO Sheet collapsed. Keep optional
+  outline there too. Label the SEO Sheet “Sample audit” and its footer “Practice only”. Omit the
+  live audit action. The practice page works independently with the SEO Sheet collapsed. Keep optional
   tools behind a disclosure, with Search Console only when configured.
 - **Scenario: explore-return** (e2e `browser-polish.e2e.ts`) — exit to the Address Bar, navigate normally,
   and see Jump Back In on the next new tab. Reopen from Help or the palette. A new tab closes the sample.

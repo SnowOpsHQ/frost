@@ -76,50 +76,70 @@ function Status({ status, label }: { readonly status: AiCheckStatus; readonly la
 function Check({ check }: { readonly check: AiCheckView }) {
   return (
     <li className="ai-check" data-testid="ai-check" data-check={check.id} data-status={check.status} data-scored={check.scored}>
-      <div className="ai-check-head">
-        <span className="ai-check-label">{check.label}</span>
-        <Status status={check.status} label={check.statusLabel} />
-      </div>
-      {check.scored ? null : <span className="ai-check-unscored">{COPY.unscored}</span>}
-      <p className="seo-note ai-check-explanation">{check.explanation}</p>
-      {check.lists.map((list) => (
-        <p key={list.label} className="ai-check-list">
-          <span className="ai-check-list-label">{list.label}:</span> {list.tokens.join(', ')}
-        </p>
-      ))}
-      {check.agents.length > 0 ? (
-        <ul className="ai-agents" aria-label="Agents">
-          {check.agents.map((agent) => (
-            <li key={agent.agent} className="ai-agent" data-testid="ai-agent" data-agent={agent.agent} data-status={agent.status}>
-              <span className="ai-agent-label">{agent.label}</span>
-              <Status status={agent.status} label={agent.statusLabel} />
-              {agent.facts.length > 0 ? <span className="seo-note ai-agent-facts">{agent.facts.join(' · ')}</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {check.llms ? (
-        <div className="ai-llms" data-testid="ai-llms">
-          <p className="ai-llms-outcome">{check.llms.outcome}</p>
-          {check.llms.title !== null ? (
-            <p className="ai-llms-title-row">
-              <span className="ai-check-list-label">{COPY.llmsTitleLabel}:</span> <PageText value={check.llms.title} testId="ai-llms-title" />
-            </p>
-          ) : null}
-          {check.llms.findings.length > 0 ? (
-            <ul className="ai-llms-findings">
-              {check.llms.findings.map((finding) => (
-                <li key={finding}>{finding}</li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-      {check.notes.map((note) => (
-        <p key={note} className="seo-note ai-check-note">
-          {note}
-        </p>
-      ))}
+      <details className="sheet-details">
+        <summary>
+          <span className="ai-check-head">
+            <span className="ai-check-label">{check.label}</span>
+            <Status status={check.status} label={check.statusLabel} />
+          </span>
+        </summary>
+        {check.scored ? null : <span className="ai-check-unscored">{COPY.unscored}</span>}
+        <p className="seo-note ai-check-explanation">{check.explanation}</p>
+        {check.lists.map((list) => (
+          <p key={list.label} className="ai-check-list">
+            <span className="ai-check-list-label">{list.label}:</span> {list.tokens.join(', ')}
+          </p>
+        ))}
+        {check.agents.length > 0 ? (
+          <ul className="ai-agents" aria-label="Agents">
+            {check.agents.map((agent) => (
+              <li key={agent.agent} className="ai-agent" data-testid="ai-agent" data-agent={agent.agent} data-status={agent.status}>
+                <span className="ai-agent-label">{agent.label}</span>
+                <Status status={agent.status} label={agent.statusLabel} />
+                {agent.facts.length > 0 ? <span className="seo-note ai-agent-facts">{agent.facts.join(' · ')}</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {check.llms ? (
+          <div className="ai-llms" data-testid="ai-llms">
+            <p className="ai-llms-outcome">{check.llms.outcome}</p>
+            {check.llms.title !== null ? (
+              <p className="ai-llms-title-row">
+                <span className="ai-check-list-label">{COPY.llmsTitleLabel}:</span> <PageText value={check.llms.title} testId="ai-llms-title" />
+              </p>
+            ) : null}
+            {check.llms.findings.length > 0 ? (
+              <ul className="ai-llms-findings">
+                {check.llms.findings.map((finding) => (
+                  <li key={finding}>{finding}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+        {check.notes.map((note) => (
+          <p key={note} className="seo-note ai-check-note">
+            {note}
+          </p>
+        ))}
+      </details>
+      {check.id === 'agent-reachability' && check.status === 'not-checked' && (
+        <button
+          type="button"
+          className="seo-link-button"
+          data-testid="review-probes"
+          onClick={(e) => {
+            const review = e.currentTarget.closest('.visibility')?.querySelector<HTMLElement>('[data-testid="visibility-disclosure"]');
+            if (review) {
+              review.focus({ preventScroll: true });
+              review.scrollIntoView({ block: 'start' });
+            }
+          }}
+        >
+          Review probe requests
+        </button>
+      )}
     </li>
   );
 }
@@ -166,29 +186,54 @@ function Assistant({ assistant }: { readonly assistant: AiAssistantView }) {
 /** The section for the tab's ready audit (`null`: not ready yet) and its probe run. */
 export function AiReadiness({ audit, probes }: { readonly audit: AiReadinessAudit | null; readonly probes: ProbesState | null }) {
   const view = aiReadinessView(audit, probes);
+  const scored = view.checks.filter((check) => check.scored);
+  const pending = scored.filter((check) => check.status === 'not-checked');
   return (
     <Section title={COPY.title} testId="ai-readiness">
-      <AiScoreSummary ring={view.ring} eyebrow={COPY.scoreLabel} />
-      <p className="seo-note" data-testid="ai-readiness-about">
-        {COPY.about}
-      </p>
+      {scored.length > 0 && (
+        <h3 className="seo-section-title">
+          {scored.length - pending.length} of {scored.length} checked
+        </h3>
+      )}
+      {pending.length > 0 && <p className="seo-note">Pending · {pending.map((check) => check.label).join(', ')}</p>}
+      <AiScoreSummary ring={view.ring} eyebrow={view.ring.state === 'partial' ? 'Partial score' : COPY.scoreLabel} />
+      <p className="seo-note">Separate from page health.</p>
+      <details className="sheet-details">
+        <summary>How the score works</summary>
+        <p className="seo-note" data-testid="ai-readiness-about">
+          {COPY.about}
+        </p>
+      </details>
       {view.checks.length > 0 ? (
         <ul className="ai-checks" aria-label={COPY.checksLabel} data-testid="ai-checks">
-          {view.checks.map((check) => (
+          {scored.map((check) => (
             <Check key={check.id} check={check} />
           ))}
         </ul>
       ) : null}
+      {view.checks.some((check) => !check.scored) && (
+        <details className="sheet-details">
+          <summary>Unscored checks</summary>
+          <ul className="ai-checks">
+            {view.checks
+              .filter((check) => !check.scored)
+              .map((check) => (
+                <Check key={check.id} check={check} />
+              ))}
+          </ul>
+        </details>
+      )}
       {view.assistants.length > 0 ? (
-        <div className="ai-assistants" data-testid="ai-assistants">
-          <h4 className="ai-subhead">{COPY.assistantsLabel}</h4>
+        <details className="sheet-details ai-assistants" data-testid="ai-assistants">
+          <summary>{COPY.assistantsLabel}</summary>
+
           <p className="seo-note">{COPY.assistantsNote}</p>
           <ul className="ai-assistant-list">
             {view.assistants.map((assistant) => (
               <Assistant key={assistant.id} assistant={assistant} />
             ))}
           </ul>
-        </div>
+        </details>
       ) : null}
     </Section>
   );

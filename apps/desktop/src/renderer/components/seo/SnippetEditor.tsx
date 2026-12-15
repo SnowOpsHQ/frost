@@ -131,6 +131,9 @@ export function SnippetEditor({ audit, tab, notes, flash }: { readonly audit: Se
   const draft = selected === null ? undefined : notes.drafts.find((d) => d.slot === selected);
   const current = draft ?? null;
   const measured: Measured = current ? measureDraft(current.title, current.description) : audit.content.snippet;
+  const [device, setDevice] = useState<'mobile' | 'desktop' | 'both'>();
+  const first = measured.descriptionMobile?.truncated ? 'mobile' : 'desktop';
+  const display = device ?? first;
   const pageTitle = audit.page.title?.text ?? '';
   const pageDescription = audit.page.description?.text ?? '';
   const full = notes.drafts.length >= MAX_SNIPPET_VARIANTS;
@@ -183,28 +186,50 @@ export function SnippetEditor({ audit, tab, notes, flash }: { readonly audit: Se
         </button>
       </div>
 
-      <div className="seo-snippet-sources seo-serp-variants" role="group" aria-label="Result type">
+      <details className="sheet-details format-menu">
+        <summary>Format · {variantChoices(facts).find((choice) => choice.variant === shownVariant)?.label}</summary>
         {variantChoices(facts).map((choice) => (
           <button
             key={choice.variant}
             type="button"
-            className="seo-chip-button"
+            className="seo-toggle"
             data-testid="seo-serp-variant"
             data-variant={choice.variant}
             aria-pressed={shownVariant === choice.variant}
             disabled={!choice.available}
             title={choice.reason ?? undefined}
-            onClick={() => setVariant(choice.variant)}
+            onClick={(e) => {
+              setVariant(choice.variant);
+              const menu = e.currentTarget.closest('details');
+              if (menu) {
+                menu.open = false;
+                menu.querySelector('summary')?.focus();
+              }
+            }}
           >
             {choice.label}
+            {choice.reason && <span>{choice.reason}</span>}
           </button>
         ))}
-      </div>
-
+      </details>
       {shownVariant === 'standard' ? (
         <>
-          <Preview device="desktop" view={view} measured={measured} />
-          <Preview device="mobile" view={view} measured={measured} />
+          <div className="seo-snippet-sources" role="group" aria-label="Device">
+            {(['mobile', 'desktop', 'both'] as const).map((d) => (
+              <button key={d} type="button" className="seo-chip-button" aria-pressed={display === d} onClick={() => setDevice(d)}>
+                {d === 'both' ? 'Compare both' : d === 'mobile' ? 'Mobile' : 'Desktop'}
+              </button>
+            ))}
+          </div>
+          {([first, first === 'mobile' ? 'desktop' : 'mobile'] as const).map((d) => (
+            <div key={d} hidden={display !== 'both' && display !== d}>
+              <Preview device={d} view={view} measured={measured} />
+              <div className="seo-width-meters">
+                <Meter label={`Description, ${d}`} cut={d === 'mobile' ? measured.descriptionMobile : measured.descriptionDesktop} testId={`seo-width-description-${d}`} />
+              </div>
+            </div>
+          ))}
+          <Meter label="Title" cut={measured.title} testId="seo-width-title" />
         </>
       ) : (
         <SerpPreviewVariants variant={shownVariant} facts={facts} title={(current ? current.title : pageTitle).trim()} />
@@ -234,12 +259,6 @@ export function SnippetEditor({ audit, tab, notes, flash }: { readonly audit: Se
             onChange={(event) => setSiteNameInput(cleanSiteName(event.target.value))}
           />
         </label>
-      </div>
-
-      <div className="seo-width-meters">
-        <Meter label="Title" cut={measured.title} testId="seo-width-title" />
-        <Meter label="Description, desktop" cut={measured.descriptionDesktop} testId="seo-width-description-desktop" />
-        <Meter label="Description, mobile" cut={measured.descriptionMobile} testId="seo-width-description-mobile" />
       </div>
 
       {current ? (

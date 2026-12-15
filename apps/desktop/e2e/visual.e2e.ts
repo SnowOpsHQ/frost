@@ -330,6 +330,7 @@ const VISUAL_CSS = readFileSync(path.join(path.dirname(fileURLToPath(import.meta
  */
 const TICKING = [
   '.seo-speed-live-text',
+  '.speed-load-time',
   '[data-testid="seo-speed-metric-value"]',
   '[data-testid="seo-speed-navigation"] .seo-badge',
   '[data-testid="seo-speed-navigation"] dd',
@@ -607,6 +608,7 @@ test.describe('page surfaces', () => {
     await capture('seo-page-speed');
     // Below the fold, almost three screens in all: one screen down (the vitals' end, Issues,
     // Navigation timing, Requests), then the end (Requests, Largest requests, Hosts, DOM).
+    for (const disclosure of await page.locator('.seo-speed .evidence-list summary').all()) await disclosure.click();
     await capture('seo-page-speed-middle', { scroll: { selector: '.seo-body', top: 600 } });
     await capture('seo-page-speed-lower', { scroll: { selector: '.seo-body', to: 'end' } });
   });
@@ -656,7 +658,7 @@ test.describe('page surfaces', () => {
     // (readability, the difficult sentences, the notes).
     await audit('/guide');
     await showPanel('content');
-    await expect(page.getByTestId('seo-serp-desktop')).toBeVisible();
+    await expect(page.getByTestId('seo-serp-mobile')).toBeVisible();
     await expect(page.getByTestId('seo-readability')).toHaveAttribute('data-status', 'ok');
     await expect(page.getByTestId('seo-query-input')).toBeEnabled();
     await capture('seo-content');
@@ -669,6 +671,8 @@ test.describe('page surfaces', () => {
     await showPanel('javascript');
     // The guide's served HTML reads the same as the page: a slow or failed fetch fails here, by name.
     await expect(page.getByTestId('seo-js-state')).toHaveAttribute('data-state', 'identical', { timeout: AUDIT_WAIT });
+    await expect(page.getByTestId('seo-js-duration')).toBeVisible();
+    await expect(page.getByTestId('seo-js-duration')).toHaveText(/^[\d,]+ ms$/);
     await capture('seo-javascript');
   });
 
@@ -904,6 +908,9 @@ test.describe('page surfaces', () => {
     await go('http://127.0.0.1:9/');
     await expect(page.getByTestId('page-error')).toBeVisible();
     await expect(page.getByTestId('page-error-detail')).toHaveText('ERR_UNSAFE_PORT');
+    // A fresh worker starts on Overview while the preceding permission test leaves On-Page open.
+    await showPanel('on-page');
+    await expect(page.getByTestId('seo-unavailable')).toHaveAttribute('data-reason', 'load-error');
     await capture('page-error');
   });
 });
@@ -1261,6 +1268,7 @@ test.describe('search console', () => {
     await expect(page.getByTestId('settings-view')).toHaveCount(0);
     // This page, 28 days, the clicks chart: the fake's three days of rows.
     await page.locator('[data-testid="gsc-scope"][data-scope="page"]').click();
+    await page.getByTestId('gsc-range-select').click();
     await page.locator('[data-testid="gsc-range"][data-days="28"]').click();
     await expect(panel).toHaveAttribute('data-state', 'data');
     await expect(panel).toHaveAttribute('data-pending', 'false');
@@ -1268,7 +1276,8 @@ test.describe('search console', () => {
     if ((await clicks.getAttribute('aria-pressed')) !== 'true') await clicks.click();
     await expect(page.getByTestId('gsc-total-clicks')).toHaveText('60');
     await expect(page.getByTestId('gsc-line')).toHaveCount(1);
-    // The dates follow today's date: visual.css hides them (the ticks, "Through …", the freshness line).
+    await expect(page.getByTestId('gsc-range-select')).toContainText('28 days');
+    // The preset and its dates share one line. Its dates, the ticks, Through and freshness follow the clock.
     await capture('seo-search-console');
     // The top queries and the freshness line.
     await capture('seo-search-console-lower', { scroll: { selector: '.seo-body', to: 'end' } });

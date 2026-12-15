@@ -325,6 +325,7 @@ test('serp-open-in-perplexity', async () => {
   const active = await h.activeTab().getAttribute('data-tab-id');
   const requests = engine.seen.length;
   await expect(h.strip()).toHaveCount(1);
+  await page.locator('.serp-toolbox > summary').click();
   await page.getByTestId('serp-open-in-perplexity').click();
   // A new background tab whose address is the built URL; the result page stays in front.
   await expect(page.getByTestId('serp-open-in-flash')).toHaveText(openDestinationMessage(perplexity, { status: 'opened', tabId: 0 }), { timeout: READ_WAIT });

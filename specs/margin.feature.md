@@ -40,11 +40,10 @@ The example article belongs to a website. No fixture text, pictures or scores sh
 
 ## Overview and Images
 
-- **Scenario: margin-prioritises-findings** — Put a compact line with errors plus warnings to fix,
-  separate notices and health above the ranked findings. Show blockers before scores. Start with
-  up to OVERVIEW_TOP_ISSUES actionable rows, or notices when there are no actionable rows.
-  A disclosure gives the whole ranked list, including notices. Put the detailed score breakdown,
-  coverage and Highlight everything below the findings. Keep the regular and narrow layouts usable.
+- **Scenario: margin-prioritises-findings** — Show the number of fixes split by severity
+  above the ranked findings. Keep all actionable rows visible and put notices in a separate
+  disclosure. Show the score, coverage and Highlight everything below the findings
+  (`seo-sheet-workflows.feature.md`). Keep the regular and narrow layouts usable.
   Every issue button names its severity. One selected Overview row has a raised header and folds
   out its fix and evidence. Details ease in over 120 ms from 4 px with reduced motion respected.
   Selection never animates the Page Card's bounds.
