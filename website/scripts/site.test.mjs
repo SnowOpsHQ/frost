@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { platforms, release, repository } from "../src/lib/release.ts";
+import { platforms, release, repository, version } from "../src/lib/release.ts";
+import { checkDownloadLinks } from "./release-links.mjs";
 
 const read = file => readFileSync(new URL("../" + file, import.meta.url), "utf8");
 const origin = new URL(process.env.SITE_URL || "https://frostbrowser.app").origin;
@@ -14,9 +15,14 @@ const missing = read("dist/404.html");
 
 test("production-site includes the complete installation guide", () => {
   assert.match(docs, /id="seo-panels"/);
-  const installers = platforms.flatMap(p => [p.primary.url, p.alternate.url]);
-  assert.equal(new Set(installers).size, 6);
-  for (const url of installers) assert.ok(docs.includes(`href="${url}"`), url);
+  const installation = docs.match(/<section\b[^>]* id="getting-started"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+  assert(installation);
+  checkDownloadLinks(installation, "/docs/#getting-started");
+});
+
+test("current-release links on both pages include all six downloads, checksums and release notes", () => {
+  checkDownloadLinks(home, "/");
+  checkDownloadLinks(docs, "/docs/");
 });
 
 test("discovery: locate both pages and exclude the error page", () => {
@@ -89,6 +95,8 @@ test("structured data connects the website, the free app and its guide", () => {
   assert.equal(app?.["@id"], origin + "/#software");
   assert.equal(app?.url, site.url);
   assert.equal(app.name, site.name);
+  assert.equal(app.softwareVersion, version);
+  assert.equal(app.releaseNotes, release);
   assert.equal(app.offers.price, 0);
   assert.equal(app.isAccessibleForFree, true);
   assert.deepEqual(app.operatingSystem, platforms.map(p => p.name));

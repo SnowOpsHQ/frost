@@ -15,6 +15,13 @@ requires neither the desktop toolchain nor access to a Cloudflare account.
   the apex and www hostnames. Cloudflare builds changes to `website/*` on
   `main` and runs `npx wrangler deploy` only after the site checks pass.
   Pull requests run the same checks in GitHub CI without deployment credentials.
+- **Scenario: current-release** — After each desktop release is public, update
+  the site to its tag. `npm run check:release` fails if the pinned tag trails
+  the newest published GitHub release, including prereleases, or if any of
+  the six downloads or the checksum file is missing. With `--live`, check the
+  deployed homepage and installation guide for those exact links and verify
+  that both pages and `/llms.txt` point to the same release notes. Normal builds
+  and pull request checks remain independent of the GitHub API.
 
 ## Search and sharing
 

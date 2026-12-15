@@ -29,3 +29,7 @@ Follow [`CONTRIBUTING.md`](CONTRIBUTING.md):
 2. **Spec-first + TDD:** Update/create the spec in `specs/` first, write a failing named test citing the spec, then implement the minimal passing code.
 3. **Security & CSP invariants:** `sandbox`, `contextIsolation`, and `webSecurity` explicitly `true`; typed sender-guarded IPC via `packages/ipc-contract` (`enforceSender`); `app://` scheme only; strict CSP / Trusted Types (no Zod in renderer bundles, no inline `style=`, page-derived content always inert React text).
 4. **Design tokens:** All `:root` tokens live exclusively in `apps/desktop/src/renderer/tokens.css` (`specs/design-tokens.feature.md`).
+
+## Desktop releases
+
+For every new frost release, publish the verified GitHub Release and update the website downloads unless the user explicitly requests a draft or a local build only. Follow the [desktop release steps](apps/desktop/README.md#releasing-from-github-actions), including protected signing approval. Keep prereleases marked as such. After publication, follow the [website release steps](website/README.md#update-a-download) through deployment and verify the live links.
