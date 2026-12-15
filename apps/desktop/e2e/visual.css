@@ -20,6 +20,8 @@
 [data-testid='changes-after'],
 /* History: a visit's time (a fixed 64 px column, 60 px in a narrow sheet). */
 .history-time,
+/* JavaScript: the served HTML fetch duration has its own value column. */
+[data-testid='seo-js-duration'],
 /* Search Console: the single-line range summary and Through date. */
 [data-testid='gsc-range-select'],
 [data-testid='gsc-through'],

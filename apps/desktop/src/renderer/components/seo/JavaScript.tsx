@@ -155,7 +155,7 @@ function FetchCard({ report, tab, flash }: { readonly report: JavascriptComparis
         <FactRow label="Answered by" value={fetch.finalUrl} mono />
         <FactRow label="Size" value={`${formatCount(fetch.bytes)} bytes${fetch.truncated ? ' (cut)' : ''}`} />
         <FactRow label="Redirects" value={formatCount(fetch.redirects)} />
-        <FactRow label="Time" value={`${formatCount(Math.round(fetch.durationMs))} ms`} />
+        <FactRow label="Time" value={`${formatCount(Math.round(fetch.durationMs))} ms`} testId="seo-js-duration" />
       </dl>
       <p className="seo-js-note" data-testid="seo-js-disclosure">
         {FETCH_DISCLOSURE}
