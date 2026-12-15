@@ -50,7 +50,11 @@
 // ---- Feed --------------------------------------------------------------------------------------
 
 export function updateFeedUrl(version: string): string {
-  return `https://frostbrowser.app/updates/${version.includes('-') ? 'preview' : 'stable'}.json`;
+  return updateChannelUrl(version.includes('-') ? 'preview' : 'stable');
+}
+
+export function updateChannelUrl(channel: 'preview' | 'stable'): string {
+  return `https://frostbrowser.app/updates/${channel}.json`;
 }
 
 /** The environment variable naming the feed URL (any build). */

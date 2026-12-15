@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { CI_PLATFORMS, CI_RUNNERS, planCi } from '@app/specs/ci-pipeline.spec';
 
 // @ts-expect-error Plain ESM release script, exercised directly.
-import { assetNames, buildManifest, engineLag } from '../../../../scripts/engine-updates.mjs';
+import { assetNames, buildManifest, engineLag, releaseTargets } from '../../../../scripts/engine-updates.mjs';
 import { read } from './workflow-text';
 
 test('engine-dependency', () => {
@@ -49,6 +49,16 @@ test('release-feed', () => {
   expect(() => build({}, checksums.replace(sha, '0'.repeat(64)))).toThrow();
   assets[0]!.browser_download_url = 'https://example.org/other';
   expect(() => build()).toThrow();
+});
+
+test('channel-renewal', async () => {
+  const { compareVersions } = await import('../main/update/manifest');
+  const preview = { tag_name: 'v1.1.0-alpha.1', prerelease: true };
+  const stable = { tag_name: 'v1.0.0', prerelease: false };
+  const next = { tag_name: 'v1.1.0', prerelease: false };
+  expect(releaseTargets([preview], compareVersions)).toEqual({ preview });
+  expect(releaseTargets([stable, preview, { ...next, draft: true }], compareVersions)).toEqual({ preview, stable });
+  expect(releaseTargets([preview, next, stable], compareVersions)).toEqual({ preview: next, stable: next });
 });
 
 test('engine-watch', () => {

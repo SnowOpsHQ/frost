@@ -25,6 +25,9 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
   Sign locally with the existing Ed25519 signer. Critical releases set minimumVersion to
   the fixed version. Renew before expiry. Check the signature and compare the deployed feed
   with the reviewed bytes. A prerelease cannot replace the stable feed.
+- **channel-renewal** — Check every active feed, even while a newer preview is out. Allow
+  renewal of either. Stable tracks the highest public stable version. Preview tracks the
+  highest public version including stable, so prerelease users can graduate without a downgrade.
 - **packaged-feed** — Packaged builds use the frost website by default. Keep the explicit
   HTTPS override, allow an empty override to disable checks, and leave development offline
   by default. Stable builds use a separate channel. No new trust keys or renderer networking.
