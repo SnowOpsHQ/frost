@@ -40,10 +40,12 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   `preflight` needs `preflight` only, so none waits for another; `ci-passed` needs every job in
   `CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS` and runs whatever their results (`always()`). Only a
   `v*` tag push that passes `ci-passed` can run `sign-macos`. Only successful signing can run `release`.
-- **Scenario: preflight-plans-the-run** — `preflight` checks out with depth 2 and runs
-  `node scripts/ci-plan.mjs plan` in the step `plan`, fed `git diff --name-only HEAD^1 HEAD` for a
-  pull request (checked out as its merge commit, whose first parent is the base branch) and nothing
-  otherwise, with the `scope` input in `CI_SCOPE_ENV` (empty for every event but a run on demand).
+- **Scenario: preflight-plans-the-run** — `preflight` compares a pull request's merge commit
+  to its first parent at checkout depth 2. On a push to `main`, fetch the history and compare
+  the push's `before` commit to the checked-out head so every commit in the push counts.
+  Pass NUL-separated paths to `node scripts/ci-plan.mjs plan` with rename detection disabled
+  so both sides of a move count. If the push base is unavailable, pass no paths and run
+  every platform. Other events pass no paths. The `scope` input goes in `CI_SCOPE_ENV`.
   The job's outputs `platforms`, `unit` and `e2e` are that step's.
 - **Scenario: website-pull-requests** — The lint job checks out the merge commit
   and its parents. On a pull request that changes `website/`, it installs the
@@ -155,23 +157,23 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   argument with its usage and exit code 2, asking no host.
 
 ## The plan (`ci-plan.test.ts`, `planCi`)
-- **Scenario: plan-runs-everything-outside-pull-requests** — for `push`, `workflow_dispatch` and
-  any other event that is not `pull_request`, `platforms` is on whatever the changed files, and
-  every platform has unit and e2e jobs (for a run on demand: with the default scope).
+- **Scenario: plan-defaults-to-every-platform** — tag pushes, pushes without a known main ref,
+  manual runs with the default scope and other events run all platforms regardless of paths.
+- **Scenario: website-and-documentation-only** — for both pull requests and pushes to
+  `refs/heads/main`, changes confined to `website/`, `docs/` and Markdown files (`.md` at any
+  depth, including feature specs and package READMEs) run only lint, security and the Linux
+  unit and e2e jobs. Skip all package jobs. An application, workflow or executable spec change
+  in the same diff restores the full plan. A main push without changed paths runs every platform.
 - **Scenario: plan-on-demand-scope** — a run on demand (`CI_DISPATCH_EVENT`) with the scope `linux`
   has the plan of a pull request that changes Linux-only paths, whatever the changed files:
   `platforms` off, Linux unit and e2e jobs only. With `all`, or no scope, it is the full plan. The
-  scope narrows no other event: a push and a tag run everything, and a pull request's plan follows
-  its files alone. One full run uses all five macOS runners the Free plan runs at once, so a run
+  scope narrows no other event. One full run uses all five macOS runners the Free plan runs at once, so a run
   that needs only Linux (fetching screenshot baselines, `visual-baseline.feature.md`) should not
   take them.
-- **Scenario: plan-follows-a-pull-requests-files** — for a pull request, `platforms` is off only
-  when every changed file is Linux-only (`CI_LINUX_ONLY_PATHS`: `docs/`, `semgrep/`, `security/`, `website/`,
-  `LICENSE`; or a Markdown file at the repository root). Then the plan holds Linux jobs only. One
-  file anywhere else turns it on: under `apps/`, `packages/`, `specs/`, `scripts/` or `.github/`, a
-  root file such as `pnpm-lock.yaml`, `.gitattributes` or a name not yet known, a Markdown file
-  outside the root, a path that only starts like a listed one (`docs.txt`, `LICENSE.txt`,
-  `securityx/a`), and a name git printed quoted. A pull request with no changed files is Linux-only.
+- **Scenario: plan-follows-a-pull-requests-files** — pull requests also treat `semgrep/`,
+  `security/` and `LICENSE` as Linux-only. Any other file turns on all platforms, including
+  lookalikes such as `docs.txt`, `LICENSE.txt` and `website-old/app.js`. An empty pull request
+  runs Linux only.
 - **Scenario: plan-unit-covers-every-suite-once** — on each platform the unit jobs are either one
   `all` job, or one `packages` job and the desktop shards `1/n` … `n/n` for
   `CI_UNIT_DESKTOP_SHARDS`, each exactly once; every job runs on `CI_RUNNERS`' image for its
@@ -198,10 +200,11 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
 ## The command line (`ci-plan.test.ts`, `scripts/ci-plan.mjs`)
 - **Scenario: plan-cli-writes-the-outputs** — `plan` prints and appends to `GITHUB_OUTPUT` exactly
   three lines: `platforms=<true|false>`, `unit={"include":[…]}` and `e2e={"include":[…]}`, the
-  matrices being `planCi`'s for `GITHUB_EVENT_NAME` and the changed files on stdin (one per line,
-  LF or CRLF, blank lines ignored). It appends a Markdown table of the planned jobs to
-  `GITHUB_STEP_SUMMARY`. Without those two variables it only prints. Stdin is read only for a pull
-  request. The scope is `CI_SCOPE_ENV`'s value; empty or unset is `CI_DEFAULT_SCOPE`.
+  matrices being `planCi`'s for `GITHUB_EVENT_NAME`, `GITHUB_REF` and the changed files on stdin
+  (NUL-separated paths from git, or one per line with LF or CRLF). It appends a Markdown table
+  of the planned jobs to `GITHUB_STEP_SUMMARY`. Without those two variables it only prints.
+  Only pull requests and pushes to `main` read stdin. The scope is `CI_SCOPE_ENV`'s value.
+  An empty or unset scope means `CI_DEFAULT_SCOPE`.
 - **Scenario: plan-cli-refuses-bad-input** — a missing or malformed `GITHUB_EVENT_NAME` exits 1 and
   writes nothing, and so does a `CI_SCOPE_ENV` that is not one of `CI_SCOPES`, whatever the event;
   an unknown command, no command or an extra argument exits 2 with the usage.

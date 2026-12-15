@@ -124,8 +124,8 @@ nupkgs are extracted with Windows' own `%SystemRoot%\System32\tar.exe` into temp
 
 ## CI (`.github/workflows/ci.yml`, job `package-windows`)
 Checked by `platform-workflows.test.ts` (the named test below), by actionlint (the pipeline's
-`Gate: actionlint`) and by the workflow runs themselves. When the job runs is the pipeline's plan
-(`ci-pipeline.feature.md`): always, except for a pull request that changes only Linux-only paths.
+`Gate: actionlint`) and by the workflow runs themselves. The job runs whenever the pipeline selects
+all platforms (`ci-pipeline.feature.md`), including every `v*` tag push.
 The unit and e2e tests run in the pipeline's `unit` and `e2e` jobs on the same image. The e2e
 shards gate like every other platform's (`CI_E2E_GATING`, since 2026-11-13): they run for a pull
 request too, and a failed shard fails the run and uploads its Playwright report.
