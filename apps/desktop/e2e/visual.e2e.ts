@@ -908,6 +908,9 @@ test.describe('page surfaces', () => {
     await go('http://127.0.0.1:9/');
     await expect(page.getByTestId('page-error')).toBeVisible();
     await expect(page.getByTestId('page-error-detail')).toHaveText('ERR_UNSAFE_PORT');
+    // A fresh worker starts on Overview while the preceding permission test leaves On-Page open.
+    await showPanel('on-page');
+    await expect(page.getByTestId('seo-unavailable')).toHaveAttribute('data-reason', 'load-error');
     await capture('page-error');
   });
 });
