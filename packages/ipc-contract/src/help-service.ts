@@ -1,4 +1,6 @@
 import type { DiagnosticsResult } from '@app/specs/diagnostics.spec';
+import type { FeedbackResult } from '@app/specs/feedback.spec';
+import type { FeedbackInput } from '@app/specs/feedback.schema';
 import type { HelpOpenResult } from '@app/specs/help.spec';
 import type { DiagnosticsReport, HelpOpenLinkInput, HelpViewState, SaveDiagnosticsInput, WhatsNewAnswer } from '@app/specs/whats-new.schema';
 
@@ -22,6 +24,10 @@ export interface HelpService {
    * (the IPC sender's): only with a live user gesture there (spent), only through `resolveExternalOpen`.
    */
   openLink(windowId: number, link: HelpOpenLinkInput): HelpOpenResult;
+  /** Local app details, for optional inclusion after review (feedback.feature.md). */
+  feedbackInfo(): string | null;
+  /** Hand off the draft or copy a part, always on a fresh gesture in this window. */
+  feedback(windowId: number, input: FeedbackInput): Promise<FeedbackResult>;
   /**
    * Export Diagnostics (Phase 11 Task 12, `diagnostics.feature.md`): builds a scrubbed report, keeps
    * it under a fresh id and answers both, for review in the chrome. Nothing is sent anywhere.

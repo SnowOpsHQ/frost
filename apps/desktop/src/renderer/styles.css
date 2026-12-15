@@ -1199,6 +1199,15 @@ input {
   font: var(--text-small);
 }
 
+.status-start {
+  display: contents;
+}
+
+.status-start + .status-render-profile,
+.status-start + .status-zoom {
+  margin-left: 0;
+}
+
 .status-text {
   min-width: 0;
   overflow: hidden;
@@ -1213,6 +1222,39 @@ input {
   color: var(--text-muted);
   font: var(--text-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.status-feedback {
+  margin-inline-start: auto;
+  display: inline-flex;
+  justify-content: center;
+  min-width: var(--h-badge);
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--h-badge);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.status-feedback .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.status-feedback:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.status-feedback:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 
 .connection {
@@ -11660,6 +11702,31 @@ input {
    own 4px edge beside it (never the page card), their line in the middle of the gap. The DevTools
    drawer's section and the agent's stylesheet repeat this query for the drawer and the separator. Last in the file, after the rules it overrides. */
 @container chrome (width < 700px) {
+  /* Share the status text's space with the icon so neither Render Chip shrinks for it. */
+  .status-start {
+    display: grid;
+    flex: 1 1 auto;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: var(--h-control);
+  }
+
+  .status-start > * {
+    grid-area: 1 / 1;
+  }
+
+  .status-text {
+    max-width: calc(100% - var(--h-control));
+  }
+
+  .status-feedback {
+    padding: 0;
+  }
+
+  .status-feedback span {
+    display: none;
+  }
+
   .workspace-stack {
     padding: 0 var(--space-1);
   }

@@ -2,7 +2,7 @@
  * Help, keyboard shortcuts, What's New and the new-tab setup checklist (Phase 11 Task 11, SL-005,
  * SL-117, SL-118, SL-126; plan Decisions 14–15; acceptance `help.feature.md`). Plain values with no
  * Zod, so the chrome renderer can use them (its strict Trusted Types CSP blocks Zod's eval probe). The
- * release notes' schema and the `help.*` procedures' schemas are in `whats-new.schema.ts`.
+ * release notes and Help schemas are in `whats-new.schema.ts` and `feedback.schema.ts`.
  *
  * The shortcuts table is built from the shortcut constants the features already own (no second copy
  * of a key): `tabs.spec.ts`, `page-commands.spec.ts`, `command-palette.spec.ts`, `seo-sidebar.spec.ts`,
@@ -205,7 +205,8 @@ export const SHORTCUTS_TEXT = {
 /**
  * The fixed pages Help opens in the system browser (Open question 8: the README, and a new issue).
  * Opened only through `resolveExternalOpen` (allowlisted `https:`, on a user gesture: a menu click or
- * a palette action), as written here: nothing is attached (no query string, no app or system data).
+ * a palette action). Plain links carry no query. Feedback adds the reviewed issue fields only
+ * on Open in GitHub (`feedback.spec.ts`).
  */
 export const HELP_URLS = {
   help: 'https://github.com/SnowOpsHQ/frost#readme',
@@ -217,7 +218,7 @@ export type HelpLink = keyof typeof HELP_URLS;
 export const FROST_REPOSITORY_URL = 'https://github.com/SnowOpsHQ/frost' as const;
 
 /** What a Help menu item does (`diagnostics`: Task 12's Export Diagnostics… sheet). */
-export type HelpMenuAction = 'shortcuts' | 'whats-new' | 'link' | 'diagnostics';
+export type HelpMenuAction = 'feedback' | 'report-issue' | 'shortcuts' | 'whats-new' | 'link' | 'diagnostics';
 
 export interface HelpMenuItem {
   readonly id: string;
@@ -242,14 +243,15 @@ export const HELP_MENU = {
     { id: 'help-shortcuts', label: 'Keyboard Shortcuts', action: 'shortcuts', shortcut: SHORTCUTS_SHORTCUT, group: 0 },
     { id: 'help-whats-new', label: 'What’s New', action: 'whats-new', group: 0 },
     { id: 'help-frost', label: 'frost Help', action: 'link', link: 'help', group: 1 },
-    { id: 'help-report-issue', label: 'Report an Issue', action: 'link', link: 'issue', group: 1 },
+    { id: 'help-feedback', label: 'Send Feedback…', action: 'feedback', group: 1 },
+    { id: 'help-report-issue', label: 'Report an Issue…', action: 'report-issue', group: 1 },
     // Phase 11 Task 12 (`diagnostics.spec.ts`): the report for review, then main's own save dialog.
     { id: 'help-diagnostics', label: 'Export Diagnostics…', action: 'diagnostics', group: 2 },
   ] as readonly HelpMenuItem[],
 } as const;
 
 /** The sheets Help opens in the chrome (`diagnostics`: Task 12's Export Diagnostics…). */
-export const HELP_SHEETS = ['shortcuts', 'whats-new', 'diagnostics'] as const;
+export const HELP_SHEETS = ['shortcuts', 'whats-new', 'diagnostics', 'feedback', 'report-issue'] as const;
 export type HelpSheet = (typeof HELP_SHEETS)[number];
 
 /**
@@ -268,7 +270,8 @@ export const HELP_PALETTE_ACTIONS = [
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', keywords: ['keys', 'hotkeys', 'help', 'cheat sheet'] },
   { id: 'help.whats-new', label: 'What’s new in frost', keywords: ['release notes', 'changes', 'version', 'help'] },
   { id: 'help.open-help', label: 'frost Help', keywords: ['docs', 'documentation', 'readme', 'support'] },
-  { id: 'help.report-issue', label: 'Report an issue', keywords: ['bug', 'feedback', 'support', 'github'] },
+  { id: 'help.feedback', label: 'Send feedback', keywords: ['feature request', 'idea', 'suggestion', 'improvement', 'github'] },
+  { id: 'help.report-issue', label: 'Report an issue', keywords: ['bug report', 'report a bug', 'support', 'github'] },
   { id: 'help.diagnostics', label: 'Export diagnostics…', keywords: ['bug report', 'logs', 'support', 'debug', 'report'] },
 ] as const;
 

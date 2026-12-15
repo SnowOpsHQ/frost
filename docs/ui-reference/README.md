@@ -17,7 +17,7 @@ See the [desktop design QA report](../../design-qa.md) for both themes and the r
 Summary:
 - **Shell:** one **Chrome Row** (back, forward, reload, the **Address Bar** with the leading **Render Control**, and the right-side toolbar toggles) over the Workspace floating sheets (left to right: **SEO Rail**, collapsible/resizable **SEO Sheet**, **Page Sheet** with **Page Header** / **Tab Strip** and **Page Frame**, and the on-demand **Agent Panel** on the right) and the bottom **SEO Devtools Drawer**.
 - **SEO Panels (16):** Overview; On-Page; Content; Links; Images; Social; Schema; Indexability; Page Speed; Compliance; JavaScript; SERP; Visibility; Search Console; Changes; Inspector.
-- **Page-Column Sheets & Bands:** **Command Palette** (top band), **History**, **Projects**, **Screenshot Editor**, **Site Crawl**, **AI Answers**, **App Settings**, and the **Help** sheets (**Keyboard Shortcuts**, **What's New**, **Export Diagnostics**).
+- **Page-Column Sheets & Bands:** **Command Palette** (top band), **History**, **Projects**, **Screenshot Editor**, **Site Crawl**, **AI Answers**, **App Settings**, and the **Help** sheets (**Keyboard Shortcuts**, **What's New**, **Feedback**, **Export Diagnostics**).
 - **App Settings sections:** Account, Search Console, Data sources, Locations, AI checks, Telemetry and History.
 
 ## Principles

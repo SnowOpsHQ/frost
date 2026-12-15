@@ -1,5 +1,6 @@
 import { TRPCError } from '@trpc/server';
 import { WATCH_TIMEOUT_MS } from '@app/specs/browser.spec';
+import { FeedbackInfoInputSchema, FeedbackInfoSchema, FeedbackInputSchema, FeedbackResultSchema } from '@app/specs/feedback.schema';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import {
   DiagnosticsInputSchema,
@@ -56,6 +57,8 @@ async function watchHelp(help: HelpService, windowId: number, sinceSeq: number):
  * - `watch`: the sender window's Help menu requests (`HelpViewStateSchema`, long-polled on `sinceSeq`).
  * - `whatsNew`: the running version and the bundled notes; `takeWhatsNew`: whether to show them now.
  * - `openLink`: `help`, `issue` or a release's page by version (`HelpOpenResultSchema`).
+ * - `feedbackInfo` previews optional app details. `feedback` copies or opens a reviewed draft
+ *   on a live gesture in the sender's window (`feedback.feature.md`).
  * - `diagnostics` (Task 12): a fresh scrubbed report and the id main keeps it under, for review
  *   (`DiagnosticsReportSchema`: bounded, no slash, backslash or at sign).
  * - `saveDiagnostics` (Task 12): the kept report by id (never text) through main's save dialog in the
@@ -84,6 +87,18 @@ export const helpRouter = router({
     .input(HelpOpenLinkInputSchema)
     .output(HelpOpenResultSchema)
     .mutation(({ ctx, input }) => ctx.help.openLink(senderWindow(ctx.sender?.windowId), input)),
+  feedbackInfo: publicProcedure
+    .use(enforceSender)
+    .use(requireHelp)
+    .input(FeedbackInfoInputSchema)
+    .output(FeedbackInfoSchema)
+    .query(({ ctx }) => ctx.help.feedbackInfo()),
+  feedback: publicProcedure
+    .use(enforceSender)
+    .use(requireHelp)
+    .input(FeedbackInputSchema)
+    .output(FeedbackResultSchema)
+    .mutation(({ ctx, input }) => ctx.help.feedback(senderWindow(ctx.sender?.windowId), input)),
   diagnostics: publicProcedure
     .use(enforceSender)
     .use(requireHelp)

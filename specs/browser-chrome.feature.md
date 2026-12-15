@@ -12,7 +12,7 @@ toolbar's toggles), the bands under it, the page sheet (`workspace-layout.featur
 the page header with the tab strip and new tab, `tabs.feature.md`, The page header, and the render
 notes row while open, over the
 **page area**), and a slim
-status bar holding the IPC connection indicator
+Status Bar with a Feedback button (`feedback.feature.md`, icon only below 700px) and the IPC connection indicator
 (`data-testid="ping"`, Phase 0). The active tab's `WebContentsView` is attached to the window's
 `contentView` exactly over the page area. An empty tab has no visible view: the page area shows
 frost's start view (the wordmark and a search field, `browser-polish.feature.md`, New-tab page) and the

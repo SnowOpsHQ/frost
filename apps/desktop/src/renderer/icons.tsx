@@ -694,3 +694,28 @@ export function PinIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function FeedbackIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4C6.8 4 3 7.2 3 11.5c0 2.1 1 4.1 3 5.5l-1 4 5-2.3 2 .2c5.2 0 9-3.2 9-7.4S17.2 4 12 4Z" />
+    </Icon>
+  );
+}
+
+export function BugIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="6" y="7" width="12" height="14" rx="6" />
+      <path d="M8 8V7a4 4 0 0 1 8 0v1M6.5 11H4L2.5 8M6 14H2m5 3H4l-1.5 3M17.5 11H20l1.5-3M18 14h4m-5 3h3l1.5 3" />
+    </Icon>
+  );
+}
+
+export function IdeaIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 17c0-4-4-4-4-8a7 7 0 1 1 14 0c0 4-4 4-4 8ZM10 21h4" />
+    </Icon>
+  );
+}

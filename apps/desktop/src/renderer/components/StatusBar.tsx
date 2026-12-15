@@ -2,6 +2,8 @@ import type { TabState } from '@app/specs/browser.spec';
 import type { RenderNotesToggle } from '@app/specs/render-profile.spec';
 import { NOTICE_MESSAGES, UNRESPONSIVE_STATUS, type NoticeKind } from '@app/specs/tabs.spec';
 import type { Connection } from '../hooks/usePing';
+import { requestHelpSheet } from '../help-palette';
+import { FeedbackIcon } from '../icons';
 import { panelHost } from '../page-error';
 import { renderNotes } from '../render-control-view';
 import { StatusOverridesChip, StatusProfileChip } from './RenderProfile';
@@ -9,7 +11,7 @@ import { hostOf, tabSecurity } from '../security';
 import { zoomLabel } from '../zoom-label';
 
 // The status bar of the browser chrome (`App.tsx`; spec `browser-chrome.feature.md`, Layout): the status
-// text, the render chips (the only place the render summary is written; they toggle the render notes row,
+// text, Feedback, the render chips (the only place the render summary is written; they toggle the render notes row,
 // `render-profile.feature.md`, The status bar's render chips), the zoom and the connection. It is never
 // wider than the window: its text and chips shrink with an ellipsis. Styling is the bundled styles.css only
 // (strict CSP).
@@ -41,19 +43,25 @@ export function StatusBar({
   const toggle = tab?.fullscreen === null && renderNotes(tab).length > 0 ? notes : null;
   return (
     <footer className="status-bar" data-testid="status-bar">
-      {notice !== null ? (
-        <span className="status-text status-notice" data-testid="status-notice" role="status">
-          {NOTICE_MESSAGES[notice]}
-        </span>
-      ) : tab?.unresponsive ? (
-        <span className="status-text status-notice" data-testid="status-unresponsive" role="status">
-          {UNRESPONSIVE_STATUS}
-        </span>
-      ) : (
-        <span className="status-text" data-security={tab?.loading ? undefined : security}>
-          {status}
-        </span>
-      )}
+      <div className="status-start">
+        {notice !== null ? (
+          <span className="status-text status-notice" data-testid="status-notice" role="status">
+            {NOTICE_MESSAGES[notice]}
+          </span>
+        ) : tab?.unresponsive ? (
+          <span className="status-text status-notice" data-testid="status-unresponsive" role="status">
+            {UNRESPONSIVE_STATUS}
+          </span>
+        ) : (
+          <span className="status-text" data-security={tab?.loading ? undefined : security}>
+            {status}
+          </span>
+        )}
+        <button type="button" className="status-feedback" aria-label="Send feedback" title="Send feedback" onClick={() => requestHelpSheet('feedback')}>
+          <FeedbackIcon />
+          <span>Feedback</span>
+        </button>
+      </div>
       {tab?.renderProfile ? <StatusProfileChip state={tab.renderProfile} notes={toggle} /> : null}
       {tab ? <StatusOverridesChip tab={tab} notes={toggle} /> : null}
       {zoom !== null ? (

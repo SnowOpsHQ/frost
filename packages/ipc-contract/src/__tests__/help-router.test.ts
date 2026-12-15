@@ -6,6 +6,7 @@ import { TRPCError } from '@trpc/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { WATCH_TIMEOUT_MS } from '@app/specs/browser.spec';
 import { DIAGNOSTICS_LIMITS, type DiagnosticsResult } from '@app/specs/diagnostics.spec';
+import { FEEDBACK_LIMITS, FEEDBACK_IMAGE_CHARS, FEEDBACK_PNG } from '@app/specs/feedback.spec';
 import { HELP_URLS } from '@app/specs/help.spec';
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
@@ -25,6 +26,8 @@ function fakeHelp() {
     whatsNew: vi.fn(() => ANSWER),
     takeWhatsNew: vi.fn(async () => true),
     openLink: vi.fn(() => 'opened' as const),
+    feedbackInfo: vi.fn(() => 'Frost 1.2.0 · Linux · x64'),
+    feedback: vi.fn(async () => 'opened' as const),
     diagnostics: vi.fn(async () => REPORT),
     saveDiagnostics: vi.fn(async (_windowId: number, _input: { reportId: string }): Promise<DiagnosticsResult> => 'saved'),
   } satisfies HelpService;
@@ -57,6 +60,8 @@ const VALID: Record<string, unknown> = {
   whatsNew: undefined,
   takeWhatsNew: undefined,
   openLink: { link: 'help' },
+  feedbackInfo: undefined,
+  feedback: { action: 'open', title: 'An idea', body: 'Try this.' },
   diagnostics: undefined,
   saveDiagnostics: { reportId: REPORT_ID },
 };
@@ -126,9 +131,28 @@ describe('help router', () => {
     odd.whatsNew.mockReturnValue({ currentVersion: '1.2.0', releases: [{ ...ANSWER.releases[0]!, url: 'https://evil.example/x' }] });
     odd.takeWhatsNew.mockResolvedValue('yes' as never);
     odd.watch.mockResolvedValue({ seq: 1, sheet: 'settings' } as never);
+    odd.feedbackInfo.mockReturnValue('user@example.com');
+    odd.feedback.mockResolvedValue('posted' as never);
     odd.diagnostics.mockResolvedValue({ reportId: REPORT_ID, text: 'fetch https://example.com/x failed' });
     odd.saveDiagnostics.mockResolvedValue('written' as never);
     for (const [name, input] of Object.entries(VALID)) expect((await errorOf(call(ctxFor(odd), name, input))).code, name).toBe(IPC_INTERNAL_ERROR_CODE);
+  });
+
+  // Acceptance: specs/feedback.feature.md (help-router-feedback)
+  test('help-router-feedback', async () => {
+    const help = fakeHelp();
+    const ctx = ctxFor(help);
+    await expect(call(ctx, 'feedbackInfo')).resolves.toBe('Frost 1.2.0 · Linux · x64');
+    await expect(call(ctx, 'feedback', VALID['feedback'])).resolves.toBe('opened');
+    expect(help.feedback).toHaveBeenCalledExactlyOnceWith(WINDOW_ID, VALID['feedback']);
+    const draft = { action: 'open', title: 'An idea', body: 'Try this.' };
+    for (const bad of [
+      { ...draft, url: 'https://example.org' }, { ...draft, title: 'a\nb' }, { ...draft, body: '  ' },
+      { ...draft, body: 'x'.repeat(FEEDBACK_LIMITS.body + 1) }, { ...draft, action: 'post' },
+      { ...draft, image: 'file:///tmp/screen.png' }, { ...draft, image: FEEDBACK_PNG + 'A'.repeat(FEEDBACK_IMAGE_CHARS) },
+      { action: 'copy-body', body: 'hello', path: '/tmp/report' },
+    ]) expect((await errorOf(call(ctx, 'feedback', bad))).code).toBe('BAD_REQUEST');
+    expect(help.feedback).toHaveBeenCalledTimes(1);
   });
 
   // Phase 11 Task 12 (specs/diagnostics.feature.md, Router).

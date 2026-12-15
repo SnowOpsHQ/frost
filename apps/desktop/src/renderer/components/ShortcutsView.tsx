@@ -20,7 +20,7 @@ import { markSetupStep } from './SetupChecklist';
 import '../help.css';
 
 // The keyboard shortcuts screen (Phase 11 Task 11, SL-118; acceptance `help.feature.md`), and what the
-// two Help sheets share. A sheet fills the page column while open (the page area below is laid out
+// Help sheets share. A sheet fills the page column while open (the page area below is laid out
 // zero-high by `help.css`, so the tab's view never covers it). It opens from Help › Keyboard Shortcuts
 // (Mod+/; main's `help.watch` counter), the palette and the setup checklist; it closes on Close, Esc,
 // a page change, and another sheet opening (Help, Settings, History, Projects, the screenshot editor: one at a time). The table is `KEYBOARD_SHORTCUTS` as
@@ -64,30 +64,31 @@ export interface HelpSheetProps {
  * `false`), Projects, the screenshot editor and History; it closes when the other Help sheet,
  * Settings, Projects, the screenshot editor or History opens, and when another tab shows or a new document commits in this one. It opens on a request for
  * it (the palette, the checklist, the menu's counter: its first value is history). `focusSeq` rises
- * with every request, so the sheet moves focus to its heading again.
+ * with every request. An alias can request the same sheet with a different initial choice
+ * (Report an Issue opens Feedback with Bug report selected).
  */
-export function useHelpSheet(sheet: HelpSheet, { tab, historySeq, onOpen }: HelpSheetProps): { readonly open: boolean; readonly focusSeq: number; readonly show: () => boolean; readonly close: () => void } {
-  const [state, setState] = useState({ open: false, focusSeq: 0 });
+export function useHelpSheet(sheet: HelpSheet, { tab, historySeq, onOpen }: HelpSheetProps, alias?: HelpSheet): { readonly request: HelpSheet; readonly open: boolean; readonly focusSeq: number; readonly show: () => boolean; readonly close: () => void } {
+  const [state, setState] = useState({ open: false, focusSeq: 0, request: sheet });
   const latestOnOpen = useRef(onOpen);
   latestOnOpen.current = onOpen;
   const close = useCallback(() => setState((was) => (was.open ? { ...was, open: false } : was)), []);
-  const show = useCallback(() => {
+  const show = useCallback((request: HelpSheet = sheet) => {
     if (!askSettingsToClose()) return false;
     closeProjects();
     closeScreenshotEditor();
     closeCrawl();
     closeAiAnswers();
     latestOnOpen.current();
-    setState((was) => ({ open: true, focusSeq: was.focusSeq + 1 }));
+    setState((was) => ({ open: true, focusSeq: was.focusSeq + 1, request }));
     return true;
-  }, []);
+  }, [sheet]);
   useEffect(
     () =>
       onHelpSheetRequest((asked) => {
-        if (asked === sheet) show();
+        if (asked === sheet || asked === alias) show(asked);
         else close();
       }),
-    [sheet, show, close],
+    [sheet, alias, show, close],
   );
   useEffect(() => onSettingsOpened(close), [close]);
   useEffect(() => onScreenshotEditorOpened(close), [close]);
@@ -100,11 +101,11 @@ export function useHelpSheet(sheet: HelpSheet, { tab, historySeq, onOpen }: Help
   useEffect(() => {
     if (!menu) return;
     if (seenMenu.current !== undefined && menu.seq !== seenMenu.current) {
-      if (menu.sheet === sheet) show();
+      if (menu.sheet === sheet || menu.sheet === alias) show(menu.sheet);
       else close();
     }
     seenMenu.current = menu.seq;
-  }, [menu, sheet, show, close]);
+  }, [menu, sheet, alias, show, close]);
   useSeqChange(historySeq, close);
   // Another tab, or a new document in this one.
   const pageKey = tab ? `${tab.id} ${tab.documentSeq}` : '';
@@ -113,7 +114,7 @@ export function useHelpSheet(sheet: HelpSheet, { tab, historySeq, onOpen }: Help
     if (seenPage.current !== pageKey && seenPage.current !== '') close();
     seenPage.current = pageKey;
   }, [pageKey, close]);
-  return { open: state.open, focusSeq: state.focusSeq, show, close };
+  return { ...state, show, close };
 }
 
 /** A Help sheet's frame: heading, Close (and Esc), focus on open, focus back to the page on close. */
@@ -121,7 +122,8 @@ export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, c
   const sheet = useRef<HTMLElement>(null);
   const titleId = `${testId}-title`;
   useEffect(() => {
-    sheet.current?.querySelector<HTMLElement>(`#${titleId}`)?.focus();
+    const initial = sheet.current?.querySelector<HTMLElement>('[data-help-focus]');
+    (initial ?? sheet.current?.querySelector<HTMLElement>(`#${titleId}`))?.focus();
   }, [focusSeq, titleId]);
   // Closed with focus inside: the sheet's nodes are gone, so focus fell to the body. Checked once this
   // commit's effects ran: a sheet that replaced this one has focused itself by then (React runs this

@@ -1,0 +1,354 @@
+/* Feedback sheet (feedback.feature.md). Use the width left by the docks, not the window. */
+.feedback .icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.help-sheet:has(.feedback) .help {
+  width: min(680px, 100%);
+  container: feedback / inline-size;
+}
+
+.feedback {
+  color: var(--text);
+  font: var(--text-body);
+}
+
+.feedback button,
+.feedback summary,
+.feedback-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font: var(--text-body);
+  font-weight: 500;
+}
+
+.feedback .feedback-action:hover,
+.feedback summary:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.feedback-types {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: var(--space-1);
+  border-radius: var(--r-md);
+  background: var(--bg-subtle);
+  margin-block-end: var(--space-5);
+}
+
+.feedback-types button {
+  min-height: var(--h-control);
+  padding: var(--space-1);
+  font-weight: 600;
+}
+
+.feedback-types .icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.feedback-types button:hover {
+  background: var(--bg-hover);
+}
+
+.feedback-types [aria-pressed='true'],
+.feedback-types [aria-pressed='true']:hover {
+  color: var(--accent);
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
+}
+
+.feedback-question,
+.feedback h2 {
+  display: block;
+  margin: 0;
+  font: var(--text-heading);
+}
+
+.feedback-field,
+.feedback details textarea,
+.feedback-review input {
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--track);
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  color: var(--text);
+}
+
+.feedback-field {
+  padding-bottom: var(--space-2);
+}
+
+.feedback textarea {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  resize: vertical;
+  min-height: 4lh;
+  font: var(--text-body);
+  color: var(--text);
+  background: transparent;
+  user-select: text;
+}
+
+.feedback textarea::placeholder {
+  color: var(--text-faint);
+}
+
+.feedback-field textarea {
+  field-sizing: content;
+  min-height: 5lh;
+  max-height: 12lh;
+  resize: none;
+}
+
+.feedback-field textarea:focus {
+  outline: none;
+}
+
+.feedback-review input:focus,
+.feedback-field:has(textarea:focus) {
+  outline: 2px solid transparent;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.feedback-tools,
+.feedback-discard,
+.feedback-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.feedback-tools,
+.feedback-discard,
+.feedback p,
+.feedback-public,
+.feedback-info span,
+.feedback summary span {
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.feedback .feedback-action,
+.feedback summary {
+  min-height: var(--h-chip);
+  padding: 0 var(--space-2);
+  border-radius: var(--r-xs);
+}
+
+.feedback-tools .feedback-action,
+.feedback-discard .feedback-action {
+  font: var(--text-small);
+  font-weight: 500;
+}
+
+.feedback-compose .feedback-action:first-child,
+.feedback-field .feedback-action,
+.feedback summary,
+.feedback-footer .feedback-action {
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+
+.feedback-field .feedback-action {
+  color: var(--text);
+}
+
+.feedback-count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.feedback-image {
+  display: block;
+  max-width: 100%;
+  max-height: 200px;
+  margin-block: var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--r-xs);
+  object-fit: contain;
+}
+
+.feedback details {
+  margin-block: var(--space-4);
+}
+
+.feedback summary {
+  list-style: none;
+  font-weight: 600;
+}
+
+.feedback details:not([open]) .icon {
+  transform: rotate(-90deg);
+}
+
+.feedback-info {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding: 0;
+}
+
+.feedback-info input {
+  margin: 0;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  accent-color: var(--accent);
+}
+
+.feedback-public {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.feedback-footer {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--track);
+  justify-content: space-between;
+}
+
+.feedback .feedback-primary {
+  min-height: var(--h-field);
+  padding: 0 var(--space-5);
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.feedback .feedback-primary:hover:where(:not(:disabled, [aria-disabled='true'])) {
+  background: var(--accent-hover);
+}
+
+.feedback-primary kbd {
+  font: var(--text-small);
+  color: inherit;
+}
+
+.feedback button:disabled,
+.feedback button[aria-disabled='true'] {
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  cursor: default;
+}
+
+.feedback p {
+  margin: var(--space-3) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.feedback p[role='alert'] {
+  color: var(--danger-ink);
+}
+
+.feedback h2 + p {
+  margin-top: 0;
+}
+
+.feedback-review label,
+.feedback-review .feedback-tools {
+  color: var(--text);
+  font: var(--text-body);
+  font-weight: 600;
+}
+
+.feedback-review label {
+  display: block;
+  margin-top: var(--space-4);
+}
+
+.feedback-review input {
+  height: var(--h-control);
+  margin-top: var(--space-1);
+  padding-block: 0;
+}
+
+.feedback-review .feedback-tools {
+  justify-content: space-between;
+}
+
+.feedback-review pre {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--r-sm);
+  max-height: 16lh;
+  overflow: auto;
+  background: var(--bg-subtle);
+  font: var(--text-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.feedback-footer .feedback-action .icon {
+  transform: rotate(90deg);
+}
+
+.feedback :is(button, summary, input:not([type='text']), pre, details textarea):focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+@container feedback (width < 480px) {
+  .feedback-types button {
+    flex-direction: column;
+    font: var(--text-small);
+    font-weight: 500;
+  }
+
+  .feedback-paste {
+    display: none;
+  }
+
+  .feedback-compose .feedback-primary {
+    width: 100%;
+  }
+
+  .help-header {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .help-body {
+    padding-inline: var(--space-5);
+  }
+
+  .feedback-footer {
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+  }
+
+  .feedback-review .feedback-primary {
+    padding-inline: var(--space-3);
+  }
+
+  .feedback-review pre {
+    max-height: 8lh;
+  }
+
+  .feedback-info span {
+    flex-basis: 100%;
+  }
+}
+
+@media (forced-colors: active) {
+  .feedback-types [aria-pressed='true'],
+  .feedback-field:has(textarea:focus) {
+    border-color: Highlight;
+  }
+}

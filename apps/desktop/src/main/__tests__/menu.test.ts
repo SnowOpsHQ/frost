@@ -37,6 +37,7 @@ function fakeCommands() {
     showWhatsNew: vi.fn(),
     openHelpLink: vi.fn(),
     showDiagnostics: vi.fn(),
+    showFeedback: vi.fn(),
   } satisfies AppMenuCommands;
 }
 
@@ -289,16 +290,18 @@ describe('application menu', () => {
     expect(commands.showWhatsNew).toHaveBeenCalledExactlyOnceWith(41);
     clickIn('help-frost');
     expect(commands.openHelpLink).toHaveBeenLastCalledWith('help');
+    // specs/feedback.feature.md: both open the local composer in this window.
+    clickIn('help-feedback');
     clickIn('help-report-issue');
-    expect(commands.openHelpLink).toHaveBeenLastCalledWith('issue');
-    expect(commands.openHelpLink).toHaveBeenCalledTimes(2);
+    expect(commands.showFeedback.mock.calls).toEqual([[41, 'feedback'], [41, 'report-issue']]);
+    expect(commands.openHelpLink).toHaveBeenCalledTimes(1);
     // Export Diagnostics… (Phase 11 Task 12, specs/diagnostics.feature.md): last, in its own group, opens its sheet there.
     expect(submenu.at(-1)!.id).toBe('help-diagnostics');
     expect(submenu.at(-2)!.type).toBe('separator');
     expect(itemById(template, 'help-diagnostics').label).toBe('Export Diagnostics…');
     clickIn('help-diagnostics');
     expect(commands.showDiagnostics).toHaveBeenCalledExactlyOnceWith(41);
-    for (const [name, fn] of Object.entries(commands)) if (!['showShortcuts', 'showWhatsNew', 'openHelpLink', 'showDiagnostics'].includes(name)) expect(fn, name).not.toHaveBeenCalled();
+    for (const [name, fn] of Object.entries(commands)) if (!['showShortcuts', 'showWhatsNew', 'openHelpLink', 'showDiagnostics', 'showFeedback'].includes(name)) expect(fn, name).not.toHaveBeenCalled();
     // No other item takes Mod+/ (nor any key the shortcuts screen lists twice: see every-listed-shortcut-exists).
     expect(allItems(template).filter((item) => item.accelerator === 'CmdOrCtrl+/')).toHaveLength(1);
   });

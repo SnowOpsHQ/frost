@@ -30,7 +30,7 @@ Canonical working vocabulary for every user-facing surface in **frost**. Use the
 ├─────┴─────────────┴──────────────────────────────────────────┴─────────────┤
 │ SEO Devtools Drawer (resizable bottom band under the workspace stack)      │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ Status Bar   [Status / Notice]   [Render Chips]   [Zoom]   [Connection]    │
+│ Status Bar  [Status / Notice] [Feedback] [Render Chips] [Zoom] [Connection] │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -65,7 +65,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Page-Column Band** | A surface that shares vertical height *above* the Page Card (shrinking the native view rather than overlaying it): **Command Palette**, **Render Notes Row**, **Projects Capture Run Band**. | Inside Page Frame | `CommandPalette.tsx`, `RenderControl.tsx`, `Projects.tsx` |
 | **Page-Column Sheet** | A full-height view that replaces the Page Card inside the Page Column (one open at a time): History, Projects, Screenshot Editor, App Settings, Site Crawl, AI Answers, and the Help sheets. | `--r-md`, no ring | `apps/desktop/src/renderer/App.tsx` |
 | **Drawer** | The resizable horizontal band docked beneath the entire Workspace stack (**SEO Devtools Drawer**). | `--r-lg`, `--e-sheet` | `apps/desktop/src/renderer/components/devtools/DevtoolsDrawer.tsx` |
-| **Status Bar** | The bottom footer row: status/notice text, clickable **Render Chips**, page zoom, and main-process connection state. | Flat on `--bg-window` | `apps/desktop/src/renderer/components/StatusBar.tsx` |
+| **Status Bar** | The bottom footer row: status/notice text, **Feedback**, clickable **Render Chips**, page zoom, and main-process connection state. | Flat on `--bg-window` | `apps/desktop/src/renderer/components/StatusBar.tsx` |
 
 ---
 
@@ -83,7 +83,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Permission Prompt Bar** | Chrome Band asking per-origin Allow / Block for notifications, geolocation, camera/mic, or clipboard-read. | `PermissionBar.tsx` · `permissions.feature.md` |
 | **Find Bar** | Chrome Band for active-tab in-page search (`Mod+F`, next/prev, match count). | `FindBar.tsx` · `browser-polish.feature.md` |
 | **Update Notice** | Chrome Band surfacing signed auto-update status, download, and install actions. | `UpdateBar.tsx` · `update-client.feature.md` |
-| **Status Bar** | Status / ephemeral notice, **Render Chips** (toggle the Render Notes Row), Zoom label, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
+| **Status Bar** | Status / ephemeral notice, **Feedback**, **Render Chips** (toggle the Render Notes Row), Zoom label, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
 | **Fullscreen Notice** | Floating Esc hint rendered over HTML fullscreen pages. | `FullscreenNotice.tsx` · `permissions.feature.md` |
 
 ---
@@ -153,6 +153,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 | **AI Answers Sheet** | Ask form, saved answers & citations, watched domain highlighting, engine/retention settings (uses `HelpSheetFrame`; gated behind legal review). | `ai-answers/AiAnswers.tsx`, `AiAnswer.tsx` |
 | **Help: Keyboard Shortcuts** | Categorized shortcut reference (`HelpSheetFrame`). | `ShortcutsView.tsx` |
 | **Help: What’s New** | Release notes feed (`HelpSheetFrame`). | `WhatsNewView.tsx` |
+| **Help: Feedback** | Draft general feedback, a bug report or a feature request and review it before opening a public GitHub issue form (`HelpSheetFrame`). | `FeedbackView.tsx` · `feedback.feature.md` |
 | **Help: Export Diagnostics** | Scrubbed local diagnostics preview & manual save (`HelpSheetFrame`). | `DiagnosticsView.tsx` |
 
 #### Page Card Contents (`.page-area` · `PagePanels.tsx`)

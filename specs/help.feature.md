@@ -7,10 +7,11 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 (SL-005, SL-117, SL-118, SL-126; plan Decisions 14–15). Each line maps to one named test.
 
 ## Decisions
-- **No network.** Help opens two fixed pages of frost's repository (`HELP_URLS`: the README and a new
+- **No network.** For its plain links Help opens two fixed pages of frost's repository (`HELP_URLS`: the README and a new
   issue) in the system browser, only through `resolveExternalOpen` (allowlisted `https:`, a user
   gesture: a menu click, or a click or key in the asking window for the palette), with nothing
-  attached (no query string, no app or system data). What's New reads notes bundled into the main
+  attached (no query string, no app or system data). The separate, opt-in Feedback sheet
+  (`feedback.feature.md`) can open a reviewed GitHub draft. What's New reads notes bundled into the main
   build; nothing is fetched. The setup checklist reads state the chrome already reads.
 - **One shortcuts table.** `KEYBOARD_SHORTCUTS` is built from the features' own shortcut constants;
   only Close Window and Quit, which no feature names, are new (`WINDOW_SHORTCUTS`). The menu test
@@ -138,8 +139,8 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 ## End to end (`apps/desktop/e2e/browser-polish.e2e.ts`)
 - **Scenario: help-shortcuts-sheet** — Help › Keyboard Shortcuts opens the sheet listing every group;
   Esc closes it; the palette's "Keyboard shortcuts" opens it too; History, Settings and a page load
-  close it, and it closes History and Settings; Help › frost Help and Report an Issue hand exactly
-  `HELP_URLS.help` / `HELP_URLS.issue` to a stubbed `shell.openExternal`.
+  close it, and it closes History and Settings; Help › frost Help hands exactly
+  `HELP_URLS.help` to a stubbed `shell.openExternal`.
 - **Scenario: whats-new-after-version-change** — a first launch shows no What's New; after the
   stored version is changed, the next launch shows it with the running version's notes; closed, the
   launch after shows nothing.
