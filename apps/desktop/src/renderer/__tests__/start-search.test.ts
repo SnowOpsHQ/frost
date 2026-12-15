@@ -129,3 +129,20 @@ test('start-search-is-the-address-bar-path', async () => {
   // Enter hands focus on to the page (main focuses the tab's WebContents), from either field.
   expect(document.activeElement).not.toBe(searchInput());
 });
+
+// specs/browser-chrome.feature.md, Address field. A fast load can commit between watch updates.
+test('address-field-same-url-commit', async () => {
+  const url = 'http://127.0.0.1:3000/a';
+  const show = (documentSeq: number) => act(async () =>
+    root.render(createElement(AddressBar, { tab: { ...emptyTab, url, documentSeq }, focusSeq: undefined })),
+  );
+  await show(1);
+  typeInto(addressInput(), '127.0.0.1:3000/a');
+  await press(addressInput(), 'Enter');
+  expect(addressInput().value).toBe('127.0.0.1:3000/a');
+  await show(2);
+  expect(addressInput().value).toBe(url);
+  typeInto(addressInput(), 'another draft');
+  await show(3);
+  expect(addressInput().value).toBe('another draft');
+});
