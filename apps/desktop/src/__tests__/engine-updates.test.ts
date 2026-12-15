@@ -61,3 +61,22 @@ test('engine-watch', () => {
   expect(workflow).not.toMatch(/secrets\.|: write/);
   expect(workflow).toContain('node scripts/engine-updates.mjs --watch');
 });
+
+test('published feed matches the website release and the desktop trust root', async () => {
+  const { verifyEnvelope } = await import('../main/update/manifest');
+  const { updateFeedUrl } = await import('@app/specs/update-client.spec');
+  const { version } = await import('../../../../website/src/lib/release');
+  const route = new URL(updateFeedUrl(version)).pathname;
+  const bytes = Buffer.from(read('website/public' + route));
+  // The scheduled job tests real-time expiry. Historical builds stay reproducible.
+  const { releasedAt } = JSON.parse(Buffer.from(JSON.parse(bytes.toString()).payload, 'base64').toString());
+  const result = verifyEnvelope(bytes, { now: Date.parse(releasedAt) });
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  expect(result.manifest.version).toBe(version);
+  for (const [key, name] of Object.entries(assetNames(version))) {
+    expect(result.manifest.artifacts[key as keyof typeof result.manifest.artifacts]?.url)
+      .toBe(`https://github.com/SnowOpsHQ/frost/releases/download/v${version}/${name}`);
+  }
+  expect(read('website/public/_headers')).toContain('/updates/*\n  Cache-Control: no-store');
+});
