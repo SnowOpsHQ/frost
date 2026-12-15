@@ -7,7 +7,7 @@ import type { ChatMessage } from '@app/specs/agent-protocol.schema';
 import { AGENT_NOTICE_MESSAGES, MODEL_CONTEXT_WINDOWS } from '@app/specs/agent-session.spec';
 import type { ChatgptModelView } from '@app/specs/agent-chatgpt.spec';
 import { AGENT_TOOL_NAMES, DEFAULT_MODEL_ID } from '@app/specs/agent-tools.spec';
-import { SURFACE_FIXTURE_INPUT, surfaceFixtureView } from '@app/specs/agent-surfaces.spec';
+import { AGENT_SURFACE_LIMITS, SURFACE_FIXTURE_INPUT, surfaceFixtureView } from '@app/specs/agent-surfaces.spec';
 import type { AgentState, AgentToolCardView } from '@app/specs/agent-session.spec';
 import { AGENT_CRASHED_MESSAGE } from '../host';
 import { AGENT_SYSTEM_PROMPT } from '../system-prompt';
@@ -328,7 +328,6 @@ describe('session: agent surfaces', () => {
   /** Every tool card of the open chat. */
   const cards = (state: AgentState): AgentToolCardView[] => (state.active?.messages ?? []).flatMap((message) => (message.kind === 'assistant' ? message.tools : []));
   const card = (state: AgentState, callId: string) => cards(state).find((item) => item.callId === callId);
-  const fixture = () => JSON.parse(JSON.stringify(SURFACE_FIXTURE_INPUT)) as { components: Record<string, unknown>[]; data: Record<string, unknown> };
   /** A session whose turn waits on a navigate approval, so the test can post as the runtime meanwhile. */
   const holding = async () => {
     const s = await setup({ steps: [{ toolCalls: [NAVIGATE] }, { text: ['Done.'] }] });
@@ -350,19 +349,19 @@ describe('session: agent surfaces', () => {
 
   test('card-draws-what-the-broker-checked: the announcement first', async () => {
     const { s, chatId } = await holding();
-    s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-s', toolName: 'show_surface', input: fixture() });
+    s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-s', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
     await s.until((state) => card(state, 'call-s') !== undefined);
     expect(card(s.session.getState(), 'call-s')!.surface).toBeUndefined();
-    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-s', toolName: 'show_surface', input: fixture() });
+    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-s', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
     const state = await s.until((next) => card(next, 'call-s')?.status === 'done');
     expect(card(state, 'call-s')!.surface).toEqual(surfaceFixtureView('call-s'));
   });
 
   test("card-draws-what-the-broker-checked: the broker's answer first", async () => {
     const { s, chatId } = await holding();
-    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-s', toolName: 'show_surface', input: fixture() });
+    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-s', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
     await new Promise((resolve) => setTimeout(resolve, 20));
-    s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-s', toolName: 'show_surface', input: fixture() });
+    s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-s', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
     // Whichever of the two the session handles first, the card ends with the broker's view.
     const state = await s.until((next) => card(next, 'call-s')?.status === 'done');
     expect(card(state, 'call-s')).toMatchObject({ status: 'done', surface: surfaceFixtureView('call-s') });
@@ -370,27 +369,26 @@ describe('session: agent surfaces', () => {
 
   test('card-draws-what-the-broker-checked: a refused call draws none', async () => {
     const { s, chatId } = await holding();
-    const dangling = fixture();
-    (dangling.components[0]!['children'] as string[]).push('ghost');
-    s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-d', toolName: 'show_surface', input: dangling });
-    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-d', toolName: 'show_surface', input: dangling });
+    for (let n = 0; n < AGENT_SURFACE_LIMITS.maxSurfacesPerTurn; n++) {
+      s.asRuntime({ type: 'tool.invoke', chatId, callId: `accepted-${n}`, toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
+    }
+    s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-d', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
+    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-d', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
     // An input the schema refuses.
-    s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-i', toolName: 'show_surface', input: { components: [] } });
-    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-i', toolName: 'show_surface', input: { components: [] } });
+    s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-i', toolName: 'show_surface', input: { items: [] } });
+    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-i', toolName: 'show_surface', input: { items: [] } });
     const state = await s.until((next) => card(next, 'call-d')?.status === 'done' && card(next, 'call-i')?.status === 'failed');
     expect(card(state, 'call-d')!.surface).toBeUndefined();
-    expect(card(state, 'call-d')!.outputPreview).toContain('ghost');
+    expect(card(state, 'call-d')!.outputPreview).toContain('already showed');
     expect(card(state, 'call-i')).toMatchObject({ code: 'invalid-input' });
     expect(card(state, 'call-i')!.surface).toBeUndefined();
   });
 
   test('card-draws-what-the-broker-checked: an announcement whose input differs draws the invoked one', async () => {
     const { s, chatId } = await holding();
-    const announced = fixture();
-    announced.data['score'] = 99;
-    announced.components[3]!['label'] = 'Something else entirely';
+    const announced = { items: [{ label: 'Health score', value: '99' }, { suggest: 'Something else entirely' }] };
     s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-s', toolName: 'show_surface', input: announced });
-    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-s', toolName: 'show_surface', input: fixture() });
+    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-s', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
     const state = await s.until((next) => card(next, 'call-s')?.status === 'done');
     expect(card(state, 'call-s')!.surface).toEqual(surfaceFixtureView('call-s'));
     expect(card(state, 'call-s')!.inputPreview).toContain('99');
@@ -400,9 +398,9 @@ describe('session: agent surfaces', () => {
     const { s, chatId } = await holding();
     // Announced as another tool, invoked as show_surface: the broker shows it, the card is not that tool's.
     s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-x', toolName: 'page_audit', input: {} });
-    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-x', toolName: 'show_surface', input: fixture() });
+    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-x', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
     // Invoked as show_surface first, then announced as another tool.
-    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-y', toolName: 'show_surface', input: fixture() });
+    s.asRuntime({ type: 'tool.invoke', chatId, callId: 'call-y', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
     await new Promise((resolve) => setTimeout(resolve, 20));
     s.asRuntime({ type: 'chat.tool-call', chatId, callId: 'call-y', toolName: 'page_text', input: {} });
     const state = await s.until((next) => card(next, 'call-x') !== undefined && card(next, 'call-y') !== undefined);

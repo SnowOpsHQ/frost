@@ -8,16 +8,6 @@ import type { ToolResult } from '@app/specs/agent-protocol.schema';
 import { SURFACE_FIXTURE_INPUT } from '@app/specs/agent-surfaces.spec';
 import { chatStart, startHarness, stubNetworkGlobals, textStep, toolStep } from './harness';
 
-type Json = Record<string, unknown>;
-
-const fixture = (): { components: Json[]; data: Json } => JSON.parse(JSON.stringify(SURFACE_FIXTURE_INPUT)) as { components: Json[]; data: Json };
-/** `input` with `component` added as the root's last child. */
-function withComponentOn(input: ReturnType<typeof fixture>, component: Json) {
-  (input.components[0]!['children'] as string[]).push(component['id'] as string);
-  input.components.push(component);
-  return input;
-}
-const withComponent = (component: Json) => withComponentOn(fixture(), component);
 const shown: ToolResult = { ok: true, output: { untrusted: true, source: 'show_surface', data: { shown: true } } };
 
 /** The tool results the model was given in a call's prompt. */
@@ -34,20 +24,23 @@ describe('show_surface in the runtime', () => {
     const h = startHarness({ modelFactory: () => model });
     h.send(chatStart({ allowedTools: ['page_audit', 'show_surface'] }));
     const invoke = await h.next('tool.invoke');
-    expect(invoke).toEqual({ type: 'tool.invoke', chatId: 'chat-1', callId: 'call-s', toolName: 'show_surface', input: fixture() });
+    expect(invoke).toEqual({ type: 'tool.invoke', chatId: 'chat-1', callId: 'call-s', toolName: 'show_surface', input: SURFACE_FIXTURE_INPUT });
     h.send({ type: 'tool.result', chatId: 'chat-1', callId: 'call-s', result: shown });
     expect((await h.next('chat.finish')).finishReason).toBe('stop');
+    expect(h.of('chat.tool-call')).toEqual([{ ...invoke, type: 'chat.tool-call' }]);
   });
 
   test('refused-call-posts-nothing: a call the schema refuses never posts tool.invoke', async () => {
-    const tile = (extra: Json): Json => ({ id: 'extra', component: 'MetricTile', label: 'Score', value: '72', ...extra });
+    const tile = { label: 'Score', value: '72' };
     const refused: [string, unknown][] = [
-      ['an unknown component', withComponent({ id: 'extra', component: 'Image', url: 'https://example.com/a.png' })],
-      ['an unknown property', withComponent(tile({ weight: 1 }))],
-      ['a @call', withComponent(tile({ value: { '@call': 'formatNumber', args: { value: 72 } } }))],
-      ['a fifth suggestion', [3, 4, 5].reduce((input, n) => withComponentOn(input, { id: `s${n}`, component: 'Suggestion', label: `Ask ${n}` }), fixture())],
-      ['an unsafe label', withComponent({ id: 'extra', component: 'Suggestion', label: 'Explain‮this' })],
-      ['a padded label', withComponent({ id: 'extra', component: 'Suggestion', label: ' Explain this' })],
+      ['a model-written graph', { components: [{ id: 'root', component: 'Column', children: ['m'] }, { id: 'm', component: 'MetricTile', ...tile }] }],
+      ['an unknown property', { items: [{ ...tile, weight: 1 }] }],
+      ['a mixed item', { items: [{ ...tile, suggest: 'Go' }] }],
+      ['a binding', { items: [{ ...tile, value: { '@path': '/score' } }] }],
+      ['a @call', { items: [{ ...tile, value: { '@call': 'formatNumber', args: { value: 72 } } }] }],
+      ['a fifth suggestion', { items: [...SURFACE_FIXTURE_INPUT.items, ...[3, 4, 5].map((n) => ({ suggest: `Ask ${n}` }))] }],
+      ['an unsafe label', { items: [{ suggest: 'Explain\u202ethis' }] }],
+      ['a padded label', { items: [{ suggest: ' Explain this' }] }],
     ];
     for (const [what, input] of refused) {
       const model = new MockLanguageModelV4({ doStream: [toolStep('call-bad', 'show_surface', input), textStep(['Let me fix that.'])] });

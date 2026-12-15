@@ -1,8 +1,7 @@
 // Spec: specs/agent-surfaces-catalog.spec.ts (AGENT_SURFACE_CATALOG, surfaceMessages) · Acceptance:
 // specs/agent-surfaces.feature.md (`surfaces-are-a2ui`, `no-a2ui-ships`) · plan docs/plans/agent-surfaces.md, Decision 13.
-// A2UI's own SDK (`@a2ui/web_core`, a devDependency imported by this test alone) proves that what frost
-// accepts is a valid A2UI v1.0 surface over frost's catalog, and that what the SDK refuses frost refuses
-// too. Only its Lit-free entry points: its `v1_0` entry point loads Lit.
+// A2UI's SDK checks the locally generated components against Frost's catalog.
+// Use its Lit-free entry points because the `v1_0` entry point loads Lit.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,11 +10,11 @@ import { MessageProcessor, STRICT_VALIDATION } from '@a2ui/web_core/processing';
 import { describe, expect, test } from 'vitest';
 import { AGENT_SURFACE_CATALOG, surfaceMessages } from '@app/specs/agent-surfaces-catalog.spec';
 import { ShowSurfaceInputSchema } from '@app/specs/agent-surfaces.schema';
-import { checkSurface } from '../surface-check';
-import { ACCEPTED_SURFACES, surfaceFixture, tile, type SurfaceInput } from './surface-cases';
+import { checkSurface, expandSurface } from '../surface-check';
+import { ACCEPTED_SURFACES } from './surface-cases';
 
 /** What A2UI's SDK, strict, says of `input` as a surface's messages over frost's catalog: its errors. */
-function sdkErrors(input: SurfaceInput): readonly unknown[] {
+function sdkErrors(input: { readonly components: readonly unknown[] }): readonly unknown[] {
   const catalog = Catalog.fromJson(AGENT_SURFACE_CATALOG as never);
   const reported: unknown[] = [];
   const processor = new MessageProcessor([catalog] as never, () => undefined, { errorHandler: (error: unknown) => reported.push(error), validationConfig: STRICT_VALIDATION, reportErrorsOnly: true });
@@ -23,40 +22,19 @@ function sdkErrors(input: SurfaceInput): readonly unknown[] {
   return [...errors, ...reported];
 }
 
-const withChild = (component: Record<string, unknown>): SurfaceInput => {
-  const input = surfaceFixture();
-  (input.components[0]!['children'] as string[]).push(component['id'] as string);
-  input.components.push(component);
-  return input;
-};
-
 describe('surfaces are A2UI', () => {
   test('surfaces-are-a2ui: the fixture and every accepted case pass the SDK, strict', () => {
     for (const [name, input] of ACCEPTED_SURFACES) {
       expect(checkSurface('call_1', input).ok, name).toBe(true);
-      // What the schema hands on is what the SDK reads.
-      expect(sdkErrors(ShowSurfaceInputSchema.parse(input) as SurfaceInput), name).toEqual([]);
+      // Check the exact A2UI expansion main uses to resolve this compact input.
+      expect(sdkErrors(expandSurface(ShowSurfaceInputSchema.parse(input))), name).toEqual([]);
     }
   });
 
-  test('surfaces-are-a2ui: what the SDK refuses, frost refuses', () => {
-    const dangling = surfaceFixture();
-    (dangling.components[0]!['children'] as string[]).push('ghost');
-    const unknownProperty = surfaceFixture();
-    unknownProperty.components[1]!['foo'] = 1;
-    const call = surfaceFixture();
-    call.components[1]!['value'] = { '@call': 'formatNumber', args: { value: 72 } };
-    const refused: [string, SurfaceInput][] = [
-      ['an unknown component', withChild({ id: 'img', component: 'Image', url: 'https://example.com/a.png' })],
-      ['an unknown property', unknownProperty],
-      ['a common property frost does not draw', withChild(tile('w', { weight: 1 }))],
-      ['a @call', call],
-      ['a dangling child', dangling],
-    ];
-    for (const [name, input] of refused) {
-      expect(sdkErrors(input).length, name).toBeGreaterThan(0);
-      expect(checkSurface('call_1', input).ok, name).toBe(false);
-    }
+  test('surfaces-are-a2ui: the strict SDK rejects an extra property on a generated tile', () => {
+    const input = ShowSurfaceInputSchema.parse({ items: [{ label: 'Score', value: '72' }] });
+    const [root, tile] = expandSurface(input).components;
+    expect(sdkErrors({ components: [root, { ...tile, weight: 1 }] }).length).toBeGreaterThan(0);
   });
 });
 

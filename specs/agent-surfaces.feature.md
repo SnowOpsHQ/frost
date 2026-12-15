@@ -15,20 +15,24 @@ Code: `packages/ai-skills/src/tools.ts` (`showSurfaceTool`), `apps/desktop/src/m
 vendored shadcn AI components). Each line maps to one named test.
 
 ## Decisions
-- **A tool, not a text protocol.** In a chat that runs no skill the model may call `show_surface`
-  with A2UI components (protocol v1.0, a2ui.org) and a data model. The model's text is never parsed
-  for UI, and the runtime carries no A2UI code.
+- **Compact tool arguments.** In ordinary chat, `show_surface` takes only `{ items: [...] }` with
+  1–23 ordered items. A metric has literal text `label` and `value`, optional `caption` and `tone`.
+  A list has `issues` and an optional `heading`. Each issue has `severity`, `title` and optional
+  `detail`. A suggestion has only `suggest`, the next message. Mixed shapes and extra keys fail.
+  The runtime passes the compact input unchanged. No reply text is parsed for UI.
+- **Local A2UI expansion.** After validation main builds the A2UI v1.0 components in `expandSurface`.
+  It assigns stable zero-based IDs `c0`, `c1`, … and supplies the root and all child references.
+  No model-supplied IDs, component names, data model, paths or actions are accepted.
 - **A small catalog, one level.** `Column` (the root, id `root`), `MetricTile`, `IssueList`,
   `Suggestion`; no functions, images, links or Markdown. One root; every other component is its
   child, named once; no id is used twice.
 - **Label only.** A suggestion has a label and nothing else. Pressing it sends the label as the
   user's next message through the ordinary send path, so a press carries no authority. The label is
   a literal (`isSuggestionLabel`), drawn whole, and sent character for character.
-- **Refused, never cut.** Every shown string is safe text within a bound and not empty; ids and
-  data keys match `SURFACE_KEY_PATTERN`, and a binding names one top-level key. The tool's strict input
-  schema stops a bad call in the runtime (no `tool.invoke`, no card) and again in main
-  (`invalid-input`); main's check (`checkSurface`) answers `{ shown: false, refused }` for a surface
-  whose shape or bindings do not hold, or whose resolved view is over its bound.
+- **Refused, never cut.** The safe-text and count limits apply to the compact items. `maxChars`
+  counts compact JSON before expansion. Invalid input stops in the runtime (no `tool.invoke`, no
+  card) and again in main (`invalid-input`). Main checks the generated graph and resolved view
+  (`maxViewChars`) before drawing. Generated and stored IDs must match `SURFACE_KEY_PATTERN`.
 - **Never asks, runs nothing.** The broker answers `show_surface` itself once it has parsed it: no
   approval, no page, no runner call. The tool must still be allowed for the chat.
 - **The panel draws what the broker checked.** The card's surface is the broker's resolved view
@@ -43,25 +47,27 @@ vendored shadcn AI components). Each line maps to one named test.
   `tokens.css`; the surface module itself is still loaded on demand. A2UI's SDK runs in tests only.
 
 ## Scenarios: schemas (`packages/ai-skills/src/__tests__/agent-surfaces.test.ts`)
-- `refused-by-the-schema`: an unknown component, an unknown property, a `@call`, a fifth suggestion,
-  a 25th component, a nested path, a binding in a label, an unsafe or padded label, an id or key
-  outside `SURFACE_KEY_PATTERN`, a reserved key (`__proto__`), a root with no child, an empty text and an input over `maxChars`
-  are refused; the fixtures parse; the JSON Schema has no `$ref`.
+- `compact-card-input`: the fixture parses without changing its shape. The model sees only a
+  strict array of the three item shapes. The tool description gives the limits and label behavior.
+- `refused-by-the-schema`: refuse legacy graphs, bindings, ambiguous items, extra properties,
+  actions, blank or unsafe text, padded suggestions, a fifth suggestion, a 24th item, more than
+  12 issues in a list and inputs beyond `maxChars`. The JSON schema contains no references.
 - `label-is-what-is-sent`: `isSuggestionLabel` holds for exactly the labels the schema admits; an
   80-character label is admitted whole.
 
 ## Scenarios: main's check (`apps/desktop/src/main/agent/__tests__/surface-check.test.ts`)
 - `fixture-resolves`: `SURFACE_FIXTURE_INPUT` resolves to `surfaceFixtureView(id)`.
-- `one-level-only`: no root, a root that is not a `Column`, a nested `Column`, an id used twice, a
-  child named twice, an orphan, `root` as a child and a dangling child are refused with a reason.
-- `refused-by-the-check`: a missing binding, a binding to an inherited name, a binding of the
-  wrong kind and one that resolves to an empty string are refused with a reason; called with a value the schema would stop, the check refuses it and does not throw.
-- `view-is-bounded`: lists sharing one binding that resolve past `maxViewChars` are refused;
-  whatever the check accepts, `AgentSurfaceViewSchema` reads back.
-- `turn-shows-few-surfaces` (`approvals.test.ts`): a turn's surface past `maxSurfacesPerTurn`
-  answers `shown: false`; a new turn starts the count again.
-- `surfaces-are-a2ui`: the fixture and every accepted case, as `surfaceMessages`, pass A2UI's SDK
-  (strict) over the catalog; what the SDK refuses, frost refuses.
+- `one-level-only`: the expanded graph has exactly one root, deterministic unique IDs, all and
+  only its named children in order, including repeated and interleaved items.
+- `refused-by-the-check`: malformed input, attempted A2UI overrides and invalid call IDs are
+  refused without throwing.
+- `view-is-bounded`: even an input exactly at `maxChars` may expand. Every accepted view is a
+  fresh copy within `maxViewChars` and passes `AgentSurfaceViewSchema`.
+- `turn-shows-few-surfaces` (`approvals.test.ts`): a compact input that resolves beyond
+  `maxViewChars` returns `shown: false` without consuming a slot. After `maxSurfacesPerTurn`
+  cards, the broker refuses the next one. A new turn starts the count again.
+- `surfaces-are-a2ui`: the actual expanded components for each accepted case pass the strict
+  A2UI SDK over the catalog. The tool refuses raw graphs, including ones the SDK would reject.
 
 ## Scenarios: the tool and the broker (`approvals.test.ts`, `approvals-policy.test.ts`, runtime and proxy tests)
 - `surface-never-asks`: `show_surface` is answered `shown: true` with the read switch off, on a
@@ -69,18 +75,20 @@ vendored shadcn AI components). Each line maps to one named test.
   leave it out is refused as any tool is.
 - `refused-call-posts-nothing`: a call the schema refuses never posts `tool.invoke` from the
   runtime, and main answers `invalid-input` to one that arrives anyway.
-- `schema-goes-out-on-every-route`: the tool's schema is in the request on each provider route and
+- `protocol-12-compact-surface`: runtime and main negotiate version 12 for the changed tool arguments.
+  Both `chat.tool-call` and `tool.invoke` carry compact JSON.
+- `schema-goes-out-on-every-route`: only the compact tool schema is in the request on each provider route and
   passes main's proxy check; it has no `$ref`, and the keywords it uses are pinned.
 
 ## Scenarios: the session and stored chats (`session.test.ts`, `chat-record.test.ts`)
 - `card-draws-what-the-broker-checked`: an accepted call's card carries exactly the broker's view,
   whichever of the announcement and the broker's answer comes first; a refused call's card has
   none; an announcement whose input differs from the invoked one draws the invoked one.
-- `stored-surface-is-rechecked`: a stored surface is read back; a tampered one is dropped while its
-  card and entry stay, and the chat is not exact; a surface on another tool's card or a card that
-  is not `done` is dropped; a chat saved and restored through the session draws the same view;
-  the largest entry (every card and preview at its cap, `maxSurfacesPerTurn` views at
-  `maxViewChars`) fits `STORED_CHAT_ROW_MAX_CHARS`.
+- `stored-surface-is-rechecked`: stored views with older or generated IDs are read back unchanged.
+  A tampered view is dropped while its card and entry stay, and the chat is marked inexact.
+  A view is kept only on a `show_surface` card with status `done`. Restoring the chat through
+  the session draws the same view. The largest entry (every card and preview at its cap,
+  `maxSurfacesPerTurn` views at `maxViewChars`) fits `STORED_CHAT_ROW_MAX_CHARS`.
 
 ## Scenarios: the panel (`apps/desktop/src/renderer/components/agent/__tests__/`)
 - `surface-draws-the-view`: `surfaceFixtureView(id)` is drawn with its metric, issues and
@@ -99,12 +107,12 @@ vendored shadcn AI components). Each line maps to one named test.
 ## Scenarios: end to end (`apps/desktop/e2e/agent-surfaces.e2e.ts`)
 - `surface-draws-in-the-panel`: the scripted model calls `show_surface` in a chat with no skill; the
   card shows the metric, the issues and a suggestion; the CSP reports nothing.
-- `surface-data-is-text`: markup in a bound value is shown as text; no element is made.
+- `surface-data-is-text`: markup in an issue detail is shown as text; no element is made.
 - `suggestion-sends-its-label`: a press adds a user message equal to the label and starts a turn;
   the suggestion is then disabled.
 - `a-press-grants-nothing`: the turn a press starts asks for an approval-gated action; the approval
   card appears as for a typed message.
-- `refused-surface-draws-nothing`: a dangling child answers `shown: false` with a reason; the card
-  draws no surface.
+- `refused-surface-draws-nothing`: a compact call after the per-turn limit answers `shown: false`
+  with a reason and draws no extra card.
 - `long-words-stay-in-the-card`: text with no place to break, at each field's bound and in the
   panel at its smallest width, wraps inside the card; nothing spills past the panel.

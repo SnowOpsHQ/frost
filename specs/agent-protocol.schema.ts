@@ -37,8 +37,9 @@ import { AI_CHECK_ERROR_CODES, AI_CHECK_LIMITS } from './ai-checks.spec';
  *    accepts one more name.
  * 11: the `show_surface` tool (agent surfaces, `agent-surfaces.spec.ts`): `ToolNameSchema` accepts
  *    one more name.
+ * 12: `show_surface` carries compact items in `chat.tool-call` and `tool.invoke` (agent-surfaces.feature.md).
  */
-export const AGENT_PROTOCOL_VERSION = 11;
+export const AGENT_PROTOCOL_VERSION = 12;
 
 /**
  * The runtime's `chat.error` for a `chat.start` whose chat already has a turn running (that turn

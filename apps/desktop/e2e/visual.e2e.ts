@@ -1006,14 +1006,7 @@ test.describe('agent surface', () => {
 
   test.beforeAll(async () => {
     expect(LONGEST_LABEL).toHaveLength(AGENT_SURFACE_LIMITS.maxLabelChars);
-    const surface = {
-      components: [
-        { id: 'root', component: 'Column', children: ['score', 'issues', 'explain', 'longest'] },
-        ...SURFACE_FIXTURE_INPUT.components.filter((component) => ['score', 'issues', 'explain'].includes(component.id)),
-        { id: 'longest', component: 'Suggestion', label: LONGEST_LABEL },
-      ],
-      data: SURFACE_FIXTURE_INPUT.data,
-    };
+    const surface = { items: [...SURFACE_FIXTURE_INPUT.items.slice(0, -1), { suggest: LONGEST_LABEL }] };
     scripts = await mkdtemp(path.join(tmpdir(), 'frost-e2e-visual-surface-'));
     const file = path.join(scripts, 'script.json');
     await writeFile(file, JSON.stringify({ steps: [{ text: ['Here is what I found on this page.'], toolCalls: [{ toolName: 'show_surface', input: surface }] }, { text: ['The missing title is the first thing to fix.'] }] }));

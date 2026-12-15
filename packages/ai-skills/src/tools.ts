@@ -178,21 +178,14 @@ export const readAttachedTabTool = defineTool(
   }),
 );
 
-/**
- * Agent surfaces (plan `docs/plans/agent-surfaces.md`, Decisions 1 to 6): the model describes a card
- * with A2UI components. The input schema is the strict one in `agent-surfaces.schema.ts`; its JSON
- * Schema cannot say the whole input's bound, so the description states every limit in words.
- */
+// Agent Result Cards (specs/agent-surfaces.feature.md). Main supplies the A2UI graph.
 export const showSurfaceTool = defineTool(
   'show_surface',
   [
-    "Draws a small card in the user's agent panel, for a result that reads better as a card than as a paragraph: a score, the issues to fix first, and suggestions for what to ask next.",
-    'The components are A2UI (protocol v1.0): exactly one Column with the id "root", whose children list every other component once, in order. No Column inside another, no id used twice, and root is never a child.',
-    "MetricTile shows one number: label, value, an optional caption and an optional tone (neutral, good, warn or bad). IssueList shows issues, most severe first: an optional heading and issues, a list of { severity: error, warning or notice; title; optional detail }. Suggestion shows a suggested next message: its label.",
-    'A text may be written out or bound to data with {"@path": "/key"}, where key is a top-level key of data holding text or a number (a list of issues for issues). A suggestion\'s label is always written out.',
-    "Pressing a suggestion sends its label as the user's next message, exactly as written, and nothing else.",
-    `Limits: at most ${SURFACE.maxComponents} components counting the root, ${SURFACE.maxSuggestions} suggestions and ${SURFACE.maxIssues} issues in a list; every text 1 to ${SURFACE.maxTextChars} characters and not blank; a label 1 to ${SURFACE.maxLabelChars} characters with no space at either end and no two spaces in a row; ids and data keys 1 to ${SURFACE.maxKeyChars} letters, digits, _ or -; the whole input at most ${SURFACE.maxChars} characters as JSON; at most ${SURFACE.maxSurfacesPerTurn} cards in one turn. Over a limit the call is refused, never cut.`,
-    'Returns { shown: true } once the card is drawn, or { shown: false, refused } with the reason, so you can correct the call.',
+    'Draw a result card. List items in display order. Use label and value (as displayed text) for a metric, issues (most severe first) for a list, or suggest for a follow-up.',
+    "Pressing a suggestion sends its exact text as the user's next message and nothing else.",
+    `Use up to ${SURFACE.maxComponents - 1} items, ${SURFACE.maxSuggestions} suggestions and ${SURFACE.maxIssues} issues per list. Text must be nonblank and at most ${SURFACE.maxTextChars} characters. Suggestions allow ${SURFACE.maxLabelChars} characters with no leading, trailing or repeated spaces.`,
+    `Limit the JSON input to ${SURFACE.maxChars} characters and each turn to ${SURFACE.maxSurfacesPerTurn} cards. Returns shown and a reason if refused.`,
   ].join(' '),
   ShowSurfaceInputSchema,
 );
