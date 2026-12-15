@@ -1,0 +1,264 @@
+import { CLI_EXECUTABLES, isCliRoute, type CliRoute } from '@app/specs/agent-tools.spec';
+import { CLI_ARGS, cliStdin, parseCliReply } from './commands';
+import { cliEnv } from './env';
+import { CLI_LAUNCHER_LIMITS, CliFailure } from './failure';
+import { cliSearchFolders, resolveCliExecutable } from './resolve';
+
+// The launcher (acceptance `specs/agent-cli-launcher.feature.md`; detail in
+// `docs/plans/agent-cli-launcher.md`). One call runs the route's fixed executable once: no shell,
+// a fixed argument list, the prompt on stdin (then closed), an allowlisted environment, an empty
+// private working directory, stdout bounded and stderr discarded. The caller's abort signal (main's
+// proxy owns the deadline) stops it: `SIGTERM` to its process group, then `SIGKILL` after
+// `stopGraceMs` (Windows: the tree force-ended with `taskkill`). Every end signals the group, so
+// nothing the CLI started outlives the call, and removes the run's folder. A call settles once;
+// anything after is ignored.
+
+/** What `child_process.spawn` answers (the part used; tests pass fakes). */
+export interface CliChild {
+  readonly pid?: number | undefined;
+  readonly stdin: {
+    write(chunk: string): boolean;
+    end(): void;
+    on(event: 'error', listener: (error: unknown) => void): unknown;
+  } | null;
+  readonly stdout: { on(event: 'data', listener: (chunk: Buffer) => void): unknown } | null;
+  on(event: 'error', listener: (error: NodeJS.ErrnoException) => void): unknown;
+  on(event: 'exit' | 'close', listener: (code: number | null, signal: string | null) => void): unknown;
+  kill(signal?: NodeJS.Signals): boolean;
+}
+
+export interface CliSpawnOptions {
+  readonly cwd: string;
+  readonly env: Record<string, string>;
+  readonly stdio: readonly ['pipe', 'pipe', 'ignore'];
+  readonly shell: false;
+  readonly windowsHide: true;
+  readonly detached: boolean;
+}
+
+export type CliSpawn = (command: string, args: readonly string[], options: CliSpawnOptions) => CliChild;
+
+/** A run's private folder: `cwd` (empty) and `tmp` inside `root`, which is removed afterwards. */
+export interface CliRunDir {
+  readonly root: string;
+  readonly cwd: string;
+  readonly tmp: string;
+}
+
+export interface CliLauncherDeps {
+  readonly spawn: CliSpawn;
+  /** Whether `file` is a regular file this account may execute. */
+  readonly isExecutable: (file: string) => Promise<boolean>;
+  /** `PATH` as main has it. */
+  readonly pathEnv: string;
+  /** main's environment, read only through the allowlist. */
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /** The user's home folder. */
+  readonly home: string;
+  readonly platform: NodeJS.Platform;
+  readonly makeRunDir: () => Promise<CliRunDir>;
+  readonly removeDir: (dir: string) => Promise<void>;
+  /** Signals a POSIX process group (`process.kill(-pid, signal)`). */
+  readonly killGroup: (pid: number, signal: NodeJS.Signals) => void;
+  /** Force-ends a Windows process tree. */
+  readonly killTree: (pid: number) => void;
+  /** Tests only: a shorter grace period. */
+  readonly stopGraceMs?: number;
+}
+
+export interface CliLauncher {
+  cliAvailable(route: CliRoute): Promise<boolean>;
+  runCli(route: CliRoute, prompt: string, signal: AbortSignal): Promise<string>;
+}
+
+export function createCliLauncher(deps: CliLauncherDeps): CliLauncher {
+  const posix = deps.platform !== 'win32';
+  const graceMs = deps.stopGraceMs ?? CLI_LAUNCHER_LIMITS.stopGraceMs;
+
+  const resolve = (route: CliRoute) =>
+    resolveCliExecutable(CLI_EXECUTABLES[route], cliSearchFolders({ pathEnv: deps.pathEnv, platform: deps.platform, home: deps.home }), deps.platform, deps.isExecutable);
+
+  const removeQuietly = (dir: string) => {
+    deps.removeDir(dir).catch(() => undefined);
+  };
+
+  function run(route: CliRoute, executable: string, dir: CliRunDir, prompt: string, signal: AbortSignal): Promise<string> {
+    return new Promise<string>((resolvePromise, rejectPromise) => {
+      let child: CliChild;
+      try {
+        child = deps.spawn(executable, CLI_ARGS[route], {
+          cwd: dir.cwd,
+          env: cliEnv({ route, source: deps.env, platform: deps.platform, home: deps.home, tempDir: dir.tmp }),
+          stdio: ['pipe', 'pipe', 'ignore'],
+          shell: false,
+          windowsHide: true,
+          detached: posix,
+        });
+      } catch {
+        removeQuietly(dir.root);
+        rejectPromise(new CliFailure('spawn-failed', route));
+        return;
+      }
+
+      let settled = false;
+      let exited = false;
+      let gone = false;
+      let removed = false;
+      let terminating = false;
+      let exitCode: number | null = null;
+      let chunks: Buffer[] = [];
+      let size = 0;
+
+      const removeOnce = () => {
+        if (removed) return;
+        removed = true;
+        removeQuietly(dir.root);
+      };
+
+      const signalChild = (sig: NodeJS.Signals) => {
+        if (exited) return;
+        try {
+          child.kill(sig);
+        } catch {
+          // Already gone.
+        }
+      };
+
+      /** POSIX: the group, whether or not the leader has exited (its leftovers are still in it). */
+      const signalGroup = (sig: NodeJS.Signals) => {
+        if (typeof child.pid === 'number') {
+          try {
+            deps.killGroup(child.pid, sig);
+            return;
+          } catch {
+            // No such group any more: try the child itself.
+          }
+        }
+        signalChild(sig);
+      };
+
+      /** Stops the process and what it started, once; removes the folder once it has gone (or after a cap). */
+      const terminate = () => {
+        if (terminating) return;
+        terminating = true;
+        if (posix) {
+          signalGroup('SIGTERM');
+          const kill = setTimeout(() => signalGroup('SIGKILL'), graceMs);
+          (kill as { unref?: () => void }).unref?.();
+        } else if (!exited) {
+          // Windows has no process group to signal and an exited pid may be reused: only while it runs.
+          if (typeof child.pid === 'number') {
+            try {
+              deps.killTree(child.pid);
+            } catch {
+              // Fall through to the child itself.
+            }
+          }
+          signalChild('SIGKILL');
+        }
+        if (gone) removeOnce();
+        else {
+          const cap = setTimeout(removeOnce, graceMs * 2);
+          (cap as { unref?: () => void }).unref?.();
+        }
+      };
+
+      const onAbort = () => settle(() => rejectPromise(new CliFailure('aborted', route)));
+
+      function settle(finish: () => void) {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        chunks = [];
+        size = 0;
+        finish();
+        terminate();
+      }
+
+      signal.addEventListener('abort', onAbort, { once: true });
+
+      child.on('error', (error) => {
+        gone = true;
+        exited = true;
+        settle(() => rejectPromise(new CliFailure(error?.code === 'ENOENT' ? 'not-found' : 'spawn-failed', route)));
+        removeOnce();
+      });
+      child.on('exit', (code) => {
+        exited = true;
+        exitCode = code;
+        // What the CLI left running may hold stdout open: stop it so `close` follows.
+        terminate();
+      });
+      child.on('close', (code) => {
+        exited = true;
+        gone = true;
+        if (exitCode === null) exitCode = code;
+        if (!settled) {
+          const stdout = Buffer.concat(chunks).toString('utf8');
+          settle(() => {
+            if (exitCode !== 0) {
+              rejectPromise(new CliFailure('failed', route));
+              return;
+            }
+            try {
+              resolvePromise(parseCliReply(route, stdout));
+            } catch (error) {
+              rejectPromise(error instanceof CliFailure ? error : new CliFailure('bad-output', route));
+            }
+          });
+        }
+        if (terminating) removeOnce();
+      });
+
+      if (child.stdout === null || child.stdin === null) {
+        settle(() => rejectPromise(new CliFailure('spawn-failed', route)));
+        return;
+      }
+      child.stdout.on('data', (chunk: Buffer) => {
+        if (settled) return;
+        size += chunk.length;
+        if (size > CLI_LAUNCHER_LIMITS.maxStdoutBytes) {
+          settle(() => rejectPromise(new CliFailure('too-large', route)));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      // A CLI that closes stdin early (EPIPE) is judged by its exit, not by this.
+      child.stdin.on('error', () => undefined);
+      try {
+        child.stdin.write(cliStdin(route, prompt));
+        child.stdin.end();
+      } catch {
+        // Its exit decides.
+      }
+    });
+  }
+
+  return {
+    async cliAvailable(route) {
+      if (!isCliRoute(route)) return false;
+      return (await resolve(route)) !== null;
+    },
+
+    async runCli(route, prompt, signal) {
+      if (!isCliRoute(route)) throw new TypeError('unknown CLI route');
+      if (signal.aborted) throw new CliFailure('aborted', route);
+      if (typeof prompt !== 'string' || prompt.trim() === '') throw new CliFailure('bad-input', route);
+      if (Buffer.byteLength(prompt, 'utf8') > CLI_LAUNCHER_LIMITS.maxPromptBytes) throw new CliFailure('too-large', route);
+      const executable = await resolve(route);
+      if (executable === null) throw new CliFailure('not-found', route);
+      if (signal.aborted) throw new CliFailure('aborted', route);
+      let dir: CliRunDir;
+      try {
+        dir = await deps.makeRunDir();
+      } catch {
+        throw new CliFailure('spawn-failed', route);
+      }
+      if (signal.aborted) {
+        removeQuietly(dir.root);
+        throw new CliFailure('aborted', route);
+      }
+      return run(route, executable, dir, prompt, signal);
+    },
+  };
+}
