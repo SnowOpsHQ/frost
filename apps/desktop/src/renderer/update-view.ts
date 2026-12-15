@@ -78,8 +78,7 @@ export function updateBarView(state: UpdateState | null): UpdateBarView {
     case 'ready':
       return status.install === 'manual'
         ? { kind: 'ready', key: `ready:${status.version}`, text: updateReadyManualText(status.version), canShowFile: true }
-        : // `restart` is unreachable today (CURRENT_INSTALL_MODE): it offers nothing to click rather than a button that can't act.
-          { kind: 'ready', key: `ready:${status.version}`, text: updateReadyRestartText(status.version), canShowFile: false };
+        : { kind: 'ready', key: `ready:${status.version}`, text: updateReadyRestartText(status.version), canShowFile: false };
     case 'error':
       // Keyed by the state's version: an error after a new check (or any change) is a new notice, even
       // when the chrome never saw the states in between.

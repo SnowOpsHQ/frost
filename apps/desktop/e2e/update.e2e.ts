@@ -301,3 +301,33 @@ test('no-feed-no-update-ui', async () => {
   const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
   expect(await readdir(userData)).not.toContain(UPDATE_PREFS_FILE);
 });
+
+// Acceptance: specs/engine-updates.feature.md (about-engine)
+test('about-engine', async () => {
+  serveOffer();
+  feed.route('/frost-artifact', { body: BYTES });
+  await launch();
+  await stubShell();
+  const versions = await app!.evaluate(({ app }) => [app.getVersion(), process.versions.electron, process.versions.chrome]);
+  await menu('help-about');
+  const about = page.getByTestId('about-view');
+  await expect(about).toBeVisible();
+  for (const version of versions) await expect(about).toContainText(version!);
+  const automatic = about.getByRole('checkbox');
+  await expect(automatic).not.toBeChecked();
+  await automatic.check();
+  await expect(slot()).toHaveAttribute('data-update-status', 'idle');
+  await automatic.uncheck();
+  await expect(slot()).toHaveAttribute('data-update-status', 'off');
+  await about.getByRole('button', { name: 'Check for Updates' }).click();
+  await expect(about).toContainText(VERSION);
+  await page.getByTestId('update-later').click();
+  await about.getByRole('button', { name: 'Download' }).click();
+  await expect(about.getByRole('button', { name: 'Show file' })).toBeVisible();
+  await page.getByTestId('update-dismiss').click();
+  await page.getByTestId('about-view-close').click();
+  await runFromPalette('about frost', 'help.about');
+  await about.getByRole('button', { name: 'Show file' }).click();
+  await expect.poll(async () => (await shellRecord()).shown.length).toBe(1);
+  expect((await shellRecord()).opened).toEqual([]);
+});

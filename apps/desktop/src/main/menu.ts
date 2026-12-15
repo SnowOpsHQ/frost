@@ -204,7 +204,7 @@ export function appMenuTemplate(commands: AppMenuCommands, platform: NodeJS.Plat
   const appMenu: MenuItemConstructorOptions = {
     role: 'appMenu',
     submenu: [
-      { role: 'about' },
+      { id: 'app-about', label: 'About frost', click: (_item, win) => commands.showAbout?.(win?.id) },
       { type: 'separator' },
       settings,
       { type: 'separator' },

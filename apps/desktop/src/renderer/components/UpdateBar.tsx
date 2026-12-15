@@ -8,9 +8,8 @@ import { updateBarView, type UpdateBarView } from '../update-view';
 
 // The update notice of the browser chrome (spec `update-client.spec.ts`, Chrome; acceptance
 // `update-client.feature.md`, Chrome): a row under the find bar, shown only for an offer, a
-// download in progress, a verified download and an error (`updateBarView`). Every step is a button:
-// nothing downloads until Download, nothing is opened at all (Show file asks main to reveal the
-// verified file). Release notes are the signed manifest's plain text, rendered as a text node.
+// download in progress, a verified download and an error (`updateBarView`). Main handles scheduled downloads.
+// A restart always needs a click. Release notes are the signed manifest's plain text, rendered as a text node.
 // Styling is the bundled styles.css only (strict CSP).
 
 // The command palette's update actions (`update-palette.ts`), registered once at load.
@@ -92,9 +91,9 @@ function UpdateNotice({ view, onDismiss }: { readonly view: Exclude<UpdateBarVie
               </button>
             </>
           ) : null}
-          {view.kind === 'ready' && view.canShowFile ? (
-            <button type="button" className="update-button update-primary" data-testid="update-show-file" disabled={busy} onClick={() => act(updateActions.install)}>
-              {UPDATE_BAR_LABELS.showFile}
+          {view.kind === 'ready' ? (
+            <button type="button" className="update-button update-primary" data-testid={view.canShowFile ? 'update-show-file' : 'update-restart'} disabled={busy} onClick={() => act(updateActions.install)}>
+              {view.canShowFile ? UPDATE_BAR_LABELS.showFile : UPDATE_BAR_LABELS.restart}
             </button>
           ) : null}
         </div>

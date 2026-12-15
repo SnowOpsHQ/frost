@@ -218,7 +218,7 @@ export type HelpLink = keyof typeof HELP_URLS;
 export const FROST_REPOSITORY_URL = 'https://github.com/SnowOpsHQ/frost' as const;
 
 /** What a Help menu item does (`diagnostics`: Task 12's Export Diagnostics… sheet). */
-export type HelpMenuAction = 'explore' | 'feedback' | 'report-issue' | 'shortcuts' | 'whats-new' | 'link' | 'diagnostics';
+export type HelpMenuAction = 'explore' | 'feedback' | 'report-issue' | 'shortcuts' | 'whats-new' | 'about' | 'link' | 'diagnostics';
 
 export interface HelpMenuItem {
   readonly id: string;
@@ -243,6 +243,7 @@ export const HELP_MENU = {
     { id: 'help-explore', label: 'Explore frost', action: 'explore', group: 0 },
     { id: 'help-shortcuts', label: 'Keyboard Shortcuts', action: 'shortcuts', shortcut: SHORTCUTS_SHORTCUT, group: 0 },
     { id: 'help-whats-new', label: 'What’s New', action: 'whats-new', group: 0 },
+    { id: 'help-about', label: 'About frost', action: 'about', group: 0 },
     { id: 'help-frost', label: 'frost Help', action: 'link', link: 'help', group: 1 },
     { id: 'help-feedback', label: 'Send Feedback…', action: 'feedback', group: 1 },
     { id: 'help-report-issue', label: 'Report an Issue…', action: 'report-issue', group: 1 },
@@ -252,7 +253,7 @@ export const HELP_MENU = {
 } as const;
 
 /** The sheets Help opens in the chrome (`diagnostics`: Task 12's Export Diagnostics…). */
-export const HELP_SHEETS = ['explore', 'shortcuts', 'whats-new', 'diagnostics', 'feedback', 'report-issue'] as const;
+export const HELP_SHEETS = ['explore', 'shortcuts', 'whats-new', 'about', 'diagnostics', 'feedback', 'report-issue'] as const;
 export type HelpSheet = (typeof HELP_SHEETS)[number];
 
 /**
@@ -271,6 +272,7 @@ export const HELP_PALETTE_ACTIONS = [
   { id: 'help.explore', label: 'Explore frost', keywords: ['help', 'sample', 'audit', 'getting started', 'headings'] },
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', keywords: ['keys', 'hotkeys', 'help', 'cheat sheet'] },
   { id: 'help.whats-new', label: 'What’s new in frost', keywords: ['release notes', 'changelog', 'changes', 'version', 'help'] },
+  { id: 'help.about', label: 'About frost', keywords: ['version', 'chromium', 'electron', 'updates', 'help'] },
   { id: 'help.open-help', label: 'frost Help', keywords: ['docs', 'documentation', 'readme', 'support'] },
   { id: 'help.feedback', label: 'Send feedback', keywords: ['feature request', 'idea', 'suggestion', 'improvement', 'github'] },
   { id: 'help.report-issue', label: 'Report an issue', keywords: ['bug report', 'report a bug', 'support', 'github'] },

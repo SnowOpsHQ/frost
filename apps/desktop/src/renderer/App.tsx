@@ -28,6 +28,7 @@ import { ScreenshotEditorSheet } from './components/changes/ScreenshotEditor';
 import { hideStartHint } from './components/StartView';
 import { useExplore } from './components/Explore';
 import { ShortcutsSheet } from './components/ShortcutsView';
+import { AboutSheet } from './components/AboutView';
 import { WhatsNewSheet } from './components/WhatsNewView';
 import { FeedbackSheet } from './components/FeedbackView';
 import { DiagnosticsSheet } from './components/DiagnosticsView';
@@ -108,6 +109,7 @@ export function App() {
                 <ScreenshotEditorSheet historySeq={state?.historyViewSeq} onOpen={closeHistory} />
                 {explore.sheet}
                 <ShortcutsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
+                <AboutSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
                 <WhatsNewSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
                 <FeedbackSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />
                 <DiagnosticsSheet tab={tab} historySeq={state?.historyViewSeq} onOpen={closeHistory} />

@@ -32,10 +32,14 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   procedure `enforceSender` first, inputs and answers schema-checked), registered with one line.
 - **Easy to append.** `HELP_MENU.items` is a list with groups; Task 12 appends Export Diagnostics….
 
+## About frost
+- **Scenario: about-engine** — see `engine-updates.feature.md`. About frost uses the existing
+  update service and displays runtime versions, including when there is no feed.
+
 ## Menu (`apps/desktop/src/main/__tests__/menu.test.ts`)
 - **Scenario: help-menu-items** — on every platform the last top-level menu is Help (`role: 'help'`)
   with `HELP_MENU.items` in order and a separator between groups; Keyboard Shortcuts has
-  `CmdOrCtrl+/`; each item's click calls its command (Explore frost, shortcuts, What's New,
+  `CmdOrCtrl+/`; each item's click calls its command (Explore frost, shortcuts, What's New, About frost,
   Feedback, Report an Issue and diagnostics in the window the menu acted on, or a link with its `HelpLink`).
 - **Scenario: every-menu-accelerator-is-listed** — every accelerator the template sets (hidden
   alternates included), read in spec notation, is a key of `KEYBOARD_SHORTCUTS` on that platform.

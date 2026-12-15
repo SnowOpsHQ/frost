@@ -70,6 +70,7 @@ export function createHelpMain(deps: HelpMainDeps): HelpMain {
     menu: {
       showExplore: (windowId) => requests.show('explore', windowId),
       showShortcuts: (windowId) => requests.show('shortcuts', windowId),
+      showAbout: (windowId) => requests.show('about', windowId),
       showWhatsNew: (windowId) => requests.show('whats-new', windowId),
       // A menu click is a user gesture.
       openHelpLink: (link) => void openHelpLink({ link }, true, links),
