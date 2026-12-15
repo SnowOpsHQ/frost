@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_A11Y_RUN } from '@app/specs/seo-compliance.spec';
@@ -412,6 +412,7 @@ function PanelBody({
 }
 
 export function SeoSidebar({
+  sampleOutline,
   folded = false,
   onQuickOpen,
   tab,
@@ -425,6 +426,7 @@ export function SeoSidebar({
   readonly open: boolean;
   readonly response: SeoAuditResponse | null;
   readonly onOpenChange: (open: boolean) => void;
+  readonly sampleOutline?: ReactNode;
   readonly folded?: boolean;
   readonly onQuickOpen?: () => void;
   readonly jump?: PanelJump | null;
@@ -432,6 +434,7 @@ export function SeoSidebar({
   readonly notesGeneration?: number;
 }) {
   const [panel, setPanel] = useState<SeoPanelId>(DEFAULT_SEO_PANEL);
+  const sample = panel === 'overview' ? sampleOutline : null;
   // An in-sheet drill-down belongs only to the originating document and audit.
   const [inspection, setInspection] = useState<{ key: string; position: FindingPosition } | null>(null);
   const auditKey = (open || folded) && tab && response?.status === 'ready' ? `${tab.id}:${tab.documentSeq}:${response.audit.takenAt}:${response.audit.url}` : null;
@@ -518,7 +521,7 @@ export function SeoSidebar({
             <div className="seo-head-text">
               <h2 className="seo-head-title">{current.label}</h2>
               <span className="seo-head-sub" data-testid="seo-audit-url" title={isolatedTooltip(ready?.url ?? tab?.url ?? '')}>
-                {host || 'SEO audit'}
+                {sample ? 'Sample audit' : host || 'SEO audit'}
               </span>
             </div>
             {isAlwaysPinned(panel) ? null : (
@@ -560,7 +563,7 @@ export function SeoSidebar({
             </button>
           ) : null}
           <div className="seo-body">
-            <PanelBody tab={tab} panel={panel} response={response} notesGeneration={notesGeneration} onOpenPanel={openFromPanel} visible={open} position={position} />
+            {sample ?? <PanelBody tab={tab} panel={panel} response={response} notesGeneration={notesGeneration} onOpenPanel={openFromPanel} visible={open} position={position} />}
           </div>
           {ready && audited ? (
             <footer className="seo-foot">

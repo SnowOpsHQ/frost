@@ -223,12 +223,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   monogram, which shared the retired fill, moves to `--accent-soft` too. A hovered tile rings in
   `--accent` (it was an accent border) and lifts 1px over `--dur-fast`; a focused one takes
   `--focus-ring` beside a transparent 2px outline (forced colours drop the shadow and draw the
-  outline). The setup checklist under it (`help.css`), which read `--jump-tile-edge` for its border
-  and `--jump-tile-bg` for its fill, takes `--e-ring` and `--bg-surface` the same way. Its progress meter
-  (UI polish round 2, `help.feature.md`) is one 4px `--r-pill` segment per item on `--bg-active`,
-  filled `--ok` when done (a graphic, 3:1, as the step marks), kept under forced colours
-  (`FORCED_COLOURS_KEPT`) for the same reason; "Hide this checklist" is a chip-height `--text-muted`
-  text button that lays `--bg-hover` under itself on hover.
+  outline). The optional invitation uses muted body text and the same focused button
+  treatment as Explore frost. It has no setup meter.
 - **The agent panel** (every rule of `components/agent/agent.css`) follows the Migration notes and
   the approved agent screen, where they agree: Geist on the `--text-*` tokens (the panel's own text at `--text-body`, its title at `--text-title`, secondary lines at `--text-small`,
   code, the context meter and skill instructions at `--text-mono`, chips at `--text-micro`); the open
@@ -255,8 +251,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   `HEX_COLOUR_RATCHET` stay.
 - **Settings and Help** (every rule of `settings.css`, `settings-ai-checks.css`,
   `settings-data-sources.css`, `settings-locations.css` and `help.css`: the Settings sheet and its
-  sections; Help's sheet frame, keyboard shortcuts, What's New and Export Diagnostics; the new tab's
-  setup checklist) follow the Migration notes and the approved Settings screen, where they agree.
+  sections; Help's sheet frame, keyboard shortcuts, What's New and Export Diagnostics; Explore frost and the new tab's
+  optional invitation) follow the Migration notes and the approved Settings screen, where they agree.
   Settings is a `--bg-sheet` sheet (the screen's), set in Geist from `--text-body`: its title
   `--text-title`, section headings, questions and the Search Console headline `--text-heading`,
   secondary lines `--text-small`; sections are spaced by `--space-6` with no rule between them (the
@@ -297,10 +293,9 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   groups take `--text-caps`, their rows `--divider` rules (they were `--bg-active`), the key hints
   `--text-mono` (as the palette's); What's New `--text-heading` titles over `--divider` rules;
   Export Diagnostics' Save… is a Settings button and its report `--text-mono` on `--bg-subtle` at
-  `--r-sm` (the agent panel's code). The setup checklist's title is `--text-caps`, its rows
-  `--h-control` tall, its step marks 1px `--switch-off` rings (Later states: 1.5px, drawn as 1px) filled `--ok` (a graphic) when done, kept under forced colours (`FORCED_COLOURS_KEPT`), "Done"
-  `--ok-ink`, and its actions `--h-chip` pills on `--bg-surface` with `--e-raised` (hover lays
-  `--bg-hover` over them; it ringed them in `--accent`). A transparent outline forced colours draw goes
+  `--r-sm` (the agent panel's code). Explore frost uses the same Help frame, token type scale, pill controls
+  and an inset article. Highlighted headings have explicit level labels as well as outlines.
+  A transparent outline forced colours draw goes
   beside every `--focus-ring`. Settings' and Help's widths (`--settings-width`, `--settings-nav-width`,
   760px) stay layout constants. The workspace's layout (`workspace-layout.feature.md`) makes both
   rounded sheets in the page column (`--r-lg`, `--e-ring`). The visual baseline gains `help-shortcuts`.
@@ -1447,8 +1442,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   to `CanvasText` over its first two, a matching line that is not the current one. Every selector named is
   one of the stylesheet's.
 - **Scenario: status-marks-keep-their-colours-under-forced-colours** — for each `FORCED_COLOURS_KEPT`
-  entry (the SEO rail's dots, Overview's category marks: pass (a check), error, warning and notice; Help's
-  setup steps, done and not done; Schema's status
+  entry (the SEO rail's dots, Overview's category marks: pass (a check), error, warning and notice; Schema's status
   mark: valid, warnings, errors; a verdict's signal marks: pass, warning, error and neutral; Page Speed's
   live line: measuring or paused, live and unavailable; its navigation timing's phase swatches), in light and
   dark, the cascade over its `element` selectors with the `@media (forced-colors: active)` rules read

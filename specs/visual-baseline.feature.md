@@ -49,8 +49,8 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 ## States (`CAPTURES` in the test; each from the flow of the suite named)
 | Baseline | Test | State | Flow copied from |
 | --- | --- | --- | --- |
-| `new-tab` | new-tab | a fresh profile's empty tab: the start view, the sidebar's hint | `seo-sidebar` empty-tab-shows-hint |
-| `new-tab-jump-back-in` | jump-back-in-and-history | the new tab after five visits: "Jump back in" tiles | `browser-polish` new-tab-page-jump-back-in |
+| `new-tab` | new-tab | a fresh profile's empty tab: Start Search, sample invitation, the SEO Sheet’s hint | `seo-sidebar` empty-tab-shows-hint |
+| `new-tab-jump-back-in` | jump-back-in-and-history | the new tab after five visits with Jump Back In and no invitation | `browser-polish` new-tab-page-jump-back-in |
 | `history` | jump-back-in-and-history | the History sheet listing the same visits | `browser-polish` history-lists-searches-deletes-clears |
 | `seo-overview` | seo-overview | the guide page, sidebar on Overview (score, issues, AI readiness 3 of 4) | `seo-sidebar` good-page-scores-high |
 | `narrow-window` | narrow-window | the same at the window's 664px minimum (the chrome laid out 664 × 800, as `tabs` narrowest-window-keeps-the-row-whole does): the SEO sheet 280px wide, the agent collapsed (its toggle a chrome-row tool, no rail) | `workspace` narrow-window-keeps-the-sheets-whole |

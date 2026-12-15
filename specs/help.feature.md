@@ -1,8 +1,8 @@
-# Feature: Help, keyboard shortcuts, What's New and the setup checklist
+# Feature: Help, keyboard shortcuts, What's New and Explore frost
 
 Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHORTCUTS_SHORTCUT`,
 `WINDOW_SHORTCUTS`, `HELP_SHEETS`, `HELP_OPEN_RESULTS`, `HELP_PALETTE_ACTIONS`,
-`WHATS_NEW_SEEN_SETTING_KEY`, `SETUP_CHECKLIST_ITEMS`, `SETUP_CHECKLIST_STORAGE_KEY`) and
+`WHATS_NEW_SEEN_SETTING_KEY`, `EXPLORE_FROST`) and
 `specs/whats-new.schema.ts` (`ReleaseNotesSchema`, the `help.*` procedures' schemas). Phase 11 Task 11
 (SL-005, SL-117, SL-118, SL-126; plan Decisions 14–15). Each line maps to one named test.
 
@@ -12,7 +12,7 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   gesture: a menu click, or a click or key in the asking window for the palette), with nothing
   attached (no query string, no app or system data). The separate, opt-in Feedback sheet
   (`feedback.feature.md`) can open a reviewed GitHub draft. What's New reads notes bundled into the main
-  build; nothing is fetched. The setup checklist reads state the chrome already reads.
+  build. Explore frost is a bundled practice page.
 - **One shortcuts table.** `KEYBOARD_SHORTCUTS` is built from the features' own shortcut constants;
   only Close Window and Quit, which no feature names, are new (`WINDOW_SHORTCUTS`). The menu test
   checks it both ways, per platform.
@@ -35,8 +35,8 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 ## Menu (`apps/desktop/src/main/__tests__/menu.test.ts`)
 - **Scenario: help-menu-items** — on every platform the last top-level menu is Help (`role: 'help'`)
   with `HELP_MENU.items` in order and a separator between groups; Keyboard Shortcuts has
-  `CmdOrCtrl+/`; each item's click calls its command (shortcuts / What's New in the window the menu
-  acted on; a link with its `HelpLink`).
+  `CmdOrCtrl+/`; each item's click calls its command (Explore frost, shortcuts, What's New,
+  Feedback, Report an Issue and diagnostics in the window the menu acted on, or a link with its `HelpLink`).
 - **Scenario: every-menu-accelerator-is-listed** — every accelerator the template sets (hidden
   alternates included), read in spec notation, is a key of `KEYBOARD_SHORTCUTS` on that platform.
 - **Scenario: every-listed-shortcut-exists** — every key `KEYBOARD_SHORTCUTS` lists for a platform is
@@ -92,49 +92,31 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 - **Scenario: a-replacing-sheet-keeps-focus** (`renderer/__tests__/sheet-focus.test.ts`) — a Help sheet or
   Settings closed by another sheet opening does not give focus to the page: the new sheet keeps it; closed
   on its own with focus inside, it still does.
-- **Scenario: setup-checklist-done-states** (`renderer/__tests__/start-view.test.ts`) — the new-tab page
-  lists `SETUP_CHECKLIST_ITEMS`; agent ready, Search Console connected, a project besides Unfiled, and
-  the stored privacy / shortcuts marks show as done; each item's button opens where it is done. The
-  shortcuts mark is set when the shortcuts sheet opens, not by the click: while a sign-in waits for its
-  confirmation in Settings the sheet stays shut and the item stays undone (issue #25).
-- **Only what this build has (Decision, UI polish round 2).** Settings leaves out a section this build
-  has nothing for (`account-settings.feature.md`), so "Connect Search Console" would open Settings at
-  its top, on something else. While main says this build has no Search Console client (`gsc.watch`'s
-  `configured: false`) the checklist leaves that item out (`setupItemsShown`): "N of M done", the meter
-  and "every item done" count the items listed. Until main answers, every item shows. Rejected: keeping
-  the item with its button disabled (a step no one can take, counted against them forever).
-- **Scenario: setup-checklist-follows-the-build** (`start-view.test.ts`) — with Search Console not
-  configured the checklist lists every item but `search-console`, its progress and meter count those
-  items, and doing them all hides the checklist; configured, all five are listed.
-- **Scenario: setup-checklist-dismiss** (`start-view.test.ts`) — Hide this checklist stores
-  `dismissed` and the checklist is gone on every later new tab; when every item is done it is gone too.
-- **Scenario: setup-checklist-storage-tolerant** (`start-view.test.ts`) — a missing, malformed or
-  unreachable `SETUP_CHECKLIST_STORAGE_KEY` reads as nothing done and not dismissed.
-- **The checklist's layout (Decision, UI polish round 2).** The rows are one grid: the step mark, the
-  label and the action are columns shared by every row (CSS subgrid), and each action is as wide as the
-  widest, so the actions' left and right edges line up instead of each pill hugging the card's right
-  edge at its own width; "Done" sits in that column too. A card narrower than
-  `SETUP_CHECKLIST_COLUMNS_MIN_PX` (its content box: the page area beside the SEO sidebar in a narrow
-  window) puts each action under its label, at the label's left edge, at its own width, and "N of M
-  done" on its own line under the title and Hide (so Hide never wraps onto a line alone). Rejected:
-  shorter action labels (they name where each one goes); one fixed button width (it clips
-  "Open Search Console settings" or wastes room on "Open projects").
-- **Progress at a glance (Decision, UI polish round 2).** Under the header, a meter of one segment per
-  item that fills from the start (left): with N items done its first N segments are filled (`--ok`, as
-  the step marks), whichever items they are, so it reads as progress, not as a map of the list (filled
-  in the items' order it showed gaps, e.g. only the last two segments with items 4 and 5 done); it is decorative
-  (`aria-hidden`): "N of M done" beside the title says it in words. "Hide this checklist" is a quiet
-  chip-height text button at the header's end (`--text-muted`, `--bg-hover` on hover), so it reads as a
-  control, not a caption. Rejected: a percentage or a ring (one more number beside "N of M done"); moving
-  Hide to a footer (a row for one link).
-- **Scenario: setup-checklist-meter** (`start-view.test.ts`) — the meter has one segment per item, and
-  with N items done exactly its first N segments are filled, whichever items are done (e.g. the
-  privacy item alone fills the first); it is hidden from assistive technology.
-- **Scenario: setup-checklist-layout** (e2e `browser-polish.e2e.ts`) — in a card at
-  least `SETUP_CHECKLIST_COLUMNS_MIN_PX` wide every action has the same left and right edge and sits
-  right of its label; in a narrower one (the window's minimum with the SEO sidebar open) each action's
-  left edge is its label's; at both, no text is cut (start-view-column), with and without "Jump back in"
-  shown.
+
+## Explore frost (supersedes the new-tab checklist in Phase 11, Decision 15)
+
+- **Scenario: start-view-first-audit** (renderer `start-view.test.ts`) — keep Start Search and the
+  focused Address Bar available without setup. On a fresh empty tab offer a short explanation and one
+  optional sample action, then a quiet dismissal. No checklist, meter, agent or project queries.
+  Jump Back In takes priority when visits exist. Remember dismissal (including a prior checklist
+  dismissal) or the first successful real audit across launches with a local boolean only. Ignore
+  malformed storage, retain the choice in memory if storage fails, and return focus to Start Search
+  after dismissal. Sample use, failed loads and pending audits do not count.
+- **Scenario: explore-sample-audit** (renderer `start-view.test.ts`, e2e `browser-polish.e2e.ts`) —
+  the Start View action, Help › Explore frost and the Command Palette open one Help Page-Column Sheet
+  using the existing focus, Escape, sign-in and sheet replacement behavior. Help stays available after
+  dismissal. Use a clearly labeled, bundled sample article. No navigation, web view, network contact,
+  capture, model use, added history or Jump Back In entry. It never edits the open page.
+  A single heading order check uses the same detector as `heading-level-skipped` in `seo-rules.feature.md`.
+  Show the skipped level, explain why it matters and offer a fix. Users can toggle visible H1/H3/H2
+  labels and outlines and try changing the H3 to H2. Recheck the actual heading sequence, announce
+  the result, allow undo and reset on close. Trying the fix directly reveals the labels for comparison
+  unless the user explicitly hid them. On a blank tab with Overview visible, show the matching
+  outline there too. The practice page works independently with the SEO Sheet collapsed. Keep optional
+  tools behind a disclosure, with Search Console only when configured.
+- **Scenario: explore-return** (e2e `browser-polish.e2e.ts`) — exit to the Address Bar, navigate normally,
+  and see Jump Back In on the next new tab. Reopen from Help or the palette. A new tab closes the sample.
+  The sheet and its controls reflow at the minimum window width.
 
 ## End to end (`apps/desktop/e2e/browser-polish.e2e.ts`)
 - **Scenario: help-shortcuts-sheet** — Help › Keyboard Shortcuts opens the sheet listing every group;
@@ -144,6 +126,3 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 - **Scenario: whats-new-after-version-change** — a first launch shows no What's New; after the
   stored version is changed, the next launch shows it with the running version's notes; closed, the
   launch after shows nothing.
-- **Scenario: setup-checklist** — a fresh profile's new tab (this suite's build has no Search Console
-  client) lists the items `setupItemsShown(false)` names, none done, and no Search Console item; Show shortcuts opens the shortcuts sheet and marks that item done (the
-  meter's first segment fills); Hide this checklist removes it from later new tabs.

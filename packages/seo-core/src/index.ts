@@ -3,6 +3,7 @@
 // runtime, so main and the chrome renderer can both import it.
 export { countSeverities, pageFacts, panelStatus, rankFindings, runAudit, scoreAudit, scoreBand } from './audit';
 export { RULES } from './rules';
+export { skippedHeadingLevels } from './rules/body';
 export { copyValueOf } from './copy-values';
 // The Images, Headings and Speed tables as CSV (Phase 11 Task 1, `seo-exports.spec.ts`).
 export { exportCsv, headingsCsv, imagesCsv, speedCsv, type CsvExport } from './exports';

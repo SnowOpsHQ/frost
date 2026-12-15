@@ -723,13 +723,6 @@ export const FORCED_COLOURS_KEPT = [
   // The navigation timing's legend: each phase's swatch is its bar's shade (SVG fills, which forced
   // colours leave as they are), so the key keeps it too.
   { stylesheet: 'styles.css', element: ['.seo-speed-swatch'], why: 'Page Speed\'s navigation timing legend: a phase\'s swatch, the shade of its bar' },
-  // Later states (round 1): Help's setup checklist. Forced colours repainted the done step's --ok disc as the
-  // canvas, so a step done and one not done were the same ring; the marks keep their colours there.
-  { stylesheet: 'help.css', element: ['.setup-check'], why: 'Help\'s setup checklist: a step not done (a --switch-off ring)' },
-  { stylesheet: 'help.css', element: ['.setup-check', ".setup-item[data-done='true'] .setup-check"], why: 'Help\'s setup checklist: a step done (an --ok disc)' },
-  // UI polish round 2: the checklist's progress meter, a segment per item, filled --ok as its step's mark.
-  { stylesheet: 'help.css', element: ['.setup-meter-step'], why: 'Help\'s setup checklist meter: a step not done (a --bg-active segment)' },
-  { stylesheet: 'help.css', element: ['.setup-meter-step', ".setup-meter-step[data-done='true']"], why: 'Help\'s setup checklist meter: a step done (an --ok segment)' },
 ] as const satisfies readonly ForcedColoursBusy[];
 
 /**
@@ -792,7 +785,7 @@ export const SIGNAL_SURFACES = [
   { name: 'Help', stylesheet: 'help.css', selectorPrefix: '.help' },
   { name: 'Help: keyboard shortcuts', stylesheet: 'help.css', selectorPrefix: '.shortcuts' },
   { name: "Help: What's New", stylesheet: 'help.css', selectorPrefix: '.whats-new' },
-  { name: 'Help: the setup checklist', stylesheet: 'help.css', selectorPrefix: '.setup' },
+  { name: 'Help: Explore frost', stylesheet: 'help.css', selectorPrefix: '.explore' },
   { name: 'Help: Export Diagnostics', stylesheet: 'help.css', selectorPrefix: '.diagnostics' },
   // The SEO sidebar's frame (specs/seo-sidebar.feature.md: the sidebar, its rail, "More panels", the
   // header, body and footer, the pin and collapse tools), the parts every panel shares (cards, section
@@ -1427,7 +1420,7 @@ export const CONTRAST_PAIRS = [
   // plan chip (--text-muted on --bg-subtle), notices (--warn-ink on --warn-soft over the sheet and a
   // card), errors (--danger-ink on the sheet and a card) and the diagnostics report (--text on
   // --bg-subtle). New with it: what drew --ok as text now draws --ok-ink.
-  { fg: '--ok-ink', bg: '--bg-surface', min: 4.5, why: 'Settings\' key and plan status, the account\'s feature marks and the setup checklist\'s "Done" (12–13px, was --ok) on a card (4.5:1)' },
+  { fg: '--ok-ink', bg: '--bg-surface', min: 4.5, why: 'Settings\' key and plan status, the account\'s feature marks and the sample confirmation (12–13px, was --ok) on a card (4.5:1)' },
   { fg: '--ok-ink', bg: '--bg-sheet', min: 4.5, why: 'Settings\' Search Console headline when connected (15px, was --ok) on the Settings sheet (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'Settings\' close button, hovered: its --text-muted icon on --bg-hover over the sheet (graphics, 3:1)' },
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-surface', min: 3, why: 'Help\'s close button, hovered: its --text-muted icon on --bg-hover over the page card (graphics, 3:1)' },
@@ -2604,17 +2597,6 @@ export const STATE_EDGES = [
     rest: 'canvas',
     why: 'a profiled tab that needs a reload and whose profile failed: failed (solid) wins',
   },
-  // Later states: Help's setup checklist, a step not done yet: a whole-pixel --switch-off ring (it was 1.5px,
-  // which Chromium drew as 1px at 1× and 1.5px, three device pixels, at 2×); done, an --ok disc.
-  {
-    stylesheet: 'help.css',
-    element: ['.setup-check'],
-    edge: '--switch-off',
-    style: 'solid',
-    width: '1px',
-    fills: [{ bg: '--bg-surface' }],
-    why: 'Help\'s setup checklist: a step not done yet, a 1px --switch-off ring on its card',
-  },
 ] as const satisfies readonly StateEdge[];
 
 /**
@@ -2622,8 +2604,8 @@ export const STATE_EDGES = [
  * (`--bg-surface` in a `--bg-surface` card) or nearly so (on the `--bg-sheet` sheet), and empty it
  * holds no text. Signal's field outline, `--e-raised`, is about 1.1:1 against the card in light and
  * 1.34:1 in dark, so an empty Settings field (Host, Port, Username, …) could barely be seen (issue #25).
- * These fields draw a solid border in `edge` instead, the colour the switch's off track and the setup
- * checklist's ring already take for 3:1 on a card. For each entry the cascade over `element` in
+ * These fields draw a solid border in `edge` instead, the colour the switch's off track
+ * already takes for 3:1 on a card. For each entry the cascade over `element` in
  * `stylesheet` resolves `border-color` to `var(<edge>)`, `border-style` to `solid` and `border-width` to
  * `width`, in light and dark, and `box-shadow` to `none` (the border is the whole edge: `--e-raised`'s
  * ring outside it would double it in dark); for each of `fills` (the field's own fill and what lies
@@ -2786,16 +2768,8 @@ export const FOCUS_RING_RULES = [
     element: ['.settings-segment', ".settings-segment[aria-disabled='true']", '.settings-segment:focus-visible'],
     why: 'a retention while its call runs (aria-disabled, still focusable), focused: it fades only while not focused',
   },
-  {
-    stylesheet: 'help.css',
-    element: ['.setup-action', '.setup-action:hover', '.setup-action:focus-visible'],
-    why: 'a setup checklist action, focused and hovered',
-  },
-  {
-    stylesheet: 'help.css',
-    element: ['.setup-dismiss', '.setup-dismiss:hover', '.setup-dismiss:focus-visible'],
-    why: 'the setup checklist\'s "Hide this checklist", focused and hovered: its --bg-hover fill keeps the ring',
-  },
+  { stylesheet: 'help.css', element: ['.explore-button', '.explore-button:hover', '.explore-button:focus-visible'], why: 'an Explore frost action, focused and hovered' },
+  { stylesheet: 'help.css', element: ['.explore-link', '.explore-link:hover', '.explore-link:focus-visible'], why: 'an optional tool or dismissal, focused and hovered' },
   // The browser chrome (its surface PR): the shared `.tool` (the toolbar's, and the agent panel's and
   // SEO sidebar's header tools), the tabs, the new-tab button, the address bar and the permission prompt.
   { stylesheet: 'styles.css', element: ['.tool', TOOL_HOVER, '.tool:focus-visible'], why: 'a toolbar tool, focused and hovered' },

@@ -1,6 +1,6 @@
 import { IMAGE_ALT_MAX_CHARS, IMAGE_OVERSIZE_FACTOR, THIN_CONTENT_WORDS, URL_MAX_CHARS } from '@app/specs/seo-rules.spec';
 import { isLazyInFirstViewport, isOversized, lacksDimensions } from '../images';
-import type { FindingDetails, PageImage, PageSnapshot } from '../types';
+import type { FindingDetails, PageHeading, PageImage, PageSnapshot } from '../types';
 import { characters, details, fact, formatCount, parseUrl, tokens, withoutFragment } from '../util';
 
 // Checks on the document's body (headings, text, images, links) and on the page URL (catalog:
@@ -26,6 +26,17 @@ function pagePath(s: PageSnapshot): string {
   return parseUrl(s.url)?.pathname ?? '';
 }
 
+// Shared with the local Explore frost example. A shallower heading may skip any number of levels.
+export function skippedHeadingLevels(headings: readonly PageHeading[]): string[] {
+  const skips: string[] = [];
+  for (let i = 1; i < headings.length; i++) {
+    const before = headings[i - 1]!;
+    const heading = headings[i]!;
+    if (heading.level > before.level + 1) skips.push(`H${before.level} → H${heading.level}: ${heading.text || '(empty)'}`);
+  }
+  return skips;
+}
+
 export const BODY_CHECKS = {
   'h1-missing': (s) => (s.headings.some((h) => h.level === 1) ? null : details([fact('H1 headings', 'None')])),
   'h1-multiple': (s) => {
@@ -37,12 +48,7 @@ export const BODY_CHECKS = {
     return empty.length > 0 ? details([fact('Empty H1 headings', formatCount(empty.length))], [], empty.length) : null;
   },
   'heading-level-skipped': (s) => {
-    const skips: string[] = [];
-    for (let i = 1; i < s.headings.length; i++) {
-      const before = s.headings[i - 1]!;
-      const heading = s.headings[i]!;
-      if (heading.level > before.level + 1) skips.push(`H${before.level} → H${heading.level}: ${heading.text || '(empty)'}`);
-    }
+    const skips = skippedHeadingLevels(s.headings);
     return skips.length > 0 ? details([fact('Skips', formatCount(skips.length))], skips, skips.length) : null;
   },
 

@@ -9,6 +9,7 @@ import { HELP_MENU, shortcutToAccelerator, type HelpLink, type HelpMenuItem } fr
 
 /** What the Help menu runs; optional so other fakes need not grow. */
 export interface HelpMenuCommands {
+  showExplore?(windowId?: number): void;
   /** The keyboard shortcuts screen, in window `windowId` (the menu's; else the focused one). */
   showShortcuts?(windowId?: number): void;
   /** What's New, in window `windowId`. */
@@ -28,6 +29,8 @@ function itemFor(item: HelpMenuItem, commands: HelpMenuCommands): MenuItemConstr
     case 'feedback':
     case 'report-issue':
       return { ...base, click: (_item, win) => commands.showFeedback?.(win?.id, action) };
+    case 'explore':
+      return { ...base, click: (_item, win) => commands.showExplore?.(win?.id) };
     case 'shortcuts':
       return { ...base, click: (_item, win) => commands.showShortcuts?.(win?.id) };
     case 'whats-new':

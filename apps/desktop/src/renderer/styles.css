@@ -879,7 +879,7 @@ input {
 /* Signal (specs/design-tokens.feature.md, The new-tab view): flat --bg-surface, no gradient wash; the
    FrostMark in --accent, the wordmark and the search field on the --text-* type tokens (Geist). One
    centred column (specs/browser-polish.feature.md, New-tab page) that scrolls rather than clipping when
-   "Jump back in" and the setup checklist make it taller than the page. */
+   "Jump back in" makes it taller than the page. */
 .start {
   position: absolute;
   inset: 0;
@@ -920,7 +920,7 @@ input {
 }
 
 /* The search field (UI polish round 2): the address bar's face, larger. As wide as "Jump back in" and the
-   checklist under it; the label is the pill, so a click anywhere on it (the glyph too) focuses the input. */
+   sample invitation under it; the label is the pill, so a click anywhere on it (the glyph too) focuses the input. */
 .start-search {
   width: min(640px, 92%);
   margin-top: var(--space-5);
