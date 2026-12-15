@@ -543,6 +543,78 @@
   font: var(--text-small);
 }
 
+/* agent-model-logos.feature.md. Vite embeds only these eight SVGs in the stylesheet.
+   Monochrome masks follow the theme. The three colour marks keep their original colours. */
+.agent-logo {
+  display: block;
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  pointer-events: none;
+  object-fit: contain;
+}
+
+.agent-logo:is([data-logo='anthropic'], [data-logo='openai'], [data-logo='pi'], [data-logo='vercel'], [data-logo='xai']) {
+  background-color: var(--text);
+  mask: none center / contain no-repeat;
+}
+
+.agent-logo[data-logo='anthropic'] {
+  mask-image: url('@lobehub/icons-static-svg/icons/anthropic.svg?inline');
+}
+
+.agent-logo[data-logo='openai'] {
+  mask-image: url('@lobehub/icons-static-svg/icons/openai.svg?inline');
+}
+
+.agent-logo[data-logo='pi'] {
+  mask-image: url('@lobehub/icons-static-svg/icons/pi.svg?inline');
+}
+
+.agent-logo[data-logo='vercel'] {
+  mask-image: url('@lobehub/icons-static-svg/icons/vercel.svg?inline');
+}
+
+.agent-logo[data-logo='xai'] {
+  mask-image: url('@lobehub/icons-static-svg/icons/xai.svg?inline');
+}
+
+.agent-logo[data-logo='claude'] {
+  content: url('@lobehub/icons-static-svg/icons/claude-color.svg?inline');
+}
+
+.agent-logo[data-logo='antigravity'] {
+  content: url('@lobehub/icons-static-svg/icons/antigravity-color.svg?inline');
+}
+
+.agent-logo[data-logo='google'] {
+  content: url('@lobehub/icons-static-svg/icons/google-color.svg?inline');
+}
+
+.agent-chat-logo .agent-logo {
+  width: var(--h-control);
+  height: var(--h-control);
+}
+
+/* Keep the select native and clickable across its full width, including under the logo. */
+.agent-logo-field {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+}
+
+.agent-logo-field .agent-logo {
+  position: absolute;
+  inset-inline-start: var(--space-4);
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.agent-logo + .agent-select {
+  padding-inline-start: calc(var(--space-4) + var(--icon-size) + var(--space-2));
+}
+
 /* Fields and selects: --bg-surface with --e-raised (no border), --r-sm inside cards. */
 .agent-select,
 .agent-text-field {

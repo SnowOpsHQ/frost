@@ -8,6 +8,7 @@ import {
   AGENT_KEY_UNSET_LABEL,
   AGENT_MCP_APPROVAL_NOTE,
   AGENT_MODEL_LABELS,
+  AGENT_MODEL_LOGOS,
   AGENT_MODEL_PROVIDER_LABELS,
   AGENT_PANEL_STORAGE_KEY,
   AGENT_REASONING_HINT,
@@ -21,6 +22,7 @@ import {
   AGENT_TRACE_OTHER,
   AGENT_TRACE_STATE_TITLES,
   AGENT_TRACE_TITLES,
+  type AgentLogoName,
 } from '@app/specs/agent-panel.spec';
 import { isReasoningEffort, type ReasoningEffort } from '@app/specs/agent-reasoning.spec';
 import { CREDENTIAL_SLOTS, routeCredentialSlot, type CredentialSlot } from '@app/specs/agent-proxy.spec';
@@ -28,6 +30,7 @@ import {
   CHATGPT_SIGN_IN_ERROR_MESSAGES,
   CHATGPT_UI,
   chatgptFailureMessage,
+  isChatgptModelId,
   type ChatgptAccountView,
   type ChatgptAuthState,
   type ChatgptFailure,
@@ -355,6 +358,14 @@ export function contextMeter(active: Pick<AgentActiveChatView, 'contextTokens' |
 // ---- Settings --------------------------------------------------------------------------------
 
 export const routeLabel = (route: ModelRoute): string => AGENT_ROUTE_LABELS[route] ?? route;
+/** A catalogue lab or the maker of a local program. Never infer a logo from a display name. */
+export function modelLogo(modelId: AgentModelId): AgentLogoName | null {
+  if (isChatgptModelId(modelId)) return AGENT_MODEL_LOGOS.chatgpt;
+  if (isCliModelId(modelId)) return AGENT_MODEL_LOGOS[cliRouteOf(modelId)];
+  const provider = modelProvider(modelId);
+  return provider === null ? null : AGENT_MODEL_LOGOS[provider];
+}
+
 /** A model's name: the catalogue's, or for a ChatGPT model its account list's `display_name` (`setup.chatgpt.models`). */
 export function modelLabel(modelId: AgentModelId, chatgptModels: readonly ChatgptModelView[] = []): string {
   if (isAllowedModelId(modelId)) return AGENT_MODEL_LABELS[modelId] ?? modelId;

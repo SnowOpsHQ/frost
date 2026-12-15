@@ -289,6 +289,20 @@ describe('the message box on AI Elements', () => {
     await flush();
   };
 
+  // Acceptance: specs/agent-model-logos.feature.md
+  test('agent-model-menu-logos', async () => {
+    box({ setup: setup({ ready: true }) });
+    const model = one(AGENT_CHAT_TEST_IDS.modelMenu)!;
+    const logo = (node: HTMLElement) => node.querySelector('[data-logo][aria-hidden="true"]')?.getAttribute('data-logo');
+    expect(logo(model)).toBe('anthropic');
+    await open(model);
+    expect(inDocument(AGENT_CHAT_TEST_IDS.modelOption).map(logo)).toEqual(['anthropic', 'anthropic', 'openai', 'openai']);
+    box({ setup: setup({ ready: true, modelId: 'openai/gpt-5' }) });
+    expect(logo(model)).toBe('openai');
+    box({ setup: setup({ route: 'chatgpt', allowedModels: [] }) });
+    expect(one(AGENT_CHAT_TEST_IDS.modelMenu)).toBeNull();
+  });
+
   test('toolbar-model-and-effort-menus', async () => {
     const ready = setup({ ready: true });
     box({ setup: ready });

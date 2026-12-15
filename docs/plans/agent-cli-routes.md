@@ -7,6 +7,13 @@ frost. The CLI remains responsible for authentication, billing, network access a
 keeps. frost never reads a CLI token, runs a login, forwards a frost key, or falls back to another
 route. Existing defaults stay unchanged. A detected executable does not guarantee sign-in or quota.
 
+Agent Settings shows the program logo beside the selected route. The Model field and the
+Agent Composer identify the program's maker for a local default, since the program chooses the
+underlying model. For AI Gateway the route stays Vercel while the model logo follows the
+selected lab. The [logo specification](../../specs/agent-model-logos.feature.md) lists the
+mappings. The desktop build bundles eight assets from [Lobe Icons](https://github.com/lobehub/lobe-icons)
+so opening the Agent Panel never contacts an icon service.
+
 A user-initiated turn can use the same history, skills, attached tabs and approved tools as other
 routes. The runtime encodes one model step as text for the CLI. A structured request for a frost
 tool goes through the usual runtime validation, main-process broker and approval UI. The CLI's own

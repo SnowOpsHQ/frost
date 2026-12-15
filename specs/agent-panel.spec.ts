@@ -75,6 +75,42 @@ export const AGENT_ROUTE_LABELS: Readonly<Record<ModelRoute, string>> = {
   pi: 'Pi',
 };
 
+/** Agent Settings and the Agent Composer (`agent-model-logos.feature.md`). */
+export const AGENT_ROUTE_LOGOS = {
+  gateway: 'vercel',
+  'byok-anthropic': 'anthropic',
+  'byok-openai': 'openai',
+  chatgpt: 'openai',
+  'claude-code': 'claude',
+  antigravity: 'antigravity',
+  pi: 'pi',
+} as const satisfies Readonly<Record<ModelRoute, string>>;
+
+export const AGENT_MODEL_LOGOS = {
+  anthropic: 'anthropic',
+  openai: 'openai',
+  google: 'google',
+  spacexai: 'xai',
+  chatgpt: 'openai',
+  'claude-code': 'anthropic',
+  antigravity: 'google',
+  pi: 'pi',
+} as const satisfies Readonly<Record<ModelProvider | CliRoute | 'chatgpt', string>>;
+
+export type AgentLogoName = (typeof AGENT_ROUTE_LOGOS)[ModelRoute] | (typeof AGENT_MODEL_LOGOS)[keyof typeof AGENT_MODEL_LOGOS];
+
+/** The complete set of local SVG files agent.css can reference from @lobehub/icons-static-svg. */
+export const AGENT_LOGO_FILES = {
+  anthropic: 'anthropic.svg',
+  antigravity: 'antigravity-color.svg',
+  claude: 'claude-color.svg',
+  google: 'google-color.svg',
+  openai: 'openai.svg',
+  pi: 'pi.svg',
+  vercel: 'vercel.svg',
+  xai: 'xai.svg',
+} as const satisfies Readonly<Record<AgentLogoName, string>>;
+
 /**
  * The route select's two groups (`agent-cli-panel.feature.md`, cli-route-options): the routes frost
  * reaches over HTTP with a key or the ChatGPT plan (`HTTP_MODEL_ROUTES`), then the installed programs

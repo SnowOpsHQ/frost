@@ -13,6 +13,7 @@ import {
   composerKey,
   enabledSkills,
   modelLabel,
+  modelLogo,
   modelOptionGroups,
   pickedSkill,
   pickerSkills,
@@ -30,6 +31,7 @@ import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { AgentContextMeter } from './AgentContextMeter';
+import { AgentLogo } from './AgentLogo';
 import { SendIcon, StopSquareIcon } from './agent-icons';
 
 // The message box (`agent-panel.feature.md`, Composer and Message box; plan docs/plans/agent-ai-elements.md,
@@ -219,6 +221,7 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
     <>
       <DropdownMenu open={open === 'model' && !disabled} onOpenChange={openChange('model')} disabled={disabled}>
         <DropdownMenuTrigger data-testid={AGENT_CHAT_TEST_IDS.modelMenu} aria-label={AGENT_TOOLBAR_WORDS.modelMenu + ': ' + model} title={AGENT_TOOLBAR_WORDS.modelMenu} disabled={disabled}>
+          <AgentLogo name={modelLogo(setup.modelId)} />
           <span className="tw:min-w-0">{model}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent aria-label={AGENT_TOOLBAR_WORDS.modelMenu}>
@@ -233,7 +236,10 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
                 {group.label !== null ? <DropdownMenuLabel>{group.label}</DropdownMenuLabel> : null}
                 {group.options.map((option) => (
                   <DropdownMenuRadioItem key={option.value} value={option.value} data-testid={AGENT_CHAT_TEST_IDS.modelOption} data-value={option.value}>
-                    {option.label}
+                    <span className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
+                      <AgentLogo name={modelLogo(option.value)} />
+                      <span className="tw:min-w-0">{option.label}</span>
+                    </span>
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuGroup>

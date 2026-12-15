@@ -63,6 +63,43 @@ afterEach(() => {
   host.remove();
 });
 
+describe('specs/agent-model-logos.feature.md', () => {
+  const logo = (field: 'agent-route' | 'agent-model') => byTestId(field)?.parentElement?.querySelector('[data-logo][aria-hidden="true"]')?.getAttribute('data-logo');
+
+  test('agent-lab-logos', () => {
+    for (const [modelId, lab] of [
+      ['anthropic/claude-sonnet-5-5', 'anthropic'],
+      ['openai/gpt-5', 'openai'],
+      ['google/gemini-4-argon', 'google'],
+      ['spacexai/grok-4.7', 'xai'],
+    ] as const) {
+      render(settings(setup({ modelId, allowedModels: [modelId] })));
+      expect(logo('agent-route')).toBe('vercel');
+      expect(logo('agent-model')).toBe(lab);
+      expect((byTestId('agent-model') as HTMLSelectElement).labels?.[0]?.textContent).toBe('Model');
+    }
+    const modelId = 'chatgpt/gpt-5.5';
+    render(settings(setup({ route: 'chatgpt', modelId, allowedModels: [modelId], chatgpt: { account: setup().chatgpt.account, models: [{ id: modelId, label: 'Claude' }] } })));
+    expect(logo('agent-route')).toBe('openai');
+    expect(logo('agent-model')).toBe('openai');
+    expect(byTestId('agent-model')?.textContent).toBe('Claude');
+    render(settings(setup({ route: 'byok-anthropic' })));
+    expect(logo('agent-route')).toBe('anthropic');
+    render(settings(setup({ route: 'byok-openai', modelId: 'openai/gpt-5' })));
+    expect(logo('agent-route')).toBe('openai');
+  });
+
+  test('agent-program-logos', () => {
+    for (const [route, program, maker] of [['claude-code', 'claude', 'anthropic'], ['antigravity', 'antigravity', 'google'], ['pi', 'pi', 'pi']] as const) {
+      render(settings(onCli(route, false)));
+      expect(logo('agent-route')).toBe(program);
+      expect(logo('agent-model')).toBe(maker);
+      render(createElement(AgentChat, { active: null, running: false, setup: onCli(route, true), notice: null, onOpenSettings: () => undefined }));
+      expect(byTestId('agent-empty')?.querySelector('[data-logo][aria-hidden="true"]')?.getAttribute('data-logo')).toBe(program);
+    }
+  });
+});
+
 describe('route options', () => {
   test('cli-route-options', () => {
     expect(AGENT_ROUTE_LABELS['claude-code']).toBe('Claude Code');

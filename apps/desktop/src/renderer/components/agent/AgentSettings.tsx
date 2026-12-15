@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHATGPT_UI } from '@app/specs/agent-chatgpt.spec';
-import { AGENT_CLI_WORDS } from '@app/specs/agent-panel.spec';
+import { AGENT_CLI_WORDS, AGENT_ROUTE_LOGOS } from '@app/specs/agent-panel.spec';
 import type { CredentialSlot } from '@app/specs/agent-proxy.spec';
 import type { ChatRetention } from '@app/specs/agent-data.spec';
 import type { AgentSetupView } from '@app/specs/agent-session.spec';
@@ -8,6 +8,7 @@ import { isCliRoute, type AgentModelId, type CliRoute, type ModelRoute } from '@
 import type { AgentMcpView } from '@app/specs/agent-mcp.spec';
 import { agentActions } from '../../agent-actions';
 import { AgentMcp } from './AgentMcp';
+import { AgentLogo } from './AgentLogo';
 import { ChatgptAccountSection } from './AgentChatgpt';
 import {
   cliProgramLine,
@@ -15,6 +16,7 @@ import {
   isolationLine,
   keySlotsFor,
   keyStateLabel,
+  modelLogo,
   modelOptionGroups,
   previewModel,
   protectionMessage,
@@ -290,17 +292,20 @@ export function AgentSettings({
         <label className="agent-field-label" htmlFor="agent-route">
           How frost reaches the model
         </label>
-        <select id="agent-route" className="agent-select" data-testid="agent-route" value={route} onChange={(event) => pickRoute(event.target.value as ModelRoute)}>
-          {routeOptionGroups().map((group) => (
-            <optgroup key={group.label} label={group.label}>
-              {group.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        <div className="agent-logo-field">
+          <AgentLogo name={AGENT_ROUTE_LOGOS[route]} />
+          <select id="agent-route" className="agent-select" data-testid="agent-route" value={route} onChange={(event) => pickRoute(event.target.value as ModelRoute)}>
+            {routeOptionGroups().map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
         {route === 'chatgpt' && (preview !== null || setup.allowedModels.length === 0) ? (
           // No account list yet: nothing to choose, so a heading (no label pointing at a missing select).
           <>
@@ -314,22 +319,25 @@ export function AgentSettings({
             <label className="agent-field-label" htmlFor="agent-model">
               Model
             </label>
-            <select id="agent-model" className="agent-select" data-testid="agent-model" value={setup.modelId} onChange={(event) => store(setup.route, event.target.value as AgentModelId)}>
-              {modelOptionGroups(setup).map((group) => {
-                const options = group.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ));
-                return group.label === null ? (
-                  options
-                ) : (
-                  <optgroup key={group.label} label={group.label}>
-                    {options}
-                  </optgroup>
-                );
-              })}
-            </select>
+            <div className="agent-logo-field">
+              <AgentLogo name={modelLogo(setup.modelId)} />
+              <select id="agent-model" className="agent-select" data-testid="agent-model" value={setup.modelId} onChange={(event) => store(setup.route, event.target.value as AgentModelId)}>
+                {modelOptionGroups(setup).map((group) => {
+                  const options = group.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ));
+                  return group.label === null ? (
+                    options
+                  ) : (
+                    <optgroup key={group.label} label={group.label}>
+                      {options}
+                    </optgroup>
+                  );
+                })}
+              </select>
+            </div>
             <ReasoningSetting setup={setup} onFailed={setSaveFailed} />
           </>
         )}
