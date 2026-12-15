@@ -66,7 +66,9 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => { input += chunk; });
 process.stdin.on('end', () => {
   const fs = require('node:fs');
-  const report = { input, argv: process.argv.slice(2), cwd: process.cwd(), entries: fs.readdirSync('.'), env: Object.keys(process.env).sort(), tmp: process.env.TMPDIR };
+  // Like process.cwd(), resolve links (macOS /tmp) while the run's directories still exist.
+  const tmp = fs.realpathSync(process.env.TMPDIR);
+  const report = { input, argv: process.argv.slice(2), cwd: process.cwd(), entries: fs.readdirSync('.'), env: Object.keys(process.env).sort(), tmp };
   process.stderr.write('diagnostic that must not leak');
   process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: JSON.stringify(report) }) + '\\n');
 });`,
@@ -80,6 +82,7 @@ process.stdin.on('end', () => {
     expect(report.argv).toEqual([...CLI_ARGS['claude-code']]);
     expect(report.entries).toEqual([]);
     expect(path.basename(report.cwd)).toBe('work');
+    expect(path.basename(report.tmp)).toBe('tmp');
     expect(path.dirname(report.tmp)).toBe(path.dirname(report.cwd));
     expect(report.env).not.toContain('ANTHROPIC_API_KEY');
     expect(report.env).not.toContain('NODE_OPTIONS');

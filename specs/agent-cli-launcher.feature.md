@@ -90,8 +90,9 @@ falls back to another route.
   → `cli-abort-escalates`
 - Scenario: after any end the process group is signalled so nothing the CLI started lingers, and
   output arriving after the call settled is ignored → `cli-settles-once`
-- Scenario: a real child process (a fake CLI script, POSIX) answers through stdin and stdout, and
-  an abort kills a hanging one and its child → `cli-real-process`
+- Scenario: a real child process (a fake CLI script, POSIX) answers through stdin and stdout.
+  Its working and temporary directories share the same private parent even when the system
+  temporary directory is a symlink. An abort kills a hanging process and its child → `cli-real-process`
 
 ## Errors
 - Scenario: every rejection is a `CliFailure` with a fixed `code` and a fixed, actionable message
