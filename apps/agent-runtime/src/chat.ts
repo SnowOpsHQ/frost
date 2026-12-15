@@ -18,6 +18,10 @@
 // The turn's reasoning level (`chat.start.reasoningEffort`, protocol version 8; Phase 8 Task 8b) is
 // main's effective level: the call carries `reasoningWire` for it (`auto`: nothing), merged into the
 // route's provider options, and main's proxy refuses any other reasoning field.
+//
+// On a local CLI route (`agent-cli-runtime.feature.md`) the model is the CLI adapter
+// (`cli-model.ts`): the turn sends no output cap, provider or reasoning option, is never retried, and
+// a failure reads as the program's install and sign-in guidance (`cliErrorMessage`).
 import type { SharedV4ProviderOptions } from '@ai-sdk/provider';
 import { APICallError, isStepCount, jsonSchema, streamText, zodSchema, type FinishReason, type LanguageModel, type ModelMessage, type Tool, type ToolSet } from 'ai';
 import type { z } from 'zod';
@@ -36,7 +40,8 @@ import {
 import { CHATGPT_TOOL_NAMESPACE } from '@app/specs/agent-chatgpt.spec';
 import { MAX_OUTPUT_TOKENS } from '@app/specs/agent-proxy.spec';
 import { reasoningWire, type ReasoningEffort } from '@app/specs/agent-reasoning.spec';
-import { isAgentToolName, isMcpToolName, MAX_TOOL_STEPS, type ModelRoute } from '@app/specs/agent-tools.spec';
+import { isAgentToolName, isCliRoute, isMcpToolName, MAX_TOOL_STEPS, type ModelRoute } from '@app/specs/agent-tools.spec';
+import { cliErrorMessage } from './cli-model';
 import { ProxyFetchError } from './proxy-fetch';
 import { ModelNotAllowedError } from './provider';
 
@@ -47,6 +52,9 @@ export type ChatStart = Extract<MainToRuntimeMessage, { type: 'chat.start' }>;
  * is 2). A failed proxied request is never retried here (`provider.ts`): main decides about those.
  */
 export const CHAT_MAX_RETRIES = 1;
+
+/** A local CLI step is never retried: main's answer (a reply or a failed launch) is final. */
+export const CLI_CHAT_MAX_RETRIES = 0;
 
 /** What the model reads for a call that has no result in the history (Stop during an approval). */
 export const UNANSWERED_CALL_OUTPUT = { error: 'aborted', message: 'The chat was stopped before this call was answered.' } as const;
@@ -74,9 +82,10 @@ export type ChatProviderOptions = SharedV4ProviderOptions;
  * merged in (`auto`, or a level with no mapping: the route's alone). On the ChatGPT plan a level also
  * sends `forceReasoning`: the installed OpenAI provider writes `reasoning` only for slugs it takes
  * for reasoning models, and the plan's list may name others. Nothing else (no temperature, top-p or
- * penalties) on any route.
+ * penalties) on any route. A local CLI route sends neither: no cap and no provider option.
  */
 export function chatCallOptions(route: ModelRoute, modelId: string, effort: ReasoningEffort): { readonly maxOutputTokens?: number; readonly providerOptions: ChatProviderOptions } {
+  if (isCliRoute(route)) return { providerOptions: {} };
   const base: ChatProviderOptions = route === 'chatgpt' ? CHATGPT_PROVIDER_OPTIONS : CHAT_PROVIDER_OPTIONS;
   const wire = reasoningWire(route, modelId, effort);
   const providerOptions: ChatProviderOptions =
@@ -209,16 +218,27 @@ export function chatFinishReason(reason: FinishReason | undefined, steps: number
   }
 }
 
+/** A model id the selected route does not serve. */
+const MODEL_NOT_AVAILABLE_MESSAGE = 'This model is not available on the selected route.';
+
 /**
  * What the user reads when a turn fails: a short sentence by kind of failure, never the error's
  * own text (which may echo a request or response), a stack or a header. On the ChatGPT plan route a
  * refusal (401, 403) is about the sign-in, not a key (main shows its own words for the plan's
- * documented failures in place of these).
+ * documented failures in place of these). On a local CLI route it is the program's own fixed
+ * guidance (`cliErrorMessage`).
  */
 export function chatErrorMessage(error: unknown, route?: ModelRoute): string {
+  if (route !== undefined && isCliRoute(route)) {
+    for (let current: unknown = error, depth = 0; current !== null && typeof current === 'object' && depth < 8; depth += 1) {
+      if (current instanceof ModelNotAllowedError) return MODEL_NOT_AVAILABLE_MESSAGE;
+      current = (current as { lastError?: unknown }).lastError ?? (current as { cause?: unknown }).cause;
+    }
+    return cliErrorMessage(error, route);
+  }
   let statusCode: number | undefined;
   for (let current: unknown = error, depth = 0; current !== null && typeof current === 'object' && depth < 8; depth += 1) {
-    if (current instanceof ModelNotAllowedError) return 'This model is not available on the selected route.';
+    if (current instanceof ModelNotAllowedError) return MODEL_NOT_AVAILABLE_MESSAGE;
     if (current instanceof ProxyFetchError) {
       switch (current.code) {
         case 'refused':
@@ -342,7 +362,7 @@ export function runChat({ start, model, post, signal }: RunChatOptions): ChatRun
         tools,
         stopWhen: isStepCount(MAX_TOOL_STEPS),
         toolCallConcurrency: 1,
-        maxRetries: CHAT_MAX_RETRIES,
+        maxRetries: isCliRoute(start.route) ? CLI_CHAT_MAX_RETRIES : CHAT_MAX_RETRIES,
         // Main's proxy refuses a key route's request without the output cap (a provider's default can
         // be its model's maximum), and the ChatGPT plan's with one; and a reasoning field other than
         // the level main sent.

@@ -50,6 +50,9 @@ const SAXES_LICENSE = "The ISC License\n\nCopyright (c) Contributors\n\nPermissi
 const ONNXRUNTIME_LICENSE = "MIT License\n\nCopyright (c) Microsoft Corporation\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.";
 const ONNXRUNTIME_LICENSE_SOURCE = 'https://github.com/microsoft/onnxruntime/blob/v1.31.1/LICENSE';
 
+/** Lobe Icons' MIT license at the published package's gitHead. The SVG tarball omits it. */
+const LOBE_ICONS_LICENSE = "MIT License\n\nCopyright (c) 2023 LobeHub\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.";
+
 export const NOTICE_PACKAGES: readonly NoticePackage[] = [
   { name: 'web-vitals', from: 'apps/desktop', use: 'Injected, unmodified, into an isolated world of the pages frost measures (the Page Speed panel).' },
   { name: 'axe-core', from: 'apps/desktop', use: 'Injected, unmodified, into an isolated world of the pages frost checks, on request (the Compliance panel).' },
@@ -58,6 +61,12 @@ export const NOTICE_PACKAGES: readonly NoticePackage[] = [
   { name: 'scheduler', from: 'node_modules/react-dom', use: 'Used by react-dom.' },
   // Only its font files are bundled (vite.renderer.config.ts; specs/design-tokens.spec.ts, BUNDLED_FONTS).
   { name: 'geist', from: 'apps/desktop', use: 'The chrome’s interface fonts, Geist and Geist Mono, bundled as woff2 files.' },
+  {
+    name: '@lobehub/icons-static-svg',
+    from: 'apps/desktop',
+    use: 'Model and provider logos in the Agent Panel.',
+    license: { source: 'https://github.com/lobehub/lobe-icons/blob/979a584b5e04a0354532c3ec296092ce57d9a9c9/LICENSE', text: LOBE_ICONS_LICENSE },
+  },
   { name: '@trpc/client', from: 'packages/ipc-contract', use: 'Messages between the app window and the main process.' },
   { name: '@trpc/server', from: 'packages/ipc-contract', use: 'Messages between the app window and the main process.' },
   { name: 'zod', from: 'specs', use: 'Validating messages and page data in the main process.' },

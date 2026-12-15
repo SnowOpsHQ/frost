@@ -14,7 +14,11 @@
 import { z } from 'zod';
 import {
   CHAT_MAX_MESSAGES,
+  HTTP_MODEL_ROUTES,
   isAgentModelId,
+  cliModelId,
+  isCliModelId,
+  isCliRoute,
   isAgentToolName,
   isMcpToolName,
   MAX_TOOL_STEPS,
@@ -38,8 +42,10 @@ import { AI_CHECK_ERROR_CODES, AI_CHECK_LIMITS } from './ai-checks.spec';
  * 11: the `show_surface` tool (agent surfaces, `agent-surfaces.spec.ts`): `ToolNameSchema` accepts
  *    one more name.
  * 12: `show_surface` carries compact items in `chat.tool-call` and `tool.invoke` (agent-surfaces.feature.md).
+ * 13: chat.start also accepts local CLI routes and their default model ids. fetch.error carries
+ *     fixed CLI failure codes. Checks stay HTTP-only.
  */
-export const AGENT_PROTOCOL_VERSION = 12;
+export const AGENT_PROTOCOL_VERSION = 13;
 
 /**
  * The runtime's `chat.error` for a `chat.start` whose chat already has a turn running (that turn
@@ -70,7 +76,7 @@ export const AGENT_PROTOCOL_LIMITS = {
   maxErrorChars: 2000,
   /** One `chat.delta`'s text (characters). */
   maxDeltaChars: 16_000,
-  /** A model id (characters): a catalogue id or a `chatgpt/<slug>` (`isAgentModelId`); main checks it against the route. */
+  /** A model id (characters): a catalogue, CLI or ChatGPT id (`isAgentModelId`); main checks it against the route. */
   maxModelIdChars: 128,
   /** A proxied request's URL (characters); main checks it with `isAllowedModelRequest`. */
   maxUrlChars: 4096,
@@ -240,6 +246,13 @@ export type HeaderList = z.infer<typeof HeaderListSchema>;
 
 const bytes = (max: number) => z.instanceof(Uint8Array).refine((value) => value.byteLength <= max, { message: 'over its byte cap' });
 
+// The only body for a CLI step (agent-cli.feature.md). Main bounds the whole request in bytes
+// before parsing. No path, arguments, tool switches or user-selected model can cross this boundary.
+export const CliRequestBodySchema = z.strictObject({
+  model: z.literal('default'),
+  prompt: z.string().max(L.maxRequestBodyBytes).refine((text) => text.trim().length > 0),
+});
+
 // ---- main → runtime --------------------------------------------------------------------------
 
 /** Starts a turn: the chat so far, ending with the user's new message. */
@@ -276,6 +289,9 @@ export const ChatStartMessageSchema = z.strictObject({
     return new Set(defined).size === defined.length && defined.length === allowedMcp.length && allowedMcp.every((name) => defined.includes(name));
   },
   { message: 'MCP tools must match the allowed MCP names' },
+).refine(
+  ({ route, modelId, reasoningEffort }) => isCliRoute(route) ? modelId === cliModelId(route) && reasoningEffort === 'auto' : !isCliModelId(modelId),
+  { message: 'CLI routes require their own default model and Auto reasoning' },
 );
 
 /**
@@ -290,8 +306,8 @@ export const CheckStartMessageSchema = z.strictObject({
   checkId: AgentIdSchema,
   systemPrompt: z.string().max(L.maxSystemPromptChars),
   input: z.string().min(1).max(L.maxMessageChars),
-  modelId: z.string().max(L.maxModelIdChars).refine(isAgentModelId, { message: 'not an allowed model' }),
-  route: z.enum(MODEL_ROUTES),
+  modelId: z.string().max(L.maxModelIdChars).refine((id) => isAgentModelId(id) && !isCliModelId(id), { message: 'not an allowed model' }),
+  route: z.enum(HTTP_MODEL_ROUTES),
 });
 
 export const MainToRuntimeMessageSchema = z.discriminatedUnion('type', [
@@ -319,7 +335,7 @@ export const MainToRuntimeMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('fetch.error'),
     requestId: AgentIdSchema,
-    code: z.enum(['refused', 'network', 'aborted', 'timeout', 'too-large']),
+    code: z.enum(['refused', 'network', 'aborted', 'timeout', 'too-large', 'cli-not-found', 'cli-spawn-failed', 'cli-bad-output', 'cli-failed']),
     message: z.string().max(L.maxErrorChars),
   }),
 ]);

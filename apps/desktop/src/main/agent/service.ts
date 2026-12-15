@@ -17,6 +17,7 @@ import { createMcpManager, createMcpSecrets, createMemoryMcpStore, nodeMcpDeps, 
 import type { AiSearchContext } from '@app/specs/ai-search.spec';
 import { resolveAgentPorts, type AgentPorts } from './ports';
 import { createAgent, type AgentElectron } from './index';
+import { cliAvailable, finishPendingCliStops, runCli } from './cli';
 import { createAgentSession } from './session';
 import { createAgentCheckPort, type AgentSessionWithChecks } from './check-port';
 import { createSkillFiles, type SkillFileDialogs, type SkillFilesFs } from './skill-files';
@@ -42,6 +43,7 @@ import { createMemorySkillsStore, createUserSkills, type AgentSkillPrefsStore, t
 
 /** main's own dialogs for the agent's data (`dialogs.ts` with Electron; fakes in tests), and the skills files' (`SkillFileDialogs`). */
 export interface AgentDialogs extends SkillFileDialogs {
+  confirmAntigravity?(): Promise<boolean>;
   /** Asks before every chat is deleted: `true` only when the user confirmed. */
   confirmDeleteAllChats(): Promise<boolean>;
   /** Asks before a retention change deletes `chats` saved chats: `true` only when the user confirmed. */
@@ -218,6 +220,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
   });
   const agent = createAgent({
     electron: deps.electron,
+    ...(e2eAgentScript === null ? { runCli } : {}),
     userData: deps.app.getPath('userData'),
     buildDir: deps.buildDir,
     packaged: deps.app.isPackaged,
@@ -256,6 +259,8 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
   };
   const session = createAgentSession({
     host: agent.host,
+    cliAvailable,
+    confirmAntigravity: async () => (await dialogs.confirmAntigravity?.()) === true,
     approvals: agent.approvals,
     credentials,
     settings: agent.settings,
@@ -306,6 +311,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
     mcp.killAll();
     void mcp.dispose();
     agent.dispose();
+    finishPendingCliStops();
   });
   // The AI checks' port (Phase 9 Task 10, `check-port.ts`): the host's check transport, main's own route and model.
   return Object.assign(session, { checks: createAgentCheckPort({ host: agent.host, settings: agent.settings, credentials: agent.credentials, chatgpt: agent.chatgpt, onKeysChange, start: () => agent.start() }) });

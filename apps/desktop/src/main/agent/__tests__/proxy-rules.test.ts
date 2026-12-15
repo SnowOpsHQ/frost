@@ -13,7 +13,7 @@ import { AI_CHECK_LIMITS } from '@app/specs/ai-checks.spec';
 import { CHATGPT_ADVERTISED_EFFORTS, type ChatgptModelView } from '@app/specs/agent-chatgpt.spec';
 import { checkModelRequest, checkModelRequestBody, filterRequestHeaders, filterResponseHeaders, GATEWAY_OPTIONS_KEY, GEMINI_THINKING_LEVELS, mainRequestHeaders, MAX_OUTPUT_TOKENS, PROXY_REFUSALS, sanitizeStatusText } from '@app/specs/agent-proxy.spec';
 import { checkReasoning, effectiveEffort, MODEL_REASONING_SUPPORT, REASONING_EFFORTS, reasoningFieldsOf, reasoningLevels, reasoningWire, type ReasoningEffort } from '@app/specs/agent-reasoning.spec';
-import { ALLOWED_MODEL_IDS, byProvider, MODEL_PROVIDERS, MODEL_REQUESTS, MODEL_ROUTES, modelProvider, routeModelId, type AgentModelId, type ModelId, type ModelProvider, type ModelRoute } from '@app/specs/agent-tools.spec';
+import { ALLOWED_MODEL_IDS, byProvider, MODEL_PROVIDERS, MODEL_REQUESTS, MODEL_ROUTES, HTTP_MODEL_ROUTES, type HttpModelId, type HttpModelRoute, modelProvider, routeModelId, type AgentModelId, type ModelId, type ModelProvider, type ModelRoute } from '@app/specs/agent-tools.spec';
 import type { ModelProxyChatgpt } from '../model-proxy';
 import { anthropicReply, createCheckHarness, HARNESS_KEY } from './check-harness';
 import { captureCheckRequest, captureProviderRequest, GEMINI_THOUGHT_SIGNATURE } from './provider-capture';
@@ -46,7 +46,7 @@ const composite = (route: ModelRoute, modelId: string, effort: ReasoningEffort, 
   return check.ok ? 'ok' : check.reason;
 };
 /** The models each route serves (the ChatGPT route: one listed model). */
-const modelsOf = (route: ModelRoute): readonly AgentModelId[] => (route === 'chatgpt' ? [CHATGPT_MODEL] : ALLOWED_MODEL_IDS.filter((id) => routeModelId(route, id) !== null));
+const modelsOf = (route: ModelRoute): readonly HttpModelId[] => (route === 'chatgpt' ? [CHATGPT_MODEL] : ALLOWED_MODEL_IDS.filter((id) => routeModelId(route, id) !== null));
 const levelsOf = (route: ModelRoute, modelId: string) => (route === 'chatgpt' ? reasoningLevels(modelId, CHATGPT_LISTED) : MODEL_REASONING_SUPPORT[modelId as ModelId]);
 /** A request with no reasoning field, as the runtime sends it on `route` at `auto`. */
 const plainFor = (route: ModelRoute, modelId: string): Record<string, unknown> => {
@@ -819,7 +819,7 @@ describe('proxy rules', () => {
 // ---- AI checks (Phase 9 Task 9, Decision 15) --------------------------------------------------
 
 /** The settings' model on each route, with Reasoning at High (every one offers it). */
-const HIGH_ON: readonly [ModelRoute, AgentModelId][] = [
+const HIGH_ON: readonly [HttpModelRoute, HttpModelId][] = [
   ['byok-anthropic', 'anthropic/claude-sonnet-5-5'],
   ['byok-openai', 'openai/gpt-5'],
   ['gateway', 'anthropic/claude-sonnet-5-5'],
@@ -832,7 +832,7 @@ const injecting =
   (extra: Record<string, unknown>): ModelFactory =>
   (route, modelId, fetch) =>
     createModel(route, modelId, ((input, init) => fetch(input, { ...init, body: JSON.stringify({ ...(JSON.parse(String(init?.body)) as object), ...extra }) })) as FetchFunction);
-const checkStartOn = (route: ModelRoute, modelId: AgentModelId, checkId = 'check-1') => ({ checkId, systemPrompt: 'Answer with one JSON object only.', input: 'Judge this page.', route, modelId });
+const checkStartOn = (route: HttpModelRoute, modelId: HttpModelId, checkId = 'check-1') => ({ checkId, systemPrompt: 'Answer with one JSON object only.', input: 'Judge this page.', route, modelId });
 
 describe('proxy rules: AI checks', () => {
   beforeEach(() => {
@@ -843,7 +843,7 @@ describe('proxy rules: AI checks', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   test('check-uses-current-route', async () => {
-    for (const route of MODEL_ROUTES) {
+    for (const route of HTTP_MODEL_ROUTES) {
       for (const modelId of modelsOf(route)) {
         const request = await captureCheckRequest(route, modelId);
         const at = `${route} ${modelId}`;
@@ -894,7 +894,7 @@ describe('proxy rules: AI checks', () => {
 
   test('check-with-reasoning-fields-refused', async () => {
     // Pure: every reasoning field a turn may carry is refused on a check (`auto`).
-    const carrying: [ModelRoute, string, object][] = [
+    const carrying: [HttpModelRoute, string, object][] = [
       ['byok-openai', 'openai/gpt-5', { ...OPENAI, max_output_tokens: AI_CHECK_LIMITS.maxOutputTokens, reasoning: { effort: 'high' } }],
       ['byok-anthropic', 'anthropic/claude-sonnet-5-5', { ...ANTHROPIC, max_tokens: AI_CHECK_LIMITS.maxOutputTokens, thinking: { type: 'adaptive' } }],
       ['byok-anthropic', 'anthropic/claude-sonnet-5-5', { ...ANTHROPIC, max_tokens: AI_CHECK_LIMITS.maxOutputTokens, thinking: { type: 'adaptive' }, output_config: { effort: 'high' } }],
@@ -905,7 +905,7 @@ describe('proxy rules: AI checks', () => {
 
     // Through the host and proxy, with the settings at High: refused `reasoning`, never sent, no
     // strike, and the check answers `check.error` (`refused`).
-    const cases: [ModelRoute, AgentModelId, Record<string, unknown>][] = [
+    const cases: [HttpModelRoute, HttpModelId, Record<string, unknown>][] = [
       ['byok-anthropic', 'anthropic/claude-sonnet-5-5', { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } }],
       ['byok-openai', 'openai/gpt-5', { reasoning: { effort: 'high' } }],
     ];
@@ -929,7 +929,7 @@ describe('proxy rules: AI checks', () => {
     const openai = { ...OPENAI, max_output_tokens: cap };
     const gateway = { ...GATEWAY, maxOutputTokens: cap };
     // Each passes a turn's whole check at `auto` (the gap a check must close), and is refused on a check.
-    const cases: [ModelRoute, AgentModelId, string, object, 'tool' | 'output-cap'][] = [
+    const cases: [HttpModelRoute, HttpModelId, string, object, 'tool' | 'output-cap'][] = [
       ['byok-anthropic', 'anthropic/claude-sonnet-5-5', 'tools', { ...anthropic, tools: [anthropicTool] }, 'tool'],
       ['byok-anthropic', 'anthropic/claude-sonnet-5-5', 'tool_choice', { ...anthropic, tools: [anthropicTool], tool_choice: { type: 'auto' } }, 'tool'],
       ['byok-anthropic', 'anthropic/claude-sonnet-5-5', 'over cap', { ...anthropic, max_tokens: MAX_OUTPUT_TOKENS }, 'output-cap'],
@@ -945,7 +945,7 @@ describe('proxy rules: AI checks', () => {
       ['chatgpt', CHATGPT_MODEL, 'tools', { ...CHATGPT, tools: [{ type: 'namespace', name: 'frost', description: 'frost tools', tools: [openaiTool] }] }, 'tool'],
       ['chatgpt', CHATGPT_MODEL, 'tool_choice', { ...CHATGPT, tool_choice: 'auto' }, 'tool'],
     ];
-    const urls: Record<ModelRoute, string> = { 'byok-anthropic': MODEL_REQUESTS['byok-anthropic'][0]!.url, 'byok-openai': MODEL_REQUESTS['byok-openai'][0]!.url, gateway: MODEL_REQUESTS.gateway[0]!.url, chatgpt: MODEL_REQUESTS.chatgpt[0]!.url };
+    const urls: Record<HttpModelRoute, string> = { 'byok-anthropic': MODEL_REQUESTS['byok-anthropic'][0]!.url, 'byok-openai': MODEL_REQUESTS['byok-openai'][0]!.url, gateway: MODEL_REQUESTS.gateway[0]!.url, chatgpt: MODEL_REQUESTS.chatgpt[0]!.url };
     for (const [route, modelId, what, value, refusal] of cases) {
       const at = `${route} ${what}`;
       expect(composite(route, modelId, 'auto', value), at).toBe('ok');
@@ -986,7 +986,7 @@ describe('proxy rules: AI checks', () => {
 
   test('check-output-capped', async () => {
     expect(AI_CHECK_LIMITS.maxOutputTokens).toBeLessThanOrEqual(MAX_OUTPUT_TOKENS);
-    const fields: [ModelRoute, AgentModelId, string][] = [
+    const fields: [HttpModelRoute, HttpModelId, string][] = [
       ['byok-anthropic', 'anthropic/claude-sonnet-5-5', 'max_tokens'],
       ['byok-openai', 'openai/gpt-5', 'max_output_tokens'],
       ['gateway', 'anthropic/claude-sonnet-5-5', 'maxOutputTokens'],

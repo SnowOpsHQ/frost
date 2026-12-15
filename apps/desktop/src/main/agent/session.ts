@@ -47,7 +47,7 @@ import {
   type AgentToolCardView,
   type AgentUsageView,
 } from '@app/specs/agent-session.spec';
-import { AGENT_TOOL_NAMES, ALLOWED_MODEL_IDS, attachedTabsPrompt, CHAT_MAX_MESSAGES, isMcpToolName, MAX_TOOL_STEPS, routeModelId, type AgentModelId, type AgentToolName, type ModelRoute, type ToolErrorCode } from '@app/specs/agent-tools.spec';
+import { AGENT_TOOL_NAMES, ALLOWED_MODEL_IDS, attachedTabsPrompt, CHAT_MAX_MESSAGES, CLI_EXECUTABLES, cliModelId, isCliRoute, isMcpToolName, type CliRoute, MAX_TOOL_STEPS, routeModelId, type AgentModelId, type AgentToolName, type ModelRoute, type ToolErrorCode } from '@app/specs/agent-tools.spec';
 import { MCP_LIMITS, type AgentMcpView } from '@app/specs/agent-mcp.spec';
 import type { McpToolDefinition } from '@app/specs/agent-mcp.schema';
 import type { ChatgptRoute } from './chatgpt/route';
@@ -133,6 +133,9 @@ export interface AgentSessionDeps {
   readonly host: Pick<AgentHost, 'send' | 'onChat' | 'onStatus' | 'status' | 'lastFailure' | 'lockdown' | 'activeChats' | 'strike' | 'restart'>;
   readonly approvals: Pick<ApprovalBroker, 'register' | 'unregister' | 'forget' | 'pending' | 'activity' | 'onChange' | 'onResult' | 'answer'>;
   readonly credentials: CredentialSettings;
+  /** Checks for the installed program only. Account readiness is the CLI's responsibility. */
+  readonly cliAvailable?: (route: CliRoute) => Promise<boolean>;
+  readonly confirmAntigravity?: () => Promise<boolean>;
   /** `chatgptModels`: the account's last list, as main's proxy reads it (the levels a ChatGPT model offers). */
   readonly settings: Pick<AgentSettings, 'current' | 'set' | 'onChange'> & Partial<Pick<AgentSettings, 'chatgptModels'>>;
   readonly entitlements: AgentEntitlements;
@@ -720,8 +723,28 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
       return false;
     }
   };
-  /** Whether the route's credential is there: a stored key, or on `chatgpt` the sign-in. */
-  const routeReady = (route: ModelRoute): boolean => (route === 'chatgpt' ? chatgptReady() : keySet(route));
+  let detectedCli: CliRoute | null = null;
+  let detection = 0;
+  const detectCli = async (route: CliRoute) => {
+    const id = ++detection;
+    let found = false;
+    try {
+      found = (await deps.cliAvailable?.(route)) === true;
+    } catch {
+      // A missing or inaccessible executable needs setup. Never publish a path or error.
+    }
+    if (id === detection && deps.settings.current().route === route) detectedCli = found ? route : null;
+    return found;
+  };
+  const routeReady = (route: ModelRoute): boolean => {
+    if (isCliRoute(route)) return detectedCli === route;
+    return route === 'chatgpt' ? chatgptReady() : keySet(route);
+  };
+  const allowedModels = (route: ModelRoute): AgentModelId[] => {
+    if (isCliRoute(route)) return [cliModelId(route)];
+    if (route === 'chatgpt') return chatgptView().models.map((model) => model.id);
+    return ALLOWED_MODEL_IDS.filter((id) => routeModelId(route, id) !== null);
+  };
   /** The account's last model list as main's proxy reads it, so a turn's level is the one the proxy checks. */
   const chatgptModels = (): readonly ChatgptModelView[] => {
     try {
@@ -750,8 +773,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
       setup: {
         route: settings.route,
         modelId: settings.modelId,
-        // On the `chatgpt` route, the account's last listed models (in the server's order).
-        allowedModels: settings.route === 'chatgpt' ? chatgptView().models.map((model) => model.id) : ALLOWED_MODEL_IDS.filter((id) => routeModelId(settings.route, id) !== null),
+        allowedModels: allowedModels(settings.route),
         keys: { ...keys },
         chatgpt: chatgptView(),
         reasoning: reasoningView(settings),
@@ -960,6 +982,8 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
 
   // ---- Setup ----
   const refreshSetup = async () => {
+    const { route } = deps.settings.current();
+    if (isCliRoute(route)) await detectCli(route);
     try {
       const [anthropic, openai, gateway, protected_] = await Promise.all([
         deps.credentials.hasKey('anthropic'),
@@ -1319,18 +1343,31 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
       raise(kind, message);
       return kind;
     };
-    /** Not ready: on the `chatgpt` route the notice says what the plan needs (sign in, plan usage, models), not "add a key". */
+    /** Give the selected route's setup instructions. */
     const setupNeeded = (route: ModelRoute): AgentSendResult => {
+      if (isCliRoute(route)) return refuse('setup-needed', `Install ${CLI_EXECUTABLES[route]} on your PATH and sign in to it in a terminal, then try again.`);
       if (route !== 'chatgpt') return refuse('setup-needed');
       const { account, models } = chatgptView();
       return refuse('setup-needed', CHATGPT_SETUP_MESSAGES[chatgptSetupReason(account, models)]);
     };
+    const settings = deps.settings.current();
     // A restored chat's messages are read before the turn uses them.
     const target = chatId === null ? undefined : chats.get(chatId);
     if (target !== undefined && !target.loaded) await ensureLoaded(target);
 
-    const settings = deps.settings.current();
-    if (!scripted) {
+    if (!scripted && isCliRoute(settings.route)) {
+      if (!(await detectCli(settings.route))) return setupNeeded(settings.route);
+      if (settings.route === 'antigravity') {
+        if (disposed || deps.settings.current().route !== settings.route) return refuse('setup-needed', 'Nothing was sent to Antigravity.');
+        let confirmed = false;
+        try {
+          confirmed = (await deps.confirmAntigravity?.()) === true;
+        } catch {
+          // A missing or failed native dialog gives no consent.
+        }
+        if (!confirmed || disposed) return refuse('setup-needed', 'Nothing was sent to Antigravity.');
+      }
+    } else if (!scripted) {
       let hasKey = false;
       const slot = routeCredentialSlot(settings.route);
       try {
@@ -1357,6 +1394,10 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
     // The runtime is ready: from here everything is synchronous until `chat.start` is posted.
     const turnSettings = deps.settings.current();
     const { route, modelId } = turnSettings;
+    // Never redirect a pending message to or from a local account after an asynchronous wait.
+    if ((isCliRoute(route) || isCliRoute(settings.route)) && settings.route !== route) {
+      return refuse('setup-needed', 'The model route changed. Check the selection in Agent Settings and send again.');
+    }
     // The level in effect, never the raw stored one: main's proxy checks the body against the same.
     const reasoningEffort = effectiveEffort(turnSettings, chatgptModels());
     if (routeModelId(route, modelId) === null) return setupNeeded(route);
@@ -1700,6 +1741,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
       let stored = false;
       try {
         stored = (await deps.settings.set({ route, modelId })) === true;
+        if (stored && isCliRoute(route)) await detectCli(route);
       } catch {
         stored = false;
       }

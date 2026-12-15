@@ -14,7 +14,7 @@ import { createCredentialStore, credentialSettings, type CredentialFs, type Cred
 import { createDefaultAgentEntitlements, type AgentEntitlements } from './entitlements';
 import { createAgentGrants, createMemoryGrantsStore, type AgentGrants, type AgentGrantsStore } from './grants';
 import { createAgentHost, type AgentHost, type HostChild, type HostPort } from './host';
-import { createModelProxy, type ModelProxy } from './model-proxy';
+import { createModelProxy, type ModelProxy, type ModelProxyDeps } from './model-proxy';
 import { createAgentSettings, type AgentSettings, type SettingsFs } from './settings';
 import type { McpManager, McpSessionLike } from './mcp';
 import type { AttachedTabs } from './tools/attached-tabs';
@@ -41,6 +41,8 @@ export interface AgentElectron {
 
 export interface CreateAgentDeps {
   readonly electron: AgentElectron;
+  /** The main process's local CLI launcher. Absent in tests without a fake launcher. */
+  readonly runCli?: ModelProxyDeps['runCli'];
   /** `app.getPath('userData')`: the key and settings files live there. */
   readonly userData: string;
   /** Main's build directory (`__dirname`): the runtime's bundle is beside main's. */
@@ -148,6 +150,7 @@ export function createAgent(deps: CreateAgentDeps): Agent {
     host,
     credentials: store,
     settings,
+    ...(deps.runCli ? { runCli: deps.runCli } : {}),
     // The in-memory session, looked up per request (after app ready; no `persist:`, so no cookie,
     // cache or connection state reaches the disk).
     fetch: (url, init) => electron.session.fromPartition(AGENT_MODEL_PARTITION).fetch(url, init),

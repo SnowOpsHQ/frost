@@ -61,16 +61,26 @@ store, and an agent that can drive the browser and run SEO skills.
   only. The plan and how it was built:
   [`docs/plans/phase-4-accounts-telemetry.md`](docs/plans/phase-4-accounts-telemetry.md); the
   backend: [`apps/backend/README.md`](apps/backend/README.md).
-- **Phase 5 — AI agent:** built. A sidebar agent that audits and operates the browser, in a
-  utility process of its own that holds no keys: main makes every model request (your own
-  Anthropic or OpenAI key, the Vercel AI Gateway, or your ChatGPT plan; keys stay in the OS
-  keychain). Read-only tools run on a standing grant; navigate, click and visibility probes ask
+- **Phase 5 — AI agent:** built. The Agent Panel lets you audit and operate the browser. The agent
+  runs in a separate utility process that holds no keys. Main handles requests with your Anthropic or
+  OpenAI key, the Vercel AI Gateway, your ChatGPT plan or a local program.
+  Read-only tools run on a standing grant. Navigate, click and visibility probes ask
   unless granted for the site; `execute_javascript`, AI search and MCP tools ask every time, and
   tool output reaches the model as untrusted data. SERP, intent, probes and Search Console come
   from Phases 3 and 4, and the agent needs no account (2026-10-29: only sync is gated). Skills, a
   grants page, chat retention and export, a context meter and MCP connections (labelled untrusted,
   sandboxed where the OS allows) round it out. The plan and how it was built: [`docs/plans/phase-5-ai-agent.md`](docs/plans/phase-5-ai-agent.md);
   the ChatGPT plan route: [`docs/plans/agent-chatgpt-plan.md`](docs/plans/agent-chatgpt-plan.md).
+
+  **Local programs for Agent Chat** are available under **Agent Panel → Agent Settings → How
+  frost reaches the model**. Install and sign in to Claude Code (`claude`, including through an
+  eligible Claude subscription), Antigravity (`agy`) or Pi (`pi`, built-in providers only) in a
+  terminal. frost uses the program's own account and default model. It looks for an executable
+  on PATH or in common install locations. Windows requires an `.exe`. These programs run outside
+  the agent sandbox and may retain chat messages, page data and tool results. Antigravity may
+  use its own tools, so frost asks before each message. AI checks require a key or plan route.
+  See [local CLI routes](docs/plans/agent-cli-routes.md).
+
   **Agent Result Cards** show scores, priority issues and suggested follow-ups in ordinary chat.
   The model sends compact JSON items. Frost validates them and builds the [A2UI](https://a2ui.org)
   components locally. The Agent Panel draws the checked view with shadcn's AI components.

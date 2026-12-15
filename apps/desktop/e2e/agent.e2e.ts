@@ -17,6 +17,7 @@ import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
   AGENT_ATTACHMENT_STATE_LABELS,
+  AGENT_LOGO_FILES,
   AGENT_MODEL_PROVIDER_LABELS,
   AGENT_PANEL_RESIZE_LABEL,
   AGENT_PANEL_WIDTH,
@@ -29,6 +30,7 @@ import {
   AGENT_TOOL_STATUS_LABELS,
   AGENT_TOOLBAR_WORDS,
 } from '@app/specs/agent-panel.spec';
+import { ALLOWED_MODEL_IDS, CLI_ROUTES, cliModelId } from '@app/specs/agent-tools.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH } from '@app/specs/seo-sidebar.spec';
 import { PAGE_SHEET_INSET, WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
 import {
@@ -538,6 +540,50 @@ test('agent-model-and-reasoning-settings', async () => {
 /** The stylesheets nothing should have added: `<style>` elements and adopted sheets (Base UI parts, open or shut). */
 const injectedStyles = () => page.evaluate(() => document.querySelectorAll('style').length + document.adoptedStyleSheets.length);
 
+// Acceptance: specs/agent-model-logos.feature.md
+test('agent-logo-assets', async () => {
+  await launchWith([{ text: ['unused'] }], null);
+  await page.getByTestId('agent-settings-toggle').click();
+  const settings = page.getByTestId('agent-settings');
+  const route = settings.getByTestId('agent-route');
+  const model = settings.getByTestId('agent-model');
+  const logos = settings.locator('[data-logo]');
+  await expect(route).toHaveValue('gateway');
+  await expect(logos).toHaveCount(2);
+  const colours: string[] = [];
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+    colours.push(await logos.first().evaluate((node) => getComputedStyle(node).backgroundColor));
+  }
+  expect(colours[0]).not.toBe(colours[1]);
+
+  // Check every distinct asset, including the multi-colour product logos, in the built renderer.
+  const assets = new Map<string, string>();
+  const checkLogos = async () => {
+    const marks = await logos.evaluateAll((nodes) => nodes.map((node) => {
+      const style = getComputedStyle(node);
+      return { name: node.getAttribute('data-logo')!, image: style.maskImage === 'none' ? style.content : style.maskImage };
+    }));
+    for (const { name, image } of marks) {
+      expect(image, name).toMatch(/^url\("data:image\/svg\+xml/);
+      assets.set(name, image);
+    }
+  };
+  for (const id of ALLOWED_MODEL_IDS) {
+    await model.selectOption(id);
+    await expect(model).toHaveValue(id);
+    await checkLogos();
+  }
+  for (const cli of CLI_ROUTES) {
+    await route.selectOption(cli);
+    await expect(model).toHaveValue(cliModelId(cli));
+    await checkLogos();
+  }
+  expect(new Set(assets.values()).size).toBe(Object.keys(AGENT_LOGO_FILES).length);
+  await expect(settings.locator('img, [data-logo][style]')).toHaveCount(0);
+});
+
 test('agent-toolbar-menus', async () => {
   await launchWith([{ text: ['unused'] }], null);
   const reports: string[] = [];
@@ -551,6 +597,7 @@ test('agent-toolbar-menus', async () => {
   await page.locator(`[data-testid="${AGENT_CHAT_TEST_IDS.modelOption}"][data-value="google/gemini-4-argon"]`).click();
   await expect(page.getByTestId(AGENT_CHAT_TEST_IDS.modelOption)).toHaveCount(0);
   await expect(model).toContainText('Gemini 4 Argon');
+  await expect(model.locator('[data-logo]')).toHaveAttribute('data-logo', 'google');
   // The Effort menu from the keyboard: Enter opens it, the arrows move, Enter picks, Escape closes.
   const effort = toolbar.getByTestId(AGENT_CHAT_TEST_IDS.effortMenu);
   await expect(effort).toBeEnabled();

@@ -13,6 +13,7 @@ import { AGENT_E2E_SCRIPT_ENV } from '@app/specs/agent-session.spec';
 
 export { currentRealm, lockdownCodeGeneration, lockdownModuleLoader, lockdownNetworkGlobals, lockdownProcess, NETWORK_GLOBALS, permissionModelActive, PROCESS_BUILTINS, type CodeGenerationRealm, type LockdownReport } from './lockdown';
 export { createProxyFetch, CREDENTIAL_HEADERS, ProxyFetchError, type FetchFunction, type ProxyFetch } from './proxy-fetch';
+export { CLI_PROGRAM_NAMES, CLI_TOOL_CALL_CLOSE, CLI_TOOL_CALL_OPEN, cliErrorMessage, cliPrompt, CliModelError, CliReplyError, createCliModel, parseCliReply, type CliReply } from './cli-model';
 export { createModel, ModelNotAllowedError, PLACEHOLDER_API_KEY, type ModelFactory } from './provider';
 export { refuseDownload, runChat, toModelMessages, type ChatRun, type ChatStart, type RunChatOptions } from './chat';
 export { CHAT_BUSY_MESSAGE, startRuntime, type ReadyLockdown, type Runtime, type RuntimeOptions, type RuntimeStats } from './runtime';

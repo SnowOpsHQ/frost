@@ -7,7 +7,8 @@ import { createGateway } from '@ai-sdk/gateway';
 import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModelV4 } from '@ai-sdk/provider';
 import { wrapLanguageModel, type LanguageModelMiddleware } from 'ai';
-import { routeModelId, type ModelRoute } from '@app/specs/agent-tools.spec';
+import { isCliRoute, routeModelId, type ModelRoute } from '@app/specs/agent-tools.spec';
+import { createCliModel } from './cli-model';
 import { ProxyFetchError, type FetchFunction } from './proxy-fetch';
 
 /** The key every provider is given: not a credential, and dropped before a request leaves. */
@@ -57,13 +58,16 @@ const proxyFailuresAreFinal: LanguageModelMiddleware = {
  * The language model for `modelId` on `route`, sending its requests through `fetch`: Anthropic's
  * Messages API, OpenAI's Responses API (the user's key, or the ChatGPT plan: the same provider, a
  * `chatgpt/<slug>` id's slug, main adding the sign-in's token), or the gateway's language model
- * endpoint. Throws `ModelNotAllowedError` for a model not allowed on the route (`routeModelId`).
+ * endpoint; on a local CLI route (`<route>/default`), the CLI adapter (`cli-model.ts`: one text
+ * request per step to `cliRequestUrl(route)` on the same proxied fetch, no key, no provider).
+ * Throws `ModelNotAllowedError` for a model not allowed on the route (`routeModelId`).
  * The ChatGPT plan's request rules (`store: false`, tools in the `frost` namespace, no output cap or
  * sampling field, no `system` item) are the chat loop's call options (`chat.ts`, `chatCallOptions`).
  */
 export const createModel: ModelFactory = (route, modelId, fetch) => {
   const providerModelId = routeModelId(route, modelId);
   if (providerModelId === null) throw new ModelNotAllowedError('this model is not available on the selected route');
+  if (isCliRoute(route)) return createCliModel(route, fetch);
   const settings = { apiKey: PLACEHOLDER_API_KEY, fetch };
   const model =
     route === 'byok-anthropic'

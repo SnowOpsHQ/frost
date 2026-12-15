@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHATGPT_UI } from '@app/specs/agent-chatgpt.spec';
+import { AGENT_CLI_WORDS, AGENT_ROUTE_LOGOS } from '@app/specs/agent-panel.spec';
 import type { CredentialSlot } from '@app/specs/agent-proxy.spec';
 import type { ChatRetention } from '@app/specs/agent-data.spec';
 import type { AgentSetupView } from '@app/specs/agent-session.spec';
-import type { AgentModelId, ModelRoute } from '@app/specs/agent-tools.spec';
+import { isCliRoute, type AgentModelId, type CliRoute, type ModelRoute } from '@app/specs/agent-tools.spec';
 import type { AgentMcpView } from '@app/specs/agent-mcp.spec';
 import { agentActions } from '../../agent-actions';
 import { AgentMcp } from './AgentMcp';
+import { AgentLogo } from './AgentLogo';
 import { ChatgptAccountSection } from './AgentChatgpt';
 import {
+  cliProgramLine,
   deleteAllChatsMessage,
   isolationLine,
   keySlotsFor,
   keyStateLabel,
+  modelLogo,
   modelOptionGroups,
   previewModel,
   protectionMessage,
@@ -21,7 +25,7 @@ import {
   retentionHint,
   retentionOptions,
   routeChoice,
-  routeOptions,
+  routeOptionGroups,
   runtimeLine,
   setKeyMessage,
   slotForRoute,
@@ -39,7 +43,33 @@ import {
 // (`ChatgptAccountSection`) and the account's own models. Picked before the account listed a model,
 // the route is only previewed (its sign-in shown, nothing stored: main refuses that pair); once the
 // list arrives its first model is stored with the route. Phase 8 Task 9: a Reasoning select under the
-// model (`ReasoningSetting`), with the levels main offers that model.
+// model (`ReasoningSetting`), with the levels main offers that model. Installed CLIs
+// (`agent-cli-panel.feature.md`): Claude Code, Antigravity and Pi in their own route group, each with
+// its program's one default model and a Local program section (`CliProgramSection`) in place of the
+// key and ChatGPT sections.
+
+/**
+ * A CLI route's account and trust, said plainly (cli-account-guidance, cli-detection-wording): what to
+ * do outside frost, whether main found the program (never whether it is signed in), and what using
+ * it means. No key field and no sign-in: the program keeps its own account.
+ */
+function CliProgramSection({ route, found }: { readonly route: CliRoute; readonly found: boolean }) {
+  return (
+    <section className="agent-section" data-testid="agent-cli" data-route={route}>
+      <h3 className="agent-section-title">{AGENT_CLI_WORDS.title}</h3>
+      <p className="agent-section-text" data-testid="agent-cli-setup">
+        {AGENT_CLI_WORDS.setup[route]}
+      </p>
+      <p className="agent-section-text" role="status" data-testid="agent-cli-status" data-found={found}>
+        {cliProgramLine(route, found)}
+      </p>
+      <p className="agent-section-text">{AGENT_CLI_WORDS.account}</p>
+      <p className="agent-section-text">{AGENT_CLI_WORDS.trust}</p>
+      <p className="agent-section-text agent-muted">{AGENT_CLI_WORDS.retention}</p>
+      <p className="agent-section-text agent-muted">{AGENT_CLI_WORDS.aiChecks}</p>
+    </section>
+  );
+}
 
 function KeyRow({ slot, set, primary }: { readonly slot: CredentialSlot; readonly set: boolean; readonly primary: boolean }) {
   const field = useRef<HTMLInputElement>(null);
@@ -262,13 +292,20 @@ export function AgentSettings({
         <label className="agent-field-label" htmlFor="agent-route">
           How frost reaches the model
         </label>
-        <select id="agent-route" className="agent-select" data-testid="agent-route" value={route} onChange={(event) => pickRoute(event.target.value as ModelRoute)}>
-          {routeOptions().map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        <div className="agent-logo-field">
+          <AgentLogo name={AGENT_ROUTE_LOGOS[route]} />
+          <select id="agent-route" className="agent-select" data-testid="agent-route" value={route} onChange={(event) => pickRoute(event.target.value as ModelRoute)}>
+            {routeOptionGroups().map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
         {route === 'chatgpt' && (preview !== null || setup.allowedModels.length === 0) ? (
           // No account list yet: nothing to choose, so a heading (no label pointing at a missing select).
           <>
@@ -282,22 +319,25 @@ export function AgentSettings({
             <label className="agent-field-label" htmlFor="agent-model">
               Model
             </label>
-            <select id="agent-model" className="agent-select" data-testid="agent-model" value={setup.modelId} onChange={(event) => store(setup.route, event.target.value as AgentModelId)}>
-              {modelOptionGroups(setup).map((group) => {
-                const options = group.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ));
-                return group.label === null ? (
-                  options
-                ) : (
-                  <optgroup key={group.label} label={group.label}>
-                    {options}
-                  </optgroup>
-                );
-              })}
-            </select>
+            <div className="agent-logo-field">
+              <AgentLogo name={modelLogo(setup.modelId)} />
+              <select id="agent-model" className="agent-select" data-testid="agent-model" value={setup.modelId} onChange={(event) => store(setup.route, event.target.value as AgentModelId)}>
+                {modelOptionGroups(setup).map((group) => {
+                  const options = group.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ));
+                  return group.label === null ? (
+                    options
+                  ) : (
+                    <optgroup key={group.label} label={group.label}>
+                      {options}
+                    </optgroup>
+                  );
+                })}
+              </select>
+            </div>
             <ReasoningSetting setup={setup} onFailed={setSaveFailed} />
           </>
         )}
@@ -308,16 +348,20 @@ export function AgentSettings({
         ) : null}
       </section>
       {route === 'chatgpt' ? <ChatgptAccountSection account={setup.chatgpt.account} /> : null}
-      <section className="agent-section">
-        <h3 className="agent-section-title">Keys</h3>
-        <p className="agent-section-text" data-testid="agent-protection" data-protection={setup.protection}>
-          {protectionMessage(setup)}
-        </p>
-        {keySlotsFor(route).map((item) => (
-          <KeyRow key={item} slot={item} set={setup.keys[item] === true} primary={item === slot} />
-        ))}
-        <p className="agent-section-text">Keys stay with frost's main process. The page, the agent process and the model never see them.</p>
-      </section>
+      {isCliRoute(route) ? (
+        <CliProgramSection route={route} found={setup.route === route && setup.ready} />
+      ) : (
+        <section className="agent-section">
+          <h3 className="agent-section-title">Keys</h3>
+          <p className="agent-section-text" data-testid="agent-protection" data-protection={setup.protection}>
+            {protectionMessage(setup)}
+          </p>
+          {keySlotsFor(route).map((item) => (
+            <KeyRow key={item} slot={item} set={setup.keys[item] === true} primary={item === slot} />
+          ))}
+          <p className="agent-section-text">Keys stay with frost's main process. The page, the agent process and the model never see them.</p>
+        </section>
+      )}
       <section className="agent-section">
         <h3 className="agent-section-title">Safety</h3>
         <p className="agent-section-text" data-testid="agent-isolation">

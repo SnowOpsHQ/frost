@@ -346,7 +346,10 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
   const unsubscribeChats = deps.agent.onChatsIdle(() => void schedule());
   // A key, the sign-in or the model set up (or changed): a `no-model` page is looked at again.
   const unsubscribeModel = deps.agent.onModelChange(() => {
-    if (!disposed) void schedule();
+    if (disposed) return;
+    // The selected route can change while the check stays unavailable with the same reason.
+    bump();
+    void schedule();
   });
 
   const load = (): Promise<void> => {

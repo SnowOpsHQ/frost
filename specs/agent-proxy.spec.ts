@@ -13,7 +13,7 @@
  */
 import { CHATGPT_TOOL_NAMESPACE, type ChatgptModelView } from './agent-chatgpt.spec';
 import { checkReasoning, DEFAULT_REASONING_EFFORT, isReasoningEffort, type ReasoningEffort } from './agent-reasoning.spec';
-import { DEFAULT_MODEL_ID, isAgentModelId, MAX_TOOL_STEPS, MODEL_ROUTES, modelProvider, routeModelId, type AgentModelId, type KeyRoute, type ModelProvider, type ModelRoute } from './agent-tools.spec';
+import { DEFAULT_MODEL_ID, isAgentModelId, isCliRoute, isKeyRoute, type HttpModelRoute, MAX_TOOL_STEPS, MODEL_ROUTES, modelProvider, routeModelId, type AgentModelId, type KeyRoute, type ModelProvider, type ModelRoute } from './agent-tools.spec';
 
 // ---- Host ------------------------------------------------------------------------------------
 
@@ -56,7 +56,7 @@ export const AGENT_SETTINGS_FILE = 'agent-settings.json';
 
 export interface AgentModelSettings {
   readonly route: ModelRoute;
-  /** A catalogue id, or a `chatgpt/<slug>` on the `chatgpt` route (`AgentModelId`). */
+  /** A catalogue id, a CLI default id, or a `chatgpt/<slug>` on the `chatgpt` route (`AgentModelId`). */
   readonly modelId: AgentModelId;
   /**
    * The reasoning level chosen (Phase 8 Task 8a, Decision 8; `agent-reasoning.spec.ts`), stored as
@@ -112,9 +112,9 @@ export const ROUTE_CREDENTIAL_SLOT: Readonly<Record<KeyRoute, CredentialSlot>> =
   gateway: 'gateway',
 };
 
-/** The slot `route` uses, or `null` for the `chatgpt` route (no stored key). */
+/** The slot `route` uses, or `null` for ChatGPT and local CLI accounts. */
 export function routeCredentialSlot(route: ModelRoute): CredentialSlot | null {
-  return route === 'chatgpt' ? null : ROUTE_CREDENTIAL_SLOT[route];
+  return isKeyRoute(route) ? ROUTE_CREDENTIAL_SLOT[route] : null;
 }
 
 /** The encrypted keys' file in `userData` (mode 0600, written atomically). */
@@ -250,7 +250,7 @@ const USER_AGENT = matching(/^ai-sdk-[a-z-]+\/[0-9A-Za-z.+-]+( [\x21-\x7e]+){0,8
  * - ChatGPT plan: the OpenAI provider's, as `byok-openai` (no `openai-organization` or
  *   `openai-project`: the route takes `Authorization: Bearer` only).
  */
-export const REQUEST_HEADER_ALLOWLIST: Readonly<Record<ModelRoute, Readonly<Record<string, HeaderRule>>>> = {
+export const REQUEST_HEADER_ALLOWLIST: Readonly<Record<HttpModelRoute, Readonly<Record<string, HeaderRule>>>> = {
   'byok-anthropic': {
     'user-agent': USER_AGENT,
     'anthropic-version': exactly('2023-06-01'),
@@ -283,6 +283,7 @@ export const REQUEST_HEADER_ALLOWLIST: Readonly<Record<ModelRoute, Readonly<Reco
  * checked is the value sent. Never throws.
  */
 export function filterRequestHeaders(route: ModelRoute, pairs: HeaderPairs): [string, string][] {
+  if (isCliRoute(route)) return [];
   const rules = Object.hasOwn(REQUEST_HEADER_ALLOWLIST, route) ? REQUEST_HEADER_ALLOWLIST[route] : {};
   const kept: [string, string][] = [];
   const seen = new Set<string>();
@@ -305,6 +306,7 @@ export function filterRequestHeaders(route: ModelRoute, pairs: HeaderPairs): [st
  * `chatgpt` route `key` is the sign-in's access token, sent as `Authorization: Bearer` only.
  */
 export function mainRequestHeaders(route: ModelRoute, key: string): [string, string][] {
+  if (isCliRoute(route)) return [];
   const headers: [string, string][] = [['content-type', 'application/json']];
   if (route === 'byok-anthropic') headers.push(['x-api-key', key]);
   else headers.push(['authorization', `Bearer ${key}`]);
@@ -415,7 +417,7 @@ const outputCap = (value: unknown): boolean => Number.isInteger(value) && (value
  * `prompt`, `background`; the gateway's `headers`, `responseFormat` and any provider routing; on the
  * ChatGPT plan also every `CHATGPT_FORBIDDEN_BODY_FIELDS` (no output cap, no sampling knobs).
  */
-export const BODY_FIELDS: Readonly<Record<ModelRoute, readonly string[]>> = {
+export const BODY_FIELDS: Readonly<Record<HttpModelRoute, readonly string[]>> = {
   'byok-anthropic': ['model', 'max_tokens', 'system', 'messages', 'tools', 'tool_choice', 'stream', 'temperature', 'top_k', 'top_p', 'stop_sequences', 'thinking', 'output_config'],
   'byok-openai': ['model', 'input', 'instructions', 'store', 'include', 'tools', 'tool_choice', 'stream', 'temperature', 'top_p', 'max_output_tokens', 'reasoning', 'text', 'parallel_tool_calls'],
   gateway: ['prompt', 'tools', 'toolChoice', 'providerOptions', 'includeRawChunks', 'maxOutputTokens', 'temperature', 'topP', 'topK', 'stopSequences', 'presencePenalty', 'frequencyPenalty', 'seed'],
@@ -598,6 +600,7 @@ export const GATEWAY_MODEL_HEADER = 'ai-language-model-id';
  * and, for an OpenAI model, `store: false`. Never throws.
  */
 export function checkModelRequestBody(route: ModelRoute, modelId: string, body: string, headers: HeaderPairs = []): BodyCheck {
+  if (isCliRoute(route)) return refuse('model');
   const expected = Object.hasOwn(BODY_FIELDS, route) ? routeModelId(route, modelId) : null;
   if (expected === null) return refuse('model');
   let parsed: unknown;

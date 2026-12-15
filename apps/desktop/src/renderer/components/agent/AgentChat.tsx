@@ -1,9 +1,10 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { AgentActiveChatView, AgentMessageView, AgentNoticeView, AgentSetupView } from '@app/specs/agent-session.spec';
-import { AGENT_ATTACH_WORDS, AGENT_CHAT_TEST_IDS, AGENT_EMPTY_WORDS, AGENT_MESSAGE_ACTIONS, AGENT_SETUP_WORDS, AGENT_STARTER_PROMPTS } from '@app/specs/agent-panel.spec';
+import { AGENT_ATTACH_WORDS, AGENT_CHAT_TEST_IDS, AGENT_EMPTY_WORDS, AGENT_MESSAGE_ACTIONS, AGENT_ROUTE_LOGOS, AGENT_SETUP_WORDS, AGENT_STARTER_PROMPTS } from '@app/specs/agent-panel.spec';
+import { isCliRoute } from '@app/specs/agent-tools.spec';
 import { SURFACE_NOT_DRAWN_MESSAGE, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { agentActions } from '../../agent-actions';
-import { isAtBottom, setupChecklist, userMessageSkillLabel, visibleNotice } from '../../agent-view';
+import { isAtBottom, modelLogo, setupChecklist, userMessageSkillLabel, visibleNotice } from '../../agent-view';
 import { CloseIcon } from '../../icons';
 import { Message, MessageAction, MessageActions, MessageContent } from '../ai-elements/message';
 import { Suggestion, Suggestions } from '../ai-elements/suggestion';
@@ -11,7 +12,7 @@ import { Trace } from '../ai-elements/tool';
 import { Button } from '../ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '../ui/item';
-import { AgentSparkIcon } from './agent-icons';
+import { AgentLogo } from './AgentLogo';
 import { AgentToolCard, drawsSurface } from './AgentToolCard';
 import { ChatgptErrorBanner } from './AgentChatgpt';
 
@@ -257,12 +258,12 @@ function SetupHint({ setup, onOpenSettings }: { readonly setup: AgentSetupView; 
   );
 }
 
-function EmptyChat({ running, onStart }: { readonly running: boolean; readonly onStart: (label: string) => void }) {
+function EmptyChat({ setup, running, onStart }: { readonly setup: AgentSetupView; readonly running: boolean; readonly onStart: (label: string) => void }) {
   return (
     <div className="tw:my-auto tw:flex tw:flex-col tw:items-center tw:gap-4 tw:px-2 tw:py-5 tw:text-center" data-testid="agent-empty">
       <div className="tw:flex tw:flex-col tw:items-center tw:gap-2">
-        <span className="tw:flex tw:size-10 tw:items-center tw:justify-center tw:rounded-lg tw:bg-primary-soft tw:text-primary" aria-hidden="true">
-          <AgentSparkIcon />
+        <span className="agent-chat-logo">
+          <AgentLogo name={isCliRoute(setup.route) ? AGENT_ROUTE_LOGOS[setup.route] : modelLogo(setup.modelId)} />
         </span>
         <h2 className="tw:m-0 tw:text-heading tw:font-semibold tw:text-foreground">{AGENT_EMPTY_WORDS.title}</h2>
         <p className="tw:m-0 tw:text-sm tw:text-muted-foreground">{AGENT_EMPTY_WORDS.text}</p>
@@ -359,7 +360,7 @@ export function AgentChat({
       {active?.truncated ? <p className="agent-truncated">Earlier messages are not shown.</p> : null}
       {messages.length === 0 ? (
         setup.ready ? (
-          <EmptyChat running={running || sending} onStart={start} />
+          <EmptyChat setup={setup} running={running || sending} onStart={start} />
         ) : (
           <SetupHint setup={setup} onOpenSettings={onOpenSettings} />
         )

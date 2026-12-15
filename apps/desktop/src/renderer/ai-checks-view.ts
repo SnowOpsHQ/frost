@@ -3,7 +3,8 @@ import type { PageType } from '@app/specs/page-type.spec';
 import type { AiChecksState } from '@app/specs/ai-checks.schema';
 import { modelPageUrl } from '@app/specs/agent-page-tools.spec';
 import type { ChatgptModelView } from '@app/specs/agent-chatgpt.spec';
-import type { AgentModelId, ModelRoute } from '@app/specs/agent-tools.spec';
+import { AGENT_CLI_WORDS } from '@app/specs/agent-panel.spec';
+import { isCliRoute, type AgentModelId, type ModelRoute } from '@app/specs/agent-tools.spec';
 import { AI_CHECK_MODES, AI_CHECKS_COPY as COPY, type AiCheckMode, type AiCheckUnavailableReason, type AiQualityRating } from '@app/specs/ai-checks.spec';
 import { INTENT_LABEL_NAMES } from '@app/specs/intent-classifier.spec';
 import { PAGE_TYPE_LABELS } from '@app/specs/page-type.spec';
@@ -21,9 +22,13 @@ import { capQuery } from './content-view';
 
 const fill = (template: string, values: Readonly<Record<string, string>>): string => template.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
 
-/** The cost note: the route and model the agent settings name (`null`: not known yet). */
+/**
+ * The cost note: the route and model the agent settings name (`null`: not known yet). On a local CLI
+ * route, that AI checks never run there (`agent-cli-panel.feature.md`, cli-ai-checks-unavailable).
+ */
 export function costNote(model: { readonly route: ModelRoute; readonly modelId: string; readonly modelName?: string } | null): string {
   if (model === null) return COPY.costUnknown;
+  if (isCliRoute(model.route)) return AGENT_CLI_WORDS.aiChecks;
   return fill(COPY.cost, { model: model.modelName ?? modelLabel(model.modelId as AgentModelId), route: routeLabel(model.route) });
 }
 
@@ -104,7 +109,8 @@ export function aiChecksCardView(state: AiChecksState | null, url: string, heuri
     case 'unavailable': {
       if (check.reason === 'off') return { kind: 'off', message: COPY.offLine, action: OPEN_SETTINGS };
       const action = REASON_ACTIONS[check.reason];
-      return { kind: 'unavailable', reason: check.reason, message: COPY.reasons[check.reason], cost: action?.kind === 'check' ? cost : null, action };
+      const message = check.reason === 'no-model' && isCliRoute(state.model?.route) ? AGENT_CLI_WORDS.aiChecks : COPY.reasons[check.reason];
+      return { kind: 'unavailable', reason: check.reason, message, cost: action?.kind === 'check' ? cost : null, action };
     }
     case 'ready': {
       const { result } = check;

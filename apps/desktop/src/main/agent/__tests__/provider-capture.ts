@@ -10,7 +10,7 @@
 import { vi } from 'vitest';
 import { createMemoryPortPair, createModel, startRuntime } from '@app/agent-runtime';
 import type { MainToRuntimeMessage, RuntimeToMainMessage } from '@app/specs/agent-protocol.schema';
-import type { AgentModelId, ModelRoute } from '@app/specs/agent-tools.spec';
+import type { AgentModelId, HttpModelId, HttpModelRoute, ModelRoute } from '@app/specs/agent-tools.spec';
 
 export type CapturedRequest = Extract<RuntimeToMainMessage, { type: 'fetch.request' }>;
 
@@ -172,7 +172,7 @@ export async function captureProviderRequest(
  * The one `fetch.request` of an AI check (Phase 9 Task 9) on `route` with `modelId`, as the real
  * runtime sends it through the installed provider (refused afterwards, so the check ends).
  */
-export async function captureCheckRequest(route: ModelRoute, modelId: AgentModelId): Promise<CapturedRequest> {
+export async function captureCheckRequest(route: HttpModelRoute, modelId: HttpModelId): Promise<CapturedRequest> {
   const [main, runtimeEnd] = createMemoryPortPair();
   const requests: CapturedRequest[] = [];
   let ended = false;

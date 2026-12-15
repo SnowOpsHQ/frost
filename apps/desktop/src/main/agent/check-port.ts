@@ -1,5 +1,5 @@
 import { routeCredentialSlot, type AgentModelSettings } from '@app/specs/agent-proxy.spec';
-import { routeModelId, type AgentModelId, type ModelRoute } from '@app/specs/agent-tools.spec';
+import { isCliModelId, isCliRoute, routeModelId } from '@app/specs/agent-tools.spec';
 import type { ChatgptRoute } from './chatgpt/route';
 import type { CredentialSettings } from './credentials';
 import type { AgentCheckEvent, AgentCheckStart, AgentHost } from './host';
@@ -13,15 +13,13 @@ import type { AgentSettings } from './settings';
 // and when the last one ends. Never a key, a token or the proxy itself: the service names no route
 // or model of its own, and `startCheck` is only ever given the ones `model()` answered.
 
-/** A route and model as main's agent settings name them. */
-export interface AgentCheckModel {
-  readonly route: ModelRoute;
-  readonly modelId: AgentModelId;
-}
+/** Only HTTP routes can run page checks. The cost note also sees an unavailable CLI selection. */
+export type AgentCheckModel = Pick<AgentCheckStart, 'route' | 'modelId'>;
+type Selection = Pick<AgentModelSettings, 'route' | 'modelId'>;
 
 export interface AgentCheckPort {
   /** The route and model the agent settings name now (the cost note), set up or not. */
-  current(): AgentCheckModel;
+  current(): Selection;
   /**
    * The route and model the agent settings name, once they are loaded, when a check could run on
    * them: the model belongs to the route and the route's credential is set up. `null`: no model.
@@ -57,23 +55,24 @@ export interface AgentCheckPortDeps {
 /** The agent session the IPC gets, with the AI checks' port beside it (main wires both). */
 export type AgentSessionWithChecks = AgentSession & { readonly checks: AgentCheckPort };
 
-const modelOf = (settings: AgentModelSettings): AgentCheckModel => ({ route: settings.route, modelId: settings.modelId });
-
 export function createAgentCheckPort(deps: AgentCheckPortDeps): AgentCheckPort {
   return {
-    current: () => modelOf(deps.settings.current()),
+    current() {
+      const { route, modelId } = deps.settings.current();
+      return { route, modelId };
+    },
     async model() {
       await deps.settings.load();
-      const model = modelOf(deps.settings.current());
-      if (routeModelId(model.route, model.modelId) === null) return null;
-      const slot = routeCredentialSlot(model.route);
+      const { route, modelId } = deps.settings.current();
+      if (isCliRoute(route) || isCliModelId(modelId) || routeModelId(route, modelId) === null) return null;
+      const slot = routeCredentialSlot(route);
       let ready = false;
       try {
         ready = slot === null ? deps.chatgpt.ready() === true : (await deps.credentials.hasKey(slot)) === true;
       } catch {
         ready = false;
       }
-      return ready ? model : null;
+      return ready ? { route, modelId } : null;
     },
     async start() {
       try {
