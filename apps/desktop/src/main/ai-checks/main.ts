@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, webContents, type BaseWindow, type WebContents } from 'electron';
+import { BrowserWindow, dialog, webContents, type BaseWindow, type WebContents } from 'electron';
 import type { AiChecksRepository, SettingsRepository } from '@app/db';
 import { AI_CHECKS_ENABLE_PROMPT } from '@app/specs/ai-checks.spec';
 import type { SeoAuditResponse } from '@app/seo-core';
+import type { OnQuit } from '../quit-cleanup';
 import type { AgentCheckPort } from '../agent/check-port';
 import type { ServedHtml } from '../seo/served';
 import { createAiChecksService, type AiChecksMainService } from './service';
@@ -26,6 +27,7 @@ import { aiChecksWatchKey } from './watch-key';
 const WATCH_INTERVAL_MS = 1_000;
 
 export interface AiChecksMainDeps {
+  readonly onQuit: OnQuit;
   readonly browser: {
     getState(): { readonly activeTabId: number | null; readonly tabs: readonly { readonly id: number; readonly url: string; readonly auditVersion: number }[] };
     tabIdOf(contents: WebContents): number | null;
@@ -89,7 +91,7 @@ export function createAiChecksMain(deps: AiChecksMainDeps): AiChecksMainService 
     service.refresh();
   }, WATCH_INTERVAL_MS);
   timer.unref();
-  app.once('will-quit', () => {
+  deps.onQuit(() => {
     clearInterval(timer);
     service.dispose();
   });

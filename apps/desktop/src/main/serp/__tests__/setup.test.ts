@@ -13,6 +13,7 @@ import { PACKAGED_FORBIDDEN_SWITCHES } from '@app/specs/security-policy.spec';
 import { SERP_E2E_PACK_KEY_SWITCH, SERP_E2E_PACK_URL_SWITCH, SERP_PACK_PUBLIC_KEYS, SERP_PACK_REMOTE_URL } from '@app/specs/serp-selector-pack.spec';
 import { SERP_FETCHER_LIMITS } from '@app/specs/serp-service.spec';
 import { PROBE_AGENTS } from '@app/specs/visibility-probes.spec';
+import { createQuitCleanup } from '../../quit-cleanup';
 import { createFetcherLanes, type Hop } from '../../seo/fetcher';
 import { runProbeJob } from '../probe-parse';
 import { createFakeIntentClassifier } from '../../intent/fake';
@@ -46,8 +47,8 @@ function fakeFetcher(files: Record<string, Uint8Array>) {
 
 function fakeApp(isPackaged: boolean) {
   const emitter = new EventEmitter();
-  const app: SerpSetupApp = { isPackaged, on: (event, listener) => emitter.on(event, listener), once: (event, listener) => emitter.once(event, listener) };
-  return { app, emitter };
+  const app: SerpSetupApp = { isPackaged, on: (event, listener) => emitter.on(event, listener) };
+  return { app, emitter, onQuit: createQuitCleanup(emitter, () => undefined) };
 }
 
 /** Main's hop and resolver, for setups whose SERP lane is replaced by a fake (`fetcher`). */
@@ -91,8 +92,7 @@ describe('SERP setup', () => {
     const pack = encode(packObject({ version: 999 }));
     const url = extra[SERP_E2E_PACK_URL_SWITCH];
     const checks = fakeFetcher({ [url]: pack, [`${url}.sig`]: encode(signBytes(pack, key)) });
-    const { app } = fakeApp(false);
-    const unpackaged = setupSerp({ app, browser: browserOf(), isBrowseContents: () => true, ...NO_NET, fetcher: checks, robots: noRobots, userData: await userData(), switches: switches(extra), log: () => undefined, classifier: createFakeIntentClassifier(), spawnAnalysis: () => new EventEmitter() as never });
+    const unpackaged = setupSerp({ ...fakeApp(false), browser: browserOf(), isBrowseContents: () => true, ...NO_NET, fetcher: checks, robots: noRobots, userData: await userData(), switches: switches(extra), log: () => undefined, classifier: createFakeIntentClassifier(), spawnAnalysis: () => new EventEmitter() as never });
     expect(checks.fetch).not.toHaveBeenCalled();
     await expect(unpackaged.service.checkPackUpdate()).resolves.toBe('installed');
     expect(checks.fetch.mock.calls.map(([request]) => request.url)).toEqual([url, `${url}.sig`]);
@@ -101,20 +101,21 @@ describe('SERP setup', () => {
 
     // Packaged: the same switches change nothing; the spec's URL is asked for.
     const packaged = fakeFetcher({});
-    const other = setupSerp({ app: fakeApp(true).app, browser: browserOf(), isBrowseContents: () => true, ...NO_NET, fetcher: packaged, robots: noRobots, userData: await userData(), switches: switches(extra), log: () => undefined, classifier: createFakeIntentClassifier(), spawnAnalysis: () => new EventEmitter() as never });
+    const other = setupSerp({ ...fakeApp(true), browser: browserOf(), isBrowseContents: () => true, ...NO_NET, fetcher: packaged, robots: noRobots, userData: await userData(), switches: switches(extra), log: () => undefined, classifier: createFakeIntentClassifier(), spawnAnalysis: () => new EventEmitter() as never });
     await expect(other.service.checkPackUpdate()).resolves.toBe('unreachable');
     expect(packaged.fetch.mock.calls.map(([request]) => request.url)).toEqual([SERP_PACK_REMOTE_URL]);
     other.dispose();
   });
 
   test('serp-setup-watches-browse-tabs-only', async () => {
-    const { app, emitter } = fakeApp(false);
+    const { app, emitter, onQuit } = fakeApp(false);
     const classifier = createFakeIntentClassifier();
     const dispose = vi.spyOn(classifier, 'dispose');
     const page = Object.assign(new EventEmitter(), { id: 41, isDestroyed: () => false, getURL: () => 'https://www.example.com/', executeJavaScriptInIsolatedWorld: vi.fn(async () => undefined) });
     const chrome = Object.assign(new EventEmitter(), { id: 42, isDestroyed: () => false, getURL: () => 'app://frost/', executeJavaScriptInIsolatedWorld: vi.fn(async () => undefined) });
     const setup = setupSerp({
       app,
+      onQuit,
       browser: browserOf(),
       isBrowseContents: (contents) => contents === (page as never),
       ...NO_NET,
@@ -147,7 +148,7 @@ describe('SERP setup', () => {
   });
 
   test('serp-setup-wires-probes', async () => {
-    const { app, emitter } = fakeApp(false);
+    const { app, emitter, onQuit } = fakeApp(false);
     const PAGE = 'https://www.example.com/shoes';
     const page = Object.assign(new EventEmitter(), { id: 41, isDestroyed: () => false, getURL: () => PAGE, executeJavaScriptInIsolatedWorld: vi.fn(async () => undefined) });
     const browser = {
@@ -174,6 +175,7 @@ describe('SERP setup', () => {
     const workers: ProbeWorker[] = [];
     const setup = setupSerp({
       app,
+      onQuit,
       browser,
       isBrowseContents: (contents) => contents === (page as never),
       ...NO_NET,
@@ -269,7 +271,7 @@ describe('SERP setup', () => {
     await vi.waitFor(() => expect(held).toHaveLength(SERP_FETCHER_LIMITS.perOriginConcurrency));
     expect(lanes.checks.load('https://www.example.com')).toEqual({ running: 2, queued: 3 });
 
-    const { app, emitter } = fakeApp(false);
+    const { app, emitter, onQuit } = fakeApp(false);
     const page = Object.assign(new EventEmitter(), { id: 41, isDestroyed: () => false, getURL: () => PAGE, executeJavaScriptInIsolatedWorld: vi.fn(async () => undefined) });
     const browser = {
       tabIdOf: (contents: unknown) => (contents === page ? 1 : null),
@@ -277,6 +279,7 @@ describe('SERP setup', () => {
     };
     const setup = setupSerp({
       app,
+      onQuit,
       browser,
       isBrowseContents: (contents) => contents === (page as never),
       hop,

@@ -46,7 +46,6 @@ function setup(
     isPackaged: options.packaged === true,
     getPath: () => userData,
     commandLine: { getSwitchValue: (name) => (name === AGENT_E2E_SCRIPT_SWITCH ? switchValue : '') },
-    once: (_event, listener) => quit.push(listener),
   };
   const forks = createFakeFork((child) => {
     child.onPort = (port: FakePort) => {
@@ -79,6 +78,7 @@ function setup(
   };
   const service = createAgentServiceFrom({
     app,
+    onQuit: (listener) => quit.push(listener),
     electron,
     browser,
     webContents: { getAllWebContents: () => (live !== null ? [live] : []) },

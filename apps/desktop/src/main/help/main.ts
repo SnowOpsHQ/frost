@@ -1,5 +1,6 @@
 import { BrowserWindow, clipboard, ClipboardItem, nativeImage } from 'electron';
 import type { HelpService } from '@app/ipc-contract';
+import type { OnQuit } from '../quit-cleanup';
 import type { Diagnostics } from '../diagnostics/report';
 import { isAppVersion } from '@app/specs/help.spec';
 import { electronImaging } from '../screenshots/imaging';
@@ -18,8 +19,8 @@ import { createWhatsNew, type WhatsNewSettings } from './whats-new';
 // a menu click or a live activation in the sender's window.
 
 export interface HelpMainDeps {
-  /** Electron's `app` (its version, and `will-quit` to answer waiting watches). */
-  readonly app: { getVersion(): string; once(event: 'will-quit', listener: () => void): unknown };
+  readonly app: { getVersion(): string };
+  readonly onQuit: OnQuit;
   readonly started: Promise<unknown>;
   readonly openWindow: () => number;
   readonly settings: WhatsNewSettings;
@@ -48,7 +49,7 @@ export function createHelpMain(deps: HelpMainDeps): HelpMain {
     },
   });
   let pendingAbout: number | undefined;
-  deps.app.once('will-quit', () => requests.dispose());
+  deps.onQuit(() => requests.dispose());
   const links = { notes, open: openExternalIfAllowed };
   const platform = process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux';
   const imaging = electronImaging({ clipboard, ClipboardItem, nativeImage });

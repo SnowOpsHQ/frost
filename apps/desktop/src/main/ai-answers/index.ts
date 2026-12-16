@@ -1,4 +1,5 @@
 import type { AiAnswersRepository } from '@app/db';
+import type { OnQuit } from '../quit-cleanup';
 import type { AiSearchService } from '../ai-search/service';
 import { createAiAnswersMain, type AiAnswersMain } from './service';
 
@@ -8,7 +9,7 @@ import { createAiAnswersMain, type AiAnswersMain } from './service';
 // and hands it to the IPC services as `aiAnswers`.
 
 export interface AiAnswersSetupDeps {
-  readonly app: { once(event: 'will-quit', listener: () => void): unknown };
+  readonly onQuit: OnQuit;
   /** `sessionStore.aiAnswers`. */
   readonly store: AiAnswersRepository;
   /** `setupAiSearch(…)`. */
@@ -19,7 +20,7 @@ export interface AiAnswersSetupDeps {
 export function setupAiAnswers(deps: AiAnswersSetupDeps): AiAnswersMain {
   const main = createAiAnswersMain({ store: deps.store, aiSearch: deps.aiSearch, ...(deps.log ? { log: deps.log } : {}) });
   void main.start();
-  deps.app.once('will-quit', () => main.dispose());
+  deps.onQuit(() => main.dispose());
   return main;
 }
 
