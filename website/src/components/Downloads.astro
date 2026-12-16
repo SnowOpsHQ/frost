@@ -27,7 +27,8 @@ import { checksums, platforms, tag, release } from "../lib/release";
         </li>
       ))}
     </ul>
-    <p>The macOS app is signed and notarized. Windows and Linux builds are unsigned. Install alpha updates manually.</p>
+    <p>On alpha.3 or earlier? Install this version manually to enable automatic update checks.</p>
+    <p>The macOS app is signed and notarized. Windows and Linux builds are unsigned.</p>
     <div class="links">
       <a href="/docs/">Installation guide <ArrowUpRight /></a>
       <a href={checksums}>SHA-256 checksums <Download /></a>
@@ -82,6 +83,7 @@ import { checksums, platforms, tag, release } from "../lib/release";
   .formats a:first-child { background: var(--ink); color: var(--paper); }
   .formats a:first-child:hover { background: var(--blue); }
   p { color: var(--muted); line-height: 1.55; font-size: .925rem; }
+  p + p { margin-top: .6em; }
   .links { margin-top: 18px; color: var(--blue); font-weight: 550; }
   .links a:hover, .version:hover { text-decoration: underline; }
   @media (max-width: 26.875rem) {

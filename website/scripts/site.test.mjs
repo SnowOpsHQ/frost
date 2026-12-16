@@ -25,6 +25,16 @@ test("current-release links on both pages include all six downloads, checksums a
   checkDownloadLinks(docs, "/docs/");
 });
 
+test("update-guidance explains how to get automatic checks and which downloads still need manual updates", () => {
+  for (const page of [home, docs]) {
+    const text = page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    assert.match(text, /alpha\.3 or earlier.{0,90}manually.{0,90}automatic/i);
+  }
+  assert.match(docs, /Help → About frost/);
+  assert.match(docs, /Windows ZIP.{0,60}manually/i);
+  assert.match(docs, /DEB.{0,60}manually/i);
+});
+
 test("discovery: locate both pages and exclude the error page", () => {
   assert.ok(read("dist/robots.txt").includes(`Sitemap: ${origin}/sitemap-index.xml`));
   assert.deepEqual(locations(read("dist/sitemap-index.xml")), [origin + "/sitemap-0.xml"]);
