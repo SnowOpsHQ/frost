@@ -166,6 +166,43 @@ export function relaunchAppImage(app: AppImageApp, image: string, log: (message:
   app.quit();
 }
 
+// Explorer can drop the initial selection while loading a new folder. Repeating the reveal
+// opens a second window. Select in the loaded view instead (specs/update-client.feature.md).
+const selectInExplorer = `
+$file = $env:FROST_UPDATE_FILE
+$folder = [IO.Path]::GetDirectoryName($file)
+$shell = New-Object -ComObject Shell.Application
+for ($i = 0; $i -lt 20; $i++) {
+  foreach ($window in $shell.Windows()) {
+    $view = $window.Document
+    if ($window.Busy -or $view.Folder.Self.Path -ne $folder) { continue }
+    $item = $view.Folder.ParseName([IO.Path]::GetFileName($file))
+    if ($item.Path -eq $file) {
+      $view.SelectItem($item, 29) # select, deselect others, ensure visible, focus
+      return
+    }
+  }
+  Start-Sleep -Milliseconds 100
+}`;
+
+export function revealWindowsUpdate(shell: Pick<Electron.Shell, 'showItemInFolder'>, file: string): void {
+  shell.showItemInFolder(file);
+  const root = process.env['SystemRoot'];
+  if (!root || !path.win32.isAbsolute(root)) return;
+  const exe = path.win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  // Keep the path out of the command. A machine without PowerShell still gets the normal reveal.
+  try {
+    const child = spawn(exe, ['-NoProfile', '-NonInteractive', '-Command', selectInExplorer], {
+      env: { ...process.env, FROST_UPDATE_FILE: file },
+      shell: false, windowsHide: true, stdio: 'ignore', timeout: 15_000,
+    });
+    child.once('error', () => {});
+    child.unref();
+  } catch {
+    // Selection is best effort.
+  }
+}
+
 interface InstallDeps {
   readonly isPackaged: boolean;
   readonly platform: string;

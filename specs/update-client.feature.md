@@ -204,6 +204,10 @@ is no separate notes procedure.
 - **Scenario: install-shows-file** — `install()` on `ready` with `install: 'manual'` calls
   `shell.showItemInFolder` with exactly `readyFile()` (a regular file, checked first) and answers
   `true`. It never calls `openExternal` or `openPath` and never runs the file.
+- **Scenario: windows-selects-installer** — Show file calls `shell.showItemInFolder` once.
+  In packaged Windows builds, select the verified installer in the matching Explorer folder
+  once it loads, without opening another window. Treat the path as data, including spaces,
+  commas and shell metacharacters. If selection is unavailable, keep the normal folder reveal.
 - **Scenario: install-refused-unless-ready** — in every other state, or when the ready file is gone
   or is not a regular file: `false`, and the shell is not touched. `restart` mode needs a main-owned callback from successful staging.
 - **Scenario: download-starts-not-awaits** — `download()` answers the `downloading` state at once;

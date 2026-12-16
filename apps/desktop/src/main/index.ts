@@ -55,7 +55,7 @@ import { setupSerp } from './serp/setup';
 import { registerAppWideGuards, registerSecurity, type SecurityOptions } from './security/register';
 import { flushBeforeQuit, loadSavedState, openBrowserSessionStore } from './session-store';
 import { claimSingleInstance, createStartup, reopenOnActivate } from './single-instance';
-import { relaunchAppImage } from './update/install';
+import { relaunchAppImage, revealWindowsUpdate } from './update/install';
 import { handleSquirrelEvent } from './update/squirrel-events';
 import { startUpdateService } from './update/service';
 import { startSyncService } from './sync/service';
@@ -492,7 +492,10 @@ function start(): void {
     const nativeUpdates = app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32');
     if (nativeUpdates) autoUpdater.on('error', () => logSession('Native update failed'));
     const update = startUpdateService({
-      app, net, session, shell, log: logSession,
+      app, net, session, log: logSession,
+      shell: app.isPackaged && process.platform === 'win32'
+        ? { showItemInFolder: (file) => revealWindowsUpdate(shell, file) }
+        : shell,
       ...(nativeUpdates && { updater: autoUpdater }),
       relaunch: (image) => relaunchAppImage(app, image, logSession),
     });
