@@ -45,6 +45,11 @@ per em scales to 0.038 px, with 30 units removed between letters for tracking.
 - `icon.ico` — Windows executable & Squirrel installer icon (`16`, `24`, `32`, `48`, `64`, `128`, `256` px)
 - `icon.png` — Linux `.deb` (`/usr/share/pixmaps/frost.png`) & AppImage icon (`512×512` transparent RGBA PNG)
 
+For macOS, compile the ten standard and Retina PNGs with `iconutil -c icns -o icon.icns icon.iconset` on a Mac.
+Use the 16, 32, 128, 256 and 512 point sizes at 1× and 2×. Apple's tool writes the small 1×
+images as ARGB. Putting PNGs in the `icp4` and `icp5` slots can produce colorful static in Finder
+even when an image viewer shows the right artwork. Check the built app in Finder at small sizes.
+
 ## README themes
 
 Keep the glossy PNGs in the [README](../../README.md) header using

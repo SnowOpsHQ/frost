@@ -33,6 +33,10 @@ then `node apps/desktop/scripts/verify-mac-package.mjs`.
   (unpacking only native files: libSQL's prebuild, `sync-package.feature.md`, and the intent
   runtime's binding and library, `intent-classifier.feature.md`, Packaging); `package.json#productName`
   is `MAC_PRODUCT_NAME`.
+- **Scenario: mac-icon-small-sizes** — the app and DMG share a native macOS icon compiled with
+  `iconutil` from the original Crystal Prism artwork. The 16×16 and 32×32 standard-resolution
+  slots must avoid PNG payloads that macOS renders as noise. Preserve the Retina sizes and
+  the 1024×1024 artwork. On a Mac, check the decoded small icons against the source images.
 - **Scenario: flips-the-spec-fuses** — the FusesPlugin config holds exactly `PACKAGED_FUSES`.
 - **Scenario: ad-hoc-signs-when-unsigned** — in ordinary builds without the full `MAC_SIGNING_ENV` set (each variable
   missing or empty in turn), there is no `osxSign` / `osxNotarize`, and the fuse flip resets the
