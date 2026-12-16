@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.1.0-alpha.5",
+      "date": "2026-12-15",
+      "title": "Linux AppImage restart fix",
+      "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.5",
+      "items": [
+        { "icon": "verified", "lead": "Restart to update", "text": "now reopens the updated Linux AppImage and restores your tabs when you update from alpha.5 or later." },
+        { "icon": "overview", "lead": "Updating from alpha.4 on Linux?", "text": "If frost closes without reopening, launch the same AppImage once. Check the installed version in Help → About frost." },
+        { "icon": "verified", "lead": "On alpha.3 or earlier?", "text": "Install alpha.5 manually to get automatic update checks." }
+      ]
+    },
+    {
       "version": "0.1.0-alpha.4",
       "date": "2026-12-15",
       "title": "Automatic update checks and a newer Chromium",
