@@ -22,6 +22,10 @@ requires neither the desktop toolchain nor access to a Cloudflare account.
   deployed homepage and installation guide for those exact links and verify
   that both pages and `/llms.txt` point to the same release notes. Normal builds
   and pull request checks remain independent of the GitHub API.
+- **Scenario: update-guidance** — The download dialog and installation guide
+  explain that users on alpha.3 or earlier need to install a newer build manually
+  to get automatic update checks. The guide identifies Help → About frost and
+  distinguishes updates applied on restart from manual DEB and Windows ZIP updates.
 
 ## Search and sharing
 

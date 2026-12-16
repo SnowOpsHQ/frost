@@ -13,11 +13,18 @@ const home = read("dist/index.html");
 const docs = read("dist/docs/index.html");
 const missing = read("dist/404.html");
 
-test("production-site includes the complete installation guide", () => {
+test("production-site includes the complete installation guide and update-guidance", () => {
   assert.match(docs, /id="seo-panels"/);
   const installation = docs.match(/<section\b[^>]* id="getting-started"[^>]*>([\s\S]*?)<\/section>/)?.[1];
   assert(installation);
   checkDownloadLinks(installation, "/docs/#getting-started");
+  for (const section of [home, installation]) {
+    const text = section.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    assert.match(text, /alpha\.3 or earlier.{0,90}manually.{0,90}automatic/i);
+  }
+  assert.match(installation, /Help → About frost/);
+  assert.match(installation, /Windows ZIP.{0,60}manually/i);
+  assert.match(installation, /DEB.{0,60}manually/i);
 });
 
 test("current-release links on both pages include all six downloads, checksums and release notes", () => {
