@@ -1,12 +1,15 @@
-// Acceptance: specs/engine-updates.feature.md (native-handoff, appimage-replacement)
+// Acceptance: specs/engine-updates.feature.md (native-handoff, appimage-replacement, appimage-relaunch)
+import { ChildProcess, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { stageNative, replaceAppImage, selectInstall, type StagingInput } from '../install';
+import { stageNative, replaceAppImage, relaunchAppImage, selectInstall, type StagingInput } from '../install';
 import { sha256Hex } from './fake-feed';
+
+vi.mock('node:child_process', { spy: true });
 
 const bytes = Buffer.from('a verified release');
 const artifact = { size: bytes.length, sha256: sha256Hex(bytes), url: 'https://example.org/package' };
@@ -81,6 +84,23 @@ test.skipIf(process.platform !== 'linux')('appimage-replacement', async () => {
   const link = path.join(dir, 'link.AppImage');
   await symlink(target, link);
   await expect(replaceAppImage(input, link, await stat(target))).rejects.toThrow();
+});
+
+test('appimage-relaunch waits for final quit and releases the profile before launching once', () => {
+  const app = Object.assign(new EventEmitter(), { quit: vi.fn(), releaseSingleInstanceLock: vi.fn() });
+  const image = '/home/user/My Apps/frost.AppImage';
+  const child = new ChildProcess();
+  vi.mocked(spawn).mockReturnValueOnce(child);
+  relaunchAppImage(app, image, vi.fn());
+  expect(app.quit).toHaveBeenCalledOnce();
+  app.emit('will-quit'); // Session flush can hold this event and quit again.
+  expect(app.releaseSingleInstanceLock).not.toHaveBeenCalled();
+  expect(spawn).not.toHaveBeenCalled();
+  app.emit('quit');
+  app.emit('quit');
+  expect(app.releaseSingleInstanceLock).toHaveBeenCalledBefore(vi.mocked(spawn));
+  expect(spawn).toHaveBeenCalledExactlyOnceWith(image, [], { detached: true, shell: false, stdio: 'ignore' });
+  expect(child.unref).toHaveBeenCalledOnce();
 });
 
 test('selects matching manual packages outside eligible installations', async () => {

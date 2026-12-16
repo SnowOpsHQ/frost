@@ -1,4 +1,5 @@
 // specs/engine-updates.feature.md. Main owns the installation type, paths and restart capability.
+import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { renameOver, syncDirectoryOf } from '../durable';
@@ -140,6 +141,29 @@ export async function replaceAppImage(input: StagingInput, image: string, origin
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+interface AppImageApp {
+  once(event: 'quit', listener: () => void): unknown;
+  releaseSingleInstanceLock(): void;
+  quit(): void;
+}
+
+// Electron's Linux relauncher sets no_new_privs, which prevents fusermount from mounting
+// the new image. Launch directly on final quit, after the will-quit session flush has finished.
+export function relaunchAppImage(app: AppImageApp, image: string, log: (message: string) => void): void {
+  app.once('quit', () => {
+    app.releaseSingleInstanceLock();
+    const failed = () => log('Could not reopen the updated AppImage');
+    try {
+      const child = spawn(image, [], { detached: true, shell: false, stdio: 'ignore' });
+      child.once('error', failed);
+      child.unref();
+    } catch {
+      failed();
+    }
+  });
+  app.quit();
 }
 
 interface InstallDeps {
