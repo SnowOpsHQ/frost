@@ -55,6 +55,7 @@ import { setupSerp } from './serp/setup';
 import { registerAppWideGuards, registerSecurity, type SecurityOptions } from './security/register';
 import { flushBeforeQuit, loadSavedState, openBrowserSessionStore } from './session-store';
 import { claimSingleInstance, createStartup, reopenOnActivate } from './single-instance';
+import { relaunchAppImage } from './update/install';
 import { handleSquirrelEvent } from './update/squirrel-events';
 import { startUpdateService } from './update/service';
 import { startSyncService } from './sync/service';
@@ -493,10 +494,7 @@ function start(): void {
     const update = startUpdateService({
       app, net, session, shell, log: logSession,
       ...(nativeUpdates && { updater: autoUpdater }),
-      relaunch: (image) => {
-        app.relaunch({ execPath: image, args: [] });
-        app.quit();
-      },
+      relaunch: (image) => relaunchAppImage(app, image, logSession),
     });
     app.once('will-quit', () => update.dispose());
     // Sync (specs/sync-engine.feature.md): off unless userData/frost-sync.json turns it on; never throws, runs in the background.

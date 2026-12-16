@@ -53,6 +53,11 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
   running session until a normal restart or user action. Never elevate or overwrite symlinks.
   System packages use their matching manual installer. Manual AppImage recovery instructs the
   user to move the file out of temporary storage and make it executable before launching.
+- **appimage-relaunch** — After the user chooses Restart to update, let the session finish
+  saving and release the profile lock before starting the replacement AppImage exactly once.
+  Launch its absolute path directly, without a shell or inherited command-line arguments.
+  The new process must be able to mount the image and restore the open tabs. A failed launch
+  leaves the updated file available to open manually.
 - **about-engine** — Help (and the macOS application menu) and the Command Palette open an
   About frost Help sheet. With the last window closed on macOS, reopen a window and deliver
   the request after its Help subscription initializes. Show the actual app, Electron and Chromium versions, check status,
