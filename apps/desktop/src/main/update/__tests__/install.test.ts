@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promise
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { stageNative, replaceAppImage, relaunchAppImage, selectInstall, type StagingInput } from '../install';
+import { stageNative, replaceAppImage, relaunchAppImage, revealWindowsUpdate, selectInstall, type StagingInput } from '../install';
 import { sha256Hex } from './fake-feed';
 
 vi.mock('node:child_process', { spy: true });
@@ -101,6 +101,26 @@ test('appimage-relaunch waits for final quit and releases the profile before lau
   expect(app.releaseSingleInstanceLock).toHaveBeenCalledBefore(vi.mocked(spawn));
   expect(spawn).toHaveBeenCalledExactlyOnceWith(image, [], { detached: true, shell: false, stdio: 'ignore' });
   expect(child.unref).toHaveBeenCalledOnce();
+});
+
+// specs/update-client.feature.md — windows-selects-installer
+test('windows-selects-installer reveals once and keeps the path out of the selection command', () => {
+  const shell = { showItemInFolder: vi.fn() };
+  const file = "C:\\Work, O'Brien & $(test)\\updates\\frost.exe";
+  const child = new ChildProcess();
+  vi.mocked(spawn).mockReturnValueOnce(child);
+  vi.stubEnv('SystemRoot', 'C:\\Windows');
+  try {
+    revealWindowsUpdate(shell, file);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  const [exe, args, options] = vi.mocked(spawn).mock.lastCall!;
+  expect(exe).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+  expect(args.join(' ')).not.toContain(file);
+  expect(options).toMatchObject({ shell: false, env: { FROST_UPDATE_FILE: file } });
+  child.emit('error', new Error('blocked'));
+  expect(shell.showItemInFolder).toHaveBeenCalledExactlyOnceWith(file);
 });
 
 test('selects matching manual packages outside eligible installations', async () => {
