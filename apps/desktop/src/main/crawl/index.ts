@@ -2,6 +2,7 @@ import type { ChangeIntelRepository, SiteCrawlRepository } from '@app/db';
 import { crawlRobotsRulesOf } from '@app/seo-core';
 import { LEGAL_GATES_E2E_SWITCH } from '@app/specs/data-sources.spec';
 import { CRAWL_ANALYSIS_TIMEOUT_MS } from '@app/specs/site-crawl.spec';
+import type { OnQuit } from '../quit-cleanup';
 import { createLegalGates } from '../data-sources/gates';
 import { createAnalyzer, type AnalysisWorker, type Analyzer } from '../seo/analysis';
 import type { Hop, Resolve } from '../seo/fetcher';
@@ -27,11 +28,11 @@ export function createCrawlAnalyzer(spawn: () => AnalysisWorker): Analyzer {
 }
 
 export interface CrawlSetupDeps {
+  readonly onQuit: OnQuit;
   readonly app: {
     readonly isPackaged: boolean;
     readonly commandLine: { getSwitchValue(name: string): string };
     on(event: 'before-quit', listener: () => void): unknown;
-    once(event: 'will-quit', listener: () => void): unknown;
   };
   /** The session store's crawl tables and projects (`sessionStore.siteCrawl`, `.changeIntel`). */
   readonly store: { readonly siteCrawl: SiteCrawlRepository; readonly changeIntel: Pick<ChangeIntelRepository, 'project'> };
@@ -66,7 +67,7 @@ export function setupCrawl(deps: CrawlSetupDeps): CrawlMain {
   const log = deps.log ?? (() => undefined);
   const gates = createLegalGates({ switchValue: app.commandLine.getSwitchValue(LEGAL_GATES_E2E_SWITCH), packaged: app.isPackaged });
   const analyzer = createCrawlAnalyzer(deps.spawnWorker);
-  app.once('will-quit', () => analyzer.dispose());
+  deps.onQuit(() => analyzer.dispose());
   const projectLive = async (projectId: string): Promise<boolean> => (await store.changeIntel.project(projectId)) !== null;
   // Task 7: every write the crawl sheet shows, and every start and end of a crawl, counts a change for `crawl.watch`.
   const changes = createCrawlChanges();

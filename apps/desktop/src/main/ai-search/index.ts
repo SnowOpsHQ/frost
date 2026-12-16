@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { DataSourcesView } from '@app/specs/data-sources.schema';
+import type { OnQuit } from '../quit-cleanup';
 import type { AnalysisWorker } from '../seo/analysis';
 import type { DataSourcesMain } from '../data-sources';
 import { createAiAnswerParser } from './parser';
@@ -14,7 +15,7 @@ import { createAiSearchService, type AiSearchService, type AiSearchSettingsReade
 // agent: `aiSearch` (the broker's context) and `serpAdapter(serp.readApi, aiSearchAdapter(aiSearch))`.
 
 export interface AiSearchSetupDeps {
-  readonly app: { once(event: 'will-quit', listener: () => void): unknown };
+  readonly onQuit: OnQuit;
   /** `setupDataSources(…)`: the client, the gates and the keys' status. */
   readonly dataSources: Pick<DataSourcesMain, 'client' | 'gates'> & { readonly service: { status(): Promise<DataSourcesView> } };
   /** `sessionStore.settings`. */
@@ -28,7 +29,7 @@ export function setupAiSearch(deps: AiSearchSetupDeps): AiSearchService {
   const parser = createAiAnswerParser({
     spawn: deps.spawn ?? (() => new Worker(path.join(__dirname, 'serp-analysis.cjs'), { resourceLimits: { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 16 } })),
   });
-  deps.app.once('will-quit', () => parser.dispose());
+  deps.onQuit(() => parser.dispose());
   return createAiSearchService({
     client: deps.dataSources.client,
     isOpen: (id) => deps.dataSources.gates.isOpen(id),

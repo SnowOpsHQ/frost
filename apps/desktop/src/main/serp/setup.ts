@@ -10,6 +10,7 @@ import type { RobotsFetch } from '@app/specs/seo-snapshot.spec';
 import { SERP_E2E_PACK_KEY_SWITCH, SERP_E2E_PACK_URL_SWITCH, SERP_PACK_DIR, SERP_PACK_PUBLIC_KEYS, SERP_PACK_REMOTE_URL } from '@app/specs/serp-selector-pack.spec';
 import { SERP_FETCHER_LIMITS } from '@app/specs/serp-service.spec';
 import { SERP_DEVICE_OF_PRESET } from '@app/specs/serp.spec';
+import type { OnQuit } from '../quit-cleanup';
 import type { IntentClassifier } from '../intent/classifier';
 import { createIntent } from '../intent/setup';
 import type { AnalysisWorker } from '../seo/analysis';
@@ -60,7 +61,6 @@ import { createSerpService, type Serp, type SerpTabs } from './service';
 export interface SerpSetupApp {
   readonly isPackaged: boolean;
   on(event: 'web-contents-created', listener: (event: unknown, contents: WebContents) => void): unknown;
-  once(event: 'will-quit', listener: () => void): unknown;
 }
 
 /** The parts of main's browser controller the setup reads (never changes). */
@@ -71,6 +71,7 @@ export interface SerpSetupBrowser {
 
 export interface SerpSetupOptions {
   readonly app: SerpSetupApp;
+  readonly onQuit: OnQuit;
   readonly browser: SerpSetupBrowser;
   /** Whether a WebContents is a tab's (the browse session's); fails closed. */
   readonly isBrowseContents: (contents: WebContents) => boolean;
@@ -239,7 +240,7 @@ export function setupSerp(options: SerpSetupOptions): SerpSetup {
     probeParser.dispose();
     classifier.dispose();
   };
-  app.once('will-quit', dispose);
+  options.onQuit(dispose);
 
   const onClearBrowsingData = (): void => {
     serp.forget();

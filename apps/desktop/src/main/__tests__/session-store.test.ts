@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { appRouter } from '@app/ipc-contract';
 import { DB_FILE_NAME } from '@app/specs/browser-session-db.spec';
+import { createQuitCleanup } from '../quit-cleanup';
 import { flushBeforeQuit, loadSavedState, openBrowserSessionStore } from '../session-store';
 
 let dir: string;
@@ -31,6 +32,24 @@ class FakeApp extends EventEmitter {
 }
 
 describe('main session store', () => {
+  test('quit-cleanup-runs-once', async () => {
+    const app = new FakeApp();
+    const order: string[] = [];
+    const log = vi.fn();
+    flushBeforeQuit(app, { close: async () => { order.push('flush'); } });
+    const onQuit = createQuitCleanup(app, log);
+    onQuit(() => {
+      order.push('first');
+      throw new Error('failed to stop');
+    });
+    onQuit(() => order.push('second'));
+    expect(app.listenerCount('will-quit')).toBe(2);
+    app.quit();
+    await vi.waitFor(() => expect(app.quit).toHaveBeenCalledTimes(2));
+    expect(order).toEqual(['flush', 'first', 'second']);
+    expect(log).toHaveBeenCalledOnce();
+  });
+
   test('session-persists-across-reopen', async () => {
     const log = vi.fn();
     const first = openBrowserSessionStore(dir, log);

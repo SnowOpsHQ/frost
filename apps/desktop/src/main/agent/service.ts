@@ -3,6 +3,7 @@ import { createBuiltinSkillRegistry, type SkillRegistry } from '@app/ai-skills/s
 import { CHAT_PRUNE_INTERVAL_MS, chatExportFileName, type ChatExportFormat, type ChatExportResult, type ChatRetention } from '@app/specs/agent-data.spec';
 import type { AgentGrantsStore } from './grants';
 import { AGENT_E2E_SCRIPT_SWITCH } from '@app/specs/agent-session.spec';
+import type { OnQuit } from '../quit-cleanup';
 import { writePrivateFile } from '../private-file';
 import { chatExportText } from './chat-export';
 import { createChatHistory, createMemoryChatsStore, type AgentChatsStore } from './chat-history';
@@ -59,7 +60,6 @@ export interface AgentServiceApp {
   readonly isPackaged: boolean;
   getPath(name: 'userData'): string;
   readonly commandLine: { getSwitchValue(name: string): string };
-  once(event: 'will-quit', listener: () => void): unknown;
 }
 
 /** The tab controller as the agent sees it: the page tools' calls, and each tab's URL. */
@@ -74,6 +74,7 @@ export interface AgentServiceBrowser extends PageToolsBrowser {
 
 export interface AgentServiceDeps {
   readonly app: AgentServiceApp;
+  readonly onQuit: OnQuit;
   readonly electron: AgentElectron;
   readonly browser: AgentServiceBrowser;
   readonly webContents: PageToolsWebContents;
@@ -303,7 +304,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
   const setTimer = deps.setInterval ?? ((callback: () => void, ms: number) => setInterval(callback, ms).unref());
   const clearTimer = deps.clearInterval ?? ((handle: unknown) => clearInterval(handle as ReturnType<typeof setInterval>));
   const pruning = setTimer(() => void session.prune(), CHAT_PRUNE_INTERVAL_MS);
-  deps.app.once('will-quit', () => {
+  deps.onQuit(() => {
     stopFollowingTabs();
     clearTimer(pruning);
     session.dispose();

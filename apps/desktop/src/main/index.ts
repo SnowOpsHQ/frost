@@ -53,6 +53,7 @@ import { remoteDebuggingRefusal } from './security/policy';
 import { runIntentSelfTestIfAsked } from './intent/selftest';
 import { setupSerp } from './serp/setup';
 import { registerAppWideGuards, registerSecurity, type SecurityOptions } from './security/register';
+import { createQuitCleanup } from './quit-cleanup';
 import { flushBeforeQuit, loadSavedState, openBrowserSessionStore } from './session-store';
 import { claimSingleInstance, createStartup, reopenOnActivate } from './single-instance';
 import { relaunchAppImage, revealWindowsUpdate } from './update/install';
@@ -127,6 +128,7 @@ function start(): void {
   const logSession = (message: string): void => console.warn(`frost: ${message}`);
   const sessionStore = openBrowserSessionStore(app.getPath('userData'), logSession);
   flushBeforeQuit(app, sessionStore);
+  const onBrowserQuit = createQuitCleanup(app, logSession);
 
   // Main owns all browser state; the chrome drives it only through the sender-guarded `browser.*`
   // procedures (specs/browser-chrome.feature.md). Tab views come from the allowlisted factory.
@@ -167,7 +169,7 @@ function start(): void {
   const analyzer = createAnalyzer({
     spawn: () => new Worker(path.join(__dirname, 'seo-analysis.cjs'), { resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 } }),
   });
-  app.once('will-quit', () => analyzer.dispose());
+  onBrowserQuit(() => analyzer.dispose());
   // Link, sitemap and hreflang checks (specs/seo-checks.feature.md): on request only, through main's
   // bounded fetcher on the browse session (set up once the session exists, below); what servers send
   // is parsed in a worker of the checks' own (the same bundle), so a long sitemap never holds an audit back.
@@ -175,14 +177,14 @@ function start(): void {
     spawn: () => new Worker(path.join(__dirname, 'seo-analysis.cjs'), { resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 } }),
     timeoutMs: CHECKS_ANALYSIS_TIMEOUT_MS,
   });
-  app.once('will-quit', () => checksAnalyzer.dispose());
+  onBrowserQuit(() => checksAnalyzer.dispose());
   // The served HTML's parse (specs/seo-javascript.feature.md) has a worker of its own too, with a
   // shorter deadline: a hostile page that is ended there never restarts the audits' worker.
   const servedAnalyzer = createAnalyzer({
     spawn: () => new Worker(path.join(__dirname, 'seo-analysis.cjs'), { resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 } }),
     timeoutMs: SERVED_PARSE_LIMITS.timeoutMs,
   });
-  app.once('will-quit', () => servedAnalyzer.dispose());
+  onBrowserQuit(() => servedAnalyzer.dispose());
   let checks: Checks | null = null;
   // Indexability (specs/seo-indexability.feature.md): each tab's main-frame response is recorded
   // from the browse session's webRequest events (status, redirects, allowlisted headers, capped as
@@ -377,7 +379,7 @@ function start(): void {
   // Screenshots (specs/screenshot.feature.md): the active tab's own view, captured by main; PNG files named by their hash under the profile directory.
   const screenshots = createMainScreenshots({ store: sessionStore.changeIntel, userData: app.getPath('userData'), browser, tabContents, log: logSession, searchParamsOf: serpParams.of });
   // The site crawl (specs/site-crawl.feature.md): a worker of its own, start-up recovery, a quit pauses it; fetching bound after ready. Gated (L6).
-  const crawl = setupCrawl({ app, store: sessionStore, spawnWorker: () => new Worker(path.join(__dirname, 'seo-analysis.cjs'), { resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 } }), log: logSession });
+  const crawl = setupCrawl({ app, onQuit: onBrowserQuit, store: sessionStore, spawnWorker: () => new Worker(path.join(__dirname, 'seo-analysis.cjs'), { resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 } }), log: logSession });
   // Projects (specs/projects.feature.md): pages and queries, and their capture runs in a tab of their own.
   const projects = createMainProjects({ store: sessionStore.changeIntel, userData: app.getPath('userData'), browser, changes, screenshots, databaseFile: sessionStore.file, log: logSession, searchParamsOf: serpParams.of, serpVerdictOf: serpParams.verdictOf, settings: sessionStore.settings, crawls: crawl.service });
   // The DOM inspector (specs/inspector.feature.md): reads the active tab's page in its own isolated world; never writes to it.
@@ -482,7 +484,7 @@ function start(): void {
     // The SERP overlay (specs/serp-overlay.feature.md): selector packs, the SERP worker, on-device
     // intent, the visibility probes (their own fetcher lane over this hop and resolver) and each tab's
     // page events, all wired in serp/setup.ts (disposed on will-quit there).
-    const serp = setupSerp({ app, browser, isBrowseContents, hop, resolve, robots: (pageUrl) => robotsFetcher.get(pageUrl), userData: app.getPath('userData'), switches: app.commandLine, log: logSession, openBackgroundTab: (url) => browser.openBackgroundTab(url, false) });
+    const serp = setupSerp({ app, onQuit: onBrowserQuit, browser, isBrowseContents, hop, resolve, robots: (pageUrl) => robotsFetcher.get(pageUrl), userData: app.getPath('userData'), switches: app.commandLine, log: logSession, openBackgroundTab: (url) => browser.openBackgroundTab(url, false) });
     serpParams.bind(serp.readApi);
     // Main and preload are bundled side by side into .vite/build (CJS); the renderer is in .vite/renderer.
     handleAppProtocol(path.join(__dirname, '../renderer', MAIN_WINDOW_VITE_NAME));
@@ -499,10 +501,10 @@ function start(): void {
       ...(nativeUpdates && { updater: autoUpdater }),
       relaunch: (image) => relaunchAppImage(app, image, logSession),
     });
-    app.once('will-quit', () => update.dispose());
+    onBrowserQuit(() => update.dispose());
     // Sync (specs/sync-engine.feature.md): off unless userData/frost-sync.json turns it on; never throws, runs in the background.
     const sync = startSyncService({ app, safeStorage, sessionFile: sessionStore.file, log: logSession, crawls: crawl.service, projects });
-    app.once('will-quit', () => void sync.dispose());
+    onBrowserQuit(() => void sync.dispose());
     // The account, sign-in and entitlements (specs/account-signin.feature.md): after ready (the keychain
     // check), before the first window (its gestures are tracked from creation).
     const account = await createAccountMain();
@@ -510,21 +512,23 @@ function start(): void {
     telemetryMain.useGestures((windowId) => account.gestures.consume(windowId));
     // Search Console (specs/gsc.feature.md): read-only and not gated (no frost account needed); reuses the account's store and gestures.
     const gsc = await createGscMain(account);
+    // Keep these services' cleanup after the account and Search Console quit holds.
+    const onQuit = createQuitCleanup(app, logSession);
     // Data sources (specs/data-sources.feature.md): BYO keys and the one data API client, main only; legal gates closed as shipped.
     const dataSources = setupDataSources({ app, session, safeStorage, log: logSession, usage: sessionStore.dataUsage, settings: sessionStore.settings, checks: { store: sessionStore.changeIntel, parse: (job) => serp.analyseApi(job), afterWrite: (projectId) => projects.afterApiCheck(projectId) } });
     // AI search (specs/ai-search.feature.md): run_ai_search through the providers' APIs on the user's key; gated off as shipped.
-    const aiSearch = setupAiSearch({ app, dataSources, settings: sessionStore.settings, log: logSession });
+    const aiSearch = setupAiSearch({ onQuit, dataSources, settings: sessionStore.settings, log: logSession });
     // AI answers (specs/ai-answers.feature.md): every AI answer kept by its own retention, and the view's own run (gated off as shipped).
-    const aiAnswers = setupAiAnswers({ app, store: sessionStore.aiAnswers, aiSearch, log: logSession });
+    const aiAnswers = setupAiAnswers({ onQuit, store: sessionStore.aiAnswers, aiSearch, log: logSession });
     // The AI agent (specs/agent-host.feature.md): its SERP, intent, probe and Search Console tools. Not gated: no
     // entitlements port is passed (it must not be wired to the account; specs/entitlements-client.feature.md).
-    const agent = createAgentService({ app, browser, webContents, sessionStore, log: logSession, consumeGesture: (windowId) => account.gestures.consume(windowId), aiSearch, ports: { serp: serpAdapter(serp.readApi, aiSearchAdapter(aiSearch)), intent: intentAdapter(serp.readApi), probes: probesAdapter(serp.readApi), gsc: gscAdapter(gsc.service) } });
+    const agent = createAgentService({ app, onQuit, browser, webContents, sessionStore, log: logSession, consumeGesture: (windowId) => account.gestures.consume(windowId), aiSearch, ports: { serp: serpAdapter(serp.readApi, aiSearchAdapter(aiSearch)), intent: intentAdapter(serp.readApi), probes: probesAdapter(serp.readApi), gsc: gscAdapter(gsc.service) } });
     // Help, keyboard shortcuts and What's New (specs/help.feature.md): bundled notes, fixed pages opened on a gesture only.
-    const help = createHelpMain({ app, started, openWindow: openMainWindow, settings: sessionStore.settings, consumeGesture: (windowId) => account.gestures.consume(windowId), log: logSession, diagnostics: createDiagnosticsMain({ app, sessionStore, telemetry: telemetryMain.service, agent, gsc: gsc.service, sync, log: logSession }) });
+    const help = createHelpMain({ app, onQuit, started, openWindow: openMainWindow, settings: sessionStore.settings, consumeGesture: (windowId) => account.gestures.consume(windowId), log: logSession, diagnostics: createDiagnosticsMain({ app, sessionStore, telemetry: telemetryMain.service, agent, gsc: gsc.service, sync, log: logSession }) });
     // AI checks (specs/ai-checks.feature.md): off by default; only the audit's cookieless served HTML (peeked), on the agent's own route and model.
     // Location profiles (specs/location-profiles.feature.md): the user's own proxies on in-memory, browse-class partitions; the one proxy `login` listener.
     const locations = setupLocations({ app, safeStorage, store: sessionStore.locationProfiles, browser, log: logSession });
-    const aiChecks = createAiChecksMain({ browser, isBrowseContents, served: () => served, tabUserAgent, tabScripting, agent: agent.checks, sessionStore, log: logSession });
+    const aiChecks = createAiChecksMain({ onQuit, browser, isBrowseContents, served: () => served, tabUserAgent, tabScripting, agent: agent.checks, sessionStore, log: logSession });
     attachIpcHandler({
       router: appRouter,
       policy: senderPolicy,

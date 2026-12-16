@@ -1,5 +1,6 @@
 // Specs: specs/browser-session-db.spec.ts (DB_FILE_NAME, CLEAR_BROWSING_DATA), specs/browser.spec.ts (BROWSE_PARTITION, NEW_TAB_LABEL)
 // Acceptance: specs/browser-session-db.feature.md (End to end)
+import { defaultMaxListeners } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -117,6 +118,9 @@ async function createProfile(): Promise<void> {
 
 test('session-restore-e2e', async () => {
   await launch();
+  const listeners = await app!.evaluate(({ app }) => ({ count: app.listenerCount('will-quit'), limit: app.getMaxListeners() }));
+  expect(listeners.limit).toBe(defaultMaxListeners);
+  expect(listeners.count).toBeLessThanOrEqual(defaultMaxListeners);
   await go(`${site.origin}/a`, 'Page A');
   await page.getByTestId('new-tab').click();
   await go(`${site.origin}/b`, 'Page B');

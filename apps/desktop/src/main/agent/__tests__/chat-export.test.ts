@@ -91,7 +91,8 @@ afterEach(() => {
 /** The agent service with `CHAT` stored, `dialogs`, and `writeExport` (default: main's own). */
 function exportService(userData: string, dialogs: AgentDialogs, writeExport?: AgentServiceDeps['writeExport'], extra: { readonly chat?: ChatSnapshot; readonly agentMcp?: ReturnType<typeof createMemoryMcpStore> } = {}) {
   return createAgentServiceFrom({
-    app: { isPackaged: false, getPath: () => userData, commandLine: { getSwitchValue: () => '' }, once: () => undefined },
+    app: { isPackaged: false, getPath: () => userData, commandLine: { getSwitchValue: () => '' } },
+    onQuit: () => undefined,
     electron: {
       utilityProcess: { fork: createFakeFork(() => undefined).fork },
       MessageChannelMain: class {

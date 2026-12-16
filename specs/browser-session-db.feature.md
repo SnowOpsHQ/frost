@@ -119,6 +119,10 @@ Spec: `specs/browser-session-db.spec.ts` (`DB_FILE_NAME`, `CORRUPT_FILE_INFIX`,
   is done and the database closed, then the app quits again (from a task of its own: Electron
   ignores a quit made while it is still dispatching `will-quit`). A failed write never throws into
   the app; each kind of failure (SQLite primary result code, else message) is logged once.
+- **Quit cleanup.** Services that only need to stop once share `will-quit` listeners. Keep their
+  registration order relative to the session flush and the other quit holds. Each cleanup runs
+  once even when a hold makes Electron retry quitting. A failed cleanup cannot skip the next one.
+  Starting frost stays within Node's default listener limit without raising it or hiding warnings.
 
 ## Migrations (`packages/db/src/__tests__/migrations.test.ts`, in-memory `DatabaseSync`)
 - **Scenario: migrations-create-schema** — on an empty database, every `SESSION_TABLES` table and
@@ -312,6 +316,8 @@ Spec: `specs/browser-session-db.spec.ts` (`DB_FILE_NAME`, `CORRUPT_FILE_INFIX`,
   app is quitting), and the rejection is never an unhandled one, even with nothing waiting on it.
 
 ## Main wiring (`apps/desktop/src/main/__tests__/session-store.test.ts`, real `node:sqlite`, temp dir)
+- **Scenario: quit-cleanup-runs-once** — a group of cleanups shares one listener. All run in
+  order, even if one throws, and the quit after the session flush does not run them again.
 - **Scenario: session-persists-across-reopen** — tabs, visits and Blocks saved through one
   opened store load back from a second one on the same directory after the quit flush
   (`flushBeforeQuit`: the first `will-quit` is prevented, the app quits again once flushed, and that
@@ -323,9 +329,10 @@ Spec: `specs/browser-session-db.spec.ts` (`DB_FILE_NAME`, `CORRUPT_FILE_INFIX`,
 ## End to end (`apps/desktop/e2e/session-restore.e2e.ts`, real Electron, isolated `--user-data-dir`)
 One loopback server runs for the whole file (its port stays the same across relaunches); every
 launch passes the same temporary `--user-data-dir`.
-- **Scenario: session-restore-e2e** — three tabs on loopback pages, the second active; after quit
-  and relaunch the strip shows the same three tabs in order with the second active, and activating
-  each shows its URL in the address bar.
+- **Scenario: session-restore-e2e** — after startup the app's `will-quit` listeners fit within
+  Node's unchanged default limit. Open three loopback pages and activate the second tab.
+  After quit and relaunch the strip shows the same three tabs in order with the second active.
+  Activating each tab shows its URL in the Address Bar.
 - **Scenario: restore-skips-non-browsable-urls-e2e** (Review Focus) — rows planted with
   `node:sqlite` between launches (`file:///etc/passwd`, `app://app/`, `javascript:alert(1)`,
   garbage) are skipped: only the valid tabs come back, and no tab WebContents ever has a
