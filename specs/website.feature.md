@@ -28,6 +28,8 @@ requires neither the desktop toolchain nor access to a Cloudflare account.
   distinguishes updates applied on restart from manual DEB and Windows ZIP updates.
   The Linux instructions explain how to reopen the same AppImage if alpha.4
   closes without restarting after an update.
+  The Windows instructions explain how portable ZIP users can find the verified
+  installer if Show file opens File Explorer without selecting it.
 
 ## Search and sharing
 

@@ -1,6 +1,6 @@
 // Keep the stable tag in the HTML. GitHub's /latest endpoint omits pre-releases.
 export const repository = "https://github.com/SnowOpsHQ/frost";
-export const version = "0.1.0-alpha.5";
+export const version = "0.1.0-alpha.6";
 export const tag = `v${version}`;
 export const release = `${repository}/releases/tag/${tag}`;
 const base = `${repository}/releases/download/${tag}`;

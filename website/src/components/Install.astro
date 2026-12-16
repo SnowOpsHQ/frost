@@ -1,7 +1,7 @@
 ---
 import { Download, ArrowUpRight } from "@lucide/astro";
 import BrandIcon from "./BrandIcon.astro";
-import { checksums, platforms, release } from "../lib/release";
+import { checksums, platforms, release, version } from "../lib/release";
 
 const steps = {
   mac: [
@@ -37,6 +37,7 @@ const steps = {
       <a class="alt" href={alternate.url}>{alternate.label === "ZIP" ? "ZIP archive" : "DEB package"} <ArrowUpRight /></a>
     </div>
     <p class="note">{signing} <a href={checksums}>Checksums</a></p>
+    {id === "windows" && <p>Using the portable ZIP? After downloading an update in frost, choose <strong>Show file</strong>. If File Explorer doesn’t highlight the installer, look for frost-{version}-win32-x64.exe.</p>}
     {id === "linux" && <p>Updating from alpha.4? If frost closes without reopening, launch the same AppImage once.</p>}
   </div>
 ))}
