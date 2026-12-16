@@ -37,6 +37,7 @@ const steps = {
       <a class="alt" href={alternate.url}>{alternate.label === "ZIP" ? "ZIP archive" : "DEB package"} <ArrowUpRight /></a>
     </div>
     <p class="note">{signing} <a href={checksums}>Checksums</a></p>
+    {id === "linux" && <p>Updating from alpha.4? If frost closes without reopening, launch the same AppImage once.</p>}
   </div>
 ))}
 <p>On alpha.3 or earlier? Install <a href={release}>the latest release</a> manually. Starting with alpha.4, frost checks for updates automatically. Open <strong>Help → About frost</strong> to check now or change this setting.</p>
