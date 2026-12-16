@@ -26,6 +26,8 @@ requires neither the desktop toolchain nor access to a Cloudflare account.
   explain that users on alpha.3 or earlier need to install a newer build manually
   to get automatic update checks. The guide identifies Help → About frost and
   distinguishes updates applied on restart from manual DEB and Windows ZIP updates.
+  The Linux instructions explain how to reopen the same AppImage if alpha.4
+  closes without restarting after an update.
 
 ## Search and sharing
 
