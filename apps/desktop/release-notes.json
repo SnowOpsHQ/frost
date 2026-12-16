@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.1.0-alpha.7",
+      "date": "2026-12-16",
+      "title": "Mac icon and Linux startup fixes",
+      "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.7",
+      "items": [
+        { "icon": "images", "lead": "On Mac,", "text": "the frost icon now appears clearly at small sizes in Finder, where it could look like colorful static." },
+        { "icon": "overview", "lead": "On Linux,", "text": "starting frost no longer prints a warning about too many quit listeners. Your tabs still reopen after you quit." },
+        { "icon": "verified", "lead": "On alpha.3 or earlier?", "text": "Install alpha.7 manually to get automatic update checks." }
+      ]
+    },
+    {
       "version": "0.1.0-alpha.6",
       "date": "2026-12-16",
       "title": "Find the Windows installer in File Explorer",

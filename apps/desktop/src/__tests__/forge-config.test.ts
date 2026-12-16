@@ -98,9 +98,24 @@ describe('forge config (macOS package)', () => {
       darwinDarkModeSupport: true,
       asar: { unpack: PACKAGED_ASAR_UNPACK },
     });
-    const icns = readFileSync(path.resolve(desktopDir, MAC_ICON_FILE));
-    expect(icns.subarray(0, 4).toString('ascii')).toBe('icns');
     expect(packageJson.productName).toBe(MAC_PRODUCT_NAME);
+  });
+
+  test('mac-icon-small-sizes', () => {
+    const icns = readFileSync(new URL(`../../${MAC_ICON_FILE}`, import.meta.url));
+    expect(icns.toString('ascii', 0, 4)).toBe('icns');
+    const slots = new Map<string, string>();
+    for (let offset = 8; offset < icns.length;) {
+      const size = icns.readUInt32BE(offset + 4);
+      expect(size).toBeGreaterThanOrEqual(12);
+      expect(offset + size).toBeLessThanOrEqual(icns.length);
+      slots.set(icns.toString('ascii', offset, offset + 4), icns.toString('ascii', offset + 8, offset + 12));
+      offset += size;
+    }
+    // Finder renders icp4/icp5 PNGs as static. Apple's iconutil writes ARGB for these sizes.
+    expect(slots.get('ic04')).toBe('ARGB');
+    expect(slots.get('ic05')).toBe('ARGB');
+    expect([...slots.keys()]).toEqual(expect.arrayContaining(['ic07', 'ic08', 'ic09', 'ic10', 'ic11', 'ic12', 'ic13', 'ic14']));
   });
 
   test('ships-third-party-notices', () => {
