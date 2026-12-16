@@ -63,13 +63,14 @@ describe('release notes', () => {
     expect(valid({ ...highlight, lead: 'Two\nX' })).toBe(false);
   });
 
+  // specs/engine-updates.feature.md — preserve the last release before automatic updates.
   test('release-notes-match-current-tag', () => {
     expect(bundledJson.releases[0]).toMatchObject({
       version: packageJson.version,
       url: `${FROST_REPOSITORY_URL}/releases/tag/v${packageJson.version}`,
     });
     const history = bundledJson.releases.slice(1).filter((release) => release.url);
-    expect(history.slice(-2).map((release) => release.version)).toEqual(['0.1.0-alpha.2', '0.1.0-alpha.1']);
+    expect(history.slice(-3).map((release) => release.version)).toEqual(['0.1.0-alpha.3', '0.1.0-alpha.2', '0.1.0-alpha.1']);
     for (const { version, url } of history) {
       expect(url).toBe(`${FROST_REPOSITORY_URL}/releases/tag/v${version}`);
     }

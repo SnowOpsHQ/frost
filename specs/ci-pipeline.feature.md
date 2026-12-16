@@ -117,6 +117,8 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   prerelease the verified input retains its `~` separator. The staged filename, checksum manifest
   and Markdown use the `.` separator GitHub gives the download, with the package bytes unchanged.
   The draft identifies macOS as Developer ID signed and Apple notarized, Windows and Linux as unsigned.
+  It points to Help → About frost for updates and distinguishes the Windows installer from
+  the full Squirrel package used by the updater.
 - **Scenario: sandbox-stays-on** — nothing in the workflow or the setup action passes
   `--no-sandbox`, and `verify:win` never runs with `--static`.
 - **Scenario: actions-are-pinned** — every `uses:` in the workflow and the setup action is either
