@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.1.0-alpha.6",
+      "date": "2026-12-16",
+      "title": "Find the Windows installer in File Explorer",
+      "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.6",
+      "items": [
+        { "icon": "verified", "lead": "Show file", "text": "highlights the verified installer in File Explorer when you update from the portable Windows ZIP build of alpha.6 or later. You decide when to run it." },
+        { "icon": "overview", "lead": "Updating from alpha.4 or alpha.5 on Windows?", "text": "If Show file opens the folder without highlighting the installer, look for frost-0.1.0-alpha.6-win32-x64.exe." },
+        { "icon": "verified", "lead": "On alpha.3 or earlier?", "text": "Install alpha.6 manually to get automatic update checks." }
+      ]
+    },
+    {
       "version": "0.1.0-alpha.5",
       "date": "2026-12-15",
       "title": "Linux AppImage restart fix",
