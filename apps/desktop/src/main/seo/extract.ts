@@ -207,7 +207,7 @@ export function extractPage(
    * Up to `limit` code units of `root`'s text, read node by node, visiting at most `visits` nodes
    * (elements too) and stopping at the deadline; the code units seen, and the first `img[alt]`.
    */
-  const textOf = (root: PageNode, limit: number, visits: number) => {
+  const textOf = (root: PageNode, limit: number, visits: number, heading = false) => {
     let text = '';
     let units = 0;
     let seen = 0;
@@ -218,7 +218,10 @@ export function extractPage(
         if (seen > visits || ((seen & 63) === 0 && late())) throw STOP;
         if (node.nodeType !== ELEMENT_NODE) return FILTER_ACCEPT;
         const el = node as PageElement;
-        if (imageAlt === null && el.localName === 'img') imageAlt = el.getAttribute('alt');
+        if (el.localName === 'img') {
+          if (heading && !imageAlt) imageAlt = squash(cut(el.getAttribute('alt') ?? '', limit));
+          else if (imageAlt === null) imageAlt = el.getAttribute('alt');
+        }
         return FILTER_SKIP;
       },
     });
@@ -326,10 +329,12 @@ export function extractPage(
 
   // Headings that are shown (hidden ones are counted in the total, and the first few kept apart for
   // the served-HTML comparison, which cannot tell them apart: Phase 2.5 Task 2 review).
-  const headingOf = (el: PageElement) => ({
-    level: Math.min(6, Math.max(1, Number(el.localName.slice(1)) || 1)),
-    text: shortText(el, L.maxHeadingChars),
-  });
+  const headingOf = (el: PageElement) => {
+    const level = Number(el.localName.slice(1));
+    const read = textOf(el, L.maxHeadingChars * 4, L.maxElementTextVisits, true);
+    const text = cut(squash(read.text), L.maxHeadingChars);
+    return !text && read.imageAlt !== null ? { level, text: cut(read.imageAlt, L.maxHeadingChars), imageOnly: true } : { level, text };
+  };
   const hiddenHeadings: { level: number; text: string }[] = [];
   const [headings, headingTotal] = firstOf(document.querySelectorAll('h1, h2, h3, h4, h5, h6'), L.maxHeadings, headingOf, (el) => {
     if (!isHidden(el)) return true;

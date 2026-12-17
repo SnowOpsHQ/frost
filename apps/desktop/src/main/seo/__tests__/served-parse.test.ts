@@ -197,3 +197,11 @@ describe('served HTML parse', () => {
     expect(shallow.wordCount).toBe(1);
   });
 });
+
+// specs/workspace-feedback.feature.md — image-headings
+test('image-headings use the same alternative in served HTML', () => {
+  expect(served('<h1><img alt=""><img alt=" Watch   Baywatch 2027 "></h1><h2><img></h2>').headings).toEqual([
+    { level: 1, text: 'Watch Baywatch 2027', imageOnly: true },
+    { level: 2, text: '', imageOnly: true },
+  ]);
+});

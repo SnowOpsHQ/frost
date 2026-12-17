@@ -388,6 +388,7 @@ export function Overview({
     };
   }, [target, tab.id]);
   const band = SCORE_BANDS.find((b) => b.id === audit.band)!;
+  const imageHeading = audit.page.headings.find((heading) => heading.level === 1 && heading.imageOnly);
   const passed = audit.passed;
   const blocking = audit.counts.error + audit.counts.warning;
   const shown = audit.findings.filter((f) => f.severity !== 'info');
@@ -433,6 +434,11 @@ export function Overview({
           <span className="seo-score-summary seo-not-indexable" data-testid="seo-not-indexable">
             <PageText value={NOT_INDEXABLE_LABEL + ' · ' + audit.indexability.reasons.join(' · ')} lines={2} />
           </span>
+        )}
+        {imageHeading && (
+          <p className="seo-note" data-testid="seo-image-heading">
+            {imageHeading.text ? <>H1 uses image alt text · <bdi>{imageHeading.text}</bdi></> : 'H1 contains an image without usable alt text.'}
+          </p>
         )}
         {blocking === 0 ? (
           <div className="seo-all-clear" data-testid="seo-all-clear">

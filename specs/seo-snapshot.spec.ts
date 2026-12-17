@@ -66,6 +66,8 @@ export const CanonicalSchema = z.strictObject({ href: urlText, resolved: urlText
 export const HeadingSchema = z.strictObject({
   level: z.int().min(1).max(6),
   text: z.string().max(L.maxHeadingChars),
+  /** No text nodes, with an image providing the heading (possibly missing its alt). */
+  imageOnly: z.literal(true).optional(),
 });
 
 /**

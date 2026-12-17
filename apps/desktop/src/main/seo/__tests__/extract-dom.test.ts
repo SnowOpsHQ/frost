@@ -720,3 +720,18 @@ describe('text highlight on a DOM', () => {
     expect(took).toBeLessThan(HIGHLIGHT_BUDGET_MS * 4);
   });
 });
+
+// specs/workspace-feedback.feature.md — image-headings
+test('image-headings use alt text only for image-only headings', () => {
+  const snapshot = extract({ body: `
+    <h1> <a><picture><img alt=" Watch  Baywatch 2027 "></picture></a></h1>
+    <h2><img alt="Brand"> News </h2><h3><img></h3>
+    <h4><img alt=""><img alt="Team"></h4><h5 hidden><img alt="Hidden"></h5>` });
+  expect(snapshot.headings).toEqual([
+    { level: 1, text: 'Watch Baywatch 2027', imageOnly: true },
+    { level: 2, text: 'News' },
+    { level: 3, text: '', imageOnly: true },
+    { level: 4, text: 'Team', imageOnly: true },
+  ]);
+  expect(snapshot.hiddenHeadings).toEqual([{ level: 5, text: 'Hidden', imageOnly: true }]);
+});
