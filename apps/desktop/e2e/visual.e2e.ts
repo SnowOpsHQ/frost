@@ -561,6 +561,7 @@ test.describe('page surfaces', () => {
     await audit('/guide');
     await showPanel('images');
     await expect(page.getByTestId('seo-images-table').locator('.seo-table-row')).toHaveCount(2);
+    await expect(page.locator('.image-thumbnail:enabled')).toHaveCount(2);
     await capture('seo-images');
   });
 
@@ -568,6 +569,7 @@ test.describe('page surfaces', () => {
     await audit('/guide');
     await showPanel('social');
     await expect(page.getByTestId('seo-social-card-large')).toBeVisible();
+    await expect(page.locator('.seo-card-large img')).toBeVisible();
     await capture('seo-social');
   });
 

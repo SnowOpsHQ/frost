@@ -87,34 +87,29 @@ export type PageHeaderControl = (typeof PAGE_HEADER)[number];
 /** The chrome row's height in CSS px: Signal's `--h-chrome` (`design-tokens.spec.ts`). */
 export const CHROME_ROW_HEIGHT_PX = 56;
 
-/**
- * The page header's height in CSS px: `--space-2` over the `TAB_LAYOUT.height` (34px) tabs, whose feet are
- * the header's foot (the page frame's top edge). The tablist reaches `PAGE_FRAME.lip` below the header
- * (`workspace-layout.spec.ts`), over the frame's lip, so a focused tab's 4px ring is drawn whole.
- */
+/** Page Header height, with --space-2 above and below the tabs. */
 export const PAGE_HEADER_HEIGHT_PX = 40;
 
 /** Independent rounded tabs with room on both sides for a keyboard focus ring. */
 export const TAB_LAYOUT = {
-  height: { token: '--h-control', px: 34 },
+  height: { token: '--h-chip', px: 28 },
   radius: { token: '--r-sm', px: 8 },
   focusRoom: 4,
-  listStart: 16,
+  listStart: 4,
   listPadding: { token: '--space-4', px: 12 },
-  firstTabInset: 28,
+  firstTabInset: 16,
 } as const;
 
 /**
  * The page header's least width (CSS px): its padding (`TAB_LAYOUT.listStart` and `--space-1`), the
  * tablist at its least (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `TAB_LAYOUT.listPadding`), the `--space-1` gap and
- * New tab (`--h-chip`): 198 (170 while the tabs were pills with 4px of ring room at the tablist's ends).
+ * New tab (`--h-chip`): 186.
  * At most `PAGE_MIN_WIDTH`.
  */
-export const PAGE_HEADER_LEAST_WIDTH_PX = 198;
+export const PAGE_HEADER_LEAST_WIDTH_PX = 186;
 
 /**
- * Narrowest a background (inactive) tab gets before the tablist scrolls sideways (CSS px). frost draws
- * no favicons, so a glyph-only tab (the canvas's 34px) could not be told from its neighbours: at 84px a
+ * Narrowest a background (inactive) tab gets before the tablist scrolls sideways (CSS px). At 84px a
  * background tab, which shows no × until hovered, keeps its glyph and the first few characters of its
  * label.
  */

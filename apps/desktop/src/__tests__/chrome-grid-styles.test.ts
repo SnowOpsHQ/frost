@@ -124,14 +124,14 @@ test('page-header-holds-the-tabs', () => {
   expect(header).toMatch(/overflow:\s*clip;/);
   // The tablist reaches the frame's lip under the header (a focused tab's ring is drawn whole there).
   expect(header).toMatch(new RegExp(`overflow-clip-margin:\\s*var\\(${PAGE_FRAME.lip.token}\\);`));
-  // The tablist starts at the frame's top-left corner's end: the sheet's inset and the frame's radius.
-  expect(header).toMatch(/padding:\s*0 var\(--space-1\) 0 calc\(var\(--space-1\) \+ var\(--r-md\)\);/);
-  expect(PAGE_SHEET_INSET.px + PAGE_CARD_RADIUS.px).toBe(TAB_LAYOUT.listStart);
+  // Small symmetric inset around the strip and New Tab.
+  expect(header).toMatch(/padding:\s*0 var\(--space-1\);/);
+  expect(PAGE_SHEET_INSET.px).toBe(TAB_LAYOUT.listStart);
   expect(header).toMatch(new RegExp(`--tab-min:\\s*${TAB_MIN_WIDTH_PX}px;`));
   expect(header).toMatch(new RegExp(`--active-tab-min:\\s*${ACTIVE_TAB_MIN_WIDTH_PX}px;`));
   // The tablist's least width: the active tab, whole, and its focus ring's room.
   expect(header).toMatch(/--one-tab:\s*calc\(var\(--active-tab-min\) \+ 2 \* var\(--space-4\)\);/);
-  // Tabs are folder tabs that shrink to their minimum (the active one to a readable one), then the tablist scrolls.
+  // Tabs shrink to their minimum (the active one to a readable one), then the tablist scrolls.
   const tab = rule('styles.css', '.tab');
   expect(tab).toMatch(new RegExp(`height:\\s*var\\(${TAB_LAYOUT.height.token}\\);`));
   expect(tab).toContain(`border-radius: var(${TAB_LAYOUT.radius.token});`);
@@ -146,7 +146,7 @@ test('page-header-holds-the-tabs', () => {
   expect(tablist).toMatch(/overflow-x:\s*auto;/);
   expect(tablist).toMatch(/min-width:\s*var\(--one-tab\);/);
   // The header's height and the lip under it: room for a focused tab's 4px ring above the tabs and under
-  // their feet (on the lip), and the flares and ring at either end, also when focus scrolls a tab into view.
+  // their feet (on the lip), and the focus ring at either end, also when focus scrolls a tab into view.
   expect(tablist).toMatch(new RegExp(`height:\\s*calc\\(100% \\+ var\\(${PAGE_FRAME.lip.token}\\)\\);`));
   expect(tablist).toMatch(/align-self:\s*flex-start;/);
   expect(tablist).toMatch(/align-items:\s*center;/);
@@ -157,10 +157,10 @@ test('page-header-holds-the-tabs', () => {
   expect(token(TAB_LAYOUT.radius.token)).toBe(TAB_LAYOUT.radius.px);
   expect(token(TAB_LAYOUT.listPadding.token)).toBe(TAB_LAYOUT.listPadding.px);
   expect(token(PAGE_FRAME.lip.token)).toBe(PAGE_FRAME.lip.px);
-  expect(token(TAB_LAYOUT.height.token) + token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
-  // The first tab starts where its flare ends on the frame's straight top edge, with room to spare.
+  expect(token(TAB_LAYOUT.height.token) + 2 * token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
+  // Both sides have room for keyboard focus.
   expect(TAB_LAYOUT.listStart + TAB_LAYOUT.listPadding.px).toBe(TAB_LAYOUT.firstTabInset);
-  expect(TAB_LAYOUT.firstTabInset - TAB_LAYOUT.focusRoom).toBeGreaterThan(PAGE_SHEET_INSET.px + PAGE_CARD_RADIUS.px);
+  expect(TAB_LAYOUT.firstTabInset - TAB_LAYOUT.focusRoom).toBeGreaterThan(PAGE_SHEET_INSET.px);
   // ... and a focused tab's ring fits beside it at either end of the tablist.
   expect(TAB_LAYOUT.listPadding.px).toBeGreaterThanOrEqual(TAB_LAYOUT.focusRoom + 4);
   // The header's least width.

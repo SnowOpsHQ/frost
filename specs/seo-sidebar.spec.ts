@@ -232,10 +232,8 @@ export type ImageFilter = (typeof IMAGE_FILTERS)[number];
  * that draw them read the tags: the large-image card from Open Graph, then the page (`og:title` →
  * `<title>`, `og:description` → meta description, `og:image`); the summary card from the Twitter
  * card tags, then Open Graph, then the page (`twitter:title` → `og:title` → `<title>` …,
- * `twitter:image` → `og:image`). Remote images are never loaded into the
- * chrome (its CSP stays `img-src 'self' data:`): the preview shows a neutral placeholder graphic,
- * and the image's URL and declared size (`og:image:width` × `og:image:height`) as text. A proxied
- * thumbnail (fetched by main through the browse session, size-capped, re-encoded) could come later.
+ * `twitter:image` → `og:image`). The shell never requests a remote image directly.
+ * Main supplies bounded previews (`workspace-feedback.feature.md`).
  */
 export const SOCIAL_REMOTE_IMAGES = false;
 

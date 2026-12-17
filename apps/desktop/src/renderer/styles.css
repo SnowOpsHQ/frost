@@ -147,8 +147,7 @@ input {
    --tab-min and the active one to --active-tab-min, then the tablist scrolls; it always shows the active
    tab, whole, with focus room (--one-tab). It is its own size container (it measures its
    own width, not the window's). It never drags the window, and clips rather than scrolls, but for the
-   frame's lip under it, which the tablist reaches over (a focused tab's ring). The tablist starts at the
-   end of the frame's rounded top-left corner (the sheet's inset and the frame's radius: TAB_LAYOUT). */
+   frame's lip under it, which the tablist reaches over (a focused tab's ring). */
 .page-header {
   /* TAB_MIN_WIDTH_PX and ACTIVE_TAB_MIN_WIDTH_PX (specs/tabs.spec.ts). */
   --tab-min: 84px;
@@ -162,7 +161,7 @@ input {
   gap: var(--space-1);
   min-width: 0;
   height: 40px;
-  padding: 0 var(--space-1) 0 calc(var(--space-1) + var(--r-md));
+  padding: 0 var(--space-1);
   overflow: clip;
   overflow-clip-margin: var(--space-1);
   font: var(--text-body);
@@ -201,7 +200,7 @@ input {
   flex: 0 1 224px;
   width: 224px;
   min-width: var(--tab-min);
-  height: var(--h-control);
+  height: var(--h-chip);
   padding: 0 calc(var(--space-2) - 1px) 0 calc(var(--space-1) + var(--space-2) - 1px);
   border: 1px solid transparent;
   border-radius: var(--r-sm);
@@ -8354,6 +8353,16 @@ input {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .devtools {
+    --exit-y: var(--space-3);
+  }
+
+  .devtools-body {
+    animation: sheet-in var(--dur-base) var(--ease-out) backwards;
+  }
+}
+
 /* End of Devtools drawer */
 
 /* Browser polish (Phase 2.5 Task 6, specs/browser-polish.feature.md): the find bar, the History
@@ -12076,8 +12085,9 @@ input {
 }
 
 .seo-images .seo-table-title.seo-mono {
-  overflow-wrap: anywhere;
-  white-space: normal;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .seo-speed .seo-speed-metrics {
@@ -12253,15 +12263,6 @@ input {
     --exit-x: calc(-1 * var(--space-3));
   }
 
-  .agent {
-    --exit-x: var(--space-3);
-  }
-
-  .devtools {
-    --exit-y: var(--space-3);
-  }
-
-  .devtools,
   .page-column > :is(.projects-sheet, .history-sheet, .settings-sheet, .help-sheet, .shot-editor-sheet),
   .seo-body {
     animation: sheet-in var(--dur-base) var(--ease-out) backwards;
@@ -12291,11 +12292,149 @@ input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent .agent-main {
-    animation: none;
-  }
-
   .tab, .tool, .seo-rail-item {
     transition: none;
+  }
+}
+
+/* Bounded raster previews. A missing image keeps the same slot as a loaded one. */
+.tab-favicon,
+.image-thumbnail-content {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.tab-favicon img,
+.image-thumbnail img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.tab-favicon img {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.seo-card-thumb {
+  position: relative;
+}
+
+.social-picture,
+.social-picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.image-row-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-1) var(--space-2);
+}
+
+.image-thumbnail {
+  flex: none;
+  width: var(--w-rail);
+  height: var(--w-rail);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--bg-subtle);
+  box-shadow: var(--e-ring);
+  color: var(--text-faint);
+  cursor: zoom-in;
+}
+
+.image-thumbnail:enabled,
+.image-preview img {
+  background-color: color-mix(in srgb, var(--bg-sheet) 54%, var(--text));
+}
+
+.image-thumbnail:disabled {
+  cursor: default;
+}
+
+.image-thumbnail:enabled:hover,
+.image-thumbnail:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.image-thumbnail-content {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+/* A native WebContentsView sits above HTML even in the top layer. A zero-sized Page
+   Card tells main to take it out of the way, as it does for Page-Column Sheets. */
+.workspace:has(.image-preview[open]) .page-column > .page-area {
+  display: none;
+}
+
+.image-preview {
+  width: min(86vw, 960px);
+  padding: 0;
+  border: 1px solid var(--divider);
+  border-radius: var(--r-lg);
+  background: var(--bg-sheet);
+  color: var(--text);
+  box-shadow: var(--e-overlay);
+  font: var(--text-body);
+}
+
+.image-preview::backdrop {
+  background: rgb(0 0 0 / 0.52);
+}
+
+.image-preview-content {
+  display: flex;
+  flex-direction: column;
+  max-height: 86vh;
+}
+
+.image-preview header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.image-preview header bdi {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.image-preview header span,
+.image-preview footer {
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.image-preview img {
+  width: 100%;
+  min-height: 0;
+  max-height: 70vh;
+  object-fit: contain;
+}
+
+.image-preview footer {
+  padding: var(--space-4);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .image-preview[open] {
+    animation: sheet-in var(--dur-base) var(--ease-out) backwards;
   }
 }

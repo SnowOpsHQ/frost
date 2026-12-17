@@ -1,17 +1,16 @@
+import { PreviewImage } from '../PreviewImage';
 import { useState } from 'react';
 import { socialPreview, type SeoAudit, type SocialCard, type SocialImage, type SocialSource } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SOCIAL_TAGS, type SocialTag } from '@app/specs/seo-limits.spec';
 import { ImagePlaceholderArt } from '../../icons';
-import { Flash, PanelIssues, UrlActions, useFlash } from './actions';
+import { auditRef, Flash, PanelIssues, UrlActions, useFlash } from './actions';
 import { FactRow, PageText, Section } from './parts';
 
 // Social (acceptance `seo-panels.feature.md`, Social): the Open Graph and Twitter card tags, and two
 // previews drawn by frost from their text, each from its own fallback chain: the large-image card
 // from Open Graph, then the page; the summary card from the Twitter card tags, then Open Graph,
-// then the page. The image is
-// never loaded into the chrome (`SOCIAL_REMOTE_IMAGES`: the CSP stays `img-src 'self' data:`): the
-// cards show a neutral placeholder, and the image's URL and declared size as text.
+// then the page. Main resolves the same chain against the ready audit.
 
 const OG_TAGS = SOCIAL_TAGS.filter((tag) => tag.startsWith('og:'));
 const TWITTER_TAGS = SOCIAL_TAGS.filter((tag) => tag.startsWith('twitter:'));
@@ -44,7 +43,7 @@ function Sources({ card, testId }: { readonly card: SocialCard; readonly testId:
   );
 }
 
-/** A card's image: its URL (resolved) and declared size as text, with its actions. Never loaded. */
+/** A card's image: its URL (resolved) and declared size as text, with its actions. */
 function CardImage({ label, image, size, tab, audit, flash, testId }: { readonly label: string; readonly image: SocialImage; readonly size?: string | null; readonly tab: TabState; readonly audit: SeoAudit; readonly flash: (message: string) => void; readonly testId: string }) {
   return (
     <div className="seo-card-image-info" data-testid={testId}>
@@ -92,12 +91,19 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
           ))}
         </div>
         {sameImage && <p className="seo-note">Both cards share the same image.</p>}
-        <p className="seo-note seo-preview-note">Drawn by frost from the tags. The page’s image is not loaded here.</p>
+        <p className="seo-note seo-preview-note">Preview images are requested from the site without cookies.</p>
         <div hidden={mode === 'Twitter'}>
           <p className="seo-card-heading">Large image card · Open Graph</p>
           <figure className="seo-card seo-card-large" data-testid="seo-social-card-large">
             <div className="seo-card-image" data-has-image={large.image !== null}>
-              <ImagePlaceholderArt />
+              {mode !== 'Twitter' && large.image?.resolved ? (
+                <PreviewImage
+                  key={`${tab.id}:${audit.takenAt}:large`}
+                  className="social-picture"
+                  input={{ kind: 'social', tabId: tab.id, audit: auditRef(audit), card: 'large' }}
+                  fallback={<ImagePlaceholderArt />}
+                />
+              ) : <ImagePlaceholderArt />}
               <span className="seo-card-image-label">{large.image ? (preview.imageSize ?? 'Image') : 'No image'}</span>
             </div>
             <figcaption className="seo-card-body">
@@ -112,7 +118,14 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
           <p className="seo-card-heading">Summary card · Twitter card tags</p>
           <figure className="seo-card seo-card-summary" data-testid="seo-social-card-summary" data-card={preview.card ?? 'none'}>
             <div className="seo-card-thumb" data-has-image={summary.image !== null}>
-              <ImagePlaceholderArt />
+              {mode !== 'Open Graph' && summary.image?.resolved ? (
+                <PreviewImage
+                  key={`${tab.id}:${audit.takenAt}:summary`}
+                  className="social-picture"
+                  input={{ kind: 'social', tabId: tab.id, audit: auditRef(audit), card: 'summary' }}
+                  fallback={<ImagePlaceholderArt />}
+                />
+              ) : <ImagePlaceholderArt />}
             </div>
             <figcaption className="seo-card-body">
               <PageText value={summary.title.value || 'No title'} className="seo-card-title" lines={2} testId="seo-social-summary-title" />

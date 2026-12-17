@@ -38,7 +38,8 @@ import { runExtractor } from './seo/extract';
 import { runHighlight, watchHighlight } from './seo/highlight';
 import { createResponseRecorder } from './seo/responses';
 import { createRobotsFetcher, netHop, pendingRobots, type RobotsFetcher } from './seo/robots-fetch';
-import { createFetcherLanes, netResolver, withE2ePublicHosts } from './seo/fetcher';
+import { createImagePreview } from './seo/image-preview';
+import { createBoundedFetcher, createFetcherLanes, netResolver, withE2ePublicHosts } from './seo/fetcher';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { SERVED_PARSE_LIMITS } from '@app/specs/seo-javascript.spec';
 import { createServedHtml, PENDING_SERVED, type ServedHtml } from './seo/served';
@@ -327,7 +328,9 @@ function start(): void {
   });
   // SEO table exports, written by main from the tab's ready audit (specs/seo-exports.feature.md).
   const seoExports = createSeoExports({ audit: (tabId) => browser.seo.getAudit(tabId), clipboard });
+  let preview: ReturnType<typeof createImagePreview> | undefined;
   const browser = createBrowserController({
+    preview: (...args) => preview?.(...args) ?? Promise.resolve(null),
     createView: createTabView,
     // Cookies off (Phase 11 Task 6): the blocking pair only ever on a browse-class session, the tab's own.
     tabOverrides: { cookieBlock: createCookieBlock({ isBrowseClass: isBrowseClassSession }) },
@@ -465,6 +468,7 @@ function start(): void {
     const e2eHosts = app.isPackaged ? '' : app.commandLine.getSwitchValue(E2E_PUBLIC_HOSTS_SWITCH);
     const resolve = e2eHosts === '' ? netResolver(browseSession) : withE2ePublicHosts(netResolver(browseSession), e2eHosts.split(','));
     const fetchers = createFetcherLanes({ hop, resolve });
+    preview = createImagePreview(createBoundedFetcher({ hop, resolve }));
     robots = createRobotsFetcher({ hop, fetcher: fetchers.audit });
     served = createServedHtml({ fetcher: fetchers.audit, parse: (input) => servedAnalyzer.parseServed(input) });
     const robotsFetcher = robots;

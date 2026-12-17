@@ -96,7 +96,7 @@ describe('main window', () => {
     expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab']);
     const header = TAB_LAYOUT.listStart + space1 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * TAB_LAYOUT.listPadding.px) + space1 + chip;
     expect(header).toBe(PAGE_HEADER_LEAST_WIDTH_PX);
-    expect(header).toBe(198);
+    expect(header).toBe(186);
     expect(header).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
     // The minimum counts the frame (the fake's is 16px wide): the content's minimum plus it; the height is kept.
     // On macOS and Windows the row also gives the window's controls their room (title-bar.spec.ts).

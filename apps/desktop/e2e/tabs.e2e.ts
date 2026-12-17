@@ -971,11 +971,11 @@ test('focus-never-scrolls-the-row', async () => {
     await expect(page.getByTestId(CHROME_ROW.at(-1)!)).toBeFocused();
     const facts = await row().evaluate((el) => ({
       scrollLeft: el.scrollLeft,
-      back: el.querySelector('[data-testid="back"]')!.getBoundingClientRect().left - el.getBoundingClientRect().left,
+      first: el.querySelector('[data-testid="seo-toggle"]')!.getBoundingClientRect().left - el.getBoundingClientRect().left,
       padding: parseFloat(getComputedStyle(el).paddingLeft),
     }));
     // At the row's start padding: --space-4, or the traffic lights' zone on macOS.
-    expect(facts).toEqual({ scrollLeft: 0, back: facts.padding, padding: process.platform === 'darwin' ? TRAFFIC_LIGHTS_ZONE_PX : 12 });
+    expect(facts).toEqual({ scrollLeft: 0, first: facts.padding, padding: process.platform === 'darwin' ? TRAFFIC_LIGHTS_ZONE_PX : 12 });
   } finally {
     await row().evaluate((el) => el.style.removeProperty('width'));
   }

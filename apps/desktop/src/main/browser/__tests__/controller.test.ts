@@ -1659,3 +1659,16 @@ describe('single-field accessors', () => {
     expect(searchEngine).not.toHaveBeenCalled();
   });
 });
+
+// specs/workspace-feedback.feature.md — minimal-tabs
+test('favicon revisions are scoped to a committed document', () => {
+  controller.navigate('example.com');
+  const contents = view().webContents;
+  commit(contents, 'https://example.com/', 'First');
+  contents.emit('page-favicon-updated', fakeEvent(), ['https://example.com/icon.png']);
+  const first = controller.getState().tabs[0]!;
+  expect(first.faviconRevision).toBe(1);
+  expect(JSON.stringify(first)).not.toContain('icon.png');
+  commit(contents, 'https://example.org/', 'Second');
+  expect(controller.getState().tabs[0]!.faviconRevision).toBeUndefined();
+});

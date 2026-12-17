@@ -7,7 +7,7 @@ import type { PageCommand } from '@app/specs/page-commands.spec';
 import type { PermissionDecision } from '@app/specs/permissions.spec';
 import type { RenderProfile, TabOverrides } from '@app/specs/render-profile.spec';
 import type { HighlightMode, ImageFilter } from '@app/specs/seo-sidebar.spec';
-import type { SeoCopyUrlInput } from '@app/specs/seo-snapshot.spec';
+import type { PreviewInput, SeoCopyUrlInput } from '@app/specs/seo-snapshot.spec';
 import type { SeoExportKind } from '@app/specs/seo-exports.spec';
 import type { HistoryCursorAnswer, HistoryPageAnswer, HistoryRetentionAnswer, JumpBackInAnswer } from '@app/ipc-contract';
 import type { HistoryClearRange, HistoryRetentionResult, SearchEngineId } from '@app/specs/browser-polish.spec';
@@ -38,6 +38,7 @@ export const actions = {
   answerPermission: (promptId: string, decision: PermissionDecision) => ipc.browser.answerPermission.mutate({ promptId, decision }).catch(ignore),
   setPageBounds: (bounds: { x: number; y: number; width: number; height: number }) => ipc.browser.setPageBounds.mutate(bounds).catch(ignore),
   /** Audits the tab again (`seo.rerun`). */
+  preview: (input: PreviewInput) => ipc.seo.preview.query(input).catch(() => null),
   rerunAudit: (tabId: number) => ipc.seo.rerun.mutate({ tabId }).catch(ignore),
   /** Opens an `http(s)` URL from a panel in a background tab (main checks the scheme); resolves the tab's id or `null`. */
   openBackgroundTab: (url: string, options: { readonly inherit?: boolean } = {}) => ipc.browser.openBackgroundTab.mutate({ url, ...(options.inherit === true ? { inherit: true } : {}) }).catch(() => null),

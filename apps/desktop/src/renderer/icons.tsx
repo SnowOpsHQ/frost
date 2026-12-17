@@ -118,10 +118,7 @@ export function CloseIcon(props: IconProps) {
   );
 }
 
-/**
- * The tab glyph for a loaded page, in place of a favicon (the chrome never shows page-supplied
- * images): a globe of two meridians and two parallels.
- */
+/** Fallback when a site's favicon is unavailable. */
 export function GlobeIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -550,10 +547,7 @@ export function CopyIcon(props: IconProps) {
   );
 }
 
-/**
- * The neutral stand-in for a social card's image: frost never loads the page's remote image into
- * the chrome (`SOCIAL_REMOTE_IMAGES`). It stretches to its box (styles.css sizes it).
- */
+/** Reserved space for a loading or unavailable social image. */
 export function ImagePlaceholderArt({ className }: IconProps) {
   return (
     <svg className={className ? `seo-placeholder-art ${className}` : 'seo-placeholder-art'} viewBox="0 0 120 63" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">

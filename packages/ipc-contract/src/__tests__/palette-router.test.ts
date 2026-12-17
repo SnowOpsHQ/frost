@@ -43,6 +43,7 @@ function fakes() {
     getAudit: vi.fn((): SeoAuditResponse => ({ status: 'pending', url: AUDIT.url })),
     rerun: vi.fn(() => false),
     setHighlight: vi.fn(() => false),
+    preview: vi.fn(async () => null),
     copyLinksCsv: vi.fn((): number | null => null),
     copyUrl: vi.fn(() => false),
     copySchemaJson: vi.fn(() => false),

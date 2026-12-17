@@ -1,3 +1,4 @@
+import { PreviewImage } from './PreviewImage';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { TAB_LAYOUT } from '@app/specs/tabs.spec';
@@ -120,6 +121,13 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
             <AlertIcon className="tab-icon tab-icon-alert" />
           ) : tab.url === '' ? (
             <FrostMark className="tab-mark" />
+          ) : tab.documentSeq > 0 ? (
+            <PreviewImage
+              key={`${tab.documentSeq}:${tab.faviconRevision ?? 0}`}
+              className="tab-favicon"
+              input={{ kind: 'favicon', tabId: tab.id, documentSeq: tab.documentSeq, revision: tab.faviconRevision ?? 0 }}
+              fallback={<GlobeIcon className="tab-icon" />}
+            />
           ) : (
             <GlobeIcon className="tab-icon" />
           )}
