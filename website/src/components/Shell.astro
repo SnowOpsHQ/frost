@@ -61,6 +61,7 @@ const schema = canonical && structuredData({ url: canonical, title, description,
     {!mobileSky && <link rel="preload" href={spaceGrotesk} as="font" type="font/woff2" crossorigin />}
     <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
     <noscript>
+      <slot name="noscript" />
       <style is:inline>
         .feature-tabs, .platforms, .contents, [commandfor], .demo, .meta > span { display: none !important; }
         body .landscape { mask-image: linear-gradient(black 30%, transparent 48%); }

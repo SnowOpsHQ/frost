@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { currentTopic } from "../src/lib/current-topic.ts";
 import { platforms, release, repository, version } from "../src/lib/release.ts";
 import { checkDownloadLinks } from "./release-links.mjs";
 
@@ -12,6 +13,30 @@ const locations = xml => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => 
 const home = read("dist/index.html");
 const docs = read("dist/docs/index.html");
 const missing = read("dist/404.html");
+
+test("current guide topic follows the reading position and disambiguates links at the bottom", () => {
+  // Scroll destinations at 900 × 1600 with a 20px default font and 40px scroll margin.
+  const topics = ["ai-agent", "render-profiles", "rank-tracking", "change-history"];
+  const positions = [2840, 3365.52, 3859, 4321];
+  const bottom = 3445;
+  const active = (hash, y) => topics[currentTopic(positions, topics.indexOf(hash), y, bottom)];
+  assert.equal(active("render-profiles", 3366), "render-profiles");
+  assert.equal(active("rank-tracking", bottom), "rank-tracking");
+  assert.equal(active("change-history", bottom), "change-history");
+  assert.equal(active("render-profiles", bottom), "change-history");
+  assert.equal(active("rank-tracking", 3366), "render-profiles");
+  assert.equal(active("render-profiles", 3166), "ai-agent");
+  assert.equal(active("", 3365), "render-profiles");
+});
+
+test("current guide topic has a matching fragment highlight without scripting", () => {
+  const navigation = docs.match(/<nav\b[^>]*id="topics"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  assert.ok(navigation);
+  const fallback = [...docs.matchAll(/<noscript>([\s\S]*?)<\/noscript>/g)].map(match => match[1]).join("");
+  const ids = [...navigation.matchAll(/href="#([^"]+)"/g)].map(match => match[1]);
+  assert.ok(ids.includes("render-profiles"));
+  for (const id of ids) assert.ok(fallback.includes(`#${id}:target) #topics a[href="#${id}"]`), id);
+});
 
 test("production-site includes the complete installation guide and update-guidance", () => {
   assert.match(docs, /id="seo-panels"/);

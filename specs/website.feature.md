@@ -31,6 +31,16 @@ requires neither the desktop toolchain nor access to a Cloudflare account.
   The Windows instructions explain how portable ZIP users can find the verified
   installer if Show file opens File Explorer without selecting it.
 
+## Guide navigation
+
+- **Scenario: current guide topic** — At 900 × 1600 with a 20px default font,
+  following a sidebar link or opening `/docs/#render-profiles` highlights only
+  Render profiles and marks that link with `aria-current="location"`. When Rank
+  tracking and Change history both scroll to the end of the page, switching
+  between them updates the highlight even without a scroll event. Scrolling
+  away resumes tracking the section being read. With scripting disabled, the
+  sidebar still highlights the linked section when a topic fragment is present.
+
 ## Search and sharing
 
 - **Scenario: page metadata** — The homepage and guide each have one primary
