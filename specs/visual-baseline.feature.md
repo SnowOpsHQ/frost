@@ -144,8 +144,9 @@ fails by name rather than as an image difference. Then every capture waits until
   visual.css). A transient message (the palette's status pill) is waited out, not captured.
 - **Order independence.** In the shared app each state starts from one tab, every sheet, bar and
   drawer closed, no render profile and no overrides (the Browser menu's two Reset items, so no notes
-  row), the custom field closed, `Menu.popup` its own again, the sidebar open, and the SEO panel's
-  scroller (`.seo-body`) back at the top (the
+  row), the custom field closed, `Menu.popup` its own again, the SEO Sheet open, and both the SEO Rail
+  (`.seo-rail-list`) and SEO Sheet (`.seo-body`) scrolled to the top. Opening Inspector in one
+  state must not change which rail buttons appear beside the SEO Devtools Drawer in the next (the
   Settings and Projects sheets are closed, so their scrollers start at the top when reopened).
 - **Runs end before capture.** The crawl runs to Done on a fixed site, one fetch at a time (so its
   order, counts and bytes are fixed); the AI answers come from `fake-data-api.ts`'s fixed answers;

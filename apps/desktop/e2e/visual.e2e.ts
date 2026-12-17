@@ -461,8 +461,8 @@ async function scrollTo(scroll: Scroll): Promise<void> {
   expect(Math.abs(reached.top - Math.min(reached.wanted, reached.max)), `${scroll.selector} scrolled to ${reached.wanted}`).toBeLessThanOrEqual(1);
 }
 
-/** The scrollers a "-lower" capture moves: back to the top before each shared-app state. */
-const SCROLLERS = ['.seo-body', '.settings-content', '.projects-main'];
+/** Reset deep captures and the scroll position left by lower SEO Rail buttons such as Inspector. */
+const SCROLLERS = ['.seo-rail-list', '.seo-body', '.settings-content', '.projects-main'];
 
 const sidebar = () => page.getByTestId('seo-sidebar');
 const railItem = (panel: string) => page.locator(`[data-testid="seo-rail-item"][data-panel="${panel}"]`);
@@ -714,6 +714,8 @@ test.describe('page surfaces', () => {
     await expect(page.getByTestId('devtools-panel')).toHaveAttribute('data-tab', 'console');
     await expect(page.getByTestId('devtools-console-row')).toHaveCount(2);
     await expect(page.getByTestId('devtools-console-count')).toHaveText('×2');
+    // specs/visual-baseline.feature.md — Order independence
+    await expect(page.locator('.seo-rail-list')).toHaveJSProperty('scrollTop', 0);
     await capture('devtools-drawer');
     await menu(DEVTOOLS_MENU_ID);
     await expect(page.getByTestId('devtools')).toHaveCount(0);
