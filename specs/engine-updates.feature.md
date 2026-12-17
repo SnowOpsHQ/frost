@@ -6,7 +6,8 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
 ## Engine maintenance
 
 - **engine-dependency** — Pin the desktop and IPC workspace to one identical stable Electron
-  version, initially at least 45.7.0. Dependabot checks the root pnpm workspace for Electron
+  version, at least 45.8.1 for the Chromium 156.0.8078.157 security fixes.
+  Dependabot checks the root pnpm workspace for Electron
   every calendar day, including weekends. A change to either pin or the lockfile always runs
   gating unit, end-to-end and package checks on Linux, macOS and Windows.
 - **engine-watch** — A read-only scheduled job checks the public feed against the latest
