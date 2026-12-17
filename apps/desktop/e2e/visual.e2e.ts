@@ -39,7 +39,7 @@ import { SERP_E2E_PACK_KEY_SWITCH, SERP_E2E_PACK_URL_SWITCH } from '@app/specs/s
 import { CRAWL_INTERVAL_MS } from '@app/specs/site-crawl.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
-import { UPDATE_FEED_SWITCH, UPDATE_PREFS_FILE, UPDATE_PUBLIC_KEY_SWITCH, UPDATE_TEST_CERT_SWITCH, updateAvailableText } from '@app/specs/update-client.spec';
+import { UPDATE_FEED_SWITCH, UPDATE_PREFS_FILE, UPDATE_PUBLIC_KEY_SWITCH, UPDATE_TEST_CERT_SWITCH, UPDATE_BAR_LABELS } from '@app/specs/update-client.spec';
 import { updatePlatformKey } from '@app/specs/update-manifest.spec';
 import { artifactBytes, manifestFor, sha256Hex, signEnvelope, startFakeFeed, testSigningKey, type FakeFeed } from '../src/main/update/__tests__/fake-feed';
 import { accountHelpers, fakeAccountEnv } from './account-helpers';
@@ -1291,9 +1291,9 @@ test.describe('search console', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// The update bar offering a version (update.e2e.ts, its fake feed over TLS).
+// The SEO Rail Update Notice offering a version (update.e2e.ts, its fake feed over TLS).
 
-test.describe('update bar', () => {
+test.describe('SEO Rail Update Notice', () => {
   const UPDATE_HOST = 'updates.frost-e2e.net';
   const VERSION = '99.0.0';
   const KEY = testSigningKey('e2e-visual-update-key');
@@ -1339,8 +1339,8 @@ test.describe('update bar', () => {
     await expect(page.locator('[data-testid="command-palette-option"][aria-selected="true"]')).toHaveAttribute('data-action', 'update.check');
     await page.getByTestId('command-palette-input').press('Enter');
     await expect(page.getByTestId('command-palette')).toHaveCount(0);
-    await expect(page.getByTestId('update-bar')).toHaveAttribute('data-kind', 'available');
-    await expect(page.getByTestId('update-text')).toContainText(updateAvailableText(VERSION));
+    await expect(page.getByTestId('update-notice')).toHaveAttribute('data-kind', 'available');
+    await expect(page.getByTestId('update-text')).toContainText(UPDATE_BAR_LABELS.available);
     // The palette's own status pill says so for PALETTE_STATUS_MS: captured once it has gone.
     await expect(page.getByTestId('command-palette-status')).toHaveAttribute('data-shown', 'false');
     await capture('update-bar');

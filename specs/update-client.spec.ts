@@ -5,7 +5,7 @@
  * signed manifest itself is `update-manifest.spec.ts` (Task 3). Implemented by
  * `apps/desktop/src/main/update/` (`feed.ts`, `prefs.ts`, `fetch.ts`, `download.ts`, `client.ts`),
  * pure Node: the Electron objects (`net`, the update session, `shell`) are injected by `service.ts`
- * (Task 5), which the `update.*` procedures (`update-router.ts`) and the chrome's update bar reach.
+ * (Task 5), which the `update.*` procedures (`update-router.ts`) and the SEO Rail’s Update Notice reach.
  *
  * Plain values and types with no imports, so the chrome can use them too.
  *
@@ -315,18 +315,19 @@ export const UPDATE_TEST_CERT_PATTERN = /^[0-9a-f]{64}$/;
 // ---- Chrome (Phase 7 Task 5; `update-client.feature.md`, Chrome) ------------------------------
 
 /**
- * The statuses the update bar shows a row for. Never `disabled`, `off`, `idle`, `checking` or
+ * The statuses that show an Update Notice. Never `disabled`, `off`, `idle`, `checking` or
  * `up-to-date`: with nothing to act on, nothing about updates is on screen.
  */
 export const UPDATE_BAR_KINDS = ['available', 'downloading', 'ready', 'error'] as const satisfies readonly UpdateStatusKind[];
 
-/** The update bar's button labels. */
+/** The Update Notice and About frost controls. */
 export const UPDATE_BAR_LABELS = {
   releaseNotes: 'Release notes',
   hideReleaseNotes: 'Hide release notes',
   download: 'Download',
   skip: 'Skip this version',
-  later: 'Later',
+  available: 'Update available',
+  trigger: 'Update',
   showFile: 'Show file',
   restart: 'Restart to update',
   dismiss: 'Dismiss',
@@ -346,7 +347,7 @@ export const updateReadyManualText = (version: string, fileName: string): string
 /** `ready` with `install: 'restart'`. */
 export const updateReadyRestartText = (version: string): string => `frost ${version} is ready. Restart to finish updating.`;
 
-/** The update bar's line for each error (frost's own words; never a server's text). */
+/** The Update Notice’s line for each error (frost's own words; never a server's text). */
 export const UPDATE_ERROR_MESSAGES: Readonly<Record<UpdateErrorReason, string>> = {
   'feed-unreachable': 'Couldn’t reach the update feed.',
   'feed-too-large': 'The update feed sent more than an update manifest can hold.',

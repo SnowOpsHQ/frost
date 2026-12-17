@@ -5,9 +5,9 @@ import { checkOutcome } from './update-view';
 // The update actions in the command palette (spec `update-client.spec.ts`, `UPDATE_PALETTE_LABELS`;
 // acceptance `update-client.feature.md`, `update-palette`): "Check for Updates", and "Turn
 // Automatic Update Checks Off" or "…On" for the current setting. Registered from
-// `components/UpdateBar.tsx`; pure (the procedures and the last known state are injected).
+// `components/UpdateNotice.tsx`; pure (the procedures and the last known state are injected).
 //
-// With no feed configured (`disabled`, every build today), or before the first state, none of them
+// With no feed configured (`disabled`), or before the first state, none of them
 // is offered: nothing about updates shows anywhere. A disabled "Check for Updates" saying why was
 // the alternative; hiding it keeps the no-feed chrome free of update UI altogether.
 

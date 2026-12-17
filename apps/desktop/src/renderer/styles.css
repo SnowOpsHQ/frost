@@ -59,16 +59,9 @@ input {
    --h-status; text on the --text-* tokens (Geist). */
 .chrome {
   display: grid;
-  /* Rows: the chrome row (fixed, specs/tabs.feature.md, The chrome row), permission prompt, find bar,
-     update notice, the workspace stack (the workspace, then the devtools drawer), status bar. The
-     prompt row is empty (0 high) unless the active tab shows a permission prompt; the find bar's
-     unless the active tab's is open
-     (browser-polish.feature.md); the update notice's unless it has something to show
-     (update-client.feature.md); the drawer's band is there only while it is open
-     (devtools.feature.md). The command palette's sheet and the History sheet are not rows: they sit
-     at the top of the workspace's page column (command-palette.spec.ts). Each takes its height from
-     the page area, so the tab's view is laid out clear of them all. */
-  grid-template-rows: var(--h-chrome) auto auto auto minmax(0, 1fr) var(--h-status);
+  /* Only Permission Prompt Bar and Find Bar get transient rows. The Update Notice
+     belongs to the SEO Rail and never takes height away from the Workspace. */
+  grid-template-rows: var(--h-chrome) auto auto minmax(0, 1fr) var(--h-status);
   /* One column, the window's width: nothing in a row (the status bar's chips, say) widens it past the
      window (specs/render-profile.feature.md, The status bar's render chips). */
   grid-template-columns: minmax(0, 1fr);
@@ -9047,97 +9040,152 @@ input {
 
 /* ---- Update notice (update-client.feature.md, Chrome) ------------------------------------- */
 
-/* The row under the find bar; empty (0 high) unless an update is offered, downloading, ready or failed. */
+/* The fixed end of the SEO Rail. An empty slot costs no flex gap. */
+.update-slot:empty {
+  display: none;
+}
+
 .update-slot {
-  min-width: 0;
-}
-
-/* A band (the canvas's band slot), as the permission prompt: --accent-soft at --r-md, inset under the
-   chrome row; a failed update's is --danger-soft. The transparent border is the edge forced colours
-   draw. Signal (specs/design-tokens.feature.md, The rest of the browser chrome). */
-.update-bar {
-  margin: 0 var(--space-3) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--text);
-  font: var(--text-body);
-  animation: prompt-in var(--dur-base) var(--ease-out) backwards;
-}
-
-.update-bar[data-kind='error'] {
-  background: var(--danger-soft);
-}
-
-/* 44px with the band's border (1px less padding). */
-.update-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-height: 42px;
-  padding: calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
-}
-
-/* The band's lead glyph: a bare --accent icon (it sat on a tinted tile), --danger when it failed. */
-.update-icon {
-  display: grid;
-  place-items: center;
   flex: none;
+  margin-top: auto;
+}
+
+.update-slot:not(:empty) + .seo-rail-settings {
+  margin-top: 0;
+}
+
+.update-trigger {
+  anchor-name: --update-trigger;
+  background: var(--accent-soft);
+  border-radius: var(--r-md);
   color: var(--accent);
 }
 
-.update-icon[data-tone='error'] {
-  color: var(--danger);
-}
-
-.update-icon .icon,
-.update-icon .mark {
+.update-trigger .icon {
   width: var(--icon-size);
   height: var(--icon-size);
+  border: 2px solid currentColor;
+  border-radius: var(--r-pill);
+  stroke-width: 2.5;
 }
 
-.update-text {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  text-overflow: ellipsis;
+.update-slot[data-update-status='error'] .update-trigger {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.update-slot[data-update-status='error'] .update-trigger .icon {
+  border: none;
+}
+
+.update-trigger[data-compact='true'] {
+  width: calc(var(--w-rail) - var(--space-1));
+  height: var(--h-field);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+}
+
+/* The positioned .seo is the containing block, outside the rail's clip. Anchor
+   to the button so a short Workspace or the SEO Devtools Drawer moves both. */
+.update-notice {
+  position: absolute;
+  position-anchor: --update-trigger;
+  display: flex;
+  flex-direction: column;
+  z-index: 40;
+  left: calc(var(--w-rail) + var(--space-4));
+  bottom: calc(anchor(center) - var(--h-chip));
+  width: min(300px, 100vw - var(--w-rail) - var(--space-7));
+  max-height: calc(100% - var(--space-8));
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  color: var(--text);
+  box-shadow: var(--e-overlay);
+  animation: prompt-in var(--dur-base) var(--ease-out) backwards;
+}
+
+.update-notice[data-bounded='true'] {
+  max-width: calc(100% - var(--w-rail) - var(--space-5));
+}
+
+/* The pointer meets the center of the trigger, even when the text wraps. */
+.update-notice::before {
+  content: '';
+  position: absolute;
+  bottom: calc(var(--h-chip) - var(--space-2) - 1px);
+  left: calc(-1 * var(--space-2) - 1px);
+  width: var(--space-4);
+  height: var(--space-4);
+  transform: rotate(45deg);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+  clip-path: polygon(-25% -25%, 125% 125%, -25% 125%);
+}
+
+.update-body {
+  overflow: auto;
+}
+
+.update-size {
   white-space: nowrap;
 }
 
-.update-bar[data-kind='ready'] .update-text {
-  white-space: normal;
+.update-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(2 * var(--h-chip) - 2px);
+  padding: var(--space-3) var(--space-1) var(--space-3) var(--space-4);
 }
 
-.update-headline {
+.update-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.update-text strong {
   color: var(--text);
+  font: var(--text-body);
   font-weight: 600;
 }
 
 .update-required {
-  color: var(--text);
-}
-
-.update-percent {
-  font-variant-numeric: tabular-nums;
+  margin: 0 var(--space-4) var(--space-4);
+  font: var(--text-small);
 }
 
 .update-progress {
-  flex: 0 1 160px;
-  min-width: 80px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-progress progress {
+  flex: 1;
+  min-width: 0;
   height: 6px;
   accent-color: var(--accent);
 }
 
 .update-actions {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-/* The canvas's band buttons: --h-chip pills; a secondary one (Skip this version) on --bg-surface with
-   --e-raised, hover laying --bg-hover over it; the transparent border is the edge forced colours draw. */
+.update-row .update-primary {
+  padding-inline: calc(var(--space-3) + 2px);
+  border-radius: var(--r-sm);
+  font-weight: 600;
+}
+
 .update-button {
   height: var(--h-chip);
   padding: 0 calc(var(--space-5) - 1px);
@@ -9161,7 +9209,7 @@ input {
   color: var(--on-accent);
 }
 
-/* A quiet one (Release notes, Later): transparent, --text. */
+/* Release notes in About frost. */
 .update-quiet {
   background: transparent;
   box-shadow: none;
@@ -9218,8 +9266,9 @@ input {
 }
 
 .update-dismiss .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
+  width: var(--icon-size);
+  height: var(--icon-size);
+  stroke-width: 2.25;
 }
 
 .update-button:focus-visible,
@@ -9237,11 +9286,11 @@ input {
   }
 }
 
-/* The signed release notes: plain text, wrapped, scrolled when long; under the text, past the icon. */
+/* Signed release notes in About frost. */
 .update-notes {
   max-height: 160px;
   margin: 0;
-  padding: 0 calc(var(--space-3) - 1px) calc(var(--space-4) - 1px) calc(var(--space-4) - 1px + var(--icon-size) + var(--space-4));
+  padding: var(--space-4) 0;
   overflow: auto;
   color: var(--text-muted);
   font: var(--text-small);
@@ -9250,7 +9299,7 @@ input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .update-bar {
+  .update-notice {
     animation: none;
   }
 }
@@ -11706,8 +11755,7 @@ input {
   }
 
   .prompt-bar,
-  .find-bar,
-  .update-bar {
+  .find-bar {
     margin: 0 var(--space-1) var(--space-1);
   }
 }

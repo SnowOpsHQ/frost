@@ -11,17 +11,17 @@ import {
   type UpdateState,
 } from '@app/specs/update-client.spec';
 
-// What the update bar shows for an `UpdateState` (spec `update-client.spec.ts`, Chrome; acceptance
+// What the Update Notice shows for an `UpdateState` (spec `update-client.spec.ts`, Chrome; acceptance
 // `update-client.feature.md`, Chrome). Pure: no React, no IPC, so every state is unit tested. Only
-// `available`, `downloading`, `ready` and `error` get a row; every other state shows nothing at all.
+// `available`, `downloading`, `ready` and `error` have a notice; every other state shows nothing at all.
 // Every line is frost's own words: the only feed text shown is the signed release notes, as plain
-// text (the bar renders them as a text node, never as HTML).
+// text (About frost renders them as a text node, never as HTML).
 
 export type UpdateBarView =
   | { readonly kind: 'hidden' }
   | {
       readonly kind: 'available';
-      /** What "Later" hides for this window's session (this version's offer). */
+      /** What "Dismiss" hides for this window's session (this version's offer). */
       readonly key: string;
       readonly version: string;
       readonly text: string;
@@ -47,7 +47,7 @@ export type UpdateBarView =
 
 const HIDDEN: UpdateBarView = { kind: 'hidden' };
 
-/** A byte count as the bar shows it: the shared formatter (`512 B`, `84.2 MB`), with a size that is not a number as `0 B`. */
+/** A byte count as the notice shows it: the shared formatter (`512 B`, `84.2 MB`), with a size that is not a number as `0 B`. */
 export function formatBytes(bytes: number): string {
   return seoFormatBytes(Number.isFinite(bytes) ? Math.max(0, bytes) : 0);
 }

@@ -231,15 +231,23 @@ is no separate notes procedure.
 
 ## Chrome (`apps/desktop/src/renderer/__tests__/update-view.test.ts`, `e2e/update.e2e.ts`)
 `renderer/update-view.ts` (pure view model), `hooks/useUpdate.ts` (long-polls `update.watch` from the
-chrome's start), `components/UpdateBar.tsx` (the notice row, always-present `update-slot` under the
-find bar) and `renderer/update-palette.ts` (registered by `UpdateBar.tsx` at load). The chrome makes
-no request of its own: everything goes through `update.*`.
+chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
+`renderer/update-palette.ts` (registered once at load). Use the existing `update.*` service and
+`check-schedule` for both manual and periodic checks. Never start a renderer timer to fetch updates.
+- **Scenario: update-notice-in-seo-rail** — anchor the Update Notice beside a fixed button in
+  the SEO Rail just above App Settings, outside the scrolling list. No Chrome Band or change to
+  Page Card bounds. Open it without taking focus. Show “Update available”, version · size, Download
+  and a close button. Close, Escape within the notice, or the trigger collapse it to the button.
+  The button can reopen it. Keep dismissal for that state and version in this window.
+- **Scenario: update-notice-live-page** — keep controls clear of the native Page Card. If a live
+  page leaves no room beside the SEO Rail, show the labelled Update button there. Activating it
+  opens the SEO Sheet to make room, like More Panels. If the open SEO Sheet is still too narrow,
+  use About frost. Show the full pop-up over the Start View even with the SEO Sheet collapsed.
 - **Scenario: update-bar-hidden-at-rest** — `disabled`, `off`, `idle`, `checking`, `up-to-date`, or
-  no state yet: no row (`UPDATE_BAR_KINDS`).
-- **Scenario: update-bar-available** — "frost X.Y.Z is available" (`updateAvailableText`), with
-  Release notes (expands the notes as plain text, never HTML), Download, Skip this version and Later.
-  A required update says `UPDATE_REQUIRED_TEXT` and offers no Skip. Later hides the offer of that
-  version for this window's session.
+  no state yet: no trigger or pop-up (`UPDATE_BAR_KINDS`).
+- **Scenario: update-bar-available** — preserve `updateAvailableText` for About frost and the
+  Command Palette. Show `UPDATE_REQUIRED_TEXT` for a required update. Keep the existing plain-text
+  signed Release notes and optional Skip this version in About frost, available after dismissal.
 - **Scenario: update-bar-downloading** — `updateDownloadingText` and the progress (a `progress`
   element and a whole percentage, `0` for a zero total).
 - **Scenario: update-bar-ready** — `install: 'manual'`: `updateReadyManualText`, Show file
@@ -259,15 +267,15 @@ certificate, `e2e/tls.ts`) on 127.0.0.1 under a public-looking name (`--host-res
 `--frost-update-public-key`; the feed through `--frost-update-feed`, the certificate through
 `--frost-update-test-cert`. Each test launches on a fresh profile whose prefs file has checks off (so
 no automatic check runs mid-test); the check is the palette's "Check for Updates".
-- **Scenario: update-available-download-verify-show** — the bar shows the offer; Download; Ready
+- **Scenario: update-available-download-verify-show** — the Update Notice shows the offer; Download; Ready
   with the "install it by hand" text; Show file calls `shell.showItemInFolder` (stubbed in main) with
   the verified path, whose SHA-256 is the signed one.
 - **Scenario: no-silent-install** — with an offer on screen and time passing, the fake feed never
   sees an artifact request until Download is clicked.
-- **Scenario: tampered-artifact-shows-error** — an artifact one byte off: the bar shows
+- **Scenario: tampered-artifact-shows-error** — an artifact one byte off: the Update Notice shows
   `UPDATE_ERROR_MESSAGES['hash-mismatch']`, and no file is left in `updates/`.
 - **Scenario: feed-request-headers** — the manifest request Chromium sends carries only the
   allowlisted headers (`host`, `user-agent` = `updateUserAgent`, and Chromium's own `connection`,
   `accept-encoding`), no cookie, no referrer, nothing holding the install ID.
-- **Scenario: no-feed-no-update-ui** — a launch with no feed configured: no update request, no bar,
+- **Scenario: no-feed-no-update-ui** — a launch with no feed configured: no update request, no Update Notice,
   and the palette offers no update action.

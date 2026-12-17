@@ -3,7 +3,7 @@ import type { UpdateChecks, UpdateState } from '@app/specs/update-client.spec';
 import { ipc } from '../ipc';
 
 // The update state (acceptance `update-client.feature.md`, Chrome): long-polls `update.watch` from
-// the chrome's start (the update bar is always mounted), so an offer, a download's progress or an
+// the chrome's start (the SEO Rail is always mounted), so an offer, a download's progress or an
 // error shows as main reaches it. A failed poll waits a moment and asks again. The chrome makes no
 // request of its own: every step is an `update.*` procedure, and main does the rest.
 

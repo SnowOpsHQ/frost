@@ -191,7 +191,7 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   covers the 4px gap and the pane's own 4px edge beside it (never the page card, which the native view
   covers), so its hit area and focus line stay as they were. Drag, keys, ranges and storage are
   unchanged.
-- **Bands.** The permission prompt, the find bar and the update notice are chrome rows above the workspace, already `--space-3` in from the window's edges with
+- **Bands.** The Permission Prompt Bar and Find Bar are Chrome Bands above the workspace, already `--space-3` in from the window's edges with
   `--space-3` under each (the canvas's band slot), so their edges line up with the sheets' and a band
   pushes the whole workspace down, alone or together, as before. Unchanged.
 - **The command palette's band** stays at the top of the page column, pushing the page card down. It
@@ -351,8 +351,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   no device preset the view still fills the card, and with a device preset it sits `DEVICE_FIT_INSET`
   inside it (`fitRenderViewport`), both with radius 12; in HTML fullscreen it fills the window with
   radius 0, and gets 12 back on leaving. The permission prompt keeps its own e2e
-  (`permissions.e2e.ts`: the view starts below the band); the update notice is a band of the same
-  slot, so it moves the card as the find bar does.
+  (`permissions.e2e.ts`: the view starts below the band); the Update Notice floats beside the SEO Rail
+  without moving the Page Card (`update-client.feature.md`).
 - **Scenario: page-view-corner-is-drawn-rounded** (e2e `workspace.e2e.ts`; Linux, Windows and macOS; skipped on
   a Wayland desktop, whose screen capture waits for a person through a portal) — that the corner is drawn
   rounded, not only asked for: a page of one flat colour (`#ff00ff`, the same in an RGBA and a BGRA bitmap) in

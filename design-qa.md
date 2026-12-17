@@ -1,3 +1,23 @@
+# Update Notice in the SEO Rail
+
+I compared option 2 with the lower-left corner of the running Electron app at 1280 × 800
+and 664 × 800 on Linux. I scaled the dark reference to match the 48px SEO Rail and compared
+the same Overview fixture in light, dark and forced colors.
+
+- The 300px pop-up sits beside the arrow above App Settings. The first pass pointed up.
+  The corrected pointer faces the arrow and stays centered when the notice grows taller.
+- The 13px semibold heading, 12px muted details and accent Download button fit in two lines.
+  Narrower button padding keeps the size and unit together at 664px. The shared byte formatter
+  displays 118.0 MB where the concept shows 118 MB. The larger dismiss icon matches the reference.
+- A signed test offer appeared automatically after 27 seconds. The Address Bar kept focus
+  and the Page Card kept its bounds. When a native page leaves no room beside the SEO Rail,
+  the labelled Update button opens the SEO Sheet. Escape returns focus to the button,
+  and Enter reopens the offer. The mockup shows only the open state.
+
+The light and dark regression captures retain their historical `update-bar` filenames.
+
+final result: passed
+
 # Relief · selection review
 
 ## Visual evidence

@@ -13,7 +13,7 @@ Canonical working vocabulary for every user-facing surface in **frost**. Use the
 │ Chrome Row (doubles as titlebar & window drag region on macOS / Windows)   │
 │  [SEO Projects ‹ › ↻]   [Render Control | Badge | Address Input]    [AI] │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ Chrome Bands (collapsed when inactive): Permission · Find · Update Notice  │
+│ Chrome Bands (collapsed when inactive): Permission · Find                  │
 ├─────┬─────────────┬──────────────────────────────────────────┬─────────────┤
 │ SEO │  SEO Sheet  │ Page Sheet                               │ Agent Panel │
 │Rail │ (resizable, │ ┌─ Page Header: [Tab Strip] [+] ───────┐ │ (on-demand, │
@@ -56,7 +56,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | Canonical Term | Definition | Corner / Elevation | Primary File(s) |
 |---|---|---|---|
 | **Chrome Row** | The single top toolbar (`--h-chrome`) holding navigation controls, the Address Bar, the right-side Toggle Group, and the Loading Line. Doubles as the OS titlebar/drag strip on macOS and Windows. | Flat on `--bg-window` | `apps/desktop/src/renderer/components/ChromeRow.tsx` |
-| **Chrome Band** | A full-width transient row between the Chrome Row and the Workspace that opens only when active (**Permission Prompt Bar**, **Find Bar**, **Update Notice**). | Flat / row band | `apps/desktop/src/renderer/App.tsx` |
+| **Chrome Band** | A full-width transient row between the Chrome Row and the Workspace that opens only when active (**Permission Prompt Bar**, **Find Bar**). | Flat / row band | `apps/desktop/src/renderer/App.tsx` |
 | **Workspace** | The horizontal row of floating **Workspace Sheets** sitting on `--bg-window`, separated by `WORKSPACE_GAP`: **SEO Rail**, **SEO Sheet**, **Page Sheet**, and **Agent Panel**. | `--bg-window` canvas | `specs/workspace-layout.feature.md` |
 | **Workspace Sheet** | Any top-level rounded container in the Workspace row (**SEO Rail**, **SEO Sheet**, **Page Sheet**, **Agent Panel**). | `--r-lg`, `--e-sheet` | `specs/workspace-layout.feature.md` |
 | **Page Sheet** | The center Workspace Sheet containing the **Page Header** and **Page Frame**. | `--r-lg`, `--bg-sheet` | `apps/desktop/src/renderer/App.tsx`, `PageHeader.tsx` |
@@ -82,7 +82,6 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Loading Line** | Indeterminate/active progress bar along the bottom edge of the Chrome Row. | `ChromeRow.tsx` |
 | **Permission Prompt Bar** | Chrome Band asking per-origin Allow / Block for notifications, geolocation, camera/mic, or clipboard-read. | `PermissionBar.tsx` · `permissions.feature.md` |
 | **Find Bar** | Chrome Band for active-tab in-page search (`Mod+F`, next/prev, match count). | `FindBar.tsx` · `browser-polish.feature.md` |
-| **Update Notice** | Chrome Band surfacing signed auto-update status, download, and install actions. | `UpdateBar.tsx` · `update-client.feature.md` |
 | **Status Bar** | Status / ephemeral notice, **Feedback**, **Render Chips** (toggle the Render Notes Row), Zoom label, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
 | **Fullscreen Notice** | Floating Esc hint rendered over HTML fullscreen pages. | `FullscreenNotice.tsx` · `permissions.feature.md` |
 
@@ -92,6 +91,7 @@ Page Sheet (--r-lg, --bg-sheet)
 
 #### Left Dock: SEO Sidebar (`SeoSidebar.tsx` · `specs/seo-sidebar.spec.ts`)
 - **SEO Rail**: Persistent vertical icon strip with App Settings at the foot with per-panel status dots (`pass` / `warn` / `error`), hover tooltips, pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
+- **Update Notice**: Compact pop-up beside the SEO Rail button above App Settings. It shows version, download size, progress, errors or the verified installation action. With a live Page Card flush against the SEO Rail, the labelled Update button opens the SEO Sheet for the pop-up (`UpdateNotice.tsx`, `update-client.feature.md`).
 - **SEO Sheet**: Collapsible, resizable pane beside the rail hosting **16 SEO Panels** (in rail order):
 
 | # | SEO Panel | Rail Dot? | Key Sub-Surfaces & Embedded Cards | File(s) |
