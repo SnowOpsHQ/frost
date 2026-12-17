@@ -932,9 +932,11 @@ test.describe('new tab and history', () => {
   });
 
   test('new-tab', async () => {
-    // A fresh profile's empty tab: the start view, no tiles yet, the sidebar's hint.
+    // specs/workspace-feedback.feature.md — cold-start-docks
     await expect(page.getByTestId('start-view')).toBeVisible();
-    await expect(page.getByTestId('seo-empty')).toBeVisible();
+    await expect(sidebar()).toHaveAttribute('data-open', 'false');
+    await expect(page.getByTestId('seo-panel')).toHaveCount(0);
+    await expect(page.getByTestId('agent-panel')).toHaveCount(0);
     await expect(page.getByTestId('jump-back-in')).toHaveCount(0);
     await capture('new-tab');
   });

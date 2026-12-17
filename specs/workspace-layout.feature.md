@@ -38,7 +38,7 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `PAGE_MIN_WIDTH` (320) is the sheet's outer width:
   the page column's minimum is 0 and the page area keeps none of its own, so the view may be 312px
   wide; no sidebar arithmetic and no narrow-window constant moved.
-- **The page frame** (`PAGE_FRAME`; the folder tabs, `tabs.feature.md`, The page header). A
+- **The page frame** (`PAGE_FRAME`; Tab Strip, `tabs.feature.md`, The page header). A
   `.page-frame` right under the page header holds, in order, the render notes row while open
   (`render-profile.feature.md`, The notes row: it pushes the page column down) and the page column. It
   is `--bg-surface` at `--r-md`, `PAGE_SHEET_INSET` in from the sheet's sides and foot (its margin), a
@@ -46,13 +46,10 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   (`PAGE_FRAME.lip`) of padding above whatever comes first in it. Its edge is `PAGE_FRAME.ring`, a 1px
   box-shadow of `--page-edge` outside its box (the page card inside keeps the sheet's inset, so no
   bounds moved sideways), with a transparent 1px outline as the edge forced colours draw. `--page-edge`
-  is `PAGE_FRAME.edgeColour`: the theme's `--text` at 12% over `--bg-sheet`, an opaque colour, because
-  the active tab, its two flares and the frame each draw a stretch of one outline and those stretches
-  meet and overlap; a translucent ring (`--e-ring`, `--e-sheet`) would darken where they do. The page
-  moves down by the lip: main's bounds come from the page card's measured box, so the view follows.
-  - **Decision: everything between the tabs and the page is inside the frame.** The active tab always
-    joins the frame, and the frame runs unbroken from the lip to the page card, as browsers draw an
-    infobar between the tabs and the page. Each case:
+  is `PAGE_FRAME.edgeColour`, the theme's `--text` at 12% over `--bg-sheet`.
+  The Page Frame sits below the Tab Strip with an independent outline. Main measures the
+  Page Card inside the frame so the native view follows the inset.
+  - **Everything between the tabs and the page is inside the frame.**
     1. **A page** (the default): the lip, then the page card (`.page-area`) filling the frame's width,
        its foot on the frame's foot. The native view's corners stay rounded (`pageViewRadius`, 12):
        behind its top corners is the frame's `--bg-surface`, so lip and page read as one card, on a
@@ -184,10 +181,10 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   the tight gaps free 16px (the two insets and two gaps, the agent collapsed), so at 699px the SEO
   sheet is 15px wider than at 700px and the page card starts 3px further right.
   Options that change behaviour (the sheet opening collapsed, the page giving way) were not needed.
-  The window's minimum is 664px since the Settings button joined the chrome row (`tabs.feature.md`;
+  The window's minimum is 664px with six controls in the Chrome Row (`tabs.feature.md`;
   626px with the agent's toggle alone, 588px before). At the default 1280px window nothing moved but
   the rail: the gaps and inset are `--space-3`, the SEO sheet its 360px, and the page card takes the
-  rail's 40px and its gap (the Settings button takes 38px from the address bar, not from the workspace).
+  rail's 40px and its gap.
 - **Resizing.** A pane's separator (`.pane-separator`) moves from the pane's own edge into the gap
   beside the page, its 2px line in the middle of the gap (still only on hover, drag and focus). It is
   8px wide (`--space-3`) at every width: with `--space-3` gaps it fills the gap; with tight gaps it
@@ -198,7 +195,7 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   `--space-3` under each (the canvas's band slot), so their edges line up with the sheets' and a band
   pushes the whole workspace down, alone or together, as before. Unchanged.
 - **The command palette's band** stays at the top of the page column, pushing the page card down. It
-  is transparent (the page frame shows through; the page sheet before the folder tabs, the window's
+  is transparent (the page frame shows through; the page sheet before Tab Strip, the window's
   fill before that) and its card is `--r-md` with `--e-ring`. Its padding is `0 --space-1 --space-1`
   (the canvas's `--space-3` until the page sheet; `0 0 --space-1` until the folder tabs put it inside
   the frame, whose edge its card's ring would have lain on): the card spans the band's width up to

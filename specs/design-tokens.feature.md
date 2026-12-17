@@ -49,45 +49,11 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   token sheet names, plus body text, links and on-colour buttons on every surface) reaches its
   WCAG 2.x minimum, 4.5:1 for text and 3:1 for UI, in light and dark, computed from the values in
   `tokens.css` (a translucent fill composited over its opaque surface).
-- **Tab row.** Today the strip is the page sheet's `--bg-sheet` and the tabs are folder tabs
-  (`tabs.feature.md`, The page header): an inactive tab has no fill, a hovered one is `--bg-hover`, the
-  active one `--bg-surface`, the page frame's fill, with the frame's edge (`--page-edge`) round it and a
-  2px `--accent` line along its top (`TAB_STRIP`, which the stylesheet's fills, edge and line are checked
-  against); how it got there follows. In
-  the values step the active tab followed `--bg-window`, so the retired `--bg-strip`
-  and `--bg-tab-hover` were retuned for the interim (the active tab 1.1:1 off the strip, a hovered tab
-  between the two, the hairline between inactive tabs 1.1:1 off the strip). The chrome's surface PR
-  moved the row onto Signal and dropped both names: the strip is `--bg-window`, an inactive tab
-  `--bg-tab-idle`, a hovered one `--bg-hover`, the active one `--bg-surface` with `--e-raised`, and the
-  tabs are pills `--space-1` apart with no hairline. `TAB_STRIP` now keeps, in both themes, the active
-  tab at least 1.1:1 off the strip, an inactive one 1.09:1 (1.097 in light, Signal's own value) and a
-  hovered one 1.1:1. A hovered tab no longer sits between the strip and the active tab (in light
-  `--bg-hover` darkens the strip while the tabs lighten it), and in dark `--bg-tab-idle` and `--bg-hover`
-  are one fill with the active tab's within 1.02:1 of it (`--e-raised` about 1.28:1 on the window), so
-  no fill says which tab is active (council round 1: on main the active tab joined the toolbar). The
-  active tab carries a 2px `--text-muted` line along its foot (`TAB_STRIP.activeIndicator`, an inset
-  box-shadow beside `--e-raised`), at least 3:1 off the active, inactive and hovered fills and off the
-  strip under it, in both themes; a hovered active tab keeps it, a focused one shows `--focus-ring` in
-  its place, and forced colours, which drop it, draw the active tab's 1px outline.
-  Since the tabs head the page sheet (`tabs.feature.md`, The page header) the strip is the sheet's
-  `--bg-sheet`, where those fills fail `TAB_STRIP` (the active tab 1.04:1 off it in light, 1.06:1 in
-  dark). The fills are existing tokens, the minimums unchanged: an inactive tab `--bg-hover` (1.105:1
-  light, 1.166:1 dark), a hovered one and the active one `--bg-active` (1.199:1, 1.320:1). A hovered
-  background tab and the active tab share a fill; the `--text-muted` line and `--e-raised` tell them apart.
-  In light the active tab is a shade darker than the header, not white. `--bg-tab-idle` lost its last
-  user and is gone. The tabs' entries in `CONTRAST_PAIRS` and `TAB_BADGE_FILLS` are rebuilt over
-  `--bg-sheet` from these three fills; the two pairs that also cover the toolbar's tools over
-  `--bg-window` stay.
-  **Folder tabs** (the owner's option A): the active tab and the page frame are one surface with one
-  outline, so the active tab takes the frame's `--bg-surface` (1.04:1 off the strip in light, 1.06:1 in
-  dark) and is set off the strip by the edge it shares with the frame: `--page-edge`, `--text` at 12% over
-  `--bg-sheet`, an opaque colour so the frame's ring, the tab's border and its flares keep one strength
-  where they meet (`TAB_STRIP.minEdgeOnStrip` and `minEdgeOnActive`, 1.25:1; it is 1.28:1 off the strip in
-  light, 1.39:1 in dark). `minActiveOnStrip` and `minIdleOnStrip` no longer describe the design (no fill
-  sets the active tab off, and an inactive tab has none) and are gone; a hovered tab keeps
-  `minHoverOnStrip` (1.1) on `--bg-hover`. The indicator moved from the active tab's foot (now the
-  frame) to its top edge and replaces `--e-raised`; it keeps 3:1 off every tab state and the strip. The
-  tabs' `CONTRAST_PAIRS` and `TAB_BADGE_FILLS` are rebuilt from the new fills.
+- **Tab Strip.** The Page Header shows the Page Sheet's `--bg-sheet`. Background tabs
+  are transparent until hovered (`--bg-hover`). The active tab has its own rounded
+  `--bg-selected` fill, a `--page-edge` border and a medium-weight title. The Page Frame
+  keeps its independent `--bg-surface` and ring. Test text, glyphs, and the location
+  and render-profile badges against the actual tab fills in both themes.
 - **Graphics-only colours.** `--ok` is under 4.5:1 as text on a card in light (3.30:1; 3.16 on the
   sheet): a graphics colour (3:1), so no rule draws text in it (`GRAPHICS_ONLY_COLOURS`); text in its
   tone takes `--ok-ink`, and an icon draws it by `stroke`. The values step recorded the 21 rules that
@@ -1350,19 +1316,10 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   style set before it (the resolver's fixtures: a shorthand after a weight and an italic drops both; a
   later weight sets it again; `.panel-button.x`'s font wins over `.panel-button`'s from a stylesheet
   loaded after it, and drops its weight). The six texts are each named in an entry.
-- **Scenario: tab-strip-sets-tabs-off-the-strip** — in light and dark, against the (opaque) strip
-  (`TAB_STRIP.strip`), the edge (`TAB_STRIP.edge`: its ink at its percent over its base, an opaque colour)
-  reaches `minEdgeOnStrip` off the strip and `minEdgeOnActive` off the active fill, and a hovered tab's
-  fill (`TAB_STRIP.hover`, composited over the strip) `minHoverOnStrip`; `TAB_STRIP.activeIndicator`
-  reaches `minIndicator` against the active and hovered fills and the strip; `PAGE_FRAME.edgeColour` is
-  `TAB_STRIP.edge` written as a `color-mix()` and `stripElement` declares `--page-edge` as it; the
-  stylesheet draws the fills (the strip's `background`, the frame's `background` the active fill, a hovered
-  tab's and the active tab's `background-color`, nothing on `unfilled`); and the cascades over
-  `TAB_STRIP.activeTab` and `TAB_STRIP.activeTabHovered` in `styles.css` each give the active tab a
-  `box-shadow` of `TAB_STRIP.activeIndicatorShadow` (`inset 0 2px 0 var(--accent)`), a `border-color` of
-  `activeBorder` and a `background-clip` of `border-box`, while a hovered tab's clip is `padding-box`;
-  under forced colours an inactive tab's `border-color` is `Canvas` and the active tab's flares are not
-  drawn.
+- **Scenario: tab-strip-sets-tabs-off-the-strip** — in both themes the Page Frame edge
+  meets `minEdgeOnStrip` and `minEdgeOnFrame`, and the hovered fill meets `minHoverOnStrip`.
+  Selected tabs keep the same fill and border on hover, without an accent stripe.
+  In forced colours the inactive border uses `Canvas` and the selection remains outlined.
 - **Scenario: cascade-checks-read-every-at-rule** — the cascade resolver every check below uses reads a rule
   inside any at-rule, and applies its block by the state it resolves in (`CASCADE_CONTEXTS`, `CascadeContext`):
   the dark and forced-colours blocks as before; a `prefers-reduced-motion: reduce` block only in reduced motion;

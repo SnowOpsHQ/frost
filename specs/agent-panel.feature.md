@@ -73,7 +73,7 @@ to one named test.
   platform).
 
 ## View model (`renderer/__tests__/agent-view.test.ts`)
-- **Scenario: agent-panel-starts-closed** — only a stored `'1'` opens it.
+- **Scenario: agent-panel-starts-closed** — an old saved open flag never reopens the Agent Panel.
 - **Scenario: tool-card-status-and-tone** — each status's label and tone; output kept verbatim.
 - **Scenario: approval-titles-per-tool** — navigate, click, execute_javascript, MCP, read tools.
 - **Scenario: approval-card-shows-whole-input-and-code** — input in full, code as code, queued count.
@@ -111,8 +111,7 @@ to one named test.
   request's card is disarmed for a whole delay.
 - **Scenario: agent-panel-approval-opens-without-changing-the-preference** (`agent-panel.test.ts`) —
   collapsed, the panel renders nothing and the row's toggle is unpressed; a new approval opens it
-  (the toggle pressed, its badge gone) and the stored choice stays closed; Collapse and the row's
-  toggle are remembered.
+  (the toggle pressed, its badge gone) and no open state is saved between launches.
 - **Scenario: agent-toggle-badge-and-focus** (`agent-panel.test.ts`) — collapsed, the row's toggle
   carries the badge (`running`, then `approval` over it) and none while open; opening from the
   toggle focuses the composer (also when the panel kept another view, such as Agent settings), and collapsing from the header's Collapse, the toggle or the palette's

@@ -100,6 +100,8 @@ async function openPanel(panel: 'indexability' | 'schema'): Promise<void> {
 /** Loads `pathname` and waits for its audit (the Overview's dot). */
 async function load(pathname: string): Promise<void> {
   await go(url(pathname));
+  // specs/workspace-feedback.feature.md — cold-start-docks
+  if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await railItem('overview').click();
   await expect(page.getByTestId('seo-audit-url')).toHaveAttribute('title', new RegExp(url(pathname.split('#')[0]!).replace(/[.?*+^$()[\]{}|\\]/g, '\\$&')), { timeout: 20_000 });
   await expect(railItem('overview')).toHaveAttribute('data-status', /^(pass|warn|error)$/, { timeout: 20_000 });
 }

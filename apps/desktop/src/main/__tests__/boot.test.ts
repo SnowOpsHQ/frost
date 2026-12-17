@@ -90,8 +90,8 @@ describe('main window', () => {
     expect(CHROME_ROW_MIN_FIT_PX).toBeLessThanOrEqual(CHROME_MIN_CONTENT_WIDTH_PX);
     expect(CHROME_MIN_CONTENT_WIDTH_PX - CHROME_ROW_FIXED_PX).toBe(364);
     expect(CHROME_MIN_CONTENT_WIDTH_PX).toBe(664);
-    // The page header's minimum fits the page sheet's (PAGE_MIN_WIDTH): its padding (the folder tabs start
-    // at the frame's corner), the active tab at its readable minimum with its focus ring's room, a gap,
+    // The page header's minimum fits the page sheet's (PAGE_MIN_WIDTH): its padding,
+    // the active tab at its readable minimum with its focus ring's room, a gap,
     // then New tab (--h-chip). Nothing else is in the header.
     expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab']);
     const header = TAB_LAYOUT.listStart + space1 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * TAB_LAYOUT.listPadding.px) + space1 + chip;

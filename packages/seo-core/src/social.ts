@@ -14,7 +14,7 @@ export interface SocialValue {
   readonly source: SocialSource;
 }
 
-/** The image a card shows: as written, and resolved against the page (`null` when it does not parse). Never loaded. */
+/** The image a card shows: as written, and resolved against the page (`null` when it does not parse). Only main may load it. */
 export interface SocialImage {
   readonly raw: string;
   readonly resolved: string | null;

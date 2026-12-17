@@ -24,7 +24,7 @@ import type { AgentToolName, CliRoute, ModelId, ModelProvider, ModelRoute } from
  *
  * Collapsed, the agent panel takes no room in the row (no rail, no gap: the page sheet reaches the
  * workspace's right inset); its toggle is a chrome-row tool (`agent-toggle` in `CHROME_ROW`,
- * `tabs.spec.ts`, before the Settings button). Open, it is `AGENT_PANEL_WIDTH` wide with a collapse button in its header.
+ * `tabs.spec.ts`, at the right of the Chrome Row). Open, it is `AGENT_PANEL_WIDTH` wide with a collapse button in its header.
  */
 export const AGENT_PANEL_WIDTH = 380;
 

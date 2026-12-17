@@ -91,12 +91,12 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
           ))}
         </div>
         {sameImage && <p className="seo-note">Both cards share the same image.</p>}
-        <p className="seo-note seo-preview-note">Preview images are requested from the site without cookies.</p>
+        <p className="seo-note seo-preview-note">{tab.location ? 'Image previews are unavailable in proxy locations.' : 'Preview images are requested from the site without cookies.'}</p>
         <div hidden={mode === 'Twitter'}>
           <p className="seo-card-heading">Large image card · Open Graph</p>
           <figure className="seo-card seo-card-large" data-testid="seo-social-card-large">
             <div className="seo-card-image" data-has-image={large.image !== null}>
-              {mode !== 'Twitter' && large.image?.resolved ? (
+              {!tab.location && mode !== 'Twitter' && large.image?.resolved ? (
                 <PreviewImage
                   key={`${tab.id}:${audit.takenAt}:large`}
                   className="social-picture"
@@ -118,7 +118,7 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
           <p className="seo-card-heading">Summary card · Twitter card tags</p>
           <figure className="seo-card seo-card-summary" data-testid="seo-social-card-summary" data-card={preview.card ?? 'none'}>
             <div className="seo-card-thumb" data-has-image={summary.image !== null}>
-              {mode !== 'Open Graph' && summary.image?.resolved ? (
+              {!tab.location && mode !== 'Open Graph' && summary.image?.resolved ? (
                 <PreviewImage
                   key={`${tab.id}:${audit.takenAt}:summary`}
                   className="social-picture"

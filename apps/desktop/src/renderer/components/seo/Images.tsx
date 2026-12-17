@@ -82,7 +82,7 @@ function ImageRow({
         </button>
         <button type="button" className="seo-table-main" aria-expanded={open} onClick={onToggle}>
           <span className="seo-table-line">
-            <PageText value={image.src ? sourceName(image.src) : 'No source'} className="seo-table-title seo-mono" />
+            <PageText value={image.src ? name : 'No source'} className="seo-table-title seo-mono" />
             <span data-testid="seo-image-rendered">{formatSize(image.rendered) ?? 'No layout size'}</span>
           </span>
           <span className="seo-table-line">
@@ -128,7 +128,7 @@ function ImageRow({
         {loading ? <PageText value={`loading=${loading}`} className="seo-flag seo-flag-plain" testId="seo-image-loading" /> : null}
         {image.inFirstViewport ? <span className="seo-flag seo-flag-plain">first screen</span> : null}
       </div>
-      {open || alt === 'missing' || oversized || lazyFirst || noSize ? <UrlActions tabId={tabId} audit={audit} url={image.src} openLabel="Open" flash={flash} /> : null}
+      {open || alt === 'missing' || oversized || lazyFirst || noSize ? <UrlActions tabId={tabId} audit={audit} url={image.src} flash={flash} /> : null}
     </li>
   );
 }
@@ -207,7 +207,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
             <span>Copy as CSV</span>
           </button>
         </div>
-        <p className="seo-note">Thumbnails are requested from the site without cookies.</p>
+        <p className="seo-note">{tab.location ? 'Thumbnails are unavailable in proxy locations.' : 'Thumbnails are requested from the site without cookies.'}</p>
         <p className="seo-table-count" data-testid="seo-images-shown" data-count={rows.length}>
           {filter === 'all' ? `${formatCount(rows.length)} ${rows.length === 1 ? 'image' : 'images'}` : `${formatCount(rows.length)} of ${formatCount(list.length)} images`}
         </p>
@@ -216,7 +216,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
         ) : (
           <ul className="seo-table" data-testid="seo-images-table" aria-label="Images">
             {rows.map(({ image, index: original }, index) => (
-              <ImageRow key={original} index={original} image={image} audit={audit} open={openRow === index} onToggle={() => setOpenRow(openRow === index ? null : index)} tabId={tab.id} flash={flash} />
+              <ImageRow key={`${tab.id}:${audit.takenAt}:${original}`} index={original} image={image} audit={audit} open={openRow === index} onToggle={() => setOpenRow(openRow === index ? null : index)} tabId={tab.id} flash={flash} />
             ))}
           </ul>
         )}

@@ -327,6 +327,7 @@ test('images-table', async () => {
     )
     .toBe('200 × 100');
   await expect(rows.nth(0)).toHaveAttribute('data-oversized', 'true');
+  await expect(rows.nth(0).getByTestId('seo-open-url')).toHaveAccessibleName('Open in new tab');
   await expect(rows.nth(0).getByTestId('seo-image-rendered')).toHaveText('100 × 50');
   await expect(rows.nth(0).getByTestId('seo-image-natural')).toHaveText('800 × 400');
   await expect(rows.nth(0).getByTestId('seo-image-declared')).toHaveText('800 × 400');
@@ -390,6 +391,15 @@ test('preview-images restores the Page Card and focus without opening a tab', as
   await expect.poll(height).toBe(0);
   await expect.poll(() => dialog.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(800);
   await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(thumbnail).toBeFocused();
+  await expect.poll(height).toBe(original);
+  // specs/workspace-feedback.feature.md — preview-controls
+  await thumbnail.click();
+  await dialog.getByRole('button', { name: 'Close preview' }).click();
+  await expect(thumbnail).toBeFocused();
+  await thumbnail.click();
+  await page.mouse.click(5, 5);
   await expect(dialog).toHaveCount(0);
   await expect(thumbnail).toBeFocused();
   await expect.poll(height).toBe(original);
@@ -581,7 +591,7 @@ test('page-text-is-inert-in-new-panels', async () => {
     await showPanel(panel);
     // Every row's actions (one open at a time) and every issue open: all the page text the panel can show.
     for (const row of await page.locator('[data-testid="seo-link-row"], [data-testid="seo-image-row"]').all()) {
-      await row.getByRole('button').first().click();
+      await row.locator('.seo-table-main').click();
       expect(await sidebarElements(), panel).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
     }
     for (const toggle of await page.getByTestId('seo-issue-toggle').all()) await toggle.click();

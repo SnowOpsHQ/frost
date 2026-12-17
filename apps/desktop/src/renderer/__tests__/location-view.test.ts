@@ -18,7 +18,7 @@ import { locationPaletteSources } from '../location-palette';
 import { createPaletteRegistry, type PaletteContext } from '../palette/registry';
 import { locationInput, locationRows, locationWriteMessage } from '../settings-locations-view';
 
-vi.mock('../ipc', () => ({ actions: { activateTab: vi.fn(), closeTab: vi.fn(), newTab: vi.fn() }, ipc: {} }));
+vi.mock('../ipc', () => ({ actions: { preview: vi.fn(async () => null), activateTab: vi.fn(), closeTab: vi.fn(), newTab: vi.fn() }, ipc: {} }));
 const calls = vi.hoisted(() => ({ list: [] as unknown[], create: [] as unknown[] }));
 vi.mock('../settings-locations-actions', () => ({
   locationActions: {

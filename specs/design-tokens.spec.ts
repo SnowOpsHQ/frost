@@ -132,7 +132,7 @@ export const SIGNAL_TOKENS = {
   ],
   radius: [
     { name: '--r-xs', light: '4px', use: 'tab glyphs, key hints, match highlight' },
-    { name: '--r-sm', light: '8px', use: 'rows, inputs inside cards, swatches, the folder tabs\' top corners' },
+    { name: '--r-sm', light: '8px', use: 'rows, inputs inside cards, swatches, tab corners' },
     { name: '--r-md', light: '12px', use: 'cards, rail items, notices, bands' },
     { name: '--r-lg', light: '16px', use: 'sheets, rail, page card, palette' },
     { name: '--r-pill', light: '999px', use: 'address, buttons, chips' },
@@ -1549,19 +1549,19 @@ export const CONTRAST_PAIRS = [
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-window', min: 4.5, why: 'a hovered toolbar tool: --text-muted on --bg-hover over --bg-window (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-active', over: '--bg-window', min: 4.5, why: 'a pressed toolbar tool: its --text-muted icon on --bg-active over --bg-window (4.5:1)' },
   // The tabs, on the page header since layout 1A of the Browser-menu plan: the header is the page sheet's
-  // --bg-sheet. Folder tabs (TAB_STRIP): an inactive tab has no fill (the header shows), a hovered one is
-  // --bg-hover, the active one --bg-surface (the page frame's fill).
+  // --bg-sheet. Tabs (TAB_STRIP): an inactive tab has no fill (the header shows), a hovered one is
+  // --bg-hover, the active one --bg-selected.
   { fg: '--text-muted', bg: '--bg-sheet', min: 4.5, why: 'an inactive tab: its label and glyph (--text-muted) on the page header (4.5:1)' },
   { fg: '--text', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab: the label (--text) on --bg-hover over the page header (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab\'s glyph and close button (--text-muted) on --bg-hover over the page header (4.5:1)' },
-  { fg: '--text', bg: '--bg-surface', min: 4.5, why: 'the active tab: the label (--text) on --bg-surface (4.5:1)' },
-  { fg: '--text-muted', bg: '--bg-surface', min: 4.5, why: 'the active tab\'s glyph and close button (--text-muted) on --bg-surface (4.5:1)' },
+  { fg: '--text', bg: '--bg-selected', min: 4.5, why: 'the active tab: the label (--text) on --bg-selected (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-selected', min: 4.5, why: 'the active tab\'s glyph and close button (--text-muted) on --bg-selected (4.5:1)' },
   { fg: '--warn', bg: '--bg-sheet', min: 3, why: `${WARN}: an inactive tab's alert glyph (a crashed or failed page) on the page header` },
   { fg: '--warn', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: `${WARN}: a hovered inactive tab's alert glyph on --bg-hover over the page header` },
-  { fg: '--warn', bg: '--bg-surface', min: 3, why: `${WARN}: the active tab's alert glyph on --bg-surface` },
+  { fg: '--warn', bg: '--bg-selected', min: 3, why: `${WARN}: the active tab's alert glyph on --bg-selected` },
   { fg: '--accent', bg: '--bg-sheet', min: 3, why: 'an inactive tab\'s FrostMark, spinner and permission ring (--accent) on the page header (graphics, 3:1)' },
   { fg: '--accent', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'a hovered inactive tab\'s FrostMark, spinner and permission ring (--accent) on --bg-hover over the page header (graphics, 3:1)' },
-  { fg: '--accent', bg: '--bg-surface', min: 3, why: 'the active tab\'s FrostMark, spinner and top line (--accent) on --bg-surface (graphics, 3:1)' },
+  { fg: '--accent', bg: '--bg-selected', min: 3, why: 'the active tab\'s FrostMark, spinner and permission ring (--accent) on --bg-selected (graphics, 3:1)' },
   {
     fg: '--text',
     bg: '--bg-hover',
@@ -1570,7 +1570,7 @@ export const CONTRAST_PAIRS = [
     min: 3,
     why: 'a hovered inactive tab\'s close button, hovered: its --text icon on --bg-hover over the tab\'s --bg-hover (graphics, 3:1)',
   },
-  { fg: '--text', bg: '--bg-hover', over: '--bg-surface', min: 3, why: 'the active tab\'s close button, hovered: its --text icon on --bg-hover over --bg-surface (graphics, 3:1)' },
+  { fg: '--text', bg: '--bg-hover', over: '--bg-selected', min: 3, why: 'the active tab\'s close button, hovered: its --text icon on --bg-hover over --bg-selected (graphics, 3:1)' },
   {
     fg: '--text',
     bg: '--bg-active',
@@ -1579,7 +1579,7 @@ export const CONTRAST_PAIRS = [
     min: 3,
     why: 'a hovered inactive tab\'s close button, pressed: its --text icon on --bg-active over the tab\'s --bg-hover (graphics, 3:1)',
   },
-  { fg: '--text', bg: '--bg-active', over: '--bg-surface', min: 3, why: 'the active tab\'s close button, pressed: its --text icon on --bg-active over --bg-surface (graphics, 3:1)' },
+  { fg: '--text', bg: '--bg-active', over: '--bg-selected', min: 3, why: 'the active tab\'s close button, pressed: its --text icon on --bg-active over --bg-selected (graphics, 3:1)' },
   { fg: '--text-muted', bg: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab at rest: its --text-muted icon on the page sheet (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab, hovered: --text-muted on --bg-hover over the page sheet (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'the page header\'s New tab, pressed: --text-muted on --bg-active over the page sheet (4.5:1)' },
@@ -1717,17 +1717,17 @@ export const CONTRAST_PAIRS = [
   // page card, their fields, a chosen run or answer (--text and --text-muted on --accent-soft over
   // --bg-surface, its --accent edge), a row hovered, a destructive button (--danger-ink on --bg-surface,
   // hovered over --bg-hover) and a segment (--text-muted on --bg-subtle, chosen --text on --bg-surface).
-  // New with them: a location tab's badge, which lies on every tab state (folder tabs: a background tab
-  // has no fill, a hovered one --bg-hover, the active one the frame's --bg-surface).
+  // New with them: a location tab's badge, which lies on every tab state (a background tab
+  // has no fill, a hovered one --bg-hover, the active one --bg-selected).
   {
-    fg: '--accent-hover',
+    fg: '--text',
     bg: '--accent-soft',
     over: '--bg-sheet',
     min: 4.5,
-    why: 'a location tab\'s badge (11px, --accent-hover on --accent-soft) on a background tab (no fill: the page header) (4.5:1)',
+    why: 'a location tab\'s badge (11px, --text on --accent-soft) on a background tab (no fill: the page header) (4.5:1)',
   },
   {
-    fg: '--accent-hover',
+    fg: '--text',
     bg: '--accent-soft',
     over: '--bg-hover',
     under: '--bg-sheet',
@@ -1735,11 +1735,11 @@ export const CONTRAST_PAIRS = [
     why: 'a location tab\'s badge on a hovered background tab (--bg-hover over the page header) (4.5:1)',
   },
   {
-    fg: '--accent-hover',
+    fg: '--text',
     bg: '--accent-soft',
-    over: '--bg-surface',
+    over: '--bg-selected',
     min: 4.5,
-    why: 'a location tab\'s badge on the active tab (--bg-surface) (4.5:1)',
+    why: 'a location tab\'s badge on the active tab (--bg-selected) (4.5:1)',
   },
   // Later states. The length and width meters' fill is outlined by a 1px --bg-surface boundary (as Page
   // Speed's timing segments), so it meets the card's colour, not the --track: "fits" (--ok) is 2.23:1 on
@@ -1754,7 +1754,8 @@ export const CONTRAST_PAIRS = [
   { fg: '--ok', bg: '--bg-surface', min: 3, why: 'the pass check on a focused "More panels" row, on its --bg-surface disc (graphics, 3:1; 2.84:1 on --accent-soft over the menu in light)' },
   // Later states: the tab's render-profile badge (--accent-soft, edged --accent when the tab needs a reload,
   // dashed, or its profile failed, solid) on each tab state; the edge against the fill inside it and the
-  // tab outside it. Already covered: on the active tab (--accent on --bg-surface, and on --accent-soft over it).
+  // tab outside it. The active tab's outer pair is shared with the spinner.
+  { fg: '--accent', bg: '--accent-soft', over: '--bg-selected', min: 3, why: 'the render-profile badge edge on the active tab' },
   { fg: '--accent', bg: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against a background tab (no fill: the page header) (graphics, 3:1)' },
   { fg: '--accent', bg: '--accent-soft', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against its own fill on a background tab (graphics, 3:1)' },
   { fg: '--accent', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'the tab badge\'s edge against a hovered background tab (--bg-hover over the page header) (graphics, 3:1)' },
@@ -2279,7 +2280,7 @@ export const TEXT_COLOUR_RULES = [
     why: 'the chosen range\'s first and last day',
   },
   // On every tab state (a background tab has no fill, a hovered one is --bg-hover over the page header, the active one --bg-surface).
-  { stylesheet: 'location.css', element: ['.tab-location'], color: '--accent-hover', background: '--accent-soft', why: 'a location tab\'s badge (11px, was --accent)' },
+  { stylesheet: 'location.css', element: ['.tab-location'], color: '--text', background: '--accent-soft', why: 'a location tab\'s badge (11px, was --accent)' },
 ] as const satisfies readonly TextColourRule[];
 
 /**
@@ -2531,7 +2532,7 @@ export interface StateEdge {
  * The tab strip's fills (`TAB_STRIP` describes them): the strip under the tabs (an inactive tab has no
  * fill: the strip is what shows), a hovered tab's, and the active tab's (the page frame's).
  */
-const TAB_FILLS = { strip: '--bg-sheet', hover: '--bg-hover', active: '--bg-surface' } as const satisfies Record<string, TokenName>;
+const TAB_FILLS = { strip: '--bg-sheet', hover: '--bg-hover', active: '--bg-selected' } as const satisfies Record<string, TokenName>;
 
 /** What the tab's render-profile badge's edge lies on: its own --accent-soft and the tab, on each tab state. */
 const TAB_BADGE_FILLS = [
@@ -3036,9 +3037,9 @@ export const TAB_STRIP = {
   ...TAB_FILLS,
   edge: { ink: '--text', percent: 12, base: '--bg-sheet' },
   minEdgeOnStrip: 1.25,
-  minEdgeOnActive: 1.25,
+  minEdgeOnFrame: 1.25,
   minHoverOnStrip: 1.1,
-  selected: '--bg-selected',
+  frame: '--bg-surface',
   activeBorder: 'var(--page-edge)',
   stripElement: ['.page-sheet'],
   frameElement: ['.page-frame'],
@@ -3053,9 +3054,9 @@ export const TAB_STRIP = {
   readonly active: TokenName;
   readonly edge: { readonly ink: TokenName; readonly percent: number; readonly base: TokenName };
   readonly minEdgeOnStrip: number;
-  readonly minEdgeOnActive: number;
+  readonly minEdgeOnFrame: number;
   readonly minHoverOnStrip: number;
-  readonly selected: TokenName;
+  readonly frame: TokenName;
   readonly activeBorder: string;
   readonly stripElement: readonly string[];
   readonly frameElement: readonly string[];

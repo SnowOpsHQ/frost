@@ -64,7 +64,7 @@ const PROPERTY_ROWS: FakeGoogle['dateRows'] = (start) => fakeDateRows(start).map
 
 /** Opens the sidebar on the Search Console panel (from the rail). */
 async function openPanel(): Promise<void> {
-  if ((await page.getByTestId('seo-panel').getAttribute('data-panel').catch(() => null)) !== 'search-console') await railItem('search-console').click();
+  if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true' || (await page.getByTestId('seo-panel').getAttribute('data-panel')) !== 'search-console') await railItem('search-console').click();
   await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', 'search-console');
   await expect(panel()).toBeVisible();
 }
@@ -118,6 +118,8 @@ test.describe.serial('the Search Console panel', () => {
     // Never signed in to frost: Search Console needs no account (2026-10-29).
     expect((await accountState()).status).toBe('signed-out');
     await go(pageUrl());
+    // specs/workspace-feedback.feature.md — cold-start-docks
+    await railItem('overview').click();
     // The audit is ready: Overview has its dot, the rerun button and the audit's footer …
     await expect(railItem('overview')).toHaveAttribute('data-status', /^(pass|warn|error)$/);
     await expect(page.getByTestId('seo-rerun')).toBeVisible();

@@ -60,18 +60,13 @@ export const PAGE_SHEET_INSET = { token: '--space-1', px: 4 } as const;
 export const PAGE_CARD_RADIUS = { token: '--r-md', px: 12 } as const;
 
 /**
- * The page frame (`workspace-layout.feature.md`, The page frame; the folder tabs, `tabs.feature.md`): one
+ * The page frame (`workspace-layout.feature.md`, The page frame; Tab Strip, `tabs.feature.md`): one
  * `--bg-surface` card at `PAGE_CARD_RADIUS`, `PAGE_SHEET_INSET` in from the page sheet's sides and foot,
  * right under the page header. It holds, in order, the render notes row while open and the page column
  * (the palette's band, the sheets, the page card), so everything between the tabs and the page is inside
- * one outline. Its top is a `lip` of `--bg-surface` above the page card (or the row under it) that the
- * active tab joins, so the join reads the same on a white page and a black one; the native view's top
- * corners, rounded with the rest (`pageViewRadius`), show the lip behind them.
+ * one outline. The native view's rounded corners show the lip behind them.
  *
- * Its edge is ONE line, drawn by the frame and the active tab alike: `edgeProperty`, declared on the
- * page sheet as `edgeColour`, an opaque colour (the theme's text at 12% over the sheet: `TAB_STRIP.edge`, `design-tokens.spec.ts`), so where
- * the frame's ring, the tab's border and its flares meet or overlap the line keeps one strength (a
- * translucent ring, as `--e-ring`, darkens where two strokes overlap). The frame draws it as `ring`, a
+ * Its edge uses the same opaque colour as the selected tab border. The frame draws a
  * box-shadow 1px outside its box (so the page card keeps the sheet's inset), and a transparent 1px
  * outline as the edge forced colours draw. The page card and the sheets in the column draw no ring of
  * their own (it would double the frame's along their sides and foot).

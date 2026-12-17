@@ -121,7 +121,7 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
             <AlertIcon className="tab-icon tab-icon-alert" />
           ) : tab.url === '' ? (
             <FrostMark className="tab-mark" />
-          ) : tab.documentSeq > 0 ? (
+          ) : tab.documentSeq > 0 && !tab.location ? (
             <PreviewImage
               key={`${tab.documentSeq}:${tab.faviconRevision ?? 0}`}
               className="tab-favicon"

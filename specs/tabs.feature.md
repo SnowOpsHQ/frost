@@ -57,16 +57,16 @@ Phase 1 Task 2. Each scenario maps to one named test.
     1. With room to spare the address bar is 720px wide and the rest is its margins (the 720px cap is
        kept on purpose: it leaves a wide window something to drag on macOS);
     2. as the row narrows the margins go first, then the address bar shrinks, down to
-       `ADDRESS_MIN_WIDTH_PX` at `CHROME_ROW_MIN_FIT_PX` (502px). At the window's minimum
+       `ADDRESS_MIN_WIDTH_PX` at `CHROME_ROW_MIN_FIT_PX` (552px). At the window's minimum
        (`CHROME_MIN_CONTENT_WIDTH_PX`) it has 364px. At its minimum it shows 156px of text, the scheme
        and host of a typical URL (`TYPICAL_ORIGIN`);
     3. below 552px, which a tiling window manager may impose (see Minimum window width), the address bar
        gives way under `ADDRESS_MIN_WIDTH_PX`, on down to its own padding and border (24px), its badge
        and input contained (`overflow: hidden`) so they never spill; the tools stay whole down to 324px
        (the fixed 300 plus that 24; 448px when the tabs were in the row). Narrower still, the row clips
-       from its right end (the Settings button first).
+       from its right end (the Agent Panel toggle first).
   - **Never scrolled itself:** the row clips what does not fit (`overflow: clip`), so focusing a
-    control cannot scroll the row and move Back off the window's edge.
+    control cannot scroll the row and move the SEO Sheet toggle off the window's edge.
   - **Minimum window width:** the window asks for content at least `CHROME_MIN_CONTENT_WIDTH_PX` wide,
     plus on macOS and Windows the room the row gives the window controls (`chromeRowInset`, below)
     (its minimum size is that plus the frame's width, so it counts the page and not the frame). It stays
@@ -133,7 +133,7 @@ Phase 1 Task 2. Each scenario maps to one named test.
   `render-profile.feature.md`). The tablist takes all the header's width New tab does not, so New tab
   is at the header's end, `--space-1` in from the sheet's side and centred in the header. Tabs are
   independent rounded buttons (`TAB_LAYOUT`) sharing width equally up to 224px.
-  - **Minimal tabs.** Use a contained selection with a medium-weight title, rounded corners and a
+  - **Minimal tabs.** Center 28px tabs with 6px above and below. Use a contained selection with a medium-weight title, rounded corners and a
     subtle border. No top stripe, shared edge or flares. The close button appears on hover and selection.
   - **Width, in this order** (measured on the header's own width: it is its own size container, so the
     SEO sheet or the agent panel narrowing the page gets the same order): New tab never shrinks and
@@ -141,9 +141,9 @@ Phase 1 Task 2. Each scenario maps to one named test.
     1. the tabs shrink, the background ones down to `TAB_MIN_WIDTH_PX` and the active one down to
        `ACTIVE_TAB_MIN_WIDTH_PX`;
     2. then the tablist scrolls sideways (no scrollbar). It always holds the active tab whole with its
-       flares and ring room (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `--space-4`), where the tab keeps a readable label
+       focus ring room (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `--space-4`), where the tab keeps a readable label
        (56px: `NEW_TAB_LABEL` whole, or about eight characters of a title).
-    The header's least width is `PAGE_HEADER_LEAST_WIDTH_PX` (198px: its padding, that tablist and New tab), under the
+    The header's least width is `PAGE_HEADER_LEAST_WIDTH_PX` (186px: its padding, that tablist and New tab), under the
     page's minimum (`PAGE_MIN_WIDTH`, the sheet's outer width), where one tab at its preferred 224px
     still fits. Narrower (only a test can make it so) it clips from its end. No tab is squeezed under
     its minimum: the tablist's ends clip the tabs scrolled past them.
@@ -489,8 +489,8 @@ width, as a narrower or wider page sheet would lay it out).
   lip's), New tab in the header.
 - **Scenario: minimal-tabs** — selected tabs have four rounded corners and no stripe or flares in either theme.
 - **Scenario: chrome-row-tab-order** — with a page loaded in a background tab and the active one
-  (Back and Forward enabled), Tab from Back walks Forward, Reload, the render control, the address bar,
-  the SEO sidebar toggle, the AI agent's toggle and the Settings button, in that order, and Shift+Tab
+  (Back and Forward enabled), Tab from the SEO Sheet toggle walks Projects, Back, Forward,
+  Reload, the Render Control, the Address Bar and the Agent Panel toggle, in that order, and Shift+Tab
   walks back; from the active tab Tab reaches New tab, and Shift+Tab walks back; the
   tablist's keys still work from the tab Shift+Tab lands on from New tab; the chrome row, the find bar's
   band, the SEO sidebar, the page header and the page area are in that DOM order; Mod+L (via the menu,
@@ -511,8 +511,8 @@ width, as a narrower or wider page sheet would lay it out).
   `ADDRESS_MIN_WIDTH_PX`) wide and every tool 34×34; the page header is whole and its focused active tab
   whole in the tablist.
 - **Scenario: narrowest-page-keeps-the-header-whole** — with the header at `PAGE_MIN_WIDTH` and at its
-  least width (`PAGE_HEADER_LEAST_WIDTH_PX`, 198px) and four tabs: everything in it is inside its box,
-  the tablist scrolls and is at least the active tab and its flares' and ring's room
+  least width (`PAGE_HEADER_LEAST_WIDTH_PX`, 186px) and four tabs: everything in it is inside its box,
+  the tablist scrolls and is at least the active tab and its focus ring room
   (2 × `TAB_LAYOUT.listPadding`) wide, the active tab at least `ACTIVE_TAB_MIN_WIDTH_PX` and,
   focused, whole in the tablist; New tab 28×28.
 - **Scenario: narrow-header-keeps-one-tab-readable** — with the header at its least width and one empty
@@ -526,11 +526,11 @@ width, as a narrower or wider page sheet would lay it out).
   most the input's client width; every tool is 34×34 inside the row. At `CHROME_MIN_CONTENT_WIDTH_PX` the
   address bar is wider than `ADDRESS_MIN_WIDTH_PX`; at 1280px it is `ADDRESS_MAX_WIDTH_PX`.
 - **Scenario: focus-never-scrolls-the-row** — with the row made narrower than its contents (a test-only
-  width on it), focusing the clipped Settings button (the row's last control) leaves the row's `scrollLeft` at 0 and Back
+  width on it), focusing the clipped Agent Panel toggle leaves the row's `scrollLeft` at 0 and the SEO Sheet toggle
   at the row's left padding.
 - **Scenario: chrome-row-is-the-title-bar** — on macOS and Windows the content starts at the window's
   top (content bounds' top and height equal the window's) and the Window Controls Overlay is visible;
-  on macOS Back starts at the overlay's `titlebar-area-x`, which is `TRAFFIC_LIGHTS_ZONE_PX`, the
+  on macOS the SEO Sheet toggle starts at the overlay's `titlebar-area-x`, which is `TRAFFIC_LIGHTS_ZONE_PX`, the
   overlay's height is the row's (the lights' box) and the lights' position is `TRAFFIC_LIGHT_POSITION`
   or `WIDE_TRAFFIC_LIGHT_POSITION` depending on their native size. On Windows the last tool ends at least `WINDOW_DRAG_STRIP_PX`
   left of the caption buttons (the overlay's titlebar area's right edge, `CAPTION_BUTTONS_WIDTH_PX` from
@@ -548,16 +548,16 @@ width, as a narrower or wider page sheet would lay it out).
   sender and supplies the fixed position itself. Never allow a custom coordinate or a different
   window ID. The resulting 94 × 56 zone must not retrigger the adjustment.
 - **Scenario: fullscreen-row-takes-the-full-width** (macOS) — in native fullscreen the traffic lights'
-  inset is gone: Back starts at the row's `--space-4`; leaving fullscreen brings the inset back.
+  inset is gone: the SEO Sheet toggle starts at the row's `--space-4`; leaving fullscreen brings the inset back.
 - **Scenario: arrow-focus-brings-the-whole-tab-in** — in a 1280px window with 20 tabs and the first
   active, ArrowRight from tab to tab past the tablist's visible edge, then ArrowLeft back: after each
   move the whole focused tab (× included) is inside the tablist's box.
 - **Scenario: narrowing-keeps-the-active-tab-in-view** — three tabs, the third active and whole in a
   1200px header, focus in the address bar (not in the strip): the header narrowed straight to its least
-  width leaves the whole active tab (× included), with its flares, inside the tablist, and focus in the
+  width leaves the whole active tab (× included), with its focus ring, inside the tablist, and focus in the
   address bar. Then with twelve tabs in a 560px header, the last active at the tablist's end: the header
-  narrowed by one flare's width (less than the tablist's end padding, so the tab's own box stays in
-  view) is scrolled until the tab's right flare is inside the tablist again.
+  narrowed by the focus ring's width (less than the tablist's end padding, so the tab's own box stays in
+  view) is scrolled until the focus ring is inside the tablist again.
 - **Scenario: delete-keeps-focus-on-the-neighbour-tab** — Delete on the active tab whose right
   neighbour is an empty tab, and again on one whose right neighbour shows a page: focus stays on the
   neighbour's `role="tab"` (neither the address bar nor that page's WebContents takes it), and

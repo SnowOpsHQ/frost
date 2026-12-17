@@ -200,6 +200,8 @@ test('palette-sits-above-the-page-view', async () => {
   const chrome = (zoom: number) => app.evaluate(({ BrowserWindow }, zoom) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(zoom), zoom);
   const cssWidth = await page.evaluate(() => innerWidth);
   try {
+    // specs/workspace-feedback.feature.md — cold-start-docks
+    if ((await sidebar().getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
     await chrome(cssWidth / 700);
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(702);
     await expect(sidebar()).toHaveAttribute('data-open', 'true');

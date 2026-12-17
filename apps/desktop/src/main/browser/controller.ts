@@ -1305,7 +1305,8 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     seo: {
       preview: async (input) => {
         const tab = strip.tabs.find((t) => t.id === input.tabId);
-        if (!tab || !options.preview || !showsPage(tab) || !isWebUrl(tab.state.url)) return null;
+        // The preview lane is direct. Never send a proxy location's assets or DNS lookups through it.
+        if (!tab || tab.location || !options.preview || !showsPage(tab) || !isWebUrl(tab.state.url)) return null;
         const { documentSeq, favicon } = tab;
         const page = tab.state.url;
         const scope = `${tab.id}:${documentSeq}`;

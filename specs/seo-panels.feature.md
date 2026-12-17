@@ -291,5 +291,5 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
 - **Scenario: page-text-is-inert-in-new-panels** (Review Focus `page-text-is-inert-in-sidebar`,
   extended) — markup, `javascript:` URLs and bidi overrides in anchor text, targets, alt text,
   `loading`, og and twitter values render as literal text in Links, Images and Social with every row
-  and issue opened; the sidebar gains no `img`, `script`, `a`, `iframe` or `[style]`; nothing ran
+  and issue opened; the SEO Sheet gains no remote `img`, `script`, `a`, `iframe` or `[style]`; nothing ran
   in the chrome; a `javascript:` link or og:image cannot be opened.

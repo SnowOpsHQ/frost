@@ -18,6 +18,7 @@ import { fakeEvent } from '../../../test/electron-fake';
 import { createBrowserController, type BrowserController, type HostWindow, type TabView } from '../controller';
 import { createPermissionBroker, type PermissionBroker } from '../permissions';
 
+const preview = vi.fn<NonNullable<Parameters<typeof createBrowserController>[0]['preview']>>();
 let views: FakeTabView[];
 let win: FakeHostWindow;
 let controller: BrowserController;
@@ -36,6 +37,7 @@ function view(): FakeTabView {
 
 beforeEach(() => {
   views = [];
+  preview.mockReset().mockResolvedValue(null);
   win = new FakeHostWindow();
   openWindow = vi.fn(() => {
     win = new FakeHostWindow();
@@ -45,6 +47,7 @@ beforeEach(() => {
   contextMenu = vi.fn();
   controller = createBrowserController({
     permissions: broker,
+    preview,
     contextMenu,
     createView: () => {
       const created = new FakeTabView();
@@ -1671,4 +1674,30 @@ test('favicon revisions are scoped to a committed document', () => {
   expect(JSON.stringify(first)).not.toContain('icon.png');
   commit(contents, 'https://example.org/', 'Second');
   expect(controller.getState().tabs[0]!.faviconRevision).toBeUndefined();
+});
+
+// specs/workspace-feedback.feature.md — preview-isolation
+test('preview-isolation never sends location traffic through the direct fetcher', async () => {
+  const tabId = controller.openLocationTab({ profileId: '01920000-0000-7000-8000-0000000000c1', label: 'Berlin' })!;
+  controller.navigate('example.com');
+  commit(view().webContents, 'https://example.com/', 'First');
+  const documentSeq = controller.getState().tabs.find((t) => t.id === tabId)!.documentSeq;
+  expect(await controller.seo.preview({ kind: 'favicon', tabId, documentSeq, revision: 0 })).toBeNull();
+  expect(preview).not.toHaveBeenCalled();
+});
+
+test('preview-isolation discards stale requests and in-flight replies', async () => {
+  controller.navigate('example.com');
+  const contents = view().webContents;
+  commit(contents, 'https://example.com/', 'First');
+  contents.emit('page-favicon-updated', fakeEvent(), ['https://example.com/icon.png']);
+  const { id: tabId, documentSeq } = controller.getState().tabs[0]!;
+  const input = { kind: 'favicon', tabId, documentSeq, revision: 0 } as const;
+  expect(await controller.seo.preview(input)).toBeNull();
+  expect(preview).not.toHaveBeenCalled();
+  preview.mockResolvedValueOnce('data:image/png;base64,AAAA');
+  const pending = controller.seo.preview({ ...input, revision: 1 });
+  expect(preview).toHaveBeenCalledOnce();
+  commit(contents, 'https://example.org/', 'Second');
+  expect(await pending).toBeNull();
 });

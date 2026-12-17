@@ -170,6 +170,8 @@ test('explore-sample-audit', async () => {
   await expect(page.getByTestId('start-sample')).toBeFocused();
   await page.getByTestId('start-sample').press('Enter');
   await expect(page.locator('#explore-view-title')).toBeFocused();
+  // specs/workspace-feedback.feature.md — cold-start-docks. Practice also works with the SEO Sheet closed.
+  if ((await sidebar.getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
   await expect(page.getByTestId('sample-outline')).toContainText('H3');
   await expect(sidebar.getByTestId('seo-audit-url')).toHaveText('Sample audit');
   await expect(sidebar.getByTestId('seo-rerun')).toHaveCount(0);
@@ -564,7 +566,7 @@ test('explore-return', async () => {
   await go(url);
   await contentsIdAt(url);
   // The history project test may have left the Changes panel selected.
-  if ((await page.getByTestId('seo-panel').getAttribute('data-panel')) !== 'overview')
+  if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true' || (await page.getByTestId('seo-panel').getAttribute('data-panel')) !== 'overview')
     await page.locator('[data-testid="seo-rail-item"][data-panel="overview"]').click();
   await expect(page.getByTestId('seo-score')).toBeVisible();
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), EXPLORE_FROST.hiddenKey)).toBe('1');

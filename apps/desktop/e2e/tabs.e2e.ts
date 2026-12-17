@@ -744,7 +744,7 @@ const headerFacts = () =>
     };
   });
 
-/** The whole focused tab (its × too) is inside the tablist's box (a focused tab draws no flares). */
+/** The whole focused tab (its × too) is inside the tablist's box. */
 const focusedTabInside = () =>
   tablist().evaluate((list) => {
     const tab = document.activeElement?.closest('.tab')?.getBoundingClientRect();
@@ -1123,12 +1123,12 @@ test('narrowing-keeps-the-active-tab-in-view', async () => {
   // Focus elsewhere: only the resize may bring the tab back, not a focus.
   await menu('focus-address-bar');
   await expect(address()).toBeFocused();
-  /** The active tab, with its flares (`TAB_LAYOUT.flare` on either side of its foot), is inside the tablist's box. */
+  /** The active tab, with its focus ring, is inside the tablist's box. */
   const activeTabInside = () =>
-    tablist().evaluate((list, flare) => {
+    tablist().evaluate((list, room) => {
       const tab = list.querySelector('[role="tab"][aria-selected="true"]')?.closest('.tab')?.getBoundingClientRect();
       const box = list.getBoundingClientRect();
-      return tab !== undefined && tab.left - flare >= box.left - 0.5 && tab.right + flare <= box.right + 0.5;
+      return tab !== undefined && tab.left - room >= box.left - 0.5 && tab.right + room <= box.right + 0.5;
     }, TAB_LAYOUT.focusRoom);
   const setHeaderWidth = (width: number) => header().evaluate((el, w) => el.style.setProperty('width', `${w}px`), width);
   await withHeaderWidth(1200, async () => {
@@ -1138,15 +1138,15 @@ test('narrowing-keeps-the-active-tab-in-view', async () => {
     await expect.poll(activeTabInside, 'the active tab after the header narrowed').toBe(true);
     await expect(address()).toBeFocused();
   });
-  // Many tabs, the last one active at the tablist's end, its right flare inside the end padding: narrowing by
-  // one flare's width (less than that padding) leaves the tab's own box in view and would cut its flare.
+  // Many tabs, the last one active at the tablist's end, its focus ring inside the end padding: narrowing by
+  // the ring's width (less than that padding) leaves the tab's own box in view and would cut its ring.
   await withHeaderWidth(560, async () => {
     await openTabs(12);
     await menu('focus-address-bar');
     await expect(address()).toBeFocused();
     await expect.poll(activeTabInside).toBe(true);
     await setHeaderWidth(560 - TAB_LAYOUT.focusRoom);
-    await expect.poll(activeTabInside, "the active tab's flare after the header narrowed by its width").toBe(true);
+    await expect.poll(activeTabInside, "the active tab's ring after the header narrowed by its width").toBe(true);
     await expect(address()).toBeFocused();
   });
 });
