@@ -9,14 +9,15 @@ import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import {
+  UPDATE_BAR_LABELS,
   UPDATE_DOWNLOADS_DIR,
   UPDATE_ERROR_MESSAGES,
   UPDATE_FEED_SWITCH,
   UPDATE_PARTITION,
   UPDATE_PREFS_FILE,
   UPDATE_PUBLIC_KEY_SWITCH,
+  UPDATE_REQUIRED_TEXT,
   UPDATE_TEST_CERT_SWITCH,
-  updateAvailableText,
   updateReadyManualText,
   updateUserAgent,
 } from '@app/specs/update-client.spec';
@@ -24,7 +25,7 @@ import { artifactFileName, updatePlatformKey } from '@app/specs/update-manifest.
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { artifactBytes, manifestFor, sha256Hex, signEnvelope, startFakeFeed, testSigningKey, type FakeFeed } from '../src/main/update/__tests__/fake-feed';
-import { closeApp, launchApp } from './harness';
+import { closeApp, launchApp, startLoopbackServer } from './harness';
 import { chromeHelpers } from './helpers';
 import { selfSignedCertificate } from './tls';
 
@@ -54,7 +55,7 @@ let app: ElectronApplication | undefined;
 let page: Page;
 let profile: string | undefined;
 let installId: string;
-const { press, menu } = chromeHelpers(
+const { press, menu, go, attachedViewIds } = chromeHelpers(
   () => app!,
   () => page,
 );
@@ -122,7 +123,8 @@ const shellRecord = () => app!.evaluate(() => structuredClone((globalThis as unk
 const palette = () => page.getByTestId('command-palette');
 const input = () => page.getByTestId('command-palette-input');
 const activeOption = () => page.locator('[data-testid="command-palette-option"][aria-selected="true"]');
-const bar = () => page.getByTestId('update-bar');
+const notice = () => page.getByTestId('update-notice');
+const trigger = () => page.getByTestId('seo-rail').getByTestId('update-trigger');
 const slot = () => page.getByTestId('update-slot');
 
 /** Runs palette action `id` (found by typing `query`), as a user would. */
@@ -138,8 +140,9 @@ async function runFromPalette(query: string, id: string): Promise<void> {
 /** "Check for Updates", then the offer on screen. */
 async function checkAndSeeOffer(): Promise<void> {
   await runFromPalette('check for updates', 'update.check');
-  await expect(bar()).toHaveAttribute('data-kind', 'available');
-  await expect(page.getByTestId('update-text')).toContainText(updateAvailableText(VERSION));
+  await expect(notice()).toHaveAttribute('data-kind', 'available');
+  await expect(page.getByTestId('update-text')).toContainText(UPDATE_BAR_LABELS.available);
+  await expect(page.getByTestId('update-size')).toHaveText(VERSION + ' · 262.1 kB');
 }
 
 test.beforeAll(async () => {
@@ -162,23 +165,97 @@ test.afterEach(async () => {
   profile = undefined;
 });
 
+// specs/update-client.feature.md, Chrome
+test('update-notice-in-seo-rail', async () => {
+  serveOffer();
+  await launch();
+  const pageCard = page.getByTestId('page-area');
+  const before = await pageCard.boundingBox();
+  await checkAndSeeOffer();
+  await expect(trigger()).toHaveAttribute('aria-expanded', 'true');
+  await expect(pageCard).toBeVisible();
+  expect(await pageCard.boundingBox()).toEqual(before);
+  await notice().evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)).then(() => undefined));
+  const button = (await trigger().boundingBox())!;
+  const gear = (await page.getByTestId('settings-open').boundingBox())!;
+  const box = (await notice().boundingBox())!;
+  expect(button.y + button.height).toBeLessThan(gear.y);
+  expect(gear.y - button.y - button.height).toBeLessThan(10);
+  expect(box.x - button.x - button.width).toBeGreaterThan(0);
+  expect(box.x - button.x - button.width).toBeLessThan(24);
+  expect(Math.abs(box.y + box.height / 2 - button.y - button.height / 2)).toBeLessThan(2);
+  expect(box.width).toBeLessThanOrEqual(320);
+  expect(box.height).toBeLessThanOrEqual(68);
+  await page.getByTestId('update-download').press('Escape');
+  await expect(trigger()).toBeFocused();
+  await expect(notice()).toHaveCount(0);
+  await trigger().press('Enter');
+  await expect(page.getByTestId('update-download')).toBeVisible();
+  await trigger().click();
+  await expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+  await expect(notice()).toHaveCount(0);
+  expect(paths()).toEqual(['/feed.json']);
+});
+
+test('update-notice-live-page', async () => {
+  const server = await startLoopbackServer();
+  try {
+    serveOffer();
+    await launch();
+    await go(server.origin);
+    await expect.poll(attachedViewIds).toHaveLength(1);
+    await runFromPalette('check for updates', 'update.check');
+    await expect(trigger()).toHaveText(UPDATE_BAR_LABELS.trigger);
+    await expect(notice()).toHaveCount(0);
+    await trigger().click();
+    await expect(notice()).toBeVisible();
+    const box = (await notice().boundingBox())!;
+    expect(box.x + box.width).toBeLessThan((await page.getByTestId('page-area').boundingBox())!.x);
+    await page.getByTestId('update-dismiss').click();
+    await expect(trigger()).toBeFocused();
+    await trigger().click();
+    await expect(notice()).toBeVisible();
+    await page.getByTestId('seo-toggle').click();
+    await expect(notice()).toHaveCount(0);
+    await expect(trigger()).toBeVisible();
+  } finally {
+    await server.close();
+  }
+});
+
+test('update-bar-available: required offers cannot be skipped in About frost', async () => {
+  serveOffer({ minimumVersion: '98.0.0' });
+  await launch();
+  await checkAndSeeOffer();
+  await expect(notice().getByTestId('update-required')).toHaveText(UPDATE_REQUIRED_TEXT);
+  await page.getByTestId('update-dismiss').click();
+  await menu('help-about');
+  await expect(page.getByTestId('about-view')).toContainText(UPDATE_REQUIRED_TEXT);
+  await expect(page.getByTestId('update-skip')).toHaveCount(0);
+});
+
 test('update-available-download-verify-show', async () => {
   serveOffer();
   feed.route('/frost-artifact', { body: BYTES });
   await launch();
   await stubShell();
   await checkAndSeeOffer();
-  // The notes are the signed plain text: markup in them is text, never an element.
+  await expect(notice().getByRole('button')).toHaveCount(2);
+  // Existing secondary actions are still available in About frost after dismissal.
+  await page.getByTestId('update-dismiss').click();
+  await menu('help-about');
+  await expect(page.getByTestId('about-view')).toBeVisible();
   await page.getByTestId('update-notes-toggle').click();
   await expect(page.getByTestId('update-notes')).toHaveText(NOTES);
   expect(await page.getByTestId('update-notes').evaluate((notes) => notes.tagName + notes.children.length)).toBe('PRE0');
   await expect(page.getByTestId('update-skip')).toBeVisible();
-  await expect(page.getByTestId('update-later')).toBeVisible();
+  await page.getByTestId('about-view-close').click();
+  await trigger().click();
   // Nothing was downloaded on its own.
   expect(paths()).toEqual(['/feed.json']);
 
   await page.getByTestId('update-download').click();
-  await expect(bar()).toHaveAttribute('data-kind', 'ready', { timeout: 30_000 });
+  await expect(notice()).toHaveAttribute('data-kind', 'ready', { timeout: 30_000 });
   await expect(page.getByTestId('update-text')).toHaveText(updateReadyManualText(VERSION, artifactFileName(VERSION, PLATFORM!)));
   expect(paths()).toEqual(['/feed.json', '/frost-artifact']);
   // The artifact request carries no more than the manifest request.
@@ -198,7 +275,7 @@ test('update-available-download-verify-show', async () => {
   expect(await filesInUpdates()).toEqual([`${VERSION}/${artifactFileName(VERSION, PLATFORM!)}`]);
   // Dismiss hides it for this window's session.
   await page.getByTestId('update-dismiss').click();
-  await expect(bar()).toHaveCount(0);
+  await expect(notice()).toHaveCount(0);
   await expect(slot()).toHaveAttribute('data-update-status', 'ready');
 });
 
@@ -210,9 +287,9 @@ test('no-silent-install', async () => {
   // Time passes with the offer on screen: nothing is fetched past the manifest.
   await page.waitForTimeout(3_000);
   expect(paths()).toEqual(['/feed.json']);
-  // Later hides the offer for this window's session; still nothing fetched.
-  await page.getByTestId('update-later').click();
-  await expect(bar()).toHaveCount(0);
+  // Dismiss hides the offer for this window's session; still nothing fetched.
+  await page.getByTestId('update-dismiss').click();
+  await expect(notice()).toHaveCount(0);
   await expect(slot()).toHaveAttribute('data-update-status', 'available');
   // The setting, from the palette: on, then off again (saved in the prefs file), and still no download.
   const prefs = async () => JSON.parse(await readFile(path.join(profile!, UPDATE_PREFS_FILE), 'utf8')) as { checks: string; installId: string };
@@ -221,6 +298,10 @@ test('no-silent-install', async () => {
   await runFromPalette('automatic update checks', 'update.checks-off');
   await expect.poll(async () => (await prefs()).checks).toBe('off');
   expect((await prefs()).installId).toBe(installId);
+  await menu('help-about');
+  await page.getByTestId('update-skip').click();
+  await expect(trigger()).toHaveCount(0);
+  await expect(slot()).toHaveAttribute('data-update-status', 'up-to-date');
   await page.waitForTimeout(1_000);
   expect(paths()).toEqual(['/feed.json']);
   expect(await filesInUpdates()).toEqual([]);
@@ -234,13 +315,13 @@ test('tampered-artifact-shows-error', async () => {
   await launch();
   await checkAndSeeOffer();
   await page.getByTestId('update-download').click();
-  await expect(bar()).toHaveAttribute('data-kind', 'error', { timeout: 30_000 });
+  await expect(notice()).toHaveAttribute('data-kind', 'error', { timeout: 30_000 });
   await expect(page.getByTestId('update-text')).toHaveText(UPDATE_ERROR_MESSAGES['hash-mismatch']);
   await expect(page.getByTestId('update-show-file')).toHaveCount(0);
   // No file is left: neither the partial nor a "verified" one.
   expect(await filesInUpdates()).toEqual([]);
   await page.getByTestId('update-dismiss').click();
-  await expect(bar()).toHaveCount(0);
+  await expect(notice()).toHaveCount(0);
 });
 
 test('feed-request-headers', async () => {
@@ -282,7 +363,7 @@ test('no-feed-no-update-ui', async () => {
   // Every e2e seam but the feed: anything update-related that tried to reach the fake feed could.
   await launch({ withFeed: false });
   await expect(slot()).toHaveAttribute('data-update-status', 'disabled');
-  await expect(bar()).toHaveCount(0);
+  await expect(notice()).toHaveCount(0);
   // The palette offers nothing about updates.
   await press('chrome', 'K', ['mod']);
   await expect(palette()).toBeVisible();
@@ -295,7 +376,7 @@ test('no-feed-no-update-ui', async () => {
   await closeApp(app);
   ({ app, page } = await launchApp());
   await expect(slot()).toHaveAttribute('data-update-status', 'disabled');
-  await expect(bar()).toHaveCount(0);
+  await expect(notice()).toHaveCount(0);
   expect(feed.requests).toEqual([]);
   // Without a feed no prefs file (so no install ID) is created.
   const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
@@ -324,7 +405,7 @@ test('about-engine', async () => {
   await expect(automatic).not.toBeChecked();
   await about.getByRole('button', { name: 'Check for Updates' }).click();
   await expect(about).toContainText(VERSION);
-  await page.getByTestId('update-later').click();
+  await page.getByTestId('update-dismiss').click();
   await about.getByRole('button', { name: 'Download' }).click();
   await expect(about.getByRole('button', { name: 'Show file' })).toBeVisible();
   await page.getByTestId('update-dismiss').click();

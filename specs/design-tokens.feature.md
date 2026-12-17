@@ -591,22 +591,14 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   (they were 2px `--accent` outlines), after the hovers, whose state checks sit in `:where()`
   (`FOCUS_RING_RULES`). A disabled button is the token sheet's "--text-faint on --bg-subtle, no
   shadow" (it faded), `GrayText` under forced colours (`FORCED_COLOURS_BUSY`).
-  **Bands.** The render-profile editor bar, the find bar and the update notice take the canvas's band
-  slot, as the permission prompt did: "same shell for every band", an `--accent-soft` band at `--r-md`
-  inset by `--space-3` under the chrome row, at least 44px high, with no edge or shadow (`--bg-prompt`,
-  `--prompt-edge` and `--shadow-prompt` are `removed`; a transparent border stays for forced colours),
-  its lead icon a bare `--accent` glyph (the update notice's sat on a tinted tile). So the find bar is
-  52px with its inset where it was 40 (`--find-height`: "find is a band (≥ 44px)", `removed`), and the
-  update notice's row 52 where it was 49; the page area moves down by the difference, and the tab's
-  view with it (main lays it over the page area's box, whatever the rows above it measure). Band
-  buttons are `--h-chip` pills (the canvas's "band buttons"): a secondary one on `--bg-surface` with
-  `--e-raised` (hover lays `--bg-hover` over it), the primary one `--accent` with `--on-accent`
-  (`--accent-hover` hovered; the update notice's Download and Show file were outlined `--accent` text,
-  where the canvas fills them), a quiet one (Release notes, Later) transparent in `--text`, `--bg-hover`
-  hovered; the close and dismiss buttons `--h-chip` circles in `--text-muted`. **Update notice:** its
-  text `--text-body` in `--text-muted`, the headline `--text` at 600, release notes `--text-small`; a
-  failed update is a `--danger-soft` band with a `--danger` icon (its words say what failed). **Find
-  bar:** the input an `--h-chip` pill on `--bg-surface` with `--e-raised`, `--focus-ring` focused (it was
+  **Bands.** The render-profile editor bar and Find Bar use the same band slot as the permission
+  prompt, inset by `--space-3` with `--accent-soft` fill, `--r-md` corners and a 44px minimum height.
+  **Update Notice.** The SEO Rail trigger uses `--accent` on `--accent-soft` and the error
+  state uses the danger tokens. The pop-up uses `--bg-surface`, `--r-md` and `--e-overlay`,
+  a semibold Geist headline, `--text-small` metadata in `--text-muted`, and a compact
+  `--on-accent` on `--accent` primary action with `--accent-hover` on hover. The dismiss button
+  is a `--h-chip` circle in `--text-muted`. Release notes in About frost use `--text-small`.
+  **Find Bar.** The input is an `--h-chip` pill on `--bg-surface` with `--e-raised`, `--focus-ring` focused (it was
   an `--accent` border with a 3px `--accent-soft` halo); the count `--text-small` in `--text-muted`, "no
   matches" `--danger-ink` (it was `--danger`); its tools `--h-chip` circles in `--text-muted` (`--icon`),
   disabled `--text-faint` at half strength as the chrome's tools; Match case, pressed, is the canvas's

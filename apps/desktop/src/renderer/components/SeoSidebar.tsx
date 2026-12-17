@@ -1,3 +1,4 @@
+import { UpdateNotice } from './UpdateNotice';
 import { SETTINGS_BUTTON } from '@app/specs/account-settings.spec';
 import { requestSettings } from '../settings-open';
 import { useExitPresence } from '../hooks/useExitPresence';
@@ -196,17 +197,19 @@ function MoreMenu({
 
 function Rail({
   open,
+  livePage,
   panel,
   response,
   unpinned,
   togglePinned,
   onSelect,
   onJump,
-  onOpenMore,
+  openSheet,
   itemRefs,
   moreRef,
 }: {
   readonly open: boolean;
+  readonly livePage: boolean;
   readonly panel: SeoPanelId;
   readonly response: SeoAuditResponse | null;
   readonly togglePinned: (id: SeoPanelId) => void;
@@ -214,8 +217,8 @@ function Rail({
   readonly onSelect: (panel: SeoPanelId) => void;
   /** Opens a panel from the More menu (never collapses), focusing its rail item. */
   readonly onJump: (panel: SeoPanelId) => void;
-  /** Opens the sidebar (if collapsed) so the More menu can be drawn over it. */
-  readonly onOpenMore: () => void;
+  /** Opens the sidebar (if collapsed) to make room for a pop-up. */
+  readonly openSheet: () => void;
   readonly itemRefs: Map<SeoPanelId, HTMLButtonElement>;
   readonly moreRef: { current: HTMLButtonElement | null };
 }) {
@@ -386,7 +389,7 @@ function Rail({
             onClick={() => {
               hideTip();
               if (menuAt !== null) return closeMenu(false);
-              onOpenMore();
+              openSheet();
               setMenuAsked(true);
             }}
           >
@@ -399,6 +402,7 @@ function Rail({
             <span className="seo-rail-label">{MORE_PANELS_LABEL}</span>
           </button>
         ) : null}
+        <UpdateNotice livePage={livePage} sheetOpen={open} openSheet={openSheet} />
         <button
           type="button"
           className="tool seo-rail-settings"
@@ -717,13 +721,14 @@ export function SeoSidebar({
     <aside ref={aside} className="seo" data-testid="seo-sidebar" data-open={open} aria-label="SEO">
       <Rail
         open={open}
+        livePage={!!tab && !tab.error && !tab.crashed && (tab.loading || tab.url !== '')}
         panel={panel}
         response={response}
         unpinned={unpinned}
         togglePinned={togglePinned}
         onSelect={select}
         onJump={openFromPanel}
-        onOpenMore={() => onOpenChange(true)}
+        openSheet={() => onOpenChange(true)}
         itemRefs={railItems}
         moreRef={moreButton}
       />

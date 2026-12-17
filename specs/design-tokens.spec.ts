@@ -541,7 +541,7 @@ export const FORCED_COLOURS_BUSY = [
     element: ['.panel-button', '.panel-button-primary', ".panel-button[aria-disabled='true']"],
     why: 'the crawl sheet\'s Start crawl and AI answers\' Ask while their run is under way (aria-disabled primary buttons)',
   },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], why: 'the update notice\'s Skip this version while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], why: 'About frost’s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], why: 'the update notice\'s Download or Show file while its step runs' },
   { stylesheet: 'styles.css', element: ['.find-tool', '.find-tool:disabled'], why: 'the find bar\'s Previous and Next with no match' },
   { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
@@ -1061,7 +1061,7 @@ export const SIGNAL_SURFACES = [
   { name: 'find bar', stylesheet: 'styles.css', selectorPrefix: '.find' },
   // The History sheet (specs/browser-polish.feature.md).
   { name: 'History sheet', stylesheet: 'styles.css', selectorPrefix: '.history' },
-  // The update notice (specs/update-client.feature.md, Chrome), a band.
+  // The update notice (specs/update-client.feature.md, Chrome), anchored to the SEO Rail.
   { name: 'update notice', stylesheet: 'styles.css', selectorPrefix: '.update' },
   // Indexability (specs/seo-indexability.feature.md, Panel; seo-checks.feature.md, the sitemap and
   // return-link checks): the verdict card with its reasons and signals, the tone pills and status chips
@@ -1831,7 +1831,7 @@ export const TEXT_COLOUR_RULES = [
     color: '--warn-ink',
     why: '--warn on --bg-window is 4.26:1 in light; the notice is 11.5px text',
   },
-  // The update notice's Download and Show file: the canvas's primary band button (--on-accent on --accent,
+  // The update notice's Download and Show file: the primary action (--on-accent on --accent,
   // --accent-hover hovered), where they were outlined --accent text whose hover (--bg-field-hover, removed)
   // left --accent at 4.23:1 in dark (then pinned to --accent-hover).
   {
@@ -2025,7 +2025,7 @@ export const TEXT_COLOUR_RULES = [
     unfaded: true,
     why: 'the crawl sheet\'s Start crawl and AI answers\' Ask while their run is under way (aria-disabled), hovered too',
   },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Skip this version while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Download or Show file while its step runs' },
   { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a DevTools drawer button with nothing to act on' },
   // Page Speed (Indexability, Page Speed and Compliance's PR): a band, a party and the measurement's
@@ -2838,7 +2838,7 @@ export const FOCUS_RING_RULES = [
     element: ['.panel-button', PANEL_BUTTON_HOVER, '.panel-button-primary', PANEL_PRIMARY_HOVER, ".panel-button[aria-disabled='true']", '.panel-button:focus-visible'],
     why: 'the crawl sheet\'s Start crawl and AI answers\' Ask while their run is under way (aria-disabled), focused and hovered',
   },
-  { stylesheet: 'styles.css', element: ['.update-button', UPDATE_BUTTON_HOVER, '.update-button:focus-visible'], why: 'the update notice\'s Skip this version, focused and hovered' },
+  { stylesheet: 'styles.css', element: ['.update-button', UPDATE_BUTTON_HOVER, '.update-button:focus-visible'], why: 'About frost’s Skip this version, focused and hovered' },
   {
     stylesheet: 'styles.css',
     element: ['.update-button', UPDATE_BUTTON_HOVER, '.update-primary', UPDATE_PRIMARY_HOVER, '.update-button:focus-visible'],
@@ -2847,7 +2847,7 @@ export const FOCUS_RING_RULES = [
   {
     stylesheet: 'styles.css',
     element: ['.update-button', UPDATE_BUTTON_HOVER, '.update-quiet', UPDATE_QUIET_HOVER, '.update-button:focus-visible'],
-    why: 'the update notice\'s Release notes or Later, focused and hovered',
+    why: 'About frost’s Release notes, focused and hovered',
   },
   { stylesheet: 'styles.css', element: ['.update-dismiss', '.update-dismiss:hover', '.update-dismiss:focus-visible'], why: 'the update notice\'s Dismiss, focused and hovered' },
   { stylesheet: 'styles.css', element: ['.find-input', '.find-input:focus-visible'], why: 'the find bar\'s field, focused: its --e-raised edge gives way to --focus-ring' },

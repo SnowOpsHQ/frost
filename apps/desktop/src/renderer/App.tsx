@@ -13,7 +13,6 @@ import { PromptBar } from './components/PermissionBar';
 import { RenderNotes, useRenderNotes } from './components/RenderControl';
 import { SeoSidebar } from './components/SeoSidebar';
 import { StatusBar } from './components/StatusBar';
-import { UpdateBar } from './components/UpdateBar';
 import { useBrowserState } from './hooks/useBrowserState';
 import { useHistoryView } from './hooks/useHistoryView';
 import { useNotice } from './hooks/useNotice';
@@ -38,8 +37,7 @@ import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 // The browser chrome (spec `browser-chrome.feature.md`, Layout; `tabs.feature.md`). Its rows: the
 // chrome row (the navigation tools, the address bar with the render control at its start, and the toolbar's toggles, one `--h-chrome` row:
 // `tabs.feature.md`, The chrome row), the permission prompt bar, the find bar while the active tab's is open
-// (`browser-polish.feature.md`), the update notice while it has something to show
-// (`update-client.feature.md`), the workspace (the SEO sidebar, then the page sheet: the page header
+// (`browser-polish.feature.md`), the workspace (the SEO sidebar, then the page sheet: the page header
 // with the tab strip and New tab, then the page frame with the render notes row while open
 // (`render-profile.feature.md`) and the page column, with the command
 // palette's sheet or the History sheet over the page area: `workspace-layout.feature.md`,
@@ -90,8 +88,6 @@ export function App() {
       </div>
       {/* The find bar's row: empty unless the active tab's bar is open, and while the History sheet shows. */}
       <div className="find-slot">{historyOpen ? null : <FindBar find={state?.find} />}</div>
-      {/* The update notice's row (`update-client.feature.md`, Chrome): always present, empty unless there is something to act on. */}
-      <UpdateBar />
       {/* The workspace and, under it, the devtools drawer's band: the drawer is clamped against their height. */}
       <div className="workspace-stack">
         <div className="workspace">

@@ -1,0 +1,139 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { UPDATE_BAR_LABELS as labels } from '@app/specs/update-client.spec';
+import { requestHelpSheet } from '../help-palette';
+import { knownUpdate, updateActions, useUpdate } from '../hooks/useUpdate';
+import { AlertIcon, StopIcon } from '../icons';
+import { registerPaletteActions } from '../palette/registry';
+import { updatePaletteSources } from '../update-palette';
+import { updateBarView, type UpdateBarView } from '../update-view';
+import { SendIcon } from './agent/agent-icons';
+
+const unregisterPaletteActions = registerPaletteActions(...updatePaletteSources({ check: updateActions.check, setChecks: updateActions.setChecks, known: knownUpdate }));
+import.meta.hot?.dispose(unregisterPaletteActions);
+
+type Notice = Exclude<UpdateBarView, { kind: 'hidden' }>;
+
+// The tab's native WebContentsView draws above the chrome. Only the part of the SEO
+// Sheet to its left is safe. Page-Column Sheets collapse the native view to zero.
+function useNoticeRoom(livePage: boolean) {
+  const slot = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<'free' | 'sheet' | 'rail'>('free');
+  useLayoutEffect(() => {
+    const rail = slot.current?.closest('.seo-rail');
+    const page = document.querySelector('.page-area');
+    const sidebar = rail?.closest('.seo');
+    if (!livePage || !page || !rail || !sidebar) {
+      setRoom('free');
+      return;
+    }
+    const measure = () => {
+      const bounds = page.getBoundingClientRect();
+      const gap = bounds.left - rail.getBoundingClientRect().right;
+      setRoom(!bounds.height || !bounds.width ? 'free' : gap >= 264 ? 'sheet' : 'rail');
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(sidebar);
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, [livePage]);
+  return { slot, room };
+}
+
+// specs/update-client.feature.md. This stays mounted even at rest so the palette and
+// About frost share a single update.watch subscription with the SEO Rail.
+export function UpdateNotice({ livePage, sheetOpen, openSheet }: {
+  readonly livePage: boolean;
+  readonly sheetOpen: boolean;
+  readonly openSheet: () => void;
+}) {
+  const state = useUpdate();
+  const view = updateBarView(state);
+  const { slot, room } = useNoticeRoom(livePage && view.kind !== 'hidden');
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  const visible = view.kind !== 'hidden';
+  const expanded = visible && room !== 'rail' && !dismissed.has(view.key);
+  const toggle = () => {
+    if (!visible) return;
+    if (room === 'rail') {
+      if (sheetOpen) return void requestHelpSheet('about');
+      openSheet();
+    }
+    setDismissed((keys) => {
+      const next = new Set(keys);
+      if (expanded) next.add(view.key);
+      else next.delete(view.key);
+      return next;
+    });
+    if (expanded) trigger.current?.focus({ preventScroll: true });
+  };
+  return (
+    <div ref={slot} className="update-slot" data-testid="update-slot" data-update-status={state?.status.kind ?? 'none'}
+      aria-live="polite" onKeyDown={(event) => {
+        if (expanded && event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          toggle();
+        }
+      }}>
+      {visible && (
+        <button ref={trigger} type="button" className="tool update-trigger" data-testid="update-trigger"
+          data-compact={room === 'rail'} aria-label={view.text} title={view.text}
+          aria-expanded={expanded} aria-controls={expanded ? 'update-notice' : undefined} onClick={toggle}>
+          {view.kind === 'error' ? <AlertIcon /> : <SendIcon />}
+          {room === 'rail' && <span>{labels.trigger}</span>}
+        </button>
+      )}
+      {expanded && <NoticeContent key={view.key} view={view} bounded={room === 'sheet'} onDismiss={toggle} />}
+    </div>
+  );
+}
+
+function NoticeContent({ view, bounded, onDismiss }: { readonly view: Notice; readonly bounded: boolean; readonly onDismiss: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const act = (run: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    void run().finally(() => setBusy(false));
+  };
+  return (
+    <section className="update-notice" id="update-notice" data-testid="update-notice" data-kind={view.kind}
+      data-bounded={bounded} aria-labelledby="update-text">
+      <div className="update-body">
+        <div className="update-row">
+          <p className="update-text" id="update-text" data-testid="update-text">
+            {view.kind === 'available' ? (
+              <>
+                <strong>{labels.available}</strong>
+                <span data-testid="update-size">{view.version} · <span className="update-size">{view.sizeText}</span></span>
+              </>
+            ) : (
+              <strong>{view.text}</strong>
+            )}
+            {view.kind === 'downloading' && (
+              <span className="update-progress">
+                <progress data-testid="update-progress" max={Math.max(1, view.total)} value={Math.min(view.bytes, Math.max(1, view.total))} aria-label={view.text} />
+                {view.percent}%
+              </span>
+            )}
+          </p>
+          {view.kind === 'available' && (
+            <button type="button" className="update-button update-primary" data-testid="update-download" disabled={busy} onClick={() => act(updateActions.download)}>
+              {labels.download}
+            </button>
+          )}
+          {view.kind === 'ready' && (
+            <button type="button" className="update-button update-primary" data-testid={view.canShowFile ? 'update-show-file' : 'update-restart'} disabled={busy} onClick={() => act(updateActions.install)}>
+              {view.canShowFile ? labels.showFile : labels.restart}
+            </button>
+          )}
+          <button type="button" className="update-dismiss" data-testid="update-dismiss" aria-label={labels.dismiss} title={labels.dismiss} onClick={onDismiss}>
+            <StopIcon />
+          </button>
+        </div>
+        {view.kind === 'available' && view.requiredText && <p className="update-required" data-testid="update-required">{view.requiredText}</p>}
+      </div>
+    </section>
+  );
+}

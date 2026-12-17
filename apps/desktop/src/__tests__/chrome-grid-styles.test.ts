@@ -71,6 +71,13 @@ test('chrome-grid-has-a-row-per-slot', () => {
   expect(rule('styles.css', '.chrome > .status-bar')).toMatch(/grid-row:\s*-2;/);
 });
 
+// specs/update-client.feature.md, update-notice-in-seo-rail
+test('update-notice-in-seo-rail', () => {
+  expect(read('App.tsx')).not.toContain('<UpdateBar');
+  expect(rule('styles.css', '.chrome')).toContain('grid-template-rows: var(--h-chrome) auto auto minmax(0, 1fr) var(--h-status);');
+  expect(rule('styles.css', '.update-notice')).toMatch(/position:\s*absolute;/);
+});
+
 test('chrome-row-is-one-fixed-track', () => {
   // specs/tabs.feature.md (The chrome row): the toolbar is one --h-chrome row, the grid's first track.
   const tracks = rule('styles.css', '.chrome').match(/grid-template-rows:\s*([^;]+);/)![1]!.trim();
@@ -608,7 +615,6 @@ test('tight-gaps-switch-together', () => {
     ['styles.css', '.devtools', 'max-height', `calc(100% - var(--devtools-page-min) - ${T})`],
     ['styles.css', '.prompt-bar', 'margin', `0 ${T} ${T}`],
     ['styles.css', '.find-bar', 'margin', `0 ${T} ${T}`],
-    ['styles.css', '.update-bar', 'margin', `0 ${T} ${T}`],
   ];
   for (const [file, selector, property, value] of pairs) {
     expect(resolved([file], selector).get(property), `${selector} outside`).toBe(value.replaceAll(T, GAP));
