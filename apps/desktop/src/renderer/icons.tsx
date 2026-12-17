@@ -26,6 +26,15 @@ function Icon({ className, children }: IconProps & { readonly children: ReactNod
   );
 }
 
+export function ProjectsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 7V5.5A1.5 1.5 0 0 1 4.5 4H9l2.5 3h8A1.5 1.5 0 0 1 21 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5V7Z" />
+      <path d="M3 10h18" />
+    </Icon>
+  );
+}
+
 export function BackIcon(props: IconProps) {
   return (
     <Icon {...props}>

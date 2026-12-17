@@ -135,13 +135,9 @@ export const PAGE_MIN_WIDTH = 320;
 export const SIDEBAR_TOGGLE_SHORTCUT = 'Mod+Shift+S' as const;
 export const SIDEBAR_TOGGLE_MENU_ID = 'toggle-seo-sidebar' as const;
 
-/**
- * Open / closed persists across launches in the chrome's own `localStorage` (on `app://app`, in the
- * app's default session, never the browse partition), under this key: `'1'` open, `'0'` closed. No
- * value (a fresh profile) means open.
- */
+/** Legacy key. The Workspace ignores it on every launch. */
 export const SIDEBAR_STORAGE_KEY = 'frost.seo-sidebar.open' as const;
-export const SIDEBAR_DEFAULT_OPEN = true;
+export const SIDEBAR_DEFAULT_OPEN = false;
 
 // ---- Resizable panel and rail pins (Phase 11 Task 10, Decision 12; `seo-sidebar.feature.md`, Resize and pins) ----
 

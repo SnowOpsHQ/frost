@@ -14,8 +14,7 @@ export const MAX_TABS = 50;
 /**
  * A tab's strip label is its page title (trimmed), else its URL's host (with port), else
  * `NEW_TAB_LABEL` (an empty tab, or a URL without a host). Implemented by `tabLabel` in
- * `apps/desktop/src/renderer/tab-label.ts`. Labels never show a favicon: the chrome fetches no
- * page-supplied images (the strip shows a frost-drawn glyph or the loading indicator instead).
+ * `apps/desktop/src/renderer/tab-label.ts`. Loaded tabs use bounded favicon previews when available.
  */
 export const NEW_TAB_LABEL = 'New Tab' as const;
 
@@ -69,20 +68,8 @@ export const RESERVED_TAB_SHORTCUTS = {
 } as const;
 export type TabCommand = keyof typeof RESERVED_TAB_SHORTCUTS;
 
-/**
- * The chrome row (`tabs.feature.md`, The chrome row): one `--h-chrome` (56px) row holding, in this DOM
- * order, which is also the Tab order, the navigation tools, the render control (at the address bar's
- * leading end, inside its box: `RENDER_CONTROL_TEST_IDS.control`, `render-profile.spec.ts`), the address
- * bar's input, the SEO sidebar's toggle, the AI agent's (its panel opens at the window's right edge, near
- * it; `agent-panel.feature.md`, Toggle) and, last, the Settings button (`SETTINGS_BUTTON`,
- * `account-settings.spec.ts`). Each entry is the control's `data-testid`; a disabled tool (Back or
- * Forward with nowhere to go, Reload on an empty tab) is skipped. The tab strip and New tab left it for
- * the page header (`PAGE_HEADER`) in the Browser-menu plan (layout 1A); the render control went there
- * with them and came back, into the address bar, in lane L5 (the owner's ask: a clean tab strip). New
- * tab followed the address bar until the second polish round. The canvas also draws an "Ask frost"
- * button and a score on the SEO sidebar toggle: neither is here yet.
- */
-export const CHROME_ROW = ['back', 'forward', 'reload', 'render-control', 'address', 'seo-toggle', 'agent-toggle', 'settings-open'] as const;
+/** The Chrome Row in keyboard and visual order (workspace-feedback.feature.md). */
+export const CHROME_ROW = ['seo-toggle', 'projects-open', 'back', 'forward', 'reload', 'render-control', 'address', 'agent-toggle'] as const;
 export type ChromeRowControl = (typeof CHROME_ROW)[number];
 
 /**
@@ -101,37 +88,25 @@ export type PageHeaderControl = (typeof PAGE_HEADER)[number];
 export const CHROME_ROW_HEIGHT_PX = 56;
 
 /**
- * The page header's height in CSS px: `--space-2` over the `FOLDER_TAB.height` (34px) tabs, whose feet are
+ * The page header's height in CSS px: `--space-2` over the `TAB_LAYOUT.height` (34px) tabs, whose feet are
  * the header's foot (the page frame's top edge). The tablist reaches `PAGE_FRAME.lip` below the header
  * (`workspace-layout.spec.ts`), over the frame's lip, so a focused tab's 4px ring is drawn whole.
  */
 export const PAGE_HEADER_HEIGHT_PX = 40;
 
-/**
- * The folder tabs (`tabs.feature.md`, The page header; the owner's option A of the attached-tabs
- * mockups): every tab is `height` high, its foot on the header's foot, its top corners `radius`, its foot
- * square. The active tab and the page frame (`PAGE_FRAME`, `workspace-layout.spec.ts`) are one surface
- * with one outline: the tab is `--bg-surface` with the frame's edge (`PAGE_FRAME.edgeProperty`) round its
- * top and sides, covers the frame's edge under its foot, and a concave `flare` (a quarter circle of that
- * radius) on either side of its foot carries the line round onto the frame's top edge. A 2px `--accent`
- * line along its top edge marks it (`TAB_STRIP`). The header starts the tablist `listStart` in from the
- * page sheet's edge, at the frame's top-left corner's end (`PAGE_SHEET_INSET` + `PAGE_CARD_RADIUS`), and
- * the tablist keeps `listPadding` inside each end (also its scroll padding), the flare and room to
- * spare: the first tab starts `firstTabInset` in, so its flare ends on the frame's straight top edge,
- * and a tab scrolled into view at either end keeps its flares and its ring in the tablist.
- */
-export const FOLDER_TAB = {
+/** Independent rounded tabs with room on both sides for a keyboard focus ring. */
+export const TAB_LAYOUT = {
   height: { token: '--h-control', px: 34 },
   radius: { token: '--r-sm', px: 8 },
-  flare: { token: '--r-sm', px: 8 },
+  focusRoom: 4,
   listStart: 16,
   listPadding: { token: '--space-4', px: 12 },
   firstTabInset: 28,
 } as const;
 
 /**
- * The page header's least width (CSS px): its padding (`FOLDER_TAB.listStart` and `--space-1`), the
- * tablist at its least (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `FOLDER_TAB.listPadding`), the `--space-1` gap and
+ * The page header's least width (CSS px): its padding (`TAB_LAYOUT.listStart` and `--space-1`), the
+ * tablist at its least (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `TAB_LAYOUT.listPadding`), the `--space-1` gap and
  * New tab (`--h-chip`): 198 (170 while the tabs were pills with 4px of ring room at the tablist's ends).
  * At most `PAGE_MIN_WIDTH`.
  */

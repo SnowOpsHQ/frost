@@ -30,10 +30,8 @@ to one named test.
   state every feature parses). Main also gives that window's chrome keyboard focus. A sign-in that
   reaches `confirming` opens Settings on Account by itself (main has focused the window) and focuses the
   question, so the confirmation is in view and announced.
-- **A visible way in.** A gear at the chrome row's right end (`SETTINGS_BUTTON`: test id `settings-open`,
-  name "Settings", title "Settings (Ctrl/⌘+,)"; the row's last control, after the AI agent's toggle,
-  `tabs.feature.md`, The chrome row) is the third way in, so the sheet is reachable without knowing the
-  palette or the shortcut. A click is the palette's "Settings": it asks for Account
+- **A visible way in.** The App Settings gear (`SETTINGS_BUTTON`) sits below the scrolling buttons
+  at the foot of the SEO Rail. A click is the palette's "Settings": it asks for Account
   (`requestSettings('account')`) and focus moves into the sheet. Clicking it while Settings already shows
   asks again (focus returns to the section); it is not a toggle (no `aria-pressed`), because a sign-in
   waiting for its confirmation may hold the sheet open and that rule lives in one place (`holdsSheet`,
@@ -142,9 +140,9 @@ to one named test.
 - `settings-opens-for-confirmation` — the account entering `confirming` opens it on Account; staying there does not re-open it.
 - `settings-menu-seq` — main's counter opens it on each change after the first value seen.
 
-## The row's button (`apps/desktop/src/renderer/__tests__/settings-button.test.ts`)
-- `settings-button-requests-account` — the row's gear (`SETTINGS_BUTTON`) asks for Account with a click, each time: with Settings closed it opens on Account and focuses the section, and with it open (on another section) it asks again and focus returns to Account; it never closes the sheet.
-- `settings-button-is-a-plain-tool` — the gear is a `.tool` button named "Settings" with the title `SETTINGS_BUTTON.title`, after the AI agent's toggle and last in the row (the last of its toggle group, `.chrome-tools`, a child of the row), and it is not a pressed toggle (no `aria-pressed`).
+## The SEO Rail's button (`apps/desktop/src/renderer/__tests__/settings-button.test.ts`)
+- `settings-button-requests-account` — the SEO Rail's gear (`SETTINGS_BUTTON`) asks for Account with a click, each time: with Settings closed it opens on Account and focuses the section, and with it open (on another section) it asks again and focus returns to Account; it never closes the sheet.
+- `settings-button-is-a-plain-tool` — the gear is a `.tool` button named "Settings" with the title `SETTINGS_BUTTON.title`, last in the SEO Rail, and it is not a pressed toggle (no `aria-pressed`).
 
 ## Palette (`apps/desktop/src/renderer/__tests__/settings-palette.test.ts`)
 - `settings-palette-actions` — the four actions, in the Browser group, each open its section and move focus themselves; "Sign in to frost" is offered only while signed out; "Search Console settings" only while Search Console is shown (not once main says it is not `configured`).
@@ -162,8 +160,8 @@ to one named test.
 
 ## End to end (`apps/desktop/e2e/settings.e2e.ts`, fakes `fake-backend.ts`, `fake-telemetry.ts`, `fake-google.ts`)
 - `settings-opens-from-palette-and-menu` — the palette's "Settings" and the menu item (its accelerator Mod+,: a synthetic key never reaches the native menu, so the item is clicked) open the sheet on Account with focus there; Esc and Close close it; History and Settings never show together; "Sign in to frost" is offered while signed out.
-- `settings-opens-from-the-row-button` — clicking the row's gear opens the sheet on Account with focus there; clicking it again with the sheet open asks again (focus returns to Account after moving to another section) and does not close it; Esc closes it.
-- `settings-button-tab-order` — Tab from the AI agent's toggle reaches the gear next (the row's last Tab stop), Shift+Tab goes back to the agent's toggle; its name is "Settings" and its title is `SETTINGS_BUTTON.title`.
+- `settings-opens-from-the-rail-button` — clicking the SEO Rail's gear opens the sheet on Account with focus there; clicking it again with the sheet open asks again (focus returns to Account after moving to another section) and does not close it; Esc closes it.
+- `settings-button-tab-order` — Tab from the preceding SEO Rail control reaches the gear and Shift+Tab returns to it. its name is "Settings" and its title is `SETTINGS_BUTTON.title`.
 - `settings-nav-follows-scroll` — scrolled to the end, History is the current entry (and Account is not); scrolled to Data sources' heading, Data sources is; a click on Locations marks it and focuses its heading.
 - `settings-unconfigured-build` (a second launch with no account service or Search Console client) — the sheet lists no Account or Search Console entry or section; the gear opens it at the top (Data sources current and focused); the palette offers "Settings" but not "Search Console settings".
 - `settings-sheet-not-covered-by-page` — while Settings shows, the tab's view is zero-high (nothing drawn over the sheet).

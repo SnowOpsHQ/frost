@@ -28,11 +28,7 @@ import type { AgentToolName, CliRoute, ModelId, ModelProvider, ModelRoute } from
  */
 export const AGENT_PANEL_WIDTH = 380;
 
-/**
- * Open / closed persists in the chrome's own `localStorage` (`app://app`, never the browse
- * partition) under this key: `'1'` open, anything else closed. A new install starts closed (the
- * agent is summoned on demand, so the page gets room by default: `docs/ui-reference/README.md`).
- */
+/** Legacy key. The Workspace ignores it on every launch. */
 export const AGENT_PANEL_STORAGE_KEY = 'frost.agent-panel.open' as const;
 
 /**

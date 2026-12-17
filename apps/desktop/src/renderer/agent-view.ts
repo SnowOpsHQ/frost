@@ -10,7 +10,6 @@ import {
   AGENT_MODEL_LABELS,
   AGENT_MODEL_LOGOS,
   AGENT_MODEL_PROVIDER_LABELS,
-  AGENT_PANEL_STORAGE_KEY,
   AGENT_REASONING_HINT,
   AGENT_REASONING_LABELS,
   AGENT_REASONING_OPENAI_OFF_LABEL,
@@ -117,13 +116,6 @@ import {
 // pure functions from main's `AgentState` (`agent-session.spec.ts`) to what the components draw.
 // No React, no IPC. Everything page- or model-derived stays a string the components render as
 // React text (never HTML); nothing here ever sees a key.
-
-export { AGENT_PANEL_STORAGE_KEY };
-
-/** Whether the stored value means open (`'1'`); anything else, or nothing, is closed. */
-export function agentPanelOpenFromStorage(value: string | null): boolean {
-  return value === '1';
-}
 
 // ---- Tool cards ------------------------------------------------------------------------------
 

@@ -9,7 +9,7 @@ import { expect, test } from 'vitest';
 import { SIGNAL_TOKENS } from '@app/specs/design-tokens.spec';
 import { DEVICE_FIT_INSET } from '@app/specs/render-profile.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, CHROME_ROW, FOLDER_TAB, PAGE_HEADER_HEIGHT_PX, PAGE_HEADER_LEAST_WIDTH_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
+import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, CHROME_ROW, TAB_LAYOUT, PAGE_HEADER_HEIGHT_PX, PAGE_HEADER_LEAST_WIDTH_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
 import { TITLE_BAR_OVERLAY_COLOURS, WINDOW_DRAG_STRIP_PX } from '@app/specs/title-bar.spec';
 import {
   NARROW_PANEL_WRAPS,
@@ -126,15 +126,15 @@ test('page-header-holds-the-tabs', () => {
   expect(header).toMatch(new RegExp(`overflow-clip-margin:\\s*var\\(${PAGE_FRAME.lip.token}\\);`));
   // The tablist starts at the frame's top-left corner's end: the sheet's inset and the frame's radius.
   expect(header).toMatch(/padding:\s*0 var\(--space-1\) 0 calc\(var\(--space-1\) \+ var\(--r-md\)\);/);
-  expect(PAGE_SHEET_INSET.px + PAGE_CARD_RADIUS.px).toBe(FOLDER_TAB.listStart);
+  expect(PAGE_SHEET_INSET.px + PAGE_CARD_RADIUS.px).toBe(TAB_LAYOUT.listStart);
   expect(header).toMatch(new RegExp(`--tab-min:\\s*${TAB_MIN_WIDTH_PX}px;`));
   expect(header).toMatch(new RegExp(`--active-tab-min:\\s*${ACTIVE_TAB_MIN_WIDTH_PX}px;`));
-  // The tablist's least width: the active tab, whole, and its flares' and ring's room.
+  // The tablist's least width: the active tab, whole, and its focus ring's room.
   expect(header).toMatch(/--one-tab:\s*calc\(var\(--active-tab-min\) \+ 2 \* var\(--space-4\)\);/);
   // Tabs are folder tabs that shrink to their minimum (the active one to a readable one), then the tablist scrolls.
   const tab = rule('styles.css', '.tab');
-  expect(tab).toMatch(new RegExp(`height:\\s*var\\(${FOLDER_TAB.height.token}\\);`));
-  expect(tab).toMatch(new RegExp(`border-radius:\\s*var\\(${FOLDER_TAB.radius.token}\\) var\\(${FOLDER_TAB.radius.token}\\) 0 0;`));
+  expect(tab).toMatch(new RegExp(`height:\\s*var\\(${TAB_LAYOUT.height.token}\\);`));
+  expect(tab).toContain(`border-radius: var(${TAB_LAYOUT.radius.token});`);
   expect(tab).toMatch(/border:\s*1px solid transparent;/);
   expect(tab).toMatch(/min-width:\s*var\(--tab-min\);/);
   // A label --space-1 from its × (ACTIVE_TAB_MIN_WIDTH_PX counts on it).
@@ -149,68 +149,39 @@ test('page-header-holds-the-tabs', () => {
   // their feet (on the lip), and the flares and ring at either end, also when focus scrolls a tab into view.
   expect(tablist).toMatch(new RegExp(`height:\\s*calc\\(100% \\+ var\\(${PAGE_FRAME.lip.token}\\)\\);`));
   expect(tablist).toMatch(/align-self:\s*flex-start;/);
-  expect(tablist).toMatch(/align-items:\s*flex-end;/);
-  expect(tablist).toMatch(new RegExp(`padding:\\s*var\\(--space-2\\) var\\(${FOLDER_TAB.listPadding.token}\\) var\\(${PAGE_FRAME.lip.token}\\);`));
-  expect(tablist).toMatch(new RegExp(`scroll-padding-inline:\\s*var\\(${FOLDER_TAB.listPadding.token}\\);`));
+  expect(tablist).toMatch(/align-items:\s*center;/);
+  expect(tablist).toContain(`padding: var(--space-1) var(${TAB_LAYOUT.listPadding.token}) var(--space-2);`);
+  expect(tablist).toMatch(new RegExp(`scroll-padding-inline:\\s*var\\(${TAB_LAYOUT.listPadding.token}\\);`));
   const token = (name: string) => Number(Object.values(SIGNAL_TOKENS).flat().find((t) => t.name === name)?.light.replace('px', ''));
-  expect(token(FOLDER_TAB.height.token)).toBe(FOLDER_TAB.height.px);
-  expect(token(FOLDER_TAB.radius.token)).toBe(FOLDER_TAB.radius.px);
-  expect(token(FOLDER_TAB.flare.token)).toBe(FOLDER_TAB.flare.px);
-  expect(token(FOLDER_TAB.listPadding.token)).toBe(FOLDER_TAB.listPadding.px);
+  expect(token(TAB_LAYOUT.height.token)).toBe(TAB_LAYOUT.height.px);
+  expect(token(TAB_LAYOUT.radius.token)).toBe(TAB_LAYOUT.radius.px);
+  expect(token(TAB_LAYOUT.listPadding.token)).toBe(TAB_LAYOUT.listPadding.px);
   expect(token(PAGE_FRAME.lip.token)).toBe(PAGE_FRAME.lip.px);
-  expect(token(FOLDER_TAB.height.token) + token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
+  expect(token(TAB_LAYOUT.height.token) + token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
   // The first tab starts where its flare ends on the frame's straight top edge, with room to spare.
-  expect(FOLDER_TAB.listStart + FOLDER_TAB.listPadding.px).toBe(FOLDER_TAB.firstTabInset);
-  expect(FOLDER_TAB.firstTabInset - FOLDER_TAB.flare.px).toBeGreaterThan(PAGE_SHEET_INSET.px + PAGE_CARD_RADIUS.px);
+  expect(TAB_LAYOUT.listStart + TAB_LAYOUT.listPadding.px).toBe(TAB_LAYOUT.firstTabInset);
+  expect(TAB_LAYOUT.firstTabInset - TAB_LAYOUT.focusRoom).toBeGreaterThan(PAGE_SHEET_INSET.px + PAGE_CARD_RADIUS.px);
   // ... and a focused tab's ring fits beside it at either end of the tablist.
-  expect(FOLDER_TAB.listPadding.px).toBeGreaterThanOrEqual(FOLDER_TAB.flare.px + 4);
+  expect(TAB_LAYOUT.listPadding.px).toBeGreaterThanOrEqual(TAB_LAYOUT.focusRoom + 4);
   // The header's least width.
-  expect(FOLDER_TAB.listStart + token('--space-1') + ACTIVE_TAB_MIN_WIDTH_PX + 2 * FOLDER_TAB.listPadding.px + token('--space-1') + token('--h-chip')).toBe(PAGE_HEADER_LEAST_WIDTH_PX);
+  expect(TAB_LAYOUT.listStart + token('--space-1') + ACTIVE_TAB_MIN_WIDTH_PX + 2 * TAB_LAYOUT.listPadding.px + token('--space-1') + token('--h-chip')).toBe(PAGE_HEADER_LEAST_WIDTH_PX);
   expect(PAGE_HEADER_LEAST_WIDTH_PX).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
   // New tab is --h-chip too, so its ring fits.
   expect(rule('styles.css', '.new-tab')).toMatch(/height:\s*var\(--h-chip\);/);
 });
 
-test('active-tab-is-the-frame', () => {
-  // specs/tabs.feature.md (The page header: folder tabs): the active tab's flares carry the frame's edge
-  // round from its sides onto the frame's top edge, filled with the frame's fill outside their curve.
-  const R = `var(${FOLDER_TAB.flare.token})`;
-  // The active tab's foot has no border (1px of padding in its place), so its padding box's foot, which the
-  // flares are placed from, is its own foot at any scale factor (a border's width snaps to device pixels).
-  const active = resolved(['styles.css'], ".tab[data-active='true']");
-  expect(active.get('border-bottom-width')).toBe('0');
-  expect(active.get('padding-bottom')).toBe('1px');
-  // Its fill shows with its outline, at once: only its label's colour eases.
-  expect(active.get('transition')).toBe('color var(--dur-fast) var(--ease-out)');
-  // What both flares share.
-  for (const which of ['::before', '::after'] as const) {
-    const both = resolved(['styles.css'], `.tab[data-active='true']${which}`);
-    // Drawn at all: a pseudo-element without `content` generates no box.
-    expect(both.get('content'), which).toBe("''");
-    expect(both.get('position'), which).toBe('absolute');
-    expect(both.get('width'), which).toBe(R);
-    expect(both.get('height'), which).toBe(R);
-    // Their foot is the tab's foot.
-    expect(both.get('bottom'), which).toBe('0');
-    expect(both.get('border'), which).toBe(`0 solid var(${PAGE_FRAME.edgeProperty})`);
-    expect(both.get('border-bottom-width'), which).toBe('1px');
-    expect(both.get('clip-path'), which).toBe('inset(0)');
-    expect(both.get('pointer-events'), which).toBe('none');
-  }
-  const fill = (x: string) => `${x} calc(${R} / 2) 0 calc(${R} / 2) var(--bg-surface)`;
-  for (const [side, rules, offset, edge, corner] of [
-    ['left', resolved(['styles.css'], ".tab[data-active='true']::before"), `calc(${R} / 2)`, 'border-right-width', 'border-bottom-right-radius'],
-    ['right', resolved(['styles.css'], ".tab[data-active='true']::after"), `calc(-1 * ${R} / 2)`, 'border-left-width', 'border-bottom-left-radius'],
-  ] as const) {
-    // Outside the tab, on its side: the left flare's right edge on the tab's padding box's left edge.
-    expect(rules.get(side === 'left' ? 'right' : 'left'), side).toBe('100%');
-    expect(rules.get(edge), side).toBe('1px');
-    expect(rules.get(corner), side).toBe(R);
-    expect(rules.get('box-shadow'), side).toBe(fill(offset));
-  }
-  // A focused tab draws no flares: they would cut its ring's sides at its foot.
-  expect(resolved(['styles.css'], '.tab:has(.tab-main:focus-visible)::before').get('display')).toBe('none');
-  expect(resolved(['styles.css'], '.tab:has(.tab-main:focus-visible)::after').get('display')).toBe('none');
+// specs/workspace-feedback.feature.md
+test('minimal-tabs use a selected fill without decorative edges', () => {
+  const active = rule('styles.css', ".tab[data-active='true']");
+  expect(active).toContain('background-color: var(--bg-selected)');
+  expect(active).not.toContain('box-shadow');
+  expect(read('styles.css')).not.toMatch(/\.tab\[data-active='true'\]::(before|after)/);
+});
+
+test('workspace-motion keeps exit motion short and respects reduced motion', () => {
+  const css = read('styles.css');
+  expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\)\s*\{[^@]*dock-out/s);
+  expect(rule('styles.css', '.workspace-stack [data-exiting]')).toContain('var(--dur-fast)');
 });
 
 test('new-tab-ends-the-header', () => {

@@ -91,8 +91,7 @@ export const SETTINGS_MENU = {
 } as const;
 
 /**
- * The third way in (`account-settings.feature.md`, Opening; `tabs.feature.md`, The chrome row): a gear, the
- * chrome row's last control (`settings-open` in `CHROME_ROW`, `tabs.spec.ts`). A click asks for Account
+ * App Settings at the foot of the SEO Rail. A click asks for Account
  * exactly as the palette's "Settings" does (clicking it while Settings shows asks again, so focus returns
  * to the section; it never closes the sheet, and it is not a pressed toggle). `title` names the shortcut as
  * the row's toggles do. In a build without accounts the request lands on the first shown section

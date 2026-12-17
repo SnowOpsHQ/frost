@@ -116,8 +116,7 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   `CmdOrCtrl+Shift+S`, calling the controller's `toggleSidebar`.
 
 ## Renderer helpers (`apps/desktop/src/renderer/__tests__/seo-view.test.ts`)
-- **Scenario: sidebar-open-from-storage** — `'1'` open, `'0'` closed, anything else (or none) the
-  default (`SIDEBAR_DEFAULT_OPEN`).
+- **Scenario: cold-start-docks** — the SEO Sheet starts closed even with a legacy open preference.
 - **Scenario: length-indicator** — below the minimum `short`, above the maximum `long`, else `ok`;
   missing `missing`.
 - **Scenario: rail-statuses** — each available panel's dot comes from `panelStatus`; unavailable

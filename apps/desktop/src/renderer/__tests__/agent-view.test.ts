@@ -34,7 +34,6 @@ import {
   skillRequest,
   skillRunChatId,
   userMessageSkillLabel,
-  agentPanelOpenFromStorage,
   answerMessage,
   approvalCardModel,
   canSend,
@@ -67,13 +66,6 @@ import {
 import { approval, card, jsApproval, setup, state } from './agent-fixtures';
 
 describe('agent panel view model', () => {
-  test('agent-panel-starts-closed', () => {
-    expect(agentPanelOpenFromStorage(null)).toBe(false);
-    expect(agentPanelOpenFromStorage('0')).toBe(false);
-    expect(agentPanelOpenFromStorage('true')).toBe(false);
-    expect(agentPanelOpenFromStorage('1')).toBe(true);
-  });
-
   test('tool-card-status-and-tone', () => {
     const tones = { requested: 'pending', 'awaiting-approval': 'pending', running: 'running', done: 'ok', denied: 'denied', failed: 'failed', expired: 'expired' } as const;
     for (const [status, tone] of Object.entries(tones) as [keyof typeof tones, string][]) {

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
-import { FOLDER_TAB } from '@app/specs/tabs.spec';
+import { TAB_LAYOUT } from '@app/specs/tabs.spec';
 import { AlertIcon, CloseIcon, FrostMark, GlobeIcon } from '../icons';
 import { actions } from '../ipc';
 import { TabProfileBadge } from './RenderProfile';
@@ -12,8 +12,7 @@ import { tablistFocusTarget } from '../tablist-keys';
 // styles.css only (strict CSP).
 
 /**
- * Scrolls a whole tab (its × too) into view, with the tablist's scroll padding (the flares' and the
- * focus ring's room): focus alone would leave a half-visible tab where it is, its ring cut off
+ * Scrolls a whole tab (its × too) into view, with the tablist's scroll padding (room for the focus ring): focus alone would leave a half-visible tab where it is, its ring cut off
  * (`tabs.feature.md`, A focused tab is shown whole).
  */
 function showWhole(tab: Element | null | undefined): void {
@@ -41,17 +40,15 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
   useEffect(() => {
     if (active) showWhole(ref.current);
   }, [active]);
-  // The tablist narrowing (a window or page sheet resize) brings the active tab back in only when it cut a
-  // tab that was whole in view, its flares included (`FOLDER_TAB.flare` on either side of its foot, their
-  // inner 1px on the tab's own side border); one the user scrolled away stays put (`tabs.feature.md`).
+  // On resize keep the active tab and its focus ring visible, unless the user scrolled away.
   useEffect(() => {
     const list = ref.current?.closest<HTMLElement>('[role="tablist"]');
     if (!active || !list || typeof ResizeObserver === 'undefined') return;
     const whole = () => {
       const tabBox = ref.current?.closest('.tab')?.getBoundingClientRect();
       const box = list.getBoundingClientRect();
-      const flare = FOLDER_TAB.flare.px - 1;
-      return tabBox !== undefined && tabBox.left - flare >= box.left - 0.5 && tabBox.right + flare <= box.right + 0.5;
+      const room = TAB_LAYOUT.focusRoom;
+      return tabBox !== undefined && tabBox.left - room >= box.left - 0.5 && tabBox.right + room <= box.right + 0.5;
     };
     let wasWhole = whole();
     let width = list.clientWidth;

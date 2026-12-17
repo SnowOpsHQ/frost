@@ -3031,41 +3031,15 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'crawl.css', element: ['.crawl-link-button', '.crawl-link-button:hover', '.crawl-link-button:focus-visible'], why: 'a crawl page\'s Open in tab, focused and hovered' },
 ] as const satisfies readonly FocusRingRule[];
 
-/**
- * The tab strip, on the page header since layout 1A of the Browser-menu plan, as folder tabs since the
- * owner's option A (`tabs.feature.md`, The page header): the header is the page sheet's `--bg-sheet` (the
- * strip). An inactive tab has no fill (the strip shows through: `.tab` is in `unfilled`), a hovered one is
- * `hover`, the active one `active`, the page frame's own fill (`frameElement`'s background), so the tab and
- * the frame are one surface. In light `--bg-surface` is 1.04:1 off the strip: no fill minimum describes the
- * active tab any more (it had `minActiveOnStrip` 1.1 and `minIdleOnStrip` 1.09 while the tabs were pills on
- * `--bg-active` and `--bg-hover`). What sets it, and the frame, off the strip is their shared edge,
- * `edge`: `edge.ink` at `edge.percent`% over `edge.base` (`PAGE_FRAME.edgeColour`,
- * `workspace-layout.spec.ts`, declared on `stripElement` as `--page-edge`), at least `minEdgeOnStrip` off
- * the strip and `minEdgeOnActive` off the active fill in both themes (1.28:1 and 1.34:1 in light, 1.39:1 and
- * 1.32:1 in dark: each above the 1.2:1 the active pill's fill reached in light). A hovered tab's fill
- * (composited over the strip) keeps `minHoverOnStrip` (1.1: the hovered pill's minimum; 1.104:1 in light,
- * 1.166:1 in dark). A hovered tab has no edge; the active tab carries cues that do not depend on fill, its
- * edge and a 2px `activeIndicator` line along its top (`activeIndicatorShadow`, an inset box-shadow inside
- * its top border), which stands at least `minIndicator` (3:1, WCAG 1.4.11) off the active tab's fill, a
- * hovered tab's and the strip, in both themes. `activeTab` lists the selectors the active tab matches in
- * `styles.css`, and `activeTabHovered` those it matches under the pointer: each cascade gives a
- * `box-shadow` that is `activeIndicatorShadow`, a `border-color` that is `activeBorder` (the edge round its
- * top and sides; its foot has no border, so its own fill runs to its foot and covers the frame's edge
- * under it) and a `background-clip` of `border-box`; a hovered tab's is `padding-box`, so its fill never
- * lies on the frame's edge under its transparent foot. A focused tab shows `--focus-ring` in place of the line
- * (`FOCUS_RING_RULES`), and under forced colours, which drop box-shadows and fills, its border (and 1px
- * transparent outline) is drawn while an inactive tab's border is `Canvas`.
- */
+/** Rounded selected fill, stronger title weight and a full border in forced colours. */
 export const TAB_STRIP = {
   ...TAB_FILLS,
   edge: { ink: '--text', percent: 12, base: '--bg-sheet' },
   minEdgeOnStrip: 1.25,
   minEdgeOnActive: 1.25,
   minHoverOnStrip: 1.1,
-  activeIndicator: '--text-muted',
-  activeIndicatorShadow: 'inset 0 2px 0 var(--text-muted)',
+  selected: '--bg-selected',
   activeBorder: 'var(--page-edge)',
-  minIndicator: 3,
   stripElement: ['.page-sheet'],
   frameElement: ['.page-frame'],
   unfilled: [['.page-header'], ['.tabs'], ['.tab']],
@@ -3081,10 +3055,8 @@ export const TAB_STRIP = {
   readonly minEdgeOnStrip: number;
   readonly minEdgeOnActive: number;
   readonly minHoverOnStrip: number;
-  readonly activeIndicator: TokenName;
-  readonly activeIndicatorShadow: string;
+  readonly selected: TokenName;
   readonly activeBorder: string;
-  readonly minIndicator: number;
   readonly stripElement: readonly string[];
   readonly frameElement: readonly string[];
   readonly unfilled: readonly (readonly string[])[];

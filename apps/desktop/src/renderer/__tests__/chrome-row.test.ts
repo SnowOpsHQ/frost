@@ -100,3 +100,32 @@ test('page-header-dom-order', () => {
     expect(plus.classList.contains('new-tab')).toBe(true);
   }
 });
+
+// specs/workspace-feedback.feature.md — cold-start-docks and workspace-entry-points
+test('cold-start-docks ignores an old open SEO Sheet and still toggles', async () => {
+  const { useSidebarOpen } = await import('../hooks/useSidebarOpen');
+  window.localStorage.setItem('frost.seo-sidebar.open', '1');
+  function Shell() {
+    const [open, , toggle] = useSidebarOpen(0, false);
+    return createElement('button', { onClick: toggle }, String(open));
+  }
+  act(() => root.render(createElement(Shell)));
+  expect(host.textContent).toBe('false');
+  act(() => host.querySelector('button')!.click());
+  expect(host.textContent).toBe('true');
+  act(() => root.render(null));
+  act(() => root.render(createElement(Shell)));
+  expect(host.textContent).toBe('false');
+});
+
+test('workspace-entry-points opens Projects from the Navigation Group', async () => {
+  const projects = await import('../components/changes/projects-sheet');
+  const opened = vi.fn();
+  const stop = projects.onProjectsOpened(opened);
+  const row = renderRow(1);
+  expect(row.querySelector('[data-testid="settings-open"]')).toBeNull();
+  act(() => row.querySelector<HTMLButtonElement>('.nav-buttons [aria-label="Projects"]')!.click());
+  expect(opened).toHaveBeenCalledOnce();
+  stop();
+  projects.closeProjects();
+});
