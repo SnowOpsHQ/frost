@@ -46,3 +46,8 @@ packageExtensions:
     peerDependenciesMeta:
       next:
         optional: true
+
+# Ship the Chromium security fixes inside the 24-hour release window.
+# Remove this exception on the next Electron bump.
+minimumReleaseAgeExclude:
+  - electron@45.8.1
