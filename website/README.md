@@ -56,7 +56,8 @@ Before publishing, check both pages on the production preview.
 
 - At 1024 × 1024 and at 900 × 1600 with a 20px browser default font, choose Features from the prism and click the center of Render profiles in the demo toolbar. Confirm the demo switches to Render profiles and the prism stays closed. A quick mouse click on the prism followed by moving away should dismiss the links.
 - Navigate with Tab, Shift+Tab, arrow keys, Home and End. Open the installer picker, close it with Escape and check that focus returns to the button.
-- Follow links to individual docs sections and confirm the highlighted topic changes. Check that searching for text in an inactive tab reveals its panel in browsers that support `hidden="until-found"`.
+- At 900 × 1600 with a 20px default font, open `/docs/#render-profiles`. Follow Rank tracking, Change history and Rank tracking again. Check that exactly one sidebar link is highlighted and matches the selected topic, even when the page cannot scroll farther. Repeat with JavaScript off.
+- With JavaScript on, scroll back up and confirm the highlight follows the section. Check that searching for text in an inactive tab reveals its panel in browsers that support `hidden="until-found"`.
 - Try a 320 CSS pixel viewport, 200% text size, dark mode, forced colors and reduced motion. At larger text sizes, scroll the tab strips to reach additional tabs.
 - With JavaScript off, follow the download link to the guide and confirm all six installer links are available.
 - Run Lighthouse on both routes. Check the largest visible image and layout shifts after changes to artwork or fonts.

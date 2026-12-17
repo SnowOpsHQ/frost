@@ -5,8 +5,12 @@ import Install from "../components/Install.astro";
 import SeoPanels from "../components/SeoPanels.astro";
 import { topics } from "../lib/guide";
 import { repository } from "../lib/release";
+
+// With scripting off, match the actual fragment even when links share a scroll position.
+const linkedTopics = topics.map(([id]) => `.guide:has(#${id}:target) #topics a[href="#${id}"]`).join(", ");
 ---
 <Shell title="frost docs — Installation, SEO audits and rank tracking" description="Install frost, run your first SEO audit, explore 16 panels, and learn to compare page versions, track rankings, and set up the AI agent.">
+  <style slot="noscript" is:inline set:html={`${linkedTopics} { color: var(--blue); font-weight: 620; --topic-marker: ""; }`} />
   <div class="guide wrap">
     <aside>
       <button class="contents" aria-expanded="false" aria-controls="topics">On this page <ChevronDown /></button>
@@ -62,8 +66,11 @@ import { repository } from "../lib/release";
   </div>
 </Shell>
 <script>
+  import { currentTopic } from "../lib/current-topic";
+
   const contents = document.querySelector<HTMLButtonElement>(".contents")!;
-  const links = document.querySelectorAll<HTMLAnchorElement>("#topics a");
+  const links = [...document.querySelectorAll<HTMLAnchorElement>("#topics a")];
+  const sections = links.map(link => document.getElementById(link.hash.slice(1))!);
 
   contents.addEventListener("click", () => {
     contents.setAttribute("aria-expanded", String(contents.getAttribute("aria-expanded") !== "true"));
@@ -72,41 +79,32 @@ import { repository } from "../lib/release";
     link.addEventListener("click", () => contents.setAttribute("aria-expanded", "false"));
   }
 
-  const nativeTracking = CSS.supports("scroll-target-group: auto") && CSS.supports("selector(:target-current)");
-  function markTopic(current: HTMLAnchorElement | null) {
-    if (!current) return;
-    for (const link of links) {
-      if (link === current) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
-      if (!nativeTracking) link.classList.toggle("current", link === current);
-    }
+  let positions: number[] = [];
+  let bottom = 0;
+  let target = -1;
+  let current: HTMLAnchorElement | undefined;
+  function syncTopic() {
+    const next = links[currentTopic(positions, target, scrollY, bottom)];
+    if (next === current) return;
+    current?.removeAttribute("aria-current");
+    next.setAttribute("aria-current", "location");
+    current = next;
   }
 
-  if (nativeTracking) {
-    // CSS paints the active link. Mirror it for assistive technology after scrolling.
-    const readCurrent = () => markTopic(document.querySelector("#topics a:target-current"));
-    // An instant jump can fire scrollend before the browser updates :target-current.
-    const sync = () => requestAnimationFrame(() => requestAnimationFrame(readCurrent));
-    document.addEventListener("scrollend", sync);
-    window.addEventListener("pageshow", sync);
-    const layout = new ResizeObserver(sync);
-    layout.observe(document.querySelector("article")!);
-    layout.observe(document.querySelector("#topics")!);
-  } else {
-    const sections = [...document.querySelectorAll<HTMLElement>("article section")];
-    const footer = document.querySelector("footer")!;
-    const visible = new Set<Element>();
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) visible.add(entry.target);
-        else visible.delete(entry.target);
-      }
-      const index = visible.has(footer) ? sections.length - 1 : sections.findIndex(section => visible.has(section));
-      markTopic(links[index]);
-    }, { rootMargin: "-80px 0px 0px" });
-    for (const section of sections) observer.observe(section);
-    observer.observe(footer);
+  // Measure after layout changes, keeping the scroll handler free of layout reads.
+  function measure() {
+    const margin = parseFloat(getComputedStyle(sections[0]).scrollMarginTop);
+    positions = sections.map(section => section.getBoundingClientRect().top + scrollY - margin);
+    bottom = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+    target = links.findIndex(link => link.hash === location.hash);
+    syncTopic();
   }
+
+  document.addEventListener("scroll", syncTopic);
+  window.addEventListener("hashchange", measure);
+  window.addEventListener("pageshow", measure);
+  window.addEventListener("resize", measure);
+  new ResizeObserver(measure).observe(document.body);
 </script>
 <style>
   .guide {
@@ -118,16 +116,18 @@ import { repository } from "../lib/release";
   aside { border-right: 1px solid var(--rule); margin-top: .68em; }
   .contents { display: none; }
   #topics {
-    scroll-target-group: auto;
     position: sticky; top: 2em; display: grid; font-size: .97em;
     max-height: calc(100dvh - 3em); overflow: auto;
   }
   #topics a { position: relative; padding: .4em 0 .4em 1em; }
   #topics a:hover, article a { color: var(--blue); }
   #topics a:focus-visible { outline-offset: -3px; }
-  #topics a:is(:target-current, .current) { font-weight: 620; color: var(--blue); }
-  #topics a:is(:target-current, .current)::before {
-    content: ""; position: absolute; border-left: 3px solid currentColor; left: 0; inset-block: .4em;
+  @media (scripting: none) {
+    .guide:not(:has(section:target)) #topics { scroll-target-group: auto; }
+  }
+  #topics a:is(:target-current, [aria-current="location"]) { font-weight: 620; color: var(--blue); --topic-marker: ""; }
+  #topics a::before {
+    content: var(--topic-marker, none); position: absolute; border-left: 3px solid currentColor; left: 0; inset-block: .4em;
     border-radius: 10px;
   }
   article { min-width: 0; }
