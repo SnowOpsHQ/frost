@@ -1,3 +1,4 @@
+import { useExitPresence } from '../../hooks/useExitPresence';
 import { useEffect, useRef, useState } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
@@ -47,7 +48,8 @@ export function AgentPanel({ tab, agent }: { readonly tab: TabState | undefined;
   const { state, open, setOpen, show, focusAfter, toggleRef: toggle } = agent;
   const [view, setView] = useState<View>('chat');
   const aside = useRef<HTMLElement>(null);
-  const { separator } = usePaneLayout('agent', open, aside);
+  const present = useExitPresence(open, aside);
+  const { separator } = usePaneLayout('agent', present, aside);
   const settingsToggle = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement | null>(null);
   // The composer's Skill menu button: the focus target while a picked skill replaces the message field.
@@ -118,12 +120,12 @@ export function AgentPanel({ tab, agent }: { readonly tab: TabState | undefined;
   }, [open, view, loaded, requestSeq, focusAfter, toggle]);
 
   // Collapsed, it takes no room in the row: no rail, no gap (the page column takes the width).
-  if (!open) return null;
+  if (!present) return null;
 
   const active = state?.active ?? null;
   const covered = tab?.fullscreen != null;
   return (
-    <aside ref={aside} className="agent" data-testid="agent-panel" data-open="true" data-view={view} aria-label={AGENT_PANEL_TITLE}>
+    <aside ref={aside} inert={!open} data-exiting={!open ? true : undefined} className="agent" data-testid="agent-panel" data-open="true" data-view={view} aria-label={AGENT_PANEL_TITLE}>
       <div className="pane-separator agent-separator" data-testid="agent-resize" {...separator} />
       <div className="agent-main">
         <header className="agent-head">

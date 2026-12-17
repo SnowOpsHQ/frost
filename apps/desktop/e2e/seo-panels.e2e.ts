@@ -117,10 +117,11 @@ async function startPanelServer() {
     else if (pathname === '/links') html(LINKS_PAGE(origin, other));
     else if (pathname === '/many-links') html(MANY_LINKS_PAGE);
     else if (pathname === '/images') html(IMAGES_PAGE);
+    else if (pathname === '/logo') html('<title>Sample site</title><link rel="icon" href="/img/hero.png"><body><h1><picture><img src="/img/hero.png" alt="Watch Baywatch 2027"></picture></h1></body>');
     else if (pathname === '/social') html(SOCIAL_PAGE(origin));
     else if (pathname === '/inert') html(INERT_PAGE);
     else if (pathname === '/csp') html(CSP_PAGE, { 'Content-Security-Policy': STRICT_CSP });
-    else if (pathname === '/og-image.png' || pathname === '/tw-image.png') response.writeHead(200, { 'Content-Type': 'image/png' }).end(png(12, 6));
+    else if (pathname === '/og-image.png' || pathname === '/tw-image.png') response.writeHead(200, { 'Content-Type': 'image/png' }).end(png(pathname === '/og-image.png' ? 12 : 8, 6));
     else html(`<!doctype html><html lang="en"><title>loopback ${pathname}</title><h1>loopback</h1>`);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -205,7 +206,7 @@ const pageDom = (id: number) =>
 /** What the sidebar's DOM holds that page text must never become. */
 const sidebarElements = () =>
   sidebar().evaluate((root) => ({
-    img: root.querySelectorAll('img').length,
+    img: root.querySelectorAll('img:not([src^="data:image/"])').length,
     script: root.querySelectorAll('script').length,
     a: root.querySelectorAll('a').length,
     iframe: root.querySelectorAll('iframe').length,
@@ -326,6 +327,7 @@ test('images-table', async () => {
     )
     .toBe('200 × 100');
   await expect(rows.nth(0)).toHaveAttribute('data-oversized', 'true');
+  await expect(rows.nth(0).getByTestId('seo-open-url')).toHaveAccessibleName('Open in new tab');
   await expect(rows.nth(0).getByTestId('seo-image-rendered')).toHaveText('100 × 50');
   await expect(rows.nth(0).getByTestId('seo-image-natural')).toHaveText('800 × 400');
   await expect(rows.nth(0).getByTestId('seo-image-declared')).toHaveText('800 × 400');
@@ -363,11 +365,48 @@ test('images-table', async () => {
   // The rules behind them, in the panel's issues.
   for (const rule of ['images-oversized', 'images-lazy-in-first-viewport', 'images-missing-dimensions', 'images-missing-alt']) await expect(page.locator(`[data-rule-id="${rule}"]`), rule).toHaveCount(1);
   await expect(railItem('images')).toHaveAttribute('data-status', 'warn');
-  // The chrome lists the images; it never loads one.
+  // The chrome never points an image element at a remote URL.
   expect(await sidebarElements()).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
 });
 
-test('social-fields-without-remote-requests', async () => {
+// specs/workspace-feedback.feature.md — preview-images, minimal-tabs, image-headings
+test('preview-images restores the Page Card and focus without opening a tab', async () => {
+  await audit(`${site.origin}/logo`);
+  await expect(page.getByTestId('seo-heading')).toContainText('Image alt');
+  await expect(page.getByTestId('seo-heading')).toContainText('Watch Baywatch 2027');
+  await expect(activeTab().locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await showPanel('overview');
+  await expect(page.getByTestId('seo-image-heading')).toContainText('Watch Baywatch 2027');
+  await expect(page.locator('[data-rule-id="h1-empty"], [data-rule-id="h1-missing"]')).toHaveCount(0);
+  await showPanel('images');
+  const thumbnail = page.getByRole('button', { name: 'Preview hero.png' });
+  await expect(thumbnail).toBeEnabled();
+  const count = await strip().count();
+  const height = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children[0]?.getBounds().height ?? 0);
+  const original = await height();
+  expect(original).toBeGreaterThan(0);
+  await thumbnail.click();
+  const dialog = page.getByRole('dialog', { name: 'Image preview' });
+  await expect(dialog).toBeVisible();
+  await expect.poll(height).toBe(0);
+  await expect.poll(() => dialog.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(800);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(thumbnail).toBeFocused();
+  await expect.poll(height).toBe(original);
+  // specs/workspace-feedback.feature.md — preview-controls
+  await thumbnail.click();
+  await dialog.getByRole('button', { name: 'Close preview' }).click();
+  await expect(thumbnail).toBeFocused();
+  await thumbnail.click();
+  await page.mouse.click(5, 5);
+  await expect(dialog).toHaveCount(0);
+  await expect(thumbnail).toBeFocused();
+  await expect.poll(height).toBe(original);
+  await expect(strip()).toHaveCount(count);
+});
+
+test('social-card-previews', async () => {
   const url = `${site.origin}/social`;
   await audit(url);
   await showPanel('social');
@@ -377,7 +416,7 @@ test('social-fields-without-remote-requests', async () => {
   await expect(page.getByTestId('seo-social-og-url')).toHaveText(url);
   await expect(page.getByTestId('seo-social-twitter-card')).toHaveAttribute('data-missing', 'true');
   await expect(page.getByTestId('seo-social-twitter-image')).toHaveText(`${site.origin}/tw-image.png`);
-  // The cards are drawn from the text, each from its own chain, with a placeholder image and its declared size.
+  // The cards are drawn from the text, each from its own chain, with their own images and declared sizes.
   await expect(page.getByTestId('seo-social-card-title')).toHaveText('Share me: the open graph card');
   await expect(page.getByTestId('seo-social-card-large')).toContainText('What the card says under its headline.');
   await expect(page.getByTestId('seo-social-large-sources')).toHaveText('Title from Open Graph · description from Open Graph · image from Open Graph');
@@ -392,10 +431,13 @@ test('social-fields-without-remote-requests', async () => {
   await expect(page.locator('.seo-social .full-value')).toHaveText(`${site.origin}/og-image.png`);
   await expect(railItem('social')).toHaveAttribute('data-status', 'warn');
   expect(await sidebarElements()).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
-  // Neither the chrome nor the page ever fetched the share images.
-  await page.waitForTimeout(500);
-  expect(site.requests).toContain('/social');
-  expect(site.requests.filter((path) => path === '/og-image.png' || path === '/tw-image.png')).toEqual([]);
+  for (const [kind, width] of [['large', 12], ['summary', 8]] as const) {
+    const img = page.getByTestId('seo-social-card-' + kind).locator('img');
+    await expect(img).toHaveAttribute('src', /^data:image\/png;base64,/);
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(width);
+  }
+  expect(site.requests).toContain('/og-image.png');
+  expect(site.requests).toContain('/tw-image.png');
 });
 
 test('highlight-links-leaves-no-residue', async () => {
@@ -549,7 +591,7 @@ test('page-text-is-inert-in-new-panels', async () => {
     await showPanel(panel);
     // Every row's actions (one open at a time) and every issue open: all the page text the panel can show.
     for (const row of await page.locator('[data-testid="seo-link-row"], [data-testid="seo-image-row"]').all()) {
-      await row.getByRole('button').first().click();
+      await row.locator('.seo-table-main').click();
       expect(await sidebarElements(), panel).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
     }
     for (const toggle of await page.getByTestId('seo-issue-toggle').all()) await toggle.click();

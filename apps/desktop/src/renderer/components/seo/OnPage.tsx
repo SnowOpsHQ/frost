@@ -163,6 +163,7 @@ export function OnPage({
                 <span className="seo-tag" data-level={heading.level}>
                   H{heading.level}
                 </span>
+                {heading.imageOnly && <span className="seo-tag">{heading.text ? 'Image alt' : 'Image'}</span>}
                 {heading.text === '' ? <span className="seo-missing">Empty heading</span> : <PageText value={heading.text} />}
               </li>
             ))}

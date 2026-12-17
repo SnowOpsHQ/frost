@@ -16,7 +16,7 @@ import {
 import { OpenToolInputSchema, PageCommandInputSchema, SeoCopyValueInputSchema } from '@app/specs/command-palette.schema';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { ClearRenderProfileInputSchema, SetRenderProfileInputSchema } from '@app/specs/render-profile.schema.spec';
-import { SeoCopySchemaInputSchema, SeoCopyUrlInputSchema, SeoHighlightInputSchema, SeoLinksCsvInputSchema, SeoTabInputSchema } from '@app/specs/seo-snapshot.spec';
+import { PreviewAnswerSchema, PreviewInputSchema, SeoCopySchemaInputSchema, SeoCopyUrlInputSchema, SeoHighlightInputSchema, SeoLinksCsvInputSchema, SeoTabInputSchema } from '@app/specs/seo-snapshot.spec';
 import { accountRouter } from './account-router';
 import { checksRouter } from './checks-router';
 import { agentRouter } from './agent-router';
@@ -239,6 +239,12 @@ const browserRouter = router({
  * (`seo-compliance.feature.md`). The chrome asks again whenever `browser.watch` reports a new `auditVersion`.
  */
 const seoRouter = router({
+  preview: publicProcedure
+    .use(enforceSender)
+    .use(requireSeo)
+    .input(PreviewInputSchema)
+    .output(PreviewAnswerSchema)
+    .query(({ ctx, input }) => ctx.seo.preview(input)),
   getAudit: publicProcedure
     .use(enforceSender)
     .use(requireSeo)

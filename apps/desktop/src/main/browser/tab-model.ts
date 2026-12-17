@@ -77,6 +77,7 @@ export interface Tab {
   highlightPhrase: string | null;
   /** Main-frame documents committed in this tab (`did-navigate`, reloads too): its `documentSeq`. */
   documentSeq: number;
+  favicon?: { revision: number; urls: string[] };
   state: PageState;
 }
 

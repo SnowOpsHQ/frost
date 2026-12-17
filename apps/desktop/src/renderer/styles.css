@@ -145,15 +145,14 @@ input {
    the tablist, which takes all its room but New tab's, and New tab at its end. New tab never shrinks. The
    tabs share the tablist equally up to 224px each; as room runs out the background tabs shrink to
    --tab-min and the active one to --active-tab-min, then the tablist scrolls; it always shows the active
-   tab, whole, with its flares' and ring's room (--one-tab). It is its own size container (it measures its
+   tab, whole, with focus room (--one-tab). It is its own size container (it measures its
    own width, not the window's). It never drags the window, and clips rather than scrolls, but for the
-   frame's lip under it, which the tablist reaches over (a focused tab's ring). The tablist starts at the
-   end of the frame's rounded top-left corner (the sheet's inset and the frame's radius: FOLDER_TAB). */
+   frame's lip under it, which the tablist reaches over (a focused tab's ring). */
 .page-header {
   /* TAB_MIN_WIDTH_PX and ACTIVE_TAB_MIN_WIDTH_PX (specs/tabs.spec.ts). */
   --tab-min: 84px;
   --active-tab-min: 122px;
-  /* The active tab, whole, with its flares' and ring's room: the least the tablist shows. */
+  /* The active tab, whole, with its focus ring: the least the tablist shows. */
   --one-tab: calc(var(--active-tab-min) + 2 * var(--space-4));
   container-type: inline-size;
   display: flex;
@@ -162,7 +161,7 @@ input {
   gap: var(--space-1);
   min-width: 0;
   height: 40px;
-  padding: 0 var(--space-1) 0 calc(var(--space-1) + var(--r-md));
+  padding: 0 var(--space-1);
   overflow: clip;
   overflow-clip-margin: var(--space-1);
   font: var(--text-body);
@@ -170,21 +169,16 @@ input {
 
 /* The tablist: all the header's room but New tab's (so New tab is at the header's end); its tabs keep
    their 224px while they fit and leave the rest free, then shrink, then it scrolls sideways (no
-   scrollbar). Folder tabs (TAB_STRIP; specs/tabs.feature.md): it is the header's height and the frame's
-   lip more, its tabs stand on the header's foot (the frame's top edge), and it clips at its own box, so a
-   tab scrolled partly out of it is cut above the frame's straight top edge, never over its corner. */
+   scrollbar). Leave space around the selected fill for keyboard focus. */
 .tabs {
   display: flex;
   align-self: flex-start;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-1);
   flex: 1 1 0;
   min-width: var(--one-tab);
   height: calc(100% + var(--space-1));
-  /* Room for a focused tab's ring (--focus-ring reaches 4px out) inside the scrolling tablist: above the
-     tabs, under their feet (the lip), and at either end beside the active tab's flares, as much again
-     where a tab scrolled into view (focus, the active tab) stops. */
-  padding: var(--space-2) var(--space-4) var(--space-1);
+  padding: var(--space-1) var(--space-4) var(--space-2);
   scroll-padding-inline: var(--space-4);
   overflow-x: auto;
   overflow-y: hidden;
@@ -202,19 +196,14 @@ input {
   /* The label to its ×: the active tab's minimum (ACTIVE_TAB_MIN_WIDTH_PX) counts on it. */
   gap: var(--space-1);
   /* An explicit width too: the scrolling tablist sizes itself from its tabs' intrinsic widths. The
-     minimum is TAB_MIN_WIDTH_PX (specs/tabs.spec.ts): the glyph and a few letters of the label, since no
-     favicon tells one narrow tab from another. */
+     minimum is TAB_MIN_WIDTH_PX (specs/tabs.spec.ts): the glyph and a few letters of the label, even without a favicon. */
   flex: 0 1 224px;
   width: 224px;
   min-width: var(--tab-min);
-  /* A folder tab (FOLDER_TAB): its top corners rounded, its foot square on the header's foot. Every tab
-     has the 1px border, transparent but on the active tab, so nothing moves on a switch; the padding is
-     1px less for it, so the label keeps its room. A fill stays inside the border: a hovered tab's never
-     lies on the frame's edge under its foot. */
-  height: var(--h-control);
+  height: var(--h-chip);
   padding: 0 calc(var(--space-2) - 1px) 0 calc(var(--space-1) + var(--space-2) - 1px);
   border: 1px solid transparent;
-  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  border-radius: var(--r-sm);
   background-clip: padding-box;
   color: var(--text-muted);
   transition:
@@ -228,62 +217,12 @@ input {
   color: var(--text);
 }
 
-/* The active tab and the page frame are one surface with one outline (TAB_STRIP; specs/tabs.feature.md,
-   The page header): the frame's --bg-surface, the frame's edge (--page-edge, opaque) round its top and
-   sides, and its fill down to its open foot, over the frame's edge, so nothing lies between them. Its
-   foot has no border, 1px of padding in its place: a border's width snaps to whole device pixels and an
-   offset does not, so at a fractional scale factor the flares (placed from its padding box) would miss
-   the foot. Its fill does not ease in: it shows with its outline, at once (a tab that stops being the
-   active one is a background tab again, whose fill eases out as a hover's does). A
-   2px --text-muted line along its top edge marks it, 3:1 or more off every tab's fill; a focused active tab
-   shows --focus-ring in its place. Forced colours drop the fill, the line and the flares: its border
-   (and the transparent outline) marks the active tab there, a background tab's border is Canvas. It
-   keeps a readable label beside its × (--active-tab-min) while background tabs shrink on to --tab-min. */
+/* A contained selection leaves the Page Frame edge uninterrupted. */
 .tab[data-active='true'] {
-  z-index: 1;
   min-width: var(--active-tab-min);
-  padding-bottom: 1px;
   border-color: var(--page-edge);
-  border-bottom-width: 0;
-  background-color: var(--bg-surface);
-  background-clip: border-box;
-  box-shadow: inset 0 2px 0 var(--text-muted);
+  background-color: var(--bg-selected);
   color: var(--text);
-  outline: 1px solid transparent;
-  outline-offset: -1px;
-  transition: color var(--dur-fast) var(--ease-out);
-}
-
-/* The flares: a --r-sm square on either side of the active tab's foot, its curve drawn in the frame's
-   edge from the tab's side (its right or left column is the tab's border's) round to the frame's top edge
-   (its foot is the tab's foot: the foot of its padding box, which has no border under it), filled outside
-   the curve with the frame's --bg-surface, which also covers the tab's border and the frame's edge there.
-   The fill is a box-shadow clipped to the square. */
-.tab[data-active='true']::before,
-.tab[data-active='true']::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: var(--r-sm);
-  height: var(--r-sm);
-  border: 0 solid var(--page-edge);
-  border-bottom-width: 1px;
-  clip-path: inset(0);
-  pointer-events: none;
-}
-
-.tab[data-active='true']::before {
-  right: 100%;
-  border-right-width: 1px;
-  border-bottom-right-radius: var(--r-sm);
-  box-shadow: calc(var(--r-sm) / 2) calc(var(--r-sm) / 2) 0 calc(var(--r-sm) / 2) var(--bg-surface);
-}
-
-.tab[data-active='true']::after {
-  left: 100%;
-  border-left-width: 1px;
-  border-bottom-left-radius: var(--r-sm);
-  box-shadow: calc(-1 * var(--r-sm) / 2) calc(var(--r-sm) / 2) 0 calc(var(--r-sm) / 2) var(--bg-surface);
 }
 
 @media (forced-colors: active) {
@@ -293,11 +232,6 @@ input {
 
   .tab[data-active='true'] {
     border-color: var(--page-edge);
-  }
-
-  .tab[data-active='true']::before,
-  .tab[data-active='true']::after {
-    display: none;
   }
 }
 
@@ -321,12 +255,6 @@ input {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
-}
-
-/* The ring goes round the whole tab, its foot's part on the frame's lip: the flares would cut its sides. */
-.tab:has(.tab-main:focus-visible)::before,
-.tab:has(.tab-main:focus-visible)::after {
-  display: none;
 }
 
 .tab-glyph {
@@ -1466,6 +1394,10 @@ input {
   border-radius: var(--r-lg);
   background: var(--bg-sheet);
   box-shadow: var(--e-sheet);
+}
+
+.seo-rail-settings {
+  margin-top: auto;
 }
 
 .seo-rail-item {
@@ -3411,7 +3343,7 @@ input {
   padding: var(--space-1) var(--space-2) var(--space-3);
 }
 
-/* Social: share cards drawn from the tags, with a placeholder for the image. */
+/* Social: share cards drawn from the tags, with a bounded raster preview. */
 .seo-preview-note {
   margin: 0 0 var(--space-3);
 }
@@ -5900,8 +5832,7 @@ input {
    width). --bg-sheet at --r-lg with --e-sheet, clipped to its corners; its forced-colours edge is a
    transparent outline outside the box, so its inset is exactly PAGE_SHEET_INSET. It holds the page
    header and, under it, the page frame. It declares the frame's edge (PAGE_FRAME.edgeColour), which the
-   frame and the active tab both draw: --text at 12% over --bg-sheet, an opaque colour, so where the
-   frame's ring, the tab's border and its flares meet or overlap the line keeps one strength. */
+   frame and the active tab both draw: --text at 12% over --bg-sheet. */
 .page-sheet {
   --page-edge: color-mix(in srgb, var(--text) 12%, var(--bg-sheet));
   display: flex;
@@ -5917,7 +5848,7 @@ input {
 }
 
 /* The page frame (specs/workspace-layout.feature.md, The page frame): everything between the tabs and the
-   page, inside one outline that the active tab joins. --bg-surface at --r-md, PAGE_SHEET_INSET in from the
+   page, inside one outline. --bg-surface at --r-md, PAGE_SHEET_INSET in from the
    sheet's sides and foot (one margin, in one place, that a collapsed page area cannot double); its top is
    the lip (PAGE_FRAME.lip). Its edge is a 1px --page-edge ring outside its box (the page card inside keeps
    the sheet's inset), its forced-colours edge a transparent outline. It clips its content to its corners.
@@ -6543,7 +6474,7 @@ input {
 }
 
 /* It takes the page header's place, which may wrap to more rows while it is open. It starts --space-1 in
-   from the sheet (the folder tabs' start, at the frame's corner, is the tablist's, not the field's). */
+   from the sheet. */
 .page-header[data-mode='custom'] {
   flex-wrap: wrap;
   height: auto;
@@ -8418,6 +8349,16 @@ input {
   .devtools {
     max-height: calc(100% - var(--devtools-page-min) - var(--space-1));
     margin-top: var(--space-1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .devtools {
+    --exit-y: var(--space-3);
+  }
+
+  .devtools-body {
+    animation: sheet-in var(--dur-base) var(--ease-out) backwards;
   }
 }
 
@@ -12143,8 +12084,9 @@ input {
 }
 
 .seo-images .seo-table-title.seo-mono {
-  overflow-wrap: anywhere;
-  white-space: normal;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .seo-speed .seo-speed-metrics {
@@ -12307,4 +12249,196 @@ input {
   place-items: center;
   width: var(--h-chip);
   height: var(--h-chip);
+}
+
+/* Keep the native Page Card at stable bounds. Only chrome content moves. */
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-stack [data-exiting] {
+    opacity: 0;
+    animation: dock-out var(--dur-fast) var(--ease-out) backwards;
+  }
+
+  .seo-panel {
+    --exit-x: calc(-1 * var(--space-3));
+  }
+
+  .page-column > :is(.projects-sheet, .history-sheet, .settings-sheet, .help-sheet, .shot-editor-sheet),
+  .seo-body {
+    animation: sheet-in var(--dur-base) var(--ease-out) backwards;
+  }
+
+  .seo-body {
+    animation-duration: var(--dur-fast);
+  }
+}
+
+@keyframes dock-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--exit-x, 0px), var(--exit-y, 0px));
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-1));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab, .tool, .seo-rail-item {
+    transition: none;
+  }
+}
+
+/* Bounded raster previews. A missing image keeps the same slot as a loaded one. */
+.tab-favicon,
+.image-thumbnail-content {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.tab-favicon img,
+.image-thumbnail img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.tab-favicon img {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.seo-card-thumb {
+  position: relative;
+}
+
+.social-picture,
+.social-picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.image-row-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-1) var(--space-2);
+}
+
+.image-thumbnail {
+  flex: none;
+  width: var(--w-rail);
+  height: var(--w-rail);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--bg-subtle);
+  box-shadow: var(--e-ring);
+  color: var(--text-faint);
+  cursor: zoom-in;
+}
+
+.image-thumbnail:enabled,
+.image-preview img {
+  background-color: color-mix(in srgb, var(--bg-sheet) 54%, var(--text));
+}
+
+.image-thumbnail:disabled {
+  cursor: default;
+}
+
+.image-thumbnail:enabled:hover,
+.image-thumbnail:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.image-thumbnail-content {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+/* A native WebContentsView sits above HTML even in the top layer. A zero-sized Page
+   Card tells main to take it out of the way, as it does for Page-Column Sheets. */
+.workspace:has(.image-preview[open]) .page-column > .page-area {
+  display: none;
+}
+
+.image-preview {
+  width: fit-content;
+  min-width: min(86vw, 320px);
+  max-width: min(86vw, 960px);
+  padding: 0;
+  border: 1px solid var(--divider);
+  border-radius: var(--r-lg);
+  background: var(--bg-sheet);
+  color: var(--text);
+  box-shadow: var(--e-overlay);
+  font: var(--text-body);
+}
+
+.image-preview::backdrop {
+  background: rgb(0 0 0 / 0.52);
+}
+
+.image-preview-content {
+  display: flex;
+  flex-direction: column;
+  max-height: 86vh;
+}
+
+.image-preview header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.image-preview header bdi {
+  flex: 1;
+  width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.image-preview header span,
+.image-preview footer {
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.image-preview img {
+  align-self: center;
+  max-width: 100%;
+  min-height: 0;
+  max-height: 70vh;
+  object-fit: contain;
+}
+
+.image-preview footer {
+  contain: inline-size;
+  padding: var(--space-4);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .image-preview[open] {
+    animation: sheet-in var(--dur-base) var(--ease-out) backwards;
+  }
 }

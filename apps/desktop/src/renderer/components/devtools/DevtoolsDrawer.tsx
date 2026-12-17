@@ -1,3 +1,4 @@
+import { useExitPresence } from '../../hooks/useExitPresence';
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 import { DEVTOOLS_HEIGHT, DEVTOOLS_TABS, type DevtoolsTabId } from '@app/specs/devtools.spec';
@@ -48,6 +49,7 @@ export function DevtoolsDrawer({
   const drawer = useDevtoolsDrawer(state?.devtoolsToggleSeq);
   const { open, height, setHeight, tab: shown, setTab, setOpen, focusSeq } = drawer;
   const root = useRef<HTMLElement>(null);
+  const present = useExitPresence(open, root);
   const tabButtons = useRef(new Map<DevtoolsTabId, HTMLButtonElement>()).current;
   const drag = useRef<{ readonly pointer: number; readonly y: number; readonly height: number } | null>(null);
   // The issues tab needs no data from main; the others follow the tab's devtools version.
@@ -58,7 +60,7 @@ export function DevtoolsDrawer({
     if (focusSeq > 0) tabButtons.get(shown)?.focus();
   }, [focusSeq]);
 
-  if (!open) return null;
+  if (!present) return null;
 
   /** The workspace stack's height, the workspace's and the drawer's together (the clamp's reference); 0 before layout. */
   // What the drawer and the page share: the stack less the gap the drawer's sheet stands under the row.
@@ -103,7 +105,7 @@ export function DevtoolsDrawer({
   const shownHeight = clampHeight(height, column());
 
   return (
-    <section className="devtools" data-testid="devtools" aria-label="SEO devtools" ref={root}>
+    <section className="devtools" data-testid="devtools" aria-label="SEO devtools" ref={root} inert={!open} data-exiting={!open ? true : undefined}>
       <div
         className="devtools-resize"
         data-testid="devtools-resize"

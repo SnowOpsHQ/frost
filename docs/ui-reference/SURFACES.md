@@ -11,14 +11,14 @@ Canonical working vocabulary for every user-facing surface in **frost**. Use the
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
 │ Chrome Row (doubles as titlebar & window drag region on macOS / Windows)   │
-│  [Back Forward Reload]   [Render Control | Badge | Address Input]  [S A ⚙] │
+│  [SEO Projects ‹ › ↻]   [Render Control | Badge | Address Input]    [AI] │
 ├────────────────────────────────────────────────────────────────────────────┤
 │ Chrome Bands (collapsed when inactive): Permission · Find · Update Notice  │
 ├─────┬─────────────┬──────────────────────────────────────────┬─────────────┤
 │ SEO │  SEO Sheet  │ Page Sheet                               │ Agent Panel │
 │Rail │ (resizable, │ ┌─ Page Header: [Tab Strip] [+] ───────┐ │ (on-demand, │
 │     │ collapsible)│ │  (swaps to Custom Render Field)      │ │  resizable) │
-│     │             │ ├─ Page Frame (lip + shared tab edge)  │ │             │
+│     │             │ ├─ Page Frame  │ │             │
 │     │             │ │  ├─ Render Notes Row (when open)     │ │             │
 │     │             │ │  └─ Page Column                      │ │             │
 │     │             │ │      ├─ Top Band: Command Palette /  │ │             │
@@ -41,7 +41,7 @@ Page Sheet (--r-lg, --bg-sheet)
 ├── Page Header
 │   ├── Normal mode: Tab Strip (+ Location / Profile badges) + New Tab (+)
 │   └── Custom mode: Custom Render Field (replaces header while editing UA / location)
-└── Page Frame (--r-md, --bg-surface; active folder tab joins its top lip)
+└── Page Frame (--r-md, --bg-surface)
     ├── Render Notes Row (optional band; shrinks Page Column below)
     └── Page Column
         ├── Page-Column Band (Command Palette or Projects Capture Run Band; shrinks Page Card)
@@ -60,7 +60,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Workspace** | The horizontal row of floating **Workspace Sheets** sitting on `--bg-window`, separated by `WORKSPACE_GAP`: **SEO Rail**, **SEO Sheet**, **Page Sheet**, and **Agent Panel**. | `--bg-window` canvas | `specs/workspace-layout.feature.md` |
 | **Workspace Sheet** | Any top-level rounded container in the Workspace row (**SEO Rail**, **SEO Sheet**, **Page Sheet**, **Agent Panel**). | `--r-lg`, `--e-sheet` | `specs/workspace-layout.feature.md` |
 | **Page Sheet** | The center Workspace Sheet containing the **Page Header** and **Page Frame**. | `--r-lg`, `--bg-sheet` | `apps/desktop/src/renderer/App.tsx`, `PageHeader.tsx` |
-| **Page Frame** | The `--bg-surface` surface inside the Page Sheet that the active folder tab joins into; holds the **Render Notes Row** and the **Page Column**. | `--r-md`, `--page-edge` | `specs/workspace-layout.feature.md` |
+| **Page Frame** | The `--bg-surface` surface inside the Page Sheet; holds the **Render Notes Row** and the **Page Column**. | `--r-md`, `--page-edge` | `specs/workspace-layout.feature.md` |
 | **Page Card** (`.page-area`) | The rectangle inside the Page Column over which main positions the active tab’s native `WebContentsView` (clipped to `--r-md`), or where frost draws a **Page Fallback**. | `--r-md`, `--bg-surface` | `apps/desktop/src/renderer/components/PagePanels.tsx` |
 | **Page-Column Band** | A surface that shares vertical height *above* the Page Card (shrinking the native view rather than overlaying it): **Command Palette**, **Render Notes Row**, **Projects Capture Run Band**. | Inside Page Frame | `CommandPalette.tsx`, `RenderControl.tsx`, `Projects.tsx` |
 | **Page-Column Sheet** | A full-height view that replaces the Page Card inside the Page Column (one open at a time): History, Projects, Screenshot Editor, App Settings, Site Crawl, AI Answers, and the Help sheets. | `--r-md`, no ring | `apps/desktop/src/renderer/App.tsx` |
@@ -75,10 +75,10 @@ Page Sheet (--r-lg, --bg-sheet)
 
 | Surface | Role & Contents | File(s) / Spec |
 |---|---|---|
-| **Navigation Group** | Back, Forward, Reload / Stop buttons at the leading end of the Chrome Row. | `ChromeRow.tsx` · `tabs.feature.md` |
+| **Navigation Group** | SEO Sheet toggle, Projects, Back, Forward and Reload / Stop at the leading end of the Chrome Row. | `ChromeRow.tsx` · `tabs.feature.md` |
 | **Address Bar** | Leading **Render Control**, security badge (lock / not-secure / search), and URL/search input. | `AddressBar.tsx` · `browser-chrome.feature.md` |
 | **Render Control** | Leading button inside the Address Bar that opens the native **Render Popup Menu** for per-tab profiles and overrides. | `RenderControl.tsx` · `render-profile.feature.md` |
-| **Toggle Group** | Right-end Chrome Row controls (`.chrome-tools`): SEO Sidebar toggle, AI Agent toggle (with status/approval badge), and Settings gear button. | `ChromeRow.tsx`, `AgentToggle.tsx` |
+| **Toggle Group** | Right-end Chrome Row controls (`.chrome-tools`): Agent Panel toggle with status/approval badge. | `ChromeRow.tsx`, `AgentToggle.tsx` |
 | **Loading Line** | Indeterminate/active progress bar along the bottom edge of the Chrome Row. | `ChromeRow.tsx` |
 | **Permission Prompt Bar** | Chrome Band asking per-origin Allow / Block for notifications, geolocation, camera/mic, or clipboard-read. | `PermissionBar.tsx` · `permissions.feature.md` |
 | **Find Bar** | Chrome Band for active-tab in-page search (`Mod+F`, next/prev, match count). | `FindBar.tsx` · `browser-polish.feature.md` |
@@ -91,7 +91,7 @@ Page Sheet (--r-lg, --bg-sheet)
 ### Layer 2 — Workspace Docks
 
 #### Left Dock: SEO Sidebar (`SeoSidebar.tsx` · `specs/seo-sidebar.spec.ts`)
-- **SEO Rail**: Persistent vertical icon strip at the window’s left edge with per-panel status dots (`pass` / `warn` / `error`), hover tooltips, pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
+- **SEO Rail**: Persistent vertical icon strip with App Settings at the foot with per-panel status dots (`pass` / `warn` / `error`), hover tooltips, pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
 - **SEO Sheet**: Collapsible, resizable pane beside the rail hosting **16 SEO Panels** (in rail order):
 
 | # | SEO Panel | Rail Dot? | Key Sub-Surfaces & Embedded Cards | File(s) |
@@ -100,8 +100,8 @@ Page Sheet (--r-lg, --bg-sheet)
 | 2 | **On-Page** | Yes | Title & meta description length meters, key page facts, heading counts & outline (with highlight toggle) | `seo/OnPage.tsx` |
 | 3 | **Content** | Yes | **Snippet Editor** (desktop/mobile pixel-budget previews & drafts), Target Query checklist, **Content GSC Targets**, n-grams, readability, **AI Quality Row** | `seo/Content.tsx`, `seo/SnippetEditor.tsx`, `seo/ContentGscTargets.tsx` |
 | 4 | **Links** | Yes | Link counts, type/rel/text filters, CSV export, link highlights, on-request **Link Checks** | `seo/Links.tsx`, `seo/LinkChecks.tsx` |
-| 5 | **Images** | Yes | Alt/dimension/file-size/lazy audit list, filters, CSV export, lazy-image highlight | `seo/Images.tsx` |
-| 6 | **Social** | Yes | Open Graph & Twitter card frost-drawn previews and tag tables | `seo/Social.tsx` |
+| 5 | **Images** | Yes | Thumbnails, image preview dialog, alt/dimension/file-size/lazy audit list, filters, CSV export, lazy-image highlight | `seo/Images.tsx` |
+| 6 | **Social** | Yes | Open Graph & Twitter card image previews and tag tables | `seo/Social.tsx` |
 | 7 | **Schema** | Yes | JSON-LD / Microdata / RDFa Lite cards, Tree/Raw views, Copy JSON-LD | `seo/Schema.tsx` |
 | 8 | **Indexability** | Yes | Combined verdict, HTTP response/headers, robots directives, canonical, robots.txt, hreflang, **Sitemap Checks**, return-link checks | `seo/Indexability.tsx`, `seo/SitemapChecks.tsx` |
 | 9 | **Page Speed** | Yes | Core Web Vitals (Live / At audit time), navigation timing, request/host breakdown, DOM size, Re-measure | `seo/Speed.tsx` |
@@ -133,7 +133,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 ### Layer 3 — Center: Page Sheet, Bands, Page-Column Sheets & Page Fallbacks
 
 #### Page Header & Frame Controls
-- **Tab Strip** (`TabStrip.tsx`): Folder-style tabs with loading spinner, profile indicator, **Location Badge** (`location.css`), and close button, followed by the **New Tab** (`+`) button.
+- **Tab Strip** (`TabStrip.tsx`): Rounded tabs with favicon, loading spinner, profile indicator, **Location Badge** (`location.css`), and close button, followed by the **New Tab** (`+`) button.
 - **Custom Render Field** (`RenderControl.tsx` inside `PageHeader.tsx`): Temporarily replaces the Tab Strip inside the Page Header while entering a custom User Agent or geolocation.
 - **Render Notes Row** (`RenderControl.tsx` inside `.page-frame`): Contextual band under the frame lip listing active render profile / per-tab override notes, Reload to apply, and Reset.
 
@@ -215,7 +215,7 @@ Use these distinctions whenever a term is overloaded in the codebase:
    - **Page Fallbacks (Error View / Crash View)** — avoid calling them “panels” in prose even though the internal React components are `ErrorPanel` / `CrashPanel`.
    - **Devtools Tab** — one of the 5 views inside the SEO Devtools Drawer.
 4. **“Settings” (3 distinct scopes — always qualify):**
-   - **App Settings** — the Page-Column Sheet (`Mod+,` / Chrome Row gear; 7 sections).
+   - **App Settings** — the Page-Column Sheet (`Mod+,` / SEO Rail gear; 7 sections).
    - **Agent Settings** — the internal view inside the Agent Panel (model routes, including installed programs, reasoning, retention, MCP).
    - **Project Settings** — the tab inside the Projects Sheet (site, competitors, cadence).
 5. **“Page Card” vs. “Page Type Card”:**

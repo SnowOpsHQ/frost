@@ -603,23 +603,17 @@ test('tab-strip-sets-tabs-off-the-strip', () => {
   for (const theme of THEME_NAMES) {
     const strip = colourIn(theme, TAB_STRIP.strip);
     expect(strip[3], `${TAB_STRIP.strip} is opaque (${theme})`).toBe(1);
-    const active = colourIn(theme, TAB_STRIP.active);
-    expect(active[3], `${TAB_STRIP.active} is opaque (${theme})`).toBe(1);
+    const frame = colourIn(theme, TAB_STRIP.frame);
+    expect(frame[3], `${TAB_STRIP.frame} is opaque (${theme})`).toBe(1);
     const inkColour = colourIn(theme, ink);
     expect(inkColour[3], `${ink} is opaque (${theme})`).toBe(1);
     const edge = composite([inkColour[0], inkColour[1], inkColour[2], percent / 100] as unknown as Rgba, colourIn(theme, base));
     // A hovered tab's fill, composited over the strip (it is translucent).
     const hover = composite(colourIn(theme, TAB_STRIP.hover), strip);
     expect(contrastRatio(edge, strip), `the edge on the strip (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minEdgeOnStrip);
-    expect(contrastRatio(edge, active), `the edge on the active tab and the frame (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minEdgeOnActive);
+    expect(contrastRatio(edge, frame), `the edge on the frame (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minEdgeOnFrame);
     expect(contrastRatio(hover, strip), `hovered tab on the strip (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minHoverOnStrip);
-    // The active tab's cue that is not fill (WCAG 1.4.11): off its own fill, a hovered tab's and the strip
-    // (an inactive tab has no fill: the strip).
-    const indicator = composite(colourIn(theme, TAB_STRIP.activeIndicator), strip);
-    for (const [fill, colour] of [['the active tab', active], ['a hovered tab', hover], ['the strip', strip]] as const) {
-      // Soft: every pair that misses is reported, not only the first.
-      expect.soft(contrastRatio(indicator, colour), `${TAB_STRIP.activeIndicator} on ${fill} (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minIndicator);
-    }
+    expect(contrastRatio(colourIn(theme, '--text'), colourIn(theme, TAB_STRIP.active))).toBeGreaterThanOrEqual(4.5);
     const css = read('styles.css');
     // The stylesheet draws those fills: the strip, the frame, a hovered and the active tab, and nothing on
     // the header, the tablist or a tab at rest.
@@ -628,15 +622,13 @@ test('tab-strip-sets-tabs-off-the-strip', () => {
       const state = `${theme}, ${context.name}`;
       expect(at(TAB_STRIP.stripElement, 'background'), `the strip's background (${state})`).toBe(`var(${TAB_STRIP.strip})`);
       expect(at(TAB_STRIP.stripElement, PAGE_FRAME.edgeProperty), `the edge's declaration (${state})`).toBe(PAGE_FRAME.edgeColour);
-      expect(at(TAB_STRIP.frameElement, 'background'), `the frame's background (${state})`).toBe(`var(${TAB_STRIP.active})`);
+      expect(at(TAB_STRIP.frameElement, 'background'), `the frame's background (${state})`).toBe(`var(${TAB_STRIP.frame})`);
       expect(at(TAB_STRIP.hoveredTab, 'background-color'), `a hovered tab's fill (${state})`).toBe(`var(${TAB_STRIP.hover})`);
       expect(at(TAB_STRIP.hoveredTab, 'background-clip'), `a hovered tab's fill stays off the frame's edge (${state})`).toBe('padding-box');
       for (const element of [TAB_STRIP.activeTab, TAB_STRIP.activeTabHovered]) {
         expect(at(element, 'background-color'), `the active tab's fill, hovered or not (${state})`).toBe(`var(${TAB_STRIP.active})`);
-        expect(at(element, 'background-clip'), `the active tab's fill covers the frame's edge under its foot (${state})`).toBe('border-box');
-        expect(at(element, 'border-color'), `the active tab's edge (${state})`).toBe(TAB_STRIP.activeBorder);
-        // ... and the indicator is really drawn, its whole term, also under the pointer.
-        expect(at(element, 'box-shadow'), `the active tab's box-shadow (${state})`).toBe(TAB_STRIP.activeIndicatorShadow);
+        expect(at(element, 'border-color'), state).toBe(TAB_STRIP.activeBorder);
+        expect(() => at(element, 'box-shadow')).toThrow('no box-shadow');
       }
       for (const element of TAB_STRIP.unfilled) {
         for (const property of ['background', 'background-color', 'background-image']) {
@@ -644,13 +636,9 @@ test('tab-strip-sets-tabs-off-the-strip', () => {
         }
       }
     }
-    expect(TAB_STRIP.activeIndicatorShadow).toContain(`var(${TAB_STRIP.activeIndicator})`);
-    // Forced colours: an inactive tab's border is Canvas (its transparent one would be drawn), the active tab's
-    // is drawn; the flares (their fill a box-shadow, which forced colours drop) are not.
     const forced = { name: 'forced colours', forced: true } as const;
     expect(resolveOnElement(css, ['.tab'], 'border-color', theme, forced)).toBe('Canvas');
     expect(resolveOnElement(css, ['.tab', ".tab[data-active='true']"], 'border-color', theme, forced)).toBe(TAB_STRIP.activeBorder);
-    for (const flare of ["::before", "::after"]) expect(resolveOnElement(css, [`.tab[data-active='true']${flare}`], 'display', theme, forced)).toBe('none');
   }
 });
 

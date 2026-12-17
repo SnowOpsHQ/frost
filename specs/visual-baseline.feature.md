@@ -49,7 +49,7 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 ## States (`CAPTURES` in the test; each from the flow of the suite named)
 | Baseline | Test | State | Flow copied from |
 | --- | --- | --- | --- |
-| `new-tab` | new-tab | a fresh profile's empty tab: Start Search, sample invitation, the SEO Sheet’s hint | `seo-sidebar` empty-tab-shows-hint |
+| `new-tab` | new-tab | a fresh profile's Start Search and sample invitation with the SEO Sheet and Agent Panel closed | `seo-sidebar` empty-tab-shows-hint |
 | `new-tab-jump-back-in` | jump-back-in-and-history | the new tab after five visits with Jump Back In and no invitation | `browser-polish` new-tab-page-jump-back-in |
 | `history` | jump-back-in-and-history | the History sheet listing the same visits | `browser-polish` history-lists-searches-deletes-clears |
 | `seo-overview` | seo-overview | the guide page, Overview with ranked fixes, notices, health and AI readiness | `seo-sidebar` good-page-scores-high |
@@ -144,8 +144,9 @@ fails by name rather than as an image difference. Then every capture waits until
   visual.css). A transient message (the palette's status pill) is waited out, not captured.
 - **Order independence.** In the shared app each state starts from one tab, every sheet, bar and
   drawer closed, no render profile and no overrides (the Browser menu's two Reset items, so no notes
-  row), the custom field closed, `Menu.popup` its own again, the sidebar open, and the SEO panel's
-  scroller (`.seo-body`) back at the top (the
+  row), the custom field closed, `Menu.popup` its own again, the SEO Sheet open, and both the SEO Rail
+  (`.seo-rail-list`) and SEO Sheet (`.seo-body`) scrolled to the top. Opening Inspector in one
+  state must not change which rail buttons appear beside the SEO Devtools Drawer in the next (the
   Settings and Projects sheets are closed, so their scrollers start at the top when reopened).
 - **Runs end before capture.** The crawl runs to Done on a fixed site, one fetch at a time (so its
   order, counts and bytes are fixed); the AI answers come from `fake-data-api.ts`'s fixed answers;

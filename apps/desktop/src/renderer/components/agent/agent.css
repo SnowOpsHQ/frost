@@ -1047,3 +1047,13 @@
   min-width: 0;
   padding: 2px var(--space-1);
 }
+
+.agent {
+  --exit-x: var(--space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent .agent-main {
+    animation: none;
+  }
+}

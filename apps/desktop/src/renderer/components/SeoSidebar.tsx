@@ -1,3 +1,6 @@
+import { SETTINGS_BUTTON } from '@app/specs/account-settings.spec';
+import { requestSettings } from '../settings-open';
+import { useExitPresence } from '../hooks/useExitPresence';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
@@ -29,6 +32,7 @@ import {
   PinIcon,
   ReloadIcon,
   SchemaIcon,
+  SettingsIcon,
   SocialIcon,
   SpeedIcon,
 } from '../icons';
@@ -395,6 +399,16 @@ function Rail({
             <span className="seo-rail-label">{MORE_PANELS_LABEL}</span>
           </button>
         ) : null}
+        <button
+          type="button"
+          className="tool seo-rail-settings"
+          data-testid={SETTINGS_BUTTON.testId}
+          aria-label={SETTINGS_BUTTON.label}
+          title={SETTINGS_BUTTON.title}
+          onClick={() => requestSettings(SETTINGS_BUTTON.section)}
+        >
+          <SettingsIcon />
+        </button>
       </nav>
       {tip ? (
         <div className="seo-rail-tip" data-testid="seo-rail-tip" role="presentation" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>
@@ -616,7 +630,9 @@ export function SeoSidebar({
   const railItems = useRef(new Map<SeoPanelId, HTMLButtonElement>()).current;
   const moreButton = useRef<HTMLButtonElement | null>(null);
   const aside = useRef<HTMLElement>(null);
-  const { separator } = usePaneLayout('sidebar', open, aside);
+  const sheet = useRef<HTMLDivElement>(null);
+  const present = useExitPresence(open, sheet);
+  const { separator } = usePaneLayout('sidebar', present && !folded, aside);
   const [unpinned, togglePinned] = useSidebarPins();
   // Focus for a panel's rail item once it is rendered (an unpinned panel's item appears only once it is open).
   const focusItem = useRef<SeoPanelId | null>(null);
@@ -711,8 +727,8 @@ export function SeoSidebar({
         itemRefs={railItems}
         moreRef={moreButton}
       />
-      {open || folded ? (
-        <div hidden={folded} className="seo-panel" data-testid="seo-panel" data-panel={panel}>
+      {present || folded ? (
+        <div ref={sheet} hidden={folded} inert={!open} data-exiting={!open && !folded ? true : undefined} className="seo-panel" data-testid="seo-panel" data-panel={panel}>
           <header className="seo-head">
             <div className="seo-head-text">
               <h2 className="seo-head-title">{current.label}</h2>
@@ -810,7 +826,7 @@ export function SeoSidebar({
               <ChevronIcon /> Back to findings
             </button>
           ) : null}
-          <div ref={body} className="seo-body">
+          <div key={panel} ref={body} className="seo-body">
             {sample ?? (
               <SheetStatus.Provider value={setToolStatus}>
                 <PanelBody

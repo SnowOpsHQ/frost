@@ -96,6 +96,13 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
     ctx.pageSettled(tab, 'in-page');
   });
   listen('did-finish-load', () => ctx.pageSettled(tab, 'load'));
+  listen('page-favicon-updated', (_event: unknown, icons: string[]) => {
+    if (!tab.documentSeq || tab.crashed || tab.error || !Array.isArray(icons)) return;
+    const urls = icons.slice(0, 8).filter((url) => typeof url === 'string' && url.length <= 8192 && (isWebUrl(url) || url.startsWith('data:image/'))).slice(0, 3);
+    if (urls.join('\n') === (tab.favicon?.urls.join('\n') ?? '')) return;
+    tab.favicon = { revision: (tab.favicon?.revision ?? 0) + 1, urls };
+    ctx.changed();
+  });
   listen('page-title-updated', () => {
     const url = view.webContents.getURL();
     if (session && tab.error === null && !tab.crashed && tab.state.title !== '' && isWebUrl(url)) session.updateVisitTitle(url, tab.state.title);
@@ -111,6 +118,7 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
     // Loading what was open at the last launch (its saved URL) is not a new visit.
     const restoring = tab.restored !== null && url === tab.restored.url;
     tab.documentSeq += 1;
+    delete tab.favicon;
     tab.error = null;
     tab.restored = null;
     tab.exitRequested = false;

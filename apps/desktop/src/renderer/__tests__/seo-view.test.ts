@@ -3,9 +3,9 @@
 import { describe, expect, test } from 'vitest';
 import type { Finding, SchemaEntity, SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import { TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
-import { LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS, SIDEBAR_DEFAULT_OPEN } from '@app/specs/seo-sidebar.spec';
+import { LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
-import { declaredSize, entityIndex, errorExcerpt, firstShown, formatSize, moreShown, openByDefault, rawSegments, highlightToClear, isolatedTooltip, lengthIndicator, linkQuery, openableUrl, oversizeRatio, railStatuses, schemaTypeSummary, shownResponse, sidebarOpenFromStorage, UNTYPED_LABEL } from '../seo-view';
+import { declaredSize, entityIndex, errorExcerpt, firstShown, formatSize, moreShown, openByDefault, rawSegments, highlightToClear, isolatedTooltip, lengthIndicator, linkQuery, openableUrl, oversizeRatio, railStatuses, schemaTypeSummary, shownResponse, UNTYPED_LABEL } from '../seo-view';
 
 function finding(severity: Finding['severity'], category: Finding['category']): Finding {
   return { ruleId: 'title-missing', category, severity, title: 't', why: 'w', fix: 'f', details: { facts: [], samples: [] } };
@@ -16,12 +16,6 @@ function ready(url: string, findings: Finding[]): SeoAuditResponse {
 }
 
 describe('seo view helpers', () => {
-  test('sidebar-open-from-storage', () => {
-    expect(sidebarOpenFromStorage('1')).toBe(true);
-    expect(sidebarOpenFromStorage('0')).toBe(false);
-    for (const other of [null, '', 'true', 'false', '2', ' 1']) expect(sidebarOpenFromStorage(other), String(other)).toBe(SIDEBAR_DEFAULT_OPEN);
-  });
-
   test('length-indicator', () => {
     expect(lengthIndicator(null, TITLE_MIN_CHARS, TITLE_MAX_CHARS)).toBe('missing');
     expect(lengthIndicator(0, TITLE_MIN_CHARS, TITLE_MAX_CHARS)).toBe('missing');

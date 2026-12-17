@@ -5,7 +5,7 @@ import type { PageCommand } from '@app/specs/page-commands.spec';
 import type { PermissionDecision } from '@app/specs/permissions.spec';
 import type { RenderProfile } from '@app/specs/render-profile.spec';
 import type { HighlightMode } from '@app/specs/seo-sidebar.spec';
-import type { SeoCopyUrlInput } from '@app/specs/seo-snapshot.spec';
+import type { PreviewInput, SeoCopyUrlInput } from '@app/specs/seo-snapshot.spec';
 import type { AccountService } from './account-service';
 import type { ChecksService } from './checks-service';
 import type { AgentService } from './agent-service';
@@ -135,6 +135,7 @@ export interface SeoService {
    * open tab: never an error).
    */
   getAudit(tabId: number): SeoAuditResponse;
+  preview(input: PreviewInput): Promise<string | null>;
   /** Audits the tab again at once; `false` (a no-op) when it shows nothing auditable or names no tab. */
   rerun(tabId: number): boolean;
   /**

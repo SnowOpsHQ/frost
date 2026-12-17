@@ -1,6 +1,7 @@
+import type { createImagePreview } from '../seo/image-preview';
 import type { SavedSession } from '@app/db';
 import type { BrowserService, SeoService, TabOverridesService } from '@app/ipc-contract';
-import { copyValueOf, filterLinks, formatJson, missingAltSource, linkTargetKey, linksCsv, pageUrls } from '@app/seo-core';
+import { copyValueOf, filterLinks, formatJson, missingAltSource, linkTargetKey, linksCsv, pageUrls, socialPreview } from '@app/seo-core';
 import { APP_WINDOW_TITLE, MAX_TABS, WINDOW_TITLE_SEPARATOR, type BrowserState, type Notice, type NoticeKind } from '@app/specs/browser.spec';
 import { OPEN_IN_TEMPLATES, type OpenInTemplateId, type OpenToolResult, type PaletteReturnFocus } from '@app/specs/command-palette.spec';
 import { isPublicAddress, openInUrl } from '@app/specs/open-in.spec';
@@ -237,6 +238,7 @@ export interface BrowserControllerOptions {
    * page's audit stays `pending`).
    */
   readonly seo?: TabAuditsOptions;
+  readonly preview?: ReturnType<typeof createImagePreview>;
   /**
    * Draws or removes the SEO highlight overlay in a tab's page and waits for it to end
    * (`runHighlight` / `watchHighlight` in `../seo/highlight.ts`). Without it `seo.setHighlight` is a
@@ -326,7 +328,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
 
   const snapshot = (): BrowserState => ({
     version: stateWatch.version(),
-    tabs: strip.tabs.map((tab) => ({ ...tab.state, error: tab.state.error && { ...tab.state.error }, permissionPrompt: prompts.promptFor(tab.id), auditVersion: audits.version(tab.id) + a11y.version(tab.id), highlight: tab.highlight, highlightPhrase: tab.highlightPhrase, renderProfile: renderProfiles.state(tab), ...tabOverrides.state(tab), overridesStatus: tabOverrides.cookiesFailed(tab) ? 'failed' : renderProfiles.overridesStatus(tab), ...(tab.location ? { location: { ...tab.location } } : {}) })),
+    tabs: strip.tabs.map((tab) => ({ ...tab.state, ...(tab.favicon ? { faviconRevision: tab.favicon.revision } : {}), error: tab.state.error && { ...tab.state.error }, permissionPrompt: prompts.promptFor(tab.id), auditVersion: audits.version(tab.id) + a11y.version(tab.id), highlight: tab.highlight, highlightPhrase: tab.highlightPhrase, renderProfile: renderProfiles.state(tab), ...tabOverrides.state(tab), overridesStatus: tabOverrides.cookiesFailed(tab) ? 'failed' : renderProfiles.overridesStatus(tab), ...(tab.location ? { location: { ...tab.location } } : {}) })),
     activeTabId: strip.activeTabId,
     focusAddressBarSeq,
     toggleSidebarSeq,
@@ -638,6 +640,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
   /** Forgets `tab`'s view (its WebContents is gone): off the window, and the tab is empty again. */
   const dropView = (tab: Tab): void => {
     if (!releaseView(tab)) return;
+    delete tab.favicon;
     tab.state = emptyTabState(tab.id, tab.documentSeq);
     changed();
   };
@@ -1300,6 +1303,36 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     contentNotesChanged: changed,
 
     seo: {
+      preview: async (input) => {
+        const tab = strip.tabs.find((t) => t.id === input.tabId);
+        // The preview lane is direct. Never send a proxy location's assets or DNS lookups through it.
+        if (!tab || tab.location || !options.preview || !showsPage(tab) || !isWebUrl(tab.state.url)) return null;
+        const { documentSeq, favicon } = tab;
+        const page = tab.state.url;
+        const scope = `${tab.id}:${documentSeq}`;
+        const current = () => strip.tabs.includes(tab) && showsPage(tab) && tab.documentSeq === documentSeq;
+        if (input.kind === 'favicon') {
+          if (input.documentSeq !== documentSeq || input.revision !== (favicon?.revision ?? 0)) return null;
+          const candidates = new Set([...(favicon?.urls ?? []), new URL('/favicon.ico', page).href]);
+          for (const url of candidates) {
+            const result = await options.preview(page, url, true, scope);
+            if (!current() || tab.favicon !== favicon) return null;
+            if (result) return result;
+          }
+          return null;
+        }
+        const shown = () => {
+          if (!current() || tab !== activeTab()) return null;
+          const response = audits.response(tab);
+          return response.status === 'ready' && sameAudit(response.audit, input.audit) ? response.audit : null;
+        };
+        const audit = shown();
+        if (!audit) return null;
+        const url = input.kind === 'image' ? audit.page.imageList[input.index]?.src : socialPreview(audit.page)[input.card].image?.resolved;
+        if (!url) return null;
+        const result = await options.preview(page, url, false, `${scope}:${audit.takenAt}`);
+        return shown() ? result : null;
+      },
       getAudit: (tabId) => {
         const tab = strip.tabs.find((t) => t.id === tabId);
         const response = audits.response(tab);

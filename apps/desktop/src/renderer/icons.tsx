@@ -26,6 +26,15 @@ function Icon({ className, children }: IconProps & { readonly children: ReactNod
   );
 }
 
+export function ProjectsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 7V5.5A1.5 1.5 0 0 1 4.5 4H9l2.5 3h8A1.5 1.5 0 0 1 21 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5V7Z" />
+      <path d="M3 10h18" />
+    </Icon>
+  );
+}
+
 export function BackIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -109,10 +118,7 @@ export function CloseIcon(props: IconProps) {
   );
 }
 
-/**
- * The tab glyph for a loaded page, in place of a favicon (the chrome never shows page-supplied
- * images): a globe of two meridians and two parallels.
- */
+/** Fallback when a site's favicon is unavailable. */
 export function GlobeIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -541,10 +547,7 @@ export function CopyIcon(props: IconProps) {
   );
 }
 
-/**
- * The neutral stand-in for a social card's image: frost never loads the page's remote image into
- * the chrome (`SOCIAL_REMOTE_IMAGES`). It stretches to its box (styles.css sizes it).
- */
+/** Reserved space for a loading or unavailable social image. */
 export function ImagePlaceholderArt({ className }: IconProps) {
   return (
     <svg className={className ? `seo-placeholder-art ${className}` : 'seo-placeholder-art'} viewBox="0 0 120 63" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">

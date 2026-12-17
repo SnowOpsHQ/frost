@@ -537,3 +537,41 @@ test('page-view-corner-is-drawn-rounded', async () => {
     expect(Math.abs(corner.firstPage! - crossing), `${corner.corner}: first page pixel ${corner.firstPage}, arc at ${crossing.toFixed(1)}`).toBeLessThanOrEqual(2 * shot.scale);
   }
 });
+
+// specs/workspace-feedback.feature.md — workspace-motion
+test('workspace-motion respects reduced motion and rapid reopen', async () => {
+  const toggle = page.getByTestId('seo-toggle');
+  const sheet = page.getByTestId('seo-panel');
+  const sidebar = page.getByTestId('seo-sidebar');
+  if ((await sidebar.getAttribute('data-open')) === 'true') await toggle.click();
+  await expect(sheet).toHaveCount(0);
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await toggle.click();
+    await expect(sheet).toHaveCSS('animation-name', 'seo-panel-in');
+    // Observe the computed exit in the same task as the click, even on a slow runner.
+    const exit = await toggle.evaluate(async (button: HTMLButtonElement) => {
+      button.click();
+      await Promise.resolve();
+      const el = document.querySelector<HTMLElement>('.seo-panel');
+      const state = el && [el.inert, getComputedStyle(el).animationName];
+      button.click();
+      return state;
+    });
+    expect(exit).toEqual([true, 'dock-out']);
+    await expect(sidebar).toHaveAttribute('data-open', 'true');
+    await sheet.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)).then(() => undefined));
+    await expect(sheet).toBeVisible();
+    await expect(sheet).not.toHaveAttribute('inert');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(sheet).toHaveCSS('animation-name', 'none');
+    await toggle.click();
+    await expect(sheet).toHaveCount(0);
+    await page.getByTestId('agent-toggle').click();
+    await expect(page.locator('.agent-main')).toHaveCSS('animation-name', 'none');
+    await page.getByTestId('agent-toggle').click();
+    await expect(page.getByTestId('agent-panel')).toHaveCount(0);
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
+});

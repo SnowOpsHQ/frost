@@ -257,7 +257,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
     return value === null ? null : cut(squash(cut(value, max * 4)), max);
   };
   /** Up to `limit` code units of `root`'s text, visiting at most `visits` nodes; the units seen and the first `img[alt]`. */
-  const textOf = (root: Node, limit: number, visits: number) => {
+  const textOf = (root: Node, limit: number, visits: number, heading = false) => {
     let text = '';
     let units = 0;
     let seen = 0;
@@ -268,11 +268,13 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
       if (isText(node)) {
         units += node.value.length;
         if (text.length < limit) text += node.value.slice(0, limit - text.length);
-      } else if (isElement(node) && imageAlt === null && isHtml(node, 'img')) imageAlt = attr(node, 'alt');
+      } else if (isElement(node) && isHtml(node, 'img')) {
+        if (heading && !imageAlt) imageAlt = squash(cut(attr(node, 'alt') ?? '', limit));
+        else if (imageAlt === null) imageAlt = attr(node, 'alt');
+      }
     }
     return { text, units, imageAlt };
   };
-  const shortText = (root: Node, max: number): string => cut(squash(textOf(root, max * 4, L.maxElementTextVisits).text), max);
   const site = (host: string): string => {
     const lower = host.toLowerCase();
     return lower.startsWith('www.') ? lower.slice(4) : lower;
@@ -367,7 +369,12 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
       case 'h5':
       case 'h6':
         headingTotal += 1;
-        if (headings.length < L.maxHeadings) headings.push({ level: Number(el.tagName.slice(1)), text: shortText(el, L.maxHeadingChars) });
+        if (headings.length < L.maxHeadings) {
+          const level = Number(el.tagName.slice(1));
+          const read = textOf(el, L.maxHeadingChars * 4, L.maxElementTextVisits, true);
+          const text = cut(squash(read.text), L.maxHeadingChars);
+          headings.push(!text && read.imageAlt !== null ? { level, text: cut(read.imageAlt, L.maxHeadingChars), imageOnly: true } : { level, text });
+        }
         break;
       case 'img':
         imageTotal += 1;

@@ -221,6 +221,8 @@ export const TabStateSchema = z.strictObject({
    * as a document's identity where the URL is not one (the Speed panel's poll session).
    */
   documentSeq: z.int().nonnegative(),
+  /** Changes when Chromium supplies new favicon candidates. URLs stay in main. */
+  faviconRevision: z.int().positive().optional(),
   /**
    * The SEO highlight overlay shown on the tab's page (`seo-sidebar.spec.ts`, `HIGHLIGHT_MODES`):
    * `off` unless `seo.setHighlight` turned it on, and `off` again once the page changes or the tab

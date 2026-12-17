@@ -321,13 +321,13 @@ test('ai-readiness-static-score-before-probes', async () => {
   await railItem('overview').click();
   await expect(chrome.getByTestId('ai-readiness-tile').getByTestId('ai-readiness-score')).toHaveText(String(score.score));
   await expect(chrome.getByTestId('ai-readiness-tile').getByTestId('ai-readiness-basis')).toHaveText(aiScoreBasis(score));
-  // Nothing was asked as a crawler, and no /llms.txt: only the page (the tab's load and its served
-  // copy) and, unless main's cache still holds it, robots.txt.
+  // specs/workspace-feedback.feature.md — minimal-tabs. The browser may request its icon,
+  // independently of readiness. Nothing asked as a crawler, no /llms.txt and no icon cookies.
   const asked = aiSeen().slice(before);
   expect(asked.filter((entry) => CRAWLER.test(entry.userAgent))).toEqual([]);
   expect(asked.filter((entry) => entry.path === '/llms.txt')).toEqual([]);
   expect(asked.filter((entry) => entry.path === AI_PAGE).length).toBeGreaterThan(0);
-  expect(asked.filter((entry) => entry.path !== AI_PAGE && entry.path !== '/robots.txt')).toEqual([]);
+  expect(asked.filter((entry) => entry.path !== AI_PAGE && entry.path !== '/robots.txt' && !(entry.path === '/favicon.ico' && !entry.cookie))).toEqual([]);
 });
 
 test('ai-readiness-bot-verdicts', async () => {

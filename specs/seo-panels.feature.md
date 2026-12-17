@@ -22,11 +22,8 @@ image and social rules: `seo-rules.feature.md`) and `specs/browser.spec.ts` (`Ta
   is copied. The SEO Sheet header uses the same audit guard and sends `{ currentPage: true }`
   in place of a URL string. Main copies the complete credential-free address it displayed,
   including any newer fragment (`seo-sheet-workflows.feature.md`).
-- **Remote images are never loaded into the chrome** (`SOCIAL_REMOTE_IMAGES = false`): the CSP stays
-  `img-src 'self' data:`. The Images panel lists sources as text; the Social previews show a neutral
-  placeholder graphic, the image URL and its declared size (`og:image:width` × `og:image:height`).
-  A proxied thumbnail (fetched by main through the browse session, size-capped, re-encoded) could
-  come later.
+- **Image previews** (`workspace-feedback.feature.md`). Only main requests previews. The shell
+  uses bounded data URLs with `img-src 'self' data:`. Missing or blocked images retain a fallback.
 - **Opening a page link** is a button, never an `<a href>`: `browser.openBackgroundTab({ url })`
   (`enforceSender` first) opens an `http(s)` URL in a background tab right of the active tab, the
   way a page's own popup would; every other scheme opens nothing. The chrome also disables the
@@ -245,7 +242,7 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   each row shows the alt state, the source, declared attributes, the rendered and file sizes and
   flags; clicking it offers "Open image in new tab" (`http(s)` only) and "Copy URL".
 - Social: the issues, a large-image card (Open Graph) and a summary card (Twitter card tags) drawn
-  from the tags (placeholder image, declared size), where each card's title and description came
+  from the tags (bounded image preview, declared size), where each card's title and description came
   from, each card's image URL with its actions, and every Open Graph and Twitter card field ("Not
   set" when absent).
 - On-Page's Headings section has the headings highlight toggle.
@@ -267,11 +264,11 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   image far below is not; `srcset` files are measured as files: a 1600w candidate shown at 400 × 200
   (1,600 × 800, 4×), a 3x candidate (900 × 450, 3×), a `<picture>` source (1,200 × 600, 4×); an image
   CSS sizes without attributes is not flagged; the filters select them; their rules are listed; the
-  sidebar has no `<img>`.
-- **Scenario: social-fields-without-remote-requests** — the Open Graph and Twitter fields, both
+  thumbnail opens a modal preview without navigation.
+- **Scenario: social-card-previews** — the Open Graph and Twitter fields, both
   cards from their own chains (the summary card's title from `twitter:title`, the large card's from
   `og:title`), the declared size and the `og-image-not-https` / `twitter-card-missing` issues are shown,
-  and the loopback server's request log never sees the og:image or twitter:image URL.
+  and the correct images load from both URLs through main.
 - **Scenario: highlight-links-leaves-no-residue** — on: seven boxes with the right kinds (read in the
   isolated world), one drawing pass for the toggle, nothing visible in the page's own world
   (`window.__frostSeoHighlight` is undefined there), one extra element in the page's `<html>` with a
@@ -294,5 +291,5 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
 - **Scenario: page-text-is-inert-in-new-panels** (Review Focus `page-text-is-inert-in-sidebar`,
   extended) — markup, `javascript:` URLs and bidi overrides in anchor text, targets, alt text,
   `loading`, og and twitter values render as literal text in Links, Images and Social with every row
-  and issue opened; the sidebar gains no `img`, `script`, `a`, `iframe` or `[style]`; nothing ran
+  and issue opened; the SEO Sheet gains no remote `img`, `script`, `a`, `iframe` or `[style]`; nothing ran
   in the chrome; a `javascript:` link or og:image cannot be opened.

@@ -60,6 +60,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// specs/workspace-feedback.feature.md — cold-start-docks
+test('agent-panel-starts-closed even with legacy open preference', () => {
+  window.localStorage.setItem(AGENT_PANEL_STORAGE_KEY, '1');
+  show(makeState());
+  expect(isOpen()).toBe(false);
+});
+
 test('agent-panel-swapped-approval-starts-disarmed', () => {
   window.localStorage.setItem(AGENT_PANEL_STORAGE_KEY, '1');
   show(makeState({ running: true, approval: { request: approval({ id: 'first' }), queued: 1 } }));
@@ -86,19 +93,14 @@ test('agent-panel-approval-opens-without-changing-the-preference', () => {
   expect(isOpen()).toBe(true);
   expect(byTestId('agent-approval')).not.toBeNull();
   expect(byTestId('agent-toggle-badge')).toBeNull();
-  // The remembered choice is still "closed".
-  expect(window.localStorage.getItem(AGENT_PANEL_STORAGE_KEY)).toBe('0');
-  // Collapsing it is the user's choice again: closed, and remembered so.
   click('agent-collapse');
   expect(isOpen()).toBe(false);
   expect(window.localStorage.getItem(AGENT_PANEL_STORAGE_KEY)).toBe('0');
-  // Opening it from the row's toggle is remembered, and so is collapsing it there.
   click('agent-toggle');
   expect(isOpen()).toBe(true);
-  expect(window.localStorage.getItem(AGENT_PANEL_STORAGE_KEY)).toBe('1');
+  expect(window.localStorage.getItem(AGENT_PANEL_STORAGE_KEY)).toBe('0');
   click('agent-toggle');
   expect(isOpen()).toBe(false);
-  expect(window.localStorage.getItem(AGENT_PANEL_STORAGE_KEY)).toBe('0');
 });
 
 test('agent-panel-palette-requests-move-focus', () => {

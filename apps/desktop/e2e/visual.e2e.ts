@@ -461,8 +461,8 @@ async function scrollTo(scroll: Scroll): Promise<void> {
   expect(Math.abs(reached.top - Math.min(reached.wanted, reached.max)), `${scroll.selector} scrolled to ${reached.wanted}`).toBeLessThanOrEqual(1);
 }
 
-/** The scrollers a "-lower" capture moves: back to the top before each shared-app state. */
-const SCROLLERS = ['.seo-body', '.settings-content', '.projects-main'];
+/** Reset deep captures and the scroll position left by lower SEO Rail buttons such as Inspector. */
+const SCROLLERS = ['.seo-rail-list', '.seo-body', '.settings-content', '.projects-main'];
 
 const sidebar = () => page.getByTestId('seo-sidebar');
 const railItem = (panel: string) => page.locator(`[data-testid="seo-rail-item"][data-panel="${panel}"]`);
@@ -561,6 +561,7 @@ test.describe('page surfaces', () => {
     await audit('/guide');
     await showPanel('images');
     await expect(page.getByTestId('seo-images-table').locator('.seo-table-row')).toHaveCount(2);
+    await expect(page.locator('.image-thumbnail:enabled')).toHaveCount(2);
     await capture('seo-images');
   });
 
@@ -568,6 +569,7 @@ test.describe('page surfaces', () => {
     await audit('/guide');
     await showPanel('social');
     await expect(page.getByTestId('seo-social-card-large')).toBeVisible();
+    await expect(page.locator('.seo-card-large img')).toBeVisible();
     await capture('seo-social');
   });
 
@@ -712,6 +714,8 @@ test.describe('page surfaces', () => {
     await expect(page.getByTestId('devtools-panel')).toHaveAttribute('data-tab', 'console');
     await expect(page.getByTestId('devtools-console-row')).toHaveCount(2);
     await expect(page.getByTestId('devtools-console-count')).toHaveText('×2');
+    // specs/visual-baseline.feature.md — Order independence
+    await expect(page.locator('.seo-rail-list')).toHaveJSProperty('scrollTop', 0);
     await capture('devtools-drawer');
     await menu(DEVTOOLS_MENU_ID);
     await expect(page.getByTestId('devtools')).toHaveCount(0);
@@ -930,9 +934,11 @@ test.describe('new tab and history', () => {
   });
 
   test('new-tab', async () => {
-    // A fresh profile's empty tab: the start view, no tiles yet, the sidebar's hint.
+    // specs/workspace-feedback.feature.md — cold-start-docks
     await expect(page.getByTestId('start-view')).toBeVisible();
-    await expect(page.getByTestId('seo-empty')).toBeVisible();
+    await expect(sidebar()).toHaveAttribute('data-open', 'false');
+    await expect(page.getByTestId('seo-panel')).toHaveCount(0);
+    await expect(page.getByTestId('agent-panel')).toHaveCount(0);
     await expect(page.getByTestId('jump-back-in')).toHaveCount(0);
     await capture('new-tab');
   });

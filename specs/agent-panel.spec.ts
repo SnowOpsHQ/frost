@@ -24,15 +24,11 @@ import type { AgentToolName, CliRoute, ModelId, ModelProvider, ModelRoute } from
  *
  * Collapsed, the agent panel takes no room in the row (no rail, no gap: the page sheet reaches the
  * workspace's right inset); its toggle is a chrome-row tool (`agent-toggle` in `CHROME_ROW`,
- * `tabs.spec.ts`, before the Settings button). Open, it is `AGENT_PANEL_WIDTH` wide with a collapse button in its header.
+ * `tabs.spec.ts`, at the right of the Chrome Row). Open, it is `AGENT_PANEL_WIDTH` wide with a collapse button in its header.
  */
 export const AGENT_PANEL_WIDTH = 380;
 
-/**
- * Open / closed persists in the chrome's own `localStorage` (`app://app`, never the browse
- * partition) under this key: `'1'` open, anything else closed. A new install starts closed (the
- * agent is summoned on demand, so the page gets room by default: `docs/ui-reference/README.md`).
- */
+/** Legacy key. The Workspace ignores it on every launch. */
 export const AGENT_PANEL_STORAGE_KEY = 'frost.agent-panel.open' as const;
 
 /**

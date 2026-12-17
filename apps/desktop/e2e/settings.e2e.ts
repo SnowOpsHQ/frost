@@ -1,7 +1,7 @@
 // Specs: specs/account-settings.spec.ts (SETTINGS_MENU, SETTINGS_BUTTON, ACCOUNT_SETTINGS_TEXT, GSC_SETTINGS_TEXT), specs/account-state.schema.ts
 // (ACCOUNT_CONFIG_ENV, AccountStateSchema), specs/account-api.schema.ts (requestFingerprint, DesktopAuthorizeQuerySchema),
 // specs/telemetry-consent.schema.ts (TELEMETRY_CONFIG_ENV, TelemetryStateSchema), specs/gsc.schema.ts (GSC_SCOPE, GscStatusSchema)
-// Acceptance: specs/account-settings.feature.md (End to end; the row's button: settings-opens-from-the-row-button, settings-button-tab-order;
+// Acceptance: specs/account-settings.feature.md (End to end; the row's button: settings-opens-from-the-rail-button, settings-button-tab-order;
 // UI polish round 2: settings-nav-follows-scroll, settings-fits-default-and-narrow, settings-unconfigured-build) ·
 // specs/data-sources.feature.md (settings-data-sources-gated) · specs/browser-polish.feature.md (History retention) · review focus "Telemetry UI matches behaviour", the in-app
 // sign-in confirmation · specs/diagnostics.feature.md (End to end: export-diagnostics-saves-reviewed-report;
@@ -279,7 +279,7 @@ test('settings-opens-from-palette-and-menu', async () => {
   await expect(settings()).toHaveCount(0);
 });
 
-test('settings-opens-from-the-row-button', async () => {
+test('settings-opens-from-the-rail-button', async () => {
   await expect(gear()).toBeVisible();
   await expect(gear()).toHaveAccessibleName(SETTINGS_BUTTON.label);
   await expect(gear()).toHaveAttribute('title', SETTINGS_BUTTON.title);
@@ -298,12 +298,12 @@ test('settings-opens-from-the-row-button', async () => {
 });
 
 test('settings-button-tab-order', async () => {
-  // The row's last Tab stop: after the AI agent's toggle, and nothing after it in the row.
-  await page.getByTestId('agent-toggle').focus();
+  const previous = page.getByTestId('seo-rail').locator('button:visible').nth(-2);
+  await previous.focus();
   await page.keyboard.press('Tab');
   await expect(gear()).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByTestId('agent-toggle')).toBeFocused();
+  await expect(previous).toBeFocused();
   // Enter on it opens the sheet like a click does (a plain button).
   await gear().focus();
   await page.keyboard.press('Enter');

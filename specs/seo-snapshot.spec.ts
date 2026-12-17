@@ -66,6 +66,8 @@ export const CanonicalSchema = z.strictObject({ href: urlText, resolved: urlText
 export const HeadingSchema = z.strictObject({
   level: z.int().min(1).max(6),
   text: z.string().max(L.maxHeadingChars),
+  /** No text nodes, with an image providing the heading (possibly missing its alt). */
+  imageOnly: z.literal(true).optional(),
 });
 
 /**
@@ -486,3 +488,23 @@ export const SeoHighlightInputSchema = z
   })
   .refine((input) => (input.mode === 'keyphrase') === (input.phrase !== undefined), { message: 'phrase is required for keyphrase, and only for it', path: ['phrase'] });
 export type SeoHighlightInput = z.infer<typeof SeoHighlightInputSchema>;
+
+// specs/workspace-feedback.feature.md — preview-boundary. No arbitrary URL input.
+export const PreviewInputSchema = z.discriminatedUnion('kind', [
+  SeoTabInputSchema.extend({ kind: z.literal('favicon'), documentSeq: z.int().positive(), revision: z.int().nonnegative() }),
+  SeoTabInputSchema.extend({ kind: z.literal('image'), audit: SeoAuditRefSchema, index: z.int().min(0).lt(L.maxImages) }),
+  SeoTabInputSchema.extend({ kind: z.literal('social'), audit: SeoAuditRefSchema, card: z.enum(['large', 'summary']) }),
+]);
+export type PreviewInput = z.infer<typeof PreviewInputSchema>;
+
+export const PREVIEW_LIMITS = {
+  imageBytes: 4 * 1024 * 1024,
+  iconBytes: 256 * 1024,
+  concurrent: 6,
+  queued: 48,
+  cacheChars: 16 * 1024 * 1024,
+} as const;
+export const PreviewAnswerSchema = z.string()
+  .max(64 + 4 * Math.ceil(PREVIEW_LIMITS.imageBytes / 3))
+  .regex(/^data:image\/(?:png|jpeg|gif|webp|avif|x-icon);base64,[A-Za-z0-9+/]+={0,2}$/)
+  .nullable();

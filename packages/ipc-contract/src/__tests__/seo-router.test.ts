@@ -19,6 +19,7 @@ const SPEED_BACKGROUND: SpeedResponse = { status: 'unavailable', url: 'https://e
 
 function fakeSeo() {
   return {
+    preview: vi.fn(async (): Promise<string | null> => null),
     getAudit: vi.fn((_tabId: number): SeoAuditResponse => PENDING),
     rerun: vi.fn((tabId: number) => tabId === 1),
     setHighlight: vi.fn((tabId: number, _mode: string, _phrase?: string) => tabId === 1),
@@ -59,6 +60,7 @@ async function errorOf(run: Promise<unknown>): Promise<TRPCError> {
 const FILTER = { type: 'all', rel: 'all', query: '' };
 const AUDIT = { url: 'https://example.com/', takenAt: 1_760_000_000_000 };
 const VALID_INPUT: Record<string, unknown> = {
+  preview: { tabId: 1, kind: 'image', index: 0, audit: AUDIT },
   getAudit: { tabId: 1 },
   rerun: { tabId: 1 },
   setHighlight: { tabId: 1, mode: 'links' },
@@ -95,6 +97,11 @@ describe('seo router', () => {
   test('seo-procedures-validate-input', async () => {
     const badTabIds = [undefined, 1, {}, { tabId: 0 }, { tabId: -1 }, { tabId: 1.5 }, { tabId: '1' }, { tabId: Number.NaN }, { tabId: Number.MAX_SAFE_INTEGER + 1 }, { id: 1 }];
     const extras: Record<string, unknown[]> = {
+      preview: [
+        { tabId: 1, kind: 'image', index: -1, audit: AUDIT },
+        { tabId: 1, kind: 'image', index: 0, audit: AUDIT, url: 'https://evil.example/' },
+        { tabId: 1, kind: 'favicon', documentSeq: 1, revision: 1, url: 'file:///etc' },
+      ],
       getAudit: [{ tabId: 1, extra: true }],
       rerun: [{ tabId: 1, extra: true }],
       measureSpeed: [{ tabId: 1, extra: true }, { tabId: 1, url: 'https://example.com/' }],
@@ -225,4 +232,13 @@ describe('seo router', () => {
       expect(error.code, name).toBe(IPC_INTERNAL_ERROR_CODE);
     }
   });
+});
+
+// specs/workspace-feedback.feature.md — preview-boundary
+test('preview-boundary refuses non-raster output', async () => {
+  const seo = fakeSeo();
+  const ask = procedure(ctxFor(seo), 'preview');
+  await expect(ask(VALID_INPUT.preview)).resolves.toBeNull();
+  seo.preview.mockResolvedValue('data:image/svg+xml;base64,PHN2Zz4=');
+  await expect(ask(VALID_INPUT.preview)).rejects.toThrow();
 });

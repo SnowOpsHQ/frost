@@ -2,8 +2,8 @@
    location-badge-always-visible): a small text pill beside the tab's label. It never shrinks and is
    never cut (`flex: none`, no width cap, no ellipsis): the label (`flex: 1; min-width: 0`) is cut
    first. Bundled and served from app:// (CSP style-src 'self'). Signal (specs/design-tokens.feature.md,
-   The panel stylesheets): an 18px pill in --text-micro, --accent-hover on --accent-soft, since it lies on
-   every tab state (--accent is 4.18:1 on a hovered inactive tab in light). */
+   The panel stylesheets): an 18px pill in --text-micro, --text on --accent-soft, since it lies on
+   every tab state (--accent-hover is 4.22:1 on the selected tab in dark mode). */
 
 .tab-location {
   display: inline-flex;
@@ -13,7 +13,7 @@
   padding: 0 var(--space-2);
   border-radius: var(--r-pill);
   background: var(--accent-soft);
-  color: var(--accent-hover);
+  color: var(--text);
   font: var(--text-micro);
   letter-spacing: 0.01em;
   white-space: nowrap;

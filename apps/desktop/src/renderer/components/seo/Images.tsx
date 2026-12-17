@@ -1,10 +1,12 @@
+import { PreviewImage } from '../PreviewImage';
+import { ImagePreview } from './ImagePreview';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { altState, filterImages, imageCounts, isLazyInFirstViewport, isOversized, lacksDimensions, type AltState, type PageImage, type SeoAudit } from '@app/seo-core';
 import type { SeoRuleId } from '@app/specs/seo-rules.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { IMAGE_FILTERS, type ImageFilter } from '@app/specs/seo-sidebar.spec';
 import { exportStatus } from '../../export-palette';
-import { CopyIcon } from '../../icons';
+import { CopyIcon, ImagesIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { declaredSize, formatCount, formatSize, oversizeRatio } from '../../seo-view';
 import { sourceName, auditRef, Flash, HighlightToggle, PanelIssues, UrlActions, useFlash } from './actions';
@@ -13,7 +15,7 @@ import { PageText } from './parts';
 // Images (acceptance `seo-panels.feature.md`, Images): each image's source (text; only http(s)
 // sources can be opened, in a background tab through main), its alt (missing, decorative or the
 // text), the declared width/height attributes, the size it is shown at against its file's size
-// (oversized past IMAGE_OVERSIZE_FACTOR), and its `loading`. The chrome never loads the image.
+// (oversized past IMAGE_OVERSIZE_FACTOR), and its `loading`. Thumbnails use only raster previews from main.
 // Copy as CSV (Phase 11 Task 1, `seo-exports.feature.md`): main formats the rows the current filter
 // selects (No alt: the missing-alt CSV) from the shown audit and writes its own clipboard.
 
@@ -26,9 +28,9 @@ const FILTER_LABELS: Readonly<Record<ImageFilter, string>> = {
 };
 const ALT_LABELS: Readonly<Record<AltState, string>> = { missing: 'Missing alt', decorative: 'Decorative (alt="")', present: 'Alt' };
 
-/** A `data:` URL's start only (they can be huge and say nothing to a person). */
 function ImageRow({
   image,
+  index,
   audit,
   open,
   onToggle,
@@ -36,12 +38,16 @@ function ImageRow({
   flash,
 }: {
   readonly image: PageImage;
+  readonly index: number;
   readonly audit: SeoAudit;
   readonly open: boolean;
   readonly onToggle: () => void;
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
+  const [thumbnail, setThumbnail] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const name = sourceName(image.src);
   const alt = altState(image);
   const oversized = isOversized(image);
   const lazyFirst = isLazyInFirstViewport(image);
@@ -57,35 +63,54 @@ function ImageRow({
       data-no-dimensions={noSize}
       data-open={open}
     >
-      <button type="button" className="seo-table-main" aria-expanded={open} onClick={onToggle}>
-        <span className="seo-table-line">
-          <PageText value={image.src ? sourceName(image.src) : 'No source'} className="seo-table-title seo-mono" />
-          <span data-testid="seo-image-rendered">{formatSize(image.rendered) ?? 'not rendered'}</span>
-        </span>
-        <span className="seo-table-line">
-          <span className="seo-alt" data-alt={alt}>
-            {ALT_LABELS[alt]}
+      <div className="image-row-heading">
+        <button
+          className="image-thumbnail"
+          type="button"
+          aria-label={`Preview ${name}`}
+          aria-haspopup="dialog"
+          disabled={!thumbnail}
+          title={thumbnail ? 'Preview image' : 'Preview unavailable'}
+          onClick={() => setPreview(thumbnail)}
+        >
+          <PreviewImage
+            className="image-thumbnail-content"
+            input={{ kind: 'image', tabId, audit: auditRef(audit), index }}
+            onReady={setThumbnail}
+            fallback={<ImagesIcon />}
+          />
+        </button>
+        <button type="button" className="seo-table-main" aria-expanded={open} onClick={onToggle}>
+          <span className="seo-table-line">
+            <PageText value={image.src ? name : 'No source'} className="seo-table-title seo-mono" />
+            <span data-testid="seo-image-rendered">{formatSize(image.rendered) ?? 'No layout size'}</span>
           </span>
-          {alt === 'present' ? <PageText value={image.alt!.text} className="seo-table-title" testId="seo-image-alt" /> : <span className="seo-table-title" />}
-        </span>
-        <span className="seo-table-line seo-image-flags">
-          {noSize ? (
-            <span className="seo-flag" data-flag="warn">
-              no width/height
+          <span className="seo-table-line">
+            <span className="seo-alt" data-alt={alt}>
+              {ALT_LABELS[alt]}
             </span>
-          ) : null}
-          {oversized ? (
-            <span className="seo-flag" data-flag="warn" data-testid="seo-image-oversized">
-              oversized {oversizeRatio(image.rendered, image.natural)}
-            </span>
-          ) : null}
-          {lazyFirst ? (
-            <span className="seo-flag" data-flag="warn" data-testid="seo-image-lazy-first">
-              lazy in first screen
-            </span>
-          ) : null}
-        </span>
-      </button>
+            {alt === 'present' ? <PageText value={image.alt!.text} className="seo-table-title" testId="seo-image-alt" /> : <span className="seo-table-title" />}
+          </span>
+          <span className="seo-table-line seo-image-flags">
+            {noSize ? (
+              <span className="seo-flag" data-flag="warn">
+                no width/height
+              </span>
+            ) : null}
+            {oversized ? (
+              <span className="seo-flag" data-flag="warn" data-testid="seo-image-oversized">
+                oversized {oversizeRatio(image.rendered, image.natural)}
+              </span>
+            ) : null}
+            {lazyFirst ? (
+              <span className="seo-flag" data-flag="warn" data-testid="seo-image-lazy-first">
+                lazy in first screen
+              </span>
+            ) : null}
+          </span>
+        </button>
+      </div>
+      {preview && <ImagePreview image={image} source={preview} dismiss={() => setPreview(null)} />}
       <div className="file-details" hidden={!open}>
         <bdi className="seo-mono" data-testid="seo-image-src">
           {image.src}
@@ -103,7 +128,7 @@ function ImageRow({
         {loading ? <PageText value={`loading=${loading}`} className="seo-flag seo-flag-plain" testId="seo-image-loading" /> : null}
         {image.inFirstViewport ? <span className="seo-flag seo-flag-plain">first screen</span> : null}
       </div>
-      {open || alt === 'missing' || oversized || lazyFirst || noSize ? <UrlActions tabId={tabId} audit={audit} url={image.src} openLabel="Open" flash={flash} /> : null}
+      {open || alt === 'missing' || oversized || lazyFirst || noSize ? <UrlActions tabId={tabId} audit={audit} url={image.src} flash={flash} /> : null}
     </li>
   );
 }
@@ -127,7 +152,10 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
   const page = audit.page;
   const list = page.imageList;
   const counts = useMemo(() => imageCounts(list), [list]);
-  const rows = useMemo(() => filterImages(list, filter), [list, filter]);
+  const rows = useMemo(() => {
+    const matches = new Set(filterImages(list, filter));
+    return list.flatMap((image, index) => matches.has(image) ? [{ image, index }] : []);
+  }, [list, filter]);
   const empty = IMAGE_FILTERS.filter((value) => value !== 'all' && !counts[value]);
   const filterButton = (value: ImageFilter) => (
     <button
@@ -179,6 +207,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
             <span>Copy as CSV</span>
           </button>
         </div>
+        <p className="seo-note">{tab.location ? 'Thumbnails are unavailable in proxy locations.' : 'Thumbnails are requested from the site without cookies.'}</p>
         <p className="seo-table-count" data-testid="seo-images-shown" data-count={rows.length}>
           {filter === 'all' ? `${formatCount(rows.length)} ${rows.length === 1 ? 'image' : 'images'}` : `${formatCount(rows.length)} of ${formatCount(list.length)} images`}
         </p>
@@ -186,8 +215,8 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
           <p className="seo-empty-line">{list.length === 0 ? 'This page has no images.' : 'No images match.'}</p>
         ) : (
           <ul className="seo-table" data-testid="seo-images-table" aria-label="Images">
-            {rows.map((image, index) => (
-              <ImageRow key={index} image={image} audit={audit} open={openRow === index} onToggle={() => setOpenRow(openRow === index ? null : index)} tabId={tab.id} flash={flash} />
+            {rows.map(({ image, index: original }, index) => (
+              <ImageRow key={`${tab.id}:${audit.takenAt}:${original}`} index={original} image={image} audit={audit} open={openRow === index} onToggle={() => setOpenRow(openRow === index ? null : index)} tabId={tab.id} flash={flash} />
             ))}
           </ul>
         )}

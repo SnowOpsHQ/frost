@@ -1,17 +1,10 @@
 import { panelStatus, type SchemaEntity, type SeoAuditResponse } from '@app/seo-core';
-import { HIGHLIGHT_PANELS, LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS, SIDEBAR_DEFAULT_OPEN, type HighlightMode, type PanelStatus, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
+import { HIGHLIGHT_PANELS, LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS, type HighlightMode, type PanelStatus, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { RAW_VIEW_MARKED, SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
 
 // Pure helpers behind the SEO sidebar (spec `seo-sidebar.spec.ts`; acceptance
 // `seo-sidebar.feature.md`, Renderer helpers).
-
-/** The persisted open / closed value (`SIDEBAR_STORAGE_KEY`): `'1'` open, `'0'` closed, else the default. */
-export function sidebarOpenFromStorage(value: string | null): boolean {
-  if (value === '1') return true;
-  if (value === '0') return false;
-  return SIDEBAR_DEFAULT_OPEN;
-}
 
 export type LengthIndicator = 'missing' | 'short' | 'ok' | 'long';
 

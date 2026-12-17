@@ -188,6 +188,9 @@ test.afterAll(async () => {
 });
 
 test('empty-tab-shows-hint', async () => {
+  await expect(sidebar()).toHaveAttribute('data-open', 'false');
+  await expect(page.getByTestId('agent-panel')).toHaveCount(0);
+  await page.getByTestId('seo-toggle').click();
   await expect(sidebar()).toHaveAttribute('data-open', 'true');
   await expect(page.getByTestId('seo-empty')).toBeVisible();
   await expect(sidebar().locator('.seo-foot [role="status"]')).toHaveText('No page selected');
@@ -550,8 +553,8 @@ test('drag-resize-moves-page-view', async () => {
     // The page sheet keeps its minimum, the view in it the sheet's inset less at both sides (borders are one
     // device pixel: a fraction of a CSS px on a scaled display). Wait for the change itself (the view was
     // already wider than the minimum before End).
-    await expect.poll(async () => (await viewBounds()).width).toBeLessThanOrEqual(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px + 2);
-    expect((await viewBounds()).width).toBeGreaterThanOrEqual(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px);
+    const minimum = PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px;
+    await expect.poll(async () => Math.abs((await viewBounds()).width - (minimum + 1))).toBeLessThanOrEqual(1);
     const atEnd = await viewBounds();
     // Dragging further does not take more.
     await dragBy(separator, 80);
@@ -566,6 +569,8 @@ test('drag-resize-moves-page-view', async () => {
     // The width survives a relaunch on the same profile (the minimum fits any window).
     await closeApp(app);
     ({ app, page } = await launchApp([], { userDataDir: profile }));
+    await expect(sidebar()).toHaveAttribute('data-open', 'false');
+    await page.getByTestId('seo-toggle').click();
     await expect(page.getByTestId('seo-resize')).toHaveAttribute('aria-valuenow', String(SIDEBAR_PANEL_WIDTH_RANGE.min));
     await expect.poll(async () => (await page.getByTestId('seo-panel').boundingBox())?.width ?? 0).toBe(SIDEBAR_PANEL_WIDTH_RANGE.min);
   });
