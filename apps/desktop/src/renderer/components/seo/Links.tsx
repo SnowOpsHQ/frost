@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { filterLinks, linkCounts, relFlags, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter, type LinkTypeFilter } from '@app/specs/seo-sidebar.spec';
@@ -24,10 +24,11 @@ const TYPE_LABELS: Readonly<Record<LinkTypeFilter, string>> = { all: 'All', inte
 const REL_LABELS: Readonly<Record<LinkRelFilter, string>> = { all: 'Any rel', nofollow: 'nofollow', sponsored: 'sponsored', ugc: 'ugc', followed: 'Followed (none of them)' };
 const KIND_TAG: Readonly<Record<PageLink['kind'], string>> = { internal: 'int', external: 'ext', other: 'other' };
 
-function LinkRow({
+type SetExpanded = (expanded: boolean) => void;
+
+const LinkRow = memo(function LinkRow({
   link,
   audit,
-  open,
   onToggle,
   tabId,
   flash,
@@ -38,21 +39,22 @@ function LinkRow({
   readonly checking: boolean;
   readonly link: PageLink;
   readonly audit: SeoAudit;
-  readonly open: boolean;
-  readonly onToggle: () => void;
+  readonly onToggle: (row: SetExpanded | null) => void;
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const flags = relFlags(link);
+  const labels = LINK_REL_FLAGS.filter((flag) => flags[flag]);
   return (
-    <li className="seo-table-row" data-testid="seo-link-row" data-kind={link.kind} data-rel={LINK_REL_FLAGS.filter((flag) => flags[flag]).join(' ')} data-open={open} data-status={result?.kind ?? ''}>
-      <button type="button" className="seo-table-main" aria-expanded={open} onClick={onToggle}>
+    <li className="seo-table-row" data-testid="seo-link-row" data-kind={link.kind} data-rel={labels.join(' ')} data-open={open} data-status={result?.kind ?? ''}>
+      <button type="button" className="seo-table-main" aria-expanded={open} onClick={() => onToggle(open ? null : setOpen)}>
         <span className="seo-table-line">
           <span className="seo-kind" data-kind={link.kind}>
             {KIND_TAG[link.kind]}
           </span>
           {link.text === '' ? <span className="seo-missing seo-table-title">No anchor text</span> : <PageText value={link.text} className="seo-table-title" testId="seo-link-text" />}
-          {LINK_REL_FLAGS.filter((flag) => flags[flag]).map((flag) => (
+          {labels.map((flag) => (
             <span key={flag} className="seo-flag" data-flag={flag}>
               {flag}
             </span>
@@ -65,13 +67,19 @@ function LinkRow({
       {open ? <UrlActions tabId={tabId} audit={audit} url={link.href} flash={flash} /> : null}
     </li>
   );
-}
+});
 
 export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
   const [type, setType] = useState<LinkTypeFilter>('all');
   const [rel, setRel] = useState<LinkRelFilter>('all');
   const [query, setQuery] = useState('');
-  const [openRow, setOpenRow] = useState<number | null>(null);
+  // Expanding a row should not rebuild the entire table or parse every URL again.
+  const expanded = useRef<SetExpanded | null>(null);
+  const setOpenRow = useCallback((next: SetExpanded | null) => {
+    expanded.current?.(false);
+    expanded.current = next;
+    next?.(true);
+  }, []);
   const [message, flash] = useFlash();
   const page = audit.page;
   const list = page.linkList;
@@ -212,7 +220,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
         ) : (
           <ul className="seo-table" data-testid="seo-links-table" aria-label="Links">
             {shown.map((link, index) => (
-              <LinkRow key={index} link={link} audit={audit} open={openRow === index} onToggle={() => setOpenRow(openRow === index ? null : index)} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
+              <LinkRow key={index} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
             ))}
           </ul>
         )}

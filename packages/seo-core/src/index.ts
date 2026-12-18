@@ -113,7 +113,6 @@ export {
   lineAndColumn,
   locateJsonError,
   parseJson,
-  ruleTypesOf,
   shortTerm,
   typeChain,
   type JsonError,

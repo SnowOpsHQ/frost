@@ -1394,7 +1394,6 @@ describe('permissions', () => {
 });
 
 describe('page commands', () => {
-  const ids = () => controller.getState().tabs.map((tab) => tab.id);
   const tabState = (id: number) => controller.getState().tabs.find((tab) => tab.id === id)!;
   function openPage(url: string, title = url) {
     const id = controller.newTab();

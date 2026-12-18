@@ -2,7 +2,7 @@
 // Acceptance: specs/devtools.feature.md (Service)
 import { EventEmitter } from 'node:events';
 import type { OnBeforeRedirectListenerDetails, OnResponseStartedListenerDetails, OnSendHeadersListenerDetails } from 'electron';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { DEVTOOLS_WATCH_EVICTED, MAX_PENDING_DEVTOOLS_WATCHES, NETWORK_LIMITS } from '@app/specs/devtools.spec';
 import type { ResponseMeta } from '@app/specs/seo-snapshot.spec';
 import { createDevtoolsService, type DevtoolsContents, type DevtoolsServiceOptions } from '../service';

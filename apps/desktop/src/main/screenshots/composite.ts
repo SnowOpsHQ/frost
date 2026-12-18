@@ -42,15 +42,11 @@ export function opaqueBounds(bitmap: Bitmap): ScreenshotRect | null {
   let right = -1;
   for (let y = 0; y < height; y++) {
     const row = y * width * 4;
-    let first = -1;
-    let last = -1;
-    for (let x = 0; x < width; x++) {
-      if (pixels[row + x * 4 + 3] !== 0) {
-        if (first < 0) first = x;
-        last = x;
-      }
-    }
-    if (first < 0) continue;
+    let first = 0;
+    while (first < width && pixels[row + first * 4 + 3] === 0) first++;
+    if (first === width) continue;
+    let last = width - 1;
+    while (last > first && pixels[row + last * 4 + 3] === 0) last--;
     if (top < 0) top = y;
     bottom = y;
     left = Math.min(left, first);
@@ -77,7 +73,13 @@ export function compositeOver(base: Bitmap, overlay: Bitmap): boolean {
       const alpha = top[i + 3]!;
       if (alpha === 0) continue;
       if (alpha === 255) {
-        top.copy(out, i, i, i + 4);
+        // A filled annotation often covers most of the row.
+        let end = i + 4;
+        while (x + 1 < bounds.x + bounds.width && top[end + 3] === 255) {
+          x++;
+          end += 4;
+        }
+        top.copy(out, i, i, end);
         continue;
       }
       const keep = 255 - alpha;

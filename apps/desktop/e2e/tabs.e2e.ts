@@ -23,7 +23,7 @@ import {
   TYPICAL_ORIGIN,
 } from '@app/specs/browser.spec';
 import { PAGE_MIN_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { PAGE_CARD_RADIUS, PAGE_FRAME, PAGE_SHEET_INSET } from '@app/specs/workspace-layout.spec';
+import { PAGE_FRAME, PAGE_SHEET_INSET } from '@app/specs/workspace-layout.spec';
 import { CAPTION_BUTTONS_WIDTH_PX, chromeRowInset, rowIsTitleBar, TRAFFIC_LIGHT_POSITION, TRAFFIC_LIGHTS_ZONE_PX, WIDE_TRAFFIC_LIGHT_POSITION, WINDOW_DRAG_STRIP_PX, type TitleBarPlatform } from '@app/specs/title-bar.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';

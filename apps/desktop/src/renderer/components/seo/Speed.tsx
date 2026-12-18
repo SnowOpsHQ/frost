@@ -62,15 +62,6 @@ function GaugeIcon() {
   );
 }
 
-/** A heartbeat line: live updates. */
-function PulseIcon() {
-  return (
-    <Icon>
-      <path d="M3 12.5h4l2-5 3.4 10 2.4-6.5 1.4 1.5H21" />
-    </Icon>
-  );
-}
-
 /** Staggered bars on a time axis: navigation timing. */
 function TimelineIcon() {
   return (

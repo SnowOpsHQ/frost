@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Finding, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoCategory } from '@app/specs/seo-rules.spec';
@@ -58,14 +58,12 @@ export function useFlash(): [string, (message: string) => void] {
   const [message, setMessage] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  return [
-    message,
-    (next: string) => {
-      clearTimeout(timer.current);
-      setMessage(next);
-      timer.current = setTimeout(() => setMessage(''), 2_400);
-    },
-  ];
+  const flash = useCallback((next: string) => {
+    clearTimeout(timer.current);
+    setMessage(next);
+    timer.current = setTimeout(() => setMessage(''), 2_400);
+  }, []);
+  return [message, flash];
 }
 
 export function Flash({ message, testId }: { readonly message: string; readonly testId?: string }) {

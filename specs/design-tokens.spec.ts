@@ -940,8 +940,7 @@ export const SIGNAL_SURFACES = [
   // On-Page (specs/seo-sidebar.feature.md, Sidebar: On-Page): the measured title and description with
   // their length meters (`LengthMeter`) and widths, the label and value rows (`FactRow`, which Indexability,
   // Social, JavaScript and the Search Console inspection render too), the heading counts and outline
-  // with their tags (`.seo-tag`, Indexability's, Sitemaps' and Page Speed's too), and the stat tiles
-  // (Links' and Images' too). Not `.seo-row-actions` (Links) or `.seo-stats-2`/`-3` of their own.
+  // with their tags (`.seo-tag`, Indexability's, Sitemaps' and Page Speed's too).
   {
     name: 'SEO panel: On-Page',
     stylesheet: 'styles.css',
@@ -958,9 +957,6 @@ export const SIGNAL_SURFACES = [
       '.seo-heading-count',
       '.seo-tag',
       '.seo-outline-*',
-      '.seo-stats',
-      '.seo-stats-1',
-      '.seo-stat-*',
     ],
   },
   // The controls the panels share, defined beside Links, Images and Social (the first panels that draw
@@ -994,19 +990,19 @@ export const SIGNAL_SURFACES = [
   },
   // Links (specs/seo-panels.feature.md, Links; seo-checks.feature.md, the link checks): the counts by rel,
   // a link's kind, and the link status section's notice, summary and counts (the notice and summary are
-  // the sitemap checks' too, in Indexability). Its issue list, stat tiles and rows are the shared parts'.
+  // the sitemap checks' too, in Indexability). Its issue list and rows are the shared parts'.
   {
     name: 'SEO panel: Links',
     stylesheet: 'styles.css',
     selectorPrefix: '.seo',
-    classes: ['.seo-links', '.seo-stats-3', '.seo-rel-*', '.seo-kind', '.seo-checks-notice', '.seo-checks-summary', '.seo-checks-counts', '.seo-checks-count', '.seo-link-status'],
+    classes: ['.seo-links', '.seo-rel-*', '.seo-kind', '.seo-checks-notice', '.seo-checks-summary', '.seo-checks-counts', '.seo-checks-count', '.seo-link-status'],
   },
-  // Images (seo-panels.feature.md, Images): its two-column stat tiles, an image's alt badge and facts.
+  // Images (seo-panels.feature.md, Images): an image's alt badge and facts.
   {
     name: 'SEO panel: Images',
     stylesheet: 'styles.css',
     selectorPrefix: '.seo',
-    classes: ['.seo-images', '.seo-stats-2', '.seo-alt', '.seo-image-*'],
+    classes: ['.seo-images', '.seo-alt', '.seo-image-*'],
   },
   // Social (seo-panels.feature.md, Social): the share cards drawn from the tags, their placeholder art
   // and image facts. Its label and value rows are On-Page's.

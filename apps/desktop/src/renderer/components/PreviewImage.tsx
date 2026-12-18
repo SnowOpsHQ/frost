@@ -2,6 +2,22 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PreviewInput } from '@app/specs/seo-snapshot.spec';
 import { actions } from '../ipc';
 
+// All image slots in this window share the same viewport and margin.
+const visibility = new WeakMap<Element, (visible: boolean) => void>();
+let observer: IntersectionObserver | undefined;
+
+function observeThumbnail(el: Element, show: (visible: boolean) => void) {
+  observer ??= new IntersectionObserver((entries) => {
+    for (const entry of entries) visibility.get(entry.target)?.(entry.isIntersecting);
+  }, { rootMargin: '80px' });
+  visibility.set(el, show);
+  observer.observe(el);
+  return () => {
+    visibility.delete(el);
+    observer?.unobserve(el);
+  };
+}
+
 /**
  * Observe thumbnail slots in the long Images list. Off-screen rows
  * release their data and decoded image. Main shares requests for duplicate assets.
@@ -35,11 +51,10 @@ export function PreviewImage({ input, fallback, className, onReady }: {
       show(true);
       return () => { version++; };
     }
-    const observer = new IntersectionObserver(([entry]) => show(!!entry?.isIntersecting), { rootMargin: '80px' });
-    observer.observe(el);
+    const stop = observeThumbnail(el, show);
     return () => {
       version++;
-      observer.disconnect();
+      stop();
     };
   }, [key, onReady]);
   return (

@@ -142,7 +142,17 @@ function valueOf(audit: SeoAudit, key: CopyValueKey): string | null {
   }
 }
 
+// The Command Palette asks for both availability and preview on every edit.
+// Keep the capped text only as long as this immutable audit is reachable.
+const copies = new WeakMap<SeoAudit, Map<CopyValueKey, string | null>>();
+
 /** What copying `key` from `audit` writes (cut at `COPY_VALUE_MAX_CHARS`), or `null` when the audit has no such value. */
 export function copyValueOf(audit: SeoAudit, key: CopyValueKey): string | null {
-  return capped(valueOf(audit, key));
+  let values = copies.get(audit);
+  if (!values) copies.set(audit, (values = new Map()));
+  const cached = values.get(key);
+  if (cached !== undefined) return cached;
+  const result = capped(valueOf(audit, key));
+  values.set(key, result);
+  return result;
 }

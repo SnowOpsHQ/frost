@@ -9,6 +9,7 @@ import { RESPONSE_LIMITS } from '@app/specs/seo-indexability.spec';
 import { SOCIAL_TAGS } from '@app/specs/seo-limits.spec';
 import { PageContextSchema, PageSnapshotSchema, type RobotsFetch } from '@app/specs/seo-snapshot.spec';
 import { CRAWL_RULE_IDS } from '@app/specs/site-crawl.spec';
+import { runAudit } from '../../audit';
 import { RULES } from '../../rules';
 import { crawlContext, type CrawlFetchFacts } from '../crawl-context';
 import { CRAWL_RULES, crawlAudit } from '../crawl-rules';
@@ -148,6 +149,20 @@ describe('the crawl rule set', () => {
     // In catalogue order.
     const order = RULES.map((rule) => rule.id);
     expect(CRAWL_RULES.map((rule) => order.indexOf(rule.id))).toEqual([...CRAWL_RULES.map((rule) => order.indexOf(rule.id))].sort((a, b) => a - b));
+  });
+
+  // specs/desktop-performance.feature.md — crawl-audit-summary
+  test('crawl-audit-summary', () => {
+    const snapshot = servedToPageSnapshot(served(), { extractedAt: 0, durationMs: 0 });
+    for (const [path, rule] of [['a', 'a'], ['b', 'a'], ['b', 'b']] as const) {
+      const url = 'https://example.com/guides/' + path;
+      const context = crawlContext(facts({ url }), robotsOk('User-agent: *\nDisallow: /guides/' + rule));
+      const summary = crawlAudit({ ...snapshot, url }, context);
+      const full = runAudit({ ...snapshot, url, ...context, performance: null, served: null }, CRAWL_RULES);
+      expect(summary).toMatchObject({ score: full.score, findings: full.findings, indexable: full.indexable, indexability: full.indexability });
+      expect(summary.indexability.robots?.agents[0]?.allowed).toBe(path !== rule);
+      expect(summary).not.toHaveProperty('content');
+    }
   });
 
   test('crawl-audit-reads-only-crawl-rules', () => {

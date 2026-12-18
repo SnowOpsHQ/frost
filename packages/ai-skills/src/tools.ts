@@ -146,7 +146,6 @@ export const runAiSearchTool = defineTool(
  * runner parse `run_ai_search` with this, never with the model-facing schema (which has no `via`).
  */
 export const runAiSearchApprovedInputSchema = z.strictObject({ query, engine: aiEngine, via: z.enum(AI_SEARCH_VIAS) });
-export type RunAiSearchApprovedInput = z.output<typeof runAiSearchApprovedInputSchema>;
 
 export const gscPerformanceTool = defineTool(
   'gsc_performance',
@@ -209,8 +208,6 @@ export const AGENT_TOOL_DEFINITIONS = [
 ] as const;
 
 export type AnyAgentToolDefinition = (typeof AGENT_TOOL_DEFINITIONS)[number];
-/** The parsed input of tool `N`. */
-export type AgentToolInput<N extends AgentToolName> = z.output<Extract<AnyAgentToolDefinition, { name: N }>['inputSchema']>;
 
 const BY_NAME = new Map<string, AnyAgentToolDefinition>(AGENT_TOOL_DEFINITIONS.map((definition) => [definition.name, definition]));
 

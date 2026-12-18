@@ -285,3 +285,36 @@ describe('robots.txt parser', () => {
     expect(parseRobotsTxt('\u0000:\u0000'.repeat(100_000)).groups).toEqual([]);
   });
 });
+
+// specs/desktop-performance.feature.md — shared-robots-fallback
+test('shared-robots-fallback', () => {
+  const file = parseRobotsTxt('User-agent: *\nDisallow: /a\nUser-agent: Bingbot');
+  const group = file.groups[0]!;
+  let reads = 0;
+  const counted = { ...file, groups: [{ ...group, get rules() { reads++; return group.rules; } }, file.groups[1]!] };
+  const match = matchRobots(counted, 'Googlebot', '/a');
+  expect(match.allowed).toBe(false);
+  expect(matchRobots(counted, 'Bingbot', '/a').allowed).toBe(true);
+  expect(matchRobots(counted, '*', '/a')).toEqual({ ...match, fallback: false });
+  expect(reads).toBe(1);
+  expect(matchRobots(counted, '*', '/b').allowed).toBe(true);
+});
+
+// specs/desktop-performance.feature.md — robots-rule-candidates
+test('robots-rule-candidates', () => {
+  const file = parseRobotsTxt('User-agent: *\n' + 'Disallow: /shop/*\n'.repeat(300) +
+    'Disallow: /$\nDisallow: /*.pdf$\nAllow: /a/b.pdf\nDisallow: *x$');
+  const group = file.groups[0]!;
+  let reads = 0;
+  const rules = group.rules.map((rule) => ({ ...rule, get pattern() { reads++; return rule.pattern; } }));
+  const counted = { ...file, groups: [{ ...group, rules }] };
+  const check = (path: string) => matchRobots(counted, '*', path).allowed;
+  expect(check('/a/other.pdf')).toBe(false);
+  reads = 0;
+  expect(check('/a/b.pdf')).toBe(true);
+  expect(reads).toBeLessThan(300);
+  expect(check('/shop/name')).toBe(false);
+  expect(check('/')).toBe(false);
+  expect(check('/x')).toBe(false);
+  expect(check('/b')).toBe(true);
+});

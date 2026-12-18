@@ -225,7 +225,7 @@ export function createReadingOperations(db: SessionDatabase): ReadingOperations 
       // First the newest ids with their stored sizes (measured in SQL; no JSON is loaded), then the
       // rows of the newest prefix that fits the byte budget.
       const sized = await db
-        .select({ id: ciSerpReadings.id, bytes: sql<unknown>`length(CAST(${ciSerpReadings.reading} AS BLOB))` })
+        .select({ id: ciSerpReadings.id, bytes: sql<unknown>`octet_length(${ciSerpReadings.reading})` })
         .from(ciSerpReadings)
         .where(where)
         .orderBy(desc(ciSerpReadings.observedAt), desc(ciSerpReadings.id))

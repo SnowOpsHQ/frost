@@ -18,7 +18,8 @@ import type { Tone } from './indexability-view';
 
 /** A link's result in a run (looked up by its target: parsed, no fragment; a non-`http(s)` one by its `href`). */
 export function linkResultIndex(run: LinkRunState | undefined): (link: PageLink) => LinkCheckResult | undefined {
-  const byUrl = new Map((run?.results ?? []).map((result) => [result.url, result]));
+  if (!run?.results.length) return () => undefined;
+  const byUrl = new Map(run.results.map((result) => [result.url, result]));
   return (link) => (link.href === '' ? undefined : byUrl.get(linkTargetKey(link.href) ?? link.href));
 }
 

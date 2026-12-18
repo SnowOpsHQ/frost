@@ -281,7 +281,7 @@ export function createPurgeOperations(db: SessionDatabase): PurgeOperations {
     // Phase 12 Task 4: the project's API readings (a tampered row, with no well-formed id, is left alone).
     const apiRows = (
       await db
-        .select({ id: ciSerpReadings.id, searchKey: ciSerpReadings.searchKey, searchKeyVersion: ciSerpReadings.searchKeyVersion, at: ciSerpReadings.observedAt, bytes: sql<unknown>`length(CAST(${ciSerpReadings.reading} AS BLOB))` })
+        .select({ id: ciSerpReadings.id, searchKey: ciSerpReadings.searchKey, searchKeyVersion: ciSerpReadings.searchKeyVersion, at: ciSerpReadings.observedAt, bytes: sql<unknown>`octet_length(${ciSerpReadings.reading})` })
         .from(ciSerpReadings)
         .where(and(eq(ciSerpReadings.projectId, projectId), eq(ciSerpReadings.source, 'serp-api')))
     )
@@ -328,14 +328,14 @@ export function createPurgeOperations(db: SessionDatabase): PurgeOperations {
     let readingBytes = 0;
     for (const part of chunks(plan.captureIds)) {
       const [row] = await db
-        .select({ n: sql<unknown>`coalesce(sum(length(CAST(${ciSerpReadings.reading} AS BLOB))), 0)` })
+        .select({ n: sql<unknown>`coalesce(sum(octet_length(${ciSerpReadings.reading})), 0)` })
         .from(ciSerpReadings)
         .where(and(eq(ciSerpReadings.source, 'capture'), inArray(ciSerpReadings.captureId, part)));
       readingBytes += num(row?.n);
     }
     const bytes =
-      (await sumOver(ciVersions, sql`length(CAST(${ciVersions.snapshot} AS BLOB))`, plan.versionIds)) +
-      (await sumOver(ciDiffs, sql`length(CAST(${ciDiffs.diff} AS BLOB))`, plan.diffIds)) +
+      (await sumOver(ciVersions, sql`octet_length(${ciVersions.snapshot})`, plan.versionIds)) +
+      (await sumOver(ciDiffs, sql`octet_length(${ciDiffs.diff})`, plan.diffIds)) +
       readingBytes +
       apiReadingBytes +
       fileBytes;

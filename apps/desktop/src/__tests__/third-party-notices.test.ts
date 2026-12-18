@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import webVitalsSource from 'virtual:web-vitals-iife';
-import { AXE_SCRIPT } from '../main/seo/a11y';
+import { AXE_SCRIPT } from '../main/seo/axe-script';
 import { vitalsScript } from '../main/seo/vitals';
 import { buildThirdPartyNotices, NOTICE_PACKAGES, NOTICES_FILE, packageDir, tarballUrl, VENDORED_SOURCES } from '../../third-party-notices';
 

@@ -2,7 +2,7 @@ import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import { ROBOTS_FETCH_LIMITS } from '@app/specs/seo-indexability.spec';
 import { SERVED_FETCH_LIMITS, SERVED_PARSE_LIMITS } from '@app/specs/seo-javascript.spec';
 import { SPEED_MEASURE_TIMEOUT_MS } from '@app/specs/seo-speed.spec';
-import { ANALYSIS_TIMEOUT_MS, AUDIT_DEBOUNCE_MS, AUDIT_MAX_WAIT_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
+import { AUDIT_LOAD_DELAY_MS, AUDIT_DEBOUNCE_MS, AUDIT_MAX_WAIT_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { SeoUnavailableReason } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { displayUrl } from '../browser/address';
@@ -22,7 +22,7 @@ import type { AnalysisResult } from './analysis';
 // reload or a re-score keeps the one on screen until the final one, so the score does not flicker).
 // The analysis answers the audit or why there is none: `did-finish-load` and
 // main-frame `did-navigate-in-page` (SPA routes; a fragment-only change is ignored) schedule a run
-// after `AUDIT_DEBOUNCE_MS` of quiet, or at most `AUDIT_MAX_WAIT_MS` after the first event of a
+// after a short load delay or `AUDIT_DEBOUNCE_MS` of route quiet, at most `AUDIT_MAX_WAIT_MS` into a
 // burst; a background tab's events only mark its audit stale, and it is audited when it is shown.
 // Every requested run has its own deadline: not answered after `EXTRACT_TIMEOUT_MS`, it is
 // `unavailable` (`timeout`). At most one extraction is in flight per tab, even past a timeout (the
@@ -155,6 +155,7 @@ function auditable(tab: Tab): Auditable {
 }
 
 export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabAuditsContext): TabAudits {
+  const loadDelay = options?.debounceMs ?? AUDIT_LOAD_DELAY_MS;
   const debounceMs = options?.debounceMs ?? AUDIT_DEBOUNCE_MS;
   const maxWaitMs = options?.maxWaitMs ?? AUDIT_MAX_WAIT_MS;
   const timeoutMs = options?.timeoutMs ?? EXTRACT_TIMEOUT_MS;
@@ -341,7 +342,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     else launch(tab, entry);
   }
 
-  const schedule = (tab: Tab, kind: PageEventKind): void => {
+  const schedule = (tab: Tab, kind: PageEventKind | 'activation'): void => {
     if (!options) return;
     const target = auditable(tab);
     const existing = entries.get(tab.id);
@@ -365,7 +366,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     clearTimeout(entry.timer);
     const now = Date.now();
     entry.burstStart ??= now;
-    const delay = Math.max(0, Math.min(debounceMs, entry.burstStart + maxWaitMs - now));
+    const delay = Math.max(0, Math.min(kind === 'load' ? loadDelay : debounceMs, entry.burstStart + maxWaitMs - now));
     entry.timer = setTimeout(() => {
       entry.timer = undefined;
       entry.burstStart = undefined;
@@ -401,7 +402,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       const entry = entries.get(tab.id);
       const current = entry !== undefined && entry.key === target.key && !entry.stale;
       if (current && (entry.timer !== undefined || entry.inflight !== null || entry.queued || entry.state.status !== 'pending')) return;
-      schedule(tab, 'load');
+      schedule(tab, 'activation');
     },
 
     rerun(tab, keepShown = false) {

@@ -2,7 +2,6 @@ import { TRPCError } from '@trpc/server';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { LOCATION_NEW_TAB_RESULTS, LOCATION_WRITE_RESULTS, type LocationNewTabResult, type LocationWriteResult } from '@app/specs/location-profiles.spec';
 import { LocationIdInputSchema, LocationNewTabInputSchema, LocationProfileInputSchema, LocationProfilesViewSchema, LocationUpdateInputSchema } from '@app/specs/location-profiles.schema';
-import type { LocationService } from './location-service';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // Settings › Locations and "New tab in location…" ↔ main (Phase 12 Task 10b; spec

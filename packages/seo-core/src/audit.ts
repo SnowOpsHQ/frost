@@ -44,10 +44,11 @@ export function scoreBand(score: number): ScoreBand {
   return (SCORE_BANDS.find((band) => score >= band.min) ?? SCORE_BANDS[SCORE_BANDS.length - 1]!).id;
 }
 
+const RULE_ORDER = new Map(RULES.map((rule, index) => [rule.id, index]));
+
 /** Errors first, then warnings, then info; each group in catalog order (stable). */
 export function rankFindings(findings: readonly Finding[]): Finding[] {
-  const order = new Map(RULES.map((rule, index) => [rule.id, index]));
-  return [...findings].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (order.get(a.ruleId) ?? 0) - (order.get(b.ruleId) ?? 0));
+  return [...findings].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (RULE_ORDER.get(a.ruleId) ?? 0) - (RULE_ORDER.get(b.ruleId) ?? 0));
 }
 
 export function countSeverities(findings: readonly Finding[]): SeverityCounts {
@@ -103,8 +104,8 @@ export function pageFacts(s: PageSnapshot): PageFacts {
   };
 }
 
-/** Runs `rules` (default: every catalog rule) over `snapshot`: ranked findings, counts, the rules that ran and passed, score and page facts. */
-export function runAudit(snapshot: PageSnapshot, rules: readonly SeoRule[] = RULES): SeoAudit {
+/** Shared by Site Crawl and the SEO Sheet. Only the latter needs the panel reports. */
+export function auditSummary(snapshot: PageSnapshot, rules: readonly SeoRule[]) {
   const findings: Finding[] = [];
   let passed = 0;
   for (const rule of rules) {
@@ -119,7 +120,6 @@ export function runAudit(snapshot: PageSnapshot, rules: readonly SeoRule[] = RUL
   const score = scoreAudit(ranked);
   const page = pageFacts(snapshot);
   const indexability = indexabilityReport(snapshot, new Set(ranked.map((finding) => finding.ruleId)), page.noindexFor);
-  const compliance = complianceReport(snapshot, new Map(ranked.map((finding) => [finding.ruleId, finding.severity])), SECURITY_RULES);
   return {
     url: snapshot.url,
     takenAt: snapshot.extractedAt,
@@ -131,8 +131,17 @@ export function runAudit(snapshot: PageSnapshot, rules: readonly SeoRule[] = RUL
     findings: ranked,
     passed,
     page,
-    schema: analyseSchema(snapshot),
     indexability,
+  };
+}
+
+/** The complete audit for the SEO Sheet. */
+export function runAudit(snapshot: PageSnapshot, rules: readonly SeoRule[] = RULES): SeoAudit {
+  const summary = auditSummary(snapshot, rules);
+  const compliance = complianceReport(snapshot, new Map(summary.findings.map((finding) => [finding.ruleId, finding.severity])), SECURITY_RULES);
+  return {
+    ...summary,
+    schema: analyseSchema(snapshot),
     performance: snapshot.performance ? speedReport(snapshot.performance) : null,
     compliance,
     content: contentReport(snapshot),

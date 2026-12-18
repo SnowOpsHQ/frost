@@ -39,11 +39,11 @@ export const EXTRACT_BUDGET_MS = 1_500;
 export const ANALYSIS_TIMEOUT_MS = 2_000;
 
 /**
- * Page events (`did-finish-load`, a main-frame `did-navigate-in-page` that changes more than the
- * `#fragment`) start an audit of the active tab only after this long without another one: a burst
- * of SPA route changes audits once. A burst that never pauses (a `replaceState` storm) still audits
- * once `AUDIT_MAX_WAIT_MS` has passed since its first event.
+ * The active tab settles briefly after did-finish-load. Main-frame route changes beyond
+ * the fragment use the longer debounce, so a burst of SPA route changes audits once.
+ * A burst that never pauses still audits after AUDIT_MAX_WAIT_MS from its first event.
  */
+export const AUDIT_LOAD_DELAY_MS = 100;
 export const AUDIT_DEBOUNCE_MS = 500;
 export const AUDIT_MAX_WAIT_MS = 2_000;
 

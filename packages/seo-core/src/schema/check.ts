@@ -69,11 +69,6 @@ function ruledTypes(types: readonly string[]): string[] {
   return out;
 }
 
-/** The checked types whose property sets apply to `entity`. */
-export function ruleTypesOf(entity: SchemaEntity): string[] {
-  return ruledTypes(entity.types);
-}
-
 /** `“value”`, cut for a message. */
 const quoted = (value: string, max = 60): string => `“${value.length > max ? `${cutText(value, max)}…` : value}”`;
 const count = (n: number): string => n.toLocaleString('en-US');

@@ -251,7 +251,7 @@ describe('outline overlay (jsdom)', () => {
   });
 
   test('serp-outline-only-on-the-expected-document', async () => {
-    const { document, before, paint, state } = pageWith([answer(0)]);
+    const { document, before, state } = pageWith([answer(0)]);
     const config = { ...OUTLINE_CONFIG, minIntervalMs: 10 };
     const at = (url: string) => paintOutlines(document as unknown as OutlineDocument, LAYOUT, config, planOutlines, (() => answer(0)) as unknown as typeof readSerp, {}, url);
     // A paint meant for another document (it crossed a navigation) installs nothing.

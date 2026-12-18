@@ -10,7 +10,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { CLEAR_BROWSING_DATA, DB_FILE_NAME } from '@app/specs/browser-session-db.spec';
-import { BROWSE_PARTITION, NEW_TAB_LABEL } from '@app/specs/browser.spec';
+import { NEW_TAB_LABEL } from '@app/specs/browser.spec';
 import { APP_DIR, closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 

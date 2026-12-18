@@ -4,7 +4,6 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { CLEAR_BROWSING_DATA } from '@app/specs/browser-session-db.spec';
-import { BROWSE_PARTITION, NEW_TAB_LABEL } from '@app/specs/browser.spec';
 import {
   FULLSCREEN_BANNER_HEIGHT,
   FULLSCREEN_EXIT_SETTLE_MS,
