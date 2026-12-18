@@ -10,7 +10,7 @@ test('engine-dependency', async () => {
   const files = ['apps/desktop/package.json', 'packages/ipc-contract/package.json'];
   const pins = files.map((file) => JSON.parse(read(file)).devDependencies.electron);
   expect(pins[0]).toMatch(/^\d+\.\d+\.\d+$/);
-  expect(compareVersions(pins[0], '45.8.1')).toBeGreaterThanOrEqual(0);
+  expect(compareVersions(pins[0], '45.8.2')).toBeGreaterThanOrEqual(0);
   expect(pins[1]).toBe(pins[0]);
   expect(read('pnpm-lock.yaml').match(/^  electron@[\d.]+:$/gm)).toEqual([`  electron@${pins[0]}:`]);
   const monitor = read('.github/dependabot.yml');

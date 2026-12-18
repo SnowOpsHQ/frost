@@ -102,8 +102,12 @@ async function openChanges(): Promise<void> {
 /** Loads `url` and waits, in the Changes panel, for its settled ready audit (Capture now enabled). */
 async function load(url: string): Promise<void> {
   await go(url);
-  await openChanges();
+  // The first score can arrive while the served HTML is still pending. Its final
+  // comparison replaces the audit, which would invalidate a capture in progress.
+  await railItem('javascript').click();
   await expect(page.getByTestId('seo-audit-url')).toHaveAttribute('title', `⁨${url}⁩`, { timeout: AUDIT_WAIT });
+  await expect(page.getByTestId('seo-js-state')).toHaveAttribute('data-state', /^(ready|identical)$/, { timeout: AUDIT_WAIT });
+  await openChanges();
   await expect(panel()).toHaveAttribute('data-audit', 'ready', { timeout: AUDIT_WAIT });
   await expect(captureButton()).toBeEnabled({ timeout: AUDIT_WAIT });
 }
@@ -163,7 +167,15 @@ test('changes-capture-first-version', async () => {
   await expect(diff()).toHaveAttribute('data-state', 'first');
 });
 
+/** Each comparison needs its own page history, including on a fresh worker after a retry. */
+async function captureGuide(scenario: 'same' | 'diff'): Promise<void> {
+  site.state.version = 1;
+  await load(`${site.origin}/guide?case=${scenario}`);
+  await capture('first');
+}
+
 test('changes-capture-no-change', async () => {
+  await captureGuide('same');
   await capture('same');
   await expect(captureStatus()).toHaveText('No change since the last capture.');
   await expect(versions()).toHaveCount(1);
@@ -171,6 +183,7 @@ test('changes-capture-no-change', async () => {
 });
 
 test('changes-diff-by-region', async () => {
+  await captureGuide('diff');
   site.state.version = 2;
   await reloadAndWait();
   await capture('new');

@@ -14,7 +14,7 @@ const SELECTION = 'Tom & Jerry chase each other around the house';
 /**
  * Loopback pages: `/greedy` (cancels every keydown in the capture phase and records its key),
  * `/links` (a link to `/b` and a paragraph of text), `/slow` (held until released), and titled
- * pages. Every request is logged with its `Cache-Control` header.
+ * pages. Log document requests with their `Cache-Control` header.
  */
 async function startSite() {
   const held: ServerResponse[] = [];
@@ -22,7 +22,8 @@ async function startSite() {
   const server = createServer((request, response) => {
     const html = (body: string) => response.writeHead(200, { 'Content-Type': 'text/html' }).end(`<!doctype html>${body}`);
     const path = new URL(request.url ?? '/', 'http://x').pathname;
-    requests.push({ path, cacheControl: request.headers['cache-control'] });
+    // The SEO audit can fetch the same URL between shortcuts.
+    if (request.headers['sec-fetch-dest'] === 'document') requests.push({ path, cacheControl: request.headers['cache-control'] });
     if (path === '/greedy') {
       return html(`<title>Greedy</title><input id="field" autofocus><script>
         window.seen = [];
