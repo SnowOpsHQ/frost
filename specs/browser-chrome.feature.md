@@ -214,6 +214,8 @@ The address bar's text is a pure reducer (`renderer/address-field.ts`): what the
   `false` (a no-op) clears the submitted text, so the field shows the tab's URL again.
 
 ## End to end (`apps/desktop/e2e/browser.e2e.ts`, real Electron, loopback server)
+Scenarios that require a loaded tab establish it even when run alone in a fresh app.
+
 - **Scenario: empty-tab-shows-start-view** — at launch the start view is visible with its search field
   (named `ADDRESS_PROMPT`), the address bar is focused, no browse-session WebContents is shown, and the
   window title is `frost`.
@@ -221,8 +223,9 @@ The address bar's text is a pure reducer (`renderer/address-field.ts`): what the
   `http://127.0.0.1:<port>/a` in a tab view on `BROWSE_PARTITION`; the address bar shows the
   committed URL and the window title is `<page title> — frost`.
 - **Scenario: back-forward-reload-stop** — after two loads, back is enabled and returns to the
-  first page, forward returns to the second; reload re-requests the page; while a slow page loads
-  the reload button is a stop button that stops it.
+  first page, forward returns to the second. Reload requests the document once more. The audit's
+  served HTML fetch does not count as a navigation. While a slow page loads the reload button
+  becomes a stop button that stops it.
 - **Scenario: page-view-tracks-page-area** — after a window resize the view's bounds equal the
   page area's rectangle (±1 px).
 - **Scenario: tab-has-no-ipc** (Review Focus) — in the tab's WebContents `window.frostIpc` is
