@@ -119,6 +119,8 @@ Phase 1 usable-browser gaps. Each scenario maps to one named test.
   input (`sendInputEvent`) for the platform's Back / Forward / Reload / Hard Reload / Zoom In,
   Zoom Out and Actual Size keys acts on the tab (history moves, the page is requested again, the
   zoom factor and the status bar's percentage change and reset) and the page never sees them.
+  Each reload shortcut requests exactly one document. Check the hard reload's cache bypass on
+  that request and exclude the SEO audit's separate fetch of the same URL.
 - **Scenario: esc-stops-loading-e2e** — Esc sent to a tab whose page is still loading stops it
   (the tab stops loading, the slow response never commits), and the page saw the Esc.
 - **Scenario: context-menu-open-link-in-new-tab-e2e** — a real right-click on a link

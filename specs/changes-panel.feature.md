@@ -140,6 +140,10 @@ text. No inline `style` attribute anywhere (strict CSP).
   audit or a loading page; the built-ins leave the panel's jump to it.
 
 ### End to end (`apps/desktop/e2e/changes.e2e.ts`, loopback; the page can be switched v1 ↔ v2)
+Each comparison starts with its own capture of v1, even in a fresh worker. Wait for the
+served HTML comparison to settle before capturing so its final audit cannot replace the
+first result during capture.
+
 - **Scenario: changes-capture-first-version** — open the Changes panel, capture: one version,
   "First capture".
 - **Scenario: changes-capture-no-change** — capture again with nothing changed: still one version,
