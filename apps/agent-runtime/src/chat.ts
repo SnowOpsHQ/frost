@@ -31,7 +31,6 @@ import {
   ToolCallSchema,
   type ChatFinishReason,
   type ChatMessage,
-  type JsonValue,
   type MainToRuntimeMessage,
   type RuntimeToMainMessage,
   type ToolCall,

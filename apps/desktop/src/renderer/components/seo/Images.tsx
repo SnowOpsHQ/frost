@@ -1,6 +1,6 @@
 import { PreviewImage } from '../PreviewImage';
 import { ImagePreview } from './ImagePreview';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { altState, filterImages, imageCounts, isLazyInFirstViewport, isOversized, lacksDimensions, type AltState, type PageImage, type SeoAudit } from '@app/seo-core';
 import type { SeoRuleId } from '@app/specs/seo-rules.spec';
 import type { TabState } from '@app/specs/browser.spec';
@@ -28,11 +28,12 @@ const FILTER_LABELS: Readonly<Record<ImageFilter, string>> = {
 };
 const ALT_LABELS: Readonly<Record<AltState, string>> = { missing: 'Missing alt', decorative: 'Decorative (alt="")', present: 'Alt' };
 
-function ImageRow({
+const ImageRow = memo(function ImageRow({
   image,
   index,
   audit,
   open,
+  row,
   onToggle,
   tabId,
   flash,
@@ -41,7 +42,8 @@ function ImageRow({
   readonly index: number;
   readonly audit: SeoAudit;
   readonly open: boolean;
-  readonly onToggle: () => void;
+  readonly row: number;
+  readonly onToggle: (row: number | null) => void;
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
@@ -80,7 +82,7 @@ function ImageRow({
             fallback={<ImagesIcon />}
           />
         </button>
-        <button type="button" className="seo-table-main" aria-expanded={open} onClick={onToggle}>
+        <button type="button" className="seo-table-main" aria-expanded={open} onClick={() => onToggle(open ? null : row)}>
           <span className="seo-table-line">
             <PageText value={image.src ? name : 'No source'} className="seo-table-title seo-mono" />
             <span data-testid="seo-image-rendered">{formatSize(image.rendered) ?? 'No layout size'}</span>
@@ -131,7 +133,7 @@ function ImageRow({
       {open || alt === 'missing' || oversized || lazyFirst || noSize ? <UrlActions tabId={tabId} audit={audit} url={image.src} flash={flash} /> : null}
     </li>
   );
-}
+});
 
 export const IMAGE_FINDING_FILTERS: Readonly<Partial<Record<SeoRuleId, ImageFilter>>> = {
   'images-missing-alt': 'missing-alt',
@@ -216,7 +218,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
         ) : (
           <ul className="seo-table" data-testid="seo-images-table" aria-label="Images">
             {rows.map(({ image, index: original }, index) => (
-              <ImageRow key={`${tab.id}:${audit.takenAt}:${original}`} index={original} image={image} audit={audit} open={openRow === index} onToggle={() => setOpenRow(openRow === index ? null : index)} tabId={tab.id} flash={flash} />
+              <ImageRow key={`${tab.id}:${audit.takenAt}:${original}`} index={original} image={image} audit={audit} open={openRow === index} row={index} onToggle={setOpenRow} tabId={tab.id} flash={flash} />
             ))}
           </ul>
         )}

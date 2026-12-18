@@ -14,7 +14,6 @@ import {
   AiAnswersSetViaInputSchema,
   AiAnswersViewSchema,
 } from '@app/specs/ai-answers.schema';
-import type { AiAnswersService } from './ai-answers-service';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // The AI answers view ↔ main (Phase 12 Task 9; spec `ai-answers.schema.ts`; acceptance `ai-answers.feature.md`,

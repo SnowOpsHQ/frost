@@ -65,6 +65,8 @@ function lowerFor(value: string, lang: string | null): string {
  * code points.
  */
 export function normaliseTerm(word: string, lang: string | null = null): string {
+  // Already normalised, independent of locale. Uppercase I still needs locale folding.
+  if (/^[a-z0-9]+$/.test(word)) return word.slice(0, CONTENT_LIMITS.maxWordChars);
   const folded = lowerFor(word.normalize('NFKC'), lang).replace(/i\u0307/g, 'i').replace(/ß/g, 'ss').replace(/\u2019/g, "'");
   return folded.length <= CONTENT_LIMITS.maxWordChars ? folded : [...folded].slice(0, CONTENT_LIMITS.maxWordChars).join('');
 }
@@ -97,13 +99,22 @@ export function wordRuns(text: string, lang: string | null, stop: ReadonlySet<st
     if (run.length > 0) runs.push(run);
     run = [];
   };
+  // Repeated words in a long document have the same language and stop list.
+  const seen = text.length > 1024 ? new Map<string, Word>() : null;
   const add = (raw: string) => {
+    const known = seen?.get(raw);
+    if (known) {
+      run.push(known);
+      return;
+    }
     const term = normaliseTerm(raw, lang);
     const unspaced = isUnspaced(term);
     // A word cut to `maxWordChars` is never an n-gram's edge either.
     const long = raw.length > CONTENT_LIMITS.maxWordChars && [...raw].length > CONTENT_LIMITS.maxWordChars;
     const weak = long || DIGITS.test(term) || (stop?.has(term) ?? false) || (!unspaced && [...term].length === 1);
-    run.push({ term, weak });
+    const word = { term, weak };
+    seen?.set(raw, word);
+    run.push(word);
   };
   const segmenter = segmenterFor(lang, 'word');
   if (!segmenter) {

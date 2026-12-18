@@ -997,7 +997,7 @@ describe('searches in a run', () => {
     // A page that never settles times out, and the run goes on to the search; a page never asks for a verdict.
     const serpVerdictOf = vi.fn((_tabId: number, pageUrl: string): SerpRunVerdict => (pageUrl === A ? 'disabled' : 'ready'));
     const fake = setup({ serpVerdictOf, searchParamsOf: (_tabId, pageUrl) => (pageUrl === A ? null : DESKTOP) });
-    fake.capture.mockImplementation(async (tabId, options) => (options.pageUrl === A ? { status: 'refused', reason: 'no-audit' } : CAPTURED));
+    fake.capture.mockImplementation(async (_tabId, options) => (options.pageUrl === A ? { status: 'refused', reason: 'no-audit' } : CAPTURED));
     await fake.runs.start(plan([...pages(A), query(DESKTOP)]));
     await run(TIMEOUT + RETRY * 6);
     expect(fake.runs.state()).toMatchObject({ state: 'done', blockedReason: null });

@@ -88,17 +88,32 @@ function canonicalReport(s: PageSnapshot, links: readonly LinkValue[]): Canonica
   };
 }
 
-const parsedRobots = new WeakMap<RobotsFetch, { readonly text: string; readonly file: RobotsFile | null }>();
+interface ParsedRobots {
+  readonly text: string;
+  readonly file: RobotsFile | null;
+}
+
+const parsedRobots = new WeakMap<RobotsFetch, ParsedRobots>();
+// Worker messages clone fetch objects. Reuse the last successful parse across
+// clones without keeping its source or matched paths alive after a crawl.
+let lastParse: WeakRef<ParsedRobots> | undefined;
 
 /**
  * A robots.txt fetch decoded and parsed (`file`: `null` unless it is `ok`), once per fetch: the
  * Indexability panel and the AI crawlers' verdicts (`ai-readiness`) share it.
  */
-export function parsedRobotsOf(fetched: RobotsFetch): { readonly text: string; readonly file: RobotsFile | null } {
+export function parsedRobotsOf(fetched: RobotsFetch): ParsedRobots {
   const cached = parsedRobots.get(fetched);
   if (cached) return cached;
-  const text = fetched.outcome === 'ok' ? decodeRobotsBytes(fetched.body) : '';
-  const parsed = { text, file: fetched.outcome === 'ok' ? parseRobotsTxt(text) : null };
+  let parsed: ParsedRobots;
+  if (fetched.outcome === 'ok') {
+    const text = decodeRobotsBytes(fetched.body);
+    const previous = lastParse?.deref();
+    parsed = previous?.text === text ? previous : { text, file: parseRobotsTxt(text) };
+    if (parsed !== previous) lastParse = new WeakRef(parsed);
+  } else {
+    parsed = { text: '', file: null };
+  }
   parsedRobots.set(fetched, parsed);
   return parsed;
 }

@@ -255,7 +255,7 @@ export interface ChangeIntelUsage {
   readonly screenshotBytes: number;
   /** Distinct screenshot hashes (files) another project's rows also name (without a project: two or more projects'). */
   readonly sharedScreenshotFiles: number;
-  /** Stored bytes of the SERP readings (Phase 10; `length(CAST(reading AS BLOB))`), orphans included. */
+  /** Stored bytes of the SERP readings (Phase 10; `octet_length(reading)`), orphans included. */
   readonly readingBytes: number;
 }
 
@@ -1033,12 +1033,12 @@ export function createChangeIntelRepository(db: SessionDatabase): ChangeIntelRep
           .select({
             n: count(),
             shared: sql<unknown>`coalesce(sum(CASE WHEN ${shared} THEN 1 ELSE 0 END), 0)`,
-            bytes: sql<unknown>`coalesce(sum(length(CAST(${ciVersions.snapshot} AS BLOB))), 0)`,
+            bytes: sql<unknown>`coalesce(sum(octet_length(${ciVersions.snapshot})), 0)`,
           })
           .from(ciVersions)
           .where(projectId === undefined ? undefined : inProject(ciVersions.id)),
         db
-          .select({ bytes: sql<unknown>`coalesce(sum(length(CAST(${ciDiffs.diff} AS BLOB))), 0)` })
+          .select({ bytes: sql<unknown>`coalesce(sum(octet_length(${ciDiffs.diff})), 0)` })
           .from(ciDiffs)
           .where(projectId === undefined ? undefined : inProject(sql`${ciDiffs.toVersionId}`)),
         db
@@ -1055,7 +1055,7 @@ export function createChangeIntelRepository(db: SessionDatabase): ChangeIntelRep
               : sql`${ciScreenshots.projectId} = ${projectId} AND EXISTS (SELECT 1 FROM ci_screenshots o WHERE o.sha256 = ${ciScreenshots.sha256} AND o.project_id <> ${projectId})`,
           ),
         db
-          .select({ bytes: sql<unknown>`coalesce(sum(length(CAST(${ciSerpReadings.reading} AS BLOB))), 0)` })
+          .select({ bytes: sql<unknown>`coalesce(sum(octet_length(${ciSerpReadings.reading})), 0)` })
           .from(ciSerpReadings)
           .where(projectId === undefined ? undefined : eq(ciSerpReadings.projectId, projectId)),
       ]);

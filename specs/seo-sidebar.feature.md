@@ -61,17 +61,17 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 
 ## Auditor (`apps/desktop/src/main/seo/__tests__/auditor.test.ts`; the controller with fakes)
 - **Scenario: audit-runs-after-load** — `did-finish-load` on the active tab extracts once, after
-  `AUDIT_DEBOUNCE_MS`; `getAudit` is `pending` until then, then `ready` with the audit of the tab's
+  `AUDIT_LOAD_DELAY_MS`; `getAudit` is `pending` until then, then `ready` with the audit of the tab's
   URL; `auditVersion` increased at each change, waking `watch`.
-- **Scenario: audit-debounced** — `did-finish-load` and main-frame `did-navigate-in-page` events
-  less than `AUDIT_DEBOUNCE_MS` apart extract once; subframe in-page navigations extract nothing.
+- **Scenario: audit-debounced** — A main-frame route change within `AUDIT_LOAD_DELAY_MS`
+  replaces the load timer. Subsequent `did-navigate-in-page` events less than `AUDIT_DEBOUNCE_MS` apart extract once; subframe in-page navigations extract nothing.
 - **Scenario: audit-max-wait** — route changes every 300 ms without pause (a `replaceState` storm)
   still extract once `AUDIT_MAX_WAIT_MS` after the first.
 - **Scenario: audit-ignores-fragment-changes** — a `#fragment`-only in-page navigation keeps the
   ready audit (no extraction, still `ready` for the new URL); a reload of the same URL audits again.
-- **Scenario: audit-active-tab-only** — events of a background tab extract nothing; when it becomes
-  active its audit runs if it has none or it is for another URL, and does not rerun when it is
-  still current. A tab whose debounce is pending when another tab is activated does not extract
+- **Scenario: audit-active-tab-only** — Events in a background tab extract nothing. On activation,
+  a missing or stale audit waits `AUDIT_DEBOUNCE_MS`, including after a background route change.
+  A current audit does not rerun. A tab whose debounce is pending when another tab is activated does not extract
   when its timer fires; it is audited when it is shown again.
 - **Scenario: audit-matches-current-url** — a result that settles after the tab moved to another
   URL (`pushState`, or a new page) is dropped; `getAudit` never answers it for the new URL (it is

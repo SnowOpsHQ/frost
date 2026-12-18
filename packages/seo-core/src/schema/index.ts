@@ -34,5 +34,5 @@ export function analyseSchema(snapshot: PageSnapshot, limits: SchemaParseLimits 
 
 export { formatJson, lineAndColumn, locateJsonError, parseJson, type JsonError, type JsonParse } from './json';
 export type { SchemaBlock, SchemaBlockStatus, SchemaEntity, SchemaIssue, SchemaProperty, SchemaReport, SchemaValue } from './model';
-export { isAbsoluteWebUrl, isIsoDate, isIsoDuration, ruleTypesOf, typeChain } from './check';
+export { isAbsoluteWebUrl, isIsoDate, isIsoDuration, typeChain } from './check';
 export { isSchemaOrgIri, shortTerm } from './read';

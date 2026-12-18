@@ -16,7 +16,6 @@ import {
   type DataSetKeyResult,
   type DataSetSerpProviderResult,
 } from '@app/specs/data-sources.schema';
-import type { DataSourcesService } from './data-sources-service';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // Settings › Data sources ↔ main (Phase 12 Task 1; spec `data-sources.schema.ts`; acceptance

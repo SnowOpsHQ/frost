@@ -1,4 +1,3 @@
-import AXE_SOURCE from 'axe-core/axe.min.js?raw';
 import { A11Y_DISABLED_RULES, A11Y_IMPACTS, A11Y_LIMITS, A11Y_PAGE_BUDGET_MS, A11Y_RULE_CHUNKS, A11Y_RUN_OPTIONS, A11Y_RUN_TAGS, A11Y_WORLD_ID, type A11yLimits } from '@app/specs/seo-compliance.spec';
 
 // The accessibility check (spec `seo-compliance.spec.ts`, `A11Y_WORLD_ID`, `A11Y_RUN_TAGS`,
@@ -152,9 +151,6 @@ export async function runAxe(
  */
 export const AXE_PROBE = "typeof axe === 'object' && axe !== null && typeof axe.run === 'function'";
 
-/** axe's source as injected: its value is never read back (`void 0`: no large result to convert). */
-export const AXE_SCRIPT = `${AXE_SOURCE}\n;void 0;`;
-
 /** The run script: `runAxe` with frost's limits, tags, disabled rules, options, impacts, chunks and its own deadline (`budgetMs`). */
 export function buildRunScript(budgetMs: number = A11Y_PAGE_BUDGET_MS): string {
   return `(${runAxe.toString()})(${JSON.stringify(A11Y_LIMITS)}, ${JSON.stringify(A11Y_RUN_TAGS)}, ${JSON.stringify(A11Y_DISABLED_RULES)}, ${JSON.stringify(A11Y_RUN_OPTIONS)}, ${JSON.stringify(A11Y_IMPACTS)}, ${A11Y_RULE_CHUNKS}, ${budgetMs}, (${summariseAxe.toString()}))`;
@@ -173,6 +169,8 @@ export async function runAccessibilityCheck(contents: A11yTarget, stillCurrent: 
   const loaded = await contents.executeJavaScriptInIsolatedWorld(A11Y_WORLD_ID, [{ code: AXE_PROBE }]);
   check();
   if (loaded !== true) {
+    const { AXE_SCRIPT } = await import('./axe-script');
+    check();
     await contents.executeJavaScriptInIsolatedWorld(A11Y_WORLD_ID, [{ code: AXE_SCRIPT }]);
     check();
   }

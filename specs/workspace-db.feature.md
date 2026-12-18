@@ -76,7 +76,7 @@ test; unless named otherwise it is in `packages/db/src/change-intel/__tests__/wo
   `readings({ projectId, searchKey?, from?, to?, limit })` answers a project's readings newest first by
   `(observed_at, id)`, `from ≤ observed_at ≤ to`, bounded twice: at most `limit` rows (`limit` is
   required, clamped to 1…`MAX_READINGS_PER_READ`), and only the newest prefix whose running total of
-  stored reading bytes (`length(CAST(reading AS BLOB))`) stays within `MAX_READING_BYTES_PER_READ`
+  stored reading bytes (`octet_length(reading)`) stays within `MAX_READING_BYTES_PER_READ`
   (32 MiB). The sizes are read first, in SQL, with the ids; the JSON is then loaded for that prefix
   only, never beyond the budget. A reading is at most `MAX_SERP_READING_JSON_BYTES`, so a read with
   any reading answers at least one. A caller with a budget of its own across several reads (the rank
@@ -121,7 +121,7 @@ test; unless named otherwise it is in `packages/db/src/change-intel/__tests__/wo
   entry's live tags in the same batch.
 - **Purge (Decision 15).** A reading lives as long as its capture. `executePurge` deletes the purged
   captures' readings in the same batch (one transaction), **after** `ci_captures` (the delete guard
-  needs the capture gone). `planPurge` counts their stored bytes (`length(CAST(reading AS BLOB))`) in
+  needs the capture gone). `planPurge` counts their stored bytes (`octet_length(reading)`) in
   `bytes`; the `ci_purges` columns stay as they are. `usage(projectId?)` gains `readingBytes` (the
   stored readings' bytes, of the project or all).
 

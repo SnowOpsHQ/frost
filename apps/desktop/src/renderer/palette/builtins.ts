@@ -281,7 +281,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       icon: 'reload',
       shortcut: 'Mod+R',
       available: (ctx) => ctx.tab !== undefined && ctx.tab.url !== '',
-      run: async (ctx) => {
+      run: async () => {
         await api.reload();
       },
     },
@@ -303,7 +303,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       icon: 'stop',
       shortcut: 'Escape',
       available: (ctx) => ctx.tab?.loading === true,
-      run: async (ctx) => {
+      run: async () => {
         await api.stop();
       },
     },
@@ -315,7 +315,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       icon: 'back',
       shortcut: { mac: 'Mod+[', other: 'Alt+Left' },
       available: (ctx) => ctx.tab?.canGoBack === true,
-      run: async (ctx) => {
+      run: async () => {
         await api.back();
       },
     },
@@ -327,7 +327,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       icon: 'forward',
       shortcut: { mac: 'Mod+]', other: 'Alt+Right' },
       available: (ctx) => ctx.tab?.canGoForward === true,
-      run: async (ctx) => {
+      run: async () => {
         await api.forward();
       },
     },
@@ -389,7 +389,7 @@ function tabActions(api: PaletteApi): PaletteAction[] {
       icon: 'tab-new',
       shortcut: 'Mod+T',
       focus: 'handler',
-      run: async (ctx) => {
+      run: async () => {
         await api.newTab();
       },
     },
@@ -439,7 +439,7 @@ function browserActions(api: PaletteApi): PaletteAction[] {
       group: 'browser',
       keywords: ['history', 'cookies', 'cache', 'storage', 'privacy', 'reset'],
       icon: 'clear',
-      run: async (ctx) => {
+      run: async () => {
         await api.clearBrowsingData();
       },
     },

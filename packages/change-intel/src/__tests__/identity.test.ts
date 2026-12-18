@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest';
 import { PAGE_REGIONS, type CaptureSnapshot, type PageRegion } from '@app/specs/capture.spec';
 import { snapshotIdentityJson } from '../index';
-import { base, diff, edited, region, seeded, sha, valid } from './fixtures';
+import { diff, edited, region, seeded, sha, valid } from './fixtures';
 
 /** The base page with more in it: duplicates, every region used, several JSON-LD blocks. */
 function rich(): CaptureSnapshot {

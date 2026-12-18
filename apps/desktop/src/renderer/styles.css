@@ -2666,49 +2666,6 @@ input {
   --guide: 56px;
 }
 
-/* Stat tiles (On-Page's, Links' and Images'): a number on --bg-subtle and its label. */
-.seo-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.seo-stats:has(> :nth-child(2):last-child) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.seo-stats-1 {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.seo-stat {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: var(--space-3);
-  border-radius: var(--r-sm);
-  background: var(--bg-subtle);
-}
-
-.seo-stat-value {
-  color: var(--text);
-  font: var(--text-title);
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-}
-
-.seo-stat[data-tone='warn'] .seo-stat-value {
-  color: var(--warn-ink);
-}
-
-.seo-stat-label {
-  overflow: hidden;
-  color: var(--text-muted);
-  font: var(--text-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ---- States: pending, unavailable, empty ------------------------------------------------------ */
 
 /* Pending: a skeleton of --bg-subtle shapes on a card, a soft --bg-sheet band sweeping over them (a
@@ -2869,14 +2826,6 @@ input {
 .seo-all-clear-line {
   margin: 0;
   color: var(--ok-ink);
-}
-
-.seo-stats-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.seo-stats.seo-stats-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .seo-rel-counts {
@@ -3189,6 +3138,16 @@ input {
 
 .seo-table-row {
   border-top: 1px solid var(--divider);
+}
+
+/* Defer layout off screen, but never clip a keyboard focus ring at a row's edges. */
+.seo-table-row:not(:focus-within) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 56px;
+}
+
+.seo-images .seo-table-row {
+  contain-intrinsic-block-size: auto 96px;
 }
 
 .seo-table-row:first-child {

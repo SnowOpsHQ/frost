@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { AgentPanel } from './components/agent/AgentPanel';
 import { useAgentPanel } from './components/agent/useAgentPanel';
 import { ChromeRow } from './components/ChromeRow';
@@ -11,7 +11,7 @@ import { PageArea } from './components/PagePanels';
 import { PageHeader } from './components/PageHeader';
 import { PromptBar } from './components/PermissionBar';
 import { RenderNotes, useRenderNotes } from './components/RenderControl';
-import { SeoSidebar } from './components/SeoSidebar';
+import { SeoSidebar as Sidebar } from './components/SeoSidebar';
 import { StatusBar } from './components/StatusBar';
 import { useBrowserState } from './hooks/useBrowserState';
 import { useHistoryView } from './hooks/useHistoryView';
@@ -50,6 +50,9 @@ import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 // `page-commands.spec`, `web-url.spec`); `browser.spec` is imported for its types only (its Zod
 // schemas must stay out of this bundle: strict Trusted Types).
 
+// Agent streaming updates App frequently. The SEO Sheet has independent inputs.
+const SeoSidebar = memo(Sidebar);
+
 export function App() {
   const state = useBrowserState();
   const { ping, connection } = usePing();
@@ -59,6 +62,7 @@ export function App() {
   const agent = useAgentPanel();
   const [sidebarOpen, setSidebarOpen, toggleSidebar, folded] = useSidebarOpen(state?.toggleSidebarSeq, agent.open);
   const [quickOpen, setQuickOpen] = useState(0);
+  const openPalette = useCallback(() => setQuickOpen((seq) => seq + 1), []);
   const audit = useSeoAudit(tab);
   useEffect(() => {
     if (audit?.status === 'ready') hideStartHint();
@@ -91,7 +95,7 @@ export function App() {
       {/* The workspace and, under it, the devtools drawer's band: the drawer is clamped against their height. */}
       <div className="workspace-stack">
         <div className="workspace">
-          <SeoSidebar sampleOutline={empty ? explore.outline : null} folded={folded} onQuickOpen={() => setQuickOpen(seq => seq + 1)} tab={tab} open={sidebarOpen} response={empty ? null : audit} onOpenChange={setSidebarOpen} jump={panelJump} notesGeneration={state?.contentNotesGeneration} />
+          <SeoSidebar sampleOutline={empty ? explore.outline : null} folded={folded} onQuickOpen={openPalette} tab={tab} open={sidebarOpen} response={empty ? null : audit} onOpenChange={setSidebarOpen} jump={panelJump} notesGeneration={state?.contentNotesGeneration} />
           {/* The page sheet (`workspace-layout.feature.md`): the page header, then the page frame: the render notes row while open and the page column, inside one outline that the active tab joins. */}
           <div className="page-sheet">
             <PageHeader state={state} tab={tab} />

@@ -7,7 +7,6 @@
 // Every site here is a fake page fetcher (no network, no timer); the frontier and the rows are the real session database.
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { BoundedFetcher } from '@app/specs/fetcher.spec';
-import { SITEMAP_LIMITS } from '@app/specs/seo-checks.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { RobotsFetch } from '@app/specs/seo-snapshot.spec';
 import { CrawlPageRowSchema, type CrawlPageAnalysis, type CrawlPageJob } from '@app/specs/site-crawl.schema';
@@ -975,7 +974,7 @@ describe('crawl runs', () => {
     const t = setup(chain(6), { projectLive: async () => live });
     const project = '01900000-0000-7000-8000-000000000001';
     const held = t.fetcher.hold(`${HOME}p2`);
-    const runId = await started(t.service, settingsFor(`${HOME}p0`), project);
+    await started(t.service, settingsFor(`${HOME}p0`), project);
     await held.started;
     // A synced tombstone arrives mid-run: the next fetch call never starts.
     live = false;

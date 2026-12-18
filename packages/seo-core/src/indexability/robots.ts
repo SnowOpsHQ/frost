@@ -73,6 +73,12 @@ function hex(byte: number): string {
  * Linear.
  */
 export function decodeRobotsBytes(bytes: Uint8Array): string {
+  try {
+    // Preserve the BOM for the parser. Invalid sequences need the byte-wise fallback below.
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    // Preserve each undecodable byte as %XX.
+  }
   const out: string[] = [];
   const n = bytes.length;
   let i = 0;
@@ -122,6 +128,7 @@ function encodeCodePoint(codePoint: number): string {
  * `*` and `$` are kept as they are. Linear.
  */
 export function normaliseRobotsPath(value: string): string {
+  if (!/[%\x00-\x20\x7f-\uffff]/.test(value)) return value;
   let out = '';
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
@@ -217,13 +224,16 @@ export function parseRobotsTxt(text: string, limits: RobotsParseLimits = ROBOTS_
 
 /** Whether normalised `pattern` (`*` wildcards, a final `$` anchor) matches normalised `path` from its start. */
 export function robotsPatternMatches(pattern: string, path: string): boolean {
+  // Reject literal mismatches before splitting the pattern or allocating substrings.
+  let at = 0;
+  while (at < pattern.length && pattern[at] !== '*') {
+    if (pattern[at] === '$' && at === pattern.length - 1) return at === path.length;
+    if (pattern[at] !== path[at]) return false;
+    at++;
+  }
+  if (at === pattern.length) return true;
   const anchored = pattern.endsWith('$');
-  const body = anchored ? pattern.slice(0, -1) : pattern;
-  if (!body.includes('*')) return anchored ? path === body : path.startsWith(body);
-  const parts = body.split('*');
-  const first = parts[0]!;
-  if (!path.startsWith(first)) return false;
-  let at = first.length;
+  const parts = (anchored ? pattern.slice(0, -1) : pattern).split('*');
   const last = parts.length - 1;
   for (let i = 1; i < last; i++) {
     const part = parts[i]!;
@@ -263,16 +273,42 @@ export function robotsPathOf(url: URL): string {
   return normaliseRobotsPath(`${url.pathname || '/'}${url.search}`);
 }
 
+// Most of the audit's crawlers fall back to the same group. Keep just one
+// path per parsed file and leave each agent's own group selection intact.
+const wildcardMatches = new WeakMap<RobotsFile, { path: string; rule: RobotsRule | null }>();
+
+// Nearby URLs in a crawl often share a prefix. Retain one filtered list per
+// large group in source order. Patterns like /, /$, /*.html and *.gif always
+// stay in the list because they do not commit to two literal characters.
+const candidates = new WeakMap<RobotsGroup, { prefix: string; rules: readonly RobotsRule[] }>();
+
+function candidateRules(group: RobotsGroup, path: string): readonly RobotsRule[] {
+  const all = group.rules;
+  if (all.length < 256) return all;
+  const prefix = path.slice(0, 2);
+  const previous = candidates.get(group);
+  if (previous?.prefix === prefix) return previous.rules;
+  const rules = all.filter(({ pattern }) =>
+    pattern.length < 2 || pattern[0] === '*' || pattern[1] === '*' || pattern === '/$' || pattern.startsWith(prefix),
+  );
+  candidates.set(group, { prefix, rules });
+  return rules;
+}
+
 /** Whether `agent` may crawl `path` (normalised, `robotsPathOf`) under `file`, and why. */
 export function matchRobots(file: RobotsFile, agent: string, path: string): RobotsMatch {
   const { groups, fallback } = groupsFor(file, agent);
   if (path === '/robots.txt') return { groups, fallback, rule: null, allowed: true };
+  const wildcard = fallback || agent === '*';
+  const cached = wildcard ? wildcardMatches.get(file) : undefined;
+  if (cached?.path === path) return { groups, fallback, rule: cached.rule, allowed: cached.rule?.allow ?? true };
   let best: RobotsRule | null = null;
   for (const group of groups) {
-    for (const rule of group.rules) {
+    for (const rule of candidateRules(group, path)) {
       if (best !== null && (rule.pattern.length < best.pattern.length || (rule.pattern.length === best.pattern.length && (best.allow || !rule.allow)))) continue;
       if (robotsPatternMatches(rule.pattern, path)) best = rule;
     }
   }
+  if (wildcard) wildcardMatches.set(file, { path, rule: best });
   return { groups, fallback, rule: best, allowed: best === null || best.allow };
 }

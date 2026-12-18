@@ -170,11 +170,16 @@ export function readability(text: string, code: string | null, parts?: readonly 
   let words = 0;
   let sentences = 0;
   let syllableCount = 0;
+  const counts = new Map<string, number>();
   for (const { terms: inSentence } of parts ?? sentenceTerms(text, code)) {
     if (inSentence.length === 0) continue;
     sentences += 1;
     words += inSentence.length;
-    for (const word of inSentence) syllableCount += syllables(word, language);
+    for (const word of inSentence) {
+      let count = counts.get(word);
+      if (count === undefined) counts.set(word, (count = syllables(word, language)));
+      syllableCount += count;
+    }
   }
   if (words < CONTENT_LIMITS.readabilityMinWords) return { status: 'not-available', reason: 'too-short' };
   const formula = READABILITY_FORMULAS[language];

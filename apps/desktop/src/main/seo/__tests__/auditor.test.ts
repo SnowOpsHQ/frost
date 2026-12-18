@@ -2,7 +2,7 @@
 // (SEO_AUDIT_STATUSES, SEO_UNAVAILABLE_REASONS), specs/browser.spec.ts (TabState.auditVersion)
 // Acceptance: specs/seo-sidebar.feature.md (Auditor), specs/seo-schema.feature.md (Analysis off the main thread)
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { AUDIT_DEBOUNCE_MS, AUDIT_MAX_WAIT_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
+import { AUDIT_LOAD_DELAY_MS, AUDIT_DEBOUNCE_MS, AUDIT_MAX_WAIT_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { commit, FakeHostWindow, FakeTabContents, FakeTabView } from '../../../test/controller-fakes';
 import { fakeEvent } from '../../../test/electron-fake';
 import { rawSnapshot } from '../../../test/seo-fakes';
@@ -80,12 +80,13 @@ function pushState(contents: FakeTabContents, url: string, isMainFrame = true) {
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe('auditor', () => {
+  // specs/desktop-performance.feature.md — first-load-audit
   test('audit-runs-after-load', async () => {
     const before = tabState().auditVersion;
     const versionBefore = controller.getState().version;
     const contents = load(A);
     expect(audit()).toEqual({ status: 'pending', url: A });
-    await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS - 1);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS - 1);
     expect(runs).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1);
     expect(runs).toHaveLength(1);
@@ -112,7 +113,7 @@ describe('auditor', () => {
 
   test('audit-debounced', async () => {
     const contents = load(A);
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS - 1);
     pushState(contents, `${A}/one`);
     await vi.advanceTimersByTimeAsync(200);
     pushState(contents, `${A}/two`);
@@ -164,7 +165,9 @@ describe('auditor', () => {
     await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS * 3);
     expect(runs).toHaveLength(2);
     controller.activateTab(backgroundId);
-    await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS);
+    await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS - 1);
+    expect(runs).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
     expect(runs).toHaveLength(3);
     runs[2]!.resolve(rawSnapshot(B));
     await flush();
@@ -172,7 +175,7 @@ describe('auditor', () => {
     // It reloads while shown, and another tab is activated before its debounce ends: its timer
     // finds it in the background and extracts nothing; it is audited when shown again.
     background.emit('did-finish-load');
-    await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS / 2);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS / 2);
     controller.activateTab(firstId);
     await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS * 3);
     expect(runs).toHaveLength(3);
@@ -320,7 +323,7 @@ describe('auditor', () => {
 
   test('audit-timeout-is-unavailable', async () => {
     load(A);
-    await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
     expect(runs).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(EXTRACT_TIMEOUT_MS - 1);
     expect(audit().status).toBe('pending');

@@ -10,7 +10,8 @@ import { A11Y_DISABLED_RULES, A11Y_IMPACTS, A11Y_LIMITS, A11Y_RUN_TAGS, A11Y_WOR
 import { AccessibilityContextSchema, AccessibilityResultSchema } from '@app/specs/seo-compliance.schema';
 import { SEO_WORLD_ID } from '@app/specs/seo-limits.spec';
 import { rawSnapshot } from '../../../test/seo-fakes';
-import { A11Y_RUN_SCRIPT, AXE_PROBE, AXE_SCRIPT, buildRunScript, runAccessibilityCheck, summariseAxe, withinSize } from '../a11y';
+import { AXE_SCRIPT } from '../axe-script';
+import { A11Y_RUN_SCRIPT, AXE_PROBE, buildRunScript, runAccessibilityCheck, summariseAxe, withinSize } from '../a11y';
 import { analyseSnapshot } from '../analyse';
 
 const FIXTURE = JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/axe-results.json'), 'utf8')) as unknown;
@@ -274,6 +275,21 @@ describe('the run', () => {
     };
     await expect(runAccessibilityCheck(injecting, () => current)).rejects.toThrow(/changed/);
     expect(codes).toEqual([AXE_PROBE, AXE_SCRIPT]);
+  });
+
+  // specs/desktop-performance.feature.md — on-demand-axe
+  test('on-demand-axe-aborts-before-injecting-into-a-new-document', async () => {
+    const scripts: string[] = [];
+    const contents = {
+      async executeJavaScriptInIsolatedWorld(_world: number, input: { code: string }[]) {
+        scripts.push(input[0]!.code);
+        return false;
+      },
+    };
+    // Still current after probing, superseded while loading the engine.
+    let checks = 0;
+    await expect(runAccessibilityCheck(contents, () => ++checks === 1)).rejects.toThrow(/changed/);
+    expect(scripts).toEqual([AXE_PROBE]);
   });
 
   test('a11y-busy-run-is-reported', async () => {

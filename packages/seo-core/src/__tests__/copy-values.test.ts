@@ -34,6 +34,19 @@ const APPENDED: readonly CopyValueKey[] = [
 const clean = (): SeoAudit => runAudit(page());
 
 describe('copy values', () => {
+  // specs/desktop-performance.feature.md — copy-once-per-audit
+  test('copy-once-per-audit', () => {
+    const audit = clean();
+    let reads = 0;
+    const first = { ...audit, get schema() { reads++; return audit.schema; } };
+    const copy = copyValueOf(first, 'all-schema-json');
+    expect(copy).not.toBeNull();
+    expect(copyValueOf(first, 'all-schema-json')).toEqual(copy);
+    expect(reads).toBe(1);
+    const next = runAudit(page({ jsonLd: [], jsonLdTotal: 0 }));
+    expect(copyValueOf(next, 'all-schema-json')).toBeNull();
+  });
+
   test('copy-value-of-each-key', () => {
     const audit = runAudit(page({ metaRobots: [{ name: 'robots', content: 'index, follow' }, { name: 'googlebot', content: 'noarchive' }] }));
     const values = Object.fromEntries(FIRST_KEYS.map((key) => [key, copyValueOf(audit, key)]));

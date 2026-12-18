@@ -143,7 +143,7 @@ export const noReplace = (table: string, extra = '') => `
   WHEN EXISTS (SELECT 1 FROM ${table} WHERE id = NEW.id)${extra}
   BEGIN SELECT RAISE(ABORT, '${table} rows are never replaced'); END;
 `;
-const liveKey = (table: string, columns: readonly string[]) => columns.map((column) => `${column} = NEW.${column}`).join(' AND ') + ` AND deleted_at IS NULL`;
+const liveKey = (columns: readonly string[]) => columns.map((column) => `${column} = NEW.${column}`).join(' AND ') + ` AND deleted_at IS NULL`;
 
 // Captured rows: never updated; deleted only once a tombstone of a recorded purge names them; a
 // purged id never comes back.
@@ -178,12 +178,12 @@ export const mutable = (table: string, key: readonly string[] = []) => `
   CREATE TRIGGER ${table}_id_stays BEFORE UPDATE ON ${table}
   WHEN NEW.id IS NOT OLD.id
   BEGIN SELECT RAISE(ABORT, '${table} ids never change'); END;
-  ${noReplace(table, key.length === 0 ? '' : ` OR (NEW.deleted_at IS NULL AND EXISTS (SELECT 1 FROM ${table} WHERE ${liveKey(table, key)}))`)}
+  ${noReplace(table, key.length === 0 ? '' : ` OR (NEW.deleted_at IS NULL AND EXISTS (SELECT 1 FROM ${table} WHERE ${liveKey(key)}))`)}
   ${
     key.length === 0
       ? ''
       : `CREATE TRIGGER ${table}_live_key_unique BEFORE UPDATE ON ${table}
-  WHEN NEW.deleted_at IS NULL AND EXISTS (SELECT 1 FROM ${table} WHERE id <> OLD.id AND ${liveKey(table, key)})
+  WHEN NEW.deleted_at IS NULL AND EXISTS (SELECT 1 FROM ${table} WHERE id <> OLD.id AND ${liveKey(key)})
   BEGIN SELECT RAISE(ABORT, '${table} has one live row per key'); END;`
   }
 `;

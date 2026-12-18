@@ -7,7 +7,7 @@
 // save-edit-one-at-a-time)
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { canonicalJson } from '@app/change-intel';
 import { DEFAULT_RENDER_PROFILE } from '@app/specs/render-profile.spec';
 import { SCREENSHOT_LIMITS, SCREENSHOT_OVERLAY_PREFIX, ScreenshotsAnswerSchema, type SaveScreenshotEditInput, type ScreenshotEditOp } from '@app/specs/screenshot.schema';
@@ -60,6 +60,20 @@ const editRows = (s: ServiceSetup) => s.raw.prepare('SELECT * FROM screenshot_ed
 const fileNames = (s: ServiceSetup) => readdirSync(s.files.dir).sort();
 
 describe('screenshot edits', () => {
+  // specs/desktop-performance.feature.md — screenshot-opaque-spans
+  test('screenshot-opaque-spans', () => {
+    const base = { width: 100, height: 2, bitmap: Buffer.alloc(801, 255).subarray(1) };
+    const overlay = paint(filled(100, 2), { x: 5, y: 0, width: 95, height: 2 }, RED);
+    const copy = vi.spyOn(overlay.bitmap, 'copy');
+    expect(compositeOver(base, overlay)).toBe(true);
+    expect(copy.mock.calls.length).toBeLessThanOrEqual(2);
+    for (const y of [0, 1]) {
+      expect(pixelAt(base, 4, y)).toEqual([255, 255, 255, 255]);
+      expect(pixelAt(base, 5, y)).toEqual(RED);
+      expect(pixelAt(base, 99, y)).toEqual(RED);
+    }
+  });
+
   test('composite-alpha-over-source', () => {
     // Pure, premultiplied BGRA "source over": transparent leaves the base, opaque replaces it, half alpha blends.
     const base = filled(4, 3, [200, 100, 50, 255]);

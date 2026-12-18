@@ -53,6 +53,8 @@ let graphemeSegmenter: Intl.Segmenter | null | undefined;
 
 /** `text`'s graphemes (`Intl.Segmenter`); without it, code points with their marks and joined characters. */
 export function graphemesOf(text: string): string[] {
+  // Printable ASCII has one code unit per grapheme (in particular, no CRLF).
+  if (/^[ -~]*$/.test(text)) return text.split('');
   if (graphemeSegmenter === undefined) graphemeSegmenter = typeof Intl === 'object' && typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
   if (graphemeSegmenter) return Array.from(graphemeSegmenter.segment(text), (segment) => segment.segment);
   const out: string[] = [];

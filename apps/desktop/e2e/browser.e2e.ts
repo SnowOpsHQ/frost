@@ -19,8 +19,11 @@ async function startSiteServer() {
     const path = new URL(request.url ?? '/', 'http://x').pathname;
     if (path === '/a') html('Page A', '<a href="/b">to b</a>');
     else if (path === '/b') html('Page B');
-    else if (path === '/count') html(`Count ${++count}`);
-    else if (path === '/slow') held.push(response);
+    else if (path === '/count') {
+      // The SEO audit can fetch the same HTML between navigation and reload.
+      if (request.headers['sec-fetch-dest'] === 'document') count++;
+      html(`Count ${count}`);
+    } else if (path === '/slow') held.push(response);
     else if (path === '/ok.js') response.writeHead(200, { 'Content-Type': 'text/javascript' }).end('/* ok */');
     else html('loopback');
   });
@@ -76,6 +79,14 @@ async function tab() {
   await expect.poll(async () => (await tabs()).length).toBe(1);
   const [only] = await tabs();
   return only!;
+}
+
+/** A retry starts in a fresh app without the previous test's tab or navigation history. */
+async function openPageA() {
+  const url = `${site.origin}/a`;
+  if ((await tabs())[0]?.url !== url) await go(url);
+  await expect.poll(async () => (await tab()).title).toBe('Page A');
+  return tab();
 }
 
 /** Views attached to the app window's contentView: their WebContents id, bounds and visibility. */
@@ -155,6 +166,7 @@ test('back-forward-reload-stop', async () => {
   const forward = page.getByTestId('forward');
   const reload = page.getByTestId('reload');
 
+  await openPageA();
   await go(`${site.origin}/b`);
   await expect.poll(async () => (await tab()).url).toBe(`${site.origin}/b`);
   await expect(back).toBeEnabled();
@@ -184,6 +196,7 @@ test('back-forward-reload-stop', async () => {
 });
 
 test('page-view-tracks-page-area', async () => {
+  await openPageA();
   const pageArea = () =>
     page.getByTestId('page-area').evaluate((el) => {
       const r = el.getBoundingClientRect();
@@ -209,7 +222,7 @@ test('page-view-tracks-page-area', async () => {
 });
 
 test('tab-has-no-ipc', async () => {
-  const { id } = await tab();
+  const { id } = await openPageA();
   const facts = await app.evaluate(
     async ({ BrowserWindow, ipcMain, webContents }, { id, bridgeKey, channel }) => {
       const contents = webContents.fromId(id)!;
@@ -249,7 +262,7 @@ test('tab-has-no-ipc', async () => {
 });
 
 test('tab-cannot-load-app-scheme', async () => {
-  const { id } = await tab();
+  const { id } = await openPageA();
   const loadError = await app.evaluate(async ({ webContents }, id) => {
     try {
       await webContents.fromId(id)!.loadURL('app://app/');

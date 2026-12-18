@@ -59,7 +59,7 @@ async function startSite() {
 
 let app: ElectronApplication;
 let page: Page;
-const { contentsIdAt, run, menu, strip, activeTab, address, press, urlOf, realClick, closeAllTabs } = chromeHelpers(
+const { contentsIdAt, run, strip, activeTab, address, press, urlOf, realClick, closeAllTabs } = chromeHelpers(
   () => app,
   () => page,
 );
@@ -93,8 +93,6 @@ async function open(path: string, title: string): Promise<number> {
   await expect(activeTab()).toHaveAttribute('title', title);
   return contentsIdAt(`${site.origin}${path}`);
 }
-
-type Modifier = 'mod' | 'control' | 'shift' | 'alt';
 
 /** The keys the greedy page saw (lower-cased). */
 const pageSaw = (id: number) => run(id, 'window.seen.map((k) => k.toLowerCase())') as Promise<string[]>;
