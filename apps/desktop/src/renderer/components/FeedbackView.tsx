@@ -107,11 +107,17 @@ function Composer({ draft, patch, info, loadingImage, imageError, addImage, remo
   // Whether discarding is being confirmed; `null` until it is asked. The button that takes the other's
   // place takes its focus, so Esc still reaches the sheet.
   const [confirm, setConfirm] = useState<boolean | null>(null);
+  // An empty draft has nothing to discard. Kept, the answer would focus its button as writing starts again.
+  if (confirm !== null && !hasContent(draft)) setConfirm(null);
   const { type, detail, image } = draft;
   const prompt = FEEDBACK_TYPES[type];
   // The type whose empty detail field is open: one with text is always shown.
   const [opened, setOpened] = useState<FeedbackType | null>(null);
-  const ready = draft.message.trim() !== '' && !loadingImage;
+  const written = draft.message.trim() !== '';
+  const ready = written && !loadingImage;
+  // While an image is read, buttons stay focusable (`aria-disabled`; their clicks do nothing): a focused
+  // button that turned `disabled` would drop focus out of the sheet, and Esc with it.
+  const reading = loadingImage || undefined;
   useEffect(() => { message.current?.focus(); }, []);
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || !(MAC ? event.metaKey : event.ctrlKey) || event.nativeEvent.isComposing) return;
@@ -161,8 +167,12 @@ function Composer({ draft, patch, info, loadingImage, imageError, addImage, remo
             event.target.value = '';
             if (file) void addImage(file);
           }} />
-          {image && <button className="panel-button" type="button" disabled={loadingImage} onClick={() => { chooser.current?.focus(); removeImage(); }}>Remove</button>}
-          <button className="panel-button" type="button" ref={chooser} disabled={loadingImage} onClick={() => picker.current?.click()}>
+          {image && <button className="panel-button" type="button" aria-disabled={reading} onClick={() => {
+            if (reading) return;
+            chooser.current?.focus();
+            removeImage();
+          }}>Remove</button>}
+          <button className="panel-button" type="button" ref={chooser} aria-disabled={reading} onClick={() => { if (!reading) picker.current?.click(); }}>
             {loadingImage ? 'Reading image…' : image ? 'Replace screenshot' : 'Add screenshot'}
           </button>
           {image && <div className="feedback-preview"><img className="feedback-image" src={image} alt="Screenshot preview" /></div>}
@@ -202,7 +212,8 @@ function Composer({ draft, patch, info, loadingImage, imageError, addImage, remo
               <>
                 Discard this draft?
                 <button className="feedback-action" type="button" autoFocus onClick={() => setConfirm(false)}>Keep editing</button>
-                <button className="feedback-action" type="button" disabled={loadingImage} onClick={() => {
+                <button className="feedback-action" type="button" aria-disabled={reading} onClick={() => {
+                  if (reading) return;
                   setConfirm(null);
                   setOpened(null);
                   discard();
@@ -213,7 +224,7 @@ function Composer({ draft, patch, info, loadingImage, imageError, addImage, remo
           </div>
         )}
         {!ready && <span className="feedback-waiting">{loadingImage ? 'Reading image…' : 'Write a message to review it'}</span>}
-        <button className="panel-button panel-button-primary" type="button" disabled={!ready} onClick={review}>
+        <button className="panel-button panel-button-primary" type="button" disabled={!written} aria-disabled={reading} onClick={() => { if (ready) review(); }}>
           Review draft <kbd aria-hidden="true">{MAC ? '⌘' : 'Ctrl'} ↵</kbd>
         </button>
       </div>

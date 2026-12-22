@@ -11,6 +11,8 @@ import { FEEDBACK_TYPES } from '@app/specs/feedback.spec';
 const INFO = 'Frost 1.0.0 · Linux · x64';
 const never = () => new Promise<never>(() => undefined);
 const feedback = vi.fn(async () => 'opened');
+const IMAGE = 'data:image/png;base64,eA==';
+const preview = vi.fn(async () => IMAGE);
 vi.mock('../ipc', () => ({
   ipc: {
     help: { watch: { query: never }, feedbackInfo: { query: async () => INFO }, feedback: { mutate: feedback } },
@@ -19,7 +21,7 @@ vi.mock('../ipc', () => ({
   },
   actions: { focusPage: async () => false, listProjects: async () => [] },
 }));
-vi.mock('../feedback', async (original) => ({ ...(await original<typeof import('../feedback')>()), screenshotPreview: async () => 'data:image/png;base64,eA==' }));
+vi.mock('../feedback', async (original) => ({ ...(await original<typeof import('../feedback')>()), screenshotPreview: () => preview() }));
 
 const { FeedbackSheet } = await import('../components/FeedbackView');
 const { requestHelpSheet } = await import('../help-palette');
@@ -120,4 +122,33 @@ test('feedback-focus-stays', async () => {
   button('Remove')!.focus();
   act(() => button('Remove')!.click());
   expect(document.activeElement).toBe(button('Add screenshot'));
+  // Emptied by hand, the draft forgets the question: writing again never moves focus to its buttons.
+  for (const answer of ['Discard draft', 'Keep editing']) {
+    type(message(), 'Once');
+    act(() => button('Discard draft')!.click());
+    if (answer === 'Keep editing') act(() => button(answer)!.click());
+    message().focus();
+    type(message(), '');
+    type(message(), 'T');
+    expect(document.activeElement).toBe(message());
+    expect(button('Discard draft')).toBeDefined();
+    type(message(), '');
+  }
+  // While an image is read, nothing that may have focus is disabled: that would drop it.
+  type(message(), 'Once');
+  let read!: (image: string) => void;
+  preview.mockReturnValueOnce(new Promise((resolve) => { read = resolve; }));
+  await act(async () => void picker.dispatchEvent(new Event('change', { bubbles: true })));
+  const open = vi.spyOn(picker, 'click');
+  for (const name of ['Reading image…', 'Review draft']) {
+    expect(button(name)!.disabled).toBe(false);
+    expect(button(name)!.getAttribute('aria-disabled')).toBe('true');
+    act(() => button(name)!.click());
+  }
+  expect(open).not.toHaveBeenCalled();
+  expect(host.querySelector('.feedback-review')).toBeNull();
+  await act(async () => read(IMAGE));
+  expect(button('Replace screenshot')!.hasAttribute('aria-disabled')).toBe(false);
+  act(() => button('Review draft')!.click());
+  expect(host.querySelector('.feedback-review')).not.toBeNull();
 });

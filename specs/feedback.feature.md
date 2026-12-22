@@ -19,7 +19,8 @@ Design: `docs/design/feedback.md`. Contract: `feedback.spec.ts`, `feedback.schem
   action shares space with the status text. Keep both Render Chips at their existing widths
   and leave space between the status text and the button.
 - **feedback-focus-stays** — Discard draft and Keep editing take each other's place and focus;
-  removing the screenshot moves focus to Add screenshot. Focus never falls out of the sheet.
+  removing the screenshot moves focus to Add screenshot. While an image is read, buttons stay
+  focusable but do nothing. Focus never falls out of the sheet, and writing never moves it.
 - **feedback-review-before-open** — General, Bug report and Feature request have specific
   prompts and optional detail fields. Clearing a detail leaves it open for editing.
   Only a nonblank message is required. Switching type
