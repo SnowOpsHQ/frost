@@ -15,6 +15,7 @@ import {
 } from '@app/specs/agent-data.spec';
 import type { AgentChatSummary } from '@app/specs/agent-session.spec';
 import { agentActions } from '../../agent-actions';
+import { focusIsNowhere } from '../../hooks/useHeldFocus';
 import { chatDayGroups, chatListItems, chatsInView, chatTime, exportMessage, retentionHint, snippetParts, type ChatListItem } from '../../agent-view';
 import { Chip, ChipGroup } from '../Chips';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -66,18 +67,31 @@ function ExportButtons({ chatId, title }: { readonly chatId: string; readonly ti
 function RenameField({ chatId, title, onDone }: { readonly chatId: string; readonly title: string; readonly onDone: () => void }) {
   const [value, setValue] = useState(title);
   const [refused, setRefused] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  /** Counts what was typed, and the field going away: main's answer is about the title as it was sent. */
+  const edits = useRef(0);
+  // Gone, the field gives focus back to the button that opens it, unless the user moved on.
+  useEffect(() => {
+    const row = box.current?.closest('li');
+    return () => {
+      edits.current += 1;
+      if (focusIsNowhere()) row?.querySelector<HTMLElement>(`[data-testid="${AGENT_POLISH_TEST_IDS.chatMore}"], [data-testid="agent-chat-rename"]`)?.focus();
+    };
+  }, []);
   const save = () => {
     if (chatTitleFromUser(value) === null) {
       setRefused(true);
       return;
     }
+    const sent = edits.current;
     void agentActions.renameChat(chatId, value).then((ok) => {
+      if (sent !== edits.current) return;
       if (ok) onDone();
       else setRefused(true);
     });
   };
   return (
-    <div className="agent-chat-rename">
+    <div ref={box} className="agent-chat-rename">
       <input
         type="text"
         className="agent-text-field"
@@ -87,6 +101,7 @@ function RenameField({ chatId, title, onDone }: { readonly chatId: string; reado
         value={value}
         autoFocus
         onChange={(event) => {
+          edits.current += 1;
           setValue(event.target.value);
           setRefused(false);
         }}
@@ -151,9 +166,10 @@ function OpenChatActions({ item, exporting, actions }: { readonly item: ChatList
   );
 }
 
-function ChatMenu({ item, actions }: { readonly item: ChatListItem; readonly actions: RowActions }) {
+function ChatMenu({ item, exporting, actions }: { readonly item: ChatListItem; readonly exporting: boolean; readonly actions: RowActions }) {
   const label = `${AGENT_CHAT_LIST_WORDS.more}: ${item.title}`;
-  // Rename and Export put a field or a button in the row and focus it: the menu then leaves focus there.
+  // Rename and Export put a field or a button in the row and focus it: the menu then leaves focus there. (Export picked
+  // again takes its buttons away: focus goes back to the menu's button.)
   const keepsFocus = useRef(false);
   const moving = (act: () => void) => () => {
     keepsFocus.current = true;
@@ -171,7 +187,7 @@ function ChatMenu({ item, actions }: { readonly item: ChatListItem; readonly act
         <DropdownMenuItem data-testid="agent-chat-archive" onClick={actions.archive}>
           {item.archived ? AGENT_CHAT_LIST_WORDS.unarchive : AGENT_CHAT_LIST_WORDS.archive}
         </DropdownMenuItem>
-        <DropdownMenuItem data-testid="agent-chat-export-toggle" onClick={moving(actions.exportChat)}>
+        <DropdownMenuItem data-testid="agent-chat-export-toggle" onClick={exporting ? actions.exportChat : moving(actions.exportChat)}>
           {AGENT_CHAT_LIST_WORDS.export}
         </DropdownMenuItem>
         <DropdownMenuItem destructive data-testid="agent-chat-delete" onClick={actions.remove}>
@@ -202,6 +218,11 @@ export function AgentChatList({
   const [results, setResults] = useState<readonly AgentChatSummary[] | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // Another search or filter takes rows away: what one had open doesn't open again, and take focus, when it is back.
+  const closeEditors = () => {
+    setExporting(null);
+    setRenaming(null);
+  };
   const searching = chatSearchMatcher(query) !== null;
   // Search again when the chats change (one added, renamed, archived, deleted), not on every streamed word.
   const listKey = useMemo(() => chats.map((chat) => `${chat.id}\u0000${chat.updatedAt}\u0000${chat.archived}\u0000${chat.title}`).join('\u0001'), [chats]);
@@ -283,7 +304,7 @@ export function AgentChatList({
             )}
           </button>
         )}
-        {item.selected ? <OpenChatActions item={item} exporting={exporting === item.id} actions={actions} /> : <ChatMenu item={item} actions={actions} />}
+        {item.selected ? <OpenChatActions item={item} exporting={exporting === item.id} actions={actions} /> : <ChatMenu item={item} exporting={exporting === item.id} actions={actions} />}
         {exporting === item.id ? <ExportButtons chatId={item.id} title={item.title} /> : null}
       </li>
     );
@@ -300,7 +321,10 @@ export function AgentChatList({
             placeholder={CHAT_HISTORY_WORDS.searchPlaceholder}
             maxLength={CHAT_SEARCH_MAX_CHARS}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              closeEditors();
+            }}
           />
           <ChipGroup label={CHAT_HISTORY_WORDS.filterLabel}>
             {CHAT_LIST_FILTERS.map((value) => (
@@ -311,6 +335,7 @@ export function AgentChatList({
                 onClick={() => {
                   setFilter(value);
                   setResults(null);
+                  closeEditors();
                 }}
               >
                 {value === 'active' ? CHAT_HISTORY_WORDS.active : CHAT_HISTORY_WORDS.archived}

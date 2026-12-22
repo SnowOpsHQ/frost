@@ -331,7 +331,9 @@ Decisions:
 - The procedures are behind `enforceSender`, their inputs strict and bounded; `listChats`' answer is
   rebuilt field by field (ids, bounded titles and snippets, match offsets inside the snippet).
 - The panel: a search box (debounced; main answers), an Active / Archived switch, rename inline
-  (Enter saves, Escape cancels), archive / unarchive per chat. Titles and snippets are React text in
+  (Enter saves, Escape cancels; main's answer closes only the field whose title it is about, not another chat's, nor
+  one opened again or typed in since), archive / unarchive per chat. A search or the other filter closes a row's
+  rename field and export formats, so a row that comes back takes no focus. Titles and snippets are React text in
   `<bdi dir="auto">` (the match in a `<mark>`), never markup.
 
 Scenarios:
@@ -359,6 +361,10 @@ Scenarios:
   snippet, the list's filter and the snippet's parts.
 - **Scenario: chat-list-search-rename-archive** (`agent-data-components.test.ts`) — the switch, the
   search call, rename (Enter / Escape), archive.
+- **Scenario: chat-list-late-rename-answer** (`agent-data-components.test.ts`) — one chat's answer while another is
+  renamed, while the same one is renamed again, and after more was typed: the field and its text stay.
+- **Scenario: chat-list-editors-return-focus** (`agent-data-components.test.ts`) — Export picked again and a rename left
+  or saved put focus on the row's button; focus moved elsewhere stays; a row back after a search takes none.
 - **Scenario: chat-rename-archive-search** (`apps/desktop/e2e/agent.e2e.ts`, scripted model) — two
   chats; one renamed and archived; it leaves the Active list and shows under Archived; a search finds
   it by its assistant text with a snippet, and a word only a tool read finds nothing.

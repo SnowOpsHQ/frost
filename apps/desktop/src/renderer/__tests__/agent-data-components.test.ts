@@ -356,6 +356,106 @@ describe('agent data components', () => {
     }
   });
 
+  test('chat-list-late-rename-answer', async () => {
+    const chats = ['A', 'B'].map((name, i) => ({ id: `00000000-0000-4000-8000-00000000000${i}`, title: name, tabId: 1, updatedAt: 2 - i, running: false, archived: false }));
+    const [A, B] = chats.map((chat) => chat.id) as [string, string];
+    render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    const field = () => byTestId('agent-chat-rename-input') as HTMLInputElement | null;
+    const rename = (index: number) => pickFromMenu(allByTestId(AGENT_POLISH_TEST_IDS.chatMore)[index]!, 'agent-chat-rename');
+    const key = (name: string) => act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+    const answers: ((ok: boolean) => void)[] = [];
+    calls.renameChat.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const answer = (index: number, ok = true) => act(async () => answers[index]!(ok));
+
+    // A is saved, and B's rename opens before main answers: B's field and its text stay, and so does focus.
+    await rename(0);
+    type(field(), 'A two');
+    key('Enter');
+    await rename(1);
+    type(field(), 'B two');
+    await answer(0);
+    expect(field()!.value).toBe('B two');
+    expect(document.activeElement).toBe(field());
+    key('Escape');
+    // A is saved, left, and renamed again: the first answer isn't about this field.
+    await rename(0);
+    type(field(), 'A three');
+    key('Enter');
+    key('Escape');
+    await rename(0);
+    type(field(), 'A four');
+    await answer(1);
+    expect(field()!.value).toBe('A four');
+    // Typed on after Enter: what was typed since stays.
+    key('Enter');
+    type(field(), 'A five');
+    await answer(2);
+    expect(field()!.value).toBe('A five');
+    key('Enter');
+    await answer(3);
+    expect(field()).toBeNull();
+    expect(calls.renameChat.mock.calls.map((call) => call[0])).toEqual([A, A, A, A]);
+    expect(calls.renameChat).not.toHaveBeenCalledWith(B, expect.anything());
+    calls.renameChat.mockImplementation(async () => true);
+  });
+
+  test('chat-list-editors-return-focus', async () => {
+    const chats = ['A', 'B'].map((name, i) => ({ id: `00000000-0000-4000-8000-00000000000${i}`, title: name, tabId: 1, updatedAt: 2 - i, running: false, archived: false }));
+    render(createElement(AgentChatList, { chats, activeId: chats[0]!.id, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    const more = () => byTestId(AGENT_POLISH_TEST_IDS.chatMore)!;
+    const settled = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    const pick = async (id: string) => {
+      act(() => more().focus());
+      await chatMenu(id);
+      await settled();
+    };
+    const field = () => byTestId('agent-chat-rename-input');
+    const key = (name: string) => act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+    // Export opens the formats, on the first; picked again it closes them, and focus is on the row's menu button.
+    await pick('agent-chat-export-toggle');
+    expect(document.activeElement).toBe(byTestId('agent-export-markdown'));
+    await pick('agent-chat-export-toggle');
+    expect(byTestId('agent-chat-export')).toBeNull();
+    expect(document.activeElement).toBe(more());
+    // Rename, left with Escape or saved with Enter.
+    for (const name of ['Escape', 'Enter']) {
+      await pick('agent-chat-rename');
+      expect(document.activeElement).toBe(field());
+      key(name);
+      await settled();
+      expect(field()).toBeNull();
+      expect(document.activeElement, name).toBe(more());
+    }
+    // The open chat's row: its Rename word.
+    click(byTestId('agent-chat-rename'));
+    expect(document.activeElement).toBe(field());
+    key('Escape');
+    expect(document.activeElement).toBe(byTestId('agent-chat-rename'));
+    // Focus moved elsewhere while the save is on its way stays there.
+    click(byTestId('agent-chat-rename'));
+    key('Enter');
+    act(() => byTestId('agent-chats-search')!.focus());
+    await settled();
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe(byTestId('agent-chats-search'));
+    // A search or the other filter closes what a row had open: back in the list, the row doesn't take focus from them.
+    for (const open of ['agent-chat-rename', 'agent-chat-export-toggle']) {
+      await pick(open);
+      act(() => byTestId('agent-chats-search')!.focus());
+      type(byTestId('agent-chats-search'), 'x');
+      expect(allByTestId('agent-chat-item')).toHaveLength(0);
+      type(byTestId('agent-chats-search'), '');
+      expect(allByTestId('agent-chat-item')).toHaveLength(2);
+      expect(document.activeElement, open).toBe(byTestId('agent-chats-search'));
+      await pick(open);
+      act(() => byTestId('agent-chats-filter-archived')!.focus());
+      click(byTestId('agent-chats-filter-archived'));
+      act(() => byTestId('agent-chats-filter-active')!.focus());
+      click(byTestId('agent-chats-filter-active'));
+      expect(document.activeElement, open).toBe(byTestId('agent-chats-filter-active'));
+    }
+  });
+
   test('skills-list-marks-builtins', async () => {
     calls.skillDetail.mockResolvedValue(DETAIL);
     render(createElement(AgentSkills, { skills: SKILLS }));
