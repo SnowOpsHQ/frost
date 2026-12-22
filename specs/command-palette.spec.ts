@@ -14,7 +14,7 @@
  *   id: 'render.reset',                       // PALETTE_ACTION_ID_PATTERN, unique, stable (recents keep it)
  *   label: 'Reset the render profile',        // frost's own words, never page text
  *   group: 'page',                            // a PALETTE_GROUPS id
- *   description: 'Puts this tab back to the default rendering.', // what running it does; required, true on every platform and in every state it is offered in
+ *   description: 'Turns off this tab’s render profile.', // what running it does; required, true on every platform and in every state it is offered in
  *   keywords: ['emulation', 'device'],        // extra words the search matches
  *   available: (ctx) => ctx.tab?.url !== '',  // from ctx (tab / state / audit / sidebarOpen); other inputs: see below
  *   run: (ctx) => actions.clearRenderProfile(ctx.tab!.id).then(() => 'Render profile reset'),

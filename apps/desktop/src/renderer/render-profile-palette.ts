@@ -54,7 +54,7 @@ export function renderProfilePaletteSources(api: RenderProfilePaletteApi): Palet
     {
       id: 'render.reset',
       label: 'Reset render profile',
-      description: 'Puts this tab back to the default rendering. A pin on this site is removed too.',
+      description: 'Turns off this tab’s device, network and browser settings, and removes the pin on this site. CSS, cookies and location settings stay.',
       group: 'page',
       keywords: [...KEYWORDS, 'default', 'clear', 'unpin'],
       icon: 'render-profile',
@@ -68,7 +68,7 @@ export function renderProfilePaletteSources(api: RenderProfilePaletteApi): Palet
     {
       id: 'render.pin',
       label: 'Pin profile to this site',
-      description: 'Uses this tab’s render profile whenever you open this site.',
+      description: 'Uses this render profile on this site, in tabs that have no render profile of their own.',
       group: 'page',
       keywords: [...KEYWORDS, 'pin', 'site', 'remember'],
       icon: 'render-profile',

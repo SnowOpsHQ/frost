@@ -29,7 +29,7 @@ export function aiChecksPaletteSources(api: AiChecksPaletteApi): PaletteSource[]
     {
       id: 'ai-checks.check-page',
       label: COPY.palette.check,
-      description: 'Sends an extract of this page to your AI provider for one check, on your own key or plan, and opens Overview.',
+      description: 'Opens Overview and sends an extract of this page to your AI provider, on your own key or plan, unless it already has an answer for the page as it is.',
       group: 'audit',
       keywords: [...KEYWORDS, 'check', 'judge', 'run'],
       icon: 'panel-overview',

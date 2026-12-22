@@ -114,6 +114,9 @@ Phase 0 external-open policy in `specs/security-policy.spec.ts` (`ALLOWED_EXTERN
   `CRASH_TITLE`, Reload). Reload reloads the same WebContents (Chromium
   restarts its renderer); if that WebContents is gone, a fresh view from `createTabView()` loads
   the tab's URL. The next load start clears `crashed` and shows the view again.
+- **Focus after a panel.** The buttons go with their panel, so keyboard focus that was in it goes to the
+  page once it is back (`browser.focusPage`), or to the main button of the panel that replaced it. Focus
+  that is elsewhere, or a window that is not in front, is left alone. (`page-panel-hands-focus-on`)
 - **Unresponsive pages.** `unresponsive` sets the tab's `unresponsive` flag; `responsive`, a
   renderer crash or a new view clears it. While the **active** tab is unresponsive the status bar
   shows `UNRESPONSIVE_STATUS` (a background tab's hang says nothing until it is shown).

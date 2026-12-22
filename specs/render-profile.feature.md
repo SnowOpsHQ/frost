@@ -460,6 +460,9 @@ Registered with `registerPaletteActions` (`command-palette.spec.ts`) in the Page
 - **Scenario: palette-render-quick-profiles** — one action per quick profile; each sets it on the
   active tab without touching the site's pin and answers a status line; refused, it says nothing
   changed.
+- **Scenario: palette-descriptions-stay-within-the-code** (`palette-all-features.test.ts`) — Reset says the
+  CSS, cookies and location settings stay (they are the tab's overrides, not its profile), and Pin that a
+  tab's own profile wins.
 - **Scenario: palette-render-availability** — Reset only with a profile; Pin only with an unpinned
   profile on a web page; a quick profile not while it is already the tab's.
 - End to end: `palette-runs-a-render-profile` (`command-palette.e2e.ts`).

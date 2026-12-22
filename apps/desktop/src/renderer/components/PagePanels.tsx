@@ -23,6 +23,24 @@ function editAddress(): void {
 
 const STEP_ICONS: Record<LoadStep, Icon> = { address: SearchIcon, connection: ForwardIcon, page: PageIcon };
 
+/**
+ * A panel's button goes with it when the page is back (or another panel takes its place): focus that was
+ * in the panel goes to the page, else to the new panel's main button. Focus elsewhere is left alone.
+ */
+function usePanelFocus() {
+  const panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = panel.current;
+    return () => {
+      if (!document.hasFocus() || !el?.contains(document.activeElement)) return;
+      void actions.focusPage().then((onPage) => {
+        if (!onPage && document.activeElement === document.body) document.querySelector<HTMLElement>('.page-fallback .panel-button-primary')?.focus();
+      });
+    };
+  }, []);
+  return panel;
+}
+
 /** How far the request got: three steps in order, each one's state in its mark, its line and in words. */
 function LoadPath({ path }: { readonly path: readonly PathStep[] }) {
   return (
@@ -68,6 +86,7 @@ function PanelButton({ testId, icon: ButtonIcon, primary, label, busy, onClick }
  * fills the page area. A refused certificate offers no way to proceed.
  */
 function ErrorPanel({ tab }: { readonly tab: TabState & { readonly error: NonNullable<TabState['error']> } }) {
+  const panel = usePanelFocus();
   const view = loadErrorView(tab.error, tab.canGoBack, tab.renderProfile?.profile.network === 'offline');
   const button = (action: PanelAction, primary: boolean) => {
     switch (action) {
@@ -80,7 +99,7 @@ function ErrorPanel({ tab }: { readonly tab: TabState & { readonly error: NonNul
     }
   };
   return (
-    <section className="page-fallback" data-testid="page-error" data-error-class={view.errorClass} aria-labelledby="page-error-title">
+    <section ref={panel} className="page-fallback" data-testid="page-error" data-error-class={view.errorClass} aria-labelledby="page-error-title">
       <div className="page-fallback-body">
         {view.path && <LoadPath path={view.path} />}
         <h1 className="page-fallback-title" id="page-error-title" data-testid="page-error-title">
@@ -102,9 +121,10 @@ function ErrorPanel({ tab }: { readonly tab: TabState & { readonly error: NonNul
 
 /** The tab's renderer is gone: main has hidden its view; Reload restarts it. */
 function CrashPanel({ tab }: { readonly tab: TabState }) {
+  const panel = usePanelFocus();
   const view = crashView(tab.url);
   return (
-    <section className="page-fallback" data-testid="page-crashed" data-error-class="crashed" aria-labelledby="page-crashed-title">
+    <section ref={panel} className="page-fallback" data-testid="page-crashed" data-error-class="crashed" aria-labelledby="page-crashed-title">
       <div className="page-fallback-body">
         <LoadPath path={view.path} />
         <h1 className="page-fallback-title" id="page-crashed-title" data-testid="page-crashed-title">
