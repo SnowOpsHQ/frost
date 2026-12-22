@@ -72,7 +72,7 @@ many visits on many devices), which can be very different. The panel says so und
   those observed before the next collection); earlier ones belong to the old route and are dropped.
 - **Metric limits.**
   - INP needs interactions: until the user clicks, taps or types in the page there is none, and the
-    card says `INP_HINT` ("Interact with the page to measure INP"). Interactions before the first
+    card says `INP_HINT` ("Interact with the page", beside "Not measured"). Interactions before the first
     collection only count if the browser buffered them (long ones).
   - LCP stops at the first input or scroll (by definition), and Chromium leaves low-entropy images
     (placeholders, flat colours) out of it.
@@ -142,6 +142,17 @@ many visits on many devices), which can be very different. The panel says so und
   tarball and the repository) and its license and third-party notices, then the other bundled
   runtime packages (react, react-dom, scheduler, @trpc/client, @trpc/server, zod, drizzle-orm). A test
   fails when the committed copy is stale (`pnpm --filter @app/desktop notices` rewrites it).
+- **Panel** (surface polish 7). First the verdict: "so far" while a Core Web Vital that could still lower
+  it has no value, "Lab data", "2 of 3 vitals measured since the page loaded", Re-measure, and Live / At
+  audit time with the live line. Then each Core Web Vital on its own scale: the value and its band in
+  words, the good, needs-improvement and poor zones with both thresholds written under them, a marker at
+  the value. One without a value says "Not measured" and why, on an empty dashed scale. The lab-data
+  notice closes that card. Then "Page load": first byte, load, first and largest paint on one axis at
+  their real times, in the order they happened, with moments that read the same as one; what was not
+  measured is named under it, never placed. Then a row per question, its answer at rest: Issues (worst
+  first), Supporting metrics (FCP, TTFB on their scales), Navigation (phase by phase), Requests, Largest
+  files, Hosts, DOM elements. Last, which reading page health, the SEO Rail and CSV use, and the CSV
+  button.
 - **The panel is inert.** URLs are React text (`PageText`); "Open in new tab" asks main
   (`browser.openBackgroundTab`, http(s) only, never for a cut URL). Bars and markers are SVG `<rect>`
   elements sized by their attributes (React sets attributes, not styles): no `style=` anywhere, so the
@@ -252,6 +263,8 @@ many visits on many devices), which can be very different. The panel says so und
   up to n × the minimum; the markers stay real, so a pushed response (4.5–6.0) can pass DOMContentLoaded
   (4.0); no bar is narrower than the minimum, none starts before the one before it ends
   (`design-tokens.feature.md`, The panels at 300px).
+- **Scenario: speed-verdict-counts-what-is-measured**, **load-timeline**, **speed-issues-answer** — the
+  verdict's words, the load's moments in order (missing ones named) and the closed Issues row.
 - **Scenario: meter-geometry**, **missing-vital-text**, **bars-and-shares**,
   **shown-speed-prefers-live-for-this-url**, **speed-issues-merge-measured-and-snapshot-rules**,
   **openable-resources-and-ago**, **speed-notes** (Wayland, route change, too few requests, a full

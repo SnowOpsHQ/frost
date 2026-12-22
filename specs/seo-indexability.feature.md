@@ -107,14 +107,27 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   `ISO_15924_COMMON` (the scripts pages commonly name; a rare one is reported invalid) and an ISO
   3166-1 alpha-2 or UN M.49 area region (`es-419`). `Intl.getCanonicalLocales` accepts any
   well-formed tag, so it is not used. Reciprocity (return links) needs fetching every alternate and is out of scope.
-- **Panel.** A verdict card (the label, the reasons, five signals), the ranked issues of the
-  `indexing`, `indexability` and `hreflang` categories, then cards for the HTTP response (status,
-  redirect chain, source note, kept headers as text), robots directives (meta and X-Robots-Tag),
-  the canonical (HTML and header), robots.txt (how the fetch went, each bot's verdict with its rule
-  and group, sitemaps, "Open robots.txt", "View robots.txt" showing the text inert in a `<pre>` with
-  invisible characters marked, at most `maxViewChars`) and hreflang (each annotation with its flags).
-  "Open" buttons go through `browser.openBackgroundTab` (`http(s)` only, disabled otherwise). The
-  panel draws its own icons (inline SVG), uses no `style=` and loads nothing.
+- **Panel** (surface polish 7). One card: the verdict and its reasons over the path a search engine
+  takes, each step with what was read in short, a line of words and, opened, the evidence:
+  1. crawl: robots.txt (how the fetch went, each bot's verdict with its rule and group, "Open
+     robots.txt", "View robots.txt" showing the text inert in a `<pre>` with invisible characters
+     marked, at most `maxViewChars`);
+  2. fetch: the HTTP response (status, redirect chain, source note, kept headers as text);
+  3. index: the robots directives (meta and X-Robots-Tag);
+  4. canonical (HTML and header);
+  5. the sitemaps robots.txt names and the check, with its notice above its button
+     (`seo-checks.feature.md`): "Not checked" until it ran;
+  6. Google's index: "Not known", since only Google can confirm it; once the user asked for a URL
+     Inspection, Google's verdict, named as Google's.
+  A step's mark is a check, a warning, an error, or an empty ring for what is not known or not checked. A
+  solid line joins the steps while every one so far passes; it is dashed from the first that does not. A
+  step's words follow the audit's own reading (`NOINDEX_VERDICT_NAMES`: another crawler's noindex does
+  not block Googlebot) and never claim what was not seen: without the response's headers indexing is "not
+  fully known", and a page from the back/forward cache has "Redirects not seen".
+  Under the card: Google's view, the ranked issues of the `indexing`, `indexability` and `hreflang`
+  categories, and "Language alternatives" with their count (each hreflang annotation with its flags, the
+  return-link check). "Open" buttons go through `browser.openBackgroundTab` (`http(s)` only, disabled
+  otherwise). The panel draws its own icons (inline SVG), uses no `style=` and loads nothing.
 
 ## robots.txt parser (`packages/seo-core/src/__tests__/robots.test.ts`)
 - **Scenario: robots-groups-and-consecutive-agents** — frost's rewrite of RFC 9309's example:
@@ -189,7 +202,8 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
 
 ## Renderer helpers (`apps/desktop/src/renderer/__tests__/indexability-view.test.ts`)
 - **Scenario: status-labels-and-tones**, **source-notes**, **robots-labels**, **hreflang-flag-labels**,
-  **verdict-signals**.
+  **index-path**, **index-path-says-what-was-not-read**, **index-path-names-whose-rule-it-is**,
+  **index-path-sitemap-check**.
 - **Google's view** (Phase 9 Task 4; `gsc-inspection.feature.md`, Card): a card with Google's URL
   Inspection of the page, read only when the user clicks "Inspect in Search Console" (never on load),
   hidden when Search Console is unconfigured. It changes no rule, score or verdict here.

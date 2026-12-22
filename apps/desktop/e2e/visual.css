@@ -20,16 +20,19 @@
 [data-testid='changes-after'],
 /* History: a visit's time (a fixed 64 px column, 60 px in a narrow sheet). */
 .history-time,
-/* JavaScript: the served HTML fetch duration has its own value column. */
+/* JavaScript: how long the served HTML took, in its own value column and at the end of its row's answer. */
 [data-testid='seo-js-duration'],
+[data-testid='seo-js-fetch-answer'],
 /* Search Console: the single-line range summary and Through date. */
 [data-testid='gsc-range-select'],
 [data-testid='gsc-through'],
 /* Page Speed: the measured values (a block line each), the live line's "updated … ago" (the last
    item of its row), a largest request's duration (the last item of its meta row: the fixture's
-   requests are never cached nor third-party, so no flag follows it) and the Navigation card's
-   TTFB / DOM ready / Load (each in one of three equal grid columns). */
-.speed-load-time,
+   requests are never cached nor third-party, so no flag follows it), the Navigation row's
+   TTFB / DOM ready / Load (each in one of three equal grid columns) and the times in the answers of
+   the Supporting metrics and Navigation rows (the end of the row). */
+[data-testid='seo-speed-supporting-answer'],
+[data-testid='seo-speed-navigation-row-answer'],
 [data-testid='seo-speed-metric-value'],
 .seo-speed-live-text,
 [data-testid='seo-speed-large'] .seo-speed-num + .seo-speed-num,
@@ -80,12 +83,20 @@
   fill: transparent !important;
 }
 
-/* Page Speed: where a measured value sits on its meter (the zones stay), the Navigation card's
-   total (a pill as wide as its text) and its waterfall's phase bars and markers (the track stays). */
+/* Page Speed: where a measured value sits on its scale (the zones stay), the load timeline's moments
+   (its line stays) and the Navigation row's waterfall's phase bars and markers (the track stays). */
 [data-testid='seo-speed-marker'],
-[data-testid='seo-speed-navigation'] .seo-badge,
+.speed-axis-moment,
+.speed-moments > li,
 [data-testid='seo-speed-waterfall'] rect:not(.seo-speed-waterfall-track) {
   visibility: hidden !important;
+}
+
+/* Page Speed: two paints at one time are one moment, so how many labels there are, and whether one takes
+   two lines, varies from run to run: their list has one height. */
+.speed-moments {
+  overflow: hidden !important;
+  height: 48px !important;
 }
 
 /* Page Speed: the Navigation card lists only the phases that took time, each with its duration

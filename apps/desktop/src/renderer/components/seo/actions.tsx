@@ -85,42 +85,46 @@ export function UrlActions({
   audit,
   url,
   openLabel = 'Open in new tab',
+  icons,
   flash,
 }: {
   readonly tabId: number;
   readonly audit: SeoAudit;
   readonly url: string;
   readonly openLabel?: string;
+  /** Their names as tooltips only, beside the URL they act on. */
+  readonly icons?: boolean;
   readonly flash: (message: string) => void;
 }) {
   const openable = openableUrl(url);
   return (
-    <div className="seo-row-actions" data-testid="seo-row-actions">
+    <div className={icons ? 'sheet-icon-actions' : 'seo-row-actions'} data-testid="seo-row-actions">
       <button
         type="button"
         className="seo-action"
         data-testid="seo-open-url"
         disabled={!openable}
-        title={openable ? undefined : 'Only http and https addresses open in a tab'}
+        title={openable ? (icons ? openLabel : undefined) : 'Only http and https addresses open in a tab'}
         onClick={() => {
           // A page of the audited site: it renders under the tab's own profile (`render-profile.feature.md`).
           void actions.openBackgroundTab(url, { inherit: true }).then((id) => flash(id === null ? 'Could not open a tab' : 'Opened in a background tab'));
         }}
       >
         <OpenTabIcon />
-        <span>{openLabel}</span>
+        <span className={icons ? 'visually-hidden' : undefined}>{openLabel}</span>
       </button>
       <button
         type="button"
         className="seo-action"
         data-testid="seo-copy-url"
         disabled={url === ''}
+        title={icons ? 'Copy URL' : undefined}
         onClick={() => {
           void actions.copyUrl(tabId, auditRef(audit), url).then((ok) => flash(ok ? 'URL copied' : 'Nothing to copy'));
         }}
       >
         <CopyIcon />
-        <span>Copy URL</span>
+        <span className={icons ? 'visually-hidden' : undefined}>Copy URL</span>
       </button>
     </div>
   );

@@ -366,7 +366,7 @@ s.cut-lost {
   gap: var(--space-1);
 }
 
-.sheet-icon-actions .seo-toggle {
+.sheet-icon-actions :is(.seo-toggle, .seo-action) {
   justify-content: center;
   width: var(--h-control);
   height: var(--h-control);

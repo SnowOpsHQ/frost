@@ -22,7 +22,7 @@ test('independent-table-rows', async () => {
   Object.defineProperty(audit.page.linkList[2]!, 'href', { get: read });
   try {
     await act(() => root.render(createElement(Links, { audit, tab })));
-    const buttons = rootElement.querySelectorAll<HTMLButtonElement>('.seo-table-main');
+    const buttons = rootElement.querySelectorAll<HTMLButtonElement>('.links-open');
     expect(read).toHaveBeenCalled();
     read.mockClear();
     await act(() => buttons[1]!.click());
@@ -30,7 +30,7 @@ test('independent-table-rows', async () => {
     expect(Array.from(buttons, (b) => b.ariaExpanded)).toEqual(['true', 'false', 'false']);
     expect(read).not.toHaveBeenCalled();
     await act(() => rootElement.querySelector<HTMLButtonElement>('[data-type="internal"]')!.click());
-    expect(rootElement.querySelector('.seo-table-main')?.ariaExpanded).toBe('false');
+    expect(rootElement.querySelector('.links-open')?.ariaExpanded).toBe('false');
   } finally {
     await act(() => root.unmount());
   }

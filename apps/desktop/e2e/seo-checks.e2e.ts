@@ -170,6 +170,7 @@ test('link-check-statuses-e2e', async () => {
   const id = await audited(`${site.origin}/links`, 'links');
   await expect(page.getByTestId('seo-link-checks-notice')).toHaveText(CHECKS_VISIBILITY_NOTICE);
   await expect(page.getByTestId('seo-link-checks')).toHaveAttribute('data-status', 'idle');
+  await expect(page.getByTestId('seo-link-checks-summary')).toHaveText(/^\d+ destinations not checked$/);
   // Nothing is fetched until asked.
   expect(checkRequests(['/ok', '/redirect', '/missing', '/nohead'])).toEqual([]);
   await page.getByTestId('seo-link-checks-start').click();
@@ -206,11 +207,13 @@ test('link-check-private-refused-e2e', async () => {
   await audited(`${site.origin}/private-links`, 'links');
   await page.getByTestId('seo-link-checks-start').click();
   await expect(page.getByTestId('seo-link-checks')).toHaveAttribute('data-status', 'done', { timeout: CHECK_WAIT });
-  await expect(row(`127.0.0.1:${site.port}/secret`)).toHaveAttribute('data-status', 'skipped');
-  await expect(row(`127.0.0.1:${site.port}/secret`).getByTestId('seo-link-status')).toHaveText('Skipped: Private address');
-  await expect(row(`localhost:${site.port}/secret-too`)).toHaveAttribute('data-status', 'skipped');
+  // Each is under the site it is on.
+  for (const host of ['127.0.0.1', 'localhost', LAN_HOST]) await expect(page.getByTestId('seo-link-site').filter({ hasText: `${host}:${site.port} · 1 external link` })).toHaveCount(1);
+  await expect(row('/secret')).toHaveAttribute('data-status', 'skipped');
+  await expect(row('/secret').getByTestId('seo-link-status')).toHaveText('Skipped: Private address');
+  await expect(row('/secret-too')).toHaveAttribute('data-status', 'skipped');
   // A public name that resolves to a private address: refused after resolving it, never requested.
-  await expect(row(`${LAN_HOST}:${site.port}/secret-name`)).toHaveAttribute('data-status', 'skipped');
+  await expect(row('/secret-name')).toHaveAttribute('data-status', 'skipped');
   await expect(row('/ok')).toHaveAttribute('data-status', 'ok');
   expect(checkRequests(['/secret', '/secret-too', '/secret-name'])).toEqual([]);
 });
@@ -220,7 +223,8 @@ test('sitemap-index-e2e', async () => {
   await expect(page.getByTestId('seo-sitemap-checks-notice')).toHaveText(CHECKS_VISIBILITY_NOTICE);
   await page.getByTestId('seo-sitemap-checks-start').click();
   await expect(page.getByTestId('seo-sitemap-checks')).toHaveAttribute('data-status', 'done', { timeout: CHECK_WAIT });
-  await expect(page.getByTestId('seo-sitemap-listed')).toHaveAttribute('data-listed', 'true');
+  await expect(page.getByTestId('seo-sitemap-checks')).toHaveAttribute('data-listed', 'true');
+  await expect(page.getByTestId('seo-sitemap-listed')).toHaveText('Page is listed');
   await expect(page.getByTestId('seo-sitemap-files-count')).toHaveText('3');
   await expect(page.getByTestId('seo-sitemap-url-count')).toHaveText('4');
   await expect(page.locator('[data-testid="seo-sitemap-file"][data-type="index"]')).toHaveCount(1);
@@ -230,7 +234,8 @@ test('sitemap-index-e2e', async () => {
   await audited(`${site.origin}/unlisted`, 'indexability');
   await page.getByTestId('seo-sitemap-checks-start').click();
   await expect(page.getByTestId('seo-sitemap-checks')).toHaveAttribute('data-status', 'done', { timeout: CHECK_WAIT });
-  await expect(page.getByTestId('seo-sitemap-listed')).toHaveAttribute('data-listed', 'false');
+  await expect(page.getByTestId('seo-sitemap-checks')).toHaveAttribute('data-listed', 'false');
+  await expect(page.getByTestId('seo-sitemap-listed')).toHaveText('Page is not listed');
   await expect.poll(() => issueIds('[data-testid="seo-index-issues"]'), { timeout: AUDIT_WAIT }).toEqual(expect.arrayContaining(['sitemap-page-not-listed']));
 });
 

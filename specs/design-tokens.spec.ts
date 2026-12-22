@@ -525,9 +525,10 @@ export const FORCED_COLOURS_BUSY = [
   { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-disabled='true']"], why: 'a status bar button with nothing to do (the zoom at its end, Run the audit again while it is asked)' },
   // The panels' shared controls (Links, Images, Social and Schema's PR): disabled, they are --text-faint
   // on --bg-subtle with no shadow (the token sheet's disabled control), where they faded.
-  { stylesheet: 'styles.css', element: ['.seo-toggle', '.seo-toggle:disabled'], why: 'a panel toggle, disabled (Copy as CSV with no row, Broken only with nothing broken)' },
+  { stylesheet: 'styles.css', element: ['.seo-toggle', '.seo-toggle:disabled'], why: 'a panel toggle, disabled (Copy as CSV with no row)' },
+  { stylesheet: 'styles.css', element: ['.seo-toggle', ".seo-toggle[aria-disabled='true']"], why: 'a panel toggle with nothing to do or already at it, still focusable (Broken only with nothing broken, Run check while it runs)' },
   { stylesheet: 'styles.css', element: ['.seo-action', '.seo-action:disabled'], why: 'a row action, disabled (Open in new tab for a mailto: link, Copy URL with no URL)' },
-  { stylesheet: 'styles.css', element: ['.seo-segment', '.seo-segment:disabled'], why: 'a segment, disabled (Schema\'s Tree view of a block that did not parse)' },
+  { stylesheet: 'styles.css', element: ['.seo-segment', '.seo-segment:disabled'], why: 'a segment, disabled (Schema\'s Fields view of a block that did not parse)' },
   { stylesheet: 'styles.css', element: ['.seo-chip-button', '.seo-chip-button:disabled'], why: 'a filter chip, disabled' },
   { stylesheet: 'styles.css', element: ['.seo-icon-action', '.seo-icon-action:disabled'], why: 'Schema\'s open-URL icon button, disabled (a value that is not an http(s) URL)' },
   // The rest of the browser chrome: a disabled button is --text-faint on --bg-subtle with no shadow (it faded).
@@ -713,16 +714,6 @@ export const FORCED_COLOURS_KEPT = [
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='warning']"], why: 'a result strip\'s mark, a warning (a tall ring)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='info']"], why: 'a result strip\'s mark, a notice (a short ring)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='unchecked']"], why: 'a result strip\'s mark, not run (a dashed block)' },
-  // Schema's summary mark, beside its verdict, shaped as the rail's dots.
-  { stylesheet: 'styles.css', element: ['.seo-status-dot'], why: 'Schema\'s status mark: valid (a disc)' },
-  { stylesheet: 'styles.css', element: ['.seo-status-dot', ".seo-status-dot[data-status='warn']"], why: 'Schema\'s status mark: warnings (a ring)' },
-  { stylesheet: 'styles.css', element: ['.seo-status-dot', ".seo-status-dot[data-status='error']"], why: 'Schema\'s status mark: errors (a square)' },
-  // Indexability's, Compliance's and JavaScript's signals under a verdict (Indexability, Page Speed and
-  // Compliance's PR), shaped as the rail's dots, and a neutral one a dash (it was a disc in four hues).
-  { stylesheet: 'styles.css', element: ['.seo-signal-dot'], why: 'a verdict\'s signal mark, neutral (a dash: "Unknown", "Not applicable")' },
-  { stylesheet: 'styles.css', element: ['.seo-signal-dot', ".seo-signal[data-tone='ok'] .seo-signal-dot"], why: 'a verdict\'s signal mark, passing (a disc)' },
-  { stylesheet: 'styles.css', element: ['.seo-signal-dot', ".seo-signal[data-tone='warn'] .seo-signal-dot"], why: 'a verdict\'s signal mark, a warning (a ring)' },
-  { stylesheet: 'styles.css', element: ['.seo-signal-dot', ".seo-signal[data-tone='error'] .seo-signal-dot"], why: 'a verdict\'s signal mark, an error (a square)' },
   // Page Speed's live line: measuring or paused a --text-faint disc, live an --ok disc that pulses,
   // unavailable a --warn ring; the line's words say it too.
   { stylesheet: 'styles.css', element: ['.seo-speed-live-dot'], why: 'Page Speed\'s live line, measuring or paused (a --text-faint disc)' },
@@ -986,35 +977,26 @@ export const SIGNAL_SURFACES = [
       '.seo-panel-tools',
       '.seo-toggle',
       '.seo-flash',
-      '.seo-filters',
       '.seo-search-*',
       '.seo-segmented',
       '.seo-segment-*',
       '.seo-select',
       '.seo-chips',
       '.seo-chip-button',
-      '.seo-table-*',
       '.seo-flag',
       '.seo-row-actions',
       '.seo-action',
       '.seo-all-clear-line',
     ],
   },
-  // Links (specs/seo-panels.feature.md, Links; seo-checks.feature.md, the link checks): the counts by rel,
-  // a link's kind, and the link status section's notice, summary and counts (the notice and summary are
-  // the sitemap checks' too, in Indexability). Its issue list and rows are the shared parts'.
+  // Links (specs/seo-panels.feature.md, Links; seo-checks.feature.md, the link checks) and Images: the panels'
+  // own frame, and the link checks' notice, summary and counts (the notice and summary are the sitemap
+  // checks' too, in Indexability). Their cards, tables and rows are in seo-page.css.
   {
-    name: 'SEO panel: Links',
+    name: 'SEO panels: Links and Images',
     stylesheet: 'styles.css',
     selectorPrefix: '.seo',
-    classes: ['.seo-links', '.seo-rel-*', '.seo-kind', '.seo-checks-notice', '.seo-checks-summary', '.seo-checks-counts', '.seo-checks-count', '.seo-link-status'],
-  },
-  // Images (seo-panels.feature.md, Images): an image's alt badge and facts.
-  {
-    name: 'SEO panel: Images',
-    stylesheet: 'styles.css',
-    selectorPrefix: '.seo',
-    classes: ['.seo-images', '.seo-alt', '.seo-image-*'],
+    classes: ['.seo-links', '.seo-images', '.seo-checks-notice', '.seo-checks-summary', '.seo-checks-counts', '.seo-checks-count', '.seo-link-status'],
   },
   // Social (seo-panels.feature.md, Social): the share cards drawn from the tags, their placeholder art
   // and image facts. Its label and value rows are On-Page's.
@@ -1022,33 +1004,35 @@ export const SIGNAL_SURFACES = [
     name: 'SEO panel: Social',
     stylesheet: 'styles.css',
     selectorPrefix: '.seo',
-    classes: ['.seo-social', '.seo-social-field', '.seo-preview-note', '.seo-card-*', '.seo-placeholder-*'],
+    classes: ['.seo-social', '.seo-social-field', '.seo-card-*', '.seo-placeholder-*'],
   },
-  // Schema (specs/seo-schema.feature.md): the summary (its status mark, verdict, top-level types and
-  // counts by severity), each block's status, view switch and tree (entities, properties, values,
-  // references, a node's issues), the raw view with its error mark and invisible-character markers,
-  // and "Show more". `.seo-raw` is also Indexability's robots.txt.
+  // Schema (specs/seo-schema.feature.md): the types and their counts, a node's issues, a nameless node,
+  // the raw view with its error mark and invisible-character markers, and "Show more". `.seo-raw` is also
+  // Indexability's robots.txt. The outline and the chosen node are `.schema-*`, in seo-page.css.
   {
     name: 'SEO panel: Schema',
     stylesheet: 'styles.css',
     selectorPrefix: '.seo',
     classes: [
       '.seo-schema-*',
-      '.seo-status-dot',
       '.seo-type-*',
-      '.seo-block-*',
-      '.seo-view-switch',
       '.seo-node-issues',
       '.seo-node-issue-*',
       '.seo-entity-*',
-      '.seo-props',
       '.seo-prop-*',
-      '.seo-value-*',
       '.seo-icon-action',
       '.seo-ref-*',
       '.seo-raw-*',
       '.seo-show-more',
     ],
+  },
+  // The eight SEO Panels about the page itself, as surface polish 7 lays them out over the shared frame
+  // (each panel's feature file, Panel): every rule of seo-page.css. `.step-*` are the marks on a line that
+  // Indexability's path and Compliance's connection steps share. Loads before styles.css.
+  {
+    name: 'SEO panels: the page',
+    stylesheet: 'seo-page.css',
+    classes: ['.links-*', '.images-*', '.social-*', '.schema-*', '.index-*', '.step', '.step-*', '.speed-*', '.security-*', '.a11y-*', '.js-*'],
   },
   // The rest of the browser chrome (specs/design-tokens.feature.md, The rest of the browser chrome).
   // The error and crash panels (specs/browser-chrome.feature.md, PagePanels.tsx); .panel-button is
@@ -1088,8 +1072,6 @@ export const SIGNAL_SURFACES = [
       '.seo-pill',
       '.seo-flag-chip',
       '.seo-verdict-*',
-      '.seo-signals',
-      '.seo-signal-*',
       '.seo-inline-icon',
       '.seo-chain-*',
       '.seo-headers',
@@ -1233,7 +1215,8 @@ export interface NarrowPanelFit {
   readonly stylesheet: string;
   readonly selector: string;
   readonly query: string | null;
-  readonly container?: { readonly selector: string; readonly value: string };
+  /** `stylesheet`: where the container is declared, when not beside the query. */
+  readonly container?: { readonly selector: string; readonly value: string; readonly stylesheet?: string };
   readonly set: Readonly<Record<string, string>>;
   readonly absent?: readonly string[];
   readonly after?: readonly string[];
@@ -1245,7 +1228,7 @@ const SERP_TABLE = { selector: '.serp-table-wrap', value: 'serp-table / inline-s
 const SERP_TABLE_QUERY = '@container serp-table (width < 280px)';
 const GSC = { selector: '.gsc', value: 'gsc / inline-size' } as const;
 const SERP_TABLE_NARROWEST = '@container serp-table (width < 180px)';
-const SPEED_CARD = { selector: '.seo-speed-card', value: 'speed-card / inline-size' } as const;
+const SPEED_CARD = { stylesheet: 'seo-page.css', selector: '.speed-evidence', value: 'speed-card / inline-size' } as const;
 const SPEED_CARD_QUERY = '@container speed-card (width < 270px)';
 
 export const NARROW_PANEL_FITS = [
@@ -1914,7 +1897,6 @@ export const TEXT_COLOUR_RULES = [
   },
   { stylesheet: 'styles.css', element: ['.seo-badge', ".seo-badge[data-severity='error']"], color: '--danger-ink', why: DANGER_TINT },
   // Schema's PR put the block status on the sheet's -soft fills (a badge), so the pair is -ink on -soft.
-  { stylesheet: 'styles.css', element: ['.seo-block-status', ".seo-block-status[data-status='invalid']"], color: '--danger-ink', background: '--danger-soft', why: DANGER_TINT },
   // An hreflang code is a tag too (`seo-tag seo-hreflang-code`); an invalid one is a --danger-soft badge.
   {
     stylesheet: 'styles.css',
@@ -1946,42 +1928,28 @@ export const TEXT_COLOUR_RULES = [
     color: '--ok-ink',
     why: 'every panel\'s "No … issues found." (12px, was --ok: 3.30:1 on a card in light; Links, Images, Social, Page Speed, Compliance, JavaScript)',
   },
-  { stylesheet: 'styles.css', element: ['.seo-block-status'], color: '--ok-ink', background: '--ok-soft', why: `Schema: a block that parsed, "Valid" (11px, was --ok on its 14% tint): ${OK_TINT}` },
-  { stylesheet: 'styles.css', element: ['.seo-block-status', ".seo-block-status[data-status='cut']"], color: '--warn-ink', background: '--warn-soft', why: 'Schema: a block cut short, "Cut" (11px, was --caution on its 16% tint)' },
-  { stylesheet: 'styles.css', element: ['.seo-alt', ".seo-alt[data-alt='present']"], color: '--ok-ink', background: '--ok-soft', why: `Images: an alt text that is present, "alt" (11px, was --ok on its 14% tint): ${OK_TINT}` },
-  { stylesheet: 'styles.css', element: ['.seo-alt', ".seo-alt[data-alt='missing']"], color: '--warn-ink', background: '--warn-soft', why: 'Images: no alt attribute, "no alt" (11px, was --caution on its 16% tint)' },
   { stylesheet: 'styles.css', element: ['.seo-flag', ".seo-flag[data-flag='warn']"], color: '--warn-ink', background: '--warn-soft', why: 'Images: a loading problem ("oversized", "lazy, first screen"; 11px, was --caution on its 16% tint)' },
-  { stylesheet: 'styles.css', element: ['.seo-image-fact', ".seo-image-fact[data-missing='true']"], color: '--warn-ink', why: 'Images: an image with no width and height, its "Attrs" fact (12px, was --caution: 3.65:1 on a card in light)' },
   { stylesheet: 'styles.css', element: ['.seo-raw-error-at'], color: '--danger-ink', why: 'Schema: where a block stopped parsing, "Line 3, column 31" (12px, was --danger) on --danger-soft' },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-missing', '.seo-table-title', '.seo-table-title.seo-missing'],
-    color: '--text-muted',
-    why: 'Links: "No anchor text" in a row, which is --bg-hover when hovered or open (--text-faint there is 4.26:1 in dark)',
-  },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-missing', '.seo-table-sub', '.seo-table-sub.seo-missing'],
-    color: '--text-muted',
-    why: 'Links and Images: "No usable URL", "No source" in a row, hovered or open (--text-faint is 4.26:1 there in dark)',
-  },
   // Council round 1 on PR #46: --accent text on --accent-soft is 3.84:1 in dark when its row is hovered
   // or open (the tint over --bg-hover); these badges sit in row buttons, so they take --accent-hover.
-  { stylesheet: 'styles.css', element: ['.seo-kind', ".seo-kind[data-kind='internal']"], color: '--accent-hover', background: '--accent-soft', why: 'Links: an internal link\'s "int" badge, in a row that can be hovered or open' },
   { stylesheet: 'styles.css', element: ['.seo-page-text', '.seo-ellipsis', '.seo-type-badge'], color: '--accent-hover', background: '--accent-soft', why: 'Schema: a node\'s type badge, in an entity row that can be hovered' },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-badge', ".seo-badge[data-severity='info']", ".seo-entity-head .seo-badge[data-severity='info']"],
-    color: '--accent-hover',
-    background: '--accent-soft',
-    why: 'Schema: an entity\'s issue count when its worst is a notice, in an entity row that can be hovered (the frame\'s info badge keeps --accent elsewhere)',
-  },
   {
     stylesheet: 'styles.css',
     element: ['.seo-missing', '.seo-entity-name', '.seo-entity-name.seo-missing'],
     color: '--text-muted',
     why: 'Schema: a nameless entity\'s "No name", in a row that can be hovered (--text-faint there is 4.26:1 in dark)',
   },
+  // Surface polish 7 (seo-page.css): a badge or a warning on its -soft fill takes the -ink; a badge inside a
+  // row that can be hovered takes --accent-hover, and a quiet word there --text-muted (--text-faint is 4.26:1 in dark).
+  { stylesheet: 'seo-page.css', element: ['.images-alt', ".images-alt[data-missing='true']"], color: '--warn-ink', why: "Images: a row's missing alt text" },
+  { stylesheet: 'seo-page.css', element: ['.social-warning'], color: '--warn-ink', background: '--warn-soft', why: 'Social: "This image needs a secure URL" and the tags to add' },
+  { stylesheet: 'seo-page.css', element: ['.schema-tag'], color: '--accent-hover', background: '--accent-soft', why: "Schema: a node's issue count when its worst is a notice, in an outline row that can be hovered" },
+  { stylesheet: 'seo-page.css', element: ['.schema-tag', ".schema-tag[data-severity='warning']"], color: '--warn-ink', background: '--warn-soft', why: "Schema: a node's issue count, a warning at worst" },
+  { stylesheet: 'seo-page.css', element: ['.schema-tag', ".schema-tag[data-severity='error']"], color: '--danger-ink', background: '--danger-soft', why: "Schema: a node's issue count, an error at worst" },
+  { stylesheet: 'seo-page.css', element: ['.links-status', ".links-status[data-tone='muted']"], color: '--text-muted', why: 'Links: a destination not checked, in a row that can be hovered or open' },
+  { stylesheet: 'seo-page.css', element: ['.step-value'], color: '--text-muted', why: "Indexability and Compliance: a step's answer, on the card" },
+  { stylesheet: 'seo-page.css', element: ['.js-field-label'], color: '--text-muted', why: "JavaScript: a field's name, on the card" },
+  { stylesheet: 'seo-page.css', element: ['.speed-metric-band', ".speed-metric[data-band='none'] .speed-metric-band"], color: '--text-muted', why: 'Page Speed: a metric with no measurement, "Not measured"' },
   // The rest of the browser chrome (its surface PR): status text takes its -ink.
   { stylesheet: 'styles.css', element: ['.find-count', ".find-count[data-empty='true']"], color: '--danger-ink', why: 'the find bar\'s count with no match (12px, was --danger) on its band' },
   { stylesheet: 'styles.css', element: ['.render-control'], color: '--text-muted', why: 'the address bar\'s render control at rest: --text-muted on the address bar' },
@@ -2035,21 +2003,20 @@ export const TEXT_COLOUR_RULES = [
     unfaded: true,
     why: 'the crawl sheet\'s Start crawl and AI answers\' Ask while their run is under way (aria-disabled), hovered too',
   },
+  {
+    stylesheet: 'styles.css',
+    element: ['.seo-toggle', ".seo-toggle:hover:where(:not(:disabled, [aria-pressed='true']))", ".seo-toggle[aria-disabled='true']"],
+    color: '--text-faint',
+    background: '--bg-subtle',
+    unfaded: true,
+    why: 'a panel toggle with nothing to do, hovered too (aria-disabled: Broken only with nothing broken, Run check while it runs)',
+  },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Download or Show file while its step runs' },
   { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a DevTools drawer button with nothing to act on' },
   // Page Speed (Indexability, Page Speed and Compliance's PR): a band, a party and the measurement's
   // source are badges, -ink on -soft (they drew the tone on its tint: --ok 3.30:1 as text); the band is
   // set on the metric (`[data-band]`), whose tile the badge sits in.
-  { stylesheet: 'styles.css', element: ['.seo-speed-metric-band', ".seo-speed [data-band='good']"], color: '--ok-ink', background: '--ok-soft', why: `Page Speed: a metric in the good band, "Good" (11px, was --ok): ${OK_TINT}` },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-speed-metric-band', ".seo-speed [data-band='needs-improvement']"],
-    color: '--warn-ink',
-    background: '--warn-soft',
-    why: 'Page Speed: a metric that needs improvement (11px, was --caution: 3.65:1 on a card in light)',
-  },
-  { stylesheet: 'styles.css', element: ['.seo-speed-metric-band', ".seo-speed [data-band='poor']"], color: '--danger-ink', background: '--danger-soft', why: 'Page Speed: a poor metric (11px, was --danger: 4.83:1 on a card in light, under 4.5 on its tint)' },
   { stylesheet: 'styles.css', element: ['.seo-speed-flag', ".seo-speed-flag[data-party='third']"], color: '--warn-ink', background: '--warn-soft', why: 'Page Speed: a third-party request or host, "3rd party" (11px, was --caution on its 15% tint)' },
   { stylesheet: 'styles.css', element: ['.seo-speed-source', ".seo-speed-source[data-source='live']"], color: '--ok-ink', background: '--ok-soft', why: `Page Speed: the issues come from the live measurement, "Live" (11px, was --ok on its 14% tint): ${OK_TINT}` },
   {
@@ -2358,7 +2325,7 @@ export interface DisabledControl extends LoadsBefore {
 export const DISABLED_CONTROLS = [
   { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-disabled='true']"], why: 'a status bar button with nothing to do, on its pill' },
   { stylesheet: 'styles.css', element: ['.seo-chip-button', '.seo-chip-button:disabled'], why: 'a filter chip, disabled (Changes\' screenshot kinds with no page, SERP\'s snippet sources, the AI card\'s targets)' },
-  { stylesheet: 'styles.css', element: ['.seo-segment', '.seo-segment:disabled'], why: 'a segment, disabled (Schema\'s Tree for a block that did not parse)' },
+  { stylesheet: 'styles.css', element: ['.seo-segment', '.seo-segment:disabled'], why: 'a segment, disabled (Schema\'s Fields for a block that did not parse)' },
   {
     stylesheet: 'styles.css',
     element: ['.seo-segment', '.seo-segment:disabled', '.changes-shot-kind-button:disabled'],
@@ -2694,7 +2661,6 @@ const PROMPT_DISMISS_HOVER = '.prompt-dismiss:hover:where(:not(:disabled))';
 const SEO_ISSUE_HOVER = '.seo-issue-head:hover';
 const SEO_TOGGLE_HOVER = ".seo-toggle:hover:where(:not(:disabled, [aria-pressed='true']))";
 const SEO_ACTION_HOVER = ".seo-action:hover:where(:not(:disabled, [aria-pressed='true']))";
-const SEO_REF_HOVER = '.seo-ref-head:hover:where(:not(:disabled))';
 const SEO_ICON_ACTION_HOVER = '.seo-icon-action:hover:where(:not(:disabled))';
 const PANEL_BUTTON_HOVER = '.panel-button:hover:where(:not(:disabled))';
 const PANEL_PRIMARY_HOVER = '.panel-button-primary:hover:where(:not(:disabled))';
@@ -2817,15 +2783,16 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.seo-chip-button', ".seo-chip-button[aria-pressed='true']", '.seo-chip-button:focus-visible'], why: 'a filter chip, pressed and focused' },
   { stylesheet: 'styles.css', element: ['.seo-select', '.seo-select:focus-visible'], why: 'the rel filter, focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.seo-search', '.seo-search:focus-within'], why: 'the search field, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-table-main', '.seo-table-main:hover', ".seo-table-row[data-open='true'] .seo-table-main", '.seo-table-main:focus-visible'],
-    why: 'a link or image row, open, hovered and focused (it opens the row)',
-  },
-  { stylesheet: 'styles.css', element: ['.seo-entity-head', '.seo-entity-head:hover', '.seo-entity-head:focus-visible'], why: 'Schema: an entity\'s heading row, focused (it opens the entity) and hovered' },
-  { stylesheet: 'styles.css', element: ['.seo-ref-head', SEO_REF_HOVER, '.seo-ref-head:focus-visible'], why: 'Schema: a reference by @id, focused (it opens the node) and hovered' },
   { stylesheet: 'styles.css', element: ['.seo-icon-action', SEO_ICON_ACTION_HOVER, '.seo-icon-action:focus-visible'], why: 'Schema: a URL value\'s open-in-tab button, focused and hovered' },
   { stylesheet: 'styles.css', element: ['.seo-show-more', '.seo-show-more:hover', '.seo-show-more:focus-visible'], why: 'Schema: "Show more" under a long list, focused and hovered' },
+  // Surface polish 7 (seo-page.css): the rows and headings the panels focus. A link row's ring is on its
+  // button's ::after, which covers the row.
+  { stylesheet: 'seo-page.css', element: ['.images-open', '.images-open:focus-visible'], why: "an image row's button (it opens the image's details), focused" },
+  { stylesheet: 'seo-page.css', element: ['.images-check', ".images-check:hover:where(:not([aria-pressed='true']))", ".images-check[aria-pressed='true']", '.images-check:focus-visible'], why: 'an image check, chosen, hovered and focused' },
+  { stylesheet: 'seo-page.css', element: ['.schema-line', '.schema-line:hover', ".schema-line[aria-current='true']", '.schema-line:focus-visible'], why: "a node in Schema's outline, chosen, hovered and focused" },
+  { stylesheet: 'seo-page.css', element: ['.schema-follow', '.schema-follow:hover', '.schema-follow:focus-visible'], why: 'Schema: a field that points at another node, hovered and focused' },
+  { stylesheet: 'seo-page.css', element: ['.schema-title', '.schema-title:focus', '.schema-title:focus-visible'], why: "the chosen node's heading, focused when a node is chosen from a field" },
+  { stylesheet: 'seo-page.css', element: ['.images-heading', '.images-heading:focus', '.images-heading:focus-visible'], why: "the image group's heading, focused when a check is chosen" },
   // The rest of the browser chrome (its surface PR).
   { stylesheet: 'styles.css', element: ['.panel-button', PANEL_BUTTON_HOVER, '.panel-button:focus-visible'], why: 'an error panel\'s button (every panel\'s .panel-button), focused and hovered: its hover lays --bg-hover in a box-shadow' },
   {
@@ -3207,7 +3174,6 @@ export const TEXT_TYPE_RULES = [
   { stylesheet: 'gsc-panel.css', loadsBefore: ['styles.css'], element: ['.panel-button', '.panel-button-primary', '.gsc-notice-button'], font: '--text-body', weight: '500', why: "Search Console's notice button" },
   { stylesheet: 'rankings.css', loadsBefore: ['styles.css'], element: ['.panel-button', '.panel-button-primary', '.projects-bulk-form > .panel-button'], font: '--text-body', weight: '500', why: "Bulk add's Add" },
   // Blocks whose line box was the body's: each takes the type of the text it holds.
-  { stylesheet: 'styles.css', element: ['.seo-speed-since'], font: '--text-caps', why: 'Page Speed\'s "Since the page loaded" header: its eyebrow\'s type' },
   { stylesheet: 'styles.css', element: ['.seo-serp-description-row'], font: '--text-small', why: "Content's result preview: the description row, its date's and description's type" },
   { stylesheet: 'help.css', element: ['.shortcuts-keys'], font: '--text-small', why: 'Help\'s keyboard shortcuts: a shortcut\'s key hints, the type of their "to"' },
   { stylesheet: 'styles.css', element: ['.seo-eyebrow', '.seo-js-state > .seo-eyebrow'], font: '--text-micro', display: 'block', why: 'JavaScript\'s "Served HTML unavailable" card: its eyebrow, the card\'s first line, on a line of its own' },

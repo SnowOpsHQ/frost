@@ -1,0 +1,51 @@
+// Acceptance: specs/seo-panels.feature.md (Page panel helpers)
+import { describe, expect, test } from 'vitest';
+import type { PageLink } from '@app/seo-core';
+import { destinationsUnchecked, linkGroups, linkMarkup, linkPath } from '../links-view';
+
+const link = (href: string, changes: Partial<PageLink> = {}): PageLink => ({ href, scheme: /^[a-z]+:/.exec(href)?.[0] ?? '', rel: '', text: 'Text', kind: 'internal', target: null, ...changes });
+
+describe('links view', () => {
+  test('links-group-by-site', () => {
+    const home = link('https://kitchen.example/');
+    const away = link('https://other.example:8443/a', { kind: 'external' });
+    const guides = link('https://kitchen.example/guides/');
+    const mail = link('mailto:a@b.example', { kind: 'other' });
+    const last = link('https://last.example/', { kind: 'external' });
+    const none = link('', { kind: 'other' });
+    const groups = linkGroups([home, mail, away, guides, none, last]);
+    expect(groups.map(({ title, links }) => [title, links])).toEqual([
+      ['kitchen.example · 2 internal links', [home, guides]],
+      ['other.example:8443 · 1 external link', [away]],
+      ['last.example · 1 external link', [last]],
+      ['Other links · 2', [mail, none]],
+    ]);
+    expect(linkGroups([])).toEqual([]);
+  });
+
+  test('link-path-not-address', () => {
+    expect(linkPath('https://kitchen.example/guides/?a=1#top')).toBe('/guides/?a=1#top');
+    expect(linkPath('https://kitchen.example')).toBe('/');
+    expect(linkPath('mailto:a@b.example')).toBe('mailto:a@b.example');
+    expect(linkPath('')).toBeNull();
+  });
+
+  test('link-markup-says-what-rules-found', () => {
+    expect(linkMarkup(link('https://a.example/'))).toEqual({ status: 'pass', text: 'OK' });
+    expect(linkMarkup(link('https://a.example/', { text: '' }))).toEqual({ status: 'warning', text: 'No text' });
+    expect(linkMarkup(link('javascript:void(0)', { kind: 'other' }))).toEqual({ status: 'warning', text: 'Script URL' });
+    expect(linkMarkup(link('javascript:void(0)', { text: '', kind: 'other' }))).toEqual({ status: 'warning', text: 'No text, script URL' });
+    expect(linkMarkup(link('', { kind: 'other' }))).toEqual({ status: 'unchecked', text: 'No URL' });
+    // No rule judges nofollow a fault: it is a notice about the page.
+    expect(linkMarkup(link('https://a.example/', { rel: 'nofollow' }))).toEqual({ status: 'pass', text: 'OK' });
+  });
+
+  test('destinations-unchecked-are-counted', () => {
+    const links = [link('https://a.example/x#one'), link('https://a.example/x#two'), link('mailto:a@b.example'), link('')];
+    expect(destinationsUnchecked(links, links.length)).toBe('1 destination not checked');
+    expect(destinationsUnchecked([...links, link('https://b.example/')], 5)).toBe('2 destinations not checked');
+    expect(destinationsUnchecked(links, 1_100)).toBe('1 destination in the first 4 links not checked');
+    expect(destinationsUnchecked([link(''), link('mailto:a@b.example')], 2)).toBe('No destinations to check');
+    expect(destinationsUnchecked([], 0)).toBe('No destinations to check');
+  });
+});

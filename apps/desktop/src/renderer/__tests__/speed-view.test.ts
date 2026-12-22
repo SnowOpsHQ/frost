@@ -1,9 +1,9 @@
 // Spec: specs/seo-speed.spec.ts (VITAL_THRESHOLDS, INP_HINT, SNAPSHOT_PERFORMANCE_RULES, NAVIGATION_PHASE_MIN_WIDTH)
 // Acceptance: specs/seo-speed.feature.md (Renderer helpers)
 import { describe, expect, test } from 'vitest';
-import type { Finding, NavigationReport, SeoAudit, SpeedReport } from '@app/seo-core';
+import type { Finding, NavigationReport, SeoAudit, SpeedReport, VitalReading } from '@app/seo-core';
 import { INP_HINT, LOADED_HIDDEN_HINT, NAVIGATION_PHASE_MIN_WIDTH, SPEED_SOURCE_LABELS, WAYLAND_HINT, WAYLAND_PAINT_NOTE } from '@app/specs/seo-speed.spec';
-import { agoText, barWidth, meterGeometry, missingVitalText, speedNotes, openableResource, shareText, shownSpeed, speedIssues, waterfall } from '../speed-view';
+import { agoText, barWidth, loadTimeline, meterGeometry, missingVitalText, speedNotes, openableResource, shareText, shownSpeed, speedIssues, speedIssuesAnswer, speedVerdict, waterfall } from '../speed-view';
 
 const finding = (ruleId: string, severity: Finding['severity']): Finding => ({ ruleId: ruleId as Finding['ruleId'], category: 'performance', severity, title: ruleId, why: '', fix: '', details: { facts: [], samples: [] } });
 
@@ -19,7 +19,7 @@ describe('speed view helpers', () => {
   test('missing-vital-text', () => {
     const ok = { loadedHidden: false, paintUnavailable: false };
     expect(missingVitalText({ metric: 'inp', value: null, band: null }, ok)).toBe(INP_HINT);
-    expect(INP_HINT).toBe('Interact with the page to measure INP');
+    expect(INP_HINT).toBe('Interact with the page');
     expect(missingVitalText({ metric: 'lcp', value: null, band: null }, { ...ok, loadedHidden: true })).toBe(LOADED_HIDDEN_HINT);
     expect(missingVitalText({ metric: 'cls', value: null, band: null }, { ...ok, loadedHidden: true })).toBe(LOADED_HIDDEN_HINT);
     expect(missingVitalText({ metric: 'lcp', value: null, band: null }, ok)).toBe('Not reported yet');
@@ -27,6 +27,37 @@ describe('speed view helpers', () => {
     // Native Wayland without paint timing: the paint metrics say why; TTFB and INP do not.
     for (const metric of ['lcp', 'fcp', 'cls'] as const) expect(missingVitalText({ metric, value: null, band: null }, { ...ok, paintUnavailable: true })).toBe(WAYLAND_HINT);
     expect(missingVitalText({ metric: 'inp', value: null, band: null }, { ...ok, paintUnavailable: true })).toBe(INP_HINT);
+  });
+
+  const reading = (metric: VitalReading['metric'], value: number | null): VitalReading => ({ metric, value, band: value === null ? null : 'good' });
+  test('speed-verdict-counts-what-is-measured', () => {
+    const vitals = [reading('lcp', 320), reading('cls', 0), reading('inp', null), reading('fcp', 320), reading('ttfb', 25)];
+    expect(speedVerdict({ verdict: 'good', vitals })).toBe('Good so far');
+    // INP can only lower it: a poor page stays poor, a good one with every vital measured is good.
+    expect(speedVerdict({ verdict: 'poor', vitals })).toBe('Poor');
+    expect(speedVerdict({ verdict: 'needs-improvement', vitals })).toBe('Needs improvement so far');
+    expect(speedVerdict({ verdict: 'good', vitals: vitals.map((one) => (one.metric === 'inp' ? reading('inp', 40) : one)) })).toBe('Good');
+    expect(speedVerdict({ verdict: null, vitals: [] })).toBe('Not enough data yet');
+    expect(speedVerdict(null)).toBe('Not measured yet');
+  });
+
+  test('load-timeline', () => {
+    const navigation = { ttfb: 25, load: 158 } as NavigationReport;
+    const page = loadTimeline({ navigation, vitals: [reading('lcp', 320), reading('fcp', 320.4), reading('ttfb', 25)] });
+    expect(page.moments.map(({ label, ms, x }) => [label, Math.round(ms), Math.round(x)])).toEqual([['First byte', 25, 8], ['Load', 158, 49], ['Largest paint, first paint', 320, 100]]);
+    expect(page.missing).toEqual([]);
+    expect(loadTimeline({ navigation, vitals: [reading('fcp', 320), reading('lcp', 320)] }).moments.at(-1)?.label).toBe('First and largest paint');
+    // In the order they happened, and what was not measured is named, not placed.
+    const slow = loadTimeline({ navigation: { ttfb: 100, load: null } as NavigationReport, vitals: [reading('fcp', 400), reading('lcp', null)] });
+    expect(slow.moments.map((moment) => moment.label)).toEqual(['First byte', 'First paint']);
+    expect(slow.missing).toEqual(['Load', 'Largest paint']);
+    expect(loadTimeline({ navigation: null, vitals: [] })).toEqual({ moments: [], missing: ['First byte', 'Load', 'First paint', 'Largest paint'] });
+  });
+
+  test('speed-issues-answer', () => {
+    expect(speedIssuesAnswer([])).toEqual({ text: 'None', status: null });
+    expect(speedIssuesAnswer([finding('a', 'info')])).toEqual({ text: '1 notice', status: null });
+    expect(speedIssuesAnswer([finding('a', 'warning'), finding('b', 'info')])).toEqual({ text: '1 to fix', status: 'warning' });
   });
 
   test('speed-notes', () => {

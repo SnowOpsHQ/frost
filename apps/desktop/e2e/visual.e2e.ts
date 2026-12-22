@@ -330,9 +330,10 @@ const VISUAL_CSS = readFileSync(path.join(path.dirname(fileURLToPath(import.meta
  */
 const TICKING = [
   '.seo-speed-live-text',
-  '.speed-load-time',
+  '.speed-moments',
+  '[data-testid="seo-speed-supporting-answer"]',
+  '[data-testid="seo-speed-navigation-row-answer"]',
   '[data-testid="seo-speed-metric-value"]',
-  '[data-testid="seo-speed-navigation"] .seo-badge',
   '[data-testid="seo-speed-navigation"] dd',
   '[data-testid="seo-speed-large"] .seo-speed-num + .seo-speed-num',
 ];
@@ -560,7 +561,7 @@ test.describe('page surfaces', () => {
   test('seo-images', async () => {
     await audit('/guide');
     await showPanel('images');
-    await expect(page.getByTestId('seo-images-table').locator('.seo-table-row')).toHaveCount(2);
+    await expect(page.getByTestId('seo-image-row')).toHaveCount(2);
     await expect(page.locator('.image-thumbnail:enabled')).toHaveCount(2);
     await capture('seo-images');
   });
@@ -608,9 +609,9 @@ test.describe('page surfaces', () => {
     // The measured times themselves are hidden by visual.css (their values, meter markers, the
     // Navigation card's numbers, the largest requests' durations, the "updated … ago" line).
     await capture('seo-page-speed');
-    // Below the fold, almost three screens in all: one screen down (the vitals' end, Issues,
-    // Navigation timing, Requests), then the end (Requests, Largest requests, Hosts, DOM).
-    for (const disclosure of await page.locator('.seo-speed .evidence-list summary').all()) await disclosure.click();
+    // Below the fold, every row open, almost three screens in all: one screen down (Page load, Issues,
+    // Supporting metrics, Navigation), then the end (Requests, Largest files, Hosts, DOM elements).
+    for (const disclosure of await page.locator('.seo-speed .sheet-section-head').all()) await disclosure.click();
     await capture('seo-page-speed-middle', { scroll: { selector: '.seo-body', top: 600 } });
     await capture('seo-page-speed-lower', { scroll: { selector: '.seo-body', to: 'end' } });
   });
@@ -674,7 +675,6 @@ test.describe('page surfaces', () => {
     await showPanel('javascript');
     // The guide's served HTML reads the same as the page: a slow or failed fetch fails here, by name.
     await expect(page.getByTestId('seo-js-state')).toHaveAttribute('data-state', 'identical', { timeout: AUDIT_WAIT });
-    await expect(page.getByTestId('seo-js-duration')).toBeVisible();
     await expect(page.getByTestId('seo-js-duration')).toHaveText(/^[\d,]+ ms$/);
     await capture('seo-javascript');
   });

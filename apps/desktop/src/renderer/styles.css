@@ -1335,7 +1335,6 @@ input {
   cursor: auto;
 }
 
-
 .seo-foot {
   flex: none;
   padding: var(--space-2) var(--space-5);
@@ -1616,8 +1615,7 @@ input {
 }
 
 /* A section's head; Page Speed's "Since the page loaded" heads its metric tiles the same way. */
-.seo-section-title,
-.seo-speed-since .seo-eyebrow {
+.seo-section-title {
   margin: 0;
   color: var(--text-muted);
   font: var(--text-caps);
@@ -2586,23 +2584,6 @@ input {
   color: var(--ok-ink);
 }
 
-.seo-rel-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  margin: var(--space-4) 0 0;
-  color: var(--text);
-  font: var(--text-small);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.seo-rel-count {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .seo-panel-tools {
   display: flex;
   flex-wrap: wrap;
@@ -2664,6 +2645,7 @@ input {
 
 /* Disabled: the token sheet's disabled control, --text-faint on --bg-subtle with no shadow (it faded). */
 .seo-toggle:disabled,
+.seo-toggle[aria-disabled='true'],
 .seo-action:disabled {
   background: var(--bg-subtle);
   box-shadow: none;
@@ -2672,6 +2654,7 @@ input {
 }
 
 .seo-toggle:disabled .icon,
+.seo-toggle[aria-disabled='true'] .icon,
 .seo-action:disabled .icon {
   color: currentColor;
 }
@@ -2696,12 +2679,6 @@ input {
 .seo-flash[data-shown='false'] {
   opacity: 0;
   pointer-events: none;
-}
-
-.seo-filters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
 }
 
 /* Fields inside a card ("--r-sm inside cards", as Settings'): --h-control on --bg-surface with
@@ -2852,8 +2829,7 @@ input {
 .seo-segment:focus-visible,
 .seo-chip-button:focus-visible,
 .seo-select:focus-visible,
-.seo-search:focus-within,
-.seo-table-main:focus-visible {
+.seo-search:focus-within {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
@@ -2869,6 +2845,7 @@ input {
   }
 
   .seo-toggle:disabled,
+  .seo-toggle[aria-disabled='true'],
   .seo-action:disabled,
   .seo-segment:disabled,
   .seo-chip-button:disabled {
@@ -2877,102 +2854,10 @@ input {
   }
 }
 
-.seo-table-count {
-  margin: var(--space-4) 0 var(--space-2);
-  color: var(--text-faint);
-  font: var(--text-small);
-  font-variant-numeric: tabular-nums;
-}
-
-/* The rows of a table (a link, an image), ruled by --divider. */
-.seo-table {
-  display: flex;
-  flex-direction: column;
-  margin: 0 calc(-1 * var(--space-2));
-  padding: 0;
-  list-style: none;
-}
-
-.seo-table-row {
-  border-top: 1px solid var(--divider);
-}
-
-/* Defer layout off screen, but never clip a keyboard focus ring at a row's edges. */
-.seo-table-row:not(:focus-within) {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 56px;
-}
-
-.seo-images .seo-table-row {
-  contain-intrinsic-block-size: auto 96px;
-}
-
-.seo-table-row:first-child {
-  border-top: 0;
-}
-
-.seo-table-main {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  width: 100%;
-  min-width: 0;
-  padding: var(--space-2);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-
-.seo-table-main:hover,
-.seo-table-row[data-open='true'] .seo-table-main {
-  background: var(--bg-hover);
-}
-
-.seo-table-main:focus-visible {
-  z-index: 1;
-}
-
-.seo-table-line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.seo-table-title {
-  flex: 1;
-  min-width: 0;
-  font: var(--text-body);
-  font-weight: 500;
-}
-
-.seo-table-sub {
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.seo-table-sub.seo-mono {
-  font: var(--text-mono);
-}
-
-/* "No anchor text", "No source": --text-muted, since --text-faint on a hovered or open row is under
-   4.5:1 in dark; the font shorthand above resets the frame's italic. */
-.seo-table-title.seo-missing,
-.seo-table-sub.seo-missing {
-  color: var(--text-muted);
-  font-style: italic;
-}
-
 /* A link's kind, its rel and target flags, Images' loading flags and alt badge: On-Page's tag, 18px at
    --r-xs in --text-micro; neutral, a status one on its -soft fill with -ink text, internal
    --accent-hover on --accent-soft (--accent there is 3.84:1 in dark once the row is hovered or open). */
-.seo-kind,
-.seo-flag,
-.seo-alt {
+.seo-flag {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -2986,20 +2871,9 @@ input {
   white-space: nowrap;
 }
 
-.seo-kind[data-kind='internal'] {
-  background: var(--accent-soft);
-  color: var(--accent-hover);
-}
-
-.seo-flag[data-flag='warn'],
-.seo-alt[data-alt='missing'] {
+.seo-flag[data-flag='warn'] {
   background: var(--warn-soft);
   color: var(--warn-ink);
-}
-
-.seo-alt[data-alt='present'] {
-  background: var(--ok-soft);
-  color: var(--ok-ink);
 }
 
 /* Page text cut with an ellipsis: a block, so its height comes from padding, not a line-height. */
@@ -3010,51 +2884,11 @@ input {
   padding-block: calc(var(--space-1) / 2);
 }
 
-.seo-image-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin-top: calc(var(--space-1) / 2);
-  font: var(--text-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.seo-image-fact {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-/* --text-muted: --text-faint on a hovered or open row is under 4.5:1 in dark. */
-.seo-image-fact-label {
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.seo-image-fact[data-missing='true'] {
-  color: var(--warn-ink);
-}
-
-.seo-image-flags {
-  flex-wrap: wrap;
-}
-
-.seo-image-flags:empty {
-  display: none;
-}
-
 .seo-row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2) var(--space-3);
-}
-
-/* Social: share cards drawn from the tags, with a bounded raster preview. */
-.seo-preview-note {
-  margin: 0 0 var(--space-3);
 }
 
 /* A card in the section's card: --bg-surface at --r-md with --e-ring; the transparent border is the
@@ -3149,38 +2983,6 @@ input {
   justify-content: center;
 }
 
-.seo-card-sources {
-  margin-top: var(--space-1);
-}
-
-.seo-card-heading {
-  margin: 0 0 var(--space-2);
-  color: var(--text-muted);
-  font: var(--text-small);
-  font-weight: 600;
-}
-
-.seo-card-source {
-  margin: calc(-1 * var(--space-1)) 0 var(--space-4);
-}
-
-.seo-card-image-info {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--divider);
-}
-
-.seo-card-image-info .seo-row-actions {
-  padding: var(--space-1) 0 0;
-}
-
-.seo-card-size {
-  margin: 0;
-}
-
 .seo-social-field {
   display: contents;
 }
@@ -3191,42 +2993,6 @@ input {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-}
-
-.seo-schema-verdict {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-/* The summary's status by shape, as the rail's dots: valid a filled --ok disc, warnings a --warn ring
-   (a border), errors a filled --danger square. They keep their colours in forced colours
-   (FORCED_COLOURS_KEPT), where a fill would turn to the canvas; the verdict beside it says it. */
-.seo-status-dot {
-  flex: none;
-  box-sizing: border-box;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--r-pill);
-  background: var(--ok);
-  forced-color-adjust: none;
-}
-
-.seo-status-dot[data-status='warn'] {
-  border: 2px solid var(--warn);
-  background: transparent;
-}
-
-.seo-status-dot[data-status='error'] {
-  border-radius: calc(var(--r-xs) / 2);
-  background: var(--danger);
-}
-
-.seo-schema-verdict-text {
-  flex: 1;
-  min-width: 0;
-  font: var(--text-body);
-  font-weight: 600;
 }
 
 .seo-type-list {
@@ -3280,15 +3046,7 @@ input {
   white-space: nowrap;
 }
 
-/* An @id that adds to another node: a dashed edge for a fill, as tall as the others. */
-.seo-type-extends {
-  padding-block: calc(var(--space-1) / 2 - 1px);
-  border: 1px dashed var(--accent);
-  background: transparent;
-}
-
-.seo-type-badge[data-untyped='true'],
-.seo-type-more {
+.seo-type-badge[data-untyped='true'] {
   background: var(--bg-subtle);
   color: var(--text-muted);
 }
@@ -3334,56 +3092,6 @@ input {
 
 .seo-schema-empty {
   padding-top: var(--space-6);
-}
-
-/* A JSON-LD block's status: a frame badge, -ink on its -soft fill. */
-.seo-block-status {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: var(--h-badge);
-  padding: 0 var(--space-3);
-  border-radius: var(--r-pill);
-  background: var(--ok-soft);
-  color: var(--ok-ink);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-}
-
-.seo-block-status[data-status='invalid'] {
-  background: var(--danger-soft);
-  color: var(--danger-ink);
-}
-
-.seo-block-status[data-status='cut'] {
-  background: var(--warn-soft);
-  color: var(--warn-ink);
-}
-
-.seo-block-types {
-  margin: calc(-1 * var(--space-1)) 0 var(--space-3);
-  color: var(--text-faint);
-  font: var(--text-small);
-  overflow-wrap: anywhere;
-}
-
-.seo-section-head + .seo-panel-tools.seo-block-tools,
-.seo-block-types + .seo-panel-tools.seo-block-tools {
-  justify-content: space-between;
-  margin: 0 0 var(--space-3);
-}
-
-.seo-view-switch {
-  grid-auto-columns: 74px;
-}
-
-.seo-view-switch .seo-segment .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.seo-block-note {
-  margin: calc(-1 * var(--space-1)) 0 var(--space-3);
 }
 
 /* A node's issues, inline: a notice on its severity's -soft fill (a transparent border for forced colours). */
@@ -3434,60 +3142,6 @@ input {
   font: var(--text-small);
 }
 
-/* The entity tree: --r-sm rows, their guide lines --divider. */
-.seo-entity-list {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--space-1) / 2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.seo-entity-nested {
-  margin: calc(var(--space-1) / 2) 0 calc(var(--space-1) / 2) calc(var(--space-1) / 2);
-  padding-left: var(--space-3);
-  border-left: 1px solid var(--divider);
-}
-
-.seo-entity-head {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-width: 0;
-  padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-1) / 2);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-
-.seo-entity-head:hover {
-  background: var(--bg-hover);
-}
-
-.seo-entity-head .seo-chevron {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  margin-top: 0;
-}
-
-.seo-entity[data-open='true'] > .seo-entity-head .seo-chevron {
-  transform: none;
-}
-
-.seo-entity-types {
-  display: inline-flex;
-  flex: none;
-  gap: var(--space-1);
-  max-width: 60%;
-  overflow: hidden;
-}
-
 .seo-entity-name {
   flex: 1;
   min-width: 0;
@@ -3502,92 +3156,11 @@ input {
   font-style: italic;
 }
 
-/* An entity's issue count when its worst is a notice: the frame's info badge, in --accent-hover in a
-   row that can be hovered (--accent on --accent-soft over --bg-hover is 3.84:1 in dark). */
-.seo-entity-head .seo-badge[data-severity='info'] {
-  color: var(--accent-hover);
-}
-
-.seo-entity-body {
-  margin: calc(var(--space-1) / 2) 0 var(--space-2) var(--space-3);
-  padding: calc(var(--space-1) / 2) 0 0 var(--space-3);
-  border-left: 1px solid var(--divider);
-}
-
-.seo-props {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-}
-
 .seo-prop {
   display: grid;
   grid-template-columns: minmax(64px, 32%) minmax(0, 1fr);
   align-items: baseline;
   gap: var(--space-3);
-}
-
-/* A property holding nodes gets the full width for them. */
-.seo-prop:has(> .seo-prop-values > .seo-entity-list, > .seo-prop-values > .seo-ref) {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-}
-
-/* Its name is --text-mono (.seo-mono): only its colour here. */
-.seo-prop-name {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  min-width: 0;
-  color: var(--text-muted);
-  overflow: hidden;
-}
-
-.seo-prop-name > .seo-page-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.seo-prop-count {
-  flex: none;
-  color: var(--text-faint);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-}
-
-.seo-prop-values {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  margin: 0;
-}
-
-.seo-value {
-  font: var(--text-small);
-}
-
-/* Mono values take --text-mono over .seo-value's size. */
-.seo-value.seo-mono {
-  font: var(--text-mono);
-}
-
-.seo-value-literal {
-  color: var(--accent);
-}
-
-.seo-value-url {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.seo-value-url .seo-value {
-  flex: 1;
-  color: var(--accent);
 }
 
 /* A URL value's open-in-tab button: an icon-only ghost button, --text-muted, --accent on --bg-hover
@@ -3625,55 +3198,6 @@ input {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.seo-ref-head {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-1) var(--space-2);
-  border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent);
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-
-.seo-ref-head:hover:where(:not(:disabled)) {
-  background: var(--bg-hover);
-}
-
-.seo-ref-head:disabled {
-  border-style: dotted;
-  color: var(--text-muted);
-}
-
-.seo-ref-head .icon {
-  flex: none;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--accent);
-}
-
-/* Its @id is --text-mono (.seo-mono). */
-.seo-ref-id {
-  flex: 0 1 auto;
-  max-width: 55%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.seo-ref-target {
-  flex: 1;
-  min-width: 0;
-  color: var(--text-muted);
-  font: var(--text-small);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* The raw view: page text in a <pre>, escaped by React, --text-mono on --bg-subtle (the agent panel's
@@ -3748,8 +3272,6 @@ input {
 }
 
 /* Focus: the ring, after the hovers; the transparent outline is what forced colours draw. */
-.seo-entity-head:focus-visible,
-.seo-ref-head:focus-visible,
 .seo-icon-action:focus-visible,
 .seo-show-more:focus-visible {
   z-index: 1;
@@ -3855,21 +3377,6 @@ input {
   box-shadow: var(--e-ring);
 }
 
-.seo-verdict[data-verdict='indexable'] {
-  --verdict: var(--ok);
-  --verdict-soft: var(--ok-soft);
-}
-
-.seo-verdict[data-verdict='not-indexable'] {
-  --verdict: var(--danger);
-  --verdict-soft: var(--danger-soft);
-}
-
-.seo-verdict[data-verdict='canonicalised'] {
-  --verdict: var(--warn);
-  --verdict-soft: var(--warn-soft);
-}
-
 .seo-verdict[data-verdict='pending'] {
   --verdict: var(--accent);
   --verdict-soft: var(--accent-soft);
@@ -3973,92 +3480,6 @@ input {
   border-radius: var(--r-pill);
   background: var(--verdict);
   content: '';
-}
-
-.seo-signals {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: var(--space-2);
-  margin: var(--space-4) 0 0;
-  padding: var(--space-3) 0 0;
-  border-top: 1px solid var(--divider);
-  list-style: none;
-}
-
-.seo-signal {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-2);
-  min-width: 0;
-}
-
-/* A signal's mark, by shape as the rail's dots: a pass a filled --ok disc, a warning a --warn ring (a
-   border), an error a filled --danger square, a neutral one a --text-faint dash. They keep their
-   colours in forced colours (FORCED_COLOURS_KEPT), where a fill would turn to the canvas. */
-.seo-signal-dot {
-  grid-row: span 2;
-  box-sizing: border-box;
-  width: 8px;
-  height: 2px;
-  border-radius: calc(var(--r-xs) / 4);
-  background: var(--text-faint);
-  forced-color-adjust: none;
-}
-
-.seo-signal[data-tone='ok'] .seo-signal-dot {
-  height: 8px;
-  border-radius: var(--r-pill);
-  background: var(--ok);
-}
-
-.seo-signal[data-tone='warn'] .seo-signal-dot {
-  height: 8px;
-  border: 2px solid var(--warn);
-  border-radius: var(--r-pill);
-  background: transparent;
-}
-
-.seo-signal[data-tone='error'] .seo-signal-dot {
-  height: 8px;
-  border-radius: calc(var(--r-xs) / 2);
-  background: var(--danger);
-}
-
-.seo-signal-label {
-  overflow: hidden;
-  color: var(--text-muted);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.seo-signal-value {
-  overflow: hidden;
-  color: var(--text);
-  font: var(--text-small);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Evidence cards. */
-.seo-index-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.seo-index-title-icon {
-  display: grid;
-  place-items: center;
-  color: var(--text-muted);
-}
-
-.seo-index-title-icon .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
 }
 
 .seo-index-sub {
@@ -4406,37 +3827,6 @@ input {
   box-shadow: var(--e-ring);
 }
 
-.seo-speed-verdict-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.seo-speed-verdict-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--r-md);
-  background: var(--band-soft);
-}
-
-/* The icon's stroke, not the tile's text colour: --ok is a graphics colour (3:1), never text. */
-.seo-speed-verdict-icon .icon {
-  width: 26px;
-  height: 26px;
-  stroke: var(--band);
-  stroke-width: 2;
-}
-
-.seo-speed-verdict-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
 .seo-speed-verdict-label {
   color: var(--text);
   font: var(--text-title);
@@ -4445,12 +3835,6 @@ input {
 
 .seo-speed-remeasure {
   flex: none;
-}
-
-.seo-speed-verdict-summary {
-  margin: var(--space-3) 0 0;
-  color: var(--text-muted);
-  font: var(--text-small);
 }
 
 .seo-speed-live {
@@ -4517,25 +3901,6 @@ input {
   }
 }
 
-.seo-speed-lab {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: var(--space-3) 0 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--r-sm);
-  background: var(--bg-subtle);
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.seo-speed-lab .icon {
-  flex: none;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--text-faint);
-}
-
 /* Metric tiles: cards; the band is a badge (-ink on -soft), the value --text. */
 .seo-speed-metrics {
   display: grid;
@@ -4562,34 +3927,6 @@ input {
   grid-column: 1 / -1;
 }
 
-/* It wraps at the 300px panel: a half-width tile has no room for "Needs improvement" beside "INP". */
-.seo-speed-metric-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.seo-speed-metric-short {
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-}
-
-.seo-speed-metric-band {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  min-height: var(--h-badge);
-  padding: calc(var(--space-1) / 2) var(--space-3);
-  border-radius: var(--r-pill);
-  background: var(--band-soft);
-  color: var(--band-ink);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-}
-
 .seo-speed-metric-value {
   color: var(--text);
   font: var(--text-display);
@@ -4614,28 +3951,6 @@ input {
   color: var(--accent);
 }
 
-.seo-speed-meter {
-  display: block;
-  width: 100%;
-  height: 8px;
-}
-
-.seo-speed-zone[data-zone='good'] {
-  fill: color-mix(in srgb, var(--ok) 55%, var(--track));
-}
-
-.seo-speed-zone[data-zone='needs-improvement'] {
-  fill: color-mix(in srgb, var(--warn) 55%, var(--track));
-}
-
-.seo-speed-zone[data-zone='poor'] {
-  fill: color-mix(in srgb, var(--danger) 55%, var(--track));
-}
-
-.seo-speed-metric[data-band='none'] .seo-speed-zone {
-  fill: var(--track);
-}
-
 .seo-speed-marker {
   fill: var(--text);
 }
@@ -4646,24 +3961,6 @@ input {
   font: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Cards. */
-.seo-speed-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.seo-speed-title-icon {
-  display: grid;
-  place-items: center;
-  color: var(--text-muted);
-}
-
-.seo-speed-title-icon .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
 }
 
 .seo-speed-num {
@@ -4802,15 +4099,6 @@ input {
 
 .seo-speed-totals {
   margin: 0 0 var(--space-3);
-}
-
-.seo-speed-card .seo-speed-totals:last-child {
-  margin-bottom: 0;
-}
-
-/* A card is its tiles' container: they lay themselves out by its width (below). */
-.seo-speed-card {
-  container: speed-card / inline-size;
 }
 
 .seo-speed-milestones div,
@@ -5006,19 +4294,6 @@ input {
   font: var(--text-small);
 }
 
-/* "Since the page loaded" heads the metric tiles: the section heads' rule draws it (.seo-section-title). */
-/* Its eyebrow's type, so its line box is the eyebrow's, not the body's (TEXT_TYPE_RULES). The
-   letter-spacing draws nothing (the eyebrow sets its own); the surface guard wants --text-caps' tracking beside it. */
-.seo-speed-since {
-  margin: calc(var(--space-1) / 2) calc(var(--space-1) / 2) calc(-1 * var(--space-1));
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-}
-
-.seo-speed-soft {
-  margin: 0;
-}
-
 /* Where the issues come from: a badge, "Live" --ok-ink on --ok-soft. */
 .seo-speed-source {
   display: inline-flex;
@@ -5047,26 +4322,6 @@ input {
 /* Compliance panel ------------------------------------------------------------------------------
    Task 6 (specs/seo-compliance.feature.md): the security verdict, headers and mixed content, and
    the on-demand accessibility check. Reuses the Indexability cards, pills and signals above. */
-
-.seo-sec-verdict[data-verdict='secure'] {
-  --verdict: var(--ok);
-  --verdict-soft: var(--ok-soft);
-}
-
-.seo-sec-verdict[data-verdict='attention'] {
-  --verdict: var(--warn);
-  --verdict-soft: var(--warn-soft);
-}
-
-.seo-sec-verdict[data-verdict='insecure'] {
-  --verdict: var(--danger);
-  --verdict-soft: var(--danger-soft);
-}
-
-.seo-sec-verdict[data-verdict='local'] {
-  --verdict: var(--accent);
-  --verdict-soft: var(--accent-soft);
-}
 
 /* Security headers: name and state, then the value(s) and frost's reading. */
 .seo-sec-headers,
@@ -5162,47 +4417,6 @@ input {
   gap: var(--space-3);
 }
 
-/* The intro: an --accent-soft notice (the canvas's), its art an --accent glyph on a --bg-surface tile. */
-.seo-a11y-intro {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-}
-
-.seo-a11y-art {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  color: var(--accent);
-}
-
-.seo-a11y-art .icon {
-  width: 28px;
-  height: 28px;
-  stroke-width: 1.6;
-}
-
-.seo-a11y-intro-text {
-  margin: 0;
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.seo-a11y-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
 /* The app's panel button; disabled while it runs, which the panel button's own disabled state shows. */
 .seo-a11y-run:disabled {
   cursor: progress;
@@ -5212,12 +4426,6 @@ input {
   width: var(--icon-sm);
   height: var(--icon-sm);
   fill: currentColor;
-}
-
-.seo-a11y-hint {
-  flex: 1 1 140px;
-  color: var(--text-faint);
-  font: var(--text-small);
 }
 
 .seo-a11y-progress {
@@ -7385,50 +6593,11 @@ input {
   border-top: 0;
 }
 
-.seo-js-field-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.seo-js-field-label {
-  color: var(--text);
-  font: var(--text-small);
-  font-weight: 600;
-}
-
-.seo-js-value {
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
 /* "Not set" (.seo-missing) takes the type of the value it stands in for; the shorthand resets the
    modifier's italic, so it is set again. */
 .seo-js-field .seo-missing {
   font: var(--text-small);
   font-style: italic;
-}
-
-.seo-js-sides {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
-  margin: 0;
-  font: var(--text-small);
-}
-
-.seo-js-sides dt {
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.seo-js-sides dd {
-  min-width: 0;
-  margin: 0;
-  color: var(--text);
 }
 
 .seo-js-counts {
@@ -10887,7 +10056,6 @@ input {
 }
 
 .sheet-full-address bdi,
-.file-details bdi,
 .seo-row-value bdi,
 .full-value {
   display: block;
@@ -10950,22 +10118,14 @@ input {
   box-shadow: var(--e-ring);
 }
 
-.seo-panel .evidence-list {
-  display: block;
-  padding-block: var(--space-1);
-}
-
-.evidence-list > details + details,
 .query-summary + .query-summary {
   border-top: 1px solid var(--divider);
 }
 
-.evidence-list > details > summary,
 .query-summary > summary {
   padding-block: var(--space-3);
 }
 
-.evidence-list .seo-section,
 .seo-section > :is(.seo-issues, .seo-checks) {
   padding-inline: 0;
   box-shadow: none;
@@ -11007,35 +10167,6 @@ input {
   font-weight: 600;
 }
 
-.block-index {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.block-index .seo-chip-button {
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--space-1);
-  height: auto;
-  min-width: 0;
-  padding: var(--space-3) var(--space-1);
-  border-radius: var(--r-sm);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.block-index .seo-chip-button {
-  flex: 1 1 76px;
-}
-
-.block-index .seo-chip-button span {
-  color: var(--text-muted);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-}
-
 .seo-panel-tools > .seo-link-button {
   flex: 1;
   width: auto;
@@ -11046,13 +10177,8 @@ input {
   min-height: var(--h-chip);
 }
 
-.seo-links .seo-filters,
 .seo-links {
   gap: var(--space-2);
-}
-
-.seo-links .seo-rel-counts {
-  margin-block: 0;
 }
 
 .seo-links .seo-panel-tools {
@@ -11065,85 +10191,8 @@ input {
   width: 100%;
 }
 
-.file-details {
-  padding: var(--space-3);
-  user-select: text;
-}
-
-.seo-images .seo-table-line > [data-testid='seo-image-rendered'] {
-  flex: none;
-  font: var(--text-small);
-  color: var(--text-muted);
-}
-
-.seo-images .seo-image-flags:empty {
-  display: none;
-}
-
-.seo-images .seo-table-title.seo-mono {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .seo-speed .seo-speed-metrics {
   grid-template-columns: minmax(0, 1fr);
-}
-
-.metric-rows {
-  display: grid;
-  gap: var(--space-1);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.metric-rows .seo-speed-metric-head {
-  display: grid;
-  grid-template-columns: 3em minmax(0, 1fr) auto;
-  min-height: var(--h-chip);
-}
-
-.metric-rows .seo-speed-metric-head::before {
-  content: none;
-}
-
-.metric-rows .seo-speed-metric-value {
-  font: var(--text-heading);
-  font-variant-numeric: tabular-nums;
-}
-
-.metric-rows .seo-speed-metric-hint {
-  grid-column: 2 / -1;
-}
-
-.metric-rows .seo-speed-metric-short::after {
-  content: ' ▸';
-}
-
-.metric-rows [open] .seo-speed-metric-short::after {
-  content: ' ▾';
-}
-
-.compare-totals {
-  width: 100%;
-  font: var(--text-small);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  border-collapse: collapse;
-}
-
-.compare-totals :is(th,td) {
-  padding-block: var(--space-2);
-  border-bottom: 1px solid var(--divider);
-}
-
-.compare-totals th {
-  font-weight: 500;
-}
-
-.compare-totals th:first-child {
-  text-align: left;
 }
 
 .version-pair + nav {
@@ -11327,13 +10376,6 @@ input {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.image-row-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) 0 var(--space-1) var(--space-2);
 }
 
 .image-thumbnail {

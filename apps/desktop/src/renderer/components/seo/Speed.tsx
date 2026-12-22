@@ -3,6 +3,7 @@ import { formatBytes, formatMs, formatVital, type Finding, type LargeResource, t
 import type { TabState } from '@app/specs/browser.spec';
 import { profileLabDataNote, type AuditRenderProfile } from '@app/specs/render-profile.spec';
 import {
+  CORE_WEB_VITALS,
   LAB_DATA_NOTE,
   SCORE_SOURCE_NOTE,
   SINCE_LOAD_LABEL,
@@ -25,18 +26,22 @@ import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
 import { useSpeed } from '../../hooks/useSpeed';
 import { formatCount } from '../../seo-view';
-import { agoText, barWidth, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, shareText, shownSpeed, speedIssues, speedNotes, waterfall } from '../../speed-view';
+import { agoText, barWidth, loadTimeline, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, shareText, shownSpeed, speedIssues, speedIssuesAnswer, speedNotes, speedVerdict, vitalsMeasured, waterfall } from '../../speed-view';
 import type { SpeedPollState } from '../../speed-poller';
 import { auditRef, Flash, useFlash } from './actions';
 import { Issue } from './Overview';
 import { PageText } from './parts';
+import { SheetCard, SheetSection } from './SheetSection';
+import { StatusMark, type StatusMarkStatus } from '../StatusMark';
+import '../../seo-page.css';
 
-// Page Speed (acceptance `seo-speed.feature.md`, Panel): the lab verdict and the live line, a card
-// per metric (value, band, a threshold bar), the ranked `performance` issues, the navigation
-// timing row, the requests by type, the largest requests, third parties and the DOM. Values come
-// from main's live measurement while the panel is open (`useSpeed`), else from the one taken with
-// the audit. Every bar is an SVG `<rect>` sized by attributes (no `style=`: strict CSP); every URL
-// is React text, opened only through "Open" (`browser.openBackgroundTab`, http(s) only).
+// Page Speed (acceptance `seo-speed.feature.md`, Panel): the lab verdict with how many vitals it rests
+// on and the live line, each Core Web Vital on its thresholds, one timeline of the page load, then a row
+// per question: the ranked `performance` issues, the supporting metrics, the navigation timing, the
+// requests by type, the largest ones, the hosts and the DOM. Values come from main's live measurement
+// while the panel is open (`useSpeed`), else from the one taken with the audit. Every bar is an SVG
+// shape sized by attributes (no `style=`: strict CSP); every URL is React text, opened only through
+// "Open" (`browser.openBackgroundTab`, http(s) only).
 // Copy as CSV (Phase 11 Task 1, `seo-exports.feature.md`) exports the audit's own measurement, never
 // the live one: main formats it and writes its own clipboard; disabled when the audit has none.
 
@@ -47,89 +52,6 @@ function Icon({ children, className }: { readonly children: ReactNode; readonly 
     <svg className={className ? `icon ${className}` : 'icon'} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       {children}
     </svg>
-  );
-}
-
-/** A dial with its needle: the lab verdict. */
-function GaugeIcon() {
-  return (
-    <Icon>
-      <path d="M4.2 16.5a8.2 8.2 0 1 1 15.6 0" />
-      <path d="M12 13.2l4-4.4" />
-      <circle cx="12" cy="13.6" r="1.3" />
-      <path d="M7.6 16.5h8.8" />
-    </Icon>
-  );
-}
-
-/** Staggered bars on a time axis: navigation timing. */
-function TimelineIcon() {
-  return (
-    <Icon>
-      <path d="M4 5.5h5" />
-      <path d="M7 10h7" />
-      <path d="M11 14.5h6" />
-      <path d="M15 19h5" />
-      <path d="M3.5 3.5v17" />
-    </Icon>
-  );
-}
-
-/** Stacked layers: requests by type. */
-function StackIcon() {
-  return (
-    <Icon>
-      <path d="M12 4l8 4-8 4-8-4z" />
-      <path d="M4 12l8 4 8-4" />
-      <path d="M4 16l8 4 8-4" />
-    </Icon>
-  );
-}
-
-/** A heavy box: the largest requests. */
-function WeightIcon() {
-  return (
-    <Icon>
-      <path d="M9.5 7.5a2.5 2.5 0 1 1 5 0" />
-      <path d="M6.6 7.5h10.8l2.1 12H4.5z" />
-      <path d="M10 13.5h4" />
-    </Icon>
-  );
-}
-
-/** Linked nodes on other hosts: third parties. */
-function HostsIcon() {
-  return (
-    <Icon>
-      <circle cx="6" cy="12" r="2.4" />
-      <circle cx="18" cy="6" r="2.4" />
-      <circle cx="18" cy="18" r="2.4" />
-      <path d="M8.2 11l7.6-3.9" />
-      <path d="M8.2 13l7.6 3.9" />
-    </Icon>
-  );
-}
-
-/** A branching tree: the DOM. */
-function TreeIcon() {
-  return (
-    <Icon>
-      <rect x="9.5" y="3" width="5" height="4" rx="1" />
-      <rect x="3.5" y="17" width="5" height="4" rx="1" />
-      <rect x="15.5" y="17" width="5" height="4" rx="1" />
-      <path d="M12 7v5M6 17v-2.5a1.5 1.5 0 0 1 1.5-1.5h9a1.5 1.5 0 0 1 1.5 1.5V17" />
-    </Icon>
-  );
-}
-
-/** A finger tapping: interact to measure INP. */
-function TapIcon() {
-  return (
-    <Icon>
-      <path d="M9.5 11V5.5a1.5 1.5 0 0 1 3 0V10" />
-      <path d="M12.5 9.5a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L5 15.6a1.4 1.4 0 0 1 2.1-1.9l2.4 2.3" />
-      <path d="M6.5 4.5L5 3M15.5 4.5L17 3" />
-    </Icon>
   );
 }
 
@@ -146,29 +68,6 @@ function FlaskIcon() {
 
 // ---- Parts -----------------------------------------------------------------------------------
 
-function Card({ title, icon, aside, children, testId }: { readonly title: string; readonly icon: ReactNode; readonly aside?: ReactNode; readonly children: ReactNode; readonly testId?: string }) {
-  return (
-    <section className="seo-section seo-speed-card" data-testid={testId}>
-      <header className="seo-section-head">
-        <h3 className="seo-section-title seo-speed-title">
-          <span className="seo-speed-title-icon" aria-hidden="true">
-            {icon}
-          </span>
-          {title}
-        </h3>
-        {aside}
-      </header>
-      {children}
-    </section>
-  );
-}
-
-const VERDICT_SUMMARY: Readonly<Record<VitalBand, string>> = {
-  good: 'The Core Web Vitals measured on this visit are within the good thresholds.',
-  'needs-improvement': 'At least one Core Web Vital measured on this visit needs improvement.',
-  poor: 'At least one Core Web Vital measured on this visit is poor.',
-};
-
 /**
  * The live line: updating, paused, waiting for the first answer, or why there is none. Each poll
  * re-renders a live line; a paused one has no poll left, so its clock (`useNow`) keeps the age current.
@@ -184,7 +83,7 @@ export function LiveLine({ state, report, source, onResume }: { readonly state: 
     text = SPEED_UNAVAILABLE_MESSAGES[response.reason];
   } else if (source === 'live' && report) {
     kind = state.paused ? 'paused' : 'live';
-    text = state.paused ? `Paused after ${formatCount(SPEED_LIVE_MAX_POLLS)} updates · last ${agoText(report.measuredAt, now)}` : `Live · updated ${agoText(report.measuredAt, Date.now())}`;
+    text = state.paused ? `Paused after ${formatCount(SPEED_LIVE_MAX_POLLS)} updates · last ${agoText(report.measuredAt, now)}` : `Updated ${agoText(report.measuredAt, Date.now())}`;
   } else if (state.paused) {
     kind = 'paused';
     text = 'Paused';
@@ -202,98 +101,113 @@ export function LiveLine({ state, report, source, onResume }: { readonly state: 
   );
 }
 
-function VerdictCard({
-  report,
-  source,
-  onRemeasure,
-  labNote,
-}: {
-  readonly report: SpeedReport | null;
-  readonly source: 'live' | 'audit' | null;
-  readonly onRemeasure: () => void;
-  readonly labNote: string;
-}) {
-  const band = report?.verdict ?? null;
-  return (
-    <section className="seo-speed-verdict" data-testid="seo-speed-verdict" data-band={band ?? 'none'}>
-      <div className="seo-speed-verdict-head">
-        <span className="seo-speed-verdict-icon" aria-hidden="true">
-          <GaugeIcon />
-        </span>
-        <span className="seo-speed-verdict-text">
-          <span className="seo-eyebrow">{source === 'live' ? 'Live' : 'At audit time'} · Lab verdict</span>
-          <span className="seo-speed-verdict-label" data-testid="seo-speed-verdict-label">
-            {band ? VITAL_BAND_LABELS[band] : report ? 'Not enough data yet' : 'Not measured yet'}
-          </span>
-        </span>
-        <button type="button" className="seo-action seo-speed-remeasure" data-testid="seo-speed-remeasure" title="Reload the page and measure it again" onClick={onRemeasure}>
-          <ReloadIcon />
-          <span>Re-measure</span>
-        </button>
-      </div>
-      <p className="seo-speed-verdict-summary">{band ? VERDICT_SUMMARY[band] : 'LCP and CLS appear once the page has painted; INP once you interact with it.'}</p>
+const BAND_MARK: Readonly<Record<VitalBand, StatusMarkStatus>> = { good: 'pass', 'needs-improvement': 'warning', poor: 'error' };
+const percent = (x: number): string => `${x}%`;
 
-      {report && report.paintUnavailable ? (
-        <p className="seo-speed-warning" data-testid="seo-speed-wayland">
-          {WAYLAND_PAINT_NOTE}
-        </p>
-      ) : null}
-      <p className="seo-speed-lab" data-testid="seo-speed-lab-note">
-        <FlaskIcon />
-        <span>{labNote}</span>
-      </p>
-    </section>
-  );
-}
-
-function MetricCard({ reading, report }: { readonly reading: VitalReading; readonly report: SpeedReport }) {
+/** A metric on its good and poor thresholds: its value, its band in words, and the scale always drawn. */
+function Metric({ reading, report }: { readonly reading: VitalReading; readonly report: SpeedReport }) {
   const label = VITAL_LABELS[reading.metric];
   const { good, poor } = VITAL_THRESHOLDS[reading.metric];
   const geometry = meterGeometry(reading.metric, reading.value);
-  const missing = missingVitalText(reading, report);
+  const limits = [formatVital(reading.metric, good), formatVital(reading.metric, poor)] as const;
   return (
-    <li className="seo-speed-metric" data-testid="seo-speed-metric" data-metric={reading.metric} data-band={reading.band ?? 'none'} data-value={reading.value ?? ''} title={`${label.name}: good ≤ ${formatVital(reading.metric, good)}, poor > ${formatVital(reading.metric, poor)}`}>
-      <details>
-        <summary className="seo-speed-metric-head">
-          <span className="seo-speed-metric-short">{label.short}</span>
-          {reading.value !== null ? (
-            <span className="seo-speed-metric-value" data-testid="seo-speed-metric-value">
-              {formatVital(reading.metric, reading.value)}
-            </span>
-          ) : (
-            <span className="seo-speed-metric-hint" data-testid="seo-speed-metric-hint">
-              {reading.metric === 'inp' ? <TapIcon /> : null}
-              <span>{missing}</span>
-            </span>
-          )}
-          {reading.band && <span className="seo-speed-metric-band">{VITAL_BAND_LABELS[reading.band]}</span>}
-        </summary>
-        <p className="seo-note">
-          {label.name} · Good ≤ {formatVital(reading.metric, good)} · Poor &gt; {formatVital(reading.metric, poor)}
-        </p>
-        <svg className="seo-speed-meter" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          <rect className="seo-speed-zone" data-zone="good" x="0" y="2" width={geometry.good} height="4" />
-          <rect className="seo-speed-zone" data-zone="needs-improvement" x={geometry.good} y="2" width={geometry.poor - geometry.good} height="4" />
-          <rect className="seo-speed-zone" data-zone="poor" x={geometry.poor} y="2" width={100 - geometry.poor} height="4" />
-          {geometry.marker !== null ? <rect className="seo-speed-marker" data-testid="seo-speed-marker" x={Math.max(0, Math.min(98.6, geometry.marker - 0.7))} y="0" width="1.4" height="8" /> : null}
-        </svg>
-      </details>
+    <li className="speed-metric" data-testid="seo-speed-metric" data-metric={reading.metric} data-band={reading.band ?? 'none'} data-value={reading.value ?? ''} title={`${label.name}: good up to ${limits[0]}, poor above ${limits[1]}`}>
+      <div className="speed-metric-head">
+        <span className="speed-metric-short">{label.short}</span>
+        <span className="visually-hidden">{label.name}</span>
+        {reading.value !== null ? (
+          <strong className="speed-metric-value" data-testid="seo-speed-metric-value">
+            {formatVital(reading.metric, reading.value)}
+          </strong>
+        ) : (
+          <span className="speed-metric-hint" data-testid="seo-speed-metric-hint">
+            {missingVitalText(reading, report)}
+          </span>
+        )}
+        <span className="speed-metric-band">
+          <StatusMark status={reading.band ? BAND_MARK[reading.band] : 'unchecked'} />
+          {reading.band ? VITAL_BAND_LABELS[reading.band] : 'Not measured'}
+        </span>
+      </div>
+      <span className="visually-hidden">
+        Good up to {limits[0]}, poor above {limits[1]}
+      </span>
+      <svg className="speed-scale" aria-hidden="true" focusable="false">
+        {geometry.marker === null ? (
+          <rect className="speed-zone" data-zone="none" x="0.5" y="3.5" width="99.6%" height="7" rx="3.5" />
+        ) : (
+          <>
+            <rect className="speed-zone" data-zone="good" x="0" y="3" width={percent(geometry.good)} height="8" rx="3" />
+            <rect className="speed-zone" data-zone="needs-improvement" x={percent(geometry.good)} y="3" width={percent(geometry.poor - geometry.good)} height="8" rx="3" />
+            <rect className="speed-zone" data-zone="poor" x={percent(geometry.poor)} y="3" width={percent(100 - geometry.poor)} height="8" rx="3" />
+            <rect className="speed-marker" data-testid="seo-speed-marker" x={percent(Math.max(0, Math.min(98.6, geometry.marker - 0.7)))} y="0" width="4" height="14" rx="2" />
+          </>
+        )}
+        <text className="speed-tick" x={percent(geometry.good)} y="25" textAnchor="middle">
+          {limits[0]}
+        </text>
+        <text className="speed-tick" x={percent(geometry.poor)} y="25" textAnchor="middle">
+          {limits[1]}
+        </text>
+        <text className="speed-tick" x="100%" y="25" textAnchor="end">
+          Poor
+        </text>
+      </svg>
     </li>
+  );
+}
+
+/** First byte, load and the paints on one axis, in the order they happened; each label under its place in line. */
+function Timeline({ report }: { readonly report: SpeedReport }) {
+  const { moments, missing } = loadTimeline(report);
+  const last = moments.length - 1;
+  // A label's column edge or middle: where its line ends.
+  const anchor = (i: number) => (i === 0 ? 1 : i === last ? 99 : ((i + 0.5) / moments.length) * 100);
+  const at = (x: number) => Math.max(1.5, Math.min(98.5, x));
+  return (
+    <section className="seo-section" data-testid="seo-speed-timeline">
+      <header className="speed-timeline-head">
+        <h3 className="sheet-section-title">Page load</h3>
+        <span className="speed-note">Lab data, this visit</span>
+      </header>
+      {moments.length > 0 ? (
+        <>
+          <svg className="speed-axis" aria-hidden="true" focusable="false">
+            <rect className="speed-axis-line" x="0" y="5" width="100%" height="2" />
+            {moments.map((moment, i) => (
+              <g key={moment.id} className="speed-axis-moment">
+                <line x1={percent(at(moment.x))} y1="6" x2={percent(anchor(i))} y2="24" />
+                <circle cx={percent(at(moment.x))} cy="6" r="5" />
+              </g>
+            ))}
+          </svg>
+          <ol className="speed-moments">
+            {moments.map((moment) => (
+              <li key={moment.id} data-testid="seo-speed-moment" data-moment={moment.id}>
+                <strong>{formatMs(moment.ms)}</strong>
+                <span>{moment.label}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
+      {missing.length > 0 ? (
+        <p className="speed-note" data-testid="seo-speed-moments-missing">
+          Not measured: {missing.join(', ').toLowerCase()}.
+        </p>
+      ) : null}
+    </section>
   );
 }
 
 function Issues({ findings, source }: { readonly findings: readonly Finding[]; readonly source: 'live' | 'audit' | null }) {
   return (
-    <section className="seo-issues" data-testid="seo-speed-issues">
-      <header className="seo-section-head">
-        <h3 className="seo-section-title">Issues</h3>
-        {source ? (
-          <span className="seo-speed-source" data-testid="seo-speed-source" data-source={source} title={SCORE_SOURCE_NOTE}>
-            {SPEED_SOURCE_LABELS[source]}
-          </span>
-        ) : null}
-        {findings.length > 0 ? <span className="seo-badge">{formatCount(findings.length)}</span> : null}
-      </header>
+    <SheetSection title="Issues" answer={speedIssuesAnswer(findings)} inline testId="seo-speed-issues">
+      {source ? (
+        <p className="speed-note" data-testid="seo-speed-source" data-source={source}>
+          {SPEED_SOURCE_LABELS[source]}. {SCORE_SOURCE_NOTE}
+        </p>
+      ) : null}
       {findings.length === 0 ? (
         <p className="seo-empty-line seo-all-clear-line">No speed issues on this visit.</p>
       ) : (
@@ -303,21 +217,21 @@ function Issues({ findings, source }: { readonly findings: readonly Finding[]; r
           ))}
         </ol>
       )}
-    </section>
+    </SheetSection>
   );
 }
 
 function NavigationCard({ nav }: { readonly nav: NavigationReport | null }) {
   if (!nav) {
     return (
-      <Card title="Navigation timing" icon={<TimelineIcon />} testId="seo-speed-navigation">
+      <div className="speed-evidence" data-testid="seo-speed-navigation">
         <p className="seo-empty-line">This document has no navigation timing.</p>
-      </Card>
+      </div>
     );
   }
   const row = waterfall(nav);
   return (
-    <Card title="Navigation timing" icon={<TimelineIcon />} testId="seo-speed-navigation" aside={<span className="seo-badge">{formatMs(row.end)}</span>}>
+    <div className="speed-evidence" data-testid="seo-speed-navigation">
       <svg className="seo-speed-waterfall" data-testid="seo-speed-waterfall" viewBox="0 0 100 16" preserveAspectRatio="none" role="img" aria-label="The page’s request, phase by phase, to the load event">
         <rect className="seo-speed-waterfall-track" x="0" y="5" width="100" height="6" />
         {row.bars.map((bar) => (
@@ -351,7 +265,7 @@ function NavigationCard({ nav }: { readonly nav: NavigationReport | null }) {
         </div>
       </dl>
       {nav.redirectCount > 0 ? <p className="seo-note">{formatCount(nav.redirectCount)} redirect{nav.redirectCount === 1 ? '' : 's'} before the page.</p> : null}
-    </Card>
+    </div>
   );
 }
 
@@ -359,8 +273,8 @@ function ResourcesCard({ report }: { readonly report: SpeedReport }) {
   const max = Math.max(1, ...report.byType.map((b) => b.weight));
   const { requests } = report;
   return (
-    <Card title="Requests" icon={<StackIcon />} testId="seo-speed-resources" aside={<span className="seo-badge" data-testid="seo-speed-requests" data-total={requests.total}>{formatCount(requests.total)}</span>}>
-      <dl className="seo-speed-totals">
+    <div className="speed-evidence" data-testid="seo-speed-resources">
+      <dl className="seo-speed-totals" data-testid="seo-speed-requests" data-total={requests.total}>
         <div>
           <dt>Page weight</dt>
           <dd data-testid="seo-speed-weight" data-bytes={requests.weight}>
@@ -403,7 +317,7 @@ function ResourcesCard({ report }: { readonly report: SpeedReport }) {
             {note.text}
           </p>
         ))}
-    </Card>
+    </div>
   );
 }
 
@@ -438,7 +352,7 @@ function LargeRow({ resource, flash }: { readonly resource: LargeResource; reado
 
 function LargestCard({ report, flash }: { readonly report: SpeedReport; readonly flash: (message: string) => void }) {
   return (
-    <Card title="Largest requests" icon={<WeightIcon />} testId="seo-speed-largest">
+    <div className="speed-evidence" data-testid="seo-speed-largest">
       {report.largest.length === 0 ? (
         <p className="seo-empty-line">No request reported a size.</p>
       ) : (
@@ -448,14 +362,14 @@ function LargestCard({ report, flash }: { readonly report: SpeedReport; readonly
           ))}
         </ol>
       )}
-    </Card>
+    </div>
   );
 }
 
 function ThirdPartyCard({ report }: { readonly report: SpeedReport }) {
   const { thirdParty, requests } = report;
   return (
-    <Card title="Hosts" icon={<HostsIcon />} testId="seo-speed-third-party" aside={<span className="seo-badge">{formatCount(thirdParty.hostTotal)}</span>}>
+    <div className="speed-evidence" data-testid="seo-speed-third-party">
       <p className="seo-speed-share" data-testid="seo-speed-third-share">
         Third parties: <strong>{shareText(thirdParty.requests, requests.itemised)}</strong> of requests, <strong>{shareText(thirdParty.weight, requests.weight)}</strong> of bytes
       </p>
@@ -472,13 +386,13 @@ function ThirdPartyCard({ report }: { readonly report: SpeedReport }) {
         ))}
       </ul>
       {thirdParty.hostTotal > thirdParty.hosts.length ? <p className="seo-note">and {formatCount(thirdParty.hostTotal - thirdParty.hosts.length)} more hosts.</p> : null}
-    </Card>
+    </div>
   );
 }
 
 function DomCard({ report }: { readonly report: SpeedReport }) {
   return (
-    <Card title="DOM" icon={<TreeIcon />} testId="seo-speed-dom">
+    <div className="speed-evidence" data-testid="seo-speed-dom">
       <dl className="seo-speed-totals">
         <div>
           <dt>Elements</dt>
@@ -492,7 +406,7 @@ function DomCard({ report }: { readonly report: SpeedReport }) {
           </dd>
         </div>
       </dl>
-    </Card>
+    </div>
   );
 }
 
@@ -503,89 +417,107 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
   const live = shownSpeed(tab.url, state.response, audit);
   const [atAudit, setAtAudit] = useState(false);
   const { report, source } = atAudit && audit.performance ? shownSpeed(tab.url, null, audit) : live;
-  const core = ['lcp', 'cls', 'inp'];
-  const remeasure = () => {
-    void actions.reload();
-    restart();
-  };
+  const band = report?.verdict ?? null;
+  const vitals = vitalsMeasured(report?.vitals ?? []);
+  const metrics = (core: boolean) => (report?.vitals ?? []).filter((reading) => (CORE_WEB_VITALS as readonly string[]).includes(reading.metric) === core);
   return (
     <div className="seo-speed" data-testid="seo-speed" data-source={source ?? 'none'}>
-      <div className="seo-section">
-        <div className="seo-chips" role="group" aria-label="Measurement">
-          <button type="button" className="seo-chip-button" aria-pressed={source === 'live'} disabled={live.source !== 'live'} onClick={() => setAtAudit(false)}>
-            Live
-          </button>
-          <button type="button" className="seo-chip-button" aria-pressed={source === 'audit'} disabled={!audit.performance} onClick={() => setAtAudit(true)}>
-            At audit time
+      <section className="seo-section" data-testid="seo-speed-verdict" data-band={band ?? 'none'}>
+        <div className="speed-lead">
+          <StatusMark status={band ? BAND_MARK[band] : 'unchecked'} />
+          <div className="speed-lead-title">
+            <h3 className="speed-title" data-testid="seo-speed-verdict-label">
+              {speedVerdict(report)}
+            </h3>
+            <span className="seo-badge">Lab data</span>
+          </div>
+          <button
+            type="button"
+            className="seo-toggle"
+            data-testid="seo-speed-remeasure"
+            title="Reload the page and measure it again"
+            onClick={() => {
+              void actions.reload();
+              restart();
+            }}
+          >
+            <ReloadIcon />
+            <span>Re-measure</span>
           </button>
         </div>
-        <LiveLine state={state} report={live.report} source={live.source} onResume={resume} />
-        <p className="seo-note">{audit.performance ? 'Page health, the SEO Rail and CSV use the reading at audit time.' : 'No audit reading available for page health, the SEO Rail or CSV.'}</p>
-      </div>
-      <VerdictCard report={report} source={source} onRemeasure={remeasure} labNote={renderProfile ? profileLabDataNote(renderProfile.profile) : LAB_DATA_NOTE} />
-      {report ? (
-        <>
-          <header className="seo-speed-since">
-            <span className="seo-eyebrow" data-testid="seo-speed-since">
-              {SINCE_LOAD_LABEL}
-            </span>
-          </header>
-          {report.softNavigation ? (
-            <p className="seo-note seo-speed-soft" data-testid="seo-speed-note-soft-navigation">
-              {SOFT_NAVIGATION_NOTE}
-            </p>
-          ) : null}
-          <ul className="seo-speed-metrics" data-testid="seo-speed-metrics">
-            {[true, false].map((primary) => (
-              <li key={String(primary)}>
-                <h3 className="seo-eyebrow">{primary ? 'Core Web Vitals' : 'Supporting metrics'}</h3>
-                <ul className="metric-rows">
-                  {report.vitals
-                    .filter((reading) => core.includes(reading.metric) === primary)
-                    .map((reading) => (
-                      <MetricCard key={reading.metric} reading={reading} report={report} />
-                    ))}
-                </ul>
-              </li>
+        <p className="speed-note" data-testid="seo-speed-measured">
+          {report ? `${vitals.measured} of ${vitals.total} vitals measured ${SINCE_LOAD_LABEL.toLowerCase()}` : 'LCP and CLS appear once the page has painted; INP once you interact with it.'}
+        </p>
+        <div className="speed-reading">
+          <div className="seo-segmented sheet-segments" role="group" aria-label="Measurement">
+            <button type="button" className="seo-segment" aria-pressed={source === 'live'} disabled={live.source !== 'live'} onClick={() => setAtAudit(false)}>
+              {SPEED_SOURCE_LABELS.live}
+            </button>
+            <button type="button" className="seo-segment" aria-pressed={source === 'audit'} disabled={!audit.performance} onClick={() => setAtAudit(true)}>
+              {SPEED_SOURCE_LABELS.audit}
+            </button>
+          </div>
+          {/* The live line speaks of the live reading: not while the audit's is on show beside one. */}
+          {source === 'audit' && live.source === 'live' ? <span className="speed-note">Taken with the audit</span> : <LiveLine state={state} report={live.report} source={live.source} onResume={resume} />}
+        </div>
+        {report?.paintUnavailable ? (
+          <p className="seo-speed-warning" data-testid="seo-speed-wayland">
+            {WAYLAND_PAINT_NOTE}
+          </p>
+        ) : null}
+        {report?.softNavigation ? (
+          <p className="speed-note" data-testid="seo-speed-note-soft-navigation">
+            {SOFT_NAVIGATION_NOTE}
+          </p>
+        ) : null}
+      </section>
+
+      <section className="seo-section" aria-label="Core Web Vitals">
+        {report ? (
+          <ul className="speed-metrics" data-testid="seo-speed-metrics">
+            {metrics(true).map((reading) => (
+              <Metric key={reading.metric} reading={reading} report={report} />
             ))}
           </ul>
-          <Issues findings={speedIssues(report, audit)} source={source} />
-          <section className="seo-section evidence-list">
-            <details className="sheet-details">
-              <summary>
-                Navigation <strong className="speed-load-time">{report.navigation?.load == null ? 'Pending' : formatMs(report.navigation.load)}</strong>
-              </summary>
+        ) : null}
+        <p className="speed-lab" data-testid="seo-speed-lab-note">
+          <FlaskIcon />
+          <span>{renderProfile ? profileLabDataNote(renderProfile.profile) : LAB_DATA_NOTE}</span>
+        </p>
+      </section>
+
+      {report ? <Timeline report={report} /> : null}
+
+      <SheetCard>
+        <Issues findings={speedIssues(report, audit)} source={source} />
+        {report ? (
+          <>
+            <SheetSection title="Supporting metrics" answer={{ text: metrics(false).map((reading) => `${VITAL_LABELS[reading.metric].short} ${reading.value === null ? 'not measured' : formatVital(reading.metric, reading.value)}`).join(' · '), status: null }} inline testId="seo-speed-supporting">
+              <ul className="speed-metrics">
+                {metrics(false).map((reading) => (
+                  <Metric key={reading.metric} reading={reading} report={report} />
+                ))}
+              </ul>
+            </SheetSection>
+            <SheetSection title="Navigation" answer={{ text: !report.navigation ? 'Not available' : report.navigation.load === null ? 'Not loaded yet' : `Loaded in ${formatMs(report.navigation.load)}`, status: null }} inline testId="seo-speed-navigation-row">
               <NavigationCard nav={report.navigation} />
-            </details>
-            <details className="sheet-details">
-              <summary>
-                {formatCount(report.requests.total)} requests <strong>{formatBytes(report.requests.weight)}</strong>
-              </summary>
+            </SheetSection>
+            <SheetSection title="Requests" answer={{ text: `${formatCount(report.requests.total)} · ${formatBytes(report.requests.weight)}`, status: null }} inline testId="seo-speed-requests-row">
               <ResourcesCard report={report} />
-            </details>
-            <details className="sheet-details">
-              <summary>
-                Largest files <strong>{report.largest.length}</strong>
-              </summary>
+            </SheetSection>
+            <SheetSection title="Largest files" answer={{ text: formatCount(report.largest.length), status: null }} inline>
               <LargestCard report={report} flash={flash} />
-            </details>
-            <details className="sheet-details">
-              <summary>
-                Hosts <strong>{formatCount(report.thirdParty.hostTotal)}</strong>
-              </summary>
+            </SheetSection>
+            <SheetSection title="Hosts" answer={{ text: formatCount(report.thirdParty.hostTotal), status: null }} inline>
               <ThirdPartyCard report={report} />
-            </details>
-            <details className="sheet-details">
-              <summary>
-                DOM elements <strong>{formatCount(report.dom.elements)}</strong>
-              </summary>
+            </SheetSection>
+            <SheetSection title="DOM elements" answer={{ text: formatCount(report.dom.elements), status: null }} inline>
               <DomCard report={report} />
-            </details>
-          </section>
-        </>
-      ) : (
-        <Issues findings={speedIssues(null, audit)} source={null} />
-      )}
+            </SheetSection>
+          </>
+        ) : null}
+      </SheetCard>
+      <p className="speed-note">{audit.performance ? 'Page health, the SEO Rail and CSV use the reading at audit time.' : 'No audit reading available for page health, the SEO Rail or CSV.'}</p>
       <div className="seo-panel-tools">
         <button
           type="button"

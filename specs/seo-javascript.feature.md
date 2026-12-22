@@ -44,6 +44,12 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **A rail panel, "JavaScript"** (last), with its own `javascript` category, so On-Page does not
   repeat its rules. "Fetch again" is `javascript.refetchServed` (`enforceSender`-first); the palette
   gets "Open JavaScript panel" and "Fetch served HTML again".
+- **Panel** (surface polish 7). The number of fields that match, directly over what that means for
+  crawlers (`JS_CRAWLER_NOTE`) and, when the served HTML was read in part, that; the issues; then every
+  compared field on a line with its value and a match mark, the ones that differ first, with both sides
+  and how. "All" and "Different" count and filter them. Then what JavaScript added or removed, and one
+  row for the request: status, size and time at rest; opened, who it was fetched as, who answered, the
+  redirects, that the site can see it, and "Fetch again without cookies".
 - **Sites can see it.** The panel says so (`FETCH_DISCLOSURE`): frost requests each audited page a
   second time, with no cookies, and with the user agent named above.
 

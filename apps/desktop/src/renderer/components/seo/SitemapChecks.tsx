@@ -7,7 +7,7 @@ import { formatCount } from '../../seo-view';
 import { ChecksNotice } from './LinkChecks';
 import { PageText } from './parts';
 
-// The Indexability panel's checks (acceptance `seo-checks.feature.md`, Panels): the Sitemaps card
+// The Indexability panel's checks (acceptance `seo-checks.feature.md`, Panels): the sitemap step's check
 // ("Check sitemaps": the files read, URLs listed, whether this page is one of them, `lastmod`
 // problems and errors) and, in the hreflang card, "Check return links" with each alternate's
 // outcome. Both on request only; both say the sites can see the requests. Every URL is text.
@@ -34,29 +34,13 @@ function StartStop({ running, done, start, stop, label, testId }: { readonly run
 export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly run: SitemapRunState }) {
   const running = run.status === 'running';
   const checked = run.status !== 'idle';
-  const listed = run.listed === null ? { label: run.complete ? 'Unknown' : 'Couldn’t check every sitemap', tone: 'muted' as const } : run.listed ? { label: 'Page is listed', tone: 'ok' as const } : { label: 'Page is not listed', tone: 'warn' as const };
   return (
-    <section className="seo-section seo-index-card seo-checks" data-testid="seo-sitemap-checks" data-status={run.status}>
-      <header className="seo-section-head">
-        <h3 className="seo-section-title seo-index-title">
-          <span className="seo-index-title-icon" aria-hidden="true">
-            <SitemapIcon />
-          </span>
-          Sitemaps
-        </h3>
-        {checked && run.status !== 'running' ? (
-          <span className="seo-pill" data-tone={listed.tone} data-testid="seo-sitemap-listed" data-listed={String(run.listed)}>
-            {listed.label}
-          </span>
-        ) : null}
-      </header>
+    <div className="seo-checks" data-testid="seo-sitemap-checks" data-status={run.status} data-listed={checked && !running ? String(run.listed) : undefined}>
       <ChecksNotice testId="seo-sitemap-checks-notice" />
       <div className="seo-panel-tools">
         <StartStop running={running} done={checked} start={() => void checksActions.checkSitemaps(tab.id)} stop={() => void checksActions.stop(tab.id, 'sitemaps')} label="Check sitemaps" testId="seo-sitemap-checks" />
       </div>
-      {!checked ? (
-        <p className="seo-empty-line">Follows sitemap indexes to check whether this page is listed.</p>
-      ) : (
+      {checked ? (
         <>
           <dl className="seo-rows">
             <div className="seo-row">
@@ -116,8 +100,8 @@ export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly r
           ) : null}
           {running ? <p className="seo-checks-summary">Reading sitemaps…</p> : null}
         </>
-      )}
-    </section>
+      ) : null}
+    </div>
   );
 }
 

@@ -1,12 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import type { CanonicalReport, HreflangReport, HttpReport, IndexabilityReport, RobotsReport, SeoAudit } from '@app/seo-core';
 import { HREFLANG_RECIPROCITY_CHECKED, INDEXABILITY_VERDICT_LABELS, ROBOTS_ALLOW_ALL_OUTCOMES, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
-import { BlockedIcon, CanonicalIcon, CheckCircleIcon, CodeIcon, ExchangeIcon, GlobeIcon, HopIcon, OpenTabIcon, RobotIcon } from '../../icons';
+import { BlockedIcon, CanonicalIcon, CheckCircleIcon, ChevronIcon, CodeIcon, HopIcon, OpenTabIcon, PassCheck, RobotIcon } from '../../icons';
 import { actions } from '../../ipc';
-import { hreflangFlags, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSignals, verdictSummary, type Tone } from '../../indexability-view';
+import { hreflangFlags, indexPath, passedSteps, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSummary, type PathStep, type Tone } from '../../indexability-view';
 import { formatCount, openableUrl } from '../../seo-view';
+import { sectionAnswer } from '../../sheet-view';
+import { StatusMark } from '../StatusMark';
 import { Flash, PanelIssues, useFlash } from './actions';
 import { FactRow, PageText, RawText } from './parts';
+import { SheetCard, SheetSection } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the Sitemaps check and hreflang return links.
 import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_HREFLANG_RUN, IDLE_SITEMAP_RUN } from '@app/specs/seo-checks.spec';
@@ -14,13 +17,16 @@ import { checksFor } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { HreflangChecks, SitemapChecks } from './SitemapChecks';
 // Phase 9 Task 4 (`gsc-inspection.feature.md`, Card): Google's view, read only on a click.
+import { gscInspectionView } from '../../gsc-inspection-view';
+import { useGscInspection } from '../../hooks/useGscInspection';
 import { GscInspectionCard } from './GscInspectionCard';
+import '../../seo-page.css';
 
-// Indexability (acceptance `seo-indexability.feature.md`, Panel): the verdict with its reasons and
-// signals, the ranked indexability / hreflang / robots meta issues, then the evidence: the HTTP
-// response (status, redirects, the kept headers), the robots directives, the canonical, robots.txt
-// (how the fetch went, each crawler's verdict with the deciding rule, the sitemaps, the file itself)
-// and the hreflang set. Every server- or page-derived value is React text (`PageText`, `<pre>`); URLs
+// Indexability (acceptance `seo-indexability.feature.md`, Panel): the verdict with its reasons over
+// the path to the index, each step opening what it was read from: robots.txt (how the fetch went, each
+// crawler's verdict with the deciding rule, the file itself), the HTTP response (status, redirects, the
+// kept headers), the robots directives, the canonical, the sitemap check and Google's index. Then the
+// ranked indexability / hreflang / robots meta issues and the hreflang set. Every server- or page-derived value is React text (`PageText`, `<pre>`); URLs
 // open only through "Open" buttons (`browser.openBackgroundTab`, http(s) only). "Google's view"
 // (Phase 9) shows Google's URL Inspection of the page when the user asks; it feeds no rule or verdict.
 
@@ -32,21 +38,13 @@ const HREFLANG_FIRST_ROWS = 25;
 
 const VERDICT_ICON: Readonly<Record<IndexabilityVerdict, typeof CheckCircleIcon>> = { indexable: CheckCircleIcon, 'not-indexable': BlockedIcon, canonicalised: CanonicalIcon, pending: RobotIcon };
 
-/** A titled card with an icon in its heading. */
-function Card({ title, icon, aside, children, testId }: { readonly title: string; readonly icon: ReactNode; readonly aside?: ReactNode; readonly children: ReactNode; readonly testId?: string }) {
+/** What a step was read from: its state in words, then the evidence. */
+function Evidence({ aside, children, testId }: { readonly aside?: ReactNode; readonly children: ReactNode; readonly testId?: string }) {
   return (
-    <section className="seo-section seo-index-card" data-testid={testId}>
-      <header className="seo-section-head">
-        <h3 className="seo-section-title seo-index-title">
-          <span className="seo-index-title-icon" aria-hidden="true">
-            {icon}
-          </span>
-          {title}
-        </h3>
-        {aside}
-      </header>
+    <div className="index-evidence" data-testid={testId}>
+      {aside}
       {children}
-    </section>
+    </div>
   );
 }
 
@@ -78,22 +76,60 @@ function OpenButton({ url, label, flash, testId }: { readonly url: string | null
   );
 }
 
-function VerdictCard({ report }: { readonly report: IndexabilityReport }) {
-  const Icon = VERDICT_ICON[report.verdict];
+const STEP_MARK = { warn: 'warning', error: 'error' } as const;
+
+/** One step on the path: its state, its value and, once opened, what frost read. */
+function Step({ step, joined, evidence, children }: { readonly step: PathStep; readonly joined: boolean; readonly evidence?: ReactNode; readonly children?: ReactNode }) {
+  const head = (
+    <>
+      <span className="step-title">{step.title}</span>
+      <span className="step-value" data-testid={step.id === 'sitemap' ? 'seo-sitemap-listed' : undefined}>
+        {step.value}
+      </span>
+    </>
+  );
   return (
-    <section className="seo-verdict" data-testid="seo-index-verdict" data-verdict={report.verdict}>
-      <div className="seo-verdict-head">
+    <li className="step" data-testid="seo-index-step" data-step={step.id} data-tone={step.tone} data-joined={joined}>
+      <span className="step-mark" aria-hidden="true">
+        {step.tone === 'ok' ? <PassCheck /> : step.tone === 'muted' ? null : <StatusMark status={STEP_MARK[step.tone]} />}
+      </span>
+      {evidence ? (
+        <details className="step-details" data-tone={step.tone} data-testid={`seo-index-signal-${step.id}`}>
+          <summary className="step-head">
+            {head}
+            <span className="step-note">{step.note}</span>
+            <ChevronIcon className="step-chevron" />
+          </summary>
+          {evidence}
+        </details>
+      ) : (
+        <>
+          <p className="step-head">{head}</p>
+          <p className="step-note">{step.note}</p>
+        </>
+      )}
+      {children}
+    </li>
+  );
+}
+
+/** The verdict, then the path that leads to it (`indexPath`). */
+function PathCard({ report, steps, evidence, sitemaps }: { readonly report: IndexabilityReport; readonly steps: readonly PathStep[]; readonly evidence: Readonly<Partial<Record<PathStep['id'], ReactNode>>>; readonly sitemaps: ReactNode }) {
+  const Icon = VERDICT_ICON[report.verdict];
+  const passed = passedSteps(steps);
+  return (
+    <section className="seo-section" data-testid="seo-index-verdict" data-verdict={report.verdict}>
+      <div className="index-verdict">
         <span className="seo-verdict-icon" aria-hidden="true">
           <Icon />
         </span>
-        <span className="seo-verdict-text">
-          <span className="seo-eyebrow">Current page · indexing signals</span>
-          <span className="seo-verdict-label" data-testid="seo-index-verdict-label">
+        <div>
+          <h3 className="seo-verdict-label" data-testid="seo-index-verdict-label">
             {INDEXABILITY_VERDICT_LABELS[report.verdict]}
-          </span>
-        </span>
+          </h3>
+          <p className="index-verdict-note">{verdictSummary(report.verdict)}</p>
+        </div>
       </div>
-      <p className="seo-verdict-summary">{verdictSummary(report.verdict)}</p>
       {report.reasons.length > 0 ? (
         <ul className="seo-verdict-reasons" data-testid="seo-index-reasons">
           {report.reasons.map((reason, index) => (
@@ -103,7 +139,13 @@ function VerdictCard({ report }: { readonly report: IndexabilityReport }) {
           ))}
         </ul>
       ) : null}
-      <p className="seo-note">Only Google can confirm whether this URL is in its index.</p>
+      <ol className="step-path" aria-label="The path to the index">
+        {steps.map((step, i) => (
+          <Step key={step.id} step={step} joined={i + 1 < passed} evidence={evidence[step.id]}>
+            {step.id === 'sitemap' ? sitemaps : null}
+          </Step>
+        ))}
+      </ol>
     </section>
   );
 }
@@ -111,17 +153,17 @@ function VerdictCard({ report }: { readonly report: IndexabilityReport }) {
 function HttpCard({ http }: { readonly http: HttpReport | null }) {
   if (!http) {
     return (
-      <Card title="HTTP response" icon={<ExchangeIcon />} testId="seo-index-http">
+      <Evidence testId="seo-index-http">
         <p className="seo-empty-line" data-testid="seo-index-http-none">
           frost saw no response for this tab (it was opened before frost started listening). Reload the page to see it.
         </p>
-      </Card>
+      </Evidence>
     );
   }
   const note = sourceNote(http);
   const tone = statusTone(http.status);
   return (
-    <Card title="HTTP response" icon={<ExchangeIcon />} testId="seo-index-http" aside={<Pill tone={tone} testId="seo-index-status">{statusText(http.status)}</Pill>}>
+    <Evidence testId="seo-index-http" aside={<Pill tone={tone} testId="seo-index-status">{statusText(http.status)}</Pill>}>
       <div className="seo-http" data-source={http.source} data-status={http.status ?? ''}>
         {http.redirects.length > 0 ? (
           <ol className="seo-chain" data-testid="seo-index-chain" aria-label="Redirect chain">
@@ -140,7 +182,7 @@ function HttpCard({ http }: { readonly http: HttpReport | null }) {
         ) : (
           <dl className="seo-rows">
             <FactRow label="URL" value={http.url} mono testId="seo-index-http-url" />
-            <FactRow label="Redirects" value="None" />
+            <FactRow label="Redirects" value={http.source === 'navigation' || http.source === 'in-page' ? 'Not seen' : 'None'} />
           </dl>
         )}
         {http.redirectTotal > http.redirects.length ? <p className="seo-note">and {formatCount(http.redirectTotal - http.redirects.length)} more redirects before these.</p> : null}
@@ -166,54 +208,47 @@ function HttpCard({ http }: { readonly http: HttpReport | null }) {
           )
         ) : null}
       </div>
-    </Card>
+    </Evidence>
   );
 }
 
-function DirectivesCard({ report, meta }: { readonly meta: boolean; readonly report: IndexabilityReport }) {
+function Directives({ report }: { readonly report: IndexabilityReport }) {
   const headers = report.http?.headersAvailable === true;
   return (
-    <Card title="Robots directives" icon={<RobotIcon />} testId="seo-index-directives">
-      {meta ? (
-        <>
-          <p className="seo-row-label seo-index-sub">Meta robots</p>
-          {report.robotsMeta.length === 0 ? (
-            <p className="seo-empty-line seo-index-empty" data-testid="seo-index-meta-none">
-              No robots meta tag (crawlers index and follow by default).
-            </p>
-          ) : (
-            <ul className="seo-directives" data-testid="seo-index-meta">
-              {report.robotsMeta.map((meta, index) => (
-                <li key={index} className="seo-directive">
-                  <span className="seo-tag seo-directive-agent">{meta.name}</span>
-                  <PageText value={meta.content || '(empty)'} className="seo-mono" />
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+    <Evidence testId="seo-index-directives">
+      <p className="seo-row-label seo-index-sub">Meta robots</p>
+      {report.robotsMeta.length === 0 ? (
+        <p className="seo-empty-line seo-index-empty" data-testid="seo-index-meta-none">
+          No robots meta tag (crawlers index and follow by default).
+        </p>
       ) : (
-        <>
-          <p className="seo-row-label seo-index-sub">X-Robots-Tag header</p>
-          {!headers ? (
-            <p className="seo-empty-line seo-index-empty">Unknown: the response’s headers are not available.</p>
-          ) : report.xRobotsTag.length === 0 ? (
-            <p className="seo-empty-line seo-index-empty" data-testid="seo-index-xrobots-none">
-              Not sent.
-            </p>
-          ) : (
-            <ul className="seo-directives" data-testid="seo-index-xrobots">
-              {report.xRobotsTag.map((tag, index) => (
-                <li key={index} className="seo-directive">
-                  <span className="seo-tag seo-directive-agent">{tag.agent ?? 'all'}</span>
-                  <PageText value={tag.value || '(empty)'} className="seo-mono" />
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+        <ul className="seo-directives" data-testid="seo-index-meta">
+          {report.robotsMeta.map((meta, index) => (
+            <li key={index} className="seo-directive">
+              <span className="seo-tag seo-directive-agent">{meta.name}</span>
+              <PageText value={meta.content || '(empty)'} className="seo-mono" />
+            </li>
+          ))}
+        </ul>
       )}
-    </Card>
+      <p className="seo-row-label seo-index-sub">X-Robots-Tag header</p>
+      {!headers ? (
+        <p className="seo-empty-line seo-index-empty">Unknown: the response’s headers are not available.</p>
+      ) : report.xRobotsTag.length === 0 ? (
+        <p className="seo-empty-line seo-index-empty" data-testid="seo-index-xrobots-none">
+          Not sent.
+        </p>
+      ) : (
+        <ul className="seo-directives" data-testid="seo-index-xrobots">
+          {report.xRobotsTag.map((tag, index) => (
+            <li key={index} className="seo-directive">
+              <span className="seo-tag seo-directive-agent">{tag.agent ?? 'all'}</span>
+              <PageText value={tag.value || '(empty)'} className="seo-mono" />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Evidence>
   );
 }
 
@@ -227,12 +262,12 @@ function canonicalState(canonical: CanonicalReport): { label: string; tone: Tone
 function CanonicalCard({ canonical }: { readonly canonical: CanonicalReport }) {
   const state = canonicalState(canonical);
   return (
-    <Card title="Canonical" icon={<CanonicalIcon />} testId="seo-index-canonical" aside={<Pill tone={state.tone} testId="seo-index-canonical-state">{state.label}</Pill>}>
+    <Evidence testId="seo-index-canonical" aside={<Pill tone={state.tone} testId="seo-index-canonical-state">{state.label}</Pill>}>
       <dl className="seo-rows">
         <FactRow label="<link> tag" value={canonical.html} mono testId="seo-index-canonical-html" />
         <FactRow label="Link header" value={canonical.header} mono testId="seo-index-canonical-header" />
       </dl>
-    </Card>
+    </Evidence>
   );
 }
 
@@ -240,14 +275,14 @@ function RobotsCard({ robots, flash }: { readonly robots: RobotsReport | null; r
   const [view, setView] = useState(false);
   if (!robots) {
     return (
-      <Card title="robots.txt" icon={<RobotIcon />} testId="seo-index-robots">
+      <Evidence testId="seo-index-robots">
         <p className="seo-empty-line">Not checked for this page.</p>
-      </Card>
+      </Evidence>
     );
   }
   if (robots.outcome === 'pending') {
     return (
-      <Card title="robots.txt" icon={<RobotIcon />} testId="seo-index-robots" aside={<Pill tone="muted" testId="seo-index-robots-outcome">{robotsFetchText(robots)}</Pill>}>
+      <Evidence testId="seo-index-robots" aside={<Pill tone="muted" testId="seo-index-robots-outcome">{robotsFetchText(robots)}</Pill>}>
         <div className="seo-robots" data-outcome="pending">
           <PageText value={robots.url} className="seo-mono seo-robots-url" testId="seo-index-robots-url" />
           <p className="seo-robots-pending" data-testid="seo-index-robots-pending" aria-busy="true">
@@ -255,12 +290,12 @@ function RobotsCard({ robots, flash }: { readonly robots: RobotsReport | null; r
             Fetching robots.txt… The other checks are ready; the verdict follows once it answers.
           </p>
         </div>
-      </Card>
+      </Evidence>
     );
   }
   const tone: Tone = robots.outcome === 'ok' ? 'ok' : ALLOW_ALL.has(robots.outcome) ? 'muted' : 'warn';
   return (
-    <Card title="robots.txt" icon={<RobotIcon />} testId="seo-index-robots" aside={<Pill tone={tone} testId="seo-index-robots-outcome">{robotsFetchText(robots)}</Pill>}>
+    <Evidence testId="seo-index-robots" aside={<Pill tone={tone} testId="seo-index-robots-outcome">{robotsFetchText(robots)}</Pill>}>
       <div className="seo-robots" data-outcome={robots.outcome}>
         <PageText value={robots.finalUrl ?? robots.url} className="seo-mono seo-robots-url" testId="seo-index-robots-url" />
         <ul className="seo-robots-agents" data-testid="seo-index-robots-agents">
@@ -306,16 +341,15 @@ function RobotsCard({ robots, flash }: { readonly robots: RobotsReport | null; r
           </>
         ) : null}
       </div>
-    </Card>
+    </Evidence>
   );
 }
 
-function HreflangCard({ hreflang, children }: { readonly hreflang: HreflangReport; readonly children?: ReactNode }) {
+function Hreflang({ hreflang, children }: { readonly hreflang: HreflangReport; readonly children?: ReactNode }) {
   const [all, setAll] = useState(false);
   const shown = all ? hreflang.entries : hreflang.entries.slice(0, HREFLANG_FIRST_ROWS);
-  const aside = hreflang.entries.length > 0 ? <span className="seo-badge">{formatCount(hreflang.total)}</span> : null;
   return (
-    <Card title="hreflang" icon={<GlobeIcon />} testId="seo-index-hreflang" aside={aside}>
+    <div data-testid="seo-index-hreflang">
       {hreflang.entries.length === 0 ? (
         <p className="seo-empty-line seo-index-empty" data-testid="seo-index-hreflang-none">
           No hreflang annotations (only needed when the page has versions in other languages or regions).
@@ -355,7 +389,7 @@ function HreflangCard({ hreflang, children }: { readonly hreflang: HreflangRepor
           {HREFLANG_RECIPROCITY_CHECKED ? children : <p className="seo-note">Return links (each alternate listing this page back) are not checked: that needs fetching every alternate.</p>}
         </>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -372,61 +406,55 @@ export function Indexability({
   const report = audit.indexability;
   const robots = report.robots;
   const checks = checksFor(useChecks(tab?.id), tab?.id ?? 0);
+  const run = checks?.sitemaps ?? IDLE_SITEMAP_RUN;
+  const url = tab?.url ?? audit.url;
+  const inspection = useGscInspection(url);
+  const google = gscInspectionView({ gsc: inspection.status, url, entry: inspection.entry, now: Date.now() })?.index?.verdict;
+  const steps = indexPath(report, run, google?.known ? google.label : null);
+  const languages = sectionAnswer(audit, ['hreflang'], report.hreflang.total === 0 ? 'None' : formatCount(report.hreflang.total));
   return (
     <div className="seo-index" data-testid="seo-indexability">
-      <VerdictCard report={report} />
-      <GscInspectionCard kind="index" url={tab?.url ?? audit.url} auditCanonical={report.canonical.effective} onInspection={shortcut && ((el) => shortcut('search-console', el, 'gsc-inspection'))} />
-      <section className="seo-section">
-        {!robots || robots.sitemaps.length === 0 ? (
-          <p className="seo-note" data-testid="seo-index-sitemaps-none">
-            {robots?.outcome === 'ok' ? 'No Sitemap line.' : 'No sitemap declaration available.'} The check tries /sitemap.xml.
-          </p>
-        ) : (
+      <PathCard
+        report={report}
+        steps={steps}
+        evidence={{
+          robots: <RobotsCard robots={robots} flash={flash} />,
+          http: <HttpCard http={report.http} />,
+          indexing: <Directives report={report} />,
+          canonical: <CanonicalCard canonical={report.canonical} />,
+        }}
+        sitemaps={
           <>
-            <ul className="seo-sitemaps" data-testid="seo-index-sitemaps">
-              {robots.sitemaps.map((sitemap, index) => (
-                <li key={index} className="seo-sitemap" data-testid="seo-index-sitemap">
-                  <PageText value={sitemap.raw} className="seo-mono" />
-                  <OpenButton url={sitemap.url} label="Open" flash={flash} testId="seo-index-open-sitemap" />
-                </li>
-              ))}
-            </ul>
-            {robots.sitemapTotal > robots.sitemaps.length && (
-              <p className="seo-note">
-                Showing {formatCount(robots.sitemaps.length)} of {formatCount(robots.sitemapTotal)} sitemaps.
-              </p>
-            )}
+            {robots && robots.sitemaps.length > 0 ? (
+              <>
+                <ul className="seo-sitemaps" data-testid="seo-index-sitemaps">
+                  {robots.sitemaps.map((sitemap, index) => (
+                    <li key={index} className="seo-sitemap" data-testid="seo-index-sitemap">
+                      <PageText value={sitemap.raw} className="seo-mono" />
+                      <OpenButton url={sitemap.url} label="Open" flash={flash} testId="seo-index-open-sitemap" />
+                    </li>
+                  ))}
+                </ul>
+                {robots.sitemapTotal > robots.sitemaps.length ? (
+                  <p className="seo-note">
+                    Showing {formatCount(robots.sitemaps.length)} of {formatCount(robots.sitemapTotal)} sitemaps.
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+            {tab ? <SitemapChecks tab={tab} run={run} /> : null}
           </>
-        )}
-        {tab && <SitemapChecks tab={tab} run={checks?.sitemaps ?? IDLE_SITEMAP_RUN} />}
-      </section>
-      {audit.findings.some((f) => CATEGORIES.some((category) => category === f.category) && f.ruleId !== 'robots-txt-no-sitemap') && (
+        }
+      />
+      <GscInspectionCard kind="index" url={url} auditCanonical={report.canonical.effective} onInspection={shortcut && ((el) => shortcut('search-console', el, 'gsc-inspection'))} />
+      {audit.findings.some((f) => CATEGORIES.some((category) => category === f.category) && f.ruleId !== 'robots-txt-no-sitemap') ? (
         <PanelIssues audit={audit} categories={CATEGORIES} exclude="robots-txt-no-sitemap" clean="" testId="seo-index-issues" />
-      )}
-      <section className="seo-section evidence-list">
-        {verdictSignals(report).map((signal) => (
-          <details className="sheet-details" key={signal.id} data-signal={signal.id} data-tone={signal.tone} data-testid={`seo-index-signal-${signal.id}`}>
-            <summary>
-              {signal.label} <strong className="seo-signal-value">{signal.value}</strong>
-            </summary>
-            {signal.id === 'http' ? (
-              <HttpCard http={report.http} />
-            ) : signal.id === 'robots' ? (
-              <RobotsCard robots={report.robots} flash={flash} />
-            ) : signal.id === 'canonical' ? (
-              <CanonicalCard canonical={report.canonical} />
-            ) : (
-              <DirectivesCard report={report} meta={signal.id === 'meta'} />
-            )}
-          </details>
-        ))}
-        <details className="sheet-details">
-          <summary>
-            Language alternatives <strong>{report.hreflang.total}</strong>
-          </summary>
-          <HreflangCard hreflang={report.hreflang}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</HreflangCard>
-        </details>
-      </section>
+      ) : null}
+      <SheetCard>
+        <SheetSection title="Language alternatives" answer={languages} inline testId="seo-index-languages">
+          <Hreflang hreflang={report.hreflang}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</Hreflang>
+        </SheetSection>
+      </SheetCard>
       <Flash message={message} testId="seo-index-flash" />
     </div>
   );

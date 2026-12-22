@@ -145,6 +145,17 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `checks-without-service-fail-closed` — no service: a masked internal error.
 - `checks-watch-long-polls` — answers at once when newer, else on the next push.
 
+## Panels (surface polish 7)
+- The Links panel's check is one bar under the table: its heading is the count not checked, the
+  progress, or the run's result; beside it one button, Check links, Stop or Check again, that keeps the
+  keyboard focus while it changes; the visibility notice under both, always. After a run: a count per
+  outcome, "Broken only", and the check's own issues.
+- A link's destination is in its row: the status and why in words with a mark, "Checking…" while its
+  run goes on, else "Not checked" (after a stop, for the ones not reached, too).
+- The sitemap check is a step on Indexability's path (`seo-indexability.feature.md`, Panel): what it will
+  read (robots.txt's sitemaps, else /sitemap.xml), the notice, then its button; after a run the step says
+  "Page is listed", "Page is not listed" or "Couldn’t check every sitemap" over the files read.
+
 ## Panels and palette (`apps/desktop/src/renderer/__tests__/checks-view.test.ts`, `checks-palette.test.ts`)
 - `checks-view-labels` — status chips, tones and run summaries.
 - `checks-view-result-index` — a row finds its result by target.

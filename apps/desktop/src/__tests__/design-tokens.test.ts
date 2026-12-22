@@ -1870,7 +1870,8 @@ test('narrow-panel-fits-resolve', () => {
     }
     for (const property of fit.absent ?? []) expect(top.filter((d) => d.property === property), `${fit.stylesheet}: ${fit.selector} sets no ${property}`).toEqual([]);
     if (fit.container !== undefined) {
-      const declared = (index.get(fit.container.selector) ?? []).filter((d) => d.outer.length === 0 && d.property === 'container');
+      const home = fit.container.stylesheet === undefined ? index : selectorIndex(read(fit.container.stylesheet));
+      const declared = (home.get(fit.container.selector) ?? []).filter((d) => d.outer.length === 0 && d.property === 'container');
       expect(declared.at(-1)?.value, `${fit.container.selector} is the query's container`).toBe(fit.container.value);
       expect(fit.query, `${fit.selector}: the query names that container`).toMatch(new RegExp(`^@container ${fit.container.value.split(' / ')[0]} \\(`));
     }

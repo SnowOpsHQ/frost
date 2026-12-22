@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import type { A11yImpactGroup, AccessibilityReport, SecurityReport, SeoAudit } from '@app/seo-core';
+import type { A11yImpactGroup, AccessibilityReport, Finding, SecurityReport, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   A11Y_IMPACT_LABELS,
@@ -13,41 +13,27 @@ import {
   type SecurityVerdict,
 } from '@app/specs/seo-compliance.spec';
 import type { A11yViolation, InsecureResource } from '@app/specs/seo-snapshot.spec';
-import { OpenTabIcon } from '../../icons';
+import { ChevronIcon, OpenTabIcon, PassCheck } from '../../icons';
 import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
-import { a11yLiveText, a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySignals, securitySummary, type A11yView } from '../../compliance-view';
+import { a11yLiveText, a11yNote, a11ySummary, a11yView, countLabel, elapsedSeconds, HEADER_OF_FINDING, headersToAdd, headersUnknownNote, headerTone, impactCounts, mixedNote, nodesShown, runButtonLabel, runProgress, securitySteps, securitySummary, STEP_FINDINGS, type A11yView } from '../../compliance-view';
 import type { Tone } from '../../indexability-view';
 import { formatCount, openableUrl } from '../../seo-view';
-import { Issue } from './Overview';
+import { StatusMark } from '../StatusMark';
 import { Flash, useFlash } from './actions';
-import { A11yArt, AccessibilityIcon, ElementIcon, HeadersIcon, LocalHostIcon, MixedContentIcon, PlayIcon, ShieldCheckIcon, ShieldOffIcon, ShieldWarnIcon, StopwatchIcon } from './compliance-icons';
-import { PageText } from './parts';
+import { ElementIcon, LocalHostIcon, ShieldCheckIcon, ShieldOffIcon, ShieldWarnIcon, StopwatchIcon } from './compliance-icons';
+import { PageText, SEVERITY_LABEL, SeverityGlyph } from './parts';
+import { Verdict } from './SheetSection';
+import '../../seo-page.css';
 
-// Compliance (acceptance `seo-compliance.feature.md`, Panel): the page's security (a verdict card,
-// the ranked security issues, the security headers as text, the mixed content list) and its
+// Compliance (acceptance `seo-compliance.feature.md`, Panel): the page's security (the verdict over
+// HTTPS, mixed content and HSTS in the order they depend on each other, each fix written out where it
+// belongs; then the headers to add, all of them with their values one click away) and its
 // accessibility check (run on request: progress, then the violations grouped by impact, each rule
 // expandable to its elements). Every page- or server-derived value is React text (`PageText`); help
 // URLs open only through "Open in new tab" (`browser.openBackgroundTab`, http(s) only).
 
 const VERDICT_ICON: Readonly<Record<SecurityVerdict, typeof ShieldCheckIcon>> = { secure: ShieldCheckIcon, attention: ShieldWarnIcon, insecure: ShieldOffIcon, local: LocalHostIcon };
-
-function Card({ title, icon, aside, children, testId }: { readonly title: string; readonly icon: ReactNode; readonly aside?: ReactNode; readonly children: ReactNode; readonly testId?: string }) {
-  return (
-    <section className="seo-section seo-index-card" data-testid={testId}>
-      <header className="seo-section-head">
-        <h3 className="seo-section-title seo-index-title">
-          <span className="seo-index-title-icon" aria-hidden="true">
-            {icon}
-          </span>
-          {title}
-        </h3>
-        {aside}
-      </header>
-      {children}
-    </section>
-  );
-}
 
 function Pill({ tone, children, testId }: { readonly tone: Tone; readonly children: ReactNode; readonly testId?: string }) {
   return (
@@ -59,119 +45,145 @@ function Pill({ tone, children, testId }: { readonly tone: Tone; readonly childr
 
 // ---- Security ------------------------------------------------------------------------------------
 
-function SecurityVerdictCard({ security, status }: { readonly status: A11yView; readonly security: SecurityReport }) {
-  const Icon = VERDICT_ICON[security.verdict];
+/** What to do about a finding: frost's fix, always in view, and why it matters one click away. */
+function Fix({ finding, titled = true }: { readonly finding: Finding; readonly titled?: boolean }) {
   return (
-    <section className="seo-verdict seo-sec-verdict" data-testid="seo-security-verdict" data-verdict={security.verdict}>
-      <div className="seo-verdict-head">
+    <div className="security-fix" data-testid="seo-issue" data-rule-id={finding.ruleId} data-severity={finding.severity}>
+      {titled ? (
+        <h4 className="security-fix-title">
+          <SeverityGlyph severity={finding.severity} />
+          <span className="visually-hidden">{SEVERITY_LABEL[finding.severity][0]}: </span>
+          {finding.title}
+        </h4>
+      ) : null}
+      <div className="security-fix-how">
+        <strong>How to fix it</strong>
+        <p data-testid="seo-issue-fix">{finding.fix}</p>
+      </div>
+      <details className="security-why">
+        <summary>Why it matters</summary>
+        <p data-testid="seo-issue-why">{finding.why}</p>
+      </details>
+    </div>
+  );
+}
+
+const STEP_MARK = { warn: 'warning', error: 'error' } as const;
+
+/** The verdict over its three checks: what to fix is written out on the check it belongs to. */
+function SecurityCard({ security, findings }: { readonly security: SecurityReport; readonly findings: readonly Finding[] }) {
+  const Icon = VERDICT_ICON[security.verdict];
+  const fixes = findings.filter((finding) => finding.severity !== 'info');
+  const steps = securitySteps(security);
+  return (
+    <section className="seo-section" data-testid="seo-security-verdict" data-verdict={security.verdict}>
+      <div className="security-verdict">
         <span className="seo-verdict-icon" aria-hidden="true">
           <Icon />
         </span>
         <span className="seo-verdict-text">
           <span className="seo-eyebrow">Security</span>
-          <span className="seo-verdict-label" data-testid="seo-security-verdict-label">
+          <h3 className="seo-verdict-label" data-testid="seo-security-verdict-label">
             {SECURITY_VERDICT_LABELS[security.verdict]}
-          </span>
+          </h3>
         </span>
+        {fixes.length > 0 ? (
+          <Verdict tone={fixes.some((finding) => finding.severity === 'error') ? 'error' : 'warning'} testId="seo-security-fixes">
+            {formatCount(fixes.length)} to fix
+          </Verdict>
+        ) : null}
       </div>
-      <p className="seo-verdict-summary">{securitySummary(security)}</p>
-      <p className="seo-note">Accessibility · {a11ySummary(status)}</p>
-      <ul className="seo-signals" aria-label="Security signals">
-        {securitySignals(security).map((signal) => (
-          <li key={signal.id} className="seo-signal" data-signal={signal.id} data-tone={signal.tone} data-testid={`seo-security-signal-${signal.id}`}>
-            <span className="seo-signal-dot" aria-hidden="true" />
-            <span className="seo-signal-label">{signal.label}</span>
-            <span className="seo-signal-value">{signal.value}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-const headerRules: Record<string, string> = {
-  'hsts-missing': 'strict-transport-security',
-  'hsts-short-max-age': 'strict-transport-security',
-  'csp-missing': 'content-security-policy',
-  'csp-unsafe-inline': 'content-security-policy',
-  'nosniff-missing': 'x-content-type-options',
-  'clickjacking-unprotected': 'x-frame-options',
-  'referrer-policy-missing': 'referrer-policy',
-  'referrer-policy-unsafe': 'referrer-policy',
-};
-
-function SecurityFindings({ audit, security }: { readonly audit: SeoAudit; readonly security: SecurityReport }) {
-  const findings = audit.findings.filter((f) => f.category === 'security');
-  const fixes = findings.filter((f) => f.severity !== 'info');
-  const advisory = findings.filter((f) => f.severity === 'info');
-  const rows = (items: typeof findings) => (
-    <ol className="seo-issue-list">
-      {items.map((finding) => {
-        const header = security.headers.find((row) => row.name === headerRules[finding.ruleId]);
-        return (
-          <Issue showSeverity key={finding.ruleId} finding={finding}>
-            {header && (
-              <p className="seo-note full-value">
-                {header.label} · {HEADER_STATE_LABELS[header.state]}{' '}
-                {header.values.map((value, i) => (
-                  <bdi key={i}>{value}</bdi>
-                ))}
+      {/* On http the first step says it. */}
+      {security.https || security.loopback || !security.headersKnown ? <p className="security-note">{securitySummary(security)}</p> : null}
+      <ol className="step-path" aria-label="Security checks">
+        {steps.map((step, i) => {
+          const mine = findings.filter((finding) => STEP_FINDINGS[finding.ruleId] === step.id);
+          return (
+            <li key={step.id} className="step" data-tone={step.tone} data-joined={i + 1 < steps.length && steps.slice(0, i + 2).every((one) => one.tone === 'ok')} data-testid={`seo-security-signal-${step.id}`}>
+              <span className="step-mark" aria-hidden="true">
+                {step.tone === 'ok' ? <PassCheck /> : step.tone === 'muted' ? null : <StatusMark status={STEP_MARK[step.tone]} />}
+              </span>
+              <p className="step-head">
+                <span className="step-title">{step.title}</span>
               </p>
-            )}
-            <p className="seo-issue-copy" data-testid="seo-issue-fix">
-              {finding.fix}
-            </p>
-          </Issue>
-        );
-      })}
-    </ol>
-  );
-  return (
-    <section className="seo-issues security-findings" data-testid="seo-security-issues">
-      <h3 className="seo-section-title">{fixes.length ? `${fixes.length} to fix` : 'No security errors or warnings'}</h3>
-      {rows(fixes)}
-      {advisory.length > 0 && (
-        <details className="sheet-details">
-          <summary>Advisory items · {advisory.length}</summary>
-          {rows(advisory)}
-        </details>
-      )}
+              {step.note === '' ? null : <p className="step-note">{step.note}</p>}
+              {mine.map((finding) => (
+                <Fix key={finding.ruleId} finding={finding} titled={finding.title !== step.title} />
+              ))}
+              {step.id === 'mixed' ? <MixedContent security={security} /> : null}
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
 
-function HeadersCard({ security }: { readonly security: SecurityReport }) {
+/** The headers to add, by name; opened, every header frost reads with its value and what to do about it. */
+function HeadersCard({ security, findings }: { readonly security: SecurityReport; readonly findings: readonly Finding[] }) {
   const note = headersUnknownNote(security);
+  const mine = findings.filter((finding) => STEP_FINDINGS[finding.ruleId] === undefined);
+  const { title, named } = headersToAdd(security, mine);
   return (
-    <Card title="Security headers" icon={<HeadersIcon />} testId="seo-security-headers">
+    <section className="seo-section" data-testid="seo-security-headers">
+      <details className="security-headers">
+        <summary className="security-headers-head">
+          <h3 className="sheet-section-title">{title}</h3>
+          {mine.length > 0 && mine.every((finding) => finding.severity === 'info') ? <span className="seo-badge">Advisory</span> : null}
+          <span className="security-headers-all">
+            All {formatCount(security.headers.length)}
+            <ChevronIcon className="step-chevron" />
+          </span>
+        </summary>
+        <ul className="seo-sec-headers">
+          {security.headers.map((row) => (
+            <li key={row.name} className="seo-sec-header" data-testid="seo-security-header" data-name={row.name} data-state={row.state}>
+              <span className="seo-sec-header-name">{row.label}</span>
+              <Pill tone={headerTone(row)} testId="seo-security-header-state">
+                {row.fromMeta ? `${HEADER_STATE_LABELS[row.state]} (meta)` : HEADER_STATE_LABELS[row.state]}
+              </Pill>
+              {row.values.length > 0 ? (
+                <span className="seo-sec-header-values">
+                  {row.values.map((value, index) => (
+                    <PageText key={index} value={value} className="seo-mono" testId="seo-security-header-value" />
+                  ))}
+                </span>
+              ) : null}
+              {row.note ? (
+                <span className="seo-sec-header-note" data-testid="seo-security-header-note">
+                  <PageText value={row.note} lines={2} />
+                </span>
+              ) : null}
+              {mine
+                .filter((finding) => HEADER_OF_FINDING[finding.ruleId] === row.name)
+                .map((finding) => (
+                  <Fix key={finding.ruleId} finding={finding} />
+                ))}
+            </li>
+          ))}
+        </ul>
+      </details>
       {note ? (
-        <p className="seo-index-source" data-testid="seo-security-headers-unknown">
+        <p className="security-note" data-testid="seo-security-headers-unknown">
           {note}
         </p>
       ) : null}
-      <ul className="seo-sec-headers">
-        {security.headers.map((row) => (
-          <li key={row.name} className="seo-sec-header" data-testid="seo-security-header" data-name={row.name} data-state={row.state}>
-            <span className="seo-sec-header-name">{row.label}</span>
-            <Pill tone={headerTone(row)} testId="seo-security-header-state">
-              {row.fromMeta ? `${HEADER_STATE_LABELS[row.state]} (meta)` : HEADER_STATE_LABELS[row.state]}
-            </Pill>
-            {row.values.length > 0 ? (
-              <span className="seo-sec-header-values">
-                {row.values.map((value, index) => (
-                  <PageText key={index} value={value} className="seo-mono" testId="seo-security-header-value" />
-                ))}
-              </span>
-            ) : null}
-            {row.note ? (
-              <span className="seo-sec-header-note" data-testid="seo-security-header-note">
-                <PageText value={row.note} lines={2} />
-              </span>
-            ) : null}
-          </li>
+      {named.length > 0 ? (
+        <ul className="security-names" data-testid="seo-security-headers-named">
+          {named.map((row) => (
+            <li key={row.label}>
+              <StatusMark status="warning" />
+              {row.weak ? `${row.label} is weak` : row.label}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {mine
+        .filter((finding) => !security.headers.some((row) => row.name === HEADER_OF_FINDING[finding.ruleId]))
+        .map((finding) => (
+          <Fix key={finding.ruleId} finding={finding} />
         ))}
-      </ul>
-    </Card>
+    </section>
   );
 }
 
@@ -191,27 +203,20 @@ function ResourceList({ resources, active = false, upgraded = false }: { readonl
   );
 }
 
-function MixedCard({ security }: { readonly security: SecurityReport }) {
+/** The http subresources behind the mixed content step (an http page has none to list). */
+function MixedContent({ security }: { readonly security: SecurityReport }) {
   const { mixed } = security;
   const listed = mixed.active.length + mixed.passive.length;
-  const aside = security.https && listed + mixed.upgraded.length > 0 ? <span className="seo-badge">{formatCount(mixed.total)}</span> : null;
   const note = mixedNote(mixed);
+  if (!security.https) return null;
   return (
-    <Card title="Mixed content" icon={<MixedContentIcon />} testId="seo-mixed" aside={aside}>
-      {!security.https ? (
-        <p className="seo-empty-line seo-index-empty" data-testid="seo-mixed-na">
-          Only an https page can have mixed content.
-        </p>
-      ) : mixed.upgraded.length > 0 ? (
+    <div data-testid="seo-mixed">
+      {mixed.upgraded.length > 0 ? (
         <>
           <p className="seo-row-label seo-index-sub">Upgraded by CSP</p>
           <ResourceList resources={mixed.upgraded} upgraded />
           {mixed.total > mixed.upgraded.length ? <p className="seo-note">and {formatCount(mixed.total - mixed.upgraded.length)} more.</p> : null}
         </>
-      ) : listed === 0 ? (
-        <p className="seo-empty-line seo-index-empty seo-all-clear-line" data-testid="seo-mixed-none">
-          Every subresource the page asks for is https.
-        </p>
       ) : (
         <>
           {mixed.active.length > 0 ? (
@@ -230,12 +235,12 @@ function MixedCard({ security }: { readonly security: SecurityReport }) {
         </>
       )}
       {note ? (
-        <p className="seo-index-source" data-testid="seo-mixed-note">
+        <p className="security-note" data-testid="seo-mixed-note">
           {note}
         </p>
       ) : null}
       {mixed.truncated ? <p className="seo-note">The page is very large: frost stopped looking after the first elements.</p> : null}
-    </Card>
+    </div>
   );
 }
 
@@ -396,20 +401,40 @@ export function AccessibilityCard({ tab, run, report, flash }: { readonly tab: T
   const view: A11yView = a11yView(run, report);
   const busy = view.kind === 'running' || view.kind === 'scoring';
   return (
-    <Card title="Accessibility" icon={<AccessibilityIcon />} testId="seo-a11y">
+    <section className="seo-section" data-testid="seo-a11y">
       <div className="seo-a11y" data-testid="seo-a11y-state" data-state={view.kind}>
         {/* Mounted empty in every state (a region inserted with its text is often not announced) and the only live region of the card: its text changes to the running, scoring, timed-out, failed or invalid message; visually hidden, out of the flex flow. */}
         <span className="visually-hidden" role="status" aria-live="polite" data-testid="seo-a11y-live">
           {a11yLiveText(view)}
         </span>
-        {view.kind === 'idle' ? (
-          <div className="seo-a11y-intro">
-            <span className="seo-a11y-art" aria-hidden="true">
-              <A11yArt />
-            </span>
-            <p className="seo-a11y-intro-text">{A11Y_RUN_MESSAGES.idle}</p>
-          </div>
-        ) : null}
+        <div className="a11y-head">
+          <h3 className="sheet-section-title">Accessibility</h3>
+          <span className="seo-badge" data-testid="seo-a11y-summary">
+            {a11ySummary(view)}
+          </span>
+          {/* Stays focusable while it runs: the focus is still here when it can run again. */}
+          <button
+            type="button"
+            className="panel-button panel-button-primary a11y-run"
+            data-testid="seo-a11y-run"
+            data-running={busy}
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) void actions.runAccessibility(tab.id);
+            }}
+          >
+            {runButtonLabel(view) === 'Run accessibility check' ? (
+              <>
+                Run <span className="visually-hidden">accessibility </span>check
+              </>
+            ) : (
+              runButtonLabel(view)
+            )}
+          </button>
+        </div>
+        <p className="security-note">
+          {view.kind === 'idle' ? `${A11Y_RUN_MESSAGES.idle} ` : null}Critical and serious problems count toward the score once checked.
+        </p>
         {view.kind === 'running' ? <RunProgress startedAt={view.startedAt} /> : null}
         {view.kind === 'scoring' ? (
           <p className="seo-note" aria-hidden="true">
@@ -432,32 +457,23 @@ export function AccessibilityCard({ tab, run, report, flash }: { readonly tab: T
             <span aria-hidden="true">The page returned accessibility results frost could not read safely.</span>
           </p>
         ) : null}
-        <div className="seo-a11y-actions">
-          <button type="button" className="panel-button panel-button-primary seo-a11y-run" data-testid="seo-a11y-run" data-running={busy} disabled={busy} onClick={() => void actions.runAccessibility(tab.id)}>
-            <PlayIcon />
-            <span>{runButtonLabel(view)}</span>
-          </button>
-          <span className="seo-a11y-hint">Critical and serious problems count toward the score once checked.</span>
-        </div>
         {view.kind === 'results' ? <Results report={view.report} flash={flash} /> : null}
       </div>
-    </Card>
+    </section>
   );
 }
 
 export function Compliance({ audit, tab, run }: { readonly audit: SeoAudit; readonly tab: TabState; readonly run: AccessibilityRunState }) {
   const [message, flash] = useFlash();
   const { security, accessibility } = audit.compliance;
+  const findings = audit.findings.filter((finding) => finding.category === 'security');
   return (
     <div className="seo-index seo-compliance" data-testid="seo-compliance">
-      <SecurityVerdictCard security={security} status={a11yView(run, accessibility)} />
-      <SecurityFindings audit={audit} security={security} />
+      <div className="security-cards" data-testid="seo-security-issues">
+        <SecurityCard security={security} findings={findings} />
+        <HeadersCard security={security} findings={findings} />
+      </div>
       <AccessibilityCard tab={tab} run={run} report={accessibility} flash={flash} />
-      <details className="sheet-details">
-        <summary>Raw security headers · {security.headers.length}</summary>
-        <HeadersCard security={security} />
-      </details>
-      <MixedCard security={security} />
       <Flash message={message} testId="seo-compliance-flash" />
     </div>
   );

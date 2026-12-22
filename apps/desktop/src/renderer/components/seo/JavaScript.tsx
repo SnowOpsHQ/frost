@@ -11,20 +11,23 @@ import {
   type JsFieldStatus,
   type ServedUnavailableReason,
 } from '@app/specs/seo-javascript.spec';
-import { OpenTabIcon, ReloadIcon } from '../../icons';
+import { OpenTabIcon, PassCheck, ReloadIcon } from '../../icons';
 import { actions, ipc } from '../../ipc';
 import { javascriptPaletteSources } from '../../javascript-palette';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount, openableUrl } from '../../seo-view';
+import { Chip, ChipGroup } from '../Chips';
 import { Flash, PanelIssues, useFlash } from './actions';
 import { JavascriptIcon } from './javascript-icons';
 import { FactRow, PageText, Section } from './parts';
+import { SheetCard, SheetSection } from './SheetSection';
+import '../../seo-page.css';
 
 // The JavaScript panel (acceptance `seo-javascript.feature.md`, Panel): the served HTML compared
-// with the rendered page. Its state (pending, unavailable with the reason, identical, ready), the
-// verdict with its measures, how the served HTML was fetched, the `javascript` issues, the per-field
-// comparison, and what JavaScript added or removed (links, headings, structured data). Everything
-// page- or server-derived is React text (`PageText`); URLs open only through "Open" buttons
+// with the rendered page. Its state (pending, unavailable with the reason, identical, ready), how many
+// fields match and what that means for crawlers, the `javascript` issues, every field on its line, what
+// JavaScript added or removed (links, headings, structured data), and how the served HTML was fetched.
+// Everything page- or server-derived is React text (`PageText`); URLs open only through "Open" buttons
 // (`browser.openBackgroundTab`, http(s) only).
 
 // The command palette's JavaScript actions (`javascript-palette.ts`), once per module instance.
@@ -96,97 +99,133 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
       </section>
     );
   }
-  const { metrics } = report;
   const matches = report.fields.filter((f) => f.status === 'same').length;
   return (
-    <section className="seo-verdict seo-js-state" data-verdict={`js-${report.verdict}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict}>
+    <section className="seo-section seo-js-state" data-verdict={`js-${report.verdict}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict}>
       <div className="seo-verdict-head">
         <span className="seo-verdict-icon" aria-hidden="true">
           <JavascriptIcon />
         </span>
-        <span className="seo-verdict-text">
+        <div className="seo-verdict-text">
           <span className="seo-eyebrow">Served HTML vs. rendered page</span>
-          <span className="seo-verdict-label" data-testid="seo-js-verdict">
+          <h3 className="seo-verdict-label" data-testid="seo-js-verdict">
             {matches} of {report.fields.length} fields match
-          </span>
-        </span>
+          </h3>
+        </div>
       </div>
-      <p className="seo-note">
-        Fetched as <bdi data-testid="seo-js-user-agent">{report.fetch.userAgent ?? 'frost’s own user agent'}</bdi>
-      </p>
+      <CrawlerNote />
       {report.partial && (
         <p className="seo-js-note" data-tone="warn" data-testid="seo-js-partial">
           {JS_PARTIAL_NOTE}
         </p>
       )}
-      <table className="compare-totals">
-        <thead>
-          <tr>
-            <th>Totals</th>
-            <th>Served</th>
-            <th>Rendered</th>
-          </tr>
-        </thead>
-        <tbody>
-          {[
-            ['Words', metrics.servedWords, metrics.renderedWords],
-            ['Links', report.links.served, report.links.rendered],
-            ['Headings', report.headings.served, report.headings.rendered],
-            ['Schema', report.structuredData.served, report.structuredData.rendered],
-          ].map(([name, before, after]) => (
-            <tr key={name}>
-              <th scope="row">{name}</th>
-              <td>{formatCount(Number(before))}</td>
-              <td>{formatCount(Number(after))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </section>
   );
 }
 
-function FetchCard({ report, tab, flash }: { readonly report: JavascriptComparison; readonly tab: TabState; readonly flash: (message: string) => void }) {
-  const { fetch } = report;
+/** What the comparison means for crawlers. */
+function CrawlerNote() {
   return (
-    <Section title="Served HTML" testId="seo-js-fetch">
-      <dl className="seo-rows">
-        <FactRow label="Status" value={String(fetch.status)} testId="seo-js-status" />
-        <FactRow label="Answered by" value={fetch.finalUrl} mono />
-        <FactRow label="Size" value={`${formatCount(fetch.bytes)} bytes${fetch.truncated ? ' (cut)' : ''}`} />
-        <FactRow label="Redirects" value={formatCount(fetch.redirects)} />
-        <FactRow label="Time" value={`${formatCount(Math.round(fetch.durationMs))} ms`} testId="seo-js-duration" />
-      </dl>
-      <p className="seo-js-note" data-testid="seo-js-disclosure">
-        {FETCH_DISCLOSURE}
-      </p>
-      <RefetchButton tab={tab} flash={flash} />
-    </Section>
+    <p className="js-crawlers" data-testid="seo-js-crawler-note">
+      {JS_CRAWLER_NOTE}
+    </p>
   );
 }
 
-function FieldRow({ field }: { readonly field: JsFieldDiff }) {
+function ServedHtml({ report, tab, flash }: { readonly report: JavascriptComparison; readonly tab: TabState; readonly flash: (message: string) => void }) {
+  const { fetch } = report;
+  const size = `${formatCount(fetch.bytes)} bytes${fetch.truncated ? ' (cut)' : ''}`;
+  const time = `${formatCount(Math.round(fetch.durationMs))} ms`;
   return (
-    <li className="seo-js-field" data-testid="seo-js-field" data-field={field.id} data-status={field.status}>
-      <div className="seo-js-field-head">
-        <span className="seo-js-field-label">{field.label}</span>
-        <Pill tone={STATUS_TONE[field.status]}>{JS_FIELD_STATUS_LABELS[field.status]}</Pill>
-      </div>
-      {field.status === 'same' ? (
-        field.served === null ? (
-          <span className="seo-missing">Not set</span>
-        ) : (
-          <PageText value={field.served} className="seo-js-value" />
-        )
-      ) : (
-        <dl className="seo-js-sides">
-          <dt>Served</dt>
-          <dd data-testid="seo-js-served-value">{field.served === null ? <span className="seo-missing">Not set</span> : <PageText value={field.served} lines={2} />}</dd>
-          <dt>Rendered</dt>
-          <dd data-testid="seo-js-rendered-value">{field.rendered === null ? <span className="seo-missing">Not set</span> : <PageText value={field.rendered} lines={2} />}</dd>
+    <SheetCard>
+      <SheetSection title="Served HTML" answer={{ text: `${fetch.status} · ${size} · ${time}`, status: null }} inline testId="seo-js-fetch">
+        <dl className="seo-rows">
+          <FactRow label="Status" value={String(fetch.status)} testId="seo-js-status" />
+          <FactRow label="Fetched as" value={fetch.userAgent ?? 'frost’s own user agent'} testId="seo-js-user-agent" />
+          <FactRow label="Answered by" value={fetch.finalUrl} mono />
+          <FactRow label="Size" value={size} />
+          <FactRow label="Redirects" value={formatCount(fetch.redirects)} />
+          <FactRow label="Time" value={time} testId="seo-js-duration" />
         </dl>
+        <p className="seo-js-note" data-testid="seo-js-disclosure">
+          {FETCH_DISCLOSURE}
+        </p>
+        <RefetchButton tab={tab} flash={flash} />
+      </SheetSection>
+    </SheetCard>
+  );
+}
+
+/** Fields whose value is an address or code. */
+const MONO_FIELDS: ReadonlySet<JsFieldDiff['id']> = new Set(['canonical', 'og-url']);
+
+function FieldValue({ value, mono }: { readonly value: string | null; readonly mono: boolean }) {
+  return value === null ? <span className="seo-missing">Not set</span> : <PageText value={value} className={mono ? 'seo-mono' : undefined} />;
+}
+
+/** A field on one line: its value and a match mark; one that differs, both sides and how. */
+function FieldRow({ field }: { readonly field: JsFieldDiff }) {
+  const mono = MONO_FIELDS.has(field.id);
+  return (
+    <li className="js-field" data-testid="seo-js-field" data-field={field.id} data-status={field.status}>
+      <span className="js-field-label">{field.label}</span>
+      {field.status === 'same' ? (
+        <>
+          <span className="js-field-value">
+            <FieldValue value={field.served} mono={mono} />
+          </span>
+          <PassCheck />
+          <span className="visually-hidden">{JS_FIELD_STATUS_LABELS.same}</span>
+        </>
+      ) : (
+        <>
+          <span className="js-field-value">
+            <Pill tone={STATUS_TONE[field.status]}>{JS_FIELD_STATUS_LABELS[field.status]}</Pill>
+          </span>
+          <dl className="js-field-sides">
+            <dt>Served</dt>
+            <dd data-testid="seo-js-served-value">
+              <FieldValue value={field.served} mono={mono} />
+            </dd>
+            <dt>Rendered</dt>
+            <dd data-testid="seo-js-rendered-value">
+              <FieldValue value={field.rendered} mono={mono} />
+            </dd>
+          </dl>
+        </>
       )}
     </li>
+  );
+}
+
+/** Every compared field, the ones that differ first; "Different" leaves only those. */
+function Fields({ report }: { readonly report: JavascriptComparison }) {
+  const [only, setOnly] = useState(false);
+  const different = report.fields.filter((field) => field.status !== 'same');
+  const shown = only ? different : [...different, ...report.fields.filter((field) => field.status === 'same')];
+  return (
+    <section className="seo-section" aria-label="Compared fields" data-testid="seo-js-fields">
+      <div className="js-bar">
+        <ChipGroup label="Fields">
+          <Chip pressed={!only} count={formatCount(report.fields.length)} data-testid="seo-js-filter" data-filter="all" onClick={() => setOnly(false)}>
+            All
+          </Chip>
+          <Chip pressed={only} count={formatCount(different.length)} data-testid="seo-js-filter" data-filter="different" onClick={() => setOnly(true)}>
+            Different
+          </Chip>
+        </ChipGroup>
+        {different.length === 0 ? <span className="js-bar-note">Same on both sides</span> : null}
+      </div>
+      {shown.length === 0 ? (
+        <p className="seo-empty-line">No field differs.</p>
+      ) : (
+        <ul className="js-fields">
+          {shown.map((field) => (
+            <FieldRow key={field.id} field={field} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -257,27 +296,7 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
       {audit.findings.some((f) => f.category === 'javascript') && <PanelIssues audit={audit} categories={CATEGORIES} clean="" testId="seo-js-issues" />}
       {comparison ? (
         <>
-          <Section title="Compared fields" testId="seo-js-fields" badge={comparison.changed > 0 ? <span className="seo-badge">{formatCount(comparison.changed)}</span> : undefined}>
-            <ul className="seo-js-fields">
-              {comparison.fields
-                .filter((field) => field.status !== 'same')
-                .map((field) => (
-                  <FieldRow key={field.id} field={field} />
-                ))}
-            </ul>
-            {comparison.fields.some((field) => field.status === 'same') && (
-              <details className="sheet-details">
-                <summary>Matching fields · {comparison.fields.filter((field) => field.status === 'same').length}</summary>
-                <ul className="seo-js-fields">
-                  {comparison.fields
-                    .filter((field) => field.status === 'same')
-                    .map((field) => (
-                      <FieldRow key={field.id} field={field} />
-                    ))}
-                </ul>
-              </details>
-            )}
-          </Section>
+          <Fields report={comparison} />
           <ListCard title="Links" diff={comparison.links} testId="seo-js-links" flash={flash} />
           <ListCard title="Headings" diff={comparison.headings} testId="seo-js-headings" flash={flash} />
           <ListCard title="Structured data" diff={comparison.structuredData} testId="seo-js-structured" flash={flash} />
@@ -288,12 +307,11 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
               </p>
             </Section>
           ) : null}
-          <FetchCard report={comparison} tab={tab} flash={flash} />
+          <ServedHtml report={comparison} tab={tab} flash={flash} />
         </>
-      ) : null}
-      <p className="seo-js-note" data-testid="seo-js-crawler-note">
-        {JS_CRAWLER_NOTE}
-      </p>
+      ) : (
+        <CrawlerNote />
+      )}
       <Flash message={message} testId="seo-js-flash" />
     </div>
   );

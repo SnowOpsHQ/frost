@@ -231,10 +231,14 @@ test('links-table-and-filters', async () => {
   await expect(page.getByTestId('seo-links-count-internal')).toHaveText('3');
   await expect(page.getByTestId('seo-links-count-external')).toHaveText('2');
   await expect(page.getByTestId('seo-links-count-other')).toHaveText('2');
-  for (const flag of ['nofollow', 'sponsored', 'ugc']) await expect(page.getByTestId(`seo-links-count-${flag}`)).toHaveText('1');
+  expect(await page.getByTestId('seo-links-rel').locator('option').allTextContents()).toEqual(['Any rel', 'nofollow (1)', 'sponsored (1)', 'ugc (1)', 'Followed (none of them) (4)']);
   const rows = page.getByTestId('seo-link-row');
   await expect(rows).toHaveCount(7);
   await expect(rows.nth(1)).toContainText('target _blank');
+  // One table, the links by site in the order the page first links to it; a link nobody checked says so.
+  await expect(page.getByTestId('seo-links-table')).toHaveRole('table');
+  expect(await page.getByTestId('seo-link-site').allTextContents()).toEqual([`${new URL(site.origin).host} · 3 internal links`, `${new URL(site.other).host} · 1 external link`, 'ads.example.net · 1 external link', 'Other links · 2']);
+  await expect(rows.first().getByTestId('seo-link-status')).toHaveText('Not checked');
   await expect(page.getByTestId('seo-links-capped')).toHaveCount(0);
   // The rail's Links dot comes from the links rules (javascript: href is a warning).
   await expect(railItem('links')).toHaveAttribute('data-status', 'warn');
@@ -286,23 +290,27 @@ test('links-open-in-new-tab', async () => {
   await showPanel('links');
   const tabs = await strip().count();
   const opener = await activeTab().getAttribute('data-tab-id');
-  const row = page.getByTestId('seo-link-row').nth(2);
-  await row.getByRole('button').first().click();
-  await expect(row.getByTestId('seo-open-url')).toBeEnabled();
-  await row.getByTestId('seo-open-url').click();
+  const row = page.getByTestId('seo-link-row').filter({ hasText: 'Partner' });
+  const detail = page.getByTestId('seo-link-detail');
+  await row.getByRole('button').click();
+  // The open row shows its whole URL and its actions, one row at a time.
+  await expect(detail.getByTestId('seo-link-url')).toHaveText(`${site.other}/target-page`);
+  await expect(detail.getByTestId('seo-open-url')).toBeEnabled();
+  await detail.getByTestId('seo-open-url').click();
   // A background tab: the strip grows, the page's tab stays active, the new one loads the link.
   await expect(strip()).toHaveCount(tabs + 1);
   expect(await activeTab().getAttribute('data-tab-id')).toBe(opener);
   await expect.poll(async () => (await browseContents()).some((c) => c.url === `${site.other}/target-page`)).toBe(true);
   // Copy URL writes the row's href through main.
-  await row.getByTestId('seo-copy-url').click();
+  await detail.getByTestId('seo-copy-url').click();
   await expect(page.getByTestId('seo-links-flash')).toHaveText('URL copied');
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(`${site.other}/target-page`);
   // A mailto: or javascript: link is never openable.
   for (const index of [5, 6]) {
-    const other = page.getByTestId('seo-link-row').nth(index);
-    await other.getByRole('button').first().click();
-    await expect(other.getByTestId('seo-open-url')).toBeDisabled();
+    await page.getByTestId('seo-link-row').nth(index).getByRole('button').click();
+    await expect(detail).toHaveCount(1);
+    await expect(detail.getByTestId('seo-link-url')).toHaveText(/^(mailto|javascript):/);
+    await expect(detail.getByTestId('seo-open-url')).toBeDisabled();
   }
   expect(await sidebarElements()).toMatchObject({ a: 0 });
   await menu('close-tab');
@@ -313,57 +321,68 @@ test('images-table', async () => {
   const url = `${site.origin}/images`;
   await audit(url);
   await showPanel('images');
-  const rows = page.getByTestId('seo-image-row');
-  await expect(rows).toHaveCount(9);
+  // The worst check's result is the heading; its images come first, then the others, six at a time.
+  await expect(page.getByTestId('seo-images-shown')).toHaveText('Warning: 1 of 9 images has no alt text');
+  await expect(page.getByTestId('seo-images-named').getByTestId('seo-image-row')).toHaveCount(1);
+  await expect(page.getByTestId('seo-images-rest').getByTestId('seo-image-row')).toHaveCount(6);
+  const more = page.getByTestId('seo-images-show-all');
+  await expect(more).toHaveText('Show all 8');
+  await more.click();
+  await expect(page.getByTestId('seo-image-row')).toHaveCount(9);
+  // The button that asked is gone: focus is on the first image it added.
+  await expect(page.getByTestId('seo-images-rest').getByTestId('seo-image-row').nth(6).locator('.images-open')).toBeFocused();
+  const name = (file: string) => page.getByTestId('seo-image-row').filter({ hasText: file });
   // The lazy image at the top may finish loading after the audit: audited again until it has a size.
   await expect
     .poll(
       async () => {
-        const natural = await rows.nth(1).getByTestId('seo-image-natural').textContent();
+        const natural = await name('top-lazy.png').getByTestId('seo-image-natural').textContent();
         if (natural === 'not loaded') await page.getByTestId('seo-rerun').click();
         return natural;
       },
       { timeout: 15_000 },
     )
     .toBe('200 × 100');
-  await expect(rows.nth(0)).toHaveAttribute('data-oversized', 'true');
-  await expect(rows.nth(0).getByTestId('seo-open-url')).toHaveAccessibleName('Open in new tab');
-  await expect(rows.nth(0).getByTestId('seo-image-rendered')).toHaveText('100 × 50');
-  await expect(rows.nth(0).getByTestId('seo-image-natural')).toHaveText('800 × 400');
-  await expect(rows.nth(0).getByTestId('seo-image-declared')).toHaveText('800 × 400');
-  await expect(rows.nth(0).getByTestId('seo-image-oversized')).toHaveText('oversized 8×');
-  await expect(rows.nth(1)).toHaveAttribute('data-lazy-first-viewport', 'true');
-  await expect(rows.nth(1)).toHaveAttribute('data-alt', 'decorative');
-  await expect(rows.nth(2)).toHaveAttribute('data-no-dimensions', 'true');
-  await expect(rows.nth(2).getByTestId('seo-image-declared')).toHaveText('none');
-  await expect(rows.nth(3)).toHaveAttribute('data-alt', 'missing');
+  await expect(name('hero.png')).toHaveAttribute('data-oversized', 'true');
+  await expect(name('hero.png').getByTestId('seo-open-url')).toHaveAccessibleName('Open in new tab');
+  await expect(name('hero.png').getByTestId('seo-image-rendered')).toHaveText('100 × 50');
+  await expect(name('hero.png').getByTestId('seo-image-natural')).toHaveText('800 × 400');
+  await expect(name('hero.png').getByTestId('seo-image-declared')).toHaveText('800 × 400');
+  await expect(name('hero.png').getByTestId('seo-image-oversized')).toHaveText('oversized 8×');
+  await expect(name('top-lazy.png')).toHaveAttribute('data-lazy-first-viewport', 'true');
+  await expect(name('top-lazy.png')).toHaveAttribute('data-alt', 'decorative');
+  await expect(name('nosize.png')).toHaveAttribute('data-no-dimensions', 'true');
+  await expect(name('nosize.png').getByTestId('seo-image-declared')).toHaveText('none');
+  await expect(name('no-alt.png')).toHaveAttribute('data-alt', 'missing');
   // srcset: the browser reports a density-corrected natural size; frost shows the file's.
-  for (const [index, shown, file, ratio] of [
-    [4, '400 × 200', '1,600 × 800', '4×'],
-    [5, '300 × 150', '900 × 450', '3×'],
-    [6, '300 × 150', '1,200 × 600', '4×'],
+  for (const [source, shown, file, ratio] of [
+    ['srcset-w.png', '400 × 200', '1,600 × 800', '4×'],
+    ['srcset-x.png', '300 × 150', '900 × 450', '3×'],
+    ['picture.png', '300 × 150', '1,200 × 600', '4×'],
   ] as const) {
-    await expect(rows.nth(index).getByTestId('seo-image-rendered'), `row ${index}`).toHaveText(shown);
-    await expect(rows.nth(index).getByTestId('seo-image-natural'), `row ${index}`).toHaveText(file);
-    await expect(rows.nth(index).getByTestId('seo-image-oversized'), `row ${index}`).toHaveText(`oversized ${ratio}`);
+    await expect(name(source).getByTestId('seo-image-rendered'), source).toHaveText(shown);
+    await expect(name(source).getByTestId('seo-image-natural'), source).toHaveText(file);
+    await expect(name(source).getByTestId('seo-image-oversized'), source).toHaveText(`oversized ${ratio}`);
   }
   // No width or height attribute, but CSS fixes its box: not flagged.
-  await expect(rows.nth(7)).toHaveAttribute('data-no-dimensions', 'false');
+  await expect(name('css-sized.png')).toHaveAttribute('data-no-dimensions', 'false');
   // Far below the first screen: lazy is right there.
-  await expect(rows.nth(8)).toHaveAttribute('data-lazy-first-viewport', 'false');
-  await expect(rows.nth(8)).toHaveAttribute('data-oversized', 'false');
-  for (const [filter, count] of [
-    ['oversized', 4],
-    ['lazy-first-viewport', 1],
-    ['no-dimensions', 1],
-    ['missing-alt', 1],
-    ['all', 9],
+  await expect(name('below.png')).toHaveAttribute('data-lazy-first-viewport', 'false');
+  await expect(name('below.png')).toHaveAttribute('data-oversized', 'false');
+  for (const [filter, count, rule] of [
+    ['oversized', 4, 'images-oversized'],
+    ['lazy-first-viewport', 1, 'images-lazy-in-first-viewport'],
+    ['no-dimensions', 1, 'images-missing-dimensions'],
+    ['missing-alt', 1, 'images-missing-alt'],
+    ['all', 9, 'images-missing-alt'],
   ] as const) {
     await page.locator(`[data-testid="seo-images-filter"][data-filter="${filter}"]`).click();
-    await expect(rows, filter).toHaveCount(count);
+    await expect(page.getByTestId('seo-images-lead')).toHaveAttribute('data-rule-id', rule);
+    await expect(page.getByTestId('seo-images-shown'), filter).toHaveAttribute('data-count', String(count));
+    await expect(page.getByTestId('seo-images-shown')).toBeFocused();
+    // The chosen check's rule, its why and its fix.
+    await expect(page.getByTestId('seo-images-fix')).not.toHaveText('');
   }
-  // The rules behind them, in the panel's issues.
-  for (const rule of ['images-oversized', 'images-lazy-in-first-viewport', 'images-missing-dimensions', 'images-missing-alt']) await expect(page.locator(`[data-rule-id="${rule}"]`), rule).toHaveCount(1);
   await expect(railItem('images')).toHaveAttribute('data-status', 'warn');
   // The chrome never points an image element at a remote URL.
   expect(await sidebarElements()).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
@@ -420,15 +439,17 @@ test('social-card-previews', async () => {
   await expect(page.getByTestId('seo-social-card-title')).toHaveText('Share me: the open graph card');
   await expect(page.getByTestId('seo-social-card-large')).toContainText('What the card says under its headline.');
   await expect(page.getByTestId('seo-social-large-sources')).toHaveText('Title from Open Graph · description from Open Graph · image from Open Graph');
-  await page.getByRole('button', { name: 'Compare both' }).click();
+  await page.getByRole('button', { name: 'Both' }).click();
   await expect(page.getByTestId('seo-social-summary-title')).toHaveText('A shorter title for the summary card');
   await expect(page.getByTestId('seo-social-summary-sources')).toHaveText('Title from Twitter tags · description from Open Graph · image from Twitter tags');
   await expect(page.getByTestId('seo-social-card-summary')).toContainText('Loopback Times');
   await expect(page.getByTestId('seo-social-summary-image-url')).toHaveText(`${site.origin}/tw-image.png`);
   await expect(page.getByTestId('seo-social-image-size')).toHaveText('Declared 1200 × 630 px');
   await expect(page.locator('[data-rule-id="twitter-card-missing"]')).toHaveCount(1);
-  await expect(page.getByRole('heading', { name: 'og:image needs a secure URL' })).toBeVisible();
-  await expect(page.locator('.seo-social .full-value')).toHaveText(`${site.origin}/og-image.png`);
+  await expect(page.getByRole('heading', { name: 'Warning: This image needs a secure URL' })).toBeVisible();
+  await expect(page.getByTestId('seo-social-warning-url')).toHaveText(`${site.origin}/og-image.png`);
+  // Each list's row says how many of its tags are set, open or closed.
+  await expect(page.getByTestId('seo-social-og-answer')).toHaveText(/^\d+ of \d+ set$/);
   await expect(railItem('social')).toHaveAttribute('data-status', 'warn');
   expect(await sidebarElements()).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
   for (const [kind, width] of [['large', 12], ['summary', 8]] as const) {
@@ -591,7 +612,7 @@ test('page-text-is-inert-in-new-panels', async () => {
     await showPanel(panel);
     // Every row's actions (one open at a time) and every issue open: all the page text the panel can show.
     for (const row of await page.locator('[data-testid="seo-link-row"], [data-testid="seo-image-row"]').all()) {
-      await row.locator('.seo-table-main').click();
+      await row.locator('.links-open, .images-open').click();
       expect(await sidebarElements(), panel).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
     }
     for (const toggle of await page.getByTestId('seo-issue-toggle').all()) await toggle.click();
@@ -599,12 +620,12 @@ test('page-text-is-inert-in-new-panels', async () => {
   }
   await showPanel('links');
   await expect(page.getByTestId('seo-link-text').first()).toHaveText('<img src=x onerror=top.__pwned=9> ‮link');
-  await page.getByTestId('seo-link-row').first().getByRole('button').first().click();
-  await expect(page.getByTestId('seo-link-row').first().getByTestId('seo-open-url')).toBeDisabled();
+  await page.getByTestId('seo-link-row').first().getByRole('button').click();
+  await expect(page.getByTestId('seo-link-detail').getByTestId('seo-open-url')).toBeDisabled();
   await expect(page.getByTestId('seo-link-row').nth(1)).toContainText('target <script>');
   await showPanel('images');
   await expect(page.getByTestId('seo-image-alt')).toHaveText('<img src=x onerror=top.__pwned=11> ‮alt');
-  await expect(page.getByTestId('seo-image-loading')).toHaveText('loading=<b>');
+  await expect(page.getByTestId('seo-image-loading')).toHaveText('<b>');
   await showPanel('social');
   await expect(page.getByTestId('seo-social-card-title')).toHaveText('<img src=x onerror=top.__pwned=5> card');
   await expect(page.getByTestId('seo-social-twitter-card')).toHaveText('<b>bold</b>');
@@ -705,7 +726,7 @@ test('margin-inspects-and-returns', async () => {
   await expect(page.locator('[data-filter="missing-alt"]')).toHaveAttribute('aria-pressed', 'true');
   const image = page.getByTestId('seo-image-row');
   await expect(image).toHaveCount(1);
-  await expect(image.locator('.seo-table-main')).toBeFocused();
+  await expect(image.locator('.images-open')).toBeFocused();
   await expect(image).toHaveAttribute('data-open', 'true');
   await expect(image).toContainText('no-alt.png');
   await pin.click();

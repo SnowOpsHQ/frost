@@ -192,42 +192,60 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   character at it, after), clamped to the text, never half a surrogate pair.
 - **Scenario: schema-entity-index** — every entity of the tree by key, nested ones too (a reference
   is not followed).
-- **Scenario: schema-panel-bounds** — only the first `openTopLevel` top-level nodes start open;
-  `shownCount` grows by its step up to the total (`entitiesShown`, `rowsShown`, `valuesShown`).
+- **Scenario: schema-panel-bounds** — a list shows its first step and grows by it up to the total
+  (`outlineShown`, `rowsShown`, `valuesShown`).
+- **Scenario: schema-outline-nests-every-node** (`schema-view.test.ts`) — one group per JSON-LD block, then
+  microdata, then RDFa, each node under the one that holds it, in the page's order; a block that did not
+  parse, or holds no node, is a line of its own; a reference is not a child.
+- **Scenario: schema-outline-is-bounded** — at most `limit` lines, parents before their children, and how many there are in all.
+- **Scenario: schema-outline-starts-at-the-worst** — the line chosen at first is the first with the worst issue, else the first.
+- **Scenario: schema-optional-properties** — the names a `schema-recommended-missing` issue from the real
+  analysis lists, each once.
+- **Scenario: schema-verdict-says-what-was-checked** — blocks, nodes and optional properties in this page's
+  numbers; a check that stopped early never says the data looks valid.
 - **Scenario: raw-view-marks-controls** — `rawSegments` turns each `RAW_VIEW_MARKED` character into a
   marker segment (`U+202E`, `U+0000` …) and leaves the rest, tab and line feed included, as text,
   in order; text without one is a single segment.
 
 ## Panel (renderer)
 - The rail's Schema item is a panel like the others, with its status dot.
-- Header: the panel's dot and verdict, entities by type, the counts by syntax and the panel's error,
-  warning and notice counts; then the ranked `schema` issues.
-- One card per JSON-LD block (its status: valid, invalid JSON, too large), then one per syntax for
-  microdata and RDFa. A block card has Tree / Raw toggles and "Copy JSON" (for a cut block it says the
+- First card: the verdict with its mark, one line of counts (blocks, nodes, optional properties to
+  consider), then the outline (surface polish 7): every node of the page as a button, its type and name,
+  under the node that holds it with the nesting drawn as lines; one group per JSON-LD block, then
+  microdata and RDFa. A node with issues is marked there in words ("1 error", "1 optional"); a block
+  that did not parse, or has no node, is a line too. The outline scrolls in its own box, so the chosen
+  node's card stays in view.
+- Second card: the chosen line (at first the worst one, `schema-outline-starts-at-the-worst`): its types,
+  its format and block, its issues (severity, title, detail), then its fields: names, text values
+  (clamped, full value in the tooltip), URLs on one line with "Open in new tab", nested nodes and
+  references as buttons that choose that node (the focus goes to the card's heading), "Not on this page"
+  for a reference with no target, and each optional property that could be added as "Not set".
+- Fields / Raw and "Copy JSON" act on the block that holds the chosen node (for a cut block it says the
   copied text is partial). Raw shows the pretty-printed JSON as text; for an invalid block, the text
   as written with the error's line and column and the character at the error marked. Bidi and
-  control characters (`RAW_VIEW_MARKED`) show as visible markers.
-- Rendering is bounded (`SCHEMA_PANEL_LIMITS`): the first top-level nodes start open, and long lists
-  of nodes, properties and values end in "Show more".
-- The tree: each entity a row with its type badges, its name, its issue count; top-level entities
-  start open. An open entity shows its issues (severity, title, detail) and its properties: names,
-  text values (clamped, full value in the tooltip), URLs with "Open in new tab", nested entities
-  indented (closed), references with their target's type (opening one shows the target, unless it
-  is already open above it: "Shown above").
+  control characters (`RAW_VIEW_MARKED`) show as visible markers. Microdata and RDFa have no raw text.
+- Then the ranked `schema` issues, when there are any besides the optional properties, and "Types and
+  formats": entities by type, the counts by syntax and the error, warning and notice counts.
+- Rendering is bounded (`SCHEMA_PANEL_LIMITS`): long lists of nodes, properties and values end in "Show more".
 - **Detected by Google** (Phase 9 Task 4; `gsc-inspection.feature.md`, Card): a card with the rich
   results Google's URL Inspection detected, read only when the user clicks "Inspect in Search Console"
   (never on load), hidden when Search Console is unconfigured. It changes no rule, score or status here.
 
 ## End to end (`apps/desktop/e2e/seo-schema.e2e.ts`, loopback pages)
 - **Scenario: schema-valid-page-shows-clean-tree** — Organization, BreadcrumbList and Product
-  JSON-LD give no schema issue, a passing dot, the three types in the header, the entities and
-  their values in the tree (the breadcrumb's three items, the product's offer); Raw shows the
+  JSON-LD give no schema issue, a passing dot, the three types, every node in the outline under
+  the one that holds it, and the chosen node's values (the breadcrumb's three items, the product's offer); Raw shows the
   pretty-printed JSON, and Copy JSON puts exactly that on the system clipboard (read in main).
+- **Scenario: schema-optional-property-is-a-field** — an Organization without `sameAs` is tagged
+  "1 optional" in the outline and shows it once, as a field that is not set, never as an issue; Raw
+  hides it and Fields brings it back, the focus staying on the view chosen.
+- **Scenario: schema-show-more-keeps-the-focus** — "Show more" on a list of `valuesShown` + 2 values shows
+  them all; with nothing left to show the button is gone and the focus is on the first value it added.
 - **Scenario: schema-syntax-error-shows-location** — a block with a missing comma shows
   `schema-json-invalid` with its line and column, the rail's Schema dot `error`, and its raw view
   marks the character at the error; Copy JSON copies the text as written.
 - **Scenario: schema-microdata-product-tree** — a microdata Product with a nested Offer, Brand and
-  AggregateRating shows as a microdata tree with those values (the price from `content`, the URL
+  AggregateRating shows as a microdata outline with those values (the price from `content`, the URL
   resolved).
 - **Scenario: schema-hostile-page-is-bounded** — a 5 MB JSON-LD block, 10 000 nested levels, a
   `__proto__` / `constructor` payload, a `@graph` of 600 nodes sharing one `@id`, 400 microdata items
@@ -235,10 +253,10 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   `EXTRACT_TIMEOUT_MS`: the cut block and the deep one are `schema-over-limit`, the payload block's
   entity has no `__proto__` property, `Object.prototype` is clean in main, in the chrome and in the
   page; main answers `app.evaluate` round trips quickly throughout the audit (it never runs the
-  analysis); only the first `openTopLevel` microdata items are open; Copy JSON on the cut block says
+  analysis); the outline lists `outlineShown` nodes, then as many more; Copy JSON on the cut block says
   the text is partial; and the chrome stays responsive (a new tab opens and closes).
 - **Scenario: schema-values-are-inert** — `<script>`, `<img onerror>`, a bidi override and
-  `javascript:` in JSON-LD values, types and names render as literal text, with every entity open
+  `javascript:` in JSON-LD values, types and names render as literal text, with every node chosen
   and the raw view shown (where the bidi override shows as a `U+202E` marker, never as itself); the
   sidebar gains no `img`, `script`, `a`, `iframe` or `[style]`; the `javascript:` URL cannot be
   opened; nothing ran in the chrome.

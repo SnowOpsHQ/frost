@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { AccessibilityReport, SecurityReport } from '@app/seo-core';
 import { A11Y_FAIL_MESSAGES, A11Y_PANEL_NODES, A11Y_TIMEOUT_MS, IDLE_A11Y_RUN, type AccessibilityRunState } from '@app/specs/seo-compliance.spec';
-import { a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySignals, securitySummary } from '../compliance-view';
+import { a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersToAdd, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySteps, securitySummary } from '../compliance-view';
 
 const done: Extract<AccessibilityReport, { status: 'done' }> = {
   status: 'done',
@@ -59,12 +59,33 @@ describe('compliance view helpers', () => {
     expect(securitySummary(security({ verdict: 'insecure', mixed: { active: [{ kind: 'script', url: 'http://x/', tag: 'script' }], passive: [], upgraded: [], upgradeUnknown: false, total: 1, truncated: false } }))).toMatch(/scripts, styles or frames/);
     expect(securitySummary(security({ verdict: 'local', https: false, loopback: true }))).toMatch(/this computer/);
     expect(securitySummary(security({ headersKnown: false }))).toMatch(/unknown/);
-    const signals = Object.fromEntries(securitySignals(security()).map((s) => [s.id, [s.value, s.tone]]));
-    expect(signals).toEqual({ https: ['Yes', 'ok'], mixed: ['None', 'ok'], hsts: ['On', 'ok'] });
-    const http = Object.fromEntries(securitySignals(security({ https: false, headers: [{ name: 'strict-transport-security', label: '', state: 'not-applicable', values: [], fromMeta: false, note: null }] })).map((s) => [s.id, [s.value, s.tone]]));
-    expect(http).toEqual({ https: ['No', 'error'], mixed: ['N/A', 'muted'], hsts: ['N/A', 'muted'] });
-    const mixed = Object.fromEntries(securitySignals(security({ mixed: { active: [], passive: [{ kind: 'image', url: 'http://x/', tag: 'img' }], upgraded: [], upgradeUnknown: false, total: 3, truncated: false } })).map((s) => [s.id, [s.value, s.tone]]));
-    expect(mixed['mixed']).toEqual(['3', 'warn']);
+  });
+
+  const steps = (report: SecurityReport) => Object.fromEntries(securitySteps(report).map((step) => [step.id, [step.title, step.note, step.tone]]));
+  test('security-steps', () => {
+    expect(steps(security())).toMatchObject({ https: ['Served over HTTPS', expect.any(String), 'ok'], mixed: ['Mixed content', 'None: every subresource is https.', 'ok'], hsts: ['HSTS', 'On: browsers go straight to https.', 'ok'] });
+    // On http the two checks that need HTTPS wait for it: neither is empty, neither is passed.
+    const hsts = { name: 'strict-transport-security', label: '', state: 'not-applicable', values: [], fromMeta: false, note: null } as const;
+    expect(steps(security({ https: false, headers: [hsts] }))).toEqual({
+      https: ['Page is not served over HTTPS', '', 'error'],
+      mixed: ['Mixed content', 'Checked once the page is on HTTPS.', 'muted'],
+      hsts: ['HSTS', 'Browsers ignore it until then.', 'muted'],
+    });
+    expect(steps(security({ https: false, loopback: true, headers: [hsts] }))['https']).toEqual(['Served from this computer', 'Over http, which browsers treat as secure here.', 'muted']);
+    const passive = security({ mixed: { active: [], passive: [{ kind: 'image', url: 'http://x/', tag: 'img' }], upgraded: [], upgradeUnknown: false, total: 3, truncated: false } });
+    expect(steps(passive)['mixed']).toEqual(['Mixed content', '3 requests over plain http.', 'warn']);
+    // A page frost read in part is never "none"; headers it did not see are never "not sent".
+    expect(steps(security({ mixed: { ...security().mixed, truncated: true } }))['mixed']).toEqual(['Mixed content', 'None in the part of the page frost read.', 'muted']);
+    expect(steps(security({ headers: [{ ...hsts, state: 'unknown' }] }))['hsts']?.[2]).toBe('muted');
+  });
+
+  test('headers-to-add', () => {
+    const row = (name: string, state: 'missing' | 'weak' | 'good') => ({ name, label: name.toUpperCase(), state, values: [], fromMeta: false, note: null }) as unknown as SecurityReport['headers'][number];
+    const report = security({ headers: [row('content-security-policy', 'missing'), row('x-frame-options', 'good'), row('referrer-policy', 'weak')] });
+    expect(headersToAdd(report, [{ ruleId: 'csp-missing' }, { ruleId: 'referrer-policy-unsafe' }, { ruleId: 'https-missing' }])).toEqual({ title: '1 security header to add', named: [{ label: 'CONTENT-SECURITY-POLICY', weak: false }, { label: 'REFERRER-POLICY', weak: true }] });
+    expect(headersToAdd(report, [{ ruleId: 'referrer-policy-unsafe' }]).title).toBe('1 security header to tighten');
+    expect(headersToAdd(report, []).title).toBe('No security header to add');
+    expect(headersToAdd({ ...report, headersKnown: false }, []).title).toBe('Security headers not known');
   });
 
   test('header-tones-and-notes', () => {
@@ -101,10 +122,10 @@ describe('compliance view helpers', () => {
 
   test('compliance-notes', () => {
     const upgraded = security({ upgradeInsecure: true, mixed: { active: [], passive: [], upgraded: [{ kind: 'script', url: 'http://x/', tag: 'script' }], upgradeUnknown: false, total: 1, truncated: false } });
-    expect(Object.fromEntries(securitySignals(upgraded).map((s) => [s.id, [s.value, s.tone]]))['mixed']).toEqual(['Upgraded', 'ok']);
+    expect(steps(upgraded)['mixed']).toEqual(['Mixed content', 'Upgraded to https by the page’s policy.', 'ok']);
     expect(mixedNote(upgraded.mixed)).toMatch(/upgrade-insecure-requests/);
     const unknown = security({ cspCut: true, mixed: { active: [{ kind: 'script', url: 'http://x/', tag: 'script' }], passive: [], upgraded: [], upgradeUnknown: true, total: 1, truncated: false } });
-    expect(Object.fromEntries(securitySignals(unknown).map((s) => [s.id, [s.value, s.tone]]))['mixed']).toEqual(['Unknown', 'muted']);
+    expect(steps(unknown)['mixed']).toEqual(['Mixed content', '1 http address, not known whether upgraded.', 'muted']);
     expect(mixedNote(unknown.mixed)).toMatch(/cut/);
     expect(mixedNote(security().mixed)).toBeNull();
     // A partial run says not every rule ran; a timed-out one that the page may stay busy.

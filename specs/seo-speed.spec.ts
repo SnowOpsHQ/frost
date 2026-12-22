@@ -437,7 +437,7 @@ export const SNAPSHOT_PERFORMANCE_RULES = ['render-blocking-scripts'] as const s
 /** What the Speed panel says about the data (frost's own wording). */
 export const LAB_DATA_NOTE =
   'Lab data: one visit, measured in this tab on this machine, with its cache, network and CPU. Real visitors’ experience (field data) can be very different.';
-export const INP_HINT = 'Interact with the page to measure INP';
+export const INP_HINT = 'Interact with the page';
 export const SIZE_UNAVAILABLE_LABEL = 'size unavailable';
 
 /**

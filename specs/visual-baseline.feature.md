@@ -55,15 +55,15 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `seo-overview` | seo-overview | the guide page, Overview with ranked fixes, notices, health and AI readiness | `seo-sidebar` good-page-scores-high |
 | `narrow-window` | narrow-window | the same at the window's 664px minimum (the chrome laid out 664 × 800, as `tabs` narrowest-window-keeps-the-row-whole does): the SEO sheet 280px wide, the agent collapsed (its toggle a chrome-row tool, no rail) | `workspace` narrow-window-keeps-the-sheets-whole |
 | `seo-on-page` | seo-on-page | On-Page facts and headings | `seo-sidebar` |
-| `seo-links` | seo-links | Links: the guide's two links, their counts, tools and table | `seo-panels` |
-| `seo-images` | seo-images | Images: the guide's two images, one without alt | `seo-panels` |
-| `seo-social` | seo-social | Social: the insecure image finding and the Open Graph preview | `seo-panels` |
-| `seo-schema` | seo-schema | Schema: three JSON-LD blocks and the selected tree | `seo-schema` schema-valid-page-shows-clean-tree |
-| `seo-indexability` | seo-indexability | Indexability: the guide indexable, its signals, issues and HTTP response | `seo-indexability` indexable-page-e2e |
+| `seo-links` | seo-links | Links: the guide's two links by site, their markup and destinations (not checked) | `seo-panels` |
+| `seo-images` | seo-images | Images: the one image without alt text leading, the other, the checks | `seo-panels` |
+| `seo-social` | seo-social | Social: the Open Graph card with the insecure image warning under it | `seo-panels` |
+| `seo-schema` | seo-schema | Schema: the outline of three JSON-LD blocks and the chosen node's fields | `seo-schema` schema-valid-page-shows-clean-tree |
+| `seo-indexability` | seo-indexability | Indexability: the guide indexable, the path to the index, the sitemap and Google steps not checked | `seo-indexability` indexable-page-e2e |
 | `seo-page-speed` | seo-page-speed | Page Speed, live: LCP, CLS, FCP and TTFB measured, all good | `seo-speed` `measure` |
-| `seo-page-speed-middle` | seo-page-speed | diagnostics open, `.seo-body` at 600 px, including navigation timing | |
-| `seo-page-speed-lower` | seo-page-speed | the same, `.seo-body` at its end: Requests, Largest requests, Hosts, DOM | |
-| `seo-compliance` | seo-compliance | Compliance: the guide's security verdict, issues and headers, the check not run | `seo-compliance` missing-headers-show-issues-e2e |
+| `seo-page-speed-middle` | seo-page-speed | every row open, `.seo-body` at 600 px: Page load, Issues, Supporting metrics, Navigation | |
+| `seo-page-speed-lower` | seo-page-speed | the same, `.seo-body` at its end: Requests, Largest files, Hosts, DOM elements | |
+| `seo-compliance` | seo-compliance | Compliance: the guide's security verdict and steps, the headers to add, the check not run | `seo-compliance` missing-headers-show-issues-e2e |
 | `seo-search-console` | seo-search-console | Search Console connected to the fake Google: this page, 28 days, the clicks chart | `gsc-panel` not-connected, page-totals-and-chart |
 | `seo-search-console-lower` | seo-search-console | the same at its end: the top queries, the freshness line | |
 | `seo-changes` | seo-changes | Changes: two captures, the diff by region | `changes` capture-first-version, diff-by-region |

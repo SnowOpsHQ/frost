@@ -1,0 +1,53 @@
+import { linkTargetKey, type PageLink } from '@app/seo-core';
+import type { StatusMarkStatus } from './components/StatusMark';
+import { formatCount } from './seo-view';
+
+// The Links panel's table (acceptance `seo-panels.feature.md`, Page panel helpers): the links by site,
+// and what is known about each one's markup. Pure, from the audit's own list.
+
+function webUrl(href: string): URL | null {
+  const url = URL.canParse(href) ? new URL(href) : null;
+  return url && /^https?:$/.test(url.protocol) ? url : null;
+}
+
+export interface LinkGroup {
+  /** The host, `''` for the links with no web address. */
+  readonly key: string;
+  readonly title: string;
+  readonly links: readonly PageLink[];
+}
+
+/** `links` by site, in the order each first comes; the ones with no web address last. */
+export function linkGroups(links: readonly PageLink[]): readonly LinkGroup[] {
+  const sites = new Map<string, PageLink[]>();
+  const others: PageLink[] = [];
+  for (const link of links) {
+    const host = webUrl(link.href)?.host;
+    if (!host) others.push(link);
+    else if (sites.has(host)) sites.get(host)!.push(link);
+    else sites.set(host, [link]);
+  }
+  const groups = [...sites].map(([key, mine]) => ({ key, title: `${key} · ${formatCount(mine.length)} ${mine[0]!.kind} ${mine.length === 1 ? 'link' : 'links'}`, links: mine }));
+  return others.length === 0 ? groups : [...groups, { key: '', title: `Other links · ${formatCount(others.length)}`, links: others }];
+}
+
+/** Where a link goes on its site; a link with no web address as written; `null` with no usable URL. */
+export function linkPath(href: string): string | null {
+  const url = webUrl(href);
+  return url ? `${url.pathname}${url.search}${url.hash}` : href || null;
+}
+
+/** What frost's markup rules (`links-empty-anchor`, `links-javascript-href`) say about this one link. */
+export function linkMarkup(link: PageLink): { readonly status: StatusMarkStatus; readonly text: string } {
+  const faults = [link.text === '' ? 'No text' : '', link.scheme === 'javascript:' ? 'Script URL' : ''].filter(Boolean);
+  if (faults.length > 0) return { status: 'warning', text: faults.join(', ').replace(', S', ', s') };
+  return link.href === '' ? { status: 'unchecked', text: 'No URL' } : { status: 'pass', text: 'OK' };
+}
+
+/** How many web targets a check would ask (each once, as `planLinks` does), before one ran. */
+export function destinationsUnchecked(links: readonly PageLink[], total: number): string {
+  const count = new Set(links.map((link) => linkTargetKey(link.href)).filter((key) => key !== null)).size;
+  if (count === 0) return 'No destinations to check';
+  const scope = links.length < total ? ` in the first ${formatCount(links.length)} links` : '';
+  return `${formatCount(count)} ${count === 1 ? 'destination' : 'destinations'}${scope} not checked`;
+}

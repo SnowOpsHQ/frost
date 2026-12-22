@@ -72,7 +72,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   stylesheet sets to a value that reads it (one level), at any nesting. That wider match (the first
   round of review; it had read only an exact `color: var(--ok)`) found two more icon tiles colouring
   their icon through `color`: the verdict icon of Indexability, Compliance and JavaScript
-  (`.seo-verdict-icon`, `--verdict`) and of Page Speed (`.seo-speed-verdict-icon`, `--band`); they set
+  (`.seo-verdict-icon`, `--verdict`) and Page Speed's own (gone since surface polish 7); they set
   the icon's `stroke` now (its only `currentColor`), the same pixels. Under forced colours a mark
   coloured by `stroke` keeps its token, where `color` gave `CanvasText`: the lock and the verdict icons
   stay above 3:1 on the forced `Canvas` only because Chromium makes `prefers-color-scheme` follow the
@@ -516,7 +516,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   canvas's: an `--r-pill` track on `--bg-subtle` with `--space-1` inside and between, its segments
   `--h-chip` pills in `--text-muted` (`--text` hovered), the chosen one raised (`--bg-surface`, `--e-raised`,
   `--text`; it was `--seo-card` with a literal shadow), each count `--text-faint`; a disabled segment
-  (Schema's Tree for a block that did not parse) is `--text-faint`, where it faded. **Filter chips** are
+  (Schema's Fields for a block that did not parse) is `--text-faint`, where it faded. **Filter chips** are
   the canvas's chips: `--h-chip` pills on `--bg-subtle` (they were outlined by `--border-field`) in
   `--text-muted`, pressed `--accent` on `--accent-soft`. **Rows** (a link, an image) are ruled by
   `--divider`, each an `--r-sm` button, `--bg-hover` hovered or open, its title `--text-body` at weight
@@ -1263,6 +1263,16 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
    scores, counts and "Highlight everything" are one summary card (`seo-sidebar.feature.md`, Overview,
    the summary). Surface polish 6 replaced that card with the frame's `.sheet-card`: one score line, the
    check areas as a `ResultStrip` and the AI-readiness row (`.overview-*` in `seo-sheet.css`).
+10. Surface polish 7, the SEO Panels about the page: Links, Images, Social, Schema, Indexability, Page
+   Speed, Compliance and JavaScript take the frame's cards and sections, and what is their own is in
+   `seo-page.css` (`SEO panels: the page`): Links' table by site, Images' named rows and check list,
+   Social's cards and warning, Schema's outline and chosen node, the marks on a line that Indexability's
+   path and Compliance's steps share (`.step-*`), Page Speed's scales and load timeline, JavaScript's
+   compared fields. The parts they replace left `styles.css` with their entries here: the shared table of
+   rows, a link's kind and an image's alt badge, Schema's tree, status dot and references, the signals'
+   dots, and Page Speed's metric tiles. A step's mark is a check when it passes and the shared
+   `StatusMark` otherwise, so its shape says its tone. A `.seo-toggle` can be `aria-disabled` (it keeps
+   focus): the disabled colours, `GrayText` under forced colours.
 
 ## Unit (`apps/desktop/src/__tests__/design-tokens.test.ts`)
 - **Scenario: tokens-stylesheet-holds-only-root-tokens** — `tokens.css` has only `:root` blocks

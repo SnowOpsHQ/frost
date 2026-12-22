@@ -146,7 +146,7 @@ test('robots-disallow-e2e', async () => {
   await expect(verdict()).toHaveAttribute('data-verdict', 'not-indexable');
   await expect(page.getByTestId('seo-index-reason')).toHaveText(['robots.txt blocks Googlebot (line 3: Disallow: /drafts/)']);
   expect(await issueIds()).toContain('robots-txt-blocks-googlebot');
-  await expect(page.getByTestId('seo-index-sitemaps-none')).toContainText('/sitemap.xml');
+  await expect(page.locator('[data-testid="seo-index-step"][data-step="sitemap"]')).toContainText('robots.txt has no Sitemap line, so the check tries /sitemap.xml');
   await expect(railItem('indexability')).toHaveAttribute('data-status', 'error');
   await expect(agent('Googlebot')).toHaveAttribute('data-allowed', 'false');
   await expect(agent('Googlebot').getByTestId('seo-index-robots-rule')).toHaveText('Line 3 · Disallow: /drafts/');

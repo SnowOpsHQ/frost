@@ -554,11 +554,11 @@ export const SCHEMA_DURATION_PROPERTIES = ['duration', 'prepTime', 'cookTime', '
 export const SCHEMA_SINGLETON_TYPES = ['Organization', 'WebSite'] as const;
 
 /**
- * The Schema panel's rendering bounds: the first `openTopLevel` top-level nodes of each card start
- * open (the rest closed); a card lists `entitiesShown` top-level nodes, an open node `rowsShown`
- * properties and a property `valuesShown` values, each with "Show more" for the next as many.
+ * The Schema panel's rendering bounds: the outline lists `outlineShown` nodes (nested ones too), the
+ * chosen node's card `rowsShown` properties and a property `valuesShown` values, each with "Show more"
+ * for the next as many.
  */
-export const SCHEMA_PANEL_LIMITS = { openTopLevel: 3, entitiesShown: 50, rowsShown: 24, valuesShown: 10 } as const;
+export const SCHEMA_PANEL_LIMITS = { outlineShown: 60, rowsShown: 24, valuesShown: 10 } as const;
 
 /**
  * Characters the raw view shows as visible markers (`⟦U+202E⟧`) instead of as themselves: bidi
@@ -567,6 +567,6 @@ export const SCHEMA_PANEL_LIMITS = { openTopLevel: 3, entitiesShown: 50, rowsSho
  */
 export const RAW_VIEW_MARKED = /[\u0000-\u0008\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/;
 
-/** The Schema panel's raw view of a JSON-LD block, and "Copy JSON" (`seo.copySchemaJson`). */
-export const SCHEMA_VIEWS = ['tree', 'raw'] as const;
+/** The chosen node's fields, or the raw view of the JSON-LD block that holds it ("Copy JSON" copies that block: `seo.copySchemaJson`). */
+export const SCHEMA_VIEWS = ['fields', 'raw'] as const;
 export type SchemaView = (typeof SCHEMA_VIEWS)[number];

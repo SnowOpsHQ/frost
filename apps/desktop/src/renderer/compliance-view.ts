@@ -1,4 +1,4 @@
-import type { AccessibilityReport, SecurityHeaderRow, SecurityReport } from '@app/seo-core';
+import type { AccessibilityReport, Finding, SecurityHeaderRow, SecurityReport } from '@app/seo-core';
 import type { ResponseSource } from '@app/specs/seo-indexability.spec';
 import { A11Y_FAIL_MESSAGES, A11Y_IMPACTS, A11Y_PANEL_NODES, A11Y_RUN_MESSAGES, A11Y_TIMEOUT_MS, type A11yImpact, type AccessibilityRunState, type SecurityVerdict } from '@app/specs/seo-compliance.spec';
 import type { Tone } from './indexability-view';
@@ -47,25 +47,79 @@ export function headersUnknownNote(security: Pick<SecurityReport, 'headersKnown'
   return security.responseSource === null ? 'Headers unknown: frost saw no response for this tab. Reload the page to check them.' : notes[security.responseSource];
 }
 
-/** The pills on the verdict card: HTTPS, mixed content and HSTS at a glance. */
-export function securitySignals(security: SecurityReport): { id: string; label: string; value: string; tone: Tone }[] {
-  const hsts = security.headers.find((row) => row.name === 'strict-transport-security');
-  const mixed = security.mixed.active.length + security.mixed.passive.length;
+export interface SecurityStep {
+  readonly id: 'https' | 'mixed' | 'hsts';
+  readonly title: string;
+  readonly note: string;
+  /** `muted`: waiting for the page to be on HTTPS, or not known. */
+  readonly tone: Tone;
+}
+
+/** The three checks that build on each other: HTTPS, then mixed content and HSTS, which wait for it. */
+export function securitySteps(security: SecurityReport): SecurityStep[] {
+  const { https, loopback, mixed } = security;
+  const count = mixed.active.length + mixed.passive.length;
+  const state = security.headers.find((row) => row.name === 'strict-transport-security')?.state;
+  const waiting = loopback ? 'Checked only on a page served over HTTPS.' : null;
+  const first: SecurityStep = https
+    ? { id: 'https', title: 'Served over HTTPS', note: 'Browsers encrypt what this page sends and receives.', tone: 'ok' }
+    : loopback
+      ? { id: 'https', title: 'Served from this computer', note: 'Over http, which browsers treat as secure here.', tone: 'muted' }
+      : { id: 'https', title: 'Page is not served over HTTPS', note: '', tone: 'error' };
+  const mixedStep = (note: string, tone: Tone): SecurityStep => ({ id: 'mixed', title: 'Mixed content', note, tone });
+  const hstsStep = (note: string, tone: Tone): SecurityStep => ({ id: 'hsts', title: 'HSTS', note, tone });
   return [
-    { id: 'https', label: 'HTTPS', value: security.https ? 'Yes' : security.loopback ? 'Local' : 'No', tone: security.https ? 'ok' : security.loopback ? 'muted' : 'error' },
-    {
-      id: 'mixed',
-      label: 'Mixed content',
-      value: !security.https ? 'N/A' : security.mixed.upgradeUnknown ? 'Unknown' : mixed > 0 ? formatCount(security.mixed.total) : security.mixed.upgraded.length > 0 ? 'Upgraded' : 'None',
-      tone: !security.https || security.mixed.upgradeUnknown ? 'muted' : security.mixed.active.length > 0 ? 'error' : mixed > 0 ? 'warn' : 'ok',
-    },
-    {
-      id: 'hsts',
-      label: 'HSTS',
-      value: !hsts || hsts.state === 'not-applicable' ? 'N/A' : hsts.state === 'unknown' ? 'Unknown' : hsts.state === 'good' ? 'On' : hsts.state === 'weak' ? 'Weak' : 'Off',
-      tone: !hsts ? 'muted' : headerTone(hsts),
-    },
+    first,
+    !https
+      ? mixedStep(waiting ?? 'Checked once the page is on HTTPS.', 'muted')
+      : mixed.upgradeUnknown
+        ? mixedStep(`${countLabel(mixed.total, 'http address', 'http addresses')}, not known whether upgraded.`, 'muted')
+        : count > 0
+          ? mixedStep(`${countLabel(mixed.total, 'request', 'requests')} over plain http.`, mixed.active.length > 0 ? 'error' : 'warn')
+          : mixed.upgraded.length > 0
+            ? mixedStep('Upgraded to https by the page’s policy.', 'ok')
+            : mixed.truncated
+              ? mixedStep('None in the part of the page frost read.', 'muted')
+              : mixedStep('None: every subresource is https.', 'ok'),
+    !https
+      ? hstsStep(waiting ?? 'Browsers ignore it until then.', 'muted')
+      : state === 'good'
+        ? hstsStep('On: browsers go straight to https.', 'ok')
+        : state === 'weak'
+          ? hstsStep('On, but weak.', 'warn')
+          : state === 'missing'
+            ? hstsStep('Not sent.', 'warn')
+            : hstsStep('Not known: the response’s headers were not seen.', 'muted'),
   ];
+}
+
+/** Which step a security finding belongs to; the others are about the headers. */
+export const STEP_FINDINGS: Readonly<Partial<Record<string, SecurityStep['id']>>> = {
+  'https-missing': 'https',
+  'mixed-content-active': 'mixed',
+  'mixed-content-passive': 'mixed',
+  'hsts-missing': 'hsts',
+  'hsts-short-max-age': 'hsts',
+};
+
+/** The header a finding is about. */
+export const HEADER_OF_FINDING: Readonly<Partial<Record<string, string>>> = {
+  'csp-missing': 'content-security-policy',
+  'csp-unsafe-inline': 'content-security-policy',
+  'nosniff-missing': 'x-content-type-options',
+  'clickjacking-unprotected': 'x-frame-options',
+  'referrer-policy-missing': 'referrer-policy',
+  'referrer-policy-unsafe': 'referrer-policy',
+};
+
+/** The headers block: its title, and the headers the findings ask for (`weak`: sent, but to tighten). */
+export function headersToAdd(security: Pick<SecurityReport, 'headers' | 'headersKnown'>, findings: readonly Pick<Finding, 'ruleId'>[]): { readonly title: string; readonly named: readonly { readonly label: string; readonly weak: boolean }[] } {
+  const asked = new Set(findings.map((finding) => HEADER_OF_FINDING[finding.ruleId]).filter((name) => name !== undefined));
+  const named = security.headers.filter((row) => asked.has(row.name)).map((row) => ({ label: row.label, weak: row.state === 'weak' }));
+  const missing = named.filter((row) => !row.weak).length;
+  const title =
+    missing > 0 ? `${countLabel(missing, 'security header', 'security headers')} to add` : named.length > 0 ? `${countLabel(named.length, 'security header', 'security headers')} to tighten` : security.headersKnown ? 'No security header to add' : 'Security headers not known';
+  return { title, named };
 }
 
 /** What the mixed content card adds under its list: upgraded by the CSP, or maybe (a cut CSP); `null` otherwise. */

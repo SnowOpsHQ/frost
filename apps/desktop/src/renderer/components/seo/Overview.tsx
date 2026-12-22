@@ -137,7 +137,8 @@ export function Issue({
   );
 }
 
-function Evidence({ finding }: { readonly finding: Finding }) {
+/** Why a finding matters, its facts and its samples. */
+export function Evidence({ finding }: { readonly finding: Finding }) {
   return (
     <>
       <p className="seo-issue-label">Why it matters</p>

@@ -1,6 +1,7 @@
-import { rankFindings, type Finding, type NavigationPhase, type NavigationReport, type SeoAudit, type SpeedReport, type SpeedResponse, type SpeedSummary, type VitalReading } from '@app/seo-core';
+import { formatMs, rankFindings, type Finding, type NavigationPhase, type NavigationReport, type SeoAudit, type SpeedReport, type SpeedResponse, type SpeedSummary, type VitalReading } from '@app/seo-core';
 import {
   BUFFER_FULL_NOTE,
+  CORE_WEB_VITALS,
   IFRAME_NOTE,
   INP_HINT,
   LOADED_HIDDEN_HINT,
@@ -8,6 +9,7 @@ import {
   NAVIGATION_PHASE_MIN_WIDTH,
   SNAPSHOT_PERFORMANCE_RULES,
   SOFT_NAVIGATION_NOTE,
+  VITAL_BAND_LABELS,
   VITAL_THRESHOLDS,
   WAYLAND_HINT,
   WAYLAND_PAINT_NOTE,
@@ -43,6 +45,62 @@ export function missingVitalText(reading: VitalReading, summary: Pick<SpeedSumma
   if (summary.loadedHidden && paintMetric) return LOADED_HIDDEN_HINT;
   if (summary.paintUnavailable && paintMetric) return WAYLAND_HINT;
   return 'Not reported yet';
+}
+
+/** How many of the Core Web Vitals this measurement has a value for. */
+export function vitalsMeasured(vitals: readonly VitalReading[]): { readonly measured: number; readonly total: number } {
+  const core = vitals.filter((reading) => (CORE_WEB_VITALS as readonly string[]).includes(reading.metric));
+  return { measured: core.filter((reading) => reading.value !== null).length, total: CORE_WEB_VITALS.length };
+}
+
+/** The verdict in words: "so far" while a vital that could still lower it is not measured. */
+export function speedVerdict(summary: Pick<SpeedSummary, 'verdict' | 'vitals'> | null): string {
+  if (summary === null) return 'Not measured yet';
+  if (summary.verdict === null) return 'Not enough data yet';
+  const { measured, total } = vitalsMeasured(summary.vitals);
+  return `${VITAL_BAND_LABELS[summary.verdict]}${measured < total && summary.verdict !== 'poor' ? ' so far' : ''}`;
+}
+
+export interface LoadMoment {
+  readonly id: string;
+  readonly label: string;
+  readonly ms: number;
+  /** Where it sits on the axis, 0…100. */
+  readonly x: number;
+}
+
+/**
+ * The page load on one axis from the start of the navigation: first byte, load, first and largest
+ * paint, in the order they happened. Moments that read as the same time are one; `missing` names the
+ * ones this measurement does not have.
+ */
+export function loadTimeline(summary: Pick<SpeedSummary, 'navigation' | 'vitals'>): { readonly moments: readonly LoadMoment[]; readonly missing: readonly string[] } {
+  const vital = (metric: VitalMetric) => summary.vitals.find((reading) => reading.metric === metric)?.value ?? null;
+  const all = [
+    { id: 'ttfb', label: 'First byte', ms: summary.navigation?.ttfb ?? vital('ttfb') },
+    { id: 'load', label: 'Load', ms: summary.navigation?.load ?? null },
+    { id: 'fcp', label: 'First paint', ms: vital('fcp') },
+    { id: 'lcp', label: 'Largest paint', ms: vital('lcp') },
+  ];
+  const known = all.flatMap((moment) => (moment.ms === null ? [] : [{ ...moment, ms: moment.ms }])).sort((a, b) => a.ms - b.ms);
+  const end = Math.max(1, ...known.map((moment) => moment.ms));
+  const moments: LoadMoment[] = [];
+  for (const moment of known) {
+    const last = moments.at(-1);
+    if (last && formatMs(last.ms) === formatMs(moment.ms)) {
+      const both = last.id === 'fcp' && moment.id === 'lcp' ? 'First and largest paint' : `${last.label}, ${moment.label.toLowerCase()}`;
+      moments[moments.length - 1] = { ...last, id: `${last.id}-${moment.id}`, label: both };
+    } else moments.push({ ...moment, x: pct(moment.ms, end) });
+  }
+  return { moments, missing: all.filter((moment) => moment.ms === null).map((moment) => moment.label) };
+}
+
+/** What a closed Issues row says: its worst severity counted. */
+export function speedIssuesAnswer(findings: readonly Finding[]): { readonly text: string; readonly status: 'error' | 'warning' | null } {
+  const fixes = findings.filter((finding) => finding.severity !== 'info');
+  if (findings.length === 0) return { text: 'None', status: null };
+  if (fixes.length === 0) return { text: `${findings.length} ${findings.length === 1 ? 'notice' : 'notices'}`, status: null };
+  return { text: `${fixes.length} to fix`, status: fixes.some((finding) => finding.severity === 'error') ? 'error' : 'warning' };
 }
 
 export interface SpeedNote {

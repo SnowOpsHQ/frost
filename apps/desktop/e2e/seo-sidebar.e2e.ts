@@ -749,7 +749,7 @@ test('seo-sheet-workflows', async () =>
     await expect(page.getByTestId('seo-jump-links')).toBeHidden();
     await page.getByTestId('seo-links-section').locator('summary').click();
     await page.getByTestId('seo-jump-links').click();
-    await expect(page.getByTestId('seo-links')).toContainText('Destinations unchecked');
+    await expect(page.getByTestId('seo-links')).toContainText('destinations not checked');
     await expect(page.getByTestId('seo-links-copy-csv')).toContainText('3');
     await page.getByRole('button', { name: 'Back to On-Page' }).click();
     await expect(page.getByTestId('seo-jump-links')).toBeFocused();
@@ -759,7 +759,7 @@ test('seo-sheet-workflows', async () =>
     await expect(page.getByTestId('seo-image-natural')).toBeHidden();
     await railItem('social').click();
     await expect(page.getByTestId('seo-social-card-summary')).toBeHidden();
-    await page.getByRole('button', { name: 'Compare both' }).click();
+    await page.getByRole('button', { name: 'Both', exact: true }).click();
     await expect(page.getByTestId('seo-social-card-summary')).toBeVisible();
     await showPanel('overview');
     await expect(page.locator('.seo-category[data-category="accessibility"]')).toContainText('Not run');

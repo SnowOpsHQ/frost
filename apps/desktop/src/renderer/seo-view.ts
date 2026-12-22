@@ -1,7 +1,7 @@
 import { panelStatus, type SchemaEntity, type SeoAuditResponse } from '@app/seo-core';
 import { HIGHLIGHT_PANELS, LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS, type HighlightMode, type PanelStatus, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
-import { RAW_VIEW_MARKED, SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
+import { RAW_VIEW_MARKED } from '@app/specs/schema-types.spec';
 
 // Pure helpers behind the SEO sidebar (spec `seo-sidebar.spec.ts`; acceptance
 // `seo-sidebar.feature.md`, Renderer helpers).
@@ -135,11 +135,6 @@ export function entityIndex(entities: readonly SchemaEntity[]): Map<number, Sche
     for (const property of entity.properties) for (const value of property.values) if (value.kind === 'entity') stack.push(value.entity);
   }
   return index;
-}
-
-/** Whether the top-level node at `index` of a card starts open (`SCHEMA_PANEL_LIMITS.openTopLevel`). */
-export function openByDefault(index: number): boolean {
-  return index < SCHEMA_PANEL_LIMITS.openTopLevel;
 }
 
 /** How many of `total` rows a list shows at first (`step` of them at most). */
