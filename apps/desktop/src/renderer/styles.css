@@ -6526,6 +6526,11 @@ input {
   transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
+/* What the crawler tag needs beside the icon and both marks, so long overrides never cut it: they shrink instead. */
+.status-render-profile:has(> .status-render-profile-tag) {
+  min-width: 190px;
+}
+
 /* `:where(button)` adds no specificity, so the focus ring's rule after it still replaces this shadow. */
 :where(button).status-render-profile:hover:where(:not(.status-tab-overrides[data-status='failed'])) {
   box-shadow: inset 0 0 0 var(--h-badge) var(--bg-hover);

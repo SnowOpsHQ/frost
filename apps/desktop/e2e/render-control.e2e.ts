@@ -420,7 +420,14 @@ test('status-bar-keeps-the-crawler-tag-and-the-connection', async () => {
   await expect(page.getByTestId(RC.crawler)).toBeVisible();
   await expect(page.getByTestId('status-tab-overrides')).toBeVisible();
   await expect(page.getByTestId('status-finding')).toHaveCount(2);
-  for (const width of [NARROW_WINDOW.width, 700, STATUS_BAR_FOLD_PX.words - 1, STATUS_BAR_FOLD_PX.words, STATUS_BAR_FOLD_PX.labels - 1, STATUS_BAR_FOLD_PX.labels]) {
+  const widths = [NARROW_WINDOW.width, 700, STATUS_BAR_FOLD_PX.words - 1, STATUS_BAR_FOLD_PX.words, STATUS_BAR_FOLD_PX.labels - 1, STATUS_BAR_FOLD_PX.labels];
+  for (const { long, width } of [false, true].flatMap((long) => widths.map((width) => ({ long, width })))) {
+    // A short profile beside long overrides: the chips share the room by what they say.
+    if (long && width === widths[0]) {
+      await r.applyProfile({ device: 'none', userAgent: 'bingbot', pin: true });
+      await r.setOverrides({ location: 'berlin' });
+      await expect(page.getByTestId('status-tab-overrides')).toContainText('Location 52.52');
+    }
     await viewportWidth(width);
     const facts = await page.evaluate((crawler) => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();

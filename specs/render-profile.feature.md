@@ -176,7 +176,8 @@ for the control to sit where the reference's "Location ▾" does.
   HTML fullscreen (where the row is not rendered), it is plain text, which has no hover. (`status-chips-toggle-the-notes-row`, e2e `crawler-tag-with-notes-closed`)
 - **Never wider than the window.** The status bar's chips shrink with an ellipsis (their text, never
   the marks or the crawler tag; a chip squeezed under those clips them at its own edge, never over its
-  neighbour) and nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at
+  neighbour; a profile chip with the crawler tag keeps room for it beside both marks, so long overrides shrink
+  instead) and nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at
   the window's minimum, before a reload, "Phone 412×915 · Googlebot smartphone · Reload to apply"
   and "Cookies off" fit, and the workspace ends at the window's edge. (`status-chips-shrink-and-never-widen-the-chrome`,
   e2e `status-bar-fits-the-narrowest-window`)
