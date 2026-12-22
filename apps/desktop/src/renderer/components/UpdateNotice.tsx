@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { UPDATE_BAR_LABELS as labels, UPDATE_TRACK_LABEL } from '@app/specs/update-client.spec';
 import { requestHelpSheet, requestReleaseNotes } from '../help-palette';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { knownUpdate, updateActions, useUpdate } from '../hooks/useUpdate';
 import { AlertIcon, StopIcon } from '../icons';
 import { registerPaletteActions } from '../palette/registry';
@@ -52,6 +53,9 @@ export function UpdateNotice({ livePage, sheetOpen, openSheet }: {
   const view = updateBarView(state);
   const { slot, room } = useNoticeRoom(livePage && view.kind !== 'hidden');
   const trigger = useRef<HTMLButtonElement>(null);
+  // Main can take any of this away at any time (a download starts, a scheduled check hides it all): focus that
+  // was on it goes to the card's own button, else the trigger, else Settings under it, which is always there.
+  useFocusKept(slot, () => slot.current?.querySelector<HTMLElement>('.update-dismiss') ?? trigger.current ?? slot.current?.closest('.seo-rail')?.querySelector<HTMLElement>('.seo-rail-settings'));
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const visible = view.kind !== 'hidden';
   const expanded = visible && room !== 'rail' && !dismissed.has(view.key);
@@ -94,7 +98,6 @@ export function UpdateNotice({ livePage, sheetOpen, openSheet }: {
 // One card from the offer to the restart: its title, its track and its action change in place.
 function NoticeContent({ view, track, bounded, onDismiss }: { readonly view: Notice; readonly track: UpdateTrack | null; readonly bounded: boolean; readonly onDismiss: () => void }) {
   const [busy, setBusy] = useState(false);
-  const dismiss = useRef<HTMLButtonElement>(null);
   const act = (run: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
@@ -108,7 +111,7 @@ function NoticeContent({ view, track, bounded, onDismiss }: { readonly view: Not
           <p className="update-text" id="update-text" data-testid="update-text">
             {view.kind === 'available' ? labels.available : view.text}
           </p>
-          <button ref={dismiss} type="button" className="update-dismiss" data-testid="update-dismiss" aria-label={labels.dismiss} title={labels.dismiss} onClick={onDismiss}>
+          <button type="button" className="update-dismiss" data-testid="update-dismiss" aria-label={labels.dismiss} title={labels.dismiss} onClick={onDismiss}>
             <StopIcon />
           </button>
         </div>
@@ -135,11 +138,7 @@ function NoticeContent({ view, track, bounded, onDismiss }: { readonly view: Not
           <div className="update-actions">
             {view.kind === 'available' ? (
               <button type="button" className="update-button update-primary" data-testid="update-download" aria-disabled={busy || undefined}
-                onClick={(event) => {
-                  // The offer goes once the download starts, and this button with it: keep focus in the notice, where Escape closes it.
-                  if (document.activeElement === event.currentTarget) dismiss.current?.focus();
-                  act(updateActions.download);
-                }}>
+                onClick={() => act(updateActions.download)}>
                 {labels.download}
               </button>
             ) : (

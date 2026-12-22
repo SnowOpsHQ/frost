@@ -253,8 +253,10 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   before a byte arrived, is never Done, and a file that no longer matches when staging reads it again is a
   failed Check. Any other error has no track. Every
   state is said in words, never by colour alone.
-- **Scenario: update-notice-keeps-focus** (`update-notice.test.ts`) — Download goes away with the offer, so from the
-  keyboard focus moves to the close button before the download starts, and Escape still closes the notice. An
+- **Scenario: update-notice-keeps-focus** (`update-notice.test.ts`) — a focused control of the notice that goes away,
+  for whatever reason, hands focus on (`useFocusKept`): to the notice's close button while the card is open (Download
+  goes with its offer, and Escape still closes the notice), else to its button in the SEO Rail, else, when a scheduled
+  check takes the whole notice, to the rail's Settings gear. Focus anywhere else is left alone. An
   action that stays (Show file, Restart) is `aria-disabled` and guarded while it runs, never `disabled`. About
   frost's Updates do the same (`about-updates-keep-focus` in `about-view.test.ts`).
 - **Scenario: update-notice-release-notes** — with signed notes, Release notes opens About frost with

@@ -15,18 +15,23 @@ const { UpdateNotice } = await import('../components/UpdateNotice');
 
 let host: HTMLElement;
 let root: Root;
+/** The rail's Settings button, under the notice in the same rail. */
+let gear: HTMLElement;
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const show = (status: UpdateStatus) => {
   hoisted.state = { version: 1, currentVersion: '1.2.0', electronVersion: '', chromiumVersion: '', canStage: false, checks: 'off', lastCheckedAt: null, status } satisfies UpdateState;
-  act(() => root.render(createElement(UpdateNotice, { livePage: false, sheetOpen: false, openSheet: () => undefined })));
+  return act(async () => root.render(createElement(UpdateNotice, { livePage: false, sheetOpen: false, openSheet: () => undefined })));
 };
 const AVAILABLE: UpdateStatus = { kind: 'available', version: '1.3.0', notes: 'New.', releasedAt: '2026-10-28T00:00:00Z', required: false, size: 100 };
 
 beforeEach(() => {
-  hoisted.download.mockReset();
+  hoisted.download.mockReset().mockResolvedValue(undefined);
   hoisted.install.mockReset();
-  host = document.body.appendChild(document.createElement('div'));
-  root = createRoot(host);
+  host = document.body.appendChild(document.createElement('nav'));
+  host.className = 'seo-rail';
+  root = createRoot(host.appendChild(document.createElement('div')));
+  gear = host.appendChild(document.createElement('button'));
+  gear.className = 'tool seo-rail-settings';
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -34,15 +39,13 @@ afterEach(() => {
 });
 
 test('update-notice-keeps-focus', async () => {
-  show(AVAILABLE);
+  await show(AVAILABLE);
   const download = byId('update-download')!;
   download.focus();
-  let focused: Element | null = null;
-  hoisted.download.mockImplementation(async () => void (focused = document.activeElement));
   await act(async () => download.click());
-  // Download goes away with the offer: focus was already on the button that stays.
-  expect(focused).toBe(byId('update-dismiss'));
-  show({ kind: 'downloading', version: '1.3.0', bytes: 1, total: 100 });
+  expect(hoisted.download).toHaveBeenCalledOnce();
+  // Download goes away with the offer: focus goes to the button that stays.
+  await show({ kind: 'downloading', version: '1.3.0', bytes: 1, total: 100 });
   expect(byId('update-download')).toBeNull();
   expect(document.activeElement).toBe(byId('update-dismiss'));
   // So Escape still closes the notice, back to its button.
@@ -51,8 +54,33 @@ test('update-notice-keeps-focus', async () => {
   expect(document.activeElement).toBe(byId('update-trigger'));
 });
 
+test('update-notice-keeps-focus: a scheduled check takes the whole notice away', async () => {
+  // Nothing was clicked: main starts a check, and the offer, its card and its trigger all go.
+  for (const id of ['update-download', 'update-dismiss', 'update-trigger']) {
+    await show(AVAILABLE);
+    byId(id)!.focus();
+    expect(document.activeElement, id).toBe(byId(id));
+    await show({ kind: 'checking' });
+    expect(byId('update-trigger')).toBeNull();
+    expect(document.activeElement, id).toBe(gear);
+    // The offer comes back: focus stays where the user now is.
+    await show(AVAILABLE);
+    expect(document.activeElement, id).toBe(gear);
+  }
+  // Another check found nothing, or focus elsewhere: left alone.
+  const other = host.appendChild(document.createElement('button'));
+  other.focus();
+  await show({ kind: 'checking' });
+  expect(document.activeElement).toBe(other);
+  // The card alone goes (a download that ends in an error has no buttons but Dismiss, which stays).
+  await show({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' });
+  byId('update-show-file')!.focus();
+  await show({ kind: 'error', reason: 'disk', version: '1.3.0' });
+  expect(document.activeElement).toBe(byId('update-dismiss'));
+});
+
 test('update-notice-keeps-focus: an action that stays is never disabled, only guarded', async () => {
-  show({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' });
+  await show({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' });
   const file = byId('update-show-file') as HTMLButtonElement;
   file.focus();
   let finish = () => undefined as void;
