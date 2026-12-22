@@ -1,19 +1,25 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { HistoryVisitAnswer, JumpBackInAnswer } from '@app/ipc-contract';
-import { ADDRESS_PROMPT, JUMP_BACK_IN_TITLE } from '@app/specs/browser-polish.spec';
+import { ADDRESS_PROMPT, JUMP_BACK_IN_TITLE, JUMP_OTHER_SITES_TITLE } from '@app/specs/browser-polish.spec';
 import { EXPLORE_FROST } from '@app/specs/help.spec';
 import { requestHelpSheet } from '../help-palette';
-import { monogram, visitHost, visitLabel } from '../history-view';
+import { auditMark, auditTime, auditWords } from '../audit-summary-view';
+import { groupBySite, visitHost, visitLabel, visitPath, type JumpGroup } from '../history-view';
 import { useAddressInput } from '../hooks/useAddressInput';
-import { FrostAppIcon, SearchIcon } from '../icons';
+import { AnswersIcon, CrawlIcon, FrostAppIcon, HistoryIcon, ProjectsIcon, SearchIcon } from '../icons';
 import { actions } from '../ipc';
 import { isolatedTooltip } from '../seo-view';
+import { openAiAnswers } from './ai-answers/ai-answers-sheet';
+import { openProjects } from './changes/projects-sheet';
+import { openCrawl } from './crawl/crawl-sheet';
+import { StatusMark } from './StatusMark';
 import '../help.css';
+import '../start.css';
 
 // An empty tab's start view in the browser chrome (`App.tsx`; spec `browser-chrome.feature.md`, Layout). Styling is in
-// the bundled styles.css and help.css (strict CSP). "Jump back in" (spec `browser-polish.feature.md`, New-tab page):
-// the most visited and recent pages from the local `recent_visits`, as frost-drawn tiles (a monogram,
-// the title and the host as text; no favicon, nothing remote); a tile opens its page in this tab.
+// the bundled styles.css, start.css and help.css (strict CSP). "Jump back in" (spec `browser-polish.feature.md`, New-tab page):
+// the most visited and recent pages from the local `recent_visits`, grouped by site, as tiles (the title, the path or
+// host and the page's last audit result, as text; no favicon, nothing remote); a tile opens its page in this tab.
 // UI polish round 2 (`browser-polish.feature.md`, New-tab page): a search field under the wordmark, on the
 // address bar's own path (`useAddressInput`); it never takes focus by itself (the address bar keeps the caret).
 
@@ -30,21 +36,67 @@ function StartSearch({ tabId }: { readonly tabId: number | undefined }) {
   );
 }
 
-function Tile({ visit }: { readonly visit: HistoryVisitAnswer }) {
+const TOOLS = [
+  { label: 'Projects', Icon: ProjectsIcon, open: () => openProjects() },
+  { label: 'Site Crawl', Icon: CrawlIcon, open: () => openCrawl() },
+  { label: 'AI Answers', Icon: AnswersIcon, open: () => openAiAnswers() },
+  { label: 'History', Icon: HistoryIcon, open: () => void actions.showHistory() },
+] as const;
+
+/** One page: where it is, its host, or its path under its site's heading and where the host is already its title. */
+function Tile({ visit, underSite }: { readonly visit: HistoryVisitAnswer; readonly underSite: boolean }) {
+  const audit = visit.auditSummary;
   return (
     <li>
       <button type="button" className="jump-tile" data-testid="jump-tile" data-url={visit.url} title={isolatedTooltip(visit.url)} onClick={() => void actions.navigate(visit.url)}>
-        <span className="jump-monogram" aria-hidden="true">
-          {monogram(visit.url)}
-        </span>
         <bdi className="jump-label" dir="auto">
           {visitLabel(visit)}
         </bdi>
-        <bdi className="jump-host" dir="auto">
-          {visitHost(visit.url)}
+        <bdi className="jump-place" dir="ltr">
+          {underSite || visit.title.trim() === '' ? visitPath(visit.url) : visitHost(visit.url)}
         </bdi>
+        {audit ? (
+          <span className="jump-audit">
+            <StatusMark status={auditMark(audit)} />
+            <span className="jump-audit-text">{auditWords(audit)}</span>
+            <span className="visually-hidden">, audited </span>
+            <time dateTime={new Date(audit.auditedAt).toISOString()}>{auditTime(audit.auditedAt, Date.now())}</time>
+          </span>
+        ) : null}
       </button>
     </li>
+  );
+}
+
+function JumpBackIn({ groups }: { readonly groups: readonly JumpGroup[] }) {
+  const [first] = groups;
+  return (
+    <section className="jump" data-testid="jump-back-in" aria-labelledby="jump-title">
+      <div className="jump-heading">
+        <h2 className="jump-title" id="jump-title">
+          {JUMP_BACK_IN_TITLE}
+        </h2>
+        {first?.host ? (
+          <bdi className="jump-site" id="jump-site-0" title={isolatedTooltip(first.host)}>
+            {first.host}
+          </bdi>
+        ) : null}
+      </div>
+      {groups.map(({ host, visits }, i) => (
+        <Fragment key={host ?? ''}>
+          {i > 0 ? (
+            <h3 className="jump-site" id={`jump-site-${i}`} title={host ? isolatedTooltip(host) : undefined}>
+              <bdi>{host ?? JUMP_OTHER_SITES_TITLE}</bdi>
+            </h3>
+          ) : null}
+          <ul className="jump-tiles" aria-labelledby={i === 0 && host === null ? 'jump-title' : `jump-site-${i}`}>
+            {visits.map((visit) => (
+              <Tile key={visit.url} visit={visit} underSite={host !== null} />
+            ))}
+          </ul>
+        </Fragment>
+      ))}
+    </section>
   );
 }
 
@@ -108,17 +160,16 @@ export function StartView({ tabId }: { readonly tabId?: number | undefined }) {
       <FrostAppIcon className="start-mark" />
       <h1 className="start-wordmark">frost</h1>
       <StartSearch tabId={tabId} />
+      <div className="start-tools" data-testid="start-tools" role="group" aria-label="frost tools">
+        {TOOLS.map(({ label, Icon, open }) => (
+          <button key={label} type="button" className="panel-button" onClick={open}>
+            <Icon />
+            {label}
+          </button>
+        ))}
+      </div>
       {visits.length > 0 ? (
-        <section className="jump" data-testid="jump-back-in" aria-labelledby="jump-title">
-          <h2 className="jump-title" id="jump-title">
-            {JUMP_BACK_IN_TITLE}
-          </h2>
-          <ul className="jump-tiles">
-            {visits.map((visit) => (
-              <Tile key={visit.url} visit={visit} />
-            ))}
-          </ul>
-        </section>
+        <JumpBackIn groups={groupBySite(visits)} />
       ) : tiles ? <StartInvitation key={tabId} /> : null}
     </section>
   );

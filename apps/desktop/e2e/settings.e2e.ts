@@ -562,6 +562,9 @@ test('export-diagnostics-saves-reviewed-report', async () => {
     await expect(text).toContainText('[url]');
     const shown = (await text.textContent()) ?? '';
     expect(shown).toContain('fetch failed for [url] for [email] in [path]');
+    // The report scrolls in its own frame: Save and what never happens to it stay in view.
+    await expect(sheet.getByText(DIAGNOSTICS_TEXT.neverSent)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('diagnostics-save')).toBeInViewport({ ratio: 1 });
 
     await page.getByTestId('diagnostics-save').click();
     await expect(page.getByTestId('diagnostics-note')).toHaveText(DIAGNOSTICS_TEXT.notes.saved);

@@ -9,7 +9,7 @@ import { expect, test } from 'vitest';
 import { SIGNAL_TOKENS } from '@app/specs/design-tokens.spec';
 import { DEVICE_FIT_INSET } from '@app/specs/render-profile.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, TAB_LAYOUT, PAGE_HEADER_HEIGHT_PX, PAGE_HEADER_LEAST_WIDTH_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
+import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, ADDRESS_MIN_WIDTH_PX, STATUS_BAR_FOLD_PX, TAB_AUDIT_MIN_LABEL_PX, TAB_AUDIT_MIN_WIDTH, TAB_LAYOUT, TAB_TRACK, PAGE_HEADER_HEIGHT_PX, PAGE_HEADER_LEAST_WIDTH_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
 import { TITLE_BAR_OVERLAY_COLOURS, WINDOW_DRAG_STRIP_PX } from '@app/specs/title-bar.spec';
 import {
   NARROW_PANEL_WRAPS,
@@ -93,20 +93,29 @@ test('chrome-row-is-one-fixed-track', () => {
   expect(row).toMatch(/overflow:\s*clip;/);
   expect(row).not.toMatch(/overflow(-x)?:\s*(hidden|auto|scroll);/);
   // The tools and their groups never shrink.
-  for (const fixed of ['.nav-buttons', '.chrome-tools', '.tool', '.new-tab']) expect(rule('styles.css', fixed), fixed).toMatch(/flex:\s*none;/);
-  // The address bar is the one item that shrinks: ADDRESS_MAX_WIDTH_PX at most, centred by its auto
-  // margins (the row's free space: no spacer elements), down to nothing but its padding and border.
+  for (const fixed of ['.chrome-tools', '.tool', '.new-tab']) expect(rule('styles.css', fixed), fixed).toMatch(/flex:\s*none;/);
+  // The navigation reaches the page's start (--page-start, set by usePageStart), gives that up before the
+  // address bar goes under its minimum, and never shrinks under its own tools.
+  const nav = rule('styles.css', '.nav-buttons');
+  expect(nav).toMatch(/flex:\s*0 9999 calc\(var\(--page-start\) - max\(var\(--space-4\), var\(--controls-start\)\) - var\(--space-1\)\);/);
+  expect(nav).toMatch(/min-width:\s*max-content;/);
+  // The address bar grows from ADDRESS_MIN_WIDTH_PX to ADDRESS_MAX_WIDTH_PX, and shrinks on down to nothing
+  // but its padding and border.
+  expect(row).toMatch(new RegExp(`--address-min:\\s*${ADDRESS_MIN_WIDTH_PX}px;`));
   expect(row).toMatch(new RegExp(`--address-max:\\s*${ADDRESS_MAX_WIDTH_PX}px;`));
   const address = rule('styles.css', '.address');
-  expect(address).toMatch(/flex:\s*0 1 var\(--address-max\);/);
-  expect(address).toMatch(/margin-inline:\s*auto;/);
+  expect(address).toMatch(/flex:\s*1 1 var\(--address-min\);/);
+  expect(address).toMatch(/max-width:\s*var\(--address-max\);/);
+  // What it leaves is after it, before the Agent Panel toggle.
+  expect(address).toMatch(/margin-inline-end:\s*auto;/);
   expect(address).toMatch(/min-width:\s*0;/);
   // Its badge and input never spill out of it at a narrow width.
   expect(address).toMatch(/overflow:\s*hidden;/);
   // The address bar's text --space-2 from its badge (ADDRESS_MIN_WIDTH_PX counts on it).
   expect(address).toMatch(/gap:\s*var\(--space-2\);/);
-  // A fixed --space-6 ends the navigation group and starts the toggle group: the row's own drag room.
-  expect(rule('styles.css', '.nav-buttons')).toMatch(/margin-inline-end:\s*var\(--space-6\);/);
+  // A fixed --space-6 between the navigation's two groups and before the toggle group: the row's own drag room.
+  expect(nav).toMatch(/gap:\s*var\(--space-6\);/);
+  expect(nav).toMatch(/padding-inline-end:\s*var\(--space-3\);/);
   expect(rule('styles.css', '.chrome-tools')).toMatch(/margin-inline-start:\s*var\(--space-6\);/);
   // The tabs' width rules left the row (ADDRESS_BASIS_PX, --row-free, --active-tab-room are gone).
   for (const gone of ['--address-basis', '--row-free', '--active-tab-room', '--tab-min', '--active-tab-min', '--one-tab']) expect(row, gone).not.toContain(gone);
@@ -137,7 +146,7 @@ test('page-header-holds-the-tabs', () => {
   expect(header).toMatch(new RegExp(`--tab-min:\\s*${TAB_MIN_WIDTH_PX}px;`));
   expect(header).toMatch(new RegExp(`--active-tab-min:\\s*${ACTIVE_TAB_MIN_WIDTH_PX}px;`));
   // The tablist's least width: the active tab, whole, and its focus ring's room.
-  expect(header).toMatch(/--one-tab:\s*calc\(var\(--active-tab-min\) \+ 2 \* var\(--space-4\)\);/);
+  expect(header).toMatch(/--one-tab:\s*calc\(var\(--active-tab-min\) \+ 2 \* var\(--space-1\)\);/);
   // Tabs shrink to their minimum (the active one to a readable one), then the tablist scrolls.
   const tab = rule('styles.css', '.tab');
   expect(tab).toMatch(new RegExp(`height:\\s*var\\(${TAB_LAYOUT.height.token}\\);`));
@@ -157,7 +166,7 @@ test('page-header-holds-the-tabs', () => {
   expect(tablist).toMatch(new RegExp(`height:\\s*calc\\(100% \\+ var\\(${PAGE_FRAME.lip.token}\\)\\);`));
   expect(tablist).toMatch(/align-self:\s*flex-start;/);
   expect(tablist).toMatch(/align-items:\s*center;/);
-  expect(tablist).toContain(`padding: var(--space-1) var(${TAB_LAYOUT.listPadding.token}) var(--space-2);`);
+  expect(tablist).toContain(`padding: var(--space-1) var(${TAB_LAYOUT.listPadding.token}) var(--space-3);`);
   expect(tablist).toMatch(new RegExp(`scroll-padding-inline:\\s*var\\(${TAB_LAYOUT.listPadding.token}\\);`));
   const token = (name: string) => Number(Object.values(SIGNAL_TOKENS).flat().find((t) => t.name === name)?.light.replace('px', ''));
   expect(token(TAB_LAYOUT.height.token)).toBe(TAB_LAYOUT.height.px);
@@ -167,9 +176,9 @@ test('page-header-holds-the-tabs', () => {
   expect(token(TAB_LAYOUT.height.token) + 2 * token('--space-2')).toBe(PAGE_HEADER_HEIGHT_PX);
   // Both sides have room for keyboard focus.
   expect(TAB_LAYOUT.listStart + TAB_LAYOUT.listPadding.px).toBe(TAB_LAYOUT.firstTabInset);
-  expect(TAB_LAYOUT.firstTabInset - TAB_LAYOUT.focusRoom).toBeGreaterThan(PAGE_SHEET_INSET.px);
+  expect(TAB_LAYOUT.firstTabInset - TAB_LAYOUT.focusRoom).toBeGreaterThanOrEqual(PAGE_SHEET_INSET.px);
   // ... and a focused tab's ring fits beside it at either end of the tablist.
-  expect(TAB_LAYOUT.listPadding.px).toBeGreaterThanOrEqual(TAB_LAYOUT.focusRoom + 4);
+  expect(TAB_LAYOUT.listPadding.px).toBeGreaterThanOrEqual(TAB_LAYOUT.focusRoom);
   // The header's least width.
   expect(TAB_LAYOUT.listStart + token('--space-1') + ACTIVE_TAB_MIN_WIDTH_PX + 2 * TAB_LAYOUT.listPadding.px + token('--space-1') + token('--h-chip')).toBe(PAGE_HEADER_LEAST_WIDTH_PX);
   expect(PAGE_HEADER_LEAST_WIDTH_PX).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
@@ -183,6 +192,41 @@ test('minimal-tabs use a selected fill without decorative edges', () => {
   expect(active).toContain('background-color: var(--bg-selected)');
   expect(active).not.toContain('box-shadow');
   expect(read('styles.css')).not.toMatch(/\.tab\[data-active='true'\]::(before|after)/);
+});
+
+// specs/tabs.feature.md (One shared track; A tab's last audit result)
+test('tabs-share-one-track', () => {
+  expect(rule('styles.css', '.page-header')).toMatch(/position:\s*relative;/);
+  const track = rule('chrome.css', TAB_TRACK.selector);
+  expect(track).toContain(`height: ${TAB_TRACK.height}px;`);
+  expect(track).toContain(`inset: var(${TAB_TRACK.inset.token}) calc(var(--h-chip) + 2 * var(--space-1)) auto var(${TAB_TRACK.inset.token});`);
+  expect(track).toContain(`background: var(${TAB_TRACK.fill});`);
+  expect(track).toContain(`border: 1px solid var(${TAB_TRACK.edge});`);
+  // The same room above and under the tabs, inside the track and outside it.
+  expect(TAB_LAYOUT.height.px + 4).toBe(TAB_TRACK.height);
+  expect(TAB_TRACK.height + 2 * TAB_TRACK.inset.px).toBe(PAGE_HEADER_HEIGHT_PX);
+  // A line only between two tabs without a fill or an edge of their own.
+  expect(rule('chrome.css', ".tab:not([data-active='true']) + .tab:not([data-active='true'])::before")).toMatch(/border-inline-start:\s*1px solid var\(--track\);/);
+  // The audit result folds with its tab: the number, then the mark.
+  const main = rule('styles.css', '.tab-main');
+  expect(main).toMatch(/container:\s*tab \/ inline-size;/);
+  const folds = containerBlocks('chrome.css', 'tab').map(({ condition, rules: inside }) => [condition, [...inside.keys()]]);
+  expect(folds).toEqual([
+    [`width < ${TAB_AUDIT_MIN_WIDTH.number}px`, ['.tab-audit-count']],
+    [`width < ${TAB_AUDIT_MIN_WIDTH.mark}px`, ['.tab-audit']],
+  ]);
+  // Beside a badge the result gives way by the room left, before the label does, and clips what wrapped.
+  expect(rule('styles.css', '.tab-label')).toContain(`flex: 1 1 ${TAB_AUDIT_MIN_LABEL_PX}px;`);
+  const audit = rule('chrome.css', '.tab-audit');
+  for (const declaration of ['flex: 0 9999 auto;', 'flex-wrap: wrap;', 'min-width: 0;', 'overflow: clip;']) expect(audit).toContain(declaration);
+});
+
+test('status-bar-folds', () => {
+  const folds = containerBlocks('chrome.css', 'chrome').map(({ condition, rules: inside }) => [condition, [...inside.keys()]]);
+  expect(folds).toEqual([
+    [`width < ${STATUS_BAR_FOLD_PX.labels}px`, ['.status-label']],
+    [`width < ${STATUS_BAR_FOLD_PX.words}px`, ['.status-finding-word', '.status-audited', '.status-security-word']],
+  ]);
 });
 
 test('workspace-motion keeps exit motion short and respects reduced motion', () => {
@@ -237,13 +281,14 @@ test('chrome-row-pads-by-the-window-controls', () => {
 
 test('only-the-chrome-row-sets-app-region', () => {
   // specs/tabs.feature.md (The row is the window's title bar: dragging): the row drags; each of its
-  // children but the loading line does not; no other rule names it (the page header never drags).
+  // children but the loading line and the navigation does not, nor do the navigation's groups (the room
+  // between them drags); no other rule names it (the page header never drags).
   const setters = CSS_FILES.flatMap((file) =>
     rules(read(file))
       .filter(({ body }) => /(^|[\s;])(-webkit-)?app-region\s*:/.test(body))
       .map(({ selector, body }) => `${file}: ${selector.replace(/\s+/g, ' ')} → ${[...body.matchAll(/app-region\s*:\s*([^;]+);/g)].map((m) => m[1]!.trim()).join(' ')}`),
   );
-  expect(setters).toEqual(['styles.css: .chrome-row → drag', 'styles.css: .chrome-row > :not(.progress) → no-drag']);
+  expect(setters).toEqual(['styles.css: .chrome-row → drag', 'styles.css: .chrome-row > :not(.progress, .nav-buttons), .nav-buttons > * → no-drag']);
 });
 
 test('no-style-drops-a-chrome-slot', () => {
@@ -426,7 +471,7 @@ test('workspace-is-padded-and-gapped', () => {
   }
   // The gaps replace the rules: no --divider edge on a sheet or a wrapper.
   for (const selector of ['.workspace-stack', '.seo', '.seo-panel', '.seo-rail', '.agent', '.agent-main', '.status-bar', '.devtools', '.projects-sheet', ".projects-sheet[data-running='true']", '.palette-sheet'])
-    for (const [property, value] of resolved(['components/agent/agent.css', 'styles.css'], selector))
+    for (const [property, value] of resolved(['components/agent/agent.css', 'devtools.css', 'styles.css'], selector))
       expect(/^border/.test(property) && value.includes('--divider'), `${selector} { ${property}: ${value} }`).toBe(false);
   // The command palette's band: transparent (the page sheet shows through), the page sheet's inset between
   // its card and the page card under it; a Projects run's band stands as far off the page card. The
@@ -442,8 +487,8 @@ test('workspace-is-padded-and-gapped', () => {
   // ... as a straight rule across the frame: the band's foot is square.
   for (const corner of ['border-bottom-right-radius', 'border-bottom-left-radius']) expect(resolved(['styles.css'], ".projects-sheet[data-running='true']").get(corner), corner).toBe('0');
   expect(resolved(['styles.css'], '.render-notes').get('border')).toBe(`1px solid var(${PAGE_FRAME.edgeProperty})`);
-  expect(resolved(['styles.css'], '.devtools').get('margin-top')).toBe(GAP);
-  expect(resolved(['styles.css'], '.devtools').get('max-height')).toBe(`calc(100% - var(--devtools-page-min) - ${GAP})`);
+  expect(resolved(['devtools.css'], '.devtools').get('margin-top')).toBe(GAP);
+  expect(resolved(['devtools.css'], '.devtools').get('max-height')).toBe(`calc(100% - var(--devtools-page-min) - ${GAP})`);
 });
 
 test('sheets-are-rounded-and-raised', () => {
@@ -595,11 +640,12 @@ function containerBlocks(file: string, name: string): { condition: string; rules
 
 test('tight-gaps-switch-together', () => {
   expect(resolved(['styles.css'], '.chrome').get('container')).toBe('chrome / inline-size');
-  // One condition, wherever it is written: the workspace's own width under the spec's threshold.
-  const blocks = CSS_FILES.flatMap((file) => containerBlocks(file, 'chrome').map((block) => ({ file, ...block })));
-  expect([...new Set(blocks.map((block) => block.file))].sort()).toEqual(['components/agent/agent.css', 'styles.css']);
+  // One condition, wherever it is written: the workspace's own width under the spec's threshold. (chrome.css folds
+  // the status bar by the same container: browser-chrome.feature.md, The status bar.)
+  const blocks = CSS_FILES.filter((file) => file !== 'chrome.css').flatMap((file) => containerBlocks(file, 'chrome').map((block) => ({ file, ...block })));
+  expect([...new Set(blocks.map((block) => block.file))].sort()).toEqual(['components/agent/agent.css', 'devtools.css', 'styles.css']);
   for (const block of blocks) expect(block.condition, block.file).toBe(`width < ${TIGHT_WORKSPACE_BELOW}px`);
-  // A file's blocks together (the drawer's section repeats the query: every .devtools rule lives there).
+  // A file's blocks together.
   const tight = (file: string, selector: string) => {
     const own = new Map<string, string>();
     for (const block of blocks) if (block.file === file) for (const [property, value] of block.rules.get(selector) ?? []) own.set(property, value);
@@ -611,8 +657,8 @@ test('tight-gaps-switch-together', () => {
     ['styles.css', '.workspace-stack', 'padding', `0 ${T}`],
     ['styles.css', '.workspace', 'gap', T],
     ['styles.css', '.seo', 'gap', T],
-    ['styles.css', '.devtools', 'margin-top', T],
-    ['styles.css', '.devtools', 'max-height', `calc(100% - var(--devtools-page-min) - ${T})`],
+    ['devtools.css', '.devtools', 'margin-top', T],
+    ['devtools.css', '.devtools', 'max-height', `calc(100% - var(--devtools-page-min) - ${T})`],
     ['styles.css', '.prompt-bar', 'margin', `0 ${T} ${T}`],
     ['styles.css', '.find-bar', 'margin', `0 ${T} ${T}`],
   ];

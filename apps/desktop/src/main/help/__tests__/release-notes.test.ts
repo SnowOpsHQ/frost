@@ -56,10 +56,11 @@ describe('release notes', () => {
 
   test('release-note-highlights', () => {
     const valid = (highlight: unknown) => ReleaseNotesSchema.safeParse({ releases: [{ ...bundledJson.releases[0], items: [highlight, 'Plain text'] }] }).success;
-    const highlight = { icon: 'theme', lead: 'Themes', text: 'x'.repeat(RELEASE_NOTES_LIMITS.maxItemChars - 'Themes '.length) };
+    const highlight = { lead: 'Themes', text: 'x'.repeat(RELEASE_NOTES_LIMITS.maxItemChars - 'Themes '.length) };
     expect(valid(highlight)).toBe(true);
     expect(valid({ ...highlight, text: highlight.text + 'x' })).toBe(false);
-    expect(valid({ ...highlight, icon: 'https://example.com/icon' })).toBe(false);
+    expect(valid({ ...highlight, note: true })).toBe(true);
+    expect(valid({ ...highlight, icon: 'theme' })).toBe(false);
     expect(valid({ ...highlight, lead: 'Two\nX' })).toBe(false);
   });
 

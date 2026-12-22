@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 // Spec: specs/tabs.spec.ts (CHROME_ROW, PAGE_HEADER)
-// Acceptance: specs/tabs.feature.md (Renderer: chrome-row-dom-order, page-header-dom-order)
+// Acceptance: specs/tabs.feature.md (Renderer: chrome-row-dom-order, page-header-dom-order, address-audit-opens-overview,
+// address-names-the-site, tab-shows-its-audit-result)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
-import { CHROME_ROW, PAGE_HEADER } from '@app/specs/tabs.spec';
+import { DEFAULT_TAB_OVERRIDES } from '@app/specs/render-profile.spec';
+import { pageAuditSummary } from '@app/specs/audit-summary.spec';
+import { ADDRESS_AUDIT, CHROME_ROW, PAGE_HEADER } from '@app/specs/tabs.spec';
 
 // Every call to main waits for ever: these tests look at the DOM only.
 vi.mock('../ipc', () => {
@@ -38,9 +41,10 @@ const tab = (id: number): TabState =>
 
 const stateOf = (tabs: number) => ({ tabs: Array.from({ length: tabs }, (_, i) => tab(i + 1)), activeTabId: 1, focusAddressBarSeq: 0 }) as unknown as BrowserState;
 
-function renderRow(tabs: number): HTMLElement {
+const openOverview = vi.fn();
+function renderRow(tabs: number, active?: TabState): HTMLElement {
   const agent = { state: null, open: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
-  act(() => root.render(createElement(ChromeRow, { state: stateOf(tabs), tab: undefined, sidebarOpen: false, onToggleSidebar: () => undefined, agent })));
+  act(() => root.render(createElement(ChromeRow, { state: stateOf(tabs), tab: active, sidebarOpen: false, onToggleSidebar: () => undefined, onOpenOverview: openOverview, agent })));
   return host.querySelector<HTMLElement>('[data-testid="chrome-row"]')!;
 }
 
@@ -63,7 +67,14 @@ test('chrome-row-dom-order', () => {
   // The tabs and New tab are the page header's, not the row's.
   for (const id of PAGE_HEADER) expect(row.querySelector(`[data-testid="${id}"]`), id).toBeNull();
   expect(row.querySelector('[role="tablist"]')).toBeNull();
-  // Two groups of tools round the address bar's box, each a child of the row (so each is `no-drag`).
+  // The navigation's two groups hold every tool of it (each group is `no-drag`, the room between them drags).
+  const groups = [...row.querySelectorAll('.nav-buttons > [role="group"]')];
+  expect(groups.map((group) => [group.getAttribute('aria-label'), [...group.querySelectorAll('button')].map((button) => button.dataset.testid)])).toEqual([
+    ['Panels', ['seo-toggle', 'projects-open']],
+    ['Page navigation', ['back', 'forward', 'reload']],
+  ]);
+  expect(row.querySelectorAll('.nav-buttons button').length).toBe(5);
+  // The tools round the address bar's box, each a child of the row.
   const address = row.querySelector('.address')!;
   expect(address.parentElement).toBe(row);
   expect(address.previousElementSibling?.classList.contains('nav-buttons')).toBe(true);
@@ -76,6 +87,66 @@ test('chrome-row-dom-order', () => {
   expect(control.tagName).toBe('BUTTON');
   expect(control.nextElementSibling?.className).toBe('render-control-divider');
   expect(control.compareDocumentPosition(address.querySelector('input')!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+});
+
+const summary = (error: number, warning: number, info = 0) => pageAuditSummary({ error, warning, info }, Date.now())!;
+const page = (over: Partial<TabState>): TabState => ({ ...tab(1), url: 'http://kitchen.example/guide?a=1', documentSeq: 1, renderProfile: null, tabOverrides: DEFAULT_TAB_OVERRIDES, overridesStatus: 'active', ...over }) as TabState;
+
+test('address-audit-opens-overview', () => {
+  openOverview.mockClear();
+  const audit = (row: HTMLElement) => row.querySelector<HTMLButtonElement>(`[data-testid="${ADDRESS_AUDIT}"]`);
+  expect(audit(renderRow(1, page({})))).toBeNull();
+  let button = audit(renderRow(1, page({ auditSummary: summary(1, 2, 4) })))!;
+  expect(button.parentElement?.lastElementChild).toBe(button);
+  expect(button.previousElementSibling?.contains(host.querySelector('[data-testid="address"]'))).toBe(true);
+  expect(button.textContent).toBe('3 to fix');
+  expect(button.querySelector('.status-mark')?.getAttribute('data-status')).toBe('error');
+  expect(button.getAttribute('aria-label')).toBe('3 to fix: 1 error, 2 warnings. Open Overview');
+  expect(button.title).toBe('1 error, 2 warnings. Open Overview');
+  act(() => button.click());
+  expect(openOverview).toHaveBeenCalledOnce();
+  // A notice is not to fix.
+  button = audit(renderRow(1, page({ auditSummary: summary(0, 0, 4) })))!;
+  expect(button.textContent).toBe('Nothing to fix');
+  expect(button.querySelector('.status-mark')?.getAttribute('data-status')).toBe('pass');
+  expect(button.getAttribute('aria-label')).toBe('Nothing to fix. Open Overview');
+});
+
+test('address-names-the-site', () => {
+  const url = () => host.querySelector<HTMLElement>('.address-url');
+  const input = () => host.querySelector<HTMLInputElement>('[data-testid="address"]')!;
+  renderRow(1, page({}));
+  expect(url()!.textContent).toBe(input().value);
+  expect(url()!.querySelector('b')!.textContent).toBe('kitchen.example');
+  expect(url()!.getAttribute('aria-hidden')).toBe('true');
+  expect(host.querySelector('.address-security')?.textContent).toBe('Not secure');
+  // The host in the path or the credentials is not the site.
+  renderRow(1, page({ url: 'https://a.example:8443/a.example' }));
+  expect([url()!.textContent, url()!.querySelector('b')!.textContent]).toEqual(['https://a.example:8443/a.example', 'a.example:8443']);
+  expect(host.querySelector('.address-security')).toBeNull();
+  // A draft is the field's own text.
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  act(() => {
+    input().focus();
+    setValue.call(input(), 'two words');
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(url()).toBeNull();
+  renderRow(1, page({ url: '' }));
+  expect(url()).toBeNull();
+});
+
+test('tab-shows-its-audit-result', () => {
+  const state = { tabs: [page({ title: 'Guide', auditSummary: summary(0, 3) }), { ...page({ title: 'Clean', auditSummary: summary(0, 0, 2) }), id: 2 }, { ...page({ title: 'New' }), id: 3 }], activeTabId: 3, focusAddressBarSeq: 0 } as unknown as BrowserState;
+  act(() => root.render(createElement(PageHeader, { state, tab: undefined })));
+  const tabs = [...host.querySelectorAll<HTMLElement>('[data-testid="tab"]')];
+  const facts = tabs.map((el) => [el.title, el.querySelector('.tab-audit')?.textContent, el.querySelector('.tab-audit .status-mark')?.getAttribute('data-status'), el.querySelector('.tab-audit')?.getAttribute('aria-hidden')]);
+  expect(facts).toEqual([
+    ['Guide', '3', 'warning', 'true'],
+    ['Clean', '', 'pass', 'true'],
+    ['New', undefined, undefined, undefined],
+  ]);
+  expect(tabs.map((el) => [...el.querySelectorAll('.visually-hidden')].map((part) => part.textContent))).toEqual([[', 3 to fix'], [', nothing to fix'], []]);
 });
 
 test('page-header-dom-order', () => {
