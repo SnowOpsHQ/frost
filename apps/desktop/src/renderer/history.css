@@ -183,6 +183,7 @@
 
 /* The inline padding is room for the chosen row's edge and the focus ring. */
 .history-list {
+  container: history-list / inline-size;
   min-height: 0;
   padding: 0 var(--space-4) var(--space-6) var(--space-1);
   overflow-y: auto;
@@ -452,7 +453,7 @@
   }
 }
 
-/* A narrow page column: the search takes its own row, and a row's notes a line under its address. */
+/* A narrow page column: the search takes its own row. */
 @container history (max-width: 440px) {
   .history-search {
     flex-basis: 100%;
@@ -463,7 +464,11 @@
   .history-close {
     margin-inline-start: auto;
   }
+}
 
+/* A narrow list, whatever the sheet's width (the details beside it take up to 380px): a row's notes go on a
+   line under its address, so its title keeps its room. */
+@container history-list (max-width: 440px) {
   .history-row {
     flex-wrap: wrap;
     row-gap: 0;

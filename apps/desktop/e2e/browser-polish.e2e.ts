@@ -508,6 +508,55 @@ test('history-project-filter-and-clear-hour', async () => {
   await expect(history()).toHaveCount(0);
 });
 
+// specs/browser-polish.feature.md — List and details: a row's title keeps its room at every sheet width.
+test('history-row-keeps-its-title', async () => {
+  const url = `${site.origin}/h/papaya`;
+  await go(url);
+  await contentsIdAt(url);
+  await menu(HISTORY_MENU_ID);
+  const row = page.locator(`[data-testid="history-row"][data-url="${url}"]`);
+  await expect(row).toBeVisible();
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  /** The sheet at `wanted` px wide, then the row with both notes: the title's and the address's width, and whether any two parts overlap. */
+  const at = async (wanted: number) => {
+    const { width, inner } = await history().evaluate((el) => ({ width: el.clientWidth, inner: innerWidth }));
+    await page.setViewportSize({ width: inner + wanted - width, height: 800 });
+    await expect.poll(() => history().evaluate((el) => el.clientWidth)).toBe(wanted);
+    return row.evaluate((el) => {
+      // The widest a row gets: a change count and an audit beside the time (this page has neither, or only the audit).
+      const note = (className: string, text: string) => {
+        const span = document.createElement('span');
+        span.className = className;
+        span.textContent = text;
+        el.insertBefore(span, el.querySelector('.history-time'));
+        return span;
+      };
+      const added = [note('history-changes', '12 changes'), ...(el.querySelector('.history-audit') ? [] : [note('history-audit', '12 to fix')])];
+      const boxes = [...el.children].map((child) => child.getBoundingClientRect());
+      const page = el.querySelector('.history-page')!.getBoundingClientRect().width;
+      const outer = el.getBoundingClientRect();
+      const overlap = boxes.some((a, i) => boxes.some((b, j) => i < j && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
+      const outside = boxes.some((box) => box.right > outer.right + 1 || box.left < outer.left - 1);
+      for (const span of added) span.remove();
+      return { page, overlap, outside };
+    });
+  };
+  try {
+    if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) === 'true') await page.getByTestId('seo-toggle').click();
+    // Just above the width where the details go under the list, where the list is narrowest beside them.
+    for (const width of [681, 760, 840, 900, 1000]) {
+      const found = await at(width);
+      expect(found, `${width}px`).toMatchObject({ overlap: false, outside: false });
+      expect(found.page, `${width}px`).toBeGreaterThanOrEqual(110);
+    }
+  } finally {
+    await page.setViewportSize(before);
+    if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+  }
+  await page.keyboard.press('Escape');
+  await expect(history()).toHaveCount(0);
+});
+
 test('d-prefix-searches-duckduckgo', async () => {
   await stubHttps();
   try {

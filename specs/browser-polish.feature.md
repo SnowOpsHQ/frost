@@ -67,8 +67,10 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   listed visit is chosen until another is, and again when the chosen one is no longer listed. A row shows
   the title, the address, the change count, the time, and the page's last audit in a mark with words
   ("3 to fix", "Nothing to fix", as every surface says it: `audit-summary.feature.md`); a page never
-  audited shows nothing there. In a narrow sheet these two go on a line under the address.
-  (`history-hides-nothing-when-narrow`)
+  audited shows nothing there. In a list too narrow for the change count, the audit and the time beside a
+  readable title (440px of the list's own width: beside the details it is narrow in a wide sheet too), the
+  first two go on a line under the address. (`history-hides-nothing-when-narrow`, e2e
+  `history-row-keeps-its-title`)
 - The details (`history-details`) show the full address, the last visit (day and time), the projects that
   hold the page (`projects.forPage`, asked for the chosen visit; "Not in a project"; a failed read says so),
   the saved versions with the changes between them (`versionCount`, `changeCount`; "None": what is stored now) and, only
