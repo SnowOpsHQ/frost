@@ -14,8 +14,11 @@ import { UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import { RANK_LIMITS } from '@app/specs/rankings.spec';
 import { serpApiReadingPageUrl } from '@app/specs/serp-api.spec';
 import { MAX_READINGS_PER_READ } from '@app/specs/workspace-db.spec';
-import { CompareAnswerSchema, RankSeriesSchema, RankTableSchema, ReadingDatesSchema, SaveCsvAnswerSchema } from '@app/specs/rankings.schema';
+import { CompareAnswerSchema, RankSeriesSchema, RankTableSchema, ReadingDatesSchema, SaveCsvAnswerSchema, SerpComparisonSchema } from '@app/specs/rankings.schema';
+import type { SearchParams } from '@app/specs/serp-search-params.schema';
+import type { SerpReady } from '@app/specs/serp-snapshot.schema';
 import { createRankingsService, searchKeyOf } from '../rankings';
+import { searchParamsForUrl } from '../serp-params';
 import { SEARCH, captured, clock, deleteCaptureAsSyncDoes, plant, project, readingIds, readingOf, setup, tick, type T } from './rankings-fixtures';
 
 // Real SQLite files: Windows runners are slow at file I/O.
@@ -319,6 +322,31 @@ describe('rankings service', () => {
     expect(series.points.find((point) => point.readingId === api)).toMatchObject({ source: 'serp-api', provider: 'serpapi' });
     // The sweep never removes them.
     expect(readingIds(t, a).sort()).toEqual([tab.readingId, api, unnamed].sort());
+  });
+
+  test('compare-features-only-where-looked-for', async () => {
+    const t = setup();
+    const a = await project(t, 'Tea');
+    const duck = searchParamsForUrl('https://duckduckgo.com/?q=green+tea', 'desktop')!;
+    const withShopping = (params: SearchParams): SerpReady => {
+      const base = readingOf(params, ['example.com']);
+      const shopping = { rank: 2, type: 'shopping' as const, position: null, featureSlot: 1, title: 'Tea', url: 'https://shop.com/tea', redirected: false, domain: 'shop.com' };
+      return { ...base, results: [...base.results, shopping], composition: { counts: { ...base.composition.counts, shopping: 1 }, features: [{ slot: 1, type: 'shopping', results: 1 }] } };
+    };
+    const shop = await captured(t, a, SEARCH, withShopping(SEARCH));
+    const other = async (reading: { readingId: string } | string) => {
+      const { comparison } = ok(await t.rankings.compare(a, shop.readingId, typeof reading === 'string' ? reading : reading.readingId));
+      expect(SerpComparisonSchema.parse(comparison)).toEqual(comparison);
+      return comparison.features;
+    };
+    const shopping = (b: boolean | null) => [{ type: 'shopping', a: true, b }];
+    // Google read to its end: it has none. Cut by the reader, its organic results whole: not known.
+    expect(await other(await captured(t, a, SEARCH, readingOf(SEARCH, ['example.com'])))).toEqual(shopping(false));
+    expect(await other(await captured(t, a, SEARCH, { ...readingOf(SEARCH, ['example.com']), truncated: true }))).toEqual(shopping(null));
+    // frost looks for no shopping block on DuckDuckGo, and SerpApi's answer names none.
+    expect(await other(await captured(t, a, duck, readingOf(duck, ['example.com'])))).toEqual(shopping(null));
+    expect(await other(plant(t, a, { page_url: serpApiReadingPageUrl('serpapi') }))).toEqual(shopping(null));
+    expect(await other(plant(t, a, { page_url: serpApiReadingPageUrl('dataforseo') }))).toEqual(shopping(false));
   });
 
   test('compare-refuses-readings-of-another-project', async () => {

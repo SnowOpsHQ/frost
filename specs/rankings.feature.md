@@ -136,7 +136,10 @@ or `compare.test.ts`.
   The site's own points (`site.a`, `site.b`) use the full Decision 7 rule, `null` with no site.
 - `features`: each SERP feature type on either page, each once, in order of first appearance (A's
   page order, then B's), with whether each side has it. A side's own `features` list its page's types
-  the same way.
+  the same way. "No" needs the page read to its end (`featuresComplete`: ready, and no reader cap cut it,
+  whichever results the cap took) **and** a source that looks for that type (`readsFeature`, from main: the
+  selector pack's blocks for the engine, or the vendor's `SERP_API_TYPE_MAP`); else it is `null`, not
+  known. (`compare-features-only-where-read`)
 - Bounded: at most `RANK_LIMITS.maxRows` rows (the site's and competitors' rows are always kept), with
   `truncated`; never throws.
 
@@ -144,8 +147,10 @@ or `compare.test.ts`.
 - `rankLabel`: `3`, `p2 · 3`, `> 10`, `p2 · > 10`, `Unknown`, `Unreadable`, `No site set`, and
   `No reading` for a search without one. `changeLabel`: `+2`, `-3`, `0`, `new`, `lost`, empty.
 - `RANK_HISTORY_NOTE` / `rankHistoryNote(policy)`: how far back history reaches under the project's
-  retention (a reading lives as long as its capture, Decision 15), and that positions are as your
-  signed-in browser profile sees them.
+  retention (a reading lives as long as its capture, Decision 15), with what the purge always keeps, as
+  Project Settings says it (`RETENTION_RULE_NOTES`): under "Keep N days" the newest version of each search
+  in each render profile and the newest API reading of each search stay past N days, so nothing says "at
+  most". And that positions are as your signed-in browser profile sees them.
 
 ## Router (Phase 10 Task 5)
 Spec: `rankings.spec.ts` (`RANKINGS_REFUSALS`, `RankTableAnswer`, `RankSeriesAnswer`, `ReadingDate`,
@@ -285,7 +290,9 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   …". When two readings listed share a minute, every time in the list shows its seconds. A series
   `capped` by main carries `RANK_VIEW_TEXT.capped` as its hint, as a capped row does
   (`rankings-series-capped`; the view `data-capped`).
-  **Open this result page** loads the row's canonical search URL (`params.url`) in the active tab
+  **Open this result page** loads the row's search in the active tab: its canonical URL (`params.url`) with the row's
+  recorded filters (`SERP_FILTER_PARAMS` of its engine only; `resultPageUrl`), so a "past week" row opens
+  the past week's results,
   through `browser.navigate` (the address bar's path and browse guards), only when it is `http(s)`,
   closing the sheet; it is disabled while a run is under way. Nothing else in the views navigates.
 - **The position chart** (`positionChart`, drawn as inline SVG from numbers): the site's positions and
@@ -332,8 +339,11 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
     (`compare-owner-row-is-not-the-exact-site`)
   - A page frost could not read, or read only the first results of, is said first
     (`compareGaps`, `compare-gap`: which side, and what that leaves unknown). A domain missing there reads
-    "Unreadable" or "Unknown" on that side, its movement "Not known" (no New or Gone), and so does a SERP
-    feature; "No organic results on either page" is said only of two pages read whole.
+    "Unreadable" or "Unknown" on that side, its movement "Not known" (no New or Gone); "No organic results
+    on either page" is said only of two pages whose organic results were read whole. A SERP feature
+    missing there reads the same: "No" only where the page was read to its end and frost looks for it.
+    A page whose organic results were all read but not its end says so too (`compareFeaturesCut`), and an
+    "Unknown" left on a page read whole is explained under the features (`compareFeatureNotReported`).
     (`compare-says-what-was-not-read`)
   - `truncated` says `RANK_VIEW_TEXT.compareTruncated`; no site set says `RANK_VIEW_TEXT.noSite`.
     The result stays, under its own search and times, until the next one.
@@ -443,13 +453,17 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   and tags never reach the service. (`rankings-router.test.ts`)
 - **Scenario: rankings-answers-are-checked** — an answer with an extra field or out of bounds is a
   masked internal error. (`rankings-router.test.ts`)
+- **Scenario: compare-features-only-where-read** — a SERP feature missing from a side is `false` only when
+  the page was read to its end by a source that looks for the type; cut (its organic results whole or
+  not), unreadable, or never looked for, it is `null`. (`compare.test.ts`; with the bundled pack and the
+  vendors' maps: `compare-features-only-where-looked-for`, `rankings.test.ts`)
 - **Scenario: compare-is-bounded** — readings with hundreds of organic domains answer at most
   `maxRows` rows with `truncated`, keeping the site's and competitors' rows; garbage never throws.
   (`compare.test.ts`)
 - **Scenario: rank-row-view** — a table row as the view shows it: each outcome's position label
   (`rankLabel`, `> n` when not found), the change in words and its direction, best (`—` with none), the
   engine, locale and device line, filters and tags, last checked (`Never`), competitors' positions in the
-  project's order, "Also in", the capped hint, and the openable URL (`http(s)` only).
+  project's order, "Also in", the capped hint, and the openable URL (`http(s)` only, with the row's own filters).
   (`apps/desktop/src/renderer/__tests__/rankings-view.test.ts`)
 - **Scenario: trend-points-from-numbers** — the trend's `points` come from the `ranked` points'
   positions and indices only (digits, `.`, `,` and spaces, whatever the titles or URLs hold); best at

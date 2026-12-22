@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { RANK_VIEW_TEXT, compareHeadline, type CompareAnswer, type CompareMovement, type RankTableRow, type ReadingDate } from '@app/specs/rankings.spec';
 import { rankingsActions } from '../../ipc';
 import { rankCheckShown } from '../../projects-view';
-import { compareFeatureRows, compareGaps, compareProblem, compareSideLabel, compareViewRows, defaultComparePicks, formatWhenRange, inTimeOrder, movementCounts, noReadingsText, rankingsRefusalText, readingDateOptions, searchSummary } from '../../rankings-view';
+import { compareFeatureRows, compareGaps, compareProblem, compareSideLabel, compareViewRows, defaultComparePicks, featureNotReported, formatWhenRange, inTimeOrder, movementCounts, noReadingsText, rankingsRefusalText, readingDateOptions, searchSummary } from '../../rankings-view';
 import { Chip, ChipGroup } from '../Chips';
 import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
@@ -149,7 +149,7 @@ function Result({ answer, sameSearch }: Shown) {
         )}
       </div>
       {gaps.map((gap) => (
-        <p key={gap.side} className="rankings-notice" data-testid="compare-gap" data-side={gap.side}>
+        <p key={gap.text} className="rankings-notice" data-testid="compare-gap" data-side={gap.side}>
           {gap.text}
         </p>
       ))}
@@ -202,7 +202,7 @@ function Result({ answer, sameSearch }: Shown) {
             </table>
           </div>
         </>
-      ) : gaps.length === 0 ? (
+      ) : comparison.a.complete && comparison.b.complete ? (
         <p className="projects-empty">{RANK_VIEW_TEXT.compareNoResults}</p>
       ) : null}
       {comparison.truncated ? <p className="projects-note">{RANK_VIEW_TEXT.compareTruncated}</p> : null}
@@ -226,6 +226,11 @@ function Result({ answer, sameSearch }: Shown) {
               ))}
             </tbody>
           </table>
+          {featureNotReported(comparison) ? (
+            <p className="projects-note" data-testid="compare-feature-note">
+              {RANK_VIEW_TEXT.compareFeatureNotReported}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

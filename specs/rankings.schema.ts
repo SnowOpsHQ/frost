@@ -204,6 +204,7 @@ const side = z.strictObject({
   status: z.enum(SERP_READING_STATUSES),
   organicRead: z.int().min(0).max(SERP_READ_LIMITS.maxResults),
   complete: z.boolean(),
+  featuresComplete: z.boolean(),
   features: z.array(z.enum(SERP_FEATURE_TYPES)).max(SERP_FEATURE_TYPES.length).readonly(),
 });
 
@@ -225,7 +226,7 @@ export const SerpComparisonSchema = z.strictObject({
     .max(RANK_LIMITS.maxRows)
     .readonly(),
   features: z
-    .array(z.strictObject({ type: z.enum(SERP_FEATURE_TYPES), a: z.boolean(), b: z.boolean() }))
+    .array(z.strictObject({ type: z.enum(SERP_FEATURE_TYPES), a: z.boolean().nullable(), b: z.boolean().nullable() }))
     .max(SERP_FEATURE_TYPES.length)
     .readonly(),
   site: z.strictObject({ a: RankPointSchema, b: RankPointSchema }).nullable(),

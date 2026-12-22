@@ -374,8 +374,8 @@ export function compareHeadline(site: { readonly a: RankPoint; readonly b: RankP
  */
 export const RANK_HISTORY_NOTE = {
   forever: 'This project keeps every capture, so its rank history reaches back to the oldest one stored.',
-  versions: 'This project keeps the newest {n} versions of each search, so its rank history reaches back only that far; result pages change often, so that can be days.',
-  days: 'This project keeps captures for {n} days, so its rank history reaches back at most {n} days.',
+  versions: 'This project keeps the newest {n} versions of each search in each render profile, and the newest {n} API readings of each search, so its rank history reaches back only that far; result pages change often, so that can be days.',
+  days: 'This project keeps captures and API readings for {n} days, and always the newest version of each search in each render profile and the newest API reading of each search, so its rank history reaches back {n} days, and further only for those.',
   profile: 'Positions are as your signed-in browser profile sees them: an engine may tailor results to the account, location and history of that profile.',
 } as const;
 
@@ -394,7 +394,11 @@ export function rankHistoryNote(policy: { readonly mode: RetentionMode; readonly
 export const COMPARE_MOVEMENTS = ['up', 'down', 'same', 'new', 'gone', 'unknown'] as const;
 export type CompareMovement = (typeof COMPARE_MOVEMENTS)[number];
 
-/** One side of a comparison. `features` lists the SERP feature types on its page (in page order, each once). */
+/**
+ * One side of a comparison. `complete`: every organic result of its page was read; `featuresComplete`: the
+ * page was read to its end, whatever it held (a reader cap may cut the features and not the organic
+ * results). `features` lists the SERP feature types read on it (in page order, each once).
+ */
 export interface SerpComparisonSide {
   readonly readingId: string;
   readonly at: number;
@@ -403,6 +407,7 @@ export interface SerpComparisonSide {
   readonly status: 'ready' | 'unreadable';
   readonly organicRead: number;
   readonly complete: boolean;
+  readonly featuresComplete: boolean;
   readonly features: readonly SerpFeatureType[];
 }
 
@@ -426,7 +431,8 @@ export interface SerpComparisonRow {
 }
 
 /**
- * Two readings side by side (`compareSerps`): per owner domain, then which feature types each page has,
+ * Two readings side by side (`compareSerps`): per owner domain, then which feature types each page has
+ * (`null`: not known, as the page was not read to its end, or frost does not look for that type there),
  * and the site's own point on each side (the full Decision 7 rule; `null` with no site). `truncated`
  * when `RANK_LIMITS.maxRows` cut the rows (the site's and competitors' rows are always kept).
  */
@@ -434,7 +440,7 @@ export interface SerpComparison {
   readonly a: SerpComparisonSide;
   readonly b: SerpComparisonSide;
   readonly rows: readonly SerpComparisonRow[];
-  readonly features: readonly { readonly type: SerpFeatureType; readonly a: boolean; readonly b: boolean }[];
+  readonly features: readonly { readonly type: SerpFeatureType; readonly a: boolean | null; readonly b: boolean | null }[];
   readonly site: { readonly a: RankPoint; readonly b: RankPoint } | null;
   readonly truncated: boolean;
 }
@@ -630,6 +636,10 @@ export const RANK_VIEW_TEXT = {
   /** A side of a comparison frost could not read, and one it read only the first organic results of (`{side}`, `{n}`). */
   compareUnreadable: '{side}: this result page could not be read, so what was on it is not known.',
   compareCut: '{side}: only the first {n} organic results were read, so a domain missing here may still be on the page.',
+  /** A side whose page was not read to its end, though its organic results were. */
+  compareFeaturesCut: '{side}: the page was not read to its end, so a SERP feature missing here may still be on it.',
+  /** Said under the SERP features when a side was read whole by a source that does not report every type. */
+  compareFeatureNotReported: 'Unknown: frost does not look for that feature on that engine, or the data API does not report it.',
   compareNoResults: 'No organic results on either page.',
   /** What a side says of a domain or feature it cannot be asked about: it was not read, or not read whole. */
   unreadable: 'Unreadable',

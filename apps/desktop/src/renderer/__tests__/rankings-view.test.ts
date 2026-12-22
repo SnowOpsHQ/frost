@@ -21,6 +21,7 @@ import {
   type SerpComparison,
   type SerpComparisonSide,
 } from '@app/specs/rankings.spec';
+import { serpFiltersOf } from '@app/specs/rankings-url.spec';
 import { SERP_RESULT_TYPE_LABELS } from '@app/specs/serp-selector-pack.spec';
 import {
   CHART_GEOMETRY,
@@ -31,6 +32,7 @@ import {
   compareViewRows,
   copyCsvText,
   defaultComparePicks,
+  featureNotReported,
   emptyStates,
   formatWhen,
   formatWhenRange,
@@ -109,7 +111,7 @@ describe('rankings view', () => {
     ]);
     expect(view.capped).toBeNull();
     expect(view.alsoIn).toBe('');
-    expect(view.url).toBe('https://www.google.com/search?q=green+tea&gl=de&hl=en');
+    expect(view.url).toBe('https://www.google.com/search?q=green+tea&gl=de&hl=en&tbs=qdr%3Aw&num=20');
 
     // Each outcome's label, as `rankLabel` says it.
     expect(rankRowView(row({ latest: point({ outcome: 'not-found', position: null, organicRead: 10 }), change: 'lost' }), []).position).toBe('> 10');
@@ -144,9 +146,20 @@ describe('rankings view', () => {
     expect(rankRowView(row({ capped: true }), []).capped).toBe(RANK_VIEW_TEXT.capped);
     // Only an http(s) canonical URL opens.
     expect(rankRowView(row({ params: params({ url: 'javascript:alert(1)' }) }), []).url).toBeNull();
-    expect(resultPageUrl(params({ url: 'file:///etc/passwd' }))).toBeNull();
-    expect(resultPageUrl(params({ url: 'http://www.bing.com/search?q=x' }))).toBe('http://www.bing.com/search?q=x');
-    expect(resultPageUrl({ url: 42 } as unknown as SearchParamsShape)).toBeNull();
+    expect(resultPageUrl(params({ url: 'file:///etc/passwd' }), {})).toBeNull();
+    expect(resultPageUrl(params({ url: 'http://www.bing.com/search?q=x' }), {})).toBe('http://www.bing.com/search?q=x');
+    expect(resultPageUrl({ url: 42 } as unknown as SearchParamsShape, {})).toBeNull();
+    // With the row's filters, so the page opened is the search the row is of (`serpFiltersOf` reads them back).
+    const past = { num: '20', tbs: 'qdr:w' };
+    const opened = rankRowView(row({ filters: past }), []).url!;
+    expect(opened.startsWith(params().url)).toBe(true);
+    expect(serpFiltersOf(opened, 'google')).toEqual(past);
+    expect(resultPageUrl(params(), { tbs: 'cdr:1,cd_min:1/1/2026&num=5' })).toContain('tbs=cdr%3A1%2Ccd_min%3A1%2F1%2F2026%26num%3D5');
+    // Only its own engine's, and only text.
+    expect(resultPageUrl(params(), { df: 'w', evil: 'x' })).toBe(params().url);
+    expect(resultPageUrl(params(), { tbs: 7, __proto__: { num: '3' } } as never)).toBe(params().url);
+    expect(resultPageUrl(params({ engine: 'constructor' }), past)).toBe(params().url);
+    expect(resultPageUrl(params(), null as never)).toBe(params().url);
     // Untrusted text passes as data (React renders it as text).
     expect(rankRowView(row({ params: params({ query: HOSTILE }) }), []).search).toBe(HOSTILE);
   });
@@ -316,7 +329,7 @@ describe('rankings view', () => {
     expect(historyNote({ mode: 'days', value: 30 }).text).toContain('30 days');
     expect(historyNote({ mode: 'days', value: 30 }).text).toContain(RANK_HISTORY_NOTE.profile);
     // A limit, not a claim that there are 30 days of readings.
-    expect(historyNote({ mode: 'days', value: 30 }).text).toContain('reaches back at most 30 days');
+    expect(historyNote({ mode: 'days', value: 30 }).text).toContain('the newest API reading of each search');
     // Empty states follow the site and the readings.
     const site = { domain: 'example.com', subdomains: true };
     expect(emptyStates({ site, rows: [row()] })).toEqual([]);
@@ -357,7 +370,7 @@ describe('rankings view', () => {
   });
 
   test('compare-view-rows', () => {
-    const side = (changes: Partial<SerpComparisonSide> = {}): SerpComparisonSide => ({ readingId: P1, at: 1_000, params: params(), filters: {}, status: 'ready', organicRead: 10, complete: true, features: [], ...changes });
+    const side = (changes: Partial<SerpComparisonSide> = {}): SerpComparisonSide => ({ readingId: P1, at: 1_000, params: params(), filters: {}, status: 'ready', organicRead: 10, complete: true, featuresComplete: true, features: [], ...changes });
     const comparison: SerpComparison = {
       a: side(),
       b: side({ readingId: 'b', at: 2_000 }),
@@ -419,7 +432,7 @@ describe('rankings view', () => {
     expect(compareProblem('r2', 'r2')).toBe(RANK_VIEW_TEXT.compareSame);
   });
 
-  const sideOf = (changes: Partial<SerpComparisonSide> = {}): SerpComparisonSide => ({ readingId: P1, at: 1_000, params: params(), filters: {}, status: 'ready', organicRead: 10, complete: true, features: [], ...changes });
+  const sideOf = (changes: Partial<SerpComparisonSide> = {}): SerpComparisonSide => ({ readingId: P1, at: 1_000, params: params(), filters: {}, status: 'ready', organicRead: 10, complete: true, featuresComplete: true, features: [], ...changes });
   const compared = (changes: Partial<SerpComparison>): SerpComparison => ({ a: sideOf(), b: sideOf({ readingId: 'b', at: 2_000 }), rows: [], features: [], site: null, truncated: false, ...changes });
 
   // spec: specs/rankings.feature.md — Compare: a search is named by everything that makes it one of its own
@@ -464,20 +477,28 @@ describe('rankings view', () => {
   // spec: specs/rankings.feature.md — Compare: a page frost could not read, or read only part of
   test('compare-says-what-was-not-read', () => {
     const names = { a: 'Before', b: 'After' };
-    const unread = sideOf({ status: 'unreadable', complete: false, organicRead: 0 });
-    const cut = sideOf({ complete: false, organicRead: 40 });
+    const unread = sideOf({ status: 'unreadable', complete: false, featuresComplete: false, organicRead: 0 });
+    const cut = sideOf({ complete: false, featuresComplete: false, organicRead: 40 });
+    const features = sideOf({ featuresComplete: false });
     expect(compareGaps(compared({}), names)).toEqual([]);
     expect(compareGaps(compared({ b: unread }), names)).toEqual([{ side: 'b', text: RANK_VIEW_TEXT.compareUnreadable.replace('{side}', 'After') }]);
-    expect(compareGaps(compared({ a: cut }), names)).toEqual([{ side: 'a', text: RANK_VIEW_TEXT.compareCut.replace('{side}', 'Before').replace('{n}', '40') }]);
+    expect(compareGaps(compared({ a: cut }), names)).toEqual([{ side: 'a', text: RANK_VIEW_TEXT.compareCut.replace('{side}', 'Before').replace('{n}', '40') }, { side: 'a', text: RANK_VIEW_TEXT.compareFeaturesCut.replace('{side}', 'Before') }]);
+    // Its organic results were read whole, the page was not: only its features are in doubt.
+    expect(compareGaps(compared({ b: features }), names)).toEqual([{ side: 'b', text: RANK_VIEW_TEXT.compareFeaturesCut.replace('{side}', 'After') }]);
     expect(compareGaps(compared({ a: unread, b: unread }), names)).toHaveLength(2);
     // What is missing on that side is unreadable or unknown, never absent.
     const only = { domain: 'old.org', a: { position: 7, url: null }, b: null, movement: 'unknown' as const, change: null, role: null };
     const feature = { type: 'video' as const, a: true, b: false };
+    const unknown = { ...feature, b: null };
     expect(compareViewRows(compared({ b: unread, rows: [only] }))[0]).toMatchObject({ a: '7', b: RANK_VIEW_TEXT.unreadable, movementLabel: COMPARE_MOVEMENT_LABELS.unknown });
     expect(compareViewRows(compared({ b: cut, rows: [only] }))[0]).toMatchObject({ a: '7', b: RANK_VIEW_TEXT.unknown, movementLabel: COMPARE_MOVEMENT_LABELS.unknown });
-    expect(compareFeatureRows(compared({ b: unread, features: [feature] }))[0]).toMatchObject({ a: RANK_VIEW_TEXT.present, b: RANK_VIEW_TEXT.unreadable });
-    expect(compareFeatureRows(compared({ b: cut, features: [feature] }))[0]).toMatchObject({ a: RANK_VIEW_TEXT.present, b: RANK_VIEW_TEXT.unknown });
+    expect(compareFeatureRows(compared({ b: unread, features: [unknown] }))[0]).toMatchObject({ a: RANK_VIEW_TEXT.present, b: RANK_VIEW_TEXT.unreadable });
+    expect(compareFeatureRows(compared({ b: cut, features: [unknown] }))[0]).toMatchObject({ a: RANK_VIEW_TEXT.present, b: RANK_VIEW_TEXT.unknown });
     expect(compareFeatureRows(compared({ features: [feature] }))[0]).toMatchObject({ a: RANK_VIEW_TEXT.present, b: RANK_VIEW_TEXT.absent });
+    expect(compareFeatureRows(compared({ b: features, features: [unknown] }))[0]).toMatchObject({ b: RANK_VIEW_TEXT.unknown });
+    expect(compareViewRows(compared({ b: features, rows: [{ ...only, movement: 'gone' }] }))[0]).toMatchObject({ b: RANK_VIEW_TEXT.none });
+    // Unknown on a page read to its end is explained: only what reads it never looks for the feature.
+    expect([compared({ features: [unknown] }), compared({ features: [feature] }), compared({ b: cut, features: [unknown] }), compared({ b: unread, features: [unknown] })].map(featureNotReported)).toEqual([true, false, false, false]);
   });
 
   test('compare-headline-from-two-points', () => {

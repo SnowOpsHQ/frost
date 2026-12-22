@@ -38,8 +38,8 @@ const tableAnswer = (rows: RankTableRow[]) => ({ status: 'ok' as const, rows, tr
 const comparison = (a: string, b: string) => ({
   status: 'ok' as const,
   comparison: {
-    a: { readingId: a, at: 1_000, params: params('tea'), filters: {}, status: 'ready' as const, organicRead: 1, complete: true, features: [] },
-    b: { readingId: b, at: 2_000, params: params('tea'), filters: {}, status: 'ready' as const, organicRead: 1, complete: true, features: [] },
+    a: { readingId: a, at: 1_000, params: params('tea'), filters: {}, status: 'ready' as const, organicRead: 1, complete: true, featuresComplete: true, features: [] },
+    b: { readingId: b, at: 2_000, params: params('tea'), filters: {}, status: 'ready' as const, organicRead: 1, complete: true, featuresComplete: true, features: [] },
     rows: [{ domain: 'example.com', a: { position: 2, url: null }, b: { position: 1, url: null }, movement: 'up' as const, change: 1, role: 'site' as const }],
     features: [],
     site: null,
@@ -280,7 +280,7 @@ describe('rankings components', () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
     fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea') });
     const answer = comparison('tea-1', 'tea-2').comparison;
-    const unread = { status: 'unreadable' as const, complete: false, organicRead: 0 };
+    const unread = { status: 'unreadable' as const, complete: false, featuresComplete: false, organicRead: 0 };
     const missing = { domain: 'old.net', a: { position: 2, url: null }, b: null, movement: 'unknown' as const, change: null, role: null };
     const show = async (changes: Record<string, unknown>, key: number) => {
       fakes.rankings.compare.mockResolvedValue({ status: 'ok', comparison: { ...answer, ...changes } });
@@ -299,8 +299,17 @@ describe('rankings components', () => {
     // One of them was, and has none: that one only.
     await show({ a: { ...answer.a, organicRead: 0 }, b: { ...answer.b, ...unread }, rows: [] }, 3);
     expect($('compare-result')!.textContent).not.toContain(RANK_VIEW_TEXT.compareNoResults);
+    // Their organic results were read whole and the page was not: the plain statement stands, and the gap is said.
+    await show({ a: { ...answer.a, featuresComplete: false }, rows: [], features: [{ type: 'shopping', a: null, b: true }] }, 4);
+    expect(all('compare-gap').map((gap) => gap.textContent)).toEqual([RANK_VIEW_TEXT.compareFeaturesCut.replace('{side}', 'Before')]);
+    expect($('compare-result')!.textContent).toContain(RANK_VIEW_TEXT.compareNoResults);
+    expect([...$('compare-feature')!.querySelectorAll('td')].map((cell) => cell.textContent)).toEqual([RANK_VIEW_TEXT.unknown, RANK_VIEW_TEXT.present]);
+    expect($('compare-feature-note')).toBeNull();
+    // Read to its end where the feature is never looked for: unknown, with why.
+    await show({ rows: [], features: [{ type: 'shopping', a: null, b: true }] }, 5);
+    expect($('compare-feature-note')!.textContent).toBe(RANK_VIEW_TEXT.compareFeatureNotReported);
     // Both read whole: the plain statement.
-    await show({ rows: [] }, 4);
+    await show({ rows: [] }, 6);
     expect(all('compare-gap')).toHaveLength(0);
     expect($('compare-result')!.textContent).toContain(RANK_VIEW_TEXT.compareNoResults);
   });

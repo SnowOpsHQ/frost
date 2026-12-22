@@ -19,6 +19,8 @@ import { competitorsOf, isFeature, isOrganic, isRecord, rankOf, readyResults, si
 export interface CompareOptions {
   readonly site: SiteMatch | null;
   readonly competitors?: readonly SiteMatch[];
+  /** Whether the source of a reading looks for a feature type at all (main knows the selector pack and the vendors' maps); absent: none is known to be. */
+  readonly readsFeature?: (observation: SerpObservation, type: SerpFeatureType) => boolean;
 }
 
 interface Side {
@@ -58,6 +60,7 @@ function sideOf(observation: unknown): Side {
       status: results === null ? 'unreadable' : 'ready',
       organicRead,
       complete: results !== null && isRecord(snapshot.ownership) && snapshot.ownership.complete === true,
+      featuresComplete: results !== null && snapshot.truncated === false,
       features,
     },
     places,
@@ -69,6 +72,17 @@ function movementOf(a: SerpComparisonPlace | null, b: SerpComparisonPlace | null
   if (a === null) return whole.a ? 'new' : 'unknown';
   if (b === null) return whole.b ? 'gone' : 'unknown';
   return b.position < a.position ? 'up' : b.position > a.position ? 'down' : 'same';
+}
+
+/** Whether a side has a feature of `type`: `false` only of a page read to its end by a source that looks for it. */
+function hasFeature(observation: SerpObservation, side: SerpComparisonSide, type: SerpFeatureType, reads: unknown): boolean | null {
+  if (side.features.includes(type)) return true;
+  if (!side.featuresComplete || typeof reads !== 'function') return null;
+  try {
+    return (reads as NonNullable<CompareOptions['readsFeature']>)(observation, type) === true ? false : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Orders rows by B's position, then the rows without one by A's, then by domain. */
@@ -114,7 +128,7 @@ export function compareSerps(a: SerpObservation, b: SerpObservation, options: Co
     a: left.side,
     b: right.side,
     rows,
-    features: types.map((type) => ({ type, a: left.side.features.includes(type), b: right.side.features.includes(type) })),
+    features: types.map((type) => ({ type, a: hasFeature(a, left.side, type, opts.readsFeature), b: hasFeature(b, right.side, type, opts.readsFeature) })),
     site: site === null ? null : { a: rankOf(a, site), b: rankOf(b, site) },
     truncated: rows.length < all.length,
   };

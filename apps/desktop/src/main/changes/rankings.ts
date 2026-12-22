@@ -18,16 +18,18 @@ import {
   type RankTableRow,
   type ReadingDate,
   type SavedSearchRef,
+  type SerpFeatureType,
   type SerpObservation,
   type SiteMatch,
 } from '@app/specs/rankings.spec';
-import { serpApiProviderOfPageUrl } from '@app/specs/serp-api.spec';
+import { SERP_API_TYPE_MAP, serpApiProviderOfPageUrl } from '@app/specs/serp-api.spec';
 import { SearchParamsSchema } from '@app/specs/serp-search-params.schema';
 import { MAX_PROJECT_COMPETITORS, MAX_PROJECT_TAGS, MAX_READINGS_PER_READ, SEARCH_KEY_VERSION } from '@app/specs/workspace-db.spec';
 import path from 'node:path';
 import { paramsOf, storedDomain, tagsOf } from './projects';
 import { rankCsvText, writeOwnerOnly } from './rank-csv';
 import { searchKeyOf } from './search-key';
+import { bundledPack } from './serp-params';
 import { siteMatchOf } from './workspace';
 
 // The rankings service (Phase 10 Task 5; spec `rankings.spec.ts`, `rankings.schema.ts`; acceptance
@@ -129,6 +131,19 @@ function observationOf(row: unknown, projectId: string): SerpObservation | null 
   // Phase 12 Task 4: an API reading names its vendor by its `page_url` (the vendor's canonical request URL).
   const provider = source === 'serp-api' ? serpApiProviderOfPageUrl(pageUrl) : null;
   return { id, searchKey, searchKeyVersion, params, filters, observedAt, source, ...(provider !== null ? { provider } : {}), snapshot };
+}
+
+/**
+ * Whether the source of a reading looks for `type`: its vendor reports it (`SERP_API_TYPE_MAP`), or the
+ * selector pack has a block for it on the engine. Only the bundled pack is at hand: an older one may have
+ * looked for less, so nothing is said of its readings; a newer one keeps what the bundled one reads.
+ */
+function readsFeature(observation: SerpObservation, type: SerpFeatureType): boolean {
+  if (observation.source === 'serp-api') return observation.provider !== undefined && Object.values(SERP_API_TYPE_MAP[observation.provider]).includes(type);
+  const pack = bundledPack();
+  const version = observation.snapshot.packVersion;
+  if (pack === null || version === null || version < pack.version) return false;
+  return pack.engines.find((engine) => engine.id === observation.params.engine)?.layout.blocks.some((block) => block.type === type) === true;
 }
 
 /** Newest first by `(observedAt, id)`, as the repository answers. */
@@ -406,7 +421,7 @@ export function createRankingsService(deps: RankingsServiceDeps): RankingsServic
           const left = observationOf(await store.reading(a), projectId);
           const right = observationOf(await store.reading(b), projectId);
           if (left === null || right === null || left.id !== a || right.id !== b) return refused('not-found');
-          return { status: 'ok' as const, comparison: compareSerps(left, right, { site: view.siteMatch, competitors: view.competitorMatches }) };
+          return { status: 'ok' as const, comparison: compareSerps(left, right, { site: view.siteMatch, competitors: view.competitorMatches, readsFeature }) };
         },
         refused('store-failed'),
       ),

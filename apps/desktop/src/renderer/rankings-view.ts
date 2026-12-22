@@ -11,6 +11,7 @@ import {
   RANK_RANGES,
   RANK_RANGE_LABELS,
   RANK_VIEW_TEXT,
+  SERP_FILTER_PARAMS,
   rankHistoryNote,
   rankLabel,
   type CompareMovement,
@@ -79,10 +80,20 @@ function alsoInText(alsoIn: unknown): string {
   return `${RANK_VIEW_TEXT.alsoIn} ${alsoIn.map(featureLabel).filter((label) => label !== '').join(', ')}`;
 }
 
-/** The search's canonical result page URL when it may be opened (`http(s)` only); else `null`. */
-export function resultPageUrl(params: Pick<SearchParamsShape, 'url'> | null | undefined): string | null {
+/** The search's result page when it may be opened (`http(s)` only), else `null`: its canonical URL, which leaves filters out, with the recorded ones its engine has. */
+export function resultPageUrl(params: Pick<SearchParamsShape, 'url' | 'engine'> | null | undefined, filters: SerpFilters): string | null {
   const url = isObject(params) ? params.url : undefined;
-  return typeof url === 'string' && isWebUrl(url) ? url : null;
+  if (!isObject(params) || typeof url !== 'string' || !isWebUrl(url)) return null;
+  const engine: unknown = params.engine;
+  const names: readonly string[] = typeof engine === 'string' && Object.hasOwn(SERP_FILTER_PARAMS, engine) ? SERP_FILTER_PARAMS[engine as keyof typeof SERP_FILTER_PARAMS] : [];
+  const recorded = names.flatMap((name) => {
+    const value: unknown = isObject(filters) && Object.hasOwn(filters, name) ? filters[name] : undefined;
+    return typeof value === 'string' && value !== '' ? [[name, value] as const] : [];
+  });
+  if (recorded.length === 0) return url;
+  const page = new URL(url);
+  for (const [name, value] of recorded) page.searchParams.set(name, value);
+  return page.href;
 }
 
 const deviceText = (device: unknown): string => (typeof device === 'string' && Object.hasOwn(SERP_DEVICE_LABELS, device) ? SERP_DEVICE_LABELS[device as SerpDevice] : text(device));
@@ -157,7 +168,7 @@ export interface RankRowView {
   readonly alsoIn: string;
   /** `RANK_VIEW_TEXT.capped` when main read only the newest of the range's readings; else `null`. */
   readonly capped: string | null;
-  /** The canonical result page "Open this result page" loads (`null`: not `http(s)`). */
+  /** The result page "Open this result page" loads, with the row's filters (`null`: not `http(s)`). */
   readonly url: string | null;
   /** Where the latest point came from (`rankSourceLabel`; empty with no reading). */
   readonly source: string;
@@ -196,7 +207,7 @@ export function rankRowView(row: RankTableRow, competitors: readonly string[]): 
     }),
     alsoIn: latest ? alsoInText(latest.alsoIn) : '',
     capped: row.capped === true ? RANK_VIEW_TEXT.capped : null,
-    url: resultPageUrl(params),
+    url: resultPageUrl(params, row.filters),
     source: rankSourceLabel(latest),
   };
 }
@@ -498,18 +509,22 @@ function movementLabel(movement: CompareMovement, change: number | null): string
   return label.includes('{n}') ? (typeof change === 'number' && Number.isFinite(change) ? label.replace('{n}', String(Math.abs(change))) : label.replace(' {n}', '')) : label;
 }
 
-/** What a comparison leaves unknown, by side: a page frost could not read, or read only the first organic results of. `names`: how the view names the sides. */
+/** What a comparison leaves unknown, by side: a page frost could not read, read only the first organic results of, or did not read to its end. `names`: how the view names the sides. */
 export function compareGaps(comparison: SerpComparison, names: { readonly a: string; readonly b: string }): { readonly side: 'a' | 'b'; readonly text: string }[] {
   return (['a', 'b'] as const).flatMap((side) => {
-    const { status, complete, organicRead } = comparison[side];
-    if (status === 'ready' && complete) return [];
-    const said = status === 'unreadable' ? RANK_VIEW_TEXT.compareUnreadable : RANK_VIEW_TEXT.compareCut.replace('{n}', String(organicRead));
-    return [{ side, text: said.replace('{side}', names[side]) }];
+    const { status, complete, featuresComplete, organicRead } = comparison[side];
+    const said = [];
+    if (status === 'unreadable') said.push(RANK_VIEW_TEXT.compareUnreadable);
+    else {
+      if (!complete) said.push(RANK_VIEW_TEXT.compareCut.replace('{n}', String(organicRead)));
+      if (!featuresComplete) said.push(RANK_VIEW_TEXT.compareFeaturesCut);
+    }
+    return said.map((text) => ({ side, text: text.replace('{side}', names[side]) }));
   });
 }
 
-/** What a side says of something it does not have: absent (`absent`) only when its page was read whole. */
-const missingFrom = (side: SerpComparisonSide, absent: string): string => (side.status === 'unreadable' ? RANK_VIEW_TEXT.unreadable : side.complete ? absent : RANK_VIEW_TEXT.unknown);
+/** What a side says of something it does not have: absent (`absent`) only where it would have been read (`read`). */
+const missingFrom = (side: SerpComparisonSide, read: boolean, absent: string): string => (side.status === 'unreadable' ? RANK_VIEW_TEXT.unreadable : read ? absent : RANK_VIEW_TEXT.unknown);
 
 /** Whose the site's row is: the exact site's, unless its positions are another host's of the same domain. */
 function siteRoleLabel(row: SerpComparison['rows'][number], site: SerpComparison['site']): string {
@@ -523,8 +538,8 @@ export function compareViewRows(comparison: SerpComparison): CompareRowView[] {
   const listed = rows.filter(present);
   return [...listed.filter((row) => row.role === 'site'), ...listed.filter((row) => row.role !== 'site')].map((row) => ({
     domain: row.domain,
-    a: row.a ? String(row.a.position) : missingFrom(comparison.a, RANK_VIEW_TEXT.none),
-    b: row.b ? String(row.b.position) : missingFrom(comparison.b, RANK_VIEW_TEXT.none),
+    a: row.a ? String(row.a.position) : missingFrom(comparison.a, comparison.a.complete, RANK_VIEW_TEXT.none),
+    b: row.b ? String(row.b.position) : missingFrom(comparison.b, comparison.b.complete, RANK_VIEW_TEXT.none),
     movement: row.movement,
     movementLabel: movementLabel(row.movement, row.change),
     role: row.role,
@@ -540,7 +555,13 @@ export function movementCounts(rows: readonly Pick<CompareRowView, 'movement'>[]
 /** The SERP features on either side, with whether each side has it. */
 export function compareFeatureRows(comparison: SerpComparison): { readonly type: SerpFeatureType; readonly label: string; readonly a: string; readonly b: string }[] {
   const features = Array.isArray(comparison.features) ? comparison.features : [];
-  return features.filter(present).map((feature) => ({ type: feature.type, label: featureLabel(feature.type), a: feature.a ? RANK_VIEW_TEXT.present : missingFrom(comparison.a, RANK_VIEW_TEXT.absent), b: feature.b ? RANK_VIEW_TEXT.present : missingFrom(comparison.b, RANK_VIEW_TEXT.absent) }));
+  return features.filter(present).map((feature) => ({ type: feature.type, label: featureLabel(feature.type), a: feature.a ? RANK_VIEW_TEXT.present : missingFrom(comparison.a, feature.a === false, RANK_VIEW_TEXT.absent), b: feature.b ? RANK_VIEW_TEXT.present : missingFrom(comparison.b, feature.b === false, RANK_VIEW_TEXT.absent) }));
+}
+
+/** Whether a feature is unknown on a page that was read to its end: only its source never looks for it. */
+export function featureNotReported(comparison: SerpComparison): boolean {
+  const features = Array.isArray(comparison.features) ? comparison.features.filter(present) : [];
+  return (['a', 'b'] as const).some((side) => comparison[side].featuresComplete && features.some((feature) => feature[side] === null));
 }
 
 /** One side's heading: its search, its date and whether it was read. */

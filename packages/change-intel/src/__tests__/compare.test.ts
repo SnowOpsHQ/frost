@@ -41,7 +41,7 @@ test('compare-two-readings', () => {
     ),
     NOW,
   );
-  const comparison = compareSerps(a, b, { site: SITE, competitors: [RIVAL] });
+  const comparison = compareSerps(a, b, { site: SITE, competitors: [RIVAL], readsFeature: () => true });
   expect(comparison.rows.map((row) => [row.domain, row.a?.position ?? null, row.b?.position ?? null, row.movement, row.change, row.role])).toEqual([
     ['up.org', 3, 1, 'up', 2, null],
     ['same.org', 2, 2, 'same', 0, null],
@@ -59,7 +59,7 @@ test('compare-two-readings', () => {
     { type: 'people-also-ask', a: true, b: true },
     { type: 'ai-overview', a: false, b: true },
   ]);
-  expect(comparison.a).toEqual({ readingId: a.id, at: NOW - DAY, params: a.params, filters: {}, status: 'ready', organicRead: 7, complete: true, features: ['featured-snippet', 'people-also-ask'] });
+  expect(comparison.a).toEqual({ readingId: a.id, at: NOW - DAY, params: a.params, filters: {}, status: 'ready', organicRead: 7, complete: true, featuresComplete: true, features: ['featured-snippet', 'people-also-ask'] });
   expect(comparison.b).toMatchObject({ readingId: b.id, status: 'ready', organicRead: 6, features: ['people-also-ask', 'ai-overview'] });
   expect(comparison.site?.a).toMatchObject({ outcome: 'ranked', position: 5, alsoIn: ['featured-snippet'] });
   expect(comparison.site?.b).toMatchObject({ outcome: 'ranked', position: 6 });
@@ -91,6 +91,26 @@ test('compare-claims-only-what-was-read', () => {
   expect(movements(whole, cut)).toEqual({ 'both.org': 'down', 'only.org': 'unknown', 'x.org': 'new' });
   // Both read whole: new and gone, as before.
   expect(movements(observe(ready([organic('https://both.org/1')]), NOW - DAY), whole)).toEqual({ 'both.org': 'same', 'only.org': 'new' });
+});
+
+test('compare-features-only-where-read', () => {
+  // spec: rankings.feature.md — Comparison: a missing feature is `false` only of a page read to its end, by a source that looks for it
+  const shop = { type: 'shopping', url: 'https://shop.org/' } as const;
+  const [withShop, without] = [ready([organic('https://x.org/1'), shop]), ready([organic('https://x.org/1')])];
+  const cell = (snapshot: SerpReadyShape, reads?: (observation: SerpObservation, type: string) => boolean) => {
+    const comparison = compareSerps(observe(withShop, NOW - DAY), observe(snapshot, NOW), { site: null, ...(reads ? { readsFeature: reads } : {}) });
+    return [comparison.features[0]!.a, comparison.features[0]!.b, comparison.b.complete, comparison.b.featuresComplete];
+  };
+  expect(cell(without, () => true)).toEqual([true, false, true, true]);
+  // The cap took other results than the organic ones: those are whole, the features are not.
+  expect(cell({ ...without, truncated: true }, () => true)).toEqual([true, null, true, false]);
+  // One that was read is there, however the page was cut.
+  expect(cell({ ...withShop, truncated: true }, () => true)).toEqual([true, true, true, false]);
+  // Read to its end by a source that never looks for it, one frost knows nothing of, and one that throws.
+  expect(cell(without, (observation, type) => observation.snapshot !== without && type === 'shopping')).toEqual([true, null, true, true]);
+  expect(cell(without)).toEqual([true, null, true, true]);
+  expect(cell(without, () => { throw new Error('no'); })).toEqual([true, null, true, true]);
+  expect(compareSerps(observe(withShop, NOW - DAY), observe(UNREADABLE, NOW), { site: null, readsFeature: () => true }).features).toEqual([{ type: 'shopping', a: true, b: null }]);
 });
 
 test('compare-is-bounded', () => {
