@@ -348,8 +348,8 @@ line maps to one named test.
   after Overview (`seo-sidebar.spec.ts` `SEO_PANELS`), else `ISSUE_FALLBACK_PANEL`.
 - **Scenario: devtools-palette-actions** — "Toggle SEO devtools" and one "Show devtools: …" per tab
   are registered and ask the drawer to toggle or open on that tab.
-- **Scenario: devtools-styles-are-delimited** (`devtools-styles` test) — the drawer's CSS is one
-  delimited `/* Devtools drawer */` section and the drawer's components never use `style=`.
+- **Scenario: devtools-styles-are-its-own** (`devtools-styles` test) — every `.devtools` rule lives in
+  the drawer's stylesheet, `devtools.css`, and the drawer's components never use `style=`.
 
 ## End to end (`e2e/devtools.e2e.ts`, loopback)
 - **Scenario: drawer-toggles-and-page-shrinks** — the shortcut, the menu item, the palette and the

@@ -544,7 +544,7 @@ export const FORCED_COLOURS_BUSY = [
   { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], why: 'About frost’s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], why: 'the update notice\'s Download or Show file while its step runs' },
   { stylesheet: 'styles.css', element: ['.find-tool', '.find-tool:disabled'], why: 'the find bar\'s Previous and Next with no match' },
-  { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
+  { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
   // Compliance (Indexability, Page Speed and Compliance's PR): an impact with no violated rule is a
   // dimmed tile (--text-faint, where its tinted edge and fill went), as Overview's zero-count pill.
   { stylesheet: 'styles.css', element: ['.seo-a11y-tally-item', ".seo-a11y-tally-item[data-count='0']"], why: 'the accessibility tally\'s tile for an impact with no violated rule ("0 Minor")' },
@@ -616,7 +616,7 @@ export const FORCED_COLOURS_PRESSED = [
   { stylesheet: 'styles.css', element: ['.seo-chip-button', ".seo-chip-button[aria-pressed='true']"], why: 'a filter chip, pressed (Images\' filters)' },
   // The rest of the browser chrome: a pressed or selected item drawn as the canvas's segmented control's (--bg-surface, --e-raised).
   { stylesheet: 'styles.css', element: ['.find-tool', ".find-case[aria-pressed='true']"], why: 'the find bar\'s Match case, pressed' },
-  { stylesheet: 'styles.css', element: ['.devtools-tab', ".devtools-tab[aria-selected='true']"], why: 'the DevTools drawer\'s selected tab' },
+  { stylesheet: 'devtools.css', element: ['.devtools-tab', ".devtools-tab[aria-selected='true']"], why: 'the DevTools drawer\'s selected tab' },
   { stylesheet: 'styles.css', element: ['.seo-ngram-highlight', ".seo-ngram-highlight[aria-pressed='true']"], why: 'Content: an n-gram row\'s highlight button, pressed (the page shows that phrase)' },
   // Settings › History (UI polish round 2): the chosen retention, raised as the canvas's chosen segment.
   { stylesheet: 'settings.css', element: ['.settings-segment', ".settings-segment[aria-checked='true']"], why: 'the chosen History retention (its raised --bg-surface segment)' },
@@ -1057,7 +1057,7 @@ export const SIGNAL_SURFACES = [
     classes: ['.render-*', '.tab-profile-*', '.status-render-profile-*', '.status-tab-overrides'],
   },
   // The SEO devtools drawer (specs/devtools.feature.md, components/devtools/).
-  { name: 'DevTools drawer', stylesheet: 'styles.css', selectorPrefix: '.devtools' },
+  { name: 'DevTools drawer', stylesheet: 'devtools.css', selectorPrefix: '.devtools' },
   // The find bar (specs/browser-polish.feature.md), a band.
   { name: 'find bar', stylesheet: 'styles.css', selectorPrefix: '.find' },
   // The History sheet (specs/browser-polish.feature.md).
@@ -1991,16 +1991,16 @@ export const TEXT_COLOUR_RULES = [
   { stylesheet: 'styles.css', element: ['.render-note', ".render-note[data-tone='warn']"], color: '--warn-ink', background: '--warn-soft', why: 'the notes row\'s cookies-off note: -ink on -soft' },
   { stylesheet: 'styles.css', element: ['.render-note', ".render-note[data-tone='danger']"], color: '--danger-ink', background: '--danger-soft', why: 'the notes row\'s failure notes: -ink on -soft' },
   { stylesheet: 'styles.css', element: ['.render-custom-error'], color: '--danger-ink', why: 'the custom field\'s error (12px) on the page sheet' },
-  { stylesheet: 'styles.css', element: ['.devtools-notice'], color: '--warn-ink', why: 'the DevTools drawer\'s notice (was --caution, 3.0:1 on the drawer in light)' },
-  { stylesheet: 'styles.css', element: ['.devtools-notice-inline'], color: '--warn-ink', why: 'the DevTools drawer\'s inline notice (was --caution)' },
-  { stylesheet: 'styles.css', element: ['.devtools-table td', '.devtools-row-failed td'], color: '--danger-ink', why: 'a failed request\'s row (was --danger)' },
-  { stylesheet: 'styles.css', element: ['.devtools-robots-blocked'], color: '--danger-ink', why: 'a request robots.txt blocks (was --danger)' },
-  { stylesheet: 'styles.css', element: ['.devtools-robots-allowed'], color: '--ok-ink', why: 'a request robots.txt allows (was --ok, 3.2:1 on the drawer in light)' },
-  { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-2xx'], color: '--ok-ink', background: '--bg-subtle', why: 'a 2xx status code (was --ok on --bg-hover)' },
-  { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-3xx'], color: '--warn-ink', background: '--bg-subtle', why: 'a 3xx status code (was --caution on --bg-hover)' },
-  { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-4xx'], color: '--danger-ink', background: '--bg-subtle', why: 'a 4xx status code (was --danger on --bg-hover)' },
-  { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-5xx'], color: '--danger-ink', background: '--bg-subtle', why: 'a 5xx status code (was --danger on --bg-hover)' },
-  { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-danger'], color: '--danger-ink', why: 'the drawer\'s Clear site data (was --danger) on its button' },
+  { stylesheet: 'devtools.css', element: ['.devtools-notice'], color: '--warn-ink', why: 'the DevTools drawer\'s notice (was --caution, 3.0:1 on the drawer in light)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-notice-inline'], color: '--warn-ink', why: 'the DevTools drawer\'s inline notice (was --caution)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-table td', '.devtools-row-failed td'], color: '--danger-ink', why: 'a failed request\'s row (was --danger)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-robots-blocked'], color: '--danger-ink', why: 'a request robots.txt blocks (was --danger)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-robots-allowed'], color: '--ok-ink', why: 'a request robots.txt allows (was --ok, 3.2:1 on the drawer in light)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-status', '.devtools-status-2xx'], color: '--ok-ink', background: '--bg-subtle', why: 'a 2xx status code (was --ok on --bg-hover)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-status', '.devtools-status-3xx'], color: '--warn-ink', background: '--bg-subtle', why: 'a 3xx status code (was --caution on --bg-hover)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-status', '.devtools-status-4xx'], color: '--danger-ink', background: '--bg-subtle', why: 'a 4xx status code (was --danger on --bg-hover)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-status', '.devtools-status-5xx'], color: '--danger-ink', background: '--bg-subtle', why: 'a 5xx status code (was --danger on --bg-hover)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-danger'], color: '--danger-ink', why: 'the drawer\'s Clear site data (was --danger) on its button' },
   { stylesheet: 'styles.css', element: ['.history-clear'], color: '--danger-ink', why: 'History\'s Clear (was --danger) on its button' },
   // A History row's monogram and change count lie over --bg-hover on a hovered row: --accent-hover keeps 4.5:1 there.
   { stylesheet: 'styles.css', element: ['.history-monogram'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s monogram (11px; --accent is 3.84:1 on a hovered row in dark)' },
@@ -2028,7 +2028,7 @@ export const TEXT_COLOUR_RULES = [
   },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Download or Show file while its step runs' },
-  { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a DevTools drawer button with nothing to act on' },
+  { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a DevTools drawer button with nothing to act on' },
   // Page Speed (Indexability, Page Speed and Compliance's PR): a band, a party and the measurement's
   // source are badges, -ink on -soft (they drew the tone on its tint: --ok 3.30:1 as text); the band is
   // set on the metric (`[data-band]`), whose tile the badge sits in.
@@ -2880,18 +2880,18 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.render-custom-input', '.render-custom-geo', '.render-custom-input:focus-visible'], why: 'the custom field\'s latitude, longitude and accuracy, focused' },
   { stylesheet: 'styles.css', element: ['.render-custom-button', '.render-custom-button:focus-visible'], why: 'the custom field\'s Cancel, focused' },
   { stylesheet: 'styles.css', element: ['.render-custom-button', '.render-custom-set', '.render-custom-button:focus-visible'], why: 'the custom field\'s Set (primary), focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-tab', DEVTOOLS_TAB_HOVER, '.devtools-tab:focus-visible'], why: 'a DevTools drawer tab, focused and hovered' },
+  { stylesheet: 'devtools.css', element: ['.devtools-tab', DEVTOOLS_TAB_HOVER, '.devtools-tab:focus-visible'], why: 'a DevTools drawer tab, focused and hovered' },
   {
-    stylesheet: 'styles.css',
+    stylesheet: 'devtools.css',
     element: ['.devtools-tab', ".devtools-tab[aria-selected='true']", '.devtools-tab:focus-visible'],
     why: 'the selected DevTools drawer tab, focused: its --e-raised edge gives way to --focus-ring',
   },
-  { stylesheet: 'styles.css', element: ['.devtools-button', DEVTOOLS_BUTTON_HOVER, '.devtools-button:focus-visible'], why: 'a DevTools drawer button, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.devtools-link', '.devtools-link:focus-visible'], why: 'a DevTools drawer link (a URL, a hop), focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-sort', '.devtools-sort:focus-visible'], why: 'a DevTools drawer column\'s sort button, focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-row-button', '.devtools-row-button:focus-visible'], why: 'a DevTools drawer row\'s button, focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-search', '.devtools-search:focus-visible'], why: 'the DevTools drawer\'s search, focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-toolbar select', '.devtools-toolbar select:focus-visible'], why: 'the DevTools drawer\'s filters, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-button', DEVTOOLS_BUTTON_HOVER, '.devtools-button:focus-visible'], why: 'a DevTools drawer button, focused and hovered' },
+  { stylesheet: 'devtools.css', element: ['.devtools-link', '.devtools-link:focus-visible'], why: 'a DevTools drawer link (a URL, a hop), focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-sort', '.devtools-sort:focus-visible'], why: 'a DevTools drawer column\'s sort button, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-row-button', '.devtools-row-button:focus-visible'], why: 'a DevTools drawer row\'s button, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-search', '.devtools-search:focus-visible'], why: 'the DevTools drawer\'s search, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-toolbar select', '.devtools-toolbar select:focus-visible'], why: 'the DevTools drawer\'s filters, focused' },
   { stylesheet: 'styles.css', element: ['.history-search', '.history-search:focus-within'], why: 'History\'s search, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.history-clear', '.history-clear:hover', '.history-clear:focus-visible'], why: 'History\'s Clear, focused and hovered' },
   { stylesheet: 'styles.css', element: ['.history-close', '.history-close:hover', '.history-close:focus-visible'], why: 'History\'s Close, focused and hovered' },

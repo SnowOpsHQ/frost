@@ -17,6 +17,7 @@ import { IssuesPanel } from './IssuesPanel';
 import { NetworkPanel } from './NetworkPanel';
 import { RedirectsPanel } from './RedirectsPanel';
 import { StoragePanel } from './StoragePanel';
+import '../../devtools.css';
 
 // The SEO devtools drawer (spec `devtools.feature.md`): a band under the workspace (the page column
 // and the SEO sidebar), so the page area above it shrinks and main lays the tab's view out above it

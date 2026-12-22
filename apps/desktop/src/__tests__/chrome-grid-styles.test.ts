@@ -426,7 +426,7 @@ test('workspace-is-padded-and-gapped', () => {
   }
   // The gaps replace the rules: no --divider edge on a sheet or a wrapper.
   for (const selector of ['.workspace-stack', '.seo', '.seo-panel', '.seo-rail', '.agent', '.agent-main', '.status-bar', '.devtools', '.projects-sheet', ".projects-sheet[data-running='true']", '.palette-sheet'])
-    for (const [property, value] of resolved(['components/agent/agent.css', 'styles.css'], selector))
+    for (const [property, value] of resolved(['components/agent/agent.css', 'devtools.css', 'styles.css'], selector))
       expect(/^border/.test(property) && value.includes('--divider'), `${selector} { ${property}: ${value} }`).toBe(false);
   // The command palette's band: transparent (the page sheet shows through), the page sheet's inset between
   // its card and the page card under it; a Projects run's band stands as far off the page card. The
@@ -442,8 +442,8 @@ test('workspace-is-padded-and-gapped', () => {
   // ... as a straight rule across the frame: the band's foot is square.
   for (const corner of ['border-bottom-right-radius', 'border-bottom-left-radius']) expect(resolved(['styles.css'], ".projects-sheet[data-running='true']").get(corner), corner).toBe('0');
   expect(resolved(['styles.css'], '.render-notes').get('border')).toBe(`1px solid var(${PAGE_FRAME.edgeProperty})`);
-  expect(resolved(['styles.css'], '.devtools').get('margin-top')).toBe(GAP);
-  expect(resolved(['styles.css'], '.devtools').get('max-height')).toBe(`calc(100% - var(--devtools-page-min) - ${GAP})`);
+  expect(resolved(['devtools.css'], '.devtools').get('margin-top')).toBe(GAP);
+  expect(resolved(['devtools.css'], '.devtools').get('max-height')).toBe(`calc(100% - var(--devtools-page-min) - ${GAP})`);
 });
 
 test('sheets-are-rounded-and-raised', () => {
@@ -597,9 +597,9 @@ test('tight-gaps-switch-together', () => {
   expect(resolved(['styles.css'], '.chrome').get('container')).toBe('chrome / inline-size');
   // One condition, wherever it is written: the workspace's own width under the spec's threshold.
   const blocks = CSS_FILES.flatMap((file) => containerBlocks(file, 'chrome').map((block) => ({ file, ...block })));
-  expect([...new Set(blocks.map((block) => block.file))].sort()).toEqual(['components/agent/agent.css', 'styles.css']);
+  expect([...new Set(blocks.map((block) => block.file))].sort()).toEqual(['components/agent/agent.css', 'devtools.css', 'styles.css']);
   for (const block of blocks) expect(block.condition, block.file).toBe(`width < ${TIGHT_WORKSPACE_BELOW}px`);
-  // A file's blocks together (the drawer's section repeats the query: every .devtools rule lives there).
+  // A file's blocks together.
   const tight = (file: string, selector: string) => {
     const own = new Map<string, string>();
     for (const block of blocks) if (block.file === file) for (const [property, value] of block.rules.get(selector) ?? []) own.set(property, value);
@@ -611,8 +611,8 @@ test('tight-gaps-switch-together', () => {
     ['styles.css', '.workspace-stack', 'padding', `0 ${T}`],
     ['styles.css', '.workspace', 'gap', T],
     ['styles.css', '.seo', 'gap', T],
-    ['styles.css', '.devtools', 'margin-top', T],
-    ['styles.css', '.devtools', 'max-height', `calc(100% - var(--devtools-page-min) - ${T})`],
+    ['devtools.css', '.devtools', 'margin-top', T],
+    ['devtools.css', '.devtools', 'max-height', `calc(100% - var(--devtools-page-min) - ${T})`],
     ['styles.css', '.prompt-bar', 'margin', `0 ${T} ${T}`],
     ['styles.css', '.find-bar', 'margin', `0 ${T} ${T}`],
   ];
