@@ -235,6 +235,47 @@ test('history-unread-is-not-empty', async () => {
   expect($('history-view')!.contains(document.activeElement)).toBe(true);
 });
 
+// spec: specs/browser-polish.feature.md — History view: empty is said only once the last page was read
+test('history-is-empty-only-at-its-end', async () => {
+  const next = { lastVisitAt: 1, url: CLEAN.url };
+  let answer!: (value: unknown) => void;
+  const held = () => fakes.historyList.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  // Every visit listed is deleted while more remain: the next page is read by itself.
+  fakes.historyList.mockResolvedValueOnce({ visits: [AUDITED, CLEAN], next });
+  await render();
+  held();
+  await click('history-delete');
+  expect(fakes.historyList).toHaveBeenCalledTimes(1);
+  await click('history-delete');
+  expect(fakes.historyList).toHaveBeenLastCalledWith('', next, undefined);
+  expect($('history-empty')).toBeNull();
+  await act(async () => answer({ visits: [PLAIN], next: null }));
+  expect(rows().map((entry) => entry.dataset['url'])).toEqual([PLAIN.url]);
+  // The last one: now it is empty, and says so.
+  await click('history-delete');
+  expect($('history-empty')).not.toBeNull();
+  expect(fakes.historyList).toHaveBeenCalledTimes(2);
+
+  // A search whose first page holds only rows that were skipped.
+  const typed = $<HTMLInputElement>('history-search')!;
+  fakes.historyList.mockResolvedValueOnce({ visits: [], next });
+  held();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(typed, 'page');
+    typed.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await vi.waitFor(() => expect(fakes.historyList).toHaveBeenLastCalledWith('page', next, undefined));
+  expect($('history-empty')).toBeNull();
+  // It can't be read: that is said, and it is not asked for again and again.
+  await act(async () => answer({ visits: [], next: null, unread: true }));
+  expect(fakes.historyList).toHaveBeenCalledTimes(4);
+  expect(host.textContent).not.toContain(HISTORY_NO_MATCHES);
+  expect($('history-more-unread')!.textContent).toBe(HISTORY_VIEW_TEXT.moreUnread);
+  fakes.historyList.mockResolvedValueOnce({ visits: [], next: null });
+  await click('history-more');
+  expect($('history-empty')!.textContent).toBe(HISTORY_NO_MATCHES);
+});
+
 test('history-late-delete-keeps-the-choice', async () => {
   await render();
   let answer!: (value: boolean) => void;

@@ -301,7 +301,8 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   const now = Date.now();
   const days = groupByDay(listing.visits, now);
   const filtered = listing.query.trim() !== '' || listing.projectId !== null;
-  const empty = !listing.loading && listing.visits.length === 0;
+  // Empty only once every page was read (`useHistoryListing` reads on while none is listed).
+  const empty = !listing.loading && listing.visits.length === 0 && listing.next === null;
   return (
     <section ref={sheet} tabIndex={-1} className="history-sheet" data-testid="history-view" aria-labelledby="history-title" onKeyDown={onKeyDown}>
       <div className="history">

@@ -58,7 +58,10 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
 - It lists `recent_visits` newest first, grouped by local day, `HISTORY_PAGE_SIZE` per page with
   "Show more" (keyset pagination: `(last_visit_at, url)` after the last row). The search box filters
   by title or URL substring (case-insensitive for ASCII, `%` / `_` literal). Main flushes pending
-  visit writes before it reads. Rows read back are checked (a tampered row is skipped).
+  visit writes before it reads. Rows read back are checked (a tampered row is skipped, and never ends the
+  list). While no visit is listed and there is a next page (each one listed was deleted, or a page held
+  only skipped rows) the next page is read by itself, so "No history yet" and "No matches" are said only
+  once the last page was read. (`history-is-empty-only-at-its-end`)
   (`history-list-newest-first-paginates`, `history-search-escapes-like`, `history-skips-tampered-rows`)
 - **List and details (surface polish, History C).** The visits and the chosen visit's details stand side
   by side; in a narrow sheet the details go under the list. The visits are a listbox grouped by day

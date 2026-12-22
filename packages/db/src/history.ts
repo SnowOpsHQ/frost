@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, notInArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, between, desc, eq, gte, inArray, lt, notInArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { MAX_AUDIT_SUMMARY_TIME, pageAuditSummary, type PageAuditSummary } from '@app/specs/audit-summary.spec';
 import { MAX_STORED_TITLE_LENGTH, MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
@@ -171,15 +171,17 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
       const matches = text === '' ? undefined : sql`(${recentVisits.title} LIKE ${pattern} ESCAPE '\\' OR ${recentVisits.url} LIKE ${pattern} ESCAPE '\\')`;
       const older = after === null ? undefined : or(lt(recentVisits.lastVisitAt, after.lastVisitAt), and(eq(recentVisits.lastVisitAt, after.lastVisitAt), lt(recentVisits.url, after.url)));
       const inProject = projectId === undefined ? undefined : isProjectPage(projectId);
+      // A tampered time (text, negative) sorts at either end and can't be a cursor: such a row is not read.
+      const timed = between(recentVisits.lastVisitAt, 0, Number.MAX_SAFE_INTEGER);
       // One more than a page: whether another page follows.
-      const found = await rows(and(matches, older, inProject), newestFirst, size + 1);
+      const found = await rows(and(timed, matches, older, inProject), newestFirst, size + 1);
       const page = found.slice(0, size);
       const read = page.flatMap((row) => visitOf(row) ?? []);
       const versions = await versionsOf([...new Set(read.map((visit) => withoutFragment(visit.url)))]);
       const visits = read.map((visit) => ({ ...visit, ...(versions.get(withoutFragment(visit.url)) ?? { versionCount: 0, changeCount: 0 }) }));
-      // The cursor is the last row read (a skipped tampered row still moves it on).
-      const last = page[page.length - 1];
-      const next = found.length > size && last && isTime(last.lastVisitAt) && typeof last.url === 'string' ? { lastVisitAt: last.lastVisitAt, url: last.url } : null;
+      // The cursor is the last row read that can be one (a skipped tampered row still moves it on).
+      const last = page.findLast((row) => isTime(row.lastVisitAt) && typeof row.url === 'string');
+      const next = found.length > size && last ? { lastVisitAt: last.lastVisitAt as number, url: last.url as string } : null;
       return { visits, next };
     },
 

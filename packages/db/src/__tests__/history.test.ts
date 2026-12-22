@@ -105,6 +105,24 @@ describe('history repository', () => {
     expect(urls((await history.jumpBackIn()).mostVisited)).not.toContain('javascript:alert(1)');
   });
 
+  // spec: specs/browser-polish.feature.md — History view (a skipped row never ends the list)
+  test('history-is-empty-only-at-its-end', async () => {
+    // Text sorts above every number, so the tampered times come first; then a page of rows no visit can be read from.
+    for (let i = 0; i < 4; i++) raw.prepare('INSERT INTO recent_visits (url, title, visit_count, last_visit_at) VALUES (?, ?, 1, ?)').run(`https://text${i}.example/`, 'Text time', `later ${i}`);
+    for (let i = 0; i < 4; i++) insert(`javascript:alert(${i})`, 'Bad scheme', 1, 100 + i);
+    insert('https://ok.example/', 'Fine', 2, 10);
+    insert('https://time.example/', 'Bad time', 1, -5);
+    const seen: string[][] = [];
+    let after: Parameters<typeof history.list>[0]['after'] = null;
+    do {
+      const page = await history.list({ query: '', after, limit: 2 });
+      seen.push(urls(page.visits));
+      after = page.next;
+    } while (after !== null && seen.length < 10);
+    // Two pages with nothing to list, each with a next one; the last holds the visit.
+    expect(seen).toEqual([[], [], ['https://ok.example/']]);
+  });
+
   test('jump-back-in-dedupes', async () => {
     expect(await history.jumpBackIn()).toEqual({ mostVisited: [], recent: [] });
     for (let i = 0; i < 12; i++) insert(`https://s${i}.example/`, `S${i}`, i + 1, 100 - i);
