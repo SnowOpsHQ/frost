@@ -113,6 +113,12 @@ describe('palette actions of every feature', () => {
     };
     // `clearRenderProfile` leaves the tab's overrides on; a tab's own profile wins over a pin.
     expect(text('render.reset')).toMatch(/CSS, cookies and location settings stay\.$/);
+    // It reloads a page that loaded under the profile (`render-profile.ts`, `clear`); the chrome can't tell which one did.
+    expect(text('render.reset')).toMatch(/A page loaded with them reloads, so text you typed may be lost\./);
+    // Every command that loads the page again, leaves it or closes it says what can go with it.
+    for (const id of ['render.reset', 'page.reload', 'page.hard-reload', 'page.back', 'page.forward', 'tab.close']) expect(text(id), id).toMatch(/text you typed.* may be lost/i);
+    // Setting a profile reloads nothing by itself.
+    expect(text('render.quick.no-javascript')).toMatch(/A page already open may need a reload\.$/);
     expect(text('render.pin')).toMatch(/tabs that have no render profile of their own/);
     // A stored answer for the same page is shown without a request (`aiChecks.checkNow`).
     expect(text('ai-checks.check-page')).toMatch(/unless it already has an answer for the page as it is/);

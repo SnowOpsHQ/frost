@@ -54,7 +54,7 @@ export function renderProfilePaletteSources(api: RenderProfilePaletteApi): Palet
     {
       id: 'render.reset',
       label: 'Reset render profile',
-      description: 'Turns off this tab’s device, network and browser settings, and removes the pin on this site. CSS, cookies and location settings stay.',
+      description: 'Turns off this tab’s device, network and browser settings and this site’s pin. A page loaded with them reloads, so text you typed may be lost. CSS, cookies and location settings stay.',
       group: 'page',
       keywords: [...KEYWORDS, 'default', 'clear', 'unpin'],
       icon: 'render-profile',
