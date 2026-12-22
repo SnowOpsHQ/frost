@@ -360,6 +360,8 @@ const keyDown = (el: Element, init: KeyboardEventInit) => {
   act(() => void el.dispatchEvent(event));
   return event;
 };
+/** Waits for what the panel does after a change to its DOM (a microtask). */
+const settle = () => act(async () => undefined);
 /** Shows a request that waits, and what the panel answers main with. */
 const showRequest = () => {
   const answers: unknown[][] = [];
@@ -453,4 +455,145 @@ test('agent-escape-used-inside-never-denies', async () => {
   });
   keyDown(search, { key: 'Escape' });
   expect(answers).toEqual([[id, 'deny']]);
+});
+
+test('agent-back-during-a-turn-focuses-stop', async () => {
+  show(makeState());
+  click('agent-toggle');
+  click('agent-settings-toggle');
+  show(makeState({ running: true, chats: [CHAT_A] }));
+  click(AGENT_POLISH_TEST_IDS.back);
+  expect(byTestId('agent-panel')!.dataset['view']).toBe('chat');
+  expect((byTestId('agent-input') as HTMLTextAreaElement).disabled).toBe(true);
+  expect(document.activeElement).toBe(byTestId('agent-stop'));
+  // The Enter that pressed Back, still held, doesn't press Stop; a new one does.
+  expect(keyDown(byTestId('agent-stop')!, { key: 'Enter', repeat: true }).defaultPrevented).toBe(true);
+  expect(keyDown(byTestId('agent-stop')!, { key: 'Enter' }).defaultPrevented).toBe(false);
+  // Opened on a running turn from the chrome row too.
+  click('agent-toggle');
+  click('agent-toggle');
+  expect(document.activeElement).toBe(byTestId('agent-stop'));
+  // The turn over, the message box is back in Stop's place, and has focus.
+  show(makeState());
+  await settle();
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+});
+
+test('agent-focus-held-when-its-control-goes', async () => {
+  const held = () => document.activeElement as HTMLElement;
+  /** Focus is on what held the control: inside the panel, on no control, and not left behind in the Tab order. */
+  const expectHeld = async (what: string) => {
+    await settle();
+    expect(byTestId('agent-panel')!.contains(held()), what).toBe(true);
+    expect(held().matches('button, input, select, textarea, a'), what).toBe(false);
+    expect(held().tabIndex, what).toBe(-1);
+  };
+  let answer: (value: unknown) => void = () => undefined;
+  const later = () => new Promise((resolve) => (answer = resolve));
+
+  // A message sent: the field is disabled for the turn, and has focus again after it.
+  const idle = { chats: [{ ...CHAT_A, running: false }, CHAT_B] };
+  actions['send'] = later;
+  show(makeState(idle));
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'hello');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  keyDown(input, { key: 'Enter' });
+  await expectHeld('sent');
+  show(makeState({ chats: [CHAT_A, CHAT_B], running: true }));
+  await act(async () => answer('started'));
+  await expectHeld('running');
+  show(makeState(idle));
+  await settle();
+  expect(held()).toBe(input);
+  expect(host.querySelectorAll('[data-focus-held]')).toHaveLength(0);
+
+  // Stop pressed: disabled until the turn is over, then the message box has focus.
+  actions['stop'] = later;
+  show(makeState({ chats: [CHAT_A, CHAT_B], running: true }));
+  act(() => byTestId('agent-stop')!.focus());
+  click('agent-stop');
+  await expectHeld('stopping');
+  show(makeState(idle));
+  await settle();
+  expect(held()).toBe(byTestId('agent-input'));
+
+  // An export under way disables its button, which has focus again after it.
+  actions['exportChat'] = later;
+  show(makeState({ ...idle, active: { ...CHAT_B, messages: [], truncated: false, error: null, chatgptError: null, usage: null, contextTokens: null, contextWindow: null, modelId: null, attachments: [] } }));
+  click('agent-chats-toggle');
+  click('agent-chat-export-toggle');
+  expect(held()).toBe(byTestId('agent-export-markdown'));
+  act(() => byTestId('agent-export-json')!.focus());
+  click('agent-export-json');
+  await expectHeld('exporting');
+  await act(async () => answer('saved'));
+  await settle();
+  expect(held()).toBe(byTestId('agent-export-json'));
+
+  // The focused chat's row goes.
+  act(() => byTestId('agent-chat-delete')!.focus());
+  show(makeState({ chats: [idle.chats[0]!] }));
+  await expectHeld('deleted');
+  // And the list with it.
+  show(makeState());
+  await expectHeld('no chats');
+
+  // A menu open when its button goes: a row deleted from its menu, and a turn that starts under the model menu.
+  const wait = () => act(async () => vi.advanceTimersByTime(50));
+  const openMenu = async (id: string) => {
+    act(() => byTestId(id)!.focus());
+    click(id);
+    await wait();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    act(() => menu.focus());
+    return menu;
+  };
+  show(makeState({ chats: [idle.chats[0]!, CHAT_B] }));
+  const menu = await openMenu(AGENT_POLISH_TEST_IDS.chatMore);
+  act(() => void menu.querySelector('[data-testid="agent-chat-delete"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  show(makeState({ chats: [CHAT_B] }));
+  await wait();
+  await expectHeld('deleted from its menu');
+  click('agent-chats-toggle');
+  await openMenu('agent-model-menu');
+  show(makeState({ chats: [CHAT_A], running: true }));
+  await wait();
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  await expectHeld('a turn under the model menu');
+  show(makeState(idle));
+  await settle();
+  click('agent-chats-toggle');
+
+  // As a browser does it, the menu is removed some frames after its button is disabled.
+  const button = byTestId('agent-collapse') as HTMLButtonElement;
+  const popup = document.createElement('div');
+  popup.dataset['slot'] = 'dropdown-menu-content';
+  popup.tabIndex = -1;
+  document.body.append(popup);
+  act(() => button.focus());
+  act(() => popup.focus());
+  button.disabled = true;
+  await settle();
+  expect(held()).toBe(popup);
+  popup.remove();
+  await expectHeld('a menu gone after its button');
+  button.disabled = false;
+  await settle();
+  expect(held()).toBe(button);
+
+  // Focus the user took elsewhere, or let go of, is left alone.
+  act(() => byTestId('agent-collapse')!.focus());
+  show(makeState({ chats: [idle.chats[0]!] }));
+  await settle();
+  expect(held()).toBe(byTestId('agent-collapse'));
+  act(() => byTestId('agent-chats-search')!.focus());
+  act(() => byTestId('agent-chats-search')!.blur());
+  await settle();
+  show(makeState());
+  await settle();
+  expect(held()).toBe(document.body);
 });

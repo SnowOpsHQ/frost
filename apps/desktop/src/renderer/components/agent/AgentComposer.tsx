@@ -6,6 +6,7 @@ import { SKILL_LIBRARY_WORDS } from '@app/specs/agent-data.spec';
 import { CHAT_TEXT_MAX_CHARS } from '@app/specs/agent-session.spec';
 import { SKILL_SLOT_MAX_CHARS } from '@app/specs/skills.spec';
 import { agentActions } from '../../agent-actions';
+import { focusIsNowhere } from '../../hooks/useHeldFocus';
 import {
   atMenuTrigger,
   attachmentName,
@@ -337,7 +338,7 @@ export function AgentComposer({
   useEffect(() => {
     if (wasRunning.current && !running) {
       setStopping(false);
-      if (document.activeElement === null || document.activeElement === document.body) (inputRef.current ?? pickerRef?.current)?.focus();
+      if (focusIsNowhere()) (inputRef.current ?? pickerRef?.current)?.focus();
     }
     wasRunning.current = running;
   }, [running, inputRef, pickerRef]);
@@ -465,7 +466,10 @@ export function AgentComposer({
     ) : null;
 
   const stopButton = (
-    <Button variant="inverse" size="round" data-testid="agent-stop" aria-label={AGENT_TOOLBAR_WORDS.stop} title={AGENT_TOOLBAR_WORDS.stop} disabled={stopping || stopChatId === null} onClick={stop}>
+    <Button variant="inverse" size="round" data-testid="agent-stop" aria-label={AGENT_TOOLBAR_WORDS.stop} title={AGENT_TOOLBAR_WORDS.stop} disabled={stopping || stopChatId === null} onClick={stop}
+      // Focus can come here from a button Enter pressed (Back, during a turn): that Enter, still held, doesn't stop it.
+      onKeyDown={(event) => event.repeat && event.key === 'Enter' && event.preventDefault()}
+    >
       <StopSquareIcon />
     </Button>
   );

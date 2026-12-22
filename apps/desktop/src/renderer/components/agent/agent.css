@@ -430,6 +430,11 @@
   display: none;
 }
 
+/* What holds focus for a control that went away (useHeldFocus.ts) is no control: Tab shows where focus goes on. */
+.agent [data-focus-held] {
+  outline: none;
+}
+
 /* At the panel's 320px minimum the Skill button is its icon alone, so the toolbar keeps to one row. */
 @container agent-foot (width < 340px) {
   .agent [data-narrow="hide"],

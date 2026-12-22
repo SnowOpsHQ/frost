@@ -1,4 +1,5 @@
 import { useExitPresence } from '../../hooks/useExitPresence';
+import { useHeldFocus } from '../../hooks/useHeldFocus';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
@@ -57,6 +58,7 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
   const aside = useRef<HTMLElement>(null);
   const present = useExitPresence(open, aside);
   const { separator } = usePaneLayout('agent', present, aside);
+  useHeldFocus(aside, present);
   /** The waiting request's Deny. */
   const deny = useRef<(() => void) | null>(null);
   const settingsToggle = useRef<HTMLButtonElement>(null);
@@ -129,9 +131,9 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
         return;
       }
       // While a request waits there is no message box: the card itself, where Escape denies (never a button, so a
-      // held Enter answers nothing).
-      const field = input.current ?? picker.current ?? aside.current?.querySelector<HTMLElement>('[data-testid="agent-approval"]') ?? null;
-      if (field === null && !loaded) return;
+      // held Enter answers nothing). While a turn runs the message box is disabled: Stop, or else the head's first button.
+      const field = [input.current, picker.current, ...['[data-testid="agent-approval"]', '[data-testid="agent-stop"]', '.agent-head button'].map((place) => aside.current?.querySelector<HTMLElement>(place))].find((el) => el != null && !el.matches(':disabled'));
+      if (!loaded) return;
       field?.focus();
     }
     focusAfter.current = null;

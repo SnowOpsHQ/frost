@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } fr
 import { CHATGPT_UI, CHATGPT_USAGE_URL, type ChatgptAccountView, type ChatgptFailure } from '@app/specs/agent-chatgpt.spec';
 import type { AgentSetupView } from '@app/specs/agent-session.spec';
 import { agentActions } from '../../agent-actions';
+import { focusIsNowhere } from '../../hooks/useHeldFocus';
 import { chatgptComposerModel, chatgptErrorModel, chatgptSettingsModel, chatgptSignInMessage, chatgptSignInOptions, chatgptSignOutMessage, type ChatgptAction } from '../../agent-view';
 
 // The ChatGPT plan in the panel (`agent-chatgpt.feature.md`, Panel; OpenAI's UI/UX guidelines in
@@ -30,8 +31,7 @@ function useFocusRescue(area: RefObject<HTMLElement | null>, fallback: () => HTM
   const inside = useRef(false);
   useLayoutEffect(() => {
     if (!inside.current) return;
-    const active = document.activeElement;
-    if (active !== null && active !== document.body) return;
+    if (!focusIsNowhere()) return;
     inside.current = false;
     fallback()?.focus();
     // Checked when the key changes (the buttons shown); `fallback` is read then.
