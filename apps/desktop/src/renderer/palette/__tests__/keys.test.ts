@@ -24,10 +24,13 @@ describe('palette keys', () => {
     expect(paletteKey(press('Tab'), -1, 0)).toEqual({ type: 'none' });
     expect(paletteKey(press('Enter'), -1, 0)).toEqual({ type: 'none' });
     expect(paletteKey(press('Escape'), -1, 0)).toEqual({ type: 'close' });
+    // Alt with an arrow scrolls the preview pane.
+    expect(paletteKey(press('ArrowDown', { altKey: true }), 0, 5)).toEqual({ type: 'scroll', by: 1 });
+    expect(paletteKey(press('ArrowUp', { altKey: true }), 0, 5)).toEqual({ type: 'scroll', by: -1 });
     // The search box's own keys pass through (null: not handled).
     for (const key of ['a', 'Backspace', 'ArrowLeft', 'ArrowRight', 'Home', 'End', ' ']) expect(paletteKey(press(key), 0, 5), key).toBeNull();
     // With a modifier (IME, selection, OS shortcuts) arrows and Enter are left alone.
-    expect(paletteKey(press('ArrowDown', { altKey: true }), 0, 5)).toBeNull();
+    for (const mods of [{ ctrlKey: true }, { metaKey: true }, { altKey: true, shiftKey: true }, { altKey: true, ctrlKey: true }]) expect(paletteKey(press('ArrowDown', mods), 0, 5), JSON.stringify(mods)).toBeNull();
     expect(paletteKey(press('Enter', { ctrlKey: true }), 0, 5)).toBeNull();
   });
 

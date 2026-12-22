@@ -190,15 +190,15 @@ const browserRouter = router({
       ctx.browser.clearBrowsingData();
       return null;
     }),
-  // "Open in" a tool (`command-palette.feature.md`): only a table id; main builds the URL and checks
-  // where the page came from (`OpenToolResult`).
+  // "Open in" a tool (`command-palette.feature.md`): a table id and the page the user agreed to
+  // send, which main only compares; main builds the URL and checks where the page came from (`OpenToolResult`).
   openTool: publicProcedure
     .use(enforceSender)
     .use(requireBrowser)
     .input(OpenToolInputSchema)
     .mutation(({ ctx, input }) => {
       if (!ctx.browser.openTool) throw new TRPCError({ code: IPC_INTERNAL_ERROR_CODE, message: 'openTool unavailable' });
-      return ctx.browser.openTool(input.tool);
+      return ctx.browser.openTool(input.tool, input.page);
     }),
   // Render profiles (Phase 2.5 Task 1, `render-profile.feature.md`): whether the tab's profile was set /
   // whether it had one to clear.

@@ -18,6 +18,7 @@ import {
   PALETTE_PREVIEW_MAX_LINES,
   SITE_FILES,
   type OpenInTemplateId,
+  type OpenToolPage,
   type OpenToolResult,
 } from '@app/specs/command-palette.spec';
 import { ZOOM_FACTORS } from '@app/specs/page-commands.spec';
@@ -90,7 +91,7 @@ function fakeApi() {
     copyValue: vi.fn(async (_tabId: number, _audit: { url: string; takenAt: number }, _key: string) => true),
     copySchemaJson: vi.fn(async (_tabId: number, _audit: { url: string; takenAt: number }, _block: number) => true),
     openBackgroundTab: vi.fn(async (_url: string): Promise<number | null> => 9),
-    openTool: vi.fn(async (_tool: OpenInTemplateId): Promise<OpenToolResult | null> => ({ status: 'opened', tabId: 9 })),
+    openTool: vi.fn(async (_tool: OpenInTemplateId, _page: OpenToolPage): Promise<OpenToolResult | null> => ({ status: 'opened', tabId: 9 })),
     clearBrowsingData: vi.fn(async () => undefined),
   } satisfies PaletteApi;
 }
@@ -98,7 +99,7 @@ function fakeApi() {
 /** An in-memory consent store (the palette's is `consent.ts`, on localStorage). */
 function fakeConsent(granted: readonly string[] = []) {
   const hosts = new Set(granted);
-  return { has: vi.fn((host: string) => hosts.has(host)), grant: vi.fn((host: string) => void hosts.add(host)) };
+  return { has: vi.fn((host: string) => hosts.has(host)), grant: vi.fn((host: string) => void hosts.add(host)), forget: vi.fn((host: string) => void hosts.delete(host)) };
 }
 
 function setup(context: Partial<PaletteContext> & { tabs?: TabState[]; granted?: readonly string[] } = {}) {
@@ -226,8 +227,8 @@ describe('built-in palette actions', () => {
     expect(api.copySchemaJson).toHaveBeenLastCalledWith(1, shown, 1);
     for (const template of OPEN_IN_TEMPLATES) {
       expect(await get(`open-in.${template.id}`).run(ctx)).toMatch(/background tab/i);
-      // Main builds the URL from the table and the tab: the chrome sends only the tool's id.
-      expect(api.openTool).toHaveBeenLastCalledWith(template.id);
+      // Main builds the URL from the table and the tab: the chrome says only which tool, and which page it asked about.
+      expect(api.openTool).toHaveBeenLastCalledWith(template.id, { tabId: 1, documentSeq: 1, url: URL_A });
     }
     expect(api.openBackgroundTab).not.toHaveBeenCalled();
     await get('open-in.robots-txt').run(ctx);
@@ -325,6 +326,26 @@ describe('built-in palette actions', () => {
     expect(read('page.zoom-in', { zoom: 1, location: { id: 'x', label: 'Berlin' } as unknown as TabState['location'] }).description).toBe('Applies to every page on www.example.com in this location.');
   });
 
+  test('zoom-ends-by-the-status-bar-tolerance', () => {
+    // Chromium hands back a float: within ZOOM_TOLERANCE of an end is that end, so no step, no preview and no undo that would move the page.
+    for (const [zoom, gone, kept, undo] of [
+      [4.999999999999999, 'page.zoom-in', 'page.zoom-out', 'Mod+='],
+      [5, 'page.zoom-in', 'page.zoom-out', 'Mod+='],
+      [0.2500000001, 'page.zoom-out', 'page.zoom-in', 'Mod+-'],
+      [0.25, 'page.zoom-out', 'page.zoom-in', 'Mod+-'],
+    ] as const) {
+      const { ids, get, ctx } = setup({ tab: tab({ zoom }) });
+      expect(ids(), String(zoom)).not.toContain(gone);
+      expect(ids(), String(zoom)).toContain(kept);
+      expect(get(kept).undo!(ctx), String(zoom)).toBe(undo);
+    }
+    expect(setup({ tab: tab({ zoom: 1.0000001 }) }).ids()).not.toContain('page.zoom-reset');
+    // The undo itself: none for a step that does not move, asked directly.
+    const { registry, ctx } = setup({ tab: tab({ zoom: 4 }) });
+    const zoomIn = registry.resolve(ctx).find((action) => action.id === 'page.zoom-in')!;
+    expect(zoomIn.undo!({ ...ctx, tab: tab({ zoom: 4.999999999999999 }) })).toBeNull();
+  });
+
   test('copies-preview-the-text', () => {
     const { get, ctx } = setup();
     expect(get('copy.url').preview!(ctx)).toEqual({ kind: 'text', text: URL_A, cut: false });
@@ -377,5 +398,23 @@ describe('built-in palette actions', () => {
     api.openTool.mockResolvedValueOnce(null);
     expect(await get('open-in.rich-results').run(ctx)).toMatch(/couldn/i);
     expect(api.openTool.mock.calls.every(([tool]) => tool === 'rich-results')).toBe(true);
+  });
+
+  test('open-in-keeps-an-answer-only-once-something-was-sent', async () => {
+    // The page moved on between the answer and main: nothing went, so the next use asks again (about the page now shown).
+    const { api, get, ctx, consent } = setup({ granted: [] });
+    const action = get('open-in.archive');
+    action.confirm!(ctx)!.accept();
+    api.openTool.mockResolvedValueOnce({ status: 'refused', reason: 'page-changed' });
+    expect(await action.run(ctx)).toBe(OPEN_TOOL_REFUSAL_MESSAGES['page-changed']);
+    expect(action.confirm!(ctx)).not.toBeNull();
+    action.confirm!(ctx)!.accept();
+    await action.run(ctx);
+    expect(action.confirm!(ctx)).toBeNull();
+    // An answer kept from an earlier use stays, whatever a later run answers.
+    api.openTool.mockResolvedValueOnce({ status: 'refused', reason: 'page-changed' });
+    await action.run(ctx);
+    expect(action.confirm!(ctx)).toBeNull();
+    expect(consent.forget).toHaveBeenCalledTimes(1);
   });
 });

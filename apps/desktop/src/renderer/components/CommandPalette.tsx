@@ -1,14 +1,16 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import {
   OPEN_IN_BACK_LABEL,
+  PALETTE_CONFIRM_STALE_MESSAGE,
   PALETTE_EMPTY_MESSAGE,
   PALETTE_FAILED_MESSAGE,
   PALETTE_GROUPS,
   PALETTE_PREVIEW_CUT_NOTE,
   PALETTE_QUERY_MAX_CHARS,
+  PALETTE_SCROLL_HINT,
   PALETTE_STATUS_MS,
   PALETTE_TOO_SHORT_MESSAGE,
 } from '@app/specs/command-palette.spec';
@@ -182,13 +184,39 @@ function Scale({ change }: { readonly change: Extract<PalettePreview, { kind: 'c
 }
 
 /** What the selected command does (`command-palette.feature.md`, The effect is shown before running). */
-function Preview({ id, action, ctx }: { readonly id: string; readonly action: PaletteAction; readonly ctx: PaletteContext }) {
+function Preview({
+  id,
+  action,
+  ctx,
+  pane,
+  onScrolls,
+}: {
+  readonly id: string;
+  readonly action: PaletteAction;
+  readonly ctx: PaletteContext;
+  readonly pane: RefObject<HTMLDivElement | null>;
+  /** Whether the pane holds more than it shows. */
+  readonly onScrolls: (scrolls: boolean) => void;
+}) {
   const { description, detail } = wordsOf(action, ctx);
   const preview = safely(() => action.preview?.(ctx));
   const undo = safely(() => action.undo?.(ctx));
+  const text = preview?.kind === 'text' ? preview.text : null;
+  // Another command, or the same one with other text, starts at its top.
+  useLayoutEffect(() => {
+    if (pane.current) pane.current.scrollTop = 0;
+  }, [pane, action.id, text]);
+  useLayoutEffect(() => {
+    const measure = () => onScrolls(pane.current !== null && pane.current.scrollHeight > pane.current.clientHeight + 1);
+    measure();
+    if (!pane.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane.current);
+    return () => observer.disconnect();
+  }, [pane, onScrolls, action.id, text, description, detail]);
   return (
     // A press here must not take focus from the search box (that closes the palette).
-    <div id={id} className="palette-preview" data-testid="command-palette-preview" data-preview-of={action.id} onMouseDown={(event) => event.preventDefault()}>
+    <div ref={pane} id={id} className="palette-preview" data-testid="command-palette-preview" data-preview-of={action.id} onMouseDown={(event) => event.preventDefault()}>
       <p className="palette-preview-title" aria-hidden="true">
         {action.label}
       </p>
@@ -262,8 +290,10 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   // The active option, by action id (`null`: the first row).
   const [activeId, setActiveId] = useState<string | null>(null);
-  // An action waiting for the user's answer to its question (`PaletteConfirm`).
-  const [pending, setPending] = useState<{ readonly item: RankedAction<PaletteAction>; readonly step: PaletteConfirm } | null>(null);
+  // An action waiting for the user's answer to its question (`PaletteConfirm`), and the page it asked about.
+  const [pending, setPending] = useState<{ readonly item: RankedAction<PaletteAction>; readonly step: PaletteConfirm; readonly page: string } | null>(null);
+  const page = tab ? `${tab.id} ${tab.documentSeq} ${tab.url}` : '';
+  const [previewScrolls, setPreviewScrolls] = useState(false);
   const [recents, setRecents] = useState<string[]>([]);
   const [status, setStatus] = useState('');
   const openRef = useRef(false);
@@ -271,6 +301,7 @@ export function CommandPalette({
   const input = useRef<HTMLInputElement>(null);
   const anchor = useRef<HTMLSpanElement>(null);
   const acceptButton = useRef<HTMLButtonElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
   const jumps = useRef(0);
   const statusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pointer = useRef<{ x: number; y: number } | null>(null);
@@ -359,6 +390,13 @@ export function CommandPalette({
     if (open && pending === null) input.current?.focus();
     else if (open) acceptButton.current?.focus();
   }, [open, pending]);
+  // A question is about the page it was asked on: once the tab, its document or its URL changed, it closes
+  // before that change is painted, and running the action asks again.
+  useLayoutEffect(() => {
+    if (pending === null || pending.page === page) return;
+    setPending(null);
+    flash(PALETTE_CONFIRM_STALE_MESSAGE);
+  }, [pending, page]);
   // While open, the column can shrink under the palette (a band, the DevTools drawer, a shorter window):
   // once it no longer holds the sheet, close as Esc does and say why. The observer goes with the palette.
   const closeRef = useRef(close);
@@ -393,7 +431,7 @@ export function CommandPalette({
     } catch {
       step = null;
     }
-    if (step) setPending({ item, step });
+    if (step) setPending({ item, step, page });
     else execute(item);
   };
 
@@ -434,6 +472,7 @@ export function CommandPalette({
     if (result === null) return;
     event.preventDefault();
     if (result.type === 'move') setActiveId(flat[result.index]?.action.id ?? null);
+    else if (result.type === 'scroll' && pane.current) pane.current.scrollTop += (result.by * pane.current.clientHeight) / 2;
     else if (result.type === 'close') close(true);
     else if (result.type === 'run' && current >= 0) run(flat[current]!);
   };
@@ -561,7 +600,7 @@ export function CommandPalette({
                   </div>
                 ))}
               </div>
-              {current >= 0 ? <Preview id={previewId} action={flat[current]!.action} ctx={ctx} /> : null}
+              {current >= 0 ? <Preview id={previewId} action={flat[current]!.action} ctx={ctx} pane={pane} onScrolls={setPreviewScrolls} /> : null}
             </div>
             {flat.length === 0 && pending === null ? (
               <div className="palette-empty" data-testid="command-palette-empty">
@@ -583,6 +622,13 @@ export function CommandPalette({
                 <span className="palette-foot-hint">
                   <kbd className="palette-kbd">Esc</kbd>
                   <span className="palette-foot-label">to go back</span>
+                </span>
+              ) : null}
+              {previewScrolls && current >= 0 ? (
+                <span className="palette-foot-hint palette-foot-list" data-testid="command-palette-scroll-hint">
+                  <kbd className="palette-kbd">{shortcutLabel('Alt+Up', MAC)}</kbd>
+                  <kbd className="palette-kbd">↓</kbd>
+                  <span className="palette-foot-label">{PALETTE_SCROLL_HINT}</span>
                 </span>
               ) : null}
               <span className="palette-foot-count palette-foot-list" data-testid="command-palette-count">

@@ -96,7 +96,7 @@ describe('location tabs', () => {
     expect(sink.recordVisit).not.toHaveBeenCalled();
     expect(sink.updateVisitTitle).not.toHaveBeenCalled();
     // An "Open in" tool from it opens on the user's own connection (a third party, never through the proxy).
-    const tool = controller.openTool(OPEN_IN_TEMPLATES[0]!.id);
+    const tool = controller.openTool(OPEN_IN_TEMPLATES[0]!.id, { tabId: located, documentSeq: tabOf(located).documentSeq, url: 'https://shop.frost-e2e.com/secret-search' });
     expect(tool).toMatchObject({ status: 'opened' });
     if (tool.status === 'opened') {
       expect(tabOf(tool.tabId).location ?? null).toBeNull();

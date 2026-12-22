@@ -4,7 +4,7 @@
  * only. The plain values are `command-palette.spec.ts`.
  */
 import { z } from 'zod';
-import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATE_IDS } from './command-palette.spec';
+import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATE_IDS, OPEN_IN_URL_MAX_LENGTH } from './command-palette.spec';
 import { PAGE_COMMANDS } from './page-commands.spec';
 import { SeoAuditRefSchema } from './seo-snapshot.spec';
 
@@ -25,9 +25,13 @@ export const PageCommandInputSchema = z.strictObject({ command: z.enum(PAGE_COMM
 export type PageCommandInput = z.infer<typeof PageCommandInputSchema>;
 
 /**
- * `browser.openTool` input: one `OPEN_IN_TEMPLATES` id. Main builds the URL from the table and the
- * active tab's own URL (never a URL from the chrome) and refuses a page that came from a non-public
- * address (`OPEN_TOOL_REFUSALS`).
+ * `browser.openTool` input: one `OPEN_IN_TEMPLATES` id and the page the user agreed to send
+ * (`OpenToolPage`). Main builds the URL from the table and the active tab's own URL (never a URL from
+ * the chrome: `page` is only compared) and refuses a page that is not that one any more, or that came
+ * from a non-public address (`OPEN_TOOL_REFUSALS`).
  */
-export const OpenToolInputSchema = z.strictObject({ tool: z.enum(OPEN_IN_TEMPLATE_IDS) });
+export const OpenToolInputSchema = z.strictObject({
+  tool: z.enum(OPEN_IN_TEMPLATE_IDS),
+  page: z.strictObject({ tabId: z.int().positive(), documentSeq: z.int().nonnegative(), url: z.string().min(1).max(OPEN_IN_URL_MAX_LENGTH) }),
+});
 export type OpenToolInput = z.infer<typeof OpenToolInputSchema>;

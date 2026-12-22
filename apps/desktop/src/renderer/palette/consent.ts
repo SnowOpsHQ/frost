@@ -30,6 +30,7 @@ export function parseConsents(raw: string | null): string[] {
 export interface ConsentStore {
   has(host: string): boolean;
   grant(host: string): void;
+  forget(host: string): void;
 }
 
 export function createConsentStore(storage: Pick<Storage, 'getItem' | 'setItem'> | null): ConsentStore {
@@ -41,17 +42,23 @@ export function createConsentStore(storage: Pick<Storage, 'getItem' | 'setItem'>
       return [];
     }
   };
+  const store = (hosts: readonly string[]) => {
+    try {
+      storage?.setItem(OPEN_IN_CONSENT_STORAGE_KEY, JSON.stringify(hosts));
+    } catch {
+      // Remembered for this session only.
+    }
+  };
   return {
     has: (host) => session.has(host) || stored().includes(host),
     grant(host) {
       if (!validHost(host)) return;
       session.add(host);
-      const next = [...stored().filter((h) => h !== host), host].slice(-OPEN_IN_CONSENT_MAX);
-      try {
-        storage?.setItem(OPEN_IN_CONSENT_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Remembered for this session only.
-      }
+      store([...stored().filter((h) => h !== host), host].slice(-OPEN_IN_CONSENT_MAX));
+    },
+    forget(host) {
+      session.delete(host);
+      store(stored().filter((h) => h !== host));
     },
   };
 }

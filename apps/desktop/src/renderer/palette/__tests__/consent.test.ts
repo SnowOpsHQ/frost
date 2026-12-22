@@ -30,6 +30,11 @@ describe('open in consent', () => {
     expect(JSON.parse(storage.data.get(OPEN_IN_CONSENT_STORAGE_KEY)!)).toEqual(['search.google.com', 'pagespeed.web.dev']);
     // Another store on the same storage (a new palette, a relaunch) remembers it.
     expect(createConsentStore(storage).has('pagespeed.web.dev')).toBe(true);
+    // Forgotten: asked again, the others kept.
+    store.forget('pagespeed.web.dev');
+    expect(store.has('pagespeed.web.dev')).toBe(false);
+    expect(createConsentStore(storage).has('pagespeed.web.dev')).toBe(false);
+    expect(store.has('search.google.com')).toBe(true);
     // A malformed host is never granted.
     store.grant('bad host!');
     expect(store.has('bad host!')).toBe(false);
@@ -47,6 +52,8 @@ describe('open in consent', () => {
     expect(fallback.has('search.google.com')).toBe(false);
     fallback.grant('search.google.com');
     expect(fallback.has('search.google.com')).toBe(true);
+    fallback.forget('search.google.com');
+    expect(fallback.has('search.google.com')).toBe(false);
     const none = createConsentStore(null);
     none.grant('search.google.com');
     expect(none.has('search.google.com')).toBe(true);

@@ -5,7 +5,7 @@ import { TRPCError } from '@trpc/server';
 import { describe, expect, test, vi } from 'vitest';
 import type { SeoAuditResponse, SpeedResponse } from '@app/seo-core';
 import type { BrowserState } from '@app/specs/browser.spec';
-import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES, SITE_FILES, type OpenToolResult } from '@app/specs/command-palette.spec';
+import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES, OPEN_IN_URL_MAX_LENGTH, SITE_FILES, type OpenToolPage, type OpenToolResult } from '@app/specs/command-palette.spec';
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { PAGE_COMMANDS } from '@app/specs/page-commands.spec';
 import { APP_ORIGIN } from '@app/specs/security-policy.spec';
@@ -13,6 +13,7 @@ import { appRouter, createSenderPolicy, type BrowserService, type IpcContext, ty
 import { createIpcRequestHandler } from '../transport/main';
 
 const WINDOW_ID = 7;
+const PAGE: OpenToolPage = { tabId: 1, documentSeq: 3, url: 'https://www.example.com/article' };
 const AUDIT = { url: 'https://example.com/', takenAt: 1_760_000_000_000 };
 const STATE: BrowserState = { version: 1, tabs: [], activeTabId: null, focusAddressBarSeq: 0, toggleSidebarSeq: 0, commandPalette: { seq: 0, returnFocus: 'chrome' }, notice: null };
 
@@ -34,7 +35,7 @@ function fakes() {
     clearBrowsingData: vi.fn(() => undefined),
     setRenderProfile: vi.fn(() => false),
     clearRenderProfile: vi.fn(() => false),
-    openTool: vi.fn((_tool: string): OpenToolResult => ({ status: 'opened', tabId: 4 })),
+    openTool: vi.fn((_tool: string, _page: OpenToolPage): OpenToolResult => ({ status: 'opened', tabId: 4 })),
     popupRenderMenu: vi.fn(async () => ({ custom: false })),
     getState: vi.fn(() => STATE),
     watch: vi.fn(async () => STATE),
@@ -88,7 +89,7 @@ const VALID: Record<string, unknown> = {
   'browser.pageCommand': { command: 'zoom-in' },
   'browser.focusPage': undefined,
   'browser.clearBrowsingData': undefined,
-  'browser.openTool': { tool: 'rich-results' },
+  'browser.openTool': { tool: 'rich-results', page: PAGE },
 };
 
 describe('palette router', () => {
@@ -147,14 +148,27 @@ describe('palette router', () => {
       undefined,
       {},
       'rich-results',
-      { tool: 'RICH-RESULTS' },
-      { tool: 'evil' },
-      { tool: 1 },
-      { tool: 'rich-results', extra: 1 },
-      // Never a URL from the chrome.
-      { tool: 'rich-results', url: 'https://evil.example.net/' },
+      { tool: 'RICH-RESULTS', page: PAGE },
+      { tool: 'evil', page: PAGE },
+      { tool: 1, page: PAGE },
+      { tool: 'rich-results', page: PAGE, extra: 1 },
+      // Never a URL to open from the chrome.
+      { tool: 'rich-results', page: PAGE, url: 'https://evil.example.net/' },
       { url: 'https://search.google.com/test/rich-results?url=x' },
-      ...SITE_FILES.map((file) => ({ tool: file.id })),
+      ...SITE_FILES.map((file) => ({ tool: file.id, page: PAGE })),
+      // The page the user agreed to send, whole and well formed.
+      { tool: 'rich-results' },
+      { tool: 'rich-results', page: null },
+      { tool: 'rich-results', page: PAGE.url },
+      { tool: 'rich-results', page: { tabId: PAGE.tabId, url: PAGE.url } },
+      { tool: 'rich-results', page: { tabId: PAGE.tabId, documentSeq: PAGE.documentSeq } },
+      { tool: 'rich-results', page: { ...PAGE, tabId: 0 } },
+      { tool: 'rich-results', page: { ...PAGE, tabId: '1' } },
+      { tool: 'rich-results', page: { ...PAGE, documentSeq: -1 } },
+      { tool: 'rich-results', page: { ...PAGE, documentSeq: 1.5 } },
+      { tool: 'rich-results', page: { ...PAGE, url: '' } },
+      { tool: 'rich-results', page: { ...PAGE, url: `https://www.example.com/${'a'.repeat(OPEN_IN_URL_MAX_LENGTH)}` } },
+      { tool: 'rich-results', page: { ...PAGE, extra: 1 } },
     ];
     for (const input of malformed) {
       const services = fakes();
@@ -164,11 +178,11 @@ describe('palette router', () => {
     }
     const services = fakes();
     for (const template of OPEN_IN_TEMPLATES) {
-      await expect(procedure(ctxFor(services), 'browser.openTool')({ tool: template.id })).resolves.toEqual({ status: 'opened', tabId: 4 });
-      expect(services.browser.openTool).toHaveBeenLastCalledWith(template.id);
+      await expect(procedure(ctxFor(services), 'browser.openTool')({ tool: template.id, page: PAGE })).resolves.toEqual({ status: 'opened', tabId: 4 });
+      expect(services.browser.openTool).toHaveBeenLastCalledWith(template.id, PAGE);
     }
     services.browser.openTool.mockReturnValueOnce({ status: 'refused', reason: 'private-address' });
-    await expect(procedure(ctxFor(services), 'browser.openTool')({ tool: 'archive' })).resolves.toEqual({ status: 'refused', reason: 'private-address' });
+    await expect(procedure(ctxFor(services), 'browser.openTool')({ tool: 'archive', page: PAGE })).resolves.toEqual({ status: 'refused', reason: 'private-address' });
   });
 
   test('palette-procedures-call-service', async () => {

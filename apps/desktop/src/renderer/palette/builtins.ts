@@ -14,14 +14,15 @@ import {
   SITE_FILES,
   type CopyValueKey,
   type OpenInTemplateId,
+  type OpenToolPage,
   type OpenToolResult,
 } from '@app/specs/command-palette.spec';
-import { DEFAULT_ZOOM, stepZoom, ZOOM_TOLERANCE, ZOOM_FACTORS, type PageCommand, type ZoomDirection } from '@app/specs/page-commands.spec';
+import { DEFAULT_ZOOM, stepZoom, ZOOM_FACTORS, ZOOM_TOLERANCE, zoomMoves, type PageCommand, type ZoomDirection } from '@app/specs/page-commands.spec';
 import { HIGHLIGHT_PANELS, SEO_PANELS, SEO_RERUNNABLE_REASONS, type HighlightMode, type SeoPanelId, type SeoUnavailableReason } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { zoomLabel } from '../zoom-label';
 import { createConsentStore, type ConsentStore } from './consent';
-import { openInUrl, sendsQuery, siteFileUrl, templateHost } from './open-in';
+import { openInUrl, pageUrlToSend, sendsQuery, siteFileUrl, templateHost } from './open-in';
 import { textPreview } from './preview';
 import { readyAudit, type PaletteAction, type PaletteContext, type PalettePreview, type PaletteShortcut, type PaletteSource } from './registry';
 
@@ -48,8 +49,8 @@ export interface PaletteApi {
   copyValue(tabId: number, audit: { url: string; takenAt: number }, key: CopyValueKey): Promise<boolean>;
   copySchemaJson(tabId: number, audit: { url: string; takenAt: number }, block: number): Promise<boolean>;
   openBackgroundTab(url: string): Promise<number | null>;
-  /** Main builds the tool's URL from the table and the active tab, and may refuse (`null`: IPC failure). */
-  openTool(tool: OpenInTemplateId): Promise<OpenToolResult | null>;
+  /** Main builds the tool's URL from the table and the active tab, and may refuse, also when the tab does not show `page` any more (`null`: IPC failure). */
+  openTool(tool: OpenInTemplateId, page: OpenToolPage): Promise<OpenToolResult | null>;
   clearBrowsingData(): Promise<unknown>;
 }
 
@@ -69,8 +70,6 @@ const showsWebPage = (tab: TabState | undefined): tab is TabState => showsPage(t
 /** The tab shows a web page and its audit is ready. */
 const auditReady = (ctx: PaletteContext): boolean => showsWebPage(ctx.tab) && readyAudit(ctx) !== null;
 const ref = (audit: SeoAudit) => ({ url: audit.url, takenAt: audit.takenAt });
-const ZOOM_MIN = ZOOM_FACTORS[0];
-const ZOOM_MAX = ZOOM_FACTORS[ZOOM_FACTORS.length - 1]!;
 
 /** Panels whose feature registers its own jump (`FEATURE_PANEL_JUMPS`). */
 const OWN_JUMPS: ReadonlySet<string> = new Set(FEATURE_PANEL_JUMPS);
@@ -252,6 +251,8 @@ function openInActions(api: PaletteApi, consent: ConsentStore): PaletteAction[] 
   const opened = (id: number | null, where: string) => (id === null ? 'Couldn’t open a tab' : `Opened ${where} in a background tab`);
   const tools = OPEN_IN_TEMPLATES.map((template): PaletteAction => {
     const host = templateHost(template);
+    /** The host was granted for the run that follows: kept once that run sent something. */
+    let justGranted = false;
     return {
       id: `open-in.${template.id}`,
       // The destination host is part of the label: matched, highlighted and read out.
@@ -270,11 +271,18 @@ function openInActions(api: PaletteApi, consent: ConsentStore): PaletteAction[] 
               message: OPEN_IN_CONSENT_MESSAGE.replace('{host}', host),
               note: ctx.tab && sendsQuery(ctx.tab.url) ? OPEN_IN_QUERY_NOTE : null,
               confirmLabel: OPEN_IN_CONFIRM_LABEL,
-              accept: () => consent.grant(host),
+              accept: () => {
+                consent.grant(host);
+                justGranted = true;
+              },
             },
-      run: async () => {
-        // Main builds the URL from the table and the active tab's own URL, and checks where the page came from.
-        const result = await api.openTool(template.id);
+      run: async (ctx) => {
+        const first = justGranted;
+        justGranted = false;
+        const tab = ctx.tab!;
+        // Main builds the URL from the table and the active tab's own URL, and checks that it still shows this page and where that came from.
+        const result = await api.openTool(template.id, { tabId: tab.id, documentSeq: tab.documentSeq, url: pageUrlToSend(tab.url) ?? '' });
+        if (first && result?.status !== 'opened') consent.forget(host);
         if (result === null) return 'Couldn’t open a tab';
         return result.status === 'opened' ? opened(result.tabId, host) : OPEN_TOOL_REFUSAL_MESSAGES[result.reason];
       },
@@ -319,8 +327,9 @@ function pageActions(api: PaletteApi): PaletteAction[] {
     if (ctx.tab.location) return `Applies to every page on ${host} in this location.`;
     return stepZoom(ctx.tab.zoom, direction) === DEFAULT_ZOOM ? `Applies to every page on ${host}.` : `Applies to every page on ${host}, and is remembered.`;
   };
-  // The opposite step undoes one only from a factor on the scale.
-  const zoomUndo = (shortcut: PaletteShortcut) => (ctx: PaletteContext) => (ctx.tab && place(ctx.tab.zoom) >= 0 ? shortcut : null);
+  // The opposite step undoes one only from a factor on the scale, and only a step that moves.
+  const zoomUndo = (direction: ZoomDirection, shortcut: PaletteShortcut) => (ctx: PaletteContext) =>
+    ctx.tab && place(ctx.tab.zoom) >= 0 && zoomMoves(ctx.tab.zoom, direction) ? shortcut : null;
   return [
     {
       id: 'page.reload',
@@ -391,12 +400,12 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       group: 'page',
       description: zoomScope('in'),
       preview: zoomPreview('in'),
-      undo: zoomUndo('Mod+-'),
+      undo: zoomUndo('in', 'Mod+-'),
       keywords: ['bigger', 'larger', 'magnify'],
       icon: 'zoom-in',
       shortcut: 'Mod+=',
       detail: zoomDetail,
-      available: (ctx) => showsPage(ctx.tab) && ctx.tab.zoom < ZOOM_MAX,
+      available: (ctx) => showsPage(ctx.tab) && zoomMoves(ctx.tab.zoom, 'in'),
       run: pageCommand('zoom-in'),
     },
     {
@@ -405,12 +414,12 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       group: 'page',
       description: zoomScope('out'),
       preview: zoomPreview('out'),
-      undo: zoomUndo('Mod+='),
+      undo: zoomUndo('out', 'Mod+='),
       keywords: ['smaller'],
       icon: 'zoom-out',
       shortcut: 'Mod+-',
       detail: zoomDetail,
-      available: (ctx) => showsPage(ctx.tab) && ctx.tab.zoom > ZOOM_MIN,
+      available: (ctx) => showsPage(ctx.tab) && zoomMoves(ctx.tab.zoom, 'out'),
       run: pageCommand('zoom-out'),
     },
     {
@@ -423,7 +432,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       icon: 'zoom-reset',
       shortcut: 'Mod+0',
       detail: zoomDetail,
-      available: (ctx) => showsPage(ctx.tab) && ctx.tab.zoom !== DEFAULT_ZOOM,
+      available: (ctx) => showsPage(ctx.tab) && zoomMoves(ctx.tab.zoom, 'reset'),
       run: pageCommand('zoom-reset'),
     },
   ];

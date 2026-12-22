@@ -116,7 +116,7 @@ const VALID_INPUT: Record<string, unknown> = {
   clearBrowsingData: undefined,
   setRenderProfile: { tabId: 1, profile: { device: 'phone', userAgent: 'mobile', customUserAgent: '', network: 'none', javascriptDisabled: false, cacheDisabled: false }, pin: false },
   clearRenderProfile: { tabId: 1 },
-  openTool: { tool: 'rich-results' },
+  openTool: { tool: 'rich-results', page: { tabId: 1, documentSeq: 1, url: 'https://example.com/' } },
   popupRenderMenu: { x: 120, y: 96 },
 };
 const BROWSER_PROCEDURES = Object.keys(VALID_INPUT);
