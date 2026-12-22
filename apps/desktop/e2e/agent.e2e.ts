@@ -785,7 +785,7 @@ test('agent-approval-disarms-however-it-moves', async () => {
 
 test('agent-request-answered-from-settings', async () => {
   const navigate = { toolCalls: [{ toolName: 'navigate', input: { url: 'https://other.example/' } }] };
-  await launchWith([navigate, { text: ['Not opened.'] }, navigate, { text: ['This step is never reached.'] }]);
+  await launchWith([navigate, navigate, { text: ['Not opened.'] }, navigate, { text: ['This step is never reached.'] }]);
   await page.setViewportSize({ width: 1_280, height: 800 });
   try {
     await send('Open the other site');
@@ -800,10 +800,24 @@ test('agent-request-answered-from-settings', async () => {
     await page.getByTestId(AGENT_POLISH_TEST_IDS.openPage + 'history').click();
     await expect(panel()).toHaveAttribute('data-view', 'history');
     await expect(stop).toBeInViewport({ ratio: 1 });
+    await back.click();
+    await back.click();
+    await expect(panel()).toHaveAttribute('data-view', 'chat');
+    await expect(approvalCard()).toBeFocused();
+    await expect(stop).toBeInViewport({ ratio: 1 });
     expect(await allowSeen()).toMatchObject({ moves: 0, early: [] });
     await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
-    // Escape from there denies.
+    // Escape from there denies. Held on, it doesn't deny the request that comes next; pressed again, it does.
+    await page.getByTestId('agent-settings-toggle').click();
+    await page.getByTestId(AGENT_POLISH_TEST_IDS.openPage + 'history').click();
     await expect(back).toBeFocused();
+    const first = (await approvalCard().getAttribute('data-approval-id'))!;
+    await page.keyboard.down('Escape');
+    await expect(approvalCard()).not.toHaveAttribute('data-approval-id', first);
+    await expect(approvalCard()).toBeFocused();
+    for (let repeat = 0; repeat < 5; repeat += 1) await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
     await page.keyboard.press('Escape');
     await expect(approvalCard()).toHaveCount(0);
     await expect(stop).toBeHidden();
@@ -843,6 +857,15 @@ test('agent-focus-stays-in-the-panel', async () => {
   await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.back)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('agent-stop')).toBeFocused();
+  // Space held on Back while the mouse presses it: held on and let go on Stop, it doesn't press that.
+  await page.getByTestId('agent-settings-toggle').click();
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.back)).toBeFocused();
+  await page.keyboard.down(' ');
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.back).click();
+  await expect(page.getByTestId('agent-stop')).toBeFocused();
+  await page.keyboard.down(' ');
+  await page.keyboard.up(' ');
+  await expect(page.getByTestId('agent-stop')).toBeEnabled();
   await expect(input).toBeDisabled();
   await app!.evaluate(({ webContents }, id) => webContents.fromId(id)!.executeJavaScript("document.documentElement.dataset.go = '1'"), id);
   await expect(assistantTexts().last()).toHaveText('It ended.');
