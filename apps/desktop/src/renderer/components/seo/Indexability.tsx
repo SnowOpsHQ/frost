@@ -362,11 +362,14 @@ function HreflangCard({ hreflang, children }: { readonly hreflang: HreflangRepor
 
 export function Indexability({
   audit,
+  audited,
   tab,
   shortcut,
 }: {
   readonly shortcut?: (to: 'search-console', source: HTMLElement, destination: string) => void;
   readonly audit: SeoAudit;
+  /** `audit` is of the document `tab` shows (`readsShownDocument`). */
+  readonly audited: boolean;
   readonly tab: TabState;
 }) {
   const [message, flash] = useFlash();
@@ -399,7 +402,7 @@ export function Indexability({
             )}
           </>
         )}
-        {tab && <SitemapChecks tab={tab} run={checks?.sitemaps ?? IDLE_SITEMAP_RUN} />}
+        {tab && <SitemapChecks tab={tab} audited={audited} run={checks?.sitemaps ?? IDLE_SITEMAP_RUN} />}
       </section>
       {audit.findings.some((f) => CATEGORIES.some((category) => category === f.category) && f.ruleId !== 'robots-txt-no-sitemap') && (
         <PanelIssues audit={audit} categories={CATEGORIES} exclude="robots-txt-no-sitemap" clean="" testId="seo-index-issues" />
@@ -425,7 +428,7 @@ export function Indexability({
           <summary>
             Language alternatives <strong>{report.hreflang.total}</strong>
           </summary>
-          <HreflangCard hreflang={report.hreflang}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</HreflangCard>
+          <HreflangCard hreflang={report.hreflang}>{tab ? <HreflangChecks tab={tab} audited={audited} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</HreflangCard>
         </details>
       </section>
       <Flash message={message} testId="seo-index-flash" />

@@ -28,6 +28,7 @@ import { restrictAppRequests } from './protocol/requests';
 import { runAccessibilityCheck } from './seo/a11y';
 import { createAnalyzer } from './seo/analysis';
 import { createChecks, type Checks } from './seo/checks';
+import { checksTabOf } from './seo/checks-tab';
 import { createCheckFetch } from './seo/checks-fetch';
 import { CHECKS_ANALYSIS_TIMEOUT_MS } from '@app/specs/seo-checks.spec';
 import { profileUserAgent } from '@app/specs/render-profile.spec';
@@ -480,8 +481,8 @@ function start(): void {
       robots: (pageUrl) => robotsFetcher.get(pageUrl),
       tab: (tabId) => {
         const contents = browser.hasTab(tabId) ? webContents.getAllWebContents().find((c) => !c.isDestroyed() && browser.tabIdOf(c) === tabId) : undefined;
-        if (!contents) return null;
-        return { contentsId: contents.id, url: contents.getURL(), active: browser.activeTabId() === tabId, userAgent: tabUserAgent(contents), audit: browser.seo.getAudit(tabId) };
+        const live = contents ? { contentsId: contents.id, url: contents.getURL(), userAgent: tabUserAgent(contents) } : null;
+        return checksTabOf(tabId, browser.getState(), live, browser.seo.getAudit(tabId));
       },
       rescore: (tabId) => void browser.rescoreAudit(tabId),
     });
