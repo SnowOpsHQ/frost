@@ -53,8 +53,16 @@ panelCases('serp', {
     await press(domain('b.example'));
     await say(readingOf(snapshotOf('tea', ['a.example'], true, 'b.example'), 2));
     expect(domain('b.example')!.textContent).toContain('No organic result among those read');
+    // An owner that is not known is not counted, and is no missing link.
+    const whole = snapshotOf('tea', ['a.example', 'a.example'], false, 'b.example');
+    const results = [...whole.results, { ...whole.results[0]!, rank: 4, position: 3, url: 'https://www.google.com/url?x=1', domain: null }];
+    await say(readingOf({ ...whole, results, composition: { ...whole.composition, counts: { ...whole.composition.counts, organic: 3 } } }, 4));
+    expect(domain('a.example')!.textContent).toContain('100% of organic with a known owner · 2 results at');
+    expect(one('serp-ownership-note')!.textContent).toBe('1 organic result is not counted: its link does not say whose it is.');
+    expect(one('serp-results')!.textContent).toContain('Owner not known');
+    expect(one('serp-results')!.textContent).not.toContain('No link');
     // No owner at all among the results read.
-    await say(readingOf({ ...snapshotOf('tea', ['a.example'], true), ownership: { page: 1, organic: 0, complete: false, domains: [] } }, 3));
+    await say(readingOf({ ...snapshotOf('tea', ['a.example'], true), ownership: { page: 1, organic: 0, complete: false, domains: [] }, composition: { ...snapshotOf('tea', []).composition } }, 5));
     await press(domain('b.example'));
     expect(one('serp-no-owners')!.textContent).toBe('No organic results with a link among the results read.');
   },

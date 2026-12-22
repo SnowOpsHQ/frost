@@ -136,11 +136,14 @@ named test.
   its share as a whole percent and its positions; the title names the page. When `ownership.complete` is false
   the share, the count, the list's name and "no organic results" are all of what was read, beside
   `SERP_TRUNCATED_NOTE`.
+- **Scenario: serp-owners-not-known** — an organic result whose redirect could not be read keeps its link and has
+  no known owner ("Owner not known", never "No link"); the shares, the list's name and a picked domain's absence
+  are of the results whose owner is known, and a note counts the others.
 - **Scenario: panel-cases** (`serp-panel.test.ts`, `visibility-panel.test.ts`; `surface-parts.feature.md`, An answer
   is of one page) — also `serp-busy-button-keeps-the-focus` and `serp-tools-stay-open-across-a-page`.
 - **Scenario: serp-result-rows** — every result with its rank, its type's name and colour, its own
   position (organic results and ads; `null` for a feature), its title ("No title" when empty) and its
-  domain (`null` without a link).
+  domain (`null` without a link, or when the link does not say whose it is: which of the two is said).
 - **Scenario: serp-intent-chip** — a `ready` answer is its label (`INTENT_LABEL_NAMES`), its definition
   and its confidence as a whole percent; `model-missing`, `downloading` and `unavailable` are their
   `INTENT_STATE_MESSAGES` (the first offers "Enable on-device intent"); `no-query` and `null` show no

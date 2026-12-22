@@ -132,10 +132,19 @@ export function ownershipRows(ownership: SerpOwnership): OwnershipRow[] {
   return ownership.domains.map((domain) => ({ domain: domain.domain, count: domain.count, share: percent(domain.share), positions: domain.positions.join(', ') }));
 }
 
-/** What a domain's share is of, and its count in words: of what was read, when a reader cap cut organic results. */
-export function ownershipWords(ownership: SerpOwnership, count: number): { readonly of: string; readonly results: string } {
+/** How many organic results main could not name the owner of (a redirect it could not read): in no domain's share. */
+export function unknownOwners(snapshot: SerpReady): number {
+  return Math.max(0, snapshot.composition.counts.organic - snapshot.ownership.organic);
+}
+
+/**
+ * What a domain's share is of, and its count in words: of what was read, when a reader cap cut organic
+ * results, and of the results whose owner is known, when some (`unknown`) have none.
+ */
+export function ownershipWords(ownership: SerpOwnership, count: number, unknown = 0): { readonly of: string; readonly results: string } {
   const results = `${formatCount(count)} ${count === 1 ? 'result' : 'results'}`;
-  return ownership.complete ? { of: 'organic', results } : { of: 'of organic read', results: `${results} read` };
+  const known = unknown > 0 ? ' with a known owner' : '';
+  return ownership.complete ? { of: known === '' ? 'organic' : `of organic${known}`, results } : { of: `of organic read${known}`, results: `${results} read` };
 }
 
 /**
@@ -152,18 +161,22 @@ export function ownershipTitle(ownership: SerpOwnership): string {
 }
 
 /** The domain switch by name: whose results it counts. */
-export function ownershipLabel(ownership: SerpOwnership): string {
-  return `${ownershipTitle(ownership)}, ${ownership.complete ? 'organic results only' : 'the organic results read only'}`;
+export function ownershipLabel(ownership: SerpOwnership, unknown = 0): string {
+  const read = ownership.complete ? '' : ' read';
+  return `${ownershipTitle(ownership)}, ${unknown > 0 ? `the organic results${read} with a known owner only` : ownership.complete ? 'organic results only' : 'the organic results read only'}`;
 }
 
 /** A page without an organic owner: a page cut before its organic results may have one. */
-export function noOwnersText(ownership: SerpOwnership): string {
+export function noOwnersText(ownership: SerpOwnership, unknown = 0): string {
+  if (unknown > 0) return `No owner is known: the ${unknown === 1 ? 'link' : 'links'} of the ${formatCount(unknown)} organic ${unknown === 1 ? 'result read does not say whose it is' : 'results read do not say whose they are'}.`;
   return ownership.complete ? 'No organic results with a link on this page.' : 'No organic results with a link among the results read.';
 }
 
-/** `SERP_TRUNCATED_NOTE` when a reader cap cut organic results. */
-export function ownershipNote(ownership: SerpOwnership): string | null {
-  return ownership.complete ? null : SERP_TRUNCATED_NOTE;
+/** What the shares leave out: results without a known owner, and (`SERP_TRUNCATED_NOTE`) those a reader cap cut. */
+export function ownershipNote(ownership: SerpOwnership, unknown = 0): string | null {
+  const left = unknown === 0 ? null : unknown === 1 ? '1 organic result is not counted: its link does not say whose it is.' : `${formatCount(unknown)} organic results are not counted: their links do not say whose they are.`;
+  const notes = [left, ownership.complete ? null : SERP_TRUNCATED_NOTE].filter((note) => note !== null);
+  return notes.length === 0 ? null : notes.join(' ');
 }
 
 /** How many domains the switch shows before "N more domains". */
@@ -177,13 +190,16 @@ export interface DomainSwitchRow extends OwnershipRow {
 /**
  * The domain switch: the first `DOMAIN_SWITCH_SHORT` owners (all when `expanded`) and how many more. The
  * picked domain always has its button, so it can be unpicked, in a reading that does not have it too.
- * `complete`: every organic result was read (else a missing one was only not found in what was).
+ * `complete`: every organic result was read (else a missing one was only not found in what was);
+ * `unknown`: how many organic results have no known owner (one of them may be the picked domain's).
  */
-export function domainSwitch(rows: readonly OwnershipRow[], results: SerpReady['results'], picked: string | null, expanded: boolean, complete = true): { readonly shown: readonly DomainSwitchRow[]; readonly more: number } {
+export function domainSwitch(rows: readonly OwnershipRow[], results: SerpReady['results'], picked: string | null, expanded: boolean, complete = true, unknown = 0): { readonly shown: readonly DomainSwitchRow[]; readonly more: number } {
   const shown: DomainSwitchRow[] = rows.filter((row, i) => expanded || i < DOMAIN_SWITCH_SHORT || row.domain === picked).map((row) => ({ ...row, absent: null }));
   const more = rows.length - shown.length;
   if (picked !== null && !shown.some((row) => row.domain === picked)) {
-    const absent = results.some((result) => result.domain === picked) ? (complete ? 'No organic result' : 'No organic result among those read') : `Not found in the ${formatCount(results.length)} ${results.length === 1 ? 'result' : 'results'} read`;
+    const none = unknown > 0 ? 'No organic result among those with a known owner' : complete ? 'No organic result' : 'No organic result among those read';
+    const nowhere = `Not found in the ${formatCount(results.length)} ${results.length === 1 ? 'result' : 'results'} read${unknown > 0 ? `, ${formatCount(unknown)} of them with no known owner` : ''}`;
+    const absent = results.some((result) => result.domain === picked) ? none : nowhere;
     shown.push({ domain: picked, count: 0, share: '', positions: '', absent });
   }
   return { shown, more };
@@ -199,6 +215,8 @@ export interface ResultRow {
   readonly position: number | null;
   readonly title: string;
   readonly domain: string | null;
+  /** What is said in the domain's place: the result has no link, or its link does not say whose it is. */
+  readonly noOwner: string | null;
 }
 
 export function resultRows(snapshot: SerpReady): ResultRow[] {
@@ -210,6 +228,7 @@ export function resultRows(snapshot: SerpReady): ResultRow[] {
     position: result.position,
     title: result.title.trim() === '' ? NO_TITLE : result.title,
     domain: result.domain,
+    noOwner: result.domain !== null ? null : result.url === null ? 'No link' : 'Owner not known',
   }));
 }
 

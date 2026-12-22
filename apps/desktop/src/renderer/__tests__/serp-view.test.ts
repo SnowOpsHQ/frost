@@ -25,6 +25,7 @@ import {
   ownershipNote,
   ownershipRows,
   ownershipWords,
+  unknownOwners,
   domainLabels,
   ownershipTitle,
   packStatusText,
@@ -80,6 +81,13 @@ const SNAPSHOT: SerpReady = {
     ],
   },
   truncated: false,
+};
+
+/** The same page with one organic result whose redirect could not be read: main keeps its address, with no owner. */
+const unknownOwner: SerpReady = {
+  ...SNAPSHOT,
+  results: SNAPSHOT.results.map((result) => (result.rank === 5 ? { ...result, url: 'https://www.google.com/url?x=1', domain: null } : result)),
+  ownership: { ...SNAPSHOT.ownership, organic: 2, domains: [{ domain: 'tea.example', count: 2, share: 1, positions: [1, 3], best: 1 }] },
 };
 
 const PACK: PackStatus = { state: 'ready', version: 3, source: 'remote', published: '2026-10-28', lastUpdate: null, checking: false };
@@ -168,6 +176,27 @@ describe('SERP panel view model', () => {
     expect(noOwnersText(cut)).toBe('No organic results with a link among the results read.');
   });
 
+  test('serp-owners-not-known', () => {
+    expect(unknownOwners(SNAPSHOT)).toBe(0);
+    expect(unknownOwners(unknownOwner)).toBe(1);
+    // All that are known are one site's: 100% of those, never of the page's.
+    expect(ownershipRows(unknownOwner.ownership)[0]!.share).toBe('100%');
+    expect(ownershipWords(unknownOwner.ownership, 2, 1)).toEqual({ of: 'of organic with a known owner', results: '2 results' });
+    expect(ownershipLabel(unknownOwner.ownership, 1)).toBe('Who owns page 1, the organic results with a known owner only');
+    expect(ownershipNote(unknownOwner.ownership, 1)).toBe('1 organic result is not counted: its link does not say whose it is.');
+    expect(ownershipNote(unknownOwner.ownership, 2)).toBe('2 organic results are not counted: their links do not say whose they are.');
+    const cut = { ...unknownOwner.ownership, complete: false };
+    expect(ownershipWords(cut, 1, 1)).toEqual({ of: 'of organic read with a known owner', results: '1 result read' });
+    expect(ownershipLabel(cut, 1)).toBe('Who owns page 1, the organic results read with a known owner only');
+    expect(ownershipNote(cut, 1)).toBe(`1 organic result is not counted: its link does not say whose it is. ${SERP_TRUNCATED_NOTE}`);
+    // None is known: not "without a link".
+    expect(noOwnersText({ ...unknownOwner.ownership, organic: 0, domains: [] }, 3)).toBe('No owner is known: the links of the 3 organic results read do not say whose they are.');
+    expect(noOwnersText({ ...unknownOwner.ownership, organic: 0, domains: [] }, 1)).toBe('No owner is known: the link of the 1 organic result read does not say whose it is.');
+    // A picked domain may be the owner that is not known.
+    expect(domainSwitch(ownershipRows(unknownOwner.ownership), unknownOwner.results, 'google.com', false, true, 1).shown.at(-1)!.absent).toBe('No organic result among those with a known owner');
+    expect(domainSwitch(ownershipRows(unknownOwner.ownership), unknownOwner.results, 'gone.example', false, true, 1).shown.at(-1)!.absent).toBe('Not found in the 6 results read, 1 of them with no known owner');
+  });
+
   test('serp-domain-switch', () => {
     const rows = ['a', 'b', 'c', 'd', 'e', 'f'].map((name, i) => ({ domain: `${name}.example`, count: 1, share: '17%', positions: String(i + 1) }));
     const names = (view: ReturnType<typeof domainSwitch>) => view.shown.map((row) => row.domain[0]).join('');
@@ -206,6 +235,9 @@ describe('SERP panel view model', () => {
     expect(rows.map((row) => row.color)).toEqual(SNAPSHOT.results.map((result) => SERP_OUTLINE_STYLES[result.type].color));
     expect(rows[4]!.title).toBe(NO_TITLE);
     expect(rows[3]!.domain).toBeNull();
+    // A result without a link, and one whose link does not say whose it is.
+    expect(rows[3]!.noOwner).toBe('No link');
+    expect(resultRows(unknownOwner).map((row) => row.noOwner)).toEqual([null, null, null, 'No link', 'Owner not known', null]);
     expect(rows[2]).toMatchObject({ rank: 3, type: 'organic', title: 'Green tea guide', domain: 'tea.example' });
   });
 

@@ -27,6 +27,7 @@ import {
   ownershipNote,
   ownershipRows,
   ownershipWords,
+  unknownOwners,
   packStatusText,
   packUpdateLine,
   readAtText,
@@ -179,15 +180,16 @@ function IntentLine({ state, intentState, onEnabled }: { readonly state: SerpTab
 function DomainSwitch({ snapshot, picked, onPick }: { readonly snapshot: SerpReady; readonly picked: string | null; readonly onPick: (domain: string | null) => void }) {
   const [expanded, setExpanded] = useKept('serp-domains', false);
   const { ownership } = snapshot;
-  const { shown, more } = domainSwitch(ownershipRows(ownership), snapshot.results, picked, expanded, ownership.complete);
+  const unknown = unknownOwners(snapshot);
+  const { shown, more } = domainSwitch(ownershipRows(ownership), snapshot.results, picked, expanded, ownership.complete, unknown);
   if (shown.length === 0)
     return (
       <p className="seo-note serp-none" data-testid="serp-no-owners">
-        {noOwnersText(ownership)}
+        {noOwnersText(ownership, unknown)}
       </p>
     );
   return (
-    <div className="serp-domains" role="group" aria-label={ownershipLabel(ownership)} data-testid="serp-ownership">
+    <div className="serp-domains" role="group" aria-label={ownershipLabel(ownership, unknown)} data-testid="serp-ownership">
       {shown.map((row) => (
         <button
           key={row.domain}
@@ -201,7 +203,7 @@ function DomainSwitch({ snapshot, picked, onPick }: { readonly snapshot: SerpRea
           <PageText value={row.domain} parts={domainLabels(row.domain)} className="serp-domain-name" />
           {row.absent === null ? (
             <span className="serp-domain-place">
-              <strong data-testid="serp-ownership-share">{row.share}</strong> {ownershipWords(ownership, row.count).of} · <span data-testid="serp-ownership-count">{ownershipWords(ownership, row.count).results}</span> at{' '}
+              <strong data-testid="serp-ownership-share">{row.share}</strong> {ownershipWords(ownership, row.count, unknown).of} · <span data-testid="serp-ownership-count">{ownershipWords(ownership, row.count, unknown).results}</span> at{' '}
               <span className="visually-hidden">{row.count === 1 ? 'position ' : 'positions '}</span>
               <span data-testid="serp-ownership-positions">{row.positions}</span>
             </span>
@@ -223,7 +225,8 @@ function DomainSwitch({ snapshot, picked, onPick }: { readonly snapshot: SerpRea
 
 /** The result page as one map: who owns it, what it is made of, and every result in page order. */
 function PageMap({ snapshot, picked, onPick }: { readonly snapshot: SerpReady; readonly picked: string | null; readonly onPick: (domain: string | null) => void }) {
-  const note = ownershipNote(snapshot.ownership);
+  // Without an owner to list, the line in the list's place says it.
+  const note = ownershipNote(snapshot.ownership, snapshot.ownership.organic === 0 ? 0 : unknownOwners(snapshot));
   const rows = resultRows(snapshot);
   // A picked domain with no row here lights none, so every row keeps its own.
   const lit = rows.some((row) => row.domain === picked) ? picked : null;
@@ -259,7 +262,7 @@ function PageMap({ snapshot, picked, onPick }: { readonly snapshot: SerpReady; r
             <span className="serp-result-main">
               <PageText value={row.title} className="serp-result-title" tooltip={lit === null || row.domain === lit || row.domain === null ? undefined : `${row.title}\n${row.domain}`} />
               {row.domain === null ? (
-                <span className="seo-missing serp-result-domain">No link</span>
+                <span className="seo-missing serp-result-domain">{row.noOwner}</span>
               ) : (
                 <PageText value={row.domain} className="serp-result-domain" testId="serp-result-domain" />
               )}
