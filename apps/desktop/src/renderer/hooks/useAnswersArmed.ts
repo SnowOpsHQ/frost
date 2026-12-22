@@ -41,7 +41,7 @@ export function useAnswersArmed(answers: RefObject<HTMLElement | null>, { held, 
   // A layout effect, so that it has stopped listening before the answers leave the page: removing focus is an event too.
   useLayoutEffect(() => {
     const box = answers.current!;
-    const see = (): Seen => ({ place: placeOf(box), held: known.current.held || !known.current.readable(), now: performance.now() });
+    const see = (): Seen => ({ place: placeOf(box), held: known.current.held || !known.current.readable() });
     let state = firstState<Element>(see());
     let timer: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
@@ -71,29 +71,25 @@ export function useAnswersArmed(answers: RefObject<HTMLElement | null>, { held, 
     // A finger's events go to what it first touched: what it is over now is asked of the page.
     on('pointerup', (event) => dispatch({ type: 'pointerup', trusted: isTrustedEvent(event), id: event.pointerId, on: answerAt(document.elementFromPoint?.(event.clientX, event.clientY) ?? event.target) }));
     for (const type of ['pointercancel', 'lostpointercapture'] as const) on(type, (event) => dispatch({ type: 'pointercancel', trusted: isTrustedEvent(event), id: event.pointerId }));
-    on('mousedown', (event) => {
-      if (event.button !== 0) dispatch({ type: 'other-button', trusted: isTrustedEvent(event) });
-    });
-    // A mouse whose release was never seen (a system menu took it) is up if it moves with no button down.
+    // Another of a mouse's buttons while one is down: a move that names it, and no `pointerdown`.
     on('pointermove', (event) => {
-      if (event.buttons === 0 && state.down.size > 0) dispatch({ type: 'pointercancel', trusted: isTrustedEvent(event), id: event.pointerId });
+      if (event.button > 0) dispatch({ type: 'pointercancel', trusted: isTrustedEvent(event), id: event.pointerId });
     });
-    // (A virtual keyboard's key may have no code.)
-    const key = (event: KeyboardEvent) => ({ trusted: isTrustedEvent(event), code: event.code || event.key, key: event.key, on: answerAt(event.target) });
-    on('keydown', (event) => dispatch({ type: 'keydown', repeat: event.repeat, ...key(event) }));
-    on('keyup', (event) => {
-      dispatch({ type: 'keyup', ...key(event) });
-      // Space clicks now, before anything else runs. (By then the card can be gone, with the answer that key gave.)
-      setTimeout(() => void send.current?.({ type: 'key-over' }));
-    });
+    for (const type of ['keydown', 'keypress', 'keyup'] as const)
+      on(type, (event) => {
+        const { key, repeat } = event;
+        if (key !== 'Enter' && key !== ' ') return;
+        dispatch({ type, trusted: isTrustedEvent(event), key, repeat, on: answerAt(event.target) });
+        // The click it makes comes before anything else runs. (By then the card can be gone, with the answer it gave.)
+        setTimeout(() => void send.current?.({ type: 'task-over' }));
+      });
     on('focusin', (event) => dispatch({ type: 'focus', trusted: isTrustedEvent(event), on: answerAt(event.target) }));
     on('focusout', (event) => {
       if (event.relatedTarget === null) dispatch({ type: 'focus', trusted: isTrustedEvent(event), on: null });
     });
     const { signal } = stop;
-    window.addEventListener('blur', () => dispatch({ type: 'blur' }), { signal });
     window.addEventListener('focus', () => dispatch({ type: 'restart' }), { signal });
-    document.addEventListener('visibilitychange', () => dispatch(document.visibilityState === 'visible' ? { type: 'restart' } : { type: 'blur' }), { signal });
+    document.addEventListener('visibilitychange', () => dispatch({ type: 'restart' }), { signal });
 
     // What moves them is a box around them, or one beside those, that changes size. Drawn in the frame of the move: an
     // Allow button is never painted live in a new place. The window's own moves, and any other, are looked for.

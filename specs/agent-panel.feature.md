@@ -78,29 +78,25 @@ to one named test.
   block that wraps (nothing hides past its right edge), a hint while more code lies below, and
   `EXECUTE_JS_APPROVAL_NOTE`.
 - **What counts as a deliberate press** (`deliberate-press.ts`, a pure state machine; `hooks/useAnswersArmed.ts` feeds
-  it). An Allow button answers only for a press that is all of this:
-  - A person's: the browser trusts its events. A script's change nothing.
-  - One press, of one kind: a pointer's main button or one finger, Enter, or Space, down and up; or an assistive
-    technology's activation, which is a trusted click with no press before it, taken while no pointer or key is down.
-  - Begun after the answers armed, for this request, and with nothing starting the delay again since: a move or a
-    change of size of 1px or more (whatever moved them, the window on the screen too), another display scale, the
-    window focused again, the tab's page covering the chrome, too little room to read.
-  - On one button: begun on it, let go on it, and focus not gone from it to anything else meanwhile.
-  - Alone: begun while no other pointer or key was down, wherever that one went down, and with none going down before
-    its click. A key that is found to have been down all along (its repeat or its release is the first heard of it)
-    spoils it too, and so does another of the mouse's buttons, a cancel, a lost capture before it is up, or the
-    window losing focus. A key is told by which it is (`code`), not by what it types: the two Enters are two keys.
-  - Single: a double click's second click doesn't count, and neither does a key's repeat, which never begins a press.
-  What is down is kept apart from the press that may answer, for pointers and every key but a modifier. Shift, Control,
-  Alt, Meta, Caps Lock and the like neither begin a press nor spoil one: they answer nothing alone, a screen reader's
-  commands hold them, and Caps Lock on a Mac is down for as long as it is on. A release that is never seen (a system
-  menu or another window had it) doesn't hold the card for good: nothing counts as down once the window has focus or
-  is visible again, a mouse that moves with no button down is up, and a key not heard of for 2 seconds
-  (`KEY_FORGOTTEN_MS`) is let go, as one held down repeats sooner. If it was down after all, its next repeat or its
-  release spoils the press going on.
-  A request is allowed at most once: after an answer nothing more is, unless main says that it wasn't taken, and then
-  the whole delay runs again. Deny and Escape need none of this: they answer in every state, in the middle of a press
-  and while an Allow is on its way to main (which takes whichever comes first).
+  it). Each press is judged by itself. An Allow button answers for:
+  - **A pointer** (mouse, pen or finger): its main button goes down on that button while armed, the same pointer is let
+    go on it, and its click is a single one. A cancel, a capture lost while it is down, or another of the mouse's
+    buttons going down ends it.
+  - **Space**: it goes down on that button while armed, comes up on it, and that release clicks.
+  - **Enter**: it goes down on that button while armed, and that very keydown clicks. The press is over with the
+    keydown's task, so no later repeat can use it (Control and Enter make no click; the repeat after Control is let go does).
+  - **An assistive technology**: a click with no pointer, while armed, that no Enter keydown or Space release of the
+    same task explains. A repeat, or a key that went down before the answers armed, for another request or off this
+    button, explains its click, and the click is refused.
+  The browser must trust every event. A script's change nothing; the most one can do is start the delay again (a scripted
+  window focus). A key's repeat never begins a press. Focus leaving the button ends a key's press.
+  What starts the delay again ends every press going on: the answers move or change size by 1px or more, the window
+  moves, the display's scale changes, the window has focus again, is hidden or is shown again, the tab's page covers the
+  chrome, there is too little room to read, a click is refused, or an answer wasn't taken. A new request starts afresh.
+  What else is down doesn't count, because a browser can't say reliably which keys and pointers are down.
+  A request is allowed at most once, unless main says that the answer wasn't taken. Deny and Escape need none of this:
+  they answer at once in every state, in the middle of a press and while an Allow is on its way to main (which takes
+  whichever comes first).
 - **Keys.** A key field per slot is a password input the panel never keeps in state: Save reads it,
   empties it before the call, and shows main's answer. A slot says only "Key saved" / "No key".
   Protection and isolation are said plainly, and a file sandbox is never claimed when the runtime
@@ -164,23 +160,19 @@ to one named test.
 - **Scenario: approval-allows-only-where-its-answers-armed** — moved with nothing told yet, a key, a pointer, a press
   begun before the move, a press or key held through a new arming and a click with no press each answer nothing and
   start the delay again (a changed display scale too); the whole press in place answers; Deny answers wherever it stands.
-- **Scenario: press-table** (`deliberate-press.test.ts`) — for a pointer, a finger, Enter, Space and an assistive
-  activation: every way a press starts, with everything that can happen during it (and the answers armed again after
-  it or not), with every way it ends. Only a deliberate press answers, with its own button; afterwards a new press
-  of the same way does, once per request.
-- **Scenario: press-interleavings** (`deliberate-press.test.ts`) — every pair of a pointer, a finger, Enter, Numpad
-  Enter, Space, another key and an assistive activation, in every order of their downs, repeats, ups and clicks; each
-  begun on either Allow button or off them, let go there or elsewhere, a key also down since before or its release lost; the
-  answers arming at each point, never, or whenever they can, and Deny at each point. An Allow comes from a press that began on
-  that button armed and alone, with nothing going down before its click, and from every such press; one per request at most;
-  none after Deny; and once all is let go and armed again, a fresh press of any way answers.
-- **Scenario: press-answers-once**, **press-recovers**, **press-loose-ends** (`deliberate-press.test.ts`) — nothing
-  after an answer; a release that never came is got over, by focus, by the mouse's next move or after 2 seconds; a
-  click that isn't its press's.
-- **Scenario: approval-refuses-a-press-over-a-held-one**, **approval-refuses-a-press-joined-by-any-key**,
-  **approval-tells-one-enter-from-the-other**, **approval-takes-no-notice-of-a-modifier** — through the card: Space held
-  through a pointer's press, and a pointer through Space's; another key during Space; Numpad Enter while Enter is
-  held; Caps Lock on, or Shift held, a press answers.
+- **Scenario: press-traces** (`deliberate-press.test.ts`) — every pair of presses in every order of their tasks: a mouse,
+  fingers with new ids, Enter, Space and an assistive click, on either Allow button or off them, whole and not (a repeat, an
+  Enter with no click, a release, cancel or click that never comes, another button, focus gone). The delay ends at each
+  point or as soon as it can, and at each point the answers move, the window has focus, the card is covered, the request
+  is replaced or denied, or an answer isn't taken. What must be allowed is read off the trace by the rule's words, and
+  the machine allows that and nothing else; after each trace a fresh press is allowed at once.
+- **Scenario: press-delay**, **press-scripts** (`deliberate-press.test.ts`) — what is a move, a delay that was started
+  again or is held; a script's event changes nothing at any point of any press.
+- **Scenario: approval-refuses-a-repeat-after-a-modified-enter**, **approval-refuses-an-enter-whose-click-comes-late**,
+  **approval-refuses-a-press-with-the-mouse's-other-button**, **approval-judges-a-press-by-itself**,
+  **approval-scripted-focus-only-delays** — through the card: Control, Alt or Meta with Enter, then its repeat; an
+  Enter whose click comes in a later task; a whole press with a button, a key, a finger or the other Enter down, or a
+  release lost, answers; a scripted window focus only starts the delay again.
 - **Scenario: approval-takes-no-scripted-click**, **approval-forgets-a-press-let-go-elsewhere**,
   **approval-disarms-when-the-window-moves** — the same through the card.
 - **Scenario: approval-gone-hears-nothing** — events while the card is being removed fail nothing, and nothing it
@@ -396,8 +388,9 @@ to one named test.
   has passed again. Pressed before the move and let go after it, it answers nothing; Escape denies with a press going on.
 - **Scenario: agent-approval-answers-only-a-deliberate-press** — real input: a mouse, a finger, Enter, Space and the
   browser's own click with no press each answer one request. Refused: a script's click, a press let go elsewhere, the
-  right button, Enter held from before focus came to Allow, a mouse press while Space is held, Space with another key,
-  Numpad Enter while Enter is held, and each of the four with the card moved in the same task as its click.
+  right button, Enter held from before focus came to Allow, Enter's repeat after Control and Enter, Space held since before
+  the answers armed, and each of the four with the card moved in the same task as its click. A mouse press with Space
+  held, Space with another key in it, and Numpad Enter with Enter held each answer one too.
 - **Scenario: agent-approval-disarms-when-the-window-moves** — moved on the screen (skipped where the window manager
   places windows itself).
 - **Scenario: agent-approval-disarms-however-it-moves** — in a tall panel with a short request: Agent settings opened

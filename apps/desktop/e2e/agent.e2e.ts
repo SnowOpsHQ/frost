@@ -595,7 +595,7 @@ test('agent-approval-disarms-when-its-answers-move', async () => {
 
 test('agent-approval-answers-only-a-deliberate-press', async () => {
   // One request per way to press; each asks again.
-  const ways = ['pointer', 'touch', 'Enter', 'Space', 'assistive'] as const;
+  const ways = ['pointer', 'touch', 'Enter', 'Space', 'pointer, Space held', 'Space, A in it', 'Numpad Enter, Enter held', 'assistive'] as const;
   await launchWith([...ways.map((way) => ({ toolCalls: [{ toolName: 'execute_javascript', input: { code: `'${way}'` } }] })), { text: ['All run.'] }]);
   await page.setViewportSize({ width: 1_280, height: 800 });
   const cdp = await page.context().newCDPSession(page);
@@ -641,6 +641,27 @@ test('agent-approval-answers-only-a-deliberate-press', async () => {
     touch: tap,
     Enter: () => allow.press('Enter'),
     Space: () => allow.press(' '),
+    'pointer, Space held': async () => {
+      await approvalCard().focus();
+      await page.keyboard.down(' ');
+      await page.keyboard.down(' ');
+      await allow.click();
+      await page.keyboard.up(' ');
+    },
+    'Space, A in it': async () => {
+      await allow.focus();
+      await page.keyboard.down(' ');
+      await page.keyboard.press('a');
+      await page.keyboard.up(' ');
+    },
+    'Numpad Enter, Enter held': async () => {
+      await approvalCard().focus();
+      await page.keyboard.down('Enter');
+      await allow.focus();
+      await page.keyboard.down('NumpadEnter');
+      await page.keyboard.up('NumpadEnter');
+      await page.keyboard.up('Enter');
+    },
     assistive,
   };
   try {
@@ -673,30 +694,26 @@ test('agent-approval-answers-only-a-deliberate-press', async () => {
       await page.keyboard.down('Enter');
     });
     await page.keyboard.up('Enter');
-    // Two at once: Space held on the card through a pointer's press, another key during Space, and the other Enter.
-    await refused('pointer, while Space is held', async () => {
-      await approvalCard().focus();
-      await page.keyboard.down(' ');
-      await over('agent-allow-once');
-      await page.mouse.down();
-      await page.keyboard.down(' ');
-      await page.mouse.up();
+    // Control and Enter make no click (or it would be answered); Control let go, the repeat makes one.
+    await refused("Enter's repeat, after Control and Enter", async () => {
+      await allow.focus();
+      await page.keyboard.down('Control');
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Control');
+      await armed();
+      await page.keyboard.down('Enter');
     });
-    await page.keyboard.up(' ');
-    await refused('Space, with another key', async () => {
+    await page.keyboard.up('Enter');
+    // Space held since before the answers armed: a window focus starts the delay again.
+    await refused('Space, from before they armed', async () => {
       await allow.focus();
       await page.keyboard.down(' ');
-      await page.keyboard.press('a');
+      await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+      await armed('false');
+      await armed();
+      await allow.focus();
       await page.keyboard.up(' ');
     });
-    await refused('Numpad Enter, while Enter is held', async () => {
-      await approvalCard().focus();
-      await page.keyboard.down('Enter');
-      await allow.focus();
-      await page.keyboard.down('NumpadEnter');
-    });
-    await page.keyboard.up('NumpadEnter');
-    await page.keyboard.up('Enter');
     for (const way of ways) {
       await armed();
       await expect(page.getByTestId('agent-approval-code'), way).toHaveText(`'${way}'`);

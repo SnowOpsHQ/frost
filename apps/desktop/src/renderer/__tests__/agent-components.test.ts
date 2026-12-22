@@ -248,8 +248,14 @@ describe('agent panel components', () => {
       press(allowOnce(), 'keydown', { key: 'Enter' });
       press(allowOnce(), 'click', { detail: 0 });
       expect(calls.answerApproval).not.toHaveBeenCalled();
-      // And it changes nothing: an assistive technology's activation, trusted with no press before it, answers.
+      // Nor does a scripted Space begin a press for a real release.
+      press(allowOnce(), 'keydown', { key: ' ' });
       seam.trusted = true;
+      press(allowOnce(), 'keyup', { key: ' ' });
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      arm();
+      // And it changes nothing: an assistive technology's activation, trusted with no press before it, answers.
       press(allowOnce(), 'click', { detail: 0 });
       expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
     }));
@@ -287,68 +293,113 @@ describe('agent panel components', () => {
       expect(allowOnce().disabled).toBe(true);
     }));
 
-  const space = { key: ' ', code: 'Space' };
+  const enter = { key: 'Enter' };
+  const space = { key: ' ' };
+  const cardEl = () => byTestId('agent-approval')!;
+  const taskOver = () => act(() => vi.advanceTimersByTime(0));
+  const allowedOnce = (name: string) => expect(calls.answerApproval.mock.calls, name).toEqual([['approval-1', 'allow-once']]);
+  const mousePress = () => {
+    press(allowOnce(), 'pointerdown', {});
+    press(allowOnce(), 'pointerup', {});
+    press(allowOnce(), 'click', { detail: 1 });
+  };
+
+  test.each(['ctrlKey', 'altKey', 'metaKey'])('approval-refuses-a-repeat-after-a-modified-enter: %s', (modifier) =>
+    withArmedCard(() => {
+      // Chromium makes no click of the first; the modifier is let go, and the repeat's keydown makes one.
+      press(allowOnce(), 'keydown', { ...enter, [modifier]: true });
+      taskOver();
+      press(allowOnce(), 'keydown', { ...enter, repeat: true });
+      press(allowOnce(), 'click', { detail: 0 });
+      taskOver();
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      expect(allowOnce().disabled).toBe(true);
+      // Let go or not, a press of its own answers once they are armed again.
+      arm();
+      press(allowOnce(), 'keydown', enter);
+      press(allowOnce(), 'click', { detail: 0 });
+      allowedOnce('a new Enter');
+    }));
+
+  test('approval-refuses-an-enter-whose-click-comes-late', () =>
+    withArmedCard(() => {
+      // Its keydown's task is over: what makes the click says so itself, and it isn't taken for an assistive one.
+      press(cardEl(), 'keydown', enter);
+      taskOver();
+      press(allowOnce(), 'keypress', enter);
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+    }));
+
+  test("approval-refuses-a-press-with-the-mouse's-other-button", () =>
+    withArmedCard(() => {
+      // The browser tells of a second button by a move, and of no `pointerdown`. A move alone ends nothing.
+      const chord = (button: number) => {
+        press(allowOnce(), 'pointerdown', {});
+        press(allowOnce(), 'pointermove', { button, buttons: 1 });
+        press(allowOnce(), 'pointerup', {});
+        press(allowOnce(), 'click', { detail: 1 });
+      };
+      chord(2);
+      refused('the right button in it');
+      chord(-1);
+      allowedOnce('moved within it');
+    }));
+
+  /** What was down, or lost, before a press that is whole by itself: none of it matters. */
+  const BEFORE: [string, () => void][] = [
+    ['a mouse button held since the last request', () => press(allowOnce(), 'pointermove', { buttons: 1 })],
+    ['a key held on the card', () => press(cardEl(), 'keydown', space)],
+    ['a key that goes on repeating', () => (press(cardEl(), 'keydown', { key: 'a' }), press(cardEl(), 'keydown', { key: 'a', repeat: true }))],
+    ['a finger that scrolls', () => (press(cardEl(), 'pointerdown', {}), press(cardEl(), 'pointercancel', {}), press(cardEl(), 'lostpointercapture', {}))],
+    ['the other Enter', () => (press(cardEl(), 'keydown', enter), taskOver())],
+    ['a finger whose release was lost', () => press(cardEl(), 'pointerdown', {})],
+  ];
+  test.each(BEFORE)('approval-judges-a-press-by-itself: %s', async (name, before) => {
+    for (const whole of [
+      mousePress,
+      () => press(allowOnce(), 'click', { detail: 0 }),
+      () => (press(allowOnce(), 'keydown', enter), press(allowOnce(), 'click', { detail: 0 })),
+      () => (press(allowOnce(), 'keydown', space), press(allowOnce(), 'keydown', { key: 'a' }), press(allowOnce(), 'keyup', { key: 'a' }), press(allowOnce(), 'keyup', space), press(allowOnce(), 'click', { detail: 0 })),
+    ]) {
+      calls.answerApproval.mockClear();
+      render(createElement('div'));
+      await withArmedCard(() => {
+        before();
+        whole();
+        allowedOnce(name);
+      });
+    }
+  });
+
+  test('approval-scripted-focus-only-delays', () =>
+    withArmedCard(() => {
+      const scripted = () => {
+        act(() => void window.dispatchEvent(new Event('focus')));
+        arm();
+      };
+      // It keeps no press good, and makes none good, whenever it comes.
+      press(allowOnce(), 'pointerdown', {});
+      scripted();
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      refused('during a press');
+      press(allowOnce(), 'keydown', space);
+      scripted();
+      press(allowOnce(), 'keydown', { ...space, repeat: true });
+      press(allowOnce(), 'keyup', space);
+      press(allowOnce(), 'click', { detail: 0 });
+      refused('during Space');
+      scripted();
+      mousePress();
+      allowedOnce('a press after it');
+    }));
+
   const refused = (name: string) => {
     expect(calls.answerApproval, name).not.toHaveBeenCalled();
     arm();
     expect(allowOnce().disabled, name).toBe(false);
   };
-  test('approval-refuses-a-press-over-a-held-one', () =>
-    withArmedCard(() => {
-      const cardEl = byTestId('agent-approval')!;
-      // Space held on the card, a click elsewhere, then Allow pressed; Space says that it is still down before the release.
-      press(cardEl, 'keydown', space);
-      press(cardEl, 'pointerdown', {});
-      press(cardEl, 'pointerup', {});
-      press(allowOnce(), 'pointerdown', {});
-      press(allowOnce(), 'keydown', { ...space, repeat: true });
-      press(allowOnce(), 'pointerup', {});
-      press(allowOnce(), 'click', { detail: 1 });
-      refused('Space held through a pointer press');
-      press(allowOnce(), 'keyup', space);
-      act(() => vi.advanceTimersByTime(1));
-      // The other way round: a pointer held, and Space pressed.
-      press(cardEl, 'pointerdown', {});
-      press(allowOnce(), 'keydown', space);
-      press(allowOnce(), 'keyup', space);
-      press(allowOnce(), 'click', { detail: 0 });
-      refused('a pointer held through Space');
-    }));
-
-  test('approval-refuses-a-press-joined-by-any-key', () =>
-    withArmedCard(() => {
-      press(allowOnce(), 'keydown', space);
-      press(allowOnce(), 'keydown', { key: 'a', code: 'KeyA' });
-      press(allowOnce(), 'keyup', { key: 'a', code: 'KeyA' });
-      press(allowOnce(), 'keyup', space);
-      press(allowOnce(), 'click', { detail: 0 });
-      refused('A during Space');
-    }));
-
-  test('approval-tells-one-enter-from-the-other', () =>
-    withArmedCard(() => {
-      press(byTestId('agent-approval')!, 'keydown', { key: 'Enter', code: 'Enter' });
-      press(allowOnce(), 'keydown', { key: 'Enter', code: 'NumpadEnter' });
-      press(allowOnce(), 'click', { detail: 0 });
-      refused('Enter held, Numpad Enter pressed');
-      press(allowOnce(), 'keyup', { key: 'Enter', code: 'NumpadEnter' });
-      press(allowOnce(), 'keyup', { key: 'Enter', code: 'Enter' });
-      act(() => vi.advanceTimersByTime(1));
-      press(allowOnce(), 'keydown', { key: 'Enter', code: 'NumpadEnter' });
-      press(allowOnce(), 'click', { detail: 0 });
-      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
-    }));
-
-  test('approval-takes-no-notice-of-a-modifier', () =>
-    withArmedCard(() => {
-      // A modifier is no press and spoils none (Caps Lock on a Mac is down for as long as it is on).
-      press(allowOnce(), 'keydown', { key: 'CapsLock', code: 'CapsLock' });
-      press(allowOnce(), 'keydown', space);
-      press(allowOnce(), 'keydown', { key: 'Shift', code: 'ShiftLeft' });
-      press(allowOnce(), 'keyup', space);
-      press(allowOnce(), 'click', { detail: 0 });
-      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
-    }));
 
   test('approval-gone-hears-nothing', () => {
     vi.useFakeTimers();
