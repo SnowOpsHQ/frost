@@ -46,7 +46,7 @@ import.meta.hot?.dispose(unregisterPaletteActions);
 // and its pages, and stays mounted there, so what was typed is still in it on the way back. While a request waits its
 // place has Stop in it, in every view.
 
-/** An Escape that something in the panel takes for itself: an open menu, a native select or an input method's to close, words in a search field to clear, or one still held after that. */
+/** An Escape that something in the panel takes for itself: an open menu, a native select or an input method's to close, words in a search field to clear, or one still held after that. (Held since before a request came, it isn't about that one.) */
 function escapeIsUsed(event: KeyboardEvent<HTMLElement>): boolean {
   const target = event.target as HTMLElement;
   return event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || (target instanceof HTMLInputElement && target.type === 'search' && target.value !== '') || event.currentTarget.querySelector('select:open, [aria-haspopup][aria-expanded="true"]') !== null;
@@ -59,6 +59,8 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
   const present = useExitPresence(open, aside);
   const { separator } = usePaneLayout('agent', present, aside);
   useHeldFocus(aside, present);
+  /** Whether focus has moved since Enter or Space went down. */
+  const moved = useRef(true);
   /** The waiting request's Deny. */
   const deny = useRef<(() => void) | null>(null);
   const settingsToggle = useRef<HTMLButtonElement>(null);
@@ -158,6 +160,17 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
   return (
     <aside ref={aside} inert={!open} data-exiting={!open ? true : undefined} className="agent" data-testid="agent-panel" data-open="true" data-view={view} aria-label={AGENT_PANEL_TITLE}
       // The request's card is in every view: an Escape nothing in the panel used denies it from anywhere in it.
+      onFocus={() => void (moved.current = true)}
+      // A key held down presses nothing it brought focus to, nor what took its button's place (the answers have their own rule).
+      onKeyDownCapture={(event) => {
+        const { key, repeat, target } = event;
+        if ((key !== 'Enter' && key !== ' ') || (target as Element).closest('[data-testid="agent-approval"]') !== null) return;
+        if (!repeat) moved.current = false;
+        else if (moved.current || (key === 'Enter' && !(target instanceof HTMLTextAreaElement))) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || deny.current === null || escapeIsUsed(event)) return;
         event.preventDefault();

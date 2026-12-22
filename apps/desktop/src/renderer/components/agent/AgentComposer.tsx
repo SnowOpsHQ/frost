@@ -338,7 +338,7 @@ export function AgentComposer({
   useEffect(() => {
     if (wasRunning.current && !running) {
       setStopping(false);
-      if (focusIsNowhere()) (inputRef.current ?? pickerRef?.current)?.focus();
+      if (focusIsNowhere('.agent-foot, .agent-chat, [data-testid="agent-approval"]')) (inputRef.current ?? pickerRef?.current)?.focus();
     }
     wasRunning.current = running;
   }, [running, inputRef, pickerRef]);
@@ -466,10 +466,7 @@ export function AgentComposer({
     ) : null;
 
   const stopButton = (
-    <Button variant="inverse" size="round" data-testid="agent-stop" aria-label={AGENT_TOOLBAR_WORDS.stop} title={AGENT_TOOLBAR_WORDS.stop} disabled={stopping || stopChatId === null} onClick={stop}
-      // Focus can come here from a button Enter pressed (Back, during a turn): that Enter, still held, doesn't stop it.
-      onKeyDown={(event) => event.repeat && event.key === 'Enter' && event.preventDefault()}
-    >
+    <Button variant="inverse" size="round" data-testid="agent-stop" aria-label={AGENT_TOOLBAR_WORDS.stop} title={AGENT_TOOLBAR_WORDS.stop} disabled={stopping || stopChatId === null} onClick={stop}>
       <StopSquareIcon />
     </Button>
   );

@@ -75,7 +75,7 @@ function RenameField({ chatId, title, onDone }: { readonly chatId: string; reado
     const row = box.current?.closest('li');
     return () => {
       edits.current += 1;
-      if (focusIsNowhere()) row?.querySelector<HTMLElement>(`[data-testid="${AGENT_POLISH_TEST_IDS.chatMore}"], [data-testid="agent-chat-rename"]`)?.focus();
+      if (focusIsNowhere('.agent-chat-rename')) row?.querySelector<HTMLElement>(`[data-testid="${AGENT_POLISH_TEST_IDS.chatMore}"], [data-testid="agent-chat-rename"]`)?.focus();
     };
   }, []);
   const save = () => {

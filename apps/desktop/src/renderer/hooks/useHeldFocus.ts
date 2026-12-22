@@ -6,10 +6,13 @@ import { useEffect, type RefObject } from 'react';
 
 const HELD = 'data-focus-held';
 
-/** Whether focus is on no control: nowhere, or on the box that holds it (`useHeldFocus`). */
-export function focusIsNowhere(): boolean {
+/** The box that holds focus, and what it holds it for: the control that lost it, then the boxes that were around that. */
+let held: { readonly box: HTMLElement; readonly path: readonly Element[] } | null = null;
+
+/** Whether focus is nobody's to lose: nowhere, or held for a control that was in `within` (a selector). */
+export function focusIsNowhere(within: string): boolean {
   const active = document.activeElement;
-  return active === null || active === document.body || active.hasAttribute(HELD);
+  return active === null || active === document.body || (active === held?.box && held.path.some((el) => el.matches(within)));
 }
 
 const usable = (el: Element) => el.isConnected && !el.matches(':disabled') && el.closest('[hidden]') === null;
@@ -26,16 +29,15 @@ export function useHeldFocus(area: RefObject<HTMLElement | null>, present: boole
     if (root === null) return;
     /** What has focus, then the boxes around it, out to `root` (read while it is there). */
     let path: Element[] = [];
-    let held: { readonly box: HTMLElement; readonly control: Element } | null = null;
     const letGo = () => {
       held?.box.removeAttribute(HELD);
       held?.box.removeAttribute('tabindex');
       held = null;
     };
-    const onFocusIn = (event: FocusEvent) => {
-      if (held !== null && event.target !== held.box) letGo();
+    const onFocusIn = () => {
+      if (document.activeElement !== held?.box) letGo();
       path = [];
-      for (let el = event.target as Element | null; el !== null && root.contains(el); el = el.parentElement) path.push(el);
+      for (let el = document.activeElement; el !== null && root.contains(el); el = el.parentElement) path.push(el);
     };
     const onFocusOut = (event: FocusEvent) => {
       const from = event.target as Element;
@@ -50,13 +52,15 @@ export function useHeldFocus(area: RefObject<HTMLElement | null>, present: boole
     };
     const check = () => {
       const active = document.activeElement;
-      if (held !== null && active === held.box && usable(held.control)) return (held.control as HTMLElement).focus({ preventScroll: true });
+      const control = held?.path[0];
+      if (active === held?.box && control !== undefined && usable(control)) return (control as HTMLElement).focus({ preventScroll: true });
       const lost = path[0];
-      if (lost === undefined || usable(lost) || (active !== null && active !== document.body && active !== lost)) return;
-      const box = path.slice(1).find(usable) as HTMLElement | undefined;
-      if (box === undefined) return;
+      if (lost === undefined || (active !== null && active !== document.body && (active !== lost || usable(lost)))) return;
+      const box = path.find(usable) as HTMLElement | undefined;
+      // Put elsewhere in its list, it lost focus and nothing else.
+      if (box === undefined || box === lost) return box?.focus({ preventScroll: true });
       letGo();
-      held = { box, control: lost };
+      held = { box, path };
       box.setAttribute(HELD, '');
       box.tabIndex = -1;
       box.focus({ preventScroll: true });
@@ -65,6 +69,8 @@ export function useHeldFocus(area: RefObject<HTMLElement | null>, present: boole
     observer.observe(root, { childList: true, subtree: true, attributeFilter: ['disabled', 'hidden'] });
     // A menu that closes is removed from the body.
     observer.observe(document.body, { childList: true });
+    // A request that opens the panel has its card take focus before this listens.
+    onFocusIn();
     root.addEventListener('focusin', onFocusIn);
     root.addEventListener('focusout', onFocusOut);
     return () => {

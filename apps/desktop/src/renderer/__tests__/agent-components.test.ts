@@ -59,6 +59,10 @@ afterEach(() => {
   seam.trusted = true;
 });
 
+/** What the panel's one Escape handler calls (agent-panel.test.ts, agent-held-escape-denies-one-request, has the key itself). */
+const denyRef: { current: (() => void) | null } = { current: null };
+const escape = () => act(() => denyRef.current!());
+
 describe('agent panel components', () => {
   test('tool-output-renders-as-text', () => {
     const markup = '"<img src=x onerror=\\"window.__pwned=1\\"><script>window.__pwned=2</script><b>bold</b>"';
@@ -103,15 +107,14 @@ describe('agent panel components', () => {
   });
 
   test('approval-escape-denies-and-no-always-unless-grantable', async () => {
-    render(createElement(AgentApprovalCard, { approval: { request: jsApproval('let a = 1;\na + 1'), queued: 0 }, covered: false }));
+    render(createElement(AgentApprovalCard, { denyRef, approval: { request: jsApproval('let a = 1;\na + 1'), queued: 0 }, covered: false }));
     expect(byTestId('agent-allow-always')).toBeNull();
     expect(byTestId('agent-approval-code')!.textContent).toBe('let a = 1;\na + 1');
     expect(byTestId('agent-approval-note')!.textContent).toBe(EXECUTE_JS_APPROVAL_NOTE);
     expect(byTestId('agent-approval-title')!.textContent).toBe('Run this JavaScript on https://www.example.com/a?');
-    // Deny is live at once; Escape in the card is Deny.
+    // Deny is live at once; Escape is Deny.
     expect((byTestId('agent-deny') as HTMLButtonElement).disabled).toBe(false);
-    const cardEl = byTestId('agent-approval')!;
-    act(() => cardEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    escape();
     await flush();
     expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
   });
@@ -228,7 +231,7 @@ describe('agent panel components', () => {
     vi.useFakeTimers();
     const layout = layoutOf();
     try {
-      render(createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }));
+      render(createElement(AgentApprovalCard, { denyRef, approval: { request: approval(), queued: 0 }, covered: false }));
       layout.settle();
       arm();
       expect(allowOnce().disabled).toBe(false);
@@ -444,7 +447,7 @@ describe('agent panel components', () => {
         await withArmedCard((layout) => {
           enter(layout);
           if (how === 'Deny') press(byTestId('agent-deny')!, 'click', { detail: 1 });
-          else press(byTestId('agent-approval')!, 'keydown', { key: 'Escape' });
+          else escape();
           expect(calls.answerApproval.mock.calls.filter(([, decision]) => decision === 'deny'), `${name}: ${how}`).toEqual([['approval-1', 'deny']]);
           // The press going on ends on Allow: denied already.
           const before = calls.answerApproval.mock.calls.length;
@@ -486,7 +489,7 @@ describe('agent panel components', () => {
 
   test('approval-disarmed-keeps-focus-in-the-card', async () => {
     vi.useFakeTimers();
-    render(createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }));
+    render(createElement(AgentApprovalCard, { denyRef, approval: { request: approval(), queued: 0 }, covered: false }));
     const cardEl = byTestId('agent-approval')!;
     for (const id of ['agent-allow-once', 'agent-allow-always']) {
       arm();
@@ -512,7 +515,8 @@ describe('agent panel components', () => {
     act(() => void window.dispatchEvent(new Event('focus')));
     expect(document.activeElement).toBe(byTestId('agent-deny'));
     act(() => cardEl.focus());
-    act(() => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(document.activeElement).toBe(cardEl);
+    escape();
     await flush();
     expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
   });
@@ -527,7 +531,7 @@ describe('agent panel components', () => {
     });
     const reason = () => byTestId(AGENT_POLISH_TEST_IDS.noRoom);
     try {
-      render(createElement('main', null, createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }), createElement('footer')));
+      render(createElement('main', null, createElement(AgentApprovalCard, { denyRef, approval: { request: approval(), queued: 0 }, covered: false }), createElement('footer')));
       const cardEl = byTestId('agent-approval')!;
       const gives = () => cardEl.dataset.givesWay ?? '';
       expect(gives()).toBe('notice usage foot');
@@ -560,7 +564,7 @@ describe('agent panel components', () => {
       // No room, and Escape still denies.
       room.card = 60;
       layout.settle();
-      act(() => cardEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      escape();
       await flush();
       expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
     } finally {

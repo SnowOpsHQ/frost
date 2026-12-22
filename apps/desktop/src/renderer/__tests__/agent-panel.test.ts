@@ -5,7 +5,8 @@
 // agent-panel-approval-opens-without-changing-the-preference, agent-panel-palette-requests-move-focus,
 // agent-toggle-badge-and-focus, agent-header-titles-and-back, agent-waiting-replaces-the-message-box,
 // agent-request-answered-from-every-view, agent-escape-used-inside-never-denies, agent-back-during-a-turn-focuses-stop,
-// agent-focus-held-when-its-control-goes)
+// agent-focus-held-when-its-control-goes, agent-held-escape-denies-one-request, agent-held-key-presses-nothing-new,
+// agent-focus-held-for-one-place)
 import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -354,6 +355,7 @@ test('agent-waiting-replaces-the-message-box', () => {
 });
 
 const CHAT_A = { id: approval().chatId, title: 'Asking', running: true, archived: false, tabId: 1, updatedAt: 2 };
+const MCP_SERVER: AgentState['mcp']['servers'][number] = { id: 'local', name: 'Local', transport: 'stdio', target: 'node server.js', enabled: true, status: 'stopped', sandbox: 'none', sandboxNote: '', allowNetwork: false, readPaths: [], envNames: [], hasToken: false, toolCount: 0, lastError: null };
 const CHAT_B = { id: '00000000-0000-4000-8000-00000000000b', title: 'Other', running: false, archived: false, tabId: 1, updatedAt: 1 };
 const keyDown = (el: Element, init: KeyboardEventInit) => {
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
@@ -596,4 +598,144 @@ test('agent-focus-held-when-its-control-goes', async () => {
   show(makeState());
   await settle();
   expect(held()).toBe(document.body);
+});
+
+test('agent-held-escape-denies-one-request', async () => {
+  const { answers, next } = showRequest();
+  // The request opens the collapsed panel, and its card has focus: an Escape there denies, and focus stays in the panel.
+  expect(document.activeElement).toBe(document.body);
+  const first = next();
+  const card = () => byTestId('agent-approval')!;
+  expect(document.activeElement).toBe(card());
+  expect(keyDown(card(), { key: 'Escape' }).defaultPrevented).toBe(true);
+  expect(answers).toEqual([[first, 'deny']]);
+  show(makeState({ running: true, chats: [CHAT_A] }));
+  await settle();
+  expect(byTestId('agent-panel')!.contains(document.activeElement)).toBe(true);
+  show(makeState());
+  await settle();
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+  // Held on Back in Agent settings while one request follows another: only the one that was there is denied.
+  const second = next();
+  click('agent-settings-toggle');
+  const back = byTestId(AGENT_POLISH_TEST_IDS.back)!;
+  keyDown(back, { key: 'Escape' });
+  expect(answers).toEqual([[second, 'deny']]);
+  const third = next();
+  expect(document.activeElement).toBe(card());
+  for (const on of [card(), byTestId('agent-deny')!, back]) keyDown(on, { key: 'Escape', repeat: true });
+  expect(answers).toEqual([]);
+  // Pressed again, it denies that one: disarmed, armed, and with an Allow on its way.
+  keyDown(card(), { key: 'Escape' });
+  expect(answers).toEqual([[third, 'deny']]);
+  const fourth = next();
+  act(() => void vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS));
+  click('agent-allow-once');
+  keyDown(card(), { key: 'Escape' });
+  expect(answers.at(-1)).toEqual([fourth, 'deny']);
+});
+
+test('agent-held-key-presses-nothing-new', () => {
+  const sent = vi.fn(async () => 'started');
+  actions['send'] = sent;
+  const held = (el: Element, key: string) => keyDown(el, { key, repeat: true }).defaultPrevented;
+  show(makeState({ chats: [CHAT_B], mcp: { available: true, servers: [MCP_SERVER] } }));
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  // Typed where it went down, a key repeats.
+  for (const key of ['Enter', ' ']) {
+    keyDown(input, { key, shiftKey: true });
+    expect(keyDown(input, { key, shiftKey: true, repeat: true }).defaultPrevented, key).toBe(false);
+  }
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'half a thought');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  // Held on a button that takes focus elsewhere: it doesn't press Back, nor send what was typed.
+  const settings = byTestId('agent-settings-toggle')!;
+  act(() => settings.focus());
+  keyDown(settings, { key: 'Enter' });
+  click('agent-settings-toggle');
+  const back = byTestId(AGENT_POLISH_TEST_IDS.back)!;
+  expect(document.activeElement).toBe(back);
+  expect(held(back, 'Enter')).toBe(true);
+  keyDown(back, { key: 'Enter' });
+  click(AGENT_POLISH_TEST_IDS.back);
+  expect(document.activeElement).toBe(input);
+  expect(held(input, 'Enter')).toBe(true);
+  expect(sent).not.toHaveBeenCalled();
+  // "Delete…" becomes "Delete it" in its place.
+  click('agent-settings-toggle');
+  click(AGENT_POLISH_TEST_IDS.openPage + 'mcp');
+  act(() => byTestId('agent-mcp-delete')!.focus());
+  keyDown(byTestId('agent-mcp-delete')!, { key: 'Enter' });
+  click('agent-mcp-delete');
+  expect(held(byTestId('agent-mcp-delete-confirm')!, 'Enter')).toBe(true);
+  // Space held on Back, and Back clicked, during a turn: neither key presses Stop.
+  show(makeState({ chats: [CHAT_A], running: true }));
+  act(() => byTestId(AGENT_POLISH_TEST_IDS.back)!.focus());
+  keyDown(byTestId(AGENT_POLISH_TEST_IDS.back)!, { key: ' ' });
+  click(AGENT_POLISH_TEST_IDS.back);
+  click(AGENT_POLISH_TEST_IDS.back);
+  const stop = byTestId('agent-stop')!;
+  expect(document.activeElement).toBe(stop);
+  for (const key of [' ', 'Enter']) {
+    expect(held(stop, key), key).toBe(true);
+    expect(keyDown(stop, { key }).defaultPrevented, key).toBe(false);
+  }
+  // The request's answers have their own rule.
+  showRequest().next();
+  expect(held(allowOnce(), 'Enter')).toBe(false);
+});
+
+test('agent-focus-held-for-one-place', async () => {
+  const ANSWERS: ((value: unknown) => void)[] = [];
+  const later = () => new Promise((resolve) => ANSWERS.push(resolve));
+  actions['exportChat'] = later;
+  actions['renameChat'] = later;
+  const open = async (chat: number, action: string) => {
+    const more = host.querySelectorAll<HTMLElement>(`[data-testid="${AGENT_POLISH_TEST_IDS.chatMore}"]`)[chat]!;
+    act(() => more.focus());
+    act(() => void more.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.advanceTimersByTime(50));
+    act(() => void document.querySelector(`[role="menu"] [data-testid="${action}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.advanceTimersByTime(50));
+  };
+  const chats = [CHAT_A, CHAT_B];
+  show(makeState({ chats, running: true }));
+  click('agent-toggle');
+  click('agent-chats-toggle');
+  // One chat's rename and another's export are on their way, during a turn.
+  await open(0, 'agent-chat-rename');
+  keyDown(byTestId('agent-chat-rename-input')!, { key: 'Enter' });
+  await open(1, 'agent-chat-export-toggle');
+  const markdown = byTestId('agent-export-markdown')!;
+  expect(document.activeElement).toBe(markdown);
+  click('agent-export-markdown');
+  await settle();
+  const box = document.activeElement!;
+  expect(box.hasAttribute('data-focus-held')).toBe(true);
+  // The turn ends, and the rename is answered: neither takes the focus held for the export.
+  show(makeState({ chats: [{ ...CHAT_A, running: false }, CHAT_B] }));
+  await settle();
+  expect(document.activeElement).toBe(box);
+  await act(async () => ANSWERS[0]!(true));
+  await settle();
+  expect(byTestId('agent-chat-rename-input')).toBeNull();
+  expect(document.activeElement).toBe(box);
+  await act(async () => ANSWERS[1]!('saved'));
+  await settle();
+  expect(document.activeElement).toBe(markdown);
+
+  // A row that moves in the list keeps focus: a browser drops it from an element that is put elsewhere.
+  const other = { ...CHAT_B, id: '00000000-0000-4000-8000-00000000000c', title: 'Third', updatedAt: 0 };
+  show(makeState({ chats: [CHAT_A, CHAT_B, other] }));
+  const list = markdown.closest('ul')!;
+  act(() => {
+    const row = markdown.closest('li')!;
+    list.prepend(row);
+    expect(document.activeElement).toBe(document.body);
+  });
+  await settle();
+  expect(document.activeElement).toBe(markdown);
 });

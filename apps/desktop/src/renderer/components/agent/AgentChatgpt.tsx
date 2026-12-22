@@ -31,7 +31,7 @@ function useFocusRescue(area: RefObject<HTMLElement | null>, fallback: () => HTM
   const inside = useRef(false);
   useLayoutEffect(() => {
     if (!inside.current) return;
-    if (!focusIsNowhere()) return;
+    if (!focusIsNowhere('[data-testid="agent-chatgpt"]')) return;
     inside.current = false;
     fallback()?.focus();
     // Checked when the key changes (the buttons shown); `fallback` is read then.

@@ -116,7 +116,7 @@ function useMoreBelow<T extends HTMLElement>(): [RefObject<T | null>, boolean, (
 
 type Approval = NonNullable<AgentState['approval']>;
 
-export function AgentApprovalCard({ approval, covered, context, denyRef }: { readonly approval: Approval; readonly covered: boolean; readonly context?: ApprovalContext; /** Set to what Deny does, for an Escape elsewhere in the panel. */ readonly denyRef?: Ref<() => void> }) {
+export function AgentApprovalCard({ approval, covered, context, denyRef }: { readonly approval: Approval; readonly covered: boolean; readonly context?: ApprovalContext; /** Set to what Deny does, for the panel's Escape. */ readonly denyRef?: Ref<() => void> }) {
   const model = approvalCardModel(approval, context);
   const [codeBlock, moreCode, measureCode] = useMoreBelow<HTMLPreElement>();
   const answers = useRef<HTMLDivElement>(null);
@@ -194,13 +194,6 @@ export function AgentApprovalCard({ approval, covered, context, denyRef }: { rea
       data-gives-way={givesWay || undefined}
       data-head-scrolls={headScrolls || undefined}
       data-untrusted={model.untrusted}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          deny();
-        }
-      }}
     >
       <div ref={head} className="agent-approval-head">
         <ConfirmationHeader icon={model.code !== null ? <CodeIcon /> : <ShieldIcon />}>

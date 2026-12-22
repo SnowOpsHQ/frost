@@ -45,14 +45,17 @@ to one named test.
   skill: {name}" to the composer. The composer's focus is its message field, or its skill picker
   while a picked skill replaces that field. While a request waits there is no message box: focus goes to the
   approval card itself, where Escape denies, never to a button. While a turn runs the message box is disabled: focus
-  goes to Stop (an Enter still held from the button that led there doesn't press it), and to the message box when the
-  turn ends. A new approval opening the panel moves no focus.
+  goes to Stop, and to the message box when the turn ends. A new approval opening the panel moves no focus.
 - **Focus is never lost** (`hooks/useHeldFocus.ts`). A focused control in the panel that is removed, disabled or hidden
   leaves focus on the nearest box around it that is still there: Tab goes on from the same place, and Escape is heard.
-  Never on another control, which a key still down could press. A control that was only disabled (a button while it
+  Never on another control. Focus that is held for one control is not free for another's: a turn that ends gives the
+  message box only what was held for it, for the conversation or for a request. A control that was only disabled (a button while it
   works, the message box during a turn) has focus again when it can take it, unless the user moved on. A better place
   is named where there is one: the row's button when its rename field closes or its menu takes the export formats
   away, the message box after a turn, the first action of the ChatGPT plan's next state.
+- **A key held down presses nothing new.** Where Enter or Space brought focus to another control, or another button took
+  the pressed one's place, its repeats do nothing there: they press no button and send no message. They repeat only
+  where they are typed. The request's answers have their own rule (below).
 - **State.** The panel renders main's `AgentState` only, long-polled over `agent.watch` with backoff
   on error and a short pause after an answer that didn't advance the version (never a tight loop).
   Every `useAgentState` caller reads one shared poll (issue #25, Efficiency: never one each against
@@ -82,7 +85,8 @@ to one named test.
   deliberate press (below). Otherwise nothing is answered and the delay starts again.
   Deny and Escape always work, and so does Stop, in every view of the panel. Escape denies from anywhere in the panel,
   unless something there used it: a menu, a native select, a rename field or an input method that it closes, a search
-  field with words to clear. Held on after that, it still denies nothing. "Always allow on this site" only when `grantable`. The card shows the
+  field with words to clear. Held on after that, it still denies nothing, and it denies only a request that was there when
+  the key went down: the panel has one handler for it, which takes no repeats. "Always allow on this site" only when `grantable`. The card shows the
   page, `navigate`'s full destination (bidi-isolated, right under the title), the chat asking when it isn't the
   one on screen, and the whole input (one press away under "Exact input" when it is only the address already
   shown whole; in the open for everything else); `execute_javascript` its exact code in a scrollable monospace
@@ -220,6 +224,12 @@ to one named test.
   opened, during a turn; the held Enter doesn't stop it; the message box when the turn ends.
 - **Scenario: agent-focus-held-when-its-control-goes** (`agent-panel.test.ts`) — a message sent, Stop pressed, an export
   under way, the focused chat's row deleted and the list with it; focus the user moved or let go of is left alone.
+- **Scenario: agent-held-escape-denies-one-request** (`agent-panel.test.ts`) — a request that opens the panel is denied and
+  focus stays in it; Escape held on Back denies that request and not the next; pressed again, it denies that one.
+- **Scenario: agent-held-key-presses-nothing-new** (`agent-panel.test.ts`) — Enter from the header to Back and to a message
+  typed before, from "Delete…" to "Delete it", Space and Enter from Back to Stop; typing repeats.
+- **Scenario: agent-focus-held-for-one-place** (`agent-panel.test.ts`) — an export under way keeps its focus while another
+  chat's turn ends and its rename is answered; a row that moves in the list keeps focus.
 - **Scenario: agent-reopened-with-a-request-focuses-the-card** (`agent-panel.test.ts`) — opened by the request, focus
   stays; collapsed and opened again by the user, from any view, the card has it and arms afresh.
 - **Scenario: agent-panel-palette-requests-move-focus** (`agent-panel.test.ts`; issue #25) — from the
@@ -415,8 +425,8 @@ to one named test.
 - **Scenario: agent-approval-disarms-however-it-moves** — in a tall panel with a short request: the panel dragged
   wider, the window's page made smaller and larger as a zoom does.
 - **Scenario: agent-request-answered-from-settings** — in Agent settings and back the answers stay armed and where they
-  were, with Stop in view; Escape on Back denies; Stop there ends the turn.
-- **Scenario: agent-focus-stays-in-the-panel** — real focus: Back during a turn is on Stop, a sent message's field has it
+  were, with Stop in view; Escape on Back denies, and held on leaves the next request; Stop there ends the turn.
+- **Scenario: agent-focus-stays-in-the-panel** — real focus: Back during a turn is on Stop, which a held Space doesn't press, a sent message's field has it
   again after the turn, and a deleted chat's row leaves it in the list, where Tab goes on.
 - **Scenario: agent-approval-needs-room-to-read** — the drawer as tall as it goes, at 1280×680 and 664×560: the message
   box gives way, at least 56px to read in, every line of the address readable. In a window too low even so: the
