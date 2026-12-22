@@ -30,7 +30,6 @@ export function parseConsents(raw: string | null): string[] {
 export interface ConsentStore {
   has(host: string): boolean;
   grant(host: string): void;
-  forget(host: string): void;
 }
 
 export function createConsentStore(storage: Pick<Storage, 'getItem' | 'setItem'> | null): ConsentStore {
@@ -55,10 +54,6 @@ export function createConsentStore(storage: Pick<Storage, 'getItem' | 'setItem'>
       if (!validHost(host)) return;
       session.add(host);
       store([...stored().filter((h) => h !== host), host].slice(-OPEN_IN_CONSENT_MAX));
-    },
-    forget(host) {
-      session.delete(host);
-      store(stored().filter((h) => h !== host));
     },
   };
 }

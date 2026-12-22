@@ -9,8 +9,9 @@
  *   back (Phase 3 cannot read its answer), so it is never the address-bar default, a saved search's
  *   engine or a key of `SEARCH_PARAM_URL_RULES`. Google AI Mode (`udm=50`) is refused by the bundled
  *   selector pack's `reject` rule, so it is never read as a result page.
- * - **The query is the SERP tab's own.** Main reads it from the tab's SERP state (`params.query`);
- *   the renderer names only the tab and a destination id, never text.
+ * - **The query is the SERP tab's own.** Main reads it from the tab's SERP state (`params.query`).
+ *   The renderer names a destination id, and the page and search the user saw, which main only compares:
+ *   a yes about one search never sends another (`search-changed`; `page-ref.spec.ts`).
  * - **Built, never pasted.** `aiDestinationUrl` is the destination's fixed `https:` origin and path,
  *   its fixed parameters, and the query as one URL-encoded value (`URL` / `URLSearchParams`), as
  *   `openInUrl` in `open-in.spec.ts`; nothing in the query can reach the host, the path or another
@@ -95,10 +96,11 @@ export const AI_DESTINATION_NOTE =
   'Opens as an ordinary tab, so the query is sent from your own signed-in account and lands in that engine’s history. frost does not read the answer.' as const;
 
 /** Why main did not open a destination (`serp.openDestination`), and what the status line says. */
-export const OPEN_DESTINATION_REFUSALS = ['no-search', 'no-tab'] as const;
+export const OPEN_DESTINATION_REFUSALS = ['no-search', 'search-changed', 'no-tab'] as const;
 export type OpenDestinationRefusal = (typeof OPEN_DESTINATION_REFUSALS)[number];
 export const OPEN_DESTINATION_REFUSAL_MESSAGES: Readonly<Record<OpenDestinationRefusal, string>> = {
   'no-search': 'Nothing sent: this tab shows no search',
+  'search-changed': 'Nothing sent: the search changed. Try again.',
   'no-tab': 'Couldn’t open a tab',
 };
 

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { JavascriptComparison, JsFieldDiff, JsListDiff, JsListItem, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { FETCH_DISCLOSURE } from '@app/specs/fetcher.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import {
   JS_CRAWLER_NOTE,
   JS_FIELD_STATUS_LABELS,
@@ -28,7 +29,7 @@ import { FactRow, PageText, Section } from './parts';
 // (`browser.openBackgroundTab`, http(s) only).
 
 // The command palette's JavaScript actions (`javascript-palette.ts`), once per module instance.
-const unregisterPaletteActions = registerPaletteActions(...javascriptPaletteSources({ refetchServed: (tabId) => ipc.javascript.refetchServed.mutate({ tabId }).catch(() => false) }));
+const unregisterPaletteActions = registerPaletteActions(...javascriptPaletteSources({ refetchServed: (page) => ipc.javascript.refetchServed.mutate({ page }).catch(() => false) }));
 import.meta.hot?.dispose(unregisterPaletteActions);
 
 const CATEGORIES = ['javascript'] as const;
@@ -54,7 +55,7 @@ function RefetchButton({ tab, flash }: { readonly tab: TabState; readonly flash:
       data-testid="seo-js-refetch"
       onClick={() =>
         void ipc.javascript.refetchServed
-          .mutate({ tabId: tab.id })
+          .mutate({ page: pageRefOf(tab) })
           .catch(() => false)
           .then((started) => flash(started ? 'Fetching the served HTML again' : 'Could not fetch again'))
       }

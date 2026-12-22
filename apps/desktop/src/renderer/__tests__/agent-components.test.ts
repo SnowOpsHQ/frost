@@ -55,6 +55,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** The page the chat works on, as main compares it. */
+const SEEN = { tabId: 3, documentSeq: 1, url: 'https://shop.example.com/tea' };
+
 describe('agent panel components', () => {
   test('tool-output-renders-as-text', () => {
     const markup = '"<img src=x onerror=\\"window.__pwned=1\\"><script>window.__pwned=2</script><b>bold</b>"';
@@ -291,7 +294,7 @@ describe('agent panel components', () => {
     render(createElement(AgentComposer, { chatId: null, running: false, stopChatId: null, inputRef }));
     expect(byTestId('agent-skill-picker')).toBeNull();
 
-    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS }));
+    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
     await openSkillMenu();
     const options = [...document.querySelectorAll<HTMLElement>('[data-testid="agent-skill-option"]')];
     expect(options.map((option) => option.textContent)).toEqual(['Write a message', ...SKILLS.map((skill) => (skill.builtin ? skill.name : `${skill.name} (Your skill)`))]);
@@ -318,7 +321,7 @@ describe('agent panel components', () => {
     typeInto(note, '   ');
     click(byTestId('agent-skill-run'));
     await flush();
-    expect(calls.send).toHaveBeenCalledExactlyOnceWith('c', { skillId: 'rewrite-title-meta', targetQuery: 'green tea' });
+    expect(calls.send).toHaveBeenCalledExactlyOnceWith('c', { page: SEEN, skillId: 'rewrite-title-meta', targetQuery: 'green tea' });
     // Started: back to the message field.
     expect(byTestId('agent-input')).not.toBeNull();
     expect(byTestId('agent-composer')!.dataset['mode']).toBe('message');
@@ -329,7 +332,7 @@ describe('agent panel components', () => {
     expect(host.querySelectorAll('[data-testid^="agent-skill-input-"]')).toHaveLength(0);
     act(() => byTestId('agent-composer')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     await flush();
-    expect(calls.send).toHaveBeenLastCalledWith('c', { skillId: 'plain-skill' });
+    expect(calls.send).toHaveBeenLastCalledWith('c', { page: SEEN, skillId: 'plain-skill' });
     expect(byTestId('agent-skill')).not.toBeNull();
 
     // While a turn runs the Skill menu is disabled and Stop replaces Run.

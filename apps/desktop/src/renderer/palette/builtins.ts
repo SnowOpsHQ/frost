@@ -14,15 +14,15 @@ import {
   SITE_FILES,
   type CopyValueKey,
   type OpenInTemplateId,
-  type OpenToolPage,
   type OpenToolResult,
 } from '@app/specs/command-palette.spec';
 import { DEFAULT_ZOOM, stepZoom, ZOOM_FACTORS, ZOOM_TOLERANCE, zoomMoves, type PageCommand, type ZoomDirection } from '@app/specs/page-commands.spec';
 import { HIGHLIGHT_PANELS, SEO_PANELS, SEO_RERUNNABLE_REASONS, type HighlightMode, type SeoPanelId, type SeoUnavailableReason } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 import { zoomLabel } from '../zoom-label';
 import { createConsentStore, type ConsentStore } from './consent';
-import { openInUrl, pageUrlToSend, sendsQuery, siteFileUrl, templateHost } from './open-in';
+import { openInUrl, sendsQuery, siteFileUrl, templateHost } from './open-in';
 import { textPreview } from './preview';
 import { readyAudit, type PaletteAction, type PaletteContext, type PalettePreview, type PaletteShortcut, type PaletteSource } from './registry';
 
@@ -50,7 +50,7 @@ export interface PaletteApi {
   copySchemaJson(tabId: number, audit: { url: string; takenAt: number }, block: number): Promise<boolean>;
   openBackgroundTab(url: string): Promise<number | null>;
   /** Main builds the tool's URL from the table and the active tab, and may refuse, also when the tab does not show `page` any more (`null`: IPC failure). */
-  openTool(tool: OpenInTemplateId, page: OpenToolPage): Promise<OpenToolResult | null>;
+  openTool(tool: OpenInTemplateId, page: PageRef, queryShown: boolean): Promise<OpenToolResult | null>;
   clearBrowsingData(): Promise<unknown>;
 }
 
@@ -251,8 +251,6 @@ function openInActions(api: PaletteApi, consent: ConsentStore): PaletteAction[] 
   const opened = (id: number | null, where: string) => (id === null ? 'Couldn’t open a tab' : `Opened ${where} in a background tab`);
   const tools = OPEN_IN_TEMPLATES.map((template): PaletteAction => {
     const host = templateHost(template);
-    /** The host was granted for the run that follows: kept once that run sent something. */
-    let justGranted = false;
     return {
       id: `open-in.${template.id}`,
       // The destination host is part of the label: matched, highlighted and read out.
@@ -263,26 +261,19 @@ function openInActions(api: PaletteApi, consent: ConsentStore): PaletteAction[] 
       icon: 'external',
       detail: (ctx) => (ctx.tab && sendsQuery(ctx.tab.url) ? 'Sends this page’s address, query string included' : 'Sends this page’s address'),
       available: (ctx) => showsPage(ctx.tab) && openInUrl(template, ctx.tab.url) !== null,
-      // The first use of each destination host asks (inline); the answer is kept as a preference.
-      confirm: (ctx) =>
-        consent.has(host)
-          ? null
-          : {
-              message: OPEN_IN_CONSENT_MESSAGE.replace('{host}', host),
-              note: ctx.tab && sendsQuery(ctx.tab.url) ? OPEN_IN_QUERY_NOTE : null,
-              confirmLabel: OPEN_IN_CONFIRM_LABEL,
-              accept: () => {
-                consent.grant(host);
-                justGranted = true;
-              },
-            },
-      run: async (ctx) => {
-        const first = justGranted;
-        justGranted = false;
-        const tab = ctx.tab!;
-        // Main builds the URL from the table and the active tab's own URL, and checks that it still shows this page and where that came from.
-        const result = await api.openTool(template.id, { tabId: tab.id, documentSeq: tab.documentSeq, url: pageUrlToSend(tab.url) ?? '' });
-        if (first && result?.status !== 'opened') consent.forget(host);
+      // The first use of each destination host asks (inline); the answer is kept as a preference. An
+      // address with a query string asks every time: a remembered yes never covers what is in it.
+      confirm: (ctx) => {
+        const query = ctx.tab !== undefined && sendsQuery(ctx.tab.url);
+        if (consent.has(host) && !query) return null;
+        return { message: OPEN_IN_CONSENT_MESSAGE.replace('{host}', host), note: query ? OPEN_IN_QUERY_NOTE : null, confirmLabel: OPEN_IN_CONFIRM_LABEL };
+      },
+      run: async (ctx, answered) => {
+        // Main builds the URL from the table and the active tab's own URL, and checks that it still shows
+        // this page, that the user was told about its query string, and where the page came from.
+        const result = await api.openTool(template.id, pageRefOf(ctx.tab!), answered?.note === OPEN_IN_QUERY_NOTE);
+        // Kept only once something was sent.
+        if (answered && result?.status === 'opened') consent.grant(host);
         if (result === null) return 'Couldn’t open a tab';
         return result.status === 'opened' ? opened(result.tabId, host) : OPEN_TOOL_REFUSAL_MESSAGES[result.reason];
       },

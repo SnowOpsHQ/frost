@@ -4,6 +4,7 @@ import { WATCH_TIMEOUT_MS } from '@app/specs/browser.spec';
 import { AiChecksCheckNowInputSchema, AiChecksModeSchema, AiChecksSetModeInputSchema, AiChecksStateSchema, AiChecksWatchInputSchema, type AiChecksState } from '@app/specs/ai-checks.schema';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import type { AiChecksService } from './ai-checks-service';
+import { onPage } from './page-ref';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // The AI checks ↔ main (Phase 9 Task 10; spec `ai-checks.schema.ts`; acceptance
@@ -58,5 +59,9 @@ export const aiChecksRouter = router({
     .use(requireAiChecks)
     .input(AiChecksCheckNowInputSchema)
     .output(z.boolean())
-    .mutation(async ({ ctx, input }) => (await ctx.aiChecks.checkNow(input.tabId, input.again === true)) === true),
+    .mutation(async ({ ctx, input }) => {
+      // Asked again by the service once it has waited for its store.
+      const still = () => onPage(ctx, input.page);
+      return still() && (await ctx.aiChecks.checkNow(input.page.tabId, input.again === true, still)) === true;
+    }),
 });

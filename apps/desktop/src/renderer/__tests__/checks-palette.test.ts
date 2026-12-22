@@ -40,7 +40,7 @@ describe('checks palette actions', () => {
     for (const id of ['checks.links', 'checks.sitemaps']) expect(get(id).detail?.(ctx)).toBe(CHECKS_PALETTE_DETAIL);
     await expect(get('checks.links').run(ctx)).resolves.toBe('Checking links');
     expect(chrome.openPanel).toHaveBeenLastCalledWith('links');
-    expect(api.checkLinks).toHaveBeenCalledWith(3);
+    expect(api.checkLinks).toHaveBeenCalledWith({ tabId: 3, documentSeq: 1, url: URL_A });
     await expect(get('checks.sitemaps').run(ctx)).resolves.toBe('The sitemap check could not start');
     expect(chrome.openPanel).toHaveBeenLastCalledWith('indexability');
 

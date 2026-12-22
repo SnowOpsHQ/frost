@@ -18,9 +18,9 @@ import {
   PALETTE_PREVIEW_MAX_LINES,
   SITE_FILES,
   type OpenInTemplateId,
-  type OpenToolPage,
   type OpenToolResult,
 } from '@app/specs/command-palette.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import { ZOOM_FACTORS } from '@app/specs/page-commands.spec';
 import { SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { builtinPaletteSources, type PaletteApi } from '../builtins';
@@ -91,7 +91,7 @@ function fakeApi() {
     copyValue: vi.fn(async (_tabId: number, _audit: { url: string; takenAt: number }, _key: string) => true),
     copySchemaJson: vi.fn(async (_tabId: number, _audit: { url: string; takenAt: number }, _block: number) => true),
     openBackgroundTab: vi.fn(async (_url: string): Promise<number | null> => 9),
-    openTool: vi.fn(async (_tool: OpenInTemplateId, _page: OpenToolPage): Promise<OpenToolResult | null> => ({ status: 'opened', tabId: 9 })),
+    openTool: vi.fn(async (_tool: OpenInTemplateId, _page: PageRef, _queryShown: boolean): Promise<OpenToolResult | null> => ({ status: 'opened', tabId: 9 })),
     clearBrowsingData: vi.fn(async () => undefined),
   } satisfies PaletteApi;
 }
@@ -228,7 +228,7 @@ describe('built-in palette actions', () => {
     for (const template of OPEN_IN_TEMPLATES) {
       expect(await get(`open-in.${template.id}`).run(ctx)).toMatch(/background tab/i);
       // Main builds the URL from the table and the tab: the chrome says only which tool, and which page it asked about.
-      expect(api.openTool).toHaveBeenLastCalledWith(template.id, { tabId: 1, documentSeq: 1, url: URL_A });
+      expect(api.openTool).toHaveBeenLastCalledWith(template.id, { tabId: 1, documentSeq: 1, url: URL_A }, false);
     }
     expect(api.openBackgroundTab).not.toHaveBeenCalled();
     await get('open-in.robots-txt').run(ctx);
@@ -361,7 +361,7 @@ describe('built-in palette actions', () => {
     expect(long.text).toBe(`${'😀'.repeat(PALETTE_PREVIEW_MAX_CHARS)}…`);
   });
 
-  test('open-in-asks-once-per-host', () => {
+  test('open-in-asks-once-per-host', async () => {
     const rich = OPEN_IN_TEMPLATES.find((t) => t.id === 'rich-results')!;
     const host = new URL(rich.origin).host;
     const { get, ctx, consent } = setup({ granted: [] });
@@ -372,20 +372,43 @@ describe('built-in palette actions', () => {
     expect(step).not.toBeNull();
     expect(step.message).toBe(OPEN_IN_CONSENT_MESSAGE.replace('{host}', host));
     expect(step.note ?? null).toBeNull();
-    step.accept();
+    // Asking keeps nothing; saying yes and sending does.
+    expect(consent.grant).not.toHaveBeenCalled();
+    await action.run(ctx, step);
     expect(consent.grant).toHaveBeenCalledExactlyOnceWith(host);
     expect(action.confirm!(ctx)).toBeNull();
     // Another host is still asked; the two page speed tools share one host, so one answer covers both.
     expect(get('open-in.html-validator').confirm!(ctx)).not.toBeNull();
-    get('open-in.mobile-rendering').confirm!(ctx)!.accept();
+    const speed = get('open-in.mobile-rendering');
+    await speed.run(ctx, speed.confirm!(ctx));
     expect(get('open-in.page-speed').confirm!(ctx)).toBeNull();
-    // A page URL with a query string: the step and the row both say it is sent too.
-    const query = setup({ granted: [], tab: tab({ url: 'https://www.example.com/a?session=abc' }) });
-    expect(query.get('open-in.archive').confirm!(query.ctx)!.note).toBe(OPEN_IN_QUERY_NOTE);
-    expect(query.get('open-in.archive').detail!(query.ctx)).toMatch(/query string/i);
-    expect(setup().get('open-in.archive').detail!(setup().ctx)).not.toMatch(/query string/i);
     // Site files go to the site itself: no question.
-    expect(query.get('open-in.robots-txt').confirm).toBeUndefined();
+    expect(get('open-in.robots-txt').confirm).toBeUndefined();
+  });
+
+  test('open-in-a-query-asks-every-time', async () => {
+    const { api, get, ctx, consent } = setup({ granted: [] });
+    const action = get('open-in.archive');
+    const plain = action.confirm!(ctx);
+    await action.run(ctx, plain);
+    expect(action.confirm!(ctx)).toBeNull();
+    expect(consent.grant).toHaveBeenCalledTimes(1);
+    // The host was agreed to on a page without a query: that yes never covers one.
+    const query = { ...ctx, tab: tab({ url: 'https://www.example.com/a?session=abc' }) };
+    for (let time = 0; time < 2; time++) {
+      const step = action.confirm!(query)!;
+      expect(step.note, String(time)).toBe(OPEN_IN_QUERY_NOTE);
+      await action.run(query, step);
+      expect(api.openTool).toHaveBeenLastCalledWith('archive', { tabId: 1, documentSeq: 1, url: 'https://www.example.com/a?session=abc' }, true);
+    }
+    // Main hears what the user was shown, not what the page has now: without the note, it can refuse.
+    await action.run(query, plain);
+    expect(api.openTool.mock.lastCall![2]).toBe(false);
+    await action.run(query);
+    expect(api.openTool.mock.lastCall![2]).toBe(false);
+    // The row says it too.
+    expect(action.detail!(query)).toMatch(/query string/i);
+    expect(action.detail!(ctx)).not.toMatch(/query string/i);
   });
 
   test('open-in-calls-main-and-reports-refusals', async () => {
@@ -404,17 +427,17 @@ describe('built-in palette actions', () => {
     // The page moved on between the answer and main: nothing went, so the next use asks again (about the page now shown).
     const { api, get, ctx, consent } = setup({ granted: [] });
     const action = get('open-in.archive');
-    action.confirm!(ctx)!.accept();
-    api.openTool.mockResolvedValueOnce({ status: 'refused', reason: 'page-changed' });
-    expect(await action.run(ctx)).toBe(OPEN_TOOL_REFUSAL_MESSAGES['page-changed']);
-    expect(action.confirm!(ctx)).not.toBeNull();
-    action.confirm!(ctx)!.accept();
-    await action.run(ctx);
+    for (const answer of [{ status: 'refused', reason: 'page-changed' } as const, null]) {
+      api.openTool.mockResolvedValueOnce(answer);
+      await action.run(ctx, action.confirm!(ctx));
+      expect(consent.grant).not.toHaveBeenCalled();
+      expect(action.confirm!(ctx)).not.toBeNull();
+    }
+    await action.run(ctx, action.confirm!(ctx));
     expect(action.confirm!(ctx)).toBeNull();
     // An answer kept from an earlier use stays, whatever a later run answers.
     api.openTool.mockResolvedValueOnce({ status: 'refused', reason: 'page-changed' });
-    await action.run(ctx);
+    expect(await action.run(ctx)).toBe(OPEN_TOOL_REFUSAL_MESSAGES['page-changed']);
     expect(action.confirm!(ctx)).toBeNull();
-    expect(consent.forget).toHaveBeenCalledTimes(1);
   });
 });

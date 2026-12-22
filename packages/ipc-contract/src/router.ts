@@ -17,6 +17,7 @@ import { OpenToolInputSchema, PageCommandInputSchema, SeoCopyValueInputSchema } 
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { ClearRenderProfileInputSchema, SetRenderProfileInputSchema } from '@app/specs/render-profile.schema.spec';
 import { PreviewAnswerSchema, PreviewInputSchema, SeoCopySchemaInputSchema, SeoCopyUrlInputSchema, SeoHighlightInputSchema, SeoLinksCsvInputSchema, SeoTabInputSchema } from '@app/specs/seo-snapshot.spec';
+import { onPage } from './page-ref';
 import { accountRouter } from './account-router';
 import { checksRouter } from './checks-router';
 import { agentRouter } from './agent-router';
@@ -191,14 +192,16 @@ const browserRouter = router({
       return null;
     }),
   // "Open in" a tool (`command-palette.feature.md`): a table id and the page the user agreed to
-  // send, which main only compares; main builds the URL and checks where the page came from (`OpenToolResult`).
+  // send, which main only compares, and whether the question said that its query string goes too; main
+  // builds the URL and checks where the page came from (`OpenToolResult`).
   openTool: publicProcedure
     .use(enforceSender)
     .use(requireBrowser)
     .input(OpenToolInputSchema)
     .mutation(({ ctx, input }) => {
       if (!ctx.browser.openTool) throw new TRPCError({ code: IPC_INTERNAL_ERROR_CODE, message: 'openTool unavailable' });
-      return ctx.browser.openTool(input.tool, input.page);
+      if (!onPage(ctx, input.page)) return { status: 'refused' as const, reason: 'page-changed' as const };
+      return ctx.browser.openTool(input.tool, input.page, input.queryShown);
     }),
   // Render profiles (Phase 2.5 Task 1, `render-profile.feature.md`): whether the tab's profile was set /
   // whether it had one to clear.

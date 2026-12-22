@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { RefetchServedInputSchema } from '@app/specs/seo-javascript.schema';
+import { onPage } from './page-ref';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // The JavaScript panel ↔ main (Phase 2.5 Task 2; spec `seo-javascript.schema.ts`; acceptance
@@ -28,5 +29,5 @@ export const javascriptRouter = router({
     .use(enforceSender)
     .use(requireJavascript)
     .input(RefetchServedInputSchema)
-    .mutation(({ ctx, input }) => ctx.javascript.refetchServed(input.tabId) === true),
+    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.javascript.refetchServed(input.page.tabId) === true),
 });

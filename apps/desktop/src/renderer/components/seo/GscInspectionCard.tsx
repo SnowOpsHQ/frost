@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { GSC_INSPECTION_COPY, type GscCanonicalMatch, type GscInspectionAction, type GscInspectionCardKind } from '@app/specs/gsc-inspection.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import { gscInspectPaletteSources } from '../../gsc-palette';
 import { gscInspectionView, type GscCanonicalRow, type GscCodeView, type GscInspectionView, type GscRichView, type GscIndexView } from '../../gsc-inspection-view';
 import { gscInspectPaletteApi, useGscInspection } from '../../hooks/useGscInspection';
@@ -204,21 +205,22 @@ function verdictOf(kind: GscInspectionCardKind, view: GscInspectionView): GscCod
   return kind === 'index' ? (view.index?.verdict ?? null) : (view.rich?.verdict ?? null);
 }
 
-/** "Google's view" (`index`) or "Detected by Google" (`rich`) for `url`; `auditCanonical`: the canonical frost read (Indexability). */
+/** "Google's view" (`index`) or "Detected by Google" (`rich`) for `page`; `auditCanonical`: the canonical frost read (Indexability). */
 export function GscInspectionCard({
   kind,
-  url,
+  page,
   auditCanonical,
   onInspection,
 }: {
   readonly onInspection?: (el: HTMLElement) => void;
   readonly kind: GscInspectionCardKind;
-  readonly url: string;
+  /** The page on screen: what "Inspect" asks about. */
+  readonly page: PageRef;
   readonly auditCanonical?: string | null;
 }) {
-  const { status, entry, inspect, openLink } = useGscInspection(url);
+  const { status, entry, inspect, openLink } = useGscInspection(page);
   const [message, flash] = useFlash();
-  const view = gscInspectionView({ gsc: status, url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
+  const view = gscInspectionView({ gsc: status, url: page.url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
   if (view === null) return null;
   const verdict = verdictOf(kind, view);
   const act = (action: GscInspectionAction) => {

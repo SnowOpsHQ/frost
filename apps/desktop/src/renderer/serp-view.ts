@@ -6,6 +6,7 @@ import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import type { SerpComposition, SerpOwnership, SerpReady } from '@app/specs/serp-snapshot.schema';
 import { SERP_NOT_SERP_MESSAGE, SERP_OUTLINE_STYLES } from '@app/specs/serp-service.spec';
 import { SERP_DEVICE_LABELS, SERP_TRUNCATED_NOTE, SERP_UNREADABLE_MESSAGES, type SerpUnreadableReason } from '@app/specs/serp.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 
 // The SERP panel's view model (acceptance `serp-panels.feature.md`, SERP panel view model): pure
 // functions from main's `SerpTabState` to what the panel shows. Page-derived strings pass through
@@ -36,6 +37,17 @@ export function searchParamFacts(params: SearchParams): SearchParamFact[] {
     { key: 'device', label: 'Device', value: SERP_DEVICE_LABELS[params.device] },
     { key: 'page', label: 'Page', value: String(params.page) },
   ];
+}
+
+export interface SearchShown {
+  readonly page: PageRef;
+  readonly query: string;
+}
+/** The page and the search a reading is of: what "Open in" an AI engine is about (`null`: no search). */
+export function searchShown(state: SerpState): SearchShown | null {
+  const query = serpParams(state)?.query;
+  if (query == null || !('documentSeq' in state)) return null;
+  return { page: pageRefOf({ id: state.tabId, documentSeq: state.documentSeq, url: state.url }), query };
 }
 
 /** The search parameters a state knows (`null` for a page that is no result page, or none validated). */

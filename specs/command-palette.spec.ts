@@ -283,12 +283,15 @@ export const COPY_VALUE_MAX_CHARS = 1_000_000;
  * descriptions of what the tool does, followed by the host the URL goes to (`openInLabel`: `Rich
  * results test — search.google.com`), so the destination is matched, highlighted and read out.
  *
- * Main builds and opens it (`browser.openTool({ tool, page })`, `enforceSender` first): from the table
- * and the active tab's own URL, never a URL the chrome sends. `page` is the page the user was asked about
- * (`OpenToolPage`), which main only compares with the one the active tab shows now. Main refuses
+ * Main builds and opens it (`browser.openTool({ tool, page, queryShown })`, `enforceSender` first): from
+ * the table and the active tab's own URL, never a URL the chrome sends. `page` is the page the user was
+ * asked about (`PageRef`, `page-ref.spec.ts`), which main only compares with the one the active tab shows
+ * now; `queryShown` says whether the question carried `OPEN_IN_QUERY_NOTE`. Main refuses
  * (`OPEN_TOOL_REFUSALS`) when the active tab shows no web page (`no-page`), its URL cannot be sent
  * (`not-public`), it is not that page any more (`page-changed`: another tab, a new document or another
- * address to send, so a private query added after the question never goes out unasked), its
+ * address to send, so a private query added after the question never goes out unasked), its address has a
+ * query string and `queryShown` is false (`query-not-shown`: main reads the address itself, so a mistake
+ * in the chrome never sends a query the user was not told about), its
  * main-frame response came from a private, loopback or otherwise non-public IP address
  * (`private-address`: the webRequest `ip` main recorded for the document; a public name can resolve
  * to a LAN address), or no tab opened (`not-opened`: the tab limit). With no recorded address (a
@@ -297,7 +300,10 @@ export const COPY_VALUE_MAX_CHARS = 1_000_000;
  *
  * Before the first use of each destination host the palette asks, as an inline step (never a
  * native dialog): `OPEN_IN_CONSENT_MESSAGE`, plus `OPEN_IN_QUERY_NOTE` when the page URL has a
- * query string. Confirming remembers the host in the chrome's own `localStorage`
+ * query string. **An address with a query string is asked about every time**, whatever was agreed to
+ * before: a query can hold a search, a session or a token, so a remembered yes covers addresses without
+ * one only. (A user name, a password and the fragment need no question: `pageUrlToSend` never sends
+ * them.) Confirming remembers the host in the chrome's own `localStorage`
  * (`OPEN_IN_CONSENT_STORAGE_KEY`, a JSON array of hosts, at most `OPEN_IN_CONSENT_MAX`); it is a
  * preference, so Clear Browsing Data (which clears the browse partition) leaves it. Going back
  * (Esc, "Back") returns to the list and sends nothing. The question is about the page it was asked on:
@@ -410,21 +416,16 @@ export const OPEN_IN_CONFIRM_LABEL = 'Send and open' as const;
 export const OPEN_IN_BACK_LABEL = 'Back' as const;
 
 /** Why main did not open a tool (`browser.openTool`), and what the status line says. */
-export const OPEN_TOOL_REFUSALS = ['no-page', 'not-public', 'page-changed', 'private-address', 'not-opened'] as const;
+export const OPEN_TOOL_REFUSALS = ['no-page', 'not-public', 'page-changed', 'query-not-shown', 'private-address', 'not-opened'] as const;
 export type OpenToolRefusal = (typeof OPEN_TOOL_REFUSALS)[number];
 export const OPEN_TOOL_REFUSAL_MESSAGES: Readonly<Record<OpenToolRefusal, string>> = {
   'no-page': 'Nothing sent: this tab shows no web page',
   'not-public': 'Nothing sent: this page’s address isn’t public',
   'page-changed': 'Nothing sent: the page changed. Try again.',
+  'query-not-shown': 'Nothing sent: the address has a query string you weren’t asked about. Try again.',
   'private-address': 'Nothing sent: this page came from a private network address',
   'not-opened': 'Couldn’t open a tab',
 };
-/** The page the user agreed to send, for main to compare: its tab, its document (`TabState.documentSeq`) and its address as it would be sent (`pageUrlToSend`). */
-export interface OpenToolPage {
-  readonly tabId: number;
-  readonly documentSeq: number;
-  readonly url: string;
-}
 /** `browser.openTool`'s answer. */
 export type OpenToolResult = { readonly status: 'opened'; readonly tabId: number } | { readonly status: 'refused'; readonly reason: OpenToolRefusal };
 /**

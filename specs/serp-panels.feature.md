@@ -210,8 +210,9 @@ On a result page (a `pending`, `ready` or `unreadable` reading with search param
 shows an **Open in** row under the search tools, and the editor shows the same row: one button per
 `AI_SEARCH_DESTINATIONS` entry (Perplexity, ChatGPT, Google AI Mode), with `AI_DESTINATION_NOTE`
 stated beside it before any click. The palette offers the same, asking first with the note.
-- **The tab's own search.** A button or palette action calls `serp.openDestination` with the tab id and
-  the destination id only. Main reads the tab's SERP state, takes its `params.query`, builds the URL
+- **The tab's own search, and the one the user saw.** A button or palette action calls `serp.openDestination`
+  with the destination id, the page (`page-ref.feature.md`) and the search the button or the question was
+  about. Main only compares those two with what the tab shows now, and refuses when either differs. It reads the tab's SERP state, takes its `params.query`, builds the URL
   with `aiDestinationUrl` (the table's fixed `https:` origin and path, the query as one encoded value)
   and opens it with the browser controller's `openBackgroundTab(url, false)` (browse guards, tab cap,
   no render profile inherited). Nothing the renderer typed reaches the URL.
@@ -219,7 +220,8 @@ stated beside it before any click. The palette offers the same, asking first wit
   or panel mount calls `serp.openDestination`.
 - **Refusals** (`OPEN_DESTINATION_REFUSALS`): `no-search` for a tab showing no search (not a result
   page, reading off, an unreadable page without parameters, a URL that does not fit); `no-tab` when no
-  tab opened (the tab cap, no window, no opener wired). The status line says
+  tab opened (the tab cap, no window, no opener wired); `search-changed` when the tab shows another page or
+  another search than the user was shown. The status line says
   `OPEN_DESTINATION_REFUSAL_MESSAGES[reason]`, or that the destination opened in a background tab.
 - **Not a result page of frost's.** The destinations' pages are never read as SERPs: the bundled
   pack's `matchSerp` answers `null` for each URL (Google AI Mode's `udm=50` hits the pack's `reject`
@@ -232,6 +234,8 @@ stated beside it before any click. The palette offers the same, asking first wit
 - **Scenario: destination-uses-the-tabs-own-query** — the URL carries the tab's `params.query` (from a
   `pending`, `ready` or `unreadable` state); a tab that is not a SERP (`not-serp`, `disabled`, an
   unreadable page without parameters) is `no-search`, and the opener is never called.
+- **Scenario: destination-refuses-another-search** — with another search in the tab than the one passed in (a
+  difference in case or spaces too) the answer is `search-changed`, and the opener is never called.
 - **Scenario: destination-opener-gets-only-table-urls** — the injected opener receives exactly
   `aiDestinationUrl(destination, query)` and nothing else, once per call.
 - **Scenario: ai-destinations-are-not-serps** — the bundled pack's `matchSerp` gives `null` for every
@@ -241,14 +245,14 @@ stated beside it before any click. The palette offers the same, asking first wit
 
 ### Router (`packages/ipc-contract/src/__tests__/serp-router.test.ts`)
 - **Scenario: open-destination-enforces-sender** — `serp.openDestination` refuses a foreign sender
-  before the service is touched, takes `{ tabId, destination }` strictly (no query, URL or host;
-  an unknown destination is refused), fails closed without the service and answers
+  before the service is touched, takes `{ page, destination, query }` strictly (no URL or host to open;
+  an empty query or an unknown destination is refused), answers `search-changed` for another page, fails closed without the service and answers
   `OpenDestinationAnswerSchema`.
 
 ### Command palette (`serp-palette.test.ts`)
 - **Scenario: serp-palette-ai-destinations** — one action per destination on a known result page
   (none on a page known not to be one, before the chrome has seen one, or without a tab), asking first
-  with `AI_DESTINATION_NOTE`; running it calls `openDestination(tabId, id)` only, and reports the
+  with `AI_DESTINATION_NOTE`; running it calls `openDestination(page, id, query)`, with the search the question was about, and reports the
   answer (`openDestinationMessage`).
 
 ### End to end (`apps/desktop/e2e/rankings.e2e.ts`)

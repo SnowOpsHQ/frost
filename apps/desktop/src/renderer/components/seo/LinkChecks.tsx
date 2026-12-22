@@ -1,6 +1,7 @@
 import type { Finding } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { CHECKS_VISIBILITY_NOTICE, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { checksPaletteSources } from '../../checks-palette';
 import { knownChecks, linkKindCounts, linkStatusText, linkTone, runSummary } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
@@ -58,7 +59,7 @@ export function LinkChecks({ tab, run, findings, brokenOnly, onBrokenOnly }: { r
             <span>Stop</span>
           </button>
         ) : (
-          <button type="button" className="seo-toggle seo-checks-start" data-testid="seo-link-checks-start" onClick={() => void checksActions.checkLinks(tab.id)}>
+          <button type="button" className="seo-toggle seo-checks-start" data-testid="seo-link-checks-start" onClick={() => void checksActions.checkLinks(pageRefOf(tab))}>
             <LinksIcon />
             <span>{checked ? 'Check again' : 'Check links'}</span>
           </button>

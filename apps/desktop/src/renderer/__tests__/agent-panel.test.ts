@@ -26,7 +26,7 @@ const { requestAgentPanel } = await import('../agent-palette');
 /** What `App.tsx` does: one `useAgentPanel` for the chrome row's toggle and the panel. */
 function Harness() {
   const agent = useAgentPanel();
-  return createElement(Fragment, null, createElement(AgentToggle, { agent }), createElement(AgentPanel, { tab: undefined, agent }));
+  return createElement(Fragment, null, createElement(AgentToggle, { agent }), createElement(AgentPanel, { tab: undefined, tabs: [], agent }));
 }
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

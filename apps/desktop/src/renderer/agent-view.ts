@@ -67,6 +67,8 @@ import type {
   AgentToolCardView,
 } from '@app/specs/agent-session.spec';
 import { SKILL_ACTING_TOOLS, SKILL_CATEGORIES, SKILL_CATEGORY_LABELS, SKILL_INPUT_SLOTS, SKILL_SLOT_MAX_CHARS, SKILL_SLOT_NAMES, SKILL_USER_GROUP_LABEL, SKILL_USER_MARK, SKILL_WARNINGS, templateSlots, type SkillInputSlot, type SkillSlotName } from '@app/specs/skills.spec';
+import type { TabState } from '@app/specs/browser.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 import {
   AGENT_TOOL_NAMES,
   AGENT_TOOLS,
@@ -870,10 +872,11 @@ export function pickedSkill(skills: readonly AgentSkillView[], id: string): Agen
 
 /**
  * The `agent.send` request for running `skill` with the composer's fields: only the slots the skill
- * declares, each trimmed and cut to its cap (`SKILL_SLOT_MAX_CHARS`); a blank field is left out.
+ * declares, each trimmed and cut to its cap (`SKILL_SLOT_MAX_CHARS`); a blank field is left out. `page`
+ * is the one it runs on (`skillPage`), for main to compare.
  */
-export function skillRequest(skill: AgentSkillView, values: SkillFieldValues): AgentSkillRequest {
-  const request: { skillId: string; userNote?: string; targetQuery?: string } = { skillId: skill.id };
+export function skillRequest(skill: AgentSkillView, values: SkillFieldValues, page: PageRef | null): AgentSkillRequest {
+  const request: { skillId: string; page: PageRef | null; userNote?: string; targetQuery?: string } = { skillId: skill.id, page };
   for (const input of skill.inputs) {
     // Invisible characters (an emoji's joiner, a soft hyphen) are dropped here too; main cleans again.
     const value = (values[input.slot] ?? '').replace(UNSAFE_ALL, '').trim();
@@ -1056,6 +1059,16 @@ export function skillDraftWarnings(draft: Pick<SkillEditorDraft, 'name' | 'allow
  */
 export function skillRunChatId(active: Pick<AgentActiveChatView, 'id' | 'tabId'> | null, activeTabId: number | null): string | null {
   return active !== null && activeTabId !== null && active.tabId === activeTabId ? active.id : null;
+}
+
+/**
+ * The page a skill run in chat `active` is about: the page of the tab that chat works on, or of the
+ * active tab for a new or restored chat; `null` when that tab is closed. Main refuses the run when that
+ * tab shows another page by then (`page-ref.spec.ts`).
+ */
+export function skillPage(active: Pick<AgentActiveChatView, 'tabId'> | null, tabs: readonly TabState[], activeTabId: number | null): PageRef | null {
+  const tab = tabs.find((t) => t.id === (active?.tabId ?? activeTabId));
+  return tab === undefined ? null : pageRefOf(tab);
 }
 
 // ---- MCP servers (Task 10, `agent-mcp.spec.ts`) ----------------------------------------------

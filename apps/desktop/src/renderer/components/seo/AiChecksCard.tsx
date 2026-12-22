@@ -3,6 +3,7 @@ import type { SeoAudit } from '@app/seo-core';
 import { AI_CHECKS_COPY as COPY } from '@app/specs/ai-checks.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { normalizeGscQuery } from '@app/specs/gsc.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { requestAgentPanel } from '../../agent-palette';
 import { aiChecksPaletteSources } from '../../ai-checks-palette';
 import { aiChecksCardView, type AiChecksAction, type AiChecksCardView, type AiJudgmentView } from '../../ai-checks-view';
@@ -27,21 +28,21 @@ import '../../ai-checks.css';
 
 const unregisterPaletteActions = registerPaletteActions(
   ...aiChecksPaletteSources({
-    checkNow: (tabId) => aiChecksActions.checkNow(tabId),
+    checkNow: (page) => aiChecksActions.checkNow(page),
     openSettings: (section) => void requestSettings(section),
   }),
 );
 import.meta.hot?.dispose(unregisterPaletteActions);
 
 /** A button of the card: Settings, the agent's settings, or a check (`aria-disabled` while its call runs). */
-function ActionButton({ action, tabId }: { readonly action: AiChecksAction; readonly tabId: number }) {
+function ActionButton({ action, tab }: { readonly action: AiChecksAction; readonly tab: TabState }) {
   const [busy, setBusy] = useState(false);
   const press = () => {
     if (action.kind === 'settings') return void requestSettings('ai-checks');
     if (action.kind === 'agent-settings') return requestAgentPanel({ kind: 'settings' });
     if (busy) return;
     setBusy(true);
-    void aiChecksActions.checkNow(tabId, action.again).finally(() => setBusy(false));
+    void aiChecksActions.checkNow(pageRefOf(tab), action.again).finally(() => setBusy(false));
   };
   const testId = action.kind === 'settings' ? 'ai-checks-open-settings' : action.kind === 'agent-settings' ? 'ai-checks-set-up-model' : 'ai-checks-check';
   return (
@@ -64,19 +65,19 @@ function Frame({ view, title, testId, children }: { readonly view: AiChecksCardV
 }
 
 /** Mode `off`: one line, and the way to Settings. */
-function OffLine({ view, testId, tabId }: { readonly view: Extract<AiChecksCardView, { kind: 'off' }>; readonly testId: string; readonly tabId: number }) {
+function OffLine({ view, testId, tab }: { readonly view: Extract<AiChecksCardView, { kind: 'off' }>; readonly testId: string; readonly tab: TabState }) {
   return (
     <section className="seo-section ai-judgment-card ai-judgment-off" data-testid={testId} data-state="off" data-collapsed="true" aria-label={COPY.cardTitle}>
       <p className="ai-judgment-off-line" data-testid="ai-checks-off">
         <span className="seo-note">{view.message}</span>
-        <ActionButton action={view.action} tabId={tabId} />
+        <ActionButton action={view.action} tab={tab} />
       </p>
     </section>
   );
 }
 
 /** Every state but `ready` and `off`: frost's words only, never model text. */
-function Status({ view, tabId }: { readonly view: Exclude<AiChecksCardView, { kind: 'ready' | 'off' }>; readonly tabId: number }) {
+function Status({ view, tab }: { readonly view: Exclude<AiChecksCardView, { kind: 'ready' | 'off' }>; readonly tab: TabState }) {
   const cost = view.kind === 'idle' || view.kind === 'unavailable' ? view.cost : null;
   const action = view.kind === 'loading' ? null : view.action;
   return (
@@ -91,7 +92,7 @@ function Status({ view, tabId }: { readonly view: Exclude<AiChecksCardView, { ki
       ) : null}
       {action ? (
         <div className="ai-judgment-actions">
-          <ActionButton action={action} tabId={tabId} />
+          <ActionButton action={action} tab={tab} />
         </div>
       ) : null}
     </>
@@ -144,11 +145,11 @@ export function AiChecksCard({ audit, tab }: { readonly audit: SeoAudit; readonl
   const state = useAiChecks(tab.id);
   const chatgptModels = useAgentState()?.setup.chatgpt.models;
   const view = aiChecksCardView(state, audit.url, audit.pageType.type, chatgptModels);
-  if (view.kind === 'off') return <OffLine view={view} testId="ai-checks-card" tabId={tab.id} />;
+  if (view.kind === 'off') return <OffLine view={view} testId="ai-checks-card" tab={tab} />;
   return (
     <Frame view={view} title={COPY.cardTitle} testId="ai-checks-card">
       {view.kind !== 'ready' ? (
-        <Status view={view} tabId={tab.id} />
+        <Status view={view} tab={tab} />
       ) : (
         <>
           <Judgment judgment={view.judgment}>
@@ -175,7 +176,7 @@ export function AiChecksCard({ audit, tab }: { readonly audit: SeoAudit; readonl
             ) : null}
           </Judgment>
           <div className="ai-judgment-actions">
-            <ActionButton action={view.action} tabId={tab.id} />
+            <ActionButton action={view.action} tab={tab} />
           </div>
         </>
       )}
@@ -191,11 +192,11 @@ export function AiChecksQuality({ url, tab, notes }: { readonly url: string; rea
   const state = useAiChecks(tab.id);
   const chatgptModels = useAgentState()?.setup.chatgpt.models;
   const view = aiChecksCardView(state, url, null, chatgptModels);
-  if (view.kind === 'off') return <OffLine view={view} testId="ai-checks-quality" tabId={tab.id} />;
+  if (view.kind === 'off') return <OffLine view={view} testId="ai-checks-quality" tab={tab} />;
   if (view.kind !== 'ready') {
     return (
       <Frame view={view} title={COPY.qualityTitle} testId="ai-checks-quality">
-        <Status view={view} tabId={tab.id} />
+        <Status view={view} tab={tab} />
       </Frame>
     );
   }
@@ -228,7 +229,7 @@ export function AiChecksQuality({ url, tab, notes }: { readonly url: string; rea
         ) : null}
       </Judgment>
       <div className="ai-judgment-actions">
-        <ActionButton action={view.action} tabId={tab.id} />
+        <ActionButton action={view.action} tab={tab} />
       </div>
     </Frame>
   );

@@ -6,14 +6,16 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
-import { OPEN_IN_QUERY_NOTE, PALETTE_CONFIRM_STALE_MESSAGE, PALETTE_SHEET_MIN_HEIGHT } from '@app/specs/command-palette.spec';
+import { OPEN_IN_QUERY_NOTE, PALETTE_CONFIRM_STALE_MESSAGE, PALETTE_FAILED_MESSAGE, PALETTE_SHEET_MIN_HEIGHT } from '@app/specs/command-palette.spec';
+import type { PaletteConfirm, PaletteContext } from '../palette/registry';
 
-const openTool = vi.fn(async (_tool: string, _page: unknown) => ({ status: 'opened', tabId: 9 }));
+const openTool = vi.fn(async (_tool: string, _page: unknown, _queryShown: boolean) => ({ status: 'opened', tabId: 9 }));
 vi.mock('../ipc', () => {
   const callable: unknown = new Proxy(() => new Promise<never>(() => undefined), { get: (_target, key) => (key === 'then' ? undefined : callable) });
-  return { actions: { focusPage: async () => true, openTool: (tool: string, page: unknown) => openTool(tool, page) }, ipc: callable };
+  return { actions: { focusPage: async () => true, openTool: (tool: string, page: unknown, queryShown: boolean) => openTool(tool, page, queryShown) }, ipc: callable };
 });
 const { CommandPalette } = await import('../components/CommandPalette');
+const { registerPaletteActions } = await import('../palette/registry');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -93,7 +95,53 @@ test('palette-confirmation-ends-with-the-page-it-was-about', async () => {
   press('Enter');
   expect(byId('command-palette-confirm-note')!.textContent).toBe(OPEN_IN_QUERY_NOTE);
   await act(async () => byId('command-palette-confirm-accept')!.click());
-  expect(openTool).toHaveBeenCalledExactlyOnceWith('archive', { tabId: 1, documentSeq: 1, url: `${ARTICLE}?private=value` });
+  expect(openTool).toHaveBeenCalledExactlyOnceWith('archive', { tabId: 1, documentSeq: 1, url: `${ARTICLE}?private=value` }, true);
+});
+
+test('palette-confirmation-ends-when-it-would-ask-something-else', async () => {
+  // A command whose question names a search: the page stays, the search does not.
+  let asked = 'green tea';
+  let broken = false;
+  const run = vi.fn((_ctx: PaletteContext, _answered?: PaletteConfirm | null) => 'Sent');
+  const unregister = registerPaletteActions({
+    id: 'test.send-search',
+    label: 'Send zebra search',
+    description: 'Sends it.',
+    group: 'open-in',
+    keywords: [],
+    icon: 'external',
+    confirm: () => {
+      if (broken) throw new Error('unreadable');
+      return { message: 'Send this search?', confirmLabel: 'Send', subject: asked };
+    },
+    run,
+  });
+  try {
+    render();
+    type('zebra');
+    expect(active()).toBe('test.send-search');
+    press('Enter');
+    expect(byId('command-palette-confirm')).not.toBeNull();
+    asked = 'private illness';
+    render();
+    expect(byId('command-palette-confirm')).toBeNull();
+    expect(byId('command-palette-status')!.textContent).toBe(PALETTE_CONFIRM_STALE_MESSAGE);
+    expect(run).not.toHaveBeenCalled();
+    // A question that cannot be put together is never skipped.
+    broken = true;
+    press('Enter');
+    expect(byId('command-palette-status')!.textContent).toBe(PALETTE_FAILED_MESSAGE);
+    await act(async () => undefined);
+    expect(run).not.toHaveBeenCalled();
+    // The run gets the question that was agreed to.
+    broken = false;
+    press('Enter');
+    await act(async () => byId('command-palette-confirm-accept')!.click());
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![1]).toMatchObject({ subject: 'private illness' });
+  } finally {
+    unregister();
+  }
 });
 
 test('palette-preview-scrolls-by-keyboard-and-starts-at-the-top', () => {

@@ -53,6 +53,7 @@ import type { McpToolDefinition } from '@app/specs/agent-mcp.schema';
 import type { ChatgptRoute } from './chatgpt/route';
 import type { ChatgptAuth } from './chatgpt/service';
 import { BUILTIN_SKILL_CATEGORY, BUILTIN_SKILL_IDS, isSkillId, SKILL_INPUT_SLOTS, SKILL_SLOT_MAX_CHARS, skillPageUrl as skillPageUrlOf, type BuiltinSkillId, type SkillInputSlot } from '@app/specs/skills.spec';
+import { pageRefOf, samePage, type PageRef } from '@app/specs/page-ref.spec';
 import {
   CHAT_SEARCH_SCAN_MAX_CHARS,
   chatSearchMatcher,
@@ -147,7 +148,7 @@ export interface AgentSessionDeps {
   /** The skills that can run (default: the built-ins; Task 9 composes the user's with them). */
   readonly skills?: SkillRegistry;
   /** A tab's page as a skill sees it: its URL and title (`null`s for none). Default: nothing known. */
-  readonly tabPage?: (tabId: number) => { readonly url: string | null; readonly title: string | null } | null;
+  readonly tabPage?: (tabId: number) => { readonly url: string | null; readonly title: string | null; readonly documentSeq: number } | null;
   /** The e2e seam is on: the runtime plays a script, so a turn needs no key. */
   readonly scripted?: boolean;
   /** Where chats are stored (Task 9); default: nowhere (chats live in memory, retention reads the default). */
@@ -264,6 +265,8 @@ const entrySize = (entry: Entry): number => entry.text.length + entry.tools.redu
 interface SkillRun {
   readonly skill: Skill;
   readonly inputs: { readonly [S in SkillInputSlot]?: string };
+  /** The page the user saw when they ran it (`AgentSkillRequest.page`). */
+  readonly page: PageRef | null;
 }
 
 interface Chat {
@@ -1276,12 +1279,12 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
   /** Resolves a skill request: the skill and its checked inputs, or why not. */
   const resolveSkill = (request: AgentSkillRequest): SkillRun | 'invalid' | 'unknown-skill' => {
     if (typeof request !== 'object' || request === null || !isSkillId(request.skillId)) return 'invalid';
-    if (Object.keys(request).some((key) => key !== 'skillId' && !(SKILL_INPUT_SLOTS as readonly string[]).includes(key))) return 'invalid';
+    if (Object.keys(request).some((key) => key !== 'skillId' && key !== 'page' && !(SKILL_INPUT_SLOTS as readonly string[]).includes(key))) return 'invalid';
     const skill = findSkill(request.skillId);
     // A switched-off skill is as good as gone for a new run (one already running finishes as it began).
     if (skill === null || !isSkillEnabled(skill.id)) return 'unknown-skill';
     const inputs = skillInputs(skill, request);
-    return inputs === null ? 'invalid' : { skill, inputs };
+    return inputs === null ? 'invalid' : { skill, inputs, page: request.page };
   };
 
   const send = async (chatId: string | null, message: string | AgentSkillRequest): Promise<AgentSendResult> => {
@@ -1416,12 +1419,16 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
     /** The page a skill ran on, as its `pageUrl` slot (shown in the chat). */
     let skillPageUrl: string | null = null;
     if (run !== null) {
-      let page: { readonly url: string | null; readonly title: string | null } | null = null;
+      let page: ReturnType<typeof tabPage> = null;
       try {
         page = tabPage(tabId);
       } catch {
         page = null;
       }
+      // Read after every wait above: the skill's text names this page, so it must be the one the user saw.
+      const { page: seen } = run;
+      const same = page === null ? seen === null : seen !== null && samePage(seen, pageRefOf({ id: tabId, documentSeq: page.documentSeq, url: page.url ?? '' }));
+      if (!same) return refuse('page-changed');
       skillPageUrl = cleanSlotValue('pageUrl', skillPageUrlOf(page?.url ?? null));
       const rendered = renderSkill(run.skill, { pageUrl: skillPageUrl, pageTitle: page?.title ?? null, ...run.inputs });
       const skillTools = new Set<string>(run.skill.allowedTools);

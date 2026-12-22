@@ -415,7 +415,7 @@ describe('the message box on AI Elements', () => {
     });
     click(one('agent-skill-run')!);
     await flush();
-    expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, { skillId: 'audit-this-page', userNote: 'mobile' });
+    expect(calls.send).toHaveBeenCalledExactlyOnceWith(CHAT_ID, { page: null, skillId: 'audit-this-page', userNote: 'mobile' });
     expect(one('agent-composer')!.dataset['mode']).toBe('message');
     // While a turn runs the menu is disabled; one open when the turn starts closes, its search cleared.
     box({ skills });

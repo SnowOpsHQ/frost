@@ -20,6 +20,7 @@ import { usePing } from './hooks/usePing';
 import { useSeoAudit } from './hooks/useSeoAudit';
 import { useSidebarOpen } from './hooks/useSidebarOpen';
 import { SettingsSlot } from './settings-view';
+import type { TabState } from '@app/specs/browser.spec';
 import type { PanelJump } from './palette/registry';
 import { Projects } from './components/changes/Projects';
 import { useProjectsSheet } from './components/changes/projects-sheet';
@@ -52,6 +53,7 @@ import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 
 // Agent streaming updates App frequently. The SEO Sheet has independent inputs.
 const SeoSidebar = memo(Sidebar);
+const NO_TABS: readonly TabState[] = [];
 
 export function App() {
   const state = useBrowserState();
@@ -124,7 +126,7 @@ export function App() {
               </div>
             </div>
           </div>
-          <AgentPanel tab={tab} agent={agent} />
+          <AgentPanel tab={tab} tabs={state?.tabs ?? NO_TABS} agent={agent} />
         </div>
         {/* The SEO devtools drawer (`devtools.feature.md`): a band under the workspace, which shrinks above it. */}
         <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={openPanel} onOpenChange={setDevtoolsOpen} />

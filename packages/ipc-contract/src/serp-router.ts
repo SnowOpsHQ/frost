@@ -1,8 +1,9 @@
 import { TRPCError } from '@trpc/server';
 import { WATCH_TIMEOUT_MS } from '@app/specs/browser.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
-import { OpenDestinationAnswerSchema, OpenDestinationInputSchema, SerpClassifyInputSchema, SerpOutlinesInputSchema, SerpTabInputSchema, SerpWatchInputSchema, type SerpTabState } from '@app/specs/serp-service.schema';
+import { OpenDestinationAnswerSchema, OpenDestinationInputSchema, SerpClassifyInputSchema, SerpOutlinesInputSchema, SerpRunProbesInputSchema, SerpTabInputSchema, SerpWatchInputSchema, type SerpTabState } from '@app/specs/serp-service.schema';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
+import { onPage } from './page-ref';
 import type { SerpService } from './serp-service';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
@@ -10,8 +11,8 @@ import { enforceSender, middleware, publicProcedure, router } from './trpc';
 // `serp-overlay.feature.md`, Router). Every procedure starts `publicProcedure.use(enforceSender)`.
 // Task 5 adds the visibility probes (`visibility-probes.feature.md`, `serp-probes-procedures`):
 // `runProbes`, `stopProbes` and `watchProbes`, with the same strict tab inputs. Phase 10
-// Task 10 adds `openDestination` (`serp-panels.feature.md`, Open in an AI engine): a tab and a table
-// id only; main builds the URL from the tab's own search.
+// Task 10 adds `openDestination` (`serp-panels.feature.md`, Open in an AI engine): a table id, and the
+// page and the search the user saw, which main only compares; it builds the URL from the tab's own search.
 
 /** Hands the procedure main's `SerpService` (after `enforceSender`; fails closed without it). */
 const requireSerp = middleware(({ ctx, next }) => {
@@ -94,8 +95,8 @@ export const serpRouter = router({
   runProbes: publicProcedure
     .use(enforceSender)
     .use(requireSerp)
-    .input(SerpTabInputSchema)
-    .mutation(({ ctx, input }) => ctx.serp.runProbes(input.tabId) === true),
+    .input(SerpRunProbesInputSchema)
+    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.serp.runProbes(input.page.tabId) === true),
   stopProbes: publicProcedure
     .use(enforceSender)
     .use(requireSerp)
@@ -111,5 +112,5 @@ export const serpRouter = router({
     .use(requireSerp)
     .input(OpenDestinationInputSchema)
     .output(OpenDestinationAnswerSchema)
-    .mutation(({ ctx, input }) => ctx.serp.openDestination(input.tabId, input.destination)),
+    .mutation(({ ctx, input }) => (onPage(ctx, input.page) ? ctx.serp.openDestination(input.page.tabId, input.destination, input.query) : { status: 'refused' as const, reason: 'search-changed' as const })),
 });

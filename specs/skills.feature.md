@@ -108,7 +108,7 @@ one named test.
   the cap too); a missing old id or a taken new id writes nothing and answers `false`.
 
 ## Router (`packages/ipc-contract/src/__tests__/agent-router.test.ts`)
-- **Scenario: agent-send-skill-input-bounds** — a skill id, a note and a query within bounds pass (a
+- **Scenario: agent-send-skill-input-bounds** — a skill id, the page it is for (`page-ref.feature.md`), a note and a query within bounds pass (a
   note with an emoji sequence or a soft hyphen too: main cleans it); a bad id, an over-long note,
   text beside a skill or an unknown key is refused before the service.
 

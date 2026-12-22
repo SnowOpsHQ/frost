@@ -47,7 +47,7 @@ describe('AI-engine destinations', () => {
 
   test('destination-urls-are-fixed-https', () => {
     expect(IDS).toEqual(['perplexity', 'chatgpt', 'google-ai-mode']);
-    expect(OPEN_DESTINATION_REFUSALS).toEqual(['no-search', 'no-tab']);
+    expect(OPEN_DESTINATION_REFUSALS).toEqual(['no-search', 'search-changed', 'no-tab']);
     expect(aiDestinationUrl(destination('perplexity'), 'green tea')).toBe('https://www.perplexity.ai/search?q=green+tea');
     expect(aiDestinationUrl(destination('chatgpt'), 'green tea')).toBe('https://chatgpt.com/?q=green+tea');
     expect(aiDestinationUrl(destination('google-ai-mode'), 'green tea')).toBe('https://www.google.com/search?q=green+tea&udm=50');
@@ -88,32 +88,32 @@ describe('AI-engine destinations', () => {
     for (const state of [pending('green tea'), ready('green tea'), unreadable('green tea')]) {
       const opener = vi.fn((_url: string) => 9);
       const destinations = createDestinations({ activeTabId: active, state: () => state, openBackgroundTab: opener });
-      const answer = destinations.open(4, 'perplexity');
+      const answer = destinations.open(4, 'perplexity', 'green tea');
       expect(answer, state.status).toEqual({ status: 'opened', tabId: 9 });
       expect(OpenDestinationAnswerSchema.parse(answer)).toEqual(answer);
       expect(new URL(opener.mock.calls[0]![0]).searchParams.get('q')).toBe('green tea');
     }
-    // The state asked for is the named tab's, and only the tab id and the table id go in: there is no text argument.
+    // The state asked for is the named tab's, and what the user saw is only compared with it, never sent.
     const state = vi.fn((tabId: number) => pending(`query of ${tabId}`, tabId));
     const opener = vi.fn((_url: string) => 9);
     activeId = 7;
-    createDestinations({ activeTabId: active, state, openBackgroundTab: opener }).open(7, 'chatgpt');
+    createDestinations({ activeTabId: active, state, openBackgroundTab: opener }).open(7, 'chatgpt', 'query of 7');
     expect(state).toHaveBeenCalledWith(7);
     expect(opener).toHaveBeenCalledWith('https://chatgpt.com/?q=query+of+7');
-    expect(createDestinations({ activeTabId: active, state, openBackgroundTab: opener }).open.length).toBe(2);
+    expect(createDestinations({ activeTabId: active, state, openBackgroundTab: opener }).open.length).toBe(3);
     // Only the active tab (as `browser.openTool`): another tab's id, or no active tab, is refused, its state never read.
     for (const current of [4, null]) {
       activeId = current;
       const background = vi.fn((tabId: number) => pending('background search', tabId));
       const never = vi.fn((_url: string) => 9);
-      expect(createDestinations({ activeTabId: active, state: background, openBackgroundTab: never }).open(7, 'perplexity'), String(current)).toEqual({ status: 'refused', reason: 'no-search' });
+      expect(createDestinations({ activeTabId: active, state: background, openBackgroundTab: never }).open(7, 'perplexity', 'background search'), String(current)).toEqual({ status: 'refused', reason: 'no-search' });
       expect(background).not.toHaveBeenCalled();
       expect(never).not.toHaveBeenCalled();
     }
     activeId = 4;
     // A state of another tab than the one asked for is not taken.
     const other = vi.fn((_url: string) => 9);
-    expect(createDestinations({ activeTabId: active, state: () => pending('tea', 5), openBackgroundTab: other }).open(4, 'perplexity')).toEqual({ status: 'refused', reason: 'no-search' });
+    expect(createDestinations({ activeTabId: active, state: () => pending('tea', 5), openBackgroundTab: other }).open(4, 'perplexity', 'tea')).toEqual({ status: 'refused', reason: 'no-search' });
     expect(other).not.toHaveBeenCalled();
     // Not a search: nothing opens.
     const notSearches: SerpState[] = [
@@ -124,13 +124,26 @@ describe('AI-engine destinations', () => {
     ];
     for (const notSearch of notSearches) {
       const refused = vi.fn((_url: string) => 9);
-      expect(createDestinations({ activeTabId: active, state: () => notSearch, openBackgroundTab: refused }).open(4, 'google-ai-mode'), notSearch.status).toEqual({ status: 'refused', reason: 'no-search' });
+      expect(createDestinations({ activeTabId: active, state: () => notSearch, openBackgroundTab: refused }).open(4, 'google-ai-mode', 'tea'), notSearch.status).toEqual({ status: 'refused', reason: 'no-search' });
       expect(refused).not.toHaveBeenCalled();
     }
     // An unknown destination id (past the router's enum) opens nothing either.
     const unknown = vi.fn((_url: string) => 9);
-    expect(createDestinations({ activeTabId: active, state: () => pending('tea'), openBackgroundTab: unknown }).open(4, 'evil' as AiDestinationId)).toEqual({ status: 'refused', reason: 'no-search' });
+    expect(createDestinations({ activeTabId: active, state: () => pending('tea'), openBackgroundTab: unknown }).open(4, 'evil' as AiDestinationId, 'tea')).toEqual({ status: 'refused', reason: 'no-search' });
     expect(unknown).not.toHaveBeenCalled();
+  });
+
+  test('destination-refuses-another-search', () => {
+    // The user agreed to send one search and the tab now shows another: neither goes out.
+    const opener = vi.fn((_url: string) => 9);
+    const destinations = createDestinations({ activeTabId: active, state: () => ready('private illness'), openBackgroundTab: opener });
+    for (const seen of ['green tea', 'Private illness', 'private illness ']) {
+      const answer = destinations.open(4, 'perplexity', seen);
+      expect(answer, seen).toEqual({ status: 'refused', reason: 'search-changed' });
+      expect(OpenDestinationAnswerSchema.parse(answer)).toEqual(answer);
+    }
+    expect(opener).not.toHaveBeenCalled();
+    expect(destinations.open(4, 'perplexity', 'private illness')).toEqual({ status: 'opened', tabId: 9 });
   });
 
   test('destination-opener-gets-only-table-urls', () => {
@@ -139,7 +152,7 @@ describe('AI-engine destinations', () => {
       for (const query of queries) {
         const opener = vi.fn((_url: string) => 3);
         const destinations = createDestinations({ activeTabId: active, state: () => ready(query), openBackgroundTab: opener });
-        expect(destinations.open(4, id)).toEqual({ status: 'opened', tabId: 3 });
+        expect(destinations.open(4, id, query)).toEqual({ status: 'opened', tabId: 3 });
         expect(opener).toHaveBeenCalledTimes(1);
         expect(opener.mock.calls[0]).toEqual([aiDestinationUrl(destination(id), query)]);
       }
@@ -167,13 +180,13 @@ describe('AI-engine destinations', () => {
   test('destination-no-tab-at-the-cap', () => {
     // The controller answers `null` at the tab cap (or with no window): no tab.
     const opener = vi.fn((_url: string): number | null => null);
-    const answer = createDestinations({ activeTabId: active, state: () => pending('tea'), openBackgroundTab: opener }).open(4, 'perplexity');
+    const answer = createDestinations({ activeTabId: active, state: () => pending('tea'), openBackgroundTab: opener }).open(4, 'perplexity', 'tea');
     expect(answer).toEqual({ status: 'refused', reason: 'no-tab' });
     expect(OpenDestinationAnswerSchema.parse(answer)).toEqual(answer);
     expect(opener).toHaveBeenCalledTimes(1);
     // Set up without an opener: no tab, for every destination.
     const without = createDestinations({ activeTabId: active, state: () => pending('tea') });
-    for (const id of IDS) expect(without.open(4, id)).toEqual({ status: 'refused', reason: 'no-tab' });
+    for (const id of IDS) expect(without.open(4, id, 'tea')).toEqual({ status: 'refused', reason: 'no-tab' });
     // An opener that throws opens nothing and answers the same.
     const throwing = createDestinations({
       activeTabId: active,
@@ -182,6 +195,6 @@ describe('AI-engine destinations', () => {
         throw new Error('gone');
       },
     });
-    expect(throwing.open(4, 'chatgpt')).toEqual({ status: 'refused', reason: 'no-tab' });
+    expect(throwing.open(4, 'chatgpt', 'tea')).toEqual({ status: 'refused', reason: 'no-tab' });
   });
 });

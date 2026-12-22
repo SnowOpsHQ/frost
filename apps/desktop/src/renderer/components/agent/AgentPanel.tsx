@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import { AGENT_PANEL_TITLE } from '@app/specs/agent-panel.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { agentActions } from '../../agent-actions';
 import { agentPaletteSources, onAgentPanelRequest, setPaletteSkills } from '../../agent-palette';
-import { chatHeading, runningChatId, skillRunChatId } from '../../agent-view';
+import { chatHeading, runningChatId, skillPage, skillRunChatId } from '../../agent-view';
 import { ChevronIcon, PlusIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { usePaneLayout } from '../../sidebar-layout';
@@ -44,7 +45,7 @@ type View = 'chat' | 'chats' | 'settings' | 'grants' | 'skills';
 
 const VIEW_TITLES: Readonly<Record<View, string>> = { chat: AGENT_PANEL_TITLE, chats: 'Chats', settings: 'Agent settings', grants: 'Site grants', skills: 'Skills' };
 
-export function AgentPanel({ tab, agent }: { readonly tab: TabState | undefined; readonly agent: AgentPanelControl }) {
+export function AgentPanel({ tab, tabs, agent }: { readonly tab: TabState | undefined; readonly tabs: readonly TabState[]; readonly agent: AgentPanelControl }) {
   const { state, open, setOpen, show, focusAfter, toggleRef: toggle } = agent;
   const [view, setView] = useState<View>('chat');
   const aside = useRef<HTMLElement>(null);
@@ -93,7 +94,8 @@ export function AgentPanel({ tab, agent }: { readonly tab: TabState | undefined;
           focusAfter.current = 'input';
           setOpen(true);
           setView('chat');
-          void agentActions.send(skillRunChatId(latest.current?.active ?? null, activeTab.current?.id ?? null), { skillId: request.skillId });
+          const on = activeTab.current;
+          void agentActions.send(skillRunChatId(latest.current?.active ?? null, on?.id ?? null), { skillId: request.skillId, page: on ? pageRefOf(on) : null });
         } else {
           focusAfter.current = 'input';
           setOpen(true);
@@ -205,6 +207,7 @@ export function AgentPanel({ tab, agent }: { readonly tab: TabState | undefined;
                 attachments={active?.attachments ?? state.draftAttachments ?? []}
                 setup={state.setup}
                 active={active}
+                skillPage={skillPage(active, tabs, tab?.id ?? null)}
               />
             </footer>
           </>

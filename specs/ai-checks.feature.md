@@ -139,8 +139,8 @@ the Settings section), registered from `components/seo/AiChecksCard.tsx`.
 - `chatgpt-plan-model-named-from-the-account-list` (Task 12, found end to end) — on the ChatGPT plan
   route the card's cost note and "Checked by" name the model as the account lists it (`agent.watch`'s
   `setup.chatgpt.models`), as the Settings section does, never by its id.
-- `palette-check-and-change-mode` — "Check this page with AI" calls `aiChecks.checkNow` for the active
-  tab and opens the Overview, offered on a web page unless the mode is known `off`; "AI checks: change
+- `palette-check-and-change-mode` — "Check this page with AI" calls `aiChecks.checkNow` with the active
+  tab's page (`page-ref.feature.md`) and opens the Overview, offered on a web page unless the mode is known `off`; "AI checks: change
   mode…" opens Settings on the `ai-checks` section.
 
 ## End to end (`apps/desktop/e2e/ai-checks.e2e.ts`; the ChatGPT route's fake `e2e/fake-chatgpt.ts`)

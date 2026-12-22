@@ -1,6 +1,7 @@
 import type { TabState } from '@app/specs/browser.spec';
 import type { GscQueryScope, GscStatus } from '@app/specs/gsc.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 import type { PaletteAction, PaletteSource } from './palette/registry';
 
 // The Search Console panel in the command palette (Phase 4 Task 10; acceptance `gsc-panel.feature.md`,
@@ -76,8 +77,8 @@ export function gscPaletteSources(api: GscPaletteApi): PaletteSource[] {
 export interface GscInspectPaletteApi {
   /** `gsc.watch` as last answered (`null`: not yet). */
   status(): GscStatus | null;
-  /** Asks main about the page (`gsc.inspect({ url })`, the shared entry the cards show). */
-  inspect(url: string): void;
+  /** Asks main about the page (`gsc.inspect({ page })`, the shared entry the cards show). */
+  inspect(page: PageRef): void;
 }
 
 /**
@@ -99,7 +100,7 @@ export function gscInspectPaletteSources(api: GscInspectPaletteApi): PaletteSour
         return status === null || (status.configured && status.connected);
       },
       run: (ctx) => {
-        api.inspect(ctx.tab!.url);
+        api.inspect(pageRefOf(ctx.tab!));
         ctx.chrome.openPanel('indexability', { focus: false });
       },
     },

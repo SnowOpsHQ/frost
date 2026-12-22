@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { CanonicalSchema, HeadingSchema, HreflangLinkSchema, JsonLdBlockSchema, LinkSchema, RobotsMetaSchema, SNAPSHOT_LIMITS as L } from './seo-snapshot.spec';
 import { SERVED_FETCH_LIMITS, SERVED_LEAD_TEXT_MAX_CHARS, SERVED_SOURCE_MAX_CHARS, SERVED_UNAVAILABLE_REASONS } from './seo-javascript.spec';
 import { isWebUrl } from './web-url.spec';
+import { PageRefSchema } from './page-ref.schema';
 
 const count = z.int().nonnegative().max(L.maxCount);
 const urlText = z.string().max(L.maxUrlChars);
@@ -156,5 +157,5 @@ export type ServedParseResult =
 export const ServedSourceTextSchema = z.string().max(SERVED_SOURCE_MAX_CHARS);
 
 /** `javascript.refetchServed` input: the tab. */
-export const RefetchServedInputSchema = z.strictObject({ tabId: z.int().positive() });
+export const RefetchServedInputSchema = z.strictObject({ page: PageRefSchema });
 export type RefetchServedInput = z.infer<typeof RefetchServedInputSchema>;

@@ -4,6 +4,7 @@
 // Acceptance: specs/agent-panel.feature.md (View model: reasoning-options-follow-the-model, reasoning-auto-only-explained), specs/skills.feature.md (skill-view-helpers)
 // Phase 11 Task 8: specs/agent-data.spec.ts (chatTitleFromUser, chatSearchMatcher, chatSearchSnippet, CHAT_SEARCH_SNIPPET_CHARS,
 // STORED_CHAT_TITLE_MAX_CHARS); acceptance specs/agent-data.feature.md (Chat history: chat-history-helpers)
+import type { TabState } from '@app/specs/browser.spec';
 import { describe, expect, test } from 'vitest';
 import { CHAT_SEARCH_MAX_CHARS, CHAT_SEARCH_SCAN_MAX_CHARS, CHAT_SEARCH_SNIPPET_CHARS, chatSearchMatcher, chatSearchSnippet, chatTitleFromUser, STORED_CHAT_TITLE_MAX_CHARS } from '@app/specs/agent-data.spec';
 import {
@@ -32,6 +33,7 @@ import {
   skillDraftWarnings,
   skillOptionGroups,
   skillRequest,
+  skillPage,
   skillRunChatId,
   userMessageSkillLabel,
   answerMessage,
@@ -358,11 +360,12 @@ describe('agent panel view model', () => {
     expect(pickedSkill(SKILLS, 'gone')).toBeNull();
     expect(pickedSkill(SKILLS, 'plain-skill')?.name).toBe('Plain skill');
     const rewrite = SKILLS[1]!;
-    expect(skillRequest(rewrite, {})).toEqual({ skillId: 'rewrite-title-meta' });
-    expect(skillRequest(rewrite, { targetQuery: ' tea ', userNote: '' })).toEqual({ skillId: 'rewrite-title-meta', targetQuery: 'tea' });
-    expect(skillRequest(rewrite, { userNote: 'n'.repeat(SKILL_SLOT_MAX_CHARS.userNote + 9) }).userNote).toHaveLength(SKILL_SLOT_MAX_CHARS.userNote);
+    const page = { tabId: 3, documentSeq: 2, url: 'https://shop.example.com/tea' };
+    expect(skillRequest(rewrite, {}, page)).toEqual({ page, skillId: 'rewrite-title-meta' });
+    expect(skillRequest(rewrite, { targetQuery: ' tea ', userNote: '' }, page)).toEqual({ page, skillId: 'rewrite-title-meta', targetQuery: 'tea' });
+    expect(skillRequest(rewrite, { userNote: 'n'.repeat(SKILL_SLOT_MAX_CHARS.userNote + 9) }, page).userNote).toHaveLength(SKILL_SLOT_MAX_CHARS.userNote);
     // A field for a slot the skill doesn't declare is never sent.
-    expect(skillRequest(SKILLS[0]!, { targetQuery: 'tea', userNote: 'mobile' })).toEqual({ skillId: 'audit-this-page', userNote: 'mobile' });
+    expect(skillRequest(SKILLS[0]!, { targetQuery: 'tea', userNote: 'mobile' }, null)).toEqual({ page: null, skillId: 'audit-this-page', userNote: 'mobile' });
     expect(userMessageSkillLabel({ kind: 'user', id: 'e1', text: 'note', skill: { id: 'audit-this-page', name: 'Audit this page' } })).toBe('Skill: Audit this page');
     expect(userMessageSkillLabel({ kind: 'user', id: 'e1', text: 'hi' })).toBeNull();
     expect(userMessageSkillLabel({ kind: 'assistant', id: 'e2', text: 'x', tools: [], streaming: false })).toBeNull();
@@ -371,8 +374,8 @@ describe('agent panel view model', () => {
   test('skill-view-review-helpers', () => {
     // Invisible characters dropped before the IPC; a cut never splits a surrogate pair.
     const rewrite = SKILLS[1]!;
-    expect(skillRequest(rewrite, { userNote: 'Fam\u00adily \u{1F468}\u200d\u{1F469} \u202enote' })).toEqual({ skillId: 'rewrite-title-meta', userNote: 'Family \u{1F468}\u{1F469} note' });
-    const long = skillRequest(rewrite, { userNote: `${'n'.repeat(SKILL_SLOT_MAX_CHARS.userNote - 1)}\u{1F600}` }).userNote!;
+    expect(skillRequest(rewrite, { userNote: 'Fam\u00adily \u{1F468}\u200d\u{1F469} \u202enote' }, null)).toEqual({ page: null, skillId: 'rewrite-title-meta', userNote: 'Family \u{1F468}\u{1F469} note' });
+    const long = skillRequest(rewrite, { userNote: `${'n'.repeat(SKILL_SLOT_MAX_CHARS.userNote - 1)}\u{1F600}` }, null).userNote!;
     expect(long).toHaveLength(SKILL_SLOT_MAX_CHARS.userNote - 1);
     // The user's own skills are marked.
     expect(skillDisplayName({ name: 'Mine', builtin: false })).toBe('Mine (Your skill)');
@@ -383,6 +386,17 @@ describe('agent panel view model', () => {
     expect(skillRunChatId({ id: 'c1', tabId: null }, 4)).toBeNull();
     expect(skillRunChatId(null, 4)).toBeNull();
     expect(skillRunChatId({ id: 'c1', tabId: 3 }, null)).toBeNull();
+    // The page a run is about: the chat's own tab wherever it is, else the active one; none when it is closed.
+    const tabs = [
+      { id: 3, documentSeq: 1, url: 'https://a.example.com/x?q=1#top' },
+      { id: 4, documentSeq: 7, url: 'https://b.example.com/' },
+    ] as unknown as TabState[];
+    const [a, b] = [{ tabId: 3, documentSeq: 1, url: 'https://a.example.com/x?q=1' }, { tabId: 4, documentSeq: 7, url: 'https://b.example.com/' }];
+    expect(skillPage({ tabId: 3 }, tabs, 4)).toEqual(a);
+    expect(skillPage({ tabId: null }, tabs, 4)).toEqual(b);
+    expect(skillPage(null, tabs, 4)).toEqual(b);
+    expect(skillPage({ tabId: 9 }, tabs, 4)).toBeNull();
+    expect(skillPage(null, tabs, null)).toBeNull();
     // The editor warns about a built-in's name and acting tools (it still saves).
     expect(skillDraftWarnings({ name: 'Mine', allowedTools: ['page_text'] }, ['Audit this page'])).toEqual([]);
     expect(skillDraftWarnings({ name: '  audit THIS   page ', allowedTools: ['page_text'] }, ['Audit this page'])).toEqual([SKILL_WARNINGS.builtinName]);

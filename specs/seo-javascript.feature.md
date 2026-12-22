@@ -42,7 +42,7 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   JSON-LD blocks (their JSON), and gives the verdict (`JS_VERDICT_THRESHOLDS`). A partial served
   snapshot (a parse cap, or the 5 MB cut) is compared but checks no rule.
 - **A rail panel, "JavaScript"** (last), with its own `javascript` category, so On-Page does not
-  repeat its rules. "Fetch again" is `javascript.refetchServed` (`enforceSender`-first); the palette
+  repeat its rules. "Fetch again" is `javascript.refetchServed` (`enforceSender`-first, for the page shown: `page-ref.feature.md`); the palette
   gets "Open JavaScript panel" and "Fetch served HTML again".
 - **Sites can see it.** The panel says so (`FETCH_DISCLOSURE`): frost requests each audited page a
   second time, with no cookies, and with the user agent named above.
@@ -182,13 +182,13 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 
 ## Router (`javascript-router.test.ts`)
 - **Scenario: javascript-refetch-is-guarded** — `javascript.refetchServed` checks the sender before
-  anything, validates `{ tabId }` strictly, answers the service's boolean and fails closed without
+  anything, validates `{ page }` strictly, answers the service's boolean and fails closed without
   the service.
 
 ## Command palette (`javascript-palette.test.ts`)
 - **Scenario: javascript-palette-actions** — "Open JavaScript panel" opens the panel (its own jump,
   `FEATURE_PANEL_JUMPS`); "Fetch served HTML again" is offered on a web page with a ready audit and
-  calls `refetchServed`.
+  calls `refetchServed` with that page.
 
 ## End to end (`e2e/seo-javascript.e2e.ts`, loopback)
 - **Scenario: js-injected-title-canonical-links** — a page whose title, canonical and links are

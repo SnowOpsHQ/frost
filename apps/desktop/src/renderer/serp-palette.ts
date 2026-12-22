@@ -1,6 +1,7 @@
 import { AI_DESTINATION_NOTE, AI_SEARCH_DESTINATIONS, aiDestinationHost, aiDestinationLabel, openDestinationMessage, type AiDestinationId, type OpenDestinationResult } from '@app/specs/ai-destinations.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { INTENT_ENABLE_MESSAGES, INTENT_ENABLE_PROMPT, type IntentEnableOutcome, type IntentState } from '@app/specs/intent-classifier.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 import { PACK_UPDATE_MESSAGES, type PackUpdateOutcome } from '@app/specs/serp-selector-pack.spec';
 import type { SerpTabState } from '@app/specs/serp-service.schema';
 import { PROBE_DISCLOSURE } from '@app/specs/visibility-probes.spec';
@@ -15,8 +16,8 @@ import { serpParams } from './serp-view';
 // jumps, the outlines, "Check for selector updates", "Enable on-device intent" and the visibility
 // probes, and (Phase 10 Task 9) "Edit search…" and "Track this search…", which open the SERP panel's
 // editor or project picker (`serp-panels.feature.md`, Edit search), and (Task 10) "Open search in …"
-// an AI engine (`serp-panels.feature.md`, Open in an AI engine): the tab id and a table id go to main,
-// which builds the URL from the tab's own search. Registered from
+// an AI engine (`serp-panels.feature.md`, Open in an AI engine): a table id goes to main, with the page
+// and the search asked about for it to compare; it builds the URL from the tab's own search. Registered from
 // `components/seo/Serp.tsx` with one call; pure (the procedures and what the chrome last saw are
 // injected) so availability is unit tested. The two actions that download or fetch on the user's
 // behalf ask first, with the same words their panels show.
@@ -30,12 +31,12 @@ export interface SerpPaletteApi {
   enableIntent(): Promise<IntentEnableOutcome | null>;
   /** Asks main where intent stands now and remembers it (`knownIntent`). */
   refreshIntent(): Promise<unknown>;
-  runProbes(tabId: number): Promise<boolean>;
+  runProbes(page: PageRef): Promise<boolean>;
   stopProbes(tabId: number): Promise<boolean>;
   /** Asks the SERP panel of the tab to open its editor or its project picker (`requestSerpEditor`). */
   openEditor(tabId: number, mode: SerpEditorMode): void;
-  /** `serp.openDestination`: the tab and a table id only; `null` on an IPC failure. */
-  openDestination(tabId: number, destination: AiDestinationId): Promise<OpenDestinationResult | null>;
+  /** `serp.openDestination`: a table id, and the page and search the user saw, for main to compare; `null` on an IPC failure. */
+  openDestination(page: PageRef, destination: AiDestinationId, query: string): Promise<OpenDestinationResult | null>;
   /** The last SERP state the chrome saw for a tab (`undefined`: none yet). */
   knownSerp(tabId: number): SerpTabState | undefined;
   /** The last probes state the chrome saw for a tab. */
@@ -56,6 +57,11 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     if (!ctx.tab) return undefined;
     const known = api.knownSerp(ctx.tab.id);
     return known?.tabId === ctx.tab.id ? known : undefined;
+  };
+  /** The words of the active tab's search, as the chrome last saw them (`null`: it shows none). */
+  const searchOf = (ctx: PaletteContext): string | null => {
+    const known = serpOf(ctx);
+    return (known && serpParams(known.serp)?.query) ?? null;
   };
   return [
     {
@@ -164,13 +170,10 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
         keywords: [...SERP_KEYWORDS, 'open in', 'ai', 'ai search', 'answer engine', destination.label.toLowerCase()],
         icon: 'external',
         detail: () => `Sends this search’s query to ${aiDestinationHost(destination)}`,
-        available: (ctx) => {
-          const known = serpOf(ctx);
-          return onWebPage(ctx.tab) && known !== undefined && serpParams(known.serp)?.query != null;
-        },
-        confirm: () => ({ message: `Open this search in ${destination.label}?`, note: AI_DESTINATION_NOTE, confirmLabel: 'Open', accept: () => undefined }),
-        // Main reads the tab's own query and builds the URL from the table.
-        run: async (ctx) => openDestinationMessage(destination, await api.openDestination(ctx.tab!.id, destination.id)),
+        available: (ctx) => onWebPage(ctx.tab) && searchOf(ctx) !== null,
+        confirm: (ctx) => ({ message: `Open this search in ${destination.label}?`, note: AI_DESTINATION_NOTE, confirmLabel: 'Open', subject: searchOf(ctx) ?? '' }),
+        // Main reads the tab's own query and builds the URL from the table, if this is still the page and the search asked about.
+        run: async (ctx, answered) => openDestinationMessage(destination, await api.openDestination(pageRefOf(ctx.tab!), destination.id, answered?.subject ?? searchOf(ctx) ?? '')),
       }),
     ),
     {
@@ -197,7 +200,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
         const state = api.knownIntent();
         return state === undefined || state === 'model-missing';
       },
-      confirm: () => ({ message: INTENT_ENABLE_PROMPT, confirmLabel: 'Download and enable', accept: () => undefined }),
+      confirm: () => ({ message: INTENT_ENABLE_PROMPT, confirmLabel: 'Download and enable' }),
       run: async () => {
         const outcome = (await api.enableIntent()) ?? 'unreachable';
         // So the palette stops offering it once the model is there.
@@ -214,11 +217,11 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
       icon: 'robot',
       focus: 'handler',
       available: (ctx) => onWebPage(ctx.tab) && api.knownProbes(ctx.tab.id)?.status !== 'running',
-      confirm: () => ({ message: 'Fetch this page once as each crawler and as frost?', note: PROBE_DISCLOSURE, confirmLabel: 'Run probes', accept: () => undefined }),
+      confirm: () => ({ message: 'Fetch this page once as each crawler and as frost?', note: PROBE_DISCLOSURE, confirmLabel: 'Run probes' }),
       run: async (ctx) => {
         // The panel shows the run, its disclosure and Stop (and takes focus).
         ctx.chrome.openPanel('visibility', { focus: true });
-        return (await api.runProbes(ctx.tab!.id)) ? 'Running visibility probes' : 'The probes could not start';
+        return (await api.runProbes(pageRefOf(ctx.tab!))) ? 'Running visibility probes' : 'The probes could not start';
       },
     },
     {

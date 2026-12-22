@@ -19,8 +19,8 @@ export interface DestinationsOptions {
 }
 
 export interface Destinations {
-  /** Opens the tab's search in `destination`; never throws. */
-  open(tabId: number, destination: AiDestinationId): OpenDestinationResult;
+  /** Opens the tab's search in `destination` if it is still `seen`, the one the user was shown; never throws. */
+  open(tabId: number, destination: AiDestinationId, seen: string): OpenDestinationResult;
 }
 
 /** The query of the search a SERP state shows (`null`: it shows none). */
@@ -40,7 +40,7 @@ function queryOf(state: SerpState): string | null {
 export function createDestinations(options: DestinationsOptions): Destinations {
   const { state, activeTabId, openBackgroundTab } = options;
   return {
-    open(tabId, id) {
+    open(tabId, id, seen) {
       const destination = aiDestination(id);
       if (!destination) return { status: 'refused', reason: 'no-search' };
       let url: string | null = null;
@@ -50,6 +50,7 @@ export function createDestinations(options: DestinationsOptions): Destinations {
         const serp = state(tabId);
         // Only the named tab's own search.
         const query = serp.tabId === tabId ? queryOf(serp) : null;
+        if (query !== null && query !== seen) return { status: 'refused', reason: 'search-changed' };
         url = query === null ? null : aiDestinationUrl(destination, query);
       } catch {
         url = null;

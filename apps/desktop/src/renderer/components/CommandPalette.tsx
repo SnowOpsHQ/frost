@@ -269,6 +269,19 @@ function Preview({
   );
 }
 
+/** The question `action` asks now (`null`: none). One that cannot be put together is never skipped: nothing runs. */
+function questionOf(action: PaletteAction, ctx: PaletteContext): PaletteConfirm | null | 'failed' {
+  try {
+    return action.confirm?.(ctx) ?? null;
+  } catch {
+    return 'failed';
+  }
+}
+
+/** Whether what the user is reading is still what would be asked. */
+const sameQuestion = (shown: PaletteConfirm, now: PaletteConfirm | null | 'failed'): boolean =>
+  now !== null && now !== 'failed' && shown.message === now.message && (shown.note ?? null) === (now.note ?? null) && shown.subject === now.subject;
+
 export function CommandPalette({
   quickOpen,
   state,
@@ -390,13 +403,14 @@ export function CommandPalette({
     if (open && pending === null) input.current?.focus();
     else if (open) acceptButton.current?.focus();
   }, [open, pending]);
-  // A question is about the page it was asked on: once the tab, its document or its URL changed, it closes
-  // before that change is painted, and running the action asks again.
+  // A question is about the page it was asked on: once the tab, its document or its URL changed, or the
+  // question would now read otherwise, it closes before that change is painted, and running the action asks again.
+  const stale = pending !== null && (pending.page !== page || !sameQuestion(pending.step, questionOf(pending.item.action, ctx)));
   useLayoutEffect(() => {
-    if (pending === null || pending.page === page) return;
+    if (!stale) return;
     setPending(null);
     flash(PALETTE_CONFIRM_STALE_MESSAGE);
-  }, [pending, page]);
+  }, [stale]);
   // While open, the column can shrink under the palette (a band, the DevTools drawer, a shorter window):
   // once it no longer holds the sheet, close as Esc does and say why. The observer goes with the palette.
   const closeRef = useRef(close);
@@ -425,31 +439,21 @@ export function CommandPalette({
 
   /** Runs `item`, or asks its question first (`PaletteConfirm`). */
   const run = (item: RankedAction<PaletteAction>) => {
-    let step: PaletteConfirm | null = null;
-    try {
-      step = item.action.confirm?.(ctx) ?? null;
-    } catch {
-      step = null;
-    }
+    const step = questionOf(item.action, ctx);
+    if (step === 'failed') return flash(PALETTE_FAILED_MESSAGE);
     if (step) setPending({ item, step, page });
-    else execute(item);
+    else execute(item, null);
   };
 
   const accept = () => {
-    if (!pending) return;
-    try {
-      pending.step.accept();
-    } catch {
-      // The answer is not kept; the action still runs this once.
-    }
-    execute(pending.item);
+    if (pending && !stale) execute(pending.item, pending.step);
   };
 
   const back = () => {
     setPending(null);
   };
 
-  const execute = (item: RankedAction<PaletteAction>) => {
+  const execute = (item: RankedAction<PaletteAction>, answered: PaletteConfirm | null) => {
     const { action } = item;
     const next = pushRecent(recents, action.id);
     setRecents(next);
@@ -457,7 +461,7 @@ export function CommandPalette({
     const context = ctx;
     close(action.focus !== 'handler');
     void Promise.resolve()
-      .then(() => action.run(context))
+      .then(() => action.run(context, answered))
       .then(
         (outcome) => {
           if (typeof outcome === 'string' && outcome !== '') flash(outcome);

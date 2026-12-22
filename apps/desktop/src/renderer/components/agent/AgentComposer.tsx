@@ -5,6 +5,7 @@ import { MAX_CHAT_ATTACHMENTS } from '@app/specs/agent-tools.spec';
 import { SKILL_LIBRARY_WORDS } from '@app/specs/agent-data.spec';
 import { CHAT_TEXT_MAX_CHARS } from '@app/specs/agent-session.spec';
 import { SKILL_SLOT_MAX_CHARS } from '@app/specs/skills.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import { agentActions } from '../../agent-actions';
 import {
   atMenuTrigger,
@@ -288,6 +289,7 @@ export function AgentComposer({
   attachments = [],
   setup,
   active = null,
+  skillPage = null,
 }: {
   /** The selected chat (`null`: the next message starts a new one). */
   readonly chatId: string | null;
@@ -305,6 +307,8 @@ export function AgentComposer({
   readonly setup?: AgentSetupView;
   /** The selected chat, for the context ring. */
   readonly active?: AgentActiveChatView | null;
+  /** The page a skill would run on (`skillPage` in `agent-view.ts`; `null`: the chat's tab is closed). */
+  readonly skillPage?: PageRef | null;
 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -344,7 +348,7 @@ export function AgentComposer({
   const runSkill = () => {
     if (skill === null || running || sending) return;
     setSending(true);
-    void agentActions.send(chatId, skillRequest(skill, fields)).then((result) => {
+    void agentActions.send(chatId, skillRequest(skill, fields, skillPage)).then((result) => {
       setSending(false);
       if (result === 'started') {
         setSkillId('');

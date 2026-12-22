@@ -10,6 +10,7 @@ import { FactRow, PageText, RawText } from './parts';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the Sitemaps check and hreflang return links.
 import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_HREFLANG_RUN, IDLE_SITEMAP_RUN } from '@app/specs/seo-checks.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { checksFor } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { HreflangChecks, SitemapChecks } from './SitemapChecks';
@@ -366,7 +367,7 @@ export function Indexability({
 }: {
   readonly shortcut?: (to: 'search-console', source: HTMLElement, destination: string) => void;
   readonly audit: SeoAudit;
-  readonly tab?: TabState;
+  readonly tab: TabState;
 }) {
   const [message, flash] = useFlash();
   const report = audit.indexability;
@@ -375,7 +376,7 @@ export function Indexability({
   return (
     <div className="seo-index" data-testid="seo-indexability">
       <VerdictCard report={report} />
-      <GscInspectionCard kind="index" url={tab?.url ?? audit.url} auditCanonical={report.canonical.effective} onInspection={shortcut && ((el) => shortcut('search-console', el, 'gsc-inspection'))} />
+      <GscInspectionCard kind="index" page={pageRefOf(tab)} auditCanonical={report.canonical.effective} onInspection={shortcut && ((el) => shortcut('search-console', el, 'gsc-inspection'))} />
       <section className="seo-section">
         {!robots || robots.sitemaps.length === 0 ? (
           <p className="seo-note" data-testid="seo-index-sitemaps-none">

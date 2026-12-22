@@ -28,6 +28,7 @@ import {
 } from './gsc-inspection.spec';
 import { GSC_LIMITS, GscPropertySchema, GscUnavailableSchema } from './gsc.schema';
 import { isWebUrl } from './web-url.spec';
+import { PageRefSchema } from './page-ref.schema';
 
 export * from './gsc-inspection.spec';
 
@@ -36,11 +37,14 @@ export * from './gsc-inspection.spec';
 const webUrl = z.string().min(1).max(GSC_LIMITS.maxUrlChars).refine(isWebUrl, { message: 'not an http(s) URL' });
 
 /**
- * `gsc.inspect` (and `GscService.inspect`): the page `url` (`http(s)`; main drops its fragment), and
+ * `GscService.inspect`: the page `url` (`http(s)`; main drops its fragment), and
  * `fresh: true` to skip the cache ("Inspect again").
  */
 export const GscInspectInputSchema = z.strictObject({ url: webUrl, fresh: z.boolean().optional() });
 export type GscInspectInput = z.infer<typeof GscInspectInputSchema>;
+/** `gsc.inspect`: the page the user asked about, which must be the one on screen (`page-ref.spec.ts`), and `fresh`. */
+export const GscInspectPageInputSchema = z.strictObject({ page: PageRefSchema.extend({ url: webUrl }), fresh: z.boolean().optional() });
+export type GscInspectPageInput = z.infer<typeof GscInspectPageInputSchema>;
 
 /** `gsc.openInspectionLink`: the **page** (`url`), never the link; main reads the link from its own cached answer. */
 export const GscOpenInspectionLinkInputSchema = z.strictObject({ url: webUrl });
@@ -114,6 +118,9 @@ export const GscInspectionAnswerSchema = z.discriminatedUnion('status', [
   GscUnavailableSchema,
 ]);
 export type GscInspectionAnswer = z.infer<typeof GscInspectionAnswerSchema>;
+/** `gsc.inspect`'s answer: Google's, or `page-changed` when the page on screen is another one (nothing was asked). */
+export const GscInspectAnswerSchema = z.discriminatedUnion('status', [...GscInspectionAnswerSchema.options, z.strictObject({ status: z.literal('page-changed') })]);
+export type GscInspectAnswer = z.infer<typeof GscInspectAnswerSchema>;
 export type GscInspectionOk = Extract<GscInspectionAnswer, { status: 'ok' }>;
 export type { GscInspectionCode };
 

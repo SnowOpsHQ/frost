@@ -5,8 +5,9 @@ import type { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { copyValueOf } from '@app/seo-core';
 import { BrowserStateSchema } from '@app/specs/browser.spec';
-import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES, type OpenInTemplateId, type OpenToolPage } from '@app/specs/command-palette.spec';
+import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES, type OpenInTemplateId } from '@app/specs/command-palette.spec';
 import { openInUrl, pageUrlToSend } from '@app/specs/open-in.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import { MAX_TABS } from '@app/specs/tabs.spec';
 import { AUDIT_DEBOUNCE_MS } from '@app/specs/seo-limits.spec';
 import { commit, FakeHostWindow, FakeTabView } from '../../../test/controller-fakes';
@@ -65,12 +66,12 @@ function loadPage(url = 'https://example.com/') {
 }
 
 /** The page the active tab shows, as the chrome tells main what the user agreed to send. */
-function shownPage(): OpenToolPage {
+function shownPage(): PageRef {
   const state = controller.getState();
   const tab = state.tabs.find((t) => t.id === state.activeTabId);
   return { tabId: tab?.id ?? 1, documentSeq: tab?.documentSeq ?? 0, url: pageUrlToSend(tab?.url ?? '') ?? 'https://www.example.com/' };
 }
-const openTool = (tool: OpenInTemplateId, page = shownPage()) => controller.openTool(tool, page);
+const openTool = (tool: OpenInTemplateId, page = shownPage(), queryShown = true) => controller.openTool(tool, page, queryShown);
 
 describe('command palette (controller)', () => {
   test('palette-shortcut-is-reserved', () => {
@@ -347,5 +348,20 @@ describe('command palette (controller)', () => {
     expect(controller.seo.copyValue(tabId, { ...shown, url: 'https://example.com/b' }, 'title')).toBe(false);
     expect(controller.seo.copyValue(999, shown, 'title')).toBe(false);
     expect(clipboard.writeText).toHaveBeenCalledTimes(calls);
+  });
+
+  test('open-in-refuses-a-query-the-user-was-not-told-about', () => {
+    const contents = loadPage('https://www.example.com/a?session=abc');
+    const tabs = controller.getState().tabs.length;
+    // The chrome names the very page shown, so it is no "page changed": only the missing warning stops it.
+    expect(openTool('archive', shownPage(), false)).toEqual({ status: 'refused', reason: 'query-not-shown' });
+    expect(controller.getState().tabs).toHaveLength(tabs);
+    expect(openTool('archive', shownPage(), true).status).toBe('opened');
+    // An address without one needs no warning, and one that was shown does no harm.
+    commit(contents, 'https://www.example.com/a', 'A');
+    expect(openTool('archive', shownPage(), false).status).toBe('opened');
+    // A bare "?" sends nothing.
+    commit(contents, 'https://www.example.com/a?', 'A');
+    expect(openTool('archive', shownPage(), false).status).toBe('opened');
   });
 });

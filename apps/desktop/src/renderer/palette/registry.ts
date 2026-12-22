@@ -83,14 +83,15 @@ export interface PanelJump {
 
 /**
  * A question the palette asks, inline, before running an action (an "Open in" tool's first use of a
- * host): `message`, an optional `note`, and the button that runs it. `accept` is called when the
- * user confirms (the action remembers the answer there); going back runs nothing.
+ * host): `message`, an optional `note`, and the button that runs it. The run then gets the question the
+ * user said yes to, so it can act on exactly that; going back runs nothing.
  */
 export interface PaletteConfirm {
   readonly message: string;
   readonly note?: string | null;
   readonly confirmLabel: string;
-  readonly accept: () => void;
+  /** What else the question is about, for the run to hand to main (a search's words). A question whose words or subject would now differ is out of date and closes. */
+  readonly subject?: string;
 }
 
 /** What the preview pane shows of an action beside its description. */
@@ -130,7 +131,8 @@ export interface PaletteAction {
   readonly confirm?: (ctx: PaletteContext) => PaletteConfirm | null;
   /** Whether it is offered now; without one, always. A predicate that throws leaves it out. */
   readonly available?: (ctx: PaletteContext) => boolean;
-  readonly run: (ctx: PaletteContext) => PaletteOutcome | Promise<PaletteOutcome>;
+  /** `answered`: the question the user just said yes to; none when nothing was asked. */
+  readonly run: (ctx: PaletteContext, answered?: PaletteConfirm | null) => PaletteOutcome | Promise<PaletteOutcome>;
 }
 
 /** What `register` takes: an action, or a function answering the actions for the current context. */
