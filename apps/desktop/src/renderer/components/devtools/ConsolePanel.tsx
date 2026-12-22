@@ -15,7 +15,7 @@ import { Level, LEVEL_LABELS } from './Level';
 const NO_ENTRIES: readonly ConsoleEntry[] = [];
 
 export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
-  const answer = useDevtoolsData(devtoolsApi.console, tab.id, String(version));
+  const answer = useDevtoolsData(devtoolsApi.console, tab.id, String(version), '', String(tab.documentSeq));
   const log = answer === 'failed' ? null : answer;
   const [level, setLevel] = useState<ConsoleLevel | 'all'>('all');
   const entries = log?.status === 'ready' ? log.entries : NO_ENTRIES;

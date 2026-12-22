@@ -338,6 +338,49 @@ test('storage-load-dropped-with-its-document', async () => {
   expect(asked).toHaveLength(2);
 });
 
+test('late-answers-go-with-their-document', async () => {
+  const entries = (text: string): ConsoleLogAnswer => ({ status: 'ready', total: 1, dropped: 0, entries: [message(1, 'info', text)] });
+  const cases = [
+    { name: 'console', panel: ConsolePanel, old: entries('old'), next: entries('next'), drawn: () => all('devtools-console-row').map((row) => row.textContent).join() },
+    { name: 'network', panel: NetworkPanel, old: log([request(1, { url: 'https://site.example/old' })]), next: log([request(2, { url: 'https://site.example/next' })], { rev: 2 }), drawn: () => all('devtools-network-row').map((row) => row.textContent).join() },
+  ] as const;
+  for (const { name, panel, old, next, drawn: rows } of cases) {
+    asked.length = 0;
+    const at = (documentSeq: number) => show(createElement(panel, { tab: { ...tab, documentSeq }, version: documentSeq }));
+    const late = later<never>();
+    main[name] = late.promise;
+    await at(1);
+    // The next document asks at once, not after the old one's slow load, whose answer is not drawn.
+    const now = later<never>();
+    main[name] = now.promise;
+    await at(2);
+    expect(asked, name).toHaveLength(2);
+    await late.give(old as never);
+    expect(rows(), name).toBe('');
+    await now.give(next as never);
+    expect(rows(), name).toContain('next');
+    expect(asked, name).toHaveLength(2);
+    await act(async () => root.render(null));
+  }
+});
+
+test('storage-follows-the-path', async () => {
+  const ready = main.storage as Ready<StorageAnswer>;
+  const at = (url: string) => show(createElement(StoragePanel, { tab: { ...tab, url }, version: 1 }));
+  main.storage = { ...ready, cookies: [{ ...cookie('sid'), path: '/admin', value: 'old-secret' }], cookieTotal: 1 };
+  await at('https://site.example/admin');
+  expect(one('devtools-cookie-value').textContent).toBe('old-secret');
+  // Main answers cookies by path: neither a query nor a fragment changes them.
+  await at('https://site.example/admin?tab=2#part');
+  expect(asked).toHaveLength(1);
+  const moved = later<StorageAnswer>();
+  main.storage = moved.promise;
+  await at('https://site.example/public');
+  expect(host.textContent).toBe('Loading…');
+  await moved.give(ready);
+  expect(all('devtools-cookie-value')).toHaveLength(0);
+});
+
 test('results-are-said-of-their-document', async () => {
   const cases = [
     { panel: StoragePanel, result: 'devtools-storage-status', said: 'This site’s data was cleared.', slow: () => (main.clear = clear.promise), ask: () => click(one('devtools-clear-site-data')), give: () => clear.give('cleared') },

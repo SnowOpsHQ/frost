@@ -149,7 +149,8 @@ export function StoragePanel({ tab, version }: DevtoolsPanelProps) {
     if (read && answer !== null && answer.status !== 'ready' && readSent.current === key) readSent.current = null;
     return answer;
   };
-  const storage = useDevtoolsData(load, tab.id, `${version}:${refreshSeq}`, String(tab.documentSeq));
+  // Of the document and its path: main answers the cookies sent to that path, and a route change in place moves only the URL.
+  const storage = useDevtoolsData(load, tab.id, `${version}:${refreshSeq}`, `${tab.documentSeq} ${tab.url.split(/[?#]/)[0]!}`);
   const [status, setStatus] = useDocumentMessage(tab);
   if (storage === null) return <p className="devtools-empty">Loading…</p>;
   const refresh = () => setRefreshSeq((seq) => seq + 1);

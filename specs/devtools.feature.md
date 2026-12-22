@@ -138,7 +138,7 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   the tab says or filters by on the left, a count or a result after it, the actions at the right edge.
   Issues C was drawn without a toolbar; it takes the shared one, with Console's counted chips.
 - **One document at a time.** What Storage shows is stamped with the document (`documentSeq`) it was asked
-  for and never drawn for another: after a navigation the tab says "Loading…" until the new document
+  for, and its path (cookies are answered by path), and never drawn for another: after a navigation the tab says "Loading…" until the new document
   answers, and that its storage couldn't be read (with Try again) when that call fails. Redirects is stamped
   with the URL shown (its fragment left out), so a route change in place (`pushState`) asks again and never
   shows the old URL's answer. The other tabs, and Redirects at the same URL, keep their rows until the next
@@ -445,6 +445,9 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   load runs start no other and keep its answer; one more load follows them, and nothing after that.
 - **Scenario: storage-load-dropped-with-its-document** — a new document's load starts at once and the old one's
   late answer is not shown.
+- **Scenario: late-answers-go-with-their-document** — the same in Console and Network, whose drawn rows stay.
+- **Scenario: storage-follows-the-path** — a route change in place to another path asks again and shows nothing
+  of the old one, a revealed cookie included; a new query or fragment asks nothing.
 - **Scenario: results-are-said-of-their-document** — a clear's and an export's result go with the document or tab
   they were asked for, also when they come after it is gone.
 - **Scenario: redirects-follow-the-url** — a new URL in the same document asks again and shows nothing of the old

@@ -63,10 +63,10 @@ function ExportMenu({ tabId, onDone }: { readonly tabId: number; readonly onDone
 type ReadyLog = Extract<NetworkLogAnswer, { status: 'ready' }>;
 
 /** The tab's rows, merged from incremental answers whenever `version` changes; the last answer's counts beside them. */
-function useNetworkRows(tabId: number, version: number): { readonly rows: readonly NetworkEntry[]; readonly meta: ReadyLog | null } {
+function useNetworkRows(tabId: number, documentSeq: number, version: number): { readonly rows: readonly NetworkEntry[]; readonly meta: ReadyLog | null } {
   const [state, setState] = useState<{ readonly tabId: number; readonly rows: readonly NetworkEntry[]; readonly meta: ReadyLog | null }>({ tabId, rows: [], meta: null });
   const cursor = useRef({ tabId, rev: 0, rows: [] as readonly NetworkEntry[] });
-  useOneLoad(String(tabId), String(version), async (live) => {
+  useOneLoad(`${tabId}:${documentSeq}`, String(version), async (live) => {
     if (cursor.current.tabId !== tabId) cursor.current = { tabId, rev: 0, rows: [] };
     // Pages until main has nothing more (`more`), each merged into what the chrome holds.
     for (let page = 0; page < 20 && live(); page++) {
@@ -247,7 +247,7 @@ const NetworkRow = memo(function NetworkRow({
 });
 
 export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
-  const { rows: entries, meta: log } = useNetworkRows(tab.id, version);
+  const { rows: entries, meta: log } = useNetworkRows(tab.id, tab.documentSeq, version);
   const [filter, setFilter] = useState<NetworkFilter>(NO_NETWORK_FILTER);
   const [selected, setSelected] = useState<number | null>(null);
   const shown = useMemo(() => filterNetwork(entries, filter), [entries, filter]);
