@@ -10,6 +10,7 @@ import { CopyIcon, ImagesIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { declaredSize, formatCount, formatSize, oversizeRatio } from '../../seo-view';
 import { sourceName, auditRef, Flash, HighlightToggle, PanelIssues, UrlActions, useFlash } from './actions';
+import { Chip, ChipGroup } from '../Chips';
 import { PageText } from './parts';
 
 // Images (acceptance `seo-panels.feature.md`, Images): each image's source (text; only http(s)
@@ -160,23 +161,20 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
   }, [list, filter]);
   const empty = IMAGE_FILTERS.filter((value) => value !== 'all' && !counts[value]);
   const filterButton = (value: ImageFilter) => (
-    <button
+    <Chip
       key={value}
-      type="button"
-      className="seo-chip-button"
       data-testid="seo-images-filter"
       data-filter={value}
-      aria-pressed={filter === value}
+      pressed={filter === value}
+      count={formatCount(counts[value])}
+      countTestId={value === 'all' ? 'seo-images-total-count' : `seo-images-count-${value}`}
       onClick={() => {
         setFilter(value);
         setOpenRow(null);
       }}
     >
       {FILTER_LABELS[value]}
-      <span className="seo-segment-count" data-testid={value === 'all' ? 'seo-images-total-count' : `seo-images-count-${value}`}>
-        {formatCount(counts[value])}
-      </span>
-    </button>
+    </Chip>
   );
   return (
     <div className="seo-images" data-testid="seo-images">
@@ -186,7 +184,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
             Showing the first {formatCount(list.length)} of {formatCount(page.images.total)} images.
           </p>
         ) : null}
-        <div className="seo-chips" role="group" aria-label="Show images">
+        <ChipGroup label="Show images">
           {IMAGE_FILTERS.filter((value) => value === 'all' || counts[value] > 0).map(filterButton)}
           {empty.length > 0 && (
             <details className="sheet-details">
@@ -194,7 +192,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
               {empty.map(filterButton)}
             </details>
           )}
-        </div>
+        </ChipGroup>
         <div className="seo-panel-tools">
           <button
             type="button"

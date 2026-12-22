@@ -633,13 +633,9 @@
   }
 }
 
-/* The History section (Phase 11 Task 10; UI polish round 2): "Keep history for" and the retention's
-   segmented control share one row card, the control under the label when the row is too narrow. */
-.settings-history-retention {
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  row-gap: var(--space-3);
+/* The History section's row card (surfaces.css), clear of the note under it. */
+.settings-history .row-card {
+  margin-bottom: var(--space-3);
 }
 
 /* A segmented control of radios, drawn as the canvas's (`.seo-segmented`): a --bg-subtle pill track,

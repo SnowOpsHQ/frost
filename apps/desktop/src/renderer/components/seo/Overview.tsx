@@ -12,7 +12,8 @@ import { usePageIntent } from '../../hooks/usePageIntent';
 import { useProbes } from '../../hooks/useSerp';
 import { panelForCategory } from '../../devtools-view';
 import { actions } from '../../ipc';
-import { CheckCircleIcon, ChevronIcon, CopyIcon, PassCheck } from '../../icons';
+import { CheckCircleIcon, ChevronIcon, CopyIcon } from '../../icons';
+import { StatusMark } from '../StatusMark';
 import { intentNote, pageTypeView } from '../../page-type-view';
 import { intentChip } from '../../serp-view';
 import { formatCount } from '../../seo-view';
@@ -94,9 +95,7 @@ function CategoryGrid({ audit, accessibility }: { readonly audit: SeoAudit; read
       <ul className="seo-categories" data-testid="seo-categories">
         {rows.map((row) => (
           <li key={row.category} className="seo-category" data-status={row.worst ?? (row.unchecked ? 'unchecked' : 'pass')} data-category={row.category} data-count={row.findings}>
-            <span className="seo-category-dot" aria-hidden="true">
-              {row.unchecked || row.worst ? null : <PassCheck />}
-            </span>
+            <StatusMark status={row.worst ?? (row.unchecked ? 'unchecked' : 'pass')} />
             <span className="seo-category-name">{SEO_CATEGORY_LABELS[row.category]}</span>
             {row.unchecked ? (
               <span className="seo-category-state">

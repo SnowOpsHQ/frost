@@ -10,6 +10,7 @@ import './theme';
 import './settings-telemetry-errors';
 import { App } from './App';
 import { actions } from './ipc';
+import './surfaces.css';
 import './styles.css';
 
 // The window controls' native dimensions can change independently of Electron's version.

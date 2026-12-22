@@ -260,6 +260,8 @@ test('clear-browsing-data-e2e', async () => {
   await menu('new-tab');
   await go(`${site.origin}/c`, 'Page C');
   await expect.poll(() => query('SELECT COUNT(*) AS n FROM recent_visits')[0]!['n']).toBe(3);
+  // The page's audit summary is stored with its visit (specs/audit-summary.feature.md).
+  await expect.poll(() => query("SELECT title FROM recent_visits WHERE audited_at > 0 AND audit_errors + audit_warnings + audit_infos > 0 AND url LIKE '%/c'")).toEqual([{ title: 'Page C' }]);
   await expect.poll(() => query("SELECT COUNT(*) AS n FROM site_permissions WHERE decision = 'block'")).toEqual([{ n: 1 }]);
 
   // Main's message box, stubbed: records each call and answers from a queue (Cancel when empty).

@@ -348,7 +348,8 @@ launch passes the same temporary `--user-data-dir`.
 - **Scenario: block-decision-persists-e2e** — notifications blocked for a loopback origin are still
   `denied` after relaunch, with no prompt.
 - **Scenario: clear-browsing-data-e2e** — with visits recorded, notifications allowed and
-  geolocation blocked on loopback origins, and a cookie and local storage set by a page: the menu
+  geolocation blocked on loopback origins, and a cookie and local storage set by a page (the page in
+  front audited, its summary in its visit's row: `audit-summary.feature.md`): the menu
   item (triggered through `Menu.getApplicationMenu()`, with `dialog.showMessageBox` stubbed in main
   to record its arguments) first answered Cancel clears nothing; answered with the confirm button
   it asks once more, parented to the app window, and then the tabs are all still open on their

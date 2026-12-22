@@ -2376,41 +2376,6 @@ input {
   font: var(--text-small);
 }
 
-/* Status by shape, not hue alone, as the rail's dots: a pass a check (PASS_CHECK), an error a filled
-   --danger square, a warning a --warn ring (a border), a notice a hollow --accent diamond. They keep
-   their colours in forced colours, where a fill would turn to the canvas. */
-.seo-category-dot {
-  position: relative;
-  flex: none;
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-pill);
-  background: var(--ok);
-  forced-color-adjust: none;
-}
-
-.seo-category[data-status='pass'] .seo-category-dot {
-  background: transparent;
-}
-
-.seo-category[data-status='error'] .seo-category-dot {
-  border-radius: calc(var(--r-xs) / 2);
-  background: var(--danger);
-}
-
-.seo-category[data-status='warning'] .seo-category-dot {
-  border: 2px solid var(--warn);
-  background: transparent;
-}
-
-.seo-category[data-status='info'] .seo-category-dot {
-  border: 2px solid var(--accent);
-  border-radius: calc(var(--r-xs) / 4);
-  background: transparent;
-  transform: rotate(45deg);
-}
-
 .seo-category-name {
   flex: 1;
   min-width: 0;
@@ -11944,11 +11909,6 @@ input {
 
 .seo-section > .seo-checks {
   padding-bottom: 0;
-}
-
-.seo-category[data-status='unchecked'] .seo-category-dot {
-  border: 1px dashed var(--text-faint);
-  background: transparent;
 }
 
 .seo-overview .notice-toggle {

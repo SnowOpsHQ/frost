@@ -117,7 +117,7 @@ export function useHelpSheet(sheet: HelpSheet, { tab, historySeq, onOpen }: Help
 }
 
 /** A Help sheet's frame: heading, Close (and Esc), focus on open, focus back to the page on close. */
-export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, children }: { readonly testId: string; readonly title: string; readonly closeLabel: string; readonly focusSeq: number; readonly onClose: () => void; readonly children: ReactNode }) {
+export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, actions, children }: { readonly testId: string; readonly title: string; readonly closeLabel: string; readonly focusSeq: number; readonly onClose: () => void; /** Controls of the sheet's own, in its header before Close. */ readonly actions?: ReactNode; readonly children: ReactNode }) {
   const sheet = useRef<HTMLElement>(null);
   const titleId = `${testId}-title`;
   // Before paint, so a key pressed as soon as the sheet shows (Esc) reaches it, not the field that had focus.
@@ -147,6 +147,7 @@ export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, c
           <h1 className="help-title" id={titleId} tabIndex={-1}>
             {title}
           </h1>
+          {actions}
           <button type="button" className="help-close" data-testid={`${testId}-close`} aria-label={closeLabel} title={`${closeLabel} (Esc)`} onClick={onClose}>
             <CloseIcon />
           </button>
