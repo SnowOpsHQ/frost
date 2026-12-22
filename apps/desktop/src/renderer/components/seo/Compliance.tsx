@@ -208,7 +208,7 @@ function MixedContent({ security }: { readonly security: SecurityReport }) {
   const { mixed } = security;
   const listed = mixed.active.length + mixed.passive.length;
   const note = mixedNote(mixed);
-  if (!security.https) return null;
+  if (!security.https || (mixed.upgraded.length + listed === 0 && note === null && !mixed.truncated)) return null;
   return (
     <div data-testid="seo-mixed">
       {mixed.upgraded.length > 0 ? (
@@ -424,9 +424,9 @@ export function AccessibilityCard({ tab, run, report, flash }: { readonly tab: T
             }}
           >
             {runButtonLabel(view) === 'Run accessibility check' ? (
-              <>
+              <span>
                 Run <span className="visually-hidden">accessibility </span>check
-              </>
+              </span>
             ) : (
               runButtonLabel(view)
             )}

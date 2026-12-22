@@ -9950,12 +9950,6 @@ input {
     display: none;
   }
 
-  .seo-links .seo-segmented {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-flow: row;
-    border-radius: var(--r-md);
-  }
-
   .version-pair .changes-compare {
     flex-basis: 100%;
   }
@@ -10175,24 +10169,6 @@ input {
   border: none;
   font: var(--text-small);
   min-height: var(--h-chip);
-}
-
-.seo-links {
-  gap: var(--space-2);
-}
-
-.seo-links .seo-panel-tools {
-  align-items: center;
-  justify-content: space-between;
-  margin-top: var(--space-2);
-}
-
-.seo-links .seo-panel-tools details[open] {
-  width: 100%;
-}
-
-.seo-speed .seo-speed-metrics {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .version-pair + nav {
