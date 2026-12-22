@@ -37,6 +37,10 @@ state lives on the isolated world's own global.
 - **What is there is decided before anything is cut**: a word is looked for in the whole `rel` (split at the
   spaces HTML splits it at), and a text is cut from its first character that is not a space, so an `alt`, a `lang`
   or a preview is empty only when nothing is written.
+- **One answer reads a bounded amount**: the attribute values its facts are looked for in share one budget
+  (`maxFactChars`; a short value is always read). A value there is no room left for is not read, and the row says
+  which (`unread`): "rel not read", never "no `rel`"; in the details such a value is "…". The outline's label
+  is made of the element's tag, id and first class, and reads nothing else.
 - **Details** (`node(path, token)`): the tag; the first `maxAttributes` attributes in attribute
   order (names cut at `maxAttributeNameChars`, values at `maxAttributeValueChars`, each marked
   `truncated`), `attributesMore`; `getBoundingClientRect()` and the document offset (plus the
@@ -85,7 +89,8 @@ Spec: `INSPECTOR_SEARCH_MODES`, `INSPECTOR_SEARCH_LIMITS`, `INSPECTOR_SOURCE_KIN
   `<html>` and every child node it walks, of any kind (element, text, comment), each once; selector
   mode: the selector's matches). Stopping at either cap sets `more`, and so does an element whose own text is read
   only in part with no match in that part. A match deeper than
-  `maxPathDepth` is left out (a selector match's ancestor chain is checked before its path is made). The query is data in the script's request (JSON), never code; it is
+  `maxPathDepth` is left out (its ancestor chain is checked before its path is made) and sets `tooDeep`: the
+  panel says that such matches are not listed, never that nothing matches. The query is data in the script's request (JSON), never code; it is
   1–`maxQueryChars` characters, not blank, with no control character.
 - **Rendered source** (`source(token)`, in `INSPECTOR_WORLD_ID`, read-only): the doctype (its
   name, public and system ids), a line break, and `<html>`'s `outerHTML`; nodes outside `<html>`
@@ -224,6 +229,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   links; a search's matches have them too.
 - `inspector-row-facts-are-bounded`: a long `alt` or file name is cut, a `data:` source has no name;
   the link walk stops at `maxLinkScan` over the whole answer, and a row it doesn't finish has no count.
+- `inspector-facts-share-one-budget`: past `maxFactChars` a long `rel`, `alt` or `lang` is `unread` and a long
+  address has no file name; short values after it are read; the details mark such a value.
 - `inspector-facts-come-from-whole-values`: `nofollowx` after 292 spaces is not `nofollow`, and `nofollow` after
   5,000 is; an `alt`, a `lang` and a text after hundreds of spaces are there, one of spaces only is empty; the
   details agree, and mark what they cut.
@@ -255,7 +262,7 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   `querySelectorAll` throws on answers `invalid-selector`.
 - `search-capped`: at most `maxResults` matches (`more`), and at most `maxNodesVisited` nodes
   looked at, comments and empty elements included (`more`); a selector match deeper than
-  `maxPathDepth` is left out; a stale token is `stale`.
+  `maxPathDepth` is left out and said (`tooDeep`), a text match too; a stale token is `stale`.
 - `search-says-what-it-did-not-read`: a long text read only in part, without a match in that part, sets `more`.
 - `serialize-capped-and-truncated-flag`: the rendered source is the doctype, a line break and
   `<html>`'s `outerHTML`, the overlay's host left out (`<html>`'s start tag from its attributes,

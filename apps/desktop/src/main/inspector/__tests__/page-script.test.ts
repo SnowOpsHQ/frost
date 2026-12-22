@@ -200,6 +200,32 @@ describe('tree and token', () => {
     expect(rows.children.map((child) => child.seo.links)).toEqual([4, null, null]);
   });
 
+  test('inspector-facts-share-one-budget', () => {
+    const limits = { maxFactChars: 1_000 } as Partial<InspectorScriptLimits>;
+    const seo = (body: string) => {
+      const rows = InspectorChildrenAnswerSchema.parse(page(body, { limits }).children([1]));
+      if (rows.status !== 'ok') throw new Error('not ok');
+      return rows.children.map((child) => child.seo);
+    };
+    const space = (n: number) => ' '.repeat(n);
+    // Read whole while there are characters left for it; past them it is not read, and never "none".
+    const links = seo(`<a href="/x" rel="${space(800)}ugc">a</a><a href="/x" rel="${space(800)}ugc">b</a><a href="/x" rel="ugc">c</a>`);
+    expect(links.map((facts) => [facts.link!.rel, facts.unread ?? []])).toEqual([[['ugc'], []], [[], ['rel']], [['ugc'], []]]);
+    const alts = seo(`<img alt="${space(1_200)}logo"><img alt="${space(1_200)}"><img alt="logo"><img alt="">`);
+    expect(alts.map((facts) => [facts.image!.alt, facts.unread ?? []])).toEqual([['', ['alt']], ['', ['alt']], ['logo', []], ['', []]]);
+    const langs = seo(`<p lang="${space(1_200)}de">a</p><p lang="fr">b</p>`);
+    expect(langs.map((facts) => [facts.lang, facts.unread ?? []])).toEqual([['', ['lang']], ['fr', []]]);
+    const files = seo(`<img alt="a" src="/${'d'.repeat(1_200)}/logo.png"><img alt="b" src="/jar.png">`);
+    expect(files.map((facts) => facts.image!.file)).toEqual(['', 'jar.png']);
+    // A `data:` address is known by its first characters: it takes nothing from the rest.
+    expect(seo(`<img alt="a" src="data:image/png;base64,${'A'.repeat(5_000)}"><a href="/x" rel="${space(800)}ugc">b</a>`)[1]!.link!.rel).toEqual(['ugc']);
+    // The details have a budget of their own, and mark a value they did not get to.
+    const p = page(`<img alt="${space(1_200)}logo"><a href="/x" rel="${space(1_200)}ugc">x</a>`, { limits });
+    const node = (i: number) => (InspectorNodeAnswerSchema.parse(p.node([1, i])) as { node: { seo: { image: { alt: string } | null; link: { rel: string } | null } } }).node.seo;
+    expect(node(0).image!.alt).toBe('…');
+    expect(node(1).link!.rel).toBe('…');
+  });
+
   test('inspector-facts-come-from-whole-values', () => {
     const L = INSPECTOR_LIMITS;
     const space = (n: number) => ' '.repeat(n);
@@ -465,6 +491,14 @@ describe('outlines', () => {
     expect(InspectorChildrenAnswerSchema.parse(p.children([]))).toMatchObject({ node: { childElementCount: 2 }, children: [{ tag: 'head' }, { tag: 'body' }], more: false });
     expect(p.highlight([1, 9])).toEqual({ status: 'not-found' });
     expect(p.highlight([1, 1, 0], p.token(), 'h2')).toEqual({ status: 'not-found' });
+    // Its label is the element's name: nothing else of it is read, however often it is drawn.
+    const asked: string[] = [];
+    const nav = p.document.querySelector('header')!;
+    const read = nav.getAttribute.bind(nav);
+    nav.getAttribute = (name: string) => (asked.push(name), read(name));
+    expect(p.highlight([1, 0])).toEqual({ status: 'ok' });
+    expect((p.state().overlay!.hover as unknown as HTMLElement).textContent).toBe('header#top.site');
+    expect([...new Set(asked)]).toEqual(['id']);
     // Nothing outlined any more: the host goes.
     expect(p.highlight(null)).toEqual({ status: 'ok' });
     expect(host.isConnected).toBe(false);
@@ -593,7 +627,11 @@ describe('search and source', () => {
     // A selector match deeper than a path may be is left out (its ancestor chain is checked first).
     const deep = page(`${'<div>'.repeat(8)}<i class="deep">x</i>${'</div>'.repeat(8)}<i class="deep">y</i>`, { limits: { maxPathDepth: 5 } as Partial<InspectorScriptLimits> });
     expect(search(deep, 'selector', '.deep').matches!.map((m) => m.path)).toEqual([[1, 1]]);
-    expect(search(deep, 'text', 'x').matches).toEqual([]);
+    // It is a match all the same, and the answer says that one was left out.
+    expect(search(deep, 'selector', '.deep')).toMatchObject({ more: false, tooDeep: true });
+    expect(search(deep, 'text', 'x')).toMatchObject({ matches: [], more: false, tooDeep: true });
+    expect(search(deep, 'text', 'y')).not.toHaveProperty('tooDeep');
+    expect(search(deep, 'text', 'nowhere')).toEqual({ status: 'ok', docToken: expect.any(String), matches: [], more: false });
     // Another document's token.
     expect(search(p, 'text', 'hit', 'f'.repeat(32))).toEqual({ status: 'stale' });
     expect(source(p, 'f'.repeat(32))).toEqual({ status: 'stale' });

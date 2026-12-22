@@ -133,7 +133,7 @@ const VIEWS: readonly { readonly view: View; readonly label: string }[] = [
   { view: 'rendered', label: INSPECTOR_LABELS.viewRendered },
   { view: 'served', label: INSPECTOR_LABELS.viewServed },
 ];
-type Search = { readonly status: 'loading' } | { readonly status: 'ok'; readonly matches: readonly InspectorSearchMatch[]; readonly more: boolean } | { readonly status: 'refused'; readonly message: string };
+type Search = { readonly status: 'loading' } | { readonly status: 'ok'; readonly matches: readonly InspectorSearchMatch[]; readonly more: boolean; readonly tooDeep: boolean } | { readonly status: 'refused'; readonly message: string };
 /** A source view's state, for the document `token`. */
 type Source = { readonly kind: InspectorSourceKind; readonly token: string } & ({ readonly status: 'loading' } | { readonly status: 'ok'; readonly ref: number; readonly text: string; readonly truncated: boolean } | { readonly status: 'pending' } | { readonly status: 'message'; readonly message: string });
 /** How often, and how many times, a served source still being fetched is read again. */
@@ -578,7 +578,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
       void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
       return void load(false, refusalText('stale'));
     }
-    setSearch(answer === null || answer.status === 'refused' ? { status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) } : { status: 'ok', matches: answer.matches, more: answer.more });
+    setSearch(answer === null || answer.status === 'refused' ? { status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) } : { status: 'ok', matches: answer.matches, more: answer.more, tooDeep: answer.tooDeep ?? false });
   };
 
   /** Reads the `kind` source of the panel's document (a served source still being fetched is read again, a few times). */
@@ -930,6 +930,13 @@ function RowMark({ mark, id }: { readonly mark: ReturnType<typeof rowMark>; read
   );
 }
 
+/** What a search found, and what it left out: the elements that match but the tree cannot name, and the page it did not read. */
+function searchSaid({ matches, more, tooDeep }: Extract<Search, { status: 'ok' }>): string[] {
+  if (matches.length > 0) return [`${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`, ...(more ? [INSPECTOR_LABELS.searchMore] : []), ...(tooDeep ? [INSPECTOR_LABELS.searchTooDeep] : [])];
+  if (tooDeep) return [INSPECTOR_LABELS.searchTooDeep, ...(more ? [INSPECTOR_LABELS.searchStopped] : [])];
+  return [more ? INSPECTOR_LABELS.searchNoneInPart : INSPECTOR_LABELS.searchNone];
+}
+
 function SearchResults({ search, onChoose }: { readonly search: Search | null; readonly onChoose: (match: InspectorSearchMatch) => void }) {
   if (search === null) return null;
   if (search.status === 'loading') return <p className="changes-note inspector-search-said">{INSPECTOR_LABELS.loading}</p>;
@@ -942,8 +949,7 @@ function SearchResults({ search, onChoose }: { readonly search: Search | null; r
   return (
     <>
       <p className="changes-note inspector-search-said" role="status" data-testid="inspector-search-status">
-        {search.matches.length === 0 ? (search.more ? INSPECTOR_LABELS.searchNoneInPart : INSPECTOR_LABELS.searchNone) : `${search.matches.length} ${search.matches.length === 1 ? 'match' : 'matches'}`}
-        {search.more && search.matches.length > 0 ? ` · ${INSPECTOR_LABELS.searchMore}` : ''}
+        {searchSaid(search).join(' · ')}
       </p>
       {search.matches.length > 0 ? (
         <ul className="inspector-matches" aria-label={INSPECTOR_LABELS.searchResults} data-testid="inspector-search-results">
@@ -984,7 +990,9 @@ function SourceView({ tabId, kind, source, onReadAgain }: { readonly tabId: numb
   const shownRef = useRef<number | null>(null);
   shownRef.current = source?.status === 'ok' ? source.ref : null;
   const listRef = useRef<HTMLOListElement | null>(null);
-  const matches = useMemo(() => (listing === null ? [] : findRows(text ?? '', listing.rows, find)), [text, listing, find]);
+  // One more than is listed is looked for: whether there are more is known, not guessed from a full list.
+  const found = useMemo(() => (listing === null ? [] : findRows(text ?? '', listing.rows, find, INSPECTOR_SOURCE_VIEW.maxFindMatches + 1)), [text, listing, find]);
+  const matches = useMemo(() => found.slice(0, INSPECTOR_SOURCE_VIEW.maxFindMatches), [found]);
   const current = at === null || matches.length === 0 ? null : matches[Math.min(at, matches.length - 1)]!;
 
   /** Moves to the next (or previous) match; a match outside the rendered window renders the rows around it instead. */
@@ -1071,7 +1079,7 @@ function SourceView({ tabId, kind, source, onReadAgain }: { readonly tabId: numb
               ↓
             </button>
             <span className="inspector-find-count" id={`${ids}-find-count`} data-testid="inspector-find-count">
-              {find.trim() === '' ? '' : matches.length === 0 ? (source.truncated || listing.cut ? INSPECTOR_LABELS.findNoneInPart : INSPECTOR_LABELS.findNone) : `${at === null ? 0 : Math.min(at, matches.length - 1) + 1} / ${matches.length}`}
+              {find.trim() === '' ? '' : matches.length === 0 ? (source.truncated || listing.cut ? INSPECTOR_LABELS.findNoneInPart : INSPECTOR_LABELS.findNone) : `${at === null ? 0 : Math.min(at, matches.length - 1) + 1} / ${found.length > matches.length ? `${matches.length.toLocaleString('en-US')}+` : matches.length}`}
             </span>
           </form>
           {source.truncated ? (

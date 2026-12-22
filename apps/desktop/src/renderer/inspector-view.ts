@@ -9,6 +9,7 @@ import {
   type InspectorNode,
   type InspectorPickAnswer,
   type InspectorRefusal,
+  type InspectorUnread,
   type NodePath,
 } from '@app/specs/inspector.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
@@ -56,11 +57,13 @@ export function rowLabel(row: Pick<InspectorChild, 'tag' | 'id' | 'classes'>): s
 /** What a row says for search, in words, at its end (`warn`: something to fix), or `null` for nothing to say. */
 export function rowMark({ seo }: Pick<InspectorChild, 'seo'>): { readonly text: string; readonly warn: boolean } | null {
   const said: string[] = [];
+  const unread = (name: InspectorUnread): boolean => seo.unread?.includes(name) ?? false;
   if (seo.headingLevel !== null) said.push(`Level ${seo.headingLevel}`);
-  if (seo.image) said.push(seo.image.alt === null ? 'No alt' : seo.image.alt === '' ? 'Empty alt' : 'Has alt');
+  if (seo.image && !unread('alt')) said.push(seo.image.alt === null ? 'No alt' : seo.image.alt === '' ? 'Empty alt' : 'Has alt');
   if (seo.link) said.push(!seo.link.address ? 'No address' : seo.link.rel.length > 0 ? seo.link.rel.join(', ') : 'Link');
   if (seo.links !== null) said.push(seo.links === 0 ? 'No links' : `${seo.links.toLocaleString('en-US')} ${seo.links === 1 ? 'link' : 'links'}`);
   if (seo.lang) said.push(seo.lang);
+  for (const name of seo.unread ?? []) said.push(`${name} not read`);
   return said.length === 0 ? null : { text: said.join(' · '), warn: seo.image?.alt === null };
 }
 

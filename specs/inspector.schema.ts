@@ -17,6 +17,7 @@ import {
   INSPECTOR_SEARCH_MODES,
   INSPECTOR_SOURCE_KINDS,
   INSPECTOR_SOURCE_MAX_CHARS,
+  INSPECTOR_UNREAD,
   type InspectorAck,
   type InspectorChild,
   type InspectorChildrenAnswer,
@@ -98,6 +99,7 @@ export const InspectorChildSchema = z.strictObject({
     image: z.strictObject({ alt: text(L.maxTextPreviewChars).nullable(), file: text(L.maxNameChars) }).nullable(),
     lang: text(L.maxNameChars).nullable(),
     links: count.max(L.maxLinkScan).nullable(),
+    unread: z.array(z.enum(INSPECTOR_UNREAD)).max(INSPECTOR_UNREAD.length).optional(),
   }),
 }) satisfies z.ZodType<InspectorChild>;
 
@@ -154,6 +156,7 @@ export const InspectorSearchAnswerSchema = z.discriminatedUnion('status', [
     docToken: DocTokenSchema,
     matches: z.array(z.strictObject({ path: NodePathSchema, node: InspectorChildSchema })).max(INSPECTOR_SEARCH_LIMITS.maxResults),
     more: z.boolean(),
+    tooDeep: z.literal(true).optional(),
   }),
   InspectorRefusedSchema,
 ]) satisfies z.ZodType<InspectorSearchAnswer>;

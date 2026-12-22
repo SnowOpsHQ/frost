@@ -2,7 +2,7 @@
 // Acceptance: specs/inspector.feature.md (The panel), specs/surface-parts.feature.md (An answer is of one page)
 import { act, createElement } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { INSPECTOR_LABELS, INSPECTOR_REFUSAL_MESSAGES, type InspectorChild, type InspectorChildrenAnswer, type InspectorNode, type InspectorNodeAnswer, type InspectorSearchAnswer, type InspectorSourceAnswer, type NodePath } from '@app/specs/inspector.spec';
+import { INSPECTOR_LABELS, INSPECTOR_REFUSAL_MESSAGES, INSPECTOR_SOURCE_VIEW, type InspectorChild, type InspectorChildrenAnswer, type InspectorNode, type InspectorNodeAnswer, type InspectorSearchAnswer, type InspectorSourceAnswer, type NodePath } from '@app/specs/inspector.spec';
 import { later, panelCases, panelHost } from './panel-cases';
 import { tabAt } from './search-panels-fixtures';
 
@@ -80,10 +80,10 @@ const type = (value: string) =>
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 /** Searches for `query`, answered with the element at `path`. */
-const searchFor = async (query: string, path: NodePath, node: InspectorChild, more = false) => {
+const searchFor = async (query: string, path: NodePath, node: InspectorChild, more = false, tooDeep = false) => {
   await type(query);
   await press(one('inspector-search-run'));
-  await say(searches.at(-1)!, { status: 'ok', docToken: 'one', matches: path.length === 0 ? [] : [{ path, node }], more } as InspectorSearchAnswer);
+  await say(searches.at(-1)!, { status: 'ok', docToken: 'one', matches: path.length === 0 ? [] : [{ path, node }], more, ...(tooDeep ? { tooDeep } : {}) } as InspectorSearchAnswer);
 };
 
 beforeEach(async () => {
@@ -102,15 +102,35 @@ panelCases('inspector', {
     expect(one('inspector-search-status')!.textContent).toBe(INSPECTOR_LABELS.searchNoneInPart);
     await searchFor('needles', [], BODY);
     expect(one('inspector-search-status')!.textContent).toBe(INSPECTOR_LABELS.searchNone);
+    // An element that matches, too deep for the tree to name: neither "none", nor "the first".
+    const deep = async (query: string, path: NodePath, more: boolean) => {
+      await searchFor(query, path, BODY, more, true);
+      return one('inspector-search-status')!.textContent;
+    };
+    expect(await deep('deep', [], false)).toBe(INSPECTOR_LABELS.searchTooDeep);
+    expect(await deep('deeper', [], true)).toBe(`${INSPECTOR_LABELS.searchTooDeep} · ${INSPECTOR_LABELS.searchStopped}`);
+    expect(await deep('deepest', [1], false)).toBe(`1 match · ${INSPECTOR_LABELS.searchTooDeep}`);
     await press(all('[data-testid="inspector-view"]').find((button) => button.dataset.view === 'rendered'));
     await say(sources.at(-1)!, { status: 'ok', docToken: 'one', kind: 'rendered', ref: 1, text: '<p>', truncated: true } as InspectorSourceAnswer);
-    await act(async () => {
-      const field = one<HTMLInputElement>('inspector-find')!;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'needle');
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    const findText = (value: string) =>
+      act(async () => {
+        const field = one<HTMLInputElement>('inspector-find')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await findText('needle');
     expect(one('inspector-find-count')!.textContent).toBe(INSPECTOR_LABELS.findNoneInPart);
     expect(one('inspector-source-truncated')).not.toBeNull();
+    // More matching lines than are listed: the count says there are more. Exactly as many: it does not.
+    const max = INSPECTOR_SOURCE_VIEW.maxFindMatches;
+    for (const [lines, count] of [[max + 1, '1 / 10,000+'], [max, '1 / 10000']] as const) {
+      await press(one('inspector-read-source'));
+      await say(sources.at(-1)!, { status: 'ok', docToken: 'one', kind: 'rendered', ref: lines, text: 'q\n'.repeat(lines), truncated: false } as InspectorSourceAnswer);
+      await findText('q');
+      await press(one('inspector-find-next'));
+      expect(one('inspector-find-count')!.textContent).toBe(count);
+      await findText('');
+    }
   },
   'failed-answer': async () => {
     await opened([rowOf(0, 'p')], true);

@@ -206,6 +206,25 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     if (code >= 0xd800 && code <= 0xdbff) end -= 1;
     return s.slice(0, end);
   };
+  // An attribute's value is the page's, and as long as the page likes: whatever looks through one takes it from
+  // this answer's characters. A short value is always read.
+  const SHORT = 256;
+  let charsLeft = L.maxFactChars;
+  /** Whether the answer may look through `n` more characters (and takes them). */
+  const afford = (n: number): boolean => {
+    if (n <= SHORT) return true;
+    if (n > charsLeft) return false;
+    charsLeft -= n;
+    return true;
+  };
+  /** `s` from its first character that is not whitespace (`''`: it has none; `null`: not known, the answer's characters ran out). */
+  const lead = (s: string): string | null => {
+    const room = Math.max(SHORT, charsLeft);
+    const at = (s.length > room ? s.slice(0, room) : s).search(/\S/);
+    const looked = at < 0 ? Math.min(s.length, room) : at;
+    if (looked > SHORT) charsLeft = Math.max(0, charsLeft - looked);
+    return at >= 0 ? s.slice(at) : s.length > room ? null : '';
+  };
   const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
   const clean = (s: string): string => s.replace(LONE, '�');
   /** `s` from its first character that is not whitespace (`''`: it has none), so that what is cut from it is never only the space before it. */
@@ -213,19 +232,22 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     const at = s.search(/\S/);
     return at < 0 ? '' : at === 0 ? s : s.slice(at);
   };
-  /** Whitespace runs collapsed to one space, trimmed, cut (`''` only of a text with nothing in it). */
-  const squash = (s: string, max: number): string => cut(clean(cut(fromText(s), max * 4)).replace(/\s+/g, ' ').trim(), max);
+  /** Whitespace runs collapsed to one space, trimmed, cut (`''` only of a text with nothing in it). `s` starts with its text: only what is kept is looked at. */
+  const squash = (s: string, max: number): string => cut(clean(cut(s, max * 4)).replace(/\s+/g, ' ').trim(), max);
   const attr = (el: PageElement, name: string): string | null => {
     const value = el.getAttribute(name);
     return value === null ? null : String(value);
   };
   /** `raw` resolved against the document's base URL (`''` stays `''`: a missing URL is not the page's own). */
   const resolveUrl = (raw: string): string => {
-    if (raw.trim() === '') return '';
+    const written = lead(raw);
+    if (written === null) return '…';
+    const address = cut(written, L.maxUrlChars * 2).trim();
+    if (address === '') return '';
     try {
-      return cut(new URL(cut(raw.trim(), L.maxUrlChars * 2), document.baseURI).href, L.maxUrlChars);
+      return cut(new URL(address, document.baseURI).href, L.maxUrlChars);
     } catch {
-      return cut(raw.trim(), L.maxUrlChars);
+      return cut(address, L.maxUrlChars);
     }
   };
 
@@ -286,7 +308,10 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   };
 
   // ---- Rows ----
-  const tagOf = (el: PageElement): string => cut(String(el.localName).toLowerCase(), L.maxNameChars) || '?';
+  const tagOf = (el: PageElement): string => cut(cut(String(el.localName), L.maxNameChars).toLowerCase(), L.maxNameChars) || '?';
+  /** A name (an `id`, a class) cut before it is cleaned: only what is kept is looked at. */
+  const nameOf = (s: string): string => clean(cut(s, L.maxNameChars));
+  const idOf = (el: PageElement): string => nameOf(attr(el, 'id') ?? '');
   /** `el`'s own text (its child text nodes, at most 256 looked at), collapsed and cut. */
   const ownText = (el: PageElement): string => {
     let text = '';
@@ -302,7 +327,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       while (text === '' && piece === '' && at + budget < data.length && --blank > 0) piece = fromText(data.substringData((at += budget), budget));
       if (piece !== '' || text !== '') text += `${cut(piece, budget - text.length)} `;
     }
-    return squash(text, L.maxTextPreviewChars);
+    return squash(fromText(text), L.maxTextPreviewChars);
   };
   /** Whether `el`, a link, has an address (an SVG's may be in `xlink:href`). */
   const hasAddress = (el: PageElement): boolean => attr(el, 'href') !== null || attr(el, 'xlink:href') !== null;
@@ -324,10 +349,10 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     }
     return links;
   };
-  /** The file name an image's address ends in (`''`: none, or a `data:` URL). */
+  /** The file name an image's address ends in (`''`: none, a `data:` URL, or an address too long to look through). */
   const fileName = (el: PageElement): string => {
-    const address = String(el.currentSrc || (attr(el, 'src') ?? '')).trim();
-    if (/^data:/i.test(address)) return '';
+    const address = lead(String(el.currentSrc || (attr(el, 'src') ?? '')));
+    if (address === null || /^data:/i.test(address) || !afford(address.length)) return '';
     const end = address.search(/[?#]/);
     const path = end < 0 ? address : address.slice(0, end);
     const file = cut(path.slice(path.lastIndexOf('/') + 1), L.maxUrlChars);
@@ -337,37 +362,53 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     } catch {
       // Not a name that decodes: shown as written.
     }
-    return squash(name, L.maxNameChars);
+    return squash(fromText(name), L.maxNameChars);
   };
-  /** Whether the space-separated list `s` holds the word `token` (a plain word), wherever in it: read whole, never from a cut copy. */
-  const hasToken = (s: string, token: string): boolean => new RegExp(`(?:^|[\\t\\n\\f\\r ])${token}(?![^\\t\\n\\f\\r ])`, 'i').test(s);
+  /** The words of `linkRels` in the space-separated list `s`, wherever in it: read whole, in one pass, never from a cut copy. */
+  const relsIn = (s: string): string[] => {
+    const found = new Set<string>();
+    for (const [, word] of s.matchAll(new RegExp(`(?:^|[\\t\\n\\f\\r ])(${L.linkRels.join('|')})(?![^\\t\\n\\f\\r ])`, 'gi'))) found.add(word!.toLowerCase());
+    return L.linkRels.filter((name) => found.has(name));
+  };
   /** What a row says for search: its own attributes, and a landmark's links. */
   const rowFacts = (el: PageElement) => {
-    const tag = String(el.localName).toLowerCase();
-    const alt = attr(el, 'alt');
-    const lang = attr(el, 'lang');
-    const rel = attr(el, 'rel') ?? '';
-    return {
+    const tag = tagOf(el);
+    const unread: string[] = [];
+    /** `value`'s text (`null`: no such attribute), or `''` and its name among the `unread`. */
+    const read = (name: string, value: string | null, max: number): string | null => {
+      if (value === null) return null;
+      const text = lead(value);
+      if (text === null) unread.push(name);
+      return text === null ? '' : squash(text, max);
+    };
+    let rel: string[] = [];
+    if (isLink(el)) {
+      const list = attr(el, 'rel') ?? '';
+      if (afford(list.length)) rel = relsIn(list);
+      else unread.push('rel');
+    }
+    const facts = {
       headingLevel: /^h[1-6]$/.test(tag) ? Number(tag.slice(1)) : null,
-      link: isLink(el) ? { address: hasAddress(el), rel: L.linkRels.filter((name) => hasToken(rel, name)) } : null,
-      image: tag === 'img' ? { alt: alt === null ? null : squash(alt, L.maxTextPreviewChars), file: fileName(el) } : null,
-      lang: lang === null ? null : squash(lang, L.maxNameChars),
+      link: isLink(el) ? { address: hasAddress(el), rel } : null,
+      image: tag === 'img' ? { alt: read('alt', attr(el, 'alt'), L.maxTextPreviewChars), file: fileName(el) } : null,
+      lang: read('lang', attr(el, 'lang'), L.maxNameChars),
       links: tag === 'header' || tag === 'nav' || tag === 'aside' || tag === 'footer' ? linksIn(el) : null,
     };
+    return unread.length === 0 ? facts : { ...facts, unread };
   };
   const row = (el: PageElement, index: number) => {
     const classes: string[] = [];
     const list = el.classList;
     if (list) {
       for (let i = 0; i < list.length && classes.length < L.maxClassNames; i++) {
-        const name = cut(clean(String(list.item(i) ?? '')), L.maxNameChars);
+        const name = nameOf(String(list.item(i) ?? ''));
         if (name !== '') classes.push(name);
       }
     }
     return {
       index,
       tag: tagOf(el),
-      id: cut(clean(attr(el, 'id') ?? ''), L.maxNameChars),
+      id: idOf(el),
       classes,
       childElementCount: childCount(el),
       textPreview: ownText(el),
@@ -379,7 +420,8 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   // ---- Regions: the rules of `changes/regions.ts` (`changes-diff.feature.md`, Regions) ----
   const SECTIONING = ['article', 'aside', 'main', 'nav', 'section'];
   const SECTIONING_ROLES = ['article', 'complementary', 'main', 'navigation', 'region'];
-  const roleOf = (el: PageElement): string => (attr(el, 'role') ?? '').trim().toLowerCase().split(/\s+/)[0] ?? '';
+  /** The first word of its `role` (cut far past the longest that is a landmark's). */
+  const roleOf = (el: PageElement): string => cut(lead(attr(el, 'role') ?? '') ?? '', L.maxNameChars).toLowerCase().split(/\s+/)[0] ?? '';
   const landmarkOf = (el: PageElement, sectioned: boolean): string | null => {
     const role = roleOf(el);
     if (role !== '') return role === 'main' ? 'main' : role === 'navigation' ? 'nav' : role === 'complementary' ? 'aside' : role === 'banner' ? 'header' : role === 'contentinfo' ? 'footer' : null;
@@ -420,20 +462,22 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     for (let i = 0; i < all.length && attributes.length < L.maxAttributes; i++) {
       const a = all[i]!;
       const value = String(a.value);
-      attributes.push({ name: cut(clean(String(a.name)), L.maxAttributeNameChars) || '?', value: cut(clean(value), L.maxAttributeValueChars), truncated: value.length > L.maxAttributeValueChars });
+      attributes.push({ name: clean(cut(String(a.name), L.maxAttributeNameChars)) || '?', value: clean(cut(value, L.maxAttributeValueChars)), truncated: value.length > L.maxAttributeValueChars });
     }
     const rect = el.getBoundingClientRect();
     const box = { x: finite(rect.x), y: finite(rect.y), width: Math.max(0, finite(rect.width)), height: Math.max(0, finite(rect.height)) };
     const computed = view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : null;
     const styles = L.computedStyleProps.map((name) => ({ name, value: cut(clean(computed ? String(computed.getPropertyValue(name)) : ''), L.maxValueChars) }));
-    const tag = String(el.localName).toLowerCase();
-    /** `s` as a value shown: from its first character on, and marked where it is cut. */
+    const tag = tagOf(el);
+    /** `s` as a value shown: from its first character on, and marked where it is cut ("…" alone: too much space before it to look through). */
     const value = (s: string | null): string => {
-      const text = clean(fromText(s ?? ''));
-      return text.length > L.maxValueChars ? `${cut(text, L.maxValueChars - 1)}…` : text;
+      const text = lead(s ?? '');
+      if (text === null) return '…';
+      return clean(text.length > L.maxValueChars ? `${cut(text, L.maxValueChars - 1)}…` : text);
     };
     /** `s`'s words with one space between them: a word that does not fit is left out whole, and the cut marked. */
     const words = (s: string): string => {
+      if (!afford(s.length)) return value(s);
       let text = '';
       for (const [word] of s.matchAll(/[^\t\n\f\r ]+/g)) {
         const more = text === '' ? word : `${text} ${word}`;
@@ -480,9 +524,12 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   const css = (el: PageElement, props: Record<string, string>): void => {
     for (const prop of Object.keys(props)) el.style.setProperty(prop, props[prop]!, 'important');
   };
+  /** The name on the outline: the element's tag, id and first class, and nothing else of it read (it is drawn on every scroll). */
   const labelOf = (el: PageElement): string => {
-    const r = row(el, 0);
-    return `${r.tag}${r.id ? `#${r.id}` : ''}${r.classes.length > 0 ? `.${r.classes[0]}` : ''}`;
+    const id = idOf(el);
+    const list = el.classList;
+    const name = list && list.length > 0 ? nameOf(String(list.item(0) ?? '')) : '';
+    return `${tagOf(el)}${id === '' ? '' : `#${id}`}${name === '' ? '' : `.${name}`}`;
   };
   const place = (box: PageElement, el: PageElement | null, label: PageElement | null): void => {
     if (el === null || el.isConnected === false) {
@@ -641,8 +688,20 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   if (request.op === 'search') {
     const matches: { path: NodePath; node: ReturnType<typeof row> }[] = [];
     let more = false;
-    /** Adds `el` if a path names it (deeper than `maxPathDepth`, or outside `<html>`, it is left out); `false` once the list is full. */
+    let deep = false;
+    /** Whether `el`'s ancestor chain is longer than a path may be (checked before its path is made). */
+    const tooDeep = (el: PageElement): boolean => {
+      let depth = 0;
+      for (let at = el.parentElement; at !== null; at = at.parentElement) if (++depth > L.maxPathDepth) return true;
+      return false;
+    };
+    const done = () => ({ status: 'ok', docToken: S.token, matches, more, ...(deep ? { tooDeep: true } : {}) });
+    /** Adds `el` if a path names it (deeper than `maxPathDepth` it is left out, and said; so is one outside `<html>`); `false` once the list is full. */
     const add = (el: PageElement): boolean => {
+      if (tooDeep(el)) {
+        deep = true;
+        return true;
+      }
       const path = pathOf(el);
       if (path === null || resolve(path) !== el) return true;
       if (matches.length >= L.maxResults) {
@@ -661,24 +720,18 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
         return { status: 'invalid-selector' };
       }
       const n = Math.min(found.length, L.maxNodesVisited);
-      /** Whether `el`'s ancestor chain is longer than a path may be (checked before its path is made). */
-      const tooDeep = (el: PageElement): boolean => {
-        let depth = 0;
-        for (let at = el.parentElement; at !== null; at = at.parentElement) if (++depth > L.maxPathDepth) return true;
-        return false;
-      };
       for (let i = 0; i < n; i++) {
         const el = found[i];
-        if (!el || el === host || tooDeep(el)) continue;
+        if (!el || el === host) continue;
         if (!add(el)) break;
       }
       if (found.length > n) more = true;
-      return { status: 'ok', docToken: S.token, matches, more };
+      return done();
     }
     const fold = (text: string): string => text.replace(/\s+/g, ' ').toLowerCase();
     const needle = fold(String(request.query)).trim();
     const root = document.documentElement;
-    if (needle === '' || !root) return { status: 'ok', docToken: S.token, matches, more };
+    if (needle === '' || !root) return done();
     // Document order, iteratively, in one pass over each element's child nodes: every node looked at
     // (`<html>`, then each child node of any kind: element, text, comment) counts once.
     const stack: PageElement[] = [root];
@@ -710,7 +763,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       if (found && !add(el)) break;
       for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]!);
     }
-    return { status: 'ok', docToken: S.token, matches, more };
+    return done();
   }
   if (request.op === 'source') {
     const root = document.documentElement;

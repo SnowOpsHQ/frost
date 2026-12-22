@@ -88,6 +88,10 @@ describe('inspector view', () => {
     expect([0, 1, 1200].map((links) => mark({ links })!.text)).toEqual(['No links', '1 link', '1,200 links']);
     expect(mark({ lang: 'en' })).toEqual({ text: 'en', warn: false });
     expect(mark({ lang: '' })).toBeNull();
+    // A value too long to read is not one that is missing.
+    expect(mark({ link: { address: true, rel: [] }, unread: ['rel'] })).toEqual({ text: 'Link · rel not read', warn: false });
+    expect(mark({ image: { alt: '', file: '' }, unread: ['alt'] })).toEqual({ text: 'alt not read', warn: false });
+    expect(mark({ lang: '', unread: ['lang'] })).toEqual({ text: 'lang not read', warn: false });
     expect(mark({ lang: 'fr', links: 2 })!.text).toBe('2 links · fr');
     // An image has no text of its own: its alt stands for it, or its file.
     const image = (alt: string | null) => row(0, 'img', 0, { seo: { ...NO_FACTS, image: { alt, file: 'jar.png' } } });
