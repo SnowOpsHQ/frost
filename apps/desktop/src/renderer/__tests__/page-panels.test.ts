@@ -11,6 +11,8 @@ import { IDLE_HREFLANG_RUN, IDLE_LINK_RUN, IDLE_SITEMAP_RUN, type ChecksState, t
 import { Images } from '../components/seo/Images';
 import { Indexability } from '../components/seo/Indexability';
 import { Links } from '../components/seo/Links';
+import { Schema } from '../components/seo/Schema';
+import { Social } from '../components/seo/Social';
 
 const mocks = vi.hoisted(() => ({ checks: null as unknown, observed: [] as { el: Element; show: (entries: unknown[]) => void }[] }));
 vi.mock('../hooks/useChecks', () => ({ useChecks: () => mocks.checks, checksActions: { checkLinks: () => true, checkSitemaps: () => true, checkHreflang: () => true, stop: () => true } }));
@@ -277,4 +279,77 @@ test('checks-findings-from-the-run-before: return links and sitemaps', async () 
   const earlier = one('seo-checks-earlier').nextElementSibling!;
   expect([...earlier.querySelectorAll<HTMLElement>('[data-rule-id]')].map((el) => el.dataset.ruleId).sort()).toEqual(['hreflang-no-return-link', 'sitemap-page-not-listed']);
   expect(one('seo-index-languages-answer').textContent).not.toMatch(/link back|return/i);
+});
+
+// ---- Social ----
+
+const social = (changes: Partial<PageSnapshot['social']>) => audited({ social: { ...collectedSnapshot().social, ...changes } });
+const button = (area: HTMLElement, name: string) => area.querySelector<HTMLButtonElement>(`[data-testid="${name}"]`)!;
+
+test('social-warning-keeps-the-address', async () => {
+  await show(createElement(Social, { audit: social({ 'og:image': '/cover.png', 'twitter:image': null }), tab: TAB }));
+  expect(one('seo-social-warning-url').textContent).toBe('/cover.png');
+  // Both cards use it, so both say the address "Open image" opens.
+  expect(one('seo-social-image-url').textContent).toBe('https://example.com/cover.png');
+  expect(one('seo-social-summary-image-url').textContent).toBe('https://example.com/cover.png');
+  // An address as written is in the warning alone.
+  await show(createElement(Social, { audit: social({ 'og:image': 'http://example.com/cover.png', 'twitter:image': null }), tab: TAB }));
+  expect(one('seo-social-warning-url').textContent).toBe('http://example.com/cover.png');
+  expect(all('seo-social-image-url')).toHaveLength(0);
+});
+
+test('cut-address-is-not-opened-or-copied: social', async () => {
+  await show(createElement(Social, { audit: social({ 'og:image': CUT, 'twitter:image': null }), tab: TAB }));
+  for (const area of [one('seo-social-image'), one('seo-social-summary-image')]) {
+    expect(button(area, 'seo-open-url').disabled).toBe(true);
+    expect(button(area, 'seo-copy-url').disabled).toBe(true);
+    expect(area.querySelector('[data-testid="seo-url-cut"]')).not.toBeNull();
+  }
+  await show(createElement(Social, { audit: social({ 'og:image': CUT.replace('https:', 'http:') + 'a', 'twitter:image': null }), tab: TAB }));
+  const warning = one('seo-social-warning');
+  expect(button(warning, 'seo-open-url').disabled).toBe(true);
+  expect(warning.querySelector('[data-testid="seo-url-cut"]')).not.toBeNull();
+});
+
+// ---- Schema ----
+
+const structured = (...values: object[]) => values.map((value) => JSON.stringify(value)).map((text) => ({ text, length: text.length }));
+const schema = (values: object[], changes: Partial<PageSnapshot> = {}) => createElement(Schema, { audit: audited({ jsonLd: structured(...values), jsonLdTotal: values.length, ...changes }), tab: TAB });
+const THING = { '@context': 'https://schema.org', '@type': 'Thing' };
+
+test('schema-words-for-a-part', async () => {
+  const page = [{ ...THING, name: 'Tea', subjectOf: { '@id': '#away' } }];
+  await show(schema(page));
+  expect(host.textContent).toContain('Not on this page');
+  expect(host.textContent).toContain('JSON-LD only');
+  expect(all('seo-schema-types-part')).toHaveLength(0);
+  // Sixty blocks, one of them read: what it points at may be in the others.
+  await show(schema(page, { jsonLdTotal: 60 }));
+  expect(host.textContent).not.toMatch(/Not on this page|JSON-LD only|looks valid/);
+  expect(host.textContent).toContain('Not in the part that was read');
+  expect(host.textContent).toContain('1 node read');
+  one('seo-schema-types-part');
+});
+
+test('cut-address-is-not-opened-or-copied: schema', async () => {
+  const opens = (name: string) => button(host.querySelector<HTMLElement>(`[data-testid="seo-prop"][data-name="${name}"]`)!, 'seo-schema-open-url');
+  await show(schema([{ ...THING, '@id': CUT, url: CUT, image: 'https://example.com/a.png' }]));
+  expect(opens('image').disabled).toBe(false);
+  for (const name of ['url', '@id']) {
+    expect(opens(name).disabled, name).toBe(true);
+    expect(opens(name).title, name).toContain('Only the start of this address');
+  }
+});
+
+test('schema-outline-shows-the-followed-node', async () => {
+  // The first of eighty nodes points at the last one, past the lines shown.
+  const graph = Array.from({ length: 80 }, (_, i) => ({ '@type': 'Thing', '@id': `#${i}`, name: `Thing ${i}`, ...(i === 0 ? { subjectOf: { '@id': '#79' } } : {}) }));
+  await show(schema([{ '@context': 'https://schema.org', '@graph': graph }]));
+  const current = () => [...host.querySelectorAll('.schema-line[aria-current="true"]')].map((line) => line.textContent);
+  expect(one('seo-schema-outline').dataset.shown).toBe('60');
+  await click(host.querySelectorAll<HTMLElement>('[data-testid="seo-entity-choose"]')[0]!);
+  await click(one('seo-schema-follow'));
+  expect(current()).toHaveLength(1);
+  expect(current()[0]).toContain('Thing 79');
+  expect(document.activeElement?.textContent).toBe('Thing');
 });

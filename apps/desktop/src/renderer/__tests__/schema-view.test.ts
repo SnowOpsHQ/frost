@@ -2,7 +2,7 @@
 // Acceptance: specs/seo-schema.feature.md (Renderer helpers)
 import { describe, expect, test } from 'vitest';
 import { analyseSchema, type SchemaBlock, type SchemaEntity, type SchemaIssue, type SchemaReport } from '@app/seo-core';
-import { optionalProperties, schemaOutline, schemaVerdict, worstLine, type OutlineNode } from '../schema-view';
+import { choiceId, choiceOf, optionalProperties, outlineLimit, schemaOutline, schemaVerdict, worstLine, type OutlineNode } from '../schema-view';
 
 const node = (key: number, changes: Partial<SchemaEntity> = {}, held: SchemaEntity[] = []): SchemaEntity => ({
   key,
@@ -54,6 +54,35 @@ describe('schema view', () => {
     expect(worstLine(groups, [issue({ entity: 3 }), issue({ entity: 6, severity: 'warning' })])).toEqual({ entity: 6 });
     expect(worstLine(groups, [issue({ entity: 6, severity: 'warning' }), issue({ block: 1, severity: 'error' })])).toEqual({ block: 1 });
     expect(worstLine([], [])).toBeNull();
+  });
+
+  test('schema-outline-reaches-the-chosen-line', () => {
+    // 3 is the fourth line, 6 the eighth (the block that did not parse is one too).
+    expect(outlineLimit(PAGE, 4, 3, 2)).toBe(4);
+    expect(outlineLimit(PAGE, 3, 3, 2)).toBe(5);
+    expect(outlineLimit(PAGE, 2, 6, 2)).toBe(8);
+    expect(outlineLimit(PAGE, 2, null, 2)).toBe(2);
+    expect(outlineLimit(PAGE, 2, 404, 2)).toBe(2);
+    expect(schemaOutline(PAGE, 60).shown).toBe(9);
+  });
+
+  test('schema-choice-is-known-by-what-it-says', () => {
+    const named = (key: number, name: string, changes: Partial<SchemaEntity> = {}) => node(key, { types: ['Thing'], properties: [{ name: 'name', values: [{ kind: 'text', text: name, length: name.length, json: 'string' }] }], ...changes });
+    const page = (...entities: SchemaEntity[]) => report({ entities, entityCount: entities.length });
+    const before = page(named(0, 'Tea'), named(1, 'Cup'), named(2, 'Cup'), named(3, 'Pot', { id: '#pot' }));
+    const after = page(named(0, 'New'), named(1, 'Cup'), named(2, 'Tea'), named(3, 'A better pot', { id: '#pot' }), named(4, 'Cup'));
+    const now = (key: number, to = after) => choiceOf(to, choiceId(before, { entity: key })!);
+    expect(now(0)).toEqual({ entity: 2 });
+    expect(now(1)).toEqual({ entity: 1 });
+    expect(now(2)).toEqual({ entity: 4 }); // The second of two that say the same.
+    expect(now(3)).toEqual({ entity: 3 }); // Its @id names it, whatever else it says.
+    expect(now(0, page(named(0, 'Cup')))).toBeNull();
+    expect(now(0, page(named(0, 'Tea', { types: ['Product'] })))).toBeNull();
+    // A block with no node to show, by its text.
+    const text = (index: number, value: string): SchemaBlock => ({ ...block(index, 'invalid'), text: value, length: value.length });
+    const id = choiceId(report({ blocks: [text(0, '{'), text(1, '{x')], blockTotal: 2 }), { block: 1 })!;
+    expect(choiceOf(report({ blocks: [text(0, '{x'), text(1, '{')], blockTotal: 2 }), id)).toEqual({ block: 0 });
+    expect(choiceOf(report({ blocks: [text(0, '{')], blockTotal: 1 }), id)).toBeNull();
   });
 
   test('schema-optional-properties', () => {

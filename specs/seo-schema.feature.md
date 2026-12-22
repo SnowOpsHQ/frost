@@ -200,10 +200,15 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   parse, or holds no node, is a line of its own; a reference is not a child.
 - **Scenario: schema-outline-is-bounded** — at most `limit` lines, parents before their children, and how many there are in all.
 - **Scenario: schema-outline-starts-at-the-worst** — the line chosen at first is the first with the worst issue, else the first.
+- **Scenario: schema-outline-reaches-the-chosen-line** — a node chosen from another one's fields, past the lines
+  shown, extends the outline to it.
+- **Scenario: schema-choice-is-known-by-what-it-says** — a chosen node is known by its format, types and `@id`, else by
+  what it says, and by which of the equal ones it is: a later audit that numbers its nodes afresh finds the
+  same one, and none when the page has it no longer. A block with no node is known by its text.
 - **Scenario: schema-optional-properties** — the names a `schema-recommended-missing` issue from the real
   analysis lists, each once.
 - **Scenario: schema-verdict-says-what-was-checked** — blocks, nodes and optional properties in this page's
-  numbers; a check that stopped early never says the data looks valid.
+  numbers; a check that stopped early never says the data looks valid, and calls its nodes those read.
 - **Scenario: raw-view-marks-controls** — `rawSegments` turns each `RAW_VIEW_MARKED` character into a
   marker segment (`U+202E`, `U+0000` …) and leaves the rest, tab and line feed included, as text,
   in order; text without one is a single segment.
@@ -215,12 +220,18 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   under the node that holds it with the nesting drawn as lines; one group per JSON-LD block, then
   microdata and RDFa. A node with issues is marked there in words ("1 error", "1 optional"); a block
   that did not parse, or has no node, is a line too. The outline scrolls in its own box, so the chosen
-  node's card stays in view.
+  node's card stays in view. The chosen line has a bar at its start as well as its colour, and following a
+  field to a node brings its line into the box (`schema-outline-shows-the-followed-node`, `page-panels.test.ts`).
 - Second card: the chosen line (at first the worst one, `schema-outline-starts-at-the-worst`): its types,
   its format and block, its issues (severity, title, detail), then its fields: names, text values
   (clamped, full value in the tooltip), URLs on one line with "Open in new tab", nested nodes and
   references as buttons that choose that node (the focus goes to the card's heading), "Not on this page"
-  for a reference with no target, and each optional property that could be added as "Not set".
+  for a reference with no target, and each optional property that could be added as "Not set". A URL cut at
+  a limit does not open.
+- When the structured data was not read whole, nothing is said to be missing from the page
+  (`schema-words-for-a-part`, `page-panels.test.ts`): a reference's target, a property, a block's nodes are "not read"
+  or "not in what was read", the counts are of what was read, and no format is "only". (The page's blocks
+  and items are counted to the end whatever was read of them, so "No structured data" is always true.)
 - Fields / Raw and "Copy JSON" act on the block that holds the chosen node (for a cut block it says the
   copied text is partial). Raw shows the pretty-printed JSON as text; for an invalid block, the text
   as written with the error's line and column and the character at the error marked. Bidi and

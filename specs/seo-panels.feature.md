@@ -307,7 +307,9 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   segmented control, a large-image card (Open Graph) and a summary card (Twitter card tags) drawn from
   the tags (bounded image preview, declared size). When og:image breaks `og-image-not-https`, the
   warning is the bottom of the card that shows the image: what the image needs, its URL as written, the
-  fix, "Open image" and "Copy URL"; otherwise each card's image URL has its actions under the card. Under
+  fix, "Open image" and "Copy URL", and the address those act on stays under each card that uses it when
+  it is not the value as written (`social-warning-keeps-the-address`, `page-panels.test.ts`); otherwise
+  each card's image URL has its actions under the card. A cut address says so and has neither. Under
   the preview: a line per card for what it takes from elsewhere ("The Twitter card takes its title,
   description and image from Open Graph."), and who asks for the preview images. Then the other social
   issues, and the two tag lists, which say how many are set while closed ("4 of 8 set") and hold every

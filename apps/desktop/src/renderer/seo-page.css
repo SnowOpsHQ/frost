@@ -837,7 +837,17 @@ div:not([hidden]) + div > .social-kind {
 }
 
 .schema-line[aria-current='true'] {
+  position: relative;
   background: var(--bg-active);
+}
+
+/* Not by its colour alone: a bar where the line starts. */
+.schema-line[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--space-1);
+  inset-inline-start: 0;
+  border-inline-start: 2px solid var(--accent);
 }
 
 .schema-line:focus-visible {

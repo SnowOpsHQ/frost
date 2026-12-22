@@ -168,7 +168,11 @@ describe('what was read, on every surface', () => {
     {
       name: 'Schema',
       element: (audit) => createElement(Schema, { audit, tab: TAB } as never),
-      claims: [{ reads: 'schema', words: /looks valid/ }],
+      claims: [
+        { reads: 'schema', words: /looks valid/ },
+        { reads: 'schema', words: /JSON-LD only/, on: { microdata: [], microdataTotal: 0, rdfa: [], rdfaTotal: 0 } },
+        { reads: 'schema', words: /This page has no JSON-LD/, on: { jsonLd: [], jsonLdTotal: 0, microdata: [], microdataTotal: 0, rdfa: [], rdfaTotal: 0 } },
+      ],
     },
     {
       name: 'Page Speed',

@@ -1,11 +1,11 @@
-import { socialPreview, type SeoAudit, type SocialCard, type SocialImage, type SocialSource } from '@app/seo-core';
+import { socialPreview, urlMayBeCut, type SeoAudit, type SocialCard, type SocialImage, type SocialSource } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SOCIAL_TAGS, type SocialTag } from '@app/specs/seo-limits.spec';
 import { ImagePlaceholderArt } from '../../icons';
 import { borrowedLine, imageWarning, tagsSet } from '../../social-view';
 import { PreviewImage } from '../PreviewImage';
 import { StatusMark } from '../StatusMark';
-import { auditRef, Flash, PanelIssues, UrlActions, useFlash } from './actions';
+import { auditRef, CutNote, Flash, PanelIssues, UrlActions, useFlash } from './actions';
 import { FactRow, PageText } from './parts';
 import { SheetCard, SheetSection, useKept } from './SheetSection';
 import '../../seo-page.css';
@@ -47,14 +47,21 @@ function Sources({ card, testId }: { readonly card: SocialCard; readonly testId:
   );
 }
 
-/** A card's image under it: its URL (resolved) and declared size as text, with its actions. `warned`: the warning has the URL and the actions. */
+/** Whether only the start of `image`'s address was kept. */
+const imageCut = (image: SocialImage) => urlMayBeCut(image.raw) || (image.resolved !== null && urlMayBeCut(image.resolved));
+
+/**
+ * A card's image under it: its URL (resolved) and declared size as text, with its actions. `warned`: the
+ * warning has the value as written and the actions, so only an address that differs from it is said here.
+ */
 function CardImage({ image, size, warned, tab, audit, flash, testId }: { readonly image: SocialImage; readonly size?: string | null; readonly warned: boolean; readonly tab: TabState; readonly audit: SeoAudit; readonly flash: (message: string) => void; readonly testId: string }) {
   return (
     <div className="social-image" data-testid={testId}>
+      {warned && (image.resolved ?? image.raw) === image.raw ? null : <PageText value={image.resolved ?? image.raw} className="seo-mono" testId={`${testId}-url`} lines={2} />}
       {warned ? null : (
         <>
-          <PageText value={image.resolved ?? image.raw} className="seo-mono" testId={`${testId}-url`} lines={2} />
-          {image.resolved ? <UrlActions tabId={tab.id} audit={audit} url={image.resolved} openLabel="Open image in new tab" icons flash={flash} /> : null}
+          {image.resolved ? <UrlActions tabId={tab.id} audit={audit} url={image.resolved} openLabel="Open image in new tab" icons cut={imageCut(image)} flash={flash} /> : null}
+          <CutNote url={image.resolved ?? image.raw} cut={imageCut(image)} />
         </>
       )}
       {size !== undefined ? (
@@ -67,7 +74,7 @@ function CardImage({ image, size, warned, tab, audit, flash, testId }: { readonl
 }
 
 /** og:image's problem, as the bottom of the card that shows the image. */
-function ImageWarning({ raw, url, tab, audit, flash }: { readonly raw: string; readonly url: string | null; readonly tab: TabState; readonly audit: SeoAudit; readonly flash: (message: string) => void }) {
+function ImageWarning({ raw, image, tab, audit, flash }: { readonly raw: string; readonly image: SocialImage | null; readonly tab: TabState; readonly audit: SeoAudit; readonly flash: (message: string) => void }) {
   const { title, fix } = imageWarning(raw);
   return (
     <div className="social-warning" data-testid="seo-social-warning" data-rule-id="og-image-not-https">
@@ -81,7 +88,8 @@ function ImageWarning({ raw, url, tab, audit, flash }: { readonly raw: string; r
           {raw}
         </bdi>
         <p>{fix}</p>
-        {url ? <UrlActions tabId={tab.id} audit={audit} url={url} openLabel="Open image" flash={flash} /> : null}
+        {image?.resolved ? <UrlActions tabId={tab.id} audit={audit} url={image.resolved} openLabel="Open image" cut={imageCut(image)} flash={flash} /> : null}
+        {image ? <CutNote url={image.raw} cut={imageCut(image)} /> : null}
       </div>
     </div>
   );
@@ -97,7 +105,7 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const insecure = audit.findings.find((f) => f.ruleId === 'og-image-not-https');
   const others = audit.findings.some((f) => f.category === 'social' && f !== insecure);
   const sameImage = !!large.image?.resolved && summary.image?.source === 'twitter' && large.image.resolved === summary.image.resolved;
-  const warning = insecure ? <ImageWarning raw={social['og:image'] ?? ''} url={large.image?.resolved ?? null} tab={tab} audit={audit} flash={flash} /> : null;
+  const warning = insecure ? <ImageWarning raw={social['og:image'] ?? ''} image={large.image} tab={tab} audit={audit} flash={flash} /> : null;
   // The summary card shows og:image when it has no image of its own; with both cards out, the large one says it.
   const summaryWarned = warning !== null && summary.image?.source === 'og';
   const lines = [borrowedLine('Open Graph', large, 'og'), borrowedLine('Twitter', summary, 'twitter'), sameImage ? 'Both cards share the same image.' : null].filter((line) => line !== null);

@@ -57,6 +57,12 @@ export function choiceOf(report: SchemaReport, id: string): SchemaChoice | null 
   return null;
 }
 
+const listedIn = (groups: readonly OutlineGroup[]): number => {
+  const count = (nodes: readonly OutlineNode[]): number => nodes.reduce((sum, { children }) => sum + 1 + count(children), 0);
+  return groups.reduce((sum, { nodes }) => sum + (nodes.length === 0 ? 1 : count(nodes)), 0);
+};
+
+/** Every node under the one that holds it, one group per JSON-LD block then one per other format: at most `limit` lines. */
 export function schemaOutline(report: SchemaReport, limit: number): { readonly groups: readonly OutlineGroup[]; readonly shown: number; readonly total: number } {
   let left = limit;
   const grow = (entities: readonly SchemaEntity[]): OutlineNode[] => {
@@ -81,7 +87,23 @@ export function schemaOutline(report: SchemaReport, limit: number): { readonly g
     const entities = report.entities.filter((entity) => entity.syntax === syntax);
     if (entities.length > 0 && left > 0) groups.push({ syntax, block: null, nodes: grow(entities) });
   }
-  return { groups, shown: limit - left, total: report.entityCount + bare };
+  return { groups, shown: listedIn(groups), total: report.entityCount + bare };
+}
+
+/** `limit`, or as many steps more as it takes to list `chosen` too. */
+export function outlineLimit(report: SchemaReport, limit: number, chosen: number | null, step: number): number {
+  if (chosen === null) return limit;
+  let place = 0;
+  const walk = (nodes: readonly OutlineNode[]): boolean =>
+    nodes.some(({ entity, children }) => {
+      place += 1;
+      return entity.key === chosen || walk(children);
+    });
+  const listed = schemaOutline(report, Infinity).groups.some(({ nodes }) => {
+    if (nodes.length === 0) place += 1;
+    return walk(nodes);
+  });
+  return listed && place > limit ? limit + Math.ceil((place - limit) / step) * step : limit;
 }
 
 /** The first line with the worst issue, else the first; `null` with none. */
@@ -122,7 +144,7 @@ export function schemaVerdict(report: SchemaReport, worst: Exclude<SeoSeverity, 
   const optional = report.issues.filter((issue) => issue.ruleId === 'schema-recommended-missing').reduce((sum, issue) => sum + optionalProperties([issue]).length, 0);
   const parts = [
     ...(report.blockTotal > 0 ? [plural(report.blockTotal, 'block', 'blocks')] : []),
-    plural(report.entityCount, 'node', 'nodes'),
+    `${plural(report.entityCount, 'node', 'nodes')}${read === 'full' ? '' : ' read'}`,
     ...(optional > 0 ? [`${plural(optional, 'optional property', 'optional properties')} to consider`] : []),
   ];
   const clean = read !== 'full' ? 'No problems found in the part checked' : 'Structured data looks valid';
