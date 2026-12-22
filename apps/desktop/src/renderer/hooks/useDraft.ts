@@ -39,7 +39,8 @@ export interface StoredForm<T> {
 /**
  * A form that shows the stored setting and follows it (a save elsewhere, or the refresh after one here)
  * until it is edited; from then on it is the user's, through the answer of a save and the refresh after
- * it, until a save of what it holds. Edited back to the stored value with no save under way, it follows
+ * it, until a save of what it holds. `stored` is what main last said it holds: a save's answer changes it
+ * at once (`KeptChange`), not the refresh after it. Edited back to the stored value with no save under way, it follows
  * again. `key`: what the stored setting is, as text; `same`: whether the form shows it.
  */
 export function useStoredForm<T>(stored: T, key: string, same: (form: T, stored: T) => boolean): StoredForm<T> {

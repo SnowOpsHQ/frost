@@ -133,7 +133,10 @@ retention procedures of `packages/ipc-contract/src/projects-router.ts`; and the 
     the purge log (`PURGE_LOG_NOTE` under it once it is as long as `PURGE_LOG_LIMIT`).
   The preview and Purge now follow the **saved** policy: while the form shows another one, the preview
   says `UNSAVED_POLICY_PREVIEW` (`data-stale`) and Purge now is disabled until Save. Once a policy is
-  saved, the preview of the one before is gone at once ("Reading…" until its own is read).
+  saved (from main's answer on, before the project is read again), the preview of the one before is gone at
+  once ("Reading…" until its own is read): a preview is shown, and Purge now is offered, only when the
+  policy it was made for (`policy` in the answer) is the saved one. Save and Purge now wait while a save is
+  under way: which policy is stored is not known then.
 - After Purge now (and any change to the projects) the Changes panel reads its history and
   screenshots again.
 - The palette: "Purge this project now" (opens the sheet on the project's Settings) and "Compact the change

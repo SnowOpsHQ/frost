@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PROJECT_QUERY_MAX_CHARS } from '@app/specs/capture-db.spec';
 import {
   CAPTURE_RUN_NOTE,
@@ -33,6 +33,7 @@ import {
   rankCheckShown,
   refusalText,
   setTagsText,
+  type KeptChange,
   startRunText,
   tagEditorLabel,
   tagsFromText,
@@ -69,7 +70,13 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
 
 /** An entry's tags, edited inline: comma-separated, read as main reads them (`normalizeTags`). */
 function TagEditor({ label, tags, onSave, onDone, onCancel }: { readonly label: string; readonly tags: readonly string[]; readonly onSave: (tags: string[]) => Promise<boolean>; readonly onDone: () => void; readonly onCancel: () => void }) {
-  const { value: text, edit: setText, sent } = useDraft(tagsTextOf(tags));
+  const stored = tagsTextOf(tags);
+  const { value: text, edit: setText, set: showText, sent } = useDraft(stored);
+  // Not edited since it opened: it shows the tags as they are stored now.
+  const [unedited] = useState(sent);
+  useEffect(() => {
+    if (unedited()) showText(stored);
+  }, [stored, unedited, showText]);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const noteId = useId();
@@ -244,7 +251,7 @@ export function ProjectOverview({
   /** Whether the next run takes screenshots (the project view's, so another view does not reset it). */
   readonly screenshots: boolean;
   readonly onScreenshots: (on: boolean) => void;
-  readonly onChanged: () => void;
+  readonly onChanged: (kept?: KeptChange) => void;
   readonly onOpenUrl: (url: string) => void;
   readonly say: (text: string) => void;
 }) {
@@ -259,16 +266,16 @@ export function ProjectOverview({
   const field = (key: keyof QueryForm) => ({ value: form[key], onChange: (event: { target: { value: string } }) => queryDraft.edit((current) => ({ ...current, [key]: event.target.value })) });
 
   /** The project changed: the Changes panel's picker and the sheet read it again. */
-  const changed = () => {
+  const changed = (kept?: KeptChange) => {
     notifyProjectsChanged();
-    onChanged();
+    onChanged(kept);
   };
-  /** Runs a change, says its refusal (if any), and reads the project again. */
-  const change = async (answer: Promise<{ readonly status: string } | null>, done?: string) => {
+  /** Runs a change, says its refusal (if any), and reads the project again; `kept`: what it stored when it was not refused. */
+  const change = async (answer: Promise<{ readonly status: string } | null>, done?: string, kept?: KeptChange) => {
     const problem = refusalText(await answer);
     if (problem !== null) say(problem);
     else if (done) say(done);
-    changed();
+    changed(problem === null ? kept : undefined);
     return problem === null;
   };
 
@@ -297,7 +304,7 @@ export function ProjectOverview({
   };
   const setProfile = (choice: string) => {
     const profile = profileOfChoice(choice);
-    if (profile !== undefined) void change(ipc.projects.setRenderProfile.mutate({ projectId, profile }).catch(() => null));
+    if (profile !== undefined) void change(ipc.projects.setRenderProfile.mutate({ projectId, profile }).catch(() => null), undefined, { project: { renderProfile: profile } });
   };
   const capture = async () => {
     const answer = await ipc.projects.startRun.mutate({ projectId, screenshot: screenshots }).catch(() => null);
@@ -313,7 +320,7 @@ export function ProjectOverview({
   const saveTags = async (entryKind: EntryKind, entryId: string, tags: string[]): Promise<boolean> => {
     const answer = await projectsActions.setTags(projectId, entryKind, entryId, tags);
     say(setTagsText(answer));
-    onChanged();
+    onChanged(answer?.status === 'ok' ? { tags: { entryId, tags: answer.tags } } : undefined);
     return answer?.status === 'ok';
   };
   const choice = profileChoiceOf(project.renderProfile);

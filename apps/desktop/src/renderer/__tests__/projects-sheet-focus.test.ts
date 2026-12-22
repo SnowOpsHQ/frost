@@ -2,7 +2,8 @@
 // Spec: specs/projects.spec.ts (PROJECT_OVERVIEW_TEXT, PROJECTS_UNREAD_TEXT), specs/retention.spec.ts
 // Acceptance: specs/projects.feature.md (The sheet: Focus stays in the sheet, What was not read is said,
 // Late answers, Esc closes one thing at a time, The project shown is the one chosen): projects-focus-stays-in-the-sheet,
-// projects-unread-is-not-none, projects-late-answers, projects-esc-closes-one-thing, projects-esc-layers, projects-shows-the-chosen-project
+// projects-unread-is-not-none, projects-late-answers, projects-esc-closes-one-thing, projects-esc-layers, projects-shows-the-chosen-project,
+// projects-saved-is-saved; specs/retention.feature.md (The project view)
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { act, createElement } from 'react';
@@ -19,14 +20,17 @@ const fakes = vi.hoisted(() => ({
   list: vi.fn(), get: vi.fn(), runState: vi.fn(), create: vi.fn(), rename: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), remove: vi.fn(), startRun: vi.fn(), addCurrentPage: vi.fn(), addSearch: vi.fn(),
   retentionPreview: vi.fn(), usage: vi.fn(), purgeLog: vi.fn(), setRetention: vi.fn(), purgeNow: vi.fn(), compact: vi.fn(),
   setSite: vi.fn(), addCompetitor: vi.fn(), removeCompetitor: vi.fn(), setTags: vi.fn(), addSearches: vi.fn(), setFavorite: vi.fn(),
-  table: vi.fn(), copyCsv: vi.fn(), checkPlan: vi.fn(), checkProjectSearches: vi.fn(),
+  table: vi.fn(), copyCsv: vi.fn(), checkPlan: vi.fn(), checkProjectSearches: vi.fn(), setRenderProfile: vi.fn(), setCadence: vi.fn(),
 }));
+// The cadence row is behind the legal gate L1: shown only where a test asks for it.
+const gate = vi.hoisted(() => ({ cadence: false }));
+vi.mock('../projects-view', async (importOriginal) => ({ ...(await importOriginal<typeof import('../projects-view')>()), rankCheckShown: () => gate.cadence }));
 vi.mock('../ipc', () => {
-  const { setSite, addCompetitor, removeCompetitor, setTags, addSearches, setFavorite, table, copyCsv, checkPlan, checkProjectSearches, list, get, runState, retentionPreview, usage, purgeLog, ...mutations } = fakes;
+  const { setSite, addCompetitor, removeCompetitor, setTags, addSearches, setFavorite, setCadence, table, copyCsv, checkPlan, checkProjectSearches, list, get, runState, retentionPreview, usage, purgeLog, ...mutations } = fakes;
   const query = (fake: unknown) => ({ query: fake });
   return {
     rankingsActions: { table, copyCsv },
-    projectsActions: { setSite, addCompetitor, removeCompetitor, setTags, addSearches, setFavorite },
+    projectsActions: { setSite, addCompetitor, removeCompetitor, setTags, addSearches, setFavorite, setCadence },
     actions: { focusPage: vi.fn(async () => true), navigate: vi.fn(async () => true) },
     ipc: {
       dataSources: { checkPlan: query(checkPlan), checkProjectSearches: { mutate: checkProjectSearches }, serpProvider: query(vi.fn(async () => null)) },
@@ -39,6 +43,7 @@ vi.mock('../ipc', () => {
   };
 });
 
+const { UNSAVED_POLICY_PREVIEW } = await import('../projects-view');
 const { Projects } = await import('../components/changes/Projects');
 const { openProjects } = await import('../components/changes/projects-sheet');
 
@@ -89,6 +94,7 @@ async function openSheet(view: 'overview' | 'settings' | 'rankings' = 'overview'
 
 beforeEach(() => {
   for (const fake of [...Object.values(fakes), onClose]) fake.mockReset();
+  gate.cadence = false;
   stored = { projects: [summary(), summary({ id: P2, name: 'Blog' })], pages: [], competitors: [] };
   fakes.list.mockImplementation(async () => ({ projects: [...stored.projects] }));
   fakes.get.mockImplementation(async ({ projectId }: { projectId: string }) => {
@@ -96,7 +102,8 @@ beforeEach(() => {
     return project ? { project, pages: [...stored.pages], queries: [], competitors: [...stored.competitors] } : null;
   });
   fakes.runState.mockReturnValue(new Promise(() => undefined));
-  fakes.retentionPreview.mockResolvedValue(PLAN);
+  // Main previews the policy it holds.
+  fakes.retentionPreview.mockImplementation(async () => ({ ...PLAN, policy: stored.projects.find((project) => project.id === P1)?.retention ?? PLAN.policy }));
   fakes.usage.mockResolvedValue(null);
   fakes.purgeLog.mockResolvedValue({ entries: [] });
   fakes.table.mockResolvedValue({ status: 'ok', rows: [], truncated: false, retention: { mode: 'forever', value: null }, site: null, competitors: [], tags: [] });
@@ -216,7 +223,7 @@ describe('projects-focus-stays-in-the-sheet', () => {
     expect($('retention-save')!.getAttribute('aria-disabled')).toBe('true');
     await press($('retention-open')!);
     fakes.purgeNow.mockImplementation(async () => {
-      fakes.retentionPreview.mockResolvedValue({ ...PLAN, counts: { captures: 0, versions: 0, diffs: 0, screenshots: 0, readings: 0 } });
+      fakes.retentionPreview.mockResolvedValue({ ...PLAN, policy: { mode: 'versions', value: 3 }, counts: { captures: 0, versions: 0, diffs: 0, screenshots: 0, readings: 0 } });
       return { status: 'empty' };
     });
     await press($('retention-purge')!);
@@ -782,5 +789,186 @@ describe('projects-shows-the-chosen-project', () => {
     await chooseItem(P2);
     expect($('projects-detail-unread')).toBeNull();
     expect($('projects-detail-reading')).not.toBeNull();
+  });
+});
+
+// From main's answer on, what it kept is the stored value: here no refresh ever arrives after it.
+describe('projects-saved-is-saved', () => {
+  const aria = (testId: string) => $(testId)!.getAttribute('aria-disabled');
+  const mine = (testId: string) => host.querySelector<HTMLElement>(`[data-testid="projects-item"][data-project="${P1}"] [data-testid="${testId}"]`)!;
+  const choose = async (testId: string, value: string) => {
+    await act(async () => {
+      const element = $<HTMLSelectElement>(testId)!;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(element, value);
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flush();
+  };
+  /** Opens the sheet; every read of the project and the list after that never answers (`fails`: could not be read). */
+  const openOnce = async (view: 'overview' | 'settings', fails = false) => {
+    await openSheet(view);
+    fakes.get.mockImplementation(() => (fails ? Promise.resolve(null) : new Promise(() => undefined)));
+    fakes.list.mockImplementation(() => (fails ? Promise.resolve({ projects: [], unread: true }) : new Promise(() => undefined)));
+  };
+  const site = (domain: string, subdomains = true) => ({ domain, subdomains });
+
+  test.each([false, true])('a site saved, then its subdomains switched: the new site is written (the refresh fails: %s)', async (fails) => {
+    stored.projects = [summary({ site: site('old.com') })];
+    fakes.setSite.mockImplementation(async (_id: string, domain: string | null, subdomains: boolean) => ({ status: 'ok', site: domain === null ? null : site(domain, subdomains) }));
+    await openOnce('settings', fails);
+    await type('projects-site-input', 'new.com');
+    await press($('projects-site-save')!);
+    expect(status()).toBe(PROJECT_SETTINGS_TEXT.siteSaved);
+    expect(aria('projects-site-save')).toBe('true');
+    await press($('projects-site-subdomains')!);
+    expect(fakes.setSite).toHaveBeenLastCalledWith(P1, 'new.com', false);
+    expect($('projects-site-subdomains')!.getAttribute('aria-checked')).toBe('false');
+    await press($('projects-site-subdomains')!);
+    expect(fakes.setSite).toHaveBeenLastCalledWith(P1, 'new.com', true);
+    // The site before is another one now: it can be saved, and Clear is there only while a site is kept.
+    await type('projects-site-input', 'old.com');
+    expect(aria('projects-site-save')).toBeNull();
+    await press($('projects-site-clear')!);
+    expect($('projects-site-clear')).toBeNull();
+    fakes.setSite.mockClear();
+    await press($('projects-site-subdomains')!);
+    expect(fakes.setSite).not.toHaveBeenCalled();
+  });
+
+  test('a retention saved, then the one before typed: it is unsaved, and Purge now waits for a preview of the saved one', async () => {
+    await openOnce('settings');
+    await press($('retention-open')!);
+    expect(aria('retention-purge')).toBeNull();
+    const saved = deferred<unknown>();
+    fakes.setRetention.mockReturnValue(saved.promise);
+    await type('retention-value', '1');
+    await press($('retention-save')!);
+    // Which policy is stored is not known now: neither Save nor Purge now, also with the one before typed.
+    await type('retention-value', '5');
+    expect([aria('retention-save'), aria('retention-purge')]).toEqual(['true', 'true']);
+    await act(async () => saved.resolve({ status: 'ok' }));
+    await flush();
+    expect([aria('retention-save'), aria('retention-purge')]).toEqual([null, 'true']);
+    expect($('retention-preview')!.textContent).toBe(UNSAVED_POLICY_PREVIEW);
+    await type('retention-value', '1');
+    expect($('retention-preview')!.textContent).toBe('Reading…');
+    expect([aria('retention-save'), aria('retention-purge')]).toEqual(['true', 'true']);
+  });
+
+  test('a preview of another policy than the saved one is never shown, whenever it arrives', async () => {
+    const late = deferred<unknown>();
+    fakes.setRetention.mockImplementation(async ({ policy }: { policy: ProjectSummary['retention'] }) => {
+      stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, retention: policy } : project));
+      return { status: 'ok' };
+    });
+    await openSheet('settings');
+    await press($('retention-open')!);
+    // Made for Keep 5, it answers after Keep 1 was saved.
+    fakes.retentionPreview.mockReturnValue(late.promise);
+    await type('retention-value', '1');
+    await press($('retention-save')!);
+    await act(async () => late.resolve(PLAN));
+    await flush();
+    expect($('retention-preview')!.textContent).toBe('Reading…');
+    expect(aria('retention-purge')).toBe('true');
+    fakes.retentionPreview.mockResolvedValue({ ...PLAN, policy: { mode: 'versions', value: 1 }, counts: { ...PLAN.counts, captures: 9 } });
+    fakes.setFavorite.mockResolvedValue({ status: 'ok' });
+    await press(mine('projects-star'));
+    expect($('retention-preview')!.textContent).toContain('9 captures');
+    expect(aria('retention-purge')).toBeNull();
+  });
+
+  test('a save whose refresh fails: the figures are read again all the same', async () => {
+    await openOnce('settings', true);
+    await press($('retention-open')!);
+    fakes.setRetention.mockResolvedValue({ status: 'ok' });
+    fakes.retentionPreview.mockResolvedValue({ ...PLAN, policy: { mode: 'versions', value: 1 }, counts: { ...PLAN.counts, captures: 9 } });
+    await type('retention-value', '1');
+    await press($('retention-save')!);
+    expect($('retention-preview')!.textContent).toContain('9 captures');
+  });
+
+  test('a cadence set and put back, a render profile, competitors', async () => {
+    gate.cadence = true;
+    fakes.setCadence.mockResolvedValue({ status: 'ok' });
+    fakes.addCompetitor.mockResolvedValue({ status: 'added', competitor: { id: 'c1', domain: 'rival.com' } });
+    fakes.removeCompetitor.mockResolvedValue({ status: 'ok' });
+    fakes.setRenderProfile.mockResolvedValue({ status: 'ok' });
+    await openOnce('settings');
+    await choose('projects-cadence', 'weekly');
+    expect($<HTMLSelectElement>('projects-cadence')!.value).toBe('weekly');
+    await choose('projects-cadence', 'off');
+    expect(fakes.setCadence.mock.calls.map((call) => call[1])).toEqual(['weekly', 'off']);
+    await type('projects-competitor-input', 'rival.com');
+    await press($('projects-competitor-add')!);
+    expect(all('projects-competitor').map((entry) => entry.dataset['domain'])).toEqual(['rival.com']);
+    await press($('projects-competitor-remove')!);
+    expect(all('projects-competitor')).toEqual([]);
+    await press($('projects-view-overview')!);
+    const other = [...$<HTMLSelectElement>('projects-profile')!.options].at(-1)!.value;
+    await choose('projects-profile', other);
+    expect($<HTMLSelectElement>('projects-profile')!.value).toBe(other);
+    await choose('projects-profile', 'default');
+    expect(fakes.setRenderProfile).toHaveBeenLastCalledWith({ projectId: P1, profile: null });
+    expect($<HTMLSelectElement>('projects-profile')!.value).toBe('default');
+  });
+
+  test("an entry's tags, a name and a star, in an editor opened again too", async () => {
+    stored.pages = [page('a')];
+    await openOnce('overview');
+    fakes.setTags.mockResolvedValue({ status: 'ok', tags: ['tea'] });
+    await press($('projects-page-tags-edit')!);
+    await type('projects-tags-input', 'Tea');
+    await press($('projects-tags-save')!);
+    await press($('projects-page-tags-edit')!);
+    expect($<HTMLInputElement>('projects-tags-input')!.value).toBe('tea');
+    // Opened before the answer, and not edited: it shows what was kept.
+    const tags = deferred<unknown>();
+    fakes.setTags.mockReturnValue(tags.promise);
+    await type('projects-tags-input', 'tea, cups');
+    await press($('projects-tags-save')!);
+    await press($('projects-tags-cancel')!);
+    await press($('projects-page-tags-edit')!);
+    expect($<HTMLInputElement>('projects-tags-input')!.value).toBe('tea');
+    await act(async () => tags.resolve({ status: 'ok', tags: ['cups', 'tea'] }));
+    await flush();
+    expect($<HTMLInputElement>('projects-tags-input')!.value).toBe('cups, tea');
+
+    const renamed = deferred<unknown>();
+    fakes.rename.mockReturnValue(renamed.promise);
+    await press(mine('projects-rename'));
+    await type('projects-rename-input', ' Store ');
+    await press($('projects-rename-save')!);
+    await act(async () => void $('projects-rename-input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await flush();
+    await press(mine('projects-rename'));
+    expect($<HTMLInputElement>('projects-rename-input')!.value).toBe('Shop');
+    await act(async () => renamed.resolve({ status: 'ok' }));
+    await flush();
+    expect($<HTMLInputElement>('projects-rename-input')!.value).toBe('Store');
+    expect($('projects-name')!.textContent).toBe('Store');
+
+    fakes.setFavorite.mockResolvedValue({ status: 'ok' });
+    await press(mine('projects-star'));
+    await press(mine('projects-star'));
+    expect(fakes.setFavorite.mock.calls.map((call) => call[1])).toEqual([true, false]);
+  });
+
+  test('a read of the project begun before the answer does not put the value before it back', async () => {
+    stored.projects = [summary({ site: site('old.com') })];
+    await openSheet('settings');
+    const before = deferred<unknown>();
+    fakes.get.mockReturnValueOnce(before.promise);
+    fakes.setFavorite.mockResolvedValue({ status: 'ok' });
+    await press(mine('projects-star'));
+    fakes.setSite.mockResolvedValue({ status: 'ok', site: site('new.com') });
+    fakes.get.mockReturnValue(new Promise(() => undefined));
+    await type('projects-site-input', 'new.com');
+    await press($('projects-site-save')!);
+    await act(async () => before.resolve({ project: stored.projects[0]!, pages: [], queries: [], competitors: [] }));
+    await flush();
+    expect($<HTMLInputElement>('projects-site-input')!.value).toBe('new.com');
+    await press($('projects-site-subdomains')!);
+    expect(fakes.setSite).toHaveBeenLastCalledWith(P1, 'new.com', false);
   });
 });

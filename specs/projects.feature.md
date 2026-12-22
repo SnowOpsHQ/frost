@@ -523,7 +523,16 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   that a later one overtook changes nothing, so a deleted project never comes back. A project that moves in the list (starred, renamed) keeps the focus its control had (e2e
   `projects-focus-follows-a-moved-project`). A "Check via API" that ends after its view was left reads the
   project again.
+- **Saved is saved.** From the moment main says a change was kept, that is the stored value (`KeptChange`),
+  before the project is read again and also when that read fails: the site, "Include subdomains", the
+  retention, the cadence, the render profile, the competitors, an entry's tags, a name and a star. What is
+  written next, and whether a form is unsaved, go by it, so no control writes the value before it back. A read
+  of the project or the list begun before the answer changes nothing. A rename or a tag editor opened before
+  the answer, and not edited, shows it too.
 
+- **Scenario: projects-saved-is-saved** — with the refresh still under way: a site saved, then its
+  subdomains switched, keeps the new site; a retention put back to the one before can be saved; and the same
+  for each of the others. (`projects-sheet-focus.test.ts`)
 - **Scenario: projects-focus-stays-in-the-sheet**, **projects-unread-is-not-none**, **projects-late-answers**,
   **projects-esc-closes-one-thing**, **projects-esc-layers**, **projects-shows-the-chosen-project** — the rules above, control by control. (`renderer/__tests__/projects-sheet-focus.test.ts`)
 - **Scenario: overview-says-what-it-holds** — the figures, the one table (pages, then searches) with each

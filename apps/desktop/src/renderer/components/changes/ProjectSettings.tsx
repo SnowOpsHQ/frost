@@ -20,6 +20,7 @@ import {
   siteFormOf,
   siteFromForm,
   siteText,
+  type KeptChange,
   type SiteForm,
 } from '../../projects-view';
 import { WaitButton } from '../WaitButton';
@@ -45,7 +46,7 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
   );
 }
 
-function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummary; readonly onChanged: () => void; readonly say: (text: string) => void }) {
+function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummary; readonly onChanged: (kept?: KeptChange) => void; readonly say: (text: string) => void }) {
   const id = useId();
   // The form shows the stored site, and follows it (a save elsewhere) until a domain is typed.
   const { form, edit, save: keep } = useStoredForm<SiteForm>(siteFormOf(project.site), project.site?.domain ?? '', (now, stored) => now.domain.trim() === stored.domain);
@@ -58,7 +59,7 @@ function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummar
     try {
       const answer = await projectsActions.setSite(project.id, domain, withSubdomains);
       say(siteText(answer));
-      if (answer?.status === 'ok') onChanged();
+      if (answer?.status === 'ok') onChanged({ project: { site: answer.site } });
       return answer;
     } finally {
       setSaving(false);
@@ -145,7 +146,7 @@ function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummar
   );
 }
 
-function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly projectId: string; readonly competitors: readonly ProjectCompetitor[]; readonly onChanged: () => void; readonly say: (text: string) => void }) {
+function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly projectId: string; readonly competitors: readonly ProjectCompetitor[]; readonly onChanged: (kept?: KeptChange) => void; readonly say: (text: string) => void }) {
   const id = useId();
   const { value: input, edit: setInput, set: resetInput, sent } = useDraft('');
   const [busy, setBusy] = useState(false);
@@ -161,7 +162,7 @@ function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly p
       const answer = await projectsActions.addCompetitor(projectId, parsed.domain);
       say(addCompetitorText(answer, competitors));
       if (answer?.status === 'added' && untouched()) resetInput('');
-      onChanged();
+      onChanged(answer?.status === 'added' ? { competitors: [...competitors.filter((entry) => entry.id !== answer.competitor.id), answer.competitor] } : undefined);
     } finally {
       setBusy(false);
     }
@@ -170,8 +171,9 @@ function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly p
     // One remove at a time: Remove waits until main answered.
     setRemoving(true);
     try {
-      say(removeCompetitorText(await projectsActions.removeCompetitor(projectId, competitor.id)));
-      onChanged();
+      const answer = await projectsActions.removeCompetitor(projectId, competitor.id);
+      say(removeCompetitorText(answer));
+      onChanged(answer?.status === 'ok' ? { competitors: competitors.filter((entry) => entry.id !== competitor.id) } : undefined);
     } finally {
       setRemoving(false);
     }
@@ -224,7 +226,7 @@ function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly p
   );
 }
 
-function CadenceRow({ project, onChanged, say }: { readonly project: ProjectSummary; readonly onChanged: () => void; readonly say: (text: string) => void }) {
+function CadenceRow({ project, onChanged, say }: { readonly project: ProjectSummary; readonly onChanged: (kept?: KeptChange) => void; readonly say: (text: string) => void }) {
   const id = useId();
   const [saving, setSaving] = useState(false);
   const choose = async (value: string) => {
@@ -233,8 +235,9 @@ function CadenceRow({ project, onChanged, say }: { readonly project: ProjectSumm
     setSaving(true);
     try {
       // Main may ask the disclosure first; Cancel changes nothing, and the menu shows the stored cadence again.
-      say(cadenceText(await projectsActions.setCadence(project.id, cadence)));
-      onChanged();
+      const answer = await projectsActions.setCadence(project.id, cadence);
+      say(cadenceText(answer));
+      onChanged(answer?.status === 'ok' ? { project: { cadence } } : undefined);
     } finally {
       setSaving(false);
     }
@@ -243,8 +246,9 @@ function CadenceRow({ project, onChanged, say }: { readonly project: ProjectSumm
     if (saving || project.cadence === 'off') return;
     setSaving(true);
     try {
-      say(refusalText(await projectsActions.setAutoCapture(project.id, on)) ?? CADENCE_TEXT.saved);
-      onChanged();
+      const answer = await projectsActions.setAutoCapture(project.id, on);
+      say(refusalText(answer) ?? CADENCE_TEXT.saved);
+      onChanged(answer?.status === 'ok' ? { project: { autoCapture: on } } : undefined);
     } finally {
       setSaving(false);
     }
@@ -294,8 +298,8 @@ export function ProjectSettings({
   /** This project's run is under way: it is not deleted meanwhile. */
   readonly deleteDisabled: boolean;
   readonly onDelete: () => void;
-  /** Reads the project again (and the Changes panel's picker with it). */
-  readonly onChanged: () => void;
+  /** Shows what main kept, and reads the project again (and the Changes panel's picker with it). */
+  readonly onChanged: (kept?: KeptChange) => void;
   /** Says a line in the sheet's status. */
   readonly say: (text: string) => void;
 }) {

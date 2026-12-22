@@ -40,6 +40,8 @@ import {
   refusalText,
   runActive,
   runProgressText,
+  withKept,
+  type KeptChange,
 } from '../../projects-view';
 import { tablistFocusTarget } from '../../tablist-keys';
 import { Compare } from './Compare';
@@ -147,15 +149,22 @@ function ProjectItem({
   const due = rankCheckShown() ? dueLabel(project) : null;
   const dueId = useId();
   const [renaming, setRenaming] = useState(false);
-  const { value: name, edit: setName, sent: sentName } = useDraft(project.name);
+  const { value: name, edit: setName, set: showName, sent: sentName } = useDraft(project.name);
+  /** Whether the open form was left alone since it opened. */
+  const unedited = useRef<() => boolean>(() => false);
   const renameButton = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
   /** The form closes: focus goes back to Rename. */
   const refocus = useRef(false);
   const open = () => {
     setName(project.name);
+    unedited.current = sentName();
     setRenaming(true);
   };
+  // Not edited: it shows the name as it is stored now.
+  useEffect(() => {
+    if (unedited.current()) showName(project.name);
+  }, [project.name, showName]);
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const sent = form.current;
@@ -311,6 +320,7 @@ function ViewSwitch({ view, panelId, onView }: { readonly view: ProjectViewId; r
 
 function ProjectView({
   detail,
+  readKey,
   run,
   tab,
   view,
@@ -321,11 +331,14 @@ function ProjectView({
   say,
 }: {
   readonly detail: NonNullable<ProjectDetail>;
+  /** Changes with each read of the project that ended, read or not: the views read theirs again. */
+  readonly readKey: unknown;
   readonly view: ProjectViewId;
   readonly onView: (view: ProjectViewId) => void;
   readonly run: RunState | null;
   readonly tab: TabState | undefined;
-  readonly onChanged: () => void;
+  /** Something changed: shows what main kept (if it said), and reads the project again. */
+  readonly onChanged: (kept?: KeptChange) => void;
   readonly onDeleted: () => void;
   readonly onOpenUrl: (url: string) => void;
   readonly say: (text: string) => void;
@@ -372,18 +385,18 @@ function ProjectView({
       {mine && run ? <RunProgress run={run} onCancel={() => void ipc.projects.cancelRun.mutate().catch(() => false)} /> : null}
 
       <div className="projects-view-panel" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${view}`} data-testid="projects-view-panel">
-        {view === 'rankings' ? <Rankings projectId={projectId} refreshKey={detail} busy={busy} onOpenUrl={onOpenUrl} say={say} onChecked={onChanged} onOpenSettings={project.unfiled ? undefined : openSettings} /> : null}
-        {view === 'compare' ? <Compare projectId={projectId} refreshKey={detail} /> : null}
+        {view === 'rankings' ? <Rankings projectId={projectId} refreshKey={readKey} busy={busy} onOpenUrl={onOpenUrl} say={say} onChecked={onChanged} onOpenSettings={project.unfiled ? undefined : openSettings} /> : null}
+        {view === 'compare' ? <Compare projectId={projectId} refreshKey={readKey} /> : null}
         {view === 'settings' ? (
           <ProjectSettings
             project={project}
             competitors={competitors}
-            onChanged={() => {
+            onChanged={(kept) => {
               notifyProjectsChanged();
-              onChanged();
+              onChanged(kept);
             }}
             say={say}
-            keep={<Retention projectId={projectId} retention={project.retention} refreshKey={detail} busy={busy} say={say} onChanged={onChanged} />}
+            keep={<Retention projectId={projectId} retention={project.retention} refreshKey={readKey} busy={busy} say={say} onChanged={onChanged} />}
             deleteDisabled={mine && busy}
             onDelete={() => void remove()}
           />
@@ -448,7 +461,20 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
       });
   }, []);
   const [generation, setGeneration] = useState(0);
-  const reload = useCallback(() => setGeneration((n) => n + 1), []);
+  /** The reads of the project begun, and how many ended (read or not). */
+  const detailReads = useRef(0);
+  const [readKey, setReadKey] = useState(0);
+  const reload = useCallback(() => {
+    // The reads under way were begun before what changed: they say what was.
+    listReads.current += 1;
+    detailReads.current += 1;
+    setGeneration((n) => n + 1);
+  }, []);
+  /** Shows what main kept of `projectId` as stored, at once: the refresh may be late, or fail. */
+  const keep = useCallback((projectId: string, kept: KeptChange) => {
+    setDetail((current) => (current?.project.id === projectId ? withKept(current, kept) : current));
+    setProjects((listed) => listed?.map((project) => (project.id === projectId ? { ...project, ...kept.project } : project)) ?? null);
+  }, []);
 
   useEffect(() => {
     loadList();
@@ -471,18 +497,19 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   useEffect(() => {
     if (selected === null) return;
     setLastOpenedProject(selected);
-    let live = true;
+    const mine = ++detailReads.current;
     void ipc.projects.get
       .query({ projectId: selected })
       .catch(() => null)
       .then((answer) => {
-        if (!live) return;
+        if (detailReads.current !== mine) return;
+        setReadKey((n) => n + 1);
         setMissingId(answer === null ? selected : null);
         // Not read again: this project's earlier answer stays, never another's.
         setDetail((current) => answer ?? (current?.project.id === selected ? current : undefined));
       });
     return () => {
-      live = false;
+      detailReads.current += 1;
     };
   }, [selected, generation]);
   // A run of the shown project that ends (or captures a target): read the project again, once per
@@ -531,6 +558,8 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     const answer = await ipc.projects.rename.mutate({ projectId: project.id, name }).catch(() => null);
     const problem = refusalText(answer);
     sayOf(project)(problem ?? 'Renamed.');
+    // As main keeps it: trimmed.
+    if (problem === null) keep(project.id, { project: { name: name.trim() } });
     notifyProjectsChanged();
     reload();
     return problem === null;
@@ -550,7 +579,9 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     reload();
   };
   const favorite = async (project: ProjectSummary, next: boolean) => {
-    sayOf(project)(favoriteText(await projectsActions.setFavorite(project.id, next), next));
+    const answer = await projectsActions.setFavorite(project.id, next);
+    sayOf(project)(favoriteText(answer, next));
+    if (answer?.status === 'ok') keep(project.id, { project: { favorite: next } });
     reload();
   };
   const choose = (projectId: string) => {
@@ -651,11 +682,15 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
               <ProjectView
                 key={current.project.id}
                 detail={current}
+                readKey={readKey}
                 run={run}
                 tab={tab}
                 view={view}
                 onView={setView}
-                onChanged={reload}
+                onChanged={(kept) => {
+                  if (kept) keep(current.project.id, kept);
+                  reload();
+                }}
                 onDeleted={() => {
                   // "Capture project now" no longer offers it.
                   if (lastOpenedProject() === current.project.id) setLastOpenedProject(undefined);

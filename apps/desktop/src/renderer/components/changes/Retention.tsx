@@ -14,8 +14,10 @@ import {
   retentionFormOf,
   retentionFromForm,
   retentionNote,
+  samePolicy,
   usageRows,
   usageSummary,
+  type KeptChange,
   type RetentionForm,
 } from '../../projects-view';
 import { notifyProjectsChanged } from './projects-sheet';
@@ -52,24 +54,25 @@ export function Retention({
   /** A capture run is under way (Purge now and Compact wait). */
   readonly busy: boolean;
   readonly say: (text: string) => void;
-  /** Reads the project again (and so changes `refreshKey`). */
-  readonly onChanged: () => void;
+  /** Shows what main kept, and reads the project again (and so changes `refreshKey`, also when that read fails). */
+  readonly onChanged: (kept?: KeptChange) => void;
 }) {
   const id = useId();
   // The form shows the saved policy, as main answers it, and follows it until another one is typed.
   const policyKey = `${retention.mode} ${retention.value ?? ''}`;
   const { form, edit, save: keep } = useStoredForm<RetentionForm>(retentionFormOf(retention), policyKey, (now) => !retentionFormChanged(now, retention));
-  const [preview, setPreview] = useState<RetentionPreviewAnswer | null | undefined>(undefined);
+  const [read, setRead] = useState<RetentionPreviewAnswer | null | undefined>(undefined);
+  // Only of the saved policy: one made for another says what this one would not remove.
+  const preview = read?.status === 'ok' && !samePolicy(read.policy, retention) ? undefined : read;
   const [usage, setUsage] = useState<UsageAnswer | null | undefined>(undefined);
   const [entries, setEntries] = useState<PurgeLogEntry[] | null | undefined>(undefined);
   const [compacted, setCompacted] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState(false);
+  /** Which policy is stored is not known until main answers. */
+  const [saving, setSaving] = useState(false);
   const [generation, setGeneration] = useState(0);
   const refresh = useCallback(() => setGeneration((n) => n + 1), []);
-
-  // Another policy is saved: the preview shown was of the one before.
-  useEffect(() => setPreview(undefined), [policyKey]);
 
   useEffect(() => {
     let live = true;
@@ -79,7 +82,7 @@ export function Retention({
       ipc.projects.purgeLog.query({ projectId }).catch(() => null),
     ]).then(([nextPreview, nextUsage, log]) => {
       if (!live) return;
-      setPreview(nextPreview);
+      setRead(nextPreview);
       setUsage(nextUsage);
       setEntries(log === null || log.unread ? null : log.entries);
     });
@@ -94,11 +97,13 @@ export function Retention({
     const parsed = retentionFromForm(form);
     if ('problem' in parsed) return say(parsed.problem);
     const kept = keep();
+    setSaving(true);
     const answer = await ipc.projects.setRetention.mutate({ projectId, policy: parsed.policy }).catch(() => null);
+    setSaving(false);
     kept(answer?.status === 'ok' ? retentionFormOf(parsed.policy) : null);
     say(answer === null ? 'The policy could not be saved. Try again.' : answer.status === 'ok' ? 'Retention saved.' : RETENTION_REFUSAL_MESSAGES[answer.reason]);
     // The project is read again, and with it (`refreshKey`) these figures: once.
-    onChanged();
+    onChanged(answer?.status === 'ok' ? { project: { retention: parsed.policy } } : undefined);
   };
   /** Runs `run` with the buttons waiting and says its outcome; then `reread` (if any) reads the figures again. */
   const act = async (run: () => Promise<string>, reread?: () => void) => {
@@ -172,7 +177,7 @@ export function Retention({
                 onChange={(event) => edit((current) => ({ ...current, value: event.target.value }))}
               />
             ) : null}
-            <WaitButton type="submit" className="projects-small-button" data-testid="retention-save" waiting={!unsaved}>
+            <WaitButton type="submit" className="projects-small-button" data-testid="retention-save" waiting={saving || !unsaved}>
               Save
             </WaitButton>
           </form>
@@ -193,7 +198,7 @@ export function Retention({
                 <p className="retention-preview" data-testid="retention-preview" data-stale={unsaved ? 'true' : undefined}>
                   {unsaved ? UNSAVED_POLICY_PREVIEW : preview === undefined ? 'Reading…' : previewText(preview)}
                 </p>
-                <WaitButton type="button" className="projects-small-button projects-danger" data-testid="retention-purge" waiting={busy || working || unsaved || nothing || preview?.status !== 'ok'} onClick={() => void purge()}>
+                <WaitButton type="button" className="projects-small-button projects-danger" data-testid="retention-purge" waiting={busy || working || saving || unsaved || nothing || preview?.status !== 'ok'} onClick={() => void purge()}>
                   Purge now…
                 </WaitButton>
               </div>

@@ -34,6 +34,7 @@ import {
   type BulkSearchesInput,
   type ProjectChangeAnswer,
   type ProjectCompetitor,
+  type ProjectDetail,
   type ProjectRefusal,
   type ProjectSite,
   type ProjectSort,
@@ -374,6 +375,22 @@ export function siteText(answer: SetSiteAnswer | null): string {
   return answer.site === null ? PROJECT_SETTINGS_TEXT.siteCleared : PROJECT_SETTINGS_TEXT.siteSaved;
 }
 
+/**
+ * What main answered it kept: from then on it is the stored value, before the project is read again
+ * (acceptance `projects.feature.md`, Saved is saved). `tags`: of the page or saved search `entryId`.
+ */
+export interface KeptChange {
+  readonly project?: Partial<ProjectSummary>;
+  readonly competitors?: readonly ProjectCompetitor[];
+  readonly tags?: { readonly entryId: string; readonly tags: readonly string[] };
+}
+
+/** The project as it was read, with what main kept since. */
+export function withKept(detail: NonNullable<ProjectDetail>, { project, competitors, tags }: KeptChange): NonNullable<ProjectDetail> {
+  const tagged = <E extends { readonly id: string; tags: string[] }>(entries: E[]): E[] => (tags === undefined ? entries : entries.map((entry) => (entry.id === tags.entryId ? { ...entry, tags: [...tags.tags] } : entry)));
+  return { ...detail, project: { ...detail.project, ...project }, competitors: competitors === undefined ? detail.competitors : [...competitors], pages: tagged(detail.pages), queries: tagged(detail.queries) };
+}
+
 /** Whether the project has a Settings form (Unfiled has no site or competitors). */
 export const settingsAvailable = (project: Pick<ProjectSummary, 'unfiled'>): boolean => !project.unfiled;
 
@@ -555,6 +572,9 @@ export function retentionFormChanged(form: RetentionForm, saved: { readonly mode
   if (form.mode !== saved.mode) return true;
   return form.mode !== 'forever' && form.value.trim() !== String(saved.value ?? '');
 }
+
+/** Whether they are the same policy. */
+export const samePolicy = (a: { readonly mode: RetentionMode; readonly value: number | null }, b: { readonly mode: RetentionMode; readonly value: number | null }): boolean => a.mode === b.mode && a.value === b.value;
 
 /** Said in place of the preview while the form is not saved. */
 export const UNSAVED_POLICY_PREVIEW = 'Save the policy first: Purge now follows the saved policy.' as const;
