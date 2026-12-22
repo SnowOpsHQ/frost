@@ -455,7 +455,7 @@ export interface LoadsBefore {
  *   `reducedMotion` (`no-preference` when not); an upper-bound width (`max-width`, `width <`, `width <=`) when
  *   `narrow` names `viewport` or `*`; `screen` and `all` always; features joined by `and` must all hold;
  * - `@container <name> (<upper-bound width>)`: when `narrow` names the container or `*` (`not`, `and`, `or` and
- *   `none` are never a container's name);
+ *   `none` are never a container's name); `@container <name> (<upper-bound height>)`: when it names `<name>:short` or `*`;
  * - `@supports (<property>: <value>)`: always (the renderer runs in one engine, Electron's Chromium, which a
  *   feature query is written for); `@supports not (<property>: <value>)`: never;
  * - `@keyframes`: never (its blocks are keyframes, not elements);
@@ -472,7 +472,7 @@ export interface LoadsBefore {
 export interface CascadeContext {
   readonly name: string;
   readonly reducedMotion?: boolean;
-  /** The containers (by name; `viewport` for `@media` widths; `*` for all) narrower than every query on them. */
+  /** The containers (by name; `viewport` for `@media` widths; `*` for all) narrower than every query on them; `<name>:short`: a container shorter than every query on its height. */
   readonly narrow?: readonly string[];
 }
 
@@ -517,11 +517,10 @@ export const FORCED_COLOURS_BUSY = [
     element: ['.settings-button', '.settings-button-primary', '.settings-button:disabled', '.settings-button-primary:disabled'],
     why: 'a disabled primary Settings button',
   },
-  { stylesheet: 'help.css', element: ['.diagnostics-save', ".diagnostics-save[aria-disabled='true']"], why: 'Export Diagnostics\' Save… while it saves' },
-  { stylesheet: 'help.css', element: ['.diagnostics-save', '.diagnostics-save:disabled'], why: 'Export Diagnostics\' Save…, disabled' },
   // The browser chrome: a disabled tool (Back, Forward, Reload with no page) is --text-faint at half strength, where it faded.
   { stylesheet: 'styles.css', element: ['.tool', '.tool:disabled'], why: 'a disabled toolbar tool (Back or Forward with nowhere to go)' },
   { stylesheet: 'styles.css', element: ['.prompt-button', '.prompt-button:disabled'], why: 'the permission prompt\'s Allow and Block before they arm, and once answered' },
+  { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-disabled='true']"], why: 'a status bar button with nothing to do (the zoom at its end, Run the audit again while it is asked)' },
   // Overview: a severity with no finding is a dimmed pill (--text-faint, where it faded); forced colours mark it GrayText, text and edge.
   { stylesheet: 'styles.css', element: ['.seo-count', ".seo-count[data-count='0']"], why: 'Overview\'s count pill for a severity with no finding ("0 errors")' },
   // The panels' shared controls (Links, Images, Social and Schema's PR): disabled, they are --text-faint
@@ -544,7 +543,8 @@ export const FORCED_COLOURS_BUSY = [
   { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], why: 'About frost’s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], why: 'the update notice\'s Download or Show file while its step runs' },
   { stylesheet: 'styles.css', element: ['.find-tool', '.find-tool:disabled'], why: 'the find bar\'s Previous and Next with no match' },
-  { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
+  { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
+  { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']"], why: 'the Issues details\' Previous or Next at an end of the list (aria-disabled, still focusable)' },
   // Compliance (Indexability, Page Speed and Compliance's PR): an impact with no violated rule is a
   // dimmed tile (--text-faint, where its tinted edge and fill went), as Overview's zero-count pill.
   { stylesheet: 'styles.css', element: ['.seo-a11y-tally-item', ".seo-a11y-tally-item[data-count='0']"], why: 'the accessibility tally\'s tile for an impact with no violated rule ("0 Minor")' },
@@ -609,6 +609,7 @@ export const FORCED_COLOURS_PRESSED = [
   { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='on']"], why: 'the address bar\'s render control, on (a profile or an override)' },
   { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='failed']"], why: 'the address bar\'s render control, failed (its warning mark says so too)' },
   { stylesheet: 'styles.css', element: ['.status-render-profile', ".status-render-profile[aria-expanded='true']"], why: 'the status bar\'s render chips, pressed (they toggle the notes row; it is open)' },
+  { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-pressed='true']"], why: 'the status bar\'s SEO Devtools switch, pressed (the drawer is open)' },
   // The panels' shared controls (Links, Images, Social and Schema's PR): pressed is a fill (--accent-soft,
   // or the chosen segment's raised --bg-surface), which forced colours replace.
   { stylesheet: 'styles.css', element: ['.seo-toggle', ".seo-toggle[aria-pressed='true']"], why: 'a panel toggle, pressed (Highlight on page, Broken only)' },
@@ -616,7 +617,7 @@ export const FORCED_COLOURS_PRESSED = [
   { stylesheet: 'styles.css', element: ['.seo-chip-button', ".seo-chip-button[aria-pressed='true']"], why: 'a filter chip, pressed (Images\' filters)' },
   // The rest of the browser chrome: a pressed or selected item drawn as the canvas's segmented control's (--bg-surface, --e-raised).
   { stylesheet: 'styles.css', element: ['.find-tool', ".find-case[aria-pressed='true']"], why: 'the find bar\'s Match case, pressed' },
-  { stylesheet: 'styles.css', element: ['.devtools-tab', ".devtools-tab[aria-selected='true']"], why: 'the DevTools drawer\'s selected tab' },
+  { stylesheet: 'devtools.css', element: ['.devtools-tab', ".devtools-tab[aria-selected='true']"], why: 'the DevTools drawer\'s selected tab' },
   { stylesheet: 'styles.css', element: ['.seo-ngram-highlight', ".seo-ngram-highlight[aria-pressed='true']"], why: 'Content: an n-gram row\'s highlight button, pressed (the page shows that phrase)' },
   // Settings › History (UI polish round 2): the chosen retention, raised as the canvas's chosen segment.
   { stylesheet: 'settings.css', element: ['.settings-segment', ".settings-segment[aria-checked='true']"], why: 'the chosen History retention (its raised --bg-surface segment)' },
@@ -775,9 +776,9 @@ export const SIGNAL_SURFACES = [
   // The parts surfaces share (specs/surface-parts.feature.md): every rule of surfaces.css.
   { name: 'shared parts', stylesheet: 'surfaces.css', classes: ['.row-card-*', '.status-mark'] },
   // The new-tab view (specs/browser-chrome.feature.md, browser-polish.feature.md): `.start`, `.start-mark`,
-  // `.start-wordmark`, `.start-search`, `.start-search-field`, `.start-search-input`, then "Jump back in": `.jump`, `.jump-title`, `.jump-tile`, `.jump-monogram`, ….
+  // `.start-wordmark`, `.start-search`, `.start-search-field`, `.start-search-input`; then start.css: `.start-tools` and "Jump back in" (`.jump`, `.jump-title`, `.jump-tile`, `.jump-audit`, …).
   { name: 'new tab', stylesheet: 'styles.css', selectorPrefix: '.start' },
-  { name: 'new tab: Jump back in', stylesheet: 'styles.css', selectorPrefix: '.jump' },
+  { name: 'new tab: tools and Jump back in', stylesheet: 'start.css', classes: ['.start-tools', '.jump-*'] },
   // Every rule in the panel's own stylesheet (specs/agent-panel.feature.md, agent-styles-are-delimited).
   { name: 'agent panel', stylesheet: 'components/agent/agent.css', selectorPrefix: '.agent' },
   // Settings (specs/account-settings.feature.md and each section's spec): every rule of its four stylesheets.
@@ -846,8 +847,7 @@ export const SIGNAL_SURFACES = [
   // area and the sheets above it, layout only). Not the shared `.icon` and `.visually-hidden`, nor the new tab's view, the error
   // panels, the render profile's parts, the find bar, History and the update notice: their own entries
   // below. Some of their rules name a chrome class, so this entry checks those too:
-  // `.status-render-profile + .status-zoom` and the `.page-column … > .page-area` rules of History,
-  // Projects and the shot editor (layout only).
+  // the `.page-column … > .page-area` rules of History, Projects and the shot editor (layout only).
   {
     name: 'browser chrome',
     stylesheet: 'styles.css',
@@ -878,6 +878,7 @@ export const SIGNAL_SURFACES = [
       '.tab-close',
       '.new-tab',
       '.nav-buttons',
+      '.nav-group',
       '.chrome-tools',
       '.tool',
       '.sidebar-toggle',
@@ -889,11 +890,17 @@ export const SIGNAL_SURFACES = [
       // The status bar
       '.status-bar',
       '.status-text',
-      '.status-zoom',
       '.status-notice',
       '.connection-*',
     ],
     keyframes: ['tab-spin', 'progress-slide', 'prompt-in'],
+  },
+  // The page's audit result in those rows, the address at rest, the tabs' track and the status bar's groups
+  // (specs/tabs.feature.md; browser-chrome.feature.md, The status bar).
+  {
+    name: 'browser chrome: audit result and status groups',
+    stylesheet: 'chrome.css',
+    classes: ['.page-header', '.address-*', '.tab', '.tab-audit-*', '.status-*', '.connection-dot'],
   },
   // The SEO panels' interiors, one entry per panel, under the `.seo` prefix the frame and every panel
   // share, so each lists its classes. Overview (specs/seo-sidebar.feature.md, Sidebar: Overview): the
@@ -1057,7 +1064,7 @@ export const SIGNAL_SURFACES = [
     classes: ['.render-*', '.tab-profile-*', '.status-render-profile-*', '.status-tab-overrides'],
   },
   // The SEO devtools drawer (specs/devtools.feature.md, components/devtools/).
-  { name: 'DevTools drawer', stylesheet: 'styles.css', selectorPrefix: '.devtools' },
+  { name: 'DevTools drawer', stylesheet: 'devtools.css', selectorPrefix: '.devtools' },
   // The find bar (specs/browser-polish.feature.md), a band.
   { name: 'find bar', stylesheet: 'styles.css', selectorPrefix: '.find' },
   // The History sheet (specs/browser-polish.feature.md).
@@ -1383,15 +1390,8 @@ export const CONTRAST_PAIRS = [
     why: 'the palette\'s confirm step: its icon (--accent on an --accent-soft tile) (graphics, 3:1)',
   },
   // The new-tab view (its surface PR). Already covered above: the wordmark, hint, "Jump back in" title,
-  // a tile's label and host on --bg-surface (--text, --text-muted, --text-faint at 12px)
-  // and a hovered tile's --accent ring. New with it:
-  {
-    fg: '--accent',
-    bg: '--accent-soft',
-    over: '--bg-surface',
-    min: 4.5,
-    why: 'a "Jump back in" tile\'s monogram: its letter (13px, --accent) on an --accent-soft tile (was --jump-monogram-bg) (4.5:1)',
-  },
+  // a tile's label, address and audit result on --bg-surface (--text, --text-muted, the status marks)
+  // and a hovered tile's --accent ring.
   // The agent panel (its surface PR). Already covered above: body and muted text on the sheet and on
   // its cards (--bg-sheet, --bg-surface), code on --bg-subtle, your messages (--text on --accent-soft
   // over --bg-sheet), a search match on the selected chat (--text-muted on --bg-surface), links on the
@@ -1419,7 +1419,7 @@ export const CONTRAST_PAIRS = [
   // on --bg-hover over the sheet), buttons hovered (over --bg-surface), a checked choice (--text and
   // --text-muted on --accent-soft over a card), the avatar (--accent on --accent-soft over a card), the
   // plan chip (--text-muted on --bg-subtle), notices (--warn-ink on --warn-soft over the sheet and a
-  // card), errors (--danger-ink on the sheet and a card) and the diagnostics report (--text on
+  // card), errors (--danger-ink on the sheet and a card) and a shortcut's key caps (--text on
   // --bg-subtle). New with it: what drew --ok as text now draws --ok-ink.
   { fg: '--ok-ink', bg: '--bg-surface', min: 4.5, why: 'Settings\' key and plan status, the account\'s feature marks and the sample confirmation (12–13px, was --ok) on a card (4.5:1)' },
   { fg: '--ok-ink', bg: '--bg-sheet', min: 4.5, why: 'Settings\' Search Console headline when connected (15px, was --ok) on the Settings sheet (4.5:1)' },
@@ -1549,9 +1549,28 @@ export const CONTRAST_PAIRS = [
   // (--warn-ink on --bg-window) and the fullscreen notice (--on-inverse on --inverse). New with it:
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-window', min: 4.5, why: 'a hovered toolbar tool: --text-muted on --bg-hover over --bg-window (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-active', over: '--bg-window', min: 4.5, why: 'a pressed toolbar tool: its --text-muted icon on --bg-active over --bg-window (4.5:1)' },
+  // The status bar's groups (chrome.css), pills on --bg-sheet: their text and icons (--text, --text-muted),
+  // the audit's marks and a hovered item are pairs of the tabs and the panels. New with them:
+  { fg: '--warn-ink', bg: '--bg-sheet', min: 4.5, why: 'the status bar\'s "Not secure" on its --bg-sheet pill (4.5:1)' },
+  { fg: '--text', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'a status bar button, pressed down: --text on --bg-active over its pill (4.5:1)' },
+  // The address bar's audit result, a --bg-active pill on --bg-surface, --bg-hover over it under the pointer.
+  { fg: '--warn-ink', bg: '--bg-surface', min: 4.5, why: 'the address bar\'s "Not secure" (4.5:1)' },
+  { fg: '--text', bg: '--bg-active', over: '--bg-surface', min: 4.5, why: 'the address bar\'s audit result: its words (4.5:1)' },
+  { fg: '--text', bg: '--bg-hover', over: '--bg-active', under: '--bg-surface', min: 4.5, why: 'the address bar\'s audit result, hovered (4.5:1)' },
+  { fg: '--danger', bg: '--bg-hover', over: '--bg-active', under: '--bg-surface', min: 3, why: 'the address bar\'s audit result, hovered: its error mark (graphics, 3:1)' },
+  { fg: '--warn', bg: '--bg-hover', over: '--bg-active', under: '--bg-surface', min: 3, why: 'the address bar\'s audit result, hovered: its warning mark (graphics, 3:1)' },
+  { fg: '--ok-ink', bg: '--bg-hover', over: '--bg-active', under: '--bg-surface', min: 3, why: 'the address bar\'s audit result, hovered: its pass mark (graphics, 3:1)' },
   // The tabs, on the page header since layout 1A of the Browser-menu plan: the header is the page sheet's
-  // --bg-sheet. Tabs (TAB_STRIP): an inactive tab has no fill (the header shows), a hovered one is
-  // --bg-hover, the active one --bg-selected.
+  // --bg-sheet. Tabs (TAB_STRIP): an inactive tab has no fill (the track shows: --bg-hover over the header, TAB_TRACK),
+  // a hovered one is --bg-hover over that, the active one --bg-selected.
+  { fg: '--text', bg: '--bg-hover', over: '--bg-hover', under: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab on the track: its label (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-hover', under: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab on the track: its glyph and close button (4.5:1)' },
+  { fg: '--warn', bg: '--bg-hover', over: '--bg-hover', under: '--bg-sheet', min: 3, why: `${WARN}: a hovered inactive tab's alert glyph on the track` },
+  { fg: '--accent', bg: '--bg-hover', over: '--bg-hover', under: '--bg-sheet', min: 3, why: 'a hovered inactive tab\'s FrostMark, spinner and permission ring on the track (graphics, 3:1)' },
+  { fg: '--danger', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'an inactive tab\'s audit result: its error mark on the track (graphics, 3:1)' },
+  { fg: '--ok-ink', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'an inactive tab\'s audit result: its pass mark on the track (graphics, 3:1)' },
+  { fg: '--danger', bg: '--bg-selected', min: 3, why: 'the active tab\'s audit result: its error mark (graphics, 3:1)' },
+  { fg: '--ok-ink', bg: '--bg-selected', min: 3, why: 'the active tab\'s audit result: its pass mark (graphics, 3:1)' },
   { fg: '--text-muted', bg: '--bg-sheet', min: 4.5, why: 'an inactive tab: its label and glyph (--text-muted) on the page header (4.5:1)' },
   { fg: '--text', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab: the label (--text) on --bg-hover over the page header (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab\'s glyph and close button (--text-muted) on --bg-hover over the page header (4.5:1)' },
@@ -1639,14 +1658,16 @@ export const CONTRAST_PAIRS = [
   { fg: '--danger', bg: '--danger', alpha: 0.1, over: '--bg-surface', min: 3, why: 'a certificate error\'s art (--danger) on its badge (graphics, 3:1)' },
   { fg: '--warn', bg: '--warn', alpha: 0.1, over: '--bg-surface', min: 3, why: `${WARN}: a crashed page's art on its badge` },
   { fg: '--warn-ink', bg: '--bg-sheet', min: 4.5, why: 'the DevTools drawer\'s notices (12px, were --caution) on the drawer (4.5:1)' },
-  { fg: '--ok-ink', bg: '--bg-subtle', min: 4.5, why: 'the DevTools drawer\'s 2xx status code (11px, was --ok) on its --bg-subtle pill (4.5:1)' },
-  { fg: '--warn-ink', bg: '--bg-subtle', min: 4.5, why: 'the DevTools drawer\'s 3xx status code (11px, was --caution) on its --bg-subtle pill (4.5:1)' },
-  { fg: '--danger-ink', bg: '--bg-subtle', min: 4.5, why: 'the DevTools drawer\'s 4xx and 5xx status codes (11px, were --danger) on their --bg-subtle pill, and Compliance\'s accessibility tally: the number of critical rules (18px, was --danger) on its --bg-subtle tile (4.5:1)' },
+  { fg: '--ok-ink', bg: '--ok-soft', over: '--bg-sheet', min: 4.5, why: 'the DevTools drawer\'s Direct tag (11px) (4.5:1)' },
+  { fg: '--warn-ink', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'the DevTools drawer: a warning\'s severity in a hovered issue row (4.5:1)' },
+  { fg: '--warn-ink', bg: '--accent-soft', over: '--bg-sheet', min: 4.5, why: 'the DevTools drawer: a warning\'s severity in the selected issue row (4.5:1)' },
+  { fg: '--danger-ink', bg: '--bg-subtle', min: 4.5, why: 'Compliance\'s accessibility tally: the number of critical rules (18px, was --danger) on its --bg-subtle tile (4.5:1)' },
   { fg: '--danger-ink', bg: '--accent-soft', over: '--bg-sheet', min: 4.5, why: 'the DevTools drawer: a failed request\'s row, selected (--accent-soft) (4.5:1)' },
   { fg: '--danger-ink', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'the DevTools drawer: a failed request\'s row, hovered (4.5:1)' },
   { fg: '--accent', bg: '--accent-soft', over: '--bg-sheet', min: 3, why: 'the DevTools drawer: the resize edge under the pointer, focused --accent beside its --accent-soft (graphics, 3:1)' },
   { fg: '--text', bg: '--warn-soft', over: '--bg-sheet', min: 4.5, why: 'the DevTools console: a warning\'s message on its row (--warn-soft, was a literal 8% tint) (4.5:1)' },
   { fg: '--text', bg: '--danger-soft', over: '--bg-sheet', min: 4.5, why: 'the DevTools console: an error\'s message on its row (--danger-soft, was a literal 8% tint) (4.5:1)' },
+  { fg: '--danger-ink', bg: '--danger-soft', over: '--bg-sheet', min: 4.5, why: 'the DevTools drawer: an error\'s level on its Console row, and an issue\'s Error tag (11px) (4.5:1)' },
   { fg: '--text-muted', bg: '--warn-soft', over: '--bg-sheet', min: 4.5, why: 'the DevTools console: a warning\'s source (12px, --text-muted) on its row (4.5:1)' },
   { fg: '--text-muted', bg: '--danger-soft', over: '--bg-sheet', min: 4.5, why: 'the DevTools console: an error\'s source (12px; --text-faint is 4.45:1 on --danger-soft in light) on its row (4.5:1)' },
   { fg: '--danger-ink', bg: '--bg-hover', over: '--bg-surface', min: 4.5, why: 'History\'s Clear button and the drawer\'s Clear site data (--danger-ink on --bg-surface), hovered (4.5:1)' },
@@ -1817,7 +1838,7 @@ const OK_TINT = '--ok as text on its own 14% tint is 2.82:1 in light (11px chips
 const RENDER_CONTROL_HOVER = '.render-control:hover';
 const RENDER_CONTROL_FOCUS = '.render-control:focus-visible';
 const RENDER_CONTROL_FOCUS_HOVER = '.render-control:focus-visible:hover';
-const ADDRESS_INPUT_FOCUSED = '.address:has(> .address-input:focus)';
+const ADDRESS_INPUT_FOCUSED = '.address:has(.address-input:focus)';
 const NOTES_LIST_FOCUSED = '.render-notes:has(> .render-notes-list:focus-visible)';
 
 /** A shared control's hover in `styles.css` (TEXT_COLOUR_RULES, FOCUS_RING_RULES and DISABLED_CONTROLS of the panel stylesheets). */
@@ -1991,16 +2012,18 @@ export const TEXT_COLOUR_RULES = [
   { stylesheet: 'styles.css', element: ['.render-note', ".render-note[data-tone='warn']"], color: '--warn-ink', background: '--warn-soft', why: 'the notes row\'s cookies-off note: -ink on -soft' },
   { stylesheet: 'styles.css', element: ['.render-note', ".render-note[data-tone='danger']"], color: '--danger-ink', background: '--danger-soft', why: 'the notes row\'s failure notes: -ink on -soft' },
   { stylesheet: 'styles.css', element: ['.render-custom-error'], color: '--danger-ink', why: 'the custom field\'s error (12px) on the page sheet' },
-  { stylesheet: 'styles.css', element: ['.devtools-notice'], color: '--warn-ink', why: 'the DevTools drawer\'s notice (was --caution, 3.0:1 on the drawer in light)' },
-  { stylesheet: 'styles.css', element: ['.devtools-notice-inline'], color: '--warn-ink', why: 'the DevTools drawer\'s inline notice (was --caution)' },
-  { stylesheet: 'styles.css', element: ['.devtools-table td', '.devtools-row-failed td'], color: '--danger-ink', why: 'a failed request\'s row (was --danger)' },
-  { stylesheet: 'styles.css', element: ['.devtools-robots-blocked'], color: '--danger-ink', why: 'a request robots.txt blocks (was --danger)' },
-  { stylesheet: 'styles.css', element: ['.devtools-robots-allowed'], color: '--ok-ink', why: 'a request robots.txt allows (was --ok, 3.2:1 on the drawer in light)' },
-  { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-2xx'], color: '--ok-ink', background: '--bg-subtle', why: 'a 2xx status code (was --ok on --bg-hover)' },
-  { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-3xx'], color: '--warn-ink', background: '--bg-subtle', why: 'a 3xx status code (was --caution on --bg-hover)' },
-  { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-4xx'], color: '--danger-ink', background: '--bg-subtle', why: 'a 4xx status code (was --danger on --bg-hover)' },
-  { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-5xx'], color: '--danger-ink', background: '--bg-subtle', why: 'a 5xx status code (was --danger on --bg-hover)' },
-  { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-danger'], color: '--danger-ink', why: 'the drawer\'s Clear site data (was --danger) on its button' },
+  { stylesheet: 'devtools.css', element: ['.devtools-notice'], color: '--warn-ink', why: 'the DevTools drawer\'s notice (was --caution, 3.0:1 on the drawer in light)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-notice-inline'], color: '--warn-ink', why: 'the DevTools drawer\'s inline notice (was --caution)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-table td', '.devtools-row-failed td'], color: '--danger-ink', why: 'a failed request\'s row (was --danger)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-robots-blocked'], color: '--danger-ink', why: 'a request robots.txt blocks (was --danger)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-robots-allowed'], color: '--ok-ink', why: 'a request robots.txt allows (was --ok, 3.2:1 on the drawer in light)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-tag'], color: '--text-muted', background: '--bg-active', why: 'Storage\'s answer ("Nothing stored")' },
+  { stylesheet: 'devtools.css', element: ['.devtools-tag', ".devtools-tag[data-tone='pass']"], color: '--ok-ink', background: '--ok-soft', why: 'Redirects\' Direct tag' },
+  { stylesheet: 'devtools.css', element: ['.devtools-tag', ".devtools-tag[data-tone='warning']"], color: '--warn-ink', background: '--warn-soft', why: 'Redirects\' Redirected tag and an issue\'s Warning tag' },
+  { stylesheet: 'devtools.css', element: ['.devtools-tag', ".devtools-tag[data-tone='error']"], color: '--danger-ink', background: '--danger-soft', why: 'an issue\'s Error tag' },
+  { stylesheet: 'devtools.css', element: ['.devtools-level', ".devtools-level[data-level='warning']"], color: '--warn-ink', why: 'a warning\'s level (Console) or severity (Issues)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-level', ".devtools-level[data-level='error']"], color: '--danger-ink', why: 'an error\'s level (Console) or severity (Issues)' },
+  { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-danger'], color: '--danger-ink', why: 'the drawer\'s Clear site data (was --danger) on its button' },
   { stylesheet: 'styles.css', element: ['.history-clear'], color: '--danger-ink', why: 'History\'s Clear (was --danger) on its button' },
   // A History row's monogram and change count lie over --bg-hover on a hovered row: --accent-hover keeps 4.5:1 there.
   { stylesheet: 'styles.css', element: ['.history-monogram'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s monogram (11px; --accent is 3.84:1 on a hovered row in dark)' },
@@ -2028,7 +2051,7 @@ export const TEXT_COLOUR_RULES = [
   },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Download or Show file while its step runs' },
-  { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a DevTools drawer button with nothing to act on' },
+  { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a DevTools drawer button with nothing to act on' },
   // Page Speed (Indexability, Page Speed and Compliance's PR): a band, a party and the measurement's
   // source are badges, -ink on -soft (they drew the tone on its tint: --ok 3.30:1 as text); the band is
   // set on the metric (`[data-band]`), whose tile the badge sits in.
@@ -2354,6 +2377,7 @@ export interface DisabledControl extends LoadsBefore {
 }
 
 export const DISABLED_CONTROLS = [
+  { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-disabled='true']"], why: 'a status bar button with nothing to do, on its pill' },
   { stylesheet: 'styles.css', element: ['.seo-chip-button', '.seo-chip-button:disabled'], why: 'a filter chip, disabled (Changes\' screenshot kinds with no page, SERP\'s snippet sources, the AI card\'s targets)' },
   { stylesheet: 'styles.css', element: ['.seo-segment', '.seo-segment:disabled'], why: 'a segment, disabled (Schema\'s Tree for a block that did not parse)' },
   {
@@ -2401,6 +2425,13 @@ export const FADES_SPARE_FOCUS = [
 ] as const satisfies readonly { readonly stylesheet: string; readonly why: string }[];
 
 export const PRESSED_EDGES = [
+  {
+    stylesheet: 'chrome.css',
+    element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-pressed='true']"],
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-sheet' }],
+    why: 'the status bar\'s SEO Devtools switch, pressed: a --text-muted edge beside its --bg-selected fill',
+  },
   {
     stylesheet: 'styles.css',
     element: ['.seo-chip-button', ".seo-chip-button[aria-pressed='true']"],
@@ -2674,7 +2705,6 @@ export interface FocusRingRule extends LoadsBefore {
 
 const SETTINGS_BUTTON_HOVER = ".settings-button:hover:where(:not([aria-disabled='true'], :disabled))";
 const SETTINGS_PRIMARY_HOVER = ".settings-button-primary:hover:where(:not([aria-disabled='true'], :disabled))";
-const DIAGNOSTICS_SAVE_HOVER = ".diagnostics-save:hover:where(:not(:disabled, [aria-disabled='true']))";
 const TOOL_HOVER = '.tool:hover:where(:not(:disabled))';
 const TOOL_PRESSED = '.tool:active:where(:not(:disabled))';
 const TAB_HOVER = ".tab:hover:where(:not([data-active='true']))";
@@ -2730,16 +2760,6 @@ export const FOCUS_RING_RULES = [
     why: 'a primary Settings button while busy, or a confirmation not yet armed (aria-disabled)',
   },
   {
-    stylesheet: 'help.css',
-    element: ['.diagnostics-save', DIAGNOSTICS_SAVE_HOVER, '.diagnostics-save:focus-visible'],
-    why: 'Export Diagnostics\' Save…, focused and hovered',
-  },
-  {
-    stylesheet: 'help.css',
-    element: ['.diagnostics-save', ".diagnostics-save[aria-disabled='true']", '.diagnostics-save:focus-visible'],
-    why: 'Export Diagnostics\' Save… while it saves (aria-disabled, still focusable)',
-  },
-  {
     stylesheet: 'settings.css',
     element: ['.settings-switch', ".settings-switch[aria-checked='true']", '.settings-switch:focus-visible'],
     why: 'a Telemetry or History switch, on and focused',
@@ -2785,6 +2805,12 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.tab', ".tab[data-active='true']", TAB_FOCUS], why: 'the active tab, focused: its --text-muted top line gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.new-tab', '.new-tab:hover', '.new-tab:active', '.new-tab:focus-visible'], why: 'the new-tab button, focused, hovered and pressed' },
   { stylesheet: 'styles.css', element: ['.address', ADDRESS_INPUT_FOCUSED], why: 'the address bar, its input focused: its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'chrome.css', element: ['.address-audit', '.address-audit:hover', '.address-audit:focus-visible'], why: 'the address bar\'s audit result, focused and hovered: its hover tint is a box-shadow the ring must replace' },
+  {
+    stylesheet: 'chrome.css',
+    element: ['.status-group > :where(button, span, output)', ".status-group > button:hover:where(:not([aria-disabled='true']))", '.status-group > button:focus-visible'],
+    why: 'a status bar button, focused and hovered',
+  },
   { stylesheet: 'styles.css', element: ['.start-search-field', '.start-search-field:focus-within'], why: 'the new tab\'s search field, focused (:focus-within): its --e-raised edge gives way to --focus-ring, as the address bar\'s' },
   { stylesheet: 'styles.css', element: ['.prompt-button', PROMPT_BUTTON_HOVER, '.prompt-button:focus-visible'], why: 'the permission prompt\'s Allow or Block, focused and hovered' },
   { stylesheet: 'styles.css', element: ['.prompt-dismiss', PROMPT_DISMISS_HOVER, '.prompt-dismiss:focus-visible'], why: 'the permission prompt\'s dismiss button, focused and hovered' },
@@ -2880,18 +2906,19 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.render-custom-input', '.render-custom-geo', '.render-custom-input:focus-visible'], why: 'the custom field\'s latitude, longitude and accuracy, focused' },
   { stylesheet: 'styles.css', element: ['.render-custom-button', '.render-custom-button:focus-visible'], why: 'the custom field\'s Cancel, focused' },
   { stylesheet: 'styles.css', element: ['.render-custom-button', '.render-custom-set', '.render-custom-button:focus-visible'], why: 'the custom field\'s Set (primary), focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-tab', DEVTOOLS_TAB_HOVER, '.devtools-tab:focus-visible'], why: 'a DevTools drawer tab, focused and hovered' },
+  { stylesheet: 'devtools.css', element: ['.devtools-tab', DEVTOOLS_TAB_HOVER, '.devtools-tab:focus-visible'], why: 'a DevTools drawer tab, focused and hovered' },
   {
-    stylesheet: 'styles.css',
+    stylesheet: 'devtools.css',
     element: ['.devtools-tab', ".devtools-tab[aria-selected='true']", '.devtools-tab:focus-visible'],
     why: 'the selected DevTools drawer tab, focused: its --e-raised edge gives way to --focus-ring',
   },
-  { stylesheet: 'styles.css', element: ['.devtools-button', DEVTOOLS_BUTTON_HOVER, '.devtools-button:focus-visible'], why: 'a DevTools drawer button, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.devtools-link', '.devtools-link:focus-visible'], why: 'a DevTools drawer link (a URL, a hop), focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-sort', '.devtools-sort:focus-visible'], why: 'a DevTools drawer column\'s sort button, focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-row-button', '.devtools-row-button:focus-visible'], why: 'a DevTools drawer row\'s button, focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-search', '.devtools-search:focus-visible'], why: 'the DevTools drawer\'s search, focused' },
-  { stylesheet: 'styles.css', element: ['.devtools-toolbar select', '.devtools-toolbar select:focus-visible'], why: 'the DevTools drawer\'s filters, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-button', DEVTOOLS_BUTTON_HOVER, '.devtools-button:focus-visible'], why: 'a DevTools drawer button, focused and hovered' },
+  { stylesheet: 'devtools.css', element: ['.devtools-link', '.devtools-link:focus-visible'], why: 'a DevTools drawer link (a URL, a hop), focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-sort', '.devtools-sort:focus-visible'], why: 'a DevTools drawer column\'s sort button, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-row-button', '.devtools-row-button:focus-visible'], why: 'a DevTools drawer row\'s button, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-search', '.devtools-search:focus-visible'], why: 'the DevTools drawer\'s search, focused' },
+  { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']", '.tool:focus-visible'], why: 'the Issues details\' Previous or Next at an end of the list, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-toolbar select', '.devtools-toolbar select:focus-visible'], why: 'the DevTools drawer\'s filters, focused' },
   { stylesheet: 'styles.css', element: ['.history-search', '.history-search:focus-within'], why: 'History\'s search, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.history-clear', '.history-clear:hover', '.history-clear:focus-visible'], why: 'History\'s Clear, focused and hovered' },
   { stylesheet: 'styles.css', element: ['.history-close', '.history-close:hover', '.history-close:focus-visible'], why: 'History\'s Close, focused and hovered' },
@@ -3203,7 +3230,7 @@ export const TEXT_TYPE_RULES = [
   // Blocks whose line box was the body's: each takes the type of the text it holds.
   { stylesheet: 'styles.css', element: ['.seo-speed-since'], font: '--text-caps', why: 'Page Speed\'s "Since the page loaded" header: its eyebrow\'s type' },
   { stylesheet: 'styles.css', element: ['.seo-serp-description-row'], font: '--text-small', why: "Content's result preview: the description row, its date's and description's type" },
-  { stylesheet: 'help.css', element: ['.shortcuts-keys'], font: '--text-small', why: 'Help\'s keyboard shortcuts: a shortcut\'s key hints, the type of their "or"' },
+  { stylesheet: 'help.css', element: ['.shortcuts-keys'], font: '--text-small', why: 'Help\'s keyboard shortcuts: a shortcut\'s key hints, the type of their "to"' },
   { stylesheet: 'styles.css', element: ['.seo-eyebrow', '.seo-js-state > .seo-eyebrow'], font: '--text-micro', display: 'block', why: 'JavaScript\'s "Served HTML unavailable" card: its eyebrow, the card\'s first line, on a line of its own' },
   // JavaScript's "Not set": a field's missing value, the type of the value beside it (.seo-js-value), italic.
   { stylesheet: 'styles.css', element: ['.seo-missing', '.seo-js-field .seo-missing'], font: '--text-small', style: 'italic', why: `JavaScript's "Not set" (system text before), where a field's value is --text-small` },

@@ -48,6 +48,32 @@ export function visitHost(url: string): string {
   return parseWebUrl(url)?.host ?? url;
 }
 
+/** A "Jump back in" group: a site and its pages, or (`host` null) the sites with one page each. */
+export interface JumpGroup {
+  readonly host: string | null;
+  readonly visits: readonly HistoryVisitAnswer[];
+}
+
+/** The pages by site: each host with several, in the order first listed, then the other pages together. */
+export function groupBySite(visits: readonly HistoryVisitAnswer[]): JumpGroup[] {
+  const sites = new Map<string, HistoryVisitAnswer[]>();
+  for (const visit of visits) {
+    const host = visitHost(visit.url);
+    const site = sites.get(host);
+    if (site) site.push(visit);
+    else sites.set(host, [visit]);
+  }
+  const groups: JumpGroup[] = [...sites].filter(([, pages]) => pages.length > 1).map(([host, pages]) => ({ host, visits: pages }));
+  const others = [...sites.values()].filter((pages) => pages.length === 1).flat();
+  return others.length > 0 ? [...groups, { host: null, visits: others }] : groups;
+}
+
+/** The path and query of a visit's URL, or the URL itself. */
+export function visitPath(url: string): string {
+  const parsed = parseWebUrl(url);
+  return parsed ? `${parsed.pathname}${parsed.search}` : url;
+}
+
 /** What a row or tile is called: its title, else its host. */
 export function visitLabel(visit: Pick<HistoryVisitAnswer, 'title' | 'url'>): string {
   const title = visit.title.trim();

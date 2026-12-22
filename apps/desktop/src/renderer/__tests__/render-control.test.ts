@@ -251,12 +251,12 @@ describe('status bar render chips', () => {
     const chips = (open: boolean, notes: boolean) =>
       act(() =>
         root.render(
-          createElement(StatusBar, { tab: crawler as TabState, notes: { open, toggle }, notice: null, ping: '', connection: 'connected' as const, ...(notes ? {} : { tab: tab({ renderProfile: profile() }) as TabState }) }),
+          createElement(StatusBar, { tab: crawler as TabState, notes: { open, toggle }, notice: null, ping: '', connection: 'connected' as const, devtoolsOpen: false, onOpenOverview: () => undefined, ...(notes ? {} : { tab: tab({ renderProfile: profile() }) as TabState }) }),
         ),
       );
     // In HTML fullscreen the notes row is not rendered, so the chips are plain text with nothing to control.
     for (const fullscreen of ['notice', 'full'] as const) {
-      act(() => root.render(createElement(StatusBar, { tab: { ...crawler, fullscreen } as TabState, notes: { open: true, toggle }, notice: null, ping: '', connection: 'connected' as const })));
+      act(() => root.render(createElement(StatusBar, { tab: { ...crawler, fullscreen } as TabState, notes: { open: true, toggle }, notice: null, ping: '', connection: 'connected' as const, devtoolsOpen: false, onOpenOverview: () => undefined })));
       for (const id of ['status-render-profile', 'status-tab-overrides']) {
         const chip = byId(id)!;
         expect([chip.tagName, chip.getAttribute('aria-expanded'), chip.getAttribute('aria-controls')], `${id} ${fullscreen}`).toEqual(['SPAN', null, null]);
@@ -286,7 +286,7 @@ describe('status bar render chips', () => {
           Fragment,
           null,
           createElement(RenderNotes, { tab: crawler, notes: { open: true, toggle } }),
-          createElement(StatusBar, { tab: crawler, notes: { open: true, toggle }, notice: null, ping: '', connection: 'connected' as const }),
+          createElement(StatusBar, { tab: crawler, notes: { open: true, toggle }, notice: null, ping: '', connection: 'connected' as const, devtoolsOpen: false, onOpenOverview: () => undefined }),
         ),
       ),
     );

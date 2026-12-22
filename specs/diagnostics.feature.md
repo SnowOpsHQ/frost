@@ -70,6 +70,13 @@ Global constraints: Secrets). Each line maps to one named test.
 - **Scenario: cancelled-writes-nothing** — a cancelled dialog writes nothing and answers `cancelled`;
   a failed write answers `failed` and logs a fixed message (no path).
 
+## Sheet (`apps/desktop/src/renderer/__tests__/diagnostics-view.test.ts`)
+- **Scenario: diagnostics-save-stays-in-view** — the report scrolls in its own frame, so the line that asks
+  for a review above it and the bar under it stay in view: the bar says frost never sends the report,
+  whatever the save answered, and holds Save…, after the report in reading and Tab order. In a window too
+  short for all three the sheet scrolls.
+- **Scenario: diagnostics-save-keeps-focus-while-saving** — Save… stays focusable while it saves.
+
 ## Router (`packages/ipc-contract/src/__tests__/help-router.test.ts`)
 - **Scenario: help-router-enforces-sender** — `help.diagnostics` and `help.saveDiagnostics` refuse
   any sender but the app's own windows (nothing called).

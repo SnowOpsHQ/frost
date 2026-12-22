@@ -42,7 +42,7 @@ function createFixture(version: string, options: { readonly dropAsset?: string; 
           version: options.notesVersion ?? version,
           date: '2026-12-11',
           title: 'Initial alpha release',
-          items: ['First public alpha build for Linux, macOS and Windows.', { icon: 'theme', lead: 'Themes', text: 'follow your system.' }],
+          items: ['First public alpha build for Linux, macOS and Windows.', { lead: 'Themes', text: 'follow your system.' }],
         },
       ],
     }),

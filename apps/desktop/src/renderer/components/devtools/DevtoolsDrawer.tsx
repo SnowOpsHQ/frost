@@ -17,6 +17,7 @@ import { IssuesPanel } from './IssuesPanel';
 import { NetworkPanel } from './NetworkPanel';
 import { RedirectsPanel } from './RedirectsPanel';
 import { StoragePanel } from './StoragePanel';
+import '../../devtools.css';
 
 // The SEO devtools drawer (spec `devtools.feature.md`): a band under the workspace (the page column
 // and the SEO sidebar), so the page area above it shrinks and main lays the tab's view out above it
@@ -40,11 +41,14 @@ export function DevtoolsDrawer({
   tab,
   audit,
   onOpenPanel,
+  onOpenChange,
 }: {
   readonly state: BrowserState | null;
   readonly tab: TabState | undefined;
   readonly audit: SeoAuditResponse | null;
   readonly onOpenPanel: (panel: SeoPanelId) => void;
+  /** The drawer opened or closed (the status bar's switch shows it). */
+  readonly onOpenChange?: (open: boolean) => void;
 }) {
   const drawer = useDevtoolsDrawer(state?.devtoolsToggleSeq);
   const { open, height, setHeight, tab: shown, setTab, setOpen, focusSeq } = drawer;
@@ -55,6 +59,7 @@ export function DevtoolsDrawer({
   // The issues tab needs no data from main; the others follow the tab's devtools version.
   const version = useDevtoolsVersion(tab?.id, open && shown !== 'issues');
 
+  useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
   // The palette asked for a tab: move focus to it.
   useEffect(() => {
     if (focusSeq > 0) tabButtons.get(shown)?.focus();
@@ -157,7 +162,7 @@ export function DevtoolsDrawer({
         </div>
         <div className="devtools-panel" id="devtools-panel" role="tabpanel" aria-labelledby={`devtools-tab-${shown}`} data-testid="devtools-panel" data-tab={shown}>
           {shown === 'issues' ? (
-            <IssuesPanel audit={audit} onOpenPanel={onOpenPanel} />
+            <IssuesPanel tab={tab} audit={audit} onOpenPanel={onOpenPanel} />
           ) : !tab || !page ? (
             <p className="devtools-empty" data-testid="devtools-empty">
               Open a web page to inspect it.
