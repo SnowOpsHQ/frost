@@ -306,7 +306,10 @@ describe('projects service', () => {
     await land('&tbs=&num=');
     await land('&hl2=x', { engineLabel: 'Google Search' });
     expect(await saved()).toEqual([[4, true]]);
-    // As the rankings file each: one key for the four, others for the rest.
+    // A bare name is the first of its name, an empty one: the filter after it does not count.
+    await land('&safe&safe=active');
+    expect(await saved()).toEqual([[5, true]]);
+    // As the rankings file each: one key for the five, others for the rest.
     expect(searchKeyOf({ ...google, offset: 0, url: `${google.url}&start=0` }, {})).toBe(searchKeyOf(google, {}));
     expect(searchKeyOf(google, { tbs: 'qdr:w' })).not.toBe(searchKeyOf(google, {}));
   });

@@ -67,8 +67,11 @@ Phase 10's project workspace tables, the new `ci_projects` columns and the SERP 
 
   The two expressions (`capture-lookups.ts`) are text functions only. The filter parameters are those of
   `SERP_FILTER_PARAMS` (every engine's: a name added there needs a migration, and the test says so), the
-  first of each name, or the whole query string when a name in it is percent-escaped, so that 100,000 URLs
-  one search landed at come to a few such texts. `entryCaptures`, `searchLandings` and the browsing
+  first of each name, or the whole query string when a name in it is one of theirs percent-escaped, so that
+  100,000 URLs one search landed at come to a few such texts. What is kept reads as the landed URL itself
+  does (`serpFiltersOf`): a name with no `=`, or with nothing after it, is that name's first value, an empty
+  one, and the same name later does not count (Test: `landed-filters-read-as-the-url-does`, over thousands
+  of odd URLs). `entryCaptures`, `searchLandings` and the browsing
   history's version counts search these (`EXPLAIN QUERY PLAN`), each by all it was asked for: no statement
   of them searches `ci_captures` by project alone, or scans it or `ci_versions`.
 - **Scenario: change-intel-sql-is-portable** — no `CHANGE_INTEL_MIGRATIONS` (or `0247`, `0249`) SQL contains `PRAGMA`,
