@@ -691,6 +691,40 @@ describe('the crawl sheet', () => {
     await act(async () => q('crawl-delete-confirm')!.click());
     expect(ipcMock.remove).toHaveBeenCalledExactlyOnceWith({ runId: RUN_ID });
   });
+
+  test('crawl-sheet-delete-keeps-focus-in-the-sheet', async () => {
+    const other = '01900000-0000-7000-8000-0000000000a2';
+    const press = async (testId: string) => {
+      q(testId)!.focus();
+      await act(async () => q(testId)!.click());
+    };
+    await show(view({ runs: [run(), run({ id: other, state: 'done' })] }));
+    // Asking lands on the way back.
+    await press('crawl-delete');
+    expect(document.activeElement).toBe(q('crawl-delete-keep'));
+    // Confirmed: on Delete run while main answers, and there still if it refuses.
+    await press('crawl-delete-confirm');
+    expect(document.activeElement).toBe(q('crawl-delete'));
+    // The run is gone: on the result shown in its place.
+    await act(async () => ipcMock.push!(view({ runs: [run({ id: other, state: 'done' })] })));
+    expect(document.activeElement).toBe(q('crawl-headline'));
+    // No run is left: on the form that starts one.
+    await press('crawl-delete');
+    await press('crawl-delete-confirm');
+    await act(async () => ipcMock.push!(view({ runs: [] })));
+    expect(document.activeElement).toBe(q('crawl-start-url'));
+  });
+
+  test('crawl-sheet-deleted-run-leaves-focus-the-user-moved', async () => {
+    await show(view());
+    await act(async () => q('crawl-delete')!.click());
+    await act(async () => q('crawl-delete-confirm')!.click());
+    q('crawl-options')!.focus();
+    const kept = document.activeElement;
+    expect(kept).not.toBe(document.body);
+    await act(async () => ipcMock.push!(view({ runs: [] })));
+    expect(document.activeElement).toBe(kept);
+  });
 });
 
 describe('the crawl sheet among the other sheets', () => {

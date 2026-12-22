@@ -35,6 +35,10 @@
   font: var(--text-heading);
 }
 
+.crawl-headline {
+  border-radius: var(--r-sm);
+}
+
 .crawl-subtitle {
   margin: 0;
   font: var(--text-body);
@@ -630,6 +634,7 @@ span.crawl-page-title {
 .crawl-input:focus-visible,
 .crawl-select:focus-visible,
 .crawl-chip-select:focus-visible,
+.crawl-headline:focus-visible,
 .crawl-rules-more > summary:focus-visible,
 .crawl-findings-more > summary:focus-visible,
 .crawl-tree-toggle:focus-visible,

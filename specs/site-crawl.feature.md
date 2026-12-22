@@ -780,6 +780,9 @@ SL-096/097. Spec: `CRAWL_WATCH`, `CRAWL_STATUS_CLASSES`, `CRAWL_INDEXABLE_FILTER
   chosen one) show, and pressing one asks main for that class.
 - `crawl-sheet-picks-a-run` — with two runs the select lists both; choosing one shows its result and pages.
 - `crawl-sheet-delete-asks-first` — Delete run asks, Keep returns, and only the confirmation deletes.
+- `crawl-sheet-delete-keeps-focus-in-the-sheet` — asking focuses Keep; Keep and the confirmation return to
+  Delete run; once the run is gone, focus is on the result shown in its place, or on the start form's address.
+- `crawl-sheet-deleted-run-leaves-focus-the-user-moved` — focus moved elsewhere meanwhile stays there.
 - `crawl-sheet-injected-open-view` — rendered with `available: true`: Start and Resume are enabled and
   send main the form's settings and the run id; main's refusal shows as its note; the Pages / Site
   structure switch is pressed buttons; Site structure shows the tree, the histogram and the orphans.

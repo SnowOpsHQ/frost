@@ -29,6 +29,7 @@ import {
   type CrawlRefreshMark,
   type CrawlSaid,
 } from '../../crawl-view';
+import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { useSeqChange } from '../../hooks/useSeqChange';
 import { ChevronIcon } from '../../icons';
 import { actions } from '../../ipc';
@@ -253,10 +254,9 @@ function RunResult({ run, view, refreshKey, panel, onPanel, onOpenUrl, say }: {
 }) {
   const row = runRowOf(run, view);
   const pages = useCrawlPages(run.id, refreshKey);
-  const [confirming, setConfirming] = useState(false);
+  const confirm = useInlineConfirm();
   const [note, setNote] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const deleteButton = useRef<HTMLButtonElement>(null);
   const resumeNoteId = useId();
   // What the action's answer says holds while the run stays in the state it was asked in.
   const act = async (call: Promise<CrawlServiceAnswer | null>) => say(runActionSaid(await call, run), run.id);
@@ -273,7 +273,7 @@ function RunResult({ run, view, refreshKey, panel, onPanel, onOpenUrl, say }: {
     <section className="crawl-run" data-testid="crawl-run" aria-labelledby="crawl-run-title">
       <div className="crawl-run-head">
         <div className="crawl-run-text">
-          <h2 className="crawl-section-title" id="crawl-run-title" data-testid="crawl-headline">
+          <h2 className="crawl-section-title crawl-headline" id="crawl-run-title" tabIndex={-1} data-testid="crawl-headline">
             {pages.summary !== null ? crawlHeadline(pages.summary.statuses) : pages.answer === 'loading' ? 'Reading the pages…' : 'The pages could not be read'}
           </h2>
           {pages.stale ? (
@@ -314,12 +314,12 @@ function RunResult({ run, view, refreshKey, panel, onPanel, onOpenUrl, say }: {
               <span>{CRAWL_VIEW_TEXT.exportCsv}</span>
             </button>
           ) : null}
-          <button ref={deleteButton} type="button" className="panel-button crawl-danger crawl-delete" data-testid="crawl-delete" disabled={!row.canDelete} aria-expanded={confirming} onClick={() => setConfirming(true)}>
+          <button ref={confirm.control} type="button" className="panel-button crawl-danger crawl-delete" data-testid="crawl-delete" disabled={!row.canDelete} aria-expanded={confirm.confirming} onClick={confirm.ask}>
             <span>{CRAWL_VIEW_TEXT.delete}</span>
           </button>
         </div>
       </div>
-      {confirming ? (
+      {confirm.confirming ? (
         <div className="crawl-confirm" role="group" aria-label={CRAWL_VIEW_TEXT.deleteConfirm}>
           <span>{CRAWL_VIEW_TEXT.deleteConfirm}</span>
           <button
@@ -327,21 +327,13 @@ function RunResult({ run, view, refreshKey, panel, onPanel, onOpenUrl, say }: {
             className="panel-button crawl-danger"
             data-testid="crawl-delete-confirm"
             onClick={() => {
-              setConfirming(false);
+              confirm.end();
               void act(crawlActions.delete(run.id));
             }}
           >
             <span>{CRAWL_VIEW_TEXT.delete}</span>
           </button>
-          <button
-            type="button"
-            className="panel-button"
-            data-testid="crawl-delete-keep"
-            onClick={() => {
-              setConfirming(false);
-              deleteButton.current?.focus();
-            }}
-          >
+          <button ref={confirm.keep} type="button" className="panel-button" data-testid="crawl-delete-keep" onClick={confirm.end}>
             <span>Keep</span>
           </button>
         </div>
@@ -408,6 +400,16 @@ export function CrawlSheet({ tab, historySeq, onOpen }: HelpSheetProps & { reado
   const latestShownId = useRef(shownId);
   latestShownId.current = shownId;
   const say = useCallback<Say>((next, by) => setSaid((lines) => crawlSaidNext(lines, next, by, latestShownId.current)), []);
+  // The run shown was deleted with focus on its controls: focus goes to the result shown in its place, or to the
+  // form, never to the page's body, out of reach of the sheet's Esc. Focus the user has moved stays.
+  const sheet = useRef<HTMLDivElement>(null);
+  const wasShown = useRef(shownId);
+  const wasShownGone = wasShown.current !== null && !runs.some((run) => run.id === wasShown.current);
+  useEffect(() => {
+    wasShown.current = shownId;
+    if (!wasShownGone || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    sheet.current?.querySelector<HTMLElement>(shownId === null ? '.crawl-start-url' : '.crawl-headline')?.focus();
+  }, [shownId, wasShownGone]);
   const openUrl = useCallback((url: string) => void openInTab(url, { close: closeCrawl, navigate: actions.navigate }), []);
 
   const mark = useRefreshMark(open ? shown : null);
@@ -416,7 +418,7 @@ export function CrawlSheet({ tab, historySeq, onOpen }: HelpSheetProps & { reado
   const refreshKey = mark !== null && shown !== null && mark.runId === shown.id ? `${mark.state} ${mark.pages} ${mark.at}` : null;
   return (
     <HelpSheetFrame testId="crawl-view" title={CRAWL_VIEW_TEXT.title} closeLabel={CRAWL_VIEW_TEXT.close} focusSeq={request?.seq ?? 0} onClose={closeCrawl}>
-      <div className="crawl">
+      <div ref={sheet} className="crawl">
         <p className="crawl-status" role="status" aria-live="polite" data-testid="crawl-status">
           {crawlSaidShown(said, shownId)?.text}
         </p>
