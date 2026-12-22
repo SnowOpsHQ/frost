@@ -330,6 +330,11 @@
     flex-basis: 100%;
   }
 
+  /* Remove and Replace go under the label, which they would squeeze. */
+  .feedback-additions :has(> .feedback-preview) > .row-card-text {
+    flex-basis: 100%;
+  }
+
   .help-header {
     margin-inline: var(--space-5);
     padding-block: var(--space-4);

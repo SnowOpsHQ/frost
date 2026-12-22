@@ -103,7 +103,10 @@ function Composer({ draft, patch, info, loadingImage, imageError, addImage, remo
 }) {
   const message = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [confirm, setConfirm] = useState(false);
+  const chooser = useRef<HTMLButtonElement>(null);
+  // Whether discarding is being confirmed; `null` until it is asked. The button that takes the other's
+  // place takes its focus, so Esc still reaches the sheet.
+  const [confirm, setConfirm] = useState<boolean | null>(null);
   const { type, detail, image } = draft;
   const prompt = FEEDBACK_TYPES[type];
   // The type whose empty detail field is open: one with text is always shown.
@@ -158,8 +161,8 @@ function Composer({ draft, patch, info, loadingImage, imageError, addImage, remo
             event.target.value = '';
             if (file) void addImage(file);
           }} />
-          {image && <button className="panel-button" type="button" disabled={loadingImage} onClick={removeImage}>Remove</button>}
-          <button className="panel-button" type="button" disabled={loadingImage} onClick={() => picker.current?.click()}>
+          {image && <button className="panel-button" type="button" disabled={loadingImage} onClick={() => { chooser.current?.focus(); removeImage(); }}>Remove</button>}
+          <button className="panel-button" type="button" ref={chooser} disabled={loadingImage} onClick={() => picker.current?.click()}>
             {loadingImage ? 'Reading image…' : image ? 'Replace screenshot' : 'Add screenshot'}
           </button>
           {image && <div className="feedback-preview"><img className="feedback-image" src={image} alt="Screenshot preview" /></div>}
@@ -198,15 +201,15 @@ function Composer({ draft, patch, info, loadingImage, imageError, addImage, remo
             {confirm ? (
               <>
                 Discard this draft?
-                <button className="feedback-action" type="button" onClick={() => setConfirm(false)}>Keep editing</button>
+                <button className="feedback-action" type="button" autoFocus onClick={() => setConfirm(false)}>Keep editing</button>
                 <button className="feedback-action" type="button" disabled={loadingImage} onClick={() => {
-                  setConfirm(false);
+                  setConfirm(null);
                   setOpened(null);
                   discard();
                   message.current?.focus();
                 }}>Discard</button>
               </>
-            ) : <button className="feedback-action" type="button" onClick={() => setConfirm(true)}>Discard draft</button>}
+            ) : <button className="feedback-action" type="button" autoFocus={confirm === false} onClick={() => setConfirm(true)}>Discard draft</button>}
           </div>
         )}
         {!ready && <span className="feedback-waiting">{loadingImage ? 'Reading image…' : 'Write a message to review it'}</span>}

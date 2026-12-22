@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Spec: specs/feedback.spec.ts (FEEDBACK_TYPES)
-// Acceptance: specs/feedback.feature.md (feedback-public-notice-first, feedback-review-before-open)
+// Acceptance: specs/feedback.feature.md (feedback-public-notice-first, feedback-review-before-open, feedback-focus-stays)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -19,6 +19,7 @@ vi.mock('../ipc', () => ({
   },
   actions: { focusPage: async () => false, listProjects: async () => [] },
 }));
+vi.mock('../feedback', async (original) => ({ ...(await original<typeof import('../feedback')>()), screenshotPreview: async () => 'data:image/png;base64,eA==' }));
 
 const { FeedbackSheet } = await import('../components/FeedbackView');
 const { requestHelpSheet } = await import('../help-palette');
@@ -97,4 +98,26 @@ test('feedback-review-before-open', async () => {
   act(() => button('Review draft')!.click());
   expect(body()).toBe(`It broke\n\n### App details\n\n${INFO}`);
   expect(feedback).not.toHaveBeenCalled();
+});
+
+test('feedback-focus-stays', async () => {
+  // A button that goes away hands focus on, so Esc still reaches the sheet.
+  type(message(), 'It broke');
+  button('Discard draft')!.focus();
+  act(() => button('Discard draft')!.click());
+  expect(document.activeElement).toBe(button('Keep editing'));
+  act(() => button('Keep editing')!.click());
+  expect(document.activeElement).toBe(button('Discard draft'));
+  act(() => button('Discard draft')!.click());
+  act(() => button('Discard')!.click());
+  expect(document.activeElement).toBe(message());
+  // Written again, the field keeps focus as Discard draft comes back.
+  type(message(), 'Again');
+  expect(document.activeElement).toBe(message());
+  const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'shot.png', { type: 'image/png' })] });
+  await act(async () => void picker.dispatchEvent(new Event('change', { bubbles: true })));
+  button('Remove')!.focus();
+  act(() => button('Remove')!.click());
+  expect(document.activeElement).toBe(button('Add screenshot'));
 });
