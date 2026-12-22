@@ -1,4 +1,4 @@
-import type { SchemaEntity, SeoAuditResponse } from '@app/seo-core';
+import { urlMayBeCut, type SchemaEntity, type SeoAuditResponse } from '@app/seo-core';
 import { HIGHLIGHT_PANELS, LINK_FILTER_QUERY_MAX_CHARS, type HighlightMode, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { RAW_VIEW_MARKED } from '@app/specs/schema-types.spec';
@@ -58,6 +58,23 @@ export function isolatedTooltip(value: string): string {
  */
 export function openableUrl(url: string): boolean {
   return isWebUrl(url);
+}
+
+export const CUT_URL = 'Only the start of this address was kept, so it cannot be opened or copied.';
+
+/** Why `url`, as an audit keeps it, does not open; `null` when it does. `cut`: it lost its end, so it is another address. */
+export function openProblem(url: string, cut = urlMayBeCut(url)): string | null {
+  return cut ? CUT_URL : openableUrl(url) ? null : 'Only http and https addresses open in a tab';
+}
+
+/** Each of `values` with how many of the same came before it: what a row is known by, wherever a new list puts it. */
+export function occurrences(values: readonly string[]): readonly string[] {
+  const seen = new Map<string, number>();
+  return values.map((value) => {
+    const before = seen.get(value) ?? 0;
+    seen.set(value, before + 1);
+    return `${before}:${value}`;
+  });
 }
 
 /** `w × h` (CSS px), or `null` for no size. */

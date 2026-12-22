@@ -10374,16 +10374,16 @@ input {
   cursor: zoom-in;
 }
 
-.image-thumbnail:enabled,
+.image-thumbnail:where(:not([aria-disabled])),
 .image-preview img {
   background-color: color-mix(in srgb, var(--bg-sheet) 54%, var(--text));
 }
 
-.image-thumbnail:disabled {
+.image-thumbnail[aria-disabled] {
   cursor: default;
 }
 
-.image-thumbnail:enabled:hover,
+.image-thumbnail:where(:not([aria-disabled])):hover,
 .image-thumbnail:focus-visible {
   box-shadow: var(--focus-ring);
 }

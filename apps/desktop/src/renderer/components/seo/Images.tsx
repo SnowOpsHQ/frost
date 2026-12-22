@@ -5,12 +5,13 @@ import type { TabState } from '@app/specs/browser.spec';
 import type { ImageFilter } from '@app/specs/seo-sidebar.spec';
 import { exportStatus } from '../../export-palette';
 import { CopyIcon, ImagesIcon } from '../../icons';
-import { IMAGE_CHECKS, IMAGES_SHOWN, imageCheckResult, imageCheckRule, imageCheckWords, imageRestTitle, imagesHeading, worstImageCheck, type ImageCheck } from '../../images-view';
+import { IMAGE_CHECKS, IMAGES_SHOWN, imageCheckResult, imageCheckRule, imageCheckStatus, imageCheckWords, imageRestTitle, imagesHeading, imagesLeadStatus, otherImageFindings, worstImageCheck, type ImageCheck } from '../../images-view';
 import { actions } from '../../ipc';
-import { declaredSize, formatCount, formatSize, oversizeRatio } from '../../seo-view';
+import { declaredSize, formatCount, formatSize, occurrences, oversizeRatio } from '../../seo-view';
+import { readScope } from '../../sheet-view';
 import { PreviewImage } from '../PreviewImage';
 import { StatusMark } from '../StatusMark';
-import { auditRef, Flash, HighlightToggle, sourceName, UrlActions, useFlash } from './actions';
+import { auditRef, CutNote, Flash, HighlightToggle, IssueList, sourceName, UrlActions, useFlash } from './actions';
 import { ImagePreview } from './ImagePreview';
 import { Evidence } from './Overview';
 import { PageText, SEVERITY_LABEL } from './parts';
@@ -27,16 +28,16 @@ interface Entry {
   readonly image: PageImage;
   /** Its place in the audit's list. */
   readonly index: number;
+  /** Its address and which of the images with that address it is: the same image in a later audit's list. */
+  readonly id: string;
 }
-
-/** One image of the page's list, also in a later audit of it. */
-const rowId = ({ image, index }: Entry): string => `${index}:${image.src}`;
 
 const isLazy = (image: PageImage) => image.loading?.trim().toLowerCase() === 'lazy';
 
 const ImageRow = memo(function ImageRow({
   image,
   index,
+  id,
   audit,
   lead,
   open,
@@ -63,12 +64,13 @@ const ImageRow = memo(function ImageRow({
   const act = <UrlActions tabId={tabId} audit={audit} url={image.src} openLabel={lead ? 'Open' : undefined} icons={!lead} flash={flash} />;
   return (
     <li className="images-row" data-testid="seo-image-row" data-lead={lead !== null} data-alt={alt} data-oversized={oversized} data-lazy-first-viewport={lazyFirst} data-no-dimensions={noSize} data-open={open}>
-      <button className="image-thumbnail" type="button" aria-label={`Preview ${name}`} aria-haspopup="dialog" disabled={!thumbnail} title={thumbnail ? 'Preview image' : 'Preview unavailable'} onClick={() => setPreview(thumbnail)}>
+      {/* Off screen its picture is let go, so it is never `disabled`: the focus stays on it. */}
+      <button className="image-thumbnail" type="button" aria-label={`Preview ${name}`} aria-haspopup="dialog" aria-disabled={!thumbnail || undefined} title={thumbnail ? 'Preview image' : 'Preview unavailable'} onClick={() => setPreview(thumbnail)}>
         <PreviewImage className="image-thumbnail-content" input={{ kind: 'image', tabId, audit: auditRef(audit), index }} onReady={setThumbnail} fallback={<ImagesIcon />} />
       </button>
       {preview && <ImagePreview image={image} source={preview} dismiss={() => setPreview(null)} />}
       <div className="images-text">
-        <button type="button" className="images-open" aria-expanded={open} title={open ? 'Hide the file’s details' : 'Show the file’s details'} onClick={() => onToggle(open ? null : rowId({ image, index }))}>
+        <button type="button" className="images-open" aria-expanded={open} title={open ? 'Hide the file’s details' : 'Show the file’s details'} onClick={() => onToggle(open ? null : id)}>
           <PageText value={image.src ? name : 'No source'} className="images-name" />
           <span className="images-size" data-testid="seo-image-rendered">
             {formatSize(image.rendered) ?? 'No layout size'}
@@ -110,6 +112,7 @@ const ImageRow = memo(function ImageRow({
             <bdi className="seo-mono" dir="auto" data-testid="seo-image-src">
               {image.src || 'No source'}
             </bdi>
+            <CutNote url={image.src} />
           </dd>
         </div>
         <div data-missing={declaredSize(image.width, image.height) === null}>
@@ -175,14 +178,17 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
   const page = audit.page;
   const reading = auditCoverage(audit).inputs.images;
   const list = page.imageList;
-  const entries = useMemo(() => list.map((image, index) => ({ image, index })), [list]);
+  const entries = useMemo(() => {
+    const ids = occurrences(list.map((image) => image.src));
+    return list.map((image, index) => ({ image, index, id: ids[index]! }));
+  }, [list]);
   const worst = useMemo(() => worstImageCheck(list), [list]);
   const check: ImageCheck | null = filter === 'all' ? worst : filter;
   const { named, rest } = useMemo(() => {
     const matches = new Set(check === null ? [] : filterImages(list, check));
     return { named: entries.filter(({ image }) => matches.has(image)), rest: filter === 'all' ? entries.filter(({ image }) => !matches.has(image)) : [] };
   }, [entries, list, check, filter]);
-  const [openRow, setOpenRow] = useKept<string | null>('images-row', null, asked && named[0] ? rowId(named[0]) : undefined);
+  const [openRow, setOpenRow] = useKept<string | null>('images-row', null, asked ? named[0]?.id : undefined);
   const leadCard = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -203,21 +209,22 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
   };
   const [message, flash] = useFlash();
   const finding = check === null ? undefined : audit.findings.find((one) => one.ruleId === imageCheckRule(check).id);
+  const others = otherImageFindings(audit.findings);
   const fix = named.length > 0 && check !== null ? imageCheckRule(check) : null;
   const lazy = list.filter(isLazy).length;
   const shown = named.length + rest.length;
   const row = (lead: ImageCheck | null) => (entry: Entry) => (
-    <ImageRow key={`${tab.id}:${audit.takenAt}:${entry.index}`} {...entry} audit={audit} lead={lead} open={openRow === rowId(entry)} onToggle={setOpenRow} tabId={tab.id} flash={flash} />
+    <ImageRow key={`${tab.id}:${audit.takenAt}:${entry.index}`} {...entry} audit={audit} lead={lead} open={openRow === entry.id} onToggle={setOpenRow} tabId={tab.id} flash={flash} />
   );
   return (
     <div className="seo-images" data-testid="seo-images">
       <section ref={leadCard} className="seo-section" data-testid="seo-images-lead" data-check={check ?? undefined} data-rule-id={fix?.id}>
         <div className="images-lead">
-          <StatusMark status={fix ? fix.severity : list.length === 0 ? 'unchecked' : 'pass'} />
+          <StatusMark status={check === null ? imagesLeadStatus(list, others, reading) : imageCheckStatus(list, check, reading)} />
           <div>
             <h3 ref={heading} tabIndex={-1} className="images-heading" data-testid="seo-images-shown" data-count={shown}>
               {fix ? <span className="visually-hidden">{SEVERITY_LABEL[fix.severity][0]}: </span> : null}
-              {imagesHeading(page, check, reading)}
+              {imagesHeading(page, check, reading, others.length)}
             </h3>
             {fix ? <p className="images-why">{imageCheckWords(check!).why}</p> : null}
           </div>
@@ -230,7 +237,18 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
             <p data-testid="seo-images-fix">{fix.fix}</p>
           </KeptDetails>
         ) : null}
+        {check === null && others.length > 0 ? <IssueList findings={others} /> : null}
       </section>
+
+      {check !== null && others.length > 0 ? (
+        <section className="seo-section" data-testid="seo-images-other">
+          <header className="seo-section-head">
+            <h3 className="seo-section-title">Other image issues</h3>
+            <span className="images-count">{formatCount(others.length)}</span>
+          </header>
+          <IssueList findings={others} />
+        </section>
+      ) : null}
 
       {rest.length > 0 ? (
         <section className="seo-section">
@@ -253,27 +271,26 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
                 <span>All images</span>
                 <span className="images-result" data-testid="seo-images-total-count">
                   {formatCount(list.length)}
+                  {page.images.total > list.length ? ` of ${formatCount(page.images.total)}` : null}
                 </span>
               </button>
             </li>
-            {IMAGE_CHECKS.map((value) => {
-              const count = filterImages(list, value).length;
-              return (
-                <li key={value}>
-                  <button type="button" className="images-check" data-testid="seo-images-filter" data-filter={value} aria-pressed={filter === value} onClick={() => choose(value)}>
-                    <StatusMark status={count > 0 ? imageCheckRule(value).severity : 'pass'} />
-                    <span>{imageCheckWords(value).label}</span>
-                    <span className="images-result" data-testid={`seo-images-count-${value}`}>
-                      {imageCheckResult(list, value)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {IMAGE_CHECKS.map((value) => (
+              <li key={value}>
+                <button type="button" className="images-check" data-testid="seo-images-filter" data-filter={value} aria-pressed={filter === value} onClick={() => choose(value)}>
+                  <StatusMark status={imageCheckStatus(list, value, reading)} />
+                  <span>{imageCheckWords(value).label}</span>
+                  <span className="images-result" data-testid={`seo-images-count-${value}`}>
+                    {imageCheckResult(page, value, reading)}
+                  </span>
+                </button>
+              </li>
+            ))}
             <li className="images-lazy">
               <span>Lazy-loaded images</span>
               <span className="images-result" data-testid="seo-images-lazy-count">
                 {formatCount(lazy)}
+                {readScope(reading, list.length, page.images.total)}
               </span>
               {lazy > 0 || tab.highlight === 'lazy-images' ? (
                 <span className="sheet-icon-actions">

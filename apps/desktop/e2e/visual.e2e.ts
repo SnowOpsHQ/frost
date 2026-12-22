@@ -562,7 +562,7 @@ test.describe('page surfaces', () => {
     await audit('/guide');
     await showPanel('images');
     await expect(page.getByTestId('seo-image-row')).toHaveCount(2);
-    await expect(page.locator('.image-thumbnail:enabled')).toHaveCount(2);
+    await expect(page.locator('.image-thumbnail:not([aria-disabled])')).toHaveCount(2);
     await capture('seo-images');
   });
 

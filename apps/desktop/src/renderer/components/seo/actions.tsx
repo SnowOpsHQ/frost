@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { auditCoverage, type Finding, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, urlMayBeCut, type Finding, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoCategory } from '@app/specs/seo-rules.spec';
 import type { HighlightMode } from '@app/specs/seo-sidebar.spec';
 import { CopyIcon, HighlightIcon, OpenTabIcon } from '../../icons';
 import { actions } from '../../ipc';
-import { formatCount, openableUrl } from '../../seo-view';
+import { CUT_URL, formatCount, openProblem } from '../../seo-view';
 import { Issue } from './Overview';
 
 // Shared parts of the Links, Images and Social panels (acceptance `seo-panels.feature.md`): the
@@ -81,13 +81,23 @@ export function auditRef(audit: SeoAudit): { url: string; takenAt: number } {
   return { url: audit.url, takenAt: audit.takenAt };
 }
 
-/** A row's actions on `url` (from `audit`): open it in a background tab (only `http(s)`), copy it. */
+/** Beside an address the audit cut: it is not whole, and does not open. */
+export function CutNote({ url, cut = url !== null && urlMayBeCut(url) }: { readonly url: string | null; readonly cut?: boolean }) {
+  return cut ? (
+    <span className="seo-url-cut" data-testid="seo-url-cut">
+      {CUT_URL}
+    </span>
+  ) : null;
+}
+
+/** A row's actions on `url` (from `audit`): open it in a background tab (only `http(s)`), copy it. `cut`: only its start was kept, so neither. */
 export function UrlActions({
   tabId,
   audit,
   url,
   openLabel = 'Open in new tab',
   icons,
+  cut = urlMayBeCut(url),
   flash,
 }: {
   readonly tabId: number;
@@ -96,17 +106,18 @@ export function UrlActions({
   readonly openLabel?: string;
   /** Their names as tooltips only, beside the URL they act on. */
   readonly icons?: boolean;
+  readonly cut?: boolean;
   readonly flash: (message: string) => void;
 }) {
-  const openable = openableUrl(url);
+  const problem = openProblem(url, cut);
   return (
     <div className={icons ? 'sheet-icon-actions' : 'seo-row-actions'} data-testid="seo-row-actions">
       <button
         type="button"
         className="seo-action"
         data-testid="seo-open-url"
-        disabled={!openable}
-        title={openable ? (icons ? openLabel : undefined) : 'Only http and https addresses open in a tab'}
+        disabled={problem !== null}
+        title={problem ?? (icons ? openLabel : undefined)}
         onClick={() => {
           // A page of the audited site: it renders under the tab's own profile (`render-profile.feature.md`).
           void actions.openBackgroundTab(url, { inherit: true }).then((id) => flash(id === null ? 'Could not open a tab' : 'Opened in a background tab'));
@@ -119,8 +130,8 @@ export function UrlActions({
         type="button"
         className="seo-action"
         data-testid="seo-copy-url"
-        disabled={url === ''}
-        title={icons ? 'Copy URL' : undefined}
+        disabled={url === '' || cut}
+        title={cut ? CUT_URL : icons ? 'Copy URL' : undefined}
         onClick={() => {
           void actions.copyUrl(tabId, auditRef(audit), url).then((ok) => flash(ok ? 'URL copied' : 'Nothing to copy'));
         }}
