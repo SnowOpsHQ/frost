@@ -109,6 +109,19 @@ test('overview-says-what-it-holds', async () => {
   expect($('projects-run-note')!.textContent).toBe(CAPTURE_RUN_NOTE);
 });
 
+// spec: specs/projects.feature.md — Overview: a project that holds more than its limits (synced from two devices)
+test('overview-says-what-it-leaves-out', async () => {
+  const project = summary({ pageCount: 250, searchCount: 1 });
+  fakes.list.mockResolvedValue({ projects: [project] });
+  fakes.get.mockResolvedValue({ project, pages: [{ id: 'p', url: 'https://example.com/a', tags: [], lastCapturedAt: null, changeCount: null, versionCount: 0 }], queries: [], competitors: [] });
+  openProjects({ projectId: P1, view: 'overview' });
+  await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+  await flush();
+  expect($('projects-figure-pages')!.textContent).toBe(`${PROJECT_OVERVIEW_TEXT.pages}250`);
+  expect($('projects-figure-searches')!.textContent).toBe(`${SAVED_SEARCH_TEXT.heading}1`);
+  expect($('projects-entries-truncated')!.textContent).toBe(PROJECT_OVERVIEW_TEXT.listed.replace('{pages}', '1 of 250 pages').replace('{searches}', '0 of 1 saved search'));
+});
+
 test('overview-of-an-empty-project', async () => {
   await openSheet(summary());
   expect($('projects-entries')).toBeNull();

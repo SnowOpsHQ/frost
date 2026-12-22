@@ -5,18 +5,19 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { RetentionPreviewAnswer } from '@app/specs/retention.spec';
+import { RETENTION_FILTERS_NOTE } from '@app/specs/capture-db.spec';
+import { PURGE_LOG_LIMIT, PURGE_LOG_NOTE, type RetentionPreviewAnswer } from '@app/specs/retention.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const P1 = '01920000-0000-7000-8000-0000000000a1';
-const fakes = vi.hoisted(() => ({ retentionPreview: vi.fn(), purgeNow: vi.fn() }));
+const fakes = vi.hoisted(() => ({ retentionPreview: vi.fn(), purgeNow: vi.fn(), purgeLog: vi.fn() }));
 vi.mock('../ipc', () => ({
   ipc: {
     projects: {
       retentionPreview: { query: fakes.retentionPreview },
       usage: { query: vi.fn(async () => ({ status: 'refused', reason: 'store-failed' })) },
-      purgeLog: { query: vi.fn(async () => ({ entries: [] })) },
+      purgeLog: { query: fakes.purgeLog },
       purgeNow: { mutate: fakes.purgeNow },
     },
   },
@@ -27,6 +28,7 @@ const { Retention } = await import('../components/changes/Retention');
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  fakes.purgeLog.mockResolvedValue({ entries: [] });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -58,6 +60,19 @@ test('api-only-purge-counts-show-readings', async () => {
   await render({ status: 'ok', policy: { mode: 'days', value: 30 }, counts: { captures: 0, versions: 0, diffs: 0, screenshots: 0 }, bytes: 0 });
   expect(host.textContent).toContain('Purging now would remove nothing.');
   expect(purgeButton().getAttribute('aria-disabled')).toBe('true');
+});
+
+// Acceptance: specs/retention.feature.md (The project view: purge-log-says-its-limit)
+test('purge-log-says-its-limit', async () => {
+  const entry = (index: number) => ({ id: `01920000-0000-7000-8000-0000000000${String(index).padStart(2, '0')}`, projectId: P1, reason: 'retention', policy: { mode: 'days', value: 30 }, counts: { captures: 1, versions: 1, diffs: 0, screenshots: 0 }, bytes: 10, createdAt: 1_000 + index });
+  const preview = { status: 'ok' as const, policy: { mode: 'days' as const, value: 30 }, counts: { captures: 0, versions: 0, diffs: 0, screenshots: 0 }, bytes: 0 };
+  const limit = () => host.querySelector('[data-testid="retention-log-limit"]')?.textContent ?? null;
+  fakes.purgeLog.mockResolvedValue({ entries: Array.from({ length: PURGE_LOG_LIMIT - 1 }, (_, index) => entry(index)) });
+  await render(preview);
+  expect([host.querySelectorAll('[data-testid="retention-log-entry"]').length, limit()]).toEqual([PURGE_LOG_LIMIT - 1, null]);
+  fakes.purgeLog.mockResolvedValue({ entries: Array.from({ length: PURGE_LOG_LIMIT }, (_, index) => entry(index)) });
+  await render(preview);
+  expect([host.querySelectorAll('[data-testid="retention-log-entry"]').length, limit()]).toEqual([PURGE_LOG_LIMIT, PURGE_LOG_NOTE]);
 });
 
 // Acceptance: specs/retention.feature.md (The project view: retention-rule-says-what-save-starts)
@@ -96,6 +111,8 @@ test('retention-rule-says-what-save-starts', async () => {
   expect(rule()).toContain('captures, screenshots and API readings older than 1,200 days by itself, without asking');
   expect(rule()).toContain('always keeps the newest version of each page or search in each render profile');
   expect(rule()).toContain('the newest API reading of each search');
+  // Two searches in the rankings, one lane in the purge: said before Save.
+  expect(rule()).toContain(RETENTION_FILTERS_NOTE);
   expect(mode.getAttribute('aria-describedby')).toBe(host.querySelector('[data-testid="retention-rule"]')!.id);
   expect(host.textContent).toContain('Captures, screenshots and API readings');
 });

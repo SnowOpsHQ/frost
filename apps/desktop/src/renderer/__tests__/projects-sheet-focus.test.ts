@@ -16,7 +16,7 @@ const P1 = '01920000-0000-7000-8000-0000000000a1';
 const P2 = '01920000-0000-7000-8000-0000000000a2';
 
 const fakes = vi.hoisted(() => ({
-  list: vi.fn(), get: vi.fn(), runState: vi.fn(), create: vi.fn(), rename: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), remove: vi.fn(), startRun: vi.fn(), addCurrentPage: vi.fn(),
+  list: vi.fn(), get: vi.fn(), runState: vi.fn(), create: vi.fn(), rename: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), remove: vi.fn(), startRun: vi.fn(), addCurrentPage: vi.fn(), addSearch: vi.fn(),
   retentionPreview: vi.fn(), usage: vi.fn(), purgeLog: vi.fn(), setRetention: vi.fn(), purgeNow: vi.fn(), compact: vi.fn(),
   setSite: vi.fn(), addCompetitor: vi.fn(), removeCompetitor: vi.fn(), setTags: vi.fn(), addSearches: vi.fn(), setFavorite: vi.fn(),
   table: vi.fn(), copyCsv: vi.fn(), checkPlan: vi.fn(), checkProjectSearches: vi.fn(),
@@ -54,7 +54,7 @@ const status = () => $('projects-status')!.textContent;
 const type = (testId: string, value: string) =>
   act(async () => {
     const element = $<HTMLInputElement>(testId)!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, value);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element) as object, 'value')!.set!.call(element, value);
     element.dispatchEvent(new Event('input', { bubbles: true }));
   });
 /** Presses `element` as the keyboard does: it has the focus. */
@@ -270,6 +270,20 @@ describe('projects-unread-is-not-none', () => {
     fakes.create.mockResolvedValue({ status: 'refused', reason: 'store-failed' });
   });
 
+  test('choosing the project whose read failed reads it again', async () => {
+    fakes.get.mockResolvedValueOnce(null);
+    await openSheet();
+    expect($('projects-detail-unread')!.textContent).toBe(PROJECTS_UNREAD_TEXT.project);
+    const open = () => host.querySelector<HTMLElement>(`[data-testid="projects-item"][data-project="${P1}"] [data-testid="projects-item-open"]`)!;
+    await press(open());
+    expect($('projects-detail-unread')).toBeNull();
+    expect($('projects-overview')).not.toBeNull();
+    // Read: choosing it again reads nothing.
+    fakes.get.mockClear();
+    await press(open());
+    expect(fakes.get).not.toHaveBeenCalled();
+  });
+
   test('a read that fails later keeps what is shown', async () => {
     stored.pages = [page('a')];
     await openSheet();
@@ -378,6 +392,11 @@ describe('projects-late-answers: the list and what is typed', () => {
   const answered = async (answer: { resolve: (value: unknown) => void }, value: unknown) => {
     await act(async () => answer.resolve(value));
     await flush();
+  };
+  /** The sheet reads its list and project again, as after any change (here a star). */
+  const readAgain = async () => {
+    fakes.setFavorite.mockResolvedValue({ status: 'ok' });
+    await press(control(P1, 'projects-star'));
   };
   /** Chooses the second project and starts typing a page for it. */
   const typeInOther = async () => {
@@ -513,6 +532,80 @@ describe('projects-late-answers: the list and what is typed', () => {
     await answered(kept, { status: 'ok' });
     expect($<HTMLInputElement>('retention-value')!.value).toBe('34');
     expect($('retention-save')!.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  // Edits are counted, not compared: what was typed meanwhile stays also when it is the value stored before.
+  test('Settings: a site cleared, and a retention put back, before the answer stay through the refresh', async () => {
+    await openSheet('settings');
+    const site = deferred<unknown>();
+    fakes.setSite.mockReturnValue(site.promise);
+    await type('projects-site-input', 'shop.com');
+    await press($('projects-site-save')!);
+    await type('projects-site-input', '');
+    stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, site: { domain: 'shop.com', subdomains: true } } : project));
+    await answered(site, { status: 'ok', site: { domain: 'shop.com', subdomains: true } });
+    expect($<HTMLInputElement>('projects-site-input')!.value).toBe('');
+    // A later refresh leaves it too; typed back to what is stored, it follows again.
+    await readAgain();
+    expect($<HTMLInputElement>('projects-site-input')!.value).toBe('');
+    await type('projects-site-input', 'shop.com');
+    stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, site: { domain: 'elsewhere.com', subdomains: true } } : project));
+    await readAgain();
+    expect($<HTMLInputElement>('projects-site-input')!.value).toBe('elsewhere.com');
+
+    // Five versions are stored: three saved, five typed before the answer.
+    const kept = deferred<unknown>();
+    fakes.setRetention.mockReturnValue(kept.promise);
+    await type('retention-value', '3');
+    await press($('retention-save')!);
+    await type('retention-value', '5');
+    stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, retention: { mode: 'versions' as const, value: 3 } } : project));
+    await answered(kept, { status: 'ok' });
+    expect($<HTMLInputElement>('retention-value')!.value).toBe('5');
+    expect($('retention-save')!.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  test('typed again to the very text that was sent: it stays', async () => {
+    stored.pages = [page('a')];
+    await openSheet();
+    /** Types `text`, sends it, types something else and `text` again, then main answers. */
+    const retyped = async (field: string, send: string, fake: ReturnType<typeof vi.fn>, text: string, value: unknown) => {
+      const late = deferred<unknown>();
+      fake.mockReturnValue(late.promise);
+      await type(field, text);
+      await press($(send)!);
+      await type(field, `${text}x`);
+      await type(field, text);
+      await answered(late, value);
+      expect($<HTMLInputElement>(field)?.value, field).toBe(text);
+    };
+    await retyped('projects-create-name', 'projects-create', fakes.create, 'New', { status: 'created', project: summary({ id: P2, name: 'New' }) });
+    await press(control(P1, 'projects-item-open'));
+    await press(control(P1, 'projects-rename'));
+    await retyped('projects-rename-input', 'projects-rename-save', fakes.rename, 'Store', { status: 'ok' });
+    await press($('projects-page-tags-edit')!);
+    await retyped('projects-tags-input', 'projects-tags-save', fakes.setTags, 'one', { status: 'ok', tags: ['one'] });
+    await press($('projects-page-open-form')!);
+    await retyped('projects-page-url', 'projects-page-add', fakes.addPage, 'https://example.com/one', { status: 'added', page: { id: 'x', url: 'https://example.com/one' } });
+    await press($('projects-query-open-form')!);
+    await retyped('projects-query-text', 'projects-query-add', fakes.addSearch, 'green tea', { status: 'added', query: { id: 'q' } });
+    await press($('projects-bulk-open')!);
+    await retyped('projects-bulk-text', 'projects-bulk-submit', fakes.addSearches, 'green tea', { status: 'done', lines: [{ query: 'green tea', outcome: 'added', added: 1 }] });
+    await press($('projects-view-settings')!);
+    await retyped('projects-competitor-input', 'projects-competitor-add', fakes.addCompetitor, 'rival.com', { status: 'added', competitor: { id: 'c', domain: 'rival.com' } });
+  });
+
+  test('a list read that a later one overtook changes nothing', async () => {
+    await openSheet();
+    const old = deferred<unknown>();
+    fakes.list.mockReturnValueOnce(old.promise);
+    const before = { projects: [...stored.projects] };
+    await readAgain();
+    stored.projects = stored.projects.filter((project) => project.id !== P2);
+    await readAgain();
+    expect(all('projects-item')).toHaveLength(1);
+    await answered(old, before);
+    expect(all('projects-item').map((entry) => entry.dataset['project'])).toEqual([P1]);
   });
 
   test('a check via the API that ends after the view was left and opened again: the table is read again', async () => {

@@ -120,14 +120,17 @@ retention procedures of `packages/ipc-contract/src/projects-router.ts`; and the 
     (bounded, `noValidate`: the app's own message says what to fix) and Save (disabled while the form
     shows the saved policy), with the chosen policy's rule under its name as its help, before Save
     (`retentionRuleNote`, with the number typed): that frost deletes by itself and when, the limits per
-    page or search in each render profile and per kind of screenshot, and each search's API readings;
+    page or search in each render profile and per kind of screenshot, each search's API readings, and that a
+    search's result pages with and without filters count together (`RETENTION_FILTERS_NOTE`: a lane has no
+    filters in it). The form shows the saved policy until it is edited; an edit stays, through the answer of
+    a save and the refresh after it, also when it is back to the policy before (`useStoredForm`);
   - "Disk usage": the project's captures and their size, and the database file of all projects, in a
     line; "Purge and compact…" (`retention-open`, `aria-expanded`) opens the rest under it: the preview
     line ("Purging now would remove … (≈ X)"), refreshed after each change; Purge now (main confirms; the
     outcome, with the bytes really freed, in the polite live region); every usage figure (captures,
     versions and shared, screenshots, stored bytes, search readings, files with the shared ones and
     "N missing", the database file) with `USAGE_NOTE`; Compact database (main confirms; before → after);
-    the purge log.
+    the purge log (`PURGE_LOG_NOTE` under it once it is as long as `PURGE_LOG_LIMIT`).
   The preview and Purge now follow the **saved** policy: while the form shows another one, the preview
   says `UNSAVED_POLICY_PREVIEW` (`data-stale`) and Purge now is disabled until Save. Once a policy is
   saved, the preview of the one before is gone at once ("Reading…" until its own is read).
@@ -143,6 +146,10 @@ retention procedures of `packages/ipc-contract/src/projects-router.ts`; and the 
   the deleting is automatic, its limits and that API readings are included, whatever the project holds;
   Keep everything says nothing is deleted. Tests: `retention-api-readings.test.ts`
   `retention-rule-says-what-save-starts`; what a purge really keeps: `retention.test.ts` in `@app/db`.
+- **Scenario: filters-share-a-lane** — with Keep 1 version, or Keep 1 day, a newer `safe=active` capture of a
+  search purges its only unfiltered one, and the rule and the rank history note say so. Tests:
+  `retention.test.ts` in `@app/db` `filters-share-a-lane`, `retention-api-readings.test.ts`.
+- **Scenario: purge-log-says-its-limit** — Test: `retention-api-readings.test.ts` `purge-log-says-its-limit`.
 - **Scenario: set-retention-validates** — Test: `retention.test.ts` `set-retention-validates`.
 - **Scenario: preview-writes-nothing** — Test: `retention.test.ts` `preview-writes-nothing`.
 - **Scenario: purge-now-confirms-and-matches-its-plan** — counts, bytes, the purge record and the

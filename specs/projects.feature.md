@@ -388,7 +388,9 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   its pages and searches when it has any), and shows one project in one of its views.
 - **Overview** (`ProjectOverview.tsx`, `PROJECT_OVERVIEW_TEXT`):
   - three figures under the views: how many pages ("Pages on example.com" when they share a host), how
-    many saved searches, and the last capture's date ("Never" with none);
+    many saved searches (what the project holds, `ProjectSummary`), and the last capture's date ("Never" with
+    none). A project synced from two devices can hold more than its limits: then the table says how many of
+    them it lists (`PROJECT_OVERVIEW_TEXT.listed`, `projects-entries-truncated`), and the heading names no host;
   - one table of the pages, then the saved searches: the page (its path alone when every page shares a
     host, else host and path; the whole address is its tooltip and names its buttons) or the search (the
     engine's label, the query, `gl`/`hl` and the device); its last capture, a mark beside the date or
@@ -508,14 +510,17 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   controls are gone (`PROJECTS_UNREAD_TEXT.reading`, `projects-detail-reading`); a project read again keeps
   what it shows until the answer.
 - **What was not read is said.** A list or project the store could not give says `PROJECTS_UNREAD_TEXT`
-  (`projects-list-unread`, `projects-detail-unread`), not "no projects". An entry with versions and no
+  (`projects-list-unread`, `projects-detail-unread`), not "no projects". Choosing the project whose read
+  failed again, though it is the chosen one, reads it and the list again. An entry with versions and no
   known time says `PROJECT_OVERVIEW_TEXT.notKnown`, and a newest version with nothing before it to compare
   with "No earlier version" ("Changes not known" when there are others).
 - **Late answers.** An answer about a project that is not the one shown (a star, a rename, Add here, or a
   change made before another was chosen) is said with its project's name in front. It never changes which
   project is shown once another was chosen or focus was moved, takes no focus the user moved, and leaves
   what was typed since: in an add form, a rename, a tag editor (or one opened again), the site and the
-  retention. A project that moves in the list (starred, renamed) keeps the focus its control had (e2e
+  retention. Edits are counted, not compared (`useDraft`): text typed meanwhile stays also when it is the
+  text that was sent, or the value stored before; and the refresh after the answer leaves it too. A list read
+  that a later one overtook changes nothing, so a deleted project never comes back. A project that moves in the list (starred, renamed) keeps the focus its control had (e2e
   `projects-focus-follows-a-moved-project`). A "Check via API" that ends after its view was left reads the
   project again.
 

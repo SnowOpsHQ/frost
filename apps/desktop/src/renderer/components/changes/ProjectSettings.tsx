@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { CADENCE_TEXT, CAPTURE_SCHEDULE_NOTE } from '@app/specs/capture-schedule.spec';
 import { PROJECT_SETTINGS_TEXT, SITE_INPUT_MAX_CHARS, type ProjectCompetitor, type ProjectSummary, type SetSiteAnswer } from '@app/specs/projects.spec';
+import { useDraft, useStoredForm } from '../../hooks/useDraft';
 import { CloseIcon } from '../../icons';
 import { projectsActions } from '../../ipc';
 import {
@@ -46,7 +47,8 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
 
 function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummary; readonly onChanged: () => void; readonly say: (text: string) => void }) {
   const id = useId();
-  const [form, setForm] = useState<SiteForm>(() => siteFormOf(project.site));
+  // The form shows the stored site, and follows it (a save elsewhere) until a domain is typed.
+  const { form, edit, save: keep } = useStoredForm<SiteForm>(siteFormOf(project.site), project.site?.domain ?? '', (now, stored) => now.domain.trim() === stored.domain);
   const [saving, setSaving] = useState(false);
   // With a site the switch shows, and saves, the stored value; with none it goes with the domain.
   const subdomains = project.site?.subdomains ?? form.subdomains;
@@ -64,23 +66,15 @@ function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummar
   };
   /** Saves the site as typed (`null`: clears it) and shows what main kept, unless more was typed meanwhile. */
   const saveSite = async (domain: string | null) => {
+    const kept = keep();
     const answer = await send(domain, subdomains);
-    if (answer?.status === 'ok') setForm((now) => (now === form ? siteFormOf(answer.site) : now));
+    kept(answer?.status === 'ok' ? siteFormOf(answer.site) : null);
   };
-  // The stored site (a save elsewhere, or a refresh): the form follows it, unless another was typed since the last.
-  const stored = useRef(project.site);
-  const domain = project.site?.domain;
-  const follow = useEffectEvent(() => {
-    const before = stored.current;
-    stored.current = project.site;
-    setForm((now) => (now.domain.trim() === (before?.domain ?? '') ? siteFormOf(project.site) : now));
-  });
-  useEffect(() => follow(), [domain]);
   const switchSubdomains = () => {
     if (saving) return;
     // Only the switch is saved: a domain being typed stays as it is.
     if (project.site !== null) void send(project.site.domain, !subdomains);
-    else setForm({ ...form, subdomains: !subdomains });
+    else edit((now) => ({ ...now, subdomains: !subdomains }));
   };
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -112,7 +106,7 @@ function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummar
             maxLength={SITE_INPUT_MAX_CHARS}
             aria-describedby={`${id}-note`}
             value={form.domain}
-            onChange={(event) => setForm((before) => ({ ...before, domain: event.target.value }))}
+            onChange={(event) => edit((now) => ({ ...now, domain: event.target.value }))}
           />
           <WaitButton type="submit" className="projects-small-button" data-testid="projects-site-save" waiting={saving || !siteFormChanged(current, project.site)}>
             Save
@@ -153,7 +147,7 @@ function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummar
 
 function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly projectId: string; readonly competitors: readonly ProjectCompetitor[]; readonly onChanged: () => void; readonly say: (text: string) => void }) {
   const id = useId();
-  const [input, setInput] = useState('');
+  const { value: input, edit: setInput, set: resetInput, sent } = useDraft('');
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   const room = competitorRoom(competitors.length);
@@ -161,11 +155,12 @@ function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly p
     event.preventDefault();
     const parsed = competitorFromInput(input);
     if ('problem' in parsed) return say(parsed.problem);
+    const untouched = sent();
     setBusy(true);
     try {
       const answer = await projectsActions.addCompetitor(projectId, parsed.domain);
       say(addCompetitorText(answer, competitors));
-      if (answer?.status === 'added') setInput((current) => (current === input ? '' : current));
+      if (answer?.status === 'added' && untouched()) resetInput('');
       onChanged();
     } finally {
       setBusy(false);

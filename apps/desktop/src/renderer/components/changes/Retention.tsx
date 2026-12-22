@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { RETENTION_MODES, type RetentionMode } from '@app/specs/capture-db.spec';
-import { RETENTION_LABELS, RETENTION_REFUSAL_MESSAGES, RETENTION_VALUE_BOUNDS, USAGE_NOTE, purgesNothing, type PurgeLogEntry, type RetentionPreviewAnswer, type UsageAnswer } from '@app/specs/retention.spec';
+import { PURGE_LOG_LIMIT, PURGE_LOG_NOTE, RETENTION_LABELS, RETENTION_REFUSAL_MESSAGES, RETENTION_VALUE_BOUNDS, USAGE_NOTE, purgesNothing, type PurgeLogEntry, type RetentionPreviewAnswer, type UsageAnswer } from '@app/specs/retention.spec';
 import { PROJECT_SETTINGS_TEXT } from '@app/specs/projects.spec';
+import { useStoredForm } from '../../hooks/useDraft';
 import { ipc } from '../../ipc';
 import {
   UNSAVED_POLICY_PREVIEW,
@@ -55,7 +56,9 @@ export function Retention({
   readonly onChanged: () => void;
 }) {
   const id = useId();
-  const [form, setForm] = useState<RetentionForm>(() => retentionFormOf(retention));
+  // The form shows the saved policy, as main answers it, and follows it until another one is typed.
+  const policyKey = `${retention.mode} ${retention.value ?? ''}`;
+  const { form, edit, save: keep } = useStoredForm<RetentionForm>(retentionFormOf(retention), policyKey, (now) => !retentionFormChanged(now, retention));
   const [preview, setPreview] = useState<RetentionPreviewAnswer | null | undefined>(undefined);
   const [usage, setUsage] = useState<UsageAnswer | null | undefined>(undefined);
   const [entries, setEntries] = useState<PurgeLogEntry[] | null | undefined>(undefined);
@@ -65,16 +68,8 @@ export function Retention({
   const [generation, setGeneration] = useState(0);
   const refresh = useCallback(() => setGeneration((n) => n + 1), []);
 
-  // The saved policy, as main answers it: the form follows it, unless another one was typed since the last.
-  // The preview shown was of the one before.
-  const saved = useRef(retention);
-  useEffect(() => {
-    const before = saved.current;
-    const policy = { mode: retention.mode, value: retention.value };
-    saved.current = policy;
-    setPreview(undefined);
-    setForm((current) => (retentionFormChanged(current, before) ? current : retentionFormOf(policy)));
-  }, [retention.mode, retention.value]);
+  // Another policy is saved: the preview shown was of the one before.
+  useEffect(() => setPreview(undefined), [policyKey]);
 
   useEffect(() => {
     let live = true;
@@ -93,12 +88,14 @@ export function Retention({
     };
   }, [projectId, refreshKey, generation]);
 
-  const choose = (mode: RetentionMode) => setForm((current) => ({ mode, value: mode !== 'forever' && current.value.trim() === '' ? DEFAULT_VALUE[mode] : current.value }));
+  const choose = (mode: RetentionMode) => edit((current) => ({ mode, value: mode !== 'forever' && current.value.trim() === '' ? DEFAULT_VALUE[mode] : current.value }));
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const parsed = retentionFromForm(form);
     if ('problem' in parsed) return say(parsed.problem);
+    const kept = keep();
     const answer = await ipc.projects.setRetention.mutate({ projectId, policy: parsed.policy }).catch(() => null);
+    kept(answer?.status === 'ok' ? retentionFormOf(parsed.policy) : null);
     say(answer === null ? 'The policy could not be saved. Try again.' : answer.status === 'ok' ? 'Retention saved.' : RETENTION_REFUSAL_MESSAGES[answer.reason]);
     // The project is read again, and with it (`refreshKey`) these figures: once.
     onChanged();
@@ -172,7 +169,7 @@ export function Retention({
                 step={1}
                 required
                 value={form.value}
-                onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))}
+                onChange={(event) => edit((current) => ({ ...current, value: event.target.value }))}
               />
             ) : null}
             <WaitButton type="submit" className="projects-small-button" data-testid="retention-save" waiting={!unsaved}>
@@ -249,6 +246,11 @@ export function Retention({
                   })}
                 </ol>
               )}
+              {entries && entries.length >= PURGE_LOG_LIMIT ? (
+                <p className="projects-note" data-testid="retention-log-limit">
+                  {PURGE_LOG_NOTE}
+                </p>
+              ) : null}
             </div>
           ) : null}
         </li>

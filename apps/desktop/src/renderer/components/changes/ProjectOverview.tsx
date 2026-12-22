@@ -24,6 +24,7 @@ import {
   changeCountText,
   checkRankingsButton,
   lastCaptureText,
+  listedEntriesText,
   pageLabels,
   pageUrlFromInput,
   profileChoiceOf,
@@ -38,6 +39,7 @@ import {
   tagsTextOf,
   type QueryForm,
 } from '../../projects-view';
+import { useDraft } from '../../hooks/useDraft';
 import { useEscLayer } from '../../hooks/useEscLayer';
 import { isolatedTooltip } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
@@ -67,23 +69,21 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
 
 /** An entry's tags, edited inline: comma-separated, read as main reads them (`normalizeTags`). */
 function TagEditor({ label, tags, onSave, onDone, onCancel }: { readonly label: string; readonly tags: readonly string[]; readonly onSave: (tags: string[]) => Promise<boolean>; readonly onDone: () => void; readonly onCancel: () => void }) {
-  const [text, setText] = useState(tagsTextOf(tags));
+  const { value: text, edit: setText, sent } = useDraft(tagsTextOf(tags));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const noteId = useId();
   const editor = useRef<HTMLFormElement>(null);
-  /** The text as it is now, for an answer that arrives after more was typed. */
-  const latest = useRef(text);
-  latest.current = text;
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const parsed = tagsFromText(text);
     if ('problem' in parsed) return setProblem(parsed.problem);
     setProblem(null);
+    const untouched = sent();
     setSaving(true);
     try {
       // Closed (and maybe opened again) or typed on meanwhile: what is open now stays.
-      if ((await onSave(parsed.tags)) && editor.current !== null && latest.current === text) onDone();
+      if ((await onSave(parsed.tags)) && editor.current !== null && untouched()) onDone();
     } finally {
       setSaving(false);
     }
@@ -251,11 +251,12 @@ export function ProjectOverview({
   const { project, pages, queries } = detail;
   const projectId = project.id;
   const id = useId();
-  const [pageInput, setPageInput] = useState('');
-  const [form, setForm] = useState<QueryForm>(EMPTY_QUERY_FORM);
+  const pageDraft = useDraft('');
+  const queryDraft = useDraft<QueryForm>(EMPTY_QUERY_FORM);
+  const [pageInput, form] = [pageDraft.value, queryDraft.value];
   const [adding, setAdding] = useState<Adding | null>(null);
   const openers = useRef<Partial<Record<Adding, HTMLButtonElement | null>>>({});
-  const field = (key: keyof QueryForm) => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm((current) => ({ ...current, [key]: event.target.value })) });
+  const field = (key: keyof QueryForm) => ({ value: form[key], onChange: (event: { target: { value: string } }) => queryDraft.edit((current) => ({ ...current, [key]: event.target.value })) });
 
   /** The project changed: the Changes panel's picker and the sheet read it again. */
   const changed = () => {
@@ -275,10 +276,11 @@ export function ProjectOverview({
     event.preventDefault();
     const url = pageUrlFromInput(pageInput);
     if (url === null) return say('Enter an http or https address.');
+    const untouched = pageDraft.sent();
     const answer = await ipc.projects.addPage.mutate({ projectId, url }).catch(() => null);
     say(addPageText(answer));
     // What was typed meanwhile stays.
-    if (answer?.status === 'added') setPageInput((current) => (current === pageInput ? '' : current));
+    if (answer?.status === 'added' && untouched()) pageDraft.set('');
     changed();
   };
   const addCurrent = async () => {
@@ -290,7 +292,8 @@ export function ProjectOverview({
     event.preventDefault();
     const parsed = queryFromForm(form);
     if ('problem' in parsed) return say(parsed.problem);
-    if (await change(ipc.projects.addSearch.mutate({ projectId, search: parsed.search }).catch(() => null), SAVED_SEARCH_TEXT.added)) setForm((current) => (current === form ? { ...EMPTY_QUERY_FORM, engine: current.engine } : current));
+    const untouched = queryDraft.sent();
+    if (await change(ipc.projects.addSearch.mutate({ projectId, search: parsed.search }).catch(() => null), SAVED_SEARCH_TEXT.added) && untouched()) queryDraft.set({ ...EMPTY_QUERY_FORM, engine: form.engine });
   };
   const setProfile = (choice: string) => {
     const profile = profileOfChoice(choice);
@@ -330,17 +333,18 @@ export function ProjectOverview({
   const { columns } = PROJECT_OVERVIEW_TEXT;
   const { host, labels } = pageLabels(pages.map((page) => page.url));
   const { lastCapturedAt } = project;
+  const listed = listedEntriesText(project, pages.length, queries.length);
 
   return (
     <div className="project-overview" data-testid="projects-overview">
       <dl className="project-overview-figures">
         <div data-testid="projects-figure-pages">
-          <dt>{host === null ? PROJECT_OVERVIEW_TEXT.pages : <Text value={PROJECT_OVERVIEW_TEXT.pagesOn.replace('{host}', () => host)} />}</dt>
-          <dd>{pages.length}</dd>
+          <dt>{host === null || listed !== null ? PROJECT_OVERVIEW_TEXT.pages : <Text value={PROJECT_OVERVIEW_TEXT.pagesOn.replace('{host}', () => host)} />}</dt>
+          <dd>{Math.max(project.pageCount, pages.length)}</dd>
         </div>
         <div data-testid="projects-figure-searches">
           <dt>{SAVED_SEARCH_TEXT.heading}</dt>
-          <dd>{queries.length}</dd>
+          <dd>{Math.max(project.searchCount, queries.length)}</dd>
         </div>
         <div data-testid="projects-figure-captured" title={lastCapturedAt === null ? undefined : FULL.format(lastCapturedAt)}>
           <dt>{PROJECT_OVERVIEW_TEXT.lastCapture}</dt>
@@ -349,7 +353,9 @@ export function ProjectOverview({
       </dl>
 
       {pages.length + queries.length === 0 ? (
-        <p className="projects-empty">{PROJECT_OVERVIEW_TEXT.empty}</p>
+        listed === null ? (
+          <p className="projects-empty">{PROJECT_OVERVIEW_TEXT.empty}</p>
+        ) : null
       ) : (
         <table role="table" className="project-overview-table" data-testid="projects-entries" aria-label="Pages and saved searches">
           <thead role="rowgroup">
@@ -399,6 +405,12 @@ export function ProjectOverview({
         </table>
       )}
 
+      {listed !== null ? (
+        <p className="projects-note" data-testid="projects-entries-truncated">
+          {listed}
+        </p>
+      ) : null}
+
       <section className="project-overview-add" aria-label="Add to this project">
         <div className="project-overview-adders">
           <button type="button" className="projects-small-button" data-testid="projects-page-open-form" {...opener('page')}>
@@ -416,7 +428,7 @@ export function ProjectOverview({
         </div>
         {adding === 'page' ? (
           <AddForm className="projects-add" id={`${id}-page`} onSubmit={(event) => void addPage(event)} onClose={() => closeAdding('page')}>
-            <input className="projects-input" data-testid="projects-page-url" type="text" spellCheck={false} autoComplete="off" autoFocus placeholder="https://example.com/page" aria-label="Page address" value={pageInput} onChange={(event) => setPageInput(event.target.value)} />
+            <input className="projects-input" data-testid="projects-page-url" type="text" spellCheck={false} autoComplete="off" autoFocus placeholder="https://example.com/page" aria-label="Page address" value={pageInput} onChange={(event) => pageDraft.edit(event.target.value)} />
             <button type="submit" className="projects-small-button" data-testid="projects-page-add">
               <PlusIcon />
               <span>Add page</span>

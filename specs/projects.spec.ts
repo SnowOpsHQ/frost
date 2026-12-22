@@ -679,6 +679,8 @@ export const PROJECT_OVERVIEW_TEXT = {
   /** Versions are stored, but not when the last one was captured. */
   notKnown: 'Not known',
   empty: 'No pages or saved searches yet.',
+  /** The project holds more than its limits (synced from two devices): `{pages}` "200 of 250 pages". */
+  listed: 'This project holds more than frost lists and captures: {pages} and {searches} are here.',
   addPage: 'Add page…',
   addCurrentPage: 'Add the current page',
   addSearch: 'Add saved search…',

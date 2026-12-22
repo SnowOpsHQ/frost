@@ -18,6 +18,7 @@ import {
 } from '@app/specs/projects.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { focusHeld } from '../../focus-held';
+import { useDraft } from '../../hooks/useDraft';
 import { EscLayers, closeTopLayer, useEscLayer, type EscLayer } from '../../hooks/useEscLayer';
 import { useKeptFocus } from '../../hooks/useKeptFocus';
 import { CloseIcon, PencilIcon, PlusIcon } from '../../icons';
@@ -146,14 +147,11 @@ function ProjectItem({
   const due = rankCheckShown() ? dueLabel(project) : null;
   const dueId = useId();
   const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(project.name);
+  const { value: name, edit: setName, sent: sentName } = useDraft(project.name);
   const renameButton = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
   /** The form closes: focus goes back to Rename. */
   const refocus = useRef(false);
-  /** The name as it is now, for an answer that arrives after more was typed. */
-  const latest = useRef(name);
-  latest.current = name;
   const open = () => {
     setName(project.name);
     setRenaming(true);
@@ -161,8 +159,9 @@ function ProjectItem({
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const sent = form.current;
+    const untouched = sentName();
     // Closed (and maybe opened again) or typed on meanwhile: what is open now stays.
-    if (!(await onRename(name)) || form.current !== sent || latest.current !== name) return;
+    if (!(await onRename(name)) || form.current !== sent || !untouched()) return;
     refocus.current = sent?.contains(document.activeElement) === true;
     setRenaming(false);
   };
@@ -423,7 +422,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   const [missingId, setMissingId] = useState<string | null>(null);
   const [addUrl, setAddUrl] = useState<string | null>(request?.addUrl ?? null);
   const [view, setView] = useState<ProjectViewId>(request?.view ?? 'overview');
-  const [newName, setNewName] = useState('');
+  const { value: newName, edit: setNewName, set: resetNewName, sent: sentNewName } = useDraft('');
   const [status, setStatus] = useState('');
   // View state only: never sent to main or kept.
   const [sort, setSort] = useState<ProjectSort>(DEFAULT_PROJECT_SORT);
@@ -433,11 +432,15 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   shown.current = selected;
   useKeptFocus(sheet);
 
+  /** The list reads begun: an answer to an older one says what was, maybe with a project deleted since. */
+  const listReads = useRef(0);
   const loadList = useCallback(() => {
+    const mine = ++listReads.current;
     void ipc.projects.list
       .query()
       .catch(() => null)
       .then((answer) => {
+        if (listReads.current !== mine) return;
         const unread = answer === null || answer.unread === true;
         setListUnread(unread);
         // Not read is not "no projects": the ones shown stay.
@@ -511,10 +514,11 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     event.preventDefault();
     const from = shown.current;
     const held = focusHeld();
+    const untouched = sentNewName();
     const answer = await ipc.projects.create.mutate({ name: newName }).catch(() => null);
     if (answer?.status === 'created') {
       // What was typed, or chosen, meanwhile stays.
-      setNewName((current) => (current === newName ? '' : current));
+      if (untouched()) resetNewName('');
       if (shown.current === from && held()) setSelected(answer.project.id);
       setStatus(`Created ${answer.project.name}.`);
       notifyProjectsChanged();
@@ -552,6 +556,11 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   const choose = (projectId: string) => {
     // A line about one project does not stay over another.
     if (projectId !== selected) setStatus('');
+    // Its read failed: choosing it again reads it again, and the list.
+    else if (missingId === projectId) {
+      setMissingId(null);
+      reload();
+    }
     setSelected(projectId);
   };
   const openUrl = (url: string) => {

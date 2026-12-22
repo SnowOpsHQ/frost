@@ -4,6 +4,7 @@ import { SERP_DEVICE_LABELS, SERP_DEVICES } from '@app/specs/serp.spec';
 import { CloseIcon, PlusIcon } from '../../icons';
 import { projectsActions } from '../../ipc';
 import { EMPTY_BULK_FORM, QUERY_ENGINES, TAGS_TEXT_MAX_CHARS, bulkAddNote, bulkFromForm, bulkOutcomeRows, bulkResultText, bulkSummaryText, canAddLocale, rankCheckShown, type BulkForm, type BulkOutcomeRow } from '../../projects-view';
+import { useDraft } from '../../hooks/useDraft';
 import { useEscLayer } from '../../hooks/useEscLayer';
 import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
@@ -31,7 +32,9 @@ export function BulkAdd({
   readonly say: (text: string) => void;
 }) {
   const id = useId();
-  const [form, setForm] = useState<BulkForm>(EMPTY_BULK_FORM);
+  const [form, setForm] = useState<Omit<BulkForm, 'text'>>(EMPTY_BULK_FORM);
+  /** Its own draft: another engine or country chosen while main adds the queries does not keep them here. */
+  const queries = useDraft(EMPTY_BULK_FORM.text);
   const [sending, setSending] = useState(false);
   const [outcomes, setOutcomes] = useState<BulkOutcomeRow[]>([]);
   const text = useRef<HTMLTextAreaElement>(null);
@@ -39,7 +42,7 @@ export function BulkAdd({
     text.current?.focus();
   }, []);
 
-  const parsed = bulkFromForm(form);
+  const parsed = bulkFromForm({ ...form, text: queries.value });
   const summary = 'problem' in parsed ? null : bulkSummaryText(parsed, savedSearches);
   const setLocale = (index: number, key: 'country' | 'language', value: string) =>
     setForm((current) => ({ ...current, locales: current.locales.map((locale, at) => (at === index ? { ...locale, [key]: value } : locale)) }));
@@ -50,13 +53,13 @@ export function BulkAdd({
     event.preventDefault();
     if ('problem' in parsed) return say(parsed.problem);
     if (sending) return;
-    const sent = form.text;
+    const untouched = queries.sent();
     setSending(true);
     try {
       const answer = await projectsActions.addSearches(projectId, parsed.input);
       say(bulkResultText(answer));
       setOutcomes(bulkOutcomeRows(answer));
-      if (answer?.status === 'done' && answer.lines.some((line) => line.added > 0)) setForm((current) => (current.text === sent ? { ...current, text: '' } : current));
+      if (answer?.status === 'done' && answer.lines.some((line) => line.added > 0) && untouched()) queries.set('');
       onChanged();
     } finally {
       setSending(false);
@@ -89,8 +92,8 @@ export function BulkAdd({
             spellCheck={false}
             autoComplete="off"
             maxLength={BULK_SEARCH_LIMITS.maxTextChars}
-            value={form.text}
-            onChange={(event) => setForm((current) => ({ ...current, text: event.target.value }))}
+            value={queries.value}
+            onChange={(event) => queries.edit(event.target.value)}
           />
         </label>
         <label className="projects-field">
@@ -165,7 +168,7 @@ export function BulkAdd({
           <input className="projects-input" data-testid="projects-bulk-tags" type="text" spellCheck={false} autoComplete="off" maxLength={TAGS_TEXT_MAX_CHARS} value={form.tags} onChange={(event) => setForm((current) => ({ ...current, tags: event.target.value }))} />
         </label>
         <p className="projects-note" data-testid="projects-bulk-summary">
-          {summary ?? ('problem' in parsed && form.text.trim() !== '' ? parsed.problem : '')}
+          {summary ?? ('problem' in parsed && queries.value.trim() !== '' ? parsed.problem : '')}
         </p>
         <WaitButton type="submit" className="panel-button panel-button-primary" data-testid="projects-bulk-submit" waiting={sending}>
           <span>{sending ? 'Adding…' : 'Add searches'}</span>

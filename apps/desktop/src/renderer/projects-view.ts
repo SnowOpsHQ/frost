@@ -173,6 +173,12 @@ export function projectCountsText(project: Pick<ProjectSummary, 'pageCount' | 's
   return searchCount === 0 ? pages : `${pages}, ${searches}`;
 }
 
+/** What the Overview's table leaves out of what the project holds (two devices can add more between them than one can); `null`: nothing. */
+export function listedEntriesText(project: Pick<ProjectSummary, 'pageCount' | 'searchCount'>, pages: number, searches: number): string | null {
+  if (project.pageCount <= pages && project.searchCount <= searches) return null;
+  return PROJECT_OVERVIEW_TEXT.listed.replace('{pages}', `${pages} of ${plural(project.pageCount, 'page', 'pages')}`).replace('{searches}', `${searches} of ${plural(project.searchCount, 'saved search', 'saved searches')}`);
+}
+
 /** The pages as the table names them: the path alone when they all share an origin (`host`: its host), else the address without its `https://`. */
 export function pageLabels(urls: readonly string[]): { readonly host: string | null; readonly labels: readonly string[] } {
   const origins = new Set(urls.map(webOrigin));
