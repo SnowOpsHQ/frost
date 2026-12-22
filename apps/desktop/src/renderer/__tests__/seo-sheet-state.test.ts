@@ -31,8 +31,7 @@ function audited(takenAt = 1, url = URL_): SeoAuditResponse {
     url,
     takenAt,
     compliance: { ...cleanAudit().compliance, accessibility: { status: 'not-run' } },
-    schema: { blocks: [], entities: [], partial: false },
-    content: {
+        content: {
       available: true,
       truncated: false,
       words: 3,
@@ -44,7 +43,8 @@ function audited(takenAt = 1, url = URL_): SeoAuditResponse {
       snippet: measureSnippet(TITLE, DESCRIPTION),
     },
     page: {
-      url, canonical: url, canonicalTotal: 1, robots: null, lang: 'en', viewport: null, partial: false, textTruncated: false, wordCount: 440,
+      ...cleanAudit().page,
+      url, canonical: url, canonicalTotal: 1, robots: null, robotsTotal: 0, lang: 'en', viewport: null, partial: false, textTruncated: false, wordCount: 440,
       title: { text: TITLE, length: TITLE.length }, titleTotal: 1,
       description: { text: DESCRIPTION, length: DESCRIPTION.length }, descriptionTotal: 1,
       headings: [{ level: 1, text: 'Cold brew', imageOnly: false }], headingTotal: 1,

@@ -6,6 +6,7 @@ import type { SeoSeverity } from '@app/specs/seo-rules.spec';
 import { SEO_PANELS, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { issueCategoryLabel, panelForCategory, sortIssues } from '../../devtools-view';
 import { ChevronIcon } from '../../icons';
+import { railStatuses } from '../../overview-view';
 import { formatCount } from '../../seo-view';
 import { Chip, ChipGroup } from '../Chips';
 import { Level, LEVEL_LABELS } from './Level';
@@ -47,7 +48,12 @@ export function IssuesPanel({
   if (audit === null) return <p className="devtools-empty">Open a web page to see its issues.</p>;
   if (audit.status === 'pending') return <p className="devtools-empty">Auditing this page…</p>;
   if (audit.status !== 'ready') return <p className="devtools-empty">This page has no audit.</p>;
-  if (findings.length === 0) return <p className="devtools-empty" data-testid="devtools-issues-none">No issues: every check passed.</p>;
+  if (findings.length === 0)
+    return (
+      <p className="devtools-empty" data-testid="devtools-issues-none">
+        {railStatuses(audit).overview === 'pass' ? 'No issues: every check passed.' : 'No issues found. Some checks did not run, or not on the whole page.'}
+      </p>
+    );
 
   // The user's pick while it is listed, else the worst.
   const chosen = shown.find((f) => picked?.document === document && f.ruleId === picked.ruleId) ?? sortIssues(shown, 'severity', true)[0];

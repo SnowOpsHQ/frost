@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { queryChecklist, type NgramRow, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, queryChecklist, type NgramRow, type ReadInput, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   CONTENT_LIMITS,
@@ -10,6 +10,7 @@ import {
   STOP_WORD_LANGUAGES,
   TARGET_QUERY_MAX_CHARS,
   TARGET_QUERY_PLACE_LABELS,
+  type TargetQueryPlace,
   type NgramPlace,
   type NgramSize,
   type QueryPresence,
@@ -50,6 +51,8 @@ const PLACE_SHORT: Readonly<Record<NgramPlace, [string, string]>> = {
 };
 const SIZE_LABEL: Readonly<Record<NgramSize, string>> = { 1: '1 word', 2: '2 words', 3: '3 words' };
 const PRESENCE_LABEL: Readonly<Record<QueryPresence, string>> = { all: 'All terms', some: 'Some terms', none: 'No terms' };
+/** What each place's words were read from; the first words are the text's start, which is read first. */
+const PLACE_READS: Readonly<Partial<Record<TargetQueryPlace, ReadInput>>> = { title: 'title', h1: 'headings', headings: 'headings' };
 const PRESENCE_GLYPH = { all: PresentGlyph, some: PartialGlyph, none: AbsentGlyph } as const;
 
 function SectionTitle({ icon: Icon, text }: { readonly icon: typeof BookIcon; readonly text: string }) {
@@ -92,6 +95,7 @@ function KeyphraseToggle({ tab, phrase, label, testId, compact = false, before }
 
 function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { /** The palette asked for the field: the Query view shows. */ readonly onAsked: () => void; readonly audit: SeoAudit; readonly tab: TabState; readonly query: string; readonly loaded: boolean; readonly onChange: (query: string) => void; readonly flush: () => Promise<void> }) {
   const checks = queryChecklist(query, audit.content.fields, audit.content.language.code);
+  const { inputs } = auditCoverage(audit);
   // The palette's "Set target query…": focus the field once it takes input (now, or when it is ready).
   const field = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState(0);
@@ -167,6 +171,11 @@ function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { 
                         <bdi dir="auto">{term.term}</bdi>
                       </span>
                     ))}
+                    {check.presence !== 'all' && PLACE_READS[check.place] && inputs[PLACE_READS[check.place]!].read !== 'full' ? (
+                      <span className="seo-query-phrase" data-testid="seo-query-unread">
+                        {inputs[PLACE_READS[check.place]!].read === 'none' ? 'not read' : 'read in part'}
+                      </span>
+                    ) : null}
                     {check.phrase && check.terms.length > 1 ? <span className="seo-query-phrase">exact phrase</span> : null}
                   </span>
                 </li>
@@ -180,8 +189,8 @@ function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { 
   );
 }
 
-function NgramTable({ rows, size, tab }: { readonly rows: readonly NgramRow[]; readonly size: NgramSize; readonly tab: TabState }) {
-  if (rows.length === 0) return <p className="seo-empty-line">{size === 1 ? 'No words to count on this page.' : `No ${SIZE_LABEL[size]} phrase appears twice.`}</p>;
+function NgramTable({ rows, size, tab, unread }: { /** The page has words and frost counted none. */ readonly unread: boolean; readonly rows: readonly NgramRow[]; readonly size: NgramSize; readonly tab: TabState }) {
+  if (rows.length === 0) return <p className="seo-empty-line">{unread ? 'Words not counted.' : size === 1 ? 'No words to count on this page.' : `No ${SIZE_LABEL[size]} phrase appears twice.`}</p>;
   const max = rows[0]!.count;
   return (
     <ol className="seo-ngrams" data-testid="seo-ngrams" data-size={size}>
@@ -237,7 +246,7 @@ function Ngrams({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabSta
           </span>
         ))}
       </div>
-      <NgramTable rows={content.ngrams[size]} size={size} tab={tab} />
+      <NgramTable rows={content.ngrams[size]} size={size} tab={tab} unread={auditCoverage(audit).inputs.text.read === 'none'} />
       <p className="seo-note" data-testid="seo-ngram-language">
         {languageLine}
       </p>

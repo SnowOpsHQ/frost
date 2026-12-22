@@ -212,7 +212,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
           {filter === 'all' ? `${formatCount(rows.length)} ${rows.length === 1 ? 'image' : 'images'}` : `${formatCount(rows.length)} of ${formatCount(list.length)} images`}
         </p>
         {rows.length === 0 ? (
-          <p className="seo-empty-line">{list.length === 0 ? 'This page has no images.' : 'No images match.'}</p>
+          <p className="seo-empty-line">{list.length === 0 ? (audit.page.images.total > 0 ? 'Images not read.' : 'This page has no images.') : 'No images match.'}</p>
         ) : (
           <ul className="seo-table" data-testid="seo-images-table" aria-label="Images">
             {rows.map(({ image, index: original }, index) => (

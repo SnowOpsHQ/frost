@@ -18,7 +18,7 @@ import {
   SEO_PANELS,
   SEO_RERUNNABLE_REASONS,
   SEO_UNAVAILABLE_MESSAGES,
-  type PanelStatus,
+  type RailStatus,
   type SeoPanelId,
 } from '@app/specs/seo-sidebar.spec';
 import {
@@ -42,7 +42,8 @@ import {
 import { actions } from '../ipc';
 import { shortcutLabel } from '../palette/keys';
 import type { PanelJump } from '../palette/registry';
-import { highlightToClear, isolatedTooltip, railStatuses } from '../seo-view';
+import { railStatuses } from '../overview-view';
+import { highlightToClear, isolatedTooltip } from '../seo-view';
 import { hostOf } from '../security';
 import { isAlwaysPinned, morePanels, railGroupStarts, railPanels, usePaneLayout, useRailNames, useSidebarPins, worstStatus } from '../sidebar-layout';
 import { a11yView } from '../compliance-view';
@@ -108,7 +109,7 @@ const PANEL_ICONS: Readonly<Record<SeoPanelId, typeof OverviewIcon>> = {
   'search-console': GscIcon,
 };
 
-const STATUS_LABELS: Readonly<Record<PanelStatus, string>> = { pass: 'Passed', warn: 'Warnings', error: 'Errors' };
+const STATUS_LABELS: Readonly<Record<RailStatus, string>> = { pass: 'Passed', warn: 'Warnings', error: 'Errors', unchecked: 'Not fully checked' };
 
 const PANEL_LABELS: ReadonlyMap<SeoPanelId, string> = new Map(SEO_PANELS.map((p) => [p.id, p.available ? p.label : `${p.label} · ${COMING_SOON_LABEL}`]));
 
@@ -122,7 +123,7 @@ function MoreMenu({
   onClose,
 }: {
   readonly panels: readonly SeoPanelId[];
-  readonly statuses: Partial<Record<SeoPanelId, PanelStatus>>;
+  readonly statuses: Partial<Record<SeoPanelId, RailStatus>>;
   readonly onPin: (ids: SeoPanelId[]) => void;
   readonly at: { readonly x: number; readonly y: number };
   readonly onSelect: (panel: SeoPanelId) => void;

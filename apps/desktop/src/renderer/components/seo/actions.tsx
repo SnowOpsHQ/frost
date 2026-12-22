@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Finding, SeoAudit } from '@app/seo-core';
+import { auditCoverage, type Finding, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoCategory } from '@app/specs/seo-rules.spec';
 import type { HighlightMode } from '@app/specs/seo-sidebar.spec';
@@ -13,7 +13,7 @@ import { Issue } from './Overview';
 // main), the highlight toggle, and a short-lived status line. Page URLs are never rendered as
 // links: "Open in new tab" is a button that asks main (`browser.openBackgroundTab`, http(s) only).
 
-/** The ranked issues of `categories` (each expands to why / how to fix / samples); a line when there are none. */
+/** The ranked issues of `categories` (each expands to why / how to fix / samples); a line when there are none: `clean` only when all they read was read. */
 export function PanelIssues({
   audit,
   categories,
@@ -28,6 +28,8 @@ export function PanelIssues({
   readonly testId?: string;
 }) {
   const mine = audit.findings.filter((finding) => categories.includes(finding.category) && finding.ruleId !== exclude);
+  const { areas } = auditCoverage(audit);
+  const whole = categories.every((category) => areas[category].read === 'full');
   return (
     <section className="seo-issues" data-testid={testId}>
       <header className="seo-section-head">
@@ -35,7 +37,7 @@ export function PanelIssues({
         {mine.length > 0 ? <span className="seo-badge">{formatCount(mine.length)}</span> : null}
       </header>
       {mine.length === 0 ? (
-        <p className="seo-empty-line seo-all-clear-line">{clean}</p>
+        <p className={whole ? 'seo-empty-line seo-all-clear-line' : 'seo-empty-line'}>{whole ? clean : 'No issues found in what frost read.'}</p>
       ) : (
         <IssueList findings={mine} />
       )}

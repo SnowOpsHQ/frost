@@ -1,4 +1,4 @@
-import { formatPx, minSnippetWidth, type SeoAudit, type SnippetCut } from '@app/seo-core';
+import { auditCoverage, formatPx, minSnippetWidth, type Reading, type SeoAudit, type SnippetCut } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SNIPPET_ELLIPSIS } from '@app/specs/seo-content.spec';
 import { DESCRIPTION_MAX_CHARS, DESCRIPTION_MIN_CHARS, TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
@@ -8,8 +8,7 @@ import { exportStatus } from '../../export-palette';
 import { CopyIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { formatCount, isolatedTooltip, type LengthIndicator } from '../../seo-view';
-import { tagNotRead } from '../../overview-view';
-import { cutWords, onPageAnswers, readScope } from '../../sheet-view';
+import { cutWords, onPageAnswers } from '../../sheet-view';
 import { StatusMark } from '../StatusMark';
 import { auditRef, Flash, HighlightToggle, useFlash } from './actions';
 import { FactRow, PageText } from './parts';
@@ -54,30 +53,32 @@ function Measured({ label, kind, unread, value, total, min, max, cut, mobile, te
           {dropped ? <CutText kept={dropped.kept} lost={dropped.lost + (value!.length > text.length ? SNIPPET_ELLIPSIS : '')} /> : text}
         </bdi>
       )}
-      <p className="sheet-field-line" data-testid={`${testId}-length`} data-indicator={indicator}>
-        <span>
-          <strong data-testid={`${testId}-length-count`}>{formatCount(value?.length ?? 0)}</strong> characters ({min}–{max})
-        </span>
-        {cut ? (
-          <span data-testid={`${testId}-width`} data-truncated={cut.truncated}>
-            <strong>{formatPx(cut.width)}</strong> of {formatPx(cut.budget)}
+      {unread ? null : (
+        <p className="sheet-field-line" data-testid={`${testId}-length`} data-indicator={indicator}>
+          <span>
+            <strong data-testid={`${testId}-length-count`}>{formatCount(value?.length ?? 0)}</strong> characters ({min}–{max})
           </span>
-        ) : null}
-      </p>
+          {cut ? (
+            <span data-testid={`${testId}-width`} data-truncated={cut.truncated}>
+              <strong>{formatPx(cut.width)}</strong> of {formatPx(cut.budget)}
+            </span>
+          ) : null}
+        </p>
+      )}
     </div>
   );
 }
 
 /** Why the outline has fewer headings than the page: a full list, a page read in part, or hidden ones, which are never listed. */
-function headingsLeftOut(page: SeoAudit['page']): string {
+function headingsLeftOut(page: SeoAudit['page'], { read }: Reading): string {
   const total = formatCount(page.headingTotal);
-  if (page.headings.length >= SNAPSHOT_LIMITS.maxHeadings) return `Showing the first ${formatCount(page.headings.length)} of ${total} headings, hidden ones included.`;
-  if (page.partial) return `The page has ${total} ${page.headingTotal === 1 ? 'heading' : 'headings'}, not all of them read.`;
+  if (read === 'part' && page.headings.length >= SNAPSHOT_LIMITS.maxHeadings) return `Showing the first ${formatCount(page.headings.length)} of ${total} headings, hidden ones included.`;
+  if (read !== 'full') return `The page has ${total} ${page.headingTotal === 1 ? 'heading' : 'headings'}, not all of them read.`;
   const hidden = page.headingTotal - page.headings.length;
   return `${formatCount(hidden)} hidden ${hidden === 1 ? 'heading is' : 'headings are'} not listed.`;
 }
 
-function Addresses({ url, canonical }: Pick<SeoAudit['page'], 'url' | 'canonical'>) {
+function Addresses({ url, canonical, unread }: Pick<SeoAudit['page'], 'url' | 'canonical'> & { readonly unread: boolean }) {
   const same = canonical === url && url.length < SNAPSHOT_LIMITS.maxUrlChars;
   if (same)
     return (
@@ -92,7 +93,7 @@ function Addresses({ url, canonical }: Pick<SeoAudit['page'], 'url' | 'canonical
     return (
       <>
         <FactRow label="URL" value={url} testId="seo-fact-url" mono />
-        <FactRow label="Canonical" value={canonical} testId="seo-fact-canonical" mono />
+        <FactRow label="Canonical" value={canonical} testId="seo-fact-canonical" mono unread={unread} />
       </>
     );
   let start = 0,
@@ -129,6 +130,7 @@ export function OnPage({
 }) {
   const { page } = audit;
   const { title, descriptionDesktop, descriptionMobile } = audit.content.snippet;
+  const { inputs } = auditCoverage(audit);
   const answers = onPageAnswers(audit);
   const levels = [1, 2, 3, 4, 5, 6].map((level) => ({ level, count: page.headings.filter((h) => h.level === level).length })).filter(({ count }) => count > 0);
   const [message, flash] = useFlash();
@@ -136,8 +138,8 @@ export function OnPage({
     <div className="seo-onpage" data-testid="seo-onpage">
       <SheetCard>
         <SheetSection title="Search appearance" answer={answers.search} open testId="seo-search-section">
-          <Measured label="Title" kind="title" unread={tagNotRead(page, page.title, page.titleTotal)} value={page.title} total={page.titleTotal} min={TITLE_MIN_CHARS} max={TITLE_MAX_CHARS} cut={title} testId="seo-fact-title" />
-          <Measured label="Meta description" kind="description" unread={tagNotRead(page, page.description, page.descriptionTotal)} value={page.description} total={page.descriptionTotal} min={DESCRIPTION_MIN_CHARS} max={DESCRIPTION_MAX_CHARS} cut={descriptionDesktop} mobile={descriptionMobile} testId="seo-fact-description" />
+          <Measured label="Title" kind="title" unread={inputs.title.read === 'none'} value={page.title} total={page.titleTotal} min={TITLE_MIN_CHARS} max={TITLE_MAX_CHARS} cut={title} testId="seo-fact-title" />
+          <Measured label="Meta description" kind="description" unread={inputs.description.read === 'none'} value={page.description} total={page.descriptionTotal} min={DESCRIPTION_MIN_CHARS} max={DESCRIPTION_MAX_CHARS} cut={descriptionDesktop} mobile={descriptionMobile} testId="seo-fact-description" />
           {descriptionMobile?.truncated && (
             <div className="sheet-next">
               <span className="sheet-next-why">
@@ -153,7 +155,7 @@ export function OnPage({
 
         <SheetSection title="Headings" answer={answers.headings} open testId="seo-headings-section">
           {page.headings.length === 0 ? (
-            <p className="seo-empty-line">{page.headingTotal === 0 ? `No headings${readScope(page) || ' on this page'}.` : page.partial ? 'Headings not read.' : 'No visible headings on this page.'}</p>
+            <p className="seo-empty-line">{page.headingTotal === 0 ? 'No headings on this page.' : inputs.headings.read === 'none' ? 'Headings not read.' : 'No visible headings on this page.'}</p>
           ) : (
             <>
               <div className="sheet-tools">
@@ -194,13 +196,13 @@ export function OnPage({
               </ol>
             </>
           )}
-          {page.headingTotal > page.headings.length ? <p className="seo-note">{headingsLeftOut(page)}</p> : null}
+          {page.headingTotal > page.headings.length ? <p className="seo-note">{headingsLeftOut(page, inputs.headings)}</p> : null}
         </SheetSection>
 
         <SheetSection title="URL and indexing" answer={answers.url} testId="seo-url-section">
           <dl className="seo-rows">
-            <Addresses url={page.url} canonical={page.canonical} />
-            <FactRow label="Meta robots" value={page.robots} testId="seo-fact-robots" />
+            <Addresses url={page.url} canonical={page.canonical} unread={inputs.canonical.read === 'none'} />
+            <FactRow label="Meta robots" value={page.robots} testId="seo-fact-robots" unread={inputs.robotsMeta.read === 'none'} note={inputs.robotsMeta.read === 'part' ? (page.robotsTotal === null ? 'Not all of them read' : `${formatCount(audit.indexability.robotsMeta.length)} of ${formatCount(page.robotsTotal)} read`) : null} />
             <FactRow label="Language" value={page.lang} testId="seo-fact-lang" />
             <FactRow label="Viewport" value={page.viewport} testId="seo-fact-viewport" />
           </dl>
@@ -208,12 +210,12 @@ export function OnPage({
 
         <SheetSection title="Content" answer={answers.content} testId="seo-content-section">
           <div className="sheet-next">
-            {page.wordCount === 0 && page.textTruncated ? (
+            {inputs.text.read === 'none' ? (
               <span>Words not counted</span>
             ) : (
               <span>
                 <strong data-testid="seo-fact-words">{formatCount(page.wordCount)}</strong>
-                {page.textTruncated && '+'} words of text
+                {page.textTruncated && '+'} words of text{page.partial && ' in the part read'}
               </span>
             )}
             <button type="button" className="panel-button" data-testid="seo-jump-content" onClick={(e) => shortcut('content', e.currentTarget, 'seo-content-ngrams')}>
@@ -229,7 +231,7 @@ export function OnPage({
               : `${formatCount(page.links.total)} links on the page.`}
           </p>
           <div className="sheet-next">
-            {page.links.analysed === 0 && page.links.total > 0 ? (
+            {inputs.links.read === 'none' ? (
               <span>Not read</span>
             ) : (
               <span>
@@ -248,7 +250,7 @@ export function OnPage({
             <strong data-testid="seo-images-total">{formatCount(page.images.total)}</strong> {page.images.total === 1 ? 'image' : 'images'} on the page
           </p>
           <div className="sheet-next">
-            {page.images.analysed === 0 && page.images.total > 0 ? (
+            {inputs.images.read === 'none' ? (
               <span>Alt text not checked</span>
             ) : (
               <span>

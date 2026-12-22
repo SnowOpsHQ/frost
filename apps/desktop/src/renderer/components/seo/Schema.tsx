@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { formatJson, panelStatus, type SchemaBlock, type SchemaEntity, type SchemaIssue, type SchemaValue, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, formatJson, panelStatus, type SchemaBlock, type SchemaEntity, type SchemaIssue, type SchemaValue, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SCHEMA_PANEL_LIMITS, SCHEMA_SYNTAX_LABELS, SCHEMA_URL_PROPERTIES, type SchemaView } from '@app/specs/schema-types.spec';
 import { SEO_RULE_SPECS, SEO_SEVERITIES, type SeoSeverity } from '@app/specs/seo-rules.spec';
@@ -397,13 +397,14 @@ function MarkupCard({ syntax, entities, read, total }: { readonly syntax: 'micro
 function Summary({ audit }: { readonly audit: SeoAudit }) {
   const report = audit.schema;
   const status = panelStatus(audit.findings, ['schema']);
+  const read = auditCoverage(audit).areas.schema.read === 'full';
   const types = schemaTypeSummary(report.entities);
   const bySyntax = (['json-ld', 'microdata', 'rdfa'] as const).map((syntax) => [syntax, report.entities.filter((e) => e.syntax === syntax).length] as const);
   const severities = SEO_SEVERITIES.map((severity) => [severity, report.issues.filter((issue) => issue.severity === severity).length] as const);
   return (
-    <section className="seo-section seo-schema-summary" data-testid="seo-schema-summary" data-status={status}>
+    <section className="seo-section seo-schema-summary" data-testid="seo-schema-summary" data-status={read || status !== 'pass' ? status : 'unchecked'}>
       <div className="seo-schema-verdict">
-        <span className="seo-status-dot" data-status={status} data-testid="seo-schema-status" aria-hidden="true" />
+        <span className="seo-status-dot" data-status={read || status !== 'pass' ? status : 'unchecked'} data-testid="seo-schema-status" aria-hidden="true" />
         <span className="seo-schema-verdict-text">{plural(report.blockTotal, 'JSON-LD block', 'JSON-LD blocks')}</span>
         <span className="seo-badge" data-testid="seo-schema-entity-count" data-count={report.entityCount}>
           {plural(report.entityCount, 'node', 'nodes')}
@@ -413,7 +414,7 @@ function Summary({ audit }: { readonly audit: SeoAudit }) {
         {formatCount(report.entities.length)} top-level · {formatCount(report.entityCount - report.entities.length)} nested
       </p>
       <details className="sheet-details">
-        <summary>{STATUS_LABEL[status]} · Types and formats</summary>
+        <summary>{read || status !== 'pass' ? STATUS_LABEL[status] : 'Read in part, no issues found'} · Types and formats</summary>
         <ul className="seo-type-list" aria-label="Top-level nodes by type">
           {types.map((t) => (
             <li key={t.type} className="seo-type-count" data-testid="seo-schema-type" data-type={t.type} data-count={t.count}>

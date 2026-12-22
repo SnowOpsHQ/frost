@@ -52,13 +52,15 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   more" when there are others, led by that severity's status mark and its name for assistive technology.
   Otherwise it is a plain fact the panel gives (`clean`), with no mark, and "N notices" after it if there are
   any. A mark therefore always means something to fix.
-- **A check that could not run says so.** The answer never says a thing is fine that frost did not look
-  at: words counted up to a limit are "440+ words", a list cut at its limit is "in the first 2,000", and a
-  page read in part "in the part read" (`readScope`). Things the page has and frost read none of are counted
-  as such: "20 images · alt text not checked", "40 links · not read", "Words not counted". Hidden headings are
-  in the page's total and never in the outline: the answer counts the visible ones ("No visible headings" with
-  none), and is "in the first 300" only for a full list. A panel whose check waits for the user answers
-  "Not run".
+- **A check that could not run says so.** The answer never says a thing is fine, or missing, that frost did
+  not look at (`auditCoverage`, `seo-rules.feature.md`, What was read): words counted up to a limit are "440+
+  words", a list cut at its limit is "in the first 2,000", and a page read in part "in the part read"
+  (`readScope`). Things the page has and frost read none of are counted as such: "20 images · alt text not
+  checked", "40 links · not read", "5 headings · not read", "Words not counted"; a tag is "Title not read",
+  "Canonical not read", "robots not read", and its open row says "Not read" with no length. A total of none is
+  "No images" however little time was left. Hidden headings are in the page's total and never in the outline:
+  the answer counts the visible ones ("No visible headings" with none), and is "in the first 300" only for a
+  full list. A panel whose check waits for the user answers "Not run".
 - **A cut text never "fits".** Search appearance's answer comes from the measured cuts: a description cut on
   mobile alone, or on desktop and mobile, is said and marked, although no rule reports the first and the second is
   only a notice there (`meta-description-too-wide` keeps that severity in Overview). A cut title is a warning by

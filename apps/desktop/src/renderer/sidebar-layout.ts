@@ -13,7 +13,7 @@ import {
   SIDEBAR_RAIL_WIDTH,
   SIDEBAR_RESIZE_LABEL,
   SIDEBAR_WIDTH_STORAGE_KEY,
-  type PanelStatus,
+  type RailStatus,
   type SeoPanelId,
 } from '@app/specs/seo-sidebar.spec';
 import { pageStart, railNamesFit, WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
@@ -199,11 +199,11 @@ export function morePanels(unpinned: ReadonlySet<SeoPanelId>): SeoPanelId[] {
   return PANEL_IDS.filter((id) => unpinned.has(id));
 }
 
-const SEVERITY: Readonly<Record<PanelStatus, number>> = { pass: 0, warn: 1, error: 2 };
+const SEVERITY: Readonly<Record<RailStatus, number>> = { pass: 0, unchecked: 1, warn: 2, error: 3 };
 
-/** The worst status among `panels` (`error` over `warn` over `pass`), or `null` when none of them has one. */
-export function worstStatus(statuses: Partial<Record<SeoPanelId, PanelStatus>>, panels: readonly SeoPanelId[]): PanelStatus | null {
-  let worst: PanelStatus | null = null;
+/** The worst status among `panels` (`error` over `warn` over `unchecked` over `pass`), or `null` when none of them has one. */
+export function worstStatus(statuses: Partial<Record<SeoPanelId, RailStatus>>, panels: readonly SeoPanelId[]): RailStatus | null {
+  let worst: RailStatus | null = null;
   for (const id of panels) {
     const status = statuses[id];
     if (status !== undefined && (worst === null || SEVERITY[status] > SEVERITY[worst])) worst = status;

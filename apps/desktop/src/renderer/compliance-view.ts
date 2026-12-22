@@ -1,4 +1,4 @@
-import type { AccessibilityReport, SecurityHeaderRow, SecurityReport } from '@app/seo-core';
+import { accessibilityReading, type AccessibilityReport, type SecurityHeaderRow, type SecurityReport } from '@app/seo-core';
 import type { ResponseSource } from '@app/specs/seo-indexability.spec';
 import { A11Y_FAIL_MESSAGES, A11Y_IMPACTS, A11Y_PANEL_NODES, A11Y_RUN_MESSAGES, A11Y_TIMEOUT_MS, type A11yImpact, type AccessibilityRunState, type SecurityVerdict } from '@app/specs/seo-compliance.spec';
 import type { Tone } from './indexability-view';
@@ -9,10 +9,10 @@ import { formatCount } from './seo-view';
 // accessibility section shows for a run state and the audit's report. Every value they take from
 // the audit is rendered as text by the panel.
 
-/** What the security verdict card says under its label. */
-export function securitySummary(security: Pick<SecurityReport, 'verdict' | 'headersKnown' | 'mixed'>): string {
+/** What the security verdict card says under its label. `whole`: all of the headers and resources were read, so what was not found is not there. */
+export function securitySummary(security: Pick<SecurityReport, 'verdict' | 'headersKnown' | 'mixed'>, whole = true): string {
   const summaries: Readonly<Record<SecurityVerdict, string>> = {
-    secure: 'Served over HTTPS with no mixed content or risky settings.',
+    secure: whole ? 'Served over HTTPS with no mixed content or risky settings.' : 'Served over HTTPS. No mixed content or risky settings in what frost read.',
     attention: 'Served over HTTPS, but something weakens it.',
     insecure: security.mixed.active.length > 0 ? 'The page asks for scripts, styles or frames over plain HTTP.' : 'The page is not served over HTTPS.',
     local: 'Served over http from this computer, which browsers treat as secure.',
@@ -56,8 +56,8 @@ export function securitySignals(security: SecurityReport): { id: string; label: 
     {
       id: 'mixed',
       label: 'Mixed content',
-      value: !security.https ? 'N/A' : security.mixed.upgradeUnknown ? 'Unknown' : mixed > 0 ? formatCount(security.mixed.total) : security.mixed.upgraded.length > 0 ? 'Upgraded' : 'None',
-      tone: !security.https || security.mixed.upgradeUnknown ? 'muted' : security.mixed.active.length > 0 ? 'error' : mixed > 0 ? 'warn' : 'ok',
+      value: !security.https ? 'N/A' : security.mixed.upgradeUnknown ? 'Unknown' : mixed > 0 ? formatCount(security.mixed.total) : security.mixed.upgraded.length > 0 ? 'Upgraded' : security.mixed.truncated ? 'Partial' : 'None',
+      tone: !security.https || security.mixed.upgradeUnknown || (mixed === 0 && security.mixed.truncated) ? 'muted' : security.mixed.active.length > 0 ? 'error' : mixed > 0 ? 'warn' : 'ok',
     },
     {
       id: 'hsts',
@@ -99,12 +99,9 @@ export function a11yView(run: AccessibilityRunState, report: AccessibilityReport
   return run.status === 'done' ? { kind: 'scoring' } : { kind: 'idle' };
 }
 
-// Keep both summaries honest when axe returned usable results before its deadline.
-export function a11ySummary(view: A11yView) {
-  if (view.kind === 'idle') return 'Not run';
-  if (view.kind === 'running' || view.kind === 'scoring') return 'Checking…';
-  if (view.kind === 'results') return view.report.partial ? 'Partial' : 'Run complete';
-  return 'Incomplete';
+/** The check in a word or two: why not all of it was read (`accessibilityReading`, as Overview says it), or that it is done. */
+export function a11ySummary(view: A11yView): string {
+  return accessibilityReading(view).why ?? 'Run complete';
 }
 
 /** Whole seconds since `startedAt`, at most the run's time cap (for the progress line). */

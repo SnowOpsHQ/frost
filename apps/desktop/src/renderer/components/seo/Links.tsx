@@ -216,7 +216,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
           {shown.length === list.length ? `${formatCount(shown.length)} ${shown.length === 1 ? 'link' : 'links'}` : `${formatCount(shown.length)} of ${formatCount(list.length)} links match`}
         </p>
         {shown.length === 0 ? (
-          <p className="seo-empty-line">{list.length === 0 ? 'This page has no links.' : 'No links match these filters.'}</p>
+          <p className="seo-empty-line">{list.length === 0 ? (audit.page.links.total > 0 ? 'Links not read.' : 'This page has no links.') : 'No links match these filters.'}</p>
         ) : (
           <ul className="seo-table" data-testid="seo-links-table" aria-label="Links">
             {shown.map((link, index) => (

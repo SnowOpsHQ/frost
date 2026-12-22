@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { measureSnippet, type Finding, type SeoAudit } from '@app/seo-core';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { SEO_RULE_SPECS } from '@app/specs/seo-rules.spec';
+import { audit as cleanAudit } from './ai-readiness-fixtures';
 import { cutWords, onPageAnswers, sectionAnswer } from '../sheet-view';
 
 /** A finding of `ruleId`, as the rule words it. */
@@ -23,13 +24,17 @@ function audit(changes: { page?: object; title?: string; description?: string; f
   const title = changes.title ?? TITLE;
   const heading = (level: number) => ({ level, text: `H${level}`, imageOnly: false });
   return {
+    ...cleanAudit(),
     url: URL_,
     findings: (changes.findings ?? []).map(finding),
     content: { snippet: measureSnippet(title, description) },
+    indexability: { ...cleanAudit().indexability, robotsMeta: [] },
     page: {
+      ...cleanAudit().page,
       url: URL_,
       canonical: URL_,
       robots: null,
+      robotsTotal: 0,
       title: { text: title, length: title.length },
       description: { text: description, length: description.length },
       headings: [heading(1), heading(2), heading(3), heading(3), heading(2)],
@@ -90,7 +95,7 @@ describe('one-line answers', () => {
 
     // Other canonicals and robots, as they are.
     expect(onPageAnswers(audit({ page: { canonical: 'https://kitchen.example/other', robots: 'max-snippet:20' } })).url.text).toBe('Canonical points to another address, robots set');
-    expect(onPageAnswers(audit({ page: { canonical: null } })).url.text).toBe('No canonical, robots not set');
+    expect(onPageAnswers(audit({ page: { canonical: null, canonicalTotal: 0 } })).url.text).toBe('No canonical, robots not set');
 
     // Lists and text cut at their limits.
     const long = words(audit({ page: { textTruncated: true, links: { analysed: 2_000, total: 100_000, internal: 1_999, external: 0, other: 1, nofollow: 0 } } }));
@@ -114,9 +119,13 @@ describe('one-line answers', () => {
     expect(unread).toMatchObject({ headings: '12 headings · not read', content: 'Words not counted', links: '40 links · not read', images: '20 images · alt text not checked' });
     expect(onPageAnswers(audit({ page: { partial: true, images: { analysed: 0, total: 1, missingAlt: 0 } } })).images).toEqual({ text: '1 image · alt text not checked', status: null });
 
-    // A page read in part: nothing is said of the rest.
-    const partial = words(audit({ page: { partial: true, title: null, canonical: null, headings: [], headingTotal: 0, images: { analysed: 0, total: 0, missingAlt: 0 } } }));
-    expect(partial).toMatchObject({ search: 'No title in the part read', url: 'No canonical, robots not set in the part read', headings: 'No headings in the part read', images: 'No images in the part read', links: '2 internal, 0 external in the part read', content: '440 words in the part read' });
+    // A page read in part: what its totals count is known of all of it, and nothing else is said of the rest.
+    const none = { title: null, titleTotal: 0, canonical: null, canonicalTotal: 0, headings: [], headingTotal: 0, images: { analysed: 0, total: 0, missingAlt: 0 } };
+    expect(words(audit({ page: { partial: true, ...none } }))).toEqual({ search: 'No title', url: 'No canonical, robots not set', headings: 'No headings', images: 'No images', links: '2 internal, 0 external in the part read', content: '440 words in the part read' });
+    // The page has them and frost did not read them: that is all it says.
+    const late = { title: null, titleTotal: 1, description: null, descriptionTotal: 1, canonical: null, canonicalTotal: 1, robotsTotal: null, headings: [], headingTotal: 5 };
+    expect(words(audit({ page: { partial: true, ...late } }))).toMatchObject({ search: 'Title and description not read', url: 'Canonical not read, robots not read', headings: '5 headings · not read' });
+    expect(words(audit({ page: { partial: true, ...late, title: null, titleTotal: 0 } }))['search']).toBe('No title, description not read');
   });
 });
 

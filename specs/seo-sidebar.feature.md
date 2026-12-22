@@ -121,7 +121,9 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - **Scenario: length-indicator** — below the minimum `short`, above the maximum `long`, else `ok`;
   missing `missing`.
 - **Scenario: rail-statuses** — each available panel's dot comes from `panelStatus`; unavailable
-  panels have none; nothing without a ready audit.
+  panels have none; nothing without a ready audit. A panel with nothing to fix is `unchecked` ("Not fully
+  checked", a dashed ring), never a pass, while one of its areas was not read in full (`auditCoverage`):
+  Compliance until the accessibility check has run, JavaScript while the served HTML is read, Overview with any.
 - **Scenario: tooltip-is-bidi-isolated** — a page value's tooltip is wrapped in U+2068 … U+2069.
 - **Scenario: response-matches-tab** — an answer is shown only for the tab it was fetched for and
   only while its `url` is the tab's URL; otherwise the sidebar shows `pending`.
@@ -163,14 +165,11 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   passed (`SeoAudit.passed`, `seo-rules.feature.md`), then the 19 check areas (`SEO_CATEGORIES`) as one
   strip (`ResultStrip`, `surface-parts.feature.md`) with a legend of the counts it has, then the
   AI-readiness row. A mark moves to its row in the Checks list at the end of the panel.
-- An area whose check did not run is dashed, and the legend counts it apart from the passes: Accessibility
-  until its test ran whole ("Not run", "Checking…", "Partial"), JavaScript while the served HTML is
-  read, could not be, or was cut short, when no rule compares it ("Checking…", "Not available", "Partial"), Page
-  speed with no measurement ("Not measured"), Security with no response headers ("Headers not read"),
-  Indexability while robots.txt is read, or without it or the headers ("Checking…", "robots.txt not read",
-  "Headers not read"). An area checked on a part of its data is "Partial": Images, Links and Headings with a list
-  cut at its limit, and on a page past frost's time limit also Content, Structured data, hreflang and any
-  head tag the page has that was not read. Findings such an area has already win over that, and both are said.
+- An area whose check did not run, or did not read all it needs, is dashed with the reason, and the legend
+  counts it apart from the passes: Accessibility until its test ran whole ("Not run", "Checking…", "Partial"),
+  Page speed with a vital or a request size missing ("Partial"), a head tag the page has that was not read
+  ("Not read") and so on. Which, and why, is `auditCoverage`'s to say (`seo-rules.feature.md`, What was read).
+  Findings such an area has already win over that, and both are said.
 - "Every on-page check passed." stands only with all 19 areas passed; else, with nothing to fix, it is "No errors
   or warnings." The search preview says a title or description was not read rather than missing.
 - Then the findings: every error and warning visible in ranked order, "Highlight" (everything) at the
@@ -274,7 +273,7 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   only the counts there are, adding up to the 19 areas.
 - **Scenario: check-areas-not-run** — an area whose check did not run is `unchecked` with its reason, never
   a pass; findings it has still show, with the reason beside them. A ready JavaScript report on a served page
-  cut short is "Partial".
+  cut short is "Partial", and without the response's headers so is what a Link header may add to.
 - **Scenario: check-areas-read-in-part** — a list cut at its limit, a page read in part and an unread robots.txt
   are not passes; hidden headings alone are no reason, nor is a head tag that was read.
 - **Scenario: all-clear-only-when-every-area-ran** — "Every on-page check passed." needs every area passed.
@@ -307,7 +306,7 @@ Spec: `SIDEBAR_PANEL_WIDTH_RANGE`, `SIDEBAR_WIDTH_STORAGE_KEY`, `SIDEBAR_PINS_ST
   Home / End go to the ends, other keys do nothing; never past the allowed range.
 - **Scenario: pins-persist-overview-stays** — the unpinned list round-trips through storage; unknown
   ids and Overview are ignored; Overview cannot be unpinned.
-- **Scenario: more-shows-worst-status** — the More dot is `error` over `warn` over `pass` among the
+- **Scenario: more-shows-worst-status** — the More dot is `error` over `warn` over `unchecked` over `pass` among the
   unpinned panels; none when none of them has a status.
 - **Scenario: jump-to-unpinned-panel-shows-it** — the open unpinned panel is on the rail in its
   `SEO_PANELS` place; once another panel opens (or the sidebar collapses) it is gone again.

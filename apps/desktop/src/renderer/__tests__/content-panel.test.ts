@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { measureSnippet, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { MAX_SNIPPET_VARIANTS, SERP_PREVIEW_NOTE, SERP_PREVIEW_VARIANT_MISSING } from '@app/specs/seo-content.spec';
+import { audit as cleanAudit } from './ai-readiness-fixtures';
 
 vi.mock('../ipc', () => {
   const never = { query: () => new Promise<never>(() => undefined) };
@@ -33,14 +34,14 @@ const { requestTargetQueryFocus } = await import('../content-palette');
 const URL_ = 'https://kitchen.example/guide';
 const TITLE = 'Cold-brew coffee at home: a simple guide';
 const DESCRIPTION = 'How to make smooth cold-brew coffee at home: the ratio, the grind, steeping times and storage, with no special kit.';
-const audit = (description = DESCRIPTION): SeoAudit =>
+const audit = (description = DESCRIPTION, page: object = {}): SeoAudit =>
   ({
+    ...cleanAudit(),
     url: URL_,
     takenAt: 1,
     findings: [],
-    schema: { blocks: [], entities: [] },
-    
-    page: { url: URL_, title: { text: TITLE }, description: { text: description }, headings: [], social: {} },
+    schema: { ...cleanAudit().schema, blocks: [], entities: [] },
+    page: { ...cleanAudit().page, url: URL_, title: { text: TITLE }, description: { text: description }, headings: [], social: {}, ...page },
     content: {
       available: true,
       truncated: false,
@@ -98,6 +99,23 @@ test('lost-words-stay-in-the-preview', async () => {
   await render({ audit: audit('Short.') });
   expect(all('s')).toEqual([]);
   expect(one('seo-serp-key')).toBeNull();
+});
+
+// Words not found in what frost did not read, or not whole, may be there.
+test('query-says-what-was-not-read', async () => {
+  const places = () => Object.fromEntries(all('[data-testid="seo-query-place"]').map((row) => [row.dataset.place, row.querySelector('[data-testid="seo-query-unread"]')?.textContent ?? null]));
+  const ask = async (page: object) => {
+    await render({ audit: audit('', page), destination: 'seo-content-query' });
+    const field = one('seo-query-input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'cold brew');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  await ask({});
+  expect(places()).toEqual({ title: null, h1: null, url: null, 'first-words': null, headings: null });
+  await ask({ partial: true, title: null, titleTotal: 1, headings: [{ level: 2, text: 'More', imageOnly: false }], headingTotal: 5 });
+  expect(places()).toEqual({ title: 'not read', h1: 'read in part', url: null, 'first-words': null, headings: 'read in part' });
 });
 
 test('four-views', async () => {

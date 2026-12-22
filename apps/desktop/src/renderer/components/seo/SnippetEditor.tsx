@@ -1,5 +1,5 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { measureSnippet, serpPreview, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, measureSnippet, serpPreview, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   MAX_SNIPPET_VARIANTS,
@@ -108,7 +108,7 @@ function Shown({ value, empty, className, testId }: { readonly value: ShownText 
   );
 }
 
-function Preview({ device, view, title, description, named }: { readonly device: Device; readonly view: StandardPreviewView; readonly title: ShownText | null; readonly description: ShownText | null; /** Its device in sight above it (the two side by side). */ readonly named: boolean }) {
+function Preview({ device, view, title, description, unread, named }: { /** Of this page's own texts, those it has and frost did not read. */ readonly unread: { readonly title: boolean; readonly description: boolean }; readonly device: Device; readonly view: StandardPreviewView; readonly title: ShownText | null; readonly description: ShownText | null; /** Its device in sight above it (the two side by side). */ readonly named: boolean }) {
   const Glyph = device === 'desktop' ? DesktopIcon : MobileIcon;
   return (
     <figure className="seo-serp" data-device={device} data-testid={`seo-serp-${device}`}>
@@ -133,7 +133,7 @@ function Preview({ device, view, title, description, named }: { readonly device:
             </bdi>
           </span>
         </div>
-        <Shown value={title} empty="No title" className="seo-serp-title" testId={`seo-serp-${device}-title`} />
+        <Shown value={title} empty={unread.title ? 'Title not read' : 'No title'} className="seo-serp-title" testId={`seo-serp-${device}-title`} />
         {view.rating ? (
           <span className="seo-serp-rating" data-testid={`seo-serp-${device}-rating`}>
             <span className="seo-serp-stars" aria-hidden="true">
@@ -149,7 +149,7 @@ function Preview({ device, view, title, description, named }: { readonly device:
               {' — '}
             </span>
           ) : null}
-          <Shown value={description} empty="No description: a search engine picks text from the page." className="seo-serp-description" testId={`seo-serp-${device}-description`} />
+          <Shown value={description} empty={unread.description ? 'Description not read' : 'No description: a search engine picks text from the page.'} className="seo-serp-description" testId={`seo-serp-${device}-description`} />
         </span>
       </div>
     </figure>
@@ -168,6 +168,8 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
   const display = device ?? first;
   const pageTitle = audit.page.title?.text ?? '';
   const pageDescription = audit.page.description?.text ?? '';
+  const { inputs } = auditCoverage(audit);
+  const unread = { title: current === null && inputs.title.read === 'none', description: current === null && inputs.description.read === 'none' };
   const full = notes.drafts.length >= MAX_SNIPPET_VARIANTS;
   // Session-only (never stored): the variant shown, the toggles and the site-name override.
   const [variant, setVariant] = useState<SerpPreviewVariant>('standard');
@@ -242,7 +244,7 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
           <>
             {order.map((d) => (
               <div key={d} hidden={display !== 'both' && display !== d}>
-                <Preview device={d} view={view} title={title} description={descriptions[d]} named={display === 'both'} />
+                <Preview device={d} view={view} title={title} description={descriptions[d]} unread={unread} named={display === 'both'} />
               </div>
             ))}
             {cutOn.length > 0 ? (

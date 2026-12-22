@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { formatBytes, formatMs, formatVital, type Finding, type LargeResource, type NavigationReport, type SeoAudit, type SpeedReport, type VitalReading } from '@app/seo-core';
+import { auditCoverage, formatBytes, formatMs, formatVital, type Finding, type LargeResource, type NavigationReport, type SeoAudit, type SpeedReport, type VitalReading } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { profileLabDataNote, type AuditRenderProfile } from '@app/specs/render-profile.spec';
 import {
@@ -282,7 +282,7 @@ function MetricCard({ reading, report }: { readonly reading: VitalReading; reado
   );
 }
 
-function Issues({ findings, source }: { readonly findings: readonly Finding[]; readonly source: 'live' | 'audit' | null }) {
+function Issues({ findings, source, whole }: { /** All the rules read was measured. */ readonly whole: boolean; readonly findings: readonly Finding[]; readonly source: 'live' | 'audit' | null }) {
   return (
     <section className="seo-issues" data-testid="seo-speed-issues">
       <header className="seo-section-head">
@@ -295,7 +295,7 @@ function Issues({ findings, source }: { readonly findings: readonly Finding[]; r
         {findings.length > 0 ? <span className="seo-badge">{formatCount(findings.length)}</span> : null}
       </header>
       {findings.length === 0 ? (
-        <p className="seo-empty-line seo-all-clear-line">No speed issues on this visit.</p>
+        <p className={whole ? 'seo-empty-line seo-all-clear-line' : 'seo-empty-line'}>{whole ? 'No speed issues on this visit.' : 'No speed issues in what was measured.'}</p>
       ) : (
         <ol className="seo-issue-list">
           {findings.map((finding) => (
@@ -549,7 +549,7 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
               </li>
             ))}
           </ul>
-          <Issues findings={speedIssues(report, audit)} source={source} />
+          <Issues findings={speedIssues(report, audit)} source={source} whole={auditCoverage({ ...audit, performance: report }).areas.performance.read === 'full'} />
           <section className="seo-section evidence-list">
             <details className="sheet-details">
               <summary>
@@ -584,7 +584,7 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
           </section>
         </>
       ) : (
-        <Issues findings={speedIssues(null, audit)} source={null} />
+        <Issues findings={speedIssues(null, audit)} source={null} whole={false} />
       )}
       <div className="seo-panel-tools">
         <button

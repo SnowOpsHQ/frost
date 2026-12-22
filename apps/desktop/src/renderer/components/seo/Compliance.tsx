@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import type { A11yImpactGroup, AccessibilityReport, SecurityReport, SeoAudit } from '@app/seo-core';
+import { auditCoverage, type A11yImpactGroup, type AccessibilityReport, type SecurityReport, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   A11Y_IMPACT_LABELS,
@@ -59,7 +59,7 @@ function Pill({ tone, children, testId }: { readonly tone: Tone; readonly childr
 
 // ---- Security ------------------------------------------------------------------------------------
 
-function SecurityVerdictCard({ security, status }: { readonly status: A11yView; readonly security: SecurityReport }) {
+function SecurityVerdictCard({ security, status, whole }: { readonly whole: boolean; readonly status: A11yView; readonly security: SecurityReport }) {
   const Icon = VERDICT_ICON[security.verdict];
   return (
     <section className="seo-verdict seo-sec-verdict" data-testid="seo-security-verdict" data-verdict={security.verdict}>
@@ -74,7 +74,7 @@ function SecurityVerdictCard({ security, status }: { readonly status: A11yView; 
           </span>
         </span>
       </div>
-      <p className="seo-verdict-summary">{securitySummary(security)}</p>
+      <p className="seo-verdict-summary">{securitySummary(security, whole)}</p>
       <p className="seo-note">Accessibility · {a11ySummary(status)}</p>
       <ul className="seo-signals" aria-label="Security signals">
         {securitySignals(security).map((signal) => (
@@ -100,7 +100,7 @@ const headerRules: Record<string, string> = {
   'referrer-policy-unsafe': 'referrer-policy',
 };
 
-function SecurityFindings({ audit, security }: { readonly audit: SeoAudit; readonly security: SecurityReport }) {
+function SecurityFindings({ audit, security, whole }: { readonly whole: boolean; readonly audit: SeoAudit; readonly security: SecurityReport }) {
   const findings = audit.findings.filter((f) => f.category === 'security');
   const fixes = findings.filter((f) => f.severity !== 'info');
   const advisory = findings.filter((f) => f.severity === 'info');
@@ -128,7 +128,7 @@ function SecurityFindings({ audit, security }: { readonly audit: SeoAudit; reado
   );
   return (
     <section className="seo-issues security-findings" data-testid="seo-security-issues">
-      <h3 className="seo-section-title">{fixes.length ? `${fixes.length} to fix` : 'No security errors or warnings'}</h3>
+      <h3 className="seo-section-title">{fixes.length ? `${fixes.length} to fix` : whole ? 'No security errors or warnings' : 'No security errors or warnings in what frost read'}</h3>
       {rows(fixes)}
       {advisory.length > 0 && (
         <details className="sheet-details">
@@ -209,8 +209,8 @@ function MixedCard({ security }: { readonly security: SecurityReport }) {
           {mixed.total > mixed.upgraded.length ? <p className="seo-note">and {formatCount(mixed.total - mixed.upgraded.length)} more.</p> : null}
         </>
       ) : listed === 0 ? (
-        <p className="seo-empty-line seo-index-empty seo-all-clear-line" data-testid="seo-mixed-none">
-          Every subresource the page asks for is https.
+        <p className={mixed.truncated ? 'seo-empty-line seo-index-empty' : 'seo-empty-line seo-index-empty seo-all-clear-line'} data-testid="seo-mixed-none">
+          {mixed.truncated ? 'Every subresource frost read is https. The page has more than it reads.' : 'Every subresource the page asks for is https.'}
         </p>
       ) : (
         <>
@@ -448,10 +448,11 @@ export function AccessibilityCard({ tab, run, report, flash }: { readonly tab: T
 export function Compliance({ audit, tab, run }: { readonly audit: SeoAudit; readonly tab: TabState; readonly run: AccessibilityRunState }) {
   const [message, flash] = useFlash();
   const { security, accessibility } = audit.compliance;
+  const whole = auditCoverage(audit).areas.security.read === 'full';
   return (
     <div className="seo-index seo-compliance" data-testid="seo-compliance">
-      <SecurityVerdictCard security={security} status={a11yView(run, accessibility)} />
-      <SecurityFindings audit={audit} security={security} />
+      <SecurityVerdictCard security={security} status={a11yView(run, accessibility)} whole={whole} />
+      <SecurityFindings audit={audit} security={security} whole={whole} />
       <AccessibilityCard tab={tab} run={run} report={accessibility} flash={flash} />
       <details className="sheet-details">
         <summary>Raw security headers · {security.headers.length}</summary>
