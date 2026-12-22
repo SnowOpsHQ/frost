@@ -171,9 +171,11 @@ test('serp-composition-and-ownership', async () => {
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute('data-domain', 'brewguide.example');
   await expect(rows.nth(0).getByTestId('serp-ownership-share')).toHaveText('67%');
+  await expect(rows.nth(0).getByTestId('serp-ownership-count')).toHaveText('2 results');
   await expect(rows.nth(0).getByTestId('serp-ownership-positions')).toHaveText('1, 3');
   await expect(rows.nth(1)).toHaveAttribute('data-domain', 'leafhouse.example');
   await expect(rows.nth(1).getByTestId('serp-ownership-share')).toHaveText('33%');
+  await expect(rows.nth(1).getByTestId('serp-ownership-count')).toHaveText('1 result');
   await expect(page.getByTestId('serp-ownership-note')).toHaveCount(0);
   // The results in page order.
   const results = page.getByTestId('serp-result');

@@ -648,6 +648,12 @@ test.describe('page surfaces', () => {
       // Two versions: the first one just before the one shown.
       await expect(page.getByTestId('changes-compare')).toContainText('First capture');
       await expect(page.getByTestId('changes-between')).toHaveCount(0);
+      // Counted in the list itself, which is closed again for the capture.
+      const versions = page.getByTestId('changes-version');
+      await page.getByTestId('changes-after').click();
+      await expect(versions).toHaveCount(2);
+      await page.getByTestId('changes-after').click();
+      await expect(versions).toHaveCount(0);
       // The versions' capture times (the history list, the diff's heading, its compare picker) are hidden by visual.css.
       await capture('seo-changes');
       // The rest of the diff (main content, navigation) and what follows it.
