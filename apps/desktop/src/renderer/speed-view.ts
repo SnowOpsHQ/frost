@@ -1,4 +1,4 @@
-import { formatMs, rankFindings, type Finding, type NavigationPhase, type NavigationReport, type SeoAudit, type SpeedReport, type SpeedResponse, type SpeedSummary, type VitalReading } from '@app/seo-core';
+import { formatMs, rankFindings, type Finding, type NavigationPhase, type NavigationReport, type Reading, type SeoAudit, type SpeedReport, type SpeedResponse, type SpeedSummary, type VitalReading } from '@app/seo-core';
 import {
   BUFFER_FULL_NOTE,
   CORE_WEB_VITALS,
@@ -95,10 +95,10 @@ export function loadTimeline(summary: Pick<SpeedSummary, 'navigation' | 'vitals'
   return { moments, missing: all.filter((moment) => moment.ms === null).map((moment) => moment.label) };
 }
 
-/** What a closed Issues row says: its worst severity counted; with nothing found, whether anything was `measured`. */
-export function speedIssuesAnswer(findings: readonly Finding[], measured: boolean): { readonly text: string; readonly status: 'error' | 'warning' | null } {
+/** What a closed Issues row says: its worst severity counted; with nothing found, how much was measured (`null`: nothing). */
+export function speedIssuesAnswer(findings: readonly Finding[], reading: Pick<Reading, 'read'> | null): { readonly text: string; readonly status: 'error' | 'warning' | null } {
   const fixes = findings.filter((finding) => finding.severity !== 'info');
-  if (findings.length === 0) return { text: measured ? 'None' : 'Not measured yet', status: null };
+  if (findings.length === 0) return { text: reading === null ? 'Not measured yet' : reading.read === 'full' ? 'None' : 'None in what was measured', status: null };
   if (fixes.length === 0) return { text: `${findings.length} ${findings.length === 1 ? 'notice' : 'notices'}`, status: null };
   return { text: `${fixes.length} to fix`, status: fixes.some((finding) => finding.severity === 'error') ? 'error' : 'warning' };
 }

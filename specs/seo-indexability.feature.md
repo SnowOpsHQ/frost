@@ -122,11 +122,17 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   A step's mark is a check, a warning, an error, or an empty ring for what is not known or not checked. A
   solid line joins the steps while every one so far passes; it is dashed from the first that does not. A
   step's words follow the audit's own reading (`NOINDEX_VERDICT_NAMES`: another crawler's noindex does
-  not block Googlebot) and never claim what was not seen: without the response's headers indexing is "not
-  fully known", and a page from the back/forward cache has "Redirects not seen".
+  not block Googlebot) and never claim what was not seen (`auditCoverage`: each step names the inputs it
+  reads): without the response's headers, or with a robots meta tag not read, indexing is "not fully
+  known", also when another crawler's noindex was found; a page from the back/forward cache has
+  "Redirects not seen"; with no canonical link and the Link header not read whole, a canonical is "Not
+  known", not "None"; robots.txt that could not be read is not one without a Sitemap line. "Canonical is
+  this page" needs an address that parses and equals the page's (`CanonicalReport.self`; neither may have
+  been cut): one that is no address says so. The verdict's own mark is a check only when all of it was read.
   Under the card: Google's view, the ranked issues of the `indexing`, `indexability` and `hreflang`
-  categories, and "Language alternatives" with their count (each hreflang annotation with its flags, the
-  return-link check). "Open" buttons go through `browser.openBackgroundTab` (`http(s)` only, disabled
+  categories, and "Language alternatives" with their count, also beside a finding ("12 · Invalid hreflang
+  code"), and with what was not read; "Does not list itself" and "No x-default" only when every annotation
+  was read (each hreflang annotation with its flags, the return-link check). "Open" buttons go through `browser.openBackgroundTab` (`http(s)` only, disabled
   otherwise). The panel draws its own icons (inline SVG), uses no `style=` and loads nothing.
 
 ## robots.txt parser (`packages/seo-core/src/__tests__/robots.test.ts`)
@@ -167,11 +173,14 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   **robots-txt-blocks-googlebot**, **robots-txt-blocks-all**, **robots-txt-unreachable**,
   **robots-txt-no-sitemap**, **canonical-elsewhere** (HTML or header), **canonical-header-conflict**,
   **hreflang-invalid-code**, **hreflang-missing-self** (the canonical counts), **hreflang-no-x-default**,
-  **hreflang-duplicate**, **hreflang-relative-url**.
+  **hreflang-duplicate**, **hreflang-relative-url**. Past the list's limit, or with a Link header or a robots.txt
+  cut, an hreflang or Sitemap line may follow: the three rules about a missing one then report nothing.
 - **Scenario: verdict-indexable**, **verdict-not-indexable-caps-the-score** (each of
   `NOT_INDEXABLE_RULES`, with its reason), **verdict-other-crawlers-do-not-cap**,
   **verdict-pending-while-robots-is-fetched**, **verdict-reads-non-utf8-robots**,
   **verdict-canonicalised**, **robots-report-for-the-panel**, **http-report-for-the-panel**.
+- **Scenario: canonical-self-needs-an-equal-address** — `self` is true for the page's own address (fragment
+  aside), false for another, for `http://[`, for none, and when either was cut at `maxUrlChars`.
 
 ## Main (`apps/desktop/src/main/seo/__tests__/indexability.test.ts`)
 - **Scenario: web-request-observers-compose** — one Electron listener per event, every observer
@@ -203,7 +212,7 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
 ## Renderer helpers (`apps/desktop/src/renderer/__tests__/indexability-view.test.ts`)
 - **Scenario: status-labels-and-tones**, **source-notes**, **robots-labels**, **hreflang-flag-labels**,
   **index-path**, **index-path-says-what-was-not-read**, **index-path-names-whose-rule-it-is**,
-  **index-path-sitemap-check**.
+  **index-path-sitemap-check**, **index-path-canonical-states**, **languages-answer-keeps-the-count**.
 - **Google's view** (Phase 9 Task 4; `gsc-inspection.feature.md`, Card): a card with Google's URL
   Inspection of the page, read only when the user clicks "Inspect in Search Console" (never on load),
   hidden when Search Console is unconfigured. It changes no rule, score or verdict here.

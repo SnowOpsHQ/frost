@@ -6,7 +6,7 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 ## Navigation and evidence
 
-- Keep the current scroll position during background rescoring. Reset for a new panel or document, and restore the exact position when returning to a finding.
+- Keep the current scroll position during background rescoring and over a new audit. Reset for a new panel or document, and restore the exact position when returning to a finding.
 - URL Inspection uses the same effective canonical as Indexability. Keep inspection separate during refresh. Return to Indexability when the document changes, without requesting performance data.
 - The SEO Sheet address uses main’s credential-free current address, including its fragment and any text beyond the snapshot limit. The copy action requires a matching ready audit. All other URL copies retain their existing allowlist.
 - Broken links and internal redirects belong to Destination checks. A partial accessibility check must say Partial in both summaries even if no violations were found.
@@ -22,7 +22,7 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 - **Scenario: 02A — Compare the two addresses** — Show “Self-canonical” only when the addresses match. Expose the full URL once, or show both with the differing segment marked.
 - **Scenario: 02B — Distinguish length from fit** — Give each field one line (characters with their range, width with its limit) and one verdict. Mark the words mobile drops in the text itself. Open the matching Content preview.
-- **Scenario: 02C — Turn totals into shortcuts** — Answer Content, Links and Images in their own rows; each opens to its totals and a button to its panel. Land on the relevant list with a return path, and return to the open row.
+- **Scenario: 02C — Turn totals into shortcuts** — Answer Content, Links and Images in their own rows; each opens to its totals and a button to its panel. Land on the relevant list with a return path, and return to the open row, every row as it was left and the button in view.
 
 ## Content
 

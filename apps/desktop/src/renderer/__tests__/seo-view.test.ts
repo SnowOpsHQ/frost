@@ -5,14 +5,16 @@ import type { Finding, SchemaEntity, SeoAudit, SeoAuditResponse } from '@app/seo
 import { TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
 import { LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
-import { declaredSize, entityIndex, errorExcerpt, firstShown, formatSize, moreShown, rawSegments, highlightToClear, isolatedTooltip, lengthIndicator, linkQuery, openableUrl, oversizeRatio, railStatuses, schemaTypeSummary, shownResponse, UNTYPED_LABEL } from '../seo-view';
+import { declaredSize, entityIndex, errorExcerpt, firstShown, formatSize, moreShown, rawSegments, highlightToClear, isolatedTooltip, lengthIndicator, linkQuery, openableUrl, oversizeRatio, schemaTypeSummary, shownResponse, UNTYPED_LABEL } from '../seo-view';
+import { railStatuses } from '../overview-view';
+import { audit as cleanAudit } from './ai-readiness-fixtures';
 
 function finding(severity: Finding['severity'], category: Finding['category']): Finding {
   return { ruleId: 'title-missing', category, severity, title: 't', why: 'w', fix: 'f', details: { facts: [], samples: [] } };
 }
 
 function ready(url: string, findings: Finding[]): SeoAuditResponse {
-  return { status: 'ready', url, audit: { url, findings } as unknown as SeoAudit };
+  return { status: 'ready', url, audit: { ...cleanAudit(), url, findings } as unknown as SeoAudit };
 }
 
 describe('seo view helpers', () => {

@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { measureSnippet, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
+import { audit as cleanAudit } from './ai-readiness-fixtures';
 
 vi.mock('../ipc', () => ({ actions: {}, ipc: {} }));
 const { OnPage } = await import('../components/seo/OnPage');
@@ -14,21 +16,27 @@ const URL_ = 'https://kitchen.example/guide';
 const TITLE = 'Cold-brew coffee at home: a simple guide';
 const DESCRIPTION = 'How to make smooth cold-brew coffee at home: the ratio, the grind, steeping times and storage, with no special kit.';
 
-test('on-page-sections-answer', () => {
-  const audit = {
+const auditOf = (page: object = {}, findings: object[] = []) =>
+  ({
+    ...cleanAudit(),
     url: URL_,
     takenAt: 1,
-    findings: [{ ruleId: 'images-missing-alt', category: 'images', severity: 'warning', title: 'Images without alt text' }],
+    findings,
     content: { snippet: measureSnippet(TITLE, DESCRIPTION) },
     page: {
-      url: URL_, canonical: URL_, robots: null, lang: 'en', viewport: null, partial: false, textTruncated: false, wordCount: 440,
+      ...cleanAudit().page,
+      url: URL_, canonical: URL_, robots: null, robotsTotal: 0, lang: 'en', viewport: null, partial: false, textTruncated: false, wordCount: 440,
       title: { text: TITLE, length: TITLE.length }, titleTotal: 1,
       description: { text: DESCRIPTION, length: DESCRIPTION.length }, descriptionTotal: 1,
       headings: [{ level: 1, text: 'Cold brew', imageOnly: false }, { level: 3, text: 'Grind', imageOnly: false }], headingTotal: 2,
       links: { analysed: 2, total: 2, internal: 2, external: 0, other: 0, nofollow: 1 },
       images: { analysed: 2, total: 2, missingAlt: 1 },
+      ...page,
     },
-  } as unknown as SeoAudit;
+  }) as unknown as SeoAudit;
+
+test('on-page-sections-answer', () => {
+  const audit = auditOf({}, [{ ruleId: 'images-missing-alt', category: 'images', severity: 'warning', title: 'Images without alt text' }]);
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
   const shortcut = vi.fn();
@@ -60,6 +68,35 @@ test('on-page-sections-answer', () => {
     act(() => one(id).click());
     expect(shortcut, id).toHaveBeenLastCalledWith(panel, one(id), target);
   }
+  act(() => root.unmount());
+  host.remove();
+});
+
+// The open rows say it too: nothing frost did not read is given as a count or as clean.
+test('on-page-evidence-says-what-was-not-read', () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const body = (page: object, id: string) => {
+    act(() => root.render(createElement(OnPage, { audit: auditOf(page), tab: { id: 1, highlight: 'off' } as TabState, shortcut: vi.fn() })));
+    return host.querySelector(`[data-testid="${id}"] .sheet-section-body`)!.textContent!;
+  };
+  const list = (count: number) => Array.from({ length: count }, () => ({ level: 2, text: 'Heading', imageOnly: false }));
+  expect(body({}, 'seo-headings-section')).not.toMatch(/Showing|hidden/);
+  expect(body({ headingTotal: 3 }, 'seo-headings-section')).toMatch(/1 hidden heading is not listed\.$/);
+  expect(body({ headings: [], headingTotal: 3 }, 'seo-headings-section')).toBe('No visible headings on this page.3 hidden headings are not listed.');
+  expect(body({ headings: [], headingTotal: 0 }, 'seo-headings-section')).toBe('No headings on this page.');
+  expect(body({ headings: list(SNAPSHOT_LIMITS.maxHeadings), headingTotal: 900 }, 'seo-headings-section')).toMatch(/Showing the first 300 of 900 headings, hidden ones included\.$/);
+
+  const partial = { partial: true, textTruncated: true };
+  expect(body({ ...partial, headingTotal: 9 }, 'seo-headings-section')).toMatch(/The page has 9 headings, not all of them read\.$/);
+  expect(body({ ...partial, headings: [], headingTotal: 9 }, 'seo-headings-section')).toBe('Headings not read.The page has 9 headings, not all of them read.');
+  expect(body({ ...partial, wordCount: 0 }, 'seo-content-section')).toBe('Words not countedOpen Content');
+  expect(body({ ...partial, links: { analysed: 0, total: 40, internal: 0, external: 0, other: 0, nofollow: 0 } }, 'seo-links-section')).toBe('40 links on the page.Not readOpen Links');
+  expect(body({ ...partial, images: { analysed: 0, total: 20, missingAlt: 0 } }, 'seo-images-section')).toBe('20 images on the pageAlt text not checkedOpen Images');
+  // A title the page has, not read: not "Empty".
+  body({ ...partial, title: null }, 'seo-search-section');
+  expect(host.querySelector('[data-testid="seo-fact-title-value"]')!.textContent).toBe('Not read');
+  expect(host.querySelector('[data-testid="seo-fact-title-verdict"]')!.textContent).toBe('Not read');
   act(() => root.unmount());
   host.remove();
 });

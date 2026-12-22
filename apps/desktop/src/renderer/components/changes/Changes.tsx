@@ -45,6 +45,7 @@ import { CaptureGlyph, ChangesIcon } from './changes-icons';
 import { ScreenshotControls, ScreenshotGallery, startScreenshot } from './Screenshots';
 import { ProjectPicker } from './ProjectPicker';
 import { useProjectsGeneration } from './projects-sheet';
+import { KeptDetails, useKept } from '../seo/SheetSection';
 
 // The Changes panel (acceptance `changes-panel.feature.md`): the current page's captured versions,
 // newest first and grouped into lanes, "Capture now", and the diff of two versions of a lane, by
@@ -292,7 +293,7 @@ function ChangeItem({ change }: { readonly change: Change }) {
 }
 
 function DiffBody({ diff }: { readonly diff: SnapshotDiff }) {
-  const [showUnchanged, setShowUnchanged] = useState(false);
+  const [showUnchanged, setShowUnchanged] = useKept('changes-unchanged', false);
   const groups = groupChangesByRegion(diff.changes);
   const unchanged = unchangedRegions(diff);
   return (
@@ -456,9 +457,9 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
   const projectId = useCaptureProject();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ readonly text: string; readonly kind: string } | null>(null);
-  const [chosenLane, setChosenLane] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [compareWith, setCompareWith] = useState<string | null>(null);
+  const [chosenLane, setChosenLane] = useKept<string | null>('changes-lane', null);
+  const [selected, setSelected] = useKept<string | null>('changes-version', null);
+  const [compareWith, setCompareWith] = useKept<string | null>('changes-against', null);
   const [captured, setCaptured] = useState<string | null>(null);
   // Bumped after each saved screenshot: the gallery reads again.
   const [shots, setShots] = useState(0);
@@ -567,7 +568,7 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
               }}
             />
           ) : null}
-          <details className="sheet-details changes-history" data-testid="changes-history" data-lane={lane.key}>
+          <KeptDetails id="changes-history" className="sheet-details changes-history" data-testid="changes-history" data-lane={lane.key}>
             <summary>History · {countBadge(lane.versions.length, state.next !== null)}</summary>
             <VersionList lane={lane} selected={to.versionId} onSelect={select} />
             {state.next !== null ? (
@@ -576,7 +577,7 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
               </button>
             ) : null}
             {state.moreFailed ? <p className="seo-empty-line">More versions could not be read.</p> : null}
-          </details>
+          </KeptDetails>
           <DiffView onSelect={setSelected} lane={lane} to={to} compareWith={compareWith} onCompare={setCompareWith} hasMore={state.next !== null} onLoadMore={history.loadMore} />
         </>
       ) : null}

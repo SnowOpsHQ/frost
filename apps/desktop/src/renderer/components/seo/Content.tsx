@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { queryChecklist, type NgramRow, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, queryChecklist, type NgramRow, type ReadInput, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   CONTENT_LIMITS,
@@ -10,6 +10,7 @@ import {
   STOP_WORD_LANGUAGES,
   TARGET_QUERY_MAX_CHARS,
   TARGET_QUERY_PLACE_LABELS,
+  type TargetQueryPlace,
   type NgramPlace,
   type NgramSize,
   type QueryPresence,
@@ -25,6 +26,7 @@ import { AiChecksQuality } from './AiChecksCard';
 import { ContentGscTargets } from './ContentGscTargets';
 import { AbsentGlyph, BarsIcon, BookIcon, PartialGlyph, PresentGlyph, TargetIcon, TrashIcon } from './content-icons';
 import { PageText, Section } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 import { SnippetEditor } from './SnippetEditor';
 
 // Content (spec `seo-content.spec.ts`; acceptance `seo-content.feature.md`, Panel), in four views: the snippet
@@ -49,6 +51,8 @@ const PLACE_SHORT: Readonly<Record<NgramPlace, [string, string]>> = {
 };
 const SIZE_LABEL: Readonly<Record<NgramSize, string>> = { 1: '1 word', 2: '2 words', 3: '3 words' };
 const PRESENCE_LABEL: Readonly<Record<QueryPresence, string>> = { all: 'All terms', some: 'Some terms', none: 'No terms' };
+/** What each place's words were read from; the first words are the text's start, which is read first. */
+const PLACE_READS: Readonly<Partial<Record<TargetQueryPlace, ReadInput>>> = { title: 'title', h1: 'headings', headings: 'headings' };
 const PRESENCE_GLYPH = { all: PresentGlyph, some: PartialGlyph, none: AbsentGlyph } as const;
 
 function SectionTitle({ icon: Icon, text }: { readonly icon: typeof BookIcon; readonly text: string }) {
@@ -91,6 +95,7 @@ function KeyphraseToggle({ tab, phrase, label, testId, compact = false, before }
 
 function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { /** The palette asked for the field: the Query view shows. */ readonly onAsked: () => void; readonly audit: SeoAudit; readonly tab: TabState; readonly query: string; readonly loaded: boolean; readonly onChange: (query: string) => void; readonly flush: () => Promise<void> }) {
   const checks = queryChecklist(query, audit.content.fields, audit.content.language.code);
+  const { inputs } = auditCoverage(audit);
   // The palette's "Set target query…": focus the field once it takes input (now, or when it is ready).
   const field = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState(0);
@@ -126,7 +131,17 @@ function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { 
           onChange={(event) => onChange(capQuery(event.target.value))}
         />
         {query !== '' ? (
-          <button type="button" className="seo-query-clear" data-testid="seo-query-clear" aria-label="Clear the target query" onClick={() => onChange('')}>
+          <button
+            type="button"
+            className="seo-query-clear"
+            data-testid="seo-query-clear"
+            aria-label="Clear the target query"
+            onClick={() => {
+              onChange('');
+              // The button goes with the text.
+              field.current?.focus();
+            }}
+          >
             <CloseIcon />
           </button>
         ) : null}
@@ -156,6 +171,11 @@ function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { 
                         <bdi dir="auto">{term.term}</bdi>
                       </span>
                     ))}
+                    {check.presence !== 'all' && PLACE_READS[check.place] && inputs[PLACE_READS[check.place]!].read !== 'full' ? (
+                      <span className="seo-query-phrase" data-testid="seo-query-unread">
+                        {inputs[PLACE_READS[check.place]!].read === 'none' ? 'not read' : 'read in part'}
+                      </span>
+                    ) : null}
                     {check.phrase && check.terms.length > 1 ? <span className="seo-query-phrase">exact phrase</span> : null}
                   </span>
                 </li>
@@ -169,8 +189,8 @@ function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { 
   );
 }
 
-function NgramTable({ rows, size, tab }: { readonly rows: readonly NgramRow[]; readonly size: NgramSize; readonly tab: TabState }) {
-  if (rows.length === 0) return <p className="seo-empty-line">{size === 1 ? 'No words to count on this page.' : `No ${SIZE_LABEL[size]} phrase appears twice.`}</p>;
+function NgramTable({ rows, size, tab, unread }: { /** The page has words and frost counted none. */ readonly unread: boolean; readonly rows: readonly NgramRow[]; readonly size: NgramSize; readonly tab: TabState }) {
+  if (rows.length === 0) return <p className="seo-empty-line">{unread ? 'Words not counted.' : size === 1 ? 'No words to count on this page.' : `No ${SIZE_LABEL[size]} phrase appears twice.`}</p>;
   const max = rows[0]!.count;
   return (
     <ol className="seo-ngrams" data-testid="seo-ngrams" data-size={size}>
@@ -199,7 +219,7 @@ function NgramTable({ rows, size, tab }: { readonly rows: readonly NgramRow[]; r
 }
 
 function Ngrams({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
-  const [size, setSize] = useState<NgramSize>(1);
+  const [size, setSize] = useKept<NgramSize>('phrase-length', 1);
   const { content } = audit;
   const language = content.language;
   const languageLine =
@@ -226,7 +246,7 @@ function Ngrams({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabSta
           </span>
         ))}
       </div>
-      <NgramTable rows={content.ngrams[size]} size={size} tab={tab} />
+      <NgramTable rows={content.ngrams[size]} size={size} tab={tab} unread={auditCoverage(audit).inputs.text.read === 'none'} />
       <p className="seo-note" data-testid="seo-ngram-language">
         {languageLine}
       </p>
@@ -356,7 +376,7 @@ type ContentView = (typeof VIEWS)[number]['id'];
 export function Content({ audit, tab, notesGeneration, destination }: { readonly audit: SeoAudit; readonly tab: TabState; readonly notesGeneration?: number; readonly destination?: string }) {
   const [message, flash] = useFlash();
   const notes = useContentNotes(audit.url, notesGeneration);
-  const [view, setView] = useState<ContentView>(() => VIEWS.find(({ id }) => destination === `seo-content-${id}`)?.id ?? 'snippet');
+  const [view, setView] = useKept<ContentView>('content-view', 'snippet', VIEWS.find(({ id }) => destination === `seo-content-${id}`)?.id);
   return (
     <div className="seo-content" data-testid="seo-content">
       {/* Every view stays mounted: a draft, a device or a phrase length outlives a switch. */}
@@ -383,7 +403,7 @@ export function Content({ audit, tab, notesGeneration, destination }: { readonly
       </Section>
       {/* The AI's quality judgment and suggested target (Phase 9 Task 11): one line while AI checks are off. */}
       <AiChecksQuality url={audit.url} tab={tab} notes={notes} />
-      <details className="sheet-details" data-testid="seo-content-notes">
+      <KeptDetails id="content-notes" className="sheet-details" data-testid="seo-content-notes">
         <summary>
           Local notes and drafts <strong>On this computer</strong>
         </summary>
@@ -399,7 +419,7 @@ export function Content({ audit, tab, notesGeneration, destination }: { readonly
             <span>Delete all notes…</span>
           </button>
         </div>
-      </details>
+      </KeptDetails>
       <Flash message={message} testId="seo-content-flash" />
     </div>
   );

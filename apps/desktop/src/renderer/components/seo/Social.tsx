@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { socialPreview, type SeoAudit, type SocialCard, type SocialImage, type SocialSource } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SOCIAL_TAGS, type SocialTag } from '@app/specs/seo-limits.spec';
@@ -8,7 +7,7 @@ import { PreviewImage } from '../PreviewImage';
 import { StatusMark } from '../StatusMark';
 import { auditRef, Flash, PanelIssues, UrlActions, useFlash } from './actions';
 import { FactRow, PageText } from './parts';
-import { SheetCard, SheetSection } from './SheetSection';
+import { SheetCard, SheetSection, useKept } from './SheetSection';
 import '../../seo-page.css';
 
 // Social (acceptance `seo-panels.feature.md`, Panels): two previews drawn by frost from the tags' text,
@@ -93,7 +92,7 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const preview = socialPreview(audit.page);
   const { large, summary } = preview;
   const site = preview.siteName ?? preview.domain;
-  const [mode, setMode] = useState<(typeof MODES)[number]>('Open Graph');
+  const [mode, setMode] = useKept<(typeof MODES)[number]>('social-card', 'Open Graph');
   const { social, ogUrl } = audit.page;
   const insecure = audit.findings.find((f) => f.ruleId === 'og-image-not-https');
   const others = audit.findings.some((f) => f.category === 'social' && f !== insecure);

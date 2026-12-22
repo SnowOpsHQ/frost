@@ -62,6 +62,8 @@ export interface PageFacts {
   /** The first canonical, resolved (else as written); `null` when there is none. */
   readonly canonical: string | null;
   readonly canonicalTotal: number;
+  /** Robots metas the page has; `null`: unknown (frost's time ran out, and nothing counted them). */
+  readonly robotsTotal: number | null;
   /** Every robots meta as `name: content`, joined with ` · `; `null` when there is none. */
   readonly robots: string | null;
   /** The robots metas (`robots`, `googlebot` …) that ask not to index the page; empty when it may be indexed. */
@@ -98,7 +100,7 @@ export interface SeoAudit {
   readonly indexable: boolean;
   readonly counts: SeverityCounts;
   readonly findings: readonly Finding[];
-  /** How many rules ran and found nothing (the Overview's "N checks passed"); a rule without its input, which has no finding either, is not counted. */
+  /** How many rules apply here, read all they read (`coverage.ts`) and found nothing: the Overview's "N checks passed". */
   readonly passed: number;
   readonly page: PageFacts;
   /** The page's structured data, read into one tree with its issues (the Schema panel, Task 3). */

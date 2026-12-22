@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { filterLinks, linkCounts, relFlags, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter, type LinkTypeFilter } from '@app/specs/seo-sidebar.spec';
@@ -11,7 +11,7 @@ import { Chip, ChipGroup } from '../Chips';
 import { StatusMark } from '../StatusMark';
 import { auditRef, Flash, HighlightToggle, IssueList, UrlActions, useFlash } from './actions';
 import { PageText } from './parts';
-import { SheetCard, SheetSection } from './SheetSection';
+import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the link check, its row status and "Broken only".
 import type { LinkCheckResult } from '@app/specs/seo-checks.spec';
 import { CHECKS_RULE_SPECS, IDLE_LINK_RUN } from '@app/specs/seo-checks.spec';
@@ -40,7 +40,12 @@ const LinkRow = memo(function LinkRow({
   flash,
   result,
   checking,
+  place,
+  onOpened,
 }: {
+  /** Its place in the page's list, whatever the filters leave of it. */
+  readonly place: number;
+  readonly onOpened: (row: SetExpanded) => void;
   readonly result: LinkCheckResult | undefined;
   readonly checking: boolean;
   readonly link: PageLink;
@@ -49,7 +54,12 @@ const LinkRow = memo(function LinkRow({
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`link:${place}:${link.href}`, false);
+  // Open from before the panel was away: the row that closes when another opens.
+  const wasOpen = useRef(open);
+  useLayoutEffect(() => {
+    if (wasOpen.current) onOpened(setOpen);
+  }, [onOpened, setOpen]);
   const flags = relFlags(link);
   const labels = LINK_REL_FLAGS.filter((flag) => flags[flag]);
   const markup = linkMarkup(link);
@@ -111,15 +121,18 @@ const LinkRow = memo(function LinkRow({
 });
 
 export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
-  const [type, setType] = useState<LinkTypeFilter>('all');
-  const [rel, setRel] = useState<LinkRelFilter>('all');
-  const [query, setQuery] = useState('');
+  const [type, setType] = useKept<LinkTypeFilter>('links-type', 'all');
+  const [rel, setRel] = useKept<LinkRelFilter>('links-rel', 'all');
+  const [query, setQuery] = useKept('links-search', '');
   // Expanding a row should not rebuild the entire table or parse every URL again.
   const expanded = useRef<SetExpanded | null>(null);
   const setOpenRow = useCallback((next: SetExpanded | null) => {
     expanded.current?.(false);
     expanded.current = next;
     next?.(true);
+  }, []);
+  const opened = useCallback((row: SetExpanded) => {
+    expanded.current = row;
   }, []);
   const [message, flash] = useFlash();
   const page = audit.page;
@@ -133,7 +146,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
   const destinations = findings.filter((finding) => DESTINATION_RULES.has(finding.ruleId));
   const linkRun = checksFor(useChecks(tab.id), tab.id)?.links ?? IDLE_LINK_RUN;
   const resultOf = useMemo(() => linkResultIndex(linkRun), [linkRun]);
-  const [asked, setBrokenOnly] = useState(false);
+  const [asked, setBrokenOnly] = useKept('links-broken', false);
   // Another page's run is idle: its filter goes with it.
   const brokenOnly = asked && linkRun.status !== 'idle';
   const shown = useMemo(() => (brokenOnly ? rows.filter((link) => resultOf(link)?.kind === 'broken') : rows), [brokenOnly, rows, resultOf]);
@@ -233,14 +246,14 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
                   </th>
                 </tr>
                 {group.links.map((link) => (
-                  <LinkRow key={places.get(link)} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
+                  <LinkRow key={places.get(link)} place={places.get(link)!} onOpened={opened} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
                 ))}
               </tbody>
             ))}
           </table>
         )}
         <div className="links-foot">
-          <details className="sheet-details">
+          <KeptDetails id="links-highlight" className="sheet-details">
             <summary>Highlight on page{['internal', 'external', 'links', 'broken'].includes(tab.highlight) && ` · ${tab.highlight}`}</summary>
             <div className="links-highlights">
               <HighlightToggle tab={tab} mode="links" label="All links" testId="seo-highlight-links" />
@@ -248,7 +261,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
               <HighlightToggle tab={tab} mode="external" label="External" testId="seo-highlight-external" />
               {linkRun.results.some((result) => result.kind === 'broken') && <HighlightToggle tab={tab} mode="broken" label="Broken" testId="seo-highlight-broken" />}
             </div>
-          </details>
+          </KeptDetails>
           <button
             type="button"
             className="seo-toggle"

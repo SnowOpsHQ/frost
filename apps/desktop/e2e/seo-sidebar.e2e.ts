@@ -777,6 +777,36 @@ test('seo-sheet-workflows', async () =>
     expect(await page.getByTestId('seo-issue').count()).toBeGreaterThan(fixes);
   }));
 
+test('sheet-stays-put-over-an-audit', async () => {
+  await inFreshApp(1280, async () => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await audit(`${site.origin}/guides/cold-brew`);
+    const body = page.locator('.seo-body');
+    const links = page.getByTestId('seo-links-section');
+    const isOpen = () => links.evaluate((el) => (el as HTMLDetailsElement).open);
+    /** To the CSS pixel: a scaled screen scrolls by its own. */
+    const top = () => body.evaluate((el) => Math.round(el.scrollTop));
+    const id = await contentsIdAt(`${site.origin}/guides/cold-brew`);
+    await links.locator('summary').click();
+    await body.evaluate((el) => el.scrollTo(0, 150));
+    await expect.poll(top).toBe(150);
+    // The skeleton is shorter than the panel: the browser itself would leave it at the top.
+    // A page that is busy for a second keeps it there long enough to see.
+    const busy = run(id, 'for (const end = Date.now() + 1000; Date.now() < end; );');
+    await page.getByTestId('seo-rerun').click();
+    await expect(page.getByTestId('seo-pending')).toBeVisible();
+    await busy;
+    await expect(links).toBeVisible();
+    expect(await isOpen()).toBe(true);
+    await expect.poll(top).toBe(150);
+    await expect(page.getByTestId('seo-rerun')).toBeFocused();
+    // The same address loaded again is another document.
+    await run(id, 'location.reload()');
+    await expect.poll(isOpen).toBe(false);
+    await expect.poll(top).toBe(0);
+  });
+});
+
 test('rail-manages-pins-at-short-height', async () => {
   await inFreshApp(1280, async () => {
     await audit(`${site.origin}/guides/cold-brew`);

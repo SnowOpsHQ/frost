@@ -246,7 +246,7 @@ function markupChars(items: readonly { readonly properties: readonly ({ readonly
  * - `titles`: each HTML `<title>` element's text (SVG titles are not page titles).
  * - `metaDescriptions`: each `meta[name=description]`'s `content`.
  * - `metaRobots`: each robots meta (`ROBOTS_META_NAMES`, together at most `maxRepeated`), in
- *   document order, with its name.
+ *   document order, with its name; `metaRobotsTotal` how many the page has (absent: not counted).
  * - `canonicals`: each `link[rel~=canonical]`.
  * - `ogUrl`: the first `meta[property="og:url"]`'s `content` (`null` when absent).
  * - `social`: the Open Graph and Twitter card tags (`SocialSchema`).
@@ -279,6 +279,7 @@ export const PageSnapshotSchema = z
     metaDescriptions: z.array(cappedText(L.maxTextChars)).max(L.maxRepeated),
     metaDescriptionTotal: count,
     metaRobots: z.array(RobotsMetaSchema).max(L.maxRepeated),
+    metaRobotsTotal: count.optional(),
     canonicals: z.array(CanonicalSchema).max(L.maxRepeated),
     canonicalTotal: count,
     ogUrl: urlText.nullable(),
@@ -313,6 +314,7 @@ export const PageSnapshotSchema = z
     (s) =>
       s.titleTotal >= s.titles.length &&
       s.metaDescriptionTotal >= s.metaDescriptions.length &&
+      (s.metaRobotsTotal ?? s.metaRobots.length) >= s.metaRobots.length &&
       s.canonicalTotal >= s.canonicals.length &&
       s.headingTotal >= s.headings.length &&
       s.linkTotal >= s.links.length &&

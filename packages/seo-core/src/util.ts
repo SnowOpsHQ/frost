@@ -1,3 +1,4 @@
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { FINDING_SAMPLE_LIMIT } from '@app/specs/seo-rules.spec';
 import type { FindingDetails, FindingFact } from './types';
 
@@ -12,6 +13,12 @@ export function parseUrl(url: string | null | undefined, base?: string): URL | n
     return null;
   }
 }
+
+/**
+ * Whether `url`, as an audit keeps it, may have lost its end: it is as long as the extractor's cut
+ * (`maxUrlChars`; one less where a character of two code units stood there). It is then another address.
+ */
+export const urlMayBeCut = (url: string): boolean => url.length >= SNAPSHOT_LIMITS.maxUrlChars - 1;
 
 /** A host as a site: lowercased, without one leading `www.` (so `www.example.com` is `example.com`). */
 export function siteHost(url: URL): string {

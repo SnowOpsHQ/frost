@@ -66,9 +66,9 @@ describe('schema view', () => {
 
   test('schema-verdict-says-what-was-checked', () => {
     const optional = issue({ entity: 0, detail: 'Could add sameAs' });
-    expect(schemaVerdict(report({ blockTotal: 3, entityCount: 8, issues: [optional] }), null)).toEqual({ title: 'Structured data looks valid', line: '3 blocks, 8 nodes, 1 optional property to consider' });
-    expect(schemaVerdict(report({ entityCount: 1 }), 'warning')).toEqual({ title: 'Warnings to review', line: '1 node' });
-    expect(schemaVerdict(report({ blockTotal: 1, entityCount: 2 }), 'error').title).toBe('Errors to fix');
-    expect(schemaVerdict(report({ blockTotal: 1, entityCount: 2, partial: true }), null).title).toBe('No problems found in the part checked');
+    expect(schemaVerdict(report({ blockTotal: 3, entityCount: 8, issues: [optional] }), null, { read: 'full' })).toEqual({ title: 'Structured data looks valid', line: '3 blocks, 8 nodes, 1 optional property to consider' });
+    expect(schemaVerdict(report({ entityCount: 1 }), 'warning', { read: 'full' })).toEqual({ title: 'Warnings to review', line: '1 node' });
+    expect(schemaVerdict(report({ blockTotal: 1, entityCount: 2 }), 'error', { read: 'full' }).title).toBe('Errors to fix');
+    expect(schemaVerdict(report({ blockTotal: 1, entityCount: 2, partial: true }), null, { read: 'part' }).title).toBe('No problems found in the part checked');
   });
 });

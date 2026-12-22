@@ -101,7 +101,8 @@ export interface IssueAnalysis {
   readonly partial: boolean;
 }
 
-export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits = SCHEMA_PARSE_LIMITS): IssueAnalysis {
+/** `whole`: whether all of a node was read. One read in part may have what it seems to lack, so nothing is said to be missing there. */
+export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits = SCHEMA_PARSE_LIMITS, whole: (entity: SchemaEntity) => boolean = () => true): IssueAnalysis {
   let work = 0;
   const spend = (steps = 1): void => {
     work += steps;
@@ -288,13 +289,14 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
         // Per group, once, on its first node: property sets, breadcrumb positions, prices.
         const group = groupOf(entity);
         if (group.first !== entity) continue;
+        const complete = whole(entity);
         const sets = setsOf(group);
-        const required = missing(group, sets.required);
+        const required = complete ? missing(group, sets.required) : [];
         if (required.length > 0) add('schema-required-missing', { entity }, `Missing ${required.join('; ')}`);
-        const recommended = missing(group, sets.recommended).filter((name) => !required.includes(name));
+        const recommended = (complete ? missing(group, sets.recommended) : []).filter((name) => !required.includes(name));
         if (recommended.length > 0) add('schema-recommended-missing', { entity }, `Could add ${recommended.join('; ')}`);
 
-        if (typesAre(group.types, 'BreadcrumbList')) {
+        if (complete && typesAre(group.types, 'BreadcrumbList')) {
           const items = (group.props.get('itemListElement') ?? []).map((value) => {
             spend();
             const target = follow(value);
@@ -314,7 +316,7 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
             }
             const offerGroup = groupOf(offer);
             const specs = targets(offerGroup.props.get('priceSpecification') ?? []);
-            for (const problem of offerProblems(offerGroup, specs)) if (!problems.includes(problem)) problems.push(problem);
+            for (const problem of offerProblems(offerGroup, specs, complete)) if (!problems.includes(problem)) problems.push(problem);
           }
           if (problems.length > 0) add('schema-price-invalid', { entity }, listed(problems));
         }
@@ -450,8 +452,8 @@ function numericPrice(values: readonly SchemaValue[]): 'ok' | 'missing' | string
   return /^\d+(?:\.\d+)?$/.test(value.text.trim()) ? 'ok' : value.text;
 }
 
-/** What is wrong with an offer's price and currency (an Offer, its priceSpecifications, or an AggregateOffer). */
-function offerProblems(offer: Group, specs: readonly Group[]): string[] {
+/** What is wrong with an offer's price and currency (an Offer, its priceSpecifications, or an AggregateOffer). `complete`: all of it was read, so what it lacks is missing. */
+function offerProblems(offer: Group, specs: readonly Group[], complete: boolean): string[] {
   const values = (group: Group, name: string): readonly SchemaValue[] => group.props.get(name) ?? [];
   const aggregate = typesAre(offer.types, 'AggregateOffer');
   const label = aggregate ? 'AggregateOffer' : 'Offer';
@@ -460,12 +462,14 @@ function offerProblems(offer: Group, specs: readonly Group[]): string[] {
   let price = numericPrice(values(offer, priceName));
   if (price === 'missing' && aggregate) price = numericPrice(values(offer, 'price'));
   if (price === 'missing' && !aggregate) for (const spec of specs) if (price === 'missing') price = numericPrice(values(spec, 'price'));
-  if (price === 'missing') problems.push(`${label} has no ${priceName}`);
-  else if (price === 'not text') problems.push(`${label} ${priceName} is not a number`);
+  if (price === 'missing') {
+    if (complete) problems.push(`${label} has no ${priceName}`);
+  } else if (price === 'not text') problems.push(`${label} ${priceName} is not a number`);
   else if (price !== 'ok') problems.push(`${label} ${priceName} ${quoted(price, 24)} is not a plain number`);
   const currency = [values(offer, 'priceCurrency'), ...specs.map((spec) => values(spec, 'priceCurrency'))].flatMap((list) => list.filter((v) => said(v) !== null))[0];
-  if (!currency || currency.kind !== 'text') problems.push(`${label} has no priceCurrency`);
-  else if (!/^[A-Za-z]{3}$/.test(currency.text.trim())) problems.push(`${label} priceCurrency ${quoted(currency.text, 24)} is not a three-letter code`);
+  if (!currency || currency.kind !== 'text') {
+    if (complete) problems.push(`${label} has no priceCurrency`);
+  } else if (!/^[A-Za-z]{3}$/.test(currency.text.trim())) problems.push(`${label} priceCurrency ${quoted(currency.text, 24)} is not a three-letter code`);
   return problems;
 }
 

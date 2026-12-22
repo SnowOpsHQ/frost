@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { altState, filterImages, isLazyInFirstViewport, isOversized, lacksDimensions, type PageImage, type SeoAudit } from '@app/seo-core';
+import { altState, auditCoverage, filterImages, isLazyInFirstViewport, isOversized, lacksDimensions, type PageImage, type SeoAudit } from '@app/seo-core';
 import type { SeoRuleId } from '@app/specs/seo-rules.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import type { ImageFilter } from '@app/specs/seo-sidebar.spec';
@@ -14,6 +14,7 @@ import { auditRef, Flash, HighlightToggle, sourceName, UrlActions, useFlash } fr
 import { ImagePreview } from './ImagePreview';
 import { Evidence } from './Overview';
 import { PageText, SEVERITY_LABEL } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 import '../../seo-page.css';
 
 // Images (acceptance `seo-panels.feature.md`, Panels): the worst check's result and the images it
@@ -27,6 +28,9 @@ interface Entry {
   /** Its place in the audit's list. */
   readonly index: number;
 }
+
+/** One image of the page's list, also in a later audit of it. */
+const rowId = ({ image, index }: Entry): string => `${index}:${image.src}`;
 
 const isLazy = (image: PageImage) => image.loading?.trim().toLowerCase() === 'lazy';
 
@@ -44,7 +48,7 @@ const ImageRow = memo(function ImageRow({
   /** The check whose card it is in: a larger picture, and its actions in words. */
   readonly lead: ImageCheck | null;
   readonly open: boolean;
-  readonly onToggle: (index: number | null) => void;
+  readonly onToggle: (row: string | null) => void;
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
@@ -64,7 +68,7 @@ const ImageRow = memo(function ImageRow({
       </button>
       {preview && <ImagePreview image={image} source={preview} dismiss={() => setPreview(null)} />}
       <div className="images-text">
-        <button type="button" className="images-open" aria-expanded={open} title={open ? 'Hide the file’s details' : 'Show the file’s details'} onClick={() => onToggle(open ? null : index)}>
+        <button type="button" className="images-open" aria-expanded={open} title={open ? 'Hide the file’s details' : 'Show the file’s details'} onClick={() => onToggle(open ? null : rowId({ image, index }))}>
           <PageText value={image.src ? name : 'No source'} className="images-name" />
           <span className="images-size" data-testid="seo-image-rendered">
             {formatSize(image.rendered) ?? 'No layout size'}
@@ -133,8 +137,8 @@ const ImageRow = memo(function ImageRow({
 export const IMAGE_FINDING_FILTERS: Readonly<Partial<Record<SeoRuleId, ImageFilter>>> = Object.fromEntries(IMAGE_CHECKS.map((check) => [imageCheckRule(check).id, check]));
 
 /** One group of images: the first `IMAGES_SHOWN`, then the rest on request. */
-function ImageGroup({ entries, testId, row }: { readonly entries: readonly Entry[]; readonly testId: string; readonly row: (entry: Entry) => ReactNode }) {
-  const [all, setAll] = useState(false);
+function ImageGroup({ id, entries, testId, row }: { /** Unique in the sheet. */ readonly id: string; readonly entries: readonly Entry[]; readonly testId: string; readonly row: (entry: Entry) => ReactNode }) {
+  const [all, setAll] = useKept(id, false);
   const list = useRef<HTMLUListElement>(null);
   const added = useRef(false);
   useLayoutEffect(() => {
@@ -167,8 +171,9 @@ function ImageGroup({ entries, testId, row }: { readonly entries: readonly Entry
 
 export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonly tab: TabState; readonly rule?: SeoRuleId }) {
   const asked = rule && IMAGE_FINDING_FILTERS[rule];
-  const [filter, setFilter] = useState<ImageFilter>(asked ?? 'all');
+  const [filter, setFilter] = useKept<ImageFilter>('images-filter', 'all', asked);
   const page = audit.page;
+  const reading = auditCoverage(audit).inputs.images;
   const list = page.imageList;
   const entries = useMemo(() => list.map((image, index) => ({ image, index })), [list]);
   const worst = useMemo(() => worstImageCheck(list), [list]);
@@ -177,7 +182,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
     const matches = new Set(check === null ? [] : filterImages(list, check));
     return { named: entries.filter(({ image }) => matches.has(image)), rest: filter === 'all' ? entries.filter(({ image }) => !matches.has(image)) : [] };
   }, [entries, list, check, filter]);
-  const [openRow, setOpenRow] = useState<number | null>(asked ? (named[0]?.index ?? null) : null);
+  const [openRow, setOpenRow] = useKept<string | null>('images-row', null, asked && named[0] ? rowId(named[0]) : undefined);
   const leadCard = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -202,7 +207,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
   const lazy = list.filter(isLazy).length;
   const shown = named.length + rest.length;
   const row = (lead: ImageCheck | null) => (entry: Entry) => (
-    <ImageRow key={`${tab.id}:${audit.takenAt}:${entry.index}`} {...entry} audit={audit} lead={lead} open={openRow === entry.index} onToggle={setOpenRow} tabId={tab.id} flash={flash} />
+    <ImageRow key={`${tab.id}:${audit.takenAt}:${entry.index}`} {...entry} audit={audit} lead={lead} open={openRow === rowId(entry)} onToggle={setOpenRow} tabId={tab.id} flash={flash} />
   );
   return (
     <div className="seo-images" data-testid="seo-images">
@@ -212,18 +217,18 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
           <div>
             <h3 ref={heading} tabIndex={-1} className="images-heading" data-testid="seo-images-shown" data-count={shown}>
               {fix ? <span className="visually-hidden">{SEVERITY_LABEL[fix.severity][0]}: </span> : null}
-              {imagesHeading(page, check)}
+              {imagesHeading(page, check, reading)}
             </h3>
             {fix ? <p className="images-why">{imageCheckWords(check!).why}</p> : null}
           </div>
         </div>
-        {named.length > 0 ? <ImageGroup key={`${filter}:${check}`} entries={named} testId="seo-images-named" row={row(check)} /> : null}
+        {named.length > 0 ? <ImageGroup key={`${filter}:${check}`} id={`images-all:${filter}:${check}`} entries={named} testId="seo-images-named" row={row(check)} /> : null}
         {fix ? (
-          <details className="sheet-details images-fix">
+          <KeptDetails id={`images-fix:${fix.id}`} className="sheet-details images-fix">
             <summary>Why and how to fix</summary>
             {finding ? <Evidence finding={finding} /> : <p>{fix.why}</p>}
             <p data-testid="seo-images-fix">{fix.fix}</p>
-          </details>
+          </KeptDetails>
         ) : null}
       </section>
 
@@ -233,7 +238,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
             <h3 className="seo-section-title">{imageRestTitle(rest.map(({ image }) => image), check)}</h3>
             <span className="images-count">{formatCount(rest.length)}</span>
           </header>
-          <ImageGroup key={`${check}`} entries={rest} testId="seo-images-rest" row={row(null)} />
+          <ImageGroup key={`${check}`} id={`images-rest:${check}`} entries={rest} testId="seo-images-rest" row={row(null)} />
         </section>
       ) : null}
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ChevronIcon } from '../../icons';
 import type { SectionAnswer } from '../../sheet-view';
 import { StatusMark } from '../StatusMark';
@@ -7,6 +7,41 @@ import '../../seo-sheet.css';
 // The SEO Sheet's frame parts every panel shares (specs/surface-parts.feature.md, The SEO Sheet's
 // frame): one card of section rows, each a native disclosure with the section's name and its answer.
 
+/** What the reader opened or chose in the sheet, kept by `SeoSidebar` while its document shows: another panel and a new audit both take the panel away for a while. */
+export const SheetKept = createContext<Map<string, unknown> | null>(null);
+
+/**
+ * State that outlives its panel (`SheetKept`; without one, plain state). `id` is unique in the sheet;
+ * `lead`: where a button elsewhere leads, over what was kept. Another document's map, or another `id`,
+ * has its own value, even while the component stays mounted.
+ */
+export function useKept<T>(id: string, start: T, lead?: T): [T, (value: T) => void] {
+  const kept = useContext(SheetKept);
+  const read = () => (kept?.has(id) ? (kept.get(id) as T) : start);
+  const [held, setHeld] = useState(() => {
+    if (lead !== undefined) kept?.set(id, lead);
+    return { kept, id, value: lead ?? read() };
+  });
+  let { value } = held;
+  if (held.kept !== kept || held.id !== id) {
+    value = read();
+    setHeld({ kept, id, value });
+  }
+  const at = useRef({ kept, id });
+  at.current = { kept, id };
+  const keep = useCallback((next: T) => {
+    at.current.kept?.set(at.current.id, next);
+    setHeld({ ...at.current, value: next });
+  }, []);
+  return [value, keep];
+}
+
+/** A native disclosure that stays as the reader left it (`useKept`). `id`: unique in the sheet; `start`: open to begin with. */
+export function KeptDetails({ id, start = false, ...props }: { readonly id: string; readonly start?: boolean } & Omit<ComponentProps<'details'>, 'id' | 'open' | 'onToggle'>) {
+  const [shown, setShown] = useKept(`details:${id}`, start);
+  return <details {...props} open={shown} onToggle={(event) => setShown(event.currentTarget.open)} />;
+}
+
 /** The card that holds a panel's `SheetSection`s, a hairline between them. */
 export function SheetCard({ children }: { readonly children: ReactNode }) {
   return <div className="sheet-card">{children}</div>;
@@ -14,13 +49,12 @@ export function SheetCard({ children }: { readonly children: ReactNode }) {
 
 /**
  * A section's row: its name, its one-line answer (a mark only with something to fix) and a chevron,
- * over its evidence. `open`: where it starts; the reader's after that. `inline`: the answer at the
+ * over its evidence. `open`: where it starts; the reader's after that, as long as the document shows (`useKept`). `inline`: the answer at the
  * row's right, for a row of options.
  */
 export function SheetSection({ title, answer, open, inline, testId, children }: { readonly title: string; readonly answer: SectionAnswer; readonly open?: boolean; readonly inline?: boolean; readonly testId?: string; readonly children: ReactNode }) {
   return (
-    // React sets `open` once: its value never changes, so a new audit leaves the row as it is.
-    <details className="sheet-section" open={open} data-inline={inline} data-testid={testId}>
+    <KeptDetails id={testId ?? title} start={open} className="sheet-section" data-inline={inline} data-testid={testId}>
       <summary className="sheet-section-head">
         <span className="sheet-section-text">
           <h3 className="sheet-section-title">{title}</h3>
@@ -37,7 +71,7 @@ export function SheetSection({ title, answer, open, inline, testId, children }: 
         <ChevronIcon className="sheet-section-chevron" />
       </summary>
       <div className="sheet-section-body">{children}</div>
-    </details>
+    </KeptDetails>
   );
 }
 
@@ -59,7 +93,8 @@ export function CutText({ kept, lost, struck }: { readonly kept: string; readonl
     <>
       {kept}
       {gap}
-      <span className="visually-hidden">Not shown: </span>
+      {/* Not the page's: `.cut-said` keeps it out of what the reader selects and copies. */}
+      <span className="visually-hidden cut-said">Not shown: </span>
       {struck ? <s className="cut-lost">{words}</s> : <mark className="cut-lost">{words}</mark>}
     </>
   );

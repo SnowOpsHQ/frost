@@ -1472,6 +1472,12 @@ input {
   background: var(--seo-dot-back);
 }
 
+/* Nothing found, and not all of it read: the dashed outline of an unchecked result mark. */
+.seo-rail-dot[data-status='unchecked'] {
+  border: 1px dashed var(--text-faint);
+  background: var(--seo-dot-back);
+}
+
 /* A pass's check (PASS_CHECK): 10px, 1px past each edge of the 8px dot, so it keeps the dot's place;
    stroked --ok, kept under forced colours by the forced-color-adjust it inherits from its dot. */
 .seo-pass-check {

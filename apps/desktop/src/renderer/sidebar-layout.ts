@@ -13,7 +13,7 @@ import {
   SIDEBAR_RAIL_WIDTH,
   SIDEBAR_RESIZE_LABEL,
   SIDEBAR_WIDTH_STORAGE_KEY,
-  type PanelStatus,
+  type RailStatus,
   type SeoPanelId,
 } from '@app/specs/seo-sidebar.spec';
 import { pageStart, railNamesFit, WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
@@ -199,11 +199,11 @@ export function morePanels(unpinned: ReadonlySet<SeoPanelId>): SeoPanelId[] {
   return PANEL_IDS.filter((id) => unpinned.has(id));
 }
 
-const SEVERITY: Readonly<Record<PanelStatus, number>> = { pass: 0, warn: 1, error: 2 };
+const SEVERITY: Readonly<Record<RailStatus, number>> = { pass: 0, unchecked: 1, warn: 2, error: 3 };
 
-/** The worst status among `panels` (`error` over `warn` over `pass`), or `null` when none of them has one. */
-export function worstStatus(statuses: Partial<Record<SeoPanelId, PanelStatus>>, panels: readonly SeoPanelId[]): PanelStatus | null {
-  let worst: PanelStatus | null = null;
+/** The worst status among `panels` (`error` over `warn` over `unchecked` over `pass`), or `null` when none of them has one. */
+export function worstStatus(statuses: Partial<Record<SeoPanelId, RailStatus>>, panels: readonly SeoPanelId[]): RailStatus | null {
+  let worst: RailStatus | null = null;
   for (const id of panels) {
     const status = statuses[id];
     if (status !== undefined && (worst === null || SEVERITY[status] > SEVERITY[worst])) worst = status;
@@ -236,10 +236,12 @@ interface LayoutSnapshot {
   readonly widths: PaneWidths;
   readonly max: PaneWidths;
   readonly rail: RailView;
+  /** The SEO Rail and Sheet's width as drawn (their gap too), once measured: under its minimum CSS narrows the sheet, and no width here says how far. */
+  readonly drawn: number | null;
 }
 
-function snapshotOf(input: LayoutInput): LayoutSnapshot {
-  return { input, rail: railView(input), widths: paneWidths(input), max: { sidebar: paneMax('sidebar', input), agent: paneMax('agent', input) } };
+function snapshotOf(input: LayoutInput, drawn: number | null = null): LayoutSnapshot {
+  return { input, drawn, rail: railView(input), widths: paneWidths(input), max: { sidebar: paneMax('sidebar', input), agent: paneMax('agent', input) } };
 }
 
 /** The row's layout: both panes' open state and chosen widths, and the row's width (shared by the two panes' hooks). */
@@ -253,11 +255,14 @@ export function createWorkspaceLayout(read: (key: string) => string | null = rea
       sidebar: { open: false, preferred: widthFromStorage(read(STORAGE_KEYS.sidebar), 'sidebar') },
       agent: { open: false, preferred: widthFromStorage(read(STORAGE_KEYS.agent), 'agent') },
     }));
+  const show = (next: LayoutSnapshot): void => {
+    snapshot = next;
+    for (const listener of listeners) listener();
+  };
   const update = (next: LayoutInput): void => {
     const was = current().input;
     if (next.workspace === was.workspace && next.gap === was.gap && next.names === was.names && (['sidebar', 'agent'] as const).every((p) => next[p].open === was[p].open && next[p].preferred === was[p].preferred)) return;
-    snapshot = snapshotOf(next);
-    for (const listener of listeners) listener();
+    show(snapshotOf(next, current().drawn));
   };
   return {
     subscribe(listener: () => void): () => void {
@@ -269,6 +274,11 @@ export function createWorkspaceLayout(read: (key: string) => string | null = rea
     setWorkspace(width: number, gap?: number): void {
       // Whole CSS px, rounded down: on a scaled display the row can measure a fraction over, and the page keeps its minimum.
       if (Number.isFinite(width) && width >= 0) update({ ...current().input, workspace: Math.floor(width), ...(gap === undefined ? {} : { gap }) });
+    },
+    /** The width the SEO Rail and Sheet are drawn at; 0 (nothing laid out) is not measured. */
+    setDrawn(width: number): void {
+      const drawn = width > 0 ? width : null;
+      if (drawn !== current().drawn) show({ ...current(), drawn });
     },
     setOpen(pane: PaneId, open: boolean): void {
       const input = current().input;
@@ -302,11 +312,14 @@ const workspaceLayout = createWorkspaceLayout();
 
 /**
  * Sets where the page starts beside the open SEO Sheet on `element` as `--page-start` (`tabs.feature.md`, The
- * chrome row: Width); unset while the sheet is closed. `layout` is for tests.
+ * chrome row: Width); unset while the sheet is closed. Under the docks' minimums that is where CSS draws the
+ * sheet's end, left of what its width says. `layout` is for tests.
  */
 export function usePageStart(element: RefObject<HTMLElement | null>, layout: WorkspaceLayout = workspaceLayout): void {
-  const { input, widths, rail } = useSyncExternalStore(layout.subscribe, layout.snapshot);
-  const start = input.sidebar.open ? pageStart(widths.sidebar, input.gap, rail.named ? SIDEBAR_RAIL_NAMED_WIDTH : SIDEBAR_RAIL_WIDTH) : null;
+  const { input, widths, rail, drawn } = useSyncExternalStore(layout.subscribe, layout.snapshot);
+  const given = pageStart(widths.sidebar, input.gap, rail.named ? SIDEBAR_RAIL_NAMED_WIDTH : SIDEBAR_RAIL_WIDTH);
+  // The rail and the sheet between the window's inset and the gap before the page.
+  const start = !input.sidebar.open ? null : drawn === null ? given : Math.min(given, drawn + 2 * (input.gap ?? WORKSPACE_GAP.px));
   useLayoutEffect(() => {
     if (start === null) element.current?.style.removeProperty('--page-start');
     else element.current?.style.setProperty('--page-start', `${start}px`);
@@ -346,13 +359,18 @@ export function usePaneLayout(pane: PaneId, open: boolean, element: RefObject<HT
     if (!row) return;
     // The row's width, and the gap the workspace's own width gives (the chrome's: specs/workspace-layout.spec.ts).
     const chrome = row.closest('.chrome');
-    const measure = () => layout.setWorkspace(row.getBoundingClientRect().width, chrome ? workspaceGap(chrome.getBoundingClientRect().width) : undefined);
+    const dock = pane === 'sidebar' ? element.current : null;
+    const measure = () => {
+      layout.setWorkspace(row.getBoundingClientRect().width, chrome ? workspaceGap(chrome.getBoundingClientRect().width) : undefined);
+      if (dock) layout.setDrawn(dock.getBoundingClientRect().width);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(row);
+    if (dock) observer.observe(dock);
     return () => observer.disconnect();
-  }, [layout, element, open]);
+  }, [layout, pane, element, open]);
   useLayoutEffect(() => {
     element.current?.style.setProperty(WIDTH_PROPERTIES[pane], `${width}px`);
   }, [element, pane, width, open]);

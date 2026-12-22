@@ -1,15 +1,14 @@
-import { useState, type ReactNode } from 'react';
-import type { CanonicalReport, HreflangReport, HttpReport, IndexabilityReport, RobotsReport, SeoAudit } from '@app/seo-core';
+import { type ReactNode } from 'react';
+import { auditCoverage, type AuditCoverage, type CanonicalReport, type HreflangReport, type HttpReport, type IndexabilityReport, type RobotsReport, type SeoAudit } from '@app/seo-core';
 import { HREFLANG_RECIPROCITY_CHECKED, INDEXABILITY_VERDICT_LABELS, ROBOTS_ALLOW_ALL_OUTCOMES, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { BlockedIcon, CanonicalIcon, CheckCircleIcon, ChevronIcon, CodeIcon, HopIcon, OpenTabIcon, PassCheck, RobotIcon } from '../../icons';
 import { actions } from '../../ipc';
-import { hreflangFlags, indexPath, passedSteps, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSummary, type PathStep, type Tone } from '../../indexability-view';
+import { canonicalState, hreflangFlags, indexPath, languagesAnswer, passedSteps, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSummary, type CanonicalState, type PathStep, type Tone } from '../../indexability-view';
 import { formatCount, openableUrl } from '../../seo-view';
-import { sectionAnswer } from '../../sheet-view';
 import { StatusMark } from '../StatusMark';
 import { Flash, PanelIssues, useFlash } from './actions';
 import { FactRow, PageText, RawText } from './parts';
-import { SheetCard, SheetSection } from './SheetSection';
+import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the Sitemaps check and hreflang return links.
 import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_HREFLANG_RUN, IDLE_SITEMAP_RUN } from '@app/specs/seo-checks.spec';
@@ -94,14 +93,14 @@ function Step({ step, joined, evidence, children }: { readonly step: PathStep; r
         {step.tone === 'ok' ? <PassCheck /> : step.tone === 'muted' ? null : <StatusMark status={STEP_MARK[step.tone]} />}
       </span>
       {evidence ? (
-        <details className="step-details" data-tone={step.tone} data-testid={`seo-index-signal-${step.id}`}>
+        <KeptDetails id={`index-${step.id}`} className="step-details" data-tone={step.tone} data-testid={`seo-index-signal-${step.id}`}>
           <summary className="step-head">
             {head}
             <span className="step-note">{step.note}</span>
             <ChevronIcon className="step-chevron" />
           </summary>
           {evidence}
-        </details>
+        </KeptDetails>
       ) : (
         <>
           <p className="step-head">{head}</p>
@@ -114,8 +113,8 @@ function Step({ step, joined, evidence, children }: { readonly step: PathStep; r
 }
 
 /** The verdict, then the path that leads to it (`indexPath`). */
-function PathCard({ report, steps, evidence, sitemaps }: { readonly report: IndexabilityReport; readonly steps: readonly PathStep[]; readonly evidence: Readonly<Partial<Record<PathStep['id'], ReactNode>>>; readonly sitemaps: ReactNode }) {
-  const Icon = VERDICT_ICON[report.verdict];
+function PathCard({ report, whole, steps, evidence, sitemaps }: { readonly report: IndexabilityReport; /** Every signal behind the verdict was read: only then is its mark a check. */ readonly whole: boolean; readonly steps: readonly PathStep[]; readonly evidence: Readonly<Partial<Record<PathStep['id'], ReactNode>>>; readonly sitemaps: ReactNode }) {
+  const Icon = report.verdict === 'indexable' && !whole ? RobotIcon : VERDICT_ICON[report.verdict];
   const passed = passedSteps(steps);
   return (
     <section className="seo-section" data-testid="seo-index-verdict" data-verdict={report.verdict}>
@@ -127,7 +126,7 @@ function PathCard({ report, steps, evidence, sitemaps }: { readonly report: Inde
           <h3 className="seo-verdict-label" data-testid="seo-index-verdict-label">
             {INDEXABILITY_VERDICT_LABELS[report.verdict]}
           </h3>
-          <p className="index-verdict-note">{verdictSummary(report.verdict)}</p>
+          <p className="index-verdict-note">{verdictSummary(report.verdict, whole)}</p>
         </div>
       </div>
       {report.reasons.length > 0 ? (
@@ -212,14 +211,16 @@ function HttpCard({ http }: { readonly http: HttpReport | null }) {
   );
 }
 
-function Directives({ report }: { readonly report: IndexabilityReport }) {
+type Readings = AuditCoverage['inputs'];
+
+function Directives({ report, read }: { readonly report: IndexabilityReport; readonly read: Readings }) {
   const headers = report.http?.headersAvailable === true;
   return (
     <Evidence testId="seo-index-directives">
       <p className="seo-row-label seo-index-sub">Meta robots</p>
       {report.robotsMeta.length === 0 ? (
         <p className="seo-empty-line seo-index-empty" data-testid="seo-index-meta-none">
-          No robots meta tag (crawlers index and follow by default).
+          {read.robotsMeta.read === 'full' ? 'No robots meta tag (crawlers index and follow by default).' : 'Robots meta tags not read.'}
         </p>
       ) : (
         <ul className="seo-directives" data-testid="seo-index-meta">
@@ -231,6 +232,7 @@ function Directives({ report }: { readonly report: IndexabilityReport }) {
           ))}
         </ul>
       )}
+      {report.robotsMeta.length > 0 && read.robotsMeta.read !== 'full' ? <p className="seo-note">Not every robots meta tag was read.</p> : null}
       <p className="seo-row-label seo-index-sub">X-Robots-Tag header</p>
       {!headers ? (
         <p className="seo-empty-line seo-index-empty">Unknown: the response’s headers are not available.</p>
@@ -248,31 +250,36 @@ function Directives({ report }: { readonly report: IndexabilityReport }) {
           ))}
         </ul>
       )}
+      {headers && read.xRobots.read !== 'full' ? <p className="seo-note">The header is longer than frost keeps: read in part.</p> : null}
     </Evidence>
   );
 }
 
-function canonicalState(canonical: CanonicalReport): { label: string; tone: Tone } {
-  if (canonical.effective === null) return { label: 'None', tone: 'muted' };
-  if (canonical.conflict) return { label: 'HTML and header disagree', tone: 'warn' };
-  if (canonical.elsewhere) return { label: 'Points to another URL', tone: 'warn' };
-  return { label: 'Points to this page', tone: 'ok' };
-}
+const CANONICAL_PILLS: Readonly<Record<CanonicalState, { readonly label: string; readonly tone: Tone }>> = {
+  none: { label: 'None', tone: 'muted' },
+  'tag-unread': { label: 'Not read', tone: 'muted' },
+  'header-unread': { label: 'Not known', tone: 'muted' },
+  conflict: { label: 'HTML and header disagree', tone: 'warn' },
+  elsewhere: { label: 'Points to another URL', tone: 'warn' },
+  cut: { label: 'Too long to compare', tone: 'muted' },
+  invalid: { label: 'Not a valid address', tone: 'warn' },
+  self: { label: 'Points to this page', tone: 'ok' },
+};
 
-function CanonicalCard({ canonical }: { readonly canonical: CanonicalReport }) {
-  const state = canonicalState(canonical);
+function CanonicalCard({ canonical, read }: { readonly canonical: CanonicalReport; readonly read: Readings }) {
+  const state = CANONICAL_PILLS[canonicalState(canonical, read)];
   return (
     <Evidence testId="seo-index-canonical" aside={<Pill tone={state.tone} testId="seo-index-canonical-state">{state.label}</Pill>}>
       <dl className="seo-rows">
-        <FactRow label="<link> tag" value={canonical.html} mono testId="seo-index-canonical-html" />
-        <FactRow label="Link header" value={canonical.header} mono testId="seo-index-canonical-header" />
+        <FactRow label="<link> tag" value={canonical.html} mono testId="seo-index-canonical-html" unread={read.canonical.read !== 'full'} />
+        <FactRow label="Link header" value={canonical.header} mono testId="seo-index-canonical-header" unread={read.linkHeader.read !== 'full'} />
       </dl>
     </Evidence>
   );
 }
 
 function RobotsCard({ robots, flash }: { readonly robots: RobotsReport | null; readonly flash: (message: string) => void }) {
-  const [view, setView] = useState(false);
+  const [view, setView] = useKept('robots-text', false);
   if (!robots) {
     return (
       <Evidence testId="seo-index-robots">
@@ -345,20 +352,21 @@ function RobotsCard({ robots, flash }: { readonly robots: RobotsReport | null; r
   );
 }
 
-function Hreflang({ hreflang, children }: { readonly hreflang: HreflangReport; readonly children?: ReactNode }) {
-  const [all, setAll] = useState(false);
+function Hreflang({ hreflang, whole, children }: { readonly hreflang: HreflangReport; /** Every annotation was read: only then is one missing. */ readonly whole: boolean; readonly children?: ReactNode }) {
+  const [all, setAll] = useKept('hreflang-all', false);
   const shown = all ? hreflang.entries : hreflang.entries.slice(0, HREFLANG_FIRST_ROWS);
   return (
     <div data-testid="seo-index-hreflang">
       {hreflang.entries.length === 0 ? (
         <p className="seo-empty-line seo-index-empty" data-testid="seo-index-hreflang-none">
-          No hreflang annotations (only needed when the page has versions in other languages or regions).
+          {whole ? 'No hreflang annotations (only needed when the page has versions in other languages or regions).' : hreflang.total > 0 ? 'hreflang annotations not read.' : 'No hreflang links in the page. Its Link header was not read whole.'}
         </p>
       ) : (
         <>
           <div className="seo-hreflang-summary">
-            <Pill tone={hreflang.hasSelf ? 'ok' : 'warn'}>{hreflang.hasSelf ? 'Lists itself' : 'Does not list itself'}</Pill>
-            <Pill tone={hreflang.hasXDefault ? 'ok' : 'muted'}>{hreflang.hasXDefault ? 'x-default set' : 'No x-default'}</Pill>
+            {hreflang.hasSelf || whole ? <Pill tone={hreflang.hasSelf ? 'ok' : 'warn'}>{hreflang.hasSelf ? 'Lists itself' : 'Does not list itself'}</Pill> : null}
+            {hreflang.hasXDefault || whole ? <Pill tone={hreflang.hasXDefault ? 'ok' : 'muted'}>{hreflang.hasXDefault ? 'x-default set' : 'No x-default'}</Pill> : null}
+            {whole ? null : <Pill tone="muted">{hreflang.total > hreflang.entries.length ? `First ${formatCount(hreflang.entries.length)} of ${formatCount(hreflang.total)} read` : 'Read in part'}</Pill>}
           </div>
           <ul className="seo-hreflang" data-testid="seo-index-hreflang-rows">
             {shown.map((entry, index) => (
@@ -410,18 +418,20 @@ export function Indexability({
   const url = tab?.url ?? audit.url;
   const inspection = useGscInspection(url);
   const google = gscInspectionView({ gsc: inspection.status, url, entry: inspection.entry, now: Date.now() })?.index?.verdict;
-  const steps = indexPath(report, run, google?.known ? google.label : null);
-  const languages = sectionAnswer(audit, ['hreflang'], report.hreflang.total === 0 ? 'None' : formatCount(report.hreflang.total));
+  const { inputs, areas } = auditCoverage(audit);
+  const steps = indexPath(report, inputs, run, google?.known ? google.label : null);
+  const whole = [inputs.status, inputs.robotsMeta, inputs.xRobots, inputs.robotsTxt, inputs.effectiveCanonical].every((input) => input.read === 'full');
   return (
     <div className="seo-index" data-testid="seo-indexability">
       <PathCard
         report={report}
+        whole={whole}
         steps={steps}
         evidence={{
           robots: <RobotsCard robots={robots} flash={flash} />,
           http: <HttpCard http={report.http} />,
-          indexing: <Directives report={report} />,
-          canonical: <CanonicalCard canonical={report.canonical} />,
+          indexing: <Directives report={report} read={inputs} />,
+          canonical: <CanonicalCard canonical={report.canonical} read={inputs} />,
         }}
         sitemaps={
           <>
@@ -451,8 +461,8 @@ export function Indexability({
         <PanelIssues audit={audit} categories={CATEGORIES} exclude="robots-txt-no-sitemap" clean="" testId="seo-index-issues" />
       ) : null}
       <SheetCard>
-        <SheetSection title="Language alternatives" answer={languages} inline testId="seo-index-languages">
-          <Hreflang hreflang={report.hreflang}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</Hreflang>
+        <SheetSection title="Language alternatives" answer={languagesAnswer(audit, areas.hreflang)} inline testId="seo-index-languages">
+          <Hreflang hreflang={report.hreflang} whole={areas.hreflang.read === 'full'}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</Hreflang>
         </SheetSection>
       </SheetCard>
       <Flash message={message} testId="seo-index-flash" />

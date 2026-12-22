@@ -55,12 +55,13 @@ describe('speed view helpers', () => {
   });
 
   test('speed-issues-answer', () => {
-    expect(speedIssuesAnswer([], true)).toEqual({ text: 'None', status: null });
+    expect(speedIssuesAnswer([], { read: 'full' })).toEqual({ text: 'None', status: null });
+    expect(speedIssuesAnswer([], { read: 'part' })).toEqual({ text: 'None in what was measured', status: null });
     // Nothing measured is not "None"; what the page's HTML shows still counts.
-    expect(speedIssuesAnswer([], false)).toEqual({ text: 'Not measured yet', status: null });
-    expect(speedIssuesAnswer([finding('a', 'warning')], false)).toEqual({ text: '1 to fix', status: 'warning' });
-    expect(speedIssuesAnswer([finding('a', 'info')], true)).toEqual({ text: '1 notice', status: null });
-    expect(speedIssuesAnswer([finding('a', 'warning'), finding('b', 'info')], true)).toEqual({ text: '1 to fix', status: 'warning' });
+    expect(speedIssuesAnswer([], null)).toEqual({ text: 'Not measured yet', status: null });
+    expect(speedIssuesAnswer([finding('a', 'warning')], null)).toEqual({ text: '1 to fix', status: 'warning' });
+    expect(speedIssuesAnswer([finding('a', 'info')], { read: 'full' })).toEqual({ text: '1 notice', status: null });
+    expect(speedIssuesAnswer([finding('a', 'warning'), finding('b', 'info')], { read: 'full' })).toEqual({ text: '1 to fix', status: 'warning' });
   });
 
   test('speed-notes', () => {

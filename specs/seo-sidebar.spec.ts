@@ -103,6 +103,8 @@ export const DEFAULT_SEO_PANEL: SeoPanelId = 'overview';
 
 export const PANEL_STATUSES = ['pass', 'warn', 'error'] as const;
 export type PanelStatus = (typeof PANEL_STATUSES)[number];
+/** A rail mark: a panel's status, or `unchecked` when it has nothing to fix and frost did not read all its rules read (never a pass). */
+export type RailStatus = PanelStatus | 'unchecked';
 
 /** Label of an unavailable panel's rail item (also its tooltip, after the panel's name). */
 export const COMING_SOON_LABEL = 'Coming soon' as const;

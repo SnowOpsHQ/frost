@@ -2,7 +2,7 @@ import { ROBOTS_AGENTS, ROBOTS_PARSE_LIMITS, ROBOTS_UNKNOWN_OUTCOMES, type Robot
 import { NOT_INDEXABLE_RULES, type SeoRuleId } from '@app/specs/seo-rules.spec';
 import { ROBOTS_META_NAMES, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { PageSnapshot, RobotsFetch } from '@app/specs/seo-snapshot.spec';
-import { parseUrl, withoutFragment } from '../util';
+import { parseUrl, urlMayBeCut, withoutFragment } from '../util';
 import { parseLinkHeader, parseXRobotsTag, type LinkValue, type XRobotsTag } from './headers';
 import { isValidHreflang } from './hreflang';
 import type { CanonicalReport, HreflangEntry, HreflangReport, HttpReport, IndexabilityReport, RobotsAgentVerdict, RobotsReport } from './model';
@@ -84,6 +84,7 @@ function canonicalReport(s: PageSnapshot, links: readonly LinkValue[]): Canonica
     header,
     effective,
     elsewhere: effectiveKey !== null && page !== null && effectiveKey !== page,
+    self: effective !== null && effectiveKey !== null && effectiveKey === page && !urlMayBeCut(effective) && !urlMayBeCut(s.url),
     conflict: htmlKey !== null && headerKey !== null && htmlKey !== headerKey,
   };
 }

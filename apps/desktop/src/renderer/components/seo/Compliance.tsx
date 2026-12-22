@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import type { A11yImpactGroup, AccessibilityReport, Finding, SecurityReport, SeoAudit } from '@app/seo-core';
+import { useRef, type ReactNode } from 'react';
+import { auditCoverage, type A11yImpactGroup, type AccessibilityReport, type AuditCoverage, type Finding, type SecurityReport, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   A11Y_IMPACT_LABELS,
@@ -8,7 +8,6 @@ import {
   A11Y_TIMEOUT_MS,
   HEADER_STATE_LABELS,
   INSECURE_RESOURCE_LABELS,
-  SECURITY_VERDICT_LABELS,
   type AccessibilityRunState,
   type SecurityVerdict,
 } from '@app/specs/seo-compliance.spec';
@@ -16,14 +15,14 @@ import type { A11yViolation, InsecureResource } from '@app/specs/seo-snapshot.sp
 import { ChevronIcon, OpenTabIcon, PassCheck } from '../../icons';
 import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
-import { a11yLiveText, a11yNote, a11ySummary, a11yView, countLabel, elapsedSeconds, HEADER_OF_FINDING, headersToAdd, headersUnknownNote, headerTone, impactCounts, mixedNote, nodesShown, runButtonLabel, runProgress, securitySteps, securitySummary, STEP_FINDINGS, type A11yView } from '../../compliance-view';
+import { a11yLiveText, a11yNote, a11ySummary, a11yView, countLabel, elapsedSeconds, HEADER_OF_FINDING, headersToAdd, headersUnknownNote, headerTone, impactCounts, mixedNote, nodesShown, runButtonLabel, runProgress, securityLabel, securitySteps, securitySummary, STEP_FINDINGS, type A11yView } from '../../compliance-view';
 import type { Tone } from '../../indexability-view';
 import { formatCount, openableUrl } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
 import { Flash, useFlash } from './actions';
-import { ElementIcon, LocalHostIcon, ShieldCheckIcon, ShieldOffIcon, ShieldWarnIcon, StopwatchIcon } from './compliance-icons';
+import { ElementIcon, LocalHostIcon, ShieldCheckIcon, ShieldIcon, ShieldOffIcon, ShieldWarnIcon, StopwatchIcon } from './compliance-icons';
 import { PageText, SEVERITY_LABEL, SeverityGlyph } from './parts';
-import { Verdict } from './SheetSection';
+import { KeptDetails, useKept, Verdict } from './SheetSection';
 import '../../seo-page.css';
 
 // Compliance (acceptance `seo-compliance.feature.md`, Panel): the page's security (the verdict over
@@ -56,14 +55,26 @@ function Fix({ finding, titled = true }: { readonly finding: Finding; readonly t
           {finding.title}
         </h4>
       ) : null}
+      {finding.details.facts.length > 0 ? (
+        <dl className="seo-facts security-fix-facts" data-testid="seo-issue-facts">
+          {finding.details.facts.map((fact) => (
+            <div key={fact.label} className="seo-fact">
+              <dt>{fact.label}</dt>
+              <dd>
+                <PageText value={fact.value} lines={3} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       <div className="security-fix-how">
         <strong>How to fix it</strong>
         <p data-testid="seo-issue-fix">{finding.fix}</p>
       </div>
-      <details className="security-why">
+      <KeptDetails id={`security-why:${finding.ruleId}`} className="security-why">
         <summary>Why it matters</summary>
         <p data-testid="seo-issue-why">{finding.why}</p>
-      </details>
+      </KeptDetails>
     </div>
   );
 }
@@ -71,10 +82,11 @@ function Fix({ finding, titled = true }: { readonly finding: Finding; readonly t
 const STEP_MARK = { warn: 'warning', error: 'error' } as const;
 
 /** The verdict over its three checks: what to fix is written out on the check it belongs to. */
-function SecurityCard({ security, findings }: { readonly security: SecurityReport; readonly findings: readonly Finding[] }) {
-  const Icon = VERDICT_ICON[security.verdict];
+function SecurityCard({ security, findings, coverage: { inputs, areas } }: { readonly security: SecurityReport; readonly findings: readonly Finding[]; readonly coverage: AuditCoverage }) {
+  const whole = areas.security.read === 'full';
+  const Icon = security.verdict === 'secure' && !whole ? ShieldIcon : VERDICT_ICON[security.verdict];
   const fixes = findings.filter((finding) => finding.severity !== 'info');
-  const steps = securitySteps(security);
+  const steps = securitySteps(security, inputs);
   return (
     <section className="seo-section" data-testid="seo-security-verdict" data-verdict={security.verdict}>
       <div className="security-verdict">
@@ -84,7 +96,7 @@ function SecurityCard({ security, findings }: { readonly security: SecurityRepor
         <span className="seo-verdict-text">
           <span className="seo-eyebrow">Security</span>
           <h3 className="seo-verdict-label" data-testid="seo-security-verdict-label">
-            {SECURITY_VERDICT_LABELS[security.verdict]}
+            {securityLabel(security.verdict, whole)}
           </h3>
         </span>
         {fixes.length > 0 ? (
@@ -94,7 +106,7 @@ function SecurityCard({ security, findings }: { readonly security: SecurityRepor
         ) : null}
       </div>
       {/* On http the first step says it. */}
-      {security.https || security.loopback || !security.headersKnown ? <p className="security-note">{securitySummary(security)}</p> : null}
+      {security.https || security.loopback || !security.headersKnown ? <p className="security-note">{securitySummary(security, whole)}</p> : null}
       <ol className="step-path" aria-label="Security checks">
         {steps.map((step, i) => {
           const mine = findings.filter((finding) => STEP_FINDINGS[finding.ruleId] === step.id);
@@ -120,13 +132,13 @@ function SecurityCard({ security, findings }: { readonly security: SecurityRepor
 }
 
 /** The headers to add, by name; opened, every header frost reads with its value and what to do about it. */
-function HeadersCard({ security, findings }: { readonly security: SecurityReport; readonly findings: readonly Finding[] }) {
+function HeadersCard({ security, findings, coverage: { inputs } }: { readonly security: SecurityReport; readonly findings: readonly Finding[]; readonly coverage: AuditCoverage }) {
   const note = headersUnknownNote(security);
   const mine = findings.filter((finding) => STEP_FINDINGS[finding.ruleId] === undefined);
-  const { title, named } = headersToAdd(security, mine);
+  const { title, named } = headersToAdd(security, findings, [inputs.cspSet, inputs.csp, inputs.nosniff, inputs.framing, inputs.referrer].every((input) => input.read === 'full'));
   return (
     <section className="seo-section" data-testid="seo-security-headers">
-      <details className="security-headers">
+      <KeptDetails id="security-headers" className="security-headers">
         <summary className="security-headers-head">
           <h3 className="sheet-section-title">{title}</h3>
           {mine.length > 0 && mine.every((finding) => finding.severity === 'info') ? <span className="seo-badge">Advisory</span> : null}
@@ -162,7 +174,7 @@ function HeadersCard({ security, findings }: { readonly security: SecurityReport
             </li>
           ))}
         </ul>
-      </details>
+      </KeptDetails>
       {note ? (
         <p className="security-note" data-testid="seo-security-headers-unknown">
           {note}
@@ -221,13 +233,13 @@ function MixedContent({ security }: { readonly security: SecurityReport }) {
         <>
           {mixed.active.length > 0 ? (
             <>
-              <p className="seo-row-label seo-index-sub">Blocked by browsers (scripts, styles, frames)</p>
+              <p className="seo-row-label seo-index-sub">{mixed.upgradeUnknown ? 'Scripts, styles and frames' : 'Blocked by browsers (scripts, styles, frames)'}</p>
               <ResourceList resources={mixed.active} active />
             </>
           ) : null}
           {mixed.passive.length > 0 ? (
             <>
-              <p className="seo-row-label seo-index-sub">Upgraded or blocked (images, media)</p>
+              <p className="seo-row-label seo-index-sub">{mixed.upgradeUnknown ? 'Images and media' : 'Upgraded or blocked (images, media)'}</p>
               <ResourceList resources={mixed.passive} />
             </>
           ) : null}
@@ -264,7 +276,7 @@ function RunProgress({ startedAt }: { readonly startedAt: number }) {
 }
 
 function NodeList({ rule }: { readonly rule: A11yViolation }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKept(`a11y-nodes:${rule.id}`, false);
   const { shown, hidden, beyond } = nodesShown(rule.nodes.length, rule.nodeTotal, all);
   return (
     <>
@@ -294,7 +306,7 @@ function NodeList({ rule }: { readonly rule: A11yViolation }) {
 }
 
 function RuleRow({ rule, flash }: { readonly rule: A11yViolation; readonly flash: (message: string) => void }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`a11y-rule:${rule.id}`, false);
   const bodyId = `seo-a11y-rule-${rule.id}`;
   const openable = rule.helpUrl !== '' && openableUrl(rule.helpUrl);
   return (
@@ -400,12 +412,14 @@ function Results({ report, flash }: { readonly report: Extract<AccessibilityRepo
 export function AccessibilityCard({ tab, run, report, flash }: { readonly tab: TabState; readonly run: AccessibilityRunState; readonly report: AccessibilityReport; readonly flash: (message: string) => void }) {
   const view: A11yView = a11yView(run, report);
   const busy = view.kind === 'running' || view.kind === 'scoring';
+  const awaited = useRef(busy);
+  awaited.current ||= busy;
   return (
     <section className="seo-section" data-testid="seo-a11y">
       <div className="seo-a11y" data-testid="seo-a11y-state" data-state={view.kind}>
-        {/* Mounted empty in every state (a region inserted with its text is often not announced) and the only live region of the card: its text changes to the running, scoring, timed-out, failed or invalid message; visually hidden, out of the flex flow. */}
+        {/* Mounted empty in every state (a region inserted with its text is often not announced) and the only live region of the card: its text changes to the running, scoring, timed-out, failed or invalid message, then to what the run found; visually hidden, out of the flex flow. */}
         <span className="visually-hidden" role="status" aria-live="polite" data-testid="seo-a11y-live">
-          {a11yLiveText(view)}
+          {a11yLiveText(view, awaited.current)}
         </span>
         <div className="a11y-head">
           <h3 className="sheet-section-title">Accessibility</h3>
@@ -423,13 +437,10 @@ export function AccessibilityCard({ tab, run, report, flash }: { readonly tab: T
               if (!busy) void actions.runAccessibility(tab.id);
             }}
           >
-            {runButtonLabel(view) === 'Run accessibility check' ? (
-              <span>
-                Run <span className="visually-hidden">accessibility </span>check
-              </span>
-            ) : (
-              runButtonLabel(view)
-            )}
+            <span>
+              {runButtonLabel(view)}
+              {busy ? null : <span className="visually-hidden"> for accessibility</span>}
+            </span>
           </button>
         </div>
         <p className="security-note">
@@ -467,11 +478,12 @@ export function Compliance({ audit, tab, run }: { readonly audit: SeoAudit; read
   const [message, flash] = useFlash();
   const { security, accessibility } = audit.compliance;
   const findings = audit.findings.filter((finding) => finding.category === 'security');
+  const coverage = auditCoverage(audit);
   return (
     <div className="seo-index seo-compliance" data-testid="seo-compliance">
       <div className="security-cards" data-testid="seo-security-issues">
-        <SecurityCard security={security} findings={findings} />
-        <HeadersCard security={security} findings={findings} />
+        <SecurityCard security={security} findings={findings} coverage={coverage} />
+        <HeadersCard security={security} findings={findings} coverage={coverage} />
       </div>
       <AccessibilityCard tab={tab} run={run} report={accessibility} flash={flash} />
       <Flash message={message} testId="seo-compliance-flash" />

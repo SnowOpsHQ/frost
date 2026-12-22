@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { formatBytes, formatMs, formatVital, type Finding, type LargeResource, type NavigationReport, type SeoAudit, type SpeedReport, type VitalReading } from '@app/seo-core';
+import { type ReactNode } from 'react';
+import { auditCoverage, formatBytes, formatMs, formatVital, type Finding, type LargeResource, type NavigationReport, type Reading, type SeoAudit, type SpeedReport, type VitalReading } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { profileLabDataNote, type AuditRenderProfile } from '@app/specs/render-profile.spec';
 import {
@@ -31,7 +31,7 @@ import type { SpeedPollState } from '../../speed-poller';
 import { auditRef, Flash, useFlash } from './actions';
 import { Issue } from './Overview';
 import { PageText } from './parts';
-import { SheetCard, SheetSection } from './SheetSection';
+import { SheetCard, SheetSection, useKept } from './SheetSection';
 import { StatusMark, type StatusMarkStatus } from '../StatusMark';
 import '../../seo-page.css';
 
@@ -200,16 +200,16 @@ function Timeline({ report }: { readonly report: SpeedReport }) {
   );
 }
 
-function Issues({ findings, source }: { readonly findings: readonly Finding[]; readonly source: 'live' | 'audit' | null }) {
+function Issues({ findings, source, reading }: { readonly findings: readonly Finding[]; readonly source: 'live' | 'audit' | null; readonly reading: Reading }) {
   return (
-    <SheetSection title="Issues" answer={speedIssuesAnswer(findings, source !== null)} inline testId="seo-speed-issues">
+    <SheetSection title="Issues" answer={speedIssuesAnswer(findings, source && reading)} inline testId="seo-speed-issues">
       {source ? (
         <p className="speed-note" data-testid="seo-speed-source" data-source={source}>
           {SPEED_SOURCE_LABELS[source]}. {SCORE_SOURCE_NOTE}
         </p>
       ) : null}
       {findings.length === 0 ? (
-        <p className={source ? 'seo-empty-line seo-all-clear-line' : 'seo-empty-line'}>{source ? 'No speed issues on this visit.' : 'Nothing is measured yet, so there is nothing to judge.'}</p>
+        <p className={source && reading.read === 'full' ? 'seo-empty-line seo-all-clear-line' : 'seo-empty-line'}>{!source ? 'Nothing is measured yet, so there is nothing to judge.' : reading.read === 'full' ? 'No speed issues on this visit.' : 'No speed issues in what was measured.'}</p>
       ) : (
         <ol className="seo-issue-list">
           {findings.map((finding) => (
@@ -415,7 +415,7 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
   const { state, resume, restart } = useSpeed(tab);
   const [message, flash] = useFlash();
   const live = shownSpeed(tab.url, state.response, audit);
-  const [atAudit, setAtAudit] = useState(false);
+  const [atAudit, setAtAudit] = useKept('speed-at-audit', false);
   const { report, source } = atAudit && audit.performance ? shownSpeed(tab.url, null, audit) : live;
   const band = report?.verdict ?? null;
   const vitals = vitalsMeasured(report?.vitals ?? []);
@@ -489,7 +489,7 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
       {report ? <Timeline report={report} /> : null}
 
       <SheetCard>
-        <Issues findings={speedIssues(report, audit)} source={source} />
+        <Issues findings={speedIssues(report, audit)} source={source} reading={auditCoverage({ ...audit, performance: report }).areas.performance} />
         {report ? (
           <>
             <SheetSection title="Supporting metrics" answer={{ text: metrics(false).map((reading) => `${VITAL_LABELS[reading.metric].short} ${reading.value === null ? 'not measured' : formatVital(reading.metric, reading.value)}`).join(' · '), status: null }} inline testId="seo-speed-supporting">

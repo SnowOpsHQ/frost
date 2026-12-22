@@ -1,4 +1,5 @@
 import { IMAGE_ALT_MAX_CHARS, IMAGE_OVERSIZE_FACTOR, THIN_CONTENT_WORDS, URL_MAX_CHARS } from '@app/specs/seo-rules.spec';
+import { headingsReading } from '../coverage';
 import { isLazyInFirstViewport, isOversized, lacksDimensions } from '../images';
 import type { FindingDetails, PageHeading, PageImage, PageSnapshot } from '../types';
 import { characters, details, fact, formatCount, parseUrl, tokens, withoutFragment } from '../util';
@@ -38,7 +39,8 @@ export function skippedHeadingLevels(headings: readonly PageHeading[]): string[]
 }
 
 export const BODY_CHECKS = {
-  'h1-missing': (s) => (s.headings.some((h) => h.level === 1) ? null : details([fact('H1 headings', 'None')])),
+  // An H1 may follow the headings that were read.
+  'h1-missing': (s) => (s.headings.some((h) => h.level === 1) || headingsReading(s.partial, s.headings.length, s.headingTotal).read !== 'full' ? null : details([fact('H1 headings', 'None')])),
   'h1-multiple': (s) => {
     const h1s = s.headings.filter((h) => h.level === 1);
     return h1s.length > 1 ? details([fact('H1 headings', formatCount(h1s.length))], h1s.map((h) => h.text || '(empty)'), h1s.length) : null;
@@ -53,7 +55,7 @@ export const BODY_CHECKS = {
   },
 
   'content-thin': (s) =>
-    !s.textTruncated && s.wordCount < THIN_CONTENT_WORDS ? details([fact('Words', formatCount(s.wordCount)), fact('Recommended', `at least ${formatCount(THIN_CONTENT_WORDS)}`)]) : null,
+    !s.textTruncated && !s.partial && s.wordCount < THIN_CONTENT_WORDS ? details([fact('Words', formatCount(s.wordCount)), fact('Recommended', `at least ${formatCount(THIN_CONTENT_WORDS)}`)]) : null,
 
   'images-missing-alt': (s) => {
     const missing = s.images.filter((image) => image.alt === null);

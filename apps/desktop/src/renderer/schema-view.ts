@@ -1,7 +1,7 @@
-import type { SchemaBlock, SchemaEntity, SchemaIssue, SchemaReport } from '@app/seo-core';
+import type { Reading, SchemaBlock, SchemaEntity, SchemaIssue, SchemaReport } from '@app/seo-core';
 import type { SchemaSyntax } from '@app/specs/schema-types.spec';
 import { SEO_SEVERITIES, type SeoSeverity } from '@app/specs/seo-rules.spec';
-import { formatCount } from './seo-view';
+import { entityIndex, formatCount } from './seo-view';
 
 // The Schema panel's outline (acceptance `seo-schema.feature.md`, Renderer helpers): every node under
 // the one that holds it, bounded. Pure, from the audit's own report.
@@ -20,6 +20,42 @@ export interface OutlineGroup {
 
 /** What the outline's chosen line is: a node by key, or a block with no node to show. */
 export type SchemaChoice = { readonly entity: number } | { readonly block: number };
+
+/**
+ * What names each node in any audit of the page (its key is only its place in one): its `@id`, else
+ * what it says itself, and which of the equal ones it is.
+ */
+export function nodeIds(report: SchemaReport): ReadonlyMap<number, string> {
+  const seen = new Map<string, number>();
+  const ids = new Map<number, string>();
+  for (const { key, syntax, types, id, properties } of entityIndex(report.entities).values()) {
+    const says = id ?? properties.map(({ name, values }) => [name, ...values.map((value) => (value.kind === 'text' ? value.text : value.kind === 'ref' ? value.id : value.entity.types))]);
+    const name = JSON.stringify([syntax, types, says]);
+    const nth = (seen.get(name) ?? 0) + 1;
+    seen.set(name, nth);
+    ids.set(key, `${name}#${nth}`);
+  }
+  return ids;
+}
+
+/** What names a choice in any audit of the page: its node's name, or its block's text. */
+export function choiceId(report: SchemaReport, choice: SchemaChoice): string | null {
+  if ('entity' in choice) return nodeIds(report).get(choice.entity) ?? null;
+  const at = report.blocks.findIndex((block) => block.index === choice.block);
+  if (at === -1) return null;
+  const same = (block: SchemaBlock) => block.text === report.blocks[at]!.text && block.length === report.blocks[at]!.length;
+  return `block:${report.blocks[at]!.length}:${report.blocks[at]!.text}#${report.blocks.slice(0, at + 1).filter(same).length}`;
+}
+
+/** The choice `id` names in `report`, or `null` when the page has it no longer. */
+export function choiceOf(report: SchemaReport, id: string): SchemaChoice | null {
+  if (id.startsWith('block:')) {
+    const block = report.blocks.find((one) => choiceId(report, { block: one.index }) === id);
+    return block ? { block: block.index } : null;
+  }
+  for (const [key, name] of nodeIds(report)) if (name === id) return { entity: key };
+  return null;
+}
 
 export function schemaOutline(report: SchemaReport, limit: number): { readonly groups: readonly OutlineGroup[]; readonly shown: number; readonly total: number } {
   let left = limit;
@@ -81,14 +117,14 @@ export function optionalProperties(issues: readonly SchemaIssue[]): readonly str
 
 const plural = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`;
 
-/** The panel's verdict and its line of counts; `worst`: the audit's worst schema finding to fix. */
-export function schemaVerdict(report: SchemaReport, worst: Exclude<SeoSeverity, 'info'> | null): { readonly title: string; readonly line: string } {
+/** The panel's verdict and its line of counts; `worst`: the audit's worst schema finding to fix; `read`: how much of the page's structured data was read. */
+export function schemaVerdict(report: SchemaReport, worst: Exclude<SeoSeverity, 'info'> | null, { read }: Pick<Reading, 'read'>): { readonly title: string; readonly line: string } {
   const optional = report.issues.filter((issue) => issue.ruleId === 'schema-recommended-missing').reduce((sum, issue) => sum + optionalProperties([issue]).length, 0);
   const parts = [
     ...(report.blockTotal > 0 ? [plural(report.blockTotal, 'block', 'blocks')] : []),
     plural(report.entityCount, 'node', 'nodes'),
     ...(optional > 0 ? [`${plural(optional, 'optional property', 'optional properties')} to consider`] : []),
   ];
-  const clean = report.partial ? 'No problems found in the part checked' : 'Structured data looks valid';
+  const clean = read !== 'full' ? 'No problems found in the part checked' : 'Structured data looks valid';
   return { title: worst === 'error' ? 'Errors to fix' : worst === 'warning' ? 'Warnings to review' : clean, line: parts.join(', ') };
 }

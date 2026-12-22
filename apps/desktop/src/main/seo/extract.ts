@@ -285,7 +285,7 @@ export function extractPage(
   );
   // Generic and crawler-specific robots metas, in document order, with their (lowercased) names.
   const robotsSelector = robotsNames.map((name) => `meta[name="${name}" i]`).join(', ');
-  const [metaRobots] = firstOf(document.querySelectorAll(robotsSelector), L.maxRepeated, (el) => ({
+  const [metaRobots, metaRobotsTotal] = firstOf(document.querySelectorAll(robotsSelector), L.maxRepeated, (el) => ({
     name: (el.getAttribute('name') ?? '').trim().toLowerCase(),
     content: (attribute(el, 'content', L.maxAttributeChars) ?? '').toLowerCase(),
   }));
@@ -715,6 +715,7 @@ export function extractPage(
     metaDescriptions,
     metaDescriptionTotal,
     metaRobots,
+    metaRobotsTotal,
     canonicals,
     canonicalTotal,
     ogUrl,

@@ -68,6 +68,13 @@ test('page-start-follows-the-seo-sheet', () => {
   expect(start()).toBe(`${pageStart(SIDEBAR_PANEL_WIDTH)}px`);
   act(() => void layout.resize('sidebar', S.min, false));
   expect(start()).toBe(`${pageStart(S.min)}px`);
+  // Drawn narrower than its minimum, the page starts where the sheet ends; drawn at its width, or late, as given.
+  act(() => layout.setDrawn(SIDEBAR_RAIL_WIDTH + WORKSPACE_GAP.px + 233.5));
+  expect(start()).toBe(`${pageStart(233.5)}px`);
+  act(() => layout.setDrawn(SIDEBAR_RAIL_WIDTH + WORKSPACE_GAP.px + S.min + 40));
+  expect(start()).toBe(`${pageStart(S.min)}px`);
+  act(() => layout.setDrawn(0));
+  expect(start()).toBe(`${pageStart(S.min)}px`);
   act(() => layout.setOpen('sidebar', false));
   expect(start()).toBe('');
   act(() => root.unmount());
@@ -355,6 +362,9 @@ describe('rail pins', () => {
     expect(worstStatus({ links: 'pass', images: 'warn', schema: 'error' }, ['links', 'images'])).toBe('warn');
     expect(worstStatus({ links: 'pass', images: 'warn', schema: 'error' }, ['links', 'images', 'schema'])).toBe('error');
     expect(worstStatus({ links: 'pass', images: 'warn' }, ['links'])).toBe('pass');
+    // Not fully checked is worse than passed, and nothing to fix.
+    expect(worstStatus({ links: 'pass', images: 'unchecked' }, ['links', 'images'])).toBe('unchecked');
+    expect(worstStatus({ links: 'warn', images: 'unchecked' }, ['links', 'images'])).toBe('warn');
     // Panels without a status (no rules, or no audit) give no dot.
     expect(worstStatus({ links: 'error' }, ['serp', 'changes'])).toBeNull();
     expect(worstStatus({}, ['links'])).toBeNull();

@@ -496,8 +496,8 @@ describe('AI-readiness score', () => {
     const code = readFileSync(SCORE_FILE, 'utf8');
     const imports = importsOf(code);
     expect(imports.length).toBeGreaterThan(0);
-    // The audit's types and ProbesState's (type-only), and the Zod-free specs' values: nothing else.
-    for (const specifier of imports) expect(['../types', '@app/specs/visibility-probes.schema', '@app/specs/ai-readiness.spec', '@app/specs/visibility-probes.spec'], specifier).toContain(specifier);
+    // The audit's types and ProbesState's (type-only), what of the page was read, and the Zod-free specs' values: nothing else.
+    for (const specifier of imports) expect(['../types', '../coverage', '@app/specs/visibility-probes.schema', '@app/specs/ai-readiness.spec', '@app/specs/visibility-probes.spec'], specifier).toContain(specifier);
     for (const line of code.split('\n').filter((l) => /from '(\.\.\/types|@app\/specs\/visibility-probes\.schema)'/.test(l))) expect(line, line).toMatch(/^import type /);
     expect(code).not.toMatch(/capture|citation|engine-answer|phase-12/i);
     // Pure: no clock, no randomness, no I/O.

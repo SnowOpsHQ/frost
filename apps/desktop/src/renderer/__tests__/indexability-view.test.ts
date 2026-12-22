@@ -2,8 +2,8 @@
 // Acceptance: specs/seo-indexability.feature.md (Renderer helpers)
 import { describe, expect, test } from 'vitest';
 import { IDLE_SITEMAP_RUN, type SitemapRunState } from '@app/specs/seo-checks.spec';
-import type { HreflangEntry, HttpReport, IndexabilityReport, RobotsAgentVerdict, RobotsReport } from '@app/seo-core';
-import { formatBytes, hreflangFlags, indexPath, passedSteps, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSummary } from '../indexability-view';
+import type { HreflangEntry, HttpReport, IndexabilityReport, Reading, RobotsAgentVerdict, RobotsReport, SeoAudit } from '@app/seo-core';
+import { formatBytes, hreflangFlags, indexPath, languagesAnswer, passedSteps, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSummary, type PathReadings } from '../indexability-view';
 
 const http = (changes: Partial<HttpReport> = {}): HttpReport => ({ url: 'https://a.example/', source: 'network', status: 200, headersAvailable: true, headers: [], redirects: [], redirectTotal: 0, serverRedirects: 0, ...changes });
 const agent = (changes: Partial<RobotsAgentVerdict> = {}): RobotsAgentVerdict => ({ agent: 'Googlebot', allowed: true, groupAgents: ['*'], groupLine: 1, fallback: true, rule: null, ...changes });
@@ -80,13 +80,17 @@ describe('indexability view helpers', () => {
     http: http(),
     robotsMeta: [],
     xRobotsTag: [],
-    canonical: { html: 'https://a.example/', header: null, effective: 'https://a.example/', elsewhere: false, conflict: false },
+    canonical: { html: 'https://a.example/', header: null, effective: 'https://a.example/', elsewhere: false, self: true, conflict: false },
     robots: robots(),
     hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false },
     ...changes,
   });
-  const steps = (r: IndexabilityReport, run: SitemapRunState = IDLE_SITEMAP_RUN) => indexPath(r, run).map((step) => [step.id, step.title, step.value, step.tone]);
-  const step = (r: IndexabilityReport, id: string) => indexPath(r, IDLE_SITEMAP_RUN).find((one) => one.id === id)!;
+  const FULL = { read: 'full', why: null } as const;
+  const PART = { read: 'part', why: 'Partial' } as const;
+  const NONE = { read: 'none', why: 'Not read' } as const;
+  const READ: PathReadings = { robotsMeta: FULL, xRobots: FULL, canonical: FULL, linkHeader: FULL, robotsTxt: FULL };
+  const steps = (r: IndexabilityReport, run: SitemapRunState = IDLE_SITEMAP_RUN, read: PathReadings = READ) => indexPath(r, read, run).map((step) => [step.id, step.title, step.value, step.tone]);
+  const step = (r: IndexabilityReport, id: string, read: PathReadings = READ) => indexPath(r, read, IDLE_SITEMAP_RUN).find((one) => one.id === id)!;
 
   test('index-path', () => {
     const clean = report({ robots: robots({ agents: [agent(), agent({ agent: 'Bingbot' }), agent({ agent: '*' })] }) });
@@ -101,14 +105,14 @@ describe('indexability view helpers', () => {
     expect(step(clean, 'robots').note).toBe('Googlebot, Bingbot and other crawlers may fetch it');
     expect(step(clean, 'indexing').note).toBe('No robots meta tag and no X-Robots-Tag header');
     // The line is solid up to the first step that does not pass.
-    expect(passedSteps(indexPath(clean, IDLE_SITEMAP_RUN))).toBe(4);
-    expect(passedSteps(indexPath(clean, { ...IDLE_SITEMAP_RUN, status: 'done', listed: true }, 'Passed'))).toBe(6);
+    expect(passedSteps(indexPath(clean, READ, IDLE_SITEMAP_RUN))).toBe(4);
+    expect(passedSteps(indexPath(clean, READ, { ...IDLE_SITEMAP_RUN, status: 'done', listed: true }, 'Passed'))).toBe(6);
     const bad = report({
       http: http({ status: 404 }),
       robotsMeta: [{ name: 'googlebot', content: 'noindex, nofollow' }],
       xRobotsTag: [{ agent: null, directives: ['none'], value: 'none' }],
       robots: robots({ agents: [agent({ allowed: false })] }),
-      canonical: { html: 'https://a.example/x', header: null, effective: 'https://a.example/x', elsewhere: true, conflict: false },
+      canonical: { html: 'https://a.example/x', header: null, effective: 'https://a.example/x', elsewhere: true, self: false, conflict: false },
     });
     expect(steps(bad).slice(0, 4)).toEqual([
       ['robots', 'Crawling blocked', 'robots.txt', 'error'],
@@ -117,7 +121,7 @@ describe('indexability view helpers', () => {
       ['canonical', 'Canonical is another page', 'Elsewhere', 'warn'],
     ]);
     expect(step(bad, 'indexing').note).toBe('Asked for by the robots meta tag and X-Robots-Tag header');
-    expect(passedSteps(indexPath(bad, IDLE_SITEMAP_RUN))).toBe(0);
+    expect(passedSteps(indexPath(bad, READ, IDLE_SITEMAP_RUN))).toBe(0);
     expect(verdictSummary('indexable')).toMatch(/permit indexing/);
     expect(verdictSummary('not-indexable')).toMatch(/can prevent indexing/);
     expect(verdictSummary('canonicalised')).toMatch(/another canonical URL/);
@@ -126,20 +130,59 @@ describe('indexability view helpers', () => {
 
   test('index-path-says-what-was-not-read', () => {
     // A page from the back/forward cache: its redirects and headers were never seen, so neither is "none".
-    const restored = report({ http: http({ source: 'navigation', headersAvailable: false }), robots: null, canonical: { html: null, header: null, effective: null, elsewhere: false, conflict: false } });
-    expect(steps(restored).slice(0, 4)).toEqual([
+    const restored = report({ http: http({ source: 'navigation', headersAvailable: false }), robots: null, canonical: { html: null, header: null, effective: null, elsewhere: false, self: false, conflict: false } });
+    const unseen = { ...READ, xRobots: NONE, linkHeader: NONE };
+    expect(steps(restored, IDLE_SITEMAP_RUN, unseen).slice(0, 4)).toEqual([
       ['robots', 'Crawling not checked', 'robots.txt', 'muted'],
       ['http', 'Page responds', 'HTTP 200', 'ok'],
-      ['indexing', 'Indexing not fully known', 'No directives', 'muted'],
-      ['canonical', 'No canonical', 'None', 'muted'],
+      ['indexing', 'Indexing not fully known', 'No noindex read', 'muted'],
+      ['canonical', 'Canonical not known', 'Not known', 'muted'],
     ]);
     expect(step(restored, 'http').note).toBe('Redirects not seen');
-    expect(step(restored, 'indexing').note).toBe('No robots meta tag, but the X-Robots-Tag header was not seen');
+    expect(step(restored, 'indexing', unseen).note).toBe('No robots meta tag, but the X-Robots-Tag header was not seen');
     expect(step(report({ http: null }), 'http')).toMatchObject({ title: 'Response not known', tone: 'muted' });
     const pending = report({ verdict: 'pending', robots: robots({ outcome: 'pending', status: null, agents: [agent({ allowed: null, groupAgents: [] })] }) });
     expect(step(pending, 'robots')).toMatchObject({ title: 'Checking robots.txt', tone: 'muted' });
     const timedOut = report({ robots: robots({ outcome: 'timeout', status: null, agents: [agent({ allowed: null, groupAgents: [] })] }) });
     expect(step(timedOut, 'robots')).toMatchObject({ title: 'Crawling not known', note: 'Timed out. Crawlers assume everything is blocked', tone: 'warn' });
+    expect(step(timedOut, 'sitemap', { ...READ, robotsTxt: NONE }).note).toMatch(/^robots.txt could not be read, so frost does not know which sitemaps it names/);
+    const cut = report({ robots: robots({ truncated: true }) });
+    expect(step(cut, 'sitemap', { ...READ, robotsTxt: PART }).note).toMatch(/no Sitemap line in the part read/);
+    expect(step(cut, 'robots', { ...READ, robotsTxt: PART })).toMatchObject({ title: 'Crawling allowed in the part read', tone: 'muted' });
+    expect(step(report({ robots: robots({ sitemapTotal: 11 }) }), 'sitemap').note).toMatch(/names 11 sitemaps\. The check reads the first 10/);
+    // Another crawler's noindex says nothing of the header that was not seen, nor of a tag not read.
+    const bing = report({ robotsMeta: [{ name: 'bingbot', content: 'noindex' }] });
+    expect(step(bing, 'indexing', unseen)).toMatchObject({ title: 'Indexing not fully known', note: 'noindex for bingbot, but the X-Robots-Tag header was not seen', tone: 'warn' });
+    expect(step(bing, 'indexing', { ...READ, robotsMeta: PART }).title).toBe('Indexing not fully known');
+    expect(step(report(), 'indexing', { ...READ, robotsMeta: NONE })).toMatchObject({ title: 'Indexing not fully known', note: 'The robots meta tag was not read, but no X-Robots-Tag header', tone: 'muted' });
+    expect(step(report(), 'indexing', { ...unseen, robotsMeta: NONE }).note).toBe('The robots meta tag was not read and the X-Robots-Tag header was not seen');
+  });
+
+  test('index-path-canonical-states', () => {
+    const none = { html: null, header: null, effective: null, elsewhere: false, self: false, conflict: false };
+    const at = (canonical: Partial<IndexabilityReport['canonical']>, read: Partial<PathReadings> = {}) => step(report({ canonical: { ...none, ...canonical } }), 'canonical', { ...READ, ...read });
+    expect(at({})).toMatchObject({ value: 'None', tone: 'muted' });
+    expect(at({}, { linkHeader: NONE })).toMatchObject({ title: 'Canonical not known', value: 'Not known', tone: 'muted' });
+    expect(at({}, { linkHeader: PART }).value).toBe('Not known');
+    expect(at({}, { canonical: NONE })).toMatchObject({ title: 'Canonical not read', value: 'Not read', tone: 'muted' });
+    // `http://[` is no address: neither this page nor another.
+    expect(at({ html: 'http://[', effective: 'http://[' })).toMatchObject({ title: 'Canonical is not an address', value: 'Not valid', tone: 'warn' });
+    const long = 'https://a.example/'.padEnd(2_048, 'a');
+    expect(at({ html: long, effective: long })).toMatchObject({ title: 'Canonical not known', tone: 'muted' });
+    const self = { html: 'https://a.example/', effective: 'https://a.example/', self: true };
+    expect(at(self)).toMatchObject({ value: 'Self', tone: 'ok' });
+    // The Link header could name another one.
+    expect(at(self, { linkHeader: NONE })).toMatchObject({ value: 'Self', note: 'The canonical link points to this URL. The Link header was not read whole', tone: 'muted' });
+  });
+
+  test('languages-answer-keeps-the-count', () => {
+    const answer = (total: number, reading: Reading, ...titles: string[]) =>
+      languagesAnswer({ indexability: report({ hreflang: { entries: [], total, hasXDefault: false, hasSelf: false } }), findings: titles.map((title) => ({ ruleId: 'x', category: 'hreflang', severity: 'warning', title })) } as unknown as SeoAudit, reading);
+    expect(answer(0, FULL)).toEqual({ text: 'None', status: null });
+    expect(answer(0, PART)).toEqual({ text: 'None in the page, Link header not read', status: null });
+    expect(answer(12, FULL)).toEqual({ text: '12', status: null });
+    expect(answer(900, PART)).toEqual({ text: '900, read in part', status: null });
+    expect(answer(12, FULL, 'Invalid hreflang code')).toEqual({ text: '12 · Invalid hreflang code', status: 'warning' });
   });
 
   test('index-path-names-whose-rule-it-is', () => {
@@ -155,6 +198,8 @@ describe('indexability view helpers', () => {
     expect(of({ status: 'running' })).toEqual(['sitemap', 'Listed in a sitemap', 'Checking…', 'muted']);
     expect(of({ status: 'done', listed: true })).toEqual(['sitemap', 'Listed in a sitemap', 'Page is listed', 'ok']);
     expect(of({ status: 'done', listed: false })).toEqual(['sitemap', 'Not in a sitemap', 'Page is not listed', 'warn']);
+    expect(of({ status: 'failed' })![2]).toBe('The check could not run');
+    expect(of({ status: 'cancelled' })![2]).toBe('Not checked');
     expect(of({ status: 'done', listed: null, complete: false })).toEqual(['sitemap', 'Listed in a sitemap', 'Couldn’t check every sitemap', 'muted']);
   });
 });

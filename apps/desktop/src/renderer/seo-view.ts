@@ -1,5 +1,5 @@
-import { panelStatus, type SchemaEntity, type SeoAuditResponse } from '@app/seo-core';
-import { HIGHLIGHT_PANELS, LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS, type HighlightMode, type PanelStatus, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
+import type { SchemaEntity, SeoAuditResponse } from '@app/seo-core';
+import { HIGHLIGHT_PANELS, LINK_FILTER_QUERY_MAX_CHARS, type HighlightMode, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { RAW_VIEW_MARKED } from '@app/specs/schema-types.spec';
 
@@ -14,14 +14,6 @@ export function lengthIndicator(length: number | null | undefined, min: number, 
   if (length < min) return 'short';
   if (length > max) return 'long';
   return 'ok';
-}
-
-/** Each available panel's rail dot for a ready audit (`panelStatus`); none otherwise, never for unavailable panels, nor for a panel without rule categories. */
-export function railStatuses(response: SeoAuditResponse | null): Partial<Record<SeoPanelId, PanelStatus>> {
-  if (response?.status !== 'ready') return {};
-  const statuses: Partial<Record<SeoPanelId, PanelStatus>> = {};
-  for (const panel of SEO_PANELS) if (panel.available && panel.categories.length > 0) statuses[panel.id] = panelStatus(response.audit.findings, panel.categories);
-  return statuses;
 }
 
 /** A fetched `seo.getAudit` answer and the tab it was asked for. */

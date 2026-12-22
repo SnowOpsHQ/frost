@@ -34,7 +34,7 @@ Each line maps to one named test.
 - **axe-core runs on request, in its own isolated world** (`A11Y_WORLD_ID`, review focus
   `measurement-runs-isolated`). `axe.min.js` (MPL-2.0, unmodified, licence header kept) is bundled into
   main as a string (`?raw`) and injected with `executeJavaScriptInIsolatedWorld` only when the user
-  presses "Run accessibility check", once per document (a probe asks whether the world has it). The
+  presses "Run check" (for accessibility), once per document (a probe asks whether the world has it). The
   world has the page's DOM but its own globals and prototypes, so a page's `axe`, overridden
   `Element.prototype.matches` or `document.querySelectorAll` change nothing, and the page never sees
   frost's `axe`. Verified in Electron 45: axe 4.14 runs there unchanged (including under a page CSP
@@ -87,15 +87,26 @@ Each line maps to one named test.
   Local page) with how many errors and warnings there are to fix, over HTTPS, mixed content and HSTS in
   the order they depend on each other. Each finding is written out on the check it belongs to: frost's
   fix in view, why it matters one click away. On an http page the other two wait ("Checked once the page
-  is on HTTPS.", "Browsers ignore it until then."); they are never empty and never passed. Under mixed
+  is on HTTPS.", "Browsers ignore it until then."); they are never empty and never passed. What the card
+  says follows what was read (`auditCoverage`): "no mixed content or risky settings", and the shield with
+  a check, only when the headers and the page's resources were read whole; else "Nothing risky found" over
+  what was not. HSTS says what browsers do with the header sent: on, on for how long when that is short,
+  turned off by `max-age=0`, ignored when it is not valid, not sent, or not known. Mixed content counts
+  the http addresses the page names, not requests (a script's own are not seen), and says what browsers do
+  with them only when the policy was read whole. A finding keeps its facts beside its fix (the policies
+  that allow inline scripts, the `max-age`). Under mixed
   content, its list. Then the headers: "4 security headers to add" with their names, "Advisory" when no
-  finding there is an error or warning; "All 6" opens every header frost reads (present / weak / missing /
+  finding there is an error or warning; with none to fix it says so of the headers under this list only
+  ("No other security header to fix" while HSTS, on its own check, is to fix), and never of unread ones; "All 6" opens every header frost reads (present / weak / missing /
   unknown / not applicable, the values as text and frost's reading of them), with the fix for each one a
   finding is about. Then the accessibility card, one row at rest: its state in words ("Not run" until
-  the check ran; never a claim of compliance), the run button (busy, it stays focusable) and what it does;
+  the check ran; never a claim of compliance), the run button ("Run check for accessibility", its visible
+  words first and whole; busy, it stays focusable) and what it does; results only of the run that is
+  shown (`ranAt` within it): after a second run, "Scoring" until its own are in the audit;
   progress against the time cap (the
   card keeps one visually hidden polite live status mounted in every state, empty until a run
-  starts, which then sets it to the running message once, since a region inserted with its text
+  starts, which then sets it to the running message once and, when its results are shown, to how many
+  rules are violated (results that were already there when the panel opened are not announced), since a region inserted with its text
   already in it is often not announced; the message shown on the progress line is hidden from screen
   readers so it is not read twice; the elapsed seconds are plain text outside the live status, so a
   screen reader does not re-announce them every second), then a
@@ -173,7 +184,7 @@ Each line maps to one named test.
 
 ## Renderer helpers (`apps/desktop/src/renderer/__tests__/compliance-view.test.ts`)
 - The verdict card's summary → `security-card-text`
-- The three checks and what each says while it waits, or when frost could not see → `security-steps`
+- The three checks and what each says while it waits, or when frost could not see → `security-steps`; HSTS off, ignored, short, not sent or read in part → `security-hsts-says-what-browsers-do`; "Secure" only when all was read → `security-verdict-says-what-was-read`
 - The headers block's title and names → `headers-to-add`
 - Header tones and the "unknown" notes → `header-tones-and-notes`
 - What the accessibility section shows for each run state and report → `a11y-view-states`

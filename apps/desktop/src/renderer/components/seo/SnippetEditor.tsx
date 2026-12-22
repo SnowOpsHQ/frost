@@ -1,5 +1,5 @@
-import { Fragment, useId, useMemo, useState } from 'react';
-import { measureSnippet, serpPreview, type SeoAudit } from '@app/seo-core';
+import { Fragment, useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { auditCoverage, measureSnippet, serpPreview, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   MAX_SNIPPET_VARIANTS,
@@ -21,7 +21,7 @@ import { auditRef } from './actions';
 import { DesktopIcon, MobileIcon, PencilIcon, TagsIcon, TrashIcon } from './content-icons';
 import { Section } from './parts';
 import { Monogram, SerpPreviewVariants } from './SerpPreviewVariants';
-import { CutText, SheetSection } from './SheetSection';
+import { CutText, SheetSection, useKept } from './SheetSection';
 
 // The snippet editor (spec `seo-content.spec.ts`, Pixel widths and Snippet drafts; acceptance
 // `seo-content.feature.md`): desktop and mobile result previews drawn by frost as text (no favicon,
@@ -108,7 +108,7 @@ function Shown({ value, empty, className, testId }: { readonly value: ShownText 
   );
 }
 
-function Preview({ device, view, title, description, named }: { readonly device: Device; readonly view: StandardPreviewView; readonly title: ShownText | null; readonly description: ShownText | null; /** Its device in sight above it (the two side by side). */ readonly named: boolean }) {
+function Preview({ device, view, title, description, unread, named }: { /** Of this page's own texts, those it has and frost did not read. */ readonly unread: { readonly title: boolean; readonly description: boolean }; readonly device: Device; readonly view: StandardPreviewView; readonly title: ShownText | null; readonly description: ShownText | null; /** Its device in sight above it (the two side by side). */ readonly named: boolean }) {
   const Glyph = device === 'desktop' ? DesktopIcon : MobileIcon;
   return (
     <figure className="seo-serp" data-device={device} data-testid={`seo-serp-${device}`}>
@@ -133,7 +133,7 @@ function Preview({ device, view, title, description, named }: { readonly device:
             </bdi>
           </span>
         </div>
-        <Shown value={title} empty="No title" className="seo-serp-title" testId={`seo-serp-${device}-title`} />
+        <Shown value={title} empty={unread.title ? 'Title not read' : 'No title'} className="seo-serp-title" testId={`seo-serp-${device}-title`} />
         {view.rating ? (
           <span className="seo-serp-rating" data-testid={`seo-serp-${device}-rating`}>
             <span className="seo-serp-stars" aria-hidden="true">
@@ -149,7 +149,7 @@ function Preview({ device, view, title, description, named }: { readonly device:
               {' — '}
             </span>
           ) : null}
-          <Shown value={description} empty="No description: a search engine picks text from the page." className="seo-serp-description" testId={`seo-serp-${device}-description`} />
+          <Shown value={description} empty={unread.description ? 'Description not read' : 'No description: a search engine picks text from the page.'} className="seo-serp-description" testId={`seo-serp-${device}-description`} />
         </span>
       </div>
     </figure>
@@ -158,21 +158,23 @@ function Preview({ device, view, title, description, named }: { readonly device:
 
 export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly hidden: boolean; readonly audit: SeoAudit; readonly tab: TabState; readonly notes: ContentNotesApi; readonly flash: (message: string) => void }) {
   // `null`: the page's own title and description; a number: that draft's slot.
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useKept<number | null>('snippet-source', null);
   const draft = selected === null ? undefined : notes.drafts.find((d) => d.slot === selected);
   const current = draft ?? null;
   const measured: SnippetWidths = current ? measureDraft(current.title, current.description) : audit.content.snippet;
-  const [device, setDevice] = useState<Device | 'both'>();
+  const [device, setDevice] = useKept<Device | 'both' | undefined>('snippet-device', undefined);
   // The device that drops words first.
   const first: Device = measured.descriptionMobile?.truncated ? 'mobile' : 'desktop';
   const display = device ?? first;
   const pageTitle = audit.page.title?.text ?? '';
   const pageDescription = audit.page.description?.text ?? '';
+  const { inputs } = auditCoverage(audit);
+  const unread = { title: current === null && inputs.title.read === 'none', description: current === null && inputs.description.read === 'none' };
   const full = notes.drafts.length >= MAX_SNIPPET_VARIANTS;
   // Session-only (never stored): the variant shown, the toggles and the site-name override.
-  const [variant, setVariant] = useState<SerpPreviewVariant>('standard');
-  const [toggles, setToggles] = useState<SerpToggles>(SERP_TOGGLES_ON);
-  const [siteNameInput, setSiteNameInput] = useState('');
+  const [variant, setVariant] = useKept<SerpPreviewVariant>('snippet-format', 'standard');
+  const [toggles, setToggles] = useKept<SerpToggles>('snippet-parts', SERP_TOGGLES_ON);
+  const [siteNameInput, setSiteNameInput] = useKept('snippet-site-name', '');
   const override = siteNameOverride(siteNameInput);
   const ownFacts = useMemo(() => serpPreview(audit), [audit]);
   const facts = useMemo(() => (override === undefined ? ownFacts : serpPreview(audit, { siteName: override })), [audit, ownFacts, override]);
@@ -184,6 +186,18 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
   const descriptions = { mobile: shownText(text.description, measured.descriptionMobile), desktop: shownText(text.description, measured.descriptionDesktop) };
   const order: readonly Device[] = first === 'mobile' ? ['mobile', 'desktop'] : ['desktop', 'mobile'];
   const cutOn = order.filter((d) => (display === 'both' || display === d) && (title?.words || descriptions[d]?.words));
+
+  // New draft may be the last there is room for, and Delete draft goes with its draft: the focus moves on.
+  const root = useRef<HTMLDivElement>(null);
+  const focusNext = useRef<'title' | 'source' | null>(null);
+  useLayoutEffect(() => {
+    const next = focusNext.current;
+    if (next === null) return;
+    focusNext.current = null;
+    const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
+    if (next === 'title') find('[data-testid="seo-draft-title"]')?.focus();
+    else (find('[data-testid="seo-snippet-source"][aria-pressed="true"]') ?? find('[data-testid="seo-snippet-add"]'))?.focus();
+  });
 
   const copy = async () => {
     await notes.flush();
@@ -212,7 +226,7 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
 
   return (
     <Section title="Search preview" badge={shownVariant === 'standard' ? devices : undefined} testId="seo-content-snippet" hidden={hidden}>
-      <div className="seo-snippet" data-testid="seo-snippet">
+      <div ref={root} className="seo-snippet" data-testid="seo-snippet">
         {notes.drafts.length > 0 ? (
           <ChipGroup label="Snippet to preview">
             <Chip pressed={current === null} data-testid="seo-snippet-source" data-source="page" onClick={() => setSelected(null)}>
@@ -230,7 +244,7 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
           <>
             {order.map((d) => (
               <div key={d} hidden={display !== 'both' && display !== d}>
-                <Preview device={d} view={view} title={title} description={descriptions[d]} named={display === 'both'} />
+                <Preview device={d} view={view} title={title} description={descriptions[d]} unread={unread} named={display === 'both'} />
               </div>
             ))}
             {cutOn.length > 0 ? (
@@ -291,7 +305,9 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
             title={full ? `At most ${MAX_SNIPPET_VARIANTS} drafts per page` : 'Start a draft from the current title and description'}
             onClick={() => {
               const slot = notes.addDraft(capTitle(text.title), capDescription(text.description));
-              if (slot !== null) setSelected(slot);
+              if (slot === null) return;
+              setSelected(slot);
+              focusNext.current = 'title';
             }}
           >
             <PlusIcon />
@@ -328,6 +344,7 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
               onClick={() => {
                 notes.deleteDraft(current.slot);
                 setSelected(null);
+                focusNext.current = 'source';
                 flash('Draft deleted');
               }}
             >

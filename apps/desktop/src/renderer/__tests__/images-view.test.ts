@@ -3,6 +3,9 @@ import { describe, expect, test } from 'vitest';
 import type { PageImage, SeoAudit } from '@app/seo-core';
 import { imageCheckResult, imageRestTitle, imagesHeading, worstImageCheck } from '../images-view';
 
+const FULL = { read: 'full', why: null } as const;
+const PART = { read: 'part', why: 'Partial' } as const;
+const NONE = { read: 'none', why: 'Not read' } as const;
 const image = (changes: Partial<PageImage> = {}): PageImage =>
   ({ src: 'https://a.example/a.png', alt: { text: 'A', length: 1 }, width: '100', height: '50', loading: null, rendered: { width: 100, height: 50 }, natural: { width: 100, height: 50 }, inFirstViewport: true, cssSized: false, ...changes }) as PageImage;
 const page = (imageList: PageImage[], changes: Record<string, unknown> = {}) => ({ partial: false, images: { total: imageList.length }, imageList, ...changes }) as unknown as SeoAudit['page'];
@@ -19,15 +22,15 @@ describe('images view', () => {
     const noAlt = image({ alt: null });
     const unread = image({ natural: null });
     const hidden = image({ rendered: null, natural: null, width: null });
-    expect(imagesHeading(page([noAlt, image()]), 'missing-alt')).toBe('1 of 2 images has no alt text');
-    expect(imagesHeading(page([noAlt, noAlt]), 'missing-alt')).toBe('2 of 2 images have no alt text');
-    expect(imagesHeading(page([noAlt, image()], { images: { total: 900 } }), 'missing-alt')).toBe('1 of 2 images has no alt text in the first 2');
-    expect(imagesHeading(page([image(), image()]), null)).toBe('No problems found in 2 images');
-    expect(imagesHeading(page([image(), image()], { images: { total: 900 } }), null)).toBe('No problems found in the first 2 images');
-    expect(imagesHeading(page([image()], { partial: true }), null)).toBe('No problems found in the part read');
-    expect(imagesHeading(page([image()]), 'oversized')).toBe('No image measured is over 2× the size shown');
-    expect(imagesHeading(page([]), null)).toBe('This page has no images');
-    expect(imagesHeading(page([], { partial: true }), null)).toBe('No images in the part read');
+    expect(imagesHeading(page([noAlt, image()]), 'missing-alt', FULL)).toBe('1 of 2 images has no alt text');
+    expect(imagesHeading(page([noAlt, noAlt]), 'missing-alt', FULL)).toBe('2 of 2 images have no alt text');
+    expect(imagesHeading(page([noAlt, image()], { images: { total: 900 } }), 'missing-alt', PART)).toBe('1 of 2 images has no alt text in the first 2');
+    expect(imagesHeading(page([image(), image()]), null, FULL)).toBe('No problems found in 2 images');
+    expect(imagesHeading(page([image(), image()], { images: { total: 900 } }), null, PART)).toBe('No problems found in the first 2 images');
+    expect(imagesHeading(page([image()]), null, PART)).toBe('No problems found in the part read');
+    expect(imagesHeading(page([image()]), 'oversized', FULL)).toBe('No image measured is over 2× the size shown');
+    expect(imagesHeading(page([]), null, FULL)).toBe('This page has no images');
+    expect(imagesHeading(page([], { images: { total: 7 } }), null, NONE)).toBe('Images not read. The page has 7.');
     expect(imageCheckResult([noAlt, image()], 'missing-alt')).toBe('1 of 2');
     expect(imageCheckResult([image()], 'oversized')).toBe('None');
     expect(imageCheckResult([image(), unread], 'oversized')).toBe('None · 1 not measured');

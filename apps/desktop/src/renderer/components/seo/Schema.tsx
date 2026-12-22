@@ -1,17 +1,17 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { formatJson, panelStatus, type SchemaBlock, type SchemaEntity, type SchemaIssue, type SchemaValue, type SeoAudit } from '@app/seo-core';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { auditCoverage, formatJson, panelStatus, type SchemaBlock, type SchemaEntity, type SchemaIssue, type SchemaValue, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SCHEMA_PANEL_LIMITS, SCHEMA_SYNTAX_LABELS, SCHEMA_URL_PROPERTIES, type SchemaView } from '@app/specs/schema-types.spec';
 import { SEO_RULE_SPECS, SEO_SEVERITIES, type SeoSeverity } from '@app/specs/seo-rules.spec';
 import { ChevronIcon, CopyIcon, OpenTabIcon, RefIcon, SchemaArt } from '../../icons';
 import { actions } from '../../ipc';
-import { optionalProperties, schemaOutline, schemaVerdict, worstLine, type OutlineNode, type SchemaChoice } from '../../schema-view';
+import { choiceId, choiceOf, nodeIds, optionalProperties, schemaOutline, schemaVerdict, worstLine, type OutlineNode, type SchemaChoice } from '../../schema-view';
 import { entityIndex, errorExcerpt, firstShown, formatCount, moreShown, openableUrl, schemaTypeSummary, UNTYPED_LABEL } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
 import { auditRef, Flash, PanelIssues, useFlash } from './actions';
 import { GscInspectionCard } from './GscInspectionCard';
 import { PageText, RawText, SEVERITY_LABEL, SeverityGlyph } from './parts';
-import { SheetCard, SheetSection } from './SheetSection';
+import { SheetCard, SheetSection, useKept } from './SheetSection';
 import '../../seo-page.css';
 
 // Schema (acceptance `seo-schema.feature.md`, Panel): the page's structured data as main read it
@@ -24,7 +24,7 @@ import '../../seo-page.css';
 const RULE_TITLES = new Map<string, string>(SEO_RULE_SPECS.map((spec) => [spec.id, spec.title]));
 const URL_PROPERTIES: ReadonlySet<string> = new Set(SCHEMA_URL_PROPERTIES);
 const SEVERITY_ORDER: Readonly<Record<SeoSeverity, number>> = { error: 0, warning: 1, info: 2 };
-const STATUS_MARKS = { error: 'error', warn: 'warning', pass: 'pass' } as const;
+const STATUS_MARKS = { error: 'error', warn: 'warning', pass: 'pass', unchecked: 'unchecked' } as const;
 const BLOCK_STATUS_LABEL: Readonly<Record<SchemaBlock['status'], string>> = { valid: 'Valid JSON', invalid: 'Invalid JSON', cut: 'Too large to read' };
 /** Nesting deeper than this is drawn at the same indent: the names need the room. */
 const DEEPEST_INDENT = 5;
@@ -62,9 +62,9 @@ function labelOf(entity: SchemaEntity): string {
 
 const typesOf = (entity: SchemaEntity): string => entity.types.join(', ') || UNTYPED_LABEL;
 
-/** The first rows of a long list, and "Show more" for the next `step` (`SCHEMA_PANEL_LIMITS`). */
-function useShown(total: number, step: number): [number, () => void] {
-  const [shown, setShown] = useState(() => firstShown(total, step));
+/** The first rows of a long list, and "Show more" for the next `step` (`SCHEMA_PANEL_LIMITS`). `id`: unique in the sheet. */
+function useShown(id: string, total: number, step: number): [number, () => void] {
+  const [shown, setShown] = useKept(id, firstShown(total, step));
   return [Math.min(shown, total), () => setShown(moreShown(shown, total, step))];
 }
 
@@ -174,8 +174,8 @@ function RefValue({ value }: { readonly value: Extract<SchemaValue, { kind: 'ref
 }
 
 /** A property's values (`valuesShown` at first). */
-function PropValues({ name, values }: { readonly name: string; readonly values: readonly SchemaValue[] }) {
-  const [shown, more] = useShown(values.length, SCHEMA_PANEL_LIMITS.valuesShown);
+function PropValues({ id, name, values }: { readonly id: string; readonly name: string; readonly values: readonly SchemaValue[] }) {
+  const [shown, more] = useShown(id, values.length, SCHEMA_PANEL_LIMITS.valuesShown);
   return (
     <dd className="schema-values">
       {values.slice(0, shown).map((value, j) => (value.kind === 'text' ? <TextValue key={j} property={name} value={value} /> : value.kind === 'ref' ? <RefValue key={j} value={value} /> : <NodeValue key={j} entity={value.entity} />))}
@@ -184,8 +184,8 @@ function PropValues({ name, values }: { readonly name: string; readonly values: 
   );
 }
 
-function Fields({ entity, optional }: { readonly entity: SchemaEntity; readonly optional: readonly string[] }) {
-  const [rows, moreRows] = useShown(entity.properties.length, SCHEMA_PANEL_LIMITS.rowsShown);
+function Fields({ id, entity, optional }: { /** What names the node in any audit (`nodeIds`). */ readonly id: string; readonly entity: SchemaEntity; readonly optional: readonly string[] }) {
+  const [rows, moreRows] = useShown(`schema-rows:${id}`, entity.properties.length, SCHEMA_PANEL_LIMITS.rowsShown);
   return (
     <>
       <dl className="schema-fields" data-testid="seo-schema-fields">
@@ -203,7 +203,7 @@ function Fields({ entity, optional }: { readonly entity: SchemaEntity; readonly 
               <PageText value={property.name} />
               {property.values.length > 1 ? <span className="schema-field-count">{formatCount(property.values.length)}</span> : null}
             </dt>
-            <PropValues name={property.name} values={property.values} />
+            <PropValues id={`schema-values:${id}:${i}:${property.name}`} name={property.name} values={property.values} />
           </div>
         ))}
         {optional.map((name) => (
@@ -330,14 +330,15 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
     }
     return { index: entityIndex(report.entities), issues: byNode };
   }, [report]);
-  const [limit, setLimit] = useState<number>(SCHEMA_PANEL_LIMITS.outlineShown);
+  const ids = useMemo(() => nodeIds(report), [report]);
+  const [limit, setLimit] = useKept<number>('schema-outline', SCHEMA_PANEL_LIMITS.outlineShown);
   const outline = useMemo(() => schemaOutline(report, limit), [report, limit]);
   const start = useMemo(() => worstLine(schemaOutline(report, SCHEMA_PANEL_LIMITS.outlineShown).groups, report.issues), [report]);
-  const [asked, setAsked] = useState<{ readonly choice: SchemaChoice; readonly report: typeof report } | null>(null);
-  // Another audit numbers its nodes afresh: a choice made in the last one names nothing here.
-  const choice = asked?.report === report ? asked.choice : start;
-  const choose = (next: SchemaChoice) => setAsked({ choice: next, report });
-  const [asRaw, setAsRaw] = useState(false);
+  // By what it says: another audit numbers its nodes afresh.
+  const [asked, setAsked] = useKept<string | null>('schema-choice', null);
+  const choice = useMemo(() => (asked === null ? null : choiceOf(report, asked)), [asked, report]) ?? start;
+  const choose = (next: SchemaChoice) => setAsked(choiceId(report, next));
+  const [asRaw, setAsRaw] = useKept('schema-raw', false);
   const heading = useRef<HTMLHeadingElement>(null);
   const followed = useRef(false);
   useLayoutEffect(() => {
@@ -360,8 +361,10 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const extended = entity && entity.extends !== null ? index.get(entity.extends) : undefined;
   const mine = entity ? (issues.get(entity.key) ?? []) : [];
   const own = [...(block ? report.issues.filter((issue) => issue.block === block.index && issue.entity === null) : []), ...mine.filter((issue) => issue.ruleId !== 'schema-recommended-missing')];
-  const status = panelStatus(audit.findings, ['schema']);
-  const verdict = schemaVerdict(report, status === 'error' ? 'error' : status === 'warn' ? 'warning' : null);
+  const read = auditCoverage(audit).areas.schema;
+  const found = panelStatus(audit.findings, ['schema']);
+  const status = found === 'pass' && read.read !== 'full' ? 'unchecked' : found;
+  const verdict = schemaVerdict(report, found === 'error' ? 'error' : found === 'warn' ? 'warning' : null, read);
   const bySyntax = (['json-ld', 'microdata', 'rdfa'] as const).map((syntax) => [syntax, report.entities.filter((one) => one.syntax === syntax).length] as const);
   const used = bySyntax.filter(([syntax, n]) => n > 0 || (syntax === 'json-ld' && report.blockTotal > 0)).map(([syntax]) => SCHEMA_SYNTAX_LABELS[syntax]);
   if (report.blockTotal === 0 && report.markup.microdata.total === 0 && report.markup.rdfa.total === 0) {
@@ -464,7 +467,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
               </p>
             ) : null}
             <NodeIssues issues={own} />
-            {view === 'fields' && entity ? <Fields key={entity.key} entity={entity} optional={optionalProperties(mine)} /> : block ? <RawView block={block} /> : null}
+            {view === 'fields' && entity ? <Fields key={ids.get(entity.key)} id={ids.get(entity.key)!} entity={entity} optional={optionalProperties(mine)} /> : block ? <RawView block={block} /> : null}
             {block && block.droppedKeys > 0 ? (
               <p className="schema-note" data-testid="seo-schema-dropped">
                 Ignored {plural(block.droppedKeys, 'key', 'keys')} named __proto__, constructor or prototype.

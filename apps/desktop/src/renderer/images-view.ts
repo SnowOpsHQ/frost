@@ -1,4 +1,4 @@
-import { altState, imageCounts, isSvg, type PageImage, type SeoAudit } from '@app/seo-core';
+import { altState, imageCounts, isSvg, type PageImage, type Reading, type SeoAudit } from '@app/seo-core';
 import { IMAGE_OVERSIZE_FACTOR, SEO_RULE_SPECS, type SeoRuleId, type SeoRuleSpec } from '@app/specs/seo-rules.spec';
 import { IMAGE_FILTERS, type ImageFilter } from '@app/specs/seo-sidebar.spec';
 import { formatCount } from './seo-view';
@@ -92,11 +92,11 @@ export function imageCheckResult(images: readonly PageImage[], check: ImageCheck
   return `${count === 0 ? 'None' : `${formatCount(count)} of ${formatCount(images.length)}`}${notMeasured(images, check)}`;
 }
 
-/** The first card's heading: `check`'s result, or that no check found anything (`null`). */
-export function imagesHeading(page: SeoAudit['page'], check: ImageCheck | null): string {
+/** The first card's heading: `check`'s result, or that no check found anything (`null`). `reading`: how much of the page's images was read. */
+export function imagesHeading(page: Pick<SeoAudit['page'], 'imageList' | 'images'>, check: ImageCheck | null, reading: Reading): string {
   const images = page.imageList;
-  const scope = readScope(page, images.length, page.images.total);
-  if (images.length === 0) return scope || page.images.total > 0 ? 'No images in the part read' : 'This page has no images';
+  const scope = readScope(reading, images.length, page.images.total);
+  if (images.length === 0) return reading.read === 'full' ? 'This page has no images' : `Images not read. The page has ${formatCount(page.images.total)}.`;
   const all = `${formatCount(images.length)} ${images.length === 1 ? 'image' : 'images'}`;
   if (check === null) return `No problems found in ${scope ? scope.replace(/^ in /, '').replace(/^the first [\d,]+$/, `the first ${all}`) : all}`;
   const count = imageCounts(images)[check];

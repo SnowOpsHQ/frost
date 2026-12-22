@@ -1,6 +1,6 @@
-import type { AccessibilityReport, Finding, SecurityHeaderRow, SecurityReport } from '@app/seo-core';
+import { accessibilityReading, formatDuration, type AccessibilityReport, type AuditCoverage, type Finding, type SecurityHeaderRow, type SecurityReport } from '@app/seo-core';
 import type { ResponseSource } from '@app/specs/seo-indexability.spec';
-import { A11Y_FAIL_MESSAGES, A11Y_IMPACTS, A11Y_PANEL_NODES, A11Y_RUN_MESSAGES, A11Y_TIMEOUT_MS, type A11yImpact, type AccessibilityRunState, type SecurityVerdict } from '@app/specs/seo-compliance.spec';
+import { SECURITY_VERDICT_LABELS, A11Y_FAIL_MESSAGES, A11Y_IMPACTS, A11Y_PANEL_NODES, A11Y_RUN_MESSAGES, A11Y_TIMEOUT_MS, type A11yImpact, type AccessibilityRunState, type SecurityVerdict } from '@app/specs/seo-compliance.spec';
 import type { Tone } from './indexability-view';
 import { formatCount } from './seo-view';
 
@@ -9,12 +9,12 @@ import { formatCount } from './seo-view';
 // accessibility section shows for a run state and the audit's report. Every value they take from
 // the audit is rendered as text by the panel.
 
-/** What the security verdict card says under its label. */
-export function securitySummary(security: Pick<SecurityReport, 'verdict' | 'headersKnown' | 'mixed' | 'https'>): string {
+/** What the security verdict card says under its label. `whole`: all of the headers and resources were read, so what was not found is not there. */
+export function securitySummary(security: Pick<SecurityReport, 'verdict' | 'headersKnown' | 'mixed' | 'https'>, whole = true): string {
   const summaries: Readonly<Record<SecurityVerdict, string>> = {
-    secure: 'Served over HTTPS with no mixed content or risky settings.',
+    secure: whole ? 'Served over HTTPS with no mixed content or risky settings.' : 'Served over HTTPS. No mixed content or risky settings in what frost read.',
     attention: `Served over ${security.https ? 'HTTPS' : 'http from this computer'}, but something weakens it.`,
-    insecure: security.mixed.active.length > 0 ? 'The page asks for scripts, styles or frames over plain HTTP.' : 'The page is not served over HTTPS.',
+    insecure: security.mixed.active.length > 0 ? 'The page names scripts, styles or frames over plain HTTP.' : 'The page is not served over HTTPS.',
     local: 'Served over http from this computer, which browsers treat as secure.',
   };
   const base = summaries[security.verdict];
@@ -55,11 +55,18 @@ export interface SecurityStep {
   readonly tone: Tone;
 }
 
-/** The three checks that build on each other: HTTPS, then mixed content and HSTS, which wait for it. */
-export function securitySteps(security: SecurityReport): SecurityStep[] {
+/** The verdict in words. "Secure" is the whole page's: with something not read it is only what was found. */
+export function securityLabel(verdict: SecurityVerdict, whole: boolean): string {
+  return verdict === 'secure' && !whole ? 'Nothing risky found' : SECURITY_VERDICT_LABELS[verdict];
+}
+
+/** The three checks that build on each other: HTTPS, then mixed content and HSTS, which wait for it. `read`: the page's readings. */
+export function securitySteps(security: SecurityReport, read: Pick<AuditCoverage['inputs'], 'mixedActive' | 'mixedPassive' | 'hsts'>): SecurityStep[] {
   const { https, loopback, mixed } = security;
   const count = mixed.active.length + mixed.passive.length;
-  const state = security.headers.find((row) => row.name === 'strict-transport-security')?.state;
+  const header = security.headers.find((row) => row.name === 'strict-transport-security');
+  const state = header?.state;
+  const whole = read.mixedActive.read === 'full' && read.mixedPassive.read === 'full';
   const waiting = loopback ? 'Checked only on a page served over HTTPS.' : null;
   const first: SecurityStep = https
     ? { id: 'https', title: 'Served over HTTPS', note: 'Browsers encrypt what this page sends and receives.', tone: 'ok' }
@@ -75,18 +82,20 @@ export function securitySteps(security: SecurityReport): SecurityStep[] {
       : mixed.upgradeUnknown
         ? mixedStep(`${countLabel(mixed.total, 'http address', 'http addresses')}, not known whether upgraded.`, 'muted')
         : count > 0
-          ? mixedStep(`${countLabel(mixed.total, 'request', 'requests')} over plain http.`, mixed.active.length > 0 ? 'error' : 'warn')
+          ? mixedStep(`The page names ${mixed.truncated ? 'at least ' : ''}${countLabel(mixed.total, 'address', 'addresses')} over plain http.`, mixed.active.length > 0 ? 'error' : 'warn')
           : mixed.upgraded.length > 0
             ? mixedStep('Upgraded to https by the page’s policy.', 'ok')
-            : mixed.truncated
+            : !whole
               ? mixedStep('None in the part of the page frost read.', 'muted')
               : mixedStep('None: every subresource is https.', 'ok'),
     !https
       ? hstsStep(waiting ?? 'Browsers ignore it until then.', 'muted')
       : state === 'good'
-        ? hstsStep('On: browsers go straight to https.', 'ok')
+        ? read.hsts.read === 'full'
+          ? hstsStep('On: browsers go straight to https.', 'ok')
+          : hstsStep('Sent, and read in part.', 'muted')
         : state === 'weak'
-          ? hstsStep('On, but weak.', 'warn')
+          ? hstsStep(security.hsts === null ? 'Sent, but not valid: browsers ignore it.' : security.hsts.maxAge === 0 ? 'Sent with max-age 0, which turns it off.' : `On, but only for ${formatDuration(security.hsts.maxAge)}.`, 'warn')
           : state === 'missing'
             ? hstsStep('Not sent.', 'warn')
             : hstsStep('Not known: the response’s headers were not seen.', 'muted'),
@@ -112,13 +121,14 @@ export const HEADER_OF_FINDING: Readonly<Partial<Record<string, string>>> = {
   'referrer-policy-unsafe': 'referrer-policy',
 };
 
-/** The headers block: its title, and the headers the findings ask for (`weak`: sent, but to tighten). */
-export function headersToAdd(security: Pick<SecurityReport, 'headers' | 'headersKnown'>, findings: readonly Pick<Finding, 'ruleId'>[]): { readonly title: string; readonly named: readonly { readonly label: string; readonly weak: boolean }[] } {
+/** The headers block: its title, and the headers the findings ask for (`weak`: sent, but to tighten). `findings`: all of the page's security; HSTS has a check of its own. `whole`: every header was read whole. */
+export function headersToAdd(security: Pick<SecurityReport, 'headers' | 'headersKnown'>, findings: readonly Pick<Finding, 'ruleId'>[], whole = true): { readonly title: string; readonly named: readonly { readonly label: string; readonly weak: boolean }[] } {
   const asked = new Set(findings.map((finding) => HEADER_OF_FINDING[finding.ruleId]).filter((name) => name !== undefined));
   const named = security.headers.filter((row) => asked.has(row.name)).map((row) => ({ label: row.label, weak: row.state === 'weak' }));
+  const hsts = findings.some((finding) => STEP_FINDINGS[finding.ruleId] === 'hsts');
   const missing = named.filter((row) => !row.weak).length;
   const title =
-    missing > 0 ? `${countLabel(missing, 'security header', 'security headers')} to add` : named.length > 0 ? `${countLabel(named.length, 'security header', 'security headers')} to tighten` : security.headersKnown ? 'No security header to add' : 'Security headers not known';
+    missing > 0 ? `${countLabel(missing, 'security header', 'security headers')} to add` : named.length > 0 ? `${countLabel(named.length, 'security header', 'security headers')} to tighten` : !security.headersKnown ? 'Security headers not known' : `No ${hsts ? 'other ' : ''}security header to fix${whole ? '' : ' in what frost read'}`;
   return { title, named };
 }
 
@@ -142,23 +152,21 @@ export type A11yView =
 /**
  * The accessibility section for a run state and the audit's report: a run in progress shows its
  * progress; results in the audit show them (also when the run state is `idle` but the audit has
- * them: an earlier run of the same document); an answer not scored yet shows "Scoring".
+ * them: an earlier run of the same document); an answer not scored yet shows "Scoring", also when the
+ * audit still has an earlier run's.
  */
 export function a11yView(run: AccessibilityRunState, report: AccessibilityReport): A11yView {
   if (run.status === 'running') return { kind: 'running', startedAt: run.startedAt ?? 0 };
   if (run.status === 'timed-out') return { kind: 'timed-out' };
   if (run.status === 'failed') return { kind: 'failed', message: run.reason ? A11Y_FAIL_MESSAGES[run.reason] : A11Y_RUN_MESSAGES.failed };
-  if (report.status === 'done') return { kind: 'results', report };
+  if (report.status === 'done' && (run.startedAt === null || report.ranAt >= run.startedAt)) return { kind: 'results', report };
   if (report.status === 'invalid') return { kind: 'invalid' };
   return run.status === 'done' ? { kind: 'scoring' } : { kind: 'idle' };
 }
 
-// Keep both summaries honest when axe returned usable results before its deadline.
-export function a11ySummary(view: A11yView) {
-  if (view.kind === 'idle') return 'Not run';
-  if (view.kind === 'running' || view.kind === 'scoring') return 'Checking…';
-  if (view.kind === 'results') return view.report.partial ? 'Partial' : 'Run complete';
-  return 'Incomplete';
+/** The check in a word or two: why not all of it was read (`accessibilityReading`, as Overview says it), or that it is done. */
+export function a11ySummary(view: A11yView): string {
+  return accessibilityReading(view).why ?? 'Run complete';
 }
 
 /** Whole seconds since `startedAt`, at most the run's time cap (for the progress line). */
@@ -197,9 +205,12 @@ export function a11yNote(view: A11yView): string | null {
   return null;
 }
 
-/** What the card's live status says in a view: the running, scoring, timed-out, failed and invalid messages; empty otherwise. */
-export function a11yLiveText(view: A11yView): string {
+/** What the card's live status says in a view: the running, scoring, timed-out, failed and invalid messages, and the results of a run that was `awaited` here; empty otherwise. */
+export function a11yLiveText(view: A11yView, awaited: boolean): string {
   switch (view.kind) {
+    case 'results':
+      if (!awaited) return '';
+      return `Accessibility check ${view.report.partial ? 'stopped early' : 'complete'}: ${view.report.violationTotal === 0 ? 'no violations of the rules it checked' : `${countLabel(view.report.violationTotal, 'rule is', 'rules are')} violated`}.`;
     case 'running':
       return A11Y_RUN_MESSAGES.running;
     case 'scoring':
@@ -218,6 +229,6 @@ export function a11yLiveText(view: A11yView): string {
 /** The run button's label. */
 export function runButtonLabel(view: A11yView): string {
   if (view.kind === 'running') return 'Checking…';
-  if (view.kind === 'idle' || view.kind === 'scoring') return 'Run accessibility check';
+  if (view.kind === 'idle' || view.kind === 'scoring') return 'Run check';
   return 'Run again';
 }

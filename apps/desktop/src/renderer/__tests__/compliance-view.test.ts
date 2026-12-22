@@ -3,13 +3,13 @@
 import { describe, expect, test } from 'vitest';
 import type { AccessibilityReport, SecurityReport } from '@app/seo-core';
 import { A11Y_FAIL_MESSAGES, A11Y_PANEL_NODES, A11Y_TIMEOUT_MS, IDLE_A11Y_RUN, type AccessibilityRunState } from '@app/specs/seo-compliance.spec';
-import { a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersToAdd, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySteps, securitySummary } from '../compliance-view';
+import { a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersToAdd, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySteps, a11yLiveText, securityLabel, securitySummary } from '../compliance-view';
 
 const done: Extract<AccessibilityReport, { status: 'done' }> = {
   status: 'done',
   url: 'https://a.example/',
   axeVersion: '4.14.0',
-  ranAt: 1,
+  ranAt: 1_200,
   durationMs: 400,
   groups: [
     { impact: 'critical', rules: [], nodeTotal: 0 },
@@ -64,7 +64,10 @@ describe('compliance view helpers', () => {
     expect(securitySummary(security({ headersKnown: false }))).toMatch(/unknown/);
   });
 
-  const steps = (report: SecurityReport) => Object.fromEntries(securitySteps(report).map((step) => [step.id, [step.title, step.note, step.tone]]));
+  const FULL = { read: 'full', why: null } as const;
+  const PART = { read: 'part', why: 'Partial' } as const;
+  const READ = { mixedActive: FULL, mixedPassive: FULL, hsts: FULL };
+  const steps = (report: SecurityReport, read: Parameters<typeof securitySteps>[1] = READ) => Object.fromEntries(securitySteps(report, read).map((step) => [step.id, [step.title, step.note, step.tone]]));
   test('security-steps', () => {
     expect(steps(security())).toMatchObject({ https: ['Served over HTTPS', expect.any(String), 'ok'], mixed: ['Mixed content', 'None: every subresource is https.', 'ok'], hsts: ['HSTS', 'On: browsers go straight to https.', 'ok'] });
     // On http the two checks that need HTTPS wait for it: neither is empty, neither is passed.
@@ -76,10 +79,29 @@ describe('compliance view helpers', () => {
     });
     expect(steps(security({ https: false, loopback: true, headers: [hsts] }))['https']).toEqual(['Served from this computer', 'Over http, which browsers treat as secure here.', 'muted']);
     const passive = security({ mixed: { active: [], passive: [{ kind: 'image', url: 'http://x/', tag: 'img' }], upgraded: [], upgradeUnknown: false, total: 3, truncated: false } });
-    expect(steps(passive)['mixed']).toEqual(['Mixed content', '3 requests over plain http.', 'warn']);
+    expect(steps(passive)['mixed']).toEqual(['Mixed content', 'The page names 3 addresses over plain http.', 'warn']);
     // A page frost read in part is never "none"; headers it did not see are never "not sent".
-    expect(steps(security({ mixed: { ...security().mixed, truncated: true } }))['mixed']).toEqual(['Mixed content', 'None in the part of the page frost read.', 'muted']);
+    expect(steps(security({ mixed: { ...security().mixed, truncated: true } }), { ...READ, mixedActive: PART, mixedPassive: PART })['mixed']).toEqual(['Mixed content', 'None in the part of the page frost read.', 'muted']);
     expect(steps(security({ headers: [{ ...hsts, state: 'unknown' }] }))['hsts']?.[2]).toBe('muted');
+    expect(steps({ ...passive, mixed: { ...passive.mixed, truncated: true } })['mixed']?.[1]).toBe('The page names at least 3 addresses over plain http.');
+  });
+
+  test('security-hsts-says-what-browsers-do', () => {
+    const sent = (hsts: SecurityReport['hsts'], state: 'good' | 'weak' | 'missing', read = READ) => steps(security({ hsts, headers: [{ ...security().headers[0]!, state }] }), read)['hsts'];
+    const parsed = (maxAge: number) => ({ maxAge, includeSubDomains: false, preload: false });
+    expect(sent(parsed(0), 'weak')).toEqual(['HSTS', 'Sent with max-age 0, which turns it off.', 'warn']);
+    expect(sent(null, 'weak')).toEqual(['HSTS', 'Sent, but not valid: browsers ignore it.', 'warn']);
+    expect(sent(parsed(86_400), 'weak')).toEqual(['HSTS', 'On, but only for 1 day.', 'warn']);
+    expect(sent(null, 'missing')).toEqual(['HSTS', 'Not sent.', 'warn']);
+    expect(sent(parsed(31_536_000), 'good', { ...READ, hsts: PART } as never)).toEqual(['HSTS', 'Sent, and read in part.', 'muted']);
+  });
+
+  test('security-verdict-says-what-was-read', () => {
+    expect(securityLabel('secure', true)).toBe('Secure');
+    expect(securityLabel('secure', false)).toBe('Nothing risky found');
+    expect(securityLabel('insecure', false)).toBe('Not secure');
+    expect(securitySummary(security(), false)).toBe('Served over HTTPS. No mixed content or risky settings in what frost read.');
+    expect(securitySummary(security({ headersKnown: false }), false)).toMatch(/in what frost read\. Its response headers are not available/);
   });
 
   test('headers-to-add', () => {
@@ -87,7 +109,10 @@ describe('compliance view helpers', () => {
     const report = security({ headers: [row('content-security-policy', 'missing'), row('x-frame-options', 'good'), row('referrer-policy', 'weak')] });
     expect(headersToAdd(report, [{ ruleId: 'csp-missing' }, { ruleId: 'referrer-policy-unsafe' }, { ruleId: 'https-missing' }])).toEqual({ title: '1 security header to add', named: [{ label: 'CONTENT-SECURITY-POLICY', weak: false }, { label: 'REFERRER-POLICY', weak: true }] });
     expect(headersToAdd(report, [{ ruleId: 'referrer-policy-unsafe' }]).title).toBe('1 security header to tighten');
-    expect(headersToAdd(report, []).title).toBe('No security header to add');
+    expect(headersToAdd(report, []).title).toBe('No security header to fix');
+    // HSTS has a check of its own above: while it is to fix, only the others are not.
+    expect(headersToAdd(report, [{ ruleId: 'hsts-missing' }]).title).toBe('No other security header to fix');
+    expect(headersToAdd(report, [], false).title).toBe('No security header to fix in what frost read');
     expect(headersToAdd({ ...report, headersKnown: false }, []).title).toBe('Security headers not known');
   });
 
@@ -115,10 +140,15 @@ describe('compliance view helpers', () => {
     expect(a11yView(ended('done'), notRun)).toEqual({ kind: 'scoring' });
     expect(a11yView(ended('done'), done)).toEqual({ kind: 'results', report: done });
     expect(a11yView(IDLE_A11Y_RUN, done).kind).toBe('results');
+    // A second run has answered and the audit still holds the first one's results.
+    expect(a11yView(ended('done'), { ...done, ranAt: 900 })).toEqual({ kind: 'scoring' });
+    expect(a11yLiveText({ kind: 'results', report: done }, true)).toBe('Accessibility check complete: 1 rule is violated.');
+    expect(a11yLiveText({ kind: 'results', report: { ...done, violationTotal: 0, partial: true } }, true)).toBe('Accessibility check stopped early: no violations of the rules it checked.');
+    expect(a11yLiveText({ kind: 'results', report: done }, false)).toBe('');
     expect(a11yView(ended('timed-out'), notRun)).toEqual({ kind: 'timed-out' });
     expect(a11yView(ended('failed', 'busy'), notRun)).toEqual({ kind: 'failed', message: A11Y_FAIL_MESSAGES.busy });
     expect(a11yView(ended('done'), { status: 'invalid' })).toEqual({ kind: 'invalid' });
-    expect(runButtonLabel({ kind: 'idle' })).toBe('Run accessibility check');
+    expect(runButtonLabel({ kind: 'idle' })).toBe('Run check');
     expect(runButtonLabel({ kind: 'running', startedAt: 0 })).toBe('Checking…');
     expect(runButtonLabel({ kind: 'results', report: done })).toBe('Run again');
   });

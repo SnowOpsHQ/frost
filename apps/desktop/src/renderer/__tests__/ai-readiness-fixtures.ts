@@ -1,7 +1,8 @@
 // Fixtures for the AI-readiness and page-type view tests (`ai-readiness.feature.md`, AI readiness views;
-// `page-type.feature.md`, Overview "Page" card): a ready audit with only the parts those views read, and
-// a probe run. Built by hand (types only), so no snapshot is needed.
-import type { AiBotVerdict, PageTypeReport, SeoAudit } from '@app/seo-core';
+// `page-type.feature.md`, Overview "Page" card): the audit of a page read whole and clean, with the parts
+// those tests vary given, and a probe run.
+import { runAudit, type AiBotVerdict, type PageTypeReport, type SeoAudit } from '@app/seo-core';
+import { collectedSnapshot } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
 import type { LlmsTxtState } from '@app/specs/ai-readiness.schema';
 import { AI_BOTS, type AiBotId, type AiBotVerdictValue, type AiBotVia } from '@app/specs/ai-readiness.spec';
 import type { ProbeRow, ProbesState } from '@app/specs/visibility-probes.schema';
@@ -45,7 +46,17 @@ export interface AuditChanges {
   readonly search?: { readonly Googlebot: boolean | null; readonly Bingbot: boolean | null };
 }
 
-/** A ready audit of `PAGE`: indexable, every AI token allowed, content in the served HTML. */
+const READ = runAudit(
+  collectedSnapshot({
+    url: PAGE,
+    ogUrl: PAGE,
+    titles: [{ text: 'Green tea', length: 9 }],
+    metaDescriptions: [{ text: 'All about green tea.', length: 20 }],
+    canonicals: [{ href: PAGE, resolved: PAGE }],
+  }),
+);
+
+/** A ready audit of `PAGE`: indexable, every AI token allowed, content in the served HTML, nothing found. */
 export function audit(changes: AuditChanges = {}): SeoAudit {
   const search = changes.search ?? { Googlebot: true, Bingbot: false };
   const agent = (name: 'Googlebot' | 'Bingbot') => ({
@@ -57,21 +68,14 @@ export function audit(changes: AuditChanges = {}): SeoAudit {
     rule: search[name] === false ? { allow: false, raw: '/blog/', line: 4 } : null,
   });
   return {
-    url: PAGE,
+    ...READ,
     takenAt: 1,
-    durationMs: 10,
     score: 92,
-    band: 'good',
-    indexable: true,
     counts: { error: 0, warning: 0, info: 0 },
     findings: [],
     passed: 0,
-    page: { url: PAGE, headings: [], title: { text: 'Green tea', length: 9 }, description: { text: 'All about green tea.', length: 20 }, partial: false },
-    indexability: { verdict: changes.verdict ?? 'indexable', reasons: [], robots: { outcome: 'ok', agents: [agent('Googlebot'), agent('Bingbot')] } },
-    javascript: changes.javascript ?? { status: 'ready', verdict: 'independent' },
-    // Measured and with its response headers: Overview draws an area it could not check apart.
-    performance: {},
-    compliance: { security: { headersKnown: true } },
+    indexability: { ...READ.indexability, verdict: changes.verdict ?? 'indexable', robots: { ...READ.indexability.robots, agents: [agent('Googlebot'), agent('Bingbot')] } },
+    javascript: { ...READ.javascript, verdict: 'independent', partial: false, ...(changes.javascript as object) },
     aiReadiness: { bots: changes.bots ?? bots() },
     pageType: changes.pageType ?? PAGE_TYPE,
   } as unknown as SeoAudit;
