@@ -1,5 +1,6 @@
 import { asc, desc, eq, notInArray, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
+import { pageAuditSummary, type PageAuditSummary } from '@app/specs/audit-summary.spec';
 import { MAX_RECENT_VISITS, MAX_RESTORED_TABS, MAX_STORED_TITLE_LENGTH, MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
 import type { PersistedDecision, SitePermission } from '@app/specs/permissions.spec';
 import { MAX_RENDER_PROFILE_PINS, type RenderProfile } from '@app/specs/render-profile.spec';
@@ -26,13 +27,17 @@ export interface SavedSession {
 
 /**
  * Visits to one URL to add (`visits` ≥ 1, at `lastVisitAt`), or only its latest title
- * (`visits` 0: a title never creates a visit). An empty `title` keeps the stored one.
+ * (`visits` 0: a title never creates a visit). An empty `title` keeps the stored one, as no
+ * `auditSummary` keeps the stored one (`audit-summary.feature.md`).
  */
 export interface VisitUpdate {
   readonly url: string;
   readonly visits: number;
   readonly lastVisitAt: number;
   readonly title: string;
+  readonly auditSummary?: PageAuditSummary;
+  /** The summary is older than the first of `visits`: only a row that exists takes it. */
+  readonly auditFirst?: true;
 }
 
 export interface Visit {
@@ -151,22 +156,26 @@ export function createSessionRepository(db: SessionDatabase): SessionRepository 
       const url = storableUrl(visit.url);
       if (url === null) continue;
       const title = storableTitle(visit.title);
+      // Checked on the way in too; nothing (or a bad one) leaves the stored summary as it is.
+      const audit = visit.auditSummary ? pageAuditSummary(visit.auditSummary.counts, visit.auditSummary.auditedAt) : null;
+      const summary = audit ? { auditErrors: audit.counts.error, auditWarnings: audit.counts.warning, auditInfos: audit.counts.info, auditedAt: audit.auditedAt } : {};
       if (visit.visits >= 1 && Number.isInteger(visit.visits)) {
         items.push(
           db
             .insert(recentVisits)
-            .values({ url, title, visitCount: visit.visits, lastVisitAt: visit.lastVisitAt })
+            .values({ url, title, visitCount: visit.visits, lastVisitAt: visit.lastVisitAt, ...(visit.auditFirst ? {} : summary) })
             .onConflictDoUpdate({
               target: recentVisits.url,
               set: {
                 visitCount: sql`${recentVisits.visitCount} + excluded.visit_count`,
                 lastVisitAt: sql`max(${recentVisits.lastVisitAt}, excluded.last_visit_at)`,
                 title: sql`CASE WHEN excluded.title = '' THEN ${recentVisits.title} ELSE excluded.title END`,
+                ...summary,
               },
             }),
         );
-      } else if (title !== '') {
-        items.push(db.update(recentVisits).set({ title }).where(eq(recentVisits.url, url)));
+      } else if (title !== '' || audit) {
+        items.push(db.update(recentVisits).set({ ...(title === '' ? {} : { title }), ...summary }).where(eq(recentVisits.url, url)));
       }
     }
     if (items.length > 0) {
@@ -207,7 +216,8 @@ export function createSessionRepository(db: SessionDatabase): SessionRepository 
     write,
 
     async recentVisits(limit = MAX_RECENT_VISITS) {
-      return db.select().from(recentVisits).orderBy(desc(recentVisits.lastVisitAt)).limit(limit);
+      const { url, title, visitCount, lastVisitAt } = recentVisits;
+      return db.select({ url, title, visitCount, lastVisitAt }).from(recentVisits).orderBy(desc(recentVisits.lastVisitAt)).limit(limit);
     },
 
     async loadPermissionDecisions() {

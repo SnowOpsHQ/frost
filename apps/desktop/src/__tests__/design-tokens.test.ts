@@ -1261,8 +1261,8 @@ test('pass-marks-draw-a-check', () => {
   // What it sits on: never a green disc (the check would vanish), in light, dark and forced colours.
   for (const back of PASS_CHECK.backs) {
     for (const { theme, context, state } of STATES) {
-      expect(resolveOnElement(css, back.element, 'background', theme, context), `${back.why}: background (${state})`).toBe(back.background);
-      expect(resolveOnElement(css, back.element, 'background', theme, { ...context, forced: true }), `${back.why}: background under forced colours (${state})`).toBe(back.forced);
+      expect(resolveOnElement(read(back.stylesheet), back.element, 'background', theme, context), `${back.why}: background (${state})`).toBe(back.background);
+      expect(resolveOnElement(read(back.stylesheet), back.element, 'background', theme, { ...context, forced: true }), `${back.why}: background under forced colours (${state})`).toBe(back.forced);
     }
   }
   // --ok on what it sits on: the rail's halo (the sheet; a selected item's or the menu's card) and Overview's card.
@@ -1274,7 +1274,7 @@ test('only-kept-marks-opt-out-of-forced-colours', () => {
   const check = (css: string, stylesheet: string) => forcedAdjustProblems(parse(css).declarations, stylesheet, stylesheet);
   // The kept marks, at the top level or inside a forced-colours block, either way round.
   expect(check('.seo-rail-dot { forced-color-adjust: none; }', 'styles.css')).toEqual([]);
-  expect(check('@media (forced-colors: active) { .seo-category-dot { forced-color-adjust: none; } }', 'styles.css')).toEqual([]);
+  expect(check('@media (forced-colors: active) { .status-mark { forced-color-adjust: none; } }', 'surfaces.css')).toEqual([]);
   expect(check('.seo-rail-dot { @media (forced-colors: active) { forced-color-adjust: none; } }', 'styles.css')).toEqual([]);
   // Anything else, in any stylesheet and any rule (a surface's or not), with any value.
   const caught: Record<string, [string, string]> = {
@@ -1284,7 +1284,7 @@ test('only-kept-marks-opt-out-of-forced-colours', () => {
     'auto (handing back is not supported yet)': ['.seo-speed-source { forced-color-adjust: auto; }', 'styles.css'],
     'a list with one unkept selector': ['.seo-rail-dot, .seo-speed-source { forced-color-adjust: none; }', 'styles.css'],
     'nested in an at-rule, unkept': ['.seo-speed-source { @media (forced-colors: active) { forced-color-adjust: none; } }', 'styles.css'],
-    'a kept mark handed back in a nested block': ['.seo-category-dot { @media (forced-colors: active) { forced-color-adjust: auto; } }', 'styles.css'],
+    'a kept mark handed back in a nested block': ['.status-mark { @media (forced-colors: active) { forced-color-adjust: auto; } }', 'surfaces.css'],
   };
   for (const [name, [css, stylesheet]] of Object.entries(caught)) expect(check(css, stylesheet), name).not.toEqual([]);
   // Every renderer stylesheet, whole.

@@ -14,3 +14,7 @@ Acceptance tests live in `apps/desktop/src/__tests__/brand.test.ts`.
   with the glossy dark PNG for dark mode and the glossy light PNG as fallback. The Brand
   section keeps the 96×96 app icon. On GitHub, check the selected image against the page
   background in both themes, including when the browser prefers the opposite theme.
+- **Scenario: app-shows-glossy-mark** — The Start View and About frost show the app icon
+  (`apps/desktop/assets/icons/icon.png`), the same Crystal Prism as the dock, installer and README.
+  Both sit beside or above the `frost` wordmark, so the image is decorative. The tab row keeps the
+  outlined FrostMark: at 16 px the glossy facets blur, and a glyph there follows the tab's color.

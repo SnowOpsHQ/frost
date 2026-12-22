@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { missingAltSource, type Finding, type SeoAudit } from '@app/seo-core';
 import { AI_READINESS_COPY } from '@app/specs/ai-readiness.spec';
+import { findingsToFix } from '@app/specs/audit-summary.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { PAGE_TYPE_COPY } from '@app/specs/page-type.spec';
 import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORIES, SEO_CATEGORY_LABELS, SEO_SEVERITIES, type SeoCategory } from '@app/specs/seo-rules.spec';
@@ -11,7 +12,8 @@ import { usePageIntent } from '../../hooks/usePageIntent';
 import { useProbes } from '../../hooks/useSerp';
 import { panelForCategory } from '../../devtools-view';
 import { actions } from '../../ipc';
-import { CheckCircleIcon, ChevronIcon, CopyIcon, PassCheck } from '../../icons';
+import { CheckCircleIcon, ChevronIcon, CopyIcon } from '../../icons';
+import { StatusMark } from '../StatusMark';
 import { intentNote, pageTypeView } from '../../page-type-view';
 import { intentChip } from '../../serp-view';
 import { formatCount } from '../../seo-view';
@@ -93,9 +95,7 @@ function CategoryGrid({ audit, accessibility }: { readonly audit: SeoAudit; read
       <ul className="seo-categories" data-testid="seo-categories">
         {rows.map((row) => (
           <li key={row.category} className="seo-category" data-status={row.worst ?? (row.unchecked ? 'unchecked' : 'pass')} data-category={row.category} data-count={row.findings}>
-            <span className="seo-category-dot" aria-hidden="true">
-              {row.unchecked || row.worst ? null : <PassCheck />}
-            </span>
+            <StatusMark status={row.worst ?? (row.unchecked ? 'unchecked' : 'pass')} />
             <span className="seo-category-name">{SEO_CATEGORY_LABELS[row.category]}</span>
             {row.unchecked ? (
               <span className="seo-category-state">
@@ -390,7 +390,7 @@ export function Overview({
   const band = SCORE_BANDS.find((b) => b.id === audit.band)!;
   const imageHeading = audit.page.headings.find((heading) => heading.level === 1 && heading.imageOnly);
   const passed = audit.passed;
-  const blocking = audit.counts.error + audit.counts.warning;
+  const blocking = findingsToFix(audit.counts);
   const shown = audit.findings.filter((f) => f.severity !== 'info');
   const notices = audit.findings.filter((f) => f.severity === 'info');
   const renderIssues = (rows: readonly Finding[]) => (

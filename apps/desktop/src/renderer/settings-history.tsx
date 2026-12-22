@@ -5,7 +5,7 @@ import { actions } from './ipc';
 
 // The Settings view's History section (Phase 11 Task 10, Decision 13; acceptance
 // `browser-polish.feature.md`, History retention): how long visits are kept (a radio group drawn as a
-// segmented control, in one row card with its label) and "Keep visits to project pages". Both live in main (`app_settings`); a click asks main
+// segmented control) and "Keep visits to project pages", two rows of one card. Both live in main (`app_settings`); a click asks main
 // (`history.setRetention`), which asks in its own dialog first when visits would go, then stores them
 // and prunes at once. What is checked is main's settings read back, never the click's guess (a
 // cancelled change reverts, with a note). While a call runs the controls are `aria-disabled`. A
@@ -69,9 +69,9 @@ export function HistorySettings() {
   return (
     <div className="settings-history" data-testid="history-settings" data-retention={settings.retention}>
       <p className="settings-text">{TEXT.intro}</p>
-      <ul className="settings-toggles">
-        <li className="settings-toggle settings-history-retention">
-          <span className="settings-toggle-label" id="history-retention-label">
+      <ul className="row-card">
+        <li className="row-card-row">
+          <span className="row-card-label" id="history-retention-label">
             {TEXT.retentionLabel}
           </span>
           <div className="settings-segmented" role="radiogroup" aria-labelledby="history-retention-label">
@@ -92,12 +92,12 @@ export function HistorySettings() {
             ))}
           </div>
         </li>
-        <li className="settings-toggle">
-          <div className="settings-toggle-text">
-            <span className="settings-toggle-label" id="history-keep-project-pages-label">
+        <li className="row-card-row">
+          <div className="row-card-text">
+            <span className="row-card-label" id="history-keep-project-pages-label">
               {TEXT.keepProjectPages}
             </span>
-            <span className="settings-muted" id="history-keep-project-pages-hint">
+            <span className="row-card-help" id="history-keep-project-pages-hint">
               {TEXT.keepProjectPagesHint}
             </span>
           </div>

@@ -209,7 +209,7 @@ describe('change-intelligence migrations', () => {
     runMigrations(earlier, MIGRATIONS.slice(0, at));
     const indexes = (handle: DatabaseSync) => handle.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'ci_project_pages' AND sql IS NOT NULL ORDER BY name").all().map((row) => ({ ...row }));
     const before = indexes(earlier);
-    expect(runMigrations(earlier)).toEqual([...PROJECT_PAGES_URL_INDEX_MIGRATION_IDS]);
+    expect(runMigrations(earlier, MIGRATIONS.slice(0, at + 1))).toEqual([...PROJECT_PAGES_URL_INDEX_MIGRATION_IDS]);
     expect(indexes(earlier)).toEqual(indexes(db));
     expect(indexes(earlier).filter((index) => !before.some((old) => old.name === index.name))).toEqual([
       { name: 'ci_project_pages_live_by_url', sql: 'CREATE INDEX ci_project_pages_live_by_url ON ci_project_pages (url, project_id) WHERE deleted_at IS NULL' },

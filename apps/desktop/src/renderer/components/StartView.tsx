@@ -5,7 +5,7 @@ import { EXPLORE_FROST } from '@app/specs/help.spec';
 import { requestHelpSheet } from '../help-palette';
 import { monogram, visitHost, visitLabel } from '../history-view';
 import { useAddressInput } from '../hooks/useAddressInput';
-import { FrostMark, SearchIcon } from '../icons';
+import { FrostAppIcon, SearchIcon } from '../icons';
 import { actions } from '../ipc';
 import { isolatedTooltip } from '../seo-view';
 import '../help.css';
@@ -105,7 +105,7 @@ export function StartView({ tabId }: { readonly tabId?: number | undefined }) {
   const visits = tiles ? [...tiles.mostVisited, ...tiles.recent] : [];
   return (
     <section className="start" data-testid="start-view" aria-label="New tab">
-      <FrostMark className="start-mark" />
+      <FrostAppIcon className="start-mark" />
       <h1 className="start-wordmark">frost</h1>
       <StartSearch tabId={tabId} />
       {visits.length > 0 ? (

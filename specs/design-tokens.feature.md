@@ -172,8 +172,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   key hints (`help.css`), which read the palette's key-hint names, move to the same Signal tokens.
 - **The new-tab view** (the start view and "Jump back in") follows the token sheet's Migration notes;
   the approved canvas has no new-tab screen, so the rest comes from the token `use` notes. The view is
-  flat `--bg-surface` (`--bg-page` until the base face; `--start-glow`: "no gradient washes"); the FrostMark is `--accent` (`--start-mark`),
-  in the tab row's empty-tab glyph too; the mark eases in over `--dur-slow` with `--ease-out`. The
+  flat `--bg-surface` (`--bg-page` until the base face; `--start-glow`: "no gradient washes"); the mark is the
+  glossy app icon (`brand.feature.md`), and the tab row's empty-tab FrostMark is `--accent`; the mark eases in over `--dur-slow` with `--ease-out`. The
   wordmark is `--text-display` (the type scale's largest: it was 44px at weight 300, which Geist isn't
   bundled in). Under it (UI polish round 2; the hint that repeated the address bar's placeholder is gone)
   the search field is the address bar's face at a larger size: an `--r-pill` on `--bg-surface` with
@@ -215,6 +215,11 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   (`--bg-sheet` at `--r-lg` with `--e-sheet`, `--space-3` off the page). Nothing in
   the panel drew `--ok` as text, and it held no literal hex, so `KNOWN_CONTRAST_EXCEPTIONS` and
   `HEX_COLOUR_RATCHET` stay.
+- **Shared parts** (`surfaces.css`, `surface-parts.feature.md`): the row card (the Settings row card's
+  `--bg-surface`, `--r-md`, `--e-ring` and transparent border, once around all its rows, which `--divider`
+  separates; labels at the emphasis weight, help `--text-small` in `--text-muted`) and the status mark
+  (Overview's category mark, moved here with its shapes and colours, `FORCED_COLOURS_KEPT`). The Help
+  frame's header is ruled by a `--divider` hairline inset to the text.
 - **Settings and Help** (every rule of `settings.css`, `settings-ai-checks.css`,
   `settings-data-sources.css`, `settings-locations.css` and `help.css`: the Settings sheet and its
   sections; Help's sheet frame, keyboard shortcuts, What's New and Export Diagnostics; Explore frost and the new tab's

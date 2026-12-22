@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { PASS_CHECK } from '@app/specs/design-tokens.spec';
+import appIcon from '../../assets/icons/icon.png';
 
 // frost's own toolbar icons: simple stroked shapes on a 24×24 grid, drawn for this app. They
 // inherit `currentColor`; sizing and colour come from styles.css (no inline styles: strict CSP).
@@ -131,7 +132,7 @@ export function GlobeIcon(props: IconProps) {
   );
 }
 
-/** frost's mark: the faceted hexagonal Crystal Prism (`docs/brand/mark.svg`). */
+/** frost's outlined mark (`docs/brand/mark.svg`), for the 16 px tab glyph. Larger sizes use `FrostAppIcon`. */
 export function FrostMark(props: IconProps) {
   return (
     <svg
@@ -152,6 +153,11 @@ export function FrostMark(props: IconProps) {
       <path d="M24 4V44M6.68 14L41.32 34M41.32 14L6.68 34" strokeOpacity="0.38" strokeWidth="1.4" />
     </svg>
   );
+}
+
+/** frost's app icon, the glossy Crystal Prism (specs/brand.feature.md): for 40 px and up, beside the wordmark. */
+export function FrostAppIcon({ className }: IconProps) {
+  return <img className={className} src={appIcon} alt="" draggable={false} />;
 }
 
 /** A small warning triangle: the tab glyph of a tab showing its error or crash panel. */

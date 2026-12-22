@@ -58,6 +58,8 @@ export interface TabEventContext {
   pageSettled(tab: Tab, kind: PageEventKind): void;
   /** A new main-frame document committed (`did-navigate`). */
   pageCommitted(tab: Tab): void;
+  /** The page is gone with nothing in its place: a failed main-frame load, or a crash. */
+  pageLost(tab: Tab): void;
 }
 
 /** Whether no modifier key is held. */
@@ -134,6 +136,7 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
     if (isMainFrame && Number.isInteger(code) && code < 0 && !(IGNORED_LOAD_ERROR_CODES as readonly number[]).includes(code)) {
       tab.error = { code, description: String(description), url: displayUrl(String(validatedUrl)) };
       tab.restored = null;
+      ctx.pageLost(tab);
       // An error page replaces the document that asked.
       if (ctx.denyPrompts(tab)) ctx.changed();
     }
@@ -142,6 +145,7 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
   listen('render-process-gone', () => {
     tab.crashed = true;
     tab.unresponsive = false;
+    ctx.pageLost(tab);
     if (ctx.denyPrompts(tab)) ctx.changed();
     ctx.refresh(tab);
   });

@@ -686,25 +686,26 @@ export const FORCED_COLOURS_KEPT = [
   { stylesheet: 'styles.css', element: ['.seo-rail-dot', ".seo-rail-dot[data-status='warn']"], why: 'an SEO rail dot, warning (a ring)' },
   { stylesheet: 'styles.css', element: ['.seo-rail-dot', ".seo-rail-dot[data-status='error']"], why: 'an SEO rail dot, error (a square)' },
   {
-    stylesheet: 'styles.css',
-    element: ['.seo-category-dot', ".seo-category[data-status='pass'] .seo-category-dot"],
-    why: 'Overview\'s checks by category: a category that passed (a check)',
+    stylesheet: 'surfaces.css',
+    element: ['.status-mark', ".status-mark[data-status='pass']"],
+    why: 'the shared status mark (Overview\'s checks by category): a category that passed (a check)',
   },
   {
-    stylesheet: 'styles.css',
-    element: ['.seo-category-dot', ".seo-category[data-status='error'] .seo-category-dot"],
-    why: 'Overview\'s checks by category: its worst finding an error (a square)',
+    stylesheet: 'surfaces.css',
+    element: ['.status-mark', ".status-mark[data-status='error']"],
+    why: 'the shared status mark (Overview\'s checks by category): its worst finding an error (a square)',
   },
   {
-    stylesheet: 'styles.css',
-    element: ['.seo-category-dot', ".seo-category[data-status='warning'] .seo-category-dot"],
-    why: 'Overview\'s checks by category: its worst finding a warning (a ring)',
+    stylesheet: 'surfaces.css',
+    element: ['.status-mark', ".status-mark[data-status='warning']"],
+    why: 'the shared status mark (Overview\'s checks by category): its worst finding a warning (a ring)',
   },
   {
-    stylesheet: 'styles.css',
-    element: ['.seo-category-dot', ".seo-category[data-status='info'] .seo-category-dot"],
-    why: 'Overview\'s checks by category: its worst finding a notice (a hollow diamond)',
+    stylesheet: 'surfaces.css',
+    element: ['.status-mark', ".status-mark[data-status='info']"],
+    why: 'the shared status mark (Overview\'s checks by category): its worst finding a notice (a hollow diamond)',
   },
+  { stylesheet: 'surfaces.css', element: ['.status-mark', ".status-mark[data-status='unchecked']"], why: 'the shared status mark (Overview\'s checks by category): not checked (a dashed ring)' },
   // Schema's summary mark, beside its verdict, shaped as the rail's dots.
   { stylesheet: 'styles.css', element: ['.seo-status-dot'], why: 'Schema\'s status mark: valid (a disc)' },
   { stylesheet: 'styles.css', element: ['.seo-status-dot', ".seo-status-dot[data-status='warn']"], why: 'Schema\'s status mark: warnings (a ring)' },
@@ -731,7 +732,7 @@ export const FORCED_COLOURS_KEPT = [
  * category for a category that passed. `PassCheck` (`icons.tsx`) draws `d` in an inline SVG of `viewBox`,
  * and `selector` in `styles.css` sizes it to `size` and strokes it `--ok` at `strokeWidth`. It keeps that
  * colour under forced colours because it inherits `forced-color-adjust: none` from the dot it sits in
- * (`.seo-rail-dot`, `.seo-category-dot`: `FORCED_COLOURS_KEPT`); a `PassCheck` anywhere else would be
+ * (`.seo-rail-dot`, `.status-mark`: `FORCED_COLOURS_KEPT`); a `PassCheck` anywhere else would be
  * repainted. The ring, the square and the diamond are the other marks. At 1× the 2px stroke is two device
  * pixels wide: it stays solid (a 1px one would blur to a faint line at this size). It sits in the 8px
  * dot's box, 1px past each edge, so the rows and the rail keep their places.
@@ -750,14 +751,16 @@ export const PASS_CHECK = {
   size: '10px',
   strokeWidth: '2px',
   backs: [
-    { element: ['.seo-rail-dot', ".seo-rail-dot[data-status='pass']"], background: 'var(--seo-dot-back)', forced: 'transparent', why: 'the rail\'s pass dot: its halo disc (transparent under forced colours, as every halo)' },
+    { stylesheet: 'styles.css', element: ['.seo-rail-dot', ".seo-rail-dot[data-status='pass']"], background: 'var(--seo-dot-back)', forced: 'transparent', why: 'the rail\'s pass dot: its halo disc (transparent under forced colours, as every halo)' },
     {
-      element: ['.seo-category-dot', ".seo-category[data-status='pass'] .seo-category-dot"],
+      stylesheet: 'surfaces.css',
+      element: ['.status-mark', ".status-mark[data-status='pass']"],
       background: 'transparent',
       forced: 'transparent',
       why: 'Overview\'s passing category: the card',
     },
     {
+      stylesheet: 'styles.css',
       element: ['.seo-rail-dot', ".seo-rail-dot[data-status='pass']", ".seo-more-item:is(:hover, :focus-visible) .seo-rail-dot[data-status='pass']"],
       background: 'var(--bg-surface)',
       forced: 'transparent',
@@ -769,6 +772,8 @@ export const PASS_CHECK = {
 export const SIGNAL_SURFACES = [
   // `.palette`, `.palette-sheet`, `.palette-option`, … and `.palette-status` (specs/command-palette.spec.ts).
   { name: 'command palette', stylesheet: 'styles.css', selectorPrefix: '.palette' },
+  // The parts surfaces share (specs/surface-parts.feature.md): every rule of surfaces.css.
+  { name: 'shared parts', stylesheet: 'surfaces.css', classes: ['.row-card-*', '.status-mark'] },
   // The new-tab view (specs/browser-chrome.feature.md, browser-polish.feature.md): `.start`, `.start-mark`,
   // `.start-wordmark`, `.start-search`, `.start-search-field`, `.start-search-input`, then "Jump back in": `.jump`, `.jump-title`, `.jump-tile`, `.jump-monogram`, ….
   { name: 'new tab', stylesheet: 'styles.css', selectorPrefix: '.start' },
@@ -1378,8 +1383,8 @@ export const CONTRAST_PAIRS = [
     why: 'the palette\'s confirm step: its icon (--accent on an --accent-soft tile) (graphics, 3:1)',
   },
   // The new-tab view (its surface PR). Already covered above: the wordmark, hint, "Jump back in" title,
-  // a tile's label and host on --bg-surface (--text, --text-muted, --text-faint at 12px), the FrostMark
-  // (--accent on --bg-surface) and a hovered tile's --accent ring. New with it:
+  // a tile's label and host on --bg-surface (--text, --text-muted, --text-faint at 12px)
+  // and a hovered tile's --accent ring. New with it:
   {
     fg: '--accent',
     bg: '--accent-soft',

@@ -1,4 +1,5 @@
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
+import { pageAuditSummary, type PageAuditSummary } from '@app/specs/audit-summary.spec';
 import { ROBOTS_FETCH_LIMITS } from '@app/specs/seo-indexability.spec';
 import { SERVED_FETCH_LIMITS, SERVED_PARSE_LIMITS } from '@app/specs/seo-javascript.spec';
 import { SPEED_MEASURE_TIMEOUT_MS } from '@app/specs/seo-speed.spec';
@@ -30,7 +31,9 @@ import type { AnalysisResult } from './analysis';
 // document (`did-navigate`) releases the wait. Results for a URL the tab no longer shows, snapshots
 // of another URL, and results of a superseded run are dropped (`audit-matches-current-url`). Every
 // change of what `response` answers bumps the tab's `auditVersion` and the browser state's
-// version, so `browser.watch` wakes the chrome.
+// version, so `browser.watch` wakes the chrome. Beside the audit an entry keeps its summary
+// (`audit-summary.feature.md`), which outlives a rerun or a failed run of the same URL and goes when the
+// tab moves to another one, in the background too.
 
 export type TabContents = TabView['webContents'];
 
@@ -84,8 +87,12 @@ export interface TabAudits {
   rerun(tab: Tab, keepShown?: boolean): boolean;
   /** Forgets `tab` (closed or its page gone): its timers are cleared, late results ignored. */
   forget(tab: Tab): void;
+  /** `tab`'s page is gone (a failed load, a crash): no audit of it is shown or finished. */
+  lost(tab: Tab): void;
   /** What `seo.getAudit` answers for `tab` (`undefined`: no such tab). */
   response(tab: Tab | undefined): SeoAuditResponse;
+  /** The last audit of the page `tab` shows, in numbers; `null` when there is none. */
+  summary(tab: Tab): PageAuditSummary | null;
   /** The tab's `auditVersion` (`0` before its first change). */
   version(tabId: number): number;
 }
@@ -97,12 +104,16 @@ export interface TabAuditsContext {
   isOpen(tab: Tab): boolean;
   /** The browser state changed (bump and wake `watch`). */
   changed(): void;
+  /** The page `tab` shows at `url` has this summary: just audited, or kept through a change of fragment. */
+  summarised(tab: Tab, url: string, summary: PageAuditSummary): void;
 }
 
 interface Entry {
   /** The URL (`webContents.getURL()` without its fragment) `state` describes. */
   key: string;
   state: { readonly status: 'pending' } | { readonly status: 'ready'; readonly audit: SeoAudit } | { readonly status: 'unavailable'; readonly reason: SeoUnavailableReason };
+  /** The last ready audit of `key`, in numbers. */
+  summary: PageAuditSummary | null;
   /** Something happened to the page while it was in the background (or its run was put off). */
   stale: boolean;
   version: number;
@@ -165,7 +176,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
   const entryOf = (tab: Tab): Entry => {
     let entry = entries.get(tab.id);
     if (!entry) {
-      entry = { key: '', state: { status: 'pending' }, stale: false, version: 0, timer: undefined, burstStart: undefined, run: 0, deadline: undefined, timedOut: 0, inflight: null, queued: false };
+      entry = { key: '', state: { status: 'pending' }, summary: null, stale: false, version: 0, timer: undefined, burstStart: undefined, run: 0, deadline: undefined, timedOut: 0, inflight: null, queued: false };
       entries.set(tab.id, entry);
     }
     return entry;
@@ -181,6 +192,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     if (entry.key === key) return;
     entry.key = key;
     entry.state = { status: 'pending' };
+    entry.summary = null;
     bump(entry);
   };
 
@@ -192,9 +204,35 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     return now.ok && now.key === key && entry.key === key;
   };
 
+  /**
+   * The page `entry` describes is gone: its summary is forgotten and a run still under way is void, so
+   * neither comes back with the same URL. It is audited again when next shown.
+   */
+  const left = (entry: Entry): void => {
+    entry.summary = null;
+    entry.run += 1;
+    entry.stale = true;
+    clearTimeout(entry.deadline);
+    entry.deadline = undefined;
+  };
+
+  /** `left`, if `tab` shows another URL now (whose audit may only be due when the tab is shown). */
+  const leftIfMoved = (tab: Tab, entry: Entry): void => {
+    const now = auditable(tab);
+    if (now.ok && now.key !== entry.key) left(entry);
+  };
+
   /** The outcome of the run that was for `key` (it is the latest run and has not timed out). */
-  const settle = (entry: Entry, state: Entry['state']): void => {
+  const settle = (tab: Tab, entry: Entry, state: Entry['state']): void => {
     entry.state = state;
+    if (state.status === 'ready') {
+      const summary = pageAuditSummary(state.audit.counts, Math.min(Math.trunc(state.audit.takenAt), Date.now()));
+      const now = auditable(tab);
+      if (summary && now.ok) {
+        entry.summary = summary;
+        ctx.summarised(tab, now.url, summary);
+      }
+    }
     clearTimeout(entry.deadline);
     entry.deadline = undefined;
     bump(entry);
@@ -235,7 +273,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
   const extracted = (tab: Tab, entry: Entry, key: string, run: number, result: unknown, source: ContextSource | undefined): void => {
     if (!stillAt(tab, entry, key)) return;
     if (result instanceof Error) {
-      settle(entry, { status: 'unavailable', reason: 'extraction-failed' });
+      settle(tab, entry, { status: 'unavailable', reason: 'extraction-failed' });
       return;
     }
     // Extracted: the extraction deadline is met; the analysis has its own (`ANALYSIS_TIMEOUT_MS`).
@@ -249,12 +287,12 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       // A newer run, a closed tab or a page that moved on: dropped.
       if (!current(tab, entry, key, run)) return;
       if (!answer.ok) {
-        settle(entry, { status: 'unavailable', reason: answer.reason });
+        settle(tab, entry, { status: 'unavailable', reason: answer.reason });
         return;
       }
       // An audit of another URL (the document changed under the run): dropped.
       if (!reportsUrl(answer.audit.url, key)) return;
-      if (!holding) settle(entry, { status: 'ready', audit: answer.audit });
+      if (!holding) settle(tab, entry, { status: 'ready', audit: answer.audit });
       if (later) refine(tab, entry, key, run, result, later, holding ? answer.audit : null);
     });
   };
@@ -269,7 +307,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     const gaveUp = {};
     const settled = Promise.race([later.catch(() => gaveUp), new Promise<unknown>((resolve) => (timer = setTimeout(() => resolve(gaveUp), contextTimeoutMs)))]).finally(() => clearTimeout(timer));
     const fallBack = (): void => {
-      if (held && current(tab, entry, key, run) && entry.state.status === 'ready') settle(entry, { status: 'ready', audit: held });
+      if (held && current(tab, entry, key, run) && entry.state.status === 'ready') settle(tab, entry, { status: 'ready', audit: held });
     };
     void settled.then((context) => {
       if (context === gaveUp) return fallBack();
@@ -277,7 +315,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       void analyseWith(result, context).then((answer) => {
         // Only a better answer for the same URL replaces the first one.
         if (!answer.ok || !current(tab, entry, key, run) || !reportsUrl(answer.audit.url, key)) return fallBack();
-        settle(entry, { status: 'ready', audit: answer.audit });
+        settle(tab, entry, { status: 'ready', audit: answer.audit });
       });
     });
   };
@@ -291,7 +329,6 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     const key = target.key;
     entry.inflight = token;
     entry.queued = false;
-    entry.stale = false;
     let extraction: Promise<unknown>;
     try {
       extraction = options.extract(target.contents);
@@ -331,6 +368,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
   function request(tab: Tab, entry: Entry): void {
     const run = ++entry.run;
     const key = entry.key;
+    entry.stale = false;
     clearTimeout(entry.deadline);
     entry.deadline = setTimeout(() => {
       if (entries.get(tab.id) !== entry || entry.run !== run || entry.key !== key) return;
@@ -353,6 +391,11 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
         existing.burstStart = undefined;
       }
       return;
+    }
+    if (existing) {
+      leftIfMoved(tab, existing);
+      // Another fragment of the same page, with a visit of its own.
+      if (kind === 'in-page' && existing.summary) ctx.summarised(tab, target.url, existing.summary);
     }
     if (!ctx.isActive(tab)) {
       // Audited when shown (`activated`).
@@ -388,11 +431,17 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     navigated(tab) {
       const entry = entries.get(tab.id);
       if (!entry) return;
+      leftIfMoved(tab, entry);
       // The old document's extraction (and anything waiting on it) is moot.
       entry.inflight = null;
       entry.queued = false;
       clearTimeout(entry.deadline);
       entry.deadline = undefined;
+    },
+
+    lost(tab) {
+      const entry = entries.get(tab.id);
+      if (entry) left(entry);
     },
 
     activated(tab) {
@@ -414,6 +463,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       entry.timer = undefined;
       entry.burstStart = undefined;
       if (!keepShown || entry.key !== target.key || entry.state.status !== 'ready') {
+        if (entry.key !== target.key) entry.summary = null;
         entry.key = target.key;
         entry.state = { status: 'pending' };
         bump(entry);
@@ -446,6 +496,13 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
         default:
           return { status: 'pending', url: shown };
       }
+    },
+
+    summary(tab) {
+      const entry = entries.get(tab.id);
+      if (!entry?.summary) return null;
+      const target = auditable(tab);
+      return target.ok && target.key === entry.key ? entry.summary : null;
     },
 
     version: (tabId) => entries.get(tabId)?.version ?? 0,

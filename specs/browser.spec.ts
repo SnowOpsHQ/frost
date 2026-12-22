@@ -11,6 +11,7 @@
  */
 import { z } from 'zod';
 import { MAX_TABS, NOTICE_KINDS } from './tabs.spec';
+import { PageAuditSummarySchema } from './audit-summary.schema';
 import { MEDIA_TYPES, PERMISSION_DECISIONS, PROMPTABLE_PERMISSIONS } from './permissions.spec';
 import { HIGHLIGHT_MODES } from './seo-sidebar.spec';
 import { HIGHLIGHT_PHRASE_MAX_CHARS } from './seo-limits.spec';
@@ -214,6 +215,11 @@ export const TabStateSchema = z.strictObject({
    * active tab's `auditVersion` (or URL) changes, so `browser.watch` is what wakes the sidebar.
    */
   auditVersion: z.int().nonnegative(),
+  /**
+   * The last audit of the page the tab shows, in numbers (`audit-summary.spec.ts`), kept while the tab
+   * is in the background; absent when there is none (not audited yet, or the tab moved to another URL).
+   */
+  auditSummary: PageAuditSummarySchema.optional(),
   /**
    * Increases by one each time a new main-frame document commits in the tab (`did-navigate`: a
    * navigation, back / forward to another document, and a reload, also of the same URL); `0` before

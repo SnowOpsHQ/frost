@@ -321,7 +321,8 @@
   }
 
   .help-header {
-    padding: var(--space-4) var(--space-5);
+    margin-inline: var(--space-5);
+    padding-block: var(--space-4);
   }
 
   .help-body {

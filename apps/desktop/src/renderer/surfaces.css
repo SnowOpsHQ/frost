@@ -1,0 +1,82 @@
+/* Parts several surfaces share and none owns (specs/surface-parts.feature.md). Loaded right before
+   styles.css, after every feature stylesheet: a surface that adjusts a part names its own class too. */
+
+/* The row card: rows in one card, a hairline between them. The transparent border is the edge forced
+   colours draw. */
+.row-card {
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+  list-style: none;
+}
+
+/* A lone label and a control that don't fit side by side stack; .row-card-text wraps its words instead. */
+.row-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  min-height: var(--h-chip);
+  padding: var(--space-3) var(--space-5);
+}
+
+.row-card-row + .row-card-row {
+  border-top: 1px solid var(--divider);
+}
+
+.row-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row-card-label {
+  font-weight: 500;
+}
+
+.row-card-help {
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+/* The status mark: status by shape, not hue alone, as the rail's dots. A pass a check (PASS_CHECK), an
+   error a filled --danger square, a warning a --warn ring (a border), a notice a hollow --accent diamond,
+   not checked a dashed ring. They keep their colours in forced colours, where a fill would turn to the
+   canvas. */
+.status-mark {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  forced-color-adjust: none;
+}
+
+.status-mark[data-status='pass'] {
+  background: transparent;
+}
+
+.status-mark[data-status='error'] {
+  border-radius: calc(var(--r-xs) / 2);
+  background: var(--danger);
+}
+
+.status-mark[data-status='warning'] {
+  border: 2px solid var(--warn);
+}
+
+.status-mark[data-status='info'] {
+  border: 2px solid var(--accent);
+  border-radius: calc(var(--r-xs) / 4);
+  transform: rotate(45deg);
+}
+
+.status-mark[data-status='unchecked'] {
+  border: 1px dashed var(--text-faint);
+}

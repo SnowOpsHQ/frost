@@ -1,5 +1,6 @@
-import { and, desc, eq, gte, inArray, lt, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, notInArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
+import { MAX_AUDIT_SUMMARY_TIME, pageAuditSummary, type PageAuditSummary } from '@app/specs/audit-summary.spec';
 import { MAX_STORED_TITLE_LENGTH, MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
 import { HISTORY_PAGE_SIZE, HISTORY_QUERY_MAX_CHARS, JUMP_BACK_IN_MOST_VISITED, JUMP_BACK_IN_RECENT } from '@app/specs/browser-polish.spec';
 import type { SessionDatabase } from './client';
@@ -21,6 +22,8 @@ export interface HistoryVisit {
    * capture lanes (its `ci_versions`, less one per lane); `0` when never captured.
    */
   readonly changeCount?: number;
+  /** `jumpBackIn` only: the page's last audit in numbers (`audit-summary.feature.md`); absent when there is none. */
+  readonly auditSummary?: PageAuditSummary;
 }
 
 /** Where a page of visits starts: after this one (newest first). */
@@ -97,13 +100,15 @@ function isProjectPage(projectId?: string): SQL {
 }
 const isTime = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
-type Row = { url: unknown; title: unknown; visitCount: unknown; lastVisitAt: unknown; changeCount?: unknown };
+type Row = { url: unknown; title: unknown; visitCount: unknown; lastVisitAt: unknown; changeCount?: unknown; auditErrors?: unknown; auditWarnings?: unknown; auditInfos?: unknown; auditedAt?: unknown };
 
 /** `row` as a visit, if every value is one frost could have stored; else `null`. */
 function visitOf(row: Row): HistoryVisit | null {
   const url = storableUrl(row.url);
   if (url === null || url !== row.url || !isCount(row.visitCount) || !isTime(row.lastVisitAt)) return null;
   const visit = { url, title: storableTitle(row.title), visitCount: row.visitCount, lastVisitAt: row.lastVisitAt };
+  const auditSummary = pageAuditSummary({ error: row.auditErrors, warning: row.auditWarnings, info: row.auditInfos }, row.auditedAt);
+  if (auditSummary !== null) return { ...visit, auditSummary };
   if (!('changeCount' in row)) return visit;
   return { ...visit, changeCount: isChangeCount(row.changeCount) ? row.changeCount : 0 };
 }
@@ -116,12 +121,15 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
     visitCount: recentVisits.visitCount,
     lastVisitAt: recentVisits.lastVisitAt,
   };
+  // A value out of range is read as none: `node:sqlite` throws on an integer a number cannot hold.
+  const inRange = (column: SQLWrapper) => sql<unknown>`CASE WHEN typeof(${column}) = 'integer' AND ${column} BETWEEN 0 AND ${MAX_AUDIT_SUMMARY_TIME} THEN ${column} END`;
+  const summary = { auditErrors: inRange(recentVisits.auditErrors), auditWarnings: inRange(recentVisits.auditWarnings), auditInfos: inRange(recentVisits.auditInfos), auditedAt: inRange(recentVisits.auditedAt) };
   // The page's versions less one per lane: each lane's first version is not a change.
   const changeCount = sql<unknown>`(SELECT count(*) - count(DISTINCT v.lane_key) FROM ci_versions v WHERE v.page_url = ${pageUrlOf})`;
   const newestFirst = [desc(recentVisits.lastVisitAt), desc(recentVisits.url)];
-  const rows = (where: SQL | undefined, order: SQL[], limit: number, withChanges = false): Promise<Row[]> =>
+  const rows = (where: SQL | undefined, order: SQL[], limit: number, extra: 'changes' | 'summary'): Promise<Row[]> =>
     db
-      .select(withChanges ? { ...columns, changeCount } : columns)
+      .select({ ...columns, ...(extra === 'changes' ? { changeCount } : summary) })
       .from(recentVisits)
       .where(where)
       .orderBy(...order)
@@ -136,7 +144,7 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
       const older = after === null ? undefined : or(lt(recentVisits.lastVisitAt, after.lastVisitAt), and(eq(recentVisits.lastVisitAt, after.lastVisitAt), lt(recentVisits.url, after.url)));
       const inProject = projectId === undefined ? undefined : isProjectPage(projectId);
       // One more than a page: whether another page follows.
-      const found = await rows(and(matches, older, inProject), newestFirst, size + 1, true);
+      const found = await rows(and(matches, older, inProject), newestFirst, size + 1, 'changes');
       const page = found.slice(0, size);
       const visits = page.flatMap((row) => visitOf(row) ?? []);
       // The cursor is the last row read (a skipped tampered row still moves it on).
@@ -146,9 +154,9 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
     },
 
     async jumpBackIn() {
-      const top = (await rows(undefined, [desc(recentVisits.visitCount), ...newestFirst], JUMP_BACK_IN_MOST_VISITED)).flatMap((row) => visitOf(row) ?? []);
+      const top = (await rows(undefined, [desc(recentVisits.visitCount), ...newestFirst], JUMP_BACK_IN_MOST_VISITED, 'summary')).flatMap((row) => visitOf(row) ?? []);
       const taken = top.map((visit) => visit.url);
-      const latest = await rows(taken.length > 0 ? notInArray(recentVisits.url, taken) : undefined, newestFirst, JUMP_BACK_IN_RECENT);
+      const latest = await rows(taken.length > 0 ? notInArray(recentVisits.url, taken) : undefined, newestFirst, JUMP_BACK_IN_RECENT, 'summary');
       return { mostVisited: top, recent: latest.flatMap((row) => visitOf(row) ?? []) };
     },
 

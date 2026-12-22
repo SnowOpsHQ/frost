@@ -1,7 +1,7 @@
 // Spec: specs/browser-polish.schema.ts (the find.* / history.* / settings.* inputs; Phase 11: HistoryRetentionSettingsSchema,
 // HistoryClearRangeInputSchema, history.list's projectId), specs/browser-polish.spec.ts (caps, HISTORY_CLEAR_RANGES),
 // specs/ipc-sender.spec.ts
-// Acceptance: specs/browser-polish.feature.md (Router)
+// Acceptance: specs/browser-polish.feature.md (Router), specs/audit-summary.feature.md (IPC)
 import { TRPCError } from '@trpc/server';
 import { describe, expect, test, vi } from 'vitest';
 import { MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
@@ -195,6 +195,15 @@ describe('browser polish router', () => {
     await expect(call('history.list', { query: 'tea', after: { lastVisitAt: 3, url: PAGE }, limit: 5 })).resolves.toEqual({ visits: [VISIT], next: null });
     expect(all.history.list).toHaveBeenCalledWith('tea', { lastVisitAt: 3, url: PAGE }, 5);
     await expect(call('history.jumpBackIn')).resolves.toEqual({ mostVisited: [VISIT], recent: [] });
+    // audit-summary-on-the-wire
+    const audited = { ...VISIT, auditSummary: { toFix: 3, counts: { error: 1, warning: 2, info: 4 }, worst: 'error' as const, auditedAt: 5 } };
+    all.history.jumpBackIn.mockResolvedValueOnce({ mostVisited: [audited], recent: [] });
+    await expect(call('history.jumpBackIn')).resolves.toEqual({ mostVisited: [audited], recent: [] });
+    for (const bad of [{ ...audited.auditSummary, title: 'Tea' }, { ...audited.auditSummary, counts: { error: -1, warning: 2, info: 4 } }]) {
+      const visit = { ...VISIT, auditSummary: bad };
+      all.history.jumpBackIn.mockResolvedValueOnce({ mostVisited: [visit], recent: [] });
+      await expect(call('history.jumpBackIn')).rejects.toThrow();
+    }
     await expect(call('history.remove', { url: PAGE })).resolves.toBe(true);
     expect(all.history.remove).toHaveBeenCalledWith(PAGE);
     await expect(call('history.clearAll')).resolves.toBe(true);

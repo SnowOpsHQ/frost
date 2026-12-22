@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { AUDIT_SUMMARY_MIGRATION_ID } from '@app/specs/audit-summary.spec';
 import { MIGRATIONS_TABLE } from '@app/specs/browser-session-db.spec';
 import { AGENT_GRANTS_MIGRATIONS } from './agent-grants-migrations';
 import { AGENT_CHATS_MIGRATIONS } from './agent-chats-migrations';
@@ -118,6 +119,17 @@ export const MIGRATIONS: readonly Migration[] = [
   ...SERP_API_READINGS_MIGRATIONS,
   ...SITE_CRAWL_PACING_MIGRATIONS,
   ...PROJECT_PAGES_URL_INDEX_MIGRATIONS,
+  {
+    // The page's audit summary beside its visit (`audit-summary.feature.md`): counts and a time, no
+    // page content. In the visit's own row, so whatever deletes the visit deletes it.
+    id: AUDIT_SUMMARY_MIGRATION_ID,
+    sql: `
+      ALTER TABLE recent_visits ADD COLUMN audit_errors INTEGER;
+      ALTER TABLE recent_visits ADD COLUMN audit_warnings INTEGER;
+      ALTER TABLE recent_visits ADD COLUMN audit_infos INTEGER;
+      ALTER TABLE recent_visits ADD COLUMN audited_at INTEGER;
+    `,
+  },
 ];
 
 /**

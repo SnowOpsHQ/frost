@@ -166,7 +166,7 @@ describe('Overview checks by category', () => {
     const rows = all('.seo-category');
     expect(rows.length).toBeGreaterThan(1);
     for (const row of rows) {
-      const checks = [...row.querySelectorAll(`.seo-category-dot ${PASS_CHECK.selector}`)];
+      const checks = [...row.querySelectorAll(`.status-mark ${PASS_CHECK.selector}`)];
       if (row.dataset.category === 'title') {
         expect(row.dataset.status).toBe('error');
         expect(checks).toHaveLength(0);

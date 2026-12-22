@@ -385,7 +385,7 @@ test('settings-fits-default-and-narrow', async () => {
       expect(await page.getByTestId('settings-content').evaluate((box) => box.scrollWidth - box.clientWidth), `content at ${width}`).toBeLessThanOrEqual(0);
       // The control stays inside its row card.
       const card = (await group.evaluate((el) => {
-        const outer = el.closest('.settings-toggle')!.getBoundingClientRect();
+        const outer = el.closest('.row-card-row')!.getBoundingClientRect();
         const inner = el.getBoundingClientRect();
         return { left: inner.left - outer.left, right: outer.right - inner.right };
       }))!;

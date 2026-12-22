@@ -113,6 +113,8 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 - **Scenario: a-replacing-sheet-keeps-focus** (`renderer/__tests__/sheet-focus.test.ts`) — a Help sheet or
   Settings closed by another sheet opening does not give focus to the page: the new sheet keeps it; closed
   on its own with focus inside, it still does.
+- **Focus arrives with the sheet** (e2e `whats-new-after-version-change`) — a Help sheet focuses its title or
+  first field in the commit that shows it, so Esc pressed at once closes it instead of reaching the Address Bar.
 
 ## Explore frost (supersedes the new-tab checklist in Phase 11, Decision 15)
 

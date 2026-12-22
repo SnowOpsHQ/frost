@@ -1,4 +1,5 @@
 import type { SavedSession } from '@app/db';
+import type { PageAuditSummary } from '@app/specs/audit-summary.spec';
 import { MAX_TABS } from '@app/specs/browser.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { displayUrl } from './address';
@@ -15,6 +16,8 @@ export interface SessionSink {
   recordVisit(url: string): void;
   /** The page at `url` (no error page) reported `title`. */
   updateVisitTitle(url: string, title: string): void;
+  /** The page at `url` was audited (`audit-summary.feature.md`). */
+  updateVisitAudit(url: string, summary: PageAuditSummary): void;
 }
 
 export interface SessionSync {

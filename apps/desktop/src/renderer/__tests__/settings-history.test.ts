@@ -74,7 +74,7 @@ test('settings-history', async () => {
   expect(host.querySelectorAll('[role="radiogroup"]')).toHaveLength(1);
   expect(group.className).toBe('settings-segmented');
   expect(document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent).toBe(HISTORY_SETTINGS_TEXT.retentionLabel);
-  expect(group.closest('.settings-toggle')!.contains(document.getElementById(group.getAttribute('aria-labelledby')!))).toBe(true);
+  expect(group.closest('.row-card-row')!.contains(document.getElementById(group.getAttribute('aria-labelledby')!))).toBe(true);
   for (const radio of radios()) {
     expect(radio.getAttribute('role')).toBe('radio');
     expect(radio.parentElement).toBe(group);

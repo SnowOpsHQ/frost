@@ -798,7 +798,7 @@ input {
 }
 
 /* Signal (specs/design-tokens.feature.md, The new-tab view): flat --bg-surface, no gradient wash; the
-   FrostMark in --accent, the wordmark and the search field on the --text-* type tokens (Geist). One
+   glossy app icon, the wordmark and the search field on the --text-* type tokens (Geist). One
    centred column (specs/browser-polish.feature.md, New-tab page) that scrolls rather than clipping when
    "Jump back in" makes it taller than the page. */
 .start {
@@ -828,7 +828,6 @@ input {
   width: 64px;
   height: 64px;
   margin-bottom: var(--space-3);
-  color: var(--accent);
   animation: mark-in var(--dur-slow) var(--ease-out) backwards;
 }
 
@@ -2375,41 +2374,6 @@ input {
   min-width: 0;
   padding: var(--space-1) 0;
   font: var(--text-small);
-}
-
-/* Status by shape, not hue alone, as the rail's dots: a pass a check (PASS_CHECK), an error a filled
-   --danger square, a warning a --warn ring (a border), a notice a hollow --accent diamond. They keep
-   their colours in forced colours, where a fill would turn to the canvas. */
-.seo-category-dot {
-  position: relative;
-  flex: none;
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-pill);
-  background: var(--ok);
-  forced-color-adjust: none;
-}
-
-.seo-category[data-status='pass'] .seo-category-dot {
-  background: transparent;
-}
-
-.seo-category[data-status='error'] .seo-category-dot {
-  border-radius: calc(var(--r-xs) / 2);
-  background: var(--danger);
-}
-
-.seo-category[data-status='warning'] .seo-category-dot {
-  border: 2px solid var(--warn);
-  background: transparent;
-}
-
-.seo-category[data-status='info'] .seo-category-dot {
-  border: 2px solid var(--accent);
-  border-radius: calc(var(--r-xs) / 4);
-  background: transparent;
-  transform: rotate(45deg);
 }
 
 .seo-category-name {
@@ -11945,11 +11909,6 @@ input {
 
 .seo-section > .seo-checks {
   padding-bottom: 0;
-}
-
-.seo-category[data-status='unchecked'] .seo-category-dot {
-  border: 1px dashed var(--text-faint);
-  background: transparent;
 }
 
 .seo-overview .notice-toggle {

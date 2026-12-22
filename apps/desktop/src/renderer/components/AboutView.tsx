@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { UPDATE_BAR_LABELS, UPDATE_PALETTE_LABELS, UPDATE_PALETTE_MESSAGES, type UpdateState } from '@app/specs/update-client.spec';
 import { updateActions, useUpdateSnapshot } from '../hooks/useUpdate';
-import { FrostMark } from '../icons';
+import { FrostAppIcon } from '../icons';
 import { updateBarView } from '../update-view';
 import { HelpSheetFrame, useHelpSheet, type HelpSheetProps } from './ShortcutsView';
 
@@ -16,7 +16,7 @@ export function AboutSheet(props: HelpSheetProps) {
   );
 }
 
-function AboutContent() {
+export function AboutContent() {
   const state = useUpdateSnapshot();
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,7 +46,7 @@ function AboutContent() {
   return (
     <div className="about-content">
       <div className="about-product">
-        <FrostMark className="about-mark" />
+        <FrostAppIcon className="about-mark" />
         <div>
           <h2 className="start-wordmark">frost</h2>
           <span>Version {state.currentVersion}</span>

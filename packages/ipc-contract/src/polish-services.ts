@@ -1,3 +1,4 @@
+import type { PageAuditSummary } from '@app/specs/audit-summary.spec';
 import type { HistoryClearRange, HistoryRetention, HistoryRetentionResult, SearchEngineId } from '@app/specs/browser-polish.spec';
 import type { WindowTheme } from '@app/specs/browser-polish.schema';
 
@@ -25,6 +26,8 @@ export interface HistoryVisitAnswer {
   readonly lastVisitAt: number;
   /** `list` only (Phase 11 Task 10): how many times frost recorded the page changing (`browser-polish.spec.ts`). */
   readonly changeCount?: number;
+  /** `jumpBackIn` only: the page's last audit in numbers (`audit-summary.spec.ts`); absent when there is none. */
+  readonly auditSummary?: PageAuditSummary;
 }
 
 /** How long visits are kept, and whether visits to project pages are kept anyway (Phase 11 Task 10). */

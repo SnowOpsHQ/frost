@@ -37,9 +37,12 @@
 .help-header {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   flex: none;
-  padding: var(--space-6) var(--space-6) var(--space-5);
+  /* A hairline as wide as the text under it. */
+  margin: 0 var(--space-6);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--divider);
 }
 
 .help-title {
@@ -58,6 +61,8 @@
   place-items: center;
   width: var(--h-control);
   height: var(--h-control);
+  /* Its icon, not its box, ends about where the hairline does. */
+  margin-right: -8px;
   padding: 0;
   border: 0;
   border-radius: var(--r-pill);
@@ -82,11 +87,11 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 var(--space-6) var(--space-6);
+  padding: 20px var(--space-6) var(--space-6);
 }
 
 .help-note {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-5);
   color: var(--text-muted);
   font: var(--text-body);
 }
@@ -732,7 +737,6 @@
 .about-mark {
   width: 48px;
   height: 48px;
-  color: var(--accent);
 }
 
 .about-versions {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import { KEYBOARD_SHORTCUTS, shortcutKeysFor, SHORTCUTS_TEXT, type HelpOpenResult, type HelpSheet, type KeyboardShortcut } from '@app/specs/help.spec';
@@ -117,16 +117,16 @@ export function useHelpSheet(sheet: HelpSheet, { tab, historySeq, onOpen }: Help
 }
 
 /** A Help sheet's frame: heading, Close (and Esc), focus on open, focus back to the page on close. */
-export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, children }: { readonly testId: string; readonly title: string; readonly closeLabel: string; readonly focusSeq: number; readonly onClose: () => void; readonly children: ReactNode }) {
+export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, actions, children }: { readonly testId: string; readonly title: string; readonly closeLabel: string; readonly focusSeq: number; readonly onClose: () => void; /** Controls of the sheet's own, in its header before Close. */ readonly actions?: ReactNode; readonly children: ReactNode }) {
   const sheet = useRef<HTMLElement>(null);
   const titleId = `${testId}-title`;
-  useEffect(() => {
+  // Before paint, so a key pressed as soon as the sheet shows (Esc) reaches it, not the field that had focus.
+  useLayoutEffect(() => {
     const initial = sheet.current?.querySelector<HTMLElement>('[data-help-focus]');
     (initial ?? sheet.current?.querySelector<HTMLElement>(`#${titleId}`))?.focus();
   }, [focusSeq, titleId]);
   // Closed with focus inside: the sheet's nodes are gone, so focus fell to the body. Checked once this
-  // commit's effects ran: a sheet that replaced this one has focused itself by then (React runs this
-  // cleanup before the new sheet's mount effect), and keeps focus.
+  // commit's effects ran: a sheet that replaced this one has focused itself by then, and keeps focus.
   useEffect(
     () => () => {
       queueMicrotask(() => {
@@ -147,6 +147,7 @@ export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, c
           <h1 className="help-title" id={titleId} tabIndex={-1}>
             {title}
           </h1>
+          {actions}
           <button type="button" className="help-close" data-testid={`${testId}-close`} aria-label={closeLabel} title={`${closeLabel} (Esc)`} onClick={onClose}>
             <CloseIcon />
           </button>
