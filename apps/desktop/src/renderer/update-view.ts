@@ -1,6 +1,5 @@
 import { formatBytes as seoFormatBytes } from '@app/seo-core';
 import {
-  UPDATE_ERROR_MESSAGES,
   UPDATE_ERROR_STEPS,
   UPDATE_PALETTE_MESSAGES,
   UPDATE_REQUIRED_TEXT,
@@ -9,6 +8,7 @@ import {
   UPDATE_STEPS,
   updateAvailableText,
   updateDownloadingText,
+  updateErrorText,
   updateReadyManualText,
   updateReadyRestartText,
   type UpdateErrorReason,
@@ -88,7 +88,7 @@ export function updateBarView(state: UpdateState | null): UpdateBarView {
     case 'error':
       // Keyed by the state's version: an error after a new check (or any change) is a new notice, even
       // when the chrome never saw the states in between.
-      return { kind: 'error', key: `error:${status.reason}:${state.version}`, reason: status.reason, text: UPDATE_ERROR_MESSAGES[status.reason] };
+      return { kind: 'error', key: `error:${status.reason}:${state.version}`, reason: status.reason, text: updateErrorText(status) };
     default:
       return HIDDEN;
   }
@@ -164,7 +164,7 @@ export function checkOutcome(state: UpdateState | null): string {
     case 'up-to-date':
       return UPDATE_PALETTE_MESSAGES.upToDate;
     case 'error':
-      return UPDATE_ERROR_MESSAGES[status.reason];
+      return updateErrorText(status);
     case 'downloading':
     case 'ready':
       return UPDATE_PALETTE_MESSAGES.busy;

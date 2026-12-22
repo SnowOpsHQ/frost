@@ -80,6 +80,8 @@ Manual recovery reveals a file. Restart is offered only after successful staging
   other entry in `updates/` (older versions) is removed.
 - **Scenario: rejects-hash-mismatch** — one byte different (same size): `hash-mismatch`, and
   neither the `.partial` nor a final file exists; an older ready version is kept.
+- **Scenario: deleted-only-when-removed** (also `client.test.ts`; not on Windows, not as root) — the folder of a file
+  that failed its check no longer lets it go: `deleted: false`, after the download and after staging's own check.
 - **Scenario: short-writes-are-completed** — a disk that writes fewer bytes than asked per call still
   gets every byte (the rest is written in further calls), so the file on disk is exactly what was
   hashed and counted; a write that reports no progress fails the download (`disk`), never a short
@@ -94,7 +96,8 @@ Manual recovery reveals a file. Restart is offered only after successful staging
   `idleMs` (`timeout` → `download-failed`).
 - **Scenario: prune-downloads** — `pruneDownloads(userData, keep)` removes every entry of
   `updates/` but `keep`'s (all for `null`); a missing directory is fine; a symbolic link in place
-  of `updates/` is left alone, and so is everything it points to.
+  of `updates/` is left alone, and so is everything it points to. It answers the versions it could not
+  remove, or `null` when it could not look.
 - **Scenario: download-stays-in-updates** — a version that is not `VERSION_PATTERN` (`../x`) writes
   nothing (`disk`); an `updates` directory, or a version directory, that is a symbolic link is
   refused (`disk`).
@@ -139,7 +142,7 @@ Manual recovery reveals a file. Restart is offered only after successful staging
   `download()` outside `available` is a no-op; with it: `downloading` (bytes, total), then `ready`
   with `install: 'manual'` and the file name (no path); `readyFile()` gives the verified path.
 - **Scenario: download-errors-shown** — a tampered artifact: `error` `hash-mismatch` with the
-  offered version, no file left, `readyFile()` `null`; an offer whose manifest expired since the
+  offered version and `deleted: true`, no file left, `readyFile()` `null`; an offer whose manifest expired since the
   check is `stale` and requests nothing.
 - **Scenario: stale-before-ready** — a manifest that expires while its artifact downloads: the
   verified file is deleted and the state is `error` `stale`, `readyFile()` `null`.
@@ -270,7 +273,10 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   element and a whole percentage, `0` for a zero total).
 - **Scenario: update-bar-ready** — `install: 'manual'`: `updateReadyManualText`, Show file
   (`update.install`) and Dismiss; `restart`: `updateReadyRestartText`, Restart to update and Dismiss.
-- **Scenario: update-bar-error** — `UPDATE_ERROR_MESSAGES[reason]` and Dismiss; a dismissal is keyed
+- **Scenario: update-error-says-only-what-main-knows** (`update-view.test.ts`) — a file that failed its check is said to
+  have failed it against the signed release: staging can stop at its size, before any digest, so no line names the
+  checksum. "It was deleted." is added only when main saw it go, else "It may still be on this computer.".
+- **Scenario: update-bar-error** — `updateErrorText(status)` and Dismiss; a dismissal is keyed
   by the state version the error came with, so the same error after a new check shows again, even
   when the chrome never saw the states in between.
 - **Scenario: update-palette** — with a feed: "Check for Updates" (answers what the check found:
@@ -294,7 +300,7 @@ no automatic check runs mid-test); the check is the palette's "Check for Updates
 - **Scenario: no-silent-install** — with an offer on screen and time passing, the fake feed never
   sees an artifact request until Download is clicked.
 - **Scenario: tampered-artifact-shows-error** — an artifact one byte off: the Update Notice shows
-  `UPDATE_ERROR_MESSAGES['hash-mismatch']`, and no file is left in `updates/`.
+  `updateErrorText` of a deleted `hash-mismatch`, and no file is left in `updates/`.
 - **Scenario: feed-request-headers** — the manifest request Chromium sends carries only the
   allowlisted headers (`host`, `user-agent` = `updateUserAgent`, and Chromium's own `connection`,
   `accept-encoding`), no cookie, no referrer, nothing holding the install ID.

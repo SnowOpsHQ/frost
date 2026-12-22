@@ -83,6 +83,19 @@ describe('update bar view', () => {
     expect(updateBarView(state({ kind: 'ready', version: '1.3.0', install: 'restart', fileName: 'x' }))).toEqual({ kind: 'ready', key: 'ready:1.3.0', text: 'frost 1.3.0 is ready. Restart to finish updating.', canShowFile: false });
   });
 
+  test('update-error-says-only-what-main-knows', () => {
+    const text = (deleted?: boolean) => {
+      const view = updateBarView(state({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0', ...(deleted === undefined ? {} : { deleted }) }));
+      return view.kind === 'error' ? view.text : '';
+    };
+    // Staging can stop at the size, before any digest: no words about a checksum. "Deleted" only once main saw it go.
+    for (const said of [text(), text(true), text(false)]) expect(said).not.toMatch(/checksum/i);
+    expect(text(true)).toBe('The update file failed its check against the signed release, so it wasn’t used. It was deleted.');
+    expect(text(false)).toBe('The update file failed its check against the signed release, so it wasn’t used. It may still be on this computer.');
+    expect(text()).toBe(UPDATE_ERROR_MESSAGES['hash-mismatch']);
+    for (const message of Object.values(UPDATE_ERROR_MESSAGES)) expect(message).not.toMatch(/deleted|discarded/);
+  });
+
   test('update-bar-error', () => {
     for (const reason of UPDATE_ERROR_REASONS) {
       const view = updateBarView(state({ kind: 'error', reason }));
