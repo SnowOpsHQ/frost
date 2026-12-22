@@ -84,6 +84,8 @@ surface shows it yet: the Tab Strip, the Chrome Row and the Start View will.
   change, in the foreground and the background), and going back does not bring it back.
 - **Scenario: tab-summary-late-run-dropped** — an audit still being analysed when the page moves to
   another URL and back, in the foreground or the background, gives no summary and stores none.
+- **Scenario: tab-queued-audit-holds-for-a-fragment** — an audit waiting for the last page's to end is
+  neither repeated nor given more time by a fragment-only change.
 - **Scenario: tab-summary-cleared-by-a-lost-page** — a failed load and a crash clear it, and loading the
   same page again shows none until it is audited; a dropped navigation keeps it.
 - **Scenario: tab-summary-kept-for-a-fragment** — a fragment-only change keeps it and hands it over

@@ -329,7 +329,6 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     const key = target.key;
     entry.inflight = token;
     entry.queued = false;
-    entry.stale = false;
     let extraction: Promise<unknown>;
     try {
       extraction = options.extract(target.contents);
@@ -369,6 +368,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
   function request(tab: Tab, entry: Entry): void {
     const run = ++entry.run;
     const key = entry.key;
+    entry.stale = false;
     clearTimeout(entry.deadline);
     entry.deadline = setTimeout(() => {
       if (entries.get(tab.id) !== entry || entry.run !== run || entry.key !== key) return;

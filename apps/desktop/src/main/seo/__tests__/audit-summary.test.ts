@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { pageAuditSummary } from '@app/specs/audit-summary.spec';
 import { BrowserStateSchema } from '@app/specs/browser.spec';
-import { AUDIT_DEBOUNCE_MS } from '@app/specs/seo-limits.spec';
+import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { commit, FakeHostWindow, FakeTabContents, FakeTabView } from '../../../test/controller-fakes';
 import { fakeEvent } from '../../../test/electron-fake';
 import { rawSnapshot } from '../../../test/seo-fakes';
@@ -160,6 +160,29 @@ describe('audit summary on a tab', () => {
       await settle();
       expect(summaryOf(id)).toBeDefined();
     }
+  });
+
+  test('tab-queued-audit-holds-for-a-fragment', async () => {
+    const id = activeId();
+    const contents = await audit(A);
+    const readA = extract.getMockImplementation()!;
+    // A is being read again when the page goes to B, whose audit waits for it.
+    let finishA = () => {};
+    extract.mockImplementationOnce((page) => new Promise((resolve) => (finishA = () => resolve(readA(page)))));
+    controller.seo.rerun(id);
+    pushState(contents, B);
+    await settle();
+    extract.mockClear();
+    // Changes of fragment neither start B's audit over nor put its timeout off.
+    const steps = Math.ceil(EXTRACT_TIMEOUT_MS / (AUDIT_DEBOUNCE_MS * 2));
+    for (let i = 0; i < steps; i++) {
+      pushState(contents, `${B}#${i}`);
+      await settle();
+    }
+    expect(controller.seo.getAudit(id)).toMatchObject({ status: 'unavailable', reason: 'timeout' });
+    finishA();
+    await settle();
+    expect(extract).toHaveBeenCalledOnce();
   });
 
   test('tab-summary-cleared-by-a-lost-page', async () => {
