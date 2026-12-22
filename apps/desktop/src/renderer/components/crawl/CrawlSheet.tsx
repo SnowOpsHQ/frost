@@ -29,6 +29,7 @@ import {
   type CrawlRefreshMark,
   type CrawlSaid,
 } from '../../crawl-view';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { useSeqChange } from '../../hooks/useSeqChange';
 import { ChevronIcon } from '../../icons';
@@ -101,6 +102,8 @@ function useCrawlView(live: boolean): CrawlStatusView | null {
     });
     return () => {
       running = false;
+      // Opened again, the sheet waits for main's view: a run may have moved on meanwhile.
+      setView(null);
     };
   }, [live]);
   return view;
@@ -400,16 +403,10 @@ export function CrawlSheet({ tab, historySeq, onOpen }: HelpSheetProps & { reado
   const latestShownId = useRef(shownId);
   latestShownId.current = shownId;
   const say = useCallback<Say>((next, by) => setSaid((lines) => crawlSaidNext(lines, next, by, latestShownId.current)), []);
-  // The run shown was deleted with focus on its controls: focus goes to the result shown in its place, or to the
-  // form, never to the page's body, out of reach of the sheet's Esc. Focus the user has moved stays.
+  // A control went with what it did (Start, Pause, Cancel, the run shown deleted): focus goes to the result
+  // shown, or to the form.
   const sheet = useRef<HTMLDivElement>(null);
-  const wasShown = useRef(shownId);
-  const wasShownGone = wasShown.current !== null && !runs.some((run) => run.id === wasShown.current);
-  useEffect(() => {
-    wasShown.current = shownId;
-    if (!wasShownGone || (document.activeElement !== null && document.activeElement !== document.body)) return;
-    sheet.current?.querySelector<HTMLElement>(shownId === null ? '.crawl-start-url' : '.crawl-headline')?.focus();
-  }, [shownId, wasShownGone]);
+  useFocusKept(sheet, () => sheet.current?.querySelector<HTMLElement>('.crawl-headline') ?? sheet.current?.querySelector<HTMLElement>('.crawl-start-url'), open);
   const openUrl = useCallback((url: string) => void openInTab(url, { close: closeCrawl, navigate: actions.navigate }), []);
 
   const mark = useRefreshMark(open ? shown : null);

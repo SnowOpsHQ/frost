@@ -35,6 +35,8 @@ export type TelemetrySection =
       readonly toggles: readonly TelemetryToggleView[];
       /** "Saved for this run only" when main could not save the choice, else `null`. */
       readonly runOnly: string | null;
+      /** The last read failed: the switches are an earlier one's, else `null`. */
+      readonly stale: string | null;
     };
 
 const FACTS = TELEMETRY_SETTINGS_TEXT.facts;
@@ -78,5 +80,6 @@ export function telemetrySection(read: { readonly state: TelemetryState | null; 
       note: neither || state.configured[text.channel] ? null : TELEMETRY_SETTINGS_TEXT.notConfigured,
     })),
     runOnly: state.persisted ? null : TELEMETRY_SETTINGS_TEXT.runOnly,
+    stale: read.failed ? TELEMETRY_SETTINGS_TEXT.stale : null,
   };
 }

@@ -88,6 +88,13 @@ to one named test.
   telemetry switch shows `telemetry.state` and then each `setConsent` answer. Until main has answered the
   section says "Loading…" (no switches); a failed read says so and is retried with backoff. A button
   whose call runs is `aria-disabled` (focus stays on it); nothing changes on screen until main answered.
+  A read that fails after a good one keeps what it showed and says it may be out of date (Telemetry, History,
+  Data sources, Locations).
+- **Focus outlives its control.** A button that goes with what it did (Connect, Cancel, Sign out, Try again)
+  gives focus to its section's heading, never to the page's body, out of reach of Esc; focus the user has
+  moved stays (`hooks/useFocusKept.ts`).
+- **An error says no more than was recorded.** `network` is also a server's 5xx or 429, and `cancelled` any
+  error the browser came back with, so neither message names one cause.
 - **Telemetry copy is derived from what can be sent.** Usage lists every `SPAN_ATTRIBUTE_ALLOWLIST` key
   in plain words (`SPAN_ATTRIBUTE_WORDS`); errors list what `SCRUB_RULES` remove (`SCRUB_RULE_WORDS`).
   The receiving server seeing the IP address, as with any request, is said once for both.
@@ -119,7 +126,7 @@ to one named test.
 - `telemetry-view-two-toggles-default-off` — usage and errors, each with what is sent, off by default; the line above both says once that the server sees the IP address.
 - `telemetry-view-copy-follows-allowlist` — the usage copy names every `SPAN_ATTRIBUTE_ALLOWLIST` key's words and the errors copy every `SCRUB_RULE_IDS` value's; the word tables have exactly those keys.
 - `telemetry-view-reflects-main` — the switches show `consent` exactly; before main's first answer the section is "Loading…" with no switches.
-- `telemetry-view-read-failure` — a failed read shows an error with no switches; retries back off (`settingsRetryDelay`).
+- `telemetry-view-read-failure` — a failed read shows an error with no switches; retries back off (`settingsRetryDelay`); one after a good read keeps the switches and says they may be out of date.
 - `telemetry-view-not-configured` — a channel this build has no endpoint for says nothing is sent (the switch still works, the note describes it); with neither configured the line above both says it once and neither switch does.
 - `telemetry-switch-is-described` (`settings-telemetry.test.ts`) — each switch is described by every fact, its own note and the line on both, which stands before the first switch.
 - `telemetry-note-is-quiet` (`settings-telemetry.test.ts`) — the "no endpoint" note is muted text in the switch's description, not a notice; the run-only note stays a notice.
@@ -142,6 +149,7 @@ to one named test.
 - `settings-request-lands-on-a-shown-section` — a request for a shown section lands there; one for a left-out section lands on the first shown one.
 - `settings-section-in-view` — the last heading at or above a third of the visible height is current, the first while none is, the last at the end of the scroll; content that does not scroll keeps the first.
 - `settings-sheet-leaves-out-unconfigured` — with accounts `unconfigured` and Search Console not `configured`, the sheet has no Account or Search Console entry or section; the gear's request lands on Appearance (current, its heading focused); a request for Search Console does too.
+- `settings-focus-outlives-its-control` — Connect, Cancel, Disconnect and Sign in, each gone once main answered: focus is on the section's heading; focus moved to the list meanwhile stays there.
 - `settings-nav-follows-the-request` — a request marks its section current (`aria-current="true"` on it alone), and a click in the list marks the clicked one.
 - `settings-nav-survives-a-section-leaving` — scrolled (not asked) to Search Console while main has not answered, then main says Search Console is not configured: with no scroll, exactly one shown section is current.
 - `settings-nav-keeps-a-request-through-layout` — Locations asked for near the end of the content; Search Console then left out (the content shorter, its scroll clamped) and the content resized (clamped again): Locations stays current through both scrolls the layout caused; a scroll by the user afterwards hands the list back to the section in view.

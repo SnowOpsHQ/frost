@@ -294,9 +294,10 @@ export type CrawlRunState = (typeof CRAWL_RUN_STATES)[number];
  * - `user`: the user paused or cancelled it;
  * - `quit`: frost quit while it ran (paused);
  * - `interrupted`: start-up found it `running` or `queued` (paused);
- * - `slow-down`: `CRAWL_LIMITS.backoffAfter` 429 / 503 answers in a row (paused; "The site asked frost
- *   to slow down"); a run paused so before its start URL completed paused while seeding sitemaps, and its
- *   Resume does not seed again (council review round 4, item N2);
+ * - `slow-down`: `CRAWL_LIMITS.backoffAfter` 429 / 503 answers in a row, or a new host past
+ *   `CRAWL_LIMITS.maxPacedHosts` (paused; `CRAWL_SLOW_DOWN_MESSAGE`); a run paused so before its start URL
+ *   completed paused while seeding sitemaps, and its Resume does not seed again (council review round 4,
+ *   item N2);
  * - `max-pages`: done with `maxPages` recorded and URLs still queued (a page recorded before a stop
  *   and still queued is replayed and completed first: the cap holds back new pages only; council
  *   review round 2, item E);
@@ -317,8 +318,8 @@ export type CrawlRunState = (typeof CRAWL_RUN_STATES)[number];
 export const CRAWL_RUN_REASONS = ['user', 'quit', 'interrupted', 'slow-down', 'max-pages', 'project-deleted', 'error', 'robots-unreachable'] as const;
 export type CrawlRunReason = (typeof CRAWL_RUN_REASONS)[number];
 
-/** What the paused message says for `slow-down`. */
-export const CRAWL_SLOW_DOWN_MESSAGE = 'The site asked frost to slow down.' as const;
+/** What the paused message says for `slow-down` (either cause: the run records one reason for both). */
+export const CRAWL_SLOW_DOWN_MESSAGE = 'The site asked frost to slow down, or too many hosts were waiting their turn.' as const;
 
 /** What the paused message says for `robots-unreachable` (council review round 2, item D). */
 export const CRAWL_ROBOTS_UNREACHABLE_MESSAGE = "frost could not read the site's robots.txt. Resume to try again." as const;

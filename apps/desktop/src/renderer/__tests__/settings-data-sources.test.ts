@@ -411,4 +411,47 @@ describe('settings data sources section', () => {
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="data-sources-retry"]')!.click());
     expect(host.querySelectorAll('[data-testid="data-source"]')).toHaveLength(DATA_PROVIDERS.length);
   });
+
+  test('settings-data-sources-stale-read-is-said', async () => {
+    main.status = view('os', { dataforseo: { available: true, partial: true }, serpapi: { available: true, hasKey: true }, serper: { available: true, hasKey: true } });
+    main.serp = { provider: 'serpapi', choices: ['serpapi', 'serper'] };
+    await render();
+    const note = () => host.querySelector('[data-testid="data-sources-read-failed"]');
+    expect(note()).toBeNull();
+    // Stored, and the read after it failed: the rows are the last ones read, and the section says so. The row
+    // asks for no other half: whether one is missing was not read.
+    main.readFails = 1;
+    type(row('dataforseo').querySelector<HTMLInputElement>('[data-field="password"]')!, PASSWORD);
+    await act(async () => inside('dataforseo', 'data-source-save').click());
+    expect(note()!.textContent).toBe(TEXT.stale);
+    expect(inside('dataforseo', 'data-source-message').textContent).toBe(TEXT.setKeyResults.stored);
+    expect(host.querySelectorAll('[data-testid="data-source"]')).toHaveLength(DATA_PROVIDERS.length);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="data-sources-retry"]')!.click());
+    expect(note()).toBeNull();
+    expect(inside('dataforseo', 'data-source-key-state').textContent).toBe(TEXT.keySet);
+  });
+
+  test('settings-data-sources-keeps-focus', async () => {
+    main.status = view('os', { serpapi: { available: true, hasKey: true }, serper: { available: true, hasKey: true } });
+    main.serp = { provider: null, choices: ['serpapi', 'serper'] };
+    await render();
+    let release!: () => void;
+    // The clear's confirmation goes: focus is on Clear while main answers.
+    main.holdNextRead = new Promise<void>((resolve) => (release = resolve));
+    await act(async () => inside('serper', 'data-source-clear').click());
+    inside('serper', 'data-source-clear-confirm').focus();
+    await act(async () => inside('serper', 'data-source-clear-confirm').click());
+    expect(document.activeElement).toBe(inside('serper', 'data-source-clear'));
+    await act(async () => release());
+    // The select stays focusable while its choice is stored.
+    main.holdNextRead = new Promise<void>((resolve) => (release = resolve));
+    const select = host.querySelector<HTMLSelectElement>('[data-testid="data-sources-serp-provider"]')!;
+    select.focus();
+    select.value = 'serper';
+    await act(async () => select.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(select.disabled).toBe(false);
+    expect(select.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => release());
+    expect(select.getAttribute('aria-disabled')).toBeNull();
+  });
 });

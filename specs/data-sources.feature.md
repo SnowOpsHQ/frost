@@ -196,6 +196,16 @@ Scenario: settings-data-sources-serp-choice
   Then main stores it (`DATA_SERP_PROVIDER_KEY`), refusing a vendor whose gate is closed
   (`unavailable`) or that has no key (`no-key`)
 
+Scenario: settings-data-sources-stale-read-is-said
+  Given the section was read once
+  When a read after a change fails
+  Then the rows stay as last read, the section says they may be out of date (`stale`) and offers "Try again"
+  And a saved DataForSEO half says "Key saved." only: whether the other is missing was not read
+
+Scenario: settings-data-sources-keeps-focus
+  When "Remove key" is pressed, focus goes to Clear while main answers
+  And the "Check via API uses" select stays focusable while its choice is stored (`aria-disabled`)
+
 ## Check via API (Task 4)
 
 Plan: Task 4, Decision 7 (API results become ordinary readings in Phase 10's store), Decision 4

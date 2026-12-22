@@ -337,25 +337,33 @@ export function pageLabel(url: string, startUrl: string): string {
   return page !== null && page.origin === parseWebUrl(startUrl)?.origin ? `${page.pathname}${page.search}` : url;
 }
 
-const OUTCOME_TEXT: Readonly<Record<Exclude<CrawlPageOutcome, 'crawled'>, string>> = {
-  'not-html': 'Not an HTML page, not checked',
+/**
+ * Each outcome, true in every case that records it (`main/crawl/fetch.ts`, `crawler.ts`). A pair: refused
+ * before its request (no status), or as a redirect (the redirect's own status). `blocked-by-robots` is also
+ * a robots.txt that could not be parsed in time; `private-redirect` also a private start sent off its origin.
+ */
+const OUTCOME_TEXT: Readonly<Record<Exclude<CrawlPageOutcome, 'crawled'>, string | readonly [initial: string, redirect: string]>> = {
+  'not-html': 'Not served as HTML, not checked',
   'parse-failed': 'Its HTML could not be checked',
   redirected: 'Redirects to another host, not checked',
-  'blocked-by-robots': 'Blocked by robots.txt, not checked',
-  'out-of-scope': 'Redirects out of the crawl’s scope, not followed',
-  'private-redirect': 'Redirects to a private address, not followed',
-  'robots-unreachable': 'Its robots.txt could not be read, not checked',
+  'blocked-by-robots': ['robots.txt blocks it or could not be checked, not requested', 'Redirects to a page robots.txt blocks or could not be checked for, not followed'],
+  'out-of-scope': ['Outside the crawl’s scope, not requested', 'Redirects out of the crawl’s scope, not followed'],
+  'private-redirect': 'Redirects to or from a private address, not followed',
+  'robots-unreachable': ['Its robots.txt could not be read, not requested', 'Redirects to a page whose robots.txt could not be read, not followed'],
   'private-address': 'A private address, not requested',
   'too-many-redirects': 'Too many redirects',
   'bad-redirect': 'Redirects to an address that cannot be used',
   'no-location': 'Redirects without saying where',
-  unreachable: 'Could not be reached',
-  timeout: 'Did not answer in time',
+  unreachable: 'Could not be fetched, not checked',
+  timeout: 'Timed out, not checked',
 };
 
 /** Why a page has nothing to show for itself (`null`: it was checked). */
 export function pageOutcomeText(row: Pick<CrawlPageListRow, 'outcome' | 'status' | 'score'>): string | null {
-  if (row.outcome !== 'crawled') return OUTCOME_TEXT[row.outcome];
+  if (row.outcome !== 'crawled') {
+    const text = OUTCOME_TEXT[row.outcome];
+    return typeof text === 'string' ? text : text[row.status === null ? 0 : 1];
+  }
   if (row.score !== null || row.status === null || row.status < 400) return null;
   return row.status < 500 ? 'Client error, not checked' : 'Server error, not checked';
 }

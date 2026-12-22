@@ -120,6 +120,8 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
   checked choice is main's answer (a cancelled change reverts, with a note); a failed first read
   shows an error with "Try again", never "Loading…" for ever. The retentions are one radio group named
   by its visible label "Keep history for", in one row card with it (a segmented control).
+- **Scenario: settings-history-saved-but-not-read-again** — a change main stored but whose settings could
+  not be read back says so (`savedUnread`): what is checked is the last read.
 - **Scenario: history-project-filter-and-clear-hour** (e2e `browser-polish.e2e.ts`) — with a project
   holding one visited page, the project filter lists only it; "Last hour" asks in main, Cancel keeps
   the rows, Clear removes them.

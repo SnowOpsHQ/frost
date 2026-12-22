@@ -3,6 +3,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } 
 import type { TabState } from '@app/specs/browser.spec';
 import type { AccountState, AccountStatus } from '@app/specs/account-state.schema';
 import { ACCOUNT_SETTINGS_TEXT, SETTINGS_GROUPS, SETTINGS_SECTIONS, SETTINGS_TITLE, settingsLanding, settingsSectionInView, settingsSectionsShown, type SettingsSectionId } from '@app/specs/account-settings.spec';
+import { useFocusKept } from './hooks/useFocusKept';
 import { CloseIcon } from './icons';
 import { actions } from './ipc';
 import { registerPaletteActions, watchPaletteInputs } from './palette/registry';
@@ -65,6 +66,8 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
 }) {
   const sheet = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  // A control went with what it did (Connect, Try again): focus goes to its section's heading.
+  useFocusKept(sheet, (near) => (near.closest('.settings-section') ?? sheet.current)?.querySelector<HTMLElement>('.settings-section-title'));
   // The section the list marks: the one asked for, then the one in view as the content scrolls.
   const [current, setCurrent] = useState(section);
   // Where the content was scrolled to by the last request (`null` once scrolled since): until then the

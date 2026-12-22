@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Spec: specs/screenshot.spec.ts (ScreenshotEntry: type only)
-// Acceptance: specs/screenshot.feature.md (Editing: screenshot-editor-head, screenshot-editor-rounded-preview)
+// Acceptance: specs/screenshot.feature.md (Editing: screenshot-editor-head, screenshot-editor-rounded-preview,
+// screenshot-editor-keeps-focus)
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
@@ -32,6 +33,86 @@ test('screenshot-editor-head', async () => {
   closeScreenshotEditor();
   act(() => root.unmount());
   host.remove();
+});
+
+test('screenshot-editor-keeps-focus', async () => {
+  shots.image = 'data:image/jpeg;base64,AA==';
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 800;
+      naturalHeight = 600;
+      onload: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    },
+  );
+  const context = new Proxy({} as Record<string, unknown>, { get: (target, key: string) => target[key] ?? (() => undefined) });
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => context) as never);
+  const toDataURL = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,iVBORw0KGgo=');
+  HTMLCanvasElement.prototype.setPointerCapture ??= () => undefined;
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(createElement(ScreenshotEditorSheet)));
+  await act(async () => void openScreenshotEditor({ id: 'shot-3', width: 800, height: 600, kind: 'viewport', takenAt: '2026-12-22T10:00:00.000Z' } as unknown as ScreenshotEntry));
+  await act(async () => undefined);
+  const q = (testId: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)!;
+  const editor = q('screenshot-editor');
+  const canvas = q('screenshot-editor-canvas');
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600, x: 0, y: 0, right: 800, bottom: 600, toJSON: () => null }) as DOMRect;
+  const at = (type: string, x: number, y: number) => act(async () => void canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y })));
+  const press = async (testId: string) => {
+    q(testId).focus();
+    await act(async () => q(testId).click());
+  };
+  const key = (init: KeyboardEventInit) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })));
+  await press('screenshot-editor-tool-crop');
+  await at('pointerdown', 100, 100);
+  await at('pointermove', 400, 300);
+  await at('pointerup', 400, 300);
+  // Clear crop goes with its crop: focus is on the editor, whose shortcuts still work.
+  await press('screenshot-editor-uncrop');
+  expect(q('screenshot-editor-uncrop')).toBeNull();
+  expect(document.activeElement).toBe(editor);
+  await key({ key: 'z', ctrlKey: true });
+  expect(q('screenshot-editor-uncrop')).not.toBeNull();
+  // So it does when a shortcut takes the button away.
+  q('screenshot-editor-uncrop').focus();
+  await key({ key: 'z', ctrlKey: true });
+  expect(q('screenshot-editor-uncrop')).toBeNull();
+  expect(document.activeElement).toBe(editor);
+  // Nothing left to redo, then to undo.
+  await press('screenshot-editor-redo');
+  expect(document.activeElement).toBe(q('screenshot-editor-redo'));
+  await press('screenshot-editor-redo');
+  expect(q('screenshot-editor-redo').disabled).toBe(true);
+  expect(document.activeElement).toBe(editor);
+  await press('screenshot-editor-undo');
+  expect(document.activeElement).toBe(q('screenshot-editor-undo'));
+  await press('screenshot-editor-undo');
+  expect(q('screenshot-editor-undo').disabled).toBe(true);
+  expect(document.activeElement).toBe(editor);
+  // Saving: Save keeps focus, drawn disabled, and saves once.
+  let saved: (answer: { status: string }) => void = () => undefined;
+  shots.saveEdit.mockClear();
+  shots.saveEdit.mockImplementationOnce(() => new Promise((resolve) => (saved = resolve)));
+  await press('screenshot-editor-save');
+  expect(q('screenshot-editor-save').disabled).toBe(false);
+  expect(q('screenshot-editor-save').getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(q('screenshot-editor-save'));
+  await press('screenshot-editor-save');
+  expect(shots.saveEdit).toHaveBeenCalledTimes(1);
+  await act(async () => saved({ status: 'saved' }));
+  expect(q('screenshot-editor-save').getAttribute('aria-disabled')).toBeNull();
+  await key({ key: 'Escape' });
+  expect(host.querySelector('[data-testid="screenshot-editor"]')).toBeNull();
+  act(() => root.unmount());
+  host.remove();
+  getContext.mockRestore();
+  toDataURL.mockRestore();
+  vi.unstubAllGlobals();
 });
 
 test('screenshot-editor-rounded-preview', async () => {

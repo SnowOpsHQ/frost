@@ -243,4 +243,8 @@ test('ai-answers-narrow-window', async () => {
   await expect(row.getByRole('rowheader')).toHaveCount(1);
   await expect(view().getByRole('columnheader')).toHaveCount(3);
   expect(await page.locator('.help-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  // No domain watched: the place gives way to how many sources there are.
+  await page.getByTestId('ai-answers-watch').fill('');
+  await expect(page.getByTestId('ai-answers-position').first().getByText(/^\d+ sources?$/)).toBeVisible();
+  await expect(page.getByTestId('ai-answers-position').first().getByText('—')).toBeHidden();
 });

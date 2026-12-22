@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { AI_ANSWER_RETENTION_LABELS, AI_ANSWER_RETENTIONS, AI_ANSWERS_LIMITS, AI_ANSWERS_VIEW_TEXT as TEXT, aiAnswerRetentionDeletes, type AiAnswerRetention } from '@app/specs/ai-answers.spec';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
 import type { AiAnswerRecord, AiAnswerSummary, AiAnswersView } from '@app/specs/ai-answers.schema';
 import { AI_SEARCH_VIA_SETTINGS, type AiSearchEngine, type AiSearchViaSetting } from '@app/specs/ai-search.spec';
 import { aiAnswersPaletteSources } from '../../ai-answers-palette';
 import { askControl, citationRows, citedHeadline, engineCaveat, engineChoices, engineLabel, engineNote, engineShortLabel, engineToAsk, marksShown, openInTab, positionText, runAnswerText, settingResultText, sourceMarks, sourcesText, viaChoiceDisabled, watchedDomainOf, whenText } from '../../ai-answers-view';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { useSeqChange } from '../../hooks/useSeqChange';
 import { ChevronIcon } from '../../icons';
@@ -207,7 +209,13 @@ function AnswerRow({ row, watched, open, onToggle, children }: { readonly row: T
           </span>
         </td>
         <td className="ai-answers-position" data-testid="ai-answers-position">
-          {position ?? '—'}
+          {position ?? (
+            <>
+              <span className="ai-answers-position-none">—</span>
+              {/* Narrow: the sources column is left out, so their count stands here. */}
+              <span className="ai-answers-position-count">{sourcesText(marks.length)}</span>
+            </>
+          )}
         </td>
         <td className="ai-answers-chevron">
           <ChevronIcon />
@@ -226,6 +234,11 @@ function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; 
   // A retention that deletes now (shorter, or off) waits here until confirmed, like Delete all.
   const [pending, setPending] = useState<AiAnswerRetention | null>(null);
   const select = useRef<HTMLSelectElement>(null);
+  // The question opens on the way back.
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (pending !== null) keep.current?.focus();
+  }, [pending]);
   const chatNoteId = useId();
   if (view === null) return null;
   const setting = async (result: Promise<string | null>) => {
@@ -246,7 +259,7 @@ function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; 
   };
   return (
     <section className="ai-answers-section" aria-labelledby="ai-answers-settings-title">
-      <h2 className="ai-answers-section-title" id="ai-answers-settings-title">
+      <h2 className="ai-answers-section-title" id="ai-answers-settings-title" tabIndex={-1}>
         {TEXT.settingsTitle}
       </h2>
       <div className="ai-answers-settings-form">
@@ -294,7 +307,7 @@ function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; 
           <button type="button" className="panel-button ai-answers-danger" data-testid="ai-answers-retention-confirm" onClick={() => saveRetention(pending)}>
             <span>{TEXT.retentionChange}</span>
           </button>
-          <button type="button" className="panel-button" data-testid="ai-answers-retention-keep" onClick={answered}>
+          <button ref={keep} type="button" className="panel-button" data-testid="ai-answers-retention-keep" onClick={answered}>
             <span>{TEXT.keep}</span>
           </button>
         </span>
@@ -331,7 +344,12 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   const [rows, setRows] = useState<AiAnswerSummary[]>([]);
   const [more, setMore] = useState(false);
   const [total, setTotal] = useState(0);
+  /** Whether the list was ever read since the sheet opened, and whether its last read failed. */
+  const [listRead, setListRead] = useState({ ever: false, failed: false });
+  /** The answer open in the table. */
   const [shown, setShown] = useState<Shown | null>(null);
+  /** The last question's answer, open or not: with keeping off nothing else holds it. */
+  const [latest, setLatest] = useState<Shown | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [watch, setWatch] = useState('');
   const confirmAll = useInlineConfirm();
@@ -351,7 +369,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   const show = useCallback(async (id: number) => {
     const record = await aiAnswersActions.get(id);
     if (record !== null) setShown(record);
-    else setStatus('That answer is no longer kept.');
+    else setStatus(TEXT.answerUnread);
   }, []);
 
   const say = useCallback((text: string | null, take = false) => {
@@ -367,9 +385,12 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
 
   const load = useCallback(async () => {
     const [nextView, page] = await Promise.all([aiAnswersActions.view(), aiAnswersActions.list({ limit: AI_ANSWERS_LIMITS.defaultPageSize })]);
-    setView(nextView);
+    // A failed read keeps what was read before, and says so.
+    if (nextView !== null) setView(nextView);
+    else setStatus(TEXT.settingsUnread);
+    setListRead((was) => ({ ever: was.ever || page !== null, failed: page === null }));
     if (page === null) {
-      setStatus('The AI answers could not be read.');
+      setStatus(TEXT.listUnread);
       return;
     }
     setRows(page.rows);
@@ -381,7 +402,10 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   /** Read again by hand, or after a setting that may have deleted some: an open answer no longer listed closes. */
   const refresh = async () => {
     const page = await load();
-    if (page !== undefined) setShown((was) => (was === null || was.id === null || page.rows.some((row) => row.id === was.id) ? was : null));
+    if (page === undefined) return;
+    const listed = (was: Shown | null) => (was === null || was.id === null || page.rows.some((row) => row.id === was.id) ? was : null);
+    setShown(listed);
+    setLatest(listed);
   };
 
   // Each open request: the other sheets close (one at a time); the answers are read again.
@@ -405,6 +429,17 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
       else setShown(null);
     });
   }, [open, request, load, show]);
+  // Closed: the last answer goes with the sheet, and the next opening waits for its own reads.
+  useEffect(() => {
+    if (open) return;
+    setView(null);
+    setRows([]);
+    setMore(false);
+    setTotal(0);
+    setListRead({ ever: false, failed: false });
+    setShown(null);
+    setLatest(null);
+  }, [open]);
   // Another sheet opening closes this one.
   useEffect(() => onSettingsOpened(closeAiAnswers), []);
   useEffect(() => onScreenshotEditorOpened(closeAiAnswers), []);
@@ -424,11 +459,18 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   const showMore = async () => {
     const last = rows[rows.length - 1];
     if (last === undefined) return;
+    const waits = focusWaits();
     const page = await aiAnswersActions.list({ beforeId: last.id, limit: AI_ANSWERS_LIMITS.defaultPageSize });
-    if (page === null) return setStatus('The AI answers could not be read.');
-    setRows((was) => [...was, ...page.rows.filter((row) => !was.some((seen) => seen.id === row.id))]);
-    setMore(page.more);
-    setTotal(page.total);
+    if (page === null) return setStatus(TEXT.listUnread);
+    const drawn = answers.current?.querySelectorAll('.ai-answers-pick').length ?? 0;
+    const waiting = waits();
+    flushSync(() => {
+      setRows((was) => [...was, ...page.rows.filter((row) => !was.some((seen) => seen.id === row.id))]);
+      setMore(page.more);
+      setTotal(page.total);
+    });
+    // The last ones: Show more is gone, so focus goes on to the first of them.
+    if (waiting && !page.more) answers.current?.querySelectorAll<HTMLElement>('.ai-answers-pick')[drawn]?.focus();
   };
 
   const deleteOne = async (id: number) => {
@@ -436,7 +478,10 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     const waits = focusWaits();
     const ok = await aiAnswersActions.delete(id);
     say(ok ? 'Answer deleted.' : 'The answer could not be deleted.', waits());
-    if (ok) setShown(null);
+    if (ok) {
+      setShown(null);
+      setLatest((was) => (was?.id === id ? null : was));
+    }
     await load();
   };
 
@@ -446,14 +491,28 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     const waits = focusWaits();
     const ok = await aiAnswersActions.deleteAll();
     say(ok ? 'Every kept AI answer was deleted.' : 'The answers could not be deleted.', waits());
-    if (ok) setShown((was) => (was !== null && was.id !== null ? null : was));
+    if (ok) {
+      const unkept = (was: Shown | null) => (was !== null && was.id !== null ? null : was);
+      setShown(unkept);
+      setLatest(unkept);
+    }
     await load();
   };
 
+  const sheet = useRef<HTMLDivElement>(null);
+  // A control went with what it did: focus goes to the heading of its part, or to the question.
+  useFocusKept(sheet, (near) => (near.closest('.ai-answers-foot') !== null ? sheet.current?.querySelector<HTMLElement>('.ai-answers-question') : (near.closest('.ai-answers-section')?.querySelector('h2') ?? statusLine.current)), open);
+
   if (!open) return null;
   const table: TableRow[] = rows.map(({ id, query, engine, createdAt, citedHosts }) => ({ id, query, engine, createdAt, hosts: citedHosts }));
-  // The answer shown but not in the list yet (not kept, or newer than the list) has a row of its own on top.
-  if (shown !== null && (shown.id === null || shown.id > (rows[0]?.id ?? 0))) table.unshift({ id: shown.id, query: shown.query, engine: shown.engine, createdAt: shown.createdAt, hosts: citationRows(shown.citations, null).map((row) => row.host) });
+  // The last answer, while it is not in the list (not kept, or newer than the list), has a row of its own on top.
+  const unlisted = latest !== null && (latest.id === null || latest.id > (rows[0]?.id ?? 0)) ? latest : null;
+  if (unlisted !== null) table.unshift({ id: unlisted.id, query: unlisted.query, engine: unlisted.engine, createdAt: unlisted.createdAt, hosts: citationRows(unlisted.citations, null).map((row) => row.host) });
+  const toggle = (id: number | null, isOpen: boolean) => {
+    if (isOpen) setShown(null);
+    else if (unlisted !== null && unlisted.id === id) setShown(unlisted);
+    else if (id !== null) void show(id);
+  };
   return (
     <HelpSheetFrame
       testId="ai-answers-view"
@@ -472,21 +531,26 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
         </div>
       }
     >
-      <div className="ai-answers">
+      <div ref={sheet} className="ai-answers">
         <p ref={statusLine} className="ai-answers-status" role="status" aria-live="polite" tabIndex={-1} data-testid="ai-answers-status">
           {status}
         </p>
         <div className="ai-answers-panel" hidden={panel !== 'answers'}>
           <section className="ai-answers-section" aria-labelledby="ai-answers-list-title">
             <div className="ai-answers-row ai-answers-row-spread">
-              <h2 className="ai-answers-headline" id="ai-answers-list-title" data-testid="ai-answers-headline">
-                {view === null ? TEXT.answersTitle : citedHeadline(rows, { more, total }, watched)}
+              <h2 className="ai-answers-headline" id="ai-answers-list-title" tabIndex={-1} data-testid="ai-answers-headline">
+                {listRead.ever ? citedHeadline(rows, { more, total }, watched) : TEXT.answersTitle}
               </h2>
               <label className="ai-answers-field ai-answers-field-inline">
                 <span>{TEXT.watchLabel}</span>
                 <input className="ai-answers-input" data-testid="ai-answers-watch" type="text" maxLength={AI_ANSWERS_LIMITS.maxDomainChars} placeholder={TEXT.watchPlaceholder} value={watch} onChange={(event) => setWatch(event.target.value)} />
               </label>
             </div>
+            {listRead.ever && listRead.failed ? (
+              <p className="ai-answers-note" data-testid="ai-answers-list-stale">
+                {TEXT.listStale}
+              </p>
+            ) : null}
             {table.length > 0 ? (
               <table ref={answers} className="ai-answers-table">
                 <thead>
@@ -504,7 +568,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
                   {table.map((row) => {
                     const isOpen = shown !== null && shown.id === row.id;
                     return (
-                      <AnswerRow key={row.id ?? 'unkept'} row={row} watched={watched} open={isOpen} onToggle={() => (isOpen ? setShown(null) : row.id !== null && void show(row.id))}>
+                      <AnswerRow key={row.id ?? 'unkept'} row={row} watched={watched} open={isOpen} onToggle={() => toggle(row.id, isOpen)}>
                         {isOpen ? <AiAnswer answer={shown} watched={watched} onOpenUrl={openUrl} onDelete={shown.id === null ? undefined : () => void deleteOne(shown.id!)} /> : null}
                       </AnswerRow>
                     );
@@ -554,6 +618,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
             onAnswer={(answer, take) => {
               if (take) takes.current = 'answer';
               setShown(answer);
+              setLatest(answer);
               if (answer.id === null) setStatus(view?.retention === 'off' ? TEXT.shownNotKept : TEXT.notKept);
               void load();
             }}

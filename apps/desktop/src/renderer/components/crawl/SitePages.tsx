@@ -162,6 +162,8 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
   const filter = (change: { readonly [K in keyof CrawlPageFilter]?: CrawlPageFilter[K] | undefined }) => setQuery((was) => pagesQueryWith(was, { filter: change }));
   const { status, indexable, finding, depth, linksCut } = query.filter;
   const counts = statusCounts(summary?.statuses ?? []);
+  /** A chip's count, once the run's have been read. */
+  const countOf = (pages: number) => (summary === null ? {} : { count: String(pages) });
   const robots = robotsSummary(summary?.robots ?? []);
   // Asked again another way: the last answer's rows keep their room, unseen, until its own come (so the
   // sheet does not jump, and Next keeps its place and focus). A failure is not kept.
@@ -174,11 +176,11 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
     <section className="crawl-pages" aria-label={CRAWL_VIEW_TEXT.pagesTab}>
       <div className="crawl-toolbar" role="group" aria-label="Filter and sort pages">
         <ChipGroup label={CRAWL_PAGE_FILTER_LABELS.status}>
-          <Chip pressed={status === undefined} count={String(counts.total)} data-testid="crawl-filter-status" data-status="all" onClick={() => filter({ status: undefined })}>
+          <Chip pressed={status === undefined} {...countOf(counts.total)} data-testid="crawl-filter-status" data-status="all" onClick={() => filter({ status: undefined })}>
             All
           </Chip>
           {CRAWL_STATUS_CLASSES.filter((value) => counts.classes.has(value) || status === value).map((value) => (
-            <Chip key={value} pressed={status === value} count={String(counts.classes.get(value) ?? 0)} data-testid="crawl-filter-status" data-status={value} onClick={() => filter({ status: value })}>
+            <Chip key={value} pressed={status === value} {...countOf(counts.classes.get(value) ?? 0)} data-testid="crawl-filter-status" data-status={value} onClick={() => filter({ status: value })}>
               {STATUS_LABELS[value]}
             </Chip>
           ))}
@@ -258,8 +260,9 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
             <p className="crawl-note" data-testid="crawl-robots">
               {robots.text}
             </p>
+            {/* At an end the button stays focusable: pressing it may have got there. */}
             {paging.prev !== null || paging.next !== null ? (
-              <button type="button" className="panel-button" data-testid="crawl-prev" disabled={paging.prev === null} onClick={() => paging.prev !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.prev! }))}>
+              <button type="button" className="panel-button" data-testid="crawl-prev" aria-disabled={paging.prev === null || undefined} onClick={() => paging.prev !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.prev! }))}>
                 <span>Previous</span>
               </button>
             ) : null}
@@ -267,7 +270,7 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
               {pending ? 'Loading pages…' : paging.text}
             </span>
             {paging.prev !== null || paging.next !== null ? (
-              <button type="button" className="panel-button" data-testid="crawl-next" disabled={paging.next === null} onClick={() => paging.next !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.next! }))}>
+              <button type="button" className="panel-button" data-testid="crawl-next" aria-disabled={paging.next === null || undefined} onClick={() => paging.next !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.next! }))}>
                 <span>Next</span>
               </button>
             ) : null}

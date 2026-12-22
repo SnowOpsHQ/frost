@@ -192,6 +192,12 @@ export const AI_ANSWERS_VIEW_TEXT = {
   sourcesColumn: 'Sources',
   positionColumn: 'Your position',
   noAnswers: 'No AI answers kept yet.',
+  /** The kept answers could not be read. */
+  listUnread: 'The AI answers could not be read.',
+  /** Beside answers read earlier, until a read works again. */
+  listStale: 'The last read failed, so these answers may be out of date.',
+  settingsUnread: 'The AI answer settings could not be read.',
+  answerUnread: 'That answer could not be read. It may no longer be kept.',
   more: 'Show more',
   refresh: 'Refresh',
   delete: 'Delete',

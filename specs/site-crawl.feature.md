@@ -660,6 +660,13 @@ SL-096/097. Spec: `CRAWL_WATCH`, `CRAWL_STATUS_CLASSES`, `CRAWL_INDEXABLE_FILTER
 - **robots.txt once.** When every page of the run has the same two verdicts, one line under the table
   says them. Otherwise that line counts the pages both agents may fetch, and each other page carries its
   two verdicts.
+- **An outcome says no more than was recorded.** One reason often covers several cases (`blocked-by-robots` is
+  also a robots.txt that could not be parsed in time; `private-redirect` also a private start sent off its
+  origin; `slow-down` also too many hosts waiting), so its words hold for all of them. A page refused before its
+  request has no status, a refused redirect has the redirect's: where the reason can be either, the words differ.
+- **Focus outlives its control.** Start, Pause, Cancel and Delete run go or are disabled by what they do; focus on them
+  then goes to the run's heading, or to the start address with no run (`hooks/useFocusKept.ts`). Previous and Next stay
+  focusable at an end (`aria-disabled`). Focus the user has moved stays.
 - **Nothing under a run or a filter it is not about.** Why an action on a run was refused shows
   with that run only; an answer that comes after another run was chosen is not shown under it. Rows show only under the
   filter, sort and page they answer: until the next answer the table and its range say "Loading pages…". When the
@@ -753,8 +760,10 @@ SL-096/097. Spec: `CRAWL_WATCH`, `CRAWL_STATUS_CLASSES`, `CRAWL_INDEXABLE_FILTER
 - `crawl-view-headline` — the heading for one error code, several, no answer, no error and no page yet;
   one page reads as one.
 - `crawl-view-page-text` — a page's path or, off the start URL's origin, its whole address; what stands for a
-  missing title (each outcome, a client and a server error; `parse-failed`, which also stands for a failed
+  missing title (a client and a server error; `parse-failed`, which also stands for a failed
   audit and a refused job, only says that the HTML could not be checked); findings worst first with their severity in words.
+- `crawl-view-outcome-says-what-was-recorded` — every outcome has words; `blocked-by-robots`, `out-of-scope` and
+  `robots-unreachable` tell a refused redirect from a page never requested, by the status.
 - `crawl-view-options-summary` — the options button's words for the form's values.
 - `crawl-view-robots-verdicts-and-refresh` — the robots.txt line for a run whose pages agree and for one
   whose pages do not; the `frost-crawl` and Googlebot verdicts of one page; `refreshDelay` reads again at once for another run or state, at most every
@@ -776,6 +785,11 @@ SL-096/097. Spec: `CRAWL_WATCH`, `CRAWL_STATUS_CLASSES`, `CRAWL_INDEXABLE_FILTER
 - `crawl-sheet-rows-answer-their-query` — another filter hides the rows and the range until its answer comes; the
   control keeps focus.
 - `crawl-sheet-stale-summary-is-marked` — a failed read after a good one marks the counts it leaves.
+- `crawl-sheet-counts-wait-for-the-summary` — the chips have no count until the run's are read, nor when that read
+  fails; after a good read a failed one keeps them.
+- `crawl-sheet-focus-outlives-its-control` — Start, Pause and Cancel, each gone or disabled once the run moved on: focus
+  is on the heading.
+- `crawl-sheet-last-page-keeps-focus-on-next` — Next at the last page keeps focus and asks for nothing more.
 - `crawl-sheet-filters-by-chip` — the chips carry the run's counts, only classes with a page (and the
   chosen one) show, and pressing one asks main for that class.
 - `crawl-sheet-picks-a-run` — with two runs the select lists both; choosing one shows its result and pages.

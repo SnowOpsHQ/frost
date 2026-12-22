@@ -240,6 +240,8 @@ export const TELEMETRY_SETTINGS_TEXT = {
   runOnly: 'Saved for this run only',
   loading: 'Loading…',
   failed: "frost couldn't read the telemetry settings. Trying again…",
+  /** A change main did not confirm, and the read after it failed: the switches are the last ones read. */
+  stale: "frost couldn't read the telemetry settings again, so these switches may be out of date. Trying again…",
   /** Like any request, a report reaches the server from this computer's network address. Said once, before both switches. */
   ipAddress: 'The server that receives a report sees your IP address, as with any request.',
 } as const;

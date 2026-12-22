@@ -15,6 +15,7 @@ import {
   type ScreenshotEntry,
 } from '@app/specs/screenshot.spec';
 import { screenshotAlt } from '../../changes-view';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { useSeqChange } from '../../hooks/useSeqChange';
 import { CloseIcon, RedoIcon, UndoIcon } from '../../icons';
 import { ipc } from '../../ipc';
@@ -96,6 +97,8 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const root = useRef<HTMLElement>(null);
   const dragFrom = useRef<ScreenshotEditPoint | null>(null);
+  // Clear crop, Undo and Redo go or are disabled at the last step: the editor itself takes focus (Esc, undo).
+  useFocusKept(root, () => root.current);
 
   useEffect(() => {
     let live = true;
@@ -244,7 +247,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
               {status}
             </p>
           </div>
-          <button type="button" className="panel-button panel-button-primary shot-editor-save" data-testid="screenshot-editor-save" data-busy={saving} disabled={saving || preview.status !== 'ready'} onClick={() => void save()}>
+          <button type="button" className="panel-button panel-button-primary shot-editor-save" data-testid="screenshot-editor-save" data-busy={saving} disabled={preview.status !== 'ready'} aria-disabled={saving || undefined} onClick={() => void save()}>
             {saving ? 'Saving…' : 'Save as a copy'}
           </button>
           <button type="button" className="tool" data-testid="screenshot-editor-close" aria-label="Close" title="Close (Esc)" onClick={closeScreenshotEditor}>
@@ -319,7 +322,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
               }}
             />
           ) : (
-            <p className="seo-empty-line">{preview.status === 'loading' ? 'Loading the screenshot…' : 'The image is no longer available.'}</p>
+            <p className="seo-empty-line">{preview.status === 'loading' ? 'Loading the screenshot…' : 'The image could not be shown.'}</p>
           )}
         </div>
       </div>

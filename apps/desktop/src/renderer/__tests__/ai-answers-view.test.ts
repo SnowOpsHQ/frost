@@ -5,6 +5,8 @@
 // Acceptance: specs/ai-answers.feature.md (Renderer) · plan docs/plans/phase-12-big-bets.md Decision 9, Global
 // constraints ("Untrusted text": inert, links not clickable until Open in tab), Task 9 (renderer `ai-answers-view.test.ts`),
 // "As built" (the renderer reads `available` from main)
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -622,7 +624,7 @@ describe('the AI answers sheet', () => {
       expect(document.activeElement, confirm).toBe(q('ai-answers-status'));
       expect(document.activeElement!.textContent).not.toBe('');
     }
-    // The retention's own question: back to its select.
+    // The retention's own question: opens on Keep, then back to its select.
     await act(async () => q('ai-answers-tab-settings')!.click());
     for (const answer of ['ai-answers-retention-keep', 'ai-answers-retention-confirm']) {
       const retention = q<HTMLSelectElement>('ai-answers-retention')!;
@@ -630,9 +632,110 @@ describe('the AI answers sheet', () => {
         retention.value = 'off';
         retention.dispatchEvent(new Event('change', { bubbles: true }));
       });
+      expect(document.activeElement, answer).toBe(q('ai-answers-retention-keep'));
       await press(answer);
       expect(document.activeElement, answer).toBe(retention);
     }
+  });
+
+  test('ai-answers-unkept-answer-reopens', async () => {
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await act(async () => undefined);
+    };
+    const ask = async (query: string, id: number | null) => {
+      ipcMock.run.mockResolvedValue({ status: 'ok', answer: { ...RECORD, id, origin: 'view', query } });
+      await act(async () => type(q<HTMLInputElement>('ai-answers-query')!, query));
+      await act(async () => q('ai-answers-ask')!.click());
+      await act(async () => q('ai-answers-send')!.click());
+      await settle();
+    };
+    const picks = () => all('ai-answers-pick');
+    ipcMock.list.mockResolvedValue({ rows: [], more: false, total: 0 });
+    await show(view(true, { retention: 'off' }), 'ask');
+    await ask('green tea', null);
+    // Closed, its question stays, with focus; pressed again it opens again. Nothing kept is asked for.
+    picks()[0]!.focus();
+    await act(async () => picks()[0]!.click());
+    expect(q('ai-answer')).toBeNull();
+    expect(picks()[0]!.textContent).toContain('green tea');
+    expect(document.activeElement).toBe(picks()[0]);
+    await act(async () => q('ai-answers-refresh')!.click());
+    await act(async () => picks()[0]!.click());
+    expect(q('ai-answer-query')!.textContent).toBe('green tea');
+    expect(ipcMock.get).not.toHaveBeenCalled();
+    // Another answer takes its place.
+    await ask('white tea', null);
+    expect(picks().map((pick) => pick.textContent)).toEqual([expect.stringContaining('white tea')]);
+    // Closing the sheet lets it go.
+    const { closeAiAnswers, openAiAnswers } = await import('../components/ai-answers/ai-answers-sheet');
+    await act(async () => closeAiAnswers());
+    await act(async () => openAiAnswers({ focus: 'list' }));
+    await settle();
+    expect(picks()).toHaveLength(0);
+  });
+
+  test('ai-answers-sources-without-a-watched-domain', async () => {
+    await show(view());
+    const cell = () => q('ai-answers-position')!;
+    const style = document.createElement('style');
+    const css = readFileSync(path.resolve(__dirname, '../ai-answers.css'), 'utf8');
+    const drawn = () => [...cell().querySelectorAll('span')].filter((part) => getComputedStyle(part).display !== 'none').map((part) => part.textContent);
+    // A watched domain: its place, at any width.
+    expect(cell().querySelectorAll('span')).toHaveLength(0);
+    await act(async () => type(q<HTMLInputElement>('ai-answers-watch')!, ''));
+    // None: the sources have a column of their own…
+    const wide = css.replace(/@(container|media)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+    style.textContent = wide;
+    document.head.append(style);
+    expect(drawn()).toEqual(['—']);
+    // …until the column goes: how many there are stands in for the place.
+    const narrow = /@container ai-answers \(width < 520px\) \{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/.exec(css)![1]!;
+    style.textContent = wide + narrow;
+    expect(drawn()).toEqual([sourcesText(SUMMARY.citedHosts.length)]);
+    style.remove();
+  });
+
+  test('ai-answers-failed-read-is-said', async () => {
+    ipcMock.list.mockResolvedValue(null);
+    await show(view());
+    // Never read: no verdict about what is kept.
+    expect(q('ai-answers-headline')!.textContent).toBe(AI_ANSWERS_VIEW_TEXT.answersTitle);
+    expect(q('ai-answers-list-stale')).toBeNull();
+    ipcMock.list.mockResolvedValue({ rows: [SUMMARY], more: false, total: 1 });
+    await act(async () => q('ai-answers-refresh')!.click());
+    expect(q('ai-answers-headline')!.textContent).toBe('Cited in 1 of 1 answer');
+    // Read before, not now: the answers stay, marked until a read works, whatever the status line says next.
+    ipcMock.list.mockResolvedValue(null);
+    await act(async () => q('ai-answers-refresh')!.click());
+    expect(q('ai-answers-headline')!.textContent).toBe('Cited in 1 of 1 answer');
+    expect(q('ai-answers-list-stale')!.textContent).toBe(AI_ANSWERS_VIEW_TEXT.listStale);
+    // The settings last read stay too.
+    ipcMock.view.current = null;
+    ipcMock.list.mockResolvedValue({ rows: [SUMMARY], more: false, total: 1 });
+    await act(async () => q('ai-answers-tab-settings')!.click());
+    await act(async () => q('ai-answers-tab-answers')!.click());
+    await act(async () => q('ai-answers-refresh')!.click());
+    expect(q('ai-answers-list-stale')).toBeNull();
+    expect(q('ai-answers-status')!.textContent).toBe(AI_ANSWERS_VIEW_TEXT.settingsUnread);
+    await act(async () => q('ai-answers-tab-settings')!.click());
+    expect(q('ai-answers-retention')).not.toBeNull();
+    // An answer that did not come: gone, or not readable.
+    await act(async () => q('ai-answers-tab-answers')!.click());
+    ipcMock.get.mockResolvedValue(null);
+    if (q('ai-answer') !== null) await act(async () => q('ai-answers-pick')!.click());
+    await act(async () => q('ai-answers-pick')!.click());
+    expect(q('ai-answers-status')!.textContent).toBe(AI_ANSWERS_VIEW_TEXT.answerUnread);
+  });
+
+  test('ai-answers-show-more-keeps-focus-in-the-sheet', async () => {
+    ipcMock.list.mockImplementation(async ({ beforeId }: { beforeId?: number }) => (beforeId === undefined ? { rows: [{ ...SUMMARY, id: 9 }], more: true, total: 2 } : { rows: [{ ...SUMMARY, id: 7, query: 'an older question' }], more: false, total: 2 }));
+    await show(view());
+    q('ai-answers-more')!.focus();
+    await act(async () => q('ai-answers-more')!.click());
+    // The last ones came and the button went: on the first of them.
+    expect(q('ai-answers-more')).toBeNull();
+    expect(document.activeElement).toBe(all('ai-answers-pick')[1]);
+    expect(document.activeElement!.textContent).toContain('an older question');
   });
 
   test('ai-answers-kept-status', async () => {

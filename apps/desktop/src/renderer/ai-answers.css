@@ -495,11 +495,18 @@
   height: var(--icon-sm);
 }
 
+/* With no domain watched the sources column says how many there are (the narrow rules swap the two). */
+.ai-answers-position-count {
+  display: none;
+}
+
 /* Focus: the ring, after the hover and the pressed rule. */
 .ai-answers-input:focus-visible,
 .ai-answers-select:focus-visible,
 .ai-answers-pick:focus-visible,
-.ai-answers-status:focus-visible {
+.ai-answers-status:focus-visible,
+.ai-answers-headline:focus-visible,
+.ai-answers-section-title:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
@@ -543,8 +550,13 @@
     clip-path: inset(50%);
   }
 
-  .ai-answers-table .ai-answers-sources {
+  .ai-answers-table .ai-answers-sources,
+  .ai-answers-position > .ai-answers-position-none {
     display: none;
+  }
+
+  .ai-answers-position > .ai-answers-position-count {
+    display: inline;
   }
 
   .ai-answers-row-main {

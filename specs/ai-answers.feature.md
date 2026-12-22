@@ -63,14 +63,20 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
   At most `AI_ANSWER_MARKS_SHOWN` marks show, the watched ones first among them, then how many are left.
 - **An answer opens in place**, in a row under its question, one at a time (the newest at first); its
   question closes it again. An answer the table does not hold (not kept, or not listed yet) opens in a row
-  of its own on top.
+  of its own on top. The sheet holds the last question's answer until another replaces it or the sheet closes, so
+  one not kept can be closed and opened again.
+- **Nothing is said before it is read.** Until the list was read the heading is "Answers", not a count or
+  "No AI answers kept yet.". A failed read keeps the answers and settings last read; the answers are marked
+  (`listStale`) until a read works.
 - **Asking stays at the foot** of the sheet with its cost note always in view (on a short window it is the
   sheet's last part instead). Enter in the question does what Ask does: it opens the confirmation, and only
   Send sends.
 - **Focus stays in the sheet.** Cancel returns to the question. Send leaves focus on Ask; when the answer comes
   it moves to that answer's question, or to the status line for a refusal, unless the user has moved it
   meanwhile. A delete's or a retention's confirmation opens on Keep and gives focus back to the control that asked;
-  after a delete it moves to the status line, by the same rule.
+  after a delete it moves to the status line, by the same rule. Show more, gone with the last answers, gives it to
+  the first of them. Any other control that goes or is disabled with focus on it gives it to its part's heading, or
+  to the question (`hooks/useFocusKept.ts`).
 - **Settings are the sheet's second view**, chosen in its header (Answers, Settings). Every open request
   shows Answers; a question being typed survives a look at the settings. The note that an agent's answer
   also stays in its chat (`chatRetentionNote`) stands under the answers and beside the retention.
@@ -130,7 +136,16 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
 - **Scenario: ai-answers-busy-ask-opens-nothing** — while a question runs, Ask is `aria-disabled` (it
   keeps focus, drawn disabled) and a click on it opens no confirmation; once the answer is in it asks again.
 - **Scenario: ai-answers-focus-stays-in-the-sheet** — Cancel, Send, an answer, a refusal; focus the user moved stays.
-- **Scenario: ai-answers-delete-keeps-focus-in-the-sheet** — Delete and Delete all: asked, kept and confirmed.
+- **Scenario: ai-answers-delete-keeps-focus-in-the-sheet** — Delete, Delete all and a shorter retention or `off`:
+  asked (on Keep), kept and confirmed.
+- **Scenario: ai-answers-show-more-keeps-focus-in-the-sheet** — the last page loaded: on its first question.
+- **Scenario: ai-answers-unkept-answer-reopens** — with keeping off, the new answer's question closes and opens
+  it, through a refresh; another answer replaces it; closing the sheet drops it.
+- **Scenario: ai-answers-failed-read-is-said** — a first list read that fails leaves the heading "Answers"; a later
+  one keeps the rows, marked; a failed settings read keeps the settings; an answer that does not come says only that
+  it could not be read.
+- **Scenario: ai-answers-sources-without-a-watched-domain** — with none watched the position is "—", and under
+  520px, where the sources column goes, the count of sources.
 - **Scenario: ai-answers-one-host-rule** — a host over the bound is watched neither in the list nor in the answer.
 - **Scenario: ai-answers-gated-providers-disabled** — main's view says unavailable: engines disabled
   with `LEGAL_GATE_NOTE`, Ask disabled.
@@ -163,4 +178,4 @@ After `ai-search.feature.md`'s ai-search-agent-call-approved-end-to-end, in the 
   main's answers.
 - **Scenario: ai-answers-narrow-window** — in the smallest window beside a dock each question stands over
   its engine and position (the sources column is left out), still a table with named columns and rows, and
-  the sheet does not scroll sideways.
+  the sheet does not scroll sideways; with no domain watched the count of sources stands for the position.

@@ -20,6 +20,7 @@ import {
   CRAWL_INTERVAL_MS,
   CRAWL_LIMITS,
   CRAWL_PAGE_FLAGS,
+  CRAWL_PAGE_OUTCOMES,
   CRAWL_PAGES_LIMITS,
   CRAWL_REFRESH_MS,
   CRAWL_REFUSAL_TEXT,
@@ -278,7 +279,6 @@ describe('the crawl view model', () => {
     expect(pageOutcomeText(pageRow())).toBeNull();
     expect(pageOutcomeText(pageRow({ status: 404, score: null }))).toBe('Client error, not checked');
     expect(pageOutcomeText(pageRow({ status: 500, score: null }))).toBe('Server error, not checked');
-    expect(pageOutcomeText(pageRow({ outcome: 'blocked-by-robots', status: null, score: null }))).toBe('Blocked by robots.txt, not checked');
     // Out of time, a job refused, a parse or an audit that failed: the crawler records them all as this one.
     expect(pageOutcomeText(pageRow({ outcome: 'parse-failed', score: null }))).toBe('Its HTML could not be checked');
     const findings = pageFindings(pageRow({ findings: [{ id: 'title-too-short', severity: 'warning' }, { id: 'title-missing', severity: 'error' }] }));
@@ -287,6 +287,30 @@ describe('the crawl view model', () => {
       ['warning', 'Warning'],
     ]);
     for (const finding of findings) expect(finding.title).not.toBe(finding.id);
+  });
+
+  test('crawl-view-outcome-says-what-was-recorded', () => {
+    const text = (outcome: CrawlPageListRow['outcome'], status: number | null) => pageOutcomeText(pageRow({ outcome, status, score: null }));
+    // Refused before its request (no status), or its redirect refused (the redirect's own status). robots.txt that could
+    // not be parsed in time is recorded as blocked, so neither says there was a rule.
+    const refusals = {
+      'blocked-by-robots': ['robots.txt blocks it or could not be checked, not requested', 'Redirects to a page robots.txt blocks or could not be checked for, not followed'],
+      'out-of-scope': ['Outside the crawl’s scope, not requested', 'Redirects out of the crawl’s scope, not followed'],
+      'robots-unreachable': ['Its robots.txt could not be read, not requested', 'Redirects to a page whose robots.txt could not be read, not followed'],
+    } as const;
+    for (const [outcome, [initial, redirect]] of Object.entries(refusals)) {
+      expect(text(outcome as keyof typeof refusals, null), outcome).toBe(initial);
+      expect(text(outcome as keyof typeof refusals, 302), outcome).toBe(redirect);
+    }
+    // A public page sent to a private address, and a private start sent anywhere off its origin, a public page included.
+    expect(text('private-redirect', 302)).toBe('Redirects to or from a private address, not followed');
+    // Only the Content-Type says so; a body cut off, a full queue and no answer read the same.
+    expect(text('not-html', 200)).toBe('Not served as HTML, not checked');
+    expect(text('unreachable', null)).toBe('Could not be fetched, not checked');
+    expect(text('unreachable', 200)).toBe('Could not be fetched, not checked');
+    expect(text('timeout', 200)).toBe('Timed out, not checked');
+    // Every outcome but a checked page says something; none but a refused redirect speaks of one without a status.
+    for (const outcome of CRAWL_PAGE_OUTCOMES) if (outcome !== 'crawled') expect(text(outcome, 302), outcome).toBeTruthy();
   });
 
   test('crawl-view-options-summary', () => {
@@ -677,6 +701,60 @@ describe('the crawl sheet', () => {
     await act(async () => q('crawl-filter-links-cut')!.click());
     expect(q('crawl-summary-stale')).toBeNull();
     expect(q('crawl-headline')!.textContent).toBe('All 2 pages answered without an error');
+  });
+
+  test('crawl-sheet-counts-wait-for-the-summary', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    ipcMock.pages.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await show(view());
+    const chips = () => [...host.querySelectorAll('[data-testid="crawl-filter-status"]')].map((chip) => chip.textContent);
+    // Not read yet, and the read failed: the chip has no number to say.
+    expect(chips()).toEqual(['All']);
+    await act(async () => answer(null));
+    expect(q('crawl-headline')!.textContent).toBe('The pages could not be read');
+    expect(chips()).toEqual(['All']);
+    // Read: the run's counts, kept (and marked) when a later read fails.
+    await act(async () => q('crawl-filter-links-cut')!.click());
+    await act(async () => answer({ status: 'ok', summary: { statuses: [{ status: 200, pages: 3 }], robots: [] }, total: 3, offset: 0, rows: [pageRow()] }));
+    expect(chips()).toEqual(['All3', '2xx3']);
+    await act(async () => q('crawl-filter-links-cut')!.click());
+    await act(async () => answer(null));
+    expect(chips()).toEqual(['All3', '2xx3']);
+    expect(q('crawl-summary-stale')).not.toBeNull();
+  });
+
+  test('crawl-sheet-focus-outlives-its-control', async () => {
+    const focused = (testId: string) => q(testId)!.focus();
+    // Start is disabled once the run it started is running: focus goes to that run's result.
+    await show(view({ available: true, runs: [] }));
+    focused('crawl-start');
+    await act(async () => ipcMock.push!(view({ available: true, activeRunId: RUN_ID, runs: [run({ state: 'running', reason: null })] })));
+    expect(document.activeElement).toBe(q('crawl-headline'));
+    // Pause goes once it paused, Cancel once it is cancelled.
+    focused('crawl-pause');
+    await act(async () => ipcMock.push!(view({ available: true })));
+    expect(q('crawl-pause')).toBeNull();
+    expect(document.activeElement).toBe(q('crawl-headline'));
+    focused('crawl-cancel');
+    await act(async () => ipcMock.push!(view({ available: true, runs: [run({ state: 'cancelled', reason: 'user' })] })));
+    expect(q('crawl-cancel')).toBeNull();
+    expect(document.activeElement).toBe(q('crawl-headline'));
+  });
+
+  test('crawl-sheet-last-page-keeps-focus-on-next', async () => {
+    ipcMock.pages.mockImplementation(async ({ offset }: { offset: number }) => ({ status: 'ok', summary: { statuses: [{ status: 200, pages: 60 }], robots: [] }, total: 60, offset, rows: [pageRow()] }));
+    await show(view());
+    expect(q('crawl-prev')!.getAttribute('aria-disabled')).toBe('true');
+    q('crawl-next')!.focus();
+    await act(async () => q('crawl-next')!.click());
+    // The end is reached: Next is drawn disabled, keeps focus and asks for nothing more.
+    expect(q('crawl-range')!.textContent).toBe('51–60 of 60');
+    expect(q<HTMLButtonElement>('crawl-next')!.disabled).toBe(false);
+    expect(q('crawl-next')!.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(q('crawl-next'));
+    const asked = ipcMock.pages.mock.calls.length;
+    await act(async () => q('crawl-next')!.click());
+    expect(ipcMock.pages).toHaveBeenCalledTimes(asked);
   });
 
   test('crawl-sheet-delete-asks-first', async () => {

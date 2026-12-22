@@ -172,7 +172,7 @@ test('crawl-pages-and-structure-show-the-site', async () => {
   expect((await cells(MISSING_PATH))[0]).toBe('404');
   expect((await cells(NOINDEX_PATH)).slice(0, 2)).toEqual(['200', 'No']);
   expect((await cells(BLOCKED_PATH))[0]).toBe('—');
-  await expect(pageRow(BLOCKED_PATH)).toContainText('Blocked by robots.txt, not checked');
+  await expect(pageRow(BLOCKED_PATH)).toContainText('robots.txt blocks it or could not be checked, not requested');
   // robots.txt: one line for the run, and the verdicts on the one page that differs.
   await expect(chrome.getByTestId('crawl-robots')).toContainText(`on ${CRAWL_PAGE_PATHS.length - 1} of ${CRAWL_PAGE_PATHS.length} pages`);
   await expect(chrome.getByTestId('crawl-page-robots')).toHaveCount(1);

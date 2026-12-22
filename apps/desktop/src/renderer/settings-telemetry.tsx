@@ -68,6 +68,11 @@ export function TelemetrySettings() {
           </li>
         ))}
       </ul>
+      {section.stale ? (
+        <p className="settings-error" role="status" data-testid="telemetry-stale">
+          {section.stale}
+        </p>
+      ) : null}
       {section.runOnly ? (
         <p className="settings-notice" role="status" data-testid="telemetry-run-only">
           {section.runOnly}

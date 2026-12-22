@@ -349,6 +349,9 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
 - **screenshot-editor-head** (`screenshot-editor-sheet.test.ts`) — the title, the hint, Save and Close
   stand in that order in the heading; the tools follow, Undo and Redo last, named and disabled with
   nothing to undo; a status takes the hint's place in one live region that is always there.
+- **screenshot-editor-keeps-focus** (`screenshot-editor-sheet.test.ts`) — Clear crop, the last undo and the last
+  redo, by button or shortcut, leave focus on the editor, where the shortcuts and Esc still work; Save keeps
+  focus while it saves (`aria-disabled`) and saves once.
 - **screenshot-editor-rounded-preview** (`screenshot-editor-sheet.test.ts`) — a box drawn on a scrolled, rounded
   preview is saved at its place in the source on both axes.
 - **screenshot-editor-narrow-window** — in the smallest window beside the SEO Sheet the hint takes its

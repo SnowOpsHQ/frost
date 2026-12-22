@@ -161,6 +161,36 @@ describe('the sheet', () => {
     return () => act(async () => observing.forEach((report) => report()));
   };
 
+  test('settings-focus-outlives-its-control', async () => {
+    store.account = account('signed-out');
+    store.gsc = gsc(true);
+    render();
+    await act(async () => void requestSettings('search-console'));
+    const button = (testId: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
+    const show = async (change: Partial<GscStatus>) => {
+      store.gsc = { ...gsc(true), ...change };
+      render();
+      await act(async () => undefined);
+    };
+    // Connect gives way to Cancel, and Cancel to Disconnect: focus goes to the section's heading each time.
+    for (const [testId, next] of [['gsc-connect', { connecting: true }], ['gsc-cancel', { connected: true }], ['gsc-disconnect', {}]] as const) {
+      button(testId)!.focus();
+      await show(next);
+      expect(button(testId), testId).toBeNull();
+      expect(focusedId(), testId).toBe('settings-section-search-console');
+    }
+    button('account-sign-in')!.focus();
+    store.account = account('awaiting-browser');
+    render();
+    await act(async () => undefined);
+    expect(focusedId()).toBe('settings-section-account');
+    // Focus the user moved meanwhile stays where they put it.
+    button('gsc-connect')!.focus();
+    button('settings-nav-history')!.focus();
+    await show({ connecting: true });
+    expect(document.activeElement).toBe(button('settings-nav-history'));
+  });
+
   test('settings-sheet-leaves-out-unconfigured', async () => {
     // Before main answers: every section (each says "Loading…").
     render();

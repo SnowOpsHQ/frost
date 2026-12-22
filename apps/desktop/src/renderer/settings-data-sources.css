@@ -77,7 +77,8 @@
 }
 
 .settings-data-source-input:disabled,
-.settings-data-source-select:disabled {
+.settings-data-source-select:disabled,
+.settings-data-source-select[aria-disabled='true']:where(:not(:focus-visible)) {
   opacity: 0.55;
 }
 

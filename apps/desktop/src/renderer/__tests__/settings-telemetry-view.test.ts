@@ -71,7 +71,9 @@ describe('telemetry view model', () => {
     // Retried with backoff.
     expect([settingsRetryDelay(1), settingsRetryDelay(2), settingsRetryDelay(3)]).toEqual([1_000, 2_000, 4_000]);
     // A later answer wins over an earlier failure.
-    expect(telemetrySection({ state: state(), failed: true }).kind).toBe('ready');
+    expect(telemetrySection({ state: state(), failed: false })).toMatchObject({ kind: 'ready', stale: null });
+    // A change whose answer never came, and the read after it failed: the last switches, said to be old.
+    expect(telemetrySection({ state: state(), failed: true })).toMatchObject({ kind: 'ready', stale: TELEMETRY_SETTINGS_TEXT.stale });
   });
 
   test('telemetry-view-not-configured', () => {
