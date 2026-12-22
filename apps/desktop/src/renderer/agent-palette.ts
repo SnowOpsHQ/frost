@@ -57,6 +57,7 @@ export function skillPaletteActions(current: PaletteSkills, request: (r: AgentPa
     keywords: [...KEYWORDS, 'skill', 'seo'],
     icon: 'sidebar',
     focus: 'handler',
+    description: 'Opens the AI agent panel and runs this skill there, with the model you set up.',
     detail: () => skill.description,
     available: () => !current.running,
     run: () => request({ kind: 'run-skill', skillId: skill.id }),
@@ -66,9 +67,9 @@ export function skillPaletteActions(current: PaletteSkills, request: (r: AgentPa
 /** The palette's agent actions, sending `request`; the skills come from `skills` (default: what the panel last saw). */
 export function agentPaletteSources(request: (r: AgentPanelRequest) => void = requestAgentPanel, skills: () => PaletteSkills = () => paletteSkills): PaletteSource[] {
   return [
-    { id: AGENT_PALETTE_TOGGLE_ID, label: 'Toggle AI agent', group: 'browser', keywords: [...KEYWORDS, 'panel', 'sidebar'], icon: 'sidebar', focus: 'handler', run: () => request({ kind: 'toggle' }) },
-    { id: AGENT_PALETTE_SETTINGS_ID, label: 'AI agent settings', group: 'browser', keywords: [...KEYWORDS, 'key', 'api key', 'settings'], icon: 'sidebar', focus: 'handler', run: () => request({ kind: 'settings' }) },
-    { id: AGENT_PALETTE_NEW_CHAT_ID, label: 'New AI agent chat', group: 'browser', keywords: [...KEYWORDS, 'new'], icon: 'sidebar', focus: 'handler', run: () => request({ kind: 'new-chat' }) },
+    { id: AGENT_PALETTE_TOGGLE_ID, label: 'Toggle AI agent', description: 'Opens the AI agent panel, or closes it if it is open.', group: 'browser', keywords: [...KEYWORDS, 'panel', 'sidebar'], icon: 'sidebar', focus: 'handler', run: () => request({ kind: 'toggle' }) },
+    { id: AGENT_PALETTE_SETTINGS_ID, label: 'AI agent settings', description: 'Opens the agent’s settings, where you choose its provider, key and model.', group: 'browser', keywords: [...KEYWORDS, 'key', 'api key', 'settings'], icon: 'sidebar', focus: 'handler', run: () => request({ kind: 'settings' }) },
+    { id: AGENT_PALETTE_NEW_CHAT_ID, label: 'New AI agent chat', description: 'Opens the AI agent panel on a new, empty chat.', group: 'browser', keywords: [...KEYWORDS, 'new'], icon: 'sidebar', focus: 'handler', run: () => request({ kind: 'new-chat' }) },
     () => skillPaletteActions(skills(), request),
   ];
 }

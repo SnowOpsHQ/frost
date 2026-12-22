@@ -23,6 +23,7 @@ export function browserPolishPaletteSources(api: BrowserPolishPaletteApi): Palet
     (engine): PaletteAction => ({
       id: `settings.search-engine.${engine.id}`,
       label: `Search with ${engine.label}`,
+      description: `Makes ${engine.label} the engine for searches from the address bar.`,
       group: 'browser',
       keywords: ['search engine', 'settings', 'default search', 'address bar', `${engine.prefix} prefix`],
       icon: 'external',
@@ -36,6 +37,7 @@ export function browserPolishPaletteSources(api: BrowserPolishPaletteApi): Palet
     {
       id: 'page.find',
       label: 'Find in page',
+      description: 'Opens the find bar to search the text of this page.',
       group: 'page',
       keywords: ['search', 'text', 'match', 'find'],
       icon: 'highlight',
@@ -50,6 +52,7 @@ export function browserPolishPaletteSources(api: BrowserPolishPaletteApi): Palet
     {
       id: 'tab.reopen-closed',
       label: 'Reopen closed tab',
+      description: 'Opens the tab you closed last again, with its back and forward pages.',
       group: 'tabs',
       keywords: ['undo close', 'restore', 'closed', 'recent'],
       icon: 'tab-new',
@@ -61,6 +64,7 @@ export function browserPolishPaletteSources(api: BrowserPolishPaletteApi): Palet
     {
       id: 'browser.history',
       label: 'Show history',
+      description: 'Opens the list of pages you visited. It is kept on this computer.',
       group: 'browser',
       keywords: ['history', 'visits', 'recent', 'pages'],
       icon: 'back',

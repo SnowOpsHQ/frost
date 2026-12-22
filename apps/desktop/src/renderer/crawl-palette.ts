@@ -19,6 +19,7 @@ export function crawlPaletteSources(api: CrawlPaletteApi): PaletteSource[] {
     {
       id: 'crawl.this-site',
       label: 'Crawl this site…',
+      description: 'Opens Site crawl with this site filled in. The crawl begins when you start it there.',
       group: 'page',
       keywords: [...KEYWORDS, 'this', 'start'],
       icon: 'sitemap',
@@ -32,6 +33,7 @@ export function crawlPaletteSources(api: CrawlPaletteApi): PaletteSource[] {
     {
       id: 'crawl.show',
       label: 'Show site crawl',
+      description: 'Opens Site crawl, with the crawls you have run and their results.',
       group: 'browser',
       keywords: [...KEYWORDS, 'show', 'open', 'runs', 'results'],
       icon: 'sitemap',

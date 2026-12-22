@@ -30,6 +30,7 @@ export function updatePaletteSources(api: UpdatePaletteApi): PaletteSource[] {
     {
       id: 'update.check',
       label: UPDATE_PALETTE_LABELS.check,
+      description: 'Asks now whether a newer frost is out. Nothing is downloaded until you choose to.',
       group: 'browser',
       keywords: [...KEYWORDS, 'check now', 'new version'],
       available: () => hasFeed(api.known()),
@@ -38,6 +39,7 @@ export function updatePaletteSources(api: UpdatePaletteApi): PaletteSource[] {
     {
       id: 'update.checks-off',
       label: UPDATE_PALETTE_LABELS.checksOff,
+      description: 'frost stops looking for updates by itself. You can still check whenever you like.',
       group: 'browser',
       keywords: [...KEYWORDS, 'automatic', 'disable', 'stop checking'],
       available: () => {
@@ -49,6 +51,7 @@ export function updatePaletteSources(api: UpdatePaletteApi): PaletteSource[] {
     {
       id: 'update.checks-on',
       label: UPDATE_PALETTE_LABELS.checksOn,
+      description: 'frost looks for updates by itself from time to time. Nothing is downloaded until you choose to.',
       group: 'browser',
       keywords: [...KEYWORDS, 'automatic', 'enable'],
       available: () => {

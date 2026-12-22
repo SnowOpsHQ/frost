@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { UPDATE_BAR_LABELS as labels } from '@app/specs/update-client.spec';
-import { requestHelpSheet } from '../help-palette';
+import { UPDATE_BAR_LABELS as labels, UPDATE_TRACK_LABEL } from '@app/specs/update-client.spec';
+import { requestHelpSheet, requestReleaseNotes } from '../help-palette';
 import { knownUpdate, updateActions, useUpdate } from '../hooks/useUpdate';
 import { AlertIcon, StopIcon } from '../icons';
 import { registerPaletteActions } from '../palette/registry';
 import { updatePaletteSources } from '../update-palette';
-import { updateBarView, type UpdateBarView } from '../update-view';
+import { updateBarView, updateTrack, type UpdateBarView, type UpdateTrack } from '../update-view';
+import '../update-notice.css';
 import { SendIcon } from './agent/agent-icons';
 
 const unregisterPaletteActions = registerPaletteActions(...updatePaletteSources({ check: updateActions.check, setChecks: updateActions.setChecks, known: knownUpdate }));
@@ -85,12 +86,13 @@ export function UpdateNotice({ livePage, sheetOpen, openSheet }: {
           {room === 'rail' && <span>{labels.trigger}</span>}
         </button>
       )}
-      {expanded && <NoticeContent key={view.key} view={view} bounded={room === 'sheet'} onDismiss={toggle} />}
+      {expanded && <NoticeContent view={view} track={updateTrack(state)} bounded={room === 'sheet'} onDismiss={toggle} />}
     </div>
   );
 }
 
-function NoticeContent({ view, bounded, onDismiss }: { readonly view: Notice; readonly bounded: boolean; readonly onDismiss: () => void }) {
+// One card from the offer to the restart: its title, its track and its action change in place.
+function NoticeContent({ view, track, bounded, onDismiss }: { readonly view: Notice; readonly track: UpdateTrack | null; readonly bounded: boolean; readonly onDismiss: () => void }) {
   const [busy, setBusy] = useState(false);
   const act = (run: () => Promise<unknown>) => {
     if (busy) return;
@@ -101,38 +103,51 @@ function NoticeContent({ view, bounded, onDismiss }: { readonly view: Notice; re
     <section className="update-notice" id="update-notice" data-testid="update-notice" data-kind={view.kind}
       data-bounded={bounded} aria-labelledby="update-text">
       <div className="update-body">
-        <div className="update-row">
+        <div className="update-head">
           <p className="update-text" id="update-text" data-testid="update-text">
-            {view.kind === 'available' ? (
-              <>
-                <strong>{labels.available}</strong>
-                <span data-testid="update-size">{view.version} · <span className="update-size">{view.sizeText}</span></span>
-              </>
-            ) : (
-              <strong>{view.text}</strong>
-            )}
-            {view.kind === 'downloading' && (
-              <span className="update-progress">
-                <progress data-testid="update-progress" max={Math.max(1, view.total)} value={Math.min(view.bytes, Math.max(1, view.total))} aria-label={view.text} />
-                {view.percent}%
-              </span>
-            )}
+            {view.kind === 'available' ? labels.available : view.text}
           </p>
-          {view.kind === 'available' && (
-            <button type="button" className="update-button update-primary" data-testid="update-download" disabled={busy} onClick={() => act(updateActions.download)}>
-              {labels.download}
-            </button>
-          )}
-          {view.kind === 'ready' && (
-            <button type="button" className="update-button update-primary" data-testid={view.canShowFile ? 'update-show-file' : 'update-restart'} disabled={busy} onClick={() => act(updateActions.install)}>
-              {view.canShowFile ? labels.showFile : labels.restart}
-            </button>
-          )}
           <button type="button" className="update-dismiss" data-testid="update-dismiss" aria-label={labels.dismiss} title={labels.dismiss} onClick={onDismiss}>
             <StopIcon />
           </button>
         </div>
+        {track && (
+          <>
+            <p className="update-versions" data-testid="update-versions">
+              {track.from} <span aria-hidden="true">→</span><span className="visually-hidden"> to </span> <strong>{track.to}</strong>
+            </p>
+            <ol className="update-track" aria-label={UPDATE_TRACK_LABEL}>
+              {track.steps.map((step) => (
+                <li key={step.id} className="update-step" data-testid={`update-step-${step.id}`} data-state={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
+                  {step.id === 'download' && view.kind === 'downloading'
+                    ? <progress className="update-step-bar" data-testid="update-progress" max={Math.max(1, view.total)} value={Math.min(view.bytes, Math.max(1, view.total))} aria-label={view.text} />
+                    : <span className="update-step-bar" />}
+                  <span className="update-step-name">{step.label}</span>
+                  <span>{step.note}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
         {view.kind === 'available' && view.requiredText && <p className="update-required" data-testid="update-required">{view.requiredText}</p>}
+        {(view.kind === 'available' || view.kind === 'ready') && (
+          <div className="update-actions">
+            {view.kind === 'available' ? (
+              <button type="button" className="update-button update-primary" data-testid="update-download" disabled={busy} onClick={() => act(updateActions.download)}>
+                {labels.download}
+              </button>
+            ) : (
+              <button type="button" className="update-button update-primary" data-testid={view.canShowFile ? 'update-show-file' : 'update-restart'} disabled={busy} onClick={() => act(updateActions.install)}>
+                {view.canShowFile ? labels.showFile : labels.restart}
+              </button>
+            )}
+            {view.kind === 'available' && view.notes !== '' && (
+              <button type="button" className="update-button update-quiet" data-testid="update-release-notes" onClick={requestReleaseNotes}>
+                {labels.releaseNotes}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

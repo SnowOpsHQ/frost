@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { UPDATE_BAR_LABELS, UPDATE_PALETTE_LABELS, UPDATE_PALETTE_MESSAGES, type UpdateState } from '@app/specs/update-client.spec';
+import { onHelpSheetRequest, takeReleaseNotesRequest } from '../help-palette';
 import { updateActions, useUpdateSnapshot } from '../hooks/useUpdate';
 import { FrostAppIcon } from '../icons';
 import { updateBarView } from '../update-view';
@@ -20,6 +21,15 @@ export function AboutContent() {
   const state = useUpdateSnapshot();
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The Update Notice's Release notes: this view opens, or is already open, with the offer's notes unfolded.
+  const offered = state?.status.kind === 'available' ? state.status.version : null;
+  useEffect(() => {
+    const show = () => {
+      if (takeReleaseNotesRequest() && offered !== null) setNotesFor(offered);
+    };
+    show();
+    return onHelpSheetRequest(show);
+  }, [offered]);
   const [failure, setFailure] = useState<string | null>(null);
   if (!state) return <p className="help-note" role="status">Loading version information…</p>;
   const view = updateBarView(state);

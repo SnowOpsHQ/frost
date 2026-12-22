@@ -5,14 +5,13 @@ import type { Connection } from '../hooks/usePing';
 import { requestHelpSheet } from '../help-palette';
 import { FeedbackIcon } from '../icons';
 import { panelHost } from '../page-error';
-import { renderNotes } from '../render-control-view';
-import { StatusOverridesChip, StatusProfileChip } from './RenderProfile';
+import { StatusRenderChip } from './RenderProfile';
 import { hostOf, tabSecurity } from '../security';
 import { zoomLabel } from '../zoom-label';
 
 // The status bar of the browser chrome (`App.tsx`; spec `browser-chrome.feature.md`, Layout): the status
-// text, Feedback, the render chips (the only place the render summary is written; they toggle the render notes row,
-// `render-profile.feature.md`, The status bar's render chips), the zoom and the connection. It is never
+// text, Feedback, the render chip (what the tab changes, counted; it toggles the render notes row,
+// `render-profile.feature.md`, The status bar's render chip), the zoom and the connection. It is never
 // wider than the window: its text and chips shrink with an ellipsis. Styling is the bundled styles.css only
 // (strict CSP).
 
@@ -24,7 +23,7 @@ export function StatusBar({
   connection,
 }: {
   readonly tab: TabState | undefined;
-  /** The active tab's notes row: its chips toggle it while the tab has any note. */
+  /** The active tab's notes row: its chip toggles it. */
   readonly notes: RenderNotesToggle;
   readonly notice: NoticeKind | null;
   readonly ping: string;
@@ -40,7 +39,7 @@ export function StatusBar({
   else if (host) status = security === 'secure' ? `${host} · Secure connection` : `${host} · Not secure`;
   const zoom = tab && tab.url !== '' ? zoomLabel(tab.zoom) : null;
   // No toggle in HTML fullscreen: the notes row is not rendered there, so there is nothing to control.
-  const toggle = tab?.fullscreen === null && renderNotes(tab).length > 0 ? notes : null;
+  const toggle = tab?.fullscreen === null ? notes : null;
   return (
     <footer className="status-bar" data-testid="status-bar">
       <div className="status-start">
@@ -62,8 +61,7 @@ export function StatusBar({
           <span>Feedback</span>
         </button>
       </div>
-      {tab?.renderProfile ? <StatusProfileChip state={tab.renderProfile} notes={toggle} /> : null}
-      {tab ? <StatusOverridesChip tab={tab} notes={toggle} /> : null}
+      {tab ? <StatusRenderChip tab={tab} notes={toggle} /> : null}
       {zoom !== null ? (
         <span className="status-zoom" data-testid="status-zoom" title="Page zoom">
           {zoom}

@@ -14,6 +14,7 @@
  *   id: 'render.reset',                       // PALETTE_ACTION_ID_PATTERN, unique, stable (recents keep it)
  *   label: 'Reset the render profile',        // frost's own words, never page text
  *   group: 'page',                            // a PALETTE_GROUPS id
+ *   description: 'Puts this tab back to the default rendering.', // what running it does; required, true on every platform and in every state it is offered in
  *   keywords: ['emulation', 'device'],        // extra words the search matches
  *   available: (ctx) => ctx.tab?.url !== '',  // from ctx (tab / state / audit / sidebarOpen); other inputs: see below
  *   run: (ctx) => actions.clearRenderProfile(ctx.tab!.id).then(() => 'Render profile reset'),
@@ -81,6 +82,24 @@ export const PALETTE_SHEET_HEIGHT = 404;
 export const PALETTE_PAGE_MIN_VISIBLE = 96;
 export const PALETTE_SHEET_MIN_HEIGHT = 180;
 export const PALETTE_TOO_SHORT_MESSAGE = 'The window is too short for the command palette' as const;
+
+/**
+ * The preview pane beside the list: what the selected command does, before it runs. Every action has a
+ * `description` (`PALETTE_DESCRIPTION_MAX_CHARS`); one that changes a value may show it now and after
+ * (zoom, on `ZOOM_FACTORS`), and a copy the text it would put on the clipboard: its first
+ * `PALETTE_PREVIEW_MAX_LINES` lines and `PALETTE_PREVIEW_MAX_CHARS` characters, `PALETTE_PREVIEW_CUT_NOTE`
+ * under a longer one. In a palette too narrow for it the pane goes and each row has its second line back.
+ */
+export const PALETTE_DESCRIPTION_MAX_CHARS = 200;
+export const PALETTE_PREVIEW_MAX_CHARS = 400;
+export const PALETTE_PREVIEW_MAX_LINES = 7;
+export const PALETTE_PREVIEW_CUT_NOTE = 'Only the start is shown here. All of it is copied.' as const;
+
+/** The headings over a query's matches and over the related commands that fill the list under them. */
+export const PALETTE_MATCHES_LABEL = 'Matches' as const;
+export const PALETTE_RELATED_LABEL = 'Related commands' as const;
+/** A query with matches, but fewer than this, is filled up to it with related commands. */
+export const PALETTE_RELATED_FILL = 6;
 
 /** Groups, in the order the palette lists them with an empty query. */
 export const PALETTE_GROUPS = [

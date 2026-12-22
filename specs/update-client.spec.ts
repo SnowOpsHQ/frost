@@ -333,6 +333,34 @@ export const UPDATE_BAR_LABELS = {
   dismiss: 'Dismiss',
 } as const;
 
+/**
+ * The Update Notice's track: the three steps from an offer to the new version running. The last step is
+ * what this system does by hand (`Show file`) or by itself (`Restart`).
+ */
+export const UPDATE_STEPS = ['download', 'check', 'install'] as const;
+export type UpdateStepId = (typeof UPDATE_STEPS)[number];
+/** `failed`: the error says this step is where it stopped. */
+export type UpdateStepState = 'todo' | 'current' | 'done' | 'failed';
+export const UPDATE_TRACK_LABEL = 'Update steps' as const;
+export const UPDATE_STEP_LABELS = { download: 'Download', check: 'Check', restart: 'Restart', showFile: 'Show file' } as const;
+/** The line under a step. The download is compared with the size and checksum the release was signed with. */
+export const UPDATE_STEP_NOTES = { check: 'Signed checksum', install: 'When you choose', downloaded: 'Done', checked: 'Verified', failed: 'Failed' } as const;
+
+/**
+ * The step each error of an offered version (`UpdateStatus.version`) stopped at. The other errors, and
+ * any error with no version, are about the feed or frost itself: no offer, so no track.
+ */
+export const UPDATE_ERROR_STEPS: Readonly<Partial<Record<UpdateErrorReason, UpdateStepId>>> = {
+  'download-failed': 'download',
+  'insecure-redirect': 'download',
+  'private-address': 'download',
+  disk: 'download',
+  'too-large': 'check',
+  'size-mismatch': 'check',
+  'hash-mismatch': 'check',
+  'install-failed': 'install',
+};
+
 /** "frost X.Y.Z is available". */
 export const updateAvailableText = (version: string): string => `frost ${version} is available`;
 /** Said beside a required update's offer (`required: true`: no "Skip this version"). */

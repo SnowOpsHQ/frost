@@ -5,6 +5,7 @@ import {
   UPDATE_BAR_KINDS,
   UPDATE_ERROR_MESSAGES,
   UPDATE_ERROR_REASONS,
+  UPDATE_ERROR_STEPS,
   UPDATE_PALETTE_LABELS,
   UPDATE_PALETTE_MESSAGES,
   UPDATE_REQUIRED_TEXT,
@@ -15,7 +16,7 @@ import {
 } from '@app/specs/update-client.spec';
 import { createPaletteRegistry, type PaletteContext } from '../palette/registry';
 import { updatePaletteSources } from '../update-palette';
-import { checkOutcome, downloadPercent, formatBytes, updateBarView } from '../update-view';
+import { checkOutcome, downloadPercent, formatBytes, updateBarView, updateTrack } from '../update-view';
 
 const state = (status: UpdateStatus, checks: UpdateChecks = 'on', version = 5): UpdateState => ({ version, currentVersion: '1.2.0', electronVersion: '45.7.0', chromiumVersion: '156.0.0.0', canStage: false, checks, lastCheckedAt: null, status });
 const AVAILABLE: UpdateStatus = { kind: 'available', version: '1.3.0', notes: 'frost 1.3.0\n\n- <b>Fixes</b>.', releasedAt: '2026-10-28T00:00:00Z', required: false, size: 84_213_000 };
@@ -94,6 +95,28 @@ describe('update bar view', () => {
     const again = updateBarView(state({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0' }, 'on', 9));
     expect(first).toMatchObject({ key: 'error:hash-mismatch:7', text: UPDATE_ERROR_MESSAGES['hash-mismatch'] });
     expect(again.kind === 'error' && first.kind === 'error' && again.key !== first.key).toBe(true);
+  });
+
+  test('update-notice-track', () => {
+    const read = (at: UpdateState) => updateTrack(at)?.steps.map((step) => `${step.label}: ${step.note} (${step.state})`);
+    const staged = (status: UpdateStatus): UpdateState => ({ ...state(status), canStage: true });
+    // Nothing offered: no track.
+    expect(updateTrack(null)).toBeNull();
+    for (const kind of ['disabled', 'off', 'idle', 'checking', 'up-to-date'] as const) expect(updateTrack(state({ kind }))).toBeNull();
+    expect(updateTrack(state(AVAILABLE))).toMatchObject({ from: '1.2.0', to: '1.3.0' });
+    expect(read(state(AVAILABLE))).toEqual(['Download: 84.2 MB (current)', 'Check: Signed checksum (todo)', 'Show file: When you choose (todo)']);
+    expect(read(staged({ kind: 'downloading', version: '1.3.0', bytes: 21, total: 84 }))).toEqual(['Download: 25% (current)', 'Check: Signed checksum (todo)', 'Restart: When you choose (todo)']);
+    // Verified only once main says ready; what the last step is comes from what main has ready.
+    expect(read(state({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' }))).toEqual(['Download: Done (done)', 'Check: Verified (done)', 'Show file: When you choose (current)']);
+    expect(read(state({ kind: 'ready', version: '1.3.0', install: 'restart', fileName: 'f' }))?.[2]).toBe('Restart: When you choose (current)');
+    // An error of an offered version: the step it stopped at, and nothing after it claimed.
+    expect(read(state({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0' }))).toEqual(['Download: Done (done)', 'Check: Failed (failed)', 'Show file: When you choose (todo)']);
+    expect(read(state({ kind: 'error', reason: 'install-failed', version: '1.3.0' }))?.[2]).toBe('Restart: Failed (failed)');
+    for (const reason of UPDATE_ERROR_REASONS) {
+      expect(updateTrack(state({ kind: 'error', reason })), reason).toBeNull();
+      const track = updateTrack(state({ kind: 'error', reason, version: '1.3.0' }));
+      expect(track?.steps.find((step) => step.state === 'failed')?.id, reason).toBe(UPDATE_ERROR_STEPS[reason]);
+    }
   });
 
   test('format-bytes', () => {

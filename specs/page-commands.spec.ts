@@ -56,6 +56,24 @@ export const UNRESERVED_PAGE_SHORTCUTS = {
 export const ZOOM_FACTORS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5] as const;
 export const DEFAULT_ZOOM = 1;
 
+export type ZoomDirection = 'in' | 'out' | 'reset';
+
+/** Within this of a factor counts as that factor (Chromium hands back a float). */
+export const ZOOM_EPSILON = 1e-3;
+
+/**
+ * The zoom factor after one step from `factor`: the next `ZOOM_FACTORS` entry above (`in`) or
+ * below (`out`) it, clamped to the first and last entries; `reset` (or a factor that is not a
+ * finite number) is `DEFAULT_ZOOM`. Main zooms by it and the command palette previews it.
+ */
+export function stepZoom(factor: number, direction: ZoomDirection): number {
+  if (direction === 'reset' || !Number.isFinite(factor)) return DEFAULT_ZOOM;
+  const first = ZOOM_FACTORS[0];
+  const last = ZOOM_FACTORS[ZOOM_FACTORS.length - 1]!;
+  if (direction === 'in') return ZOOM_FACTORS.find((step) => step > factor + ZOOM_EPSILON) ?? Math.max(first, Math.min(last, factor));
+  return [...ZOOM_FACTORS].reverse().find((step) => step < factor - ZOOM_EPSILON) ?? Math.max(first, Math.min(last, factor));
+}
+
 /** Fixed labels of the page context menu (frost's own strings, never page text). */
 export const CONTEXT_MENU_LABELS = {
   back: 'Back',

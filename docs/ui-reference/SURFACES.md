@@ -30,7 +30,7 @@ Canonical working vocabulary for every user-facing surface in **frost**. Use the
 ├─────┴─────────────┴──────────────────────────────────────────┴─────────────┤
 │ SEO Devtools Drawer (resizable bottom band under the workspace stack)      │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ Status Bar  [Status / Notice] [Feedback] [Render Chips] [Zoom] [Connection] │
+│ Status Bar  [Status / Notice] [Feedback] [Render Chip]  [Zoom] [Connection] │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -65,7 +65,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Page-Column Band** | A surface that shares vertical height *above* the Page Card (shrinking the native view rather than overlaying it): **Command Palette**, **Render Notes Row**, **Projects Capture Run Band**. | Inside Page Frame | `CommandPalette.tsx`, `RenderControl.tsx`, `Projects.tsx` |
 | **Page-Column Sheet** | A full-height view that replaces the Page Card inside the Page Column (one open at a time): History, Projects, Screenshot Editor, App Settings, Site Crawl, AI Answers, and the Help sheets. | `--r-md`, no ring | `apps/desktop/src/renderer/App.tsx` |
 | **Drawer** | The resizable horizontal band docked beneath the entire Workspace stack (**SEO Devtools Drawer**). | `--r-lg`, `--e-sheet` | `apps/desktop/src/renderer/components/devtools/DevtoolsDrawer.tsx` |
-| **Status Bar** | The bottom footer row: status/notice text, **Feedback**, clickable **Render Chips**, page zoom, and main-process connection state. | Flat on `--bg-window` | `apps/desktop/src/renderer/components/StatusBar.tsx` |
+| **Status Bar** | The bottom footer row: status/notice text, **Feedback**, a clickable **Render Chip**, page zoom, and main-process connection state. | Flat on `--bg-window` | `apps/desktop/src/renderer/components/StatusBar.tsx` |
 
 ---
 
@@ -82,7 +82,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Loading Line** | Indeterminate/active progress bar along the bottom edge of the Chrome Row. | `ChromeRow.tsx` |
 | **Permission Prompt Bar** | Chrome Band asking per-origin Allow / Block for notifications, geolocation, camera/mic, or clipboard-read. | `PermissionBar.tsx` · `permissions.feature.md` |
 | **Find Bar** | Chrome Band for active-tab in-page search (`Mod+F`, next/prev, match count). | `FindBar.tsx` · `browser-polish.feature.md` |
-| **Status Bar** | Status / ephemeral notice, **Feedback**, **Render Chips** (toggle the Render Notes Row), Zoom label, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
+| **Status Bar** | Status / ephemeral notice, **Feedback**, the **Render Chip** (what the tab changes, named or counted; toggles the Render Notes Row), Zoom label, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
 | **Fullscreen Notice** | Floating Esc hint rendered over HTML fullscreen pages. | `FullscreenNotice.tsx` · `permissions.feature.md` |
 
 ---
@@ -91,7 +91,7 @@ Page Sheet (--r-lg, --bg-sheet)
 
 #### Left Dock: SEO Sidebar (`SeoSidebar.tsx` · `specs/seo-sidebar.spec.ts`)
 - **SEO Rail**: Persistent vertical icon strip with App Settings at the foot with per-panel status dots (`pass` / `warn` / `error`), hover tooltips, pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
-- **Update Notice**: Compact pop-up beside the SEO Rail button above App Settings. It shows version, download size, progress, errors or the verified installation action. With a live Page Card flush against the SEO Rail, the labelled Update button opens the SEO Sheet for the pop-up (`UpdateNotice.tsx`, `update-client.feature.md`).
+- **Update Notice**: Compact pop-up beside the SEO Rail button above App Settings. It shows both versions, a three-step track (download, check, then restart or show the file) with the size, progress or failure on its step, the action for the current step, and Release notes, which opens About frost. With a live Page Card flush against the SEO Rail, the labelled Update button opens the SEO Sheet for the pop-up (`UpdateNotice.tsx`, `update-client.feature.md`).
 - **SEO Sheet**: Collapsible, resizable pane beside the rail hosting **16 SEO Panels** (in rail order):
 
 | # | SEO Panel | Rail Dot? | Key Sub-Surfaces & Embedded Cards | File(s) |
@@ -134,11 +134,11 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 
 #### Page Header & Frame Controls
 - **Tab Strip** (`TabStrip.tsx`): Rounded tabs with favicon, loading spinner, profile indicator, **Location Badge** (`location.css`), and close button, followed by the **New Tab** (`+`) button.
-- **Custom Render Field** (`RenderControl.tsx` inside `PageHeader.tsx`): Temporarily replaces the Tab Strip inside the Page Header while entering a custom User Agent or geolocation.
-- **Render Notes Row** (`RenderControl.tsx` inside `.page-frame`): Contextual band under the frame lip listing active render profile / per-tab override notes, Reload to apply, and Reset.
+- **Custom Render Field** (`RenderControl.tsx` inside `PageHeader.tsx`): Temporarily replaces the Tab Strip inside the Page Header while entering a custom User Agent or geolocation (the latter with a position grid and city chips).
+- **Render Notes Row** (`RenderControl.tsx` inside `.page-frame`): Contextual band under the frame lip with a cell per active render change, its full notes under **Limits and exceptions**, and Reload to apply.
 
 #### Page-Column Bands *(shrink the Page Card vertically)*
-- **Command Palette** (`CommandPalette.tsx` · `command-palette.feature.md`): `Mod+K` fuzzy launcher for actions, panel jumps, audit copies, and **Open in** external tools.
+- **Command Palette** (`CommandPalette.tsx` · `command-palette.feature.md`): `Mod+K` fuzzy launcher for actions, panel jumps, audit copies, and **Open in** external tools, with a preview pane saying what the selected command does.
 - **Projects Capture Run Band** (`Projects.tsx` `[data-running]`): Compact top bar shown while a Projects capture run navigates the visible tab.
 
 #### Page-Column Sheets *(mutually exclusive; replace the Page Card)*
@@ -162,8 +162,8 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 - **Live Web View**: Main-process `WebContentsView` matching `.page-area` bounds, with optional **Render Device Outline** (`RenderProfile.tsx`) when a device preset scales the viewport.
 - **Page Fallbacks** *(shown instead of a live web view)*:
   - **Start View** (New-Tab view): frost mark/wordmark, **Start Search**, and either **Jump Back In** tiles or an optional invitation to **Explore frost** (`StartView.tsx`).
-  - **Error View** (`ErrorPanel` in `PagePanels.tsx`): Load failures (certificate refused, unreachable, offline, generic) with Retry / Go Back.
-  - **Crash View** (`CrashPanel` in `PagePanels.tsx`): Crashed tab renderer recovery with Reload.
+  - **Error View** (`ErrorPanel` in `PagePanels.tsx`): Load failures with a three-step path (address, connection, page) marking where the request stopped when the error code proves it, a text for that code, and Try Again / Edit Address / Go Back (a certificate error offers no Edit Address).
+  - **Crash View** (`CrashPanel` in `PagePanels.tsx`): Crashed tab renderer recovery on the same path, with Reload.
 
 ---
 

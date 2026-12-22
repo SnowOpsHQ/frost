@@ -24,23 +24,15 @@ import {
 } from '@app/specs/render-profile.spec';
 
 // What the chrome shows of a tab's render profile (spec `render-profile.feature.md`, Visible state):
-// the tab badge, the status-bar chip, the device outline, and the custom field's draft. Pure, so it
+// the tab badge, the device outline, and the custom field's draft. Pure, so it
 // is unit tested; the components only render it.
 
 /** The badge's accessible text and tooltip. */
 export function badgeLabel(state: TabRenderProfile): string {
   const where = state.source === 'site' ? ' (pinned to this site)' : '';
-  // What its edge says (dashed, solid): failed first, as the status chip.
+  // What its edge says (dashed, solid): failed first.
   const status = state.status === 'failed' ? ` · ${TAB_OVERRIDES_NOT_APPLIED}` : state.needsReload ? ` · ${RELOAD_TO_APPLY_LABEL}` : '';
   return `Render profile: ${renderProfileSummary(state.profile)}${where}${status}`;
-}
-
-/** The status-bar chip: the profile, then what it still needs. */
-export function chipText(state: TabRenderProfile): string {
-  const summary = renderProfileSummary(state.profile);
-  if (state.status === 'failed') return `${summary} · not applied`;
-  if (state.needsReload) return `${summary} · ${RELOAD_TO_APPLY_LABEL}`;
-  return summary;
 }
 
 /**
@@ -98,8 +90,8 @@ export function profileOfDraft(draft: ProfileDraft): { readonly ok: true; readon
 // ---- Tab overrides (Phase 11 Task 6, `render-profile.feature.md`, Tab overrides: Visible state) ----
 
 /**
- * The status bar's overrides chip, or `null` when every override is off; `· not applied` when their
- * CDP part failed (`TabState.overridesStatus`), as a failed profile's chip says.
+ * The overrides in words (the render control's name, the status chip's title), or `null` when every override is off; `· not applied` when their
+ * CDP part failed (`TabState.overridesStatus`), as a failed profile's badge says.
  */
 export function overridesChipText(overrides: TabOverrides, status: RenderProfileStatus = 'active'): string | null {
   if (isDefaultTabOverrides(overrides)) return null;
@@ -123,15 +115,33 @@ export function geolocationDraftOf(geolocation: GeolocationOverride | null): Geo
   return geolocation ? { latitude: String(geolocation.latitude), longitude: String(geolocation.longitude), accuracy: String(geolocation.accuracy) } : { latitude: '', longitude: '', accuracy: '100' };
 }
 
+/** A coordinate as typed, or `NaN` (nothing else: no exponent, no sign but a minus). */
+const coordinate = (text: string): number => (/^\s*-?\d+(\.\d+)?\s*$/.test(text) ? Number(text) : Number.NaN);
+
+/** Where the position grid plots the draft: its latitude and longitude, or `null` while either is missing or out of range. */
+export function draftPosition(draft: GeolocationDraft): { readonly latitude: number; readonly longitude: number } | null {
+  const latitude = coordinate(draft.latitude);
+  const longitude = coordinate(draft.longitude);
+  return Math.abs(latitude) <= GEOLOCATION_LIMITS.maxLatitude && Math.abs(longitude) <= GEOLOCATION_LIMITS.maxLongitude ? { latitude, longitude } : null;
+}
+
+/** The position in words, as the grid's name says it (`40.7° north, 74° west`). */
+export function positionText({ latitude, longitude }: { readonly latitude: number; readonly longitude: number }): string {
+  const part = (value: number, positive: string, negative: string): string => {
+    const degrees = Math.round(Math.abs(value) * 10) / 10;
+    return degrees === 0 ? '0°' : `${degrees}° ${value < 0 ? negative : positive}`;
+  };
+  return `${part(latitude, 'north', 'south')}, ${part(longitude, 'east', 'west')}`;
+}
+
 /**
  * The location a custom form stands for, or why not (main would refuse it: `GEOLOCATION_LIMITS`).
  * Never rounded or clamped: the user sees what is wrong.
  */
 export function geolocationOfDraft(draft: GeolocationDraft): { readonly ok: true; readonly geolocation: GeolocationOverride } | { readonly ok: false; readonly error: string } {
-  const number = (text: string): number => (/^\s*-?\d+(\.\d+)?\s*$/.test(text) ? Number(text) : Number.NaN);
-  const latitude = number(draft.latitude);
-  const longitude = number(draft.longitude);
-  const accuracy = number(draft.accuracy);
+  const latitude = coordinate(draft.latitude);
+  const longitude = coordinate(draft.longitude);
+  const accuracy = coordinate(draft.accuracy);
   const { maxLatitude, maxLongitude, minAccuracy, maxAccuracy, decimals } = GEOLOCATION_LIMITS;
   if (!Number.isFinite(latitude) || Math.abs(latitude) > maxLatitude) return { ok: false, error: `Latitude: a number from −${maxLatitude} to ${maxLatitude}` };
   if (!Number.isFinite(longitude) || Math.abs(longitude) > maxLongitude) return { ok: false, error: `Longitude: a number from −${maxLongitude} to ${maxLongitude}` };

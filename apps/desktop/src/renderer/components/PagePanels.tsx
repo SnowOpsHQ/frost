@@ -1,24 +1,53 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
-import { BackIcon, CrashArt, OfflineArt, PageAlertArt, ReloadIcon, ShieldAlertArt, UnreachableArt } from '../icons';
+import { LOAD_PATH_LABEL, LOAD_STEP_LABELS, LOAD_STEP_STATE_LABELS, type LoadStep } from '@app/specs/browse-guard.spec';
+import { BackIcon, CheckIcon, CloseIcon, ForwardIcon, PageIcon, ReloadIcon, SearchIcon } from '../icons';
 import { actions } from '../ipc';
-import { crashView, loadErrorView, type LoadErrorView } from '../page-error';
+import { crashView, loadErrorView, type PanelAction, type PathStep } from '../page-error';
+import '../page-fallback.css';
 import { RenderDeviceOutline } from './RenderProfile';
 import { StartView } from './StartView';
 
 // The page area of the browser chrome and what fills it instead of the tab's view: the error and
 // crash panels (spec `browse-guard.feature.md`) or the start view. Styling is the bundled
-// styles.css only (strict CSP).
+// stylesheets only (strict CSP).
 
-const ERROR_ART: Record<LoadErrorView['errorClass'], typeof ShieldAlertArt> = {
-  certificate: ShieldAlertArt,
-  unreachable: UnreachableArt,
-  offline: OfflineArt,
-  generic: PageAlertArt,
-};
+type Icon = typeof BackIcon;
 
-/** The panel buttons: Try again / Reload (primary) and Go back. */
-function PanelButton({ testId, primary, label, busy, onClick }: { readonly testId: string; readonly primary?: boolean; readonly label: string; readonly busy?: boolean; readonly onClick: () => void }) {
+/** Puts the caret in the address bar with the failed address selected, ready to correct. */
+function editAddress(): void {
+  const input = document.querySelector<HTMLInputElement>('.address-input');
+  input?.focus();
+  input?.select();
+}
+
+const STEP_ICONS: Record<LoadStep, Icon> = { address: SearchIcon, connection: ForwardIcon, page: PageIcon };
+
+/** How far the request got: three steps in order, each one's state in its mark, its line and in words. */
+function LoadPath({ path }: { readonly path: readonly PathStep[] }) {
+  return (
+    <ol className="page-fallback-path" data-testid="page-error-path" aria-label={LOAD_PATH_LABEL}>
+      {path.map(({ step, state, note }) => {
+        const Mark = state === 'failed' ? CloseIcon : state === 'passed' ? CheckIcon : STEP_ICONS[step];
+        return (
+          <li key={step} className="page-fallback-step" data-step={step} data-state={state}>
+            <span className="page-fallback-mark" aria-hidden="true">
+              <Mark />
+            </span>
+            <span className="page-fallback-step-name">
+              {LOAD_STEP_LABELS[step]}
+              <span className="visually-hidden">, {LOAD_STEP_STATE_LABELS[state]}</span>
+            </span>
+            <span className="page-fallback-note">{note}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The panels' buttons; the first of a panel is its main one. */
+function PanelButton({ testId, icon: ButtonIcon, primary, label, busy, onClick }: { readonly testId: string; readonly icon?: Icon; readonly primary: boolean; readonly label: string; readonly busy?: boolean; readonly onClick: () => void }) {
   return (
     <button
       type="button"
@@ -28,7 +57,7 @@ function PanelButton({ testId, primary, label, busy, onClick }: { readonly testI
       aria-busy={busy === true}
       onClick={onClick}
     >
-      {primary ? <ReloadIcon /> : <BackIcon />}
+      {ButtonIcon && <ButtonIcon />}
       <span>{label}</span>
     </button>
   );
@@ -40,31 +69,32 @@ function PanelButton({ testId, primary, label, busy, onClick }: { readonly testI
  */
 function ErrorPanel({ tab }: { readonly tab: TabState & { readonly error: NonNullable<TabState['error']> } }) {
   const view = loadErrorView(tab.error, tab.canGoBack);
-  const Art = ERROR_ART[view.errorClass];
+  const button = (action: PanelAction, primary: boolean) => {
+    switch (action) {
+      case 'edit':
+        return <PanelButton key={action} testId="page-error-edit" primary={primary} label="Edit address" onClick={editAddress} />;
+      case 'retry':
+        return <PanelButton key={action} testId="page-error-retry" icon={ReloadIcon} primary={primary} label="Try again" busy={tab.loading} onClick={() => void actions.reload()} />;
+      case 'back':
+        return <PanelButton key={action} testId="page-error-back" icon={BackIcon} primary={primary} label="Go back" onClick={() => void actions.back()} />;
+    }
+  };
   return (
-    <section className="panel" data-testid="page-error" data-error-class={view.errorClass} aria-labelledby="page-error-title">
-      <div className="panel-card">
-        <span className="panel-badge" aria-hidden="true">
-          <Art />
-        </span>
-        <h1 className="panel-title" id="page-error-title" data-testid="page-error-title">
+    <section className="page-fallback" data-testid="page-error" data-error-class={view.errorClass} aria-labelledby="page-error-title">
+      <div className="page-fallback-body">
+        {view.path && <LoadPath path={view.path} />}
+        <h1 className="page-fallback-title" id="page-error-title" data-testid="page-error-title">
           {view.title}
         </h1>
-        <p className="panel-message" data-testid="page-error-message">
+        <p className="page-fallback-message" data-testid="page-error-message">
           {view.message}
         </p>
-        <p className="panel-detail" data-testid="page-error-detail">
+        <div className="page-fallback-actions" data-testid="page-error-actions">
+          {view.actions.map((action, index) => button(action, index === 0))}
+        </div>
+        <p className="page-fallback-detail" data-testid="page-error-detail">
           {view.detail}
         </p>
-        <div className="panel-actions" data-testid="page-error-actions">
-          {view.actions.map((action) =>
-            action === 'back' ? (
-              <PanelButton key={action} testId="page-error-back" label="Go back" onClick={() => void actions.back()} />
-            ) : (
-              <PanelButton key={action} testId="page-error-retry" primary label="Try again" busy={tab.loading} onClick={() => void actions.reload()} />
-            ),
-          )}
-        </div>
       </div>
     </section>
   );
@@ -74,17 +104,15 @@ function ErrorPanel({ tab }: { readonly tab: TabState & { readonly error: NonNul
 function CrashPanel({ tab }: { readonly tab: TabState }) {
   const view = crashView(tab.url);
   return (
-    <section className="panel" data-testid="page-crashed" data-error-class="crashed" aria-labelledby="page-crashed-title">
-      <div className="panel-card">
-        <span className="panel-badge" aria-hidden="true">
-          <CrashArt />
-        </span>
-        <h1 className="panel-title" id="page-crashed-title" data-testid="page-crashed-title">
+    <section className="page-fallback" data-testid="page-crashed" data-error-class="crashed" aria-labelledby="page-crashed-title">
+      <div className="page-fallback-body">
+        <LoadPath path={view.path} />
+        <h1 className="page-fallback-title" id="page-crashed-title" data-testid="page-crashed-title">
           {view.title}
         </h1>
-        <p className="panel-message">{view.message}</p>
-        <div className="panel-actions">
-          <PanelButton testId="page-crashed-reload" primary label="Reload" onClick={() => void actions.reload()} />
+        <p className="page-fallback-message">{view.message}</p>
+        <div className="page-fallback-actions">
+          <PanelButton testId="page-crashed-reload" icon={ReloadIcon} primary label="Reload" onClick={() => void actions.reload()} />
         </div>
       </div>
     </section>

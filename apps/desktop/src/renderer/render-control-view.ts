@@ -4,25 +4,36 @@ import {
   CRAWLER_HONESTY_NOTE,
   CSS_OFF_BADGE,
   CSS_OFF_HINT,
+  deviceLabel,
   GEOLOCATION_HINT,
   geolocationText,
   isCrawlerProfile,
+  NETWORK_LABELS,
+  NOT_THE_REAL_CRAWLER_LABEL,
   PINNED_TO_SITE_LABEL,
   PROFILE_FAILED_NOTE,
+  RELOAD_TO_APPLY_LABEL,
+  RENDER_CHANGE_KEYS,
+  RENDER_CHANGE_NOTES,
+  RENDER_CHANGES_COUNT,
+  RENDER_CHANGES_PARTLY_APPLIED,
   RENDER_CONTROL_LABEL,
   RENDER_CONTROL_TITLE,
   RENDER_NOTE_KEYS,
   RENDER_NOTES_THAT_OPEN,
   RENDER_STATUS_TEXT,
   TAB_OVERRIDES_FAILED_NOTE,
+  TAB_OVERRIDES_NOT_APPLIED,
   TAB_OVERRIDE_LABELS,
+  USER_AGENT_LABELS,
+  type RenderChangeKey,
   type RenderControlTab,
   type RenderNoteKey,
 } from '@app/specs/render-profile.spec';
 import { badgeLabel, overridesChipText, overridesFailedNote } from './render-profile-view';
 
 // What the address bar's render control and the notes row show of the active tab (spec
-// `render-profile.feature.md`, The render control, The status bar's render chips; the Browser-menu plan,
+// `render-profile.feature.md`, The render control, The status bar's render chip; the Browser-menu plan,
 // D6, as lane L5 moved it), when the notes row opens by itself, and which Custom… request opens the custom
 // field. Pure, so it is unit tested; the components (`components/RenderControl.tsx`) only render it.
 
@@ -62,6 +73,85 @@ export function renderControlView(tab: RenderControlTab | undefined): RenderCont
     .filter((part) => part !== null)
     .join('. ');
   return { state: profileFailed || overridesFailed ? 'failed' : 'on', label, title: label, busy: state?.status === 'applying', status };
+}
+
+// ---- What this tab pretends --------------------------------------------------------------------------
+
+/** One change in force: its real value, a short line about it, and whether it is what it says. */
+export interface RenderChange {
+  readonly key: RenderChangeKey;
+  readonly title: string;
+  readonly note: string;
+  /** A custom user agent's own text, after `note`. */
+  readonly value?: string;
+  /** A crawler's user agent: not the real crawler. */
+  readonly crawler: boolean;
+  /** The profile, or the overrides' part this belongs to, could not be applied. */
+  readonly failed: boolean;
+}
+
+/** Every change `tab`'s profile and overrides make, in `RENDER_CHANGE_KEYS` order. */
+export function renderChanges(tab: RenderControlTab | undefined): readonly RenderChange[] {
+  if (!tab) return [];
+  const profile = tab.renderProfile?.profile;
+  const profileFailed = tab.renderProfile?.status === 'failed';
+  const { cssDisabled, cookiesDisabled, geolocation } = tab.tabOverrides;
+  const overridesFailed = tab.overridesStatus === 'failed';
+  const notes = RENDER_CHANGE_NOTES;
+  const of = (key: RenderChangeKey, title: string, note: string, failed: boolean, more: Partial<RenderChange> = {}): RenderChange => ({ key, title, note, crawler: false, failed, ...more });
+  const userAgent = (): RenderChange | null => {
+    if (!profile || profile.userAgent === 'browser') return null;
+    if (profile.userAgent === 'custom') return of('user-agent', 'Custom user agent', notes.custom, profileFailed, { value: profile.customUserAgent });
+    const crawler = isCrawlerProfile(profile);
+    return of('user-agent', USER_AGENT_LABELS[profile.userAgent], crawler ? notes.crawler : notes.mobile, profileFailed, { crawler });
+  };
+  const all: Readonly<Record<RenderChangeKey, RenderChange | null>> = {
+    device: profile && profile.device !== 'none' ? of('device', deviceLabel(profile.device), notes.device, profileFailed) : null,
+    'user-agent': userAgent(),
+    network: profile && profile.network !== 'none' ? of('network', NETWORK_LABELS[profile.network], profile.network === 'offline' ? notes.offline : notes.network, profileFailed) : null,
+    javascript: profile?.javascriptDisabled ? of('javascript', 'JavaScript off', notes.javascript, profileFailed) : null,
+    cache: profile?.cacheDisabled ? of('cache', 'Cache off', notes.cache, profileFailed) : null,
+    // CSS off is not part of what `overridesStatus` reports (`TAB_OVERRIDES_FAILED_NOTE`).
+    css: cssDisabled ? of('css', CSS_OFF_BADGE, notes.css, false) : null,
+    cookies: cookiesDisabled ? of('cookies', TAB_OVERRIDE_LABELS.cookiesDisabled, notes.cookies, overridesFailed) : null,
+    location: geolocation ? of('location', `${TAB_OVERRIDE_LABELS.geolocation} ${geolocationText(geolocation)}`, notes.location, overridesFailed) : null,
+  };
+  return RENDER_CHANGE_KEYS.map((key) => all[key]).filter((change) => change !== null);
+}
+
+/** Whether the page on screen predates the profile (and the profile is one a reload can apply). */
+export function renderNeedsReload(tab: RenderControlTab | undefined): boolean {
+  return tab?.renderProfile?.needsReload === true && tab.renderProfile.status !== 'failed';
+}
+
+/** The status bar's one render chip (`null`: the tab changes nothing). */
+export interface RenderChipView {
+  /** One change's name, or how many; it truncates. */
+  readonly text: string;
+  /** "not applied" or "some not applied"; it never truncates. */
+  readonly problem: string | null;
+  /** "Reload to apply"; it never truncates. */
+  readonly todo: string | null;
+  readonly pinned: boolean;
+  /** The whole of it: the control's name, then the crawler tag and the overrides' failure, a line each. */
+  readonly title: string;
+}
+
+export function renderChip(tab: RenderControlTab | undefined): RenderChipView | null {
+  const changes = renderChanges(tab);
+  const [only] = changes;
+  if (!tab || !only) return null;
+  const failed = changes.filter((change) => change.failed).length;
+  const crawler = changes.some((change) => change.crawler);
+  const one = only.crawler ? `${only.title} · ${NOT_THE_REAL_CRAWLER_LABEL}` : only.title;
+  const lines = [renderControlView(tab).title, crawler ? NOT_THE_REAL_CRAWLER_LABEL : null, overridesFailedNote(tab.tabOverrides, tab.overridesStatus)];
+  return {
+    text: changes.length === 1 ? one : RENDER_CHANGES_COUNT.replace('{count}', String(changes.length)),
+    problem: failed === 0 ? null : failed === changes.length ? TAB_OVERRIDES_NOT_APPLIED : RENDER_CHANGES_PARTLY_APPLIED,
+    todo: renderNeedsReload(tab) ? RELOAD_TO_APPLY_LABEL : null,
+    pinned: tab.renderProfile?.pinned === true,
+    title: lines.filter((line) => line !== null).join('\n'),
+  };
 }
 
 // ---- The notes row ------------------------------------------------------------------------------------
@@ -111,7 +201,7 @@ function warningsOf(tab: RenderControlTab): readonly RenderNoteKey[] {
 /**
  * The store after a browser state with `tabs` (every tab, the background ones too): a tab's row opens when
  * one of `RENDER_NOTES_THAT_OPEN` starts to apply to it (absent when last seen, or the tab is new), stays
- * as it was otherwise (a tab switch changes nothing), and is closed once the tab has no notes at all, so a
+ * as it was otherwise (a tab switch changes nothing), and is closed once the tab changes nothing at all, so a
  * later mark-only note does not reopen a row nobody asked for. Closed tabs are forgotten. Returns `store`
  * itself when nothing changed.
  */
@@ -122,7 +212,7 @@ export function trackRenderNotes(store: RenderNotesStore, tabs: readonly RenderC
     const before = store.get(tab.id);
     const warnings = warningsOf(tab);
     const joined = warnings.some((key) => !(before?.warnings ?? []).includes(key));
-    const open = renderNotes(tab).length === 0 ? false : joined || (before?.open ?? false);
+    const open = renderChanges(tab).length === 0 ? false : joined || (before?.open ?? false);
     const same = before !== undefined && before.open === open && before.warnings.length === warnings.length && before.warnings.every((key, i) => warnings[i] === key);
     next.set(tab.id, same ? before : { open, warnings });
     if (!same) changed = true;
@@ -131,7 +221,7 @@ export function trackRenderNotes(store: RenderNotesStore, tabs: readonly RenderC
   return changed ? next : store;
 }
 
-/** The store with `tabId`'s row opened or closed (the status chips, the row's close button); a tab not in it is left out. */
+/** The store with `tabId`'s row opened or closed (the status chip, the row's close button); a tab not in it is left out. */
 export function setRenderNotesOpen(store: RenderNotesStore, tabId: number, open: boolean): RenderNotesStore {
   const entry = store.get(tabId);
   if (!entry || entry.open === open) return store;

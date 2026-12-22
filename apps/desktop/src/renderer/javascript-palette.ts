@@ -24,6 +24,7 @@ export function javascriptPaletteSources(api: JavascriptPaletteApi): PaletteSour
     {
       id: 'panel.javascript',
       label: 'Open JavaScript panel',
+      description: 'Opens the SEO sidebar on JavaScript: what scripts changed between the HTML the site sent and the page you see.',
       group: 'panels',
       keywords: [...KEYWORDS, 'go to', 'show', 'compare', 'diff', 'sidebar'],
       icon: 'panel-javascript',
@@ -33,6 +34,7 @@ export function javascriptPaletteSources(api: JavascriptPaletteApi): PaletteSour
     {
       id: 'javascript.refetch-served',
       label: 'Fetch served HTML again',
+      description: 'Asks the site for this page’s HTML once more and audits the page again.',
       group: 'panels',
       keywords: [...KEYWORDS, 'refetch', 'reload', 'compare', 'again'],
       icon: 'reload',

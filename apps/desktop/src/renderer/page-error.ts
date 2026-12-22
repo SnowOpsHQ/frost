@@ -2,34 +2,48 @@
 import type { LoadError } from '@app/specs/browser.spec';
 import {
   CERT_ERROR_CODE_RANGE,
+  CERT_ERROR_FALLBACK,
+  CERT_ERROR_REASONS,
+  CERT_ERROR_WARNING,
+  CRASH_STEP_NOTE,
   CRASH_TITLE,
   INSECURE_RESPONSE_ERROR_CODE,
+  LOAD_ERROR_STOPS,
   LOAD_ERROR_TITLES,
+  LOAD_STEP_PASSED_NOTES,
+  LOAD_STEP_SKIPPED_NOTES,
+  LOAD_STEPS,
   OFFLINE_ERROR_CODES,
   UNREACHABLE_ERROR_CODES,
   type LoadErrorClass,
+  type LoadErrorStop,
+  type LoadStep,
+  type LoadStepState,
 } from '@app/specs/browse-guard.spec';
 
 // The chrome's error and crash panels (spec `browse-guard.feature.md`, Renderer): pure copy and
 // actions, so the panel component only renders what this answers.
 
-export type PanelAction = 'back' | 'retry';
+export type PanelAction = 'edit' | 'retry' | 'back';
+
+/** One step of the path a request takes, and how it went. */
+export interface PathStep {
+  readonly step: LoadStep;
+  readonly state: LoadStepState;
+  readonly note: string;
+}
 
 export interface LoadErrorView {
   readonly errorClass: LoadErrorClass;
+  /** How far the request got; `null` when the code doesn't say (never a guess). */
+  readonly path: readonly PathStep[] | null;
   readonly title: string;
   readonly message: string;
-  /** Chromium's short error name (`ERR_CONNECTION_REFUSED`), shown small under the message. */
+  /** Chromium's short error name (`ERR_CONNECTION_REFUSED`), shown small under the actions. */
   readonly detail: string;
-  /** In display order. A certificate error is never bypassable: there is no "proceed" action. */
+  /** In display order, the main one first. A certificate error is never bypassable: there is no "proceed" action. */
   readonly actions: readonly PanelAction[];
 }
-
-const ERR_TIMED_OUT = -7;
-const ERR_CONNECTION_REFUSED = -102;
-const ERR_NAME_NOT_RESOLVED = -105;
-const ERR_CONNECTION_TIMED_OUT = -118;
-const ERR_NAME_RESOLUTION_FAILED = -137;
 
 /** Whether `code` is a certificate failure (`CERT_ERROR_CODE_RANGE`, `INSECURE_RESPONSE_ERROR_CODE`). */
 export function isCertificateErrorCode(code: number): boolean {
@@ -54,40 +68,52 @@ export function panelHost(url: string): string {
   return 'this site';
 }
 
-function unreachableMessage(code: number, host: string): string {
-  if (code === ERR_CONNECTION_REFUSED) return `${host} refused to connect.`;
-  if (code === ERR_NAME_NOT_RESOLVED || code === ERR_NAME_RESOLUTION_FAILED) return `${host}’s server address couldn’t be found.`;
-  if (code === ERR_CONNECTION_TIMED_OUT || code === ERR_TIMED_OUT) return `${host} took too long to respond.`;
-  return `The connection to ${host} failed.`;
+/** The path with `failed` at its step, what came before it passed and what came after not reached. */
+function pathTo(failed: { readonly step: LoadStep; readonly note: string }, notes: Pick<LoadErrorStop, 'addressSkipped' | 'pageSkipped'> = {}): PathStep[] {
+  const at = LOAD_STEPS.indexOf(failed.step);
+  return LOAD_STEPS.map((step, index): PathStep => {
+    if (index === at) return { step, state: 'failed', note: failed.note };
+    if (index > at) return { step, state: 'skipped', note: (step === 'page' ? notes.pageSkipped : undefined) ?? LOAD_STEP_SKIPPED_NOTES[step] };
+    if (step === 'address' && notes.addressSkipped !== undefined) return { step, state: 'skipped', note: notes.addressSkipped };
+    return { step, state: 'passed', note: LOAD_STEP_PASSED_NOTES[step] };
+  });
 }
 
-function message(errorClass: LoadErrorClass, code: number, host: string): string {
-  switch (errorClass) {
-    case 'certificate':
-      return `frost couldn’t verify the certificate of ${host}, so the page wasn’t loaded. Someone may be impersonating the site.`;
-    case 'offline':
-      return `frost couldn’t reach ${host} because this device isn’t connected to a network.`;
-    case 'unreachable':
-      return unreachableMessage(code, host);
-    case 'generic':
-      return `Something went wrong while loading ${host}.`;
+/** What the code says about this error: its own entry, a certificate's reason, or only general wording. */
+function stopOf(errorClass: LoadErrorClass, code: number): LoadErrorStop {
+  if (errorClass === 'certificate') {
+    const { note, reason } = CERT_ERROR_REASONS[code] ?? CERT_ERROR_FALLBACK;
+    return { message: `${reason} ${CERT_ERROR_WARNING}`, failed: { step: 'connection', note }, pageSkipped: 'Not loaded' };
   }
+  return LOAD_ERROR_STOPS[code] ?? { message: 'Something went wrong while loading {host}.' };
+}
+
+/** `text` with the failed URL's parts in its placeholders. */
+function filled(text: string, url: string): string {
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  const hostname = parsed !== null && parsed.hostname !== '' ? parsed.hostname : 'this site';
+  // The default port is never written in a URL, so a missing one has no number to name.
+  const ported = parsed === null || parsed.port === '' ? text.replaceAll('Port {port}', 'This port') : text.replaceAll('{port}', parsed.port);
+  const whole = ported.replaceAll('{hostname}', hostname).replaceAll('{host}', panelHost(url));
+  return whole.startsWith('this site') ? `T${whole.slice(1)}` : whole;
 }
 
 /** What the error panel shows for `error` (`canGoBack`: whether the tab has a page to go back to). */
 export function loadErrorView(error: LoadError, canGoBack: boolean): LoadErrorView {
   const errorClass = loadErrorClass(error.code);
-  const host = panelHost(error.url);
+  const stop = stopOf(errorClass, error.code);
+  const main: PanelAction[] = stop.editFirst ? ['edit', 'retry'] : stop.editSecond ? ['retry', 'edit'] : ['retry'];
   return {
     errorClass,
-    title: LOAD_ERROR_TITLES[errorClass],
-    message: message(errorClass, error.code, host),
+    path: stop.failed === undefined ? null : pathTo({ step: stop.failed.step, note: filled(stop.failed.note, error.url) }, stop),
+    title: filled(stop.title ?? LOAD_ERROR_TITLES[errorClass], error.url),
+    message: filled(stop.message, error.url),
     detail: error.description,
-    actions: canGoBack ? ['back', 'retry'] : ['retry'],
+    actions: canGoBack ? [...main, 'back'] : main,
   };
 }
 
 /** What the crash panel shows for a tab whose renderer is gone. */
-export function crashView(url: string): { readonly title: string; readonly message: string } {
-  return { title: CRASH_TITLE, message: `Something went wrong while showing ${panelHost(url)}. Reload to try again.` };
+export function crashView(url: string): { readonly path: readonly PathStep[]; readonly title: string; readonly message: string } {
+  return { path: pathTo({ step: 'page', note: CRASH_STEP_NOTE }), title: CRASH_TITLE, message: `Something went wrong while showing ${panelHost(url)}. Reload to try again.` };
 }

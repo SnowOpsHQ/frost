@@ -93,6 +93,13 @@ export interface PaletteConfirm {
   readonly accept: () => void;
 }
 
+/** What the preview pane shows of an action beside its description. */
+export type PalettePreview =
+  /** A value now and after, and their places on the scale of values frost steps through (`-1`: off it). */
+  | { readonly kind: 'change'; readonly before: string; readonly after: string; readonly scale: readonly string[]; readonly now: number; readonly next: number }
+  /** Text that would be copied (page text: rendered inert and bidi-isolated); `cut`: only its start. */
+  | { readonly kind: 'text'; readonly text: string; readonly cut: boolean };
+
 /** A handler's answer: a short status line (frost's own words) to show after the palette closed, or nothing. */
 export type PaletteOutcome = string | null | undefined | void;
 
@@ -102,11 +109,17 @@ export interface PaletteAction {
   /** frost's own words, never page text. */
   readonly label: string;
   readonly group: PaletteGroupId;
+  /** What running it does, in a sentence: true on every platform and in every state it is offered in. */
+  readonly description: string | ((ctx: PaletteContext) => string);
   /** More words the search matches (ranked below a label match). */
   readonly keywords?: readonly string[];
   readonly icon?: PaletteIconName;
   readonly shortcut?: PaletteShortcut;
-  /** A second line (a host, a value preview): rendered as inert, bidi-isolated text. */
+  /** What this run would change or copy, or `null`. */
+  readonly preview?: (ctx: PaletteContext) => PalettePreview | null;
+  /** The shortcut that puts back what it changed, or `null`. */
+  readonly undo?: (ctx: PaletteContext) => PaletteShortcut | null;
+  /** More about this run (a host, what is sent, a value): rendered as inert, bidi-isolated text. */
   readonly detail?: (ctx: PaletteContext) => string | null;
   /**
    * `restore` (the default): closing the palette puts focus back where it was before the handler
@@ -149,6 +162,7 @@ function problem(action: PaletteAction): string | null {
   if (typeof action.id !== 'string' || action.id.length > PALETTE_ACTION_ID_MAX || !PALETTE_ACTION_ID_PATTERN.test(action.id)) return `bad id ${JSON.stringify(action.id)}`;
   if (typeof action.label !== 'string' || action.label.trim() === '') return `${action.id}: empty label`;
   if (!GROUP_IDS.has(action.group)) return `${action.id}: unknown group ${JSON.stringify(action.group)}`;
+  if (typeof action.description !== 'function' && (typeof action.description !== 'string' || action.description.trim() === '')) return `${action.id}: no description`;
   if (typeof action.run !== 'function') return `${action.id}: no handler`;
   return null;
 }

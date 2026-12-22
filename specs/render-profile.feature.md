@@ -154,30 +154,29 @@ for the control to sit where the reference's "Location ▾" does.
   nothing to say (behind the custom field too), so its text arrives in an existing live region.
   (`crawler-and-failures-are-announced-apart`, `status-span-is-there-before-its-text`)
 - **Reset** is the render menu's and the Browser menu's (Reset Render Profile, Reset Tab Overrides);
-  the control has no Reset of its own. "Reload to apply" is said by the status bar's chip; the
-  toolbar's Reload applies it.
+  the control has no Reset of its own. "Reload to apply" is said by the status bar's chip and is the
+  notes row's main button; the toolbar's Reload applies it too.
 
-## The status bar's render chips
-- **Only place the summary is written.** The profile chip (`status-render-profile`: the icon, then
-  `chipText`, the summary with " · Reload to apply" or " · not applied") and the overrides chip
-  (`status-tab-overrides`: `tabOverridesSummary`, " · not applied" when they failed, drawn danger).
-  Each title is its full text (the badge's for the profile, its "(pinned to this site)" following
-  `pinned` as the pin mark does; "This tab only: …" for the overrides).
-- **The reload mark** (`render-reload-mark`, the Reload glyph, hidden from the name) is on the profile
-  chip while it says "Reload to apply", and stays when the text truncates, so a narrow window still
-  shows that a reload is needed.
-- **The crawler tag** "Not the real crawler" (`render-crawler-tag`) is on the profile chip whenever
-  its profile sends a crawler user agent, whole; and the pin mark (`render-pin-mark`, text ", Pinned to
-  this site", so the chip's name reads apart from its summary) while `pinned`.
-  (`status-chip-crawler-tag-and-pin`)
-- **They toggle the notes row.** While the tab has any note, each chip is a button with
-  `aria-expanded` and `aria-controls="render-notes"` that opens and closes the row; with no note, and in
-  HTML fullscreen (where the row is not rendered), it is plain text, which has no hover. (`status-chips-toggle-the-notes-row`, e2e `crawler-tag-with-notes-closed`)
+## The status bar's render chip
+- **One chip for all of it** (`status-render-profile`: the icon, then its text, `renderChip`). It counts
+  what the tab changes, profile and overrides together: "3 render changes" (`RENDER_CHANGES_COUNT`); a
+  single change is named instead ("Cookies off"), and a single crawler is never named without "· Not the
+  real crawler". Then what is still to do or went wrong: "· not applied" when every change failed,
+  "· some not applied" when only the profile or only the overrides did (drawn danger), "· Reload to
+  apply" while the page on screen predates the profile. Its title is the whole of it: the render
+  control's name (every change, "(pinned to this site)", "Reload to apply", "not applied"), then, on lines
+  of their own, the crawler tag and the overrides' failure. (`status-chip-names-one-and-counts-more`)
+- **What is still to do never truncates** (`render-reload-mark` for "· Reload to apply"), so a narrow
+  window still shows that a reload is needed; nor does the pin mark (`render-pin-mark`, text ", Pinned to
+  this site") while `pinned`.
+- **It toggles the notes row**: a button with `aria-expanded` and `aria-controls="render-notes"`. In HTML
+  fullscreen, where the row is not rendered, it is plain text, which has no hover.
+  (`status-chip-toggles-the-notes-row`, e2e `crawler-tag-is-in-the-notes-row`)
 - **Never wider than the window.** The status bar's chips shrink with an ellipsis (their text, never
-  the marks or the crawler tag; a chip squeezed under those clips them at its own edge, never over its
+  the suffix or the pin mark; a chip squeezed under those clips them at its own edge, never over its
   neighbour) and nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at
-  the window's minimum, before a reload, "Phone 412×915 · Googlebot smartphone · Reload to apply"
-  and "Cookies off" fit, and the workspace ends at the window's edge. (`status-chips-shrink-and-never-widen-the-chrome`,
+  the window's minimum, before a reload, "3 render changes · Reload to apply" fits whole, and the workspace
+  ends at the window's edge. (`status-chips-shrink-and-never-widen-the-chrome`,
   e2e `status-bar-fits-the-narrowest-window`)
 
 ## The notes row
@@ -185,24 +184,34 @@ for the control to sit where the reference's "Location ▾" does.
   under its lip and before `.page-column` (`render-notes`, `role="region"`, "Render notes"), so it
   pushes the page down and never covers it, sits outside the region the palette measures, shows over
   whatever the column holds (History, Settings), and is inside the frame's outline, between the tabs
-  and the page, as a browser's infobar. Its height is `min(30%, 120px)` of the frame at most
-  (`RENDER_NOTES_MAX_HEIGHT`); its list scrolls
-  inside and takes keyboard focus so it can be scrolled. It is not rendered in HTML fullscreen.
+  and the page, as a browser's infobar. Its height is `min(40%, 240px)` of the frame at most
+  (`RENDER_NOTES_MAX_HEIGHT`); what is above its foot scrolls inside and takes keyboard focus so it can be
+  scrolled; the foot is always in view. It is not rendered in HTML fullscreen. The page's native bounds
+  follow every height it takes (opening it, its disclosure, a cell more).
+  (e2e `notes-row-height-moves-the-page`)
+- **What this tab pretends.** One cell per change in force (`renderChanges`, `RENDER_CHANGE_KEYS` order:
+  device, user agent, network, JavaScript, cache, CSS, cookies, location), side by side while they fit:
+  the change's own value ("Phone 412×915", "Googlebot smartphone", "Location 52.52000, 13.40500") and one
+  short line (`RENDER_CHANGE_NOTES`; a custom user agent shows its text). "Not the real crawler"
+  (`render-crawler-tag`) sits beside the crawler it qualifies; a change that was not applied says so beside
+  its name. Above the cells, a failure's whole text (`PROFILE_FAILED_NOTE`, `TAB_OVERRIDES_FAILED_NOTE`),
+  drawn danger. (`changes-in-order-with-real-values`, `notes-row-cells-and-limits`)
+- **The foot.** "Limits and exceptions" (`render-notes-limits`, `aria-expanded`, closed at first and for
+  another tab) opens the full notes of the changes that have one, under the cells:
+  `CRAWLER_HONESTY_NOTE`, `CSS_OFF_HINT`, `COOKIES_OFF_HINT`, `GEOLOCATION_HINT`; absent when none has.
+  Then "Pinned to this site" while pinned, "Reload to apply" (`render-notes-reload`, the main button, only
+  while the profile asks for a reload; it reloads the tab) and the close button. (`notes-in-order-with-tones`,
+  `notes-row-reloads-to-apply`)
 - **Never wider than the sheet.** Its text wraps to the page sheet's width and adds nothing to the
   sheet's own width (`contain: inline-size`): in a narrow window the page sheet stays at
   `PAGE_MIN_WIDTH` and the SEO sheet keeps its width with the row open.
   (e2e `notes-row-never-widens-the-page-sheet`)
-- **What.** Whichever apply to the active tab, in `RENDER_NOTE_KEYS` order, as wrapping text, never
-  truncated: "Pinned to this site"; `CRAWLER_HONESTY_NOTE`; `PROFILE_FAILED_NOTE`; "CSS off
-  (stylesheets)" with `CSS_OFF_HINT`; `COOKIES_OFF_HINT`; the location with `GEOLOCATION_HINT`;
-  `TAB_OVERRIDES_FAILED_NOTE`. Failures are drawn danger, cookies off warn. (`notes-in-order-with-tones`)
-- **Opened and closed** by the status bar's chips (above), and closed by its own close button at its
-  end (`render-notes-close`, "Close render notes"), which hands focus to the profile chip (or the
-  overrides chip). (`notes-close-button-closes-the-row`)
+- **Opened and closed** by the status bar's chip (above), and closed by its own close button at its
+  end (`render-notes-close`, "Close render notes"), which hands focus to the chip. (`notes-close-button-closes-the-row`)
 - **Open state** is kept per tab in the chrome and forgotten when the tab closes. The row opens by
   itself only when cookies off or one of the two failures (`RENDER_NOTES_THAT_OPEN`) starts to apply
   to a tab: absent before, present now, also for a tab in the background (its row is open when it is
-  shown). A tab switch never reopens a row that was closed; a tab left with no notes has its row
+  shown). A tab switch never reopens a row that was closed; a tab left with no changes has its row
   closed. (`notes-open-rule`, `notes-open-in-the-background`, `notes-close-when-nothing-is-left`,
   `closed-tabs-are-forgotten`, e2e `notes-open-rule-across-a-tab-switch`)
 
@@ -214,9 +223,15 @@ for the control to sit where the reference's "Location ▾" does.
   starts at 1), and a request for a tab that is not active is consumed without opening, so it cannot
   open on return. (`a-request-present-at-mount-is-consumed`, `the-first-optional-value-is-new`,
   `a-request-for-an-inactive-tab-is-consumed-without-opening`)
-- **The field** (`render-custom-field`) takes the page header's place, which may wrap to more rows:
-  a custom user agent (prefilled with the tab's custom one) or a latitude, longitude and accuracy
-  (`geolocationDraftOf`), then Set and Cancel. Its first input takes focus, and takes it again
+- **The field** (`render-custom-field`) takes the page header's place, which grows to hold it:
+  a custom user agent (prefilled with the tab's custom one), then Set and Cancel; or a location. The
+  location has the render menu's six cities as chips (`GEOLOCATION_PRESETS`; one fills the fields and
+  applies nothing, and is pressed while the fields hold its position), latitude, longitude and accuracy with
+  labels that stay and metres after the accuracy (`geolocationDraftOf`), Set location and Cancel, and a line
+  on what it does not change (`GEOLOCATION_FIELD_NOTE`). A latitude and longitude grid plots what the fields
+  hold as they are typed, so a swapped or unsigned number shows; its name says the same in words, and it
+  plots nothing while either is missing or out of range. (`location-cities-fill-the-fields`,
+  `location-grid-plots-the-point`) Its first input takes focus, and takes it again
   (what is typed stays) when its Custom… item is chosen again while it is open
   (`the-same-custom-item-again-refocuses-the-open-field`). Set validates with
   `profileOfDraft` / `geolocationOfDraft` (an error is shown under the field, `role="alert"`), then
@@ -343,7 +358,7 @@ Spec: `render-profile.spec.ts` (`TabOverrides`, `DEFAULT_TAB_OVERRIDES`, `GEOLOC
   re-attach after a detach failed) or refused one, else `active` (also when no override has a CDP
   part: CSS off is a page script). Only the latest list's answer settles it.
   (`override-cdp-failure-shown-without-a-profile`)
-- **Visible state:** the status bar's overrides chip shows them (`tabOverridesSummary`) and the
+- **Visible state:** the status bar's render chip counts them, or names a single one (its title has `tabOverridesSummary`), and the
   render control is "on"; the notes row carries their hints; the render menu
   (`browser-menu.feature.md`) holds the three switches; the Overview's profile note names the
   overrides an audit ran under. A `failed` status adds "· not applied" to the status chip and the

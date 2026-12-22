@@ -16,6 +16,7 @@ import {
   OPEN_TOOL_REFUSAL_MESSAGES,
   PALETTE_SHEET_MIN_HEIGHT,
   PALETTE_TOO_SHORT_MESSAGE,
+  PALETTE_RELATED_FILL,
 } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { QUICK_RENDER_PROFILES, RENDER_CONTROL_TEST_IDS } from '@app/specs/render-profile.spec';
@@ -304,8 +305,9 @@ test('palette-copy-writes-main-clipboard', async () => {
   await press('chrome', 'K', ['mod']);
   await input().fill('copy title');
   await expect(activeOption()).toHaveAttribute('data-action', 'copy.title');
-  // The row previews the value, as text.
-  await expect(activeOption().getByTestId('command-palette-detail')).toHaveText(TITLE);
+  // The pane shows the text to be copied, as text.
+  await expect(page.getByTestId('command-palette-preview-text')).toBeVisible();
+  await expect(page.getByTestId('command-palette-preview-text')).toHaveText(TITLE);
   await input().press('Enter');
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(TITLE);
   await expect(page.getByTestId('command-palette-status')).toHaveText('Copied the title');
@@ -361,7 +363,9 @@ test('palette-open-in-asks-first-and-opens', async () => {
     await expect(activeOption()).toHaveAttribute('data-action', 'open-in.rich-results');
     await expect(activeOption()).toContainText('Rich results test — search.google.com');
     await expect(activeOption().locator('mark').filter({ hasText: /google/i })).toHaveCount(1);
-    await expect(activeOption().getByTestId('command-palette-detail')).toContainText('query string');
+    // The pane says what is sent, before anything is.
+    await expect(page.getByTestId('command-palette-preview-detail')).toBeVisible();
+    await expect(page.getByTestId('command-palette-preview-detail')).toContainText('query string');
 
     // First use of the host: asked, inline, with the query note; Back sends nothing.
     await input().press('Enter');
@@ -433,6 +437,42 @@ test('palette-open-in-refuses-a-private-page', async () => {
   await expect(strip()).toHaveCount(2);
   await contentsIdAt(`${site.origin}/robots.txt`);
   await expect(strip().nth(0)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('palette-previews-the-effect', async () => {
+  const pageUrl = `${site.origin}/page`;
+  await go(pageUrl);
+  const id = await contentsIdAt(pageUrl);
+  const preview = page.getByTestId('command-palette-preview');
+  const change = page.getByTestId('command-palette-change');
+  await press('chrome', 'K', ['mod']);
+  await input().fill('zoom');
+  await expect(activeOption()).toHaveAttribute('data-action', 'page.zoom-in');
+  // Now and after, where it reaches, and the pane is what the option is described by.
+  await expect(change).toHaveText(/100%.*110%/);
+  await expect(preview).toContainText(`Applies to every page on ${new URL(pageUrl).hostname}, and is remembered.`);
+  await expect(preview.locator('kbd')).toHaveCount(2);
+  await expect(activeOption()).toHaveAccessibleDescription(/100%.*110%/);
+  // Two matches, then related commands under their own heading; the count is the matches'.
+  await expect(page.getByTestId('command-palette-group')).toHaveCount(2);
+  await expect(options()).toHaveCount(PALETTE_RELATED_FILL);
+  await expect(page.getByTestId('command-palette-count')).toHaveText('2 commands');
+  // The page keeps its place while the selection and the pane change.
+  const area = await page.getByTestId('page-area').boundingBox();
+  await input().press('ArrowDown');
+  await expect(preview).toHaveAttribute('data-preview-of', 'page.zoom-out');
+  await expect(change).toHaveText(/100%.*90%/);
+  expect(await page.getByTestId('page-area').boundingBox()).toEqual(area);
+  // A press in the pane keeps the palette open and the search box focused.
+  await preview.click({ position: { x: 40, y: 20 } });
+  await expect(input()).toBeFocused();
+  // What it said is what happens.
+  await input().press('ArrowUp');
+  await input().press('Enter');
+  const zoom = () => app.evaluate(({ webContents }, id) => webContents.fromId(id)!.getZoomFactor(), id);
+  await expect.poll(zoom).toBeCloseTo(1.1, 5);
+  await menu('zoom-reset');
+  await expect.poll(zoom).toBe(1);
 });
 
 test('palette-selection-survives-list-changes', async () => {
@@ -618,7 +658,7 @@ test('palette-runs-a-render-profile', async () => {
   // On the tab, in the status bar and on the address bar's render control ("on", its name the profile's);
   // the toolbar's Reload applies it: the page then sees the crawler's user agent.
   await expect(badge()).toHaveAttribute('data-status', 'active');
-  await expect(chip()).toContainText('Googlebot smartphone');
+  await expect(chip()).toHaveAttribute('title', /Googlebot smartphone/);
   await expect(page.getByTestId(RENDER_CONTROL_TEST_IDS.control)).toHaveAccessibleName(/Googlebot smartphone/);
   await page.getByTestId('reload').click();
   await expect.poll(() => run(id, 'navigator.userAgent')).toContain('Googlebot');

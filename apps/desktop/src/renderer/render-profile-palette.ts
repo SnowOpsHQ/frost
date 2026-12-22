@@ -29,6 +29,7 @@ function quickActions(api: RenderProfilePaletteApi): PaletteAction[] {
     (quick): PaletteAction => ({
       id: `render.quick.${quick.id}`,
       label: `Render as ${quick.label}`,
+      description: 'Sets this tab to load pages with the device, network and browser settings below. A page already open may need a reload.',
       group: 'page',
       keywords: KEYWORDS,
       icon: 'render-profile',
@@ -53,6 +54,7 @@ export function renderProfilePaletteSources(api: RenderProfilePaletteApi): Palet
     {
       id: 'render.reset',
       label: 'Reset render profile',
+      description: 'Puts this tab back to the default rendering. A pin on this site is removed too.',
       group: 'page',
       keywords: [...KEYWORDS, 'default', 'clear', 'unpin'],
       icon: 'render-profile',
@@ -66,6 +68,7 @@ export function renderProfilePaletteSources(api: RenderProfilePaletteApi): Palet
     {
       id: 'render.pin',
       label: 'Pin profile to this site',
+      description: 'Uses this tab’s render profile whenever you open this site.',
       group: 'page',
       keywords: [...KEYWORDS, 'pin', 'site', 'remember'],
       icon: 'render-profile',

@@ -14,12 +14,16 @@ import {
   OPEN_TOOL_REFUSALS,
   openInLabel,
   PALETTE_DETAIL_MAX_CHARS,
+  PALETTE_PREVIEW_MAX_CHARS,
+  PALETTE_PREVIEW_MAX_LINES,
   SITE_FILES,
   type OpenInTemplateId,
   type OpenToolResult,
 } from '@app/specs/command-palette.spec';
+import { ZOOM_FACTORS } from '@app/specs/page-commands.spec';
 import { SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { builtinPaletteSources, type PaletteApi } from '../builtins';
+import { textPreview } from '../preview';
 import { createPaletteRegistry, type PaletteAction, type PaletteContext } from '../registry';
 
 const URL_A = 'https://www.example.com/a';
@@ -299,6 +303,41 @@ describe('built-in palette actions', () => {
     expect(setup({ audit: { status: 'pending', url: URL_A } }).ids()).not.toContain('highlight.sentences');
     expect(setup({ tab: tab({ highlight: 'sentences' }) }).ids()).not.toContain('highlight.sentences');
     expect(setup({ tab: tab({ highlight: 'sentences' }) }).ids()).toContain('highlight.off');
+  });
+
+  test('zoom-previews-before-and-after', () => {
+    const read = (id: string, changes: Partial<TabState>) => {
+      const { get, ctx } = setup({ tab: tab(changes) });
+      const action = get(id);
+      return { preview: action.preview!(ctx), description: (action.description as (c: PaletteContext) => string)(ctx), undo: action.undo?.(ctx) ?? null };
+    };
+    const zoomIn = read('page.zoom-in', { zoom: 1 });
+    expect(zoomIn.preview).toEqual({ kind: 'change', before: '100%', after: '110%', scale: ZOOM_FACTORS.map((f) => `${Math.round(f * 100)}%`), now: 7, next: 8 });
+    expect(zoomIn.description).toBe('Applies to every page on www.example.com, and is remembered.');
+    expect(zoomIn.undo).toBe('Mod+-');
+    expect(read('page.zoom-out', { zoom: 1 })).toMatchObject({ preview: { before: '100%', after: '90%' }, undo: 'Mod+=' });
+    // Back at 100 % Chromium keeps nothing for the host.
+    expect(read('page.zoom-reset', { zoom: 1.5 })).toMatchObject({ preview: { before: '150%', after: '100%' }, description: 'Applies to every page on www.example.com.', undo: null });
+    expect(read('page.zoom-in', { zoom: 0.9 }).description).toBe('Applies to every page on www.example.com.');
+    // A factor off the scale: no place for it, and one step back does not restore it.
+    expect(read('page.zoom-in', { zoom: 1.2 })).toMatchObject({ preview: { before: '120%', after: '125%', now: -1, next: 9 }, undo: null });
+    // A location tab's session ends with frost.
+    expect(read('page.zoom-in', { zoom: 1, location: { id: 'x', label: 'Berlin' } as unknown as TabState['location'] }).description).toBe('Applies to every page on www.example.com in this location.');
+  });
+
+  test('copies-preview-the-text', () => {
+    const { get, ctx } = setup();
+    expect(get('copy.url').preview!(ctx)).toEqual({ kind: 'text', text: URL_A, cut: false });
+    expect(textPreview(null)).toBeNull();
+    expect(textPreview('a,b\r\n1,2\r\n')).toEqual({ kind: 'text', text: 'a,b\n1,2', cut: false });
+    const lines = textPreview(Array.from({ length: 30 }, (_, i) => `H2: ${i}`).join('\n'))!;
+    expect(lines).toMatchObject({ kind: 'text', cut: true });
+    expect((lines as { text: string }).text.split('\n')).toHaveLength(PALETTE_PREVIEW_MAX_LINES);
+    // Cut by characters, never inside one.
+    const long = textPreview('😀'.repeat(5_000)) as { text: string; cut: boolean };
+    expect(long.cut).toBe(true);
+    expect(Array.from(long.text)).toHaveLength(PALETTE_PREVIEW_MAX_CHARS + 1);
+    expect(long.text).toBe(`${'😀'.repeat(PALETTE_PREVIEW_MAX_CHARS)}…`);
   });
 
   test('open-in-asks-once-per-host', () => {

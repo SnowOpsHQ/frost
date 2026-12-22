@@ -110,11 +110,11 @@ export const SETTINGS_BUTTON = {
  * `SETTINGS_OPTIONAL_SECTIONS`). "Settings" is always offered (it lands on the top of the sheet).
  */
 export const SETTINGS_PALETTE_ACTIONS = [
-  { id: 'settings.open', label: 'Settings', section: 'account', signedOutOnly: false, whileShown: false, keywords: ['preferences', 'options', 'account', 'sync'] },
-  { id: 'settings.sign-in', label: 'Sign in to frost', section: 'account', signedOutOnly: true, whileShown: false, keywords: ['account', 'log in', 'login', 'sync'] },
-  { id: 'settings.search-console', label: 'Search Console settings', section: 'search-console', signedOutOnly: false, whileShown: true, keywords: ['google', 'gsc', 'connect', 'disconnect'] },
-  { id: 'settings.telemetry', label: 'Telemetry settings', section: 'telemetry', signedOutOnly: false, whileShown: false, keywords: ['privacy', 'usage', 'crash', 'errors', 'reports', 'diagnostics'] },
-] as const satisfies readonly { id: string; label: string; section: SettingsSectionId; signedOutOnly: boolean; whileShown: boolean; keywords: readonly string[] }[];
+  { id: 'settings.open', label: 'Settings', description: 'Opens frost’s settings.', section: 'account', signedOutOnly: false, whileShown: false, keywords: ['preferences', 'options', 'account', 'sync'] },
+  { id: 'settings.sign-in', label: 'Sign in to frost', description: 'Opens Settings on your account, where you can sign in.', section: 'account', signedOutOnly: true, whileShown: false, keywords: ['account', 'log in', 'login', 'sync'] },
+  { id: 'settings.search-console', label: 'Search Console settings', description: 'Opens Settings on Search Console, where you connect or disconnect Google.', section: 'search-console', signedOutOnly: false, whileShown: true, keywords: ['google', 'gsc', 'connect', 'disconnect'] },
+  { id: 'settings.telemetry', label: 'Telemetry settings', description: 'Opens Settings on telemetry, where you choose whether frost sends usage and error reports.', section: 'telemetry', signedOutOnly: false, whileShown: false, keywords: ['privacy', 'usage', 'crash', 'errors', 'reports', 'diagnostics'] },
+] as const satisfies readonly { id: string; label: string; description: string; section: SettingsSectionId; signedOutOnly: boolean; whileShown: boolean; keywords: readonly string[] }[];
 
 /** At most this many `account.settingsWatch` calls wait at once; one more answers the oldest early. */
 export const MAX_PENDING_SETTINGS_WATCHES = 4;

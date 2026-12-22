@@ -53,6 +53,19 @@ named test.
   it); a page URL with a query string says the query is sent too. The site's own robots.txt and
   sitemap.xml (`SITE_FILES`) are opened on the active tab's own origin
   (`browser.openBackgroundTab`).
+- **The effect is shown before running.** Beside the list a pane says what the selected command does:
+  its description (every action has one), the detail its row used to carry (what a check or an "Open in"
+  sends), its group and its shortcut. A command with a value shows it now and after: zoom on the scale
+  frost steps through (`stepZoom`, the function main zooms by) with how far the change reaches (every
+  page on the host, as Chromium keeps zoom; kept for later visits, except in a location tab, whose
+  session ends with frost) and the key that undoes it. A copy shows the text it would copy, built by the
+  functions main copies with. The pane is the selected option's accessible description. It holds no
+  control, and a press in it keeps focus in the search box. In a narrow palette it goes, and each row has
+  its second line back (its detail, else its description).
+- **Few matches leave no empty list.** Under a query's matches ("Matches"), related commands fill the
+  list up to `PALETTE_RELATED_FILL` rows: the ones available now in the best match's group (Page and
+  Audit count as one). They never come before a match, the count says matches only, and a query that
+  matches nothing still says so.
 - **The selection follows the action, not the row.** The active option is kept as an action id and
   found again in each new list (a page can change the list under it: `pushState` toggles "Go
   back"); only when that action is gone does the first row become active. Enter runs exactly the
@@ -166,6 +179,12 @@ named test.
   first (most recent first), then every group in `PALETTE_GROUPS` order.
 - **Scenario: ranking-recent-boost** — with a query a recent action gets `PALETTE_RECENT_BOOST`, but a
   clearly better match still ranks first.
+- **Scenario: related-commands-fill-a-short-list** — with a query, the matches under
+  `PALETTE_MATCHES_LABEL`; fewer than `PALETTE_RELATED_FILL` of them are followed by unmatched actions of
+  the best match's group, in registration order, under `PALETTE_RELATED_LABEL`, up to that many rows in
+  all; enough matches, or none, add nothing.
+- **Scenario: registry-needs-a-description** — an action without a description is rejected like one
+  without a label.
 - **Scenario: recents-parse-defensively** — malformed JSON, non-arrays, non-strings, bad ids,
   duplicates and entries past `PALETTE_RECENT_MAX` are dropped.
 - **Scenario: recents-push-dedupes-and-caps** — running an action moves it to the front, capped.
@@ -226,6 +245,13 @@ named test.
   value exists, and previews it (cut to `PALETTE_DETAIL_MAX_CHARS`).
 - **Scenario: handlers-call-procedures** — each handler calls its procedure with the active tab and
   the shown audit's ref (copy), the built URL (open in), the command (page), and answers a status line.
+- **Scenario: zoom-previews-before-and-after** — zoom in / out / reset preview the percentage now and
+  the one `stepZoom` gives, their places on `ZOOM_FACTORS` (none for a factor off the scale), the host
+  the change reaches, "remembered" only where Chromium keeps it (not at 100 %, not in a location tab),
+  and the opposite step as its undo only from a factor on the scale.
+- **Scenario: copies-preview-the-text** — a copy previews what `copyValueOf` gives; a longer text is cut
+  to `PALETTE_PREVIEW_MAX_LINES` and `PALETTE_PREVIEW_MAX_CHARS` and says so. "Copy snippet as HTML",
+  the CSV exports and the JSON-LD blocks preview the text main's own builder gives.
 - **Scenario: open-in-asks-once-per-host** — an "Open in" action for a host not yet granted has a
   confirmation step (`OPEN_IN_CONSENT_MESSAGE` with its host, `OPEN_IN_QUERY_NOTE` when the URL has a
   query); accepting it grants that host (and only it); a granted host has none.
@@ -257,6 +283,10 @@ named test.
   sidebar on it, and the palette is gone.
 - **Scenario: palette-copy-writes-main-clipboard** — "Copy title" puts the audit's title on the
   system clipboard (read in main), and a status line says so.
+- **Scenario: palette-previews-the-effect** — with "Zoom in" selected the pane shows 100% → 110%, the
+  page's host and both keys; running it zooms to 110 %. Moving to "Zoom out" shows 100% → 90%. A press
+  in the pane leaves the palette open with the search box focused. The page's bounds never change while
+  the list and the pane do.
 - **Scenario: palette-open-in-asks-first-and-opens** — on a page with a public name and no recorded
   private address (served in the test by a browse-session protocol handler), the "Open in" row names
   its host; running it asks first (with the query note for a URL with a query); Back sends nothing;
@@ -301,3 +331,6 @@ Features register their own actions with `registerPaletteActions` in their own r
 - **Scenario: palette-features-register-together** (`renderer/__tests__/palette-all-features.test.ts`)
   — the built-ins and every feature's sources register in one registry without a duplicate static
   id, and for a web page with a ready audit no action id is offered twice.
+- **Scenario: palette-every-command-says-what-it-does** (same file) — every action any source offers has
+  a description of its own (not its label), a sentence of at most `PALETTE_DESCRIPTION_MAX_CHARS`
+  characters that names no platform.

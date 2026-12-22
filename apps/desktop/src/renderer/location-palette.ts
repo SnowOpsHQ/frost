@@ -29,6 +29,7 @@ export function locationPaletteSources(api: LocationPaletteApi): PaletteSource[]
         (profile): PaletteAction => ({
           id: `location.new-tab.${profile.id}`,
           label: LOCATION_PALETTE.label(profile.label),
+          description: 'Opens an empty tab that browses from this location, apart from your other tabs.',
           group: 'tabs',
           keywords: [...KEYWORDS, LOCATION_PALETTE.group],
           icon: 'tab-new',
@@ -43,6 +44,7 @@ export function locationPaletteSources(api: LocationPaletteApi): PaletteSource[]
     {
       id: 'location.settings',
       label: LOCATION_PALETTE.manage,
+      description: 'Opens Settings on Locations, where you add, change or remove them.',
       group: 'browser',
       keywords: ['settings', ...KEYWORDS],
       focus: 'handler',

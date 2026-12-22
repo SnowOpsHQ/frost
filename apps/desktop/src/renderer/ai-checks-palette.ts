@@ -29,6 +29,7 @@ export function aiChecksPaletteSources(api: AiChecksPaletteApi): PaletteSource[]
     {
       id: 'ai-checks.check-page',
       label: COPY.palette.check,
+      description: 'Sends an extract of this page to your AI provider for one check, on your own key or plan, and opens Overview.',
       group: 'audit',
       keywords: [...KEYWORDS, 'check', 'judge', 'run'],
       icon: 'panel-overview',
@@ -42,6 +43,7 @@ export function aiChecksPaletteSources(api: AiChecksPaletteApi): PaletteSource[]
     {
       id: 'ai-checks.mode',
       label: COPY.palette.mode,
+      description: 'Opens Settings on AI checks, where you choose whether they run and when.',
       group: 'browser',
       keywords: [...KEYWORDS, 'settings', 'mode', 'off', 'automatic', 'on request', 'turn on', 'turn off'],
       focus: 'handler',

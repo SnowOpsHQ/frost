@@ -9,7 +9,7 @@ Design: `docs/design/feedback.md`. Contract: `feedback.spec.ts`, `feedback.schem
   or navigating away keeps the draft in this window's memory only. A confirmed discard
   clears text, screenshot and app details. The controls fit a 320px Page Column.
 - **status-bar-fits-the-narrowest-window** — In a narrow window the icon-only Feedback
-  action shares space with the status text. Keep both Render Chips at their existing widths
+  action shares space with the status text. Keep the Render Chip at its existing width
   and leave space between the status text and the button.
 - **feedback-review-before-open** — General, Bug report and Feature request have specific
   prompts and optional detail fields. Clearing a detail leaves it open for editing.

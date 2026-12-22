@@ -44,6 +44,7 @@ export function projectsPaletteSources(api: ProjectsPaletteApi, options: Project
     {
       id: 'projects.open',
       label: 'Open projects',
+      description: 'Opens your projects: the pages and searches you follow over time.',
       group: 'browser',
       keywords: [...KEYWORDS, 'show', 'list', 'manage'],
       icon: 'panel-changes',
@@ -53,6 +54,7 @@ export function projectsPaletteSources(api: ProjectsPaletteApi, options: Project
     {
       id: 'projects.open-rankings',
       label: 'Open rankings',
+      description: 'Opens the positions recorded for a project’s searches.',
       group: 'browser',
       keywords: [...KEYWORDS, 'rankings', 'rank', 'ranks', 'positions', 'position', 'serp', 'tracking', 'keywords'],
       icon: 'panel-changes',
@@ -62,6 +64,7 @@ export function projectsPaletteSources(api: ProjectsPaletteApi, options: Project
     {
       id: 'projects.compare',
       label: 'Compare searches',
+      description: 'Opens a project’s saved search results side by side.',
       group: 'browser',
       keywords: [...KEYWORDS, 'compare', 'comparison', 'diff', 'serp', 'rankings', 'dates', 'side'],
       icon: 'panel-changes',
@@ -71,6 +74,7 @@ export function projectsPaletteSources(api: ProjectsPaletteApi, options: Project
     {
       id: 'projects.add-page',
       label: 'Add this page to a project',
+      description: 'Opens Projects with this page’s address ready to add.',
       group: 'page',
       keywords: [...KEYWORDS, 'add', 'save', 'file', 'watch'],
       icon: 'panel-changes',
@@ -81,6 +85,7 @@ export function projectsPaletteSources(api: ProjectsPaletteApi, options: Project
     {
       id: 'projects.capture-now',
       label: 'Capture project now',
+      description: 'Saves a new version of what the project you last opened follows. No screenshots are taken.',
       group: 'page',
       keywords: [...KEYWORDS, 'capture', 'run', 'all', 'now'],
       icon: 'panel-changes',
@@ -100,6 +105,7 @@ export function projectsPaletteSources(api: ProjectsPaletteApi, options: Project
     {
       id: 'projects.check-rankings',
       label: CHECK_RANKINGS_TEXT.palette,
+      description: 'Runs the searches of the project you last opened and records their positions.',
       group: 'page',
       keywords: [...KEYWORDS, 'check', 'rankings', 'rank', 'positions', 'serp', 'searches', 'now'],
       icon: 'panel-changes',
@@ -135,6 +141,7 @@ export function retentionPaletteSources(api: RetentionPaletteApi): PaletteSource
     {
       id: 'projects.purge-now',
       label: 'Purge this project now',
+      description: 'Deletes what the project’s own retention rules no longer keep, after showing you how much and asking first.',
       group: 'page',
       keywords: [...RETENTION_KEYWORDS, ...KEYWORDS, 'now'],
       icon: 'panel-changes',
@@ -150,6 +157,7 @@ export function retentionPaletteSources(api: RetentionPaletteApi): PaletteSource
     {
       id: 'projects.compact',
       label: 'Compact the change database',
+      description: 'Shrinks the file that holds your captures, after asking you first. No capture is deleted.',
       group: 'browser',
       keywords: [...RETENTION_KEYWORDS, 'compact', 'vacuum', 'shrink', 'changes'],
       icon: 'panel-changes',

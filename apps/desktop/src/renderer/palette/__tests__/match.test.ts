@@ -1,8 +1,8 @@
 // Spec: specs/command-palette.spec.ts (PALETTE_QUERY_MAX_CHARS, PALETTE_RECENT_BOOST, PALETTE_GROUPS, PALETTE_RECENT_LABEL)
 // Acceptance: specs/command-palette.feature.md (Registry, matcher and recents)
 import { describe, expect, test } from 'vitest';
-import { PALETTE_GROUPS, PALETTE_QUERY_MAX_CHARS, PALETTE_RECENT_BOOST, PALETTE_RECENT_LABEL, type PaletteGroupId } from '@app/specs/command-palette.spec';
-import { matchAction, paletteSections, rankActions } from '../match';
+import { PALETTE_GROUPS, PALETTE_MATCHES_LABEL, PALETTE_QUERY_MAX_CHARS, PALETTE_RECENT_BOOST, PALETTE_RECENT_LABEL, PALETTE_RELATED_FILL, PALETTE_RELATED_LABEL, type PaletteGroupId } from '@app/specs/command-palette.spec';
+import { matchAction, paletteSections, rankActions, relatedActions } from '../match';
 
 interface Item {
   readonly id: string;
@@ -117,10 +117,27 @@ describe('ranking', () => {
     const groupOrder = PALETTE_GROUPS.map((g) => g.label);
     const shown = sections.slice(1).map((s) => groupOrder.indexOf(s.label as (typeof groupOrder)[number]));
     expect([...shown].sort((a, b) => a - b)).toEqual(shown);
-    // A query gives one flat list without headings.
+    // A query gives one list, best first, under one heading.
     const flat = paletteSections('panel', rankActions('panel', items, []));
     expect(flat).toHaveLength(1);
-    expect(flat[0]!.label).toBeNull();
+    expect(flat[0]!.label).toBe(PALETTE_MATCHES_LABEL);
+  });
+
+  test('related-commands-fill-a-short-list', () => {
+    const page = [item('page.zoom-in', 'Zoom in'), item('page.zoom-out', 'Zoom out'), item('page.reload', 'Reload'), item('tab.new', 'New tab', 'tabs'), item('audit.run', 'Run the audit', 'audit'), item('page.back', 'Go back')];
+    const related = (query: string, from: readonly Item[] = page) => relatedActions(query, rankActions(query, from, []), from).map((r) => r.action.id);
+    // The best match's group in registration order, then its kin; never another group, never a match again.
+    expect(related('zoom')).toEqual(['page.reload', 'page.back', 'audit.run']);
+    expect(related('new tab')).toEqual([]);
+    const sections = paletteSections('zoom', rankActions('zoom', page, []), relatedActions('zoom', rankActions('zoom', page, []), page));
+    expect(sections.map((s) => [s.label, s.items.length])).toEqual([[PALETTE_MATCHES_LABEL, 2], [PALETTE_RELATED_LABEL, 3]]);
+    // Up to PALETTE_RELATED_FILL rows in all; nothing for enough matches, no match or no query.
+    const many = Array.from({ length: 20 }, (_, i) => item(`page.n${i}`, i < 3 ? `Zoom ${i}` : `Other ${i}`));
+    expect(related('zoom', many)).toHaveLength(PALETTE_RELATED_FILL - 3);
+    expect(related('other', many)).toEqual([]);
+    expect(related('xyzzy')).toEqual([]);
+    expect(paletteSections('xyzzy', rankActions('xyzzy', page, []))).toEqual([]);
+    expect(related('  ')).toEqual([]);
   });
 
   test('ranking-recent-boost', () => {

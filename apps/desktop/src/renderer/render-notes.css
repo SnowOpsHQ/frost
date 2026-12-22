@@ -1,0 +1,381 @@
+/* The render notes row and the custom field (specs/render-profile.feature.md). Loaded before styles.css. */
+
+/* ---- The notes row ---- */
+
+/* In the page frame, under its lip and before the page column, on the frame's --bg-surface at --r-md,
+   --space-1 in from the frame's sides (room for its ring); at most RENDER_NOTES_MAX_HEIGHT of the frame. The
+   frame colours its border as its own edge (styles.css). Its inline size is contained: the notes wrap to the
+   sheet's width and add nothing to it, so an open row never widens the page sheet (its flex basis) and
+   squeezes the SEO sheet in a narrow window. */
+.render-notes {
+  flex: none;
+  contain: inline-size;
+  max-height: min(40%, 240px);
+  margin: 0 var(--space-1) var(--space-1);
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+/* Open (not `hidden`): the cells and the notes, which scroll, over the foot, which stays. */
+.render-notes:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.render-notes-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+/* It scrolls inside the row's clip, so the row draws its ring while it has focus. */
+.render-notes-body:focus-visible {
+  outline: none;
+}
+
+.render-notes:has(> .render-notes-body:focus-visible) {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* A failure's whole text, over the cells. */
+.render-note[data-tone='danger'] {
+  margin: var(--space-2) var(--space-2) 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+/* One cell per change, side by side while they fit. Each draws its top and left hairline; the list clips
+   those on its own top and left edge, so only the ones between cells show, however the cells wrap. */
+.render-changes {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.render-change {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: -1px 0 0 -1px;
+  padding: var(--space-3) var(--space-4);
+  border: 0 solid var(--divider);
+  border-width: 1px 0 0 1px;
+}
+
+.render-change-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.render-change-head > .icon,
+.render-notes-pinned > .icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.render-change-title {
+  min-width: 0;
+  /* As tall as its tag, so the names in a row line up whether or not a tag is beside or under one. */
+  min-height: var(--h-badge);
+  align-content: center;
+  color: var(--text);
+  font: var(--text-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* What qualifies the change beside its name: -ink on -soft. */
+.render-change-tag {
+  padding: 1px var(--space-2);
+  border-radius: var(--r-pill);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+}
+
+.render-change-tag[data-tone='warn'] {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.render-change-tag[data-tone='danger'] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.render-change-note {
+  margin: 2px 0 0;
+  text-wrap: pretty;
+}
+
+.render-change-value {
+  color: var(--text);
+  font: var(--text-mono);
+  overflow-wrap: anywhere;
+}
+
+/* The full notes, under the cells while Limits and exceptions is open. */
+.render-notes-full {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--divider);
+  list-style: none;
+}
+
+.render-notes-full > li + li {
+  margin-top: var(--space-2);
+}
+
+/* The change a full note is about, before its text. */
+.render-note-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.render-notes-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-top: 1px solid var(--divider);
+}
+
+.render-notes-limits {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-2) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: var(--text-small);
+  font-weight: 500;
+}
+
+.render-notes-limits:hover {
+  background: var(--bg-hover);
+}
+
+.render-notes-limits > .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.render-notes-limits[aria-expanded='true'] > .icon {
+  transform: rotate(180deg);
+}
+
+.render-notes-pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
+}
+
+.render-notes-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* Close (×): the chrome's tool at --h-chip (.tool, in styles.css, loads after this). */
+.tool.render-notes-close {
+  width: var(--h-chip);
+  height: var(--h-chip);
+}
+
+/* ---- The row's and the field's buttons: --h-chip pills, the primary one --accent ---- */
+
+.render-button {
+  flex: none;
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  color: var(--text);
+  font: var(--text-small);
+  font-weight: 500;
+}
+
+.render-button:hover {
+  box-shadow:
+    inset 0 0 0 var(--h-chip) var(--bg-hover),
+    var(--e-raised);
+}
+
+.render-button-primary {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+
+.render-button-primary:hover {
+  background: var(--accent-hover);
+  box-shadow: none;
+}
+
+.render-notes-limits:focus-visible,
+.render-button:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* ---- The custom field ---- */
+
+/* It takes the page header's place, which grows to hold it while it is open. */
+.page-header[data-mode='custom'] {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+}
+
+.render-custom {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.render-custom-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.render-custom-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.render-custom-title {
+  margin-right: var(--space-2);
+  color: var(--text);
+  font: var(--text-small);
+  font-weight: 600;
+}
+
+/* Fields: --h-chip pills on --bg-surface with --e-raised; a number's label and unit sit in its pill. */
+.render-custom-input {
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-3) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  color: var(--text);
+  font: var(--text-small);
+}
+
+.render-custom-ua {
+  flex: 1 1 220px;
+  max-width: 420px;
+  font: var(--text-mono);
+}
+
+.render-custom-labelled {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 calc(var(--space-4) - 1px);
+  color: var(--text-muted);
+}
+
+.render-custom-number {
+  width: 72px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.render-custom-metres {
+  width: 44px;
+  text-align: right;
+}
+
+.render-custom-input:focus-visible,
+.render-custom-input:has(> .render-custom-number:focus) {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.render-custom-buttons {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.render-custom-note {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.render-custom-error {
+  margin: 0;
+  color: var(--danger-ink);
+  font: var(--text-small);
+}
+
+/* The position grid (RENDER_CUSTOM_GRID): the graticule, the equator and prime meridian over it, then the
+   typed position on its two dashed lines. */
+.render-custom-grid {
+  flex: none;
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+}
+
+.render-custom-grid > path {
+  fill: none;
+}
+
+.render-custom-grid-line {
+  stroke: var(--divider);
+}
+
+.render-custom-grid-axis {
+  stroke: var(--track);
+}
+
+.render-custom-grid-cross {
+  stroke: var(--accent);
+  stroke-dasharray: 2 2;
+}
+
+.render-custom-grid-point {
+  fill: var(--accent);
+}

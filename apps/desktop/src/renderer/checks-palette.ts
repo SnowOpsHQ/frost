@@ -31,6 +31,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
     {
       id: 'checks.links',
       label: 'Check links',
+      description: 'Asks for the pages this page links to and shows in the Links panel which are broken or redirect.',
       group: 'audit',
       keywords: [...KEYWORDS, 'broken links', '404', 'redirects', 'link checker'],
       icon: 'panel-links',
@@ -45,6 +46,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
     {
       id: 'checks.links-stop',
       label: 'Stop link check',
+      description: 'Stops the check that is running. The results so far stay.',
       group: 'audit',
       keywords: [...KEYWORDS, 'cancel', 'links'],
       icon: 'stop',
@@ -54,6 +56,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
     {
       id: 'checks.sitemaps',
       label: 'Check sitemaps',
+      description: 'Reads this site’s sitemaps and shows in the Indexability panel whether this page is listed.',
       group: 'audit',
       keywords: [...KEYWORDS, 'sitemap.xml', 'xml sitemap', 'indexability', 'listed'],
       icon: 'sitemap',
@@ -68,6 +71,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
     {
       id: 'checks.hreflang',
       label: 'Check hreflang return links',
+      description: 'Asks for this page’s other language versions and shows in the Indexability panel whether they link back.',
       group: 'audit',
       keywords: [...KEYWORDS, 'hreflang', 'reciprocal', 'alternate', 'international', 'language'],
       icon: 'panel-indexability',

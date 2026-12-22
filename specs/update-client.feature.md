@@ -236,9 +236,19 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
 `check-schedule` for both manual and periodic checks. Never start a renderer timer to fetch updates.
 - **Scenario: update-notice-in-seo-rail** — anchor the Update Notice beside a fixed button in
   the SEO Rail just above App Settings, outside the scrolling list. No Chrome Band or change to
-  Page Card bounds. Open it without taking focus. Show “Update available”, version · size, Download
-  and a close button. Close, Escape within the notice, or the trigger collapse it to the button.
+  Page Card bounds. Open it without taking focus. Show “Update available”, the running version and the
+  offered one on one line, the track (below), Download, Release notes and a close button. Close, Escape within the notice, or the trigger collapse it to the button.
   The button can reopen it. Keep dismissal for that state and version in this window.
+- **Scenario: update-notice-track** — the same card follows an offer to the end: an ordered list
+  (`UPDATE_TRACK_LABEL`) of Download, Check and the last step, `Restart` where frost stages updates
+  (`canStage`, or `install: 'restart'`) and `Show file` where the user installs by hand. Under each, a
+  short line: the size, the percentage while downloading, then Done; Signed checksum, then Verified
+  only once main reports `ready` (it checks the signed size and checksum before that); When you choose.
+  One step is `aria-current="step"`. An error of an offered version marks the step it stopped at
+  Failed (`UPDATE_ERROR_STEPS`) and the ones after it stay to do; any other error has no track. Every
+  state is said in words, never by colour alone.
+- **Scenario: update-notice-release-notes** — with signed notes, Release notes opens About frost with
+  them unfolded (plain text there, as before). No notes, no button.
 - **Scenario: update-notice-live-page** — keep controls clear of the native Page Card. If a live
   page leaves no room beside the SEO Rail, show the labelled Update button there. Activating it
   opens the SEO Sheet to make room, like More Panels. If the open SEO Sheet is still too narrow,

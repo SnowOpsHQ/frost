@@ -30,6 +30,7 @@ function scopeAction(api: GscPaletteApi, scope: GscQueryScope): PaletteAction {
   return {
     id: scope === 'property' ? 'search-console.whole-property' : 'search-console.this-page',
     label: scope === 'property' ? 'Search Console: whole property' : 'Search Console: this page',
+    description: scope === 'property' ? 'Shows the Search Console figures of the whole property this page belongs to.' : 'Shows the Search Console figures of this page only.',
     group: 'panels',
     keywords: [...KEYWORDS, scope === 'property' ? 'site' : 'page', 'scope'],
     icon: 'panel-search-console',
@@ -47,6 +48,7 @@ export function gscPaletteSources(api: GscPaletteApi): PaletteSource[] {
     {
       id: 'panel.search-console',
       label: 'Open Search Console panel',
+      description: 'Opens the SEO sidebar on Search Console: clicks, impressions and positions in Google Search.',
       group: 'panels',
       keywords: [...KEYWORDS, 'go to', 'show', 'sidebar'],
       icon: 'panel-search-console',
@@ -58,6 +60,7 @@ export function gscPaletteSources(api: GscPaletteApi): PaletteSource[] {
     {
       id: 'search-console.clear-filters',
       label: 'Search Console: clear filters',
+      description: 'Shows the figures for all countries and all devices again.',
       group: 'panels',
       keywords: [...KEYWORDS, 'filter', 'country', 'device', 'reset'],
       icon: 'panel-search-console',
@@ -86,6 +89,7 @@ export function gscInspectPaletteSources(api: GscInspectPaletteApi): PaletteSour
     {
       id: 'search-console.inspect-page',
       label: 'Inspect this page in Search Console',
+      description: 'Asks Google what its index holds for this address, and shows the answer in the Indexability panel.',
       group: 'panels',
       keywords: [...KEYWORDS, 'url inspection', 'inspect', 'indexed', 'index', 'canonical', 'rich results', 'crawl'],
       icon: 'panel-search-console',

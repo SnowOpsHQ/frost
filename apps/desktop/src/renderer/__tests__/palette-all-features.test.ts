@@ -4,9 +4,12 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
+import { PALETTE_DESCRIPTION_MAX_CHARS } from '@app/specs/command-palette.spec';
 import { browserPolishPaletteSources } from '../browser-polish-palette';
 import { checksPaletteSources } from '../checks-palette';
 import { contentPaletteSources } from '../content-palette';
+import { agentPaletteSources } from '../agent-palette';
+import { settingsPaletteSources } from '../settings-palette';
 import { devtoolsPaletteSources } from '../devtools-palette';
 import { gscInspectPaletteSources, gscPaletteSources } from '../gsc-palette';
 import { javascriptPaletteSources } from '../javascript-palette';
@@ -57,6 +60,8 @@ function everySource(): PaletteSource[] {
     ...aiReadinessPaletteSources(),
     ...aiChecksPaletteSources({ checkNow: yes, openSettings: vi.fn() }),
     ...exportPaletteSources({ copySeoCsv: vi.fn(async () => 1) }),
+    ...agentPaletteSources(vi.fn(), () => ({ running: false, skills: [{ id: 'skill', name: 'Skill', description: 'x', builtin: true, enabled: true }] })),
+    ...settingsPaletteSources({ openSettings: vi.fn(), accountStatus: () => 'signed-out', gscConfigured: () => true }),
     ...helpPaletteSources({ openSheet: vi.fn(), openLink: vi.fn(async () => 'opened' as const) }),
     // Phase 12 Task 7 (site-crawl.feature.md, Entry points): "Crawl this site…" and "Show site crawl".
     ...crawlPaletteSources({ open: vi.fn() }),
@@ -96,5 +101,21 @@ describe('palette actions of every feature', () => {
     expect(labels).toContain('Show site crawl');
     // Phase 12 Task 9: the AI answers view's commands.
     expect(labels).toEqual(expect.arrayContaining(['Ask AI engines…', 'Show AI answers']));
+  });
+
+  test('palette-every-command-says-what-it-does', () => {
+    const active = tab();
+    const ctx: PaletteContext = { state: { version: 1, tabs: [active], activeTabId: active.id } as unknown as BrowserState, tab: active, audit: READY, sidebarOpen: true, chrome: { openPanel: vi.fn(), setSidebarOpen: vi.fn() } };
+    // Every action any source offers, whether or not this state makes it available.
+    const every = everySource().flatMap((source) => (typeof source === 'function' ? source(ctx) : [source]));
+    expect(every.length).toBeGreaterThan(90);
+    for (const action of every) {
+      const text = typeof action.description === 'function' ? action.description(ctx) : action.description;
+      expect(text, action.id).toMatch(/^\S.*\.$/);
+      expect(text.length, action.id).toBeLessThanOrEqual(PALETTE_DESCRIPTION_MAX_CHARS);
+      expect(text, action.id).not.toBe(action.label);
+      // True on every platform: no key or system is named (the shortcut row does that, per platform).
+      expect(text, action.id).not.toMatch(/\b(Ctrl|Cmd|Command key|macOS|Windows|Linux|Finder|Explorer)\b/);
+    }
   });
 });

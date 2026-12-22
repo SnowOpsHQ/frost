@@ -13,6 +13,7 @@ export function aiReadinessPaletteSources(): PaletteSource[] {
     {
       id: 'ai-readiness.open',
       label: AI_READINESS_COPY.openLabel,
+      description: 'Opens the Visibility panel, which shows how well AI crawlers and engines can read this page.',
       group: 'panels',
       keywords: [...KEYWORDS, 'go to', 'show', 'sidebar'],
       icon: 'panel-visibility',

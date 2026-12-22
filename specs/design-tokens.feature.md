@@ -1206,6 +1206,17 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
     panel's minimum, in the 588px window, Search Console's scope and day segments are cut ("Whole
     property" 12px) and its body scrolls 9px: that width is `NARROW_PANEL_WRAPS`', not these parts'.
 
+### The Page Sheet's surfaces
+The page fallbacks, the render notes and the custom field, the command palette's preview pane and the
+update notice's track each have their own stylesheet (`page-fallback.css`, `render-notes.css`,
+`command-palette.css`, `update-notice.css`), loaded before `styles.css` and reading Signal tokens only.
+- **A step or a change is never colour alone:** a stopped load has a cross and its reason under its step, a
+  failed update step says "Failed", and the crawler's tag is words on `--warn-soft`.
+- **Tracks** are `--track` until reached, `--accent` once reached and `--danger` where one failed; forced
+  colours keep the update track's bars apart (`FORCED_COLOURS_KEPT`).
+- **Drawn geometry** (the zoom scale, the position grid) is SVG attributes: the chrome's CSP allows no
+  inline style.
+
 ## Rollout
 1. Screenshot baseline (Playwright, light and dark).
 2. Foundation (done).

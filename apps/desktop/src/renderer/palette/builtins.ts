@@ -1,4 +1,4 @@
-import { copyValueOf, type SeoAudit } from '@app/seo-core';
+import { copyValueOf, formatJson, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   COPY_VALUE_KEYS,
@@ -16,13 +16,14 @@ import {
   type OpenInTemplateId,
   type OpenToolResult,
 } from '@app/specs/command-palette.spec';
-import { DEFAULT_ZOOM, ZOOM_FACTORS, type PageCommand } from '@app/specs/page-commands.spec';
-import { HIGHLIGHT_PANELS, SEO_PANELS, SEO_RERUNNABLE_REASONS, type HighlightMode, type SeoUnavailableReason } from '@app/specs/seo-sidebar.spec';
+import { DEFAULT_ZOOM, stepZoom, ZOOM_EPSILON, ZOOM_FACTORS, type PageCommand, type ZoomDirection } from '@app/specs/page-commands.spec';
+import { HIGHLIGHT_PANELS, SEO_PANELS, SEO_RERUNNABLE_REASONS, type HighlightMode, type SeoPanelId, type SeoUnavailableReason } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { zoomLabel } from '../zoom-label';
 import { createConsentStore, type ConsentStore } from './consent';
 import { openInUrl, sendsQuery, siteFileUrl, templateHost } from './open-in';
-import { readyAudit, type PaletteAction, type PaletteContext, type PaletteSource } from './registry';
+import { textPreview } from './preview';
+import { readyAudit, type PaletteAction, type PaletteContext, type PalettePreview, type PaletteShortcut, type PaletteSource } from './registry';
 
 // The palette's built-in actions (spec `command-palette.spec.ts`; acceptance
 // `command-palette.feature.md`, Built-in actions). Registered like any feature's
@@ -74,12 +75,26 @@ const ZOOM_MAX = ZOOM_FACTORS[ZOOM_FACTORS.length - 1]!;
 /** Panels whose feature registers its own jump (`FEATURE_PANEL_JUMPS`). */
 const OWN_JUMPS: ReadonlySet<string> = new Set(FEATURE_PANEL_JUMPS);
 
+/** What each built-in jump's panel is about. */
+const PANEL_ABOUT: Readonly<Record<Exclude<SeoPanelId, (typeof FEATURE_PANEL_JUMPS)[number]>, string>> = {
+  overview: 'the page’s score and its findings by category',
+  'on-page': 'the title, description, headings and address',
+  links: 'the page’s links and their anchor text',
+  images: 'the page’s images, with their alt text',
+  social: 'the tags used when the page is shared, and how a card looks',
+  schema: 'the page’s structured data',
+  indexability: 'whether search engines may index the page',
+  speed: 'the page’s loading measurements',
+  compliance: 'the security and accessibility checks',
+};
+
 function panelActions(): PaletteAction[] {
   const panels = SEO_PANELS.filter((panel) => !OWN_JUMPS.has(panel.id)).map(
     (panel): PaletteAction => ({
       id: `panel.${panel.id}`,
       label: `${panel.label} panel`,
       group: 'panels',
+      description: `Opens the SEO sidebar on ${panel.label}: ${PANEL_ABOUT[panel.id as keyof typeof PANEL_ABOUT]}.`,
       keywords: ['seo', 'sidebar', 'go to', 'show'],
       icon: `panel-${panel.id}`,
       focus: 'handler',
@@ -92,6 +107,8 @@ function panelActions(): PaletteAction[] {
       id: 'sidebar.show',
       label: 'Show the SEO sidebar',
       group: 'panels',
+      description: 'Opens the sidebar on the panel you last used. The page gets narrower to make room.',
+      undo: () => 'Mod+Shift+S',
       keywords: ['open', 'expand', 'panel'],
       icon: 'sidebar',
       shortcut: 'Mod+Shift+S',
@@ -102,6 +119,8 @@ function panelActions(): PaletteAction[] {
       id: 'sidebar.hide',
       label: 'Hide the SEO sidebar',
       group: 'panels',
+      description: 'Closes the open panel and gives its room to the page. The icons stay.',
+      undo: () => 'Mod+Shift+S',
       keywords: ['close', 'collapse', 'panel'],
       icon: 'sidebar',
       shortcut: 'Mod+Shift+S',
@@ -111,11 +130,12 @@ function panelActions(): PaletteAction[] {
   ];
 }
 
-function highlight(api: PaletteApi, mode: Exclude<HighlightMode, 'off'>, label: string, keywords: readonly string[]): PaletteAction {
+function highlight(api: PaletteApi, mode: Exclude<HighlightMode, 'off'>, label: string, description: string, keywords: readonly string[]): PaletteAction {
   return {
     id: `highlight.${mode}`,
     label,
     group: 'audit',
+    description,
     keywords: ['highlight', 'outline', 'overlay', 'show on page', ...keywords],
     icon: 'highlight',
     available: (ctx) => auditReady(ctx) && ctx.tab?.highlight !== mode,
@@ -133,6 +153,7 @@ function auditActions(api: PaletteApi): PaletteAction[] {
       id: 'audit.rerun',
       label: 'Run the audit again',
       group: 'audit',
+      description: 'Reads the page again as it is now and refreshes its findings. The page isn’t reloaded.',
       keywords: ['re-audit', 'refresh', 'rescan', 'score'],
       icon: 'audit',
       available: (ctx) =>
@@ -146,6 +167,7 @@ function auditActions(api: PaletteApi): PaletteAction[] {
       id: 'audit.accessibility',
       label: 'Run the accessibility check',
       group: 'audit',
+      description: 'Tests this page for accessibility problems and opens the Compliance panel, where the results appear.',
       keywords: ['a11y', 'wcag', 'compliance', 'contrast', 'aria'],
       icon: 'accessibility',
       available: (ctx) => auditReady(ctx) && (ctx.audit?.status !== 'ready' || ctx.audit.accessibilityRun?.status !== 'running'),
@@ -154,13 +176,14 @@ function auditActions(api: PaletteApi): PaletteAction[] {
         return (await api.runAccessibility(ctx.tab!.id)) ? 'Accessibility check running' : 'The accessibility check couldn’t start';
       },
     },
-    highlight(api, 'links', 'Highlight links on the page', ['links', 'internal', 'external', 'nofollow']),
-    highlight(api, 'headings', 'Highlight headings on the page', ['headings', 'h1', 'outline']),
-    highlight(api, 'sentences', 'Highlight difficult sentences', ['sentences', 'readability', 'long', 'complex', 'content']),
+    highlight(api, 'links', 'Highlight links on the page', 'Marks the links on the page itself and opens the Links panel. The page’s own content isn’t changed.', ['links', 'internal', 'external', 'nofollow']),
+    highlight(api, 'headings', 'Highlight headings on the page', 'Marks the headings on the page itself, with their levels, and opens the On-Page panel.', ['headings', 'h1', 'outline']),
+    highlight(api, 'sentences', 'Highlight difficult sentences', 'Marks the sentences the readability check found hard to read, and opens the Content panel.', ['sentences', 'readability', 'long', 'complex', 'content']),
     {
       id: 'highlight.off',
       label: 'Remove the page highlights',
       group: 'audit',
+      description: 'Takes frost’s marks off the page.',
       keywords: ['highlight', 'overlay', 'clear', 'hide'],
       icon: 'highlight',
       available: (ctx) => ctx.tab !== undefined && ctx.tab.highlight !== 'off',
@@ -177,6 +200,11 @@ function copyActions(api: PaletteApi): PaletteSource[] {
       id: `copy.${key}`,
       label: `Copy the ${COPY_VALUE_LABELS[key]}`,
       group: 'copy',
+      description: 'Puts this text on the clipboard, as the audit shown read it.',
+      preview: (ctx) => {
+        const audit = readyAudit(ctx);
+        return audit ? textPreview(copyValueOf(audit, key)) : null;
+      },
       keywords: ['clipboard', ...key.split('-')],
       icon: 'copy',
       available: (ctx) => {
@@ -204,6 +232,9 @@ function copyActions(api: PaletteApi): PaletteSource[] {
         id: `copy.json-ld.${block.index}`,
         label: `Copy JSON-LD block ${block.index + 1}`,
         group: 'copy',
+        description: 'Puts this block of structured data on the clipboard, as the audit shown read it.',
+        // As main writes it (`seo.copySchemaJson`): indented when it parsed, else as the page has it.
+        preview: () => textPreview(block.status === 'valid' ? formatJson(block.text).text : block.text),
         keywords: ['clipboard', 'schema', 'structured data', 'json'],
         icon: 'code',
         detail: () => {
@@ -226,6 +257,7 @@ function openInActions(api: PaletteApi, consent: ConsentStore): PaletteAction[] 
       // The destination host is part of the label: matched, highlighted and read out.
       label: openInLabel(template),
       group: 'open-in',
+      description: `Opens ${host} in a background tab, with this page’s address filled in.`,
       keywords: ['open in', 'external', 'tool', ...template.keywords],
       icon: 'external',
       detail: (ctx) => (ctx.tab && sendsQuery(ctx.tab.url) ? 'Sends this page’s address, query string included' : 'Sends this page’s address'),
@@ -253,6 +285,7 @@ function openInActions(api: PaletteApi, consent: ConsentStore): PaletteAction[] 
       id: `open-in.${file.id}`,
       label: file.label,
       group: 'open-in',
+      description: `Opens ${file.path} from this page’s own site in a background tab. The site may not have one.`,
       keywords: ['open', 'site', ...file.keywords],
       icon: file.id === 'robots-txt' ? 'robot' : 'sitemap',
       detail: (ctx) => (ctx.tab ? siteFileUrl(file, ctx.tab.url) : null),
@@ -271,12 +304,30 @@ function pageActions(api: PaletteApi): PaletteAction[] {
   const pageCommand = (command: PageCommand) => async () => {
     await api.pageCommand(command);
   };
-  const zoomDetail = (ctx: PaletteContext) => (ctx.tab ? `Now ${zoomLabel(ctx.tab.zoom) ?? '100%'}` : null);
+  const percent = (factor: number) => zoomLabel(factor) ?? '100%';
+  const zoomDetail = (ctx: PaletteContext) => (ctx.tab ? `Now ${percent(ctx.tab.zoom)}` : null);
+  const place = (factor: number) => ZOOM_FACTORS.findIndex((step) => Math.abs(step - factor) <= ZOOM_EPSILON);
+  const zoomPreview = (direction: ZoomDirection) => (ctx: PaletteContext): PalettePreview | null => {
+    if (!ctx.tab) return null;
+    const next = stepZoom(ctx.tab.zoom, direction);
+    return { kind: 'change', before: percent(ctx.tab.zoom), after: percent(next), scale: ZOOM_FACTORS.map(percent), now: place(ctx.tab.zoom), next: place(next) };
+  };
+  // Zoom is Chromium's, per host: every tab on the host follows, and the level is kept with the browsing
+  // profile while it is not 100 %. A location tab has a session of its own, gone when frost quits.
+  const zoomScope = (direction: ZoomDirection) => (ctx: PaletteContext): string => {
+    const host = ctx.tab && URL.canParse(ctx.tab.url) ? new URL(ctx.tab.url).hostname : '';
+    if (!ctx.tab || host === '') return 'Changes the size of everything on this page.';
+    if (ctx.tab.location) return `Applies to every page on ${host} in this location.`;
+    return stepZoom(ctx.tab.zoom, direction) === DEFAULT_ZOOM ? `Applies to every page on ${host}.` : `Applies to every page on ${host}, and is remembered.`;
+  };
+  // The opposite step undoes one only from a factor on the scale.
+  const zoomUndo = (shortcut: PaletteShortcut) => (ctx: PaletteContext) => (ctx.tab && place(ctx.tab.zoom) >= 0 ? shortcut : null);
   return [
     {
       id: 'page.reload',
       label: 'Reload the page',
       group: 'page',
+      description: 'Loads this address again. Text you typed into the page may be lost.',
       keywords: ['refresh'],
       icon: 'reload',
       shortcut: 'Mod+R',
@@ -289,6 +340,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.hard-reload',
       label: 'Reload, ignoring the cache',
       group: 'page',
+      description: 'Loads this address again and asks the site for every file, instead of using the copies kept from before.',
       keywords: ['hard', 'refresh', 'cache', 'force'],
       icon: 'reload',
       shortcut: 'Mod+Shift+R',
@@ -299,6 +351,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.stop',
       label: 'Stop loading',
       group: 'page',
+      description: 'Stops the page where it is. What has arrived so far stays.',
       keywords: ['cancel', 'abort'],
       icon: 'stop',
       shortcut: 'Escape',
@@ -311,6 +364,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.back',
       label: 'Go back',
       group: 'page',
+      description: 'Returns to the page this tab showed before.',
       keywords: ['back', 'previous page', 'history'],
       icon: 'back',
       shortcut: { mac: 'Mod+[', other: 'Alt+Left' },
@@ -323,6 +377,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.forward',
       label: 'Go forward',
       group: 'page',
+      description: 'Returns to the page you went back from.',
       keywords: ['forward', 'next page', 'history'],
       icon: 'forward',
       shortcut: { mac: 'Mod+]', other: 'Alt+Right' },
@@ -335,6 +390,9 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.zoom-in',
       label: 'Zoom in',
       group: 'page',
+      description: zoomScope('in'),
+      preview: zoomPreview('in'),
+      undo: zoomUndo('Mod+-'),
       keywords: ['bigger', 'larger', 'magnify'],
       icon: 'zoom-in',
       shortcut: 'Mod+=',
@@ -346,6 +404,9 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.zoom-out',
       label: 'Zoom out',
       group: 'page',
+      description: zoomScope('out'),
+      preview: zoomPreview('out'),
+      undo: zoomUndo('Mod+='),
       keywords: ['smaller'],
       icon: 'zoom-out',
       shortcut: 'Mod+-',
@@ -357,6 +418,8 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.zoom-reset',
       label: 'Reset the zoom',
       group: 'page',
+      description: zoomScope('reset'),
+      preview: zoomPreview('reset'),
       keywords: ['actual size', '100', 'zoom'],
       icon: 'zoom-reset',
       shortcut: 'Mod+0',
@@ -385,6 +448,7 @@ function tabActions(api: PaletteApi): PaletteAction[] {
       id: 'tab.new',
       label: 'New tab',
       group: 'tabs',
+      description: 'Opens an empty tab and switches to it.',
       keywords: ['open', 'blank'],
       icon: 'tab-new',
       shortcut: 'Mod+T',
@@ -397,6 +461,7 @@ function tabActions(api: PaletteApi): PaletteAction[] {
       id: 'tab.close',
       label: 'Close this tab',
       group: 'tabs',
+      description: 'Closes the tab you are on.',
       keywords: ['close', 'remove'],
       icon: 'tab-close',
       shortcut: 'Mod+W',
@@ -410,6 +475,7 @@ function tabActions(api: PaletteApi): PaletteAction[] {
       id: 'tab.next',
       label: 'Next tab',
       group: 'tabs',
+      description: 'Switches to the tab after this one. After the last comes the first.',
       keywords: ['switch', 'right'],
       icon: 'tab-switch',
       shortcut: 'Ctrl+Tab',
@@ -421,6 +487,7 @@ function tabActions(api: PaletteApi): PaletteAction[] {
       id: 'tab.previous',
       label: 'Previous tab',
       group: 'tabs',
+      description: 'Switches to the tab before this one. Before the first comes the last.',
       keywords: ['switch', 'left'],
       icon: 'tab-switch',
       shortcut: 'Ctrl+Shift+Tab',
@@ -437,6 +504,7 @@ function browserActions(api: PaletteApi): PaletteAction[] {
       id: 'browser.clear-data',
       label: 'Clear browsing data…',
       group: 'browser',
+      description: 'Lists what would be cleared, such as history, cookies and cache, and asks you first.',
       keywords: ['history', 'cookies', 'cache', 'storage', 'privacy', 'reset'],
       icon: 'clear',
       run: async () => {

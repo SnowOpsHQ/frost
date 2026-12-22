@@ -61,6 +61,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'panel.serp',
       label: 'Open SERP panel',
+      description: 'Opens the SEO sidebar on SERP: what a search results page is made of, and whose results they are.',
       group: 'panels',
       keywords: [...SERP_KEYWORDS, 'go to', 'show', 'composition', 'ownership', 'intent', 'sidebar'],
       icon: 'panel-serp',
@@ -70,6 +71,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'panel.visibility',
       label: 'Open Visibility panel',
+      description: 'Opens the SEO sidebar on Visibility: what search and AI crawlers may read on this page.',
       group: 'panels',
       keywords: [...VISIBILITY_KEYWORDS, 'go to', 'show', 'probes', 'sidebar'],
       icon: 'panel-visibility',
@@ -79,6 +81,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'serp.outline',
       label: 'Outline SERP features',
+      description: 'Draws a box around each kind of result on a search results page, and opens the SERP panel.',
       group: 'panels',
       keywords: [...SERP_KEYWORDS, 'outline', 'highlight', 'features', 'overlay', 'boxes'],
       icon: 'highlight',
@@ -99,6 +102,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'serp.outline-hide',
       label: 'Hide SERP outlines',
+      description: 'Takes the boxes off the search results page.',
       group: 'panels',
       keywords: [...SERP_KEYWORDS, 'outline', 'highlight', 'remove', 'off'],
       icon: 'highlight',
@@ -111,6 +115,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'serp.edit',
       label: 'Edit search…',
+      description: 'Opens the SERP panel’s editor to change this search’s settings, such as its country or language.',
       group: 'panels',
       keywords: [...SERP_KEYWORDS, 'edit', 'parameters', 'country', 'language', 'domain', 'time', 'safesearch', 'region'],
       icon: 'panel-serp',
@@ -130,6 +135,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'serp.track',
       label: 'Track this search…',
+      description: 'Opens the SERP panel to add this search to a project, so you can follow its results.',
       group: 'panels',
       keywords: [...SERP_KEYWORDS, 'track', 'project', 'save', 'saved search', 'rank tracking'],
       icon: 'panel-serp',
@@ -153,6 +159,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
       (destination): PaletteSource => ({
         id: `serp.open-in-${destination.id}`,
         label: aiDestinationLabel(destination),
+        description: `Asks ${destination.label} the same thing in an ordinary tab, after you confirm.`,
         group: 'open-in',
         keywords: [...SERP_KEYWORDS, 'open in', 'ai', 'ai search', 'answer engine', destination.label.toLowerCase()],
         icon: 'external',
@@ -169,6 +176,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'serp.check-pack-update',
       label: 'Check for selector updates',
+      description: 'Looks for newer rules for reading search results pages, and installs them if there are any.',
       group: 'panels',
       keywords: [...SERP_KEYWORDS, 'selectors', 'update', 'pack', 'layout'],
       icon: 'reload',
@@ -181,6 +189,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'serp.enable-intent',
       label: 'Enable on-device intent',
+      description: 'Downloads a small model, after you confirm, that tells what a search is for. It runs on this computer.',
       group: 'panels',
       keywords: [...SERP_KEYWORDS, 'intent', 'model', 'download', 'classifier', 'on-device'],
       icon: 'audit',
@@ -199,6 +208,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'probes.run',
       label: 'Run visibility probes',
+      description: 'Fetches this page once as each crawler, after you confirm, and compares what they get.',
       group: 'panels',
       keywords: [...VISIBILITY_KEYWORDS, 'probe', 'fetch as', 'user agent', 'claudebot', 'bingbot'],
       icon: 'robot',
@@ -214,6 +224,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     {
       id: 'probes.stop',
       label: 'Stop visibility probes',
+      description: 'Stops the probes that are running.',
       group: 'panels',
       keywords: [...VISIBILITY_KEYWORDS, 'stop', 'cancel', 'probes'],
       icon: 'stop',

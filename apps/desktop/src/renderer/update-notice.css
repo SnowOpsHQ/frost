@@ -1,0 +1,123 @@
+/* What the Update Notice's card holds (specs/update-client.feature.md, Chrome). The card itself, its
+   button in the SEO Rail and the buttons About frost shares are in styles.css, which loads after this. */
+.update-body {
+  padding: var(--space-4);
+  overflow: auto;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.update-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.update-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font: var(--text-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* In the card's own corner: its glyph lines up with the text's edge, its 28px stay whole. */
+.update-head > .update-dismiss {
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0 0;
+}
+
+.update-versions {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.update-versions strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.update-track {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.update-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.update-step-name {
+  font-weight: 600;
+}
+
+.update-step[data-state='current'] > .update-step-name,
+.update-step[data-state='done'] > .update-step-name {
+  color: var(--text);
+}
+
+.update-step[data-state='failed'] > .update-step-name,
+.update-step[data-state='failed'] > .update-step-name + span {
+  color: var(--danger-ink);
+}
+
+/* A step's part of the track: full once its step is reached, filling while frost downloads. */
+.update-step-bar {
+  flex: none;
+  width: 100%;
+  height: 3px;
+  margin-bottom: var(--space-3);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--track);
+  overflow: hidden;
+  appearance: none;
+}
+
+.update-step[data-state='current'] > span.update-step-bar,
+.update-step[data-state='done'] > .update-step-bar {
+  background: var(--accent);
+}
+
+.update-step[data-state='failed'] > .update-step-bar {
+  background: var(--danger);
+}
+
+.update-step-bar::-webkit-progress-bar {
+  background: transparent;
+}
+
+.update-step-bar::-webkit-progress-value {
+  background: var(--accent);
+}
+
+/* The bars are fills, which forced colours drop: the steps reached keep the system's highlight. */
+@media (forced-colors: active) {
+  .update-step-bar {
+    background: GrayText;
+    forced-color-adjust: none;
+  }
+
+  .update-step[data-state='current'] > span.update-step-bar,
+  .update-step[data-state='done'] > .update-step-bar,
+  .update-step-bar::-webkit-progress-value {
+    background: Highlight;
+  }
+}
+
+.update-required {
+  margin: var(--space-4) 0 0;
+  color: var(--text);
+}
+
+.update-body > .update-actions {
+  margin-top: var(--space-4);
+}
