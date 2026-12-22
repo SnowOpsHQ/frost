@@ -132,7 +132,7 @@ security review (Task 7: the `/llms.txt` fetch). Each line maps to one named tes
 
 ## AI readiness views (`apps/desktop/src/renderer/__tests__/ai-readiness-view.test.ts`; Task 8)
 The AI-readiness section sits at the top of the Visibility panel (`components/seo/AiReadiness.tsx`,
-view model `ai-readiness-view.ts`); the Overview shows its score as a tile. Both call
+view model `ai-readiness-view.ts`); the Overview shows its score as a row of its summary card. Both call
 `aiReadinessOf(audit, probes)` with the tab's ready audit and its `ProbesState`. The words are
 `AI_READINESS_COPY`. "Open AI readiness" in the command palette opens the Visibility panel
 (`ai-readiness-palette.ts`).
@@ -154,8 +154,8 @@ view model `ai-readiness-view.ts`); the Overview shows its score as a tile. Both
   probes; after a finished run for the page it is `full`, "Based on 4 of 4 checks".
 - `llms-txt-findings-inert` — the `/llms.txt` check shows its outcome's and findings' messages and
   the file's title as inert, bidi-isolated text (a `<bdi dir="auto">`), never as markup or a link.
-- `overview-tile-links-to-visibility` — the Overview's tile shows the same score and basis, and its
-  "Open AI readiness" button opens the Visibility panel, as the sidebar's other panel jumps do.
+- `overview-tile-links-to-visibility` — the Overview's row shows the same score, how many checks ran, and a
+  strip with a mark for each scored check, empty for one not run; its "Open AI readiness" button opens the Visibility panel, as the sidebar's other panel jumps do.
 
 ## End to end (`apps/desktop/e2e/visibility.e2e.ts`; the loopback site `e2e/probe-site.ts`)
 `/ai/guide`, a plain indexable article, on the site's second public-looking name (its own origin, so

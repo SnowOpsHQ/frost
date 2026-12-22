@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { queryChecklist, type NgramRow, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
@@ -27,7 +27,7 @@ import { AbsentGlyph, BarsIcon, BookIcon, PartialGlyph, PresentGlyph, TargetIcon
 import { PageText, Section } from './parts';
 import { SnippetEditor } from './SnippetEditor';
 
-// Content (spec `seo-content.spec.ts`; acceptance `seo-content.feature.md`, Panel): the snippet
+// Content (spec `seo-content.spec.ts`; acceptance `seo-content.feature.md`, Panel), in four views: the snippet
 // preview and drafts, the target query checklist, the page's n-grams and its readability (the
 // language's formula, sentence statistics and the difficult sentences, which the page highlight
 // can box: main reads them from its own audit; each n-gram, and the saved target query, can box every
@@ -89,18 +89,25 @@ function KeyphraseToggle({ tab, phrase, label, testId, compact = false, before }
   );
 }
 
-function TargetQuery({ audit, tab, query, loaded, onChange, flush }: { readonly audit: SeoAudit; readonly tab: TabState; readonly query: string; readonly loaded: boolean; readonly onChange: (query: string) => void; readonly flush: () => Promise<void> }) {
+function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { /** The palette asked for the field: the Query view shows. */ readonly onAsked: () => void; readonly audit: SeoAudit; readonly tab: TabState; readonly query: string; readonly loaded: boolean; readonly onChange: (query: string) => void; readonly flush: () => Promise<void> }) {
   const checks = queryChecklist(query, audit.content.fields, audit.content.language.code);
   // The palette's "Set target query…": focus the field once it takes input (now, or when it is ready).
   const field = useRef<HTMLInputElement>(null);
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     if (!loaded) return;
     const focus = () => {
-      if (takeTargetQueryFocus()) field.current?.focus();
+      if (!takeTargetQueryFocus()) return;
+      onAsked();
+      setAsked((n) => n + 1);
     };
     focus();
     return onTargetQueryFocus(focus);
   }, [loaded]);
+  // Once the view that holds it shows: a hidden field takes no focus.
+  useLayoutEffect(() => {
+    if (asked > 0) field.current?.focus();
+  }, [asked]);
   return (
     <div className="seo-query" data-testid="seo-query">
       <label className="seo-search seo-query-field">
@@ -334,55 +341,52 @@ function Sentences({ audit, tab }: { readonly audit: SeoAudit; readonly tab: Tab
   );
 }
 
-/** `notesGeneration`: main's notes generation (`BrowserState.contentNotesGeneration`); a change resets the notes. */
-export function Content({ audit, tab, notesGeneration }: { readonly audit: SeoAudit; readonly tab: TabState; readonly notesGeneration?: number }) {
+const VIEWS = [
+  { id: 'snippet', label: 'Preview' },
+  { id: 'query', label: 'Query' },
+  { id: 'ngrams', label: 'Phrases' },
+  { id: 'readability', label: 'Readability' },
+] as const;
+type ContentView = (typeof VIEWS)[number]['id'];
+
+/**
+ * `notesGeneration`: main's notes generation (`BrowserState.contentNotesGeneration`); a change resets the
+ * notes. `destination`: the section (its test id) another panel's button leads to: its view shows first.
+ */
+export function Content({ audit, tab, notesGeneration, destination }: { readonly audit: SeoAudit; readonly tab: TabState; readonly notesGeneration?: number; readonly destination?: string }) {
   const [message, flash] = useFlash();
   const notes = useContentNotes(audit.url, notesGeneration);
+  const [view, setView] = useState<ContentView>(() => VIEWS.find(({ id }) => destination === `seo-content-${id}`)?.id ?? 'snippet');
   return (
     <div className="seo-content" data-testid="seo-content">
-      <Section title="Search preview" testId="seo-content-snippet">
-        <nav className="seo-panel-tools" aria-label="Writing tools">
-          {[
-            ['query', 'Query'],
-            ['ngrams', 'Phrases'],
-            ['readability', 'Readability'],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              className="seo-link-button"
-              type="button"
-              onClick={(e) => {
-                const section = e.currentTarget.closest('.seo-content')?.querySelector<HTMLElement>(`[data-testid="seo-content-${id}"]`);
-                if (section) {
-                  section.tabIndex = -1;
-                  section.focus({ preventScroll: true });
-                  section.scrollIntoView({ block: 'start' });
-                }
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-        {/* Keyed by the page: a draft selected on one page is never shown against another. */}
-        <SnippetEditor key={audit.url} audit={audit} tab={tab} notes={notes} flash={flash} />
-      </Section>
-      <Section title="Target query" testId="seo-content-query">
-        <TargetQuery audit={audit} tab={tab} query={notes.query} loaded={notes.loaded} onChange={notes.setQuery} flush={notes.flush} />
+      {/* Every view stays mounted: a draft, a device or a phrase length outlives a switch. */}
+      <div className="seo-segmented sheet-segments" role="group" aria-label="Writing tools">
+        {VIEWS.map(({ id, label }) => (
+          <button key={id} type="button" className="seo-segment" data-testid="seo-content-view" data-view={id} aria-pressed={view === id} onClick={() => setView(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {/* Keyed by the page: a draft selected on one page is never shown against another. */}
+      <SnippetEditor key={audit.url} hidden={view !== 'snippet'} audit={audit} tab={tab} notes={notes} flash={flash} />
+      <Section title="Target query" testId="seo-content-query" hidden={view !== 'query'}>
+        <TargetQuery audit={audit} tab={tab} query={notes.query} loaded={notes.loaded} onChange={notes.setQuery} flush={notes.flush} onAsked={() => setView('query')} />
         {/* Search Console's queries and the query→page check: nothing at all unless connected. */}
         <ContentGscTargets url={audit.url} notes={notes} />
       </Section>
-      {/* The AI's quality judgment and suggested target (Phase 9 Task 11): one line while AI checks are off. */}
-      <AiChecksQuality url={audit.url} tab={tab} notes={notes} />
-      <Section title="Frequent words and phrases" badge={<SectionTitle icon={BarsIcon} text="info only" />} testId="seo-content-ngrams">
+      <Section title="Frequent words and phrases" badge={<SectionTitle icon={BarsIcon} text="info only" />} testId="seo-content-ngrams" hidden={view !== 'ngrams'}>
         {audit.content.available ? <Ngrams audit={audit} tab={tab} /> : <p className="seo-empty-line">frost could not read this page’s text.</p>}
       </Section>
-      <Section title="Readability" badge={<SectionTitle icon={BookIcon} text="info only" />} testId="seo-content-readability">
+      <Section title="Readability" badge={<SectionTitle icon={BookIcon} text="info only" />} testId="seo-content-readability" hidden={view !== 'readability'}>
         <Readability audit={audit} />
         <Sentences audit={audit} tab={tab} />
       </Section>
+      {/* The AI's quality judgment and suggested target (Phase 9 Task 11): one line while AI checks are off. */}
+      <AiChecksQuality url={audit.url} tab={tab} notes={notes} />
       <details className="sheet-details" data-testid="seo-content-notes">
-        <summary>Local notes and drafts</summary>
+        <summary>
+          Local notes and drafts <strong>On this computer</strong>
+        </summary>
         <p className="seo-note seo-notes-line">Target queries and drafts are kept on this computer, for every page you wrote them for. Clear Browsing Data keeps them unless you tick its box.</p>
         <div className="seo-panel-tools">
           <button

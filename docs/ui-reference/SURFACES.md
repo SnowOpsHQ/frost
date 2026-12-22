@@ -90,15 +90,15 @@ Page Sheet (--r-lg, --bg-sheet)
 ### Layer 2 — Workspace Docks
 
 #### Left Dock: SEO Sidebar (`SeoSidebar.tsx` · `specs/seo-sidebar.spec.ts`)
-- **SEO Rail**: Persistent vertical icon strip with App Settings at the foot with per-panel status dots (`pass` / `warn` / `error`), hover tooltips, pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
+- **SEO Rail**: Persistent vertical list of the panels, each with its icon, name and status (`pass` / `warn` / `error`), in groups by kind. A toggle in its foot, after App Settings, folds it to a 48px icon strip with hover tooltips; it folds by itself in a window too narrow for the names. It has pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
 - **Update Notice**: Compact pop-up beside the SEO Rail button above App Settings. It shows version, download size, progress, errors or the verified installation action. With a live Page Card flush against the SEO Rail, the labelled Update button opens the SEO Sheet for the pop-up (`UpdateNotice.tsx`, `update-client.feature.md`).
 - **SEO Sheet**: Collapsible, resizable pane beside the rail hosting **16 SEO Panels** (in rail order):
 
 | # | SEO Panel | Rail Dot? | Key Sub-Surfaces & Embedded Cards | File(s) |
 |---|---|---|---|---|
-| 1 | **Overview** | Yes | Score Ring, Summary Card, Top Issues, Search Preview, Checks by Category, **Audit Profile Note**, **AI Readiness Tile**, **Page Type Card** (titled "Page"), **AI Judgment Card** | `seo/Overview.tsx`, `seo/AiChecksCard.tsx`, `seo/AuditProfileNote.tsx` |
-| 2 | **On-Page** | Yes | Title & meta description length meters, key page facts, heading counts & outline (with highlight toggle) | `seo/OnPage.tsx` |
-| 3 | **Content** | Yes | **Snippet Editor** (desktop/mobile pixel-budget previews & drafts), Target Query checklist, **Content GSC Targets**, n-grams, readability, **AI Quality Row** | `seo/Content.tsx`, `seo/SnippetEditor.tsx`, `seo/ContentGscTargets.tsx` |
+| 1 | **Overview** | Yes | Score line and check-area **Result Strip**, **AI Readiness Row**, Findings (the worst one open on its fix), Checks by Category, Search Preview, **Audit Profile Note**, **Page Type Card** (titled "Page"), **AI Judgment Card** | `seo/Overview.tsx`, `seo/AiChecksCard.tsx`, `seo/AuditProfileNote.tsx` |
+| 2 | **On-Page** | Yes | One **Sheet Card** of six one-line sections: Search appearance (title and description, with the words mobile drops), Headings (whole outline, highlight toggle), URL and indexing, Content, Links and Images totals | `seo/OnPage.tsx` |
+| 3 | **Content** | Yes | Four views: **Snippet Editor** (previews, width rulers, drafts, Preview options), Target Query checklist with **Content GSC Targets**, phrases (n-grams), readability; the **AI Quality Row** and notes under each | `seo/Content.tsx`, `seo/SnippetEditor.tsx`, `seo/ContentGscTargets.tsx` |
 | 4 | **Links** | Yes | Link counts, type/rel/text filters, CSV export, link highlights, on-request **Link Checks** | `seo/Links.tsx`, `seo/LinkChecks.tsx` |
 | 5 | **Images** | Yes | Thumbnails, image preview dialog, alt/dimension/file-size/lazy audit list, filters, CSV export, lazy-image highlight | `seo/Images.tsx` |
 | 6 | **Social** | Yes | Open Graph & Twitter card image previews and tag tables | `seo/Social.tsx` |

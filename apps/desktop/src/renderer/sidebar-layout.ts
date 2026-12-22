@@ -3,16 +3,20 @@ import { AGENT_PANEL_RESIZE_LABEL, AGENT_PANEL_WIDTH, AGENT_PANEL_WIDTH_RANGE, A
 import {
   ALWAYS_PINNED_PANELS,
   PAGE_MIN_WIDTH,
+  RAIL_GROUPS,
   SEO_PANELS,
   SIDEBAR_PANEL_WIDTH,
   SIDEBAR_PANEL_WIDTH_RANGE,
   SIDEBAR_PINS_STORAGE_KEY,
+  SIDEBAR_RAIL_NAMED_WIDTH,
+  SIDEBAR_RAIL_STORAGE_KEY,
+  SIDEBAR_RAIL_WIDTH,
   SIDEBAR_RESIZE_LABEL,
   SIDEBAR_WIDTH_STORAGE_KEY,
   type PanelStatus,
   type SeoPanelId,
 } from '@app/specs/seo-sidebar.spec';
-import { WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
+import { railNamesFit, WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
 
 // The workspace row's resizable panes and the SEO rail's pins (Phase 11 Task 10, Decision 12; specs
 // `seo-sidebar.spec.ts`, `agent-panel.spec.ts`; acceptance `seo-sidebar.feature.md`, Resize and pins).
@@ -60,8 +64,23 @@ export interface LayoutInput {
   readonly workspace: number;
   /** The workspace's gap and inset there (`workspaceGap` of the chrome's width); `WORKSPACE_GAP` when left out. */
   readonly gap?: number;
+  /** Whether the user wants the rail's names (`SIDEBAR_RAIL_STORAGE_KEY`); its icons when left out. */
+  readonly names?: boolean;
   readonly sidebar: PaneInput;
   readonly agent: PaneInput;
+}
+
+export interface RailView {
+  /** The rail shows its names: wanted, and they fit. */
+  readonly named: boolean;
+  /** The row has room for the names. */
+  readonly fits: boolean;
+}
+
+/** What the rail shows in this row (specs/seo-sidebar.feature.md, The rail's names). */
+export function railView(input: LayoutInput): RailView {
+  const fits = railNamesFit(input.workspace, { sidebar: input.sidebar.open, agent: input.agent.open }, input.gap);
+  return { named: input.names === true && fits, fits };
 }
 
 export interface PaneWidths {
@@ -74,7 +93,8 @@ export interface PaneWidths {
  * the row's sheets (`workspaceRowChrome`, specs/workspace-layout.spec.ts; the collapsed agent takes no room).
  */
 export function roomForPanes(input: LayoutInput): number {
-  return input.workspace - PAGE_MIN_WIDTH - workspaceRowChrome({ sidebar: input.sidebar.open, agent: input.agent.open }, input.gap ?? WORKSPACE_GAP.px);
+  const rail = railView(input).named ? SIDEBAR_RAIL_NAMED_WIDTH : SIDEBAR_RAIL_WIDTH;
+  return input.workspace - PAGE_MIN_WIDTH - workspaceRowChrome({ sidebar: input.sidebar.open, agent: input.agent.open }, input.gap ?? WORKSPACE_GAP.px, rail);
 }
 
 /**
@@ -168,6 +188,12 @@ export function railPanels(unpinned: ReadonlySet<SeoPanelId>, shown: SeoPanelId 
   return PANEL_IDS.filter((id) => !unpinned.has(id) || id === shown);
 }
 
+/** The items of `shown` that start another kind of panel than the item before them (`RAIL_GROUPS`). */
+export function railGroupStarts(shown: readonly SeoPanelId[]): ReadonlySet<SeoPanelId> {
+  const kind = (id: SeoPanelId) => RAIL_GROUPS.findIndex((group) => (group as readonly SeoPanelId[]).includes(id));
+  return new Set(shown.filter((id, i) => i > 0 && kind(id) !== kind(shown[i - 1]!)));
+}
+
 /** "More panels": the unpinned panels, in `SEO_PANELS` order. */
 export function morePanels(unpinned: ReadonlySet<SeoPanelId>): SeoPanelId[] {
   return PANEL_IDS.filter((id) => unpinned.has(id));
@@ -209,10 +235,11 @@ interface LayoutSnapshot {
   readonly input: LayoutInput;
   readonly widths: PaneWidths;
   readonly max: PaneWidths;
+  readonly rail: RailView;
 }
 
 function snapshotOf(input: LayoutInput): LayoutSnapshot {
-  return { input, widths: paneWidths(input), max: { sidebar: paneMax('sidebar', input), agent: paneMax('agent', input) } };
+  return { input, rail: railView(input), widths: paneWidths(input), max: { sidebar: paneMax('sidebar', input), agent: paneMax('agent', input) } };
 }
 
 /** The row's layout: both panes' open state and chosen widths, and the row's width (shared by the two panes' hooks). */
@@ -222,12 +249,13 @@ export function createWorkspaceLayout(read: (key: string) => string | null = rea
   const current = (): LayoutSnapshot =>
     (snapshot ??= snapshotOf({
       workspace: 0,
+      names: read(SIDEBAR_RAIL_STORAGE_KEY) !== 'icons',
       sidebar: { open: false, preferred: widthFromStorage(read(STORAGE_KEYS.sidebar), 'sidebar') },
       agent: { open: false, preferred: widthFromStorage(read(STORAGE_KEYS.agent), 'agent') },
     }));
   const update = (next: LayoutInput): void => {
     const was = current().input;
-    if (next.workspace === was.workspace && next.gap === was.gap && (['sidebar', 'agent'] as const).every((p) => next[p].open === was[p].open && next[p].preferred === was[p].preferred)) return;
+    if (next.workspace === was.workspace && next.gap === was.gap && next.names === was.names && (['sidebar', 'agent'] as const).every((p) => next[p].open === was[p].open && next[p].preferred === was[p].preferred)) return;
     snapshot = snapshotOf(next);
     for (const listener of listeners) listener();
   };
@@ -253,6 +281,13 @@ export function createWorkspaceLayout(read: (key: string) => string | null = rea
       update({ ...input, [pane]: { ...input[pane], preferred: width } });
       if (persist) write(STORAGE_KEYS[pane], String(width));
       return width;
+    },
+    /** The rail's toggle: its names or its icons, kept in storage. Nothing while the names have no room. */
+    toggleNames(): void {
+      const { input, rail } = current();
+      if (!rail.fits) return;
+      update({ ...input, names: !input.names });
+      write(SIDEBAR_RAIL_STORAGE_KEY, input.names ? 'icons' : 'names');
     },
     /** Keeps `pane`'s chosen width in storage (the end of a drag). */
     persist(pane: PaneId): void {
@@ -380,6 +415,11 @@ export function usePaneLayout(pane: PaneId, open: boolean, element: RefObject<HT
       onLostPointerCapture: onPointerEnd,
     },
   };
+}
+
+/** Whether the SEO rail shows its names now, whether they fit, and its toggle. */
+export function useRailNames(layout: WorkspaceLayout = workspaceLayout): RailView & { readonly toggle: () => void } {
+  return { ...useSyncExternalStore(layout.subscribe, layout.snapshot).rail, toggle: layout.toggleNames };
 }
 
 /** The SEO rail's unpinned panels (persisted under `SIDEBAR_PINS_STORAGE_KEY`) and the pin toggle. */

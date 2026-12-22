@@ -4,10 +4,11 @@ import { AI_READINESS_COPY } from '@app/specs/ai-readiness.spec';
 import { findingsToFix } from '@app/specs/audit-summary.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { PAGE_TYPE_COPY } from '@app/specs/page-type.spec';
-import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORIES, SEO_CATEGORY_LABELS, SEO_SEVERITIES, type SeoCategory } from '@app/specs/seo-rules.spec';
+import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORY_LABELS, type SeoCategory } from '@app/specs/seo-rules.spec';
 import { SEO_PANELS, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
-import { a11ySummary, type A11yView } from '../../compliance-view';
+import type { A11yView } from '../../compliance-view';
 import { aiTileView } from '../../ai-readiness-view';
+import { checkAreas, checkLegend, type CheckArea } from '../../overview-view';
 import { usePageIntent } from '../../hooks/usePageIntent';
 import { useProbes } from '../../hooks/useSerp';
 import { panelForCategory } from '../../devtools-view';
@@ -19,34 +20,15 @@ import { intentChip } from '../../serp-view';
 import { formatCount } from '../../seo-view';
 import { sourceName, auditRef, HighlightToggle, useFlash } from './actions';
 import { AiChecksCard } from './AiChecksCard';
-import { AiScoreSummary } from './AiReadiness';
 import { PageText, Section, SEVERITY_LABEL, SeverityGlyph } from './parts';
+import { ResultStrip } from './ResultStrip';
 
-// Overview (spec `seo-sidebar.feature.md`, Sidebar): the health score ring with its band, the
-// counts by severity, and the ranked issues, each expandable to why it matters, how to fix it and
-// the offending values. Phase 9 Task 8 adds the AI-readiness tile (`ai-readiness.feature.md`: the
-// score of the Visibility panel's section, and a button that opens it) and the "Page" card
+// Overview (spec `seo-sidebar.feature.md`, Sidebar): the health score with its band, the check areas
+// as one strip (`overview-view.ts`), and the ranked issues, the first one open, each expandable to how
+// to fix it, why it matters and the offending values. Phase 9 Task 8 adds the AI-readiness row
+// (`ai-readiness.feature.md`: the score of the Visibility panel's section, and a button that opens it) and the "Page" card
 // (`page-type.feature.md`: the page type worked out on this device, and the target query's intent).
 // Task 11 adds the "AI judgment" card under it (`ai-checks.feature.md`, UI; one line while AI checks are off).
-
-const RING_RADIUS = 42;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
-
-/** The score as a ring: the arc's length is the score (an SVG attribute, never a style). */
-export function ScoreRing({ score, band }: { readonly score: number; readonly band: SeoAudit['band'] }) {
-  const arc = (Math.max(0, Math.min(100, score)) / 100) * RING_LENGTH;
-  return (
-    <div className="seo-ring" data-band={band}>
-      <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-        <circle className="seo-ring-track" cx="50" cy="50" r={RING_RADIUS} />
-        <circle className="seo-ring-arc" cx="50" cy="50" r={RING_RADIUS} strokeDasharray={`${arc} ${RING_LENGTH}`} transform="rotate(-90 50 50)" />
-      </svg>
-      <span className="seo-ring-value" data-testid="seo-score" data-band={band}>
-        {score}
-      </span>
-    </div>
-  );
-}
 
 function plural(n: number, [one, many]: [string, string]): string {
   return `${formatCount(n)} ${n === 1 ? one : many}`;
@@ -79,32 +61,22 @@ function SearchPreview({ audit }: { readonly audit: SeoAudit }) {
   );
 }
 
-/** Each category's checks at a glance: passed, or its worst finding's severity and how many failed. */
-function CategoryGrid({ audit, accessibility }: { readonly audit: SeoAudit; readonly accessibility: A11yView }) {
-  const rows = SEO_CATEGORIES.map((category: SeoCategory) => {
-    const findings = audit.findings.filter((f) => f.category === category);
-    const worst = SEO_SEVERITIES.find((severity) => findings.some((f) => f.severity === severity));
-    const unchecked = category === 'accessibility' && (accessibility.kind !== 'results' || accessibility.report.partial);
-    return { category, unchecked, findings: findings.length, worst };
-  });
+/** Every check area with its worst result; the summary's strip jumps to its rows. */
+function CheckList({ areas }: { readonly areas: readonly CheckArea[] }) {
   return (
     <section className="seo-section" aria-label="Checks by category">
       <header className="seo-section-head">
         <h3 className="seo-section-title">Checks</h3>
       </header>
       <ul className="seo-categories" data-testid="seo-categories">
-        {rows.map((row) => (
-          <li key={row.category} className="seo-category" data-status={row.worst ?? (row.unchecked ? 'unchecked' : 'pass')} data-category={row.category} data-count={row.findings}>
-            <StatusMark status={row.worst ?? (row.unchecked ? 'unchecked' : 'pass')} />
-            <span className="seo-category-name">{SEO_CATEGORY_LABELS[row.category]}</span>
-            {row.unchecked ? (
-              <span className="seo-category-state">
-                {a11ySummary(accessibility)}{row.findings > 0 && ` · ${plural(row.findings, ['issue', 'issues'])}`}
-              </span>
-            ) : row.worst ? (
-              <span className="seo-category-state">{plural(row.findings, ['issue', 'issues'])}</span>
-            ) : (
+        {areas.map((area) => (
+          <li key={area.id} className="seo-category" tabIndex={-1} data-status={area.status} data-category={area.id} data-count={area.count}>
+            <StatusMark status={area.status} />
+            <span className="seo-category-name">{area.name}</span>
+            {area.status === 'pass' ? (
               <span className="visually-hidden">passed</span>
+            ) : (
+              <span className="seo-category-state">{[area.notRun, area.count > 0 ? plural(area.count, ['issue', 'issues']) : null].filter(Boolean).join(' · ')}</span>
             )}
           </li>
         ))}
@@ -207,10 +179,14 @@ export interface FindingPosition {
   readonly details: boolean;
 }
 
-function FindingActions({ finding, audit, tab, onInspect }: {
+function FindingActions({ finding, audit, tab, asked, onReveal, onInspect }: {
   readonly finding: Finding;
   readonly audit: SeoAudit;
   readonly tab: TabState;
+  /** The reader opened it (the first finding starts open, which outlines nothing). */
+  readonly asked: boolean;
+  /** Outlines the image on the page and brings it into view. */
+  readonly onReveal: () => void;
   readonly onInspect: (panel: SeoPanelId) => void;
 }) {
   const [message, flash] = useFlash();
@@ -219,13 +195,13 @@ function FindingActions({ finding, audit, tab, onInspect }: {
   const [lost, setLost] = useState(false);
   useEffect(() => {
     // Do not flash a stale-target message during the initial round trip to the isolated world.
-    if (!src || tab.highlight !== 'off') {
+    if (!src || !asked || tab.highlight !== 'off') {
       setLost(false);
       return;
     }
     const timer = window.setTimeout(() => setLost(true), 300);
     return () => window.clearTimeout(timer);
-  }, [src, tab.highlight]);
+  }, [src, asked, tab.highlight]);
   const label = SEO_PANELS.find(item => item.id === panel)!.label;
   return (
     <>
@@ -246,36 +222,79 @@ function FindingActions({ finding, audit, tab, onInspect }: {
       )}
       <p className="seo-issue-copy" data-testid="seo-issue-fix">{finding.fix}</p>
       <div className="finding-actions">
-        <button type="button" className={panel === 'images' ? 'panel-button panel-button-primary' : 'seo-link-button'} onClick={() => onInspect(panel)}>
+        <button type="button" className={panel === 'images' ? 'panel-button panel-button-primary' : 'panel-button'} onClick={() => onInspect(panel)}>
           {panel === 'images' ? (finding.details.count === 1 ? 'Inspect image' : 'Inspect images') : `Open in ${label}`}
         </button>
         {src && !lost && (
-          <button type="button" className="seo-link-button" onClick={() => void actions.setHighlight(tab.id, 'reveal-missing-alt')}>
+          <button type="button" className="seo-link-button" onClick={onReveal}>
             Show on page
           </button>
         )}
+        {lost && (
+          <button className="seo-link-button" type="button" onClick={() => void actions.rerunAudit(tab.id)}>Check the page again</button>
+        )}
+        <details className="finding-evidence">
+          <summary>Why and evidence</summary>
+          <Evidence finding={finding} />
+        </details>
       </div>
-      {lost && (
-        <button className="seo-link-button" type="button" onClick={() => void actions.rerunAudit(tab.id)}>Check the page again</button>
-      )}
-      <details className="finding-evidence">
-        <summary>Why and evidence</summary>
-        <Evidence finding={finding} />
-      </details>
     </>
   );
 }
 
-/** The AI-readiness score as a tile: the Visibility panel's ring and basis, and the way there. */
+/** The AI-readiness score in one row: its checks as marks, and the way to the Visibility panel. */
 function AiReadinessTile({ audit, tab, onOpenPanel }: { readonly audit: SeoAudit; readonly tab: TabState; readonly onOpenPanel: (panel: SeoPanelId) => void }) {
-  const probes = useProbes(tab.id);
+  const tile = aiTileView(audit, useProbes(tab.id));
   return (
-    <section className="ai-tile" data-testid="ai-readiness-tile" aria-label={AI_READINESS_COPY.tileTitle}>
-      <AiScoreSummary ring={aiTileView(audit, probes)} eyebrow={AI_READINESS_COPY.tileTitle}>
-        <button type="button" className="seo-link-button ai-tile-open" data-testid="ai-readiness-open" onClick={() => onOpenPanel('visibility')}>
-          {AI_READINESS_COPY.openLabel}
-        </button>
-      </AiScoreSummary>
+    <section className="overview-ai" data-testid="ai-readiness-tile" aria-label={AI_READINESS_COPY.tileTitle}>
+      <div className="overview-ai-text">
+        <h3 className="sheet-section-title">{AI_READINESS_COPY.tileTitle}</h3>
+        <span title={tile.hint ?? undefined}>
+          {tile.score === null ? null : (
+            <>
+              <strong data-testid="ai-readiness-score">{tile.value}</strong>{' '}
+            </>
+          )}
+          <span data-testid="ai-readiness-basis">{tile.basis}</span>
+        </span>
+      </div>
+      <ResultStrip label="AI readiness checks" marks={tile.marks} />
+      <button type="button" className="panel-button" data-testid="ai-readiness-open" onClick={() => onOpenPanel('visibility')}>
+        <span>
+          Open<span className="visually-hidden"> AI readiness</span>
+        </span>
+      </button>
+    </section>
+  );
+}
+
+/** The summary: the score and band, the check areas as one strip with its legend, and AI readiness. */
+function Hero({ audit, areas, tab, onPick, onOpenPanel }: { readonly audit: SeoAudit; readonly areas: readonly CheckArea[]; readonly tab: TabState; readonly onPick: (category: SeoCategory) => void; readonly onOpenPanel: (panel: SeoPanelId) => void }) {
+  const band = SCORE_BANDS.find((b) => b.id === audit.band)!;
+  return (
+    <section className="overview-hero" aria-label="Health">
+      <div className="overview-score">
+        <span className="overview-score-value" data-testid="seo-score" data-band={audit.band}>
+          {audit.score}
+        </span>
+        <div className="overview-score-text">
+          <span className="seo-band" data-band={audit.band} data-testid="seo-band" data-indexable={audit.indexable}>
+            {audit.indexable ? band.label : NOT_INDEXABLE_LABEL}
+          </span>
+          <span>Health score, {plural(audit.passed, ['check', 'checks'])} passed</span>
+        </div>
+      </div>
+      <p className="overview-strip-label">{areas.length} check areas by worst result</p>
+      <ResultStrip label="Check areas" marks={areas} onPick={onPick} testId="seo-check-strip" />
+      <ul className="overview-legend" data-testid="seo-check-legend">
+        {checkLegend(areas).map(({ status, text }) => (
+          <li key={status}>
+            <span className="result-mark" data-status={status} aria-hidden="true" />
+            {text}
+          </li>
+        ))}
+      </ul>
+      <AiReadinessTile audit={audit} tab={tab} onOpenPanel={onOpenPanel} />
     </section>
   );
 }
@@ -362,7 +381,11 @@ export function Overview({
   readonly notesGeneration?: number;
 }) {
   const [all, setAll] = useState(restore?.all ?? false);
-  const [selected, setSelected] = useState<Finding['ruleId'] | null>(restore?.ruleId ?? null);
+  const shown = audit.findings.filter((f) => f.severity !== 'info');
+  const notices = audit.findings.filter((f) => f.severity === 'info');
+  // The worst finding starts open. Until the reader acts on a finding, none of it touches the page.
+  const [selected, setSelected] = useState<Finding['ruleId'] | null>(restore?.ruleId ?? shown[0]?.ruleId ?? null);
+  const [asked, setAsked] = useState(restore !== undefined);
   const root = useRef<HTMLDivElement>(null);
   // A return is local to this audit. Browser Back and the page's reading position are untouched.
   useLayoutEffect(() => {
@@ -376,31 +399,47 @@ export function Overview({
   }, [restore]);
   // A selection may be restored after inspecting a row or lending the width to the Agent Panel.
   // Check the live element again without scrolling it. Leave other highlight modes alone.
-  const target = visible && selected === 'images-missing-alt' ? missingAltSource(audit.page) : null;
+  const target = visible && asked && selected === 'images-missing-alt' ? missingAltSource(audit.page) : null;
   const activeMode = useRef(tab.highlight);
   activeMode.current = tab.highlight;
+  // "Show on page" on the finding that started open asks for both at once: the outline and its view.
+  const outline = useRef<'missing-alt' | 'reveal-missing-alt'>('missing-alt');
+  const reveal = () => {
+    if (asked) return void actions.setHighlight(tab.id, 'reveal-missing-alt');
+    outline.current = 'reveal-missing-alt';
+    setAsked(true);
+  };
   useEffect(() => {
     if (!target) return;
-    void actions.setHighlight(tab.id, 'missing-alt');
+    void actions.setHighlight(tab.id, outline.current);
+    outline.current = 'missing-alt';
     return () => {
       const mode = activeMode.current;
       if (mode === 'missing-alt' || mode === 'reveal-missing-alt' || mode === 'off') void actions.setHighlight(tab.id, 'off');
     };
   }, [target, tab.id]);
-  const band = SCORE_BANDS.find((b) => b.id === audit.band)!;
+  const areas = checkAreas(audit, accessibility);
   const imageHeading = audit.page.headings.find((heading) => heading.level === 1 && heading.imageOnly);
-  const passed = audit.passed;
   const blocking = findingsToFix(audit.counts);
-  const shown = audit.findings.filter((f) => f.severity !== 'info');
-  const notices = audit.findings.filter((f) => f.severity === 'info');
+  const jumpTo = (category: SeoCategory) => {
+    const row = root.current?.querySelector<HTMLElement>(`[data-category="${category}"]`);
+    row?.scrollIntoView({ block: 'center' });
+    row?.focus({ preventScroll: true });
+  };
   const renderIssues = (rows: readonly Finding[]) => (
     <ol className="seo-issue-list">
       {rows.map((finding) => (
-        <Issue key={finding.ruleId} finding={finding} selected={selected === finding.ruleId} onToggle={() => setSelected(selected === finding.ruleId ? null : finding.ruleId)}>
+        <Issue key={finding.ruleId} finding={finding} selected={selected === finding.ruleId} onToggle={() => {
+            setAsked(true);
+            setSelected(selected === finding.ruleId ? null : finding.ruleId);
+          }}
+        >
           <FindingActions
             finding={finding}
             audit={audit}
             tab={tab}
+            asked={asked}
+            onReveal={reveal}
             onInspect={(panel) => {
               onOpenPanel(panel, {
                 ruleId: finding.ruleId,
@@ -421,6 +460,7 @@ export function Overview({
           This page is very large: frost read part of it before its time limit, so some lists are incomplete.
         </p>
       ) : null}
+      <Hero audit={audit} areas={areas} tab={tab} onPick={jumpTo} onOpenPanel={onOpenPanel} />
       <section className="seo-issues" aria-label="Findings">
         <header className="seo-priorities">
           <strong>{formatCount(blocking)} to fix</strong>
@@ -429,6 +469,17 @@ export function Overview({
               {plural(audit.counts[severity], SEVERITY_LABEL[severity])}
             </span>
           ))}
+          {/* Links, headings and lazy images outlined on the page at once (Phase 11, `all`). */}
+          <HighlightToggle
+            tab={tab}
+            mode="all"
+            label={
+              <>
+                Highlight<span className="visually-hidden"> everything</span>
+              </>
+            }
+            testId="seo-highlight-all"
+          />
         </header>
         {audit.indexable ? null : (
           <span className="seo-score-summary seo-not-indexable" data-testid="seo-not-indexable">
@@ -469,27 +520,10 @@ export function Overview({
           </>
         )}
       </section>
-      <div className="seo-summary">
-        <section className="seo-score-card">
-          <ScoreRing score={audit.score} band={audit.band} />
-          <div className="seo-score-text">
-            <span className="seo-eyebrow">Health score</span>
-            <span className="seo-band" data-band={audit.band} data-testid="seo-band" data-indexable={audit.indexable}>
-              {audit.indexable ? band.label : NOT_INDEXABLE_LABEL}
-            </span>
-            <span className="seo-score-summary">{plural(passed, ['check', 'checks'])} passed</span>
-          </div>
-        </section>
-        <AiReadinessTile audit={audit} tab={tab} onOpenPanel={onOpenPanel} />
-        {/* Links, headings and lazy images outlined on the page at once (Phase 11, `all`). */}
-        <div className="seo-panel-tools">
-          <HighlightToggle tab={tab} mode="all" label="Highlight everything" testId="seo-highlight-all" />
-        </div>
-      </div>
       <PageCard audit={audit} notesGeneration={notesGeneration} />
       <AiChecksCard audit={audit} tab={tab} />
       <SearchPreview audit={audit} />
-      <CategoryGrid accessibility={accessibility} audit={audit} />
+      <CheckList areas={areas} />
     </div>
   );
 }

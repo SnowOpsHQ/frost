@@ -75,9 +75,9 @@ describe('the SEO Rail’s App Settings button', () => {
     expect(button().getAttribute('title')).toBe(SETTINGS_BUTTON.title);
     // Not a toggle: nothing pressed or expanded to report.
     for (const attribute of ['aria-pressed', 'aria-expanded', 'aria-current']) expect(button().hasAttribute(attribute), attribute).toBe(false);
-    // specs/workspace-feedback.feature.md — outside the scrolling panel list.
+    // specs/workspace-feedback.feature.md — outside the scrolling panel list, in the rail's foot before the names toggle.
     expect(CHROME_ROW).not.toContain(SETTINGS_BUTTON.testId);
-    expect(host.querySelector('.seo-rail')?.lastElementChild).toBe(button());
+    expect(host.querySelector('.seo-rail')?.lastElementChild?.firstElementChild).toBe(button());
     expect(button().querySelector('svg')).not.toBeNull();
   });
 });

@@ -126,6 +126,29 @@ export const SIDEBAR_RAIL_WIDTH = 48;
 export const PAGE_MIN_WIDTH = 320;
 
 /**
+ * Surface polish 6 (`seo-sidebar.feature.md`, The rail's names): the rail shows every panel's name
+ * (`SIDEBAR_RAIL_NAMED_WIDTH`) or its icons alone (`SIDEBAR_RAIL_WIDTH`). Names are the default; the
+ * toggle at the rail's foot changes it, kept in `localStorage` under `SIDEBAR_RAIL_STORAGE_KEY`
+ * (`names` or `icons`; anything else reads as names). In a row without room for the names
+ * (`railNamesFit`, `workspace-layout.spec.ts`) the rail shows its icons, the choice unchanged. Keep the
+ * width equal to `tokens.css` (`--w-rail-named`).
+ */
+export const SIDEBAR_RAIL_NAMED_WIDTH = 152;
+export const SIDEBAR_RAIL_STORAGE_KEY = 'frost.seo-sidebar.rail' as const;
+export const RAIL_TOGGLE_LABELS = { names: 'Show icons only', icons: 'Show names' } as const;
+/** The toggle's tooltip while the names have no room (it is `aria-disabled` then). */
+export const RAIL_NAMES_NO_ROOM = 'Show names: no room in a window this narrow' as const;
+
+/** The four kinds of panel after Overview: a gap and a hairline part them on the named rail. */
+export const RAIL_GROUPS = [
+  ['overview'],
+  ['on-page', 'content', 'links', 'images', 'social', 'schema'],
+  ['indexability', 'speed', 'compliance', 'javascript'],
+  ['serp', 'visibility', 'search-console'],
+  ['changes', 'inspector'],
+] as const satisfies readonly (readonly SeoPanelId[])[];
+
+/**
  * Toggling: the toolbar's sidebar button, the View menu's "SEO Sidebar" item and its accelerator
  * `Mod+Shift+S` (Cmd on macOS, Ctrl elsewhere). Like the tab shortcuts (`tabs.spec.ts`) the key is
  * also taken from every tab's and the chrome's `before-input-event` and consumed, so a page can

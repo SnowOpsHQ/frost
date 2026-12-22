@@ -68,7 +68,7 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `seo-search-console-lower` | seo-search-console | the same at its end: the top queries, the freshness line | |
 | `seo-changes` | seo-changes | Changes: two captures, the diff by region | `changes` capture-first-version, diff-by-region |
 | `seo-changes-lower` | seo-changes | the rest of the region diff, with history and Screenshots collapsed | |
-| `seo-content` | seo-content | Content: the guide’s mobile cutoff, format menu, width meters and tools | `seo-content` |
+| `seo-content` | seo-content | Content: the guide’s snippet view: the words mobile drops, both rulers, the copy tools and Preview options | `seo-content` |
 | `seo-content-lower` | seo-content | the same at its end: readability, a long difficult sentence, the notes | |
 | `seo-javascript` | seo-javascript | JavaScript: the guide served and rendered alike | `seo-javascript` |
 | `seo-serp` | seo-serp | SERP: the guide is no result page (the bundled selectors) | `serp` serp-not-a-result-page |

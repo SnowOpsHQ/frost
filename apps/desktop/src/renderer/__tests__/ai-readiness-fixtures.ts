@@ -69,6 +69,9 @@ export function audit(changes: AuditChanges = {}): SeoAudit {
     page: { url: PAGE, headings: [], title: { text: 'Green tea', length: 9 }, description: { text: 'All about green tea.', length: 20 }, partial: false },
     indexability: { verdict: changes.verdict ?? 'indexable', reasons: [], robots: { outcome: 'ok', agents: [agent('Googlebot'), agent('Bingbot')] } },
     javascript: changes.javascript ?? { status: 'ready', verdict: 'independent' },
+    // Measured and with its response headers: Overview draws an area it could not check apart.
+    performance: {},
+    compliance: { security: { headersKnown: true } },
     aiReadiness: { bots: changes.bots ?? bots() },
     pageType: changes.pageType ?? PAGE_TYPE,
   } as unknown as SeoAudit;

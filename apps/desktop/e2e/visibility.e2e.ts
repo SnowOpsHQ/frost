@@ -320,7 +320,7 @@ test('ai-readiness-static-score-before-probes', async () => {
   // The Overview's tile says the same.
   await railItem('overview').click();
   await expect(chrome.getByTestId('ai-readiness-tile').getByTestId('ai-readiness-score')).toHaveText(String(score.score));
-  await expect(chrome.getByTestId('ai-readiness-tile').getByTestId('ai-readiness-basis')).toHaveText(aiScoreBasis(score));
+  await expect(chrome.getByTestId('ai-readiness-tile').getByTestId('ai-readiness-basis')).toHaveText(`so far, ${score.checked} of ${score.total} run`);
   // specs/workspace-feedback.feature.md — minimal-tabs. The browser may request its icon,
   // independently of readiness. Nothing asked as a crawler, no /llms.txt and no icon cookies.
   const asked = aiSeen().slice(before);

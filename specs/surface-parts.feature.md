@@ -12,7 +12,9 @@ that belong to no surface; it loads right before `styles.css`, after every featu
   pressed edge is contrast-tested (`PRESSED_EDGES`), so the designs' edgeless pressed chip is not taken.
   First user: Images' filters.
 - **Segmented control.** The one the app already had: `.seo-segmented` holding `.seo-segment` toggle
-  buttons (`aria-pressed`), or a radio group (`.settings-segmented`). No third one.
+  buttons (`aria-pressed`), or a radio group (`.settings-segmented`). No third one. In the SEO Sheet
+  `.sheet-segments` beside it makes each segment as wide as its word: a panel's views (Content's four), or a choice in a
+  section's head (the preview's device).
 - **Row card.** `.row-card`, a list whose rows (`.row-card-row`) share one card, a hairline between them:
   the label (`.row-card-label`) and its help (`.row-card-help`), stacked in `.row-card-text`, on the
   left, the control on the right. A row whose label stands alone puts a control that does not fit under
@@ -26,6 +28,47 @@ that belong to no surface; it loads right before `styles.css`, after every featu
   sheets, Site Crawl and AI Answers: the title, then `actions` if the sheet has any, then Close, over a
   hairline that lines up with the text. Tab goes the same way. No sheet passes `actions` yet.
 
+## The SEO Sheet's frame
+Surface polish, row 6 (picks SEO Rail C and SEO Sheet C). All 16 panels stand in this frame; On-Page is the
+first whose sections are its rows, and the panels of rows 7 and 8 take the same parts. Their styles are in
+`apps/desktop/src/renderer/seo-sheet.css` (`SIGNAL_SURFACES`, "SEO sheet frame"), the components in
+`components/seo/SheetSection.tsx`, the words in `sheet-view.ts`.
+- **Panel header** (`SeoSidebar.tsx`: `.seo-head`, `.seo-pin`, `.sheet-audit`, `seo-collapse`). The panel's
+  name over the page's address, then the pin, Audit and Collapse. Pinned is a filled pin, pressed to
+  assistive technology, with no raised fill: it is a state, not a control to reach for. The panel gives no
+  header of its own.
+- **Footer** (`.seo-foot`). One line of plain text: "Audited 9:53:32 AM in 13 ms", then Quick open. It is not a
+  disclosure. Under the panel's minimum the duration goes and the time's tooltip keeps it.
+- **Section card** (`SheetCard`, `.sheet-card`). One card that holds a panel's sections as rows, a
+  hairline between them, in place of a card each.
+- **Section row** (`SheetSection`, `.sheet-section`). A native disclosure: the row (`.sheet-section-head`) has the
+  section's name (`h3.sheet-section-title`), its answer (`.sheet-section-answer`) and one chevron; the evidence
+  is under it (`.sheet-section-body`). `open` is where it starts; it is the reader's after that, and a new
+  audit of the page does not close it. `inline` puts a short answer at the row's right instead of under the
+  name, for a row of options ("Preview options", "Standard format").
+- **One-line answer** (`SectionAnswer`, `sectionAnswer`). What the section says while closed, from the ready
+  audit alone. With an error or a warning in the section's categories it is the worst finding's title, "and N
+  more" when there are others, led by that severity's status mark and its name for assistive technology.
+  Otherwise it is a plain fact the panel gives (`clean`), with no mark, and "N notices" after it if there are
+  any. A mark therefore always means something to fix.
+- **A check that could not run says so.** The answer never says a thing is fine that frost did not look
+  at: words counted up to a limit are "440+ words", a list cut at its limit is "in the first 2,000", and a
+  page read in part "in the part read" (`readScope`). A panel whose check waits for the user answers
+  "Not run".
+- **Cut mark** (`CutText`, `.cut-lost`). A text whose end a search result drops: the words that show, then
+  the dropped ones marked on `--warn-soft`, with a rule where the cut falls (On-Page) or struck through
+  (`struck`, Content's preview), and "Not shown:" before them for assistive technology. `cutWords` splits the
+  text where frost's own measure cut it.
+- **Verdict** (`.sheet-verdict`, `data-tone` `ok`, `warning` or `error`): a pill of one or two words at the right
+  of a field's name.
+- **Result strip** (`ResultStrip`, `.result-strip`). Many checks as one row of marks in a fixed order, each
+  with its own shape: a filled block for an error, a tall ring for a warning, a short ring for a notice, a
+  quiet block for a pass, a dashed one for a check that did not run. With `onPick` it is a toolbar with one tab
+  stop, arrow keys, Home and End, and each mark names its check and result; without, it is one image
+  whose name lists them.
+- **Panels before their own row.** A panel that still has its own cards (`Section`, `.sheet-details`) keeps
+  them unchanged in the frame.
+
 ## Scenarios (`apps/desktop/src/renderer/__tests__/surface-parts.test.ts`)
 - **Scenario: chip-group-names-and-counts** — the group has its name; each chip's name holds its label
   and its count, the chosen one is pressed, and a click reports it; a chip without a count shows none.
@@ -33,5 +76,16 @@ that belong to no surface; it loads right before `styles.css`, after every featu
   its status; only a pass holds the check.
 - **Scenario: sheet-header-actions-before-close** — a sheet's actions stand between its title and Close;
   with none, the header holds the title and Close alone.
+- **Scenario: section-answer-worst-first** (`sheet-view.test.ts`) — an error before a warning before the
+  clean fact; "and 1 more"; notices are counted after the clean fact, never marked.
+- **Scenario: section-answers-say-what-was-not-read** (`sheet-view.test.ts`) — On-Page's answers for a
+  clean page, for one cut only on mobile, for lists cut at their limit, and for a page read in part.
+- **Scenario: cut-words** (`sheet-view.test.ts`) — the kept and the dropped words join to the measured
+  text, in Latin and Japanese; nothing is dropped when it fits.
+- **Scenario: sheet-section-row** — the row names the section and its answer; only an answer with
+  something to fix has a mark, and it names its severity; `open` is where it starts, and a new render
+  with another answer leaves it as the reader left it.
+- **Scenario: result-strip** — one tab stop; the arrows, Home and End move along it; each mark names its
+  check and result; a click picks it; without `onPick` it is one named image.
 
 The row card is covered where it is used (`settings-history`, e2e `settings-fits-default-and-narrow`).

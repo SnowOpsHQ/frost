@@ -14,21 +14,21 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 ## Overview
 
-- **Scenario: 01A — Summarize health once** — Lead with three fixes, split by severity. Put the score and 88 passes in one compact summary below the work.
+- **Scenario: 01A — Summarize health once** — Lead with one compact summary: the score, its band, the checks passed, and the 19 check areas as one strip with a legend of counts. The fixes follow, split by severity, the first one open with its fix and the button that leads to it. (Surface polish 6 put the summary first; the open finding keeps the work in the first screen.)
 - **Scenario: 01B — Make Inspect image the primary action** — Use a filled button for inspection. Keep Show on page secondary and put Copy URL beside the filename.
 - **Scenario: 01C — Separate notices from fixes** — Replace “Show all 10” with a disclosure for the seven notices. Keep an all-findings view and never hide a remaining fix.
 
 ## On-Page
 
 - **Scenario: 02A — Compare the two addresses** — Show “Self-canonical” only when the addresses match. Expose the full URL once, or show both with the differing segment marked.
-- **Scenario: 02B — Distinguish length from fit** — Keep the length verdict and add the mobile width warning beside the description. Open the matching Content preview.
-- **Scenario: 02C — Turn totals into shortcuts** — Put a compact heading outline above one row of links to Content, Links and Images. Land on the relevant list with a return path.
+- **Scenario: 02B — Distinguish length from fit** — Give each field one line (characters with their range, width with its limit) and one verdict. Mark the words mobile drops in the text itself. Open the matching Content preview.
+- **Scenario: 02C — Turn totals into shortcuts** — Answer Content, Links and Images in their own rows; each opens to its totals and a button to its panel. Land on the relevant list with a return path, and return to the open row.
 
 ## Content
 
-- **Scenario: 03A — Put the cutoff beside the preview** — Show the device with a cutoff first. Pair it with its width budget, a desktop switch and Compare both.
-- **Scenario: 03B — Group optional formats** — Replace the three disabled format pills with one format menu. List eligibility reasons there and keep New draft visible.
-- **Scenario: 03C — Link directly to writing tools** — Keep the Snippet Editor first and link straight to Query, Phrases and Readability. Keep the local notes and delete action in a dedicated disclosure.
+- **Scenario: 03A — Put the cutoff beside the preview** — Show the device with a cutoff first, with Mobile, Desktop and Both in the preview's head. Keep the dropped words in the preview, marked, and show the text's width once against every limit.
+- **Scenario: 03B — Group optional formats** — Keep the formats, the shown parts and the site name in "Preview options" under the evidence, its row naming the format in use. List eligibility reasons there and keep New draft visible.
+- **Scenario: 03C — Link directly to writing tools** — Switch between four views: Preview, Query, Phrases and Readability. Keep the local notes and delete action in a dedicated disclosure under every view.
 
 ## Links
 
@@ -111,7 +111,7 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 - **Scenario: 17A — Keep More Panels within reach** — Let the icon list scroll regardless of which panels are pinned. Reserve space for More Panels whenever a panel is unpinned.
 - **Scenario: 17B — Show when more icons are below** — Show how many panels are below the viewport, with a down control that advances the list. Keep the focused item in view.
-- **Scenario: 17C — Label focus and status** — Show the same concise label on keyboard focus and hover. Include status in the accessible description. Never draw over the native Page Card.
+- **Scenario: 17C — Label focus and status** — Show every panel's name on the rail while it has room (`seo-sidebar.feature.md`, The rail's names). On the icon rail, show the same concise label on keyboard focus and hover. Include status in the accessible description. Never draw over the native Page Card.
 
 ## More Panels
 
@@ -121,4 +121,4 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 - **Scenario: 19A — Keep the path visible** — Use a second line with the host and a distinctive path tail. Provide a focusable full-address disclosure with safe copy.
 - **Scenario: 19B — Name the audit action** — Give the rerun control a visible Audit label when space permits. During a run announce progress, prevent duplicate requests and expose Retry only for recoverable failures.
-- **Scenario: 19C — Standardize the footer** — Keep Quick open in a consistent position. Show audit time first, with read duration in details. Use tool-specific status on panels without audit data.
+- **Scenario: 19C — Standardize the footer** — Keep Quick open in a consistent position. Show the audit time and its duration in one line. Use tool-specific status on panels without audit data.

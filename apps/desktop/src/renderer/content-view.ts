@@ -1,4 +1,4 @@
-import type { Readability, SentenceReport, SerpPreviewFacts, SerpRating, SnippetCut } from '@app/seo-core';
+import type { Readability, SentenceReport, SerpPreviewFacts, SerpRating, SnippetMeasure } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { HIGHLIGHT_PHRASE_MAX_CHARS } from '@app/specs/seo-limits.spec';
 import {
@@ -10,6 +10,7 @@ import {
   SERP_PREVIEW_VARIANT_LABELS,
   SERP_PREVIEW_VARIANT_MISSING,
   SERP_PREVIEW_VARIANTS,
+  SNIPPET_BUDGETS_PX,
   SNIPPET_VARIANT_DESCRIPTION_MAX_CHARS,
   SNIPPET_VARIANT_TITLE_MAX_CHARS,
   TARGET_QUERY_MAX_CHARS,
@@ -29,28 +30,53 @@ export function ngramBar(count: number, max: number): number {
   return Math.max(2, Math.round((Math.min(count, max) / max) * 1000) / 10);
 }
 
-export type MeterState = 'empty' | 'fits' | 'over';
+/** A snippet's widths, `null` where there is no text (`audit.content.snippet`, or a draft's own measure). */
+export type SnippetWidths = { readonly [K in keyof SnippetMeasure]: SnippetMeasure[K] | null };
 
-/** A width meter against its budget: its state, the fill (0–100 of a track 1.25 × the budget wide) and the budget mark. */
-export interface WidthMeter {
-  readonly state: MeterState;
-  readonly fill: number;
-  readonly mark: number;
-  readonly label: string;
+/** A text's width on a ruler shared by every limit: lengths and marks are 0–100 of `RULER_PX`. */
+export interface WidthRuler {
+  readonly state: 'empty' | 'fits' | 'over';
+  /** The whole text's width; `''` with nothing to measure. */
+  readonly width: string;
+  readonly verdict: string;
+  /** The part within the first limit, then the part past it. */
+  readonly within: number;
+  readonly past: number;
+  readonly marks: readonly { readonly at: number; readonly label: string }[];
+  /** The limits in words. */
+  readonly limits: string;
 }
 
-const METER_SCALE = 1.25;
+/** The rulers' scale: a little past the widest limit. */
+const RULER_PX = 1_000;
+const percent = (px: number): number => Math.round((Math.min(px, RULER_PX) / RULER_PX) * 1000) / 10;
+// A number keeps its unit: a no-break space, so a narrow row wraps between words, never inside one.
+const px = (n: number): string => `${Math.round(n).toLocaleString('en-US')}\u00a0px`;
 
-/** The meter of `cut` (`null`: nothing to measure). */
-export function widthMeter(cut: SnippetCut | null): WidthMeter {
-  const mark = Math.round((1 / METER_SCALE) * 1000) / 10;
-  if (cut === null || cut.width === 0) return { state: 'empty', fill: 0, mark, label: 'Nothing to measure' };
-  const fill = Math.max(2, Math.round((Math.min(cut.width, cut.budget * METER_SCALE) / (cut.budget * METER_SCALE)) * 1000) / 10);
-  // A number keeps its unit: a no-break space, so a narrow meter wraps the verdict between them, never inside one.
-  const px = (n: number) => `${Math.round(n).toLocaleString('en-US')}\u00a0px`;
-  return cut.truncated
-    ? { state: 'over', fill, mark, label: `${px(cut.width)} of about ${px(cut.budget)}: cut` }
-    : { state: 'fits', fill, mark, label: `${px(cut.width)} of about ${px(cut.budget)}: fits` };
+export function widthRuler(field: 'title' | 'description', widths: SnippetWidths): WidthRuler {
+  const { titleDesktop, descriptionMobile, descriptionDesktop } = SNIPPET_BUDGETS_PX;
+  const limits =
+    field === 'title'
+      ? [{ label: 'Limit', device: null, budget: titleDesktop, cut: widths.title }]
+      : [
+          { label: 'Mobile', device: 'mobile', budget: descriptionMobile, cut: widths.descriptionMobile },
+          { label: 'Desktop', device: 'desktop', budget: descriptionDesktop, cut: widths.descriptionDesktop },
+        ];
+  const marks = limits.map(({ label, budget }) => ({ at: percent(budget), label: `${label} ${budget}` }));
+  const said = `of about ${limits.map(({ device, budget }) => px(budget) + (device === null ? '' : ` on ${device}`)).join(' and ')}`;
+  const { cut, budget } = limits[0]!;
+  if (cut === null || cut.width === 0) return { state: 'empty', width: '', verdict: 'Nothing to measure', within: 0, past: 0, marks, limits: said };
+  const over = limits.filter((limit) => limit.cut?.truncated);
+  const within = Math.max(1, percent(Math.min(cut.width, budget)));
+  return {
+    state: over.length > 0 ? 'over' : 'fits',
+    width: px(cut.width),
+    verdict: over.length === 0 ? 'Fits' : field === 'title' ? 'Cut' : `Cut on ${over.map((limit) => limit.device).join(' and ')}`,
+    within,
+    past: Math.max(0, Math.round((percent(cut.width) - within) * 10) / 10),
+    marks,
+    limits: said,
+  };
 }
 
 /** The first slot no draft uses, or `null` when every `MAX_SNIPPET_VARIANTS` slot is taken. */

@@ -12,8 +12,8 @@ Each line maps to one named test.
 
 ## Decisions
 - **A rail panel of its own, "Content"** (after On-Page), not an On-Page sub-section: On-Page is
-  already the long "what search engines read" list, and the editor needs room. It holds, in order,
-  the snippet preview and drafts, the target query checklist, the n-grams and readability. Its rail
+  already the long "what search engines read" list, and the editor needs room. Its four views,
+  one at a time (Panel below), are the snippet preview and drafts, the target query checklist, the n-grams and readability. Its rail
   dot covers the `title`, `meta-description` and `content` rules (also On-Page's).
 - **Everything page-derived is analysed in the worker.** The extractor keeps the visible text it
   already walks for the word count (no second walk; same node, character and time budgets) up to
@@ -38,8 +38,9 @@ Each line maps to one named test.
   `measureText` in `SNIPPET_FONT.family` at both sizes, and writes
   `packages/seo-core/src/content/snippet-font.ts`. Nothing is measured at runtime.
 - **The previews are drawn by frost**, as text, with a neutral glyph (no favicon or other remote
-  resource is fetched into the chrome). They are not to scale: the text shown is cut where a result
-  would cut it (the pixel budget), and a meter shows the width against the budget.
+  resource is fetched into the chrome). They are not to scale: the words a result would
+  drop at the pixel budget stay in the preview, struck and named as not shown, and one ruler shows the
+  width against the mobile and desktop limits.
 - **Notes are local and the user's own.** The target query and drafts are stored in `@app/db`
   (`CONTENT_TABLES`, migration `0004_seo_content_notes`), per page URL without its fragment, each
   value checked on the way in and out, at most `MAX_CONTENT_NOTE_URLS` URLs per table. Clear
@@ -202,8 +203,29 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
 
 ## Panel (`content-view.test.ts`)
 - **Scenario: ngram-bar-classes** — a row's bar width is an SVG attribute from its count, never a style.
-- **Scenario: width-meter** — the meter's state (`fits`, `over`) and label, each number joined to its unit
-  by a no-break space (a narrow meter wraps between words, never inside "12,345 px").
+- **Four views (surface polish).** The panel's tools are Preview, Query, Phrases and Readability: one shows
+  at a time, picked in a segmented control at the top (group "Writing tools"), so each opens without
+  scrolling. All four stay mounted, so a draft, a device or a phrase length outlives a switch. The panel
+  opens on Preview; On-Page's "Open Content" opens it on Phrases, and "Set target query…" on Query. The AI
+  checks' row and "Local notes and drafts" stay under every view.
+- **The words a result drops stay in the preview**, struck through on `--warn-soft` and said to assistive
+  technology ("Not shown:"), under a line saying on which device they do not show. One device shows at a
+  time (the one that cuts the description first), or both.
+- **One ruler per text.** The description's shows its width against the mobile and the desktop limit, the
+  title's against its one limit, on the same scale. Limits are approximate, and the panel says so.
+- **Preview options** (a closed row under the evidence) holds the result format, the parts shown, the
+  session's site name and the notes on the drawing. A format the page has no markup for stays listed,
+  disabled, with its reason. Under a rich format's card the note on rich results stays in sight.
+- **Scenario: width-ruler** — widths on a 1,000 px scale: the part within the first limit, the part past
+  it, the limits' marks, and a verdict per device ("Fits", "Cut on mobile", "Cut on mobile and
+  desktop"); a huge width stops at the scale's end, and each number keeps its unit (a no-break space).
+- **Scenario: lost-words-stay-in-the-preview** (`content-panel.test.ts`, jsdom) — the preview holds the
+  whole text, its dropped end struck through and named; the line under it names the device; a text that
+  fits marks nothing.
+- **Scenario: four-views** (`content-panel.test.ts`) — one view shows at a time, each control pressed
+  with it; the route's destination and a target query request pick theirs, the request focusing the field.
+- **Scenario: preview-options** (`content-panel.test.ts`) — the closed row names the format; a format
+  without markup is disabled with its reason in words.
 - **Scenario: trail-crumbs** — the preview's address line as its crumbs, each but the last holding its `›`
   after a no-break space, so the preview breaks the line between crumbs only (`design-tokens.feature.md`,
   The panels at 300px); joined, they read as the trail.
@@ -404,9 +426,9 @@ this feature's own (`FEATURE_PANEL_JUMPS`), so the built-ins list no second one.
   relaunch on the same profile both are still there (independent of the other tests).
 - **Scenario: delete-all-notes-and-clear-browsing-data** — Clear Browsing Data with its box unticked
   keeps the notes, ticked removes them; the panel's "Delete all notes" removes them after confirming.
-- **Scenario: snippet-editor-previews** — the page's previews cut a wide title at the budget with an
-  ellipsis; a draft updates the previews live and persists; Copy as HTML writes escaped HTML. A width
-  meter's fill is clipped to its track's shape (a `<clipPath>` of the track's `rx`: the fill itself is
+- **Scenario: snippet-editor-previews** — the page's previews mark the words of a wide title past the
+  budget as not shown; a draft updates the previews live and persists; Copy as HTML writes escaped HTML. A width
+  ruler's fill is clipped to its track's shape (a `<clipPath>` of the track's `rx`: the fill itself is
   square, `design-tokens.feature.md`, so its outer end takes the track's round end).
 - **Scenario: clear-browsing-data-resets-open-content-panel** — with the panel open on a target query
   and a draft (and an edit not yet saved), Clear Browsing Data with its box ticked empties the open

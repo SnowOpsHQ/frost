@@ -12,7 +12,8 @@
  * (`WebContentsView`) laid over the page card's box; main rounds its corners with
  * `View.setBorderRadius()` to the card's radius (`pageViewRadius`).
  */
-import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH_RANGE, SIDEBAR_RAIL_WIDTH } from './seo-sidebar.spec';
+import { AGENT_PANEL_WIDTH } from './agent-panel.spec';
+import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH, SIDEBAR_PANEL_WIDTH_RANGE, SIDEBAR_RAIL_NAMED_WIDTH, SIDEBAR_RAIL_WIDTH } from './seo-sidebar.spec';
 import { CHROME_MIN_CONTENT_WIDTH_PX } from './tabs.spec';
 
 /**
@@ -84,11 +85,23 @@ export const PAGE_FRAME = {
  * workspace's inset (the row's measured width, `sidebar-layout.ts`): the SEO rail and the gaps between
  * the row's sheets (the SEO rail | the SEO sheet while it is open, the SEO sidebar | the page column,
  * and the page column | the agent panel only while it is open: collapsed, the agent takes no room).
- * The sheets' edges are inside their own widths, so nothing else is counted.
+ * The sheets' edges are inside their own widths, so nothing else is counted. `rail` is the rail's width
+ * now: its icons, or its names (`SIDEBAR_RAIL_NAMED_WIDTH`).
  */
-export function workspaceRowChrome(open: { readonly sidebar: boolean; readonly agent: boolean }, gap: number = WORKSPACE_GAP.px): number {
+export function workspaceRowChrome(open: { readonly sidebar: boolean; readonly agent: boolean }, gap: number = WORKSPACE_GAP.px, rail: number = SIDEBAR_RAIL_WIDTH): number {
   const gaps = 1 + (open.sidebar ? 1 : 0) + (open.agent ? 1 : 0);
-  return SIDEBAR_RAIL_WIDTH + gaps * gap;
+  return rail + gaps * gap;
+}
+
+/**
+ * Whether a row `workspace` CSS px wide has room for the rail's names: the named rail, the open docks at
+ * their **default** widths and the page's minimum fit together. Default widths, so dragging a dock never
+ * folds or unfolds the names under the pointer. Unmeasured (0): yes.
+ */
+export function railNamesFit(workspace: number, open: { readonly sidebar: boolean; readonly agent: boolean }, gap: number = WORKSPACE_GAP.px): boolean {
+  if (workspace <= 0) return true;
+  const docks = (open.sidebar ? SIDEBAR_PANEL_WIDTH : 0) + (open.agent ? AGENT_PANEL_WIDTH : 0);
+  return workspace >= PAGE_MIN_WIDTH + docks + workspaceRowChrome(open, gap, SIDEBAR_RAIL_NAMED_WIDTH);
 }
 
 /** The workspace row's width in a window `contentWidth` CSS px wide: the window less the inset on either side. */
@@ -185,17 +198,13 @@ export const SEO_BODY_NARROW_PADDING = { token: '--space-1', belowContentWidth: 
 /**
  * What wraps (or shrinks) under the panel's minimum (the `seo-panel` query; `workspace-layout.feature.md`, A
  * narrow window): each rule's selector, the stylesheet that holds it, and the declarations it takes there.
- * Overview's summary keeps each ring beside its words, the rings 48px (UI polish round 2: they stacked above
- * them, the cards growing tall); Visibility's AI-readiness score row still stacks (`.ai-score`), the
- * Overview's tile overriding it (`.ai-tile .ai-score`).
+ * Overview's summary keeps its score beside its words, AI readiness's button going under its line;
+ * Visibility's AI-readiness score row stacks (`.ai-score`).
  */
 export const NARROW_PANEL_WRAPS = [
-  { stylesheet: 'styles.css', selector: '.seo-summary', set: { padding: 'var(--space-3)' } },
-  { stylesheet: 'styles.css', selector: '.seo-score-card', set: { gap: 'var(--space-3)' } },
-  { stylesheet: 'styles.css', selector: '.seo-summary .seo-ring', set: { width: '48px', height: '48px' } },
-  { stylesheet: 'styles.css', selector: '.seo-summary .seo-ring-value', set: { font: 'var(--text-heading)' } },
+  { stylesheet: 'seo-sheet.css', selector: '.overview-hero', set: { padding: 'var(--space-3)' } },
+  { stylesheet: 'seo-sheet.css', selector: '.overview-ai', set: { 'flex-wrap': 'wrap' } },
   { stylesheet: 'ai-readiness.css', selector: '.ai-score', set: { 'flex-direction': 'column', 'align-items': 'flex-start' } },
-  { stylesheet: 'ai-readiness.css', selector: '.ai-tile .ai-score', set: { 'flex-direction': 'row', 'align-items': 'center', gap: 'var(--space-3)' } },
   { stylesheet: 'styles.css', selector: '.seo-section-head', set: { 'flex-wrap': 'wrap' } },
   { stylesheet: 'styles.css', selector: '.seo-toggle', set: { height: 'auto', 'min-height': 'var(--h-chip)', 'white-space': 'normal' } },
   { stylesheet: 'styles.css', selector: '.seo-action', set: { height: 'auto', 'min-height': 'var(--h-chip)', 'white-space': 'normal' } },

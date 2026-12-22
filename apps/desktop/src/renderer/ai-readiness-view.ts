@@ -15,6 +15,7 @@ import {
   type AiReadinessCheckId,
   type AiReadinessScore,
 } from '@app/specs/ai-readiness.spec';
+import type { StripMark } from './components/seo/ResultStrip';
 import type { ScoreBand } from '@app/specs/seo-rules.spec';
 import { PROBE_AGENTS, type ProbeAgentId } from '@app/specs/visibility-probes.spec';
 // Types only (the schema's Zod stays out of this bundle: strict Trusted Types).
@@ -186,7 +187,18 @@ export function aiReadinessView(audit: AiReadinessAudit | null, probes: ProbesSt
   return { ring: aiRingView(readiness.score), checks, assistants: assistantsOf(audit) };
 }
 
-/** The Overview's tile: the ring only. */
-export function aiTileView(audit: AiReadinessAudit | null, probes: ProbesState | null): AiRingView {
-  return audit === null ? PENDING_RING : aiRingView(aiReadinessOf(audit, probes).score);
+export interface AiTileView extends AiRingView {
+  /** The scored checks, a mark each; an empty one did not run. */
+  readonly marks: readonly StripMark<AiReadinessCheckId>[];
+}
+
+const MARKS: Readonly<Record<AiCheckStatus, StripMark['status']>> = { pass: 'pass', warn: 'warning', fail: 'error', info: 'info', 'not-checked': 'unchecked' };
+
+/** The Overview's row: the score, how many of its checks ran in a few words (`basis`), and their marks. */
+export function aiTileView(audit: AiReadinessAudit | null, probes: ProbesState | null): AiTileView {
+  if (audit === null) return { ...PENDING_RING, basis: COPY.tilePending, marks: [] };
+  const { score, checks } = aiReadinessOf(audit, probes);
+  const ring = aiRingView(score);
+  const basis = ring.state === 'pending' ? COPY.tilePending : ring.state === 'full' ? `from all ${score.total} checks` : `so far, ${score.checked} of ${score.total} run`;
+  return { ...ring, basis, marks: checks.filter((check) => check.weight > 0).map((check) => ({ id: check.id, name: COPY.checks[check.id].label, status: MARKS[check.status], result: COPY.statuses[check.status] })) };
 }

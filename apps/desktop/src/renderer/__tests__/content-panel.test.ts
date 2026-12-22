@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+// Spec: specs/seo-content.spec.ts (SERP_PREVIEW_VARIANT_MISSING, SERP_PREVIEW_NOTE)
+// Acceptance: specs/seo-content.feature.md (Panel: the four views, the lost words, Preview options)
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { measureSnippet, type SeoAudit } from '@app/seo-core';
+import type { TabState } from '@app/specs/browser.spec';
+import { SERP_PREVIEW_NOTE, SERP_PREVIEW_VARIANT_MISSING } from '@app/specs/seo-content.spec';
+
+vi.mock('../ipc', () => {
+  const never = { query: () => new Promise<never>(() => undefined) };
+  return {
+    actions: {},
+    ipc: {
+      account: { watch: never, settingsWatch: never },
+      gsc: { watch: never },
+      aiChecks: { watch: never },
+      agent: { watch: never },
+      content: {
+        getNotes: { query: () => Promise.resolve({ query: '', variants: [], generation: 0 }) },
+        setTarget: { mutate: () => Promise.resolve(true) },
+        saveVariant: { mutate: () => Promise.resolve(true) },
+        deleteVariant: { mutate: () => Promise.resolve(true) },
+      },
+    },
+  };
+});
+const { Content } = await import('../components/seo/Content');
+const { requestTargetQueryFocus } = await import('../content-palette');
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const URL_ = 'https://kitchen.example/guide';
+const TITLE = 'Cold-brew coffee at home: a simple guide';
+const DESCRIPTION = 'How to make smooth cold-brew coffee at home: the ratio, the grind, steeping times and storage, with no special kit.';
+const audit = (description = DESCRIPTION): SeoAudit =>
+  ({
+    url: URL_,
+    takenAt: 1,
+    findings: [],
+    schema: { blocks: [], entities: [] },
+    
+    page: { url: URL_, title: { text: TITLE }, description: { text: description }, headings: [], social: {} },
+    content: {
+      available: true,
+      truncated: false,
+      words: 3,
+      language: { code: 'en', source: 'declared', stopWords: true },
+      fields: { title: [], h1: [], description: [], url: [], firstWords: [], headings: [], social: {} },
+      ngrams: { 1: [], 2: [], 3: [] },
+      readability: { status: 'not-available', reason: 'too-short' },
+      sentences: { status: 'not-available' },
+      snippet: measureSnippet(TITLE, description),
+    },
+  }) as unknown as SeoAudit;
+
+let host: HTMLDivElement;
+let root: Root;
+const render = (props: { audit: SeoAudit; destination?: string }) =>
+  act(async () => root.render(createElement(Content, { tab: { id: 1, highlight: 'off' } as TabState, ...props })));
+const one = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)];
+const click = (selector: string) => act(async () => host.querySelector<HTMLElement>(selector)!.click());
+/** The sections in sight, and the pressed view. */
+const shown = () => ({
+  sections: ['snippet', 'query', 'ngrams', 'readability'].filter((id) => !one(`seo-content-${id}`)!.hidden),
+  pressed: all('[data-testid="seo-content-view"][aria-pressed="true"]').map((button) => button.textContent),
+});
+
+beforeEach(() => {
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+test('lost-words-stay-in-the-preview', async () => {
+  await render({ audit: audit() });
+  // Mobile cuts the description, so it shows first, alone.
+  const mobile = one('seo-serp-mobile-description')!;
+  const lost = mobile.querySelector('s')!.textContent!;
+  expect(lost.length).toBeGreaterThan(0);
+  expect(DESCRIPTION.endsWith(lost)).toBe(true);
+  expect(mobile.textContent!.replace('Not shown: ', '')).toBe(DESCRIPTION);
+  expect(one('seo-serp-desktop')!.parentElement!.hidden).toBe(true);
+  expect(one('seo-serp-key')!.textContent).toBe('Marked words do not show on mobile');
+  expect(one('seo-width-description-text')!.textContent).toBe('Cut on mobile');
+  expect(one('seo-width-title-text')!.textContent).toBe('Fits');
+  // Desktop shows it whole: nothing to key.
+  await click('[data-testid="seo-serp-device"][data-device="desktop"]');
+  expect(one('seo-serp-mobile')!.parentElement!.hidden).toBe(true);
+  expect(one('seo-serp-desktop-description')!.querySelector('s')).toBeNull();
+  expect(one('seo-serp-key')).toBeNull();
+  await click('[data-testid="seo-serp-device"][data-device="both"]');
+  expect(one('seo-serp-key')!.textContent).toBe('Marked words do not show on mobile');
+  await render({ audit: audit('Short.') });
+  expect(all('s')).toEqual([]);
+  expect(one('seo-serp-key')).toBeNull();
+});
+
+test('four-views', async () => {
+  await render({ audit: audit() });
+  expect(shown()).toEqual({ sections: ['snippet'], pressed: ['Preview'] });
+  expect(all('[data-testid="seo-content-view"]').map((button) => button.textContent)).toEqual(['Preview', 'Query', 'Phrases', 'Readability']);
+  await click('[data-testid="seo-content-view"][data-view="readability"]');
+  expect(shown()).toEqual({ sections: ['readability'], pressed: ['Readability'] });
+  // The palette's "Set target query…": the view, then the field.
+  await act(async () => requestTargetQueryFocus());
+  expect(shown()).toEqual({ sections: ['query'], pressed: ['Query'] });
+  expect(document.activeElement).toBe(one('seo-query-input'));
+  // What belongs to no view stays under each.
+  expect(one('seo-content-notes')!.closest('[hidden]')).toBeNull();
+  act(() => root.unmount());
+  root = createRoot(host);
+  await render({ audit: audit(), destination: 'seo-content-ngrams' });
+  expect(shown()).toEqual({ sections: ['ngrams'], pressed: ['Phrases'] });
+});
+
+test('preview-options', async () => {
+  await render({ audit: audit() });
+  const options = one('seo-serp-options') as HTMLDetailsElement;
+  expect(options.open).toBe(false);
+  expect(one('seo-serp-options-answer')!.textContent).toBe('Standard format');
+  const formats = all('[data-testid="seo-serp-variant"]') as HTMLButtonElement[];
+  expect(formats.map((format) => [format.textContent, format.disabled])).toEqual([['Standard', false], ['Top stories', true], ['Video', true], ['Recipe', true]]);
+  // Why, in words, not in a tooltip alone.
+  expect(all('[data-testid="seo-serp-variant-reasons"] li').map((reason) => reason.textContent)).toEqual(Object.values(SERP_PREVIEW_VARIANT_MISSING));
+  expect(one('seo-serp-preview-note')!.textContent).toBe(SERP_PREVIEW_NOTE);
+  // Nothing to choose between until there is a draft; then this page and it.
+  expect(all('[data-testid="seo-snippet-source"]')).toEqual([]);
+  await click('[data-testid="seo-snippet-add"]');
+  expect(all('[data-testid="seo-snippet-source"]').map((source) => [source.textContent, source.getAttribute('aria-pressed')])).toEqual([['This page', 'false'], ['Draft 1', 'true']]);
+});

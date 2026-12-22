@@ -238,7 +238,7 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   the SEO Rail just above App Settings, outside the scrolling list. No Chrome Band or change to
   Page Card bounds. Open it without taking focus. Show “Update available”, version · size, Download
   and a close button. Close, Escape within the notice, or the trigger collapse it to the button.
-  The button can reopen it. Keep dismissal for that state and version in this window.
+  The button can reopen it. Beside the rail's names it is a row like the panels', labelled Update. Keep dismissal for that state and version in this window.
 - **Scenario: update-notice-live-page** — keep controls clear of the native Page Card. If a live
   page leaves no room beside the SEO Rail, show the labelled Update button there. Activating it
   opens the SEO Sheet to make room, like More Panels. If the open SEO Sheet is still too narrow,

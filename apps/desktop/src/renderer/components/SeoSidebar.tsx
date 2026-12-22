@@ -12,6 +12,8 @@ import {
   MORE_PANELS_LABEL,
   PIN_PANEL_LABEL,
   PIN_PANEL_TITLES,
+  RAIL_NAMES_NO_ROOM,
+  RAIL_TOGGLE_LABELS,
   RAIL_TOOLTIP_DELAY_MS,
   SEO_PANELS,
   SEO_RERUNNABLE_REASONS,
@@ -42,7 +44,7 @@ import { shortcutLabel } from '../palette/keys';
 import type { PanelJump } from '../palette/registry';
 import { highlightToClear, isolatedTooltip, railStatuses } from '../seo-view';
 import { hostOf } from '../security';
-import { isAlwaysPinned, morePanels, railPanels, usePaneLayout, useSidebarPins, worstStatus } from '../sidebar-layout';
+import { isAlwaysPinned, morePanels, railGroupStarts, railPanels, usePaneLayout, useRailNames, useSidebarPins, worstStatus } from '../sidebar-layout';
 import { a11yView } from '../compliance-view';
 import { auditRef } from './seo/actions';
 import { SheetStatus } from './seo/sheet-status';
@@ -68,9 +70,11 @@ import { Visibility } from './seo/Visibility';
 import { Changes } from './changes/Changes';
 import { ChangesIcon, InspectorIcon } from './changes/changes-icons';
 import { Inspector } from './changes/Inspector';
+import '../seo-sheet.css';
 
 // The SEO sidebar (spec `seo-sidebar.spec.ts`; acceptance `seo-sidebar.feature.md`, Sidebar): docked
-// left of the Page Sheet, with the persistent SEO Rail at the window’s edge. The
+// left of the Page Sheet, with the persistent SEO Rail at the window’s edge (its names or its icons
+// alone, `useRailNames`). The
 // audit lives in main (`seo.getAudit`); this renders it. Styling is the bundled styles.css only
 // (strict CSP); page-derived text is React text only (`seo/parts.tsx`). Phase 11 Task 10: the open
 // panel's width is the user's (its separator, `sidebar-layout.ts`), and the rail shows the pinned
@@ -197,6 +201,9 @@ function MoreMenu({
 
 function Rail({
   open,
+  named,
+  namesFit,
+  onToggleNames,
   livePage,
   panel,
   response,
@@ -209,6 +216,10 @@ function Rail({
   moreRef,
 }: {
   readonly open: boolean;
+  /** Each item shows its name (else its icon alone, with a tooltip); `namesFit`: the row has room for them. */
+  readonly named: boolean;
+  readonly namesFit: boolean;
+  readonly onToggleNames: () => void;
   readonly livePage: boolean;
   readonly panel: SeoPanelId;
   readonly response: SeoAuditResponse | null;
@@ -225,6 +236,9 @@ function Rail({
   const statuses = railStatuses(response);
   const shown = railPanels(unpinned, open ? panel : null);
   const more = morePanels(unpinned);
+  const groups = railGroupStarts(shown);
+  // Beside an open panel frost draws the tooltip; the names need none, and collapsed the native one stays.
+  const tips = open && !named;
   const list = useRef<HTMLDivElement>(null);
   const [below, setBelow] = useState(0);
   const [overflow, setOverflow] = useState(false);
@@ -242,7 +256,7 @@ function Rail({
     observer.observe(list.current!);
     measure();
     return () => observer.disconnect();
-  }, [unpinned, open, panel]);
+  }, [unpinned, open, panel, named]);
   const moreStatus = worstStatus(statuses, more);
   // The hovered item's label, drawn beside it over the open panel (the native `title` waits ~1 s).
   // Collapsed, the tab's view sits beside the rail and would cover it: the native `title` stays.
@@ -266,11 +280,11 @@ function Rail({
   };
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
-    if (!open) {
-      hideTip();
-      setMenuAt(null);
-    }
+    if (!open) setMenuAt(null);
   }, [open]);
+  useEffect(() => {
+    if (!tips) hideTip();
+  }, [tips]);
   // The menu is placed once the sidebar is open (it is drawn over the panel, never over the page).
   useLayoutEffect(() => {
     if (!menuAsked || !open) return;
@@ -294,7 +308,7 @@ function Rail({
             // Moving focus can scroll the list before the tooltip delay has elapsed.
             const el = event.currentTarget;
             const focused = el.querySelector<HTMLElement>(':focus-visible');
-            if (open && focused) {
+            if (tips && focused) {
               const bounds = el.getBoundingClientRect();
               const item = focused.getBoundingClientRect();
               if (item.top >= bounds.top && item.bottom <= bounds.bottom) {
@@ -324,6 +338,7 @@ function Rail({
                 data-panel={item.id}
                 data-status={status}
                 data-selected={selected}
+                data-group={named && groups.has(item.id) ? 'start' : undefined}
                 data-unpinned={unpinned.has(item.id) ? 'true' : undefined}
                 aria-current={selected ? 'page' : undefined}
                 aria-disabled={!item.available}
@@ -332,11 +347,11 @@ function Rail({
                 aria-description={status && STATUS_LABELS[status]}
                 onFocus={(e) => {
                   e.currentTarget.scrollIntoView({ block: 'nearest' });
-                  if (open && e.currentTarget.matches(':focus-visible')) showTip(e.currentTarget, label);
+                  if (tips && e.currentTarget.matches(':focus-visible')) showTip(e.currentTarget, label);
                 }}
                 onBlur={hideTip}
-                title={open ? undefined : label}
-                onPointerEnter={(e) => open && showTip(e.currentTarget, label)}
+                title={open || named ? undefined : label}
+                onPointerEnter={(e) => tips && showTip(e.currentTarget, label)}
                 onPointerLeave={hideTip}
                 onClick={() => {
                   hideTip();
@@ -381,10 +396,10 @@ function Rail({
             aria-expanded={menuAt !== null}
             aria-label={MORE_PANELS_LABEL}
             aria-description={moreStatus ? STATUS_LABELS[moreStatus] : undefined}
-            onFocus={(e) => open && e.currentTarget.matches(':focus-visible') && showTip(e.currentTarget, MORE_PANELS_LABEL)}
+            onFocus={(e) => tips && e.currentTarget.matches(':focus-visible') && showTip(e.currentTarget, MORE_PANELS_LABEL)}
             onBlur={hideTip}
-            title={open ? undefined : MORE_PANELS_LABEL}
-            onPointerEnter={(e) => open && showTip(e.currentTarget, MORE_PANELS_LABEL)}
+            title={open || named ? undefined : MORE_PANELS_LABEL}
+            onPointerEnter={(e) => tips && showTip(e.currentTarget, MORE_PANELS_LABEL)}
             onPointerLeave={hideTip}
             onClick={() => {
               hideTip();
@@ -403,16 +418,30 @@ function Rail({
           </button>
         ) : null}
         <UpdateNotice livePage={livePage} sheetOpen={open} openSheet={openSheet} />
-        <button
-          type="button"
-          className="tool seo-rail-settings"
-          data-testid={SETTINGS_BUTTON.testId}
-          aria-label={SETTINGS_BUTTON.label}
-          title={SETTINGS_BUTTON.title}
-          onClick={() => requestSettings(SETTINGS_BUTTON.section)}
-        >
-          <SettingsIcon />
-        </button>
+        <div className="seo-rail-foot">
+          <button
+            type="button"
+            className="tool seo-rail-settings"
+            data-testid={SETTINGS_BUTTON.testId}
+            aria-label={SETTINGS_BUTTON.label}
+            title={SETTINGS_BUTTON.title}
+            onClick={() => requestSettings(SETTINGS_BUTTON.section)}
+          >
+            <SettingsIcon />
+            {named ? <span aria-hidden="true">{SETTINGS_BUTTON.label}</span> : null}
+          </button>
+          <button
+            type="button"
+            className="tool seo-rail-names"
+            data-testid="seo-rail-names"
+            aria-label={named ? RAIL_TOGGLE_LABELS.names : RAIL_TOGGLE_LABELS.icons}
+            aria-disabled={!namesFit}
+            title={!namesFit ? RAIL_NAMES_NO_ROOM : named ? RAIL_TOGGLE_LABELS.names : RAIL_TOGGLE_LABELS.icons}
+            onClick={onToggleNames}
+          >
+            <ChevronIcon />
+          </button>
+        </div>
       </nav>
       {tip ? (
         <div className="seo-rail-tip" data-testid="seo-rail-tip" role="presentation" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>
@@ -491,12 +520,15 @@ function PanelBody({
   onOpenPanel,
   visible,
   position,
+  destination,
 }: {
   readonly retry?: () => void;
   readonly inspection: boolean;
   readonly shortcut: Shortcut;
   readonly visible: boolean;
   readonly position?: FindingPosition;
+  /** The part of the panel another panel's button leads to (its test id). */
+  readonly destination?: string;
   readonly tab: TabState | undefined;
   readonly panel: SeoPanelId;
   readonly response: SeoAuditResponse | null;
@@ -524,7 +556,7 @@ function PanelBody({
     case 'on-page':
       return <OnPage shortcut={shortcut} audit={response.audit} tab={tab} />;
     case 'content':
-      return <Content audit={response.audit} tab={tab} notesGeneration={notesGeneration} />;
+      return <Content audit={response.audit} tab={tab} destination={destination} notesGeneration={notesGeneration} />;
     case 'links':
       return <Links audit={response.audit} tab={tab} />;
     case 'images':
@@ -611,8 +643,10 @@ export function SeoSidebar({
       if (panel !== 'overview' || inspection?.key !== auditKey) el.scrollTop = 0;
       return;
     }
-    el.scrollTop = returning ? route.scroll : 0;
     const target = el.querySelector<HTMLElement>(`[data-testid="${returning ? route.source : route.destination}"]`);
+    // A closed section row holds the target: open it first, so it can be scrolled to and focused.
+    for (let row = target?.closest('details'); row; row = row.parentElement?.closest('details')) row.open = true;
+    el.scrollTop = returning ? route.scroll : 0;
     if (target) {
       if (target.tabIndex < 0) target.tabIndex = -1;
       target.focus({ preventScroll: true });
@@ -638,6 +672,7 @@ export function SeoSidebar({
   const present = useExitPresence(open, sheet);
   const { separator } = usePaneLayout('sidebar', present && !folded, aside);
   const [unpinned, togglePinned] = useSidebarPins();
+  const railNames = useRailNames();
   // Focus for a panel's rail item once it is rendered (an unpinned panel's item appears only once it is open).
   const focusItem = useRef<SeoPanelId | null>(null);
   useEffect(() => {
@@ -717,10 +752,14 @@ export function SeoSidebar({
     }
   };
   const pinned = !unpinned.has(panel);
+  const readMs = ready ? Math.max(1, Math.round(ready.audit.durationMs)) : 0;
   return (
-    <aside ref={aside} className="seo" data-testid="seo-sidebar" data-open={open} aria-label="SEO">
+    <aside ref={aside} className="seo" data-testid="seo-sidebar" data-open={open} data-rail={railNames.named ? 'names' : 'icons'} aria-label="SEO">
       <Rail
         open={open}
+        named={railNames.named}
+        namesFit={railNames.fits}
+        onToggleNames={railNames.toggle}
         livePage={!!tab && !tab.error && !tab.crashed && (tab.loading || tab.url !== '')}
         panel={panel}
         response={response}
@@ -845,16 +884,17 @@ export function SeoSidebar({
                   onOpenPanel={openFromPanel}
                   visible={open}
                   position={position}
+                  destination={route && route.key === documentKey ? route.destination : undefined}
                 />
               </SheetStatus.Provider>
             )}
           </div>
           <footer className="seo-foot">
             {ready && audited && !pending ? (
-              <details data-testid="seo-duration" data-ms={Math.round(ready.audit.durationMs)}>
-                <summary>Audited {new Date(ready.audit.takenAt).toLocaleTimeString()}</summary>
-                Read in {Math.max(1, Math.round(ready.audit.durationMs))} ms
-              </details>
+              // Under the panel's minimum the duration goes (seo-sheet.css) and the tooltip keeps it.
+              <span data-testid="seo-duration" data-ms={Math.round(ready.audit.durationMs)} title={`Read in ${readMs} ms`}>
+                Audited {new Date(ready.audit.takenAt).toLocaleTimeString()} <span className="seo-foot-ms">in {readMs} ms</span>
+              </span>
             ) : (
               <span role="status">{audited ? (pending ? 'Auditing this page…' : 'Audit unavailable') : status}</span>
             )}

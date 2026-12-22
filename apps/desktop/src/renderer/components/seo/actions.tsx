@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Finding, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoCategory } from '@app/specs/seo-rules.spec';
@@ -127,7 +127,7 @@ export function UrlActions({
 }
 
 /** Turns the page overlay for `mode` on or off in the active tab (its state comes from main, `TabState.highlight`). */
-export function HighlightToggle({ tab, mode, label, testId }: { readonly tab: TabState; readonly mode: Exclude<HighlightMode, 'off'>; readonly label: string; readonly testId: string }) {
+export function HighlightToggle({ tab, mode, label, testId }: { readonly tab: TabState; readonly mode: Exclude<HighlightMode, 'off'>; readonly label: ReactNode; readonly testId: string }) {
   const on = tab.highlight === mode;
   return (
     <button

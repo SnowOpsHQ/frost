@@ -1,0 +1,573 @@
+/* The SEO Rail's names and the SEO Sheet's shared frame (specs/surface-parts.feature.md, The SEO
+   Sheet's frame; specs/seo-sidebar.feature.md, The rail's names). Loads before styles.css, whose
+   rail rules draw the icon rail: the named rail's rules outweigh them by naming the sidebar. */
+
+/* ---- The rail's names ---------------------------------------------------------------------- */
+
+.seo[data-rail='names'] .seo-rail {
+  align-items: stretch;
+}
+
+/* The items' room for their focus ring is the list's, which clips. */
+.seo[data-rail='names'] .seo-rail-list {
+  align-items: stretch;
+  gap: 2px;
+  margin-block: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  scroll-padding-block: var(--space-1);
+}
+
+.seo[data-rail='names'] .seo-rail-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: auto;
+  height: var(--h-control);
+  padding: 0 var(--space-3);
+  border-radius: var(--r-sm);
+}
+
+.seo[data-rail='names'] .seo-rail-more {
+  margin-inline: var(--space-1);
+}
+
+.seo[data-rail='names'] .seo-rail-item .icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.seo[data-rail='names'] .seo-rail-label {
+  position: static;
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  clip: auto;
+  font: var(--text-small);
+  font-weight: 500;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+/* The statuses line up in one column at the right; a pass is the quiet one. */
+.seo[data-rail='names'] .seo-rail-dot {
+  position: relative;
+  top: auto;
+  right: auto;
+  flex: none;
+  order: 1;
+}
+
+.seo[data-rail='names'] .seo-rail-dot .seo-pass-check {
+  stroke: var(--text-faint);
+}
+
+/* Another kind of panel: a gap with a hairline in its middle. */
+.seo[data-rail='names'] .seo-rail-item[data-group='start'] {
+  margin-top: calc(2 * var(--space-2));
+}
+
+.seo-rail-item[data-group='start']::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-2) - 1px) var(--space-3) auto;
+  border-top: 1px solid var(--divider);
+}
+
+.seo[data-rail='names'] .rail-scroll {
+  width: auto;
+  margin-inline: var(--space-1);
+}
+
+/* The rail's end, outside the scrolling list: App Settings, then the names' toggle. */
+.seo-rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  margin-top: auto;
+}
+
+.seo[data-rail='names'] .seo-rail-foot {
+  flex-direction: row;
+  padding: var(--space-2) var(--space-1) 0;
+  border-top: 1px solid var(--divider);
+}
+
+/* An update's button is a named row too, at the rail's end right above Settings. */
+.update-trigger[data-compact='false'] .update-trigger-label {
+  display: none;
+}
+
+.seo[data-rail='names'] .update-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  width: calc(100% - 2 * var(--space-1));
+  height: var(--h-control);
+  margin-inline: var(--space-1);
+  padding: 0 var(--space-3);
+  border-radius: var(--r-sm);
+  font: var(--text-small);
+  font-weight: 500;
+}
+
+.seo[data-rail='names'] .update-trigger .update-trigger-label {
+  display: inline;
+}
+
+.seo[data-rail='names'] .update-slot:not(:empty) + .seo-rail-foot {
+  padding-top: 0;
+  border-top: none;
+}
+
+.seo[data-rail='names'] .seo-rail-settings {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-sm);
+  font: var(--text-small);
+  font-weight: 500;
+}
+
+.seo[data-rail='names'] .seo-rail-settings .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+/* The chevron points where the rail's edge goes. */
+.seo-rail-names .icon {
+  transform: rotate(-90deg);
+}
+
+.seo[data-rail='names'] .seo-rail-names .icon {
+  transform: rotate(90deg);
+}
+
+/* No room for the names: still there, and its tooltip says why. */
+.seo-rail-names[aria-disabled='true'] {
+  background: transparent;
+  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  .seo-rail-names[aria-disabled='true'] {
+    color: GrayText;
+  }
+}
+
+/* ---- The panels' sections ------------------------------------------------------------------ */
+
+/* One card of section rows, a hairline between them. */
+.sheet-card {
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+}
+
+.sheet-section + .sheet-section {
+  border-top: 1px solid var(--divider);
+}
+
+/* The whole row opens and closes the section: its name over its answer, one chevron. */
+.sheet-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--r-md);
+  list-style: none;
+}
+
+.sheet-section-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sheet-section[data-inline='true'] .sheet-section-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sheet-section-title {
+  margin: 0;
+  color: var(--text);
+  font: var(--text-body);
+  font-weight: 600;
+}
+
+.sheet-section-answer {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.sheet-section-answer[data-status] {
+  color: var(--warn-ink);
+}
+
+.sheet-section-answer[data-status='error'] {
+  color: var(--danger-ink);
+}
+
+.sheet-section-chevron {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.sheet-section[open] > .sheet-section-head .sheet-section-chevron {
+  transform: rotate(180deg);
+}
+
+.sheet-section-head:hover .sheet-section-title,
+.sheet-section-head:hover .sheet-section-chevron {
+  color: var(--accent);
+}
+
+.sheet-section-body {
+  padding: 0 var(--space-4) var(--space-4);
+  font: var(--text-small);
+}
+
+.sheet-section-body > p {
+  margin: 0;
+}
+
+/* A field in a section: its name and verdict, its text, one line of numbers. */
+.sheet-field + .sheet-field {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+.sheet-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.sheet-verdict {
+  margin-inline-start: auto;
+}
+
+.sheet-verdict[data-tone='ok'] {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+
+.sheet-verdict[data-tone='warning'] {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.sheet-verdict[data-tone='error'] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+/* The whole text, the dropped words too; a very long one stops at eight lines (its title has it all). */
+.sheet-field-value {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  font: var(--text-body);
+}
+
+.sheet-field-value[data-kind='title'] {
+  font: var(--text-heading);
+}
+
+.sheet-field-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-field-line strong,
+.sheet-next strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* The words a result drops, behind a rule where the cut falls; struck through in a preview. */
+.cut-lost {
+  padding-inline: 2px;
+  border-inline-start: 2px solid var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  box-decoration-break: clone;
+}
+
+s.cut-lost {
+  border-inline-start: 0;
+  border-radius: var(--r-xs);
+}
+
+/* What a section leads to: a fact or a reason at the left, its button at the right. */
+.sheet-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-next:first-child {
+  margin-top: 0;
+}
+
+.sheet-next-why {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--warn-ink);
+}
+
+/* A section's tools as icons, beside what they act on. */
+.sheet-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.sheet-icon-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.sheet-icon-actions .seo-toggle {
+  justify-content: center;
+  width: var(--h-control);
+  height: var(--h-control);
+  padding: 0;
+}
+
+/* A panel's views or a card's modes, in the canvas's segmented control: each as wide as its word. */
+.seo-segmented.sheet-segments {
+  display: flex;
+  gap: 0;
+}
+
+.sheet-segments > .seo-segment {
+  flex: 1 1 auto;
+  padding-inline: 6px;
+}
+
+/* ---- Result strip -------------------------------------------------------------------------- */
+
+/* Each check keeps its place; its worst result is a shape and a height as well as a colour. */
+.result-strip {
+  display: flex;
+  gap: 2px;
+}
+
+.result-pick {
+  display: grid;
+  place-items: center stretch;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 24px;
+  height: 24px;
+  padding: 0 1px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  cursor: pointer;
+}
+
+.result-pick:hover {
+  background: var(--bg-hover);
+}
+
+.result-pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.result-mark {
+  box-sizing: border-box;
+  height: 18px;
+  border-radius: calc(var(--r-xs) - 1px);
+  background: var(--track);
+  forced-color-adjust: none;
+}
+
+.result-mark[data-status='error'] {
+  background: var(--danger);
+}
+
+.result-mark[data-status='warning'] {
+  border: 2px solid var(--warn);
+  background: transparent;
+}
+
+.result-mark[data-status='info'] {
+  height: 10px;
+  border: 2px solid var(--accent);
+  background: transparent;
+}
+
+.result-mark[data-status='unchecked'] {
+  border: 1px dashed var(--text-faint);
+  background: transparent;
+}
+
+/* The compact strip (AI readiness): a check passed is a filled mark, since nothing else there is. */
+.result-strip[role='img'] .result-mark {
+  width: 14px;
+  height: 10px;
+}
+
+.result-strip[role='img'] .result-mark[data-status='pass'] {
+  background: var(--text-muted);
+}
+
+/* ---- Overview's summary -------------------------------------------------------------------- */
+
+/* The score and its band, the check areas as one strip with its legend, then AI readiness. */
+.overview-hero {
+  padding: var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+}
+
+.overview-score,
+.overview-ai {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.overview-score-value {
+  color: var(--text);
+  font: var(--text-display);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-score-text,
+.overview-ai-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-ai-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.overview-strip-label {
+  margin: var(--space-4) 0 var(--space-1);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+/* Only the results this page has, in columns as wide as the longest. */
+.overview-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.overview-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.overview-legend .result-mark {
+  flex: none;
+  width: 8px;
+  height: 12px;
+}
+
+.overview-legend .result-mark[data-status='info'] {
+  height: 8px;
+}
+
+.overview-ai {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+/* Where the strip's mark leads: the row shows itself after a click too. */
+.seo-category:focus {
+  border-radius: var(--r-xs);
+  background: var(--bg-selected);
+}
+
+/* Under the panel's minimum (specs/workspace-layout.feature.md, A narrow window). */
+@container seo-panel (width < 298px) {
+  .seo-foot-ms {
+    display: none;
+  }
+
+  .sheet-section-head,
+  .overview-hero {
+    padding: var(--space-3);
+  }
+
+  .overview-ai {
+    flex-wrap: wrap;
+  }
+
+  /* A pick's own padding still parts the marks. */
+  .result-strip {
+    gap: 0;
+  }
+
+  .sheet-section-body {
+    padding: 0 var(--space-3) var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-section-chevron {
+    transition: none;
+  }
+}

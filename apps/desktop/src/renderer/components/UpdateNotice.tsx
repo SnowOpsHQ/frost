@@ -82,7 +82,7 @@ export function UpdateNotice({ livePage, sheetOpen, openSheet }: {
           data-compact={room === 'rail'} aria-label={view.text} title={view.text}
           aria-expanded={expanded} aria-controls={expanded ? 'update-notice' : undefined} onClick={toggle}>
           {view.kind === 'error' ? <AlertIcon /> : <SendIcon />}
-          {room === 'rail' && <span>{labels.trigger}</span>}
+          <span className="update-trigger-label">{labels.trigger}</span>
         </button>
       )}
       {expanded && <NoticeContent key={view.key} view={view} bounded={room === 'sheet'} onDismiss={toggle} />}

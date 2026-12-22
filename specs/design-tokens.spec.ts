@@ -187,6 +187,7 @@ export const SIGNAL_TOKENS = {
     { name: '--h-field', light: '38px', use: 'fields, address, rail items' },
     { name: '--h-chrome', light: '56px', use: 'the chrome row (tabs, address, tools), fixed' },
     { name: '--w-rail', light: '48px', use: 'SEO rail (SIDEBAR_RAIL_WIDTH)' },
+    { name: '--w-rail-named', light: '152px', use: 'SEO rail with its names (SIDEBAR_RAIL_NAMED_WIDTH)' },
     { name: '--w-panel', light: '360px', use: 'SEO panel (SIDEBAR_PANEL_WIDTH)' },
     { name: '--icon-size', light: '18px', use: 'every icon' },
     { name: '--icon-stroke', light: '1.9', use: 'icon stroke width' },
@@ -493,7 +494,8 @@ export const CASCADE_CONTEXTS = [
 
 /**
  * Busy or disabled controls that show it only by colour (`FOCUS_RING_RULES`: fading would dim their
- * focus ring), and an empty count shown dimmed (Overview's zero-count pill). Forced colours replace those colours, so for each entry the cascade over its `element`
+ * focus ring), and an empty count shown dimmed (the accessibility tally's). Forced colours replace those
+ * colours, so for each entry the cascade over its `element`
  * selectors in `stylesheet`, with the rules inside `@media (forced-colors: active)` read too (as the
  * dark block is in dark), resolves `color` and `border-color` to `GrayText` in light and dark: a later
  * rule of the control's own (the primary button's `--accent` text) must not win over it.
@@ -522,8 +524,6 @@ export const FORCED_COLOURS_BUSY = [
   // The browser chrome: a disabled tool (Back, Forward, Reload with no page) is --text-faint at half strength, where it faded.
   { stylesheet: 'styles.css', element: ['.tool', '.tool:disabled'], why: 'a disabled toolbar tool (Back or Forward with nowhere to go)' },
   { stylesheet: 'styles.css', element: ['.prompt-button', '.prompt-button:disabled'], why: 'the permission prompt\'s Allow and Block before they arm, and once answered' },
-  // Overview: a severity with no finding is a dimmed pill (--text-faint, where it faded); forced colours mark it GrayText, text and edge.
-  { stylesheet: 'styles.css', element: ['.seo-count', ".seo-count[data-count='0']"], why: 'Overview\'s count pill for a severity with no finding ("0 errors")' },
   // The panels' shared controls (Links, Images, Social and Schema's PR): disabled, they are --text-faint
   // on --bg-subtle with no shadow (the token sheet's disabled control), where they faded.
   { stylesheet: 'styles.css', element: ['.seo-toggle', '.seo-toggle:disabled'], why: 'a panel toggle, disabled (Copy as CSV with no row, Broken only with nothing broken)' },
@@ -546,7 +546,7 @@ export const FORCED_COLOURS_BUSY = [
   { stylesheet: 'styles.css', element: ['.find-tool', '.find-tool:disabled'], why: 'the find bar\'s Previous and Next with no match' },
   { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
   // Compliance (Indexability, Page Speed and Compliance's PR): an impact with no violated rule is a
-  // dimmed tile (--text-faint, where its tinted edge and fill went), as Overview's zero-count pill.
+  // dimmed tile (--text-faint, where its tinted edge and fill went).
   { stylesheet: 'styles.css', element: ['.seo-a11y-tally-item', ".seo-a11y-tally-item[data-count='0']"], why: 'the accessibility tally\'s tile for an impact with no violated rule ("0 Minor")' },
   // Content: a place an n-gram is not in is its letter dimmed (--text-faint at half strength) where a
   // place it is in is --accent on --accent-soft; forced colours replace both, so the dimmed one is GrayText.
@@ -706,6 +706,12 @@ export const FORCED_COLOURS_KEPT = [
     why: 'the shared status mark (Overview\'s checks by category): its worst finding a notice (a hollow diamond)',
   },
   { stylesheet: 'surfaces.css', element: ['.status-mark', ".status-mark[data-status='unchecked']"], why: 'the shared status mark (Overview\'s checks by category): not checked (a dashed ring)' },
+  // The result strip's marks (specs/surface-parts.feature.md, Result strip): shape and height say the same.
+  { stylesheet: 'seo-sheet.css', element: ['.result-mark'], why: 'a result strip\'s mark, passed (a quiet block)' },
+  { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='error']"], why: 'a result strip\'s mark, an error (a filled block)' },
+  { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='warning']"], why: 'a result strip\'s mark, a warning (a tall ring)' },
+  { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='info']"], why: 'a result strip\'s mark, a notice (a short ring)' },
+  { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='unchecked']"], why: 'a result strip\'s mark, not run (a dashed block)' },
   // Schema's summary mark, beside its verdict, shaped as the rail's dots.
   { stylesheet: 'styles.css', element: ['.seo-status-dot'], why: 'Schema\'s status mark: valid (a disc)' },
   { stylesheet: 'styles.css', element: ['.seo-status-dot', ".seo-status-dot[data-status='warn']"], why: 'Schema\'s status mark: warnings (a ring)' },
@@ -774,6 +780,8 @@ export const SIGNAL_SURFACES = [
   { name: 'command palette', stylesheet: 'styles.css', selectorPrefix: '.palette' },
   // The parts surfaces share (specs/surface-parts.feature.md): every rule of surfaces.css.
   { name: 'shared parts', stylesheet: 'surfaces.css', classes: ['.row-card-*', '.status-mark'] },
+  // The SEO Rail's names and the SEO Sheet's shared frame (specs/surface-parts.feature.md).
+  { name: 'SEO sheet frame', stylesheet: 'seo-sheet.css', classes: ['.seo', '.seo-rail-*', '.rail-scroll', '.seo-foot-ms', '.update-trigger', '.update-trigger-label', '.sheet-card', '.sheet-section-*', '.sheet-field-*', '.sheet-verdict', '.sheet-next-*', '.sheet-tools', '.sheet-icon-actions', '.sheet-segments', '.cut-lost', '.result-strip', '.result-pick', '.result-mark', '.overview-*'] },
   // The new-tab view (specs/browser-chrome.feature.md, browser-polish.feature.md): `.start`, `.start-mark`,
   // `.start-wordmark`, `.start-search`, `.start-search-field`, `.start-search-input`, then "Jump back in": `.jump`, `.jump-title`, `.jump-tile`, `.jump-monogram`, ….
   { name: 'new tab', stylesheet: 'styles.css', selectorPrefix: '.start' },
@@ -819,7 +827,6 @@ export const SIGNAL_SURFACES = [
       '.seo-pass-check',
       // Shared parts
       '.seo-section-*',
-      '.seo-score-card',
       '.seo-issues',
       '.seo-badge',
       '.seo-chip',
@@ -902,8 +909,8 @@ export const SIGNAL_SURFACES = [
   // render too, collapsed and expanded: why, fix, facts, samples), the all-clear line, the search
   // preview, the checks by category, and the audit's render profile above it ("The audit's profile
   // (Overview)", in the render-profiles section). `.seo-eyebrow` is every panel's verdict label and the
-  // ring is the AI-readiness tile's and Visibility's too: their rules move here, and look the same there.
-  // Not the AI-readiness tile, the "Page" card or the AI judgment card (`.ai-*`, `.page-type-*`,
+  // ring is Visibility's: its rules move here, and look the same there.
+  // Not the AI-readiness row, the "Page" card or the AI judgment card (`.ai-*`, `.page-type-*`,
   // `.page-intent-*`), nor `.seo-panel-tools`, `.seo-toggle` and `.seo-flash` (shared controls,
   // their panels' PRs), nor `.seo-all-clear-line` (the panels' issue lists) or `.seo-preview-note`.
   {
@@ -912,9 +919,7 @@ export const SIGNAL_SURFACES = [
     selectorPrefix: '.seo',
     classes: [
       '.seo-overview',
-      // The summary card (UI polish round 2): the scores, the counts and "Highlight everything"
-      '.seo-summary',
-      // The score card's interior
+      // The score ring (Visibility's), and the words beside a score
       '.seo-ring-*',
       '.seo-score-text',
       '.seo-eyebrow',
@@ -922,9 +927,7 @@ export const SIGNAL_SURFACES = [
       '.seo-score-summary',
       '.seo-not-indexable',
       '.seo-partial',
-      // Counts, issues, all clear
-      '.seo-counts',
-      '.seo-count-*',
+      // Issues, all clear
       '.seo-issue-*',
       '.seo-chevron',
       '.seo-facts',
@@ -942,8 +945,7 @@ export const SIGNAL_SURFACES = [
       '.seo-audit-profile-*',
     ],
   },
-  // On-Page (specs/seo-sidebar.feature.md, Sidebar: On-Page): the measured title and description with
-  // their length meters (`LengthMeter`) and widths, the label and value rows (`FactRow`, which Indexability,
+  // On-Page (specs/seo-sidebar.feature.md, Sidebar: On-Page): the label and value rows (`FactRow`, which Indexability,
   // Social, JavaScript and the Search Console inspection render too), the heading counts and outline
   // with their tags (`.seo-tag`, Indexability's, Sitemaps' and Page Speed's too).
   {
@@ -952,8 +954,6 @@ export const SIGNAL_SURFACES = [
     selectorPrefix: '.seo',
     classes: [
       '.seo-onpage',
-      '.seo-measured-*',
-      '.seo-meter-*',
       '.seo-rows',
       '.seo-row',
       '.seo-row-label',
@@ -1114,8 +1114,7 @@ export const SIGNAL_SURFACES = [
   // highlight button), readability and the sentences (the score, its scale and tiles, the difficult
   // sentences and their reason chips), the notes line and the danger toggle ("Delete draft", "Delete
   // all notes…"). The result preview draws a result as frost imagines one, in the panel's own tokens
-  // (the Migration table's `--serp-*` rows). Not On-Page's `.seo-measured-width` (its section sits
-  // here), the Search Console targets card (`gsc-targets.css`) or the AI checks' Quality row
+  // (the Migration table's `--serp-*` rows). Not the Search Console targets card (`gsc-targets.css`) or the AI checks' Quality row
   // (`ai-checks.css`).
   {
     name: 'SEO panel: Content',
@@ -1909,25 +1908,12 @@ export const TEXT_COLOUR_RULES = [
   // Overview and On-Page (their surface PR): status text on a card takes its -ink; the --ok, --warn and
   // --danger graphics (the meter's fill, the all-clear icon) keep the tone.
   { stylesheet: 'styles.css', element: ['.seo-all-clear'], color: '--ok-ink', why: 'Overview\'s "Every on-page check passed." (13px, was --ok: 3.30:1 on a card in light)' },
-  { stylesheet: 'styles.css', element: ['.seo-meter-verdict'], color: '--ok-ink', why: 'On-Page\'s "Good length" (12px, was the meter\'s --ok: 3.30:1 on a card in light)' },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-meter-verdict', ".seo-meter[data-indicator='long'] .seo-meter-verdict"],
-    color: '--warn-ink',
-    why: 'On-Page\'s "Too long" (12px, was the meter\'s --caution): status text takes its -ink',
-  },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-meter-verdict', ".seo-meter[data-indicator='short'] .seo-meter-verdict"],
-    color: '--warn-ink',
-    why: 'On-Page\'s "Too short" (12px, was the meter\'s --caution): status text takes its -ink',
-  },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-meter-verdict', ".seo-meter[data-indicator='missing'] .seo-meter-verdict"],
-    color: '--danger-ink',
-    why: 'On-Page\'s "Missing" (12px, was the meter\'s --danger, 4.83:1 on a card in light): status text takes its -ink',
-  },
+  { stylesheet: 'seo-sheet.css', element: ['.sheet-verdict', ".sheet-verdict[data-tone='ok']"], color: '--ok-ink', background: '--ok-soft', why: 'A field\'s verdict, fine ("Good length", 11px): -ink on -soft' },
+  { stylesheet: 'seo-sheet.css', element: ['.sheet-verdict', ".sheet-verdict[data-tone='warning']"], color: '--warn-ink', background: '--warn-soft', why: 'A field\'s verdict, to fix ("Too short", "Cut off on mobile"): -ink on -soft' },
+  { stylesheet: 'seo-sheet.css', element: ['.sheet-verdict', ".sheet-verdict[data-tone='error']"], color: '--danger-ink', background: '--danger-soft', why: 'A field\'s verdict, an error ("Missing"): -ink on -soft' },
+  { stylesheet: 'seo-sheet.css', element: ['.sheet-section-answer', '.sheet-section-answer[data-status]'], color: '--warn-ink', why: 'A section\'s one-line answer with a warning to fix (12px on the card)' },
+  { stylesheet: 'seo-sheet.css', element: ['.sheet-section-answer', '.sheet-section-answer[data-status]', ".sheet-section-answer[data-status='error']"], color: '--danger-ink', why: 'A section\'s one-line answer with an error to fix (12px on the card)' },
+  { stylesheet: 'seo-sheet.css', element: ['.cut-lost'], color: '--warn-ink', background: '--warn-soft', why: 'The words a search result drops (On-Page, Content\'s preview)' },
   // The reasons are a summary line too (`.seo-score-summary.seo-not-indexable`): the summary's own colour must not win.
   { stylesheet: 'styles.css', element: ['.seo-score-summary', '.seo-not-indexable'], color: '--danger-ink', why: 'Overview\'s not-indexable reasons (12px, was --danger): status text takes its -ink' },
   // Links, Images, Social and Schema (their surface PR): status text takes its -ink, on its -soft fill
@@ -2105,23 +2091,16 @@ export const TEXT_COLOUR_RULES = [
     drawn: { stroke: 'currentColor', 'stroke-width': '2px', 'paint-order': 'stroke' },
     why: 'Page Speed\'s navigation timing: the 1px boundary stroke around every phase\'s segment',
   },
-  // Later states: the length and width meters' fill takes the same boundary (CONTRAST_PAIRS: --bg-surface
+  // Later states: the width meters' fill takes the same boundary (CONTRAST_PAIRS: --bg-surface
   // against each verdict's fill), so "fits" (--ok, 2.23:1 on --track in light) meets the card's colour; on
   // whole pixels, as the timing's: measured at 1×, an anti-aliased 1px boundary was two columns at about 2:1
   // off the fill, crispEdges one column at 3.30:1 in every row.
   {
     stylesheet: 'styles.css',
-    element: ['.seo-meter-fill'],
-    color: '--bg-surface',
-    drawn: { stroke: 'currentColor', 'stroke-width': '2px', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', rx: '0' },
-    why: 'On-Page\'s length meters: the 1px boundary stroke around the fill, on whole pixels (anti-aliased it split into two half-tones at about 2:1), square (crisp, its rx drew a staircase at each end; the bar\'s pill clip rounds the outer end)',
-  },
-  {
-    stylesheet: 'styles.css',
     element: ['.seo-width-meter-fill'],
     color: '--bg-surface',
     drawn: { stroke: 'currentColor', 'stroke-width': '2px', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', rx: '0' },
-    why: 'Content\'s width meters: the 1px boundary stroke around the fill, on whole pixels, square (as the length meters\')',
+    why: 'Content\'s width meters: the 1px boundary stroke around the fill, on whole pixels, square (crisp, its rx drew a staircase at each end)',
   },
   // Content, JavaScript, SERP and Visibility (their surface PR): status text takes its -ink, on its
   // -soft fill where it is a badge; no row in these panels is hoverable, so no badge lies over --bg-hover.

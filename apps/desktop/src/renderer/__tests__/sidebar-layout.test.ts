@@ -7,13 +7,14 @@ import { act, createElement, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, test } from 'vitest';
 import { AGENT_PANEL_WIDTH, AGENT_PANEL_WIDTH_RANGE, AGENT_PANEL_WIDTH_STORAGE_KEY } from '@app/specs/agent-panel.spec';
-import { ALWAYS_PINNED_PANELS, PAGE_MIN_WIDTH, SEO_PANELS, SIDEBAR_PANEL_WIDTH, SIDEBAR_PANEL_WIDTH_RANGE, SIDEBAR_RAIL_WIDTH, SIDEBAR_WIDTH_STORAGE_KEY, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
+import { ALWAYS_PINNED_PANELS, PAGE_MIN_WIDTH, RAIL_GROUPS, SEO_PANELS, SIDEBAR_PANEL_WIDTH, SIDEBAR_PANEL_WIDTH_RANGE, SIDEBAR_RAIL_NAMED_WIDTH, SIDEBAR_RAIL_STORAGE_KEY, SIDEBAR_RAIL_WIDTH, SIDEBAR_WIDTH_STORAGE_KEY, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import {
   createWorkspaceLayout,
   keyboardResize,
   morePanels,
   paneMax,
   paneWidths,
+  railGroupStarts,
   railPanels,
   resizeTo,
   roomForPanes,
@@ -26,7 +27,7 @@ import {
   type LayoutInput,
   type SeparatorProps,
 } from '../sidebar-layout';
-import { WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
+import { NARROW_WINDOW, railNamesFit, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -153,6 +154,78 @@ describe('resizable panes', () => {
     expect(keyboardResize('agent', 'End', 400, 10)).toBe(A.min);
     // Other keys are not taken.
     for (const key of ['Enter', ' ', 'Tab', 'a', 'PageUp']) expect(keyboardResize('sidebar', key, 360, S.max)).toBeNull();
+  });
+});
+
+describe('the rail’s names', () => {
+  const NAMES_EXTRA = SIDEBAR_RAIL_NAMED_WIDTH - SIDEBAR_RAIL_WIDTH;
+  const openRow = (store: Record<string, string> = {}) =>
+    createWorkspaceLayout(
+      (key) => store[key] ?? null,
+      (key, value) => {
+        store[key] = value;
+      },
+    );
+
+  test('rail-names-fit-the-row', () => {
+    for (const [sidebar, agent] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+      const needed = fixed(sidebar, agent) + NAMES_EXTRA + (sidebar ? SIDEBAR_PANEL_WIDTH : 0) + (agent ? AGENT_PANEL_WIDTH : 0);
+      expect(railNamesFit(needed, { sidebar, agent }), `${sidebar} ${agent}`).toBe(true);
+      expect(railNamesFit(needed - 1, { sidebar, agent }), `${sidebar} ${agent}`).toBe(false);
+      // The default window holds them beside any docks; the smallest one only alone.
+      expect(railNamesFit(workspaceRowWidth(1280), { sidebar, agent })).toBe(true);
+      expect(railNamesFit(workspaceRowWidth(NARROW_WINDOW.width), { sidebar, agent }, WORKSPACE_GAP_TIGHT.px)).toBe(!sidebar && !agent);
+    }
+    // Not measured yet: the choice alone decides.
+    expect(railNamesFit(0, { sidebar: true, agent: true })).toBe(true);
+    // A dock dragged as wide as it goes never folds the names.
+    const row = openRow();
+    row.setWorkspace(workspaceRowWidth(1280), WORKSPACE_GAP.px);
+    row.setOpen('sidebar', true);
+    row.resize('sidebar', 9_000, false);
+    expect(row.snapshot().rail).toEqual({ named: true, fits: true });
+  });
+
+  test('rail-choice-is-remembered', () => {
+    expect(openRow().snapshot().rail.named).toBe(true);
+    expect(openRow({ [SIDEBAR_RAIL_STORAGE_KEY]: 'wide' }).snapshot().rail.named).toBe(true);
+    expect(openRow({ [SIDEBAR_RAIL_STORAGE_KEY]: 'icons' }).snapshot().rail.named).toBe(false);
+    const store: Record<string, string> = {};
+    const row = openRow(store);
+    row.toggleNames();
+    expect(row.snapshot().rail.named).toBe(false);
+    expect(store[SIDEBAR_RAIL_STORAGE_KEY]).toBe('icons');
+    row.toggleNames();
+    expect(store[SIDEBAR_RAIL_STORAGE_KEY]).toBe('names');
+    // No room: icons, the choice as it was, and the toggle changes nothing.
+    row.setWorkspace(workspaceRowWidth(NARROW_WINDOW.width), WORKSPACE_GAP_TIGHT.px);
+    row.setOpen('agent', true);
+    expect(row.snapshot().rail).toEqual({ named: false, fits: false });
+    row.toggleNames();
+    expect(store[SIDEBAR_RAIL_STORAGE_KEY]).toBe('names');
+    row.setOpen('agent', false);
+    expect(row.snapshot().rail).toEqual({ named: true, fits: true });
+  });
+
+  test('named-rail-takes-its-room', () => {
+    const row = openRow();
+    row.setWorkspace(1_300);
+    row.setOpen('sidebar', true);
+    row.setOpen('agent', true);
+    const named = roomForPanes(row.snapshot().input);
+    const max = row.snapshot().max.sidebar;
+    row.toggleNames();
+    expect(roomForPanes(row.snapshot().input)).toBe(named + NAMES_EXTRA);
+    expect(row.snapshot().max.sidebar).toBe(Math.min(S.max, max + NAMES_EXTRA));
+  });
+
+  test('rail-groups', () => {
+    // Every panel is in one group, in the rail's order.
+    expect(RAIL_GROUPS.flat()).toEqual(SEO_PANELS.map((panel) => panel.id));
+    expect([...railGroupStarts(RAIL_GROUPS.flat())]).toEqual(['on-page', 'indexability', 'serp', 'changes']);
+    // Unpinned panels: the next one shown starts the group; a group with none shown has no gap.
+    expect([...railGroupStarts(['overview', 'content', 'inspector'])]).toEqual(['content', 'inspector']);
+    expect([...railGroupStarts(['overview'])]).toEqual([]);
   });
 });
 

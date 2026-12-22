@@ -1216,12 +1216,18 @@ input {
    the rail and the panel are two floating --bg-sheet sheets, --space-3 apart; this wrapper draws
    nothing of its own. The frame's text reads the --text-* tokens (Geist). */
 .seo {
+  /* The rail's width now; what sits beside the rail (the Update Notice) reads it too. */
+  --seo-dock-rail: var(--w-rail);
   position: relative;
   display: flex;
   flex: 0 1 auto;
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
+}
+
+.seo[data-rail='names'] {
+  --seo-dock-rail: var(--w-rail-named);
 }
 
 /* Phase 11 Task 10: a resizable pane's separator (sidebar-layout.ts). It fills the gap between the
@@ -1379,17 +1385,13 @@ input {
   align-items: center;
   gap: var(--space-1);
   flex: none;
-  width: var(--w-rail);
+  width: var(--seo-dock-rail);
   padding: calc(var(--space-3) - 1px) 0;
   overflow: clip;
   border: 1px solid transparent;
   border-radius: var(--r-lg);
   background: var(--bg-sheet);
   box-shadow: var(--e-sheet);
-}
-
-.seo-rail-settings {
-  margin-top: auto;
 }
 
 .seo-rail-item {
@@ -1610,11 +1612,14 @@ input {
   transform: translateY(-50%);
 }
 
-/* The open panel's pin toggle: pressed while the panel is on the rail. */
-.seo-pin[aria-pressed='true']:where(:not(:focus-visible)) {
-  background: var(--bg-selected);
-  box-shadow: var(--e-selected);
+/* The open panel's pin toggle: filled while the panel is on the rail, with no raised face (its shape
+   says it, so forced colours keep it). */
+.seo-pin[aria-pressed='true'] {
   color: var(--text);
+}
+
+.seo-pin[aria-pressed='true'] .icon {
+  fill: currentColor;
 }
 
 /* ---- SEO panels: shared parts --------------------------------------------------------------- */
@@ -1622,7 +1627,6 @@ input {
 /* Cards: --bg-surface at --r-md with --e-ring for their edge; the transparent 1px border is the edge
    forced colours draw. */
 .seo-section,
-.seo-summary,
 .seo-issues {
   padding: var(--space-4) calc(var(--space-2) + var(--space-3));
   border: 1px solid transparent;
@@ -1859,13 +1863,13 @@ input {
   font-weight: 600;
 }
 
-.seo-priorities span:first-of-type {
+.seo-priorities > span:first-of-type {
   padding-inline-start: var(--space-3);
   border-inline-start: 1px solid var(--divider);
 }
 
-.seo-priorities span:last-child {
-  color: var(--text-muted);
+.seo-priorities .seo-toggle {
+  margin-inline-start: auto;
 }
 
 .seo-overview .seo-link-button {
@@ -1889,12 +1893,15 @@ input {
   border-top-color: transparent;
 }
 
-.seo-overview .seo-issue[data-open='true'] .seo-issue-head {
-  background: var(--bg-selected);
+.seo-overview .seo-issue[data-open='true'] {
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
 }
 
-.seo-overview .seo-issue[data-open='true'] .seo-issue-head:not(:focus-visible) {
-  box-shadow: var(--e-selected);
+/* No hairline between the open finding's card and the row under it. */
+.seo-overview .seo-issue[data-open='true'] + .seo-issue {
+  border-top-color: transparent;
 }
 
 .seo-overview .seo-issue[data-open='true'] .seo-issue-title {
@@ -1903,7 +1910,7 @@ input {
 
 .seo-overview .seo-issue-body {
   margin: 0;
-  padding: var(--space-4);
+  padding: 0 var(--space-3) var(--space-4);
   animation-duration: var(--dur-fast);
 }
 
@@ -1938,7 +1945,7 @@ input {
 
 .finding-actions {
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
+  gap: var(--space-2) var(--space-4);
 }
 
 .finding-actions .seo-link-button,
@@ -1961,7 +1968,6 @@ input {
 }
 
 .finding-evidence {
-  margin-top: var(--space-2);
   color: var(--text-muted);
   font: var(--text-small);
 }
@@ -1972,43 +1978,21 @@ input {
   cursor: pointer;
 }
 
+/* Beside the finding's button while closed; open, on its own lines under it. */
+.finding-evidence[open] {
+  flex-basis: 100%;
+}
+
 .finding-evidence summary:hover {
   color: var(--text);
 }
 
 @media (forced-colors: active) {
-  .seo-overview .seo-issue[data-open='true'] .seo-issue-head:not(:focus-visible),
+  .seo-overview .seo-issue[data-open='true'],
   .palette-option[data-active='true'] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
-}
-
-/* The summary (seo-sidebar.feature.md, Overview, the summary): the health score, the AI-readiness tile
-   (ai-readiness.css), the counts and "Highlight everything" in one card, a --divider above the tile and
-   above the counts. Each score is a row, its 64px ring beside its words (the value --text-title); under
-   the panel's minimum the rings are 48px and stay beside them (the seo-panel query, last in this file). */
-.seo-summary {
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-4);
-}
-
-.seo-score-card {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.seo-summary .seo-ring {
-  width: 64px;
-  height: 64px;
-}
-
-.seo-summary .seo-ring-value {
-  font: var(--text-title);
-  letter-spacing: -0.01em;
 }
 
 /* The ring's arc is its band's graphics colour on a --track circle; the band's word beside it names it. */
@@ -2068,7 +2052,7 @@ input {
   min-width: 0;
 }
 
-/* A verdict's label: "Health score" here, and every panel's eyebrow. */
+/* A verdict's label: every panel's eyebrow. */
 .seo-eyebrow {
   color: var(--text-muted);
   font: var(--text-micro);
@@ -2099,66 +2083,6 @@ input {
   background: var(--warn-soft);
   color: var(--text-muted);
   font: var(--text-small);
-}
-
-/* Counts by severity: pills on --bg-subtle, the severity's icon, the number and its word. In the summary
-   they fill its width, each growing to share it; where three don't fit, whole pills wrap to a second line
-   and grow to fill it too. */
-.seo-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.seo-summary .seo-counts {
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--divider);
-}
-
-.seo-summary .seo-panel-tools {
-  margin-top: var(--space-2);
-}
-
-.seo-count {
-  display: inline-flex;
-  flex: 1 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-width: 0;
-  height: var(--h-chip);
-  padding: 0 var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: var(--bg-subtle);
-  color: var(--text);
-  font: var(--text-small);
-}
-
-.seo-count-value {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.seo-count-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.seo-count[data-count='0'],
-.seo-count[data-count='0'] .seo-severity {
-  color: var(--text-faint);
-}
-
-/* Forced colours repaint --text-faint like any text: an empty count is GrayText, text, icon and edge. */
-@media (forced-colors: active) {
-  .seo-count[data-count='0'],
-  .seo-count[data-count='0'] .seo-severity {
-    border-color: GrayText;
-    color: GrayText;
-  }
 }
 
 /* The ranked issues: rows in the issues card, ruled by --divider. */
@@ -2397,102 +2321,6 @@ input {
   gap: var(--space-4);
 }
 
-.seo-measured + .seo-measured {
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--divider);
-}
-
-.seo-measured-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
-}
-
-.seo-measured-value {
-  font: var(--text-body);
-}
-
-/* "Missing" or "Empty" keeps the frame's italic (the shorthand above resets font-style). */
-.seo-measured-value.seo-missing {
-  font-style: italic;
-}
-
-/* A length against its range: the fill in the verdict's graphics colour, the verdict in its -ink. */
-.seo-meter {
-  --meter: var(--ok);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-top: var(--space-3);
-}
-
-.seo-meter[data-indicator='short'],
-.seo-meter[data-indicator='long'] {
-  --meter: var(--warn);
-}
-
-.seo-meter[data-indicator='missing'] {
-  --meter: var(--danger);
-}
-
-.seo-meter-bar {
-  display: block;
-  width: 100%;
-  height: 6px;
-  overflow: hidden;
-  border-radius: var(--r-pill);
-}
-
-.seo-meter-track {
-  fill: var(--track);
-}
-
-.seo-meter-range {
-  fill: color-mix(in srgb, var(--ok) 22%, var(--track));
-}
-
-/* A 1px --bg-surface boundary round the fill (the stroke is currentColor, 2px painted under the fill, so
-   1px shows past it), as Page Speed's timing segments: "fits" (--ok) is 2.23:1 on --track in light. On
-   whole pixels (crispEdges): anti-aliased, the 1px split into two half-tones at about 2:1. Square (rx 0):
-   crisp, the markup's rx drew a staircase at each end; the bar's pill clip rounds the outer end. */
-.seo-meter-fill {
-  color: var(--bg-surface);
-  fill: var(--meter);
-  stroke: currentColor;
-  stroke-width: 2px;
-  paint-order: stroke;
-  shape-rendering: crispEdges;
-  rx: 0;
-  vector-effect: non-scaling-stroke;
-}
-
-.seo-meter-text {
-  color: var(--text-faint);
-  font: var(--text-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.seo-meter-count {
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.seo-meter-verdict {
-  color: var(--ok-ink);
-  font-weight: 600;
-}
-
-.seo-meter[data-indicator='short'] .seo-meter-verdict,
-.seo-meter[data-indicator='long'] .seo-meter-verdict {
-  color: var(--warn-ink);
-}
-
-.seo-meter[data-indicator='missing'] .seo-meter-verdict {
-  color: var(--danger-ink);
-}
-
 /* Label and value rows (On-Page's, and every panel's FactRow). */
 .seo-rows {
   display: grid;
@@ -2522,7 +2350,6 @@ input {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-bottom: var(--space-3);
 }
 
 .seo-heading-count {
@@ -2533,11 +2360,6 @@ input {
   font: var(--text-small);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-.seo-heading-count[data-empty='true'] {
-  color: var(--text-faint);
-  font-weight: 400;
 }
 
 /* A heading level (H1…H6), a directive's user agent or a resource type: a small --bg-subtle tag. */
@@ -2816,8 +2638,7 @@ input {
   margin-top: var(--space-4);
 }
 
-.seo-section-head + .seo-panel-tools,
-.seo-heading-counts + .seo-panel-tools {
+.seo-section-head + .seo-panel-tools {
   margin-top: 0;
   margin-bottom: var(--space-3);
 }
@@ -5537,7 +5358,7 @@ input {
   white-space: nowrap;
 }
 
-/* No violated rule: dimmed, as Overview's zero-count pill. */
+/* No violated rule: dimmed. */
 .seo-a11y-tally-item[data-count='0'],
 .seo-a11y-tally-item[data-count='0'] .seo-a11y-tally-value {
   color: var(--text-faint);
@@ -6683,18 +6504,6 @@ input {
   gap: var(--space-4);
 }
 
-/* A row of the shared filter chips (the snippet's source, the result type, what the preview shows). */
-.seo-snippet-sources {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.seo-snippet-sources .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
 .seo-serp {
   display: flex;
   flex-direction: column;
@@ -6795,8 +6604,16 @@ input {
   font-style: italic;
 }
 
-.seo-serp-note {
-  margin-top: 0;
+.seo-serp-note,
+.seo-serp-key,
+.seo-snippet-new .seo-note {
+  margin: 0;
+}
+
+/* The key's sample of a marked word: no cut to stand behind. */
+.seo-serp-key .cut-lost {
+  border-inline-start: 0;
+  border-radius: var(--r-xs);
 }
 
 /* Phase 11 Task 3: the result preview's facts and rich variants (frost's own drawing). The site's mark
@@ -6837,10 +6654,29 @@ input {
   font: var(--text-small);
 }
 
-.seo-serp-options {
+/* The options' row closes the card: its rule spans the text, its body the card's padding. */
+.seo-snippet .sheet-section {
+  border-top: 1px solid var(--divider);
+}
+
+.seo-snippet .sheet-section-head {
+  padding: var(--space-3) 0 0;
+}
+
+.seo-snippet .sheet-section-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-4) 0 0;
+}
+
+.seo-snippet .sheet-section-body > :is(.seo-chips, .seo-serp-missing, .seo-field) {
+  margin: 0 0 var(--space-2);
+}
+
+.seo-serp-missing {
+  padding: 0;
+  list-style: none;
 }
 
 .seo-serp-rich-card {
@@ -6896,53 +6732,44 @@ input {
   box-shadow: var(--e-ring);
 }
 
-/* The width meters: an --r-sm box with --e-ring on the card (--ok on --bg-subtle is under 3:1 in light),
-   each verdict in its -ink; the bar's fill keeps the tone. */
+/* The width rulers (Content's search preview): a name, its width and its verdict over one bar, the part
+   within the first limit in --ok and the part past it in --warn, a mark and its number at each limit. */
 .seo-width-meters {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
 }
 
 .seo-width-meter {
-  --meter: var(--ok);
-  display: grid;
-  /* The label keeps its longest word; at 300px the verdict wraps rather than drawing over it. */
-  grid-template-columns: minmax(min-content, 1fr) auto;
-  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   gap: var(--space-1) var(--space-3);
 }
 
-.seo-width-meter[data-state='over'] {
-  --meter: var(--warn);
-}
-
-.seo-width-meter[data-state='empty'] {
-  --meter: var(--text-faint);
-}
-
 .seo-width-meter-label {
-  grid-row: 1;
-  grid-column: 1;
-  color: var(--text-muted);
-  font: var(--text-small);
-  font-weight: 500;
-}
-
-/* "… px: fits", "… px: cut", "Nothing to measure": status text in its -ink. */
-.seo-width-meter-text {
-  grid-row: 1;
-  grid-column: 2;
-  color: var(--ok-ink);
+  color: var(--text);
   font: var(--text-small);
   font-weight: 600;
+}
+
+.seo-width-meter-width {
+  color: var(--text-muted);
+  font: var(--text-small);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+}
+
+/* "Fits", "Cut on mobile", "Nothing to measure": status text in its -ink. */
+.seo-width-meter-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+  color: var(--ok-ink);
+  font: var(--text-small);
+  font-weight: 500;
 }
 
 .seo-width-meter[data-state='over'] .seo-width-meter-text {
@@ -6954,11 +6781,9 @@ input {
 }
 
 .seo-width-meter-bar {
-  grid-row: 2;
-  grid-column: 1 / -1;
   display: block;
   width: 100%;
-  height: 6px;
+  height: 28px;
   overflow: visible;
 }
 
@@ -6966,8 +6791,8 @@ input {
   fill: var(--track);
 }
 
-/* The length meters' boundary (above). */
 .seo-width-meter-fill {
+  --meter: var(--ok);
   color: var(--bg-surface);
   fill: var(--meter);
   stroke: currentColor;
@@ -6975,11 +6800,28 @@ input {
   paint-order: stroke;
   shape-rendering: crispEdges;
   rx: 0;
-  vector-effect: non-scaling-stroke;
+}
+
+.seo-width-meter-fill[data-past='true'] {
+  --meter: var(--warn);
 }
 
 .seo-width-meter-mark {
+  fill: var(--text);
+}
+
+.seo-width-meter-limit {
   fill: var(--text-muted);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+}
+
+/* The one primary action, and what the rulers are worth. */
+.seo-snippet-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
 
 .seo-snippet-form {
@@ -8973,7 +8815,7 @@ input {
   margin-top: auto;
 }
 
-.update-slot:not(:empty) + .seo-rail-settings {
+.update-slot:not(:empty) + .seo-rail-foot {
   margin-top: 0;
 }
 
@@ -9016,9 +8858,9 @@ input {
   display: flex;
   flex-direction: column;
   z-index: 40;
-  left: calc(var(--w-rail) + var(--space-4));
+  left: calc(var(--seo-dock-rail) + var(--space-4));
   bottom: calc(anchor(center) - var(--h-chip));
-  width: min(300px, 100vw - var(--w-rail) - var(--space-7));
+  width: min(300px, 100vw - var(--seo-dock-rail) - var(--space-7));
   max-height: calc(100% - var(--space-8));
   border: 1px solid transparent;
   border-radius: var(--r-md);
@@ -9029,7 +8871,7 @@ input {
 }
 
 .update-notice[data-bounded='true'] {
-  max-width: calc(100% - var(--w-rail) - var(--space-5));
+  max-width: calc(100% - var(--seo-dock-rail) - var(--space-5));
 }
 
 /* The pointer meets the center of the trigger, even when the text wraps. */
@@ -11713,27 +11555,8 @@ input {
     padding-inline-start: var(--space-3);
   }
 
-  /* What keeps everything on one line wraps (NARROW_PANEL_WRAPS): Overview's summary keeps each ring
-     beside its words, the rings 48px and the card's padding --space-3 (the 64px ring stacked above them
-     would grow the card tall), a section head's badge under its title, a long toggle or action label
-     onto a second line. */
-  .seo-summary {
-    padding: var(--space-3);
-  }
-
-  .seo-score-card {
-    gap: var(--space-3);
-  }
-
-  .seo-summary .seo-ring {
-    width: 48px;
-    height: 48px;
-  }
-
-  .seo-summary .seo-ring-value {
-    font: var(--text-heading);
-  }
-
+  /* What keeps everything on one line wraps (NARROW_PANEL_WRAPS): a section head's badge under its
+     title, a long toggle or action label onto a second line. */
   .seo-section-head {
     flex-wrap: wrap;
   }
@@ -11839,10 +11662,6 @@ input {
   font-weight: 500;
 }
 
-.seo-foot details {
-  padding-block: var(--space-1);
-}
-
 .seo-foot .finding-quick {
   margin-inline-start: auto;
 }
@@ -11943,24 +11762,12 @@ input {
   font-weight: 600;
 }
 
-.seo-onpage .mobile-cut {
-  color: var(--warn-ink);
-  text-align: left;
-  min-height: var(--h-chip);
-}
-
-.seo-onpage .seo-outline {
-  max-height: 165px;
-}
-
-.sheet-shortcuts,
 .block-index {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.sheet-shortcuts .seo-toggle,
 .block-index .seo-chip-button {
   flex: 1;
   flex-direction: column;
@@ -11984,10 +11791,6 @@ input {
   letter-spacing: 0.01em;
 }
 
-.sheet-shortcuts span {
-  font: var(--text-heading);
-}
-
 .seo-panel-tools > .seo-link-button {
   flex: 1;
   width: auto;
@@ -11996,23 +11799,6 @@ input {
   border: none;
   font: var(--text-small);
   min-height: var(--h-chip);
-}
-
-.format-menu .seo-toggle {
-  display: flex;
-  flex-wrap: wrap;
-  height: auto;
-  width: 100%;
-  margin-block: var(--space-1);
-  padding-block: var(--space-2);
-  border-radius: var(--r-sm);
-  white-space: normal;
-  text-align: left;
-}
-
-.format-menu .seo-toggle span {
-  font-weight: 400;
-  color: var(--text-muted);
 }
 
 .seo-links .seo-filters,

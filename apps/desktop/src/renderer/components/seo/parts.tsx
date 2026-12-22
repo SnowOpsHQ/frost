@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type { SeoSeverity } from '@app/specs/seo-rules.spec';
 import { ErrorGlyph, InfoGlyph, WarningGlyph } from '../../icons';
-import { isolatedTooltip, rawSegments, type LengthIndicator } from '../../seo-view';
+import { isolatedTooltip, rawSegments } from '../../seo-view';
 
 // Small building blocks of the SEO panels. Every page-derived string is rendered as React text
 // inside a `<bdi>` (so a bidi override in it cannot reorder the chrome's own labels), never as
@@ -26,9 +26,9 @@ export function PageText({ value, className, testId, lines, parts }: { readonly 
 }
 
 /** A card with a small uppercase heading and an optional badge (e.g. an issue count). */
-export function Section({ title, badge, children, testId }: { readonly title: string; readonly badge?: ReactNode; readonly children: ReactNode; readonly testId?: string }) {
+export function Section({ title, badge, children, testId, hidden }: { readonly hidden?: boolean; readonly title: string; readonly badge?: ReactNode; readonly children: ReactNode; readonly testId?: string }) {
   return (
-    <section className="seo-section" data-testid={testId}>
+    <section className="seo-section" data-testid={testId} hidden={hidden}>
       <header className="seo-section-head">
         <h3 className="seo-section-title">{title}</h3>
         {badge}
@@ -69,37 +69,6 @@ export function SeverityGlyph({ severity }: { readonly severity: SeoSeverity }) 
     <span className="seo-severity" data-severity={severity} aria-hidden="true">
       <Glyph />
     </span>
-  );
-}
-
-const INDICATOR_LABEL: Readonly<Record<LengthIndicator, string>> = { missing: 'Missing', short: 'Too short', ok: 'Good length', long: 'Too long' };
-
-/**
- * A measured length against its recommended range: the count, a meter (SVG attributes, not
- * styles) with the range marked, and the verdict.
- */
-export function LengthMeter({ length, min, max, indicator, testId }: { readonly length: number; readonly min: number; readonly max: number; readonly indicator: LengthIndicator; readonly testId?: string }) {
-  // The meter spans 0…max × 1.5; the recommended range is the band behind the bar.
-  const scale = max * 1.5;
-  const at = (n: number) => Math.round((Math.min(n, scale) / scale) * 1000) / 10;
-  return (
-    <div className="seo-meter" data-indicator={indicator} data-testid={testId}>
-      <svg className="seo-meter-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        <rect className="seo-meter-track" x="0" y="0" width="100" height="6" rx="3" />
-        <rect className="seo-meter-range" x={at(min)} y="0" width={at(max) - at(min)} height="6" />
-        <rect className="seo-meter-fill" x="0" y="0" width={Math.max(at(length), length > 0 ? 2 : 0)} height="6" rx="3" />
-      </svg>
-      <span className="seo-meter-text">
-        <span className="seo-meter-count" data-testid={testId ? `${testId}-count` : undefined}>
-          {length.toLocaleString('en-US')}
-        </span>{' '}
-        chars · <span className="seo-meter-verdict">{INDICATOR_LABEL[indicator]}</span>
-        <span className="seo-meter-range-text">
-          {' '}
-          ({min}–{max})
-        </span>
-      </span>
-    </div>
   );
 }
 

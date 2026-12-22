@@ -27,9 +27,9 @@ The example article belongs to a website. No fixture text, pictures or scores sh
 
 ## Relief selection
 
-- **Scenario: relief-finding-and-command** — In Light and Dark, raise the expanded Overview header
-  and the active Command Palette result on a neutral surface with a fine rim and a shallow shadow.
-  Keep the finding details on the SEO Sheet, retain severity colours and use strong neutral text for
+- **Scenario: relief-finding-and-command** — In Light and Dark, raise the active Command Palette
+  result on a neutral surface with a fine rim and a shallow shadow. An open Overview finding is one
+  card with a fine rim, its details inside it. Retain severity colours and use strong neutral text for
   the next action. Emphasise matches with type. Show the Settings gear on a charcoal tile when active.
   Keep selected text, the active tab line and keyboard focus neutral throughout the Workspace.
   Keyboard focus has a separate two-pixel ring with a gap. Preserve outlines in forced colours.
@@ -41,11 +41,13 @@ The example article belongs to a website. No fixture text, pictures or scores sh
 ## Overview and Images
 
 - **Scenario: margin-prioritises-findings** — Show the number of fixes split by severity
-  above the ranked findings. Keep all actionable rows visible and put notices in a separate
-  disclosure. Show the score, coverage and Highlight everything below the findings
-  (`seo-sheet-workflows.feature.md`). Keep the regular and narrow layouts usable.
-  Every issue button names its severity. One selected Overview row has a raised header and folds
-  out its fix and evidence. Details ease in over 120 ms from 4 px with reduced motion respected.
+  above the ranked findings, with Highlight at its right. Keep all actionable rows visible and put
+  notices in a separate disclosure. The score and coverage come first, in one compact card
+  (`seo-sheet-workflows.feature.md`), and the worst finding starts open. Starting open is not a
+  selection: it outlines nothing on the page and reports no lost target until the user acts on it
+  (Show on page, or opening the row themselves). Keep the regular and narrow layouts usable.
+  Every issue button names its severity. One open Overview row folds
+  out its fix and evidence in its card. Details ease in over 120 ms from 4 px with reduced motion respected.
   Selection never animates the Page Card's bounds.
 - **Scenario: margin-inspects-and-returns** — Selecting Images without alt text shows a source
   and an action to copy its full URL from that audit when available. Inspect image opens Images

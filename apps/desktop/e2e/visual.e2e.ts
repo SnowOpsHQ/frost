@@ -526,7 +526,7 @@ test.describe('page surfaces', () => {
     await showPanel('overview');
     await expect(page.getByTestId('seo-score')).toBeVisible();
     // AI readiness scores the page once its checks are in: 3 of 4 (the visibility probes never ran).
-    await expect(page.getByTestId('ai-readiness-ring')).toHaveAttribute('data-state', 'partial', { timeout: AUDIT_WAIT });
+    await expect(page.getByTestId('ai-readiness-basis')).toHaveText('so far, 3 of 4 run', { timeout: AUDIT_WAIT });
     await capture('seo-overview');
   });
 
@@ -534,7 +534,7 @@ test.describe('page surfaces', () => {
     // workspace.e2e.ts narrow-window-keeps-the-sheets-whole: the guide on Overview, the window at its minimum width.
     await audit('/guide');
     await showPanel('overview');
-    await expect(page.getByTestId('ai-readiness-ring')).toHaveAttribute('data-state', 'partial', { timeout: AUDIT_WAIT });
+    await expect(page.getByTestId('ai-readiness-basis')).toHaveText('so far, 3 of 4 run', { timeout: AUDIT_WAIT });
     await setWindowWidth(NARROW_WINDOW.width);
     try {
       await capture('narrow-window');
@@ -656,14 +656,15 @@ test.describe('page surfaces', () => {
   });
 
   test('seo-content', async () => {
-    // seo-content.e2e.ts: the guide's result preview, its width meters and tools; then its end
-    // (readability, the difficult sentences, the notes).
+    // seo-content.e2e.ts: the guide's result preview, its width rulers and tools; then the
+    // Readability view's end (the difficult sentences, the notes).
     await audit('/guide');
     await showPanel('content');
     await expect(page.getByTestId('seo-serp-mobile')).toBeVisible();
     await expect(page.getByTestId('seo-readability')).toHaveAttribute('data-status', 'ok');
     await expect(page.getByTestId('seo-query-input')).toBeEnabled();
     await capture('seo-content');
+    await page.getByTestId('seo-content-view').filter({ hasText: 'Readability' }).click();
     await capture('seo-content-lower', { scroll: { selector: '.seo-body', to: 'end' } });
   });
 
