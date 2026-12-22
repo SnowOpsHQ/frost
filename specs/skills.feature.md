@@ -88,6 +88,10 @@ one named test.
   skill is answered `not-allowed`.
 - **Scenario: skill-run-shows-name-and-note** — the chat shows the skill and the note; the history
   holds the rendered text with the tab's URL and title in the data block.
+- **Scenario: skill-page-of-a-tab** (`tab-page.test.ts`) — `skillTabPage`, as main calls it: an open tab without live
+  contents (a new tab, a restored one, one whose page went) is there with its own sequence and no URL or title; only
+  a closed tab is `null`; a page's live address counts, not the tab strip's copy.
+- **Scenario: service-skill-runs-from-an-empty-tab** (`service.test.ts`) — from a fresh Start View a skill runs, its page slots empty.
 - **Scenario: skill-run-cleans-invisible-characters** — an emoji sequence and a soft hyphen in a
   note run (cleaned), as the chat shows and the model reads.
 - **Scenario: skill-run-refusals** — an unknown skill, an input the skill doesn't declare, the

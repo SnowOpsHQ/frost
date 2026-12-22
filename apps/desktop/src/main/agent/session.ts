@@ -53,7 +53,7 @@ import type { McpToolDefinition } from '@app/specs/agent-mcp.schema';
 import type { ChatgptRoute } from './chatgpt/route';
 import type { ChatgptAuth } from './chatgpt/service';
 import { BUILTIN_SKILL_CATEGORY, BUILTIN_SKILL_IDS, isSkillId, SKILL_INPUT_SLOTS, SKILL_SLOT_MAX_CHARS, skillPageUrl as skillPageUrlOf, type BuiltinSkillId, type SkillInputSlot } from '@app/specs/skills.spec';
-import { pageRefOf, samePage, type PageRef } from '@app/specs/page-ref.spec';
+import { samePage, type PageRef } from '@app/specs/page-ref.spec';
 import {
   CHAT_SEARCH_SCAN_MAX_CHARS,
   chatSearchMatcher,
@@ -86,6 +86,7 @@ import { AGENT_CRASHED_MESSAGE, type AgentChatEvent, type AgentHost } from './ho
 import type { AgentSettings } from './settings';
 import type { SkillFiles } from './skill-files';
 import { AGENT_SYSTEM_PROMPT } from './system-prompt';
+import type { SkillTabPage } from './tab-page';
 import { skillDetail, type UserSkills } from './user-skills';
 import type { McpManager } from './mcp';
 import type { AttachedTabs } from './tools/attached-tabs';
@@ -147,8 +148,8 @@ export interface AgentSessionDeps {
   readonly activeTabId: () => number | null;
   /** The skills that can run (default: the built-ins; Task 9 composes the user's with them). */
   readonly skills?: SkillRegistry;
-  /** A tab's page as a skill sees it: its URL and title (`null`s for none). Default: nothing known. */
-  readonly tabPage?: (tabId: number) => { readonly url: string | null; readonly title: string | null; readonly documentSeq: number } | null;
+  /** A tab's page as a skill sees it (`skillTabPage`; `null`: no such tab). Default: nothing known. */
+  readonly tabPage?: (tabId: number) => SkillTabPage | null;
   /** The e2e seam is on: the runtime plays a script, so a turn needs no key. */
   readonly scripted?: boolean;
   /** Where chats are stored (Task 9); default: nowhere (chats live in memory, retention reads the default). */
@@ -1427,7 +1428,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
       }
       // Read after every wait above: the skill's text names this page, so it must be the one the user saw.
       const { page: seen } = run;
-      const same = page === null ? seen === null : seen !== null && samePage(seen, pageRefOf({ id: tabId, documentSeq: page.documentSeq, url: page.url ?? '' }));
+      const same = page === null ? seen === null : seen !== null && samePage(seen, page.ref);
       if (!same) return refuse('page-changed');
       skillPageUrl = cleanSlotValue('pageUrl', skillPageUrlOf(page?.url ?? null));
       const rendered = renderSkill(run.skill, { pageUrl: skillPageUrl, pageTitle: page?.title ?? null, ...run.inputs });

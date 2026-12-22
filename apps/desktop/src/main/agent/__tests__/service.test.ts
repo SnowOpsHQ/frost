@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 function setup(
-  options: { packaged?: boolean; script?: unknown; liveTab?: { url: string; title: string } } & Pick<AgentServiceDeps, 'ports' | 'entitlements' | 'now' | 'setInterval' | 'clearInterval'> & {
+  options: { packaged?: boolean; script?: unknown; liveTab?: { url: string; title: string }; tab?: { url: string; title: string; documentSeq: number } } & Pick<AgentServiceDeps, 'ports' | 'entitlements' | 'now' | 'setInterval' | 'clearInterval'> & {
     sessionStore?: AgentServiceDeps['sessionStore'];
   } = {},
 ) {
@@ -72,7 +72,7 @@ function setup(
   };
   const browser = {
     tabIdOf: (contents: unknown) => (live !== null && contents === live ? 2 : null),
-    getState: () => ({ activeTabId: 2, tabs: [{ id: 2, url: 'https://example.com/', title: 'Example', documentSeq: 4 }] }),
+    getState: () => ({ activeTabId: 2, tabs: [{ id: 2, url: 'https://example.com/', title: 'Example', documentSeq: 4, ...options.tab }] }),
     navigate: () => false,
     seo: { getAudit: () => ({ status: 'unavailable' as const, url: '', reason: 'no-tab' as const }) },
   };
@@ -184,6 +184,18 @@ describe('agent service wiring', () => {
     expect(await service.send(null, { page: { tabId: 2, documentSeq: 4, url: 'https://example.com/live?x=1' }, skillId: 'audit-this-page' })).toBe('started');
     await vi.waitFor(() => expect(service.getState().running).toBe(false));
     expect(service.getState().active!.messages[0]).toMatchObject({ kind: 'user', text: 'Page: https://example.com/live?x=1', skill: { id: 'audit-this-page' } });
+    quit.forEach((listener) => listener());
+  });
+
+  test('service-skill-runs-from-an-empty-tab', async () => {
+    // A new tab (Start View): no live contents, no address, its sequence still 0.
+    const { service, quit } = setup({ script: { steps: [{ text: ['Done.'] }] }, tab: { url: '', title: '', documentSeq: 0 } });
+    await vi.waitFor(() => expect(service.getState().version).toBeGreaterThan(1));
+    expect(await service.send(null, { page: { tabId: 2, documentSeq: 0, url: '' }, skillId: 'audit-this-page' })).toBe('started');
+    await vi.waitFor(() => expect(service.getState().running).toBe(false));
+    expect(service.getState().active!.messages[0]).toMatchObject({ kind: 'user', text: '', skill: { id: 'audit-this-page' } });
+    // A tab that is gone is not an empty one.
+    expect(await service.send(null, { page: { tabId: 3, documentSeq: 0, url: '' }, skillId: 'audit-this-page' })).toBe('page-changed');
     quit.forEach((listener) => listener());
   });
 });
