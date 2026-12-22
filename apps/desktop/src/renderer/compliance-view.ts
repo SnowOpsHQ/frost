@@ -10,10 +10,10 @@ import { formatCount } from './seo-view';
 // the audit is rendered as text by the panel.
 
 /** What the security verdict card says under its label. */
-export function securitySummary(security: Pick<SecurityReport, 'verdict' | 'headersKnown' | 'mixed'>): string {
+export function securitySummary(security: Pick<SecurityReport, 'verdict' | 'headersKnown' | 'mixed' | 'https'>): string {
   const summaries: Readonly<Record<SecurityVerdict, string>> = {
     secure: 'Served over HTTPS with no mixed content or risky settings.',
-    attention: 'Served over HTTPS, but something weakens it.',
+    attention: `Served over ${security.https ? 'HTTPS' : 'http from this computer'}, but something weakens it.`,
     insecure: security.mixed.active.length > 0 ? 'The page asks for scripts, styles or frames over plain HTTP.' : 'The page is not served over HTTPS.',
     local: 'Served over http from this computer, which browsers treat as secure.',
   };

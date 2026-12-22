@@ -622,10 +622,11 @@ test('page-text-is-inert-in-new-panels', async () => {
     expect(await sidebarElements(), panel).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
   }
   await showPanel('links');
-  await expect(page.getByTestId('seo-link-text').first()).toHaveText('<img src=x onerror=top.__pwned=9> ‮link');
-  await page.getByTestId('seo-link-row').first().getByRole('button').click();
+  // By site: the script URL has none, so it is in the last group.
+  await expect(page.getByTestId('seo-link-text').last()).toHaveText('<img src=x onerror=top.__pwned=9> ‮link');
+  await page.getByTestId('seo-link-row').last().getByRole('button').click();
   await expect(page.getByTestId('seo-link-detail').getByTestId('seo-open-url')).toBeDisabled();
-  await expect(page.getByTestId('seo-link-row').nth(1)).toContainText('target <script>');
+  await expect(page.getByTestId('seo-link-row').first()).toContainText('target <script>');
   await showPanel('images');
   await expect(page.getByTestId('seo-image-alt')).toHaveText('<img src=x onerror=top.__pwned=11> ‮alt');
   await expect(page.getByTestId('seo-image-loading')).toHaveText('<b>');

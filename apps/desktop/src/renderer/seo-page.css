@@ -208,6 +208,30 @@ tbody + tbody > .links-site {
   overflow-wrap: anywhere;
 }
 
+/* Three columns leave a link a few letters in a narrow panel: what is known about it goes under it. */
+@container seo-panel (width < 330px) {
+  .links-table tr {
+    grid-template-columns: 72px minmax(0, 1fr);
+    row-gap: var(--space-1);
+  }
+
+  .links-table :is(.links-row > td, thead th):first-child {
+    grid-column: 1 / -1;
+  }
+
+  .links-find {
+    flex-wrap: wrap;
+  }
+
+  .links-find > .seo-search {
+    flex-basis: 100%;
+  }
+
+  .links-find > .seo-select {
+    flex: 1;
+  }
+}
+
 .links-foot,
 .links-check-bar,
 .links-check-results {
@@ -311,7 +335,9 @@ tbody + tbody > .links-site {
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--space-3);
   align-items: center;
-  padding-block: var(--space-3);
+  /* 2px each side for the buttons' rings: a contained row clips at its padding. */
+  margin-inline: -2px;
+  padding: var(--space-3) 2px;
 }
 
 .images-row[data-lead='true'] {
@@ -650,8 +676,13 @@ div:not([hidden]) + div > .social-kind {
   font: var(--text-small);
 }
 
-.social-sources {
+.sheet-section-body > .social-sources {
   margin-top: var(--space-3);
+}
+
+/* The longest name, twitter:description, whole. */
+.seo-social .seo-row {
+  grid-template-columns: 104px minmax(0, 1fr);
 }
 
 .social-notes {
@@ -1003,22 +1034,22 @@ div:not([hidden]) + div > .social-kind {
   font: var(--text-small);
 }
 
-[data-verdict='indexable'] > .index-verdict {
+[data-verdict='indexable'] > :is(.index-verdict, .seo-verdict-reasons) {
   --verdict: var(--ok);
   --verdict-soft: var(--ok-soft);
 }
 
-[data-verdict='not-indexable'] > .index-verdict {
+[data-verdict='not-indexable'] > :is(.index-verdict, .seo-verdict-reasons) {
   --verdict: var(--danger);
   --verdict-soft: var(--danger-soft);
 }
 
-[data-verdict='canonicalised'] > .index-verdict {
+[data-verdict='canonicalised'] > :is(.index-verdict, .seo-verdict-reasons) {
   --verdict: var(--warn);
   --verdict-soft: var(--warn-soft);
 }
 
-[data-verdict='pending'] > .index-verdict {
+[data-verdict='pending'] > :is(.index-verdict, .seo-verdict-reasons) {
   --verdict: var(--text-muted);
   --verdict-soft: var(--bg-hover);
 }
@@ -1529,6 +1560,10 @@ summary.step-head:focus-visible {
   transform: rotate(180deg);
 }
 
+.security-headers > .seo-sec-headers {
+  margin-top: var(--space-3);
+}
+
 /* Opened, the list has each header with its fix: the short names would say it twice. */
 .security-headers[open] ~ .security-names {
   display: none;
@@ -1615,6 +1650,21 @@ summary.step-head:focus-visible {
 
 .js-field-value > * {
   max-width: 100%;
+}
+
+/* How a field differs, whole: on two lines in a narrow panel. */
+.js-field:not([data-status='same']) .js-field-value {
+  grid-column: 2 / -1;
+}
+
+.js-field-value > .seo-pill {
+  height: auto;
+  min-height: var(--h-badge);
+  white-space: normal;
+}
+
+.sheet-section-body > .seo-js-note {
+  margin-top: var(--space-3);
 }
 
 .js-field .seo-mono {

@@ -54,7 +54,7 @@ async function openAll(): Promise<void> {
 
 /** Text that is cut without saying so: a one-line page value ends in an ellipsis and has its whole text elsewhere. */
 async function cut(): Promise<string[]> {
-  return (await cutText(body())).filter((line) => !/^\w+\.\S*(seo-page-text|seo-ellipsis|cut-|visually-hidden)/.test(line));
+  return (await cutText(body())).filter((line) => !/^\w+\.\S*(seo-page-text|seo-ellipsis|seo-hreflang-code|cut-|visually-hidden)/.test(line));
 }
 
 /** Runs what each panel only shows on request, and opens a row. */

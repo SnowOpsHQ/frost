@@ -58,6 +58,9 @@ describe('compliance view helpers', () => {
     expect(securitySummary(security({ verdict: 'insecure', https: false }))).toMatch(/not served over HTTPS/);
     expect(securitySummary(security({ verdict: 'insecure', mixed: { active: [{ kind: 'script', url: 'http://x/', tag: 'script' }], passive: [], upgraded: [], upgradeUnknown: false, total: 1, truncated: false } }))).toMatch(/scripts, styles or frames/);
     expect(securitySummary(security({ verdict: 'local', https: false, loopback: true }))).toMatch(/this computer/);
+    // Something to fix on a local http page: never "over HTTPS".
+    expect(securitySummary(security({ verdict: 'attention', https: false, loopback: true }))).toBe('Served over http from this computer, but something weakens it.');
+    expect(securitySummary(security({ verdict: 'attention' }))).toBe('Served over HTTPS, but something weakens it.');
     expect(securitySummary(security({ headersKnown: false }))).toMatch(/unknown/);
   });
 
