@@ -5,6 +5,7 @@ import type { SeoCategory } from '@app/specs/seo-rules.spec';
 import type { HighlightMode } from '@app/specs/seo-sidebar.spec';
 import { CopyIcon, HighlightIcon, OpenTabIcon } from '../../icons';
 import { actions } from '../../ipc';
+import { EARLIER_FINDINGS } from '../../checks-view';
 import { CUT_URL, formatCount, openProblem } from '../../seo-view';
 import { Issue } from './Overview';
 
@@ -20,11 +21,13 @@ export function PanelIssues({
   clean,
   testId,
   exclude,
+  earlier,
 }: {
   readonly audit: SeoAudit;
   readonly categories: readonly SeoCategory[];
   readonly clean: string;
   readonly exclude?: string;
+  readonly earlier?: ReadonlySet<string>;
   readonly testId?: string;
 }) {
   const mine = audit.findings.filter((finding) => categories.includes(finding.category) && finding.ruleId !== exclude);
@@ -39,19 +42,35 @@ export function PanelIssues({
       {mine.length === 0 ? (
         <p className={whole ? 'seo-empty-line seo-all-clear-line' : 'seo-empty-line'}>{whole ? clean : 'No issues found in what frost read.'}</p>
       ) : (
-        <IssueList findings={mine} />
+        <IssueList findings={mine} earlier={earlier} />
       )}
     </section>
   );
 }
 
-export function IssueList({ findings }: { readonly findings: readonly Finding[] }) {
-  return (
+/** `earlier`: the rules whose findings are of an earlier run of a check than the one that shows (`earlierFindings`): under a label that says so. */
+export function IssueList({ findings, earlier }: { readonly findings: readonly Finding[]; readonly earlier?: ReadonlySet<string> }) {
+  const before = findings.filter((finding) => earlier?.has(finding.ruleId));
+  const now = before.length === 0 ? findings : findings.filter((finding) => !before.includes(finding));
+  const list = (mine: readonly Finding[]) => (
     <ol className="seo-issue-list">
-      {findings.map((finding) => (
+      {mine.map((finding) => (
         <Issue key={finding.ruleId} finding={finding} />
       ))}
     </ol>
+  );
+  return (
+    <>
+      {now.length > 0 && list(now)}
+      {before.length > 0 && (
+        <>
+          <p className="seo-note" data-testid="seo-checks-earlier">
+            {EARLIER_FINDINGS}
+          </p>
+          {list(before)}
+        </>
+      )}
+    </>
   );
 }
 

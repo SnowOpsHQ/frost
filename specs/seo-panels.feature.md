@@ -243,7 +243,14 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
 - **Scenario: link-markup-says-what-rules-found** — "OK" only when no markup rule names the link and it
   has a URL; "No text" and "Script URL" when `links-empty-anchor` and `links-javascript-href` do.
 - **Scenario: destinations-unchecked-are-counted** — the check bar counts each web target once, as a run
-  does (fragment aside; mail and script links are never asked), and says "in the first N" for a list cut at its limit; a page with none says so.
+  does (fragment aside; mail and script links are never asked), and says "in the first N" for a list cut at its limit; a page with none says so, for as far as the list goes.
+- **Scenario: links-say-what-was-read** (`page-panels.test.ts`) — links in the page that were not read are "not read", never none;
+  "Nothing to fix" and the total are scoped to the list.
+- **Scenario: open-link-shows-its-whole-text** (`page-panels.test.ts`) — the opened row has the link's text and target whole, wrapping (its
+  row cuts them), and says when only the start of the text was kept.
+- **Scenario: open-link-is-known-by-its-address** (`page-panels.test.ts`) — as for images; when the open row goes, the
+  focus it held goes to the filter that is on.
+- **Scenario: broken-highlight-can-be-turned-off** (`page-panels.test.ts`) — while a new check has found none yet.
 
 - **Scenario: images-lead-with-the-worst-check** (`images-view.test.ts`) — the check shown first is the worst
   one that names an image (severity, then the list's order), or none.

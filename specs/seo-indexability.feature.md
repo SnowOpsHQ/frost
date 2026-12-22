@@ -212,7 +212,7 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
 ## Renderer helpers (`apps/desktop/src/renderer/__tests__/indexability-view.test.ts`)
 - **Scenario: status-labels-and-tones**, **source-notes**, **robots-labels**, **hreflang-flag-labels**,
   **index-path**, **index-path-says-what-was-not-read**, **index-path-names-whose-rule-it-is**,
-  **index-path-sitemap-check**, **index-path-canonical-states**, **languages-answer-keeps-the-count**.
+  **index-path-sitemap-check**, **index-path-google-asked-again** (the earlier verdict, called earlier, without its tone), **index-path-canonical-states**, **languages-answer-keeps-the-count**.
 - **Google's view** (Phase 9 Task 4; `gsc-inspection.feature.md`, Card): a card with Google's URL
   Inspection of the page, read only when the user clicks "Inspect in Search Console" (never on load),
   hidden when Search Console is unconfigured. It changes no rule, score or verdict here.

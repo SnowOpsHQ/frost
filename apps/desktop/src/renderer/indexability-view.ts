@@ -235,9 +235,10 @@ function sitemapStep(robots: RobotsReport | null, run: SitemapRunState, read: Pa
 
 /**
  * The steps a search engine takes, in order: crawl, fetch, index, canonical, sitemap, Google's index.
- * `google`: the verdict of a URL Inspection the user asked for; without one, frost cannot know.
+ * `google`: the verdict of a URL Inspection the user asked for; without one, frost cannot know. `asking`:
+ * Google is asked again, so that verdict is its earlier one.
  */
-export function indexPath(report: IndexabilityReport, read: PathReadings, sitemaps: SitemapRunState, google: string | null = null): PathStep[] {
+export function indexPath(report: IndexabilityReport, read: PathReadings, sitemaps: SitemapRunState, google: string | null = null, asking = false): PathStep[] {
   return [
     { id: 'robots', ...crawlStep(report.robots, read) },
     { id: 'http', ...fetchStep(report.http) },
@@ -246,6 +247,8 @@ export function indexPath(report: IndexabilityReport, read: PathReadings, sitema
     { id: 'sitemap', ...sitemapStep(report.robots, sitemaps, read) },
     google === null
       ? { id: 'google', title: 'In Google’s index', value: 'Not known', note: 'Only Google can confirm this.', tone: 'muted' }
+      : asking
+        ? { id: 'google', title: 'In Google’s index', value: `${google} before`, note: 'Google’s earlier answer. It is being asked again.', tone: 'muted' }
       : { id: 'google', title: 'In Google’s index', value: google, note: 'Google’s own answer when you asked, shown below.', tone: google === 'Passed' ? 'ok' : google === 'Failed' ? 'error' : 'muted' },
   ];
 }

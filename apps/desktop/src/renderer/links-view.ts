@@ -47,7 +47,8 @@ export function linkMarkup(link: PageLink): { readonly status: StatusMarkStatus;
 /** How many web targets a check would ask (each once, as `planLinks` does), before one ran. */
 export function destinationsUnchecked(links: readonly PageLink[], total: number): string {
   const count = new Set(links.map((link) => linkTargetKey(link.href)).filter((key) => key !== null)).size;
-  if (count === 0) return 'No destinations to check';
+  if (links.length === 0 && total > 0) return 'Destinations not read';
   const scope = links.length < total ? ` in the first ${formatCount(links.length)} links` : '';
+  if (count === 0) return `No destinations to check${scope}`;
   return `${formatCount(count)} ${count === 1 ? 'destination' : 'destinations'}${scope} not checked`;
 }

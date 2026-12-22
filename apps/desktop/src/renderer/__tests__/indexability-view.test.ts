@@ -192,6 +192,13 @@ describe('indexability view helpers', () => {
     expect(step(others, 'indexing')).toMatchObject({ title: 'Indexing allowed for Google', note: 'noindex for googlebot-news', tone: 'warn' });
   });
 
+  test('index-path-google-asked-again', () => {
+    const google = (asking: boolean, verdict: string | null = 'Passed') => indexPath(report(), READ, IDLE_SITEMAP_RUN, verdict, asking).at(-1)!;
+    expect(google(false)).toMatchObject({ value: 'Passed', tone: 'ok' });
+    expect(google(true)).toMatchObject({ value: 'Passed before', note: 'Google’s earlier answer. It is being asked again.', tone: 'muted' });
+    expect(google(true, null)).toMatchObject({ value: 'Not known', tone: 'muted' });
+  });
+
   test('index-path-sitemap-check', () => {
     const of = (run: Partial<SitemapRunState>) => steps(report(), { ...IDLE_SITEMAP_RUN, ...run })[4];
     expect(step(report(), 'sitemap').note).toBe('robots.txt has no Sitemap line, so the check tries /sitemap.xml and follows sitemap indexes.');

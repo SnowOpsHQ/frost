@@ -1,22 +1,24 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
-import { filterLinks, linkCounts, relFlags, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, filterLinks, linkCounts, relFlags, urlMayBeCut, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter, type LinkTypeFilter } from '@app/specs/seo-sidebar.spec';
 import { CopyIcon, SearchIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { destinationsUnchecked, linkGroups, linkMarkup, linkPath } from '../../links-view';
-import { formatCount, linkQuery } from '../../seo-view';
-import { sectionAnswer } from '../../sheet-view';
+import { formatCount, linkQuery, occurrences } from '../../seo-view';
+import { readScope, sectionAnswer } from '../../sheet-view';
 import { Chip, ChipGroup } from '../Chips';
 import { StatusMark } from '../StatusMark';
-import { auditRef, Flash, HighlightToggle, IssueList, UrlActions, useFlash } from './actions';
+import { auditRef, CutNote, Flash, HighlightToggle, IssueList, UrlActions, useFlash } from './actions';
 import { PageText } from './parts';
 import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the link check, its row status and "Broken only".
 import type { LinkCheckResult } from '@app/specs/seo-checks.spec';
 import { CHECKS_RULE_SPECS, IDLE_LINK_RUN } from '@app/specs/seo-checks.spec';
-import { checksFor, linkResultIndex } from '../../checks-view';
+import { checksFor, earlierFindings, linkResultIndex } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
+import { useFocusFallback, useSaid } from '../../hooks/usePanelParts';
 import { LinkChecks, LinkDestination } from './LinkChecks';
 import '../../seo-page.css';
 
@@ -40,11 +42,11 @@ const LinkRow = memo(function LinkRow({
   flash,
   result,
   checking,
-  place,
+  id,
   onOpened,
 }: {
-  /** Its place in the page's list, whatever the filters leave of it. */
-  readonly place: number;
+  /** Its address and which of the links to it (`occurrences`): the same link's in a later audit. */
+  readonly id: string;
   readonly onOpened: (row: SetExpanded) => void;
   readonly result: LinkCheckResult | undefined;
   readonly checking: boolean;
@@ -54,7 +56,7 @@ const LinkRow = memo(function LinkRow({
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
-  const [open, setOpen] = useKept(`link:${place}:${link.href}`, false);
+  const [open, setOpen] = useKept(`link:${id}`, false);
   // Open from before the panel was away: the row that closes when another opens.
   const wasOpen = useRef(open);
   useLayoutEffect(() => {
@@ -65,6 +67,7 @@ const LinkRow = memo(function LinkRow({
   const markup = linkMarkup(link);
   const path = linkPath(link.href);
   const target = link.target ? `target ${link.target}` : null;
+  const cut = urlMayBeCut(link.href);
   return (
     <>
       <tr className="links-row" data-testid="seo-link-row" data-kind={link.kind} data-rel={labels.join(' ')} data-open={open} data-status={result?.kind ?? ''}>
@@ -91,7 +94,7 @@ const LinkRow = memo(function LinkRow({
           </span>
         </td>
         <td>
-          <LinkDestination result={result} checking={checking} />
+          <LinkDestination result={result} checking={checking} cut={cut} />
         </td>
       </tr>
       {open ? (
@@ -113,6 +116,31 @@ const LinkRow = memo(function LinkRow({
                 </bdi>
               </p>
             ) : null}
+            <CutNote url={link.href} />
+            {link.text === '' && !link.target ? null : (
+              <dl className="links-full">
+                {link.text === '' ? null : (
+                  <>
+                    <dt>Text{link.text.length >= SNAPSHOT_LIMITS.maxAnchorChars ? ` (only the first ${formatCount(SNAPSHOT_LIMITS.maxAnchorChars)} characters were kept)` : ''}</dt>
+                    <dd>
+                      <bdi dir="auto" data-testid="seo-link-full-text">
+                        {link.text}
+                      </bdi>
+                    </dd>
+                  </>
+                )}
+                {link.target ? (
+                  <>
+                    <dt>Target</dt>
+                    <dd>
+                      <bdi dir="auto" data-testid="seo-link-full-target">
+                        {link.target}
+                      </bdi>
+                    </dd>
+                  </>
+                ) : null}
+              </dl>
+            )}
           </td>
         </tr>
       ) : null}
@@ -140,25 +168,37 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
   const filter: LinkFilter = { type, rel, query: linkQuery(query) };
   const counts = useMemo(() => linkCounts(list), [list]);
   const rows = useMemo(() => filterLinks(list, filter), [list, type, rel, filter.query]);
+  const reading = auditCoverage(audit).inputs.links;
   const unchecked = useMemo(() => destinationsUnchecked(list, page.links.total), [list, page.links.total]);
   const findings = audit.findings.filter((finding) => finding.category === 'links');
   const markup = findings.filter((finding) => !DESTINATION_RULES.has(finding.ruleId));
   const destinations = findings.filter((finding) => DESTINATION_RULES.has(finding.ruleId));
-  const linkRun = checksFor(useChecks(tab.id), tab.id)?.links ?? IDLE_LINK_RUN;
+  const checks = checksFor(useChecks(tab.id), tab.id);
+  const linkRun = checks?.links ?? IDLE_LINK_RUN;
+  const earlier = earlierFindings(audit.checkRuns, checks);
   const resultOf = useMemo(() => linkResultIndex(linkRun), [linkRun]);
   const [asked, setBrokenOnly] = useKept('links-broken', false);
   // Another page's run is idle: its filter goes with it.
   const brokenOnly = asked && linkRun.status !== 'idle';
   const shown = useMemo(() => (brokenOnly ? rows.filter((link) => resultOf(link)?.kind === 'broken') : rows), [brokenOnly, rows, resultOf]);
   const groups = useMemo(() => linkGroups(shown), [shown]);
-  // A row is its link: an open one stays that link's while a running check adds broken rows before it.
-  const places = useMemo(() => new Map(list.map((link, index) => [link, index])), [list]);
+  // A row is its link: an open one stays that link's while a running check, or a later audit, puts rows before it.
+  const ids = useMemo(() => {
+    const known = occurrences(list.map((link) => link.href));
+    return new Map(list.map((link, index) => [link, known[index]!]));
+  }, [list]);
   const all = shown.length === list.length;
+  const total = Math.max(page.links.total, list.length);
+  const matches = all ? `${formatCount(shown.length)} ${shown.length === 1 ? 'link' : 'links'}` : `${formatCount(shown.length)} of ${formatCount(list.length)} links match`;
+  const said = useSaid([type, rel, filter.query, brokenOnly].join(), matches);
+  const panel = useRef<HTMLDivElement>(null);
+  // The focused row went (filtered out, or the page dropped its link): the filter that is on takes the focus.
+  useFocusFallback(panel, () => panel.current?.querySelector<HTMLElement>(brokenOnly ? '[data-testid="seo-links-broken-only"]' : '[data-testid="seo-links-type"][aria-pressed="true"]'));
   return (
-    <div className="seo-links" data-testid="seo-links">
+    <div className="seo-links" data-testid="seo-links" ref={panel}>
       {markup.length > 0 ? (
         <SheetCard>
-          <SheetSection title="Link markup" answer={sectionAnswer({ findings: markup }, ['links'], 'Nothing to fix')} testId="seo-links-section">
+          <SheetSection title="Link markup" answer={sectionAnswer({ findings: markup }, ['links'], `Nothing to fix${readScope(reading, list.length, total)}`)} testId="seo-links-section">
             <IssueList findings={markup} />
           </SheetSection>
         </SheetCard>
@@ -170,7 +210,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
             <Chip
               key={value}
               pressed={type === value}
-              count={formatCount(value === 'all' ? counts.all : counts[value])}
+              count={`${formatCount(value === 'all' ? counts.all : counts[value])}${value === 'all' && total > list.length ? ` of ${formatCount(total)}` : ''}`}
               countTestId={value === 'all' ? 'seo-links-total-count' : `seo-links-count-${value}`}
               data-testid="seo-links-type"
               data-type={value}
@@ -218,17 +258,22 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
             ))}
           </select>
         </div>
-        {page.links.total > list.length ? (
+        {list.length > 0 && reading.read !== 'full' ? (
           <p className="links-note" data-testid="seo-links-capped">
-            Showing the first {formatCount(list.length)} of {formatCount(page.links.total)} links.
+            {total > list.length ? `Showing the first ${formatCount(list.length)} of ${formatCount(total)} links.` : 'The page was read in part: it may have more links.'}
           </p>
         ) : null}
         {/* With every link listed, the chips and the sites say it. */}
-        <p className={all ? 'visually-hidden' : 'links-note'} role="status" data-testid="seo-links-shown" data-count={shown.length}>
-          {all ? `${formatCount(shown.length)} ${shown.length === 1 ? 'link' : 'links'}` : `${formatCount(shown.length)} of ${formatCount(list.length)} links match`}
+        <p className={all ? 'visually-hidden' : 'links-note'} data-testid="seo-links-shown" data-count={shown.length}>
+          {matches}
         </p>
+        <span className="visually-hidden" role="status">
+          {said}
+        </span>
         {shown.length === 0 ? (
-          <p className="links-note">{list.length === 0 ? (page.links.total > 0 || page.partial ? 'No links in the part read.' : 'This page has no links.') : 'No links match these filters.'}</p>
+          <p className="links-note">
+            {list.length > 0 ? (brokenOnly && linkRun.status === 'running' ? 'No broken links so far.' : 'No links match these filters.') : total > 0 ? `Links not read. The page has ${formatCount(total)}.` : reading.read === 'full' ? 'This page has no links.' : 'No links in the part read.'}
+          </p>
         ) : (
           <table className="links-table" data-testid="seo-links-table" aria-label="Links">
             <thead>
@@ -246,7 +291,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
                   </th>
                 </tr>
                 {group.links.map((link) => (
-                  <LinkRow key={places.get(link)} place={places.get(link)!} onOpened={opened} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
+                  <LinkRow key={ids.get(link)} id={ids.get(link)!} onOpened={opened} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
                 ))}
               </tbody>
             ))}
@@ -259,15 +304,17 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
               <HighlightToggle tab={tab} mode="links" label="All links" testId="seo-highlight-links" />
               <HighlightToggle tab={tab} mode="internal" label="Internal" testId="seo-highlight-internal" />
               <HighlightToggle tab={tab} mode="external" label="External" testId="seo-highlight-external" />
-              {linkRun.results.some((result) => result.kind === 'broken') && <HighlightToggle tab={tab} mode="broken" label="Broken" testId="seo-highlight-broken" />}
+              {/* On while a new check has found none yet: it can still be turned off. */}
+              {(tab.highlight === 'broken' || linkRun.results.some((result) => result.kind === 'broken')) && <HighlightToggle tab={tab} mode="broken" label="Broken" testId="seo-highlight-broken" />}
             </div>
           </KeptDetails>
           <button
             type="button"
             className="seo-toggle"
             data-testid="seo-links-copy-csv"
-            disabled={shown.length === 0}
+            aria-disabled={shown.length === 0 || undefined}
             onClick={() => {
+              if (shown.length === 0) return;
               void actions
                 .copyLinksCsv(tab.id, auditRef(audit), filter, brokenOnly)
                 .then((copied) => flash(copied === null ? 'Nothing to copy' : `Copied ${formatCount(copied)} ${copied === 1 ? 'link' : 'links'} as CSV`));
@@ -284,6 +331,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
       <LinkChecks
         tab={tab}
         findings={destinations}
+        earlier={earlier}
         run={linkRun}
         unchecked={unchecked}
         brokenOnly={brokenOnly}

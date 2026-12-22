@@ -1,7 +1,9 @@
+import type { ComponentType } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { SITEMAP_ERROR_LABELS, type HreflangRunState, type SitemapFileReport, type SitemapRunState } from '@app/specs/seo-checks.spec';
-import { reciprocityText, reciprocityTone } from '../../checks-view';
+import { hreflangLine, hreflangRunSaid, reciprocityText, reciprocityTone, sitemapFacts, sitemapRunSaid } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
+import { useSaid } from '../../hooks/usePanelParts';
 import { GlobeIcon, SitemapIcon, StopIcon } from '../../icons';
 import { formatCount } from '../../seo-view';
 import { ChecksNotice } from './LinkChecks';
@@ -17,49 +19,56 @@ function fileState(file: SitemapFileReport): { label: string; tone: 'ok' | 'warn
   return { label: `${file.type === 'index' ? 'Index' : 'Sitemap'} · ${formatCount(file.entries)}`, tone: 'ok' };
 }
 
-function StartStop({ running, done, start, stop, label, testId }: { readonly running: boolean; readonly done: boolean; readonly start: () => void; readonly stop: () => void; readonly label: string; readonly testId: string }) {
-  return running ? (
-    <button type="button" className="seo-toggle" data-testid={`${testId}-stop`} onClick={stop}>
-      <StopIcon />
-      <span>Stop</span>
+/** One button, so the focus stays on it while the check starts, stops and ends. */
+function StartStop({ running, done, start, stop, label, Icon, testId }: { readonly running: boolean; readonly done: boolean; readonly start: () => void; readonly stop: () => void; readonly label: string; readonly Icon: ComponentType; readonly testId: string }) {
+  const Shown = running ? StopIcon : Icon;
+  return (
+    <button type="button" className={running ? 'seo-toggle' : 'seo-toggle seo-checks-start'} data-testid={running ? `${testId}-stop` : `${testId}-start`} onClick={running ? stop : start}>
+      <Shown />
+      <span>{running ? 'Stop' : done ? 'Check again' : label}</span>
     </button>
-  ) : (
-    <button type="button" className="seo-toggle seo-checks-start" data-testid={`${testId}-start`} onClick={start}>
-      <SitemapIcon />
-      <span>{done ? 'Check again' : label}</span>
-    </button>
+  );
+}
+
+/** What a check began and came to, said once each. */
+function Said({ status, text }: { readonly status: string; readonly text: string }) {
+  return (
+    <span className="visually-hidden" role="status">
+      {useSaid(status, text)}
+    </span>
   );
 }
 
 export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly run: SitemapRunState }) {
   const running = run.status === 'running';
   const checked = run.status !== 'idle';
+  const facts = sitemapFacts(run);
   return (
     <div className="seo-checks" data-testid="seo-sitemap-checks" data-status={run.status} data-listed={checked && !running ? String(run.listed) : undefined}>
       <ChecksNotice testId="seo-sitemap-checks-notice" />
       <div className="seo-panel-tools">
-        <StartStop running={running} done={checked} start={() => void checksActions.checkSitemaps(tab.id)} stop={() => void checksActions.stop(tab.id, 'sitemaps')} label="Check sitemaps" testId="seo-sitemap-checks" />
+        <StartStop running={running} done={checked} start={() => void checksActions.checkSitemaps(tab.id)} stop={() => void checksActions.stop(tab.id, 'sitemaps')} label="Check sitemaps" Icon={SitemapIcon} testId="seo-sitemap-checks" />
       </div>
+      <Said status={run.status} text={sitemapRunSaid(run)} />
       {checked ? (
         <>
           <dl className="seo-rows">
             <div className="seo-row">
               <dt className="seo-row-label">Files read</dt>
               <dd className="seo-row-value" data-testid="seo-sitemap-files-count">
-                {formatCount(run.files.length)}
-                {run.source === 'fallback' ? ' (no Sitemap line: tried /sitemap.xml)' : ''}
+                {facts.files}
               </dd>
             </div>
             <div className="seo-row">
               <dt className="seo-row-label">URLs listed</dt>
               <dd className="seo-row-value" data-testid="seo-sitemap-url-count">
-                {formatCount(run.urlCount)}
+                {facts.urls}
               </dd>
             </div>
             <div className="seo-row">
               <dt className="seo-row-label">lastmod</dt>
               <dd className="seo-row-value" data-testid="seo-sitemap-lastmod">
-                {run.lastmod.invalid + run.lastmod.future === 0 ? 'No problems' : `${formatCount(run.lastmod.invalid)} not valid, ${formatCount(run.lastmod.future)} in the future`}
+                {facts.lastmod}
               </dd>
             </div>
           </dl>
@@ -98,16 +107,21 @@ export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly r
                 ))}
             </ul>
           ) : null}
-          {running ? <p className="seo-checks-summary">Reading sitemaps…</p> : null}
+          {facts.notes.map((note) => (
+            <p key={note} className="seo-checks-summary" data-testid="seo-sitemap-note">
+              {note}
+            </p>
+          ))}
         </>
       ) : null}
     </div>
   );
 }
 
-export function HreflangChecks({ tab, run }: { readonly tab: TabState; readonly run: HreflangRunState }) {
+export function HreflangChecks({ tab, run, whole }: { readonly tab: TabState; readonly run: HreflangRunState; /** Every annotation of the page was read. */ readonly whole: boolean }) {
   const running = run.status === 'running';
   const checked = run.status !== 'idle';
+  const line = hreflangLine(run, whole);
   return (
     <div className="seo-checks seo-hreflang-checks" data-testid="seo-hreflang-checks" data-status={run.status}>
       <p className="seo-row-label seo-index-sub">
@@ -115,19 +129,14 @@ export function HreflangChecks({ tab, run }: { readonly tab: TabState; readonly 
       </p>
       <ChecksNotice testId="seo-hreflang-checks-notice" />
       <div className="seo-panel-tools">
-        {running ? (
-          <button type="button" className="seo-toggle" data-testid="seo-hreflang-checks-stop" onClick={() => void checksActions.stop(tab.id, 'hreflang')}>
-            <StopIcon />
-            <span>Stop</span>
-          </button>
-        ) : (
-          <button type="button" className="seo-toggle seo-checks-start" data-testid="seo-hreflang-checks-start" onClick={() => void checksActions.checkHreflang(tab.id)}>
-            <GlobeIcon />
-            <span>{checked ? 'Check again' : 'Check return links'}</span>
-          </button>
-        )}
+        <StartStop running={running} done={checked} start={() => void checksActions.checkHreflang(tab.id)} stop={() => void checksActions.stop(tab.id, 'hreflang')} label="Check return links" Icon={GlobeIcon} testId="seo-hreflang-checks" />
       </div>
-      {checked && run.alternates.length === 0 && !running ? <p className="seo-empty-line">No alternate other than this page to check.</p> : null}
+      <Said status={run.status} text={hreflangRunSaid(run, whole)} />
+      {line === null ? null : (
+        <p className="seo-checks-summary" data-testid="seo-hreflang-check-line">
+          {line}
+        </p>
+      )}
       {run.alternates.length > 0 ? (
         <ul className="seo-hreflang" data-testid="seo-hreflang-check-rows">
           {run.alternates.map((alternate, index) => (

@@ -147,6 +147,27 @@ describe('Search Console inspection card', () => {
     expect(fake.calls.filter((call) => call.path !== 'gsc.inspect')).toEqual([]);
   }, 30_000);
 
+  test('inspect-again-labels-the-earlier-answer', async () => {
+    await mount(gsc());
+    await click(button('inspect'));
+    const pill = () => cards()[0]!.querySelector<HTMLElement>('[data-testid="gsc-inspection-verdict-pill"]')!;
+    expect(pill().dataset.tone).toBe('ok');
+    expect(host.querySelector('[data-testid="gsc-inspection-earlier"]')).toBeNull();
+    // Google has not answered yet.
+    fake.answer = new Promise(() => undefined) as never;
+    const again = button('inspect-again')!;
+    again.focus();
+    await click(again);
+    expect(cards()[0]!.dataset.pending).toBe('true');
+    expect(pill().dataset.tone).toBe('muted');
+    expect(cards()[0]!.querySelector('[data-testid="gsc-inspection-earlier"]')!.textContent).toBe(GSC_INSPECTION_COPY.text.earlier);
+    expect(document.activeElement).toBe(again);
+    expect(again.getAttribute('aria-disabled')).toBe('true');
+    const sent = inspectCalls().length;
+    await click(again);
+    expect(inspectCalls()).toHaveLength(sent);
+  });
+
   test('inspect-again-sends-fresh', async () => {
     await mount(gsc());
     await click(button('inspect'));

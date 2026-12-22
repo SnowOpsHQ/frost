@@ -12,7 +12,7 @@ import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the Sitemaps check and hreflang return links.
 import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_HREFLANG_RUN, IDLE_SITEMAP_RUN } from '@app/specs/seo-checks.spec';
-import { checksFor } from '../../checks-view';
+import { checksFor, earlierFindings } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { HreflangChecks, SitemapChecks } from './SitemapChecks';
 // Phase 9 Task 4 (`gsc-inspection.feature.md`, Card): Google's view, read only on a click.
@@ -417,9 +417,11 @@ export function Indexability({
   const run = checks?.sitemaps ?? IDLE_SITEMAP_RUN;
   const url = tab?.url ?? audit.url;
   const inspection = useGscInspection(url);
-  const google = gscInspectionView({ gsc: inspection.status, url, entry: inspection.entry, now: Date.now() })?.index?.verdict;
+  const inspected = gscInspectionView({ gsc: inspection.status, url, entry: inspection.entry, now: Date.now() });
+  const google = inspected?.index?.verdict;
+  const earlier = earlierFindings(audit.checkRuns, checks);
   const { inputs, areas } = auditCoverage(audit);
-  const steps = indexPath(report, inputs, run, google?.known ? google.label : null);
+  const steps = indexPath(report, inputs, run, google?.known ? google.label : null, inspected?.pending);
   const whole = [inputs.status, inputs.robotsMeta, inputs.xRobots, inputs.robotsTxt, inputs.effectiveCanonical].every((input) => input.read === 'full');
   return (
     <div className="seo-index" data-testid="seo-indexability">
@@ -458,11 +460,11 @@ export function Indexability({
       />
       <GscInspectionCard kind="index" url={url} auditCanonical={report.canonical.effective} onInspection={shortcut && ((el) => shortcut('search-console', el, 'gsc-inspection'))} />
       {audit.findings.some((f) => CATEGORIES.some((category) => category === f.category) && f.ruleId !== 'robots-txt-no-sitemap') ? (
-        <PanelIssues audit={audit} categories={CATEGORIES} exclude="robots-txt-no-sitemap" clean="" testId="seo-index-issues" />
+        <PanelIssues audit={audit} categories={CATEGORIES} exclude="robots-txt-no-sitemap" clean="" earlier={earlier} testId="seo-index-issues" />
       ) : null}
       <SheetCard>
-        <SheetSection title="Language alternatives" answer={languagesAnswer(audit, areas.hreflang)} inline testId="seo-index-languages">
-          <Hreflang hreflang={report.hreflang} whole={areas.hreflang.read === 'full'}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</Hreflang>
+        <SheetSection title="Language alternatives" answer={languagesAnswer({ ...audit, findings: audit.findings.filter((finding) => !earlier.has(finding.ruleId)) }, areas.hreflang)} inline testId="seo-index-languages">
+          <Hreflang hreflang={report.hreflang} whole={areas.hreflang.read === 'full'}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} whole={areas.hreflang.read === 'full'} /> : null}</Hreflang>
         </SheetSection>
       </SheetCard>
       <Flash message={message} testId="seo-index-flash" />

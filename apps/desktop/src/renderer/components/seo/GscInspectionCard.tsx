@@ -225,13 +225,15 @@ export function GscInspectionCard({
     if (action === 'open-gsc-settings') requestSettings('search-console');
     else inspect(action === 'inspect-again');
   };
-  const { action, actionLabel } = view.copy;
+  const asking = view.state === 'inspecting';
+  // The button that was pressed stays while Google is asked: it has the focus.
+  const { action, actionLabel } = asking ? GSC_INSPECTION_COPY.states[view.pending ? 'ok' : 'idle'] : view.copy;
   return (
-    <section className="seo-section gsc-inspect" data-testid="gsc-inspection" data-kind={kind} data-state={view.state} data-pending={view.pending} aria-busy={view.state === 'inspecting'}>
+    <section className="seo-section gsc-inspect" data-testid="gsc-inspection" data-kind={kind} data-state={view.state} data-pending={view.pending} aria-busy={asking}>
       <header className="seo-section-head">
         <h3 className="seo-section-title">{GSC_INSPECTION_COPY.titles[kind]}</h3>
         {verdict?.known ? (
-          <Pill tone={VERDICT_TONE[verdict.label] ?? 'muted'} testId="gsc-inspection-verdict-pill">
+          <Pill tone={view.pending ? 'muted' : (VERDICT_TONE[verdict.label] ?? 'muted')} testId="gsc-inspection-verdict-pill">
             {verdict.label}
           </Pill>
         ) : null}
@@ -244,6 +246,11 @@ export function GscInspectionCard({
       <p className="gsc-inspect-message" data-testid="gsc-inspection-message">
         {view.copy.message}
       </p>
+      {view.pending ? (
+        <p className="gsc-inspect-message" data-testid="gsc-inspection-earlier">
+          {GSC_INSPECTION_COPY.text.earlier}
+        </p>
+      ) : null}
       <GscInspectionBody kind={kind} view={view} />
       {view.inspected ? (
         <p className="seo-note gsc-inspect-when" data-testid="gsc-inspection-when">
@@ -253,7 +260,7 @@ export function GscInspectionCard({
       {action !== null || view.canOpen ? (
         <div className="seo-panel-tools gsc-inspect-tools">
           {action !== null && actionLabel !== null ? (
-            <button type="button" className={action === 'inspect' ? 'panel-button panel-button-primary' : 'seo-toggle'} data-testid="gsc-inspection-action" data-action={action} onClick={() => act(action)}>
+            <button type="button" className={action === 'inspect' ? 'panel-button panel-button-primary' : 'seo-toggle'} data-testid="gsc-inspection-action" data-action={action} aria-disabled={asking || undefined} onClick={() => asking || act(action)}>
               {action === 'retry' || action === 'inspect-again' ? <ReloadIcon /> : null}
               <span>{actionLabel}</span>
             </button>

@@ -3,8 +3,9 @@ import type { TabState } from '@app/specs/browser.spec';
 import { CHECKS_VISIBILITY_NOTICE, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
 import { checksPaletteSources } from '../../checks-palette';
 import type { Tone } from '../../indexability-view';
-import { knownChecks, linkKindCounts, linkStatusText, linkTone, runSummary } from '../../checks-view';
+import { knownChecks, linkKindCounts, linkRunSaid, linkRunSummary, linkStatusText, linkTone, noBrokenNote } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
+import { useSaid } from '../../hooks/usePanelParts';
 import { LinksIcon, StopIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
@@ -30,29 +31,33 @@ export function ChecksNotice({ testId }: { readonly testId: string }) {
 
 const MARKS: Readonly<Record<Tone, StatusMarkStatus>> = { ok: 'pass', warn: 'warning', error: 'error', muted: 'unchecked' };
 
-/** What is known about a link's destination: "Not checked" until a check answered for it. */
-export function LinkDestination({ result, checking }: { readonly result: LinkCheckResult | undefined; readonly checking: boolean }) {
-  const tone = result ? linkTone(result.kind) : 'muted';
+/** What is known about a link's destination: "Not checked" until a check answered for it. `cut`: only the start of its address was kept, and the check asked for that. */
+export function LinkDestination({ result, checking, cut }: { readonly result: LinkCheckResult | undefined; readonly checking: boolean; readonly cut: boolean }) {
+  const tone = result && !cut ? linkTone(result.kind) : 'muted';
   return (
     <span className="links-status" data-testid="seo-link-status" data-status={result?.kind ?? (checking ? 'pending' : 'unchecked')} data-tone={tone}>
       <StatusMark status={MARKS[tone]} />
-      <span>{result ? linkStatusText(result) : checking ? 'Checking…' : 'Not checked'}</span>
+      <span>{result ? `${linkStatusText(result)}${cut ? ', for a cut address' : ''}` : checking ? 'Checking…' : 'Not checked'}</span>
     </span>
   );
 }
 
-export function LinkChecks({ tab, run, unchecked, findings, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly tab: TabState; readonly run: LinkRunState; /** The heading before a check ran. */ readonly unchecked: string; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
+export function LinkChecks({ tab, run, unchecked, findings, earlier, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly earlier: ReadonlySet<string>; readonly tab: TabState; readonly run: LinkRunState; /** The heading before a check ran. */ readonly unchecked: string; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
   const running = run.status === 'running';
   const counts = linkKindCounts(run);
   const checked = run.status !== 'idle';
   const noneBroken = counts.broken === 0 && !brokenOnly;
   const Icon = running ? StopIcon : LinksIcon;
+  const said = useSaid(run.status, linkRunSaid(run));
   return (
     <section className="seo-section links-check" data-testid="seo-link-checks" data-status={run.status}>
       <div className="links-check-bar">
-        <h3 className="links-check-title" data-testid="seo-link-checks-summary" aria-live="polite">
-          {checked ? runSummary(run.status, run.settled, run.total) : unchecked}
+        <h3 className="links-check-title" data-testid="seo-link-checks-summary">
+          {checked ? linkRunSummary(run) : unchecked}
         </h3>
+        <span className="visually-hidden" role="status">
+          {said}
+        </span>
         {/* One button, so the focus stays on it while the check starts, stops and ends. */}
         <button
           type="button"
@@ -80,7 +85,7 @@ export function LinkChecks({ tab, run, unchecked, findings, brokenOnly, onBroken
             data-testid="seo-links-broken-only"
             aria-pressed={brokenOnly}
             aria-disabled={noneBroken || undefined}
-            title={noneBroken ? 'No broken links found' : undefined}
+            title={noneBroken ? noBrokenNote(run) : undefined}
             onClick={() => {
               if (!noneBroken) onBrokenOnly(!brokenOnly);
             }}
@@ -89,7 +94,7 @@ export function LinkChecks({ tab, run, unchecked, findings, brokenOnly, onBroken
           </button>
         </div>
       ) : null}
-      {findings.length > 0 && <IssueList findings={findings} />}
+      {findings.length > 0 && <IssueList findings={findings} earlier={earlier} />}
     </section>
   );
 }

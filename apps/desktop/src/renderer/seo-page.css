@@ -13,6 +13,13 @@
   padding-inline: 9px;
 }
 
+/* Under an address the audit cut: why its actions are off. */
+.seo-url-cut {
+  flex-basis: 100%;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
 /* ---- Links ---------------------------------------------------------------------------------- */
 
 .links-find {
@@ -206,6 +213,24 @@ tbody + tbody > .links-site {
   margin: 0;
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+/* Its text and target whole: the row cuts them. */
+.links-full {
+  display: grid;
+  flex-basis: 100%;
+  gap: 2px;
+  min-width: 0;
+  max-height: 160px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.links-full dd {
+  margin: 0 0 var(--space-1);
+  color: var(--text);
 }
 
 /* Three columns leave a link a few letters in a narrow panel: what is known about it goes under it. */

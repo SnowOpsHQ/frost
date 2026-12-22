@@ -159,6 +159,17 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
   progress, or the run's result; beside it one button, Check links, Stop or Check again, that keeps the
   keyboard focus while it changes; the visibility notice under both, always. After a run: a count per
   outcome, "Broken only", and the check's own issues.
+- A heading counts the links a server was asked for: "Checked 3 of 4 links" when one was skipped or is
+  blocked by robots.txt, "No links checked" when all were. Why "Broken only" does nothing says how far that is
+  known ("No broken links so far", "among the 3 checked").
+- Sitemaps and return links say what was read: files read of those tried; URLs and `lastmod` "so far" or "in
+  what was read" until every sitemap was read whole, and nothing counted while none was; how many sitemaps were
+  left out; robots.txt not read. A run that failed, was stopped or was cancelled says so.
+- **Whose answer it is.** A check's findings come from the run the audit scored (`checkRuns`). While another
+  run shows (running, failed, or not scored yet) they are under "From the check before this one", and the closed
+  Language alternatives row leaves them out.
+- **Said once.** Each check has one live line: that it began, then its result. Progress and rows that come
+  and go while it runs are not announced; what a filter leaves is, when the reader changes the filter.
 - A link's destination is in its row: the status and why in words with a mark, "Checking…" while its
   run goes on, else "Not checked" (after a stop, for the ones not reached, too).
 - The sitemap check is a step on Indexability's path (`seo-indexability.feature.md`, Panel): what it will
@@ -167,6 +178,12 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 
 ## Panels and palette (`apps/desktop/src/renderer/__tests__/checks-view.test.ts`, `checks-palette.test.ts`)
 - `checks-view-labels` — status chips, tones and run summaries.
+- `check-summaries-count-what-was-asked` — skipped and blocked links are not "checked"; the broken-only reason per state.
+- `sitemap-facts-say-what-was-read` — per state: files read of those tried, URLs, `lastmod`, what was left out, robots.txt unread.
+- `return-links-line-says-why-none` — "No alternate other than this page to check" only when the run ended and the page's annotations were all read.
+- `findings-know-their-check` (also `page-panels.test.ts`, `checks-findings-from-the-run-before`) — a finding of a run other than the one shown is labelled.
+- `checks-say-their-result-once` (`page-panels.test.ts`) — start and result are announced, progress is not.
+- `check-buttons-keep-the-focus` (`page-panels.test.ts`) — Check sitemaps and Check return links are each one button that starts, stops and checks again.
 - `checks-view-result-index` — a row finds its result by target.
 - `palette-checks-actions` — Check links / sitemaps / hreflang open their panel and start; Stop only while running.
 - `checks-view-forgets-unwatched-tab` — a forgotten tab's last state is gone; other tabs keep theirs.
