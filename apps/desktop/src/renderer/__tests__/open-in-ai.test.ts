@@ -15,7 +15,7 @@ test('open-in-keeps-focus', async () => {
   const root = createRoot(host);
   try {
     const page = { tabId: 1, documentSeq: 2, url: 'https://www.google.com/search?q=tea' };
-    act(() => root.render(createElement(OpenInAi, { search: { page, query: 'tea' }, testId: 'serp-open-in' })));
+    act(() => root.render(createElement(OpenInAi, { search: { page, engine: 'google', query: 'tea' }, testId: 'serp-open-in' })));
     let answer = (_result: unknown) => undefined as void;
     openDestination.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
     const [button, other] = host.querySelectorAll('button');
@@ -24,7 +24,7 @@ test('open-in-keeps-focus', async () => {
     act(() => button!.click());
     expect([...host.querySelectorAll('button')].map((el) => [el.disabled, el.getAttribute('aria-disabled')])).toEqual([...host.querySelectorAll('button')].map(() => [false, 'true']));
     act(() => other!.click());
-    expect(openDestination).toHaveBeenCalledOnce();
+    expect(openDestination).toHaveBeenCalledExactlyOnceWith({ page, engine: 'google', query: 'tea' }, 'perplexity');
     expect(document.activeElement).toBe(button);
     await act(async () => answer({ status: 'opened', tabId: 3 }));
     expect(button!.getAttribute('aria-disabled')).toBeNull();

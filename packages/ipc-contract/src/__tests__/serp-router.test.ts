@@ -6,7 +6,7 @@
 // specs/serp-panels.feature.md (Open in an AI engine, Router)
 import { TRPCError } from '@trpc/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { AI_DESTINATION_IDS, type AiDestinationId, type OpenDestinationResult } from '@app/specs/ai-destinations.spec';
+import { AI_DESTINATION_IDS, type AiDestinationId, type OpenDestinationResult, type SearchSeen } from '@app/specs/ai-destinations.spec';
 import { WATCH_TIMEOUT_MS } from '@app/specs/browser.spec';
 import type { IntentAnswer, IntentEnableOutcome, IntentState } from '@app/specs/intent-classifier.spec';
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
@@ -54,7 +54,7 @@ function fakeSerp() {
             signal?.addEventListener('abort', () => resolve(probesState(5)));
           }),
     ),
-    openDestination: vi.fn((tabId: number, _destination: AiDestinationId, _query: string): OpenDestinationResult => (tabId === 1 ? { status: 'opened', tabId: 8 } : { status: 'refused', reason: 'no-search' })),
+    openDestination: vi.fn((tabId: number, _destination: AiDestinationId, _seen: SearchSeen): OpenDestinationResult => (tabId === 1 ? { status: 'opened', tabId: 8 } : { status: 'refused', reason: 'no-search' })),
   } satisfies SerpService;
   return { serp, push: (s: SerpTabState) => release?.(s), pushProbes: (s: ProbesState) => releaseProbes?.(s) };
 }
@@ -93,7 +93,7 @@ const VALID_INPUT: Record<string, unknown> = {
   runProbes: { page: PAGE },
   stopProbes: { tabId: 1 },
   watchProbes: { tabId: 1, sinceVersion: -1 },
-  openDestination: { page: PAGE, destination: 'perplexity', query: 'green tea' },
+  openDestination: { ...PAGE, destination: 'perplexity', engine: 'google', query: 'green tea' },
 };
 const PROCEDURES = Object.keys(VALID_INPUT);
 const untouched = (serp: ReturnType<typeof fakeSerp>['serp']) => {
@@ -212,23 +212,24 @@ describe('serp router', () => {
     // A foreign origin, window or frame is refused before the service is touched (also `serp-procedures-enforce-sender`).
     for (const origin of ['https://evil.com', 'https://www.perplexity.ai', 'null']) {
       const { serp } = fakeSerp();
-      expect((await errorOf(procedure(ctxFor(serp, origin), 'openDestination')({ page: PAGE, destination: 'perplexity', query: 'green tea' }))).code, origin).toBe(IPC_SENDER_ERROR_CODE);
+      expect((await errorOf(procedure(ctxFor(serp, origin), 'openDestination')({ ...PAGE, destination: 'perplexity', query: 'green tea' }))).code, origin).toBe(IPC_SENDER_ERROR_CODE);
       untouched(serp);
     }
-    // Strict input: a table id, the page and the search the user saw; never a URL or a host.
+    // Strict input: a table id, and what the user saw; never a URL or a host to open.
     const bad: unknown[] = [
-      { page: PAGE, query: 'tea' },
+      { ...PAGE, query: 'tea' },
       { destination: 'perplexity', query: 'tea' },
-      { page: PAGE, destination: 'perplexity' },
-      { page: PAGE, destination: 'perplexity', query: '' },
-      { tabId: 1, destination: 'perplexity', query: 'tea' },
-      { page: { ...PAGE, tabId: 0 }, destination: 'perplexity', query: 'tea' },
-      { page: { ...PAGE, tabId: '1' }, destination: 'perplexity', query: 'tea' },
-      { page: PAGE, destination: 'bing', query: 'tea' },
-      { page: PAGE, destination: 'Perplexity', query: 'tea' },
-      { page: PAGE, destination: 'https://evil.com/', query: 'tea' },
-      { page: PAGE, destination: 'perplexity', query: 'tea', url: 'https://evil.com/?q=x' },
-      { page: PAGE, destination: 'perplexity', query: 'tea', origin: 'https://evil.com' },
+      { page: PAGE, destination: 'perplexity', query: 'tea' },
+      { ...PAGE, destination: 'perplexity', query: '' },
+      { ...PAGE, destination: 'perplexity', engine: '' },
+      { ...PAGE, destination: 'perplexity', engine: 'https://evil.com' },
+      { ...PAGE, tabId: 0, destination: 'perplexity', query: 'tea' },
+      { ...PAGE, tabId: '1', destination: 'perplexity', query: 'tea' },
+      { ...PAGE, documentSeq: '1', destination: 'perplexity', query: 'tea' },
+      { ...PAGE, destination: 'bing', query: 'tea' },
+      { ...PAGE, destination: 'Perplexity', query: 'tea' },
+      { ...PAGE, destination: 'https://evil.com/', query: 'tea' },
+      { ...PAGE, destination: 'perplexity', query: 'tea', origin: 'https://evil.com' },
       {},
       undefined,
     ];
@@ -238,21 +239,33 @@ describe('serp router', () => {
       untouched(serp);
     }
     // Fails closed without the service.
-    expect((await errorOf(procedure(ctxFor(undefined), 'openDestination')({ page: PAGE, destination: 'chatgpt', query: 'green tea' }))).code).toBe(IPC_INTERNAL_ERROR_CODE);
+    expect((await errorOf(procedure(ctxFor(undefined), 'openDestination')({ ...PAGE, destination: 'chatgpt', query: 'green tea' }))).code).toBe(IPC_INTERNAL_ERROR_CODE);
     // Each table id reaches the service as it is; the answer is checked on the way out.
     for (const destination of AI_DESTINATION_IDS) {
       const { serp } = fakeSerp();
-      const answer = await procedure(ctxFor(serp), 'openDestination')({ page: PAGE, destination, query: 'green tea' });
+      const answer = await procedure(ctxFor(serp), 'openDestination')({ ...PAGE, destination, query: 'green tea' });
       expect(answer).toEqual({ status: 'opened', tabId: 8 });
       expect(OpenDestinationAnswerSchema.parse(answer)).toEqual(answer);
-      expect(serp.openDestination).toHaveBeenCalledWith(1, destination, 'green tea');
+      expect(serp.openDestination).toHaveBeenCalledWith(1, destination, { query: 'green tea' });
       expect(serp.openDestination).toHaveBeenCalledTimes(1);
     }
     const { serp } = fakeSerp();
     serp.openDestination.mockReturnValueOnce({ status: 'refused', reason: 'no-search' });
-    await expect(procedure(ctxFor(serp), 'openDestination')({ page: PAGE, destination: 'google-ai-mode', query: 'green tea' })).resolves.toEqual({ status: 'refused', reason: 'no-search' });
+    await expect(procedure(ctxFor(serp), 'openDestination')({ ...PAGE, destination: 'google-ai-mode', query: 'green tea' })).resolves.toEqual({ status: 'refused', reason: 'no-search' });
+    // Whatever is named must match: each part alone is enough to refuse, before the service is touched.
+    for (const other of [{ documentSeq: PAGE.documentSeq + 1 }, { url: 'https://www.example.com/account' }, { tabId: 2 }]) {
+      const { serp: never } = fakeSerp();
+      await expect(procedure(ctxFor(never), 'openDestination')({ tabId: 1, destination: 'perplexity', ...other })).resolves.toEqual({ status: 'refused', reason: 'search-changed' });
+      untouched(never);
+    }
+    // An address is compared as a page is: a fragment is the same page. The engine and the query go to the service to compare.
+    await procedure(ctxFor(serp), 'openDestination')({ ...PAGE, url: `${PAGE.url}#top`, destination: 'perplexity', engine: 'google', query: 'tea' });
+    expect(serp.openDestination).toHaveBeenLastCalledWith(1, 'perplexity', { engine: 'google', query: 'tea' });
+    // For now the tab and the destination alone still work, on the active tab only.
+    await expect(procedure(ctxFor(serp), 'openDestination')({ tabId: 1, destination: 'perplexity' })).resolves.toEqual({ status: 'opened', tabId: 8 });
+    expect(serp.openDestination).toHaveBeenLastCalledWith(1, 'perplexity', {});
     // An answer outside the schema never reaches the renderer.
     serp.openDestination.mockReturnValueOnce({ status: 'opened', tabId: 8, url: 'https://www.perplexity.ai/search?q=x' } as unknown as OpenDestinationResult);
-    expect((await errorOf(procedure(ctxFor(serp), 'openDestination')({ page: PAGE, destination: 'perplexity', query: 'green tea' }))).code).toBe('INTERNAL_SERVER_ERROR');
+    expect((await errorOf(procedure(ctxFor(serp), 'openDestination')({ ...PAGE, destination: 'perplexity', query: 'green tea' }))).code).toBe('INTERNAL_SERVER_ERROR');
   });
 });

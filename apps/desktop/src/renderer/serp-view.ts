@@ -41,13 +41,14 @@ export function searchParamFacts(params: SearchParams): SearchParamFact[] {
 
 export interface SearchShown {
   readonly page: PageRef;
+  readonly engine: string;
   readonly query: string;
 }
 /** The page and the search a reading is of: what "Open in" an AI engine is about (`null`: no search). */
 export function searchShown(state: SerpState): SearchShown | null {
-  const query = serpParams(state)?.query;
-  if (query == null || !('documentSeq' in state)) return null;
-  return { page: pageRefOf({ id: state.tabId, documentSeq: state.documentSeq, url: state.url }), query };
+  const params = serpParams(state);
+  if (params === null || !('documentSeq' in state)) return null;
+  return { page: pageRefOf({ id: state.tabId, documentSeq: state.documentSeq, url: state.url }), engine: params.engine, query: params.query };
 }
 
 /** The search parameters a state knows (`null` for a page that is no result page, or none validated). */

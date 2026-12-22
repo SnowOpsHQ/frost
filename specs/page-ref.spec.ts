@@ -46,9 +46,15 @@ export function samePage(a: PageRef, b: PageRef): boolean {
   return a.tabId === b.tabId && a.documentSeq === b.documentSeq && a.url === b.url;
 }
 
+/** Whether `now` is the page `named` tells of, by each part it names (`serp.openDestination` may leave some out for now). */
+export function namesPage(named: { readonly tabId: number; readonly documentSeq?: number; readonly url?: string }, now: PageRef): boolean {
+  return samePage({ tabId: named.tabId, documentSeq: named.documentSeq ?? now.documentSeq, url: named.url === undefined ? now.url : pageRefUrl(named.url) }, now);
+}
+
 /**
  * Every procedure that sends something about the page on screen out of frost because the user asked:
- * each takes the page as `page` (`PageRefSchema`) and does nothing when that is not the page main has.
+ * each takes the page as `page` (`PageRefSchema`; `serp.openDestination` its parts by name) and does
+ * nothing when that is not the page main has.
  * A new procedure of that kind belongs here; `page-sends-refuse-another-page` runs each of them.
  */
 export const PAGE_SEND_PROCEDURES = [

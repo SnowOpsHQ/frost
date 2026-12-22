@@ -9,7 +9,7 @@ import { browserShowing, PAGE } from './page-fixture';
 /** Each procedure's service call, what else its input takes, and what it answers when the page is another one. */
 const SENDS: Readonly<Record<PageSendProcedure, { readonly service: string; readonly call: string; readonly input: object; readonly sent: unknown; readonly refused: unknown }>> = {
   'browser.openTool': { service: 'browser', call: 'openTool', input: { tool: 'archive', queryShown: true }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'page-changed' } },
-  'serp.openDestination': { service: 'serp', call: 'openDestination', input: { destination: 'perplexity', query: 'tea' }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'search-changed' } },
+  'serp.openDestination': { service: 'serp', call: 'openDestination', input: { destination: 'perplexity', engine: 'google', query: 'tea' }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'search-changed' } },
   'serp.runProbes': { service: 'serp', call: 'runProbes', input: {}, sent: true, refused: false },
   'checks.checkLinks': { service: 'checks', call: 'checkLinks', input: {}, sent: true, refused: false },
   'checks.checkSitemaps': { service: 'checks', call: 'checkSitemaps', input: {}, sent: true, refused: false },
@@ -31,7 +31,7 @@ function run(path: PageSendProcedure, shown: ReturnType<typeof browserShowing> |
   };
   const [space, name] = path.split('.') as [string, string];
   const caller = appRouter.createCaller(ctx) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
-  return { send, answer: caller[space]![name]!({ ...input, ...(page === undefined ? {} : { page }) }) };
+  return { send, answer: caller[space]![name]!({ ...input, ...(path === 'serp.openDestination' ? (page as object) : page === undefined ? {} : { page }) }) };
 }
 
 describe('page refs', () => {
@@ -66,7 +66,8 @@ describe('page refs', () => {
       // Another tab is on screen. A skill is the exception: it works on its chat's tab, wherever that is.
       const behind = run(path, browserShowing(PAGE, { activeTabId: 9 }), PAGE);
       await expect(behind.answer, path).resolves.toEqual(path === 'agent.send' ? sent : refused);
-      // Never without the page, nor with half of one.
+      // Never without the page, nor with half of one (`serp.openDestination` names its parts itself: `serp-router.test.ts`).
+      if (path === 'serp.openDestination') continue;
       for (const page of [undefined, PAGE.url, { tabId: 1, url: PAGE.url }, { ...PAGE, title: 'x' }]) {
         const bad = run(path, browserShowing(), page);
         await expect(bad.answer, path).rejects.toMatchObject({ code: 'BAD_REQUEST' });

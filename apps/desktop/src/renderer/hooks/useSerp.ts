@@ -5,7 +5,7 @@ import type { PageRef } from '@app/specs/page-ref.spec';
 import type { SerpTabState } from '@app/specs/serp-service.schema';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { ipc } from '../ipc';
-import { rememberIntent, rememberSerp } from '../serp-view';
+import { rememberIntent, rememberSerp, type SearchShown } from '../serp-view';
 import { forgetProbes, rememberProbes } from '../visibility-view';
 
 // The SERP and Visibility panels' state (acceptance `serp-panels.feature.md`): `useSerp` long-polls
@@ -43,7 +43,7 @@ export const serpActions = {
   runProbes: (page: PageRef) => ipc.serp.runProbes.mutate({ page }).catch(() => false),
   stopProbes: (tabId: number) => ipc.serp.stopProbes.mutate({ tabId }).catch(() => false),
   // "Open in" an AI engine (Phase 10 Task 10): a table id, and the page and search the user saw, on the user's click or palette action.
-  openDestination: (page: PageRef, destination: AiDestinationId, query: string) => ipc.serp.openDestination.mutate({ page, destination, query }).catch(() => null),
+  openDestination: ({ page, engine, query }: SearchShown, destination: AiDestinationId) => ipc.serp.openDestination.mutate({ ...page, destination, engine, query }).catch(() => null),
 };
 
 /** A long-poll loop over `watch` for `tabId`, keeping the latest answer for that tab. */

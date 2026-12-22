@@ -46,7 +46,7 @@ export function OpenInAi({ search, testId }: { readonly search: SearchShown; rea
             onClick={() => {
               if (busy) return;
               setBusy(true);
-              void serpActions.openDestination(search.page, destination.id, search.query).then((result) => {
+              void serpActions.openDestination(search, destination.id).then((result) => {
                 setBusy(false);
                 flash(openDestinationMessage(destination, result));
               });

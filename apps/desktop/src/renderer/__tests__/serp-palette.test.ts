@@ -7,7 +7,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { AI_DESTINATION_NOTE, AI_SEARCH_DESTINATIONS, OPEN_DESTINATION_REFUSAL_MESSAGES, openDestinationMessage } from '@app/specs/ai-destinations.spec';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { FEATURE_PANEL_JUMPS } from '@app/specs/command-palette.spec';
-import type { PageRef } from '@app/specs/page-ref.spec';
+import type { SearchShown } from '../serp-view';
 import { INTENT_ENABLE_MESSAGES, INTENT_ENABLE_PROMPT, type IntentState } from '@app/specs/intent-classifier.spec';
 import { TRACK_REFUSAL_MESSAGES } from '@app/specs/serp-param-editor.spec';
 import { PACK_UPDATE_MESSAGES } from '@app/specs/serp-selector-pack.spec';
@@ -52,7 +52,7 @@ function setup(context: Partial<PaletteContext> = {}, known: Known = {}) {
     runProbes: vi.fn(async () => true),
     stopProbes: vi.fn(async () => true),
     openEditor: vi.fn(),
-    openDestination: vi.fn(async (_page: PageRef, _destination: string, _query: string) => ({ status: 'opened' as const, tabId: 11 })),
+    openDestination: vi.fn(async (_search: SearchShown, _destination: string) => ({ status: 'opened' as const, tabId: 11 })),
     knownSerp: () => known.serp,
     knownProbes: () => known.probes,
     knownIntent: () => known.intent,
@@ -241,7 +241,7 @@ describe('SERP palette actions', () => {
       expect(confirm.subject).toBe('tea');
       // Running it names the page, the table id and the search the question was about, for main to compare.
       await expect(Promise.resolve(item.run(ctx, confirm))).resolves.toBe(openDestinationMessage(destination, { status: 'opened', tabId: 11 }));
-      expect(api.openDestination).toHaveBeenLastCalledWith({ tabId: 3, documentSeq: 1, url: URL_A }, destination.id, 'tea');
+      expect(api.openDestination).toHaveBeenLastCalledWith({ page: { tabId: 3, documentSeq: 1, url: URL_A }, engine: 'google', query: 'tea' }, destination.id);
     }
     expect(api.openDestination).toHaveBeenCalledTimes(AI_SEARCH_DESTINATIONS.length);
     // Main's refusals and an IPC failure are reported.

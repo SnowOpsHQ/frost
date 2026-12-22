@@ -104,6 +104,15 @@ export const OPEN_DESTINATION_REFUSAL_MESSAGES: Readonly<Record<OpenDestinationR
   'no-tab': 'Couldn’t open a tab',
 };
 
+/**
+ * The search the user saw, for main to compare with the tab's own (`search-changed` when a part differs):
+ * never sent anywhere. Both are the reading's (`SearchParams.engine`, `.query`).
+ */
+export interface SearchSeen {
+  readonly engine?: string;
+  readonly query?: string;
+}
+
 /** `serp.openDestination`'s answer. */
 export type OpenDestinationResult = { readonly status: 'opened'; readonly tabId: number } | { readonly status: 'refused'; readonly reason: OpenDestinationRefusal };
 

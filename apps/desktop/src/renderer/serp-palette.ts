@@ -9,7 +9,7 @@ import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import type { PaletteContext, PaletteSource } from './palette/registry';
 import { serpEditorModel, trackView, type SerpEditorMode } from './serp-editor-view';
-import { serpParams } from './serp-view';
+import { serpParams, type SearchShown } from './serp-view';
 
 // The SERP and Visibility panels in the command palette (acceptance `serp-panels.feature.md`,
 // Command palette; `command-palette.spec.ts`, Registration API, `FEATURE_PANEL_JUMPS`): both panels'
@@ -36,7 +36,7 @@ export interface SerpPaletteApi {
   /** Asks the SERP panel of the tab to open its editor or its project picker (`requestSerpEditor`). */
   openEditor(tabId: number, mode: SerpEditorMode): void;
   /** `serp.openDestination`: a table id, and the page and search the user saw, for main to compare; `null` on an IPC failure. */
-  openDestination(page: PageRef, destination: AiDestinationId, query: string): Promise<OpenDestinationResult | null>;
+  openDestination(search: SearchShown, destination: AiDestinationId): Promise<OpenDestinationResult | null>;
   /** The last SERP state the chrome saw for a tab (`undefined`: none yet). */
   knownSerp(tabId: number): SerpTabState | undefined;
   /** The last probes state the chrome saw for a tab. */
@@ -58,10 +58,10 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
     const known = api.knownSerp(ctx.tab.id);
     return known?.tabId === ctx.tab.id ? known : undefined;
   };
-  /** The words of the active tab's search, as the chrome last saw them (`null`: it shows none). */
-  const searchOf = (ctx: PaletteContext): string | null => {
+  /** The active tab's search, as the chrome last saw it (`null`: it shows none). */
+  const searchOf = (ctx: PaletteContext) => {
     const known = serpOf(ctx);
-    return (known && serpParams(known.serp)?.query) ?? null;
+    return known ? serpParams(known.serp) : null;
   };
   return [
     {
@@ -171,9 +171,13 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
         icon: 'external',
         detail: () => `Sends this search’s query to ${aiDestinationHost(destination)}`,
         available: (ctx) => onWebPage(ctx.tab) && searchOf(ctx) !== null,
-        confirm: (ctx) => ({ message: `Open this search in ${destination.label}?`, note: AI_DESTINATION_NOTE, confirmLabel: 'Open', subject: searchOf(ctx) ?? '' }),
+        confirm: (ctx) => ({ message: `Open this search in ${destination.label}?`, note: AI_DESTINATION_NOTE, confirmLabel: 'Open', subject: searchOf(ctx)?.query ?? '' }),
         // Main reads the tab's own query and builds the URL from the table, if this is still the page and the search asked about.
-        run: async (ctx, answered) => openDestinationMessage(destination, await api.openDestination(pageRefOf(ctx.tab!), destination.id, answered?.subject ?? searchOf(ctx) ?? '')),
+        run: async (ctx, answered) => {
+          const search = searchOf(ctx);
+          if (search === null) return openDestinationMessage(destination, { status: 'refused', reason: 'no-search' });
+          return openDestinationMessage(destination, await api.openDestination({ page: pageRefOf(ctx.tab!), engine: search.engine, query: answered?.subject ?? search.query }, destination.id));
+        },
       }),
     ),
     {

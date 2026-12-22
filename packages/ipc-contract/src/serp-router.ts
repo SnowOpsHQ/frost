@@ -112,5 +112,8 @@ export const serpRouter = router({
     .use(requireSerp)
     .input(OpenDestinationInputSchema)
     .output(OpenDestinationAnswerSchema)
-    .mutation(({ ctx, input }) => (onPage(ctx, input.page) ? ctx.serp.openDestination(input.page.tabId, input.destination, input.query) : { status: 'refused' as const, reason: 'search-changed' as const })),
+    .mutation(({ ctx, input }) => {
+      const { tabId, documentSeq, url, destination, ...seen } = input;
+      return onPage(ctx, { tabId, documentSeq, url }) ? ctx.serp.openDestination(tabId, destination, seen) : { status: 'refused' as const, reason: 'search-changed' as const };
+    }),
 });
