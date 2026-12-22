@@ -317,7 +317,8 @@ input {
 }
 
 .tab-label {
-  flex: 1;
+  /* TAB_AUDIT_MIN_LABEL_PX: the tab's audit result shrinks before it (chrome.css). */
+  flex: 1 1 32px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

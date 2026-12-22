@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
-import { ZOOM_FACTORS } from '@app/specs/page-commands.spec';
+import { ZOOM_FACTORS, ZOOM_TOLERANCE } from '@app/specs/page-commands.spec';
 import type { RenderNotesToggle } from '@app/specs/render-profile.spec';
 import { NOTICE_MESSAGES, UNRESPONSIVE_STATUS, type NoticeKind } from '@app/specs/tabs.spec';
 import type { Connection } from '../hooks/usePing';
@@ -80,8 +80,8 @@ function PageSecurity({ security }: { readonly security: 'secure' | 'insecure' }
 
 /** The page's zoom, a step down and a step up (`page-commands.feature.md`, Zoom). */
 function PageZoom({ zoom }: { readonly zoom: number }) {
-  const least = zoom <= ZOOM_FACTORS[0];
-  const most = zoom >= ZOOM_FACTORS[ZOOM_FACTORS.length - 1]!;
+  const least = zoom <= ZOOM_FACTORS[0] + ZOOM_TOLERANCE;
+  const most = zoom >= ZOOM_FACTORS[ZOOM_FACTORS.length - 1]! - ZOOM_TOLERANCE;
   return (
     <div className="status-group status-zoom" role="group" aria-label="Page zoom">
       <button type="button" aria-label="Zoom out" title="Zoom out" aria-disabled={least || undefined} onClick={() => void (least ? undefined : actions.pageCommand('zoom-out'))}>

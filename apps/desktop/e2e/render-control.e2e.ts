@@ -12,6 +12,8 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { SETTINGS_BUTTON } from '@app/specs/account-settings.spec';
 import { BROWSER_MENU_IDS } from '@app/specs/browser-menu.spec';
 import type { TabOverrides } from '@app/specs/render-profile.spec';
+import { BROWSE_PARTITION } from '@app/specs/browser.spec';
+import { STATUS_BAR_FOLD_PX, TAB_AUDIT_MIN_LABEL_PX } from '@app/specs/tabs.spec';
 import { PALETTE_TOO_SHORT_MESSAGE } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { PAGE_MIN_WIDTH } from '@app/specs/seo-sidebar.spec';
@@ -400,6 +402,94 @@ test('status-bar-fits-the-narrowest-window', async () => {
   expect(layout.groups).toBe(5);
   for (const gap of layout.gaps) expect(gap).toBeGreaterThan(0);
   expect(layout.whole).toBe(true);
+});
+
+/** An https page answered inside the app (nothing reaches the network), with errors and warnings to fix. */
+async function openSecurePage(): Promise<void> {
+  await app.evaluate(({ session }, partition) => {
+    session.fromPartition(partition).protocol.handle('https', () => new Response('<!doctype html><html><head><meta name="robots" content="noindex"></head><body><h2>x</h2></body></html>', { headers: { 'Content-Type': 'text/html' } }));
+  }, BROWSE_PARTITION);
+  await h.go('https://render.frost-e2e.net/a');
+  await expect.poll(async () => (await r.activeTabState()).loading).toBe(false);
+}
+
+test('status-bar-keeps-the-crawler-tag-and-the-connection', async () => {
+  await openSecurePage();
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
+  await r.setOverrides({ cookies: true });
+  await expect(page.getByTestId(RC.crawler)).toBeVisible();
+  await expect(page.getByTestId('status-tab-overrides')).toBeVisible();
+  await expect(page.getByTestId('status-finding')).toHaveCount(2);
+  for (const width of [NARROW_WINDOW.width, 700, STATUS_BAR_FOLD_PX.words - 1, STATUS_BAR_FOLD_PX.words, STATUS_BAR_FOLD_PX.labels - 1, STATUS_BAR_FOLD_PX.labels]) {
+    await viewportWidth(width);
+    const facts = await page.evaluate((crawler) => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const parts = [...document.querySelectorAll('.status-bar .status-group, .status-bar .status-render-profile')].map((el) => el.getBoundingClientRect());
+      const tag = box(`[data-testid="${crawler}"]`);
+      const chip = box('[data-testid="status-render-profile"]');
+      return {
+        // How far each part starts after the one before it, and how far the last ends inside the window.
+        gaps: parts.slice(1).map((part, i) => part.left - parts[i]!.right),
+        connection: innerWidth - box('.connection').right,
+        // The chip clips what is inside it.
+        tag: chip.right - tag.right,
+        words: getComputedStyle(document.querySelector('.status-audited')!).display !== 'none',
+        labels: getComputedStyle(document.querySelector('.status-label')!).display !== 'none',
+        chips: [...document.querySelectorAll('.status-render-profile')].map((el) => el.getBoundingClientRect().width),
+      };
+    }, RC.crawler);
+    expect(Math.min(...facts.gaps), `the parts apart at ${width}`).toBeGreaterThan(0);
+    expect(facts.connection, `the connection on screen at ${width}`).toBeGreaterThanOrEqual(0);
+    expect(facts.tag, `the crawler tag whole at ${width}`).toBeGreaterThan(0);
+    // Each chip keeps some of its text.
+    expect(Math.min(...facts.chips), `the chips at ${width}`).toBeGreaterThan(40);
+    expect([facts.words, facts.labels], `the words and the labels at ${width}`).toEqual([width >= STATUS_BAR_FOLD_PX.words, width >= STATUS_BAR_FOLD_PX.labels]);
+  }
+});
+
+test('tab-audit-result-gives-way-to-the-badges', async () => {
+  await openPage('/a');
+  await r.applyProfile({ device: 'none', userAgent: 'googlebot-smartphone' });
+  await expect(h.activeTab().getByTestId('tab-render-profile')).toBeVisible();
+  await expect(h.activeTab().locator('.tab-audit-count')).toBeVisible();
+  // Every badge set, from the active tab's minimum to its preferred width. (The location badge as
+  // TabStrip draws it: a real one needs a proxy, location.e2e.ts.)
+  const seen = await h.activeTab().evaluate((main) => {
+    const tab = main.closest<HTMLElement>('.tab')!;
+    const audit = main.querySelector<HTMLElement>('.tab-audit')!;
+    const count = main.querySelector<HTMLElement>('.tab-audit-count')!;
+    const profile = main.querySelector<HTMLElement>('.tab-profile')!;
+    const location = document.createElement('span');
+    location.className = 'tab-location';
+    location.textContent = 'Los Angeles';
+    count.textContent = '12';
+    const out: { badges: string; width: number; shown: string[]; over: number; label: number }[] = [];
+    for (const badges of ['none', 'profile', 'location', 'both']) {
+      profile.style.setProperty('display', badges === 'profile' || badges === 'both' ? 'grid' : 'none');
+      if (badges === 'location' || badges === 'both') profile.before(location);
+      for (let width = 122; width <= 224; width += 1) {
+        tab.style.setProperty('flex', `0 0 ${width}px`);
+        const clip = audit.getBoundingClientRect();
+        // What of the result is drawn: a part inside the result's own box, which clips the rest.
+        const drawn = [audit.querySelector('.status-mark')!, count].map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0 && (getComputedStyle(audit).overflowY === 'visible' || box.top < clip.bottom));
+        out.push({
+          badges,
+          width,
+          shown: ['mark', 'number'].slice(0, drawn.length),
+          over: Math.max(-1, ...drawn.map((box) => Math.max(box.right - tab.querySelector('.tab-close')!.getBoundingClientRect().left, getComputedStyle(audit).overflowY === 'visible' ? -1 : box.right - clip.right - 0.5))),
+          label: main.querySelector('.tab-label')!.getBoundingClientRect().width,
+        });
+      }
+    }
+    return out;
+  });
+  // Never over the close button, never cut, and never at the cost of the tab's name.
+  expect(seen.filter((at) => at.over > 0)).toEqual([]);
+  expect(seen.filter((at) => at.shown.length > 0 && at.label < TAB_AUDIT_MIN_LABEL_PX - 0.5)).toEqual([]);
+  // At its preferred width a tab with either badge still shows the whole result; the number goes before the mark.
+  const at = (badges: string, width: number) => seen.find((one) => one.badges === badges && one.width === width)!.shown;
+  for (const badges of ['none', 'profile', 'location']) expect(at(badges, 224), badges).toEqual(['mark', 'number']);
+  expect(at('location', 165)).toEqual([]);
 });
 
 test('notes-open-rule-across-a-tab-switch', async () => {

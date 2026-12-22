@@ -62,7 +62,7 @@ Phase 1 usable-browser gaps. Each scenario maps to one named test.
 ## Zoom (`apps/desktop/src/main/browser/__tests__/zoom.test.ts`)
 - **Scenario: zoom-steps-through-factors** — `stepZoom(factor, direction)`: in and out move to the
   neighbouring `ZOOM_FACTORS` entry (from a factor between two entries, to the next one in that
-  direction), clamped at both ends; reset is `DEFAULT_ZOOM`.
+  direction; within `ZOOM_TOLERANCE` of one counts as that one), clamped at both ends; reset is `DEFAULT_ZOOM`.
 
 ## Controller (`apps/desktop/src/main/browser/__tests__/controller.test.ts`, "page commands")
 - **Scenario: page-commands-act-on-active-tab** — `runPageCommand`: reload → `reload()`, hard

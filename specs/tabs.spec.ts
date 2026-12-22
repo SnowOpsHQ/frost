@@ -121,6 +121,20 @@ export const TAB_TRACK = { selector: ".page-header:not([data-mode='custom'])::be
 export const TAB_AUDIT_MIN_WIDTH = { mark: 100, number: 120 } as const;
 
 /**
+ * The name's room (CSS px) a tab's audit result leaves whatever stands beside it: a location badge is as wide
+ * as its label, so there the result gives way by the room left, the number first, then the mark.
+ */
+export const TAB_AUDIT_MIN_LABEL_PX = 32;
+
+/**
+ * The status bar's folds (CSS px of the chrome): under `labels` the SEO Devtools, Feedback and "Connected" labels
+ * drop to their icons, under `words` the findings', the audit time's and the security's words. Each is what the
+ * groups need unfolded (about 930 and 725px, a two-digit count and a dated audit included) plus 270px for both
+ * Render Chips, which keeps the crawler tag whole.
+ */
+export const STATUS_BAR_FOLD_PX = { labels: 1200, words: 1000 } as const;
+
+/**
  * The page header's least width (CSS px): its padding (`TAB_LAYOUT.listStart` and `--space-1`), the
  * tablist at its least (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `TAB_LAYOUT.listPadding`), the `--space-1` gap and
  * New tab (`--h-chip`): 170.

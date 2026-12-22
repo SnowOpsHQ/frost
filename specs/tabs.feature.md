@@ -2,7 +2,7 @@
 
 Spec: `specs/tabs.spec.ts` (`MAX_TABS`, `NEW_TAB_LABEL`, `NOTICE_MESSAGES`, `NOTICE_DISPLAY_MS`,
 `TAB_SHORTCUT_COUNT`, `RESERVED_TAB_SHORTCUTS`, `CHROME_ROW`, `PAGE_HEADER`, `CHROME_ROW_HEIGHT_PX`,
-`PAGE_HEADER_HEIGHT_PX`, `TAB_TRACK`, `TAB_AUDIT_MIN_WIDTH`, `ADDRESS_AUDIT`, `TAB_MIN_WIDTH_PX`, `ACTIVE_TAB_MIN_WIDTH_PX`, `ADDRESS_MIN_WIDTH_PX`, `TYPICAL_ORIGIN`,
+`PAGE_HEADER_HEIGHT_PX`, `TAB_TRACK`, `TAB_AUDIT_MIN_WIDTH`, `TAB_AUDIT_MIN_LABEL_PX`, `STATUS_BAR_FOLD_PX`, `ADDRESS_AUDIT`, `TAB_MIN_WIDTH_PX`, `ACTIVE_TAB_MIN_WIDTH_PX`, `ADDRESS_MIN_WIDTH_PX`, `TYPICAL_ORIGIN`,
 `ADDRESS_MAX_WIDTH_PX`, `CHROME_ROW_FIXED_PX`, `CHROME_ROW_MIN_FIT_PX`, `CHROME_MIN_CONTENT_WIDTH_PX`; Zod-free so the chrome can import it),
 `specs/title-bar.spec.ts` (`TRAFFIC_LIGHT_POSITION`, `TRAFFIC_LIGHTS_ZONE_PX`, `CAPTION_BUTTONS_WIDTH_PX`,
 `WINDOW_DRAG_STRIP_PX`, `TITLE_BAR_OVERLAY_HEIGHT_PX`, `TITLE_BAR_OVERLAY_COLOURS`, `chromeRowInset`,
@@ -46,7 +46,10 @@ Phase 1 Task 2. Each scenario maps to one named test.
   number to fix (none for a pass). Its words (", 3 to fix", ", nothing to fix") end the tab's accessible
   name at every width; the tooltip stays the label. A tab without a summary shows nothing: a background tab
   is never audited for this. Hovering a background tab gives its place to the ×. It folds with the tab
-  (`TAB_AUDIT_MIN_WIDTH`): the number first, then the mark, so the minimum widths keep their label.
+  (`TAB_AUDIT_MIN_WIDTH`): the number first, then the mark, so the minimum widths keep their label. Beside a
+  location or profile badge it folds sooner, in the same order, by the room left: it never takes the label
+  under `TAB_AUDIT_MIN_LABEL_PX` or reaches the × (e2e `tab-audit-result-gives-way-to-the-badges`,
+  `render-control.e2e.ts`).
   (`tab-shows-its-audit-result`, e2e `audit-result-follows-the-page`)
 - **The chrome row** (`CHROME_ROW`): the toolbar is one row, `CHROME_ROW_HEIGHT_PX` (Signal's
   `--h-chrome`) high, on `--bg-window`, that never wraps or grows. The Navigation Group begins after the native controls inset
@@ -449,7 +452,8 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   `--active-tab-min`; the tablist scrolls sideways, is at least `--one-tab` wide, is the header's height
   plus `--space-1`, padded `--space-1 --space-1 --space-3` with `--space-1` of scroll padding, sets its
   tabs centrally (`align-items: center`), and `--h-chip + 2 × --space-2` is `PAGE_HEADER_HEIGHT_PX`; the
-  track is `TAB_TRACK`, and a tab's audit result folds at `TAB_AUDIT_MIN_WIDTH`;
+  track is `TAB_TRACK`, and a tab's audit result folds at `TAB_AUDIT_MIN_WIDTH` and, clipped, shrinks before its
+  label's `TAB_AUDIT_MIN_LABEL_PX`; the status bar folds at `STATUS_BAR_FOLD_PX`;
   New tab is `--h-chip` high; the tablist grows into the header's free room (`flex: 1 1 0`) and each tab
   is `flex: 0 1 224px`, so tabs share it equally up to 224px; `TAB_LAYOUT` and
   `PAGE_HEADER_LEAST_WIDTH_PX` are those tokens' sums.

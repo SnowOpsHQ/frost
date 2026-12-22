@@ -9,7 +9,7 @@ import { expect, test } from 'vitest';
 import { SIGNAL_TOKENS } from '@app/specs/design-tokens.spec';
 import { DEVICE_FIT_INSET } from '@app/specs/render-profile.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
-import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, ADDRESS_MIN_WIDTH_PX, TAB_AUDIT_MIN_WIDTH, TAB_LAYOUT, TAB_TRACK, PAGE_HEADER_HEIGHT_PX, PAGE_HEADER_LEAST_WIDTH_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
+import { ACTIVE_TAB_MIN_WIDTH_PX, ADDRESS_MAX_WIDTH_PX, ADDRESS_MIN_WIDTH_PX, STATUS_BAR_FOLD_PX, TAB_AUDIT_MIN_LABEL_PX, TAB_AUDIT_MIN_WIDTH, TAB_LAYOUT, TAB_TRACK, PAGE_HEADER_HEIGHT_PX, PAGE_HEADER_LEAST_WIDTH_PX, TAB_MIN_WIDTH_PX } from '@app/specs/tabs.spec';
 import { TITLE_BAR_OVERLAY_COLOURS, WINDOW_DRAG_STRIP_PX } from '@app/specs/title-bar.spec';
 import {
   NARROW_PANEL_WRAPS,
@@ -214,6 +214,18 @@ test('tabs-share-one-track', () => {
   expect(folds).toEqual([
     [`width < ${TAB_AUDIT_MIN_WIDTH.number}px`, ['.tab-audit-count']],
     [`width < ${TAB_AUDIT_MIN_WIDTH.mark}px`, ['.tab-audit']],
+  ]);
+  // Beside a badge the result gives way by the room left, before the label does, and clips what wrapped.
+  expect(rule('styles.css', '.tab-label')).toContain(`flex: 1 1 ${TAB_AUDIT_MIN_LABEL_PX}px;`);
+  const audit = rule('chrome.css', '.tab-audit');
+  for (const declaration of ['flex: 0 9999 auto;', 'flex-wrap: wrap;', 'min-width: 0;', 'overflow: clip;']) expect(audit).toContain(declaration);
+});
+
+test('status-bar-folds', () => {
+  const folds = containerBlocks('chrome.css', 'chrome').map(({ condition, rules: inside }) => [condition, [...inside.keys()]]);
+  expect(folds).toEqual([
+    [`width < ${STATUS_BAR_FOLD_PX.labels}px`, ['.status-label']],
+    [`width < ${STATUS_BAR_FOLD_PX.words}px`, ['.status-finding-word', '.status-audited', '.status-security-word']],
   ]);
 });
 

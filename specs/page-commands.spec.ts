@@ -55,6 +55,8 @@ export const UNRESERVED_PAGE_SHORTCUTS = {
  */
 export const ZOOM_FACTORS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5] as const;
 export const DEFAULT_ZOOM = 1;
+/** Within this of a factor counts as that factor, for a step and at either end (Chromium hands back a float: 4.999999999999999). */
+export const ZOOM_TOLERANCE = 1e-3;
 
 /** Fixed labels of the page context menu (frost's own strings, never page text). */
 export const CONTEXT_MENU_LABELS = {

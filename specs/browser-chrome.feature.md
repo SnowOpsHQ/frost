@@ -33,15 +33,18 @@ items of one pill. In DOM, Tab and visual order (`renderer/__tests__/status-bar.
 - **Zoom** (`page-commands.feature.md`), for a page only.
 - **Feedback** (`feedback.feature.md`) and the IPC connection indicator (`data-testid="ping"`, Phase 0)
   share the last pill, in the corner.
-- **Narrow.** Under 1080px of chrome the labels of SEO Devtools, Feedback and "Connected" drop to their
-  icons ("Connecting…" and "Disconnected" stay in words); under 700px a finding keeps its mark and number,
-  the audit its arrow and the connection's security its icon. Names and tooltips never change.
+- **Narrow** (`STATUS_BAR_FOLD_PX`). Under 1200px of chrome the labels of SEO Devtools, Feedback and "Connected" drop to their
+  icons ("Connecting…" and "Disconnected" stay in words); under 1000px a finding keeps its mark and number,
+  the audit its arrow and the connection's security its icon. Names and tooltips never change. So with both
+  Render Chips showing, the crawler tag is whole and the connection indicator on screen from
+  `NARROW_WINDOW` up (e2e `status-bar-keeps-the-crawler-tag-and-the-connection`, `render-control.e2e.ts`).
 - **Scenario: status-bar-page-group** — the counts and marks, the pass, no pill without a summary; a click
   on a finding asks for Overview; the arrow runs the audit once until main answers.
 - **Scenario: status-bar-messages** — each message replaces the page's pills; an empty tab says "Ready" and
   has no zoom.
 - **Scenario: status-bar-devtools-switch** — `aria-pressed` follows the drawer; a click asks it to toggle.
-- **Scenario: status-bar-zoom-steps** — the value, the two commands, each unavailable at its end.
+- **Scenario: status-bar-zoom-steps** — the value, the two commands, each unavailable at its end (within `ZOOM_TOLERANCE`, as
+  `stepZoom` counts it).
 
 ## Tab view factory — `createTabView()` (`apps/desktop/src/main/browser/__tests__/tab-view.test.ts`)
 `window.ts` is on the Semgrep `webcontents-factory` allowlist; prefs are literals there so

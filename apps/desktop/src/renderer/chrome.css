@@ -120,15 +120,35 @@
   content: '';
 }
 
+/* It gives way before the label's TAB_AUDIT_MIN_LABEL_PX (styles.css), however wide a badge before it is:
+   what does not fit wraps under its one line, the number first, then the mark, and is clipped there. The
+   strut is the gap before the mark, inside the box so that it goes too. */
 .tab-audit {
-  display: inline-flex;
-  flex: none;
+  display: flex;
+  flex: 0 9999 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
   align-items: center;
-  gap: var(--space-1);
+  row-gap: var(--space-1);
+  min-width: 0;
+  height: var(--space-5);
+  margin-inline-start: calc(-1 * var(--space-3));
+  overflow: clip;
+  overflow-clip-margin: 1px;
   color: var(--text-muted);
   font: var(--text-micro);
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
+}
+
+.tab-audit::before {
+  width: var(--space-3);
+  height: 100%;
+  content: '';
+}
+
+.tab-audit-count {
+  margin-inline-start: var(--space-1);
 }
 
 /* The × takes its place. */
@@ -275,13 +295,14 @@
   margin-inline-start: 0;
 }
 
-@container chrome (width < 1080px) {
+/* STATUS_BAR_FOLD_PX: what the groups need beside both Render Chips. */
+@container chrome (width < 1200px) {
   .status-label {
     display: none;
   }
 }
 
-@container chrome (width < 700px) {
+@container chrome (width < 1000px) {
   .status-finding-word,
   .status-audited,
   .status-security-word {

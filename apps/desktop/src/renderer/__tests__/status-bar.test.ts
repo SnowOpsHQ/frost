@@ -117,7 +117,16 @@ test('status-bar-zoom-steps', () => {
   show({ zoom: 0.25 });
   act(() => button('Zoom out').click());
   expect(button('Zoom out').getAttribute('aria-disabled')).toBe('true');
+  // Chromium's float for either end is that end too, as in `stepZoom`.
+  show({ zoom: 4.999999999999999 });
+  act(() => button('Zoom in').click());
+  expect(button('Zoom in').getAttribute('aria-disabled')).toBe('true');
+  show({ zoom: 0.25000000000000006 });
+  act(() => button('Zoom out').click());
+  expect(button('Zoom out').getAttribute('aria-disabled')).toBe('true');
   expect(calls.pageCommand).not.toHaveBeenCalled();
+  show({ zoom: 4 });
+  expect(button('Zoom in').getAttribute('aria-disabled')).toBeNull();
 });
 
 test('status bar: Feedback and the connection share the corner', () => {
