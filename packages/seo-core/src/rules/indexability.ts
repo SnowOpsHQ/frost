@@ -46,6 +46,12 @@ function xRobotsCheck(directives: readonly string[], scope: NoindexScope = 'all'
   };
 }
 
+/** No annotation was left out: neither past the list's limit nor past a cut in the Link header. */
+function annotationsWhole(s: PageSnapshot): boolean {
+  const { hreflang, http } = analyseIndexability(s);
+  return hreflang.entries.length >= hreflang.total && !http?.headers.some((header) => header.name === 'link' && header.truncated);
+}
+
 export const INDEXABILITY_CHECKS = {
   'http-status-redirect': statusCheck(300, 399),
   'http-status-client-error': statusCheck(400, 499),
@@ -76,7 +82,7 @@ export const INDEXABILITY_CHECKS = {
   },
   'robots-txt-no-sitemap': (s) => {
     const robots = analyseIndexability(s).robots;
-    return robots && robots.outcome === 'ok' && robots.sitemapTotal === 0 ? details([fact('robots.txt', robots.finalUrl ?? robots.url), fact('Sitemap lines', 'None')]) : null;
+    return robots && robots.outcome === 'ok' && !robots.truncated && robots.sitemapTotal === 0 ? details([fact('robots.txt', robots.finalUrl ?? robots.url), fact('Sitemap lines', 'None')]) : null;
   },
   'canonical-elsewhere': (s) => {
     const canonical = analyseIndexability(s).canonical;
@@ -94,11 +100,11 @@ export const INDEXABILITY_CHECKS = {
   },
   'hreflang-missing-self': (s) => {
     const hreflang = analyseIndexability(s).hreflang;
-    return hreflang.entries.length > 0 && !hreflang.hasSelf ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('Page', s.url)]) : null;
+    return hreflang.entries.length > 0 && !hreflang.hasSelf && annotationsWhole(s) ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('Page', s.url)]) : null;
   },
   'hreflang-no-x-default': (s) => {
     const hreflang = analyseIndexability(s).hreflang;
-    return hreflang.entries.length > 0 && !hreflang.hasXDefault ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('x-default', 'None')]) : null;
+    return hreflang.entries.length > 0 && !hreflang.hasXDefault && annotationsWhole(s) ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('x-default', 'None')]) : null;
   },
   'hreflang-duplicate': (s) => {
     const duplicates = analyseIndexability(s).hreflang.entries.filter((entry) => entry.duplicate);

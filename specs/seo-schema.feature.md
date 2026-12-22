@@ -152,7 +152,8 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
 - **Scenario: schema-required-missing** — fails for each checked type missing a required property
   at the top level (Product without offers, review or aggregateRating; a subtype like
   `Restaurant`); passes when an alternative is present, through `item.name`, and through another
-  node with the same `@id`.
+  node with the same `@id`. A node of markup read in part, of a block read in part, or with an `@id` while some
+  JSON-LD was not read may have the rest there: nothing is called missing on it (`coverage-keeps-what-was-found`).
 - **Scenario: schema-required-scope** — a ListItem in an ItemList (a carousel) with a position and a
   URL passes, without one of url / item / name fails; a breadcrumb trail's ListItem without a name
   (its own or its item's) fails; a Product a Review is about (`itemReviewed`) passes without offers

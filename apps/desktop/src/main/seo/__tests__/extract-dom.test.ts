@@ -138,6 +138,7 @@ describe('extractor on a DOM', () => {
     expect(snapshot.metaDescriptions).toHaveLength(2);
     expect(snapshot.metaDescriptionTotal).toBe(3);
     expect(snapshot.metaRobots).toHaveLength(2);
+    expect(snapshot.metaRobotsTotal).toBe(3);
     expect(snapshot.canonicals).toHaveLength(2);
     expect(snapshot.canonicalTotal).toBe(3);
     expect(snapshot.headings.map((h) => h.text)).toEqual(['H0', 'H1', 'H2']);

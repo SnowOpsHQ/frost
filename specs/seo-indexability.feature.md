@@ -154,7 +154,8 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   **robots-txt-blocks-googlebot**, **robots-txt-blocks-all**, **robots-txt-unreachable**,
   **robots-txt-no-sitemap**, **canonical-elsewhere** (HTML or header), **canonical-header-conflict**,
   **hreflang-invalid-code**, **hreflang-missing-self** (the canonical counts), **hreflang-no-x-default**,
-  **hreflang-duplicate**, **hreflang-relative-url**.
+  **hreflang-duplicate**, **hreflang-relative-url**. Past the list's limit, or with a Link header or a robots.txt
+  cut, an hreflang or Sitemap line may follow: the three rules about a missing one then report nothing.
 - **Scenario: verdict-indexable**, **verdict-not-indexable-caps-the-score** (each of
   `NOT_INDEXABLE_RULES`, with its reason), **verdict-other-crawlers-do-not-cap**,
   **verdict-pending-while-robots-is-fetched**, **verdict-reads-non-utf8-robots**,

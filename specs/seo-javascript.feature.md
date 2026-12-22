@@ -178,7 +178,8 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **Scenario: js-canonicals-compare-as-a-set** — a canonical listed twice is the same canonical.
 - **Scenario: js-canonical-changed**, **js-robots-changed**, **js-title-changed**,
   **js-content-added**, **js-links-added** — each rule fails and passes on its condition; none fails
-  on a pending, unavailable or partial comparison.
+  on a pending, unavailable or partial comparison (`partial` also with the served text cut), nor for a tag of the
+  rendered page that was not read, nor `js-links-added` once a side's link list is full (`linksCut`).
 
 ## Router (`javascript-router.test.ts`)
 - **Scenario: javascript-refetch-is-guarded** — `javascript.refetchServed` checks the sender before

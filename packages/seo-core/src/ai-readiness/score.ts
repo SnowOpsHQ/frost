@@ -14,6 +14,7 @@ import {
 } from '@app/specs/ai-readiness.spec';
 import { PROBE_BASELINE, type ProbeAgentId, type ProbeOutcome } from '@app/specs/visibility-probes.spec';
 import type { ProbeRow, ProbesState } from '@app/specs/visibility-probes.schema';
+import { auditCoverage, type AuditCoverage } from '../coverage';
 import type { SeoAudit } from '../types';
 
 // The AI-readiness checks and score (spec `ai-readiness.spec.ts`, The AI-readiness score; acceptance
@@ -22,8 +23,8 @@ import type { SeoAudit } from '../types';
 // served-vs-rendered verdict) is in the audit; the probe part needs the run, so the Visibility panel
 // and the Overview tile call `aiReadinessOf(audit, probes)` with both.
 
-/** What of the audit the checks read. */
-export type AiReadinessAudit = Pick<SeoAudit, 'url' | 'indexability' | 'javascript' | 'aiReadiness'>;
+/** What of the audit the checks read: all that says what of the page was read, too (`coverage.ts`). */
+export type AiReadinessAudit = Omit<SeoAudit, 'passed'>;
 
 interface CheckBase<Id extends AiReadinessCheckId> {
   readonly id: Id;
@@ -62,26 +63,29 @@ const withoutFragment = (url: string): string => {
   return hash < 0 ? url : url.slice(0, hash);
 };
 
-function searchIndexable(audit: AiReadinessAudit): AiReadinessCheck {
+/** A reason not to index the page stands however much was read; that there is none needs all of it. */
+function searchIndexable(audit: AiReadinessAudit, { areas, inputs }: AuditCoverage): AiReadinessCheck {
   const verdict = audit.indexability.verdict;
-  const status: AiCheckStatus = verdict === 'indexable' ? 'pass' : verdict === 'canonicalised' ? 'warn' : verdict === 'not-indexable' ? 'fail' : 'not-checked';
+  const read = [areas.indexability, areas.indexing, inputs.canonical].every((reading) => reading.read === 'full');
+  const status: AiCheckStatus = verdict === 'indexable' ? (read ? 'pass' : 'not-checked') : verdict === 'canonicalised' ? 'warn' : verdict === 'not-indexable' ? 'fail' : 'not-checked';
   return { id: 'search-indexable', status, weight: AI_READINESS_WEIGHTS['search-indexable'], verdict };
 }
 
 /** robots.txt's verdicts for the tokens of `role`: every one allowed pass, some disallowed warn, all disallowed fail (training: `info` either way). */
-function robotsCheck(audit: AiReadinessAudit, id: 'ai-search-crawlers' | 'live-fetch-agents' | 'training-opt-outs', role: AiBotRole): AiReadinessCheck {
+function robotsCheck(audit: AiReadinessAudit, { inputs }: AuditCoverage, id: 'ai-search-crawlers' | 'live-fetch-agents' | 'training-opt-outs', role: AiBotRole): AiReadinessCheck {
   const bots = audit.aiReadiness.bots.filter((bot) => bot.role === role);
   const allowed = bots.filter((bot) => bot.verdict === 'allowed').map((bot) => bot.bot);
   const disallowed = bots.filter((bot) => bot.verdict === 'disallowed').map((bot) => bot.bot);
-  const judged = bots.length > 0 && allowed.length + disallowed.length === bots.length;
+  const judged = inputs.robotsTxt.read === 'full' && bots.length > 0 && allowed.length + disallowed.length === bots.length;
   let status: AiCheckStatus = 'not-checked';
   if (judged) status = id === 'training-opt-outs' ? 'info' : disallowed.length === 0 ? 'pass' : allowed.length === 0 ? 'fail' : 'warn';
   return { id, status, weight: AI_READINESS_WEIGHTS[id], allowed, disallowed };
 }
 
-function servedContent(audit: AiReadinessAudit): AiReadinessCheck {
+/** A comparison of a part of the page settles nothing: more words or links may follow on either side. */
+function servedContent(audit: AiReadinessAudit, { areas }: AuditCoverage): AiReadinessCheck {
   const report = audit.javascript;
-  const verdict = report.status === 'ready' || report.status === 'identical' ? report.verdict : null;
+  const verdict = areas.javascript.read === 'full' && (report.status === 'ready' || report.status === 'identical') ? report.verdict : null;
   const status: AiCheckStatus = verdict === 'independent' ? 'pass' : verdict === 'partly' ? 'warn' : verdict === 'heavily' ? 'fail' : 'not-checked';
   return { id: 'served-content', status, weight: AI_READINESS_WEIGHTS['served-content'], verdict };
 }
@@ -128,13 +132,14 @@ function llmsTxt(audit: AiReadinessAudit, probes: ProbesState | null): AiReadine
 
 /** Every check (`AI_READINESS_CHECKS` order) of the page's audit and the tab's probe run (`null`: none). Pure. */
 export function aiReadinessChecks(audit: AiReadinessAudit, probes: ProbesState | null): AiReadinessCheck[] {
+  const coverage = auditCoverage(audit);
   const checks: Record<AiReadinessCheckId, AiReadinessCheck> = {
-    'search-indexable': searchIndexable(audit),
-    'ai-search-crawlers': robotsCheck(audit, 'ai-search-crawlers', 'ai-search'),
-    'served-content': servedContent(audit),
+    'search-indexable': searchIndexable(audit, coverage),
+    'ai-search-crawlers': robotsCheck(audit, coverage, 'ai-search-crawlers', 'ai-search'),
+    'served-content': servedContent(audit, coverage),
     'agent-reachability': agentReachability(audit, probes),
-    'live-fetch-agents': robotsCheck(audit, 'live-fetch-agents', 'live-fetch'),
-    'training-opt-outs': robotsCheck(audit, 'training-opt-outs', 'training'),
+    'live-fetch-agents': robotsCheck(audit, coverage, 'live-fetch-agents', 'live-fetch'),
+    'training-opt-outs': robotsCheck(audit, coverage, 'training-opt-outs', 'training'),
     'llms-txt': llmsTxt(audit, probes),
   };
   return AI_READINESS_CHECKS.map((id) => checks[id]);
