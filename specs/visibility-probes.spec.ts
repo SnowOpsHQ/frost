@@ -86,7 +86,9 @@
  * the agent's diff lists the facts that differ:
  * - `status` and `robots` (the verdict) always; `finalUrl` when both have one; `redirects` when the
  *   hops differ (each hop's URL and status, in order);
- * - `noindex` when both had a response; `canonical` when both bodies were read or both have one;
+ * - `noindex` and `nofollow` when both had a response; `canonical` when both bodies were read or both
+ *   have one. A page cut at a cap (`truncated`, `partial`) may say later what it was not seen to say: its
+ *   missing `noindex`, `nofollow` or canonical is no difference;
  * - when both bodies were read (`ok`): `wordCount` (a share beyond `PROBE_DIFF_TOLERANCE.wordShare` of
  *   the baseline's), `bytes` (beyond `byteShare`) and `text` (an estimated Jaccard similarity of the
  *   shingles below `PROBE_TEXT_SIMILARITY.minSimilarity`, `textSimilarity`).
@@ -350,7 +352,7 @@ export const PROBE_CANONICAL_CONFLICT_MESSAGES: Readonly<Record<ProbeCanonicalCo
 };
 
 /** The facts a row is compared on, in the order they are shown. */
-export const PROBE_DIFF_FACTS = ['status', 'finalUrl', 'redirects', 'robots', 'noindex', 'canonical', 'wordCount', 'bytes', 'text'] as const;
+export const PROBE_DIFF_FACTS = ['status', 'finalUrl', 'redirects', 'robots', 'noindex', 'nofollow', 'canonical', 'wordCount', 'bytes', 'text'] as const;
 export type ProbeDiffFact = (typeof PROBE_DIFF_FACTS)[number];
 
 export const PROBE_DIFF_FACT_LABELS: Readonly<Record<ProbeDiffFact, string>> = {
@@ -359,6 +361,7 @@ export const PROBE_DIFF_FACT_LABELS: Readonly<Record<ProbeDiffFact, string>> = {
   redirects: 'Redirects',
   robots: 'robots.txt',
   noindex: 'noindex',
+  nofollow: 'nofollow',
   canonical: 'Canonical',
   wordCount: 'Word count',
   bytes: 'Size',

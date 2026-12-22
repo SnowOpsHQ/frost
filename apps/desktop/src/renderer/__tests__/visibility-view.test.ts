@@ -3,6 +3,7 @@
 // PROBE_STATUS_LABELS), specs/serp-service.schema.ts (SerpClassifyInputSchema's cap)
 // Acceptance: specs/serp-panels.feature.md (Visibility panel view model)
 import { describe, expect, test } from 'vitest';
+import { ROBOTS_OUTCOME_LABELS } from '@app/specs/seo-indexability.spec';
 import { INTENT_LIMITS } from '@app/specs/intent-classifier.spec';
 import { SERP_PARAM_LIMITS } from '@app/specs/serp.spec';
 import { PROBE_AGENT_IDS, PROBE_AGENTS, PROBE_MODELLED_DIRECTIVES_NOTE, PROBE_OUTCOME_MESSAGES, PROBE_ROBOTS_SERVED_NOTE, PROBE_ROBOTS_VERDICT_LABELS, PROBE_STATUS_LABELS, PROBE_TRUNCATED_NOTE, type ProbeAgentId } from '@app/specs/visibility-probes.spec';
@@ -138,7 +139,7 @@ describe('Visibility panel view model', () => {
 
   test('probe-diff-marks', () => {
     const marked = state({
-      diffs: [diff('googlebot', ['noindex']), diff('bingbot', ['finalUrl']), diff('gptbot', ['robots', 'wordCount', 'bytes', 'text', 'canonical', 'status']), diff('claudebot', []), diff('perplexitybot', ['redirects'])],
+      diffs: [diff('googlebot', ['noindex']), diff('bingbot', ['finalUrl']), diff('gptbot', ['robots', 'wordCount', 'bytes', 'text', 'canonical', 'status']), diff('claudebot', ['nofollow']), diff('perplexitybot', ['redirects'])],
     });
     const table = probeTable(marked)!;
     const marks = (agent: ProbeAgentId) => table.rows.filter((r) => r.cells[table.columns.findIndex((c) => c.agent === agent)]!.diff).map((r) => r.fact);
@@ -146,12 +147,12 @@ describe('Visibility panel view model', () => {
     expect(marks('googlebot')).toEqual(['noindex']);
     expect(marks('bingbot')).toEqual(['redirects']);
     expect(marks('gptbot')).toEqual(['status', 'robots', 'canonical', 'wordCount', 'bytes', 'text']);
-    expect(marks('claudebot')).toEqual([]);
+    expect(marks('claudebot')).toEqual(['nofollow']);
     expect(marks('perplexitybot')).toEqual(['redirects']);
     // Columns say whether they differ at all.
-    expect(table.columns.filter((column) => column.differs).map((column) => column.agent)).toEqual(['googlebot', 'bingbot', 'gptbot', 'perplexitybot']);
-    expect(probeSummary(marked)).toBe('Done: 4 of 5 agents differ from the browser');
-    expect(probeSummary(state())).toBe('Done: no agent differs from the browser');
+    expect(table.columns.filter((column) => column.differs).map((column) => column.agent)).toEqual(['googlebot', 'bingbot', 'gptbot', 'claudebot', 'perplexitybot']);
+    expect(probeSummary(marked)).toBe('Done: 5 of 5 agents differ from the browser');
+    expect(probeSummary(state())).toBe('Done: no difference in the facts compared');
     expect(probeSummary(IDLE)).toBe(PROBE_STATUS_LABELS.idle);
     expect(probeSummary(state({ status: 'running', rows: [row('browser'), row('googlebot', { outcome: 'pending' }), row('bingbot', { outcome: 'pending' })] }))).toBe('Probing… 1 of 3 answered');
     expect(probeSummary(state({ status: 'stopped', diffs: [] }))).toBe('Stopped');
@@ -210,7 +211,7 @@ describe('Visibility panel view model', () => {
     // One that differs says what is not known beside it.
     expect(found.differ.map((agent) => [agent.agent, agent.limit])).toEqual([['claudebot', 'Its page could not be compared.']]);
     expect(probeSummary(run)).toBe('Done: 1 of 7 agents differs from the browser; 3 could not be compared, 1 compared in part');
-    // None differs: never "no agent differs" while one was not compared, or only in part.
+    // None differs: never "no difference in the facts compared" while one was not compared, or only in part.
     const quiet = (changes: Partial<ProbeRow>, cut = false) => state({ rows: PROBE_AGENT_IDS.map((agent) => row(agent, agent === 'gptbot' ? changes : {})), diffs: PROBE_AGENT_IDS.filter((agent) => agent !== 'browser').map((agent) => diff(agent, [], { contentTruncated: cut && agent === 'gptbot' })) });
     expect(probeSummary(quiet({ outcome: 'not-html' }))).toBe('Done: no difference found; 1 could not be compared');
     expect(probeSummary(quiet({ partial: true }, true))).toBe('Done: no difference found; 1 compared in part');
@@ -223,6 +224,38 @@ describe('Visibility panel view model', () => {
     // A crawler that differs in the part read.
     const some = state({ rows: [row('browser', { truncated: true }), row('googlebot', { noindex: true })], diffs: [diff('googlebot', ['noindex'], { contentTruncated: true })] });
     expect(probeDifferences(some)!.differ[0]!.limit).toBe('Compared on part of the page only.');
+  });
+
+  test('probe-facts-of-what-was-read', () => {
+    const none = { canonical: null, canonicals: { html: [], header: null, conflicts: [] } };
+    const table = probeTable(
+      state({
+        rows: [
+          row('browser', none),
+          // Cut at a cap: a later tag may say more, and there are more words.
+          row('googlebot', { ...none, partial: true, wordCount: 1_234 }),
+          row('bingbot', { ...none, truncated: true, noindex: true }),
+          // Only the text's count hit its budget: the tags were all read.
+          row('gptbot', { ...none, textTruncated: true }),
+          // Answered 200, and its reading failed: nothing of it is known.
+          row('claudebot', { outcome: 'parse-failed', metaRobots: null, xRobotsTag: null, noindex: null, nofollow: null, canonical: null, canonicals: null, wordCount: null, textHash: null, title: null }),
+          // An error page's body is not read: only its headers are.
+          row('perplexitybot', { ...none, outcome: 'http-status', status: 403, metaRobots: null, wordCount: null, textHash: null, title: null }),
+          // Another kind of file has only headers to say it.
+          row('oai-searchbot', { ...none, outcome: 'not-html', metaRobots: null, wordCount: null, textHash: null, title: null }),
+        ],
+        diffs: [diff('googlebot', ['text'], { textSimilarity: 0.4, contentTruncated: true }), diff('gptbot', [], { contentTruncated: true })],
+      }),
+    )!;
+    const texts = (agent: ProbeAgentId) => (['noindex', 'nofollow', 'canonical', 'wordCount'] as const).map((fact) => cell(table, fact, agent).text);
+    expect(texts('browser')).toEqual(['No', 'No', 'None', '420']);
+    expect(texts('googlebot')).toEqual(['Not in the part read', 'Not in the part read', 'None in the part read', '1,234 in the part read']);
+    expect(texts('bingbot')).toEqual(['Yes', 'Not in the part read', 'None in the part read', '420 in the part read']);
+    expect(texts('gptbot')).toEqual(['No', 'No', 'None', '420 in the part read']);
+    expect(texts('claudebot')).toEqual(['—', '—', '—', '—']);
+    expect(texts('perplexitybot')).toEqual(['Not in the headers', 'Not in the headers', 'None in the headers', '—']);
+    expect(texts('oai-searchbot')).toEqual(['No', 'No', 'None', '—']);
+    expect(cell(table, 'text', 'googlebot').text).toBe('40% alike in the part read');
   });
 
   test('probe-comparison', () => {
@@ -272,7 +305,17 @@ describe('Visibility panel view model', () => {
     expect(notes.truncated).toBe(PROBE_TRUNCATED_NOTE);
     expect(notes.modelled).toBe(PROBE_MODELLED_DIRECTIVES_NOTE);
     expect(notes.robotsNote).toBe(PROBE_ROBOTS_SERVED_NOTE);
-    expect(notes.robots).toEqual([{ url: 'https://tea.example/robots.txt', outcome: 'ok', readAt: 1_700_000_000_000 }]);
+    const at = new Date(1_700_000_000_000).toLocaleTimeString();
+    expect(notes.robots).toEqual([{ url: 'https://tea.example/robots.txt', text: `read ${at}` }]);
+    // How each request ended: only a file that came was read.
+    const files = (['pending', 'unavailable', 'forbidden', 'server-error', 'timeout'] as const).map((outcome) => ({ url: 'https://tea.example/robots.txt', outcome, readAt: outcome === 'pending' ? null : 1_700_000_000_000 }));
+    expect(probeNotes(state({ robotsTxt: files })).robots.map((file) => file.text)).toEqual([
+      'reading…',
+      `${ROBOTS_OUTCOME_LABELS.unavailable}, asked ${at}`,
+      `${ROBOTS_OUTCOME_LABELS.forbidden}, asked ${at}`,
+      `${ROBOTS_OUTCOME_LABELS['server-error']}, asked ${at}`,
+      `${ROBOTS_OUTCOME_LABELS.timeout}, asked ${at}`,
+    ]);
     expect(probeNotes(state()).truncated).toBeNull();
   });
 

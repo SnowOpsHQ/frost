@@ -112,7 +112,7 @@ test('visibility-probes-per-agent', async () => {
   await expect(chrome.locator('[data-testid="visibility-differs"][data-agent="googlebot"] dd')).toHaveText('Browser: No → , this agent: Yes');
   await expect(chrome.locator('[data-testid="visibility-differs"][data-agent="gptbot"] dd strong')).toHaveText('Disallowed');
   // The four that match, on one line; none still waited for or stopped.
-  await expect(chrome.getByTestId('visibility-same')).toHaveText(`Same as the browser${PROBE_AGENTS.filter((agent) => CRAWLERS.includes(agent.id) && !differing.some(([id]) => id === agent.id)).map((agent) => `${agent.label}${agent.directives === 'frost-model' ? '*' : ''}`).join(', ')}`);
+  await expect(chrome.getByTestId('visibility-same')).toHaveText(`No difference in the facts compared${PROBE_AGENTS.filter((agent) => CRAWLERS.includes(agent.id) && !differing.some(([id]) => id === agent.id)).map((agent) => `${agent.label}${agent.directives === 'frost-model' ? '*' : ''}`).join(', ')}`);
   await expect(chrome.getByTestId('visibility-waiting')).toHaveCount(0);
   await expect(chrome.getByTestId('visibility-stopped')).toHaveCount(0);
   // The whole notice stays in the open, above the button that starts another run.

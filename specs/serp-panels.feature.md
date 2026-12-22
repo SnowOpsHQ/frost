@@ -86,7 +86,8 @@ named test.
 - **The differences spelled out** (surface polish, Visibility B). A finished run opens on its answer:
   the summary ("Done: 3 of 7 agents differ from the browser"), then every crawler that differs with only
   the facts that differ, each as the browser's value, an arrow and the crawler's, so nothing has to be
-  picked; the crawlers that match share one line ("Same as the browser"). A crawler not compared yet, or
+  picked; the crawlers without a difference share one line
+  ("No difference in the facts compared": the comparison has a tolerance and does not look at everything). A crawler not compared yet, or
   stopped before its answer, is on its own line, never counted as the same. When the browser's own
   request got no page, that is said first. The comparison above (chips and table: every fact of every
   crawler) and the notes under it stay whole in "All facts, one agent at a time", closed.
@@ -102,6 +103,10 @@ named test.
     still not the same: it is under "Page could not be compared", with why. One compared on part of the page is
     under "No difference in the part read". The summary counts both ("Done: no difference found; 2 could not be
     compared, 1 compared in part"), and a crawler that differs says beside its facts what was not compared.
+  - **A fact says how much was read.** A page cut at a cap says "Not in the part read" for a directive or a
+    canonical it was not seen to have, and its words are "1,234 in the part read"; an error page's body is not
+    read, so its facts are "in the headers"; an answer that could not be read has a dash, never "None". A
+    robots.txt says how its request ended: only a file that came was "read".
   - **A run is of one page.** Its result goes the moment the tab shows another address or document.
 - **The reading shown is the tab's.** The SERP panel draws a reading only while its document and address are the
   tab's (`serpIsCurrent`), and "Open in" stands beside such a reading only: until the next one is there the
@@ -171,6 +176,8 @@ named test.
 - **Scenario: probe-pages-not-compared** — `not-html`, `parse-failed` and cut answers with no fact that differs:
   not the same, each with its reason; the summary counts them; a browser request without a page leaves nothing
   compared.
+- **Scenario: probe-facts-of-what-was-read** — a cut page, an error page and an answer that could not be read:
+  what each cell says of a directive, a canonical and a word count, and of the text's likeness.
 - **Scenario: probe-table-cells** — a row's status, redirect hops, robots.txt verdict, noindex /
   nofollow, canonical, word count, size (with "cut") and text similarity as short text, the longer
   wording (`PROBE_OUTCOME_MESSAGES`, `PROBE_ROBOTS_VERDICT_LABELS`) as the cell's title; a row still
@@ -179,7 +186,8 @@ named test.
   (`redirects` for `redirects` or `finalUrl`); the browser's column never is; the count of agents that
   differ is in the summary.
 - **Scenario: probe-notes** — `PROBE_TRUNCATED_NOTE` when a diff compared cut content,
-  `PROBE_MODELLED_DIRECTIVES_NOTE` whenever there are rows, and the robots.txt files read with
+  `PROBE_MODELLED_DIRECTIVES_NOTE` whenever there are rows, and each robots.txt with
+  how its request ended (`ROBOTS_OUTCOME_LABELS`; "read" only for a file that came) and
   `PROBE_ROBOTS_SERVED_NOTE`.
 - **Scenario: probes-known-state** — the palette reads the last probes a panel saw for the tab; they
   are forgotten when the Visibility panel unmounts or moves to another tab, so a run that ended

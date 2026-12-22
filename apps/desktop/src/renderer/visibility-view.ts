@@ -1,5 +1,6 @@
 import { formatBytes } from '@app/seo-core';
 import { INTENT_LIMITS } from '@app/specs/intent-classifier.spec';
+import { ROBOTS_OUTCOME_LABELS } from '@app/specs/seo-indexability.spec';
 import { SERP_PARAM_LIMITS } from '@app/specs/serp.spec';
 import {
   PROBE_AGENTS,
@@ -43,13 +44,13 @@ export const PROBE_TABLE_FACT_LABELS: Readonly<Record<ProbeTableFact, string>> =
   text: 'Visible text',
 };
 
-/** The diff facts that mark each table row (`nofollow` has none: main compares `noindex` only). */
+/** The diff facts that mark each table row. */
 const MARKED_BY: Readonly<Record<ProbeTableFact, readonly ProbeDiffFact[]>> = {
   status: ['status'],
   redirects: ['redirects', 'finalUrl'],
   robots: ['robots'],
   noindex: ['noindex'],
-  nofollow: [],
+  nofollow: ['nofollow'],
   canonical: ['canonical'],
   wordCount: ['wordCount'],
   bytes: ['bytes'],
@@ -117,6 +118,18 @@ export { formatBytes };
 const answered = (row: ProbeRow): boolean => row.status !== null;
 const waiting = (row: ProbeRow): boolean => row.outcome === 'pending' || row.outcome === 'stopped';
 
+/** Beside a count or a likeness of a page that was cut. */
+const IN_PART = 'in the part read';
+
+/**
+ * Where what a row was not seen to say was looked for (`null`: everywhere it could be). A cut page may say
+ * it later; an error page's body is not read, only its headers.
+ */
+function lookedIn(row: ProbeRow): string | null {
+  if (row.outcome === 'http-status') return 'in the headers';
+  return row.truncated || row.partial ? IN_PART : null;
+}
+
 function directivesText(label: string, directives: ProbeDirectives | null): string | null {
   if (directives === null) return null;
   const parts = [directives.general.length > 0 ? `all: ${directives.general.join(', ')}` : null, directives.agent.length > 0 ? `own: ${directives.agent.join(', ')}` : null].filter((part) => part !== null);
@@ -142,21 +155,23 @@ function cellOf(fact: ProbeTableFact, row: ProbeRow, diff: ProbeDiff | undefined
       const value = row[fact];
       if (value === null) return { text: DASH };
       const title = [directivesText('meta robots', row.metaRobots), directivesText('X-Robots-Tag', row.xRobotsTag)].filter((part) => part !== null).join('\n');
-      return { text: value ? 'Yes' : 'No', title: title === '' ? undefined : title };
+      const where = lookedIn(row);
+      return { text: value ? 'Yes' : where === null ? 'No' : `Not ${where}`, title: title === '' ? undefined : title };
     }
     case 'canonical': {
-      if (!answered(row)) return { text: DASH };
+      if (!answered(row) || (row.canonical === null && row.canonicals === null)) return { text: DASH };
       const conflicts = row.canonicals?.conflicts.map((conflict) => PROBE_CANONICAL_CONFLICT_MESSAGES[conflict]) ?? [];
-      if (row.canonical === null) return { text: 'None', title: conflicts.length > 0 ? conflicts.join('\n') : undefined };
+      const where = lookedIn(row);
+      if (row.canonical === null) return { text: where === null ? 'None' : `None ${where}`, title: conflicts.length > 0 ? conflicts.join('\n') : undefined };
       return { text: row.canonical, title: [row.canonical, ...conflicts].join('\n'), mono: true };
     }
     case 'wordCount':
-      return { text: row.wordCount === null ? DASH : formatCount(row.wordCount) };
+      return { text: row.wordCount === null ? DASH : `${formatCount(row.wordCount)}${row.textTruncated || lookedIn(row) !== null ? ` ${IN_PART}` : ''}` };
     case 'bytes':
       return answered(row) ? { text: `${formatBytes(row.bytes)}${row.truncated ? ' (cut)' : ''}` } : { text: DASH };
     case 'text':
       if (baseline) return { text: waiting(row) || row.wordCount === null ? DASH : 'Baseline' };
-      return diff?.textSimilarity === null || diff?.textSimilarity === undefined ? { text: DASH } : { text: `${percent(diff.textSimilarity)} alike` };
+      return diff?.textSimilarity === null || diff?.textSimilarity === undefined ? { text: DASH } : { text: `${percent(diff.textSimilarity)} alike${diff.contentTruncated ? ` ${IN_PART}` : ''}` };
   }
 }
 
@@ -333,15 +348,23 @@ export function probeSummary(state: ProbesState): string {
   const part = answers.filter((answer) => answer.reach === 'part').length;
   if (none === answers.length && differ === 0) return `${PROBE_STATUS_LABELS.done}: no agent’s page could be compared with the browser’s`;
   const unknown = [none > 0 ? `${none} could not be compared` : null, part > 0 ? `${part} compared in part` : null].filter((text) => text !== null).join(', ');
-  const found = differ > 0 ? `${differ} of ${answers.length} agents ${differ === 1 ? 'differs' : 'differ'} from the browser` : unknown === '' ? 'no agent differs from the browser' : 'no difference found';
+  const found = differ > 0 ? `${differ} of ${answers.length} agents ${differ === 1 ? 'differs' : 'differ'} from the browser` : unknown === '' ? 'no difference in the facts compared' : 'no difference found';
   return `${PROBE_STATUS_LABELS.done}: ${found}${unknown === '' ? '' : `; ${unknown}`}`;
 }
 
 export interface ProbeNotes {
   readonly truncated: string | null;
   readonly modelled: string | null;
-  readonly robots: readonly { readonly url: string; readonly outcome: string; readonly readAt: number | null }[];
+  /** Each robots.txt asked for, and how that ended. */
+  readonly robots: readonly { readonly url: string; readonly text: string }[];
   readonly robotsNote: string | null;
+}
+
+/** How a robots.txt request ended: "read" only for a file that came. */
+function robotsFileText(file: ProbesState['robotsTxt'][number]): string {
+  if (file.readAt === null || file.outcome === 'pending') return 'reading…';
+  const at = new Date(file.readAt).toLocaleTimeString();
+  return file.outcome === 'ok' ? `read ${at}` : `${ROBOTS_OUTCOME_LABELS[file.outcome]}, asked ${at}`;
 }
 
 /** The notes a run carries: cut content, the AI crawlers' modelled directives, robots.txt as served to frost. */
@@ -349,7 +372,7 @@ export function probeNotes(state: ProbesState): ProbeNotes {
   return {
     truncated: state.diffs.some((diff) => diff.contentTruncated) ? PROBE_TRUNCATED_NOTE : null,
     modelled: state.rows.length > 0 ? PROBE_MODELLED_DIRECTIVES_NOTE : null,
-    robots: state.robotsTxt.map((file) => ({ url: file.url, outcome: file.outcome, readAt: file.readAt })),
+    robots: state.robotsTxt.map((file) => ({ url: file.url, text: robotsFileText(file) })),
     robotsNote: state.robotsTxt.length > 0 ? PROBE_ROBOTS_SERVED_NOTE : null,
   };
 }

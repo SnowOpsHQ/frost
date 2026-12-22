@@ -184,25 +184,30 @@ export function textSimilarity(a: readonly number[] | null, b: readonly number[]
 const hopsDiffer = (a: ProbeRow['hops'], b: ProbeRow['hops']): boolean => a.length !== b.length || a.some((hop, i) => hop.url !== b[i]!.url || hop.status !== b[i]!.status);
 /** `|value − base| / max(base, 1)` above `share`. */
 const beyond = (value: number, base: number, share: number): boolean => Math.abs(value - base) / Math.max(base, 1) > share;
+/** The page was cut before its end: a tag not seen in it may still be there. */
+const tagsCut = (row: ProbeRow): boolean => row.truncated || row.partial;
 
 /**
  * `row`'s differences from `base` (the baseline's row), in `PROBE_DIFF_FACTS` order; `null` until
  * both have settled. Status and the robots.txt verdict always; the final URL when both have one; the
- * redirects when the hops differ; `noindex` when both had a response; the canonical when both bodies
- * were read or both name one; the word count, size and text (`textSimilarity` below
+ * redirects when the hops differ; `noindex` and `nofollow` when both had a response; the canonical when
+ * both bodies were read or both name one (what a cut page was not seen to say is no difference); the word count, size and text (`textSimilarity` below
  * `minSimilarity`) when both bodies were read, with `contentTruncated` when either was cut.
  */
 export function diffRow(base: ProbeRow, row: ProbeRow, tolerance: typeof PROBE_DIFF_TOLERANCE = PROBE_DIFF_TOLERANCE, similarity: typeof PROBE_TEXT_SIMILARITY = PROBE_TEXT_SIMILARITY): ProbeDiff | null {
   if (!SETTLED.has(base.outcome) || !SETTLED.has(row.outcome)) return null;
   const read = base.outcome === 'ok' && row.outcome === 'ok';
   const textSimilarityOf = read ? (base.textHash !== null && base.textHash === row.textHash ? 1 : textSimilarity(base.textSignature, row.textSignature)) : null;
+  const said = (a: boolean | null, b: boolean | null): boolean => a !== null && b !== null && a !== b && !(a ? tagsCut(row) : tagsCut(base));
+  const canonicalUnseen = (base.canonical === null && tagsCut(base)) || (row.canonical === null && tagsCut(row));
   const differs: Record<ProbeDiffFact, boolean> = {
     status: base.status !== row.status,
     finalUrl: base.finalUrl !== null && row.finalUrl !== null && base.finalUrl !== row.finalUrl,
     redirects: hopsDiffer(base.hops, row.hops),
     robots: (base.robots?.verdict ?? null) !== (row.robots?.verdict ?? null),
-    noindex: base.noindex !== null && row.noindex !== null && base.noindex !== row.noindex,
-    canonical: (read || (base.canonical !== null && row.canonical !== null)) && base.canonical !== row.canonical,
+    noindex: said(base.noindex, row.noindex),
+    nofollow: said(base.nofollow, row.nofollow),
+    canonical: (read || (base.canonical !== null && row.canonical !== null)) && !canonicalUnseen && base.canonical !== row.canonical,
     wordCount: read && base.wordCount !== null && row.wordCount !== null && beyond(row.wordCount, base.wordCount, tolerance.wordShare),
     bytes: read && beyond(row.bytes, base.bytes, tolerance.byteShare),
     text: textSimilarityOf !== null && textSimilarityOf < similarity.minSimilarity,

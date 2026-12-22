@@ -290,6 +290,15 @@ describe('probe agents and reading', () => {
     expect(diffRow(base, settled('gptbot', { robots: { url: ROBOTS_URL, verdict: 'disallowed', rule: { allow: false, raw: '/', line: 2 }, groupAgents: ['GPTBot'], groupLine: 1, fallback: false } }))?.facts).toEqual(['robots']);
     expect(diffRow(base, settled('googlebot', { noindex: true }))?.facts).toEqual(['noindex']);
     expect(diffRow(base, settled('claudebot', { canonical: 'https://www.example.com/other' }))?.facts).toEqual(['canonical']);
+    expect(diffRow(base, settled('googlebot', { nofollow: true }))?.facts).toEqual(['nofollow']);
+    // What a cut page does not say is not known to be missing: only what it does say differs.
+    const silent = { noindex: false, nofollow: false, canonical: null, canonicals: { html: [], header: null, conflicts: [] } };
+    const told = settled('browser', { noindex: true, nofollow: true });
+    expect(diffRow(told, settled('gptbot', { ...silent, partial: true }))?.facts).toEqual([]);
+    expect(diffRow(told, settled('gptbot', { ...silent, truncated: true }))?.facts).toEqual([]);
+    expect(diffRow(settled('browser', { ...silent, truncated: true }), settled('gptbot', { noindex: true }))?.facts).toEqual([]);
+    expect(diffRow(base, settled('gptbot', { noindex: true, partial: true }))?.facts).toEqual(['noindex']);
+    expect(diffRow(told, settled('gptbot', { ...silent, textTruncated: true }))?.facts).toEqual(['noindex', 'nofollow', 'canonical']);
     // Smaller content: beyond the tolerance, word count, size and text; within it, and a near-identical text, nothing.
     const otherText = textSignature('a short teaser page asking crawlers to enable javascript first');
     const small = diffRow(base, settled('perplexitybot', { wordCount: 200, bytes: 3_000, textHash: 'b'.repeat(64), textSignature: otherText }));
@@ -323,6 +332,7 @@ describe('probe agents and reading', () => {
       hops: [{ url: PAGE, status: 302 }],
       robots: { url: ROBOTS_URL, verdict: 'unknown', rule: null, groupAgents: [], groupLine: null, fallback: false },
       noindex: true,
+      nofollow: true,
       canonical: null,
       wordCount: 0,
       bytes: 0,

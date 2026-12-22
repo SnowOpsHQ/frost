@@ -157,6 +157,8 @@ assistants share one disclosure at the end.
 - `score-ring-states` — with no audit (or the static checks not judged) the ring is `pending` with no
   number; before a probe run it is `partial`, "Based on 3 of 4 checks", with the hint to run the
   probes; after a finished run for the page it is `full`, "Based on 4 of 4 checks".
+- `reachability-of-a-page-read-in-part` — an agent whose page was cut at a cap says so beside its status
+  (`AI_READINESS_COPY.reachInPart`): the check counts it as it did, on the part read.
 - `llms-txt-findings-inert` — the `/llms.txt` check shows its outcome's and findings' messages and
   the file's title as inert, bidi-isolated text (a `<bdi dir="auto">`), never as markup or a link.
 - `overview-tile-links-to-visibility` — the Overview's row shows the same score, how many checks ran, and a

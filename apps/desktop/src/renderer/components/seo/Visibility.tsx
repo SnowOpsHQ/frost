@@ -142,11 +142,11 @@ function Notes({ probes }: { readonly probes: ProbesState }) {
       ) : null}
       {notes.robots.length > 0 ? (
         <div className="visibility-robots" data-testid="visibility-robots">
-          <ul className="visibility-robots-list" aria-label="robots.txt files read">
+          <ul className="visibility-robots-list" aria-label="robots.txt files">
             {notes.robots.map((file) => (
               <li key={file.url} className="visibility-robots-file">
                 <PageText value={file.url} className="seo-mono" />
-                <span className="seo-note">{file.readAt === null ? ' · reading…' : ` · read ${new Date(file.readAt).toLocaleTimeString()}`}</span>
+                <span className="seo-note">{` · ${file.text}`}</span>
               </li>
             ))}
           </ul>
@@ -217,7 +217,7 @@ function Differences({ found }: { readonly found: ProbeDifferences }) {
           ))}
         </ul>
       )}
-      <AgentNames label="Same as the browser" agents={found.same} testId="visibility-same" />
+      <AgentNames label="No difference in the facts compared" agents={found.same} testId="visibility-same" />
       <AgentNames label="No difference in the part read" agents={found.sameInPart} testId="visibility-same-in-part" />
       <AgentNames label="Page could not be compared" agents={found.unread} testId="visibility-unread" />
       <AgentNames label="Not compared yet" agents={found.waiting} testId="visibility-waiting" />
