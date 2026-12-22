@@ -29,6 +29,7 @@ export {
   type EntryTag,
   type ProjectWorkspace,
   type EntryCaptures,
+  type SearchLanding,
   type ProjectEntryCounts,
   type ReadingDateRow,
   type ReadingOperations,

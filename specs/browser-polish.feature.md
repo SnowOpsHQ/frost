@@ -111,6 +111,9 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
   captured at two URLs counts the same at both; Test: `change-count-follows-the-lane`), both beside
   the page's audit summary when it has one; the settings read back as stored, tampered
   values as their defaults.
+- **Scenario: change-count-once-per-page** — both counts are read once for the whole page of visits, after
+  it is read: for its different URLs without fragments, each lane once. A hundred visits to fragments of
+  one page cost what one does, however many captures it has.
 - **Scenario: retention-applied-at-start-and-daily** (`main/browser/__tests__/browser-polish.test.ts`)
   — main prunes at start with the stored retention and keep-project-pages choice, then once a day
   (injected scheduler, no real time), and at once when the retention changes; `forever` never prunes.

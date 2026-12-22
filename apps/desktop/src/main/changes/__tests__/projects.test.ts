@@ -21,6 +21,7 @@ import { CreateProjectAnswerSchema, ProjectDetailSchema, ProjectsAnswerSchema, t
 import { DEFAULT_RENDER_PROFILE, type RenderProfile } from '@app/specs/render-profile.spec';
 import type { CaptureRuns, RunPlan } from '../capture-run';
 import { createProjectsService, type ProjectsServiceDeps } from '../projects';
+import { searchKeyOf } from '../search-key';
 
 const A = 'https://example.com/a';
 const B = 'https://example.com/b';
@@ -281,6 +282,33 @@ describe('projects service', () => {
     ]);
     // The same result page saved as a page has that lane's captures too.
     expect(detail.pages).toMatchObject([{ versionCount: 2, changeCount: 7, lastCapturedAt: at - 1_000 }]);
+  });
+
+  // spec: specs/projects.feature.md — The service: `get` (a saved search's captures by the rankings' identity).
+  test('saved-search-is-the-rankings-search', async () => {
+    const { service, repo } = setup();
+    const id = await created(service, 'Site');
+    await service.addQuery(id, { ...SEARCH, engine: 'google' });
+    const google = (await service.get(id))!.queries[0]!.params;
+    const saved = async () => (await service.get(id))!.queries.map((q) => [q.versionCount, q.lastCapturedAt !== null]);
+    const land = (extra: string, changes: Partial<SearchParams> = {}) => capture(repo, id, `${google.url}${extra}`, `snap ${extra} ${JSON.stringify(changes)}`, { searchParams: { ...google, ...changes } });
+    // Another search: a filtered page (its canonical parameters are the saved ones'), one with the name escaped, another page, host or device.
+    await land('&tbs=qdr:w');
+    await land('&t%62s=qdr:d');
+    await land('&start=10', { offset: 10, page: 2, url: `${google.url}&start=10` });
+    await land('', { url: google.url.replace('www.google.com', 'www.google.de') });
+    await land('', { device: 'desktop' });
+    expect(await saved()).toEqual([[0, false]]);
+    // The same search: the first page asked for by its offset, tracking parameters, an empty filter, an engine relabelled.
+    await land('&start=0', { offset: 0, url: `${google.url}&start=0` });
+    expect(await saved()).toEqual([[1, true]]);
+    await land('&ei=tracking');
+    await land('&tbs=&num=');
+    await land('&hl2=x', { engineLabel: 'Google Search' });
+    expect(await saved()).toEqual([[4, true]]);
+    // As the rankings file each: one key for the four, others for the rest.
+    expect(searchKeyOf({ ...google, offset: 0, url: `${google.url}&start=0` }, {})).toBe(searchKeyOf(google, {}));
+    expect(searchKeyOf(google, { tbs: 'qdr:w' })).not.toBe(searchKeyOf(google, {}));
   });
 
   test('project-detail-reads-history-once', async () => {

@@ -1,17 +1,19 @@
 // Spec: specs/capture-db.spec.ts (CHANGE_INTEL_TABLES, CAPTURED_TABLES, AUDIT_TABLES, UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME,
-// PROJECT_PAGES_URL_INDEX_MIGRATION_IDS, CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS),
+// PROJECT_PAGES_URL_INDEX_MIGRATION_IDS, CAPTURE_LOOKUP_INDEX_MIGRATION_IDS),
 // specs/workspace-db.spec.ts (WORKSPACE_TABLES: Phase 10's tables and `ci_projects` columns)
 // Acceptance: specs/capture-db.feature.md (Schema), specs/workspace-db.feature.md (Tables, Triggers; API readings (Phase 12))
 import { DatabaseSync } from 'node:sqlite';
 import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { describe, expect, test } from 'vitest';
-import { AUDIT_TABLES, CAPTURED_TABLES, CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS, CHANGE_INTEL_TABLES, PROJECT_PAGES_URL_INDEX_MIGRATION_IDS, UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME } from '@app/specs/capture-db.spec';
+import { AUDIT_TABLES, CAPTURED_TABLES, CAPTURE_LOOKUP_INDEX_MIGRATION_IDS, CHANGE_INTEL_TABLES, PROJECT_PAGES_URL_INDEX_MIGRATION_IDS, UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME } from '@app/specs/capture-db.spec';
+import { SERP_FILTER_PARAMS } from '@app/specs/rankings.spec';
 import { SERP_API_READINGS_TABLES, WORKSPACE_TABLES } from '@app/specs/workspace-db.spec';
 import { AGENT_SKILL_PREFS_MIGRATIONS } from '../../agent-skill-prefs-migrations';
 import { createDrizzle } from '../../client';
 import { createHistoryRepository } from '../../history';
 import { MIGRATIONS, runMigrations } from '../../migrations';
-import { CAPTURES_BY_SEARCH_INDEX_MIGRATIONS, CHANGE_INTEL_MIGRATIONS, PROJECT_PAGES_URL_INDEX_MIGRATIONS } from '../migrations';
+import { CAPTURE_FILTER_NAMES } from '../capture-lookups';
+import { CAPTURE_LOOKUP_INDEX_MIGRATIONS, CHANGE_INTEL_MIGRATIONS, PROJECT_PAGES_URL_INDEX_MIGRATIONS } from '../migrations';
 import { createChangeIntelRepository } from '../repository';
 import { ciCaptures, ciDiffs, ciProjectPages, ciProjectQueries, ciProjects, ciPurges, ciScreenshots, ciTombstones, ciVersions } from '../schema';
 import { ciSerpApiPurges } from '../serp-api-schema';
@@ -216,7 +218,7 @@ describe('change-intelligence migrations', () => {
     ]);
   });
 
-  test('captures-by-search-index', async () => {
+  test('capture-lookup-indexes', async () => {
     const db = new DatabaseSync(':memory:');
     const prepared: string[] = [];
     const watched = new Proxy(db, {
@@ -233,35 +235,54 @@ describe('change-intelligence migrations', () => {
       await read();
       return prepared.map((text) => db.prepare(`EXPLAIN QUERY PLAN ${text}`).all().map((row) => String(row['detail'])).join('\n'));
     };
-    // The entries' captures, by what was asked for: never every capture of the project, however many.
-    const many = (n: number) => ({ projectId: UNFILED_PROJECT_ID, pageUrls: Array.from({ length: n }, (_, i) => `https://example.com/${i}`), searchParamsJson: Array.from({ length: n }, (_, i) => `{"q":${i}}`) });
+    // The entries' captures, by what was asked for: never every capture of the project, of the URL or of
+    // the version, however many entries there are, and never a capture's own row but one per lane.
+    const LANE = 'a'.repeat(64);
+    const many = (n: number) => ({
+      projectId: UNFILED_PROJECT_ID,
+      pageUrls: Array.from({ length: n }, (_, i) => `https://example.com/${i}`),
+      searches: Array.from({ length: n }, (_, i) => ({ entry: `s${i}`, landings: [{ laneKey: LANE, filterQuery: null }] })),
+    });
+    db.exec(`INSERT INTO ci_captures (id, project_id, version_id, lane_key, page_url, render_profile_partial, source, audit_taken_at, created_at) VALUES ('${'c'.repeat(36)}', '${UNFILED_PROJECT_ID}', '${'v'.repeat(36)}', '${LANE}', 'https://example.com/0', 0, 'manual', 1, 1)`);
+    const landing = await plansOf(() => repo.searchLandings(UNFILED_PROJECT_ID, ['tea', 'coffee']));
+    expect(landing).toHaveLength(1);
+    expect(landing[0]).toMatch(/^SEARCH c USING (COVERING )?INDEX ci_captures_project_id_query \(project_id=\? AND <expr>>\? AND <expr><\?\)$/m);
     const plans = await plansOf(() => repo.entryCaptures(many(1)));
-    expect(plans).toHaveLength(2);
-    expect(await plansOf(() => repo.entryCaptures(many(200)))).toHaveLength(2);
-    for (const plan of plans) {
-      expect(plan).not.toMatch(/SCAN (c|ci_captures)\b/);
+    expect(plans).toHaveLength(3);
+    expect(await plansOf(() => repo.entryCaptures(many(200)))).toHaveLength(3);
+    expect(plans[0]).toMatch(/^SEARCH x USING COVERING INDEX ci_captures_page_url_lane_key \(page_url=\? AND lane_key>\?\)$/m);
+    expect(plans[0]).toMatch(/^SEARCH c EXISTS USING COVERING INDEX ci_captures_page_url_lane_key \(page_url=\? AND lane_key=\? AND project_id=\?\)$/m);
+    for (const plan of plans.slice(1)) expect(plan.match(/^SEARCH c USING COVERING INDEX ci_captures_project_id_lane_key \(project_id=\? AND lane_key=\? AND <expr>=\?/gm)?.length, plan).toBeGreaterThanOrEqual(2);
+    // A page of history: each page's lanes and versions, once.
+    const visit = db.prepare('INSERT INTO recent_visits (url, title, visit_count, last_visit_at) VALUES (?, ?, 1, ?)');
+    for (let i = 0; i < 3; i++) visit.run(`https://example.com/0#${i}`, 'T', i + 1);
+    const history = await plansOf(() => createHistoryRepository(createDrizzle(watched)).list({ query: '', after: null }));
+    expect(history).toHaveLength(2);
+    expect(history[1]).toMatch(/^SEARCH x USING COVERING INDEX ci_captures_page_url_lane_key \(page_url=\? AND lane_key>\?\)$/m);
+    expect(history[1]).toMatch(/^SEARCH x USING COVERING INDEX ci_versions_page_url_lane_key \(page_url=\? AND lane_key>\?\)$/m);
+    expect(history[1]).toMatch(/^SEARCH v USING COVERING INDEX ci_versions_lane_key_created_at \(lane_key=\?\)$/m);
+    for (const plan of [...landing, ...plans, ...history]) {
+      expect(plan).not.toMatch(/SCAN (c|v|x|ci_captures|ci_versions)$/m);
       expect(plan).not.toMatch(/ci_captures_project_id_created_at/);
     }
-    expect(plans[0]).toMatch(/^SEARCH c USING INDEX ci_captures_page_url_created_at \(page_url=\?\)$/m);
-    expect(plans[1]).toMatch(/^SEARCH c USING INDEX ci_captures_project_id_search_params \(project_id=\? AND search_params=\?\)$/m);
     // Every project's last capture: the end of its index, not a read of all its captures.
     const [last] = await plansOf(() => repo.projectsLastCapturedAt());
     expect(last).toMatch(/CORRELATED SCALAR SUBQUERY/);
     expect(last).toMatch(/SEARCH c USING COVERING INDEX ci_captures_project_id_created_at \(project_id=\?\)/);
 
     // The migration: its own, after every earlier one, adding just the index to a database that has them.
-    expect(CAPTURES_BY_SEARCH_INDEX_MIGRATIONS.map((m) => m.id)).toEqual([...CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS]);
-    const at = MIGRATIONS.indexOf(CAPTURES_BY_SEARCH_INDEX_MIGRATIONS[0]!);
-    expect(MIGRATIONS.slice(0, at).every((m) => m.id < CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS[0])).toBe(true);
+    expect(CAPTURE_LOOKUP_INDEX_MIGRATIONS.map((m) => m.id)).toEqual([...CAPTURE_LOOKUP_INDEX_MIGRATION_IDS]);
+    const at = MIGRATIONS.indexOf(CAPTURE_LOOKUP_INDEX_MIGRATIONS[0]!);
+    expect(MIGRATIONS.slice(0, at).every((m) => m.id < CAPTURE_LOOKUP_INDEX_MIGRATION_IDS[0])).toBe(true);
     const earlier = new DatabaseSync(':memory:');
     runMigrations(earlier, MIGRATIONS.slice(0, at));
-    const indexes = (handle: DatabaseSync) => handle.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'ci_captures' AND sql IS NOT NULL ORDER BY name").all().map((row) => ({ ...row }));
+    const indexes = (handle: DatabaseSync) => handle.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'ci_%' ORDER BY name").all().map((row) => String(row['name']));
     const before = indexes(earlier);
-    expect(runMigrations(earlier, MIGRATIONS.slice(0, at + 1))).toEqual([...CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS]);
+    expect(runMigrations(earlier, MIGRATIONS.slice(0, at + 1))).toEqual([...CAPTURE_LOOKUP_INDEX_MIGRATION_IDS]);
     expect(indexes(earlier)).toEqual(indexes(db));
-    expect(indexes(earlier).filter((index) => !before.some((old) => old.name === index.name))).toEqual([
-      { name: 'ci_captures_project_id_search_params', sql: 'CREATE INDEX ci_captures_project_id_search_params ON ci_captures (project_id, search_params) WHERE search_params IS NOT NULL' },
-    ]);
+    expect(indexes(earlier).filter((name) => !before.includes(name))).toEqual(['ci_captures_page_url_lane_key', 'ci_captures_project_id_lane_key', 'ci_captures_project_id_query', 'ci_versions_page_url_lane_key']);
+    // Every filter that makes another search is one the index tells apart: a new one needs a migration.
+    expect([...CAPTURE_FILTER_NAMES]).toEqual([...new Set(Object.values(SERP_FILTER_PARAMS).flat())].sort());
   });
 
   test('change-intel-sql-is-portable', () => {
@@ -277,7 +298,7 @@ describe('change-intelligence migrations', () => {
       ['AUTOINCREMENT', /\bAUTOINCREMENT\b/i],
     ];
     expect(CHANGE_INTEL_MIGRATIONS.length).toBeGreaterThan(0);
-    for (const migration of [...CHANGE_INTEL_MIGRATIONS, ...PROJECT_PAGES_URL_INDEX_MIGRATIONS, ...CAPTURES_BY_SEARCH_INDEX_MIGRATIONS]) {
+    for (const migration of [...CHANGE_INTEL_MIGRATIONS, ...PROJECT_PAGES_URL_INDEX_MIGRATIONS, ...CAPTURE_LOOKUP_INDEX_MIGRATIONS]) {
       for (const [what, pattern] of forbidden) expect(pattern.test(migration.sql), `${migration.id}: ${what}`).toBe(false);
     }
   });

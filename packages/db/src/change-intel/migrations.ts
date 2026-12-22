@@ -1,5 +1,6 @@
 import { CAPTURE_SOURCES, CAPTURED_TABLES, RETENTION_MODES, PURGE_REASONS, SCREENSHOT_KINDS, UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME } from '@app/specs/capture-db.spec';
 import type { Migration } from '../migrations';
+import { captureFiltersSql, captureQuerySql } from './capture-lookups';
 
 // The change-intelligence tables (Phase 6 Task 1; spec `capture-db.spec.ts`; acceptance
 // `capture-db.feature.md`, Schema and Immutability; the contract is the plan's Schema section).
@@ -227,10 +228,20 @@ export const PROJECT_PAGES_URL_INDEX_MIGRATIONS: readonly Migration[] = [
 ];
 
 /**
- * Migration `0249_ci_captures_by_search` (`CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS`): a project's captures
- * by their search parameters, which `entryCaptures` finds a saved search's captures by. Its own
- * migration, spread last in `MIGRATIONS` after `0248`: `0040` is never edited.
+ * Migration `0249_ci_capture_lookups` (`CAPTURE_LOOKUP_INDEX_MIGRATION_IDS`): the indexes a project's
+ * pages and saved searches find their captures by (`entryCaptures`, `searchLandings`) and the browsing
+ * history its pages' versions, each by what was asked for: another project's captures of the same URL,
+ * or many captures of one page, are never read one by one. Its own migration, spread last in
+ * `MIGRATIONS` after `0248`: `0040` is never edited.
  */
-export const CAPTURES_BY_SEARCH_INDEX_MIGRATIONS: readonly Migration[] = [
-  { id: '0249_ci_captures_by_search', sql: 'CREATE INDEX ci_captures_project_id_search_params ON ci_captures (project_id, search_params) WHERE search_params IS NOT NULL' },
+export const CAPTURE_LOOKUP_INDEX_MIGRATIONS: readonly Migration[] = [
+  {
+    id: '0249_ci_capture_lookups',
+    sql: `
+  CREATE INDEX ci_captures_page_url_lane_key ON ci_captures (page_url, lane_key, project_id);
+  CREATE INDEX ci_captures_project_id_query ON ci_captures (project_id, ${captureQuerySql()}, lane_key) WHERE search_params IS NOT NULL;
+  CREATE INDEX ci_captures_project_id_lane_key ON ci_captures (project_id, lane_key, ${captureFiltersSql()}, version_id, created_at);
+  CREATE INDEX ci_versions_page_url_lane_key ON ci_versions (page_url, lane_key);
+`,
+  },
 ];

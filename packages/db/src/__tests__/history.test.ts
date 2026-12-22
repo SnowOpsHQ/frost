@@ -297,6 +297,17 @@ describe('history retention and projects', () => {
     ]);
   });
 
+  test('change-count-once-per-page', async () => {
+    // One page visited at three fragments: the same counts at each, beside a version whose own captures are gone.
+    const page = 'https://site.example/doc';
+    for (const [index, fragment] of ['', '#a', '#b'].entries()) insert(`${page}${fragment}`, 'Doc', 1, 30 - index);
+    for (const at of [1, 2]) version(page, 'lane-kept', at);
+    version(page, 'lane-stray', 3);
+    raw.prepare("INSERT INTO ci_captures (id, project_id, version_id, lane_key, page_url, render_profile_partial, source, audit_taken_at, created_at) SELECT ?, ?, id, lane_key, page_url, 0, 'manual', 3, 3 FROM ci_versions ORDER BY created_at LIMIT 1").run(newId(), UNFILED_PROJECT_ID);
+    const { visits } = await history.list({ query: '', after: null });
+    expect(visits.map((v) => [v.url, v.changeCount, v.versionCount])).toEqual([[page, 1, 3], [`${page}#a`, 1, 3], [`${page}#b`, 1, 3]]);
+  });
+
   test('change-count-from-versions', async () => {
     insert('https://site.example/changed#frag', 'Changed', 1, 30);
     insert('https://site.example/once', 'Once', 1, 20);

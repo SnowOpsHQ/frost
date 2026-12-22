@@ -1,10 +1,11 @@
 import { canonicalJson } from '@app/change-intel';
-import type { ChangeIntelRepository, EntryCaptures, EntryTag, Project, ProjectEntryCounts, ProjectWorkspace, SettingsRepository } from '@app/db';
+import type { ChangeIntelRepository, EntryCaptures, EntryTag, Project, ProjectEntryCounts, ProjectWorkspace, SearchLanding, SettingsRepository } from '@app/db';
 import type { ProjectsService, RetentionService } from '@app/ipc-contract';
 import { PROJECT_NAME_MAX_CHARS, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import { AUTO_CAPTURE_AVAILABLE, RANK_CHECK_AVAILABLE, isDue } from '@app/specs/capture-schedule.spec';
 import { CAPTURE_CADENCES, MAX_TAGS_PER_ENTRY, type CaptureCadence } from '@app/specs/workspace-db.spec';
 import { SearchParamsSchema, type SearchParams } from '@app/specs/serp-search-params.schema';
+import { serpFiltersOf } from '@app/specs/rankings-url.spec';
 import { SavedSearchInputSchema } from '@app/specs/projects.schema';
 import {
   normalizeSiteDomain,
@@ -27,6 +28,7 @@ import { isDefaultRenderProfile, type RenderProfile } from '@app/specs/render-pr
 import type { ScreenshotFiles } from '../screenshots/store';
 import { inRunScope, queriesAnEngine, type CaptureRuns, type RunPlanTarget } from './capture-run';
 import { createPurgeFiles, type PurgeFiles } from './purge-files';
+import { searchKeyOf } from './search-key';
 import { searchParamsForUrl } from './serp-params';
 import type { WorkspaceMethod } from './workspace';
 import { storedPageUrl } from './snapshot';
@@ -101,6 +103,15 @@ function profileOf(json: string | null): RenderProfile | null {
   try {
     const parsed = RenderProfileSchema.safeParse(JSON.parse(json));
     return parsed.success && !isDefaultRenderProfile(parsed.data) ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A capture's search parameters as Phase 3 gave them; `null` for a tampered row. */
+function capturedParams(json: string): SearchParams | null {
+  try {
+    return SearchParamsSchema.safeParse(JSON.parse(json)).data ?? null;
   } catch {
     return null;
   }
@@ -334,6 +345,33 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
   /** An entry's captures as the sheet shows them (`undefined`: never captured in the project). */
   const capturesOf = (held: EntryCaptures | undefined): ProjectEntryCaptures => ({ lastCapturedAt: held?.lastCapturedAt ?? null, changeCount: held?.changeCount ?? null, versionCount: held?.versions ?? 0 });
 
+  /**
+   * Where the project's captures of each saved search landed, by its search key: the one identity the
+   * rankings file a reading under and a run is held to (`search-key.ts`: a page's own filters count, its
+   * raw offset and tracking parameters do not). SQL cannot tell it (it takes the parameters read and a
+   * hash), so the store answers each query's landings and they are told apart here.
+   */
+  const landingsOf = async (projectId: string, searches: readonly SearchParams[]): Promise<Map<string, SearchLanding[]>> => {
+    const out = new Map<string, SearchLanding[]>();
+    for (const params of searches) {
+      const key = searchKeyOf(params, {});
+      if (key !== null) out.set(key, []);
+    }
+    const lanes = new Map<string, SearchParams | null>();
+    const keys = new Map<string, string | null>();
+    for (const landing of await store.searchLandings(projectId, searches.map((params) => params.query))) {
+      const { laneKey, searchParamsJson, filterQuery } = landing;
+      if (!lanes.has(laneKey)) lanes.set(laneKey, capturedParams(searchParamsJson));
+      const params = lanes.get(laneKey) ?? null;
+      const filters = params === null ? null : filterQuery === null ? {} : serpFiltersOf(`https://landed.invalid/?${filterQuery}`, params.engine);
+      if (params === null || filters === null) continue;
+      const of = `${laneKey} ${canonicalJson(filters)}`;
+      if (!keys.has(of)) keys.set(of, searchKeyOf(params, filters));
+      out.get(keys.get(of) ?? '')?.push(landing);
+    }
+    return out;
+  };
+
   /** Adds `url` (checked first) to the live project. */
   const addUrl = async (projectId: string, url: unknown) => {
     const page = storedPageUrl(url);
@@ -415,9 +453,10 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
             return params === null ? [] : [{ id: query.id, params }];
           });
           // Every page's and saved search's captures in one read, not one each.
-          const held = await store.entryCaptures({ projectId, pageUrls: pages.map((page) => page.url), searchParamsJson: searches.map(({ params }) => canonicalJson(params)) });
+          const landings = await landingsOf(projectId, searches.map(({ params }) => params));
+          const held = await store.entryCaptures({ projectId, pageUrls: pages.map((page) => page.url), searches: [...landings].map(([entry, of]) => ({ entry, landings: of })) });
           const pageEntries = pages.map((page) => ({ id: page.id, url: page.url, ...capturesOf(held.pages.get(page.url)), tags: tagsOf(tags, 'page', page.id) }));
-          const queryEntries = searches.map(({ id, params }) => ({ id, params, url: params.url, ...capturesOf(held.searches.get(canonicalJson(params))), tags: tagsOf(tags, 'search', id) }));
+          const queryEntries = searches.map(({ id, params }) => ({ id, params, url: params.url, ...capturesOf(held.searches.get(searchKeyOf(params, {}) ?? '')), tags: tagsOf(tags, 'search', id) }));
           const competitors: ProjectCompetitor[] = [];
           for (const competitor of await store.competitors(projectId)) if (storedDomain(competitor.domain) !== null) competitors.push({ id: competitor.id, domain: competitor.domain });
           const [summary] = await summaries([project]);

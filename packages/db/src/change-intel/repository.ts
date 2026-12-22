@@ -56,7 +56,7 @@ import { crawlRuns } from '../site-crawl/schema';
 
 export type { ExecutePurgeResult, PurgeCounts, PurgePlan, PurgePolicy, PurgeRecord } from './purge';
 export type { AppendReadingInput, CaptureReadingInput, ReadingDateRow, ReadingOperations, ReadingSearch, ReadingsCountFilter, ReadingsFilter, StoredReading } from './readings';
-export type { Competitor, EntryCaptures, EntryTag, ProjectEntryCounts, ProjectWorkspace, SetEntryTagsInput, WorkspaceOperations } from './workspace';
+export type { Competitor, EntryCaptures, EntryTag, ProjectEntryCounts, ProjectWorkspace, SearchLanding, SetEntryTagsInput, WorkspaceOperations } from './workspace';
 export type { ApiReadingOperations, AppendApiReadingInput } from './serp-api-readings';
 
 // The change-intelligence repository (Phase 6 Task 1; spec `capture-db.spec.ts`; acceptance

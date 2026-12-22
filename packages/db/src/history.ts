@@ -3,6 +3,8 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import { MAX_AUDIT_SUMMARY_TIME, pageAuditSummary, type PageAuditSummary } from '@app/specs/audit-summary.spec';
 import { MAX_STORED_TITLE_LENGTH, MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
 import { HISTORY_PAGE_SIZE, HISTORY_QUERY_MAX_CHARS, JUMP_BACK_IN_MOST_VISITED, JUMP_BACK_IN_RECENT } from '@app/specs/browser-polish.spec';
+import { pageLanesSql } from './change-intel/capture-lookups';
+import { rowsOf } from './change-intel/checks';
 import type { SessionDatabase } from './client';
 import { recentVisits } from './schema';
 import { storableTitle, storableUrl } from './values';
@@ -95,6 +97,9 @@ const isStoredCount = (value: unknown): value is number => Number.isSafeInteger(
 // the correlated subqueries below would mean the inner table's `url`.
 const pageUrlOf = sql.raw(`(CASE WHEN instr(recent_visits.url, '#') > 0 THEN substr(recent_visits.url, 1, instr(recent_visits.url, '#') - 1) ELSE recent_visits.url END)`);
 
+/** The same of a URL read back (a serialized URL's first `#` starts its fragment). */
+const withoutFragment = (url: string): string => url.split('#', 1)[0]!;
+
 /** Whether the visit's page is a live page of a live project (`projectId`: of that one). */
 function isProjectPage(projectId?: string): SQL {
   const inProject = projectId === undefined ? sql`` : sql` AND p.project_id = ${projectId}`;
@@ -102,7 +107,7 @@ function isProjectPage(projectId?: string): SQL {
 }
 const isTime = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
-type Row = { url: unknown; title: unknown; visitCount: unknown; lastVisitAt: unknown; changeCount?: unknown; versionCount?: unknown; auditErrors?: unknown; auditWarnings?: unknown; auditInfos?: unknown; auditedAt?: unknown };
+type Row = { url: unknown; title: unknown; visitCount: unknown; lastVisitAt: unknown; auditErrors?: unknown; auditWarnings?: unknown; auditInfos?: unknown; auditedAt?: unknown };
 
 /** `row` as a visit, if every value is one frost could have stored; else `null`. */
 function visitOf(row: Row): HistoryVisit | null {
@@ -110,8 +115,7 @@ function visitOf(row: Row): HistoryVisit | null {
   if (url === null || url !== row.url || !isCount(row.visitCount) || !isTime(row.lastVisitAt)) return null;
   const visit = { url, title: storableTitle(row.title), visitCount: row.visitCount, lastVisitAt: row.lastVisitAt };
   const auditSummary = pageAuditSummary({ error: row.auditErrors, warning: row.auditWarnings, info: row.auditInfos }, row.auditedAt);
-  const stored = 'changeCount' in row ? { changeCount: isStoredCount(row.changeCount) ? row.changeCount : 0, versionCount: isStoredCount(row.versionCount) ? row.versionCount : 0 } : {};
-  return { ...visit, ...stored, ...(auditSummary === null ? {} : { auditSummary }) };
+  return { ...visit, ...(auditSummary === null ? {} : { auditSummary }) };
 }
 
 export function createHistoryRepository(db: SessionDatabase): HistoryRepository {
@@ -125,16 +129,35 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
   // A value out of range is read as none: `node:sqlite` throws on an integer a number cannot hold.
   const inRange = (column: SQLWrapper) => sql<unknown>`CASE WHEN typeof(${column}) = 'integer' AND ${column} BETWEEN 0 AND ${MAX_AUDIT_SUMMARY_TIME} THEN ${column} END`;
   const summary = { auditErrors: inRange(recentVisits.auditErrors), auditWarnings: inRange(recentVisits.auditWarnings), auditInfos: inRange(recentVisits.auditInfos), auditedAt: inRange(recentVisits.auditedAt) };
-  // The page's versions as the Changes panel lists them (`history`): those stored at its URL, and every
-  // one of a lane one of its captures went into (a search lands at many URLs, its lane is one).
-  const versionsOf = sql`FROM ci_versions v WHERE v.page_url = ${pageUrlOf} OR v.lane_key IN (SELECT c.lane_key FROM ci_captures c WHERE c.page_url = ${pageUrlOf})`;
-  // Less one per lane: each lane's first version is not a change.
-  const changeCount = sql<unknown>`(SELECT count(*) - count(DISTINCT v.lane_key) ${versionsOf})`;
-  const versionCount = sql<unknown>`(SELECT count(*) ${versionsOf})`;
+  /**
+   * How many versions of each page of `urls` (no fragments) are stored, and the changes between them, as
+   * the Changes panel lists them (`history`): the versions stored at its URL, and every one of a lane one
+   * of its captures went into (a search lands at many URLs, its lane is one). Read once for a whole page
+   * of visits, each lane once however many of them share it.
+   */
+  const versionsOf = async (urls: readonly string[]): Promise<ReadonlyMap<string, { readonly versionCount: number; readonly changeCount: number }>> => {
+    const out = new Map<string, { versionCount: number; changeCount: number }>();
+    if (urls.length === 0) return out;
+    const found = await db.all(sql`
+          WITH RECURSIVE pages(url) AS MATERIALIZED (SELECT value FROM json_each(${JSON.stringify(urls)})),${pageLanesSql('ci_captures')},${pageLanesSql('ci_versions')},
+          lanes(lane_key, versions) AS MATERIALIZED (SELECT lane_key, (SELECT count(*) FROM ci_versions v WHERE v.lane_key = l.lane_key) FROM (SELECT DISTINCT lane_key FROM ci_captures_lanes) l),
+          held(url, versions) AS (
+            SELECT c.url, lanes.versions FROM ci_captures_lanes c JOIN lanes ON lanes.lane_key = c.lane_key
+            UNION ALL
+            SELECT s.url, (SELECT count(*) FROM ci_versions v WHERE v.page_url = s.url AND v.lane_key = s.lane_key) FROM ci_versions_lanes s
+            WHERE NOT EXISTS (SELECT 1 FROM ci_captures c WHERE c.page_url = s.url AND c.lane_key = s.lane_key)
+          )
+          SELECT url AS "url", sum(versions) AS "versions", count(*) AS "lanes" FROM held WHERE versions > 0 GROUP BY url`);
+    for (const { url, versions, lanes } of rowsOf<Record<'url' | 'versions' | 'lanes', unknown>>(found, ['url', 'versions', 'lanes'])) {
+      // Less one per lane: each lane's first version is not a change.
+      if (typeof url === 'string' && isStoredCount(versions) && isStoredCount(lanes)) out.set(url, { versionCount: versions, changeCount: Math.max(versions - lanes, 0) });
+    }
+    return out;
+  };
   const newestFirst = [desc(recentVisits.lastVisitAt), desc(recentVisits.url)];
-  const rows = (where: SQL | undefined, order: SQL[], limit: number, withChanges = false): Promise<Row[]> =>
+  const rows = (where: SQL | undefined, order: SQL[], limit: number): Promise<Row[]> =>
     db
-      .select({ ...columns, ...summary, ...(withChanges ? { changeCount, versionCount } : {}) })
+      .select({ ...columns, ...summary })
       .from(recentVisits)
       .where(where)
       .orderBy(...order)
@@ -149,9 +172,11 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
       const older = after === null ? undefined : or(lt(recentVisits.lastVisitAt, after.lastVisitAt), and(eq(recentVisits.lastVisitAt, after.lastVisitAt), lt(recentVisits.url, after.url)));
       const inProject = projectId === undefined ? undefined : isProjectPage(projectId);
       // One more than a page: whether another page follows.
-      const found = await rows(and(matches, older, inProject), newestFirst, size + 1, true);
+      const found = await rows(and(matches, older, inProject), newestFirst, size + 1);
       const page = found.slice(0, size);
-      const visits = page.flatMap((row) => visitOf(row) ?? []);
+      const read = page.flatMap((row) => visitOf(row) ?? []);
+      const versions = await versionsOf([...new Set(read.map((visit) => withoutFragment(visit.url)))]);
+      const visits = read.map((visit) => ({ ...visit, ...(versions.get(withoutFragment(visit.url)) ?? { versionCount: 0, changeCount: 0 }) }));
       // The cursor is the last row read (a skipped tampered row still moves it on).
       const last = page[page.length - 1];
       const next = found.length > size && last && isTime(last.lastVisitAt) && typeof last.url === 'string' ? { lastVisitAt: last.lastVisitAt, url: last.url } : null;

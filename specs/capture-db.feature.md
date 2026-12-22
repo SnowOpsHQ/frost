@@ -39,8 +39,8 @@ Phase 10's project workspace tables, the new `ci_projects` columns and the SERP 
 - **Scenario: change-intel-migrations-create-schema** — on an empty database every
   `CHANGE_INTEL_TABLES` table exists with exactly the Drizzle schema's columns (name, type,
   not-null, primary key); every index of the Drizzle schema exists (`ci_versions (lane_key,
-  created_at)` and `(page_url, created_at)`; `ci_captures (project_id, created_at)`, `(version_id)`,
-  `(page_url, created_at)` and (`0249`) `(project_id, search_params) WHERE search_params IS NOT NULL`; `ci_diffs (to_version_id)` and `(from_version_id)`; `ci_screenshots (project_id, created_at)`,
+  created_at)`, `(page_url, created_at)` and (`0249`) `(page_url, lane_key)`; `ci_captures (project_id,
+  created_at)`, `(version_id)`, `(page_url, created_at)` and `0249`'s three (below); `ci_diffs (to_version_id)` and `(from_version_id)`; `ci_screenshots (project_id, created_at)`,
   `(page_url, created_at)`, `(sha256)`; `ci_project_pages (project_id)`, the unique live
   `(project_id, url) WHERE deleted_at IS NULL` and (`0247`) the live `(url, project_id) WHERE deleted_at
   IS NULL`; `ci_project_queries (project_id)` and the unique live
@@ -55,12 +55,22 @@ Phase 10's project workspace tables, the new `ci_projects` columns and the SERP 
   (url=?…)`) instead of reading every project page: a page's projects (`projectsForPage`) and the
   browsing history's `prune` that keeps project pages. The history's list "in a project" (project and
   URL) still searches the unique live `(project_id, url)`; no lookup reads every project page.
-- **Scenario: captures-by-search-index** — `0249_ci_captures_by_search`
-  (`CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS`, after `0248` in `MIGRATIONS`) adds
-  `ci_captures_project_id_search_params` on `ci_captures (project_id, search_params) WHERE search_params
-  IS NOT NULL` to a database that has every earlier migration. `entryCaptures` finds its captures by
-  what it was asked for (`EXPLAIN QUERY PLAN`): a page's by `(page_url, created_at)`, a saved search's by
-  this index; no statement of it searches `ci_captures` by project alone, or scans it.
+- **Scenario: capture-lookup-indexes** — `0249_ci_capture_lookups`
+  (`CAPTURE_LOOKUP_INDEX_MIGRATION_IDS`, after `0248` in `MIGRATIONS`) adds, to a database that has
+  every earlier migration:
+  - `ci_captures_page_url_lane_key` on `ci_captures (page_url, lane_key, project_id)`: a page's lanes;
+  - `ci_captures_project_id_query` on `ci_captures (project_id, <the search parameters' JSON from its
+    "query" on>, lane_key) WHERE search_params IS NOT NULL`: the lanes a query's captures are in;
+  - `ci_captures_project_id_lane_key` on `ci_captures (project_id, lane_key, <the filter parameters of
+    the landed URL>, version_id, created_at)`: a lane's captures of one project;
+  - `ci_versions_page_url_lane_key` on `ci_versions (page_url, lane_key)`.
+
+  The two expressions (`capture-lookups.ts`) are text functions only. The filter parameters are those of
+  `SERP_FILTER_PARAMS` (every engine's: a name added there needs a migration, and the test says so), the
+  first of each name, or the whole query string when a name in it is percent-escaped, so that 100,000 URLs
+  one search landed at come to a few such texts. `entryCaptures`, `searchLandings` and the browsing
+  history's version counts search these (`EXPLAIN QUERY PLAN`), each by all it was asked for: no statement
+  of them searches `ci_captures` by project alone, or scans it or `ci_versions`.
 - **Scenario: change-intel-sql-is-portable** — no `CHANGE_INTEL_MIGRATIONS` (or `0247`, `0249`) SQL contains `PRAGMA`,
   `ATTACH`, `VIRTUAL`, a `json…(` function, `->`, `GENERATED`, `STRICT`, `WITHOUT ROWID` or
   `AUTOINCREMENT`.

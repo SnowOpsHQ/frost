@@ -278,8 +278,10 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 - `get` answers the pages and saved searches, each with its last capture **in this project**, how many
   versions of it are stored and the change count of its newest version (`null` for a first version), all
   from the same captures (`entryCaptures`). A page's are those at its URL (a result page's too) and the
-  others of their lanes; a saved search's are those of its canonical search parameters, wherever each
-  landed: engines add tracking parameters, and a desktop and a mobile query of one URL are told apart.
+  others of their lanes; a saved search's are those the rankings file under its search key (`search-key.ts`),
+  with or without a reading: the engine's host, the query, the locale, the device, the page number and the
+  page's own filters tell searches apart ("past week" is another search), while a raw offset (`start=0`), the
+  engine's tracking parameters and its label do not (Test: `saved-search-is-the-rankings-search`).
   Only what the project holds now is read, never every capture of it.
 - `forPage(url)` lists the live projects holding the page.
 - `list` and `forPage` answer `unread` beside their empty list when the store could not be read, so nobody

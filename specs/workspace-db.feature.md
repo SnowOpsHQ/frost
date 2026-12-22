@@ -113,13 +113,19 @@ test; unless named otherwise it is in `packages/db/src/change-intel/__tests__/wo
   every live project's newest capture time of any source (a project without captures is absent), for the project list's `last-captured` sort
   (Test: `last-captured-at-per-project`). `projectEntryCounts()` answers, in one grouped read, how many
   live pages and saved-search rows each live project holds (a project with neither is absent;
-  Test: `entry-counts`). `entryCaptures({ projectId, pageUrls, searchParamsJson })` answers, for the pages and saved searches
+  Test: `entry-counts`). `entryCaptures({ projectId, pageUrls, searches })` answers, for the pages and saved searches
   asked for and nothing else (a removed entry's captures and other pages' are not read), what the
   project's captures of each hold: how many different versions, the last capture's time and the newest
   version's stored change count (`null`: a first version), all three from the same captures; one never
   captured is absent. A page's captures are those at its URL and the others of their lanes; a saved
-  search's are those of its canonical search parameters, whatever URL each landed at (an engine adds
-  tracking parameters). Two statements, whatever the number of entries up to `IN_LIST_MAX`
+  search's are those of the landings given for it. A lane another project captures too is read for this
+  project's captures only, however many the other has (Test: `entry-captures-newest-of-a-shared-lane`).
+  `searchLandings(projectId, queries)` answers where the project's captures of result pages for those
+  queries (exact text) landed: each lane with its search parameters and the filter parameters of the URLs
+  landed at, each once. Which of them is a saved search's only main can say: the search key is a hash of
+  the parameters **and** the landed URL's filters (`search-key.ts`), which SQL has no way to compute, and a
+  capture need not have a reading (from before Phase 10, or arrived through sync). A fixed number of
+  statements, whatever the number of entries
   (Tests: `entry-captures-by-key`, `entry-captures-follow-the-search`).
 - **The `updated_at` rule (Decision 9).** The flag setters change their own column only and **never
   `updated_at`**: `ci_projects` merges last-writer-wins on `updated_at`, so a device-local star on one

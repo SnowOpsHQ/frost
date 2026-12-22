@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { captureFiltersSql, captureQuerySql } from './capture-lookups';
 
 // The change-intelligence tables (Phase 6 Task 1; spec `capture-db.spec.ts`, `CHANGE_INTEL_TABLES`;
 // acceptance `capture-db.feature.md`, Schema). Migration `0040_change_intelligence` creates exactly
@@ -86,7 +87,12 @@ export const ciVersions = sqliteTable(
     parentVersionId: text('parent_version_id'),
     createdAt: integer('created_at').notNull(),
   },
-  (table) => [index('ci_versions_lane_key_created_at').on(table.laneKey, table.createdAt), index('ci_versions_page_url_created_at').on(table.pageUrl, table.createdAt)],
+  (table) => [
+    index('ci_versions_lane_key_created_at').on(table.laneKey, table.createdAt),
+    index('ci_versions_page_url_created_at').on(table.pageUrl, table.createdAt),
+    // `0249` (`migrations.ts`, `CAPTURE_LOOKUP_INDEX_MIGRATIONS`): a page's versions per lane.
+    index('ci_versions_page_url_lane_key').on(table.pageUrl, table.laneKey),
+  ],
 );
 
 /** Every capture, changed or not, pointing at its version (append-only). */
@@ -109,8 +115,11 @@ export const ciCaptures = sqliteTable(
     index('ci_captures_project_id_created_at').on(table.projectId, table.createdAt),
     index('ci_captures_version_id').on(table.versionId),
     index('ci_captures_page_url_created_at').on(table.pageUrl, table.createdAt),
-    // `0249` (`migrations.ts`, `CAPTURES_BY_SEARCH_INDEX_MIGRATIONS`): a saved search's captures.
-    index('ci_captures_project_id_search_params').on(table.projectId, table.searchParams).where(sql`search_params IS NOT NULL`),
+    // `0249` (`migrations.ts`, `CAPTURE_LOOKUP_INDEX_MIGRATIONS`): a page's lanes, a query's lanes, and a
+    // lane's captures of one project.
+    index('ci_captures_page_url_lane_key').on(table.pageUrl, table.laneKey, table.projectId),
+    index('ci_captures_project_id_query').on(table.projectId, sql.raw(captureQuerySql()), table.laneKey).where(sql`search_params IS NOT NULL`),
+    index('ci_captures_project_id_lane_key').on(table.projectId, table.laneKey, sql.raw(captureFiltersSql()), table.versionId, table.createdAt),
   ],
 );
 
