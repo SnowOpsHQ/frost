@@ -628,7 +628,8 @@ test('page-text-is-inert-in-new-panels', async () => {
   await showPanel('links');
   // By site: the script URL has none, so it is in the last group.
   await expect(page.getByTestId('seo-link-text').last()).toHaveText('<img src=x onerror=top.__pwned=9> ‮link');
-  await page.getByTestId('seo-link-row').last().getByRole('button').click();
+  // The last row opened above is open still: what the reader opened is kept while another panel is shown.
+  await expect(page.getByTestId('seo-link-row').last()).toHaveAttribute('data-open', 'true');
   await expect(page.getByTestId('seo-link-detail').getByTestId('seo-open-url')).toBeDisabled();
   await expect(page.getByTestId('seo-link-row').first()).toContainText('target <script>');
   await showPanel('images');
