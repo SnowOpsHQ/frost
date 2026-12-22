@@ -109,6 +109,8 @@ The renderer imports only these plain values and the schema module's types.
 ### Card (`apps/desktop/src/renderer/__tests__/gsc-inspection-card.test.ts`, jsdom, IPC faked)
 - `inspect-only-on-click` — mounting both cards calls nothing; one click sends one `gsc.inspect({ url })`
   (the fragment dropped) and both cards show the answer.
+- `inspect-keeps-its-focus` — the button pressed stays, `aria-disabled`, with the focus while Google is asked and
+  becomes the answer's own; an answer with none leaves the focus on the Search Console panel's heading.
 - `inspect-again-sends-fresh` — "Inspect again" sends `{ url, fresh: true }`.
 - `open-in-search-console-uses-main` — "Open in Search Console" calls `gsc.openInspectionLink({ url })`
   with the page URL; the link never appears in the DOM (no `href`, no text, no attribute) and the chrome

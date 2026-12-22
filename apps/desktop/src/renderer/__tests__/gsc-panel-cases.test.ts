@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 // Acceptance: specs/gsc-panel.feature.md (Panel, Reading), specs/surface-parts.feature.md (An answer is of one page)
 import { act, createElement } from 'react';
-import { beforeEach, expect, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { GSC_READ_DEBOUNCE_MS } from '@app/specs/gsc-panel.spec';
 import { gscDateRange, type GscDateRange, type GscStatus } from '@app/specs/gsc.spec';
-import type { GscPerformanceAnswer, GscPerformanceQuery, GscQueriesAnswer } from '@app/specs/gsc.schema';
+import type { GscCountriesAnswer, GscPerformanceAnswer, GscPerformanceQuery, GscQueriesAnswer } from '@app/specs/gsc.schema';
 import { datesLabel, formatDay } from '../gsc-view';
 import { later, panelCases, panelHost } from './panel-cases';
 import { tabAt } from './search-panels-fixtures';
 
 type Read<T> = { readonly input: GscPerformanceQuery; readonly answer: (value: T) => void; readonly fail: (reason: unknown) => void };
-const main = vi.hoisted(() => ({ watched: false, performance: [] as unknown[], queries: [] as unknown[] }));
+const main = vi.hoisted(() => ({ watched: false, performance: [] as unknown[], queries: [] as unknown[], countries: [] as unknown[] }));
 vi.mock('../ipc', () => {
   const never = () => new Promise<never>(() => undefined);
   const status: GscStatus = { configured: true, entitled: true, connected: true, connecting: false, keychain: 'persistent', error: null, version: 1 };
@@ -27,7 +27,7 @@ vi.mock('../ipc', () => {
         watch: { query: () => (main.watched ? never() : ((main.watched = true), Promise.resolve(status))) },
         performance: { query: kept(main.performance) },
         topQueries: { query: kept(main.queries) },
-        countries: { query: never },
+        countries: { query: kept(main.countries) },
       },
     },
   };
@@ -37,6 +37,7 @@ const PAGE = 'https://www.example.com/a';
 const { draw, wait, all, one, text, press, goElsewhere, focused, elsewhere } = panelHost();
 const reads = main.performance as Read<GscPerformanceAnswer>[];
 const queryReads = main.queries as Read<GscQueriesAnswer>[];
+const countryReads = main.countries as Read<GscCountriesAnswer>[];
 const range = (days: 7 | 28): GscDateRange => gscDateRange(days, Date.now());
 const property = { siteUrl: 'sc-domain:example.com', kind: 'domain', permissionLevel: 'siteOwner' } as const;
 const performance = (clicks: number, over: GscDateRange): GscPerformanceAnswer => {
@@ -61,6 +62,7 @@ beforeEach(async () => {
   main.watched = false;
   reads.length = 0;
   queryReads.length = 0;
+  countryReads.length = 0;
   vi.resetModules();
   const { GscPanel } = await import('../components/seo/GscPanel');
   show = async (url, documentSeq = 1) => {
@@ -151,4 +153,30 @@ panelCases('gsc', {
     expect(state()).toBe('data');
     expect(focused()).toBe(elsewhere());
   },
+});
+
+test('gsc-countries-say-when-they-are-read', async () => {
+  const options = () => [...one<HTMLSelectElement>('gsc-country')!.options].map((option) => option.textContent);
+  const listed = (...countries: string[]) => act(async () => countryReads.at(-1)!.answer({ status: 'ok', countries: countries.map((country) => ({ country, clicks: 1, impressions: 1, ctr: 1, position: 1 })) } as unknown as GscCountriesAnswer));
+  await show(PAGE);
+  await say(performance(60, range(28)));
+  await listed('usa', 'fra');
+  expect(options()).toEqual(['All countries', 'France', 'United States']);
+  expect(one('gsc-country')!.getAttribute('aria-busy')).toBe('false');
+  // Another device: the list is the last device's until its own arrives, and says so.
+  await act(async () => {
+    const device = one<HTMLSelectElement>('gsc-device')!;
+    device.value = 'MOBILE';
+    device.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(options()).toEqual(['All countries', 'Updating this list…', 'France', 'United States']);
+  expect(one('gsc-country')!.getAttribute('aria-busy')).toBe('true');
+  await read();
+  await listed('usa');
+  expect(options()).toEqual(['All countries', 'United States']);
+  // One that could not be read says so: not "no other country".
+  await choose('7');
+  await read();
+  await act(async () => countryReads.at(-1)!.fail(new Error('gone')));
+  expect(options()).toEqual(['All countries', 'The list could not be read']);
 });

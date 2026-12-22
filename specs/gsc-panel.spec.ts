@@ -113,6 +113,9 @@ export const GSC_FILTER_TEXT = Object.freeze({
   countryLabel: 'Country',
   deviceLabel: 'Device',
   allCountries: 'All countries',
+  /** In the list, while the countries of the choices made since are read (the last ones stand under it). */
+  countriesPending: 'Updating this list…',
+  countriesFailed: 'The list could not be read',
   allDevices: 'All devices',
   clear: 'Clear filters',
   /** The `no-data` notice while a filter is set (`{range}` from `GSC_RANGE_TEXT`). */

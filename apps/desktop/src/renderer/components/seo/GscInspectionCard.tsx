@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { GSC_INSPECTION_COPY, type GscCanonicalMatch, type GscInspectionAction, type GscInspectionCardKind } from '@app/specs/gsc-inspection.spec';
 import { gscInspectPaletteSources } from '../../gsc-palette';
 import { gscInspectionView, type GscCanonicalRow, type GscCodeView, type GscInspectionView, type GscRichView, type GscIndexView } from '../../gsc-inspection-view';
@@ -218,6 +218,8 @@ export function GscInspectionCard({
 }) {
   const { status, entry, inspect, openLink } = useGscInspection(url);
   const [message, flash] = useFlash();
+  /** The button as it last was: while Google is asked it stays, off, with the focus it was pressed with. */
+  const last = useRef<{ readonly action: GscInspectionAction; readonly label: string }>({ action: 'inspect', label: GSC_INSPECTION_COPY.states.idle.actionLabel });
   const view = gscInspectionView({ gsc: status, url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
   if (view === null) return null;
   const verdict = verdictOf(kind, view);
@@ -225,9 +227,11 @@ export function GscInspectionCard({
     if (action === 'open-gsc-settings') requestSettings('search-console');
     else inspect(action === 'inspect-again');
   };
-  const { action, actionLabel } = view.copy;
+  const inspecting = view.state === 'inspecting';
+  if (view.copy.action !== null && view.copy.actionLabel !== null) last.current = { action: view.copy.action, label: view.copy.actionLabel };
+  const offered = inspecting || view.copy.action !== null ? last.current : null;
   return (
-    <section className="seo-section gsc-inspect" data-testid="gsc-inspection" data-kind={kind} data-state={view.state} data-pending={view.pending} aria-busy={view.state === 'inspecting'}>
+    <section className="seo-section gsc-inspect" data-testid="gsc-inspection" data-kind={kind} data-state={view.state} data-pending={view.pending} aria-busy={inspecting}>
       <header className="seo-section-head">
         <h3 className="seo-section-title">{GSC_INSPECTION_COPY.titles[kind]}</h3>
         {verdict?.known ? (
@@ -250,12 +254,19 @@ export function GscInspectionCard({
           {view.inspected}
         </p>
       ) : null}
-      {action !== null || view.canOpen ? (
+      {offered !== null || view.canOpen ? (
         <div className="seo-panel-tools gsc-inspect-tools">
-          {action !== null && actionLabel !== null ? (
-            <button type="button" className={action === 'inspect' ? 'panel-button panel-button-primary' : 'seo-toggle'} data-testid="gsc-inspection-action" data-action={action} onClick={() => act(action)}>
-              {action === 'retry' || action === 'inspect-again' ? <ReloadIcon /> : null}
-              <span>{actionLabel}</span>
+          {offered !== null ? (
+            <button
+              type="button"
+              className={offered.action === 'inspect' ? 'panel-button panel-button-primary' : 'seo-toggle'}
+              data-testid="gsc-inspection-action"
+              data-action={offered.action}
+              aria-disabled={inspecting || undefined}
+              onClick={() => !inspecting && act(offered.action)}
+            >
+              {offered.action === 'retry' || offered.action === 'inspect-again' ? <ReloadIcon /> : null}
+              <span>{offered.label}</span>
             </button>
           ) : null}
           {view.canOpen ? (

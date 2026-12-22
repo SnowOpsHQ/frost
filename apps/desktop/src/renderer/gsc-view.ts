@@ -385,6 +385,8 @@ export interface GscViewInput {
   readonly answers: GscAnswers | null;
   /** The countries with data for the page (the country select's list; `null`: none read yet). */
   readonly countries?: GscCountriesAnswer | null;
+  /** `countries` are an earlier device's or range's (or none), shown while the current ones are read. */
+  readonly countriesPending?: boolean;
   /** `answers` are an earlier scope's or range's, shown while the current read runs. */
   readonly pending: boolean;
   /** The read `answers` are of (with `pending`: not the one the choices ask for). */
@@ -414,6 +416,8 @@ export interface GscPanelView {
   readonly filtered: boolean;
   /** The country select's options after "All countries". */
   readonly countryOptions: readonly GscCountryOption[];
+  /** What stands in the way of that list (`null`: it is of the choices made). */
+  readonly countriesNote: string | null;
   /** The property the answer matched (`null` before one). */
   readonly property: GscProperty | null;
   /** The range the choices ask for: what the controls show, answered or not. */
@@ -512,6 +516,7 @@ export function gscPanelView(input: GscViewInput): GscPanelView {
     controls,
     filtered: hasFilters(input.prefs),
     countryOptions: countryOptions(input.countries ?? null, input.prefs.country),
+    countriesNote: input.countriesPending ? GSC_FILTER_TEXT.countriesPending : input.countries?.status === 'unavailable' ? GSC_FILTER_TEXT.countriesFailed : null,
     property: ok?.property ?? null,
     period: ok !== null && !input.pending ? ok.range : asked,
     range,

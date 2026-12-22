@@ -147,6 +147,37 @@ describe('Search Console inspection card', () => {
     expect(fake.calls.filter((call) => call.path !== 'gsc.inspect')).toEqual([]);
   }, 30_000);
 
+  test('inspect-keeps-its-focus', async () => {
+    for (const panel of ['card', 'fallback'] as const) {
+      await mount(gsc());
+      if (panel === 'fallback') {
+        const { GscPanel } = await import('../components/seo/GscPanel');
+        await act(async () => root.render(createElement(GscPanel, { tab: { id: 1, url: PAGE } as never, inspection: true, auditCanonical: null })));
+      }
+      const pressed = button('inspect')!;
+      pressed.focus();
+      let answer!: (value: unknown) => void;
+      fake.answer = new Promise((resolve) => (answer = resolve));
+      await click(pressed);
+      expect(cards()[0]!.dataset.state).toBe('inspecting');
+      // Under way it is still there, with the focus, and asks nothing more.
+      expect(document.activeElement).toBe(pressed);
+      expect(pressed.getAttribute('aria-disabled')).toBe('true');
+      const asked = inspectCalls().length;
+      await click(pressed);
+      expect(inspectCalls()).toHaveLength(asked);
+      await act(async () => answer(OK));
+      expect(document.activeElement).toBe(button('inspect-again'));
+      expect(button('inspect-again')!.hasAttribute('aria-disabled')).toBe(false);
+    }
+    // An answer with nothing to press leaves the focus on the panel's heading.
+    fake.answer = { status: 'unavailable', reason: 'no-property' };
+    await click(button('inspect-again'));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(cards()[0]!.dataset.state).toBe('no-property');
+    expect(document.activeElement?.textContent).toBe('URL Inspection');
+  });
+
   test('inspect-again-sends-fresh', async () => {
     await mount(gsc());
     await click(button('inspect'));

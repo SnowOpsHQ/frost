@@ -120,10 +120,16 @@ function FilterControls({ prefs, view }: { readonly prefs: GscPrefs; readonly vi
         data-testid="gsc-country"
         aria-label={GSC_FILTER_TEXT.countryLabel}
         data-active={prefs.country === null ? undefined : 'true'}
+        aria-busy={view.countriesNote === GSC_FILTER_TEXT.countriesPending}
         value={prefs.country ?? ''}
         onChange={(event) => gscPrefs.set({ country: event.target.value === '' ? null : event.target.value })}
       >
         <option value="">{GSC_FILTER_TEXT.allCountries}</option>
+        {view.countriesNote === null ? null : (
+          <option value="note" disabled>
+            {view.countriesNote}
+          </option>
+        )}
         {view.countryOptions.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -488,15 +494,15 @@ function DataNote({ view, rows }: { readonly view: GscPanelView; readonly rows: 
 function focusAfter(panel: HTMLElement | null, near: Element): HTMLElement | null | undefined {
   // The calendar moves its own focus.
   if (near.closest('.gsc-cal-pop')) return null;
-  return panel?.querySelector<HTMLElement>('.gsc-range-button') ?? panel?.querySelector<HTMLElement>('.gsc-notice-title');
+  return panel?.querySelector<HTMLElement>('.gsc-range-button') ?? panel?.querySelector<HTMLElement>('.gsc-notice-title, .gsc-inspection-title');
 }
 
 export function GscPanel({ tab, inspection, auditCanonical }: { readonly inspection?: boolean; readonly auditCanonical?: string | null; readonly tab: TabState | undefined }) {
   const gsc = useGscStatus();
   const prefs = useSyncExternalStore(gscPrefs.subscribe, gscPrefs.get);
   const base = { gsc, url: tab?.url ?? '', prefs, answers: null, pending: false, now: Date.now() };
-  const { answers, answered, pending, countries, retry } = useGscData(inspection ? null : gscReadRequest(base));
-  const view = gscPanelView({ ...base, answers, answered, pending, countries });
+  const { answers, answered, pending, countries, countriesPending, retry } = useGscData(inspection ? null : gscReadRequest(base));
+  const view = gscPanelView({ ...base, answers, answered, pending, countries, countriesPending });
   const panel = useRef<HTMLDivElement>(null);
   useFocusKept(panel, (near) => focusAfter(panel.current, near));
   useSheetStatus(
@@ -511,7 +517,9 @@ export function GscPanel({ tab, inspection, auditCanonical }: { readonly inspect
   if (inspection && tab)
     return (
       <div ref={panel} className="gsc" data-testid="gsc-panel">
-        <h3 className="seo-section-title">URL Inspection</h3>
+        <h3 className="seo-section-title gsc-inspection-title" tabIndex={-1}>
+          URL Inspection
+        </h3>
         <GscInspectionCard kind="index" url={tab.url} auditCanonical={auditCanonical} />
       </div>
     );

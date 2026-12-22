@@ -61,7 +61,9 @@ Phase 4 Task 10; ranges, filters and the calendar Phase 9 Task 3 (SL-040). Each 
   capitals. The chosen country stays listed even when a new list lacks it. "Clear filters" shows only
   while a filter is set and resets both, keeping the scope and range; so does the palette's "Search
   Console: clear filters". The `gsc.countries` read uses the same page, scope, range and device but no
-  country (main ignores it there), so choosing a country does not read the list again. With a filter
+  country (main ignores it there), so choosing a country does not read the list again. While the list of
+  another device or range is read, the last one stands under a line that says so ("Updating this list…", and
+  the select is `aria-busy`); one that could not be read says that. With a filter
   set, the `no-data` notice says "with these filters".
 - **The calendar (Phase 9)** is `GSC_CALENDAR`: a modal dialog popover with the WAI-ARIA date picker
   dialog's keyboard model (roving tabindex in a `grid`, arrows, Home/End, PageUp/PageDown and their
@@ -130,6 +132,8 @@ Phase 4 Task 10; ranges, filters and the calendar Phase 9 Task 3 (SL-040). Each 
 - `presets-to-ranges` — 7, 28 and 90 read as `days`; each month preset reads as a range that ends on the lag day and starts that many calendar months earlier (`16m` at `gscRetentionStart`); every one is accepted by `gscCustomRange` and fits `GSC_MAX_RANGE_DAYS` on every day across two years (a leap February included).
 - `custom-range-bounds` — the calendar's days run from `gscRetentionStart` to the lag day; a picked range out of order swaps; a stored range that the clock moved past is clamped into the bounds when read (accepted by `gscCustomRange`); the `no-data` words name the range.
 - `filters-in-request-key` — a country or device gives a new request key and goes into the query (none: no key sent); the countries read carries the device but never the country; the store keeps them.
+- `gsc-countries-say-when-they-are-read` (`gsc-panel-cases.test.ts`) — the last device's countries stand under
+  "Updating this list…" until this device's arrive; a failed read says so.
 - `clear-filters` — clearing resets the country and device only (scope, range and metric stay), notifies once, and the view says whether a filter is set (the button's condition).
 - `country-names-from-alpha3` — `usa` is "United States" (through `GSC_COUNTRY_ALPHA3` and `Intl.DisplayNames`); a code without a name (`zzz`, `xkk`) or without `Intl.DisplayNames` is the code in capitals; options are sorted by name, each once, and the chosen country stays listed.
 - `rail-has-no-dot-without-rules` — the Search Console rail item has no status dot, even with failing findings.
