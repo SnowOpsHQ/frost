@@ -218,6 +218,9 @@ export function GscInspectionCard({
 }) {
   const { status, entry, inspect, openLink } = useGscInspection(url);
   const [message, flash] = useFlash();
+  /** The page the card is of now: an answer to a press on another page's says nothing here. */
+  const shownUrl = useRef(url);
+  shownUrl.current = url;
   /** The button as it last was: while Google is asked it stays, off, with the focus it was pressed with. */
   const last = useRef<{ readonly action: GscInspectionAction; readonly label: string }>({ action: 'inspect', label: GSC_INSPECTION_COPY.states.idle.actionLabel });
   const view = gscInspectionView({ gsc: status, url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
@@ -270,7 +273,7 @@ export function GscInspectionCard({
             </button>
           ) : null}
           {view.canOpen ? (
-            <button type="button" className="seo-toggle" data-testid="gsc-inspection-open" onClick={() => void openLink().then((result) => flash(GSC_INSPECTION_COPY.openResults[result]))}>
+            <button type="button" className="seo-toggle" data-testid="gsc-inspection-open" onClick={() => void openLink().then((result) => shownUrl.current === url && flash(GSC_INSPECTION_COPY.openResults[result]))}>
               <OpenTabIcon />
               <span>{GSC_INSPECTION_COPY.text.openInSearchConsole}</span>
             </button>

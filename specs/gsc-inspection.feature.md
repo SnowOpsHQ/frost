@@ -114,7 +114,8 @@ The renderer imports only these plain values and the schema module's types.
 - `inspect-again-sends-fresh` — "Inspect again" sends `{ url, fresh: true }`.
 - `open-in-search-console-uses-main` — "Open in Search Console" calls `gsc.openInspectionLink({ url })`
   with the page URL; the link never appears in the DOM (no `href`, no text, no attribute) and the chrome
-  never opens it (`window.open` untouched); main's answer is shown as a status line.
+  never opens it (`window.open` untouched); main's answer is shown as a status line,
+  unless the card shows another page by then.
 
 ### Palette (`apps/desktop/src/renderer/__tests__/gsc-palette.test.ts`)
 - `gsc-palette-inspect` — "Inspect this page in Search Console" is offered on a web page unless main

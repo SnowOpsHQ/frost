@@ -169,7 +169,9 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
   in the screenshot's own pixels (ops are kept in those pixels, converted from the preview), and
   sends it as a PNG `data:` URL with the crop and the ops. A crop larger than the chrome can draw
   (`maxOverlaySide`, `maxOverlayPixels`, Open question 9) is refused there with
-  `SCREENSHOT_EDIT_TOO_BIG_NOTE`; so is a canvas that does not encode.
+  `SCREENSHOT_EDIT_TOO_BIG_NOTE`; so is a canvas that does not encode. The copy is of what Save was
+  pressed on: drawn on or undone meanwhile, the editor says so (`SCREENSHOT_EDIT_SAVED_BEFORE_NOTE`;
+  **Scenario: screenshot-saved-as-it-was**, `screenshot-editor-save.test.ts`).
 - **Main composites.** `screenshots.saveEdit` takes the input through `SaveScreenshotEditInputSchema`
   (the overlay's length is capped before anything is decoded). Main reads the source row and its
   file (by hash; else `no-source`), checks the crop lies inside it (else `invalid`), decodes the

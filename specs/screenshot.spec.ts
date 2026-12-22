@@ -329,6 +329,9 @@ export const SCREENSHOT_EDIT_RESULT_MESSAGES: Readonly<Record<ScreenshotEditResu
   busy: 'Another edited screenshot is being saved. Try again in a moment.',
 };
 
+/** Said once a copy is saved, when the drawing changed while it was being saved: the copy is of what Save was pressed on. */
+export const SCREENSHOT_EDIT_SAVED_BEFORE_NOTE = 'Saved as a new screenshot, without what changed since you pressed Save.';
+
 /** Said in the editor when a crop is too large for the chrome to draw its overlay (Open question 9). */
 export const SCREENSHOT_EDIT_TOO_BIG_NOTE = 'This area is too large to annotate. Crop it smaller first.';
 
