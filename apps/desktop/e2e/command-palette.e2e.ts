@@ -12,6 +12,7 @@ import {
   OPEN_IN_CONSENT_MESSAGE,
   OPEN_IN_CONSENT_STORAGE_KEY,
   OPEN_IN_QUERY_NOTE,
+  OPEN_IN_REMEMBER_NOTE,
   OPEN_IN_TEMPLATES,
   OPEN_TOOL_REFUSAL_MESSAGES,
   PALETTE_CONFIRM_STALE_MESSAGE,
@@ -368,7 +369,7 @@ test('palette-open-in-asks-first-and-opens', async () => {
     await expect(page.getByTestId('command-palette-preview-detail')).toBeVisible();
     await expect(page.getByTestId('command-palette-preview-detail')).toContainText('query string');
 
-    // First use of the host: asked, inline, with the query note; Back sends nothing.
+    // First use of the tool on this site: asked, inline, with the query note; Back sends nothing.
     await input().press('Enter');
     const confirm = page.getByTestId('command-palette-confirm');
     await expect(confirm).toBeVisible();
@@ -409,22 +410,41 @@ test('palette-open-in-asks-first-and-opens', async () => {
     const expected = `https://search.google.com/test/rich-results?url=${encodeURIComponent(pageUrl)}`;
     await expect.poll(tools.seen).toEqual([expected]);
     await expect(page.getByTestId('command-palette-status')).toHaveText('Opened search.google.com in a background tab');
-    expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as unknown, OPEN_IN_CONSENT_STORAGE_KEY)).toEqual(['search.google.com']);
+    // That yes was for this address and its query, this once: nothing is kept.
+    const kept = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as unknown, OPEN_IN_CONSENT_STORAGE_KEY);
+    expect(await kept()).toEqual([]);
 
-    // The same host again, and the address still carries a query: asked again, with its warning.
+    // The same tool again, and the address still carries a query: asked again, with its warning.
     await press('chrome', 'K', ['mod']);
     await input().fill('rich results');
     await input().press('Enter');
     await expect(page.getByTestId('command-palette-confirm-note')).toHaveText(OPEN_IN_QUERY_NOTE);
     expect(await tools.seen()).toEqual([expected]);
     await page.keyboard.press('Escape');
-    // Without a query the remembered answer stands: no question.
+    // Without a query the question says what a yes covers from then on: this tool, on this site.
     await inPage("history.replaceState(null, '', '/article'); 0");
     await expect(page.getByTestId('command-palette-preview-detail')).not.toContainText('query string');
     await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-note')).toHaveText(OPEN_IN_REMEMBER_NOTE.replace('{site}', PUBLIC_HOST));
+    await page.getByTestId('command-palette-confirm-accept').press('Enter');
     await expect(palette()).toHaveCount(0);
     await expect(strip()).toHaveCount(3);
-    await expect.poll(tools.seen).toEqual([expected, `https://search.google.com/test/rich-results?url=${encodeURIComponent(`http://${PUBLIC_HOST}/article`)}`]);
+    const plain = `https://search.google.com/test/rich-results?url=${encodeURIComponent(`http://${PUBLIC_HOST}/article`)}`;
+    await expect.poll(tools.seen).toEqual([expected, plain]);
+    await expect.poll(kept).toEqual([{ tool: 'rich-results', site: PUBLIC_HOST }]);
+    // So the next one asks nothing, and another tool still does.
+    await press('chrome', 'K', ['mod']);
+    await input().fill('html validator');
+    await expect(activeOption()).toHaveAttribute('data-action', 'open-in.html-validator');
+    await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-accept')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await input().fill('rich results');
+    await expect(activeOption()).toHaveAttribute('data-action', 'open-in.rich-results');
+    await input().press('Enter');
+    await expect(palette()).toHaveCount(0);
+    await expect(strip()).toHaveCount(4);
+    await expect.poll(tools.seen).toEqual([expected, plain, plain]);
   } finally {
     await tools.stop();
     await app.evaluate(({ session }, partition) => session.fromPartition(partition).protocol.unhandle('http'), BROWSE_PARTITION);
@@ -433,7 +453,7 @@ test('palette-open-in-asks-first-and-opens', async () => {
 
 test('palette-open-in-refuses-a-private-page', async () => {
   // A public-looking name that resolved to a loopback address.
-  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify(['search.google.com'])), OPEN_IN_CONSENT_STORAGE_KEY);
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [OPEN_IN_CONSENT_STORAGE_KEY, JSON.stringify([{ tool: 'rich-results', site: new URL(site.origin).host }])]);
   const pageUrl = `${site.origin}/page`;
   await go(pageUrl);
   await contentsIdAt(pageUrl);
@@ -563,7 +583,7 @@ test('palette-clear-browsing-data-asks-once', async () => {
     url: site.origin,
   });
   expect(await cookie()).toBe(1);
-  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify(['search.google.com'])), OPEN_IN_CONSENT_STORAGE_KEY);
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify([{ tool: 'rich-results', site: 'www.example.com' }])), OPEN_IN_CONSENT_STORAGE_KEY);
   // Main's message box answers for the test (Cancel, then Clear); every question is counted.
   const answer = (index: number) =>
     app.evaluate(({ dialog }, index) => {
@@ -597,7 +617,7 @@ test('palette-clear-browsing-data-asks-once', async () => {
     await expect.poll(cookie).toBe(0);
     expect(await asked()).toBe(1);
     // The "Open in" answers are a preference, not browsing data: still remembered.
-    expect(await page.evaluate((key) => localStorage.getItem(key), OPEN_IN_CONSENT_STORAGE_KEY)).toBe(JSON.stringify(['search.google.com']));
+    expect(await page.evaluate((key) => localStorage.getItem(key), OPEN_IN_CONSENT_STORAGE_KEY)).toBe(JSON.stringify([{ tool: 'rich-results', site: 'www.example.com' }]));
   } finally {
     await app.evaluate(({ dialog }) => {
       const holder = globalThis as { __paletteBox?: typeof dialog.showMessageBox };

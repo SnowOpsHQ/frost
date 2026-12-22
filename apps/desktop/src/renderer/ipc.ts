@@ -2,7 +2,7 @@ import type { AppRouter } from '@app/ipc-contract';
 import { createIpcClient } from '@app/ipc-contract/renderer';
 import type { LinkFilter } from '@app/seo-core';
 import type { SeoAuditRef } from '@app/ipc-contract';
-import type { CopyValueKey, OpenInTemplateId } from '@app/specs/command-palette.spec';
+import type { CopyValueKey, OpenInAgreement, OpenInTemplateId } from '@app/specs/command-palette.spec';
 import type { PageRef } from '@app/specs/page-ref.spec';
 import type { PageCommand } from '@app/specs/page-commands.spec';
 import type { PermissionDecision } from '@app/specs/permissions.spec';
@@ -73,9 +73,9 @@ export const actions = {
   copyValue: (tabId: number, audit: SeoAuditRef, key: CopyValueKey) => ipc.seo.copyValue.mutate({ tabId, audit, key }).catch(() => false),
   /**
    * "Open in" a tool: main builds the URL and may refuse (`OpenToolResult`), also when `page` is not the one shown any more, or
-   * has a query string and the question did not say so (`queryShown`); `null` on an IPC failure.
+   * has a query string and the question did not say so (`agreed`); `null` on an IPC failure.
    */
-  openTool: (tool: OpenInTemplateId, page: PageRef, queryShown: boolean) => ipc.browser.openTool.mutate({ tool, page, queryShown }).catch(() => null),
+  openTool: (tool: OpenInTemplateId, page: PageRef, agreed: OpenInAgreement) => ipc.browser.openTool.mutate({ tool, page, agreed }).catch(() => null),
   /** Sets the tab's render profile (`pin`: as this site's pin); resolves whether it was set (`render-profile.feature.md`). */
   setRenderProfile: (tabId: number, profile: RenderProfile, pin?: boolean) => ipc.browser.setRenderProfile.mutate({ tabId, profile, ...(pin === undefined ? {} : { pin }) }).catch(() => false),
   /** Reset: the tab's render profile and this site's pin go; resolves whether it had one. */

@@ -5,7 +5,7 @@ import { TRPCError } from '@trpc/server';
 import { describe, expect, test, vi } from 'vitest';
 import type { SeoAuditResponse, SpeedResponse } from '@app/seo-core';
 import type { BrowserState } from '@app/specs/browser.spec';
-import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES, SITE_FILES, type OpenToolResult } from '@app/specs/command-palette.spec';
+import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES, SITE_FILES, type OpenInAgreement, type OpenToolResult } from '@app/specs/command-palette.spec';
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { PAGE_COMMANDS } from '@app/specs/page-commands.spec';
 import { PAGE_REF_URL_MAX_LENGTH, type PageRef } from '@app/specs/page-ref.spec';
@@ -15,6 +15,7 @@ import { createIpcRequestHandler } from '../transport/main';
 import { PAGE } from './page-fixture';
 
 const WINDOW_ID = 7;
+const AGREED: OpenInAgreement = { tool: 'archive', site: 'www.example.com', query: false };
 const AUDIT = { url: 'https://example.com/', takenAt: 1_760_000_000_000 };
 const STATE: BrowserState = { version: 1, tabs: [{ id: PAGE.tabId, documentSeq: PAGE.documentSeq, url: PAGE.url }] as BrowserState['tabs'], activeTabId: PAGE.tabId, focusAddressBarSeq: 0, toggleSidebarSeq: 0, commandPalette: { seq: 0, returnFocus: 'chrome' }, notice: null };
 
@@ -36,7 +37,7 @@ function fakes() {
     clearBrowsingData: vi.fn(() => undefined),
     setRenderProfile: vi.fn(() => false),
     clearRenderProfile: vi.fn(() => false),
-    openTool: vi.fn((_tool: string, _page: PageRef, _queryShown: boolean): OpenToolResult => ({ status: 'opened', tabId: 4 })),
+    openTool: vi.fn((_tool: string, _page: PageRef, _agreed: OpenInAgreement): OpenToolResult => ({ status: 'opened', tabId: 4 })),
     popupRenderMenu: vi.fn(async () => ({ custom: false })),
     getState: vi.fn(() => STATE),
     watch: vi.fn(async () => STATE),
@@ -90,7 +91,7 @@ const VALID: Record<string, unknown> = {
   'browser.pageCommand': { command: 'zoom-in' },
   'browser.focusPage': undefined,
   'browser.clearBrowsingData': undefined,
-  'browser.openTool': { tool: 'rich-results', page: PAGE, queryShown: false },
+  'browser.openTool': { tool: 'rich-results', page: PAGE, agreed: AGREED },
 };
 
 describe('palette router', () => {
@@ -149,29 +150,35 @@ describe('palette router', () => {
       undefined,
       {},
       'rich-results',
-      { tool: 'RICH-RESULTS', page: PAGE, queryShown: false },
-      { tool: 'evil', page: PAGE, queryShown: false },
-      { tool: 1, page: PAGE, queryShown: false },
-      { tool: 'rich-results', page: PAGE, queryShown: false, extra: 1 },
+      { tool: 'RICH-RESULTS', page: PAGE, agreed: AGREED },
+      { tool: 'evil', page: PAGE, agreed: AGREED },
+      { tool: 1, page: PAGE, agreed: AGREED },
+      { tool: 'rich-results', page: PAGE, agreed: AGREED, extra: 1 },
       // Never a URL to open from the chrome.
-      { tool: 'rich-results', page: PAGE, queryShown: false, url: 'https://evil.example.net/' },
+      { tool: 'rich-results', page: PAGE, agreed: AGREED, url: 'https://evil.example.net/' },
       { url: 'https://search.google.com/test/rich-results?url=x' },
-      ...SITE_FILES.map((file) => ({ tool: file.id, page: PAGE, queryShown: false })),
+      ...SITE_FILES.map((file) => ({ tool: file.id, page: PAGE, agreed: AGREED })),
       // The page the user agreed to send, whole and well formed.
-      { tool: 'rich-results', queryShown: false },
-      // Whether the question mentioned the query string: said every time, never assumed.
+      { tool: 'rich-results', agreed: AGREED },
+      // What the user agreed to (which tool, which site, whether the query string was mentioned): said every time, never assumed.
       { tool: 'rich-results', page: PAGE },
-      { tool: 'rich-results', page: PAGE, queryShown: 'yes' },
-      { tool: 'rich-results', page: null, queryShown: false },
-      { tool: 'rich-results', page: PAGE.url, queryShown: false },
-      { tool: 'rich-results', page: { tabId: PAGE.tabId, url: PAGE.url }, queryShown: false },
-      { tool: 'rich-results', page: { tabId: PAGE.tabId, documentSeq: PAGE.documentSeq }, queryShown: false },
-      { tool: 'rich-results', page: { ...PAGE, tabId: 0 }, queryShown: false },
-      { tool: 'rich-results', page: { ...PAGE, tabId: '1' }, queryShown: false },
-      { tool: 'rich-results', page: { ...PAGE, documentSeq: -1 }, queryShown: false },
-      { tool: 'rich-results', page: { ...PAGE, documentSeq: 1.5 }, queryShown: false },
-      { tool: 'rich-results', page: { ...PAGE, url: `https://www.example.com/${'a'.repeat(PAGE_REF_URL_MAX_LENGTH)}` }, queryShown: false },
-      { tool: 'rich-results', page: { ...PAGE, extra: 1 }, queryShown: false },
+      { tool: 'rich-results', page: PAGE, agreed: true },
+      { tool: 'rich-results', page: PAGE, agreed: { tool: 'archive', site: 'www.example.com' } },
+      { tool: 'rich-results', page: PAGE, agreed: { ...AGREED, tool: 'evil' } },
+      { tool: 'rich-results', page: PAGE, agreed: { ...AGREED, site: '' } },
+      { tool: 'rich-results', page: PAGE, agreed: { ...AGREED, site: 'x'.repeat(300) } },
+      { tool: 'rich-results', page: PAGE, agreed: { ...AGREED, extra: 1 } },
+      { tool: 'rich-results', page: PAGE, agreed: { ...AGREED, query: 'yes' } },
+      { tool: 'rich-results', page: null, agreed: AGREED },
+      { tool: 'rich-results', page: PAGE.url, agreed: AGREED },
+      { tool: 'rich-results', page: { tabId: PAGE.tabId, url: PAGE.url }, agreed: AGREED },
+      { tool: 'rich-results', page: { tabId: PAGE.tabId, documentSeq: PAGE.documentSeq }, agreed: AGREED },
+      { tool: 'rich-results', page: { ...PAGE, tabId: 0 }, agreed: AGREED },
+      { tool: 'rich-results', page: { ...PAGE, tabId: '1' }, agreed: AGREED },
+      { tool: 'rich-results', page: { ...PAGE, documentSeq: -1 }, agreed: AGREED },
+      { tool: 'rich-results', page: { ...PAGE, documentSeq: 1.5 }, agreed: AGREED },
+      { tool: 'rich-results', page: { ...PAGE, url: `https://www.example.com/${'a'.repeat(PAGE_REF_URL_MAX_LENGTH)}` }, agreed: AGREED },
+      { tool: 'rich-results', page: { ...PAGE, extra: 1 }, agreed: AGREED },
     ];
     for (const input of malformed) {
       const services = fakes();
@@ -181,11 +188,11 @@ describe('palette router', () => {
     }
     const services = fakes();
     for (const template of OPEN_IN_TEMPLATES) {
-      await expect(procedure(ctxFor(services), 'browser.openTool')({ tool: template.id, page: PAGE, queryShown: true })).resolves.toEqual({ status: 'opened', tabId: 4 });
-      expect(services.browser.openTool).toHaveBeenLastCalledWith(template.id, PAGE, true);
+      await expect(procedure(ctxFor(services), 'browser.openTool')({ tool: template.id, page: PAGE, agreed: { ...AGREED, query: true } })).resolves.toEqual({ status: 'opened', tabId: 4 });
+      expect(services.browser.openTool).toHaveBeenLastCalledWith(template.id, PAGE, { ...AGREED, query: true });
     }
     services.browser.openTool.mockReturnValueOnce({ status: 'refused', reason: 'private-address' });
-    await expect(procedure(ctxFor(services), 'browser.openTool')({ tool: 'archive', page: PAGE, queryShown: false })).resolves.toEqual({ status: 'refused', reason: 'private-address' });
+    await expect(procedure(ctxFor(services), 'browser.openTool')({ tool: 'archive', page: PAGE, agreed: AGREED })).resolves.toEqual({ status: 'refused', reason: 'private-address' });
   });
 
   test('palette-procedures-call-service', async () => {

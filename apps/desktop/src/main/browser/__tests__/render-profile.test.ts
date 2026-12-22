@@ -886,7 +886,7 @@ describe('render profiles in the controller', () => {
     controller.activateTab(id);
     controller.setRenderProfile(id, PHONE_BOT, false);
     await settle();
-    const result = controller.openTool('rich-results', { tabId: id, documentSeq: tabState(id).documentSeq, url: 'https://www.frost-tools.net/guide' }, false);
+    const result = controller.openTool('rich-results', { tabId: id, documentSeq: tabState(id).documentSeq, url: 'https://www.frost-tools.net/guide' }, { tool: 'rich-results', site: 'www.frost-tools.net', query: false });
     expect(result.status).toBe('opened');
     await settle();
     expect(tabState((result as { tabId: number }).tabId).renderProfile).toBeNull();

@@ -8,7 +8,7 @@ import { browserShowing, PAGE } from './page-fixture';
 
 /** Each procedure's service call, what else its input takes, and what it answers when the page is another one. */
 const SENDS: Readonly<Record<PageSendProcedure, { readonly service: string; readonly call: string; readonly input: object; readonly sent: unknown; readonly refused: unknown }>> = {
-  'browser.openTool': { service: 'browser', call: 'openTool', input: { tool: 'archive', queryShown: true }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'page-changed' } },
+  'browser.openTool': { service: 'browser', call: 'openTool', input: { tool: 'archive', agreed: { tool: 'archive', site: 'www.example.com', query: true } }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'page-changed' } },
   'serp.openDestination': { service: 'serp', call: 'openDestination', input: { destination: 'perplexity', engine: 'google', query: 'tea' }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'search-changed' } },
   'serp.runProbes': { service: 'serp', call: 'runProbes', input: {}, sent: true, refused: false },
   'checks.checkLinks': { service: 'checks', call: 'checkLinks', input: {}, sent: true, refused: false },

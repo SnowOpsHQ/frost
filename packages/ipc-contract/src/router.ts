@@ -201,7 +201,7 @@ const browserRouter = router({
     .mutation(({ ctx, input }) => {
       if (!ctx.browser.openTool) throw new TRPCError({ code: IPC_INTERNAL_ERROR_CODE, message: 'openTool unavailable' });
       if (!onPage(ctx, input.page)) return { status: 'refused' as const, reason: 'page-changed' as const };
-      return ctx.browser.openTool(input.tool, input.page, input.queryShown);
+      return ctx.browser.openTool(input.tool, input.page, input.agreed);
     }),
   // Render profiles (Phase 2.5 Task 1, `render-profile.feature.md`): whether the tab's profile was set /
   // whether it had one to clear.
