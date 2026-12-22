@@ -1,3 +1,4 @@
+import type { PageRef } from '@app/specs/page-ref.spec';
 import type { AiCheckMode } from '@app/specs/ai-checks.spec';
 import type { AiChecksState } from '@app/specs/ai-checks.schema';
 
@@ -21,8 +22,9 @@ export interface AiChecksService {
   setMode(mode: AiCheckMode): Promise<AiCheckMode>;
   /**
    * "Check this page" (`again`: "Check again"): `true` when a check runs or waits for its turn now.
-   * `still` says whether the tab still shows the page the user asked about: asked after any wait, right
-   * before the page is taken; `false` checks nothing.
+   * `page` is the document the user asked about, kept while the check waits (for the served HTML, a chat,
+   * another check): once the tab shows another one, a reload of the same address too, nothing is sent.
+   * `still` says whether it is still the page on screen: asked once the settings are read; `false` checks nothing.
    */
-  checkNow(tabId: number, again: boolean, still: () => boolean): Promise<boolean>;
+  checkNow(page: PageRef, again: boolean, still: () => boolean): Promise<boolean>;
 }

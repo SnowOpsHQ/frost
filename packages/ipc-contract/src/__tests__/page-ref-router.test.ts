@@ -85,7 +85,7 @@ describe('page refs', () => {
     const browser = browserShowing();
     const { send, answer } = run('aiChecks.checkNow', browser, PAGE);
     await answer;
-    const still = (send.mock.calls[0] as unknown as [number, boolean, () => boolean])[2];
+    const still = (send.mock.calls[0] as unknown as [PageRef, boolean, () => boolean])[2];
     expect(still()).toBe(true);
     vi.mocked(browser.getState).mockReturnValue({ ...browser.getState(), activeTabId: 2 });
     expect(still()).toBe(false);
