@@ -526,6 +526,7 @@ export const FORCED_COLOURS_BUSY = [
   // The panels' shared controls (Links, Images, Social and Schema's PR): disabled, they are --text-faint
   // on --bg-subtle with no shadow (the token sheet's disabled control), where they faded.
   { stylesheet: 'styles.css', element: ['.seo-toggle', '.seo-toggle:disabled'], why: 'a panel toggle, disabled (Copy as CSV with no row, Broken only with nothing broken)' },
+  { stylesheet: 'styles.css', element: ['.seo-toggle', ".seo-toggle[aria-disabled='true']"], why: 'a check\'s start button until this page\'s audit is in (aria-disabled, still focusable)' },
   { stylesheet: 'styles.css', element: ['.seo-action', '.seo-action:disabled'], why: 'a row action, disabled (Open in new tab for a mailto: link, Copy URL with no URL)' },
   { stylesheet: 'styles.css', element: ['.seo-segment', '.seo-segment:disabled'], why: 'a segment, disabled (Schema\'s Tree view of a block that did not parse)' },
   { stylesheet: 'styles.css', element: ['.seo-chip-button', '.seo-chip-button:disabled'], why: 'a filter chip, disabled' },
@@ -2171,7 +2172,7 @@ export const TEXT_COLOUR_RULES = [
   {
     stylesheet: 'styles.css',
     // The hover selectors are FOCUS_RING_RULES' SEO_TOGGLE_HOVER and SEO_TOGGLE_DANGER_HOVER (declared after this list).
-    element: ['.seo-toggle', ".seo-toggle:hover:where(:not(:disabled, [aria-pressed='true']))", '.seo-toggle-danger', '.seo-toggle-danger:hover:where(:not(:disabled))'],
+    element: ['.seo-toggle', ".seo-toggle:hover:where(:not(:disabled, [aria-disabled='true'], [aria-pressed='true']))", '.seo-toggle-danger', '.seo-toggle-danger:hover:where(:not(:disabled))'],
     color: '--danger-ink',
     why: 'Content: "Delete draft" and "Delete all notes…", hovered (was --danger: 4.37:1 on the hovered toggle in light)',
   },
@@ -2719,7 +2720,7 @@ const TAB_FOCUS = '.tab:has(.tab-main:focus-visible)';
 const PROMPT_BUTTON_HOVER = '.prompt-button:hover:where(:not(:disabled))';
 const PROMPT_DISMISS_HOVER = '.prompt-dismiss:hover:where(:not(:disabled))';
 const SEO_ISSUE_HOVER = '.seo-issue-head:hover';
-const SEO_TOGGLE_HOVER = ".seo-toggle:hover:where(:not(:disabled, [aria-pressed='true']))";
+const SEO_TOGGLE_HOVER = ".seo-toggle:hover:where(:not(:disabled, [aria-disabled='true'], [aria-pressed='true']))";
 const SEO_ACTION_HOVER = ".seo-action:hover:where(:not(:disabled, [aria-pressed='true']))";
 const SEO_REF_HOVER = '.seo-ref-head:hover:where(:not(:disabled))';
 const SEO_ICON_ACTION_HOVER = '.seo-icon-action:hover:where(:not(:disabled))';
@@ -2830,6 +2831,7 @@ export const FOCUS_RING_RULES = [
   // they draw, in each state it can be focused in. A hover lays --bg-hover over a raised control by a
   // box-shadow, in `:where()`, so the plain `:focus-visible` rule after it wins.
   { stylesheet: 'styles.css', element: ['.seo-toggle', SEO_TOGGLE_HOVER, '.seo-toggle:focus-visible'], why: 'a panel toggle (Highlight on page, Copy as CSV, Check links), focused and hovered' },
+  { stylesheet: 'styles.css', element: ['.seo-toggle', SEO_TOGGLE_HOVER, ".seo-toggle[aria-disabled='true']", '.seo-toggle:focus-visible'], why: 'a check\'s start button until this page\'s audit is in (aria-disabled), focused and hovered' },
   {
     stylesheet: 'styles.css',
     element: ['.seo-toggle', ".seo-toggle[aria-pressed='true']", '.seo-toggle:focus-visible'],
