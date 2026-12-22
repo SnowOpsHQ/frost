@@ -1,0 +1,473 @@
+/* The History sheet (specs/browser-polish.feature.md, History view): the visits beside the chosen
+   visit's details. Signal: a --bg-surface sheet, Geist on the --text-* tokens, Settings' controls. */
+
+.page-column[data-history='open'] > .page-area {
+  flex: 0 0 0;
+  height: 0;
+  visibility: hidden;
+}
+
+.history-sheet {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  contain: inline-size;
+  background: var(--bg-surface);
+  font: var(--text-body);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  width: min(var(--history-width), 100%);
+  min-height: 0;
+  container: history / inline-size;
+}
+
+.history-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  flex: none;
+  padding: var(--space-5) var(--space-5) var(--space-4);
+}
+
+.history-title {
+  margin: 0 var(--space-3) 0 0;
+  font: var(--text-title);
+  letter-spacing: -0.01em;
+}
+
+/* The search: an --h-control pill on --bg-surface with --e-raised; focus rings the whole field. The
+   transparent border is the edge forced colours draw. */
+.history-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1 1 180px;
+  min-width: 160px;
+  height: var(--h-control);
+  padding: 0 calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  color: var(--text-faint);
+}
+
+.history-search:focus-within {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.history-search .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.history-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  user-select: text;
+  cursor: text;
+}
+
+.history-search-input::placeholder {
+  color: var(--text-faint);
+}
+
+/* Clear: a secondary button in --danger-ink. */
+.history-clear {
+  height: var(--h-control);
+  padding: 0 calc(var(--space-5) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  color: var(--danger-ink);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.history-clear:hover {
+  box-shadow:
+    inset 0 0 0 var(--h-control) var(--bg-hover),
+    var(--e-raised);
+}
+
+.history-clear-open {
+  margin-inline-start: auto;
+}
+
+.history-close {
+  display: grid;
+  place-items: center;
+  width: var(--h-control);
+  height: var(--h-control);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-muted);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.history-close:hover {
+  background: var(--bg-hover);
+}
+
+/* The project filter and Clear history…; under them, while it is open, the two ways to clear. */
+.history-tools,
+.history-clear-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  flex: none;
+  padding: 0 var(--space-5) var(--space-4);
+}
+
+.history-clear-options {
+  justify-content: flex-end;
+}
+
+.history-tool {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.history-chip-label {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Settings' select: --h-control at --r-sm with --e-raised. */
+.history-select {
+  min-width: 0;
+  max-width: 220px;
+  height: var(--h-control);
+  padding: 0 calc(var(--space-3) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  color: var(--text);
+  font: var(--text-body);
+}
+
+/* The list and the details. */
+.history-columns {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
+  min-height: 0;
+  margin: 0 var(--space-5);
+  border-top: 1px solid var(--divider);
+}
+
+/* The inline padding is room for the chosen row's edge and the focus ring. */
+.history-list {
+  min-height: 0;
+  padding: 0 var(--space-4) var(--space-6) var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.history-empty {
+  margin: var(--space-8) 0;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.history-day + .history-day {
+  margin-top: var(--space-4);
+}
+
+/* Over the rows it scrolls past (a chosen row's edge would show through it). */
+.history-day-label {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-1) var(--space-2);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font: var(--text-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* A visit: the title over its address. The scroll margin keeps it clear of its sticky day. */
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3);
+  scroll-margin-top: var(--h-control);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  cursor: default;
+  user-select: none;
+}
+
+.history-row:hover {
+  background: var(--bg-hover);
+}
+
+.history-row[aria-selected='true'] {
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
+}
+
+/* --accent-hover: on a hovered row the tint lies over --bg-hover (--accent is 3.84:1 there in dark). */
+.history-monogram {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--h-badge);
+  height: var(--h-badge);
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+}
+
+.history-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.history-label,
+.history-address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-label {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* The address, time and audit: --text-muted (--text-faint is 4.2:1 on a hovered row in dark). */
+.history-address {
+  color: var(--text-muted);
+  font: var(--text-mono);
+}
+
+.history-time,
+.history-audit {
+  flex: none;
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A column of its own: "01:36 PM" in Geist needs more than 56px. */
+.history-row > .history-time {
+  min-width: 64px;
+  text-align: end;
+}
+
+.history-audit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A row's change count (frost's own captures of the page). On a hovered row its tint lies over --bg-hover,
+   where --accent is 3.84:1 in dark: --accent-hover keeps 4.5:1 (as the monogram). */
+.history-changes {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: var(--h-badge);
+  padding: 0 var(--space-3);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* Show more: a secondary button. */
+.history-more {
+  display: block;
+  height: var(--h-control);
+  margin: var(--space-5) auto 0;
+  padding: 0 calc(var(--space-5) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  color: var(--text);
+  font-weight: 500;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.history-more:hover {
+  box-shadow:
+    inset 0 0 0 var(--h-control) var(--bg-hover),
+    var(--e-raised);
+}
+
+/* The chosen visit's details. */
+.history-details {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-5) var(--space-1) var(--space-5) var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--divider);
+}
+
+.history-details-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.history-details-header .history-monogram {
+  width: var(--h-control);
+  height: var(--h-control);
+  border-radius: var(--r-sm);
+  font: var(--text-heading);
+}
+
+.history-details-title {
+  align-self: center;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--text-title);
+  letter-spacing: -0.01em;
+}
+
+.history-facts {
+  margin: var(--space-5) 0;
+  border-top: 1px solid var(--divider);
+}
+
+.history-fact {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.history-fact dt {
+  color: var(--text-muted);
+}
+
+.history-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A project's name is read after the visit is chosen: its line keeps its height. */
+.history-fact dd:empty::before,
+.history-fact bdi:empty::before {
+  content: '\200b';
+}
+
+.history-details-url {
+  font: var(--text-mono);
+  user-select: text;
+}
+
+.history-details-audit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.history-details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* Delete: a text button, the same size as the buttons above it. */
+.history-delete {
+  height: var(--h-control);
+  margin-top: var(--space-3);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--danger-ink);
+  font-weight: 500;
+}
+
+.history-delete:hover {
+  text-decoration: underline;
+}
+
+/* After the hovers, at their weight. */
+.history-row:focus-visible,
+.history-close:focus-visible,
+.history-clear:focus-visible,
+.history-more:focus-visible,
+.history-delete:focus-visible,
+.history-select:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* No room for two columns: the details go under the list, each scrolling on its own. */
+@container history (max-width: 680px) {
+  .history-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, auto);
+  }
+
+  .history-details {
+    max-height: 260px;
+    padding-inline: var(--space-1);
+    border-inline-start: 0;
+    border-top: 1px solid var(--divider);
+  }
+}
+
+/* A narrow page column: the search takes its own row, and a row's time and notes go to the details. */
+@container history (max-width: 440px) {
+  .history-search {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .history-row > :is(.history-changes, .history-audit) {
+    display: none;
+  }
+}
+
+/* Forced colours replace the fill and shadow that say which visit is chosen. */
+@media (forced-colors: active) {
+  .history-row[aria-selected='true'] {
+    border-color: Highlight;
+  }
+}

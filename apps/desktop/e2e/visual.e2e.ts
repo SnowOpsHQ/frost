@@ -950,6 +950,8 @@ test.describe('new tab and history', () => {
       await go(`${ORIGIN}/h/${name}`);
       await contentsIdAt(`${ORIGIN}/h/${name}`);
       await expect(activeTab()).toHaveAttribute('title', `${name.charAt(0).toUpperCase()}${name.slice(1)} page`);
+      // Its audit lands before the next page: History shows each visit's.
+      await settled();
     }
     await menu('new-tab');
     await expect(page.getByTestId('jump-back-in')).toContainText(JUMP_BACK_IN_TITLE);

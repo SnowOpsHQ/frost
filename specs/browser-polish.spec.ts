@@ -286,6 +286,8 @@ export function clearHistoryRangeMessage(range: HistoryClearRange): string {
  */
 export const HISTORY_ALL_PAGES_LABEL = 'All pages' as const;
 export const HISTORY_PROJECT_FILTER_LABEL = 'Show pages from' as const;
+/** The project filter is chips up to this many projects (Unfiled included), a select past it. */
+export const HISTORY_PROJECT_CHIPS_MAX = 4;
 export const HISTORY_CLEAR_RANGE_LABEL = 'Clear history from' as const;
 
 /** A visit's change count as the row shows it (`null` for none). */
@@ -293,6 +295,36 @@ export function historyChangeLabel(count: number | undefined): string | null {
   if (count === undefined || count <= 0) return null;
   return count === 1 ? '1 change' : `${count.toLocaleString('en-US')} changes`;
 }
+
+/** The page's stored versions and the changes between them, as a visit's details say them. */
+export function historyVersionsLabel(versions: number | undefined, changes: number | undefined): string {
+  if (versions === undefined || versions <= 0) return HISTORY_VIEW_TEXT.noVersions;
+  const saved = versions === 1 ? '1 version' : `${versions.toLocaleString('en-US')} versions`;
+  const changed = historyChangeLabel(changes);
+  return changed === null ? saved : `${saved}, ${changed}`;
+}
+
+/** A page's last audit in words ("to fix" as in `audit-summary.spec.ts`). */
+export function historyAuditLabel(toFix: number): string {
+  return toFix === 0 ? 'Nothing to fix' : `${toFix.toLocaleString('en-US')} to fix`;
+}
+
+/** The History view's details and its clear controls. */
+export const HISTORY_VIEW_TEXT = {
+  address: 'Address',
+  lastVisit: 'Last visit',
+  project: 'Project',
+  noProject: 'Not in a project',
+  projectFailed: 'The projects could not be read.',
+  versions: 'Saved versions',
+  noVersions: 'None yet',
+  audit: 'Last audit',
+  openNewTab: 'Open in a new tab',
+  openHere: 'Open here',
+  addToProject: 'Add to a project…',
+  remove: 'Delete from history',
+  clear: 'Clear history…',
+} as const;
 
 /** The Settings view's History section (`SETTINGS_SECTIONS`: `history`). */
 export const HISTORY_SETTINGS_TEXT = {

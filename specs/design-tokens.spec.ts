@@ -276,7 +276,7 @@ export const LEGACY_TOKEN_MIGRATION = [
   { legacy: '--agent-rail-width', kind: 'retire', signal: null, was: '40px', note: 'none: the collapsed agent has no rail (its toggle is the chrome row\'s)', removed: true },
   { legacy: '--settings-width', kind: 'alias', signal: null, was: '820px', note: 'layout constant: the name stays, no visual token' },
   { legacy: '--settings-nav-width', kind: 'alias', signal: null, was: '168px', note: 'layout constant: the name stays, no visual token' },
-  { legacy: '--history-width', kind: 'alias', signal: null, was: '760px', note: 'layout constant: the name stays, no visual token' },
+  { legacy: '--history-width', kind: 'alias', signal: null, was: '980px', note: 'layout constant: the name stays, no visual token; 760px until the details column (surface polish)' },
   { legacy: '--projects-width', kind: 'alias', signal: null, was: '980px', note: 'layout constant: the name stays, no visual token' },
   { legacy: '--projects-run-band', kind: 'alias', signal: null, was: 'min(300px, 50%)', note: 'layout constant: the name stays, no visual token' },
   { legacy: '--palette-width', kind: 'alias', signal: null, was: '640px', note: 'layout constant: the name stays, no visual token' },
@@ -1061,7 +1061,7 @@ export const SIGNAL_SURFACES = [
   // The find bar (specs/browser-polish.feature.md), a band.
   { name: 'find bar', stylesheet: 'styles.css', selectorPrefix: '.find' },
   // The History sheet (specs/browser-polish.feature.md).
-  { name: 'History sheet', stylesheet: 'styles.css', selectorPrefix: '.history' },
+  { name: 'History sheet', stylesheet: 'history.css', selectorPrefix: '.history' },
   // The update notice (specs/update-client.feature.md, Chrome), anchored to the SEO Rail.
   { name: 'update notice', stylesheet: 'styles.css', selectorPrefix: '.update' },
   // Indexability (specs/seo-indexability.feature.md, Panel; seo-checks.feature.md, the sitemap and
@@ -2001,10 +2001,11 @@ export const TEXT_COLOUR_RULES = [
   { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-4xx'], color: '--danger-ink', background: '--bg-subtle', why: 'a 4xx status code (was --danger on --bg-hover)' },
   { stylesheet: 'styles.css', element: ['.devtools-status', '.devtools-status-5xx'], color: '--danger-ink', background: '--bg-subtle', why: 'a 5xx status code (was --danger on --bg-hover)' },
   { stylesheet: 'styles.css', element: ['.devtools-button', '.devtools-danger'], color: '--danger-ink', why: 'the drawer\'s Clear site data (was --danger) on its button' },
-  { stylesheet: 'styles.css', element: ['.history-clear'], color: '--danger-ink', why: 'History\'s Clear (was --danger) on its button' },
+  { stylesheet: 'history.css', element: ['.history-clear'], color: '--danger-ink', why: 'History\'s Clear (was --danger) on its button' },
+  { stylesheet: 'history.css', element: ['.history-delete'], color: '--danger-ink', why: 'History\'s Delete from history on the sheet' },
   // A History row's monogram and change count lie over --bg-hover on a hovered row: --accent-hover keeps 4.5:1 there.
-  { stylesheet: 'styles.css', element: ['.history-monogram'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s monogram (11px; --accent is 3.84:1 on a hovered row in dark)' },
-  { stylesheet: 'styles.css', element: ['.history-changes'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s change count (11px; --accent is 3.84:1 on a hovered row in dark)' },
+  { stylesheet: 'history.css', element: ['.history-monogram'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s monogram (11px; --accent is 3.84:1 on a hovered row in dark)' },
+  { stylesheet: 'history.css', element: ['.history-changes'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s change count (11px; --accent is 3.84:1 on a hovered row in dark)' },
   // Disabled is a colour, not a fade (the token sheet's "--text-faint on --bg-subtle, no shadow"): with a fade put back these fail.
   { stylesheet: 'styles.css', element: ['.panel-button', '.panel-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled .panel-button' },
   { stylesheet: 'styles.css', element: ['.panel-button', '.panel-button-primary', '.panel-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled primary .panel-button' },
@@ -2892,13 +2893,13 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.devtools-row-button', '.devtools-row-button:focus-visible'], why: 'a DevTools drawer row\'s button, focused' },
   { stylesheet: 'styles.css', element: ['.devtools-search', '.devtools-search:focus-visible'], why: 'the DevTools drawer\'s search, focused' },
   { stylesheet: 'styles.css', element: ['.devtools-toolbar select', '.devtools-toolbar select:focus-visible'], why: 'the DevTools drawer\'s filters, focused' },
-  { stylesheet: 'styles.css', element: ['.history-search', '.history-search:focus-within'], why: 'History\'s search, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
-  { stylesheet: 'styles.css', element: ['.history-clear', '.history-clear:hover', '.history-clear:focus-visible'], why: 'History\'s Clear, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-close', '.history-close:hover', '.history-close:focus-visible'], why: 'History\'s Close, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-action', '.history-action:hover', '.history-action:focus-visible'], why: 'a History row\'s action, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-open', '.history-open:focus-visible'], why: 'a History row\'s link, focused' },
-  { stylesheet: 'styles.css', element: ['.history-more', '.history-more:hover', '.history-more:focus-visible'], why: 'History\'s Show more, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-select', '.history-select:focus-visible'], why: 'History\'s project and range selects, focused' },
+  { stylesheet: 'history.css', element: ['.history-search', '.history-search:focus-within'], why: 'History\'s search, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'history.css', element: ['.history-clear', '.history-clear:hover', '.history-clear:focus-visible'], why: 'History\'s Clear, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-close', '.history-close:hover', '.history-close:focus-visible'], why: 'History\'s Close, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-row', '.history-row:hover', ".history-row[aria-selected='true']", '.history-row:focus-visible'], why: 'the chosen visit, focused and hovered: its --e-selected edge gives way to --focus-ring' },
+  { stylesheet: 'history.css', element: ['.history-delete', '.history-delete:hover', '.history-delete:focus-visible'], why: 'History\'s Delete from history, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-more', '.history-more:hover', '.history-more:focus-visible'], why: 'History\'s Show more, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-select', '.history-select:focus-visible'], why: 'History\'s project and range selects, focused' },
   // Indexability, Page Speed and Compliance (their surface PR): their own controls (the rest are the
   // shared toggles and row actions, the frame's link button and the chrome's tool and panel button).
   { stylesheet: 'styles.css', element: ['.seo-speed-resume', '.seo-speed-resume:hover', '.seo-speed-resume:focus-visible'], why: 'Page Speed: Resume on a paused live line, focused and hovered (it had a 2px --accent outline)' },

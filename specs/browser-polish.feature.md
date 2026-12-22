@@ -60,10 +60,27 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   by title or URL substring (case-insensitive for ASCII, `%` / `_` literal). Main flushes pending
   visit writes before it reads. Rows read back are checked (a tampered row is skipped).
   (`history-list-newest-first-paginates`, `history-search-escapes-like`, `history-skips-tampered-rows`)
-- Rows render inert: React text, bidi-isolated, no links, no favicons. A row opens its page in the
-  current tab (click / Enter) or a new background tab (its "New tab" button, or Mod/middle click).
-  (e2e `history-lists-searches-deletes-clears`)
-- "Delete" removes one URL's visit (stored and pending). "Clear all history" asks in main
+- **List and details (surface polish, History C).** The visits and the chosen visit's details stand side
+  by side; in a narrow sheet the details go under the list. The visits are a listbox grouped by day
+  (`history-row`, one Tab stop): click or the arrow keys, Home and End choose a visit; Enter or a double
+  click opens it here; Mod+Enter, Mod+click or a middle click opens it in a new background tab. The newest
+  listed visit is chosen until another is, and again when the chosen one is no longer listed. A row shows
+  the title, the address, the change count, the time, and the page's last audit in a mark with words
+  ("3 to fix", "Nothing to fix"); a page never audited shows nothing there.
+- The details (`history-details`) show the full address, the last visit (day and time), the projects that
+  hold the page (`projects.forPage`, asked for the chosen visit; "Not in a project"; a failed read says so),
+  the saved versions with the changes between them (`versionCount`, `changeCount`; "None yet") and, only
+  when there is one, the last audit with its time. Named buttons: **Open in a new tab** (background),
+  **Open here**, **Add to a project…** (the Projects sheet asks which) and **Delete from history**.
+  Rows and details render inert: React text, bidi-isolated, no links, no favicons.
+  (e2e `history-lists-searches-deletes-clears`, `history-view-chooses-and-acts` in
+  `renderer/__tests__/history-sheet.test.ts`)
+- After a delete the visit that took the deleted one's place is chosen and focused (the search when none
+  is left).
+- "Clear history…" (`history-clear-open`) shows the two ways to clear, and Esc there hides them again: a
+  range ("Clear history from", then Clear) and "Clear all history". Both ask in main, worded as before.
+- With at most `HISTORY_PROJECT_CHIPS_MAX` projects the project filter is a row of chips, else a select.
+- "Delete from history" removes one URL's visit (stored and pending). "Clear all history" asks in main
   (`CLEAR_HISTORY`), then clears the history part of Clear Browsing Data: every visit, stored and
   pending, and the closed-tab stack. (`history-delete-drops-pending`, `history-clear-all-confirms`)
 
@@ -102,7 +119,7 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
   request for another range while one runs answers `false` (council round 1,
   `clear-range-other-range-while-clearing-refused`).
 - **Scenario: history view project filter and change counts** (`renderer/__tests__/use-history-view.test.ts`)
-  — the view lists with the chosen project and shows a row's change count.
+  — the view lists with the chosen project and shows a row's change count (and how many versions are saved).
 - **Decision (UI polish round 2, 2026-11-19): retention is a segmented control.** The four retentions
   were four full-width radio cards, each a row as tall as a setting with a description. They are now one
   row card, "Keep history for" with a segmented control beside it (Forever, 90 days, 30 days, 7 days),

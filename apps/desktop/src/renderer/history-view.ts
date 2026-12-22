@@ -48,6 +48,12 @@ export function visitHost(url: string): string {
   return parseWebUrl(url)?.host ?? url;
 }
 
+/** A visit's address without its scheme: its host, path and the rest. */
+export function visitAddress(url: string): string {
+  const parsed = parseWebUrl(url);
+  return parsed === null ? url : `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+
 /** What a row or tile is called: its title, else its host. */
 export function visitLabel(visit: Pick<HistoryVisitAnswer, 'title' | 'url'>): string {
   const title = visit.title.trim();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { HistoryVisitAnswer } from '@app/ipc-contract';
 import {
   HISTORY_ALL_PAGES_LABEL,
@@ -6,28 +6,35 @@ import {
   HISTORY_CLEAR_RANGES,
   HISTORY_EMPTY_MESSAGE,
   HISTORY_NO_MATCHES,
+  HISTORY_PROJECT_CHIPS_MAX,
   HISTORY_PROJECT_FILTER_LABEL,
   HISTORY_QUERY_MAX_CHARS,
   HISTORY_TITLE,
+  HISTORY_VIEW_TEXT,
+  historyAuditLabel,
   historyChangeLabel,
+  historyVersionsLabel,
   type HistoryClearRange,
 } from '@app/specs/browser-polish.spec';
+import type { PageAuditSummary } from '@app/specs/audit-summary.spec';
 import type { ProjectSummary } from '@app/specs/projects.spec';
 import { browserPolishPaletteSources } from '../browser-polish-palette';
-import { groupByDay, monogram, visitHost, visitLabel, visitTime } from '../history-view';
+import { dayLabel, groupByDay, monogram, visitAddress, visitLabel, visitTime } from '../history-view';
 import { useHistoryListing } from '../hooks/useHistoryView';
-import { CloseIcon, OpenTabIcon, SearchIcon } from '../icons';
+import { CloseIcon, SearchIcon } from '../icons';
 import { actions } from '../ipc';
 import { registerPaletteActions } from '../palette/registry';
 import { isolatedTooltip } from '../seo-view';
+import { openProjects } from './changes/projects-sheet';
+import { Chip, ChipGroup } from './Chips';
+import { StatusMark } from './StatusMark';
+import '../history.css';
 
 // The History view (spec `browser-polish.spec.ts`; acceptance `browser-polish.feature.md`, History
 // view): a sheet that fills the page column while open (the page area below shrinks to nothing, so
-// nothing is drawn over the tab's view). It lists `recent_visits` newest first, grouped by day, a page
-// at a time, with search, open (here or in a new background tab), delete and "Clear all history"
-// (main asks first). Every title and URL is React text, bidi-isolated: rendered inert, no links, no
-// favicons. Styling is the bundled styles.css only (strict CSP). Phase 11 Task 10: a project filter
-// (only that project's pages), each row's change count, and "Clear history from" a range (main asks).
+// nothing is drawn over the tab's view). `recent_visits` newest first, grouped by day, a page at a
+// time, beside the chosen visit's details and its actions. Main asks before anything is cleared. Every
+// title and URL is React text, bidi-isolated: rendered inert, no links, no favicons.
 
 // Browser polish's palette actions (find, reopen tab, history, search engine), once per module instance.
 const unregisterPolishActions = registerPaletteActions(...browserPolishPaletteSources(actions));
@@ -39,57 +46,154 @@ const SEARCH_DEBOUNCE_MS = 150;
 /** Where the view lists from. */
 const SOURCE = { list: actions.historyList };
 
-function VisitRow({ visit, onOpen, onRemove }: { readonly visit: HistoryVisitAnswer; readonly onOpen: (visit: HistoryVisitAnswer, background: boolean) => void; readonly onRemove: (visit: HistoryVisitAnswer) => void }) {
-  const label = visitLabel(visit);
-  const host = visitHost(visit.url);
-  const changes = historyChangeLabel(visit.changeCount);
-  const open = (event: MouseEvent<HTMLButtonElement>) => onOpen(visit, event.metaKey || event.ctrlKey || event.button === 1);
+/** The page's last audit: the mark and its words. Drawn only for a page that has a summary. */
+function AuditNote({ summary }: { readonly summary: PageAuditSummary }) {
   return (
-    <li className="history-row" data-testid="history-row" data-url={visit.url}>
+    <span className="history-audit" data-testid="history-audit">
+      <StatusMark status={summary.toFix > 0 && summary.worst !== null ? summary.worst : 'pass'} />
+      {historyAuditLabel(summary.toFix)}
+    </span>
+  );
+}
+
+/** One visit of the listbox. `chosen`: the one the details show, and the list's Tab stop. */
+function VisitRow({ visit, chosen, onChoose, onOpen }: { readonly visit: HistoryVisitAnswer; readonly chosen: boolean; readonly onChoose: (visit: HistoryVisitAnswer) => void; readonly onOpen: (visit: HistoryVisitAnswer, background: boolean) => void }) {
+  const changes = historyChangeLabel(visit.changeCount);
+  const choose = (event: MouseEvent) => {
+    onChoose(visit);
+    if (event.metaKey || event.ctrlKey || event.button === 1) onOpen(visit, true);
+  };
+  return (
+    <div
+      role="option"
+      aria-selected={chosen}
+      tabIndex={chosen ? 0 : -1}
+      className="history-row"
+      data-testid="history-row"
+      data-url={visit.url}
+      title={isolatedTooltip(visit.url)}
+      onClick={choose}
+      onAuxClick={(event) => {
+        if (event.button === 1) choose(event);
+      }}
+      onDoubleClick={() => onOpen(visit, false)}
+    >
+      <span className="history-monogram" aria-hidden="true">
+        {monogram(visit.url)}
+      </span>
+      <span className="history-page">
+        <bdi className="history-label" dir="auto">
+          {visitLabel(visit)}
+        </bdi>
+        <bdi className="history-address">{visitAddress(visit.url)}</bdi>
+      </span>
+      {changes !== null ? (
+        <span className="history-changes" data-testid="history-changes" data-count={visit.changeCount}>
+          {changes}
+        </span>
+      ) : null}
+      {visit.auditSummary ? <AuditNote summary={visit.auditSummary} /> : null}
       <span className="history-time">{visitTime(visit.lastVisitAt)}</span>
-      <button
-        type="button"
-        className="history-open"
-        data-testid="history-open"
-        title={isolatedTooltip(visit.url)}
-        onClick={open}
-        onAuxClick={(event) => {
-          if (event.button === 1) open(event);
-        }}
-      >
+    </div>
+  );
+}
+
+/** The names of the projects holding `url`: `''` while they are read. */
+function useProjectNames(url: string): string {
+  const [read, setRead] = useState({ url: '', names: '' });
+  useEffect(() => {
+    let live = true;
+    void actions.projectsForPage(url).then((projects) => {
+      if (!live) return;
+      const names = projects === null ? HISTORY_VIEW_TEXT.projectFailed : projects.length === 0 ? HISTORY_VIEW_TEXT.noProject : projects.map((project) => project.name).join(', ');
+      setRead({ url, names });
+    });
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  return read.url === url ? read.names : '';
+}
+
+function VisitDetails({ visit, now, onOpen, onRemove }: { readonly visit: HistoryVisitAnswer; readonly now: number; readonly onOpen: (visit: HistoryVisitAnswer, background: boolean) => void; readonly onRemove: (visit: HistoryVisitAnswer) => void }) {
+  const projects = useProjectNames(visit.url);
+  const title = useId();
+  const when = (at: number) => `${dayLabel(at, now)}, ${visitTime(at)}`;
+  const audit = visit.auditSummary;
+  return (
+    <section className="history-details" data-testid="history-details" aria-labelledby={title}>
+      <header className="history-details-header">
         <span className="history-monogram" aria-hidden="true">
           {monogram(visit.url)}
         </span>
-        <bdi className="history-label" dir="auto">
-          {label}
-        </bdi>
-        <bdi className="history-host" dir="auto">
-          {host}
-        </bdi>
-        {changes !== null ? (
-          <span className="history-changes" data-testid="history-changes" data-count={visit.changeCount}>
-            {changes}
-          </span>
+        <h2 className="history-details-title" id={title}>
+          <bdi dir="auto">{visitLabel(visit)}</bdi>
+        </h2>
+      </header>
+      <dl className="history-facts">
+        <div className="history-fact">
+          <dt>{HISTORY_VIEW_TEXT.address}</dt>
+          <dd className="history-details-url">
+            <bdi>{visit.url}</bdi>
+          </dd>
+        </div>
+        <div className="history-fact">
+          <dt>{HISTORY_VIEW_TEXT.lastVisit}</dt>
+          <dd data-testid="history-details-visited">{when(visit.lastVisitAt)}</dd>
+        </div>
+        <div className="history-fact">
+          <dt>{HISTORY_VIEW_TEXT.project}</dt>
+          <dd data-testid="history-details-project">
+            <bdi dir="auto">{projects}</bdi>
+          </dd>
+        </div>
+        <div className="history-fact">
+          <dt>{HISTORY_VIEW_TEXT.versions}</dt>
+          <dd data-testid="history-details-versions">{historyVersionsLabel(visit.versionCount, visit.changeCount)}</dd>
+        </div>
+        {audit ? (
+          <div className="history-fact">
+            <dt>{HISTORY_VIEW_TEXT.audit}</dt>
+            <dd className="history-details-audit" data-testid="history-details-audit">
+              <AuditNote summary={audit} />
+              <span className="history-time">{when(audit.auditedAt)}</span>
+            </dd>
+          </div>
         ) : null}
+      </dl>
+      <div className="history-details-actions">
+        <button type="button" className="panel-button panel-button-primary" data-testid="history-new-tab" onClick={() => onOpen(visit, true)}>
+          {HISTORY_VIEW_TEXT.openNewTab}
+        </button>
+        <button type="button" className="panel-button" data-testid="history-open" onClick={() => onOpen(visit, false)}>
+          {HISTORY_VIEW_TEXT.openHere}
+        </button>
+        <button type="button" className="panel-button" data-testid="history-add-to-project" onClick={() => openProjects({ addUrl: visit.url })}>
+          {HISTORY_VIEW_TEXT.addToProject}
+        </button>
+      </div>
+      <button type="button" className="history-delete" data-testid="history-delete" onClick={() => onRemove(visit)}>
+        {HISTORY_VIEW_TEXT.remove}
       </button>
-      <button type="button" className="history-action" data-testid="history-new-tab" aria-label={`Open ${label} in a new tab`} title="Open in a new tab" onClick={() => onOpen(visit, true)}>
-        <OpenTabIcon />
-      </button>
-      <button type="button" className="history-action" data-testid="history-delete" aria-label={`Delete ${label} from history`} title="Delete from history" onClick={() => onRemove(visit)}>
-        <CloseIcon />
-      </button>
-    </li>
+    </section>
   );
 }
 
 export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const clearButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState('');
   /** The search as listed: the typed text once typing settles. */
   const [searched, setSearched] = useState('');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [projects, setProjects] = useState<readonly ProjectSummary[]>([]);
   const [range, setRange] = useState<HistoryClearRange>(HISTORY_CLEAR_RANGES[0].id);
+  const [clearing, setClearing] = useState(false);
+  /** The visit last chosen; the newest listed one while it is not in the list. */
+  const [chosenUrl, setChosenUrl] = useState<string | null>(null);
+  /** After a delete, focus goes to the visit chosen in its place. */
+  const refocus = useRef(false);
   const { listing, more, reload, drop } = useHistoryListing(SOURCE, searched, projectId);
 
   useEffect(() => {
@@ -108,6 +212,14 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
     return () => clearTimeout(timer);
   }, [query]);
 
+  const chosen = listing.visits.find((visit) => visit.url === chosenUrl) ?? listing.visits[0];
+  const optionsOf = () => [...(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    (optionsOf().find((option) => option.tabIndex === 0) ?? search.current)?.focus();
+  });
+
   const close = () => {
     onClose();
     void actions.focusPage();
@@ -122,18 +234,39 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   };
   const removeVisit = (visit: HistoryVisitAnswer) => {
     void actions.removeVisit(visit.url).then((removed) => {
-      if (removed) drop(visit.url);
+      if (!removed) return;
+      const at = listing.visits.findIndex((listed) => listed.url === visit.url);
+      setChosenUrl((listing.visits[at + 1] ?? listing.visits[at - 1])?.url ?? null);
+      refocus.current = true;
+      drop(visit.url);
     });
   };
-  const clearAll = () => {
-    void actions.clearHistory().then((cleared) => {
-      if (cleared) reload();
+  const hideClear = () => {
+    setClearing(false);
+    clearButton.current?.focus();
+  };
+  const clear = (request: Promise<boolean>) => {
+    void request.then((cleared) => {
+      if (!cleared) return;
+      hideClear();
+      reload();
     });
   };
-  const clearRange = () => {
-    void actions.clearHistoryRange(range).then((cleared) => {
-      if (cleared) reload();
-    });
+  const onListKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!chosen) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      openVisit(chosen, event.metaKey || event.ctrlKey);
+      return;
+    }
+    const options = optionsOf();
+    const at = options.findIndex((option) => option.tabIndex === 0);
+    const to = event.key === 'ArrowDown' ? at + 1 : event.key === 'ArrowUp' ? at - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : -1;
+    const next = options[to];
+    if (!next) return;
+    event.preventDefault();
+    setChosenUrl(next.dataset['url'] ?? null);
+    next.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
@@ -141,7 +274,8 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
     close();
   };
 
-  const days = groupByDay(listing.visits, Date.now());
+  const now = Date.now();
+  const days = groupByDay(listing.visits, now);
   const filtered = listing.query.trim() !== '' || listing.projectId !== null;
   const empty = !listing.loading && listing.visits.length === 0;
   return (
@@ -167,60 +301,102 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <button type="button" className="history-clear" data-testid="history-clear-all" onClick={clearAll}>
-            Clear all history
-          </button>
           <button type="button" className="history-close" data-testid="history-close" aria-label="Close history" title="Close (Esc)" onClick={close}>
             <CloseIcon />
           </button>
         </header>
         <div className="history-tools">
-          <label className="history-tool">
-            <span className="history-tool-label">{HISTORY_PROJECT_FILTER_LABEL}</span>
-            <select className="history-select" data-testid="history-project" value={projectId ?? ''} onChange={(event) => setProjectId(event.target.value === '' ? null : event.target.value)}>
-              <option value="">{HISTORY_ALL_PAGES_LABEL}</option>
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="history-tool history-tool-end">
-            <span className="history-tool-label">{HISTORY_CLEAR_RANGE_LABEL}</span>
-            <select className="history-select" data-testid="history-clear-range" value={range} onChange={(event) => setRange(event.target.value as HistoryClearRange)}>
-              {HISTORY_CLEAR_RANGES.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="history-clear" data-testid="history-clear-range-run" onClick={clearRange}>
-            Clear
+          {projects.length <= HISTORY_PROJECT_CHIPS_MAX ? (
+            <div data-testid="history-project">
+              <ChipGroup label={HISTORY_PROJECT_FILTER_LABEL}>
+                <Chip pressed={projectId === null} onClick={() => setProjectId(null)}>
+                  {HISTORY_ALL_PAGES_LABEL}
+                </Chip>
+                {projects.map((project) => (
+                  <Chip key={project.id} pressed={projectId === project.id} data-project={project.id} title={isolatedTooltip(project.name)} onClick={() => setProjectId(project.id)}>
+                    <bdi className="history-chip-label" dir="auto">
+                      {project.name}
+                    </bdi>
+                  </Chip>
+                ))}
+              </ChipGroup>
+            </div>
+          ) : (
+            <label className="history-tool">
+              <span>{HISTORY_PROJECT_FILTER_LABEL}</span>
+              <select className="history-select" data-testid="history-project" value={projectId ?? ''} onChange={(event) => setProjectId(event.target.value === '' ? null : event.target.value)}>
+                <option value="">{HISTORY_ALL_PAGES_LABEL}</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button ref={clearButton} type="button" className="history-clear history-clear-open" data-testid="history-clear-open" aria-expanded={clearing} aria-controls="history-clear-options" onClick={() => setClearing(!clearing)}>
+            {HISTORY_VIEW_TEXT.clear}
           </button>
         </div>
-        <div className="history-list" data-testid="history-list" aria-busy={listing.loading}>
-          {empty ? (
-            <p className="history-empty" data-testid="history-empty">
-              {filtered ? HISTORY_NO_MATCHES : HISTORY_EMPTY_MESSAGE}
-            </p>
-          ) : null}
-          {days.map((day) => (
-            <section key={day.key} className="history-day" aria-label={day.label}>
-              <h2 className="history-day-label">{day.label}</h2>
-              <ul className="history-rows">
-                {day.visits.map((visit) => (
-                  <VisitRow key={visit.url} visit={visit} onOpen={openVisit} onRemove={removeVisit} />
+        {clearing ? (
+          <div
+            className="history-clear-options"
+            id="history-clear-options"
+            role="group"
+            aria-label={HISTORY_VIEW_TEXT.clear}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.preventDefault();
+              event.stopPropagation();
+              hideClear();
+            }}
+          >
+            <label className="history-tool">
+              <span>{HISTORY_CLEAR_RANGE_LABEL}</span>
+              <select className="history-select" data-testid="history-clear-range" value={range} onChange={(event) => setRange(event.target.value as HistoryClearRange)}>
+                {HISTORY_CLEAR_RANGES.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.label}
+                  </option>
                 ))}
-              </ul>
-            </section>
-          ))}
-          {listing.next ? (
-            <button type="button" className="history-more" data-testid="history-more" disabled={listing.loading} onClick={more}>
-              Show more
+              </select>
+            </label>
+            <button type="button" className="history-clear" data-testid="history-clear-range-run" onClick={() => clear(actions.clearHistoryRange(range))}>
+              Clear
             </button>
-          ) : null}
+            <button type="button" className="history-clear" data-testid="history-clear-all" onClick={() => clear(actions.clearHistory())}>
+              Clear all history
+            </button>
+          </div>
+        ) : null}
+        <div className="history-columns">
+          <div className="history-list" data-testid="history-list" aria-busy={listing.loading}>
+            {empty ? (
+              <p className="history-empty" data-testid="history-empty">
+                {filtered ? HISTORY_NO_MATCHES : HISTORY_EMPTY_MESSAGE}
+              </p>
+            ) : null}
+            {chosen ? (
+              <div ref={list} role="listbox" aria-label="Visits" onKeyDown={onListKeyDown}>
+                {days.map((day) => (
+                  <div key={day.key} role="group" className="history-day" aria-label={day.label}>
+                    <div className="history-day-label" aria-hidden="true">
+                      {day.label}
+                    </div>
+                    {day.visits.map((visit) => (
+                      <VisitRow key={visit.url} visit={visit} chosen={visit === chosen} onChoose={(picked) => setChosenUrl(picked.url)} onOpen={openVisit} />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {listing.next ? (
+              <button type="button" className="history-more" data-testid="history-more" disabled={listing.loading} onClick={more}>
+                Show more
+              </button>
+            ) : null}
+          </div>
+          {chosen ? <VisitDetails visit={chosen} now={now} onOpen={openVisit} onRemove={removeVisit} /> : null}
         </div>
       </div>
     </section>
