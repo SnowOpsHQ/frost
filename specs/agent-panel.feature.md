@@ -69,6 +69,9 @@ to one named test.
   reordered under the pointer), "N more waiting" behind it. Allow buttons are disabled for
   `APPROVAL_ENABLE_DELAY_MS` after the card appears (and again after the window regains focus, and
   while the tab's fullscreen page covers the chrome: the permission bar's arming, with this delay).
+  Allowing is decided at the click, from what is true then and never from what was last drawn: the answers armed,
+  standing within 1px of where they armed, with room to read, and the whole press (pointer or key) under that arming.
+  Otherwise nothing is answered and the delay starts again.
   Deny and Escape always work. "Always allow on this site" only when `grantable`. The card shows the
   page, `navigate`'s full destination (bidi-isolated, right under the title), the chat asking when it isn't the
   one on screen, and the whole input (one press away under "Exact input" when it is only the address already
@@ -135,6 +138,15 @@ to one named test.
 - **Scenario: approval-code-hint-and-destination** — the hint while code overflows; the title and Site outside the
   parts that scroll, the same site named beside its comparison, the answers last; the whole address and its
   parts for `navigate`, the exact input one press away; Deny before Allow once, focus on neither.
+- **Scenario: approval-allows-only-where-its-answers-armed** — moved with nothing told yet, a key, a pointer, a press
+  begun before the move, a press or key held through a new arming and a click with no press each answer nothing and
+  start the delay again (a changed display scale too); the whole press in place answers; Deny answers wherever it stands.
+- **Scenario: approval-disarms-when-a-neighbour-moves-it** — a neighbour that changes size and moves the answers
+  disarms; one that moves nothing doesn't; a move nobody heard starts the delay again when it ends.
+- **Scenario: approval-disarmed-keeps-focus-in-the-card** — from either Allow button to the card, once however often
+  the answers move; focus on Deny stays; Escape denies.
+- **Scenario: approval-needs-room-to-read** — what gives way at each panel height; without room the reason and no
+  Allow, whatever the delay; the whole delay once there is room; room lost unheard is read at the click.
 - **Scenario: agent-panel-swapped-approval-starts-disarmed** (`agent-panel.test.ts`) — the next
   request's card is disarmed for a whole delay.
 - **Scenario: agent-panel-approval-opens-without-changing-the-preference** (`agent-panel.test.ts`) —
@@ -197,8 +209,16 @@ to one named test.
   details at a fixed height for `navigate`, so nothing they do moves Deny or Allow once.
   At least 56px to read in stay between the head and the answers: where they don't fit together, the head scrolls with
   the rest. In a panel lower than 380px (the devtools drawer open, a low window) the whole request is one scroll, its
-  closing note in it, and the answers stand on one row under it. A move the card can't prevent (a window, a drawer or
-  the panel resized; a permission bar the page opens) disables the Allow buttons for the delay again.
+  closing note in it, and the answers stand on one row under it. What isn't the request gives way to it, by the
+  panel's height alone: under 560px the ChatGPT notice, under 380px the plan's usage line, under 240px the message
+  box's waiting line with its Stop (Deny and Escape stay). Hidden only: all of it, the notice not dismissed, is back
+  once the request is answered. If 56px to read in still isn't left above the answers and the request doesn't show
+  whole, the Allow buttons stay disabled and the card says why (`AGENT_APPROVAL_WORDS.noRoom`,
+  `agent-approval-no-room`); when there is room again the delay starts from there.
+  A move the card can't prevent (a window, a drawer or the panel resized or zoomed; a permission bar the page opens;
+  another view opened, the notice dismissed) disables the Allow buttons for the delay again, in the frame that draws
+  the move. Focus on an Allow button that is disabled goes to the card, never to a button, so Escape still denies;
+  focus anywhere else stays. A page that keeps moving the panel can keep Allow disabled, and nothing else.
 - **Message box** (Decision 9). One box: the attachment chips, the skill form while a skill is picked,
   the message field, then a toolbar: Attach, the Skill menu (its search field inside; its icon alone at the
   panel's narrowest), the Model menu (the route's models grouped by provider; `agentActions.setModel`), the
@@ -323,7 +343,14 @@ to one named test.
   scrolls to where nothing covers it; both answers stay in the card and where they were while it scrolls and while
   the page rewrites its address.
 - **Scenario: agent-approval-disarms-when-its-answers-move** — the page asks for a permission while an armed card
-  waits over the drawer: the answers move with the panel, and Allow once waits its delay again.
+  waits over the drawer: the answers move with the panel, and Allow once is live in no painted frame until its delay
+  has passed again. Pressed in the frame of the move, before it is painted, moved and pressed in one go, or pressed
+  before the move and let go after it, it answers nothing; Escape then denies.
+- **Scenario: agent-approval-disarms-however-it-moves** — in a tall panel with a short request: Agent settings opened
+  and closed, the panel dragged wider, the window's page made smaller and larger as a zoom does.
+- **Scenario: agent-approval-needs-room-to-read** — the drawer as tall as it goes, at 1280×680 and 664×560: the message
+  box gives way, at least 56px to read in, every line of the address readable. In a window too low even so: the
+  reason and Deny in view and no Allow; made taller, the whole delay.
 - **Scenario: agent-panel-keeps-the-page-view-clear** — open, the tab's view ends at the panel's left
   edge; collapsed, it widens again, the page card reaching the workspace's right inset (no rail, no
   gap) and the view with it.

@@ -112,6 +112,215 @@ describe('agent panel components', () => {
     expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
   });
 
+  /** jsdom has no layout: where everything stands, and the ResizeObservers, are the test's. */
+  function layoutOf(sizes: (el: HTMLElement) => { client?: number; scroll?: number; offset?: number } = () => ({})) {
+    const at = { y: 0 };
+    const observers: { observed: Set<Element>; run: () => void }[] = [];
+    const spies = [
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, at.y, 100, 40)),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return sizes(this).client ?? 0; }),
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return sizes(this).scroll ?? 0; }),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return sizes(this).offset ?? 0; }),
+    ];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly observed = new Set<Element>();
+        constructor(readonly run: () => void) { observers.push(this); }
+        observe(el: Element) { this.observed.add(el); }
+        unobserve(el: Element) { this.observed.delete(el); }
+        disconnect() { this.observed.clear(); }
+      },
+    );
+    return {
+      at,
+      /** What the browser does when `el` changes size: only an observer of it hears. */
+      resized: (el: Element) => act(() => { for (const observer of observers) if (observer.observed.has(el)) observer.run(); }),
+      /** The frames after a change: every observer hears of what it caused (and, once made, of what it observes). */
+      settle: () => { for (let frame = 0; frame < 2; frame += 1) act(() => { for (const observer of observers) if (observer.observed.size > 0) observer.run(); }); },
+      restore: () => { for (const spy of spies) spy.mockRestore(); vi.unstubAllGlobals(); },
+    };
+  }
+  const allowOnce = () => byTestId('agent-allow-once') as HTMLButtonElement;
+  const arm = () => act(() => vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS));
+  const press = (el: HTMLElement, type: string, init: KeyboardEventInit | MouseEventInit) =>
+    act(() => void el.dispatchEvent(type.startsWith('key') ? new KeyboardEvent(type, { bubbles: true, ...init }) : new MouseEvent(type, { bubbles: true, ...init })));
+
+  test('approval-allows-only-where-its-answers-armed', async () => {
+    vi.useFakeTimers();
+    const layout = layoutOf();
+    try {
+      const show = (key: string) => {
+        render(createElement(AgentApprovalCard, { key, approval: { request: approval(), queued: 0 }, covered: false }));
+        layout.settle();
+        arm();
+        expect(allowOnce().disabled, key).toBe(false);
+      };
+      const refused = (name: string) => {
+        expect(calls.answerApproval, name).not.toHaveBeenCalled();
+        expect(allowOnce().disabled, name).toBe(true);
+        act(() => vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS - 1));
+        expect(allowOnce().disabled, name).toBe(true);
+        act(() => vi.advanceTimersByTime(1));
+        expect(allowOnce().disabled, name).toBe(false);
+      };
+      // The answers moved, and nothing has told the card yet: a key, a pointer, and a press begun before the move.
+      show('key');
+      layout.at.y += 47;
+      press(allowOnce(), 'keydown', { key: 'Enter' });
+      press(allowOnce(), 'click', { detail: 0 });
+      refused('key');
+      layout.at.y += 47;
+      press(allowOnce(), 'pointerdown', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      refused('pointer');
+      press(allowOnce(), 'pointerdown', {});
+      layout.at.y += 47;
+      press(allowOnce(), 'click', { detail: 1 });
+      refused('pressed before the move');
+      // The same press held until the card has armed again, where it now stands: still the press of before.
+      for (const [down, init, detail] of [['pointerdown', {}, 1], ['keydown', { key: ' ' }, 0], ['keydown', { key: 'Enter' }, 0]] as const) {
+        press(allowOnce(), down, init);
+        act(() => void window.dispatchEvent(new Event('focus')));
+        arm();
+        if (down === 'keydown') press(allowOnce(), down, { ...init, repeat: true });
+        press(allowOnce(), 'click', { detail });
+        refused(`held: ${down}`);
+      }
+      // A pointer's click whose press nobody saw (it began on another card).
+      press(allowOnce(), 'click', { detail: 1 });
+      refused('no press');
+      // The display's scale changed, and every position reads the same.
+      vi.stubGlobal('devicePixelRatio', 1.25);
+      press(allowOnce(), 'click', { detail: 0 });
+      refused('scale');
+      // The whole press where the answers armed.
+      press(allowOnce(), 'pointerdown', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      await flush();
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
+      // Deny never waits for any of it.
+      calls.answerApproval.mockClear();
+      show('deny');
+      layout.at.y += 47;
+      press(byTestId('agent-deny')!, 'click', { detail: 1 });
+      await flush();
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
+    } finally {
+      layout.restore();
+    }
+  });
+
+  test('approval-disarms-when-a-neighbour-moves-it', () => {
+    vi.useFakeTimers();
+    const layout = layoutOf();
+    try {
+      render(createElement('div', null, createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }), createElement('footer')));
+      layout.settle();
+      arm();
+      expect(allowOnce().disabled).toBe(false);
+      // The message box under it goes (Agent settings opened): the card moves, neither it nor a box around it changes size.
+      layout.at.y += 90;
+      layout.resized(host.querySelector('footer')!);
+      expect(allowOnce().disabled).toBe(true);
+      // Moved while the delay runs, unheard: the whole delay again from there.
+      layout.at.y += 90;
+      arm();
+      expect(allowOnce().disabled).toBe(true);
+      arm();
+      expect(allowOnce().disabled).toBe(false);
+      // A neighbour that changes size and moves nothing changes nothing.
+      layout.resized(host.querySelector('footer')!);
+      expect(allowOnce().disabled).toBe(false);
+    } finally {
+      layout.restore();
+    }
+  });
+
+  test('approval-disarmed-keeps-focus-in-the-card', async () => {
+    vi.useFakeTimers();
+    render(createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }));
+    const cardEl = byTestId('agent-approval')!;
+    for (const id of ['agent-allow-once', 'agent-allow-always']) {
+      arm();
+      act(() => byTestId(id)!.focus());
+      act(() => void window.dispatchEvent(new Event('focus')));
+      expect(document.activeElement, id).toBe(cardEl);
+    }
+    // A page that keeps moving it, sooner than the delay: never live, focus taken once and then left alone.
+    arm();
+    act(() => allowOnce().focus());
+    const taken = vi.spyOn(cardEl, 'focus');
+    for (let move = 0; move < 10; move += 1) {
+      act(() => void window.dispatchEvent(new Event('focus')));
+      if (move === 0) act(() => byTestId('agent-deny')!.focus());
+      act(() => vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS - 1));
+      expect(allowOnce().disabled).toBe(true);
+      expect(document.activeElement).toBe(byTestId('agent-deny'));
+    }
+    expect(taken).toHaveBeenCalledOnce();
+    // Only from an Allow button: focus anywhere else stays.
+    arm();
+    act(() => byTestId('agent-deny')!.focus());
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(document.activeElement).toBe(byTestId('agent-deny'));
+    act(() => cardEl.focus());
+    act(() => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await flush();
+    expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
+  });
+
+  test('approval-needs-room-to-read', async () => {
+    vi.useFakeTimers();
+    const room = { panel: 164, card: 60 };
+    const layout = layoutOf((el) => {
+      if (el.dataset.testid === 'agent-approval') return { client: room.card, scroll: 400 };
+      if (el.classList.contains('agent-approval-answers')) return { offset: 48 };
+      return el.tagName === 'MAIN' ? { client: room.panel } : {};
+    });
+    const reason = () => byTestId(AGENT_POLISH_TEST_IDS.noRoom);
+    try {
+      render(createElement('main', null, createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }), createElement('footer')));
+      const cardEl = byTestId('agent-approval')!;
+      const gives = () => cardEl.dataset.givesWay ?? '';
+      expect(gives()).toBe('notice usage foot');
+      layout.settle();
+      arm();
+      arm();
+      expect(allowOnce().disabled).toBe(true);
+      expect((byTestId('agent-allow-always') as HTMLButtonElement).disabled).toBe(true);
+      expect(reason()!.textContent).toBe(AGENT_APPROVAL_WORDS.noRoom);
+      expect((byTestId('agent-deny') as HTMLButtonElement).disabled).toBe(false);
+      // Room again: the reason goes, and the whole delay starts from there.
+      Object.assign(room, { panel: 300, card: 200 });
+      layout.settle();
+      expect(gives()).toBe('notice usage');
+      expect(reason()).toBeNull();
+      act(() => vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS - 1));
+      expect(allowOnce().disabled).toBe(true);
+      act(() => vi.advanceTimersByTime(1));
+      expect(allowOnce().disabled).toBe(false);
+      // Gone again, and nothing has told the card yet: the press reads it.
+      room.card = 60;
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      Object.assign(room, { panel: 500, card: 200 });
+      layout.settle();
+      expect(gives()).toBe('notice');
+      room.panel = 700;
+      layout.settle();
+      expect(gives()).toBe('');
+      // No room, and Escape still denies.
+      room.card = 60;
+      layout.settle();
+      act(() => cardEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      await flush();
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
+    } finally {
+      layout.restore();
+    }
+  });
+
   test('approval-code-hint-and-destination', () => {
     // jsdom has no layout: the code block reports a box shorter than its content.
     const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {

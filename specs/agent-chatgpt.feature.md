@@ -426,3 +426,6 @@ registration's redirect, PKCE S256, code / refresh / revoke, `GET /v1/models` an
 - **Scenario: chatgpt-e2e-sign-out-and-switch** — Sign out revokes the refresh token at the fake;
   "Use a different account" revokes, then registers again (`dynamic_agent_client`) and may come back
   as another account.
+- **Scenario: chatgpt-e2e-approval-comes-before-the-notice** — a request waiting in the lowest panel the devtools
+  drawer allows: the notice and the usage line give way and the card can be read and arms; answered, both are back
+  and the notice still waits for "Got it".

@@ -487,6 +487,8 @@ export const AGENT_APPROVAL_WORDS = {
   notSecure: 'Not secure',
   exactInput: 'Exact input',
   note: 'Esc denies. Once means it asks again next time.',
+  /** The panel is too low to read the request in, whatever gives way: the Allow buttons stay disabled. */
+  noRoom: 'No room to read this. Make the panel taller to allow it.',
 } as const;
 
 /** The chat list's day headings, in order, and the open chat's tag. */
@@ -569,6 +571,7 @@ export const AGENT_POLISH_TEST_IDS = {
   path: 'agent-approval-path',
   data: 'agent-approval-data',
   exactInput: 'agent-approval-exact',
+  noRoom: 'agent-approval-no-room',
   waiting: 'agent-waiting',
   day: 'agent-chats-day',
   chatMore: 'agent-chat-more',

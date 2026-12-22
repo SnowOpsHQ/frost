@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import type { ApprovalDecision } from '@app/specs/agent-approvals.spec';
 import { AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
 import { APPROVAL_ENABLE_DELAY_MS, type AgentState } from '@app/specs/agent-session.spec';
 import { agentActions } from '../../agent-actions';
 import { answerMessage, approvalCardModel, type ApprovalContext } from '../../agent-view';
 import { ChevronIcon } from '../../icons';
-import { usePromptArmed } from '../../hooks/usePromptArmed';
+import { useAnswersArmed } from '../../hooks/useAnswersArmed';
 import { CodeBlock } from '../ai-elements/code-block';
 import { Badge } from '../ui/badge';
 import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDescription, ConfirmationFact, ConfirmationFacts, ConfirmationHeader, ConfirmationTitle } from '../ai-elements/confirmation';
@@ -15,7 +15,8 @@ import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDesc
 // reorders under the pointer), "N more waiting" behind it. The Allow buttons stay disabled for
 // `APPROVAL_ENABLE_DELAY_MS` after the card appears (and again after the window regains focus, or
 // while the tab's fullscreen page covers the chrome), so a click meant for something else can't
-// approve a call. Deny and Escape always work. It shows the page, `navigate`'s full destination,
+// approve a call; they allow only where they armed, and only with room to read (`useAnswersArmed`).
+// Deny and Escape always work. It shows the page, `navigate`'s full destination,
 // the chat asking when it isn't the one on screen, and the whole input; for `execute_javascript`
 // the exact code in a scrollable, wrapping monospace block (nothing hides past its right edge; a
 // hint says when more lies below) and its note. Drawn as a Confirmation (plan `docs/plans/agent-ai-elements.md`,
@@ -47,29 +48,51 @@ function ShieldIcon() {
 const READING_ROOM = 56;
 /** Under this panel height, in px, the card takes its short form (agent.css): the head, the tallest answers and `READING_ROOM` no longer fit. */
 const SHORT_PANEL = 380;
+/**
+ * What stands under the card gives way to the request, in this order, each under its own panel height in px: the ChatGPT
+ * notice, the plan's usage line, then the message box's waiting line with them. Read from the panel's height alone,
+ * which none of them changes. Hidden only (agent.css): the notice isn't dismissed, and is back with the message box.
+ */
+const GIVES_WAY = [
+  ['notice', 560],
+  ['usage', SHORT_PANEL],
+  ['foot', 240],
+] as const;
+
+/** Whether the request can be read: all of it shows, or `READING_ROOM` is left above the answers (not counting the line that says it isn't). */
+function hasRoom(card: HTMLElement, answers: HTMLElement): boolean {
+  const reason = answers.querySelector<HTMLElement>('.agent-approval-no-room');
+  const said = reason === null ? 0 : (reason.nextElementSibling as HTMLElement).offsetTop - reason.offsetTop;
+  return card.scrollHeight - said <= card.clientHeight + 1 || card.clientHeight - (answers.offsetHeight - said) >= READING_ROOM;
+}
 
 /**
- * How the card fits the panel. `short`: the panel is too low for the usual form. `headScrolls`: what the head and the
- * answers leave between them is less than `READING_ROOM`, so the head scrolls with the rest. Neither changes the size
- * it is measured from.
+ * How the card fits the panel. `short`: the panel is too low for the usual form. `givesWay`: what under the card is
+ * hidden for it. `headScrolls`: what the head and the answers leave between them is less than `READING_ROOM`, so the
+ * head scrolls with the rest. `room`: `hasRoom`. None changes the size it is measured from.
  */
 function useCardFit(card: RefObject<HTMLElement | null>, head: RefObject<HTMLElement | null>, answers: RefObject<HTMLElement | null>) {
   const [short, setShort] = useState(false);
+  const [givesWay, setGivesWay] = useState('');
   const [headScrolls, setHeadScrolls] = useState(false);
+  const [room, setRoom] = useState(true);
   useLayoutEffect(() => {
     const [box, top, bottom] = [card.current!, head.current!, answers.current!];
     const panel = box.parentElement;
     if (panel === null || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
-      setShort(panel.clientHeight < SHORT_PANEL);
+      const height = panel.clientHeight;
+      setShort(height < SHORT_PANEL);
+      setGivesWay(GIVES_WAY.flatMap(([part, under]) => (height < under ? [part] : [])).join(' '));
       setHeadScrolls(box.clientHeight < top.offsetHeight + READING_ROOM + bottom.offsetHeight);
+      setRoom(hasRoom(box, bottom));
     };
     measure();
     const observer = new ResizeObserver(measure);
     for (const el of [panel, box, top, bottom]) observer.observe(el);
     return () => observer.disconnect();
   }, [card, head, answers]);
-  return { short, headScrolls };
+  return { short, givesWay, headScrolls, room };
 }
 
 /** Whether a scroller has content below what it shows. */
@@ -97,12 +120,12 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
   const model = approvalCardModel(approval, context);
   const [codeBlock, moreCode, measureCode] = useMoreBelow<HTMLPreElement>();
   const answers = useRef<HTMLDivElement>(null);
-  const armed = usePromptArmed(covered, APPROVAL_ENABLE_DELAY_MS, answers);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const card = useRef<HTMLElement>(null);
   const head = useRef<HTMLDivElement>(null);
-  const { short, headScrolls } = useCardFit(card, head, answers);
+  const { short, givesWay, headScrolls, room } = useCardFit(card, head, answers);
+  const { armed, ready } = useAnswersArmed(covered || !room, APPROVAL_ENABLE_DELAY_MS, answers, () => hasRoom(card.current!, answers.current!));
 
   // Escape needs focus inside the card: it takes focus when nothing else holds it (the composer is
   // disabled while a turn runs) or focus is already in the panel. Never a button: Enter does nothing.
@@ -111,8 +134,20 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
     if (active === null || active === document.body || active.closest('[data-testid="agent-panel"]') !== null) card.current?.focus({ preventScroll: true });
   }, []);
 
+  // What had focus stopped taking it (an Allow button disabled, a part under the card given way): the card has it, so
+  // Escape still denies. Never a button.
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    const lost = answers.current!.contains(active) ? active!.matches(':disabled') : givesWay !== '' && card.current!.nextElementSibling?.contains(active) === true && active!.getClientRects().length === 0;
+    if (lost) card.current!.focus({ preventScroll: true });
+  }, [armed, busy, givesWay]);
+
+  // Allowing is decided at the click, not by what was last drawn.
+  const allow = (event: MouseEvent, decision: ApprovalDecision) => {
+    if (ready(event)) answer(decision);
+  };
   const answer = (decision: ApprovalDecision) => {
-    if (busy || (decision !== 'deny' && !armed)) return;
+    if (busy) return;
     setBusy(true);
     setMessage(null);
     void agentActions.answerApproval(model.id, decision).then((result) => {
@@ -140,6 +175,7 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
       data-tool={model.toolName}
       data-armed={armed}
       data-short={short || undefined}
+      data-gives-way={givesWay || undefined}
       data-head-scrolls={headScrolls || undefined}
       data-untrusted={model.untrusted}
       onKeyDown={(event) => {
@@ -260,14 +296,19 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
       {/* In a short panel the note reads with the rest, not under the answers. */}
       {short ? note : null}
       <ConfirmationActions ref={answers} className="agent-approval-answers">
+        {room ? null : (
+          <p className="agent-approval-no-room" role="status" data-testid={AGENT_POLISH_TEST_IDS.noRoom}>
+            {AGENT_APPROVAL_WORDS.noRoom}
+          </p>
+        )}
         <ConfirmationAction variant="outline" data-testid="agent-deny" disabled={busy} onClick={() => answer('deny')}>
           {AGENT_APPROVAL_BUTTONS.deny}
         </ConfirmationAction>
-        <ConfirmationAction variant="outline" data-testid="agent-allow-once" disabled={busy || !armed} onClick={() => answer('allow-once')}>
+        <ConfirmationAction variant="outline" data-testid="agent-allow-once" disabled={busy || !armed} onClick={(event) => allow(event, 'allow-once')}>
           {AGENT_APPROVAL_BUTTONS.allowOnce}
         </ConfirmationAction>
         {model.showAlways ? (
-          <ConfirmationAction className="agent-approval-always" variant="ghost" data-testid="agent-allow-always" disabled={busy || !armed} onClick={() => answer('allow-always')}>
+          <ConfirmationAction className="agent-approval-always" variant="ghost" data-testid="agent-allow-always" disabled={busy || !armed} onClick={(event) => allow(event, 'allow-always')}>
             {AGENT_APPROVAL_BUTTONS.allowAlways}
           </ConfirmationAction>
         ) : null}

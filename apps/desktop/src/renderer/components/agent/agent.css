@@ -1686,7 +1686,8 @@
 }
 
 .agent-approval-always,
-.agent-approval-esc {
+.agent-approval-esc,
+.agent-approval-no-room {
   grid-column: 1 / -1;
 }
 
@@ -1700,6 +1701,13 @@
   padding-block: var(--space-1);
 }
 
+/* What isn't the request gives way to it (AgentApprovalCard.tsx says when), and is back once it is answered. */
+.agent [data-gives-way~='notice'] + .agent-foot .agent-chatgpt-notice,
+.agent [data-gives-way~='usage'] + .agent-foot .agent-chatgpt-inuse,
+.agent [data-gives-way~='foot'] + .agent-foot {
+  display: none;
+}
+
 .agent [data-slot='confirmation'][data-short] :is(h3, pre),
 .agent [data-slot='confirmation'][data-short] > :is(.agent-approval-address, .agent-approval-details, [data-slot='code-block']) {
   flex: none;
@@ -1707,9 +1715,6 @@
 }
 
 .agent [data-slot='confirmation'][data-short] .agent-approval-answers {
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
-  grid-template-columns: none;
   gap: var(--space-1);
   padding: var(--space-2);
 }
@@ -1730,11 +1735,16 @@
   grid-column: auto;
 }
 
-.agent-approval-esc {
+.agent-approval-esc,
+.agent-approval-no-room {
   margin: 0;
   color: var(--text-muted);
   font: var(--text-small);
   text-align: center;
+}
+
+.agent-approval-no-room {
+  color: var(--text);
 }
 
 /* Agent settings' first page: the route drawn, a --track line from step to step. */

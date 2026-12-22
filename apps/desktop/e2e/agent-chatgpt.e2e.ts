@@ -19,6 +19,7 @@ import {
   CHATGPT_USAGE_URL,
 } from '@app/specs/agent-chatgpt.spec';
 import { AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
+import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { IPC_BRIDGE_KEY } from '@app/specs/ipc-transport.spec';
 import { closeApp, launchApp } from './harness';
@@ -45,7 +46,7 @@ let site: { origin: string; close(): Promise<void> };
 let dir: string;
 const output: string[] = [];
 const answers: string[] = [];
-const { go, contentsIdAt } = chromeHelpers(
+const { go, contentsIdAt, menu } = chromeHelpers(
   () => app!,
   () => page,
 );
@@ -291,4 +292,34 @@ test('chatgpt-e2e-sign-out-and-switch', async () => {
   expect(fake.refused).toEqual([]);
   expect(await openedExternally()).toEqual([]);
   await expectNoTokenInChrome();
+});
+
+test('chatgpt-e2e-approval-comes-before-the-notice', async () => {
+  // The notice not dismissed (signed in afresh above), and a request that waits in a panel as low as the drawer makes it.
+  const notice = page.getByTestId('agent-chatgpt-notice');
+  const card = page.getByTestId('agent-approval');
+  await expect(notice).toBeVisible();
+  await page.setViewportSize({ width: 1_280, height: 680 });
+  try {
+    fake.responses.push({ kind: 'call', name: 'execute_javascript', args: { code: 'document.title' } }, { kind: 'text', text: 'Not run.' });
+    await send('Read the title');
+    await expect(card).toBeVisible();
+    await menu(DEVTOOLS_MENU_ID);
+    await page.getByTestId('devtools-resize').press('End');
+    await expect(notice).toBeHidden();
+    await expect(page.getByTestId('agent-chatgpt-inuse')).toBeHidden();
+    await expect(card).toHaveAttribute('data-armed', 'true');
+    const room = await card.evaluate((el) => el.clientHeight - (el.lastElementChild as HTMLElement).offsetHeight);
+    expect(room).toBeGreaterThanOrEqual(56);
+    // Answered: the notice is back, still to be dismissed.
+    await page.getByTestId('agent-deny').click();
+    await expect(card).toHaveCount(0);
+    await expect(assistantTexts().last()).toHaveText('Not run.', { timeout: 20_000 });
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(notice).toBeVisible();
+    await expect(page.getByTestId('agent-chatgpt-got-it')).toBeVisible();
+    await expect(page.getByTestId('agent-chatgpt-inuse')).toBeVisible();
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
 });
