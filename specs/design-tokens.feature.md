@@ -180,13 +180,13 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   `--e-raised` and a transparent 1px border (the edge forced colours draw), 44px tall (`--h-field` plus
   `--space-2`), its glyph `--text-faint`, its text `--text-heading` at weight 400 (typed text, not a heading) with a
   `--text-faint` placeholder, and `--focus-ring` around the whole field
-  while it holds focus (`:focus-within`, beside a transparent 2px outline). "Jump back in" takes `--text-caps` for its
-  title, and its tiles are `--bg-surface` cards at `--r-md` with `--e-ring` in place of their border
+  while it holds focus (`:focus-within`, beside a transparent 2px outline). (Surface polish: the mark is
+  52px, and the four tools under the field are secondary `.panel-button`s.) "Jump back in" takes `--text-body` at its
+  emphasis weight for its title, with a site's name in `--text-small` `--text-muted`, and its tiles are `--bg-surface` cards at `--r-md` with `--e-ring` in place of their border
   (`--jump-tile-edge`; a transparent 1px border stays, the edge forced colours draw), the label in
-  `--text-body` at its emphasis weight and the host in `--text-small`
-  (`--text-faint`, 12px). A tile's monogram is an `--h-chip` square at `--r-sm` on `--accent-soft`
-  (`--jump-monogram-bg`) with its letter in `--accent` at `--text-body`'s size and weight 600; History's
-  monogram, which shared the retired fill, moves to `--accent-soft` too. A hovered tile rings in
+  `--text-body` at its emphasis weight, the path or host in `--text-mono` `--text-muted`, and at its foot,
+  over a `--divider` rule, the page's audit result in `--text-small` at weight 500 beside its status mark, its
+  time `--text-muted`. The tiles have no monogram; History's keeps `--accent-soft`. A hovered tile rings in
   `--accent` (it was an accent border) and lifts 1px over `--dur-fast`; a focused one takes
   `--focus-ring` beside a transparent 2px outline (forced colours drop the shadow and draw the
   outline). The optional invitation uses muted body text and the same focused button
@@ -327,7 +327,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   strip: `--bg-strip` is `removed`); the status bar is `--h-status`, 28px where it was 26
   (`--tabstrip-height`, `--toolbar-height` and `--status-height` are `removed`). Text is Geist from the
   `--text-*` tokens: tabs, the address and the prompt `--text-body`, the status bar `--text-small` with
-  the zoom in `--text-mono`. Tabs are `--h-control` pills `--space-1` apart, as `TAB_STRIP` describes:
+  the zoom's figures tabular. Tabs are `--h-control` pills `--space-1` apart, as `TAB_STRIP` describes:
   an inactive one on `--bg-tab-idle` in `--text-muted`, a hovered one on `--bg-hover` with its label
   `--text` (`--bg-tab-hover` is `removed`), the active one on `--bg-surface` with `--e-raised`, its label
   `--text` at `--text-body`'s emphasis weight with a 2px `--text-muted` line along its foot (an inset
@@ -346,7 +346,14 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   transparent border (`--border-field` and `--shadow-field` → `--e-raised`, `--radius-field` →
   `--r-pill`), with no hover tint (its `--text-faint` placeholder and badge would be 4.26:1 on `--bg-hover`
   over `--bg-surface` in dark; in light the old hover never changed it), its badges at `--icon-sm`; the
-  secure badge stays an `--ok` graphic (3:1), so the `--ok`-as-text count stays 17. The loading line is
+  secure badge stays an `--ok` graphic (3:1), so the `--ok`-as-text count stays 17. **Surface polish**
+  (`chrome.css`): the address at rest is `--text-muted` with its site in `--text` at weight 500; "Not secure"
+  is `--warn-ink`; the audit result ends the bar as an `--h-chip` `--r-pill` on `--bg-active`, `--bg-hover`
+  over it under the pointer. The tabs lie on one track (`TAB_TRACK`: `--bg-hover`, a `--divider` edge), a
+  `--track` hairline between two background tabs, a tab's audit result in `--text-micro`. On both tints a pass
+  mark is `--ok-ink` (`--ok` is under 3:1 there in light). The status bar's items are grouped in `--h-badge` pills
+  on `--bg-sheet` with `--e-ring`, `--divider` hairlines between them; a pressed one is `--bg-selected` with a
+  `--text-muted` edge, one with nothing to do is `DISABLED_INK`. The loading line is
   a solid 2px `--accent` pill sliding along the toolbar's foot (it faded in and out by a gradient).
   Focus is `--focus-ring` beside a transparent 2px outline on the tabs, the tools, the new-tab button,
   the address (`:focus-within`) and the prompt's buttons, after the hovers, whose state checks sit in

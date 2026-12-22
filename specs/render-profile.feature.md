@@ -144,8 +144,9 @@ for the control to sit where the reference's "Location ▾" does.
   `pin-and-name-follow-pinned`, `control-dom-states`)
 - **The label drops in a narrow bar.** Below `RENDER_LABEL_MIN_ADDRESS_WIDTH_PX` of address bar (a
   container query on `.address`) the label is hidden and the icon and chevron stay; the name is
-  unchanged. So at the window's minimum (664px, the bar 364px) the input keeps 268px, and with the
-  label dropped the address bar's fixed part is 96px (`ADDRESS_MIN_WIDTH_PX` counts it).
+  unchanged. The audit result and "Not secure" fold at the same width (`tabs.feature.md`, The audit
+  result). So at the window's minimum (664px, the bar 360px) the text keeps 221px, and with all three
+  folded the address bar's fixed part is 139px (`ADDRESS_MIN_WIDTH_PX` counts it).
   (`render-control-sizes-are-the-stylesheets`, `address-minimum-counts-the-control`, e2e
   `render-label-drops-in-a-narrow-address-bar`)
 - **Announced apart.** Crawler and failure text is said by a visually hidden `role="status"` span

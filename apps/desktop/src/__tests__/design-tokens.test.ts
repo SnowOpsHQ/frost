@@ -63,6 +63,7 @@ import {
   type SignalTokenGroup,
 } from '@app/specs/design-tokens.spec';
 import { SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { TAB_TRACK } from '@app/specs/tabs.spec';
 import { PAGE_FRAME } from '@app/specs/workspace-layout.spec';
 
 const RENDERER = fileURLToPath(new URL('../renderer/', import.meta.url));
@@ -613,6 +614,9 @@ test('tab-strip-sets-tabs-off-the-strip', () => {
     expect(contrastRatio(edge, strip), `the edge on the strip (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minEdgeOnStrip);
     expect(contrastRatio(edge, frame), `the edge on the frame (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minEdgeOnFrame);
     expect(contrastRatio(hover, strip), `hovered tab on the strip (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minHoverOnStrip);
+    // The tabs lie on their track (chrome.css), a tint over the strip: a hovered tab is set off from that too.
+    const track = composite(colourIn(theme, TAB_TRACK.fill), strip);
+    expect(contrastRatio(composite(colourIn(theme, TAB_STRIP.hover), track), track), `hovered tab on the track (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minHoverOnStrip);
     expect(contrastRatio(colourIn(theme, '--text'), colourIn(theme, TAB_STRIP.active))).toBeGreaterThanOrEqual(4.5);
     const css = read('styles.css');
     // The stylesheet draws those fills: the strip, the frame, a hovered and the active tab, and nothing on

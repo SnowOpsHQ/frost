@@ -522,6 +522,7 @@ export const FORCED_COLOURS_BUSY = [
   // The browser chrome: a disabled tool (Back, Forward, Reload with no page) is --text-faint at half strength, where it faded.
   { stylesheet: 'styles.css', element: ['.tool', '.tool:disabled'], why: 'a disabled toolbar tool (Back or Forward with nowhere to go)' },
   { stylesheet: 'styles.css', element: ['.prompt-button', '.prompt-button:disabled'], why: 'the permission prompt\'s Allow and Block before they arm, and once answered' },
+  { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-disabled='true']"], why: 'a status bar button with nothing to do (the zoom at its end, Run the audit again while it is asked)' },
   // Overview: a severity with no finding is a dimmed pill (--text-faint, where it faded); forced colours mark it GrayText, text and edge.
   { stylesheet: 'styles.css', element: ['.seo-count', ".seo-count[data-count='0']"], why: 'Overview\'s count pill for a severity with no finding ("0 errors")' },
   // The panels' shared controls (Links, Images, Social and Schema's PR): disabled, they are --text-faint
@@ -609,6 +610,7 @@ export const FORCED_COLOURS_PRESSED = [
   { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='on']"], why: 'the address bar\'s render control, on (a profile or an override)' },
   { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='failed']"], why: 'the address bar\'s render control, failed (its warning mark says so too)' },
   { stylesheet: 'styles.css', element: ['.status-render-profile', ".status-render-profile[aria-expanded='true']"], why: 'the status bar\'s render chips, pressed (they toggle the notes row; it is open)' },
+  { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-pressed='true']"], why: 'the status bar\'s SEO Devtools switch, pressed (the drawer is open)' },
   // The panels' shared controls (Links, Images, Social and Schema's PR): pressed is a fill (--accent-soft,
   // or the chosen segment's raised --bg-surface), which forced colours replace.
   { stylesheet: 'styles.css', element: ['.seo-toggle', ".seo-toggle[aria-pressed='true']"], why: 'a panel toggle, pressed (Highlight on page, Broken only)' },
@@ -775,9 +777,9 @@ export const SIGNAL_SURFACES = [
   // The parts surfaces share (specs/surface-parts.feature.md): every rule of surfaces.css.
   { name: 'shared parts', stylesheet: 'surfaces.css', classes: ['.row-card-*', '.status-mark'] },
   // The new-tab view (specs/browser-chrome.feature.md, browser-polish.feature.md): `.start`, `.start-mark`,
-  // `.start-wordmark`, `.start-search`, `.start-search-field`, `.start-search-input`, then "Jump back in": `.jump`, `.jump-title`, `.jump-tile`, `.jump-monogram`, ….
+  // `.start-wordmark`, `.start-search`, `.start-search-field`, `.start-search-input`; then start.css: `.start-tools` and "Jump back in" (`.jump`, `.jump-title`, `.jump-tile`, `.jump-audit`, …).
   { name: 'new tab', stylesheet: 'styles.css', selectorPrefix: '.start' },
-  { name: 'new tab: Jump back in', stylesheet: 'styles.css', selectorPrefix: '.jump' },
+  { name: 'new tab: tools and Jump back in', stylesheet: 'start.css', classes: ['.start-tools', '.jump-*'] },
   // Every rule in the panel's own stylesheet (specs/agent-panel.feature.md, agent-styles-are-delimited).
   { name: 'agent panel', stylesheet: 'components/agent/agent.css', selectorPrefix: '.agent' },
   // Settings (specs/account-settings.feature.md and each section's spec): every rule of its four stylesheets.
@@ -846,8 +848,7 @@ export const SIGNAL_SURFACES = [
   // area and the sheets above it, layout only). Not the shared `.icon` and `.visually-hidden`, nor the new tab's view, the error
   // panels, the render profile's parts, the find bar, History and the update notice: their own entries
   // below. Some of their rules name a chrome class, so this entry checks those too:
-  // `.status-render-profile + .status-zoom` and the `.page-column … > .page-area` rules of History,
-  // Projects and the shot editor (layout only).
+  // the `.page-column … > .page-area` rules of History, Projects and the shot editor (layout only).
   {
     name: 'browser chrome',
     stylesheet: 'styles.css',
@@ -878,6 +879,7 @@ export const SIGNAL_SURFACES = [
       '.tab-close',
       '.new-tab',
       '.nav-buttons',
+      '.nav-group',
       '.chrome-tools',
       '.tool',
       '.sidebar-toggle',
@@ -889,11 +891,17 @@ export const SIGNAL_SURFACES = [
       // The status bar
       '.status-bar',
       '.status-text',
-      '.status-zoom',
       '.status-notice',
       '.connection-*',
     ],
     keyframes: ['tab-spin', 'progress-slide', 'prompt-in'],
+  },
+  // The page's audit result in those rows, the address at rest, the tabs' track and the status bar's groups
+  // (specs/tabs.feature.md; browser-chrome.feature.md, The status bar).
+  {
+    name: 'browser chrome: audit result and status groups',
+    stylesheet: 'chrome.css',
+    classes: ['.page-header', '.address-*', '.tab', '.tab-audit-*', '.status-*', '.connection-dot'],
   },
   // The SEO panels' interiors, one entry per panel, under the `.seo` prefix the frame and every panel
   // share, so each lists its classes. Overview (specs/seo-sidebar.feature.md, Sidebar: Overview): the
@@ -1383,15 +1391,8 @@ export const CONTRAST_PAIRS = [
     why: 'the palette\'s confirm step: its icon (--accent on an --accent-soft tile) (graphics, 3:1)',
   },
   // The new-tab view (its surface PR). Already covered above: the wordmark, hint, "Jump back in" title,
-  // a tile's label and host on --bg-surface (--text, --text-muted, --text-faint at 12px)
-  // and a hovered tile's --accent ring. New with it:
-  {
-    fg: '--accent',
-    bg: '--accent-soft',
-    over: '--bg-surface',
-    min: 4.5,
-    why: 'a "Jump back in" tile\'s monogram: its letter (13px, --accent) on an --accent-soft tile (was --jump-monogram-bg) (4.5:1)',
-  },
+  // a tile's label, address and audit result on --bg-surface (--text, --text-muted, the status marks)
+  // and a hovered tile's --accent ring.
   // The agent panel (its surface PR). Already covered above: body and muted text on the sheet and on
   // its cards (--bg-sheet, --bg-surface), code on --bg-subtle, your messages (--text on --accent-soft
   // over --bg-sheet), a search match on the selected chat (--text-muted on --bg-surface), links on the
@@ -1549,9 +1550,28 @@ export const CONTRAST_PAIRS = [
   // (--warn-ink on --bg-window) and the fullscreen notice (--on-inverse on --inverse). New with it:
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-window', min: 4.5, why: 'a hovered toolbar tool: --text-muted on --bg-hover over --bg-window (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-active', over: '--bg-window', min: 4.5, why: 'a pressed toolbar tool: its --text-muted icon on --bg-active over --bg-window (4.5:1)' },
+  // The status bar's groups (chrome.css), pills on --bg-sheet: their text and icons (--text, --text-muted),
+  // the audit's marks and a hovered item are pairs of the tabs and the panels. New with them:
+  { fg: '--warn-ink', bg: '--bg-sheet', min: 4.5, why: 'the status bar\'s "Not secure" on its --bg-sheet pill (4.5:1)' },
+  { fg: '--text', bg: '--bg-active', over: '--bg-sheet', min: 4.5, why: 'a status bar button, pressed down: --text on --bg-active over its pill (4.5:1)' },
+  // The address bar's audit result, a --bg-active pill on --bg-surface, --bg-hover over it under the pointer.
+  { fg: '--warn-ink', bg: '--bg-surface', min: 4.5, why: 'the address bar\'s "Not secure" (4.5:1)' },
+  { fg: '--text', bg: '--bg-active', over: '--bg-surface', min: 4.5, why: 'the address bar\'s audit result: its words (4.5:1)' },
+  { fg: '--text', bg: '--bg-hover', over: '--bg-active', under: '--bg-surface', min: 4.5, why: 'the address bar\'s audit result, hovered (4.5:1)' },
+  { fg: '--danger', bg: '--bg-hover', over: '--bg-active', under: '--bg-surface', min: 3, why: 'the address bar\'s audit result, hovered: its error mark (graphics, 3:1)' },
+  { fg: '--warn', bg: '--bg-hover', over: '--bg-active', under: '--bg-surface', min: 3, why: 'the address bar\'s audit result, hovered: its warning mark (graphics, 3:1)' },
+  { fg: '--ok-ink', bg: '--bg-hover', over: '--bg-active', under: '--bg-surface', min: 3, why: 'the address bar\'s audit result, hovered: its pass mark (graphics, 3:1)' },
   // The tabs, on the page header since layout 1A of the Browser-menu plan: the header is the page sheet's
-  // --bg-sheet. Tabs (TAB_STRIP): an inactive tab has no fill (the header shows), a hovered one is
-  // --bg-hover, the active one --bg-selected.
+  // --bg-sheet. Tabs (TAB_STRIP): an inactive tab has no fill (the track shows: --bg-hover over the header, TAB_TRACK),
+  // a hovered one is --bg-hover over that, the active one --bg-selected.
+  { fg: '--text', bg: '--bg-hover', over: '--bg-hover', under: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab on the track: its label (4.5:1)' },
+  { fg: '--text-muted', bg: '--bg-hover', over: '--bg-hover', under: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab on the track: its glyph and close button (4.5:1)' },
+  { fg: '--warn', bg: '--bg-hover', over: '--bg-hover', under: '--bg-sheet', min: 3, why: `${WARN}: a hovered inactive tab's alert glyph on the track` },
+  { fg: '--accent', bg: '--bg-hover', over: '--bg-hover', under: '--bg-sheet', min: 3, why: 'a hovered inactive tab\'s FrostMark, spinner and permission ring on the track (graphics, 3:1)' },
+  { fg: '--danger', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'an inactive tab\'s audit result: its error mark on the track (graphics, 3:1)' },
+  { fg: '--ok-ink', bg: '--bg-hover', over: '--bg-sheet', min: 3, why: 'an inactive tab\'s audit result: its pass mark on the track (graphics, 3:1)' },
+  { fg: '--danger', bg: '--bg-selected', min: 3, why: 'the active tab\'s audit result: its error mark (graphics, 3:1)' },
+  { fg: '--ok-ink', bg: '--bg-selected', min: 3, why: 'the active tab\'s audit result: its pass mark (graphics, 3:1)' },
   { fg: '--text-muted', bg: '--bg-sheet', min: 4.5, why: 'an inactive tab: its label and glyph (--text-muted) on the page header (4.5:1)' },
   { fg: '--text', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab: the label (--text) on --bg-hover over the page header (4.5:1)' },
   { fg: '--text-muted', bg: '--bg-hover', over: '--bg-sheet', min: 4.5, why: 'a hovered inactive tab\'s glyph and close button (--text-muted) on --bg-hover over the page header (4.5:1)' },
@@ -1817,7 +1837,7 @@ const OK_TINT = '--ok as text on its own 14% tint is 2.82:1 in light (11px chips
 const RENDER_CONTROL_HOVER = '.render-control:hover';
 const RENDER_CONTROL_FOCUS = '.render-control:focus-visible';
 const RENDER_CONTROL_FOCUS_HOVER = '.render-control:focus-visible:hover';
-const ADDRESS_INPUT_FOCUSED = '.address:has(> .address-input:focus)';
+const ADDRESS_INPUT_FOCUSED = '.address:has(.address-input:focus)';
 const NOTES_LIST_FOCUSED = '.render-notes:has(> .render-notes-list:focus-visible)';
 
 /** A shared control's hover in `styles.css` (TEXT_COLOUR_RULES, FOCUS_RING_RULES and DISABLED_CONTROLS of the panel stylesheets). */
@@ -2354,6 +2374,7 @@ export interface DisabledControl extends LoadsBefore {
 }
 
 export const DISABLED_CONTROLS = [
+  { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-disabled='true']"], why: 'a status bar button with nothing to do, on its pill' },
   { stylesheet: 'styles.css', element: ['.seo-chip-button', '.seo-chip-button:disabled'], why: 'a filter chip, disabled (Changes\' screenshot kinds with no page, SERP\'s snippet sources, the AI card\'s targets)' },
   { stylesheet: 'styles.css', element: ['.seo-segment', '.seo-segment:disabled'], why: 'a segment, disabled (Schema\'s Tree for a block that did not parse)' },
   {
@@ -2401,6 +2422,13 @@ export const FADES_SPARE_FOCUS = [
 ] as const satisfies readonly { readonly stylesheet: string; readonly why: string }[];
 
 export const PRESSED_EDGES = [
+  {
+    stylesheet: 'chrome.css',
+    element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-pressed='true']"],
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-sheet' }],
+    why: 'the status bar\'s SEO Devtools switch, pressed: a --text-muted edge beside its --bg-selected fill',
+  },
   {
     stylesheet: 'styles.css',
     element: ['.seo-chip-button', ".seo-chip-button[aria-pressed='true']"],
@@ -2785,6 +2813,12 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.tab', ".tab[data-active='true']", TAB_FOCUS], why: 'the active tab, focused: its --text-muted top line gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.new-tab', '.new-tab:hover', '.new-tab:active', '.new-tab:focus-visible'], why: 'the new-tab button, focused, hovered and pressed' },
   { stylesheet: 'styles.css', element: ['.address', ADDRESS_INPUT_FOCUSED], why: 'the address bar, its input focused: its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'chrome.css', element: ['.address-audit', '.address-audit:hover', '.address-audit:focus-visible'], why: 'the address bar\'s audit result, focused and hovered: its hover tint is a box-shadow the ring must replace' },
+  {
+    stylesheet: 'chrome.css',
+    element: ['.status-group > :where(button, span, output)', ".status-group > button:hover:where(:not([aria-disabled='true']))", '.status-group > button:focus-visible'],
+    why: 'a status bar button, focused and hovered',
+  },
   { stylesheet: 'styles.css', element: ['.start-search-field', '.start-search-field:focus-within'], why: 'the new tab\'s search field, focused (:focus-within): its --e-raised edge gives way to --focus-ring, as the address bar\'s' },
   { stylesheet: 'styles.css', element: ['.prompt-button', PROMPT_BUTTON_HOVER, '.prompt-button:focus-visible'], why: 'the permission prompt\'s Allow or Block, focused and hovered' },
   { stylesheet: 'styles.css', element: ['.prompt-dismiss', PROMPT_DISMISS_HOVER, '.prompt-dismiss:focus-visible'], why: 'the permission prompt\'s dismiss button, focused and hovered' },

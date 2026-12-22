@@ -143,8 +143,8 @@ async function expectStartViewLayout(): Promise<void> {
           return Math.max(Math.abs(field.left - below.left), Math.abs(field.right - below.right));
         }), at).toBeLessThanOrEqual(1);
         expect(await sidewaysScroll(view), at).toBe(0);
-        // A "Jump back in" tile's title and host ellipsise by design (the full URL is its tooltip).
-        expect((await cutText(view)).filter((cut) => !/^bdi\.jump-(label|host) /.test(cut)), at).toEqual([]);
+        // A "Jump back in" tile's title and address, and a site's name, ellipsise by design (the full URL is the tile's tooltip).
+        expect((await cutText(view)).filter((cut) => !/\.jump-(label|place|site) /.test(cut)), at).toEqual([]);
       }
     }
   } finally {
@@ -166,7 +166,12 @@ test('explore-sample-audit', async () => {
   await chromeCaughtUp();
   await expect(page.getByTestId('start-sample')).toBeVisible();
   await start.focus();
-  await start.press('Tab');
+  // Past the four tools under the field.
+  for (const name of ['Projects', 'Site Crawl', 'AI Answers', 'History']) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('start-view').getByRole('button', { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press('Tab');
   await expect(page.getByTestId('start-sample')).toBeFocused();
   await page.getByTestId('start-sample').press('Enter');
   await expect(page.locator('#explore-view-title')).toBeFocused();
@@ -347,8 +352,10 @@ test('new-tab-page-jump-back-in', async () => {
   await expect(jump).toContainText(JUMP_BACK_IN_TITLE);
   const kiwi = page.locator(`[data-testid="jump-tile"][data-url="${site.origin}/h/kiwi"]`);
   await expect(kiwi).toContainText('Kiwi page');
-  await expect(kiwi).toContainText('127.0.0.1');
-  // No images at all: a frost-drawn monogram, no favicon.
+  // Two pages of one site: its name once, each tile's path.
+  await expect(kiwi).toContainText('/h/kiwi');
+  await expect(jump.locator('.jump-site').first()).toContainText('127.0.0.1');
+  // No images at all, no favicon.
   expect(await jump.locator('img').count()).toBe(0);
   await expect(page.locator(`[data-testid="jump-tile"][data-url="${site.origin}/h/lime"]`)).toBeVisible();
   await kiwi.click();

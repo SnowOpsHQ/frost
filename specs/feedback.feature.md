@@ -8,9 +8,9 @@ Design: `docs/design/feedback.md`. Contract: `feedback.spec.ts`, `feedback.schem
   Help sheets' exclusion and Esc rules and focuses the message on open. Closing the sheet
   or navigating away keeps the draft in this window's memory only. A confirmed discard
   clears text, screenshot and app details. The controls fit a 320px Page Column.
-- **status-bar-fits-the-narrowest-window** — In a narrow window the icon-only Feedback
-  action shares space with the status text. Keep both Render Chips at their existing widths
-  and leave space between the status text and the button.
+- **status-bar-fits-the-narrowest-window** — In a narrow window the Status Bar's groups fold to
+  icons and values (`browser-chrome.feature.md`, The status bar), Feedback too. Every group stays whole
+  inside the window, none over another, and the Render Chips take what is left.
 - **feedback-review-before-open** — General, Bug report and Feature request have specific
   prompts and optional detail fields. Clearing a detail leaves it open for editing.
   Only a nonblank message is required. Switching type

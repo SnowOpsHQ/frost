@@ -27,7 +27,9 @@ Phase 1 usable-browser gaps. Each scenario maps to one named test.
 - **Zoom** steps through `ZOOM_FACTORS` (from the factor the tab has now: the next one up or down),
   clamped at 25 % and 500 %; Actual Size is `DEFAULT_ZOOM`. It is per host (Chromium's host zoom
   map): every open tab on the host follows, and their state is re-read after a zoom. `TabState.zoom`
-  is the tab's factor; the status bar shows it as a percentage while it is not 100 %.
+  is the tab's factor; the status bar shows it as a percentage for every page, between a Zoom out and a
+  Zoom in button that run the same commands. A button at its end of `ZOOM_FACTORS` is unavailable
+  (`aria-disabled`, so it keeps focus).
   **Known limit:** Electron keeps that map in the browse partition's Chromium `Preferences` file
   (`partition.per_host_zoom_levels`, host names), so a zoomed host's level survives a relaunch and
   is not removed by Clear Browsing Data (Electron 45 has no API to list or clear it). Resetting a
@@ -111,8 +113,8 @@ Phase 1 usable-browser gaps. Each scenario maps to one named test.
   hidden and (macOS) work while hidden.
 
 ## Renderer (`apps/desktop/src/renderer/__tests__/zoom-label.test.ts`)
-- **Scenario: status-bar-shows-zoom** — `zoomLabel(factor)`: `null` at 100 %, else the rounded
-  percentage (`'110%'`, `'33%'`, `'500%'`).
+- **Scenario: status-bar-shows-zoom** — `zoomLabel(factor)`: the rounded percentage (`'100%'`,
+  `'110%'`, `'33%'`, `'500%'`).
 
 ## End to end (`apps/desktop/e2e/page-commands.e2e.ts`, real Electron, loopback pages)
 - **Scenario: page-shortcuts-e2e** — with a page that swallows every keydown focused, real key

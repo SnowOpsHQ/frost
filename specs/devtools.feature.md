@@ -27,7 +27,8 @@ line maps to one named test.
 - **Toggling is main's, the state is the chrome's.** `Mod+Shift+D` is reserved in
   `before-input-event` of every tab and of the chrome (consumed, so a page can neither see nor
   block it); View › SEO Devtools has it as its accelerator; the palette has "Toggle SEO devtools"
-  and one "Show devtools: …" action per tab. Main bumps `devtoolsToggleSeq`; the chrome toggles.
+  and one "Show devtools: …" action per tab; the status bar has a switch for it
+  (`browser-chrome.feature.md`, The status bar). Main bumps `devtoolsToggleSeq`; the chrome toggles.
 - **Never edits a page; one read-only script** (Phase 11 Task 4, under its security review). The
   drawer never edits a page's DOM. It runs one script only: the read-only web storage reader, in its
   own isolated world `DEVTOOLS_STORAGE_WORLD_ID` (`1_700`), in the top frame, only when the Storage

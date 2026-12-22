@@ -192,7 +192,7 @@ test('render-label-drops-in-a-narrow-address-bar', async () => {
   await windowWidth(1280 + INSET);
   await expect.poll(async () => (await facts()).address).toBeGreaterThanOrEqual(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
   await expect(label).toBeVisible();
-  // The window's minimum: the bar is 364px, the label drops (icon and chevron stay), the name is unchanged,
+  // The window's minimum: the bar is 360px, the label drops (icon and chevron stay), the name is unchanged,
   // and the input keeps a usable width. The minimum counts the room the row gives the window's controls
   // (macOS's traffic lights, Windows's caption buttons: title-bar.spec.ts), so the window is resized for real
   // (the overlay follows the window, not an emulated viewport), as tabs.e2e.ts narrowest-window-keeps-the-row-whole.
@@ -202,8 +202,8 @@ test('render-label-drops-in-a-narrow-address-bar', async () => {
   await expect(r.control()).toBeVisible();
   await expect(r.control()).toHaveAccessibleName('Render profile');
   const narrow = await facts();
-  expect(narrow.address).toBe(364);
-  expect(narrow.input).toBeGreaterThanOrEqual(260);
+  expect(narrow.address).toBe(360);
+  expect(narrow.input).toBeGreaterThanOrEqual(220);
   // The control still opens the menu there.
   await r.spyOnPopups();
   await r.control().click();
@@ -384,23 +384,22 @@ test('status-bar-fits-the-narrowest-window', async () => {
   expect(facts.tagWhole).toBe(true);
   expect(facts.reloadMark?.width).toBeGreaterThan(0);
   expect(facts.reloadMark?.inside).toBe(true);
-  // specs/feedback.feature.md: share the status text's room, keeping the chips in place.
+  // specs/browser-chrome.feature.md, The status bar: the groups fold, whole and apart, and only the chips are cut.
   const feedback = page.getByRole('button', { name: 'Send feedback' });
   await expect(feedback).toBeVisible();
-  const layout = await feedback.evaluate((button) => {
-    const text = document.querySelector('.status-text')!.getBoundingClientRect();
-    const gap = button.getBoundingClientRect().left - text.right;
-    const chip = document.querySelector('[data-testid="status-render-profile"]')!;
-    const width = chip.getBoundingClientRect().width;
-    const parent = button.parentNode!;
-    const after = button.nextSibling;
-    button.remove();
-    const without = chip.getBoundingClientRect().width;
-    parent.insertBefore(button, after);
-    return { gap, width, without };
+  await expect(page.getByTestId('status-audit')).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const parts = [...document.querySelectorAll<HTMLElement>('.status-bar .status-group, .status-bar .status-render-profile')].map((el) => ({ el, box: el.getBoundingClientRect() }));
+    return {
+      groups: parts.filter(({ el }) => el.matches('.status-group')).length,
+      gaps: parts.slice(1).map(({ box }, i) => box.left - parts[i]!.box.right),
+      whole: parts.filter(({ el }) => el.matches('.status-group')).every(({ el }) => el.scrollWidth <= el.clientWidth + 0.5),
+    };
   });
-  expect(layout.gap).toBeGreaterThan(0);
-  expect(layout.width).toBeCloseTo(layout.without, 0);
+  // Audit, security, SEO Devtools, zoom, Feedback with the connection.
+  expect(layout.groups).toBe(5);
+  for (const gap of layout.gaps) expect(gap).toBeGreaterThan(0);
+  expect(layout.whole).toBe(true);
 });
 
 test('notes-open-rule-across-a-tab-switch', async () => {

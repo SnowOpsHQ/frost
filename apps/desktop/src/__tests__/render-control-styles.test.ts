@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { SIGNAL_TOKENS } from '@app/specs/design-tokens.spec';
 import { RENDER_CONTROL_SIZE, RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, RENDER_NOTES_MAX_HEIGHT } from '@app/specs/render-profile.spec';
-import { ADDRESS_MIN_WIDTH_PX, CHROME_MIN_CONTENT_WIDTH_PX, CHROME_ROW_FIXED_PX } from '@app/specs/tabs.spec';
+import { ADDRESS_AUDIT_FOLDED_PX, ADDRESS_MIN_WIDTH_PX, CHROME_MIN_CONTENT_WIDTH_PX, CHROME_ROW_FIXED_PX } from '@app/specs/tabs.spec';
 
 const SOURCE = readFileSync(fileURLToPath(new URL('../renderer/styles.css', import.meta.url)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 /** The stylesheet with every at-rule's own braces taken out, so the rules inside one read as top-level rules. */
@@ -44,7 +44,7 @@ test('render-control-sizes-are-the-stylesheets', () => {
   expect(size.inline + size.icon + size.gap + size.chevron + size.inline).toBe(size.folded);
   // Its inset in the address bar: the bar's 1px border and --space-1 of start padding, the room its ring needs
   // inside the bar's clip (and the same as above and below it: (--h-field − --h-chip) / 2).
-  expect(rule('.address')).toMatch(/padding:\s*0 calc\(var\(--space-4\) - 1px\) 0 var\(--space-1\);/);
+  expect(rule('.address')).toMatch(/padding:\s*0 var\(--space-1\);/);
   expect(1 + token('--space-1')).toBe(size.inset);
   expect((token('--h-field') - token('--h-chip')) / 2).toBe(size.inset);
   // The divider: a 1px --divider rule.
@@ -58,27 +58,32 @@ test('address-minimum-counts-the-control', () => {
   const gap = token('--space-2');
   expect(rule('.address')).toMatch(/gap:\s*var\(--space-2\);/);
   // Start (border and padding), the folded control, the divider with a gap on either side, the badge and its
-  // gap, then the end padding and border: 96, beside TYPICAL_ORIGIN's 156px of text.
-  const fixed = inset + folded + gap + 1 + gap + token('--icon-sm') + gap + (token('--space-4') - 1) + 1;
-  expect(fixed).toBe(96);
+  // gap, the gap and the folded audit result, then the end padding and border: 139, beside TYPICAL_ORIGIN's
+  // 156px of text.
+  const fixed = inset + folded + gap + 1 + gap + token('--icon-sm') + gap + gap + ADDRESS_AUDIT_FOLDED_PX + inset;
+  expect(fixed).toBe(139);
   expect(ADDRESS_MIN_WIDTH_PX).toBe(fixed + 156);
-  // At the window's minimum the bar is 364px, under the label's threshold: the label drops and the input keeps 268.
+  // At the window's minimum the bar is 360px, under the label's threshold: the label drops and the input keeps 221.
   const atMinimum = CHROME_MIN_CONTENT_WIDTH_PX - CHROME_ROW_FIXED_PX;
   expect(atMinimum).toBeLessThan(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
-  expect(inputRoom(atMinimum, 0)).toBe(268);
-  // Where the label shows, the input keeps at least 336px even with a label 48px wide (its gap included).
-  expect(inputRoom(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, 48)).toBe(336);
+  expect(inputRoom(atMinimum, 0)).toBe(221);
+  // Where the words show, the input keeps TYPICAL_ORIGIN's 156px beside the label (48px with its gap), "Not
+  // secure" (68px) and the audit result's words ("Nothing to fix" is 64px over its fold).
+  expect(inputRoom(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, 48 + 68 + 64)).toBeGreaterThanOrEqual(156);
 });
 
 test('label-drops-below-the-threshold', () => {
-  // The address bar is the `address` inline-size container; the label is hidden below the threshold, nothing else.
+  // The address bar is the `address` inline-size container; the label is hidden below the threshold, and at the
+  // same width "Not secure" and the audit result's words (chrome.css).
   expect(rule('.address')).toMatch(/container:\s*address \/ inline-size;/);
   const queries = [...SOURCE.matchAll(/@container\s+address\s*\(([^)]*)\)\s*\{([^{}]*\{[^{}]*\}[^{}]*)\}/g)];
   expect(queries).toHaveLength(1);
-  // A container query measures the bar inside its border and padding (`inset` at the start, --space-4 at the
-  // end), so the bar's own threshold is written less those.
-  const inner = RENDER_LABEL_MIN_ADDRESS_WIDTH_PX - RENDER_CONTROL_SIZE.inset - token('--space-4');
-  expect(inner).toBe(463);
+  // A container query measures the bar inside its border and padding (`inset` at either end), so the bar's own
+  // threshold is written less those.
+  const inner = RENDER_LABEL_MIN_ADDRESS_WIDTH_PX - 2 * RENDER_CONTROL_SIZE.inset;
+  expect(inner).toBe(470);
+  const chrome = readFileSync(fileURLToPath(new URL('../renderer/chrome.css', import.meta.url)), 'utf8');
+  expect([...chrome.matchAll(/@container\s+address\s*\(([^)]*)\)/g)].map((query) => query[1])).toEqual([`width < ${inner}px`]);
   expect(queries[0]![1]!.replace(/\s+/g, ' ').trim()).toBe(`width < ${inner}px`);
   const inside = queries[0]![2]!;
   expect(inside).toMatch(/^\s*\.render-control-label\s*\{\s*display:\s*none;\s*\}\s*$/);

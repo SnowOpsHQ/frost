@@ -5,12 +5,16 @@ import { TAB_LAYOUT } from '@app/specs/tabs.spec';
 import { AlertIcon, CloseIcon, FrostMark, GlobeIcon } from '../icons';
 import { actions } from '../ipc';
 import { TabProfileBadge } from './RenderProfile';
+import { StatusMark } from './StatusMark';
+import { auditMark, auditWords } from '../audit-summary-view';
+import { formatCount } from '../seo-view';
 import { tabLabel } from '../tab-label';
 import { locationBadge } from '../location-view';
 import { tablistFocusTarget } from '../tablist-keys';
+import '../chrome.css';
 
 // The tab strip of the page header (`PageHeader.tsx`; spec `tabs.feature.md`). Styling is the bundled
-// styles.css only (strict CSP).
+// styles.css and chrome.css only (strict CSP).
 
 /**
  * Scrolls a whole tab (its × too) into view, with the tablist's scroll padding (room for the focus ring): focus alone would leave a half-visible tab where it is, its ring cut off
@@ -28,8 +32,8 @@ function showWhole(tab: Element | null | undefined): void {
 let showFocusedAfterDelete = false;
 
 /**
- * One tab in the strip: the `role="tab"` element (glyph or loading indicator, label; tooltip: the
- * full label) and, as its sibling, the close button. A tab's children are presentational, so the ×
+ * One tab in the strip: the `role="tab"` element (glyph or loading indicator, label, last audit result;
+ * tooltip: the full label) and, as its sibling, the close button. A tab's children are presentational, so the ×
  * is a mouse affordance outside it (`aria-hidden`, never focused); the keyboard closes the focused
  * tab with Delete, or the active one with Cmd/Ctrl+W.
  */
@@ -146,6 +150,15 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
             <span className="tab-attention-dot" aria-hidden="true" />
             <span className="visually-hidden">, asking for a permission</span>
           </span>
+        ) : null}
+        {tab.auditSummary ? (
+          <>
+            <span className="tab-audit" aria-hidden="true">
+              <StatusMark status={auditMark(tab.auditSummary)} />
+              {tab.auditSummary.toFix > 0 ? <span className="tab-audit-count">{formatCount(tab.auditSummary.toFix)}</span> : null}
+            </span>
+            <span className="visually-hidden">, {auditWords(tab.auditSummary).toLowerCase()}</span>
+          </>
         ) : null}
       </div>
       <button

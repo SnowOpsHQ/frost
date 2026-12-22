@@ -88,11 +88,11 @@ input {
 /* The toolbar as one --h-chrome row on --bg-window (specs/tabs.feature.md, The chrome row): the
    navigation tools, the address bar and the toggle group, --space-1 apart and --space-4 in from the
    window's edges. It never wraps, and it clips rather than scrolls (focus must never scroll Back off the
-   edge). The tools never shrink: the address bar is the one item that does. It keeps --address-max at
-   most, centred in the room between the two groups by its auto margins, which are the row's free space
-   (no spacer elements); the navigation group ends and the toggle group starts with a fixed --space-6, the
-   row's own room to drag by however narrow it gets. At or above CHROME_ROW_MIN_FIT_PX the address bar is
-   at least ADDRESS_MIN_WIDTH_PX; below it (a tiling window manager ignores the window's minimum) it gives
+   edge). The tools never shrink. With the SEO Sheet open the navigation reaches to where the page starts
+   (--page-start, usePageStart), so the address bar starts there; it grows to --address-max and what it
+   leaves is free, before the toggle group (no spacer elements). As the row narrows the address bar gives
+   way down to --address-min, then the navigation's reach. At or above CHROME_ROW_MIN_FIT_PX the address
+   bar is at least ADDRESS_MIN_WIDTH_PX; below it (a tiling window manager ignores the window's minimum) it gives
    way, down to its padding and border, before any tool, and then the row clips from its end. The tabs
    are the page header's (The page header, below). The loading line runs along its foot.
    On macOS and Windows it is also the window's title bar (specs/tabs.feature.md, The row is the
@@ -101,8 +101,11 @@ input {
    the lights' zone at the start, the caption buttons and a drag strip (WINDOW_DRAG_STRIP_PX) at the
    end. It drags the window; every control in it does not. */
 .chrome-row {
-  /* ADDRESS_MAX_WIDTH_PX (specs/tabs.spec.ts). */
-  --address-max: 720px;
+  /* ADDRESS_MIN_WIDTH_PX and ADDRESS_MAX_WIDTH_PX (specs/tabs.spec.ts). */
+  --address-min: 295px;
+  --address-max: 880px;
+  /* Where the page starts beside the open SEO Sheet (usePageStart sets it here); 0 while that is closed. */
+  --page-start: 0px;
   /* The window's controls (title-bar.spec.ts): the traffic lights' zone at the start; the caption
      buttons at the end (the window's width less the free title bar area); 0 without an overlay. */
   --controls-start: env(titlebar-area-x, 0px);
@@ -125,9 +128,10 @@ input {
 }
 
 /* The controls take their clicks back from the title bar: every child of the row but the loading line
-   (a tool added later too); the gaps, the two groups' --space-6 margins, the address bar's auto margins
-   and the room above and below the controls drag. */
-.chrome-row > :not(.progress) {
+   (a tool added later too), and in the navigation its two groups; the gaps, the room between those groups,
+   what the address bar leaves and the room above and below the controls drag. */
+.chrome-row > :not(.progress, .nav-buttons),
+.nav-buttons > * {
   app-region: no-drag;
 }
 
@@ -146,8 +150,11 @@ input {
   --tab-min: 84px;
   --active-tab-min: 122px;
   /* The active tab, whole, with its focus ring: the least the tablist shows. */
-  --one-tab: calc(var(--active-tab-min) + 2 * var(--space-4));
+  --one-tab: calc(var(--active-tab-min) + 2 * var(--space-1));
   container-type: inline-size;
+  /* The tabs' track (chrome.css) lies behind them, inside the header. */
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex: none;
   align-items: center;
@@ -171,8 +178,8 @@ input {
   flex: 1 1 0;
   min-width: var(--one-tab);
   height: calc(100% + var(--space-1));
-  padding: var(--space-1) var(--space-4) var(--space-2);
-  scroll-padding-inline: var(--space-4);
+  padding: var(--space-1) var(--space-1) var(--space-3);
+  scroll-padding-inline: var(--space-1);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -232,8 +239,10 @@ input {
   font-weight: 500;
 }
 
-/* The focusable part is the inner role="tab"; the ring goes around the whole tab. */
+/* The focusable part is the inner role="tab"; the ring goes around the whole tab. It is the `tab` size
+   container, whose width folds the audit result (chrome.css). */
 .tab-main {
+  container: tab / inline-size;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -383,14 +392,24 @@ input {
 
 /* ---- Toolbar tools ------------------------------------------------------------------------ */
 
-/* The chrome row's two groups of tools: the navigation tools, then the toggles. Each keeps --space-6 on
-   its side of the address bar's room: the row's own room to drag by. */
+/* The navigation: the panel buttons at the row's start and the page navigation at its end, at least
+   --space-6 apart (the row's own room to drag by). As wide as reaches where the page starts: --page-start
+   less the row's start padding and the gap after it; at least its tools. */
 .nav-buttons {
+  display: flex;
+  flex: 0 9999 calc(var(--page-start) - max(var(--space-4), var(--controls-start)) - var(--space-1));
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  min-width: max-content;
+  padding-inline-end: var(--space-3);
+}
+
+.nav-group {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--space-1);
-  margin-inline-end: var(--space-6);
 }
 
 .chrome-tools {
@@ -470,25 +489,26 @@ input {
 /* ---- Address bar -------------------------------------------------------------------------- */
 
 /* An --h-field pill on --bg-surface with --e-raised, between the navigation tools and the toggles; the
-   transparent border is the edge forced colours draw (1px less padding at its end). The render control
-   leads it (render-profile.feature.md, The render control), --space-1 inside its border, which is that
-   control's ring room inside the clip (RENDER_CONTROL_SIZE.inset), then the divider, the badge and the
-   input. Focus in the input rings the whole field; the control rings itself. It is the row's one
-   shrinkable item: --address-max wide at most, centred in the room by its auto margins, and below that
-   whatever the row leaves it, down to its padding and border; its contents are kept inside it at every
-   width. It is the `address` size container, whose width drops the control's label. */
+   transparent border is the edge forced colours draw. The render control leads it
+   (render-profile.feature.md, The render control), --space-1 inside its border, which is that control's
+   ring room inside the clip (RENDER_CONTROL_SIZE.inset), then the divider, the badge, the
+   field and the page's audit result (chrome.css). Focus in the input rings the whole field; the buttons
+   ring themselves. It takes the row's room from --address-min to --address-max, and shrinks on down to its
+   padding and border; its contents are kept inside it at every width. It is the `address` size container,
+   whose width drops the control's label and the audit result's words. */
 .address {
-  flex: 0 1 var(--address-max);
+  flex: 1 1 var(--address-min);
+  max-width: var(--address-max);
   display: flex;
   align-items: center;
   /* Between the control, the divider, the badge and the text: the address bar's minimum (ADDRESS_MIN_WIDTH_PX) counts on it. */
   gap: var(--space-2);
   min-width: 0;
-  margin-inline: auto;
+  margin-inline-end: auto;
   overflow: hidden;
   container: address / inline-size;
   height: var(--h-field);
-  padding: 0 calc(var(--space-4) - 1px) 0 var(--space-1);
+  padding: 0 var(--space-1);
   border: 1px solid transparent;
   border-radius: var(--r-pill);
   background: var(--bg-surface);
@@ -496,15 +516,17 @@ input {
   transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.address:has(> .address-input:focus) {
+.address:has(.address-input:focus) {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 
 .address-badge {
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--text-faint);
 }
 
@@ -523,8 +545,8 @@ input {
 }
 
 .address-input {
-  flex: 1;
-  min-width: 0;
+  display: block;
+  width: 100%;
   height: 100%;
   padding: 0;
   border: 0;
@@ -825,9 +847,9 @@ input {
 }
 
 .start-mark {
-  width: 64px;
-  height: 64px;
-  margin-bottom: var(--space-3);
+  width: 52px;
+  height: 52px;
+  margin-bottom: var(--space-1);
   animation: mark-in var(--dur-slow) var(--ease-out) backwards;
 }
 
@@ -843,7 +865,7 @@ input {
    sample invitation under it; the label is the pill, so a click anywhere on it (the glyph too) focuses the input. */
 .start-search {
   width: min(640px, 92%);
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
 }
 
 /* An --r-pill on --bg-surface with --e-raised; the transparent border is the edge forced colours draw (1px
@@ -1110,22 +1132,13 @@ input {
 .status-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  /* The window's width at most: its text and render chips shrink (render-profile.feature.md). */
+  gap: var(--space-3);
+  /* The window's width at most: its text and render chips shrink (render-profile.feature.md), its groups
+     fold (chrome.css). */
   min-width: 0;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3);
   color: var(--text-muted);
   font: var(--text-small);
-}
-
-.status-start {
-  display: contents;
-}
-
-.status-start + .status-render-profile,
-.status-start + .status-zoom {
-  margin-left: 0;
 }
 
 .status-text {
@@ -1133,48 +1146,6 @@ input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The active page's zoom while it is not 100 % (page-commands.feature.md), next to the indicator. */
-.status-zoom {
-  flex: none;
-  margin-left: auto;
-  color: var(--text-muted);
-  font: var(--text-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.status-feedback {
-  margin-inline-start: auto;
-  display: inline-flex;
-  justify-content: center;
-  min-width: var(--h-badge);
-  flex: none;
-  align-items: center;
-  gap: var(--space-1);
-  height: var(--h-badge);
-  padding: 0 var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--r-xs);
-  background: transparent;
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.status-feedback .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.status-feedback:hover {
-  color: var(--text);
-  background: var(--bg-hover);
-}
-
-.status-feedback:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
 }
 
 .connection {
@@ -6288,8 +6259,8 @@ input {
 
 /* In an address bar narrower than RENDER_LABEL_MIN_ADDRESS_WIDTH_PX (480px) the label drops: the icon and
    the chevron stay, and the room goes to the URL. The query measures the bar inside its border and padding
-   (5px at the start, 12px at the end), so it reads 463px. */
-@container address (width < 463px) {
+   (5px at either end), so it reads 470px. chrome.css folds the audit result there too. */
+@container address (width < 470px) {
   .render-control-label {
     display: none;
   }
@@ -6576,10 +6547,6 @@ input {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.status-render-profile + .status-zoom {
-  margin-left: 0;
 }
 
 /* Tab overrides (Phase 11 Task 6): beside the profile's chip, or alone at the right. */
@@ -8791,96 +8758,6 @@ input {
   font: var(--text-micro);
   letter-spacing: 0.01em;
   white-space: nowrap;
-}
-
-/* ---- New-tab page: Jump back in ---- */
-
-/* Signal (specs/design-tokens.feature.md, The new-tab view): --bg-surface cards at --r-md with
-   --e-ring and no border, an --accent-soft monogram, the text on the --text-* type tokens. */
-.jump {
-  width: min(640px, 92%);
-  margin-top: var(--space-7);
-}
-
-.jump-title {
-  margin: 0 0 var(--space-3);
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-align: start;
-  text-transform: uppercase;
-}
-
-.jump-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.jump-tile {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  column-gap: var(--space-4);
-  align-items: center;
-  width: 100%;
-  /* A transparent border (forced colours draw it as the edge) inside the same box. */
-  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
-  color: var(--text);
-  font: var(--text-body);
-  text-align: start;
-  transition: box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
-}
-
-/* An --accent ring where the tile had an accent border. */
-.jump-tile:hover {
-  box-shadow: 0 0 0 1px var(--accent);
-  transform: translateY(-1px);
-}
-
-.jump-tile:focus-visible {
-  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-.jump-monogram {
-  display: grid;
-  place-items: center;
-  flex: none;
-  grid-row: 1 / 3;
-  width: var(--h-chip);
-  height: var(--h-chip);
-  border-radius: var(--r-sm);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font: var(--text-body);
-  font-weight: 600;
-}
-
-.jump-label,
-.jump-host {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.jump-label {
-  color: var(--text);
-  font-weight: 500;
-}
-
-.jump-host {
-  color: var(--text-faint);
-  font: var(--text-small);
 }
 
 /* End of Browser polish */
@@ -11634,31 +11511,6 @@ input {
    own 4px edge beside it (never the page card), their line in the middle of the gap. The DevTools
    drawer's section and the agent's stylesheet repeat this query for the drawer and the separator. Last in the file, after the rules it overrides. */
 @container chrome (width < 700px) {
-  /* Share the status text's space with the icon so neither Render Chip shrinks for it. */
-  .status-start {
-    display: grid;
-    flex: 1 1 auto;
-    align-items: center;
-    grid-template-columns: minmax(0, 1fr);
-    min-width: var(--h-control);
-  }
-
-  .status-start > * {
-    grid-area: 1 / 1;
-  }
-
-  .status-text {
-    max-width: calc(100% - var(--h-control));
-  }
-
-  .status-feedback {
-    padding: 0;
-  }
-
-  .status-feedback span {
-    display: none;
-  }
-
   .workspace-stack {
     padding: 0 var(--space-1);
   }
