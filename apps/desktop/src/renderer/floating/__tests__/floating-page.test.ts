@@ -290,6 +290,14 @@ describe('the card', () => {
     press(get('permission-dismiss'));
     press();
     expect(answers().map((input) => (input as { decision: string }).decision)).toEqual(['allow', 'block']);
+    // Denied first: an Allow after it, however deliberate, is not sent.
+    sent.calls = [];
+    await show({});
+    await show({ prompt: prompt() });
+    await settle();
+    press(get('permission-block'));
+    press();
+    expect(answers()).toEqual([{ promptId: ID, decision: 'block', placement: 1 }]);
   });
 
   test('a-press-that-began-before-answers-nothing', async () => {

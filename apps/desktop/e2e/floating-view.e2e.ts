@@ -307,6 +307,27 @@ test('floating-fits-the-narrow-window', async () => {
   }
 });
 
+test('held-escape-answers-one-request', async () => {
+  const id = await open('/plain');
+  const first = run(id, ASK);
+  const view = await request();
+  const second = run(id, "new Promise((resolve) => navigator.geolocation.getCurrentPosition(() => resolve('granted'), (error) => resolve(error.code === 1 ? 'denied' : 'other')))");
+  await view.getByTestId('permission-prompt').focus();
+  await view.keyboard.down('Escape');
+  await expect(first).resolves.toBe('denied');
+  // The next request is drawn, with the key still down: its repeats don't answer it.
+  await expect(view.getByTestId('permission-prompt')).toHaveAttribute('data-permission', 'geolocation');
+  await expect.poll(floatingPlace).not.toBeNull();
+  for (let repeat = 0; repeat < 5; repeat += 1) await view.keyboard.down('Escape');
+  await view.keyboard.up('Escape');
+  await expect(view.getByTestId('permission-prompt')).toHaveAttribute('data-armed', 'true');
+  expect(await state(second)).toBe('pending');
+  await view.getByTestId('permission-prompt').focus();
+  await view.keyboard.press('Escape');
+  await expect(second).resolves.toBe('denied');
+  await expect.poll(floatingPlace).toBeNull();
+});
+
 test('covered-and-back', async () => {
   const id = await open('/plain');
   const asked = run(id, ASK);

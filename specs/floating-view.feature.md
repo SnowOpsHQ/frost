@@ -158,6 +158,8 @@ own clock. Block and "Not now" need the shown request's id and nothing else.
   `settings.*` answer `FORBIDDEN`; from the chrome's, `floating.answerPermission` does.
 - **Scenario: request-leaves-the-typing-alone** — a request while the user types in the page: the page keeps the
   focus and the next key; the chrome announces the request.
+- **Scenario: held-escape-answers-one-request** — Esc held through two queued requests denies the first; the second
+  still waits until a fresh press.
 - **Scenario: covered-and-back** — the palette, then History: the view is out of the window, the active tab has the
   dot; closed, it is back.
 - **Scenario: find-opens-at-once** — Mod+F to a focused field, three times, with the times on record; Esc gives the page
