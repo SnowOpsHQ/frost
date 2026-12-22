@@ -396,8 +396,8 @@ to one named test.
   has passed again. Pressed before the move and let go after it, it answers nothing; Escape denies with a press going on.
 - **Scenario: agent-approval-answers-only-a-deliberate-press** — real input: a mouse, a finger, Enter, Space and the
   browser's own click with no press each answer one request. Refused: a script's click, a press let go elsewhere, the
-  right button, Enter held from before focus came to Allow, and each of the four with the card moved in the same task
-  as its click.
+  right button, Enter held from before focus came to Allow, a mouse press while Space is held, Space with another key,
+  Numpad Enter while Enter is held, and each of the four with the card moved in the same task as its click.
 - **Scenario: agent-approval-disarms-when-the-window-moves** — moved on the screen (skipped where the window manager
   places windows itself).
 - **Scenario: agent-approval-disarms-however-it-moves** — in a tall panel with a short request: Agent settings opened
