@@ -52,7 +52,8 @@ function focusWaits(): () => boolean {
 function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: AiAnswersView | null; /** Answers is the view shown (a hidden field takes no focus). */ readonly visible: boolean; readonly focusSeq: number | null; /** `take`: focus goes to what is said, or to the answer. */ readonly say: (text: string | null, take?: boolean) => void; readonly onAnswer: (answer: Shown, take: boolean) => void }) {
   const [query, setQuery] = useState('');
   const [engine, setEngine] = useState<AiSearchEngine | ''>('');
-  const [confirming, setConfirming] = useState(false);
+  /** The question asked before sending, and the engine it names: that one is sent to, whatever the default has become. */
+  const [confirming, setConfirming] = useState<{ readonly engine: AiSearchEngine | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const ask = useRef<HTMLButtonElement>(null);
@@ -72,15 +73,15 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
     focused.current = focusSeq;
     queueMicrotask(() => input.current?.focus());
   }, [focusSeq, visible]);
-  const send = async () => {
-    setConfirming(false);
+  const send = async (named: AiSearchEngine | null) => {
+    setConfirming(null);
     // Send goes with its question: focus waits on Ask (busy, it asks nothing) for what comes back.
     ask.current?.focus();
     if (control.disabled || busy) return;
     const waits = focusWaits();
     setBusy(true);
     say(null);
-    const answer = await aiAnswersActions.run(engine === '' ? { query } : { query, engine });
+    const answer = await aiAnswersActions.run(named === null ? { query } : { query, engine: named });
     setBusy(false);
     if (answer?.status === 'ok') onAnswer(answer.answer, waits());
     else say(runAnswerText(answer), waits());
@@ -92,7 +93,7 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
         onSubmit={(event) => {
           event.preventDefault();
           // Busy (aria-disabled, still focusable): drawn disabled, so it asks nothing.
-          if (!busy && !control.disabled) setConfirming(true);
+          if (!busy && !control.disabled) setConfirming({ engine: asked });
         }}
       >
         <input
@@ -106,7 +107,7 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            setConfirming(false);
+            setConfirming(null);
           }}
         />
         <select
@@ -117,7 +118,7 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
           value={engine}
           onChange={(event) => {
             setEngine(event.target.value as AiSearchEngine | '');
-            setConfirming(false);
+            setConfirming(null);
           }}
         >
           <option value="">{TEXT.defaultEngineChoice}</option>
@@ -139,12 +140,12 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
       <p className="ai-answers-note" id={noteId} data-testid="ai-answers-ask-note">
         {control.note}
       </p>
-      {confirming && !control.disabled ? (
+      {confirming !== null && !control.disabled ? (
         <div className="ai-answers-confirm ai-answers-confirm-box" role="group" aria-label={TEXT.send} data-testid="ai-answers-confirm">
           <p className="ai-answers-note">
-            Send “<bdi dir="auto">{query}</bdi>” to {asked === null ? TEXT.defaultEngineChoice : engineLabel(asked)}? {TEXT.costNote}
+            Send “<bdi dir="auto">{query}</bdi>” to {confirming.engine === null ? TEXT.defaultEngineChoice : engineLabel(confirming.engine)}? {TEXT.costNote}
           </p>
-          <button type="button" className="panel-button panel-button-primary" data-testid="ai-answers-send" onClick={() => void send()}>
+          <button type="button" className="panel-button panel-button-primary" data-testid="ai-answers-send" onClick={() => void send(confirming.engine)}>
             <span>{TEXT.send}</span>
           </button>
           <button
@@ -152,7 +153,7 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
             className="panel-button"
             data-testid="ai-answers-cancel"
             onClick={() => {
-              setConfirming(false);
+              setConfirming(null);
               input.current?.focus();
             }}
           >
@@ -337,9 +338,18 @@ function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; 
   );
 }
 
+const NOTHING_UNREAD = { settings: false, list: false, answer: false };
+
+type SheetProps = HelpSheetProps & { readonly tab: (HelpSheetProps['tab'] & { readonly url?: string }) | undefined };
+
 /** The App slot: the AI answers sheet while it is open. */
-export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { readonly tab: (HelpSheetProps['tab'] & { readonly url?: string }) | undefined }) {
+export function AiAnswersSheet(props: SheetProps) {
   const { open, request } = useAiAnswersSheet();
+  return open ? <OpenAiAnswers {...props} request={request} /> : null;
+}
+
+/** One opening: what it read, asked and was answered goes with it, an answer that comes after it closed included. */
+function OpenAiAnswers({ tab, historySeq, onOpen, request }: SheetProps & Pick<ReturnType<typeof useAiAnswersSheet>, 'request'>) {
   const [view, setView] = useState<AiAnswersView | null>(null);
   const [rows, setRows] = useState<AiAnswerSummary[]>([]);
   const [more, setMore] = useState(false);
@@ -350,7 +360,10 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   const [shown, setShown] = useState<Shown | null>(null);
   /** The last question's answer, open or not: with keeping off nothing else holds it. */
   const [latest, setLatest] = useState<Shown | null>(null);
+  /** What an action said. */
   const [status, setStatus] = useState<string | null>(null);
+  /** The reads that failed last, each until it works: said after `status`. */
+  const [unread, setUnread] = useState(NOTHING_UNREAD);
   const [watch, setWatch] = useState('');
   const confirmAll = useInlineConfirm();
   const resetConfirmAll = useRef(confirmAll.reset);
@@ -369,7 +382,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   const show = useCallback(async (id: number) => {
     const record = await aiAnswersActions.get(id);
     if (record !== null) setShown(record);
-    else setStatus(TEXT.answerUnread);
+    setUnread((was) => ({ ...was, answer: record === null }));
   }, []);
 
   const say = useCallback((text: string | null, take = false) => {
@@ -387,12 +400,9 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     const [nextView, page] = await Promise.all([aiAnswersActions.view(), aiAnswersActions.list({ limit: AI_ANSWERS_LIMITS.defaultPageSize })]);
     // A failed read keeps what was read before, and says so.
     if (nextView !== null) setView(nextView);
-    else setStatus(TEXT.settingsUnread);
+    setUnread((was) => ({ ...was, settings: nextView === null, list: page === null }));
     setListRead((was) => ({ ever: was.ever || page !== null, failed: page === null }));
-    if (page === null) {
-      setStatus(TEXT.listUnread);
-      return;
-    }
+    if (page === null) return;
     setRows(page.rows);
     setMore(page.more);
     setTotal(page.total);
@@ -410,7 +420,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
 
   // Each open request: the other sheets close (one at a time); the answers are read again.
   useEffect(() => {
-    if (!open || request === null) return;
+    if (request === null) return;
     if (!askSettingsToClose()) {
       closeAiAnswers();
       return;
@@ -420,6 +430,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     closeCrawl();
     latestOnOpen.current();
     setStatus(null);
+    setUnread(NOTHING_UNREAD);
     resetConfirmAll.current();
     setPanel('answers');
     setWatch(watchedDomainOf(latestTabUrl.current) ?? '');
@@ -428,18 +439,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
       if (newest !== undefined) void show(newest.id);
       else setShown(null);
     });
-  }, [open, request, load, show]);
-  // Closed: the last answer goes with the sheet, and the next opening waits for its own reads.
-  useEffect(() => {
-    if (open) return;
-    setView(null);
-    setRows([]);
-    setMore(false);
-    setTotal(0);
-    setListRead({ ever: false, failed: false });
-    setShown(null);
-    setLatest(null);
-  }, [open]);
+  }, [request, load, show]);
   // Another sheet opening closes this one.
   useEffect(() => onSettingsOpened(closeAiAnswers), []);
   useEffect(() => onScreenshotEditorOpened(closeAiAnswers), []);
@@ -461,7 +461,8 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     if (last === undefined) return;
     const waits = focusWaits();
     const page = await aiAnswersActions.list({ beforeId: last.id, limit: AI_ANSWERS_LIMITS.defaultPageSize });
-    if (page === null) return setStatus(TEXT.listUnread);
+    setUnread((was) => ({ ...was, list: page === null }));
+    if (page === null) return;
     const drawn = answers.current?.querySelectorAll('.ai-answers-pick').length ?? 0;
     const waiting = waits();
     flushSync(() => {
@@ -501,13 +502,13 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
 
   const sheet = useRef<HTMLDivElement>(null);
   // A control went with what it did: focus goes to the heading of its part, or to the question.
-  useFocusKept(sheet, (near) => (near.closest('.ai-answers-foot') !== null ? sheet.current?.querySelector<HTMLElement>('.ai-answers-question') : (near.closest('.ai-answers-section')?.querySelector('h2') ?? statusLine.current)), open);
+  useFocusKept(sheet, (near) => (near.closest('.ai-answers-foot') !== null ? sheet.current?.querySelector<HTMLElement>('.ai-answers-question') : (near.closest('.ai-answers-section')?.querySelector('h2') ?? statusLine.current)));
 
-  if (!open) return null;
   const table: TableRow[] = rows.map(({ id, query, engine, createdAt, citedHosts }) => ({ id, query, engine, createdAt, hosts: citedHosts }));
   // The last answer, while it is not in the list (not kept, or newer than the list), has a row of its own on top.
   const unlisted = latest !== null && (latest.id === null || latest.id > (rows[0]?.id ?? 0)) ? latest : null;
   if (unlisted !== null) table.unshift({ id: unlisted.id, query: unlisted.query, engine: unlisted.engine, createdAt: unlisted.createdAt, hosts: citationRows(unlisted.citations, null).map((row) => row.host) });
+  const said = [status, unread.list && TEXT.listUnread, unread.settings && TEXT.settingsUnread, unread.answer && TEXT.answerUnread].filter(Boolean).join(' ');
   const toggle = (id: number | null, isOpen: boolean) => {
     if (isOpen) setShown(null);
     else if (unlisted !== null && unlisted.id === id) setShown(unlisted);
@@ -533,7 +534,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     >
       <div ref={sheet} className="ai-answers">
         <p ref={statusLine} className="ai-answers-status" role="status" aria-live="polite" tabIndex={-1} data-testid="ai-answers-status">
-          {status}
+          {said}
         </p>
         <div className="ai-answers-panel" hidden={panel !== 'answers'}>
           <section className="ai-answers-section" aria-labelledby="ai-answers-list-title">

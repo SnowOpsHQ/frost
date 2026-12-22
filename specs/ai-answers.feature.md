@@ -141,6 +141,12 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
 - **Scenario: ai-answers-show-more-keeps-focus-in-the-sheet** — the last page loaded: on its first question.
 - **Scenario: ai-answers-unkept-answer-reopens** — with keeping off, the new answer's question closes and opens
   it, through a refresh; another answer replaces it; closing the sheet drops it.
+- **Scenario: ai-answers-send-goes-to-the-engine-named** — Send passes the engine the question named, the default
+  one included, also when the default changed while it waited.
+- **Scenario: ai-answers-late-answer-goes-with-the-sheet** — an answer that comes after the sheet closed is not
+  there at the next opening.
+- **Scenario: ai-answers-read-errors-clear-with-a-good-read** — a failed read is said beside what an action said,
+  and goes with that read's next success; the action's line stays.
 - **Scenario: ai-answers-failed-read-is-said** — a first list read that fails leaves the heading "Answers"; a later
   one keeps the rows, marked; a failed settings read keeps the settings; an answer that does not come says only that
   it could not be read.

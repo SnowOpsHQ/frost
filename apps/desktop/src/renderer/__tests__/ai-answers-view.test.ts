@@ -414,7 +414,7 @@ describe('the AI answers sheet', () => {
     await act(async () => q('ai-answers-send')!.click());
     for (let i = 0; i < 3; i++) await act(async () => undefined);
     expect(ipcMock.run).toHaveBeenCalledTimes(1);
-    expect(ipcMock.run).toHaveBeenCalledWith({ query: 'green tea' });
+    expect(ipcMock.run).toHaveBeenCalledWith({ query: 'green tea', engine: 'perplexity' });
     // The answer shows.
     expect(q('ai-answer-query')!.textContent).toContain('green tea');
     // A refusal is said in main's words.
@@ -724,7 +724,75 @@ describe('the AI answers sheet', () => {
     ipcMock.get.mockResolvedValue(null);
     if (q('ai-answer') !== null) await act(async () => q('ai-answers-pick')!.click());
     await act(async () => q('ai-answers-pick')!.click());
-    expect(q('ai-answers-status')!.textContent).toBe(AI_ANSWERS_VIEW_TEXT.answerUnread);
+    expect(q('ai-answers-status')!.textContent).toBe(`${AI_ANSWERS_VIEW_TEXT.settingsUnread} ${AI_ANSWERS_VIEW_TEXT.answerUnread}`);
+  });
+
+  test('ai-answers-send-goes-to-the-engine-named', async () => {
+    const engines = view(true).engines.map((entry) => (entry.engine === 'chatgpt' ? { ...entry, hasKey: true, usable: true } : entry));
+    await show(view(true, { engines, defaultEngine: 'perplexity' }), 'ask');
+    ipcMock.run.mockResolvedValue(null);
+    await act(async () => type(q<HTMLInputElement>('ai-answers-query')!, 'green tea'));
+    await act(async () => q('ai-answers-ask')!.click());
+    expect(q('ai-answers-confirm')!.textContent).toContain('Perplexity');
+    // Main's default is another by now, and this view may not know it: Send holds main to the one named.
+    await act(async () => q('ai-answers-send')!.click());
+    expect(ipcMock.run).toHaveBeenLastCalledWith({ query: 'green tea', engine: 'perplexity' });
+    // The settings read again while the question waits: it keeps the engine it named.
+    await act(async () => q('ai-answers-ask')!.click());
+    ipcMock.view.current = view(true, { engines, defaultEngine: 'chatgpt' });
+    await act(async () => q('ai-answers-refresh')!.click());
+    expect(q('ai-answers-confirm')!.textContent).toContain('Perplexity');
+    await act(async () => q('ai-answers-send')!.click());
+    expect(ipcMock.run).toHaveBeenLastCalledWith({ query: 'green tea', engine: 'perplexity' });
+  });
+
+  test('ai-answers-late-answer-goes-with-the-sheet', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    ipcMock.run.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    ipcMock.list.mockResolvedValue({ rows: [], more: false, total: 0 });
+    await show(view(true, { retention: 'off' }), 'ask');
+    await act(async () => type(q<HTMLInputElement>('ai-answers-query')!, 'a private question'));
+    await act(async () => q('ai-answers-ask')!.click());
+    await act(async () => q('ai-answers-send')!.click());
+    const { closeAiAnswers, openAiAnswers } = await import('../components/ai-answers/ai-answers-sheet');
+    await act(async () => closeAiAnswers());
+    await act(async () => answer({ status: 'ok', answer: { ...RECORD, id: null, origin: 'view', query: 'a private question' } }));
+    await act(async () => openAiAnswers({ focus: 'list' }));
+    for (let i = 0; i < 4; i++) await act(async () => undefined);
+    expect(all('ai-answers-pick')).toHaveLength(0);
+    expect(host.textContent).not.toContain('a private question');
+    expect(q('ai-answers-status')!.textContent).toBe('');
+  });
+
+  test('ai-answers-read-errors-clear-with-a-good-read', async () => {
+    const refresh = async () => {
+      await act(async () => q('ai-answers-refresh')!.click());
+      for (let i = 0; i < 4; i++) await act(async () => undefined);
+    };
+    const said = () => q('ai-answers-status')!.textContent;
+    await show(view());
+    ipcMock.view.current = null;
+    ipcMock.list.mockResolvedValue(null);
+    await refresh();
+    expect(said()).toContain(AI_ANSWERS_VIEW_TEXT.listUnread);
+    expect(said()).toContain(AI_ANSWERS_VIEW_TEXT.settingsUnread);
+    // Each goes with its own next good read.
+    ipcMock.list.mockResolvedValue({ rows: [SUMMARY], more: false, total: 1 });
+    await refresh();
+    expect(said()).toBe(AI_ANSWERS_VIEW_TEXT.settingsUnread);
+    ipcMock.view.current = view();
+    await refresh();
+    expect(said()).toBe('');
+    // What an action said stays beside a failed read, and after it clears.
+    ipcMock.list.mockResolvedValue(null);
+    await act(async () => q('ai-answer-delete')!.click());
+    await act(async () => q('ai-answer-delete-confirm')!.click());
+    for (let i = 0; i < 4; i++) await act(async () => undefined);
+    expect(said()).toContain('Answer deleted.');
+    expect(said()).toContain(AI_ANSWERS_VIEW_TEXT.listUnread);
+    ipcMock.list.mockResolvedValue({ rows: [], more: false, total: 0 });
+    await refresh();
+    expect(said()).toBe('Answer deleted.');
   });
 
   test('ai-answers-show-more-keeps-focus-in-the-sheet', async () => {

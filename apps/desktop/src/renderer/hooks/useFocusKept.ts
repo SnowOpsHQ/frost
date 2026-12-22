@@ -23,17 +23,31 @@ export function useFocusKept(root: RefObject<HTMLElement | null>, to: (near: Ele
       around = [];
       for (let el = held.parentElement; el !== null && box.contains(el); el = el.parentElement) around.push(el);
     };
+    const usable = (el: HTMLElement) => el.isConnected && !el.matches(':disabled');
+    // Focus that leaves on purpose lets the control go. A control's removal blurs it too, with nowhere to go and while
+    // it is still in the document: only once that call is over does it tell. (Another window's focus is no leaving.)
+    const onFocusOut = (event: FocusEvent) => {
+      const left = held;
+      if (event.relatedTarget !== null) held = null;
+      else
+        queueMicrotask(() => {
+          if (held === left && left !== null && usable(left) && document.activeElement !== left) held = null;
+        });
+    };
     const observer = new MutationObserver(() => {
-      if (held === null || (held.isConnected && !held.matches(':disabled'))) return;
+      if (held === null || usable(held)) return;
       const focused = document.activeElement;
-      if (focused !== null && focused !== document.body && focused !== held) return;
+      const moved = focused !== null && focused !== document.body && focused !== held;
       held = null;
+      if (moved) return;
       latest.current(around.find((el) => el.isConnected) ?? box)?.focus();
     });
     box.addEventListener('focusin', onFocusIn);
+    box.addEventListener('focusout', onFocusOut);
     observer.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
     return () => {
       box.removeEventListener('focusin', onFocusIn);
+      box.removeEventListener('focusout', onFocusOut);
       observer.disconnect();
     };
   }, [root, active]);
