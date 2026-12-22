@@ -38,8 +38,8 @@ const tableAnswer = (rows: RankTableRow[]) => ({ status: 'ok' as const, rows, tr
 const comparison = (a: string, b: string) => ({
   status: 'ok' as const,
   comparison: {
-    a: { readingId: a, at: 1_000, params: params('tea'), filters: {}, status: 'ready' as const, organicRead: 1, complete: true, featuresComplete: true, features: [] },
-    b: { readingId: b, at: 2_000, params: params('tea'), filters: {}, status: 'ready' as const, organicRead: 1, complete: true, featuresComplete: true, features: [] },
+    a: { readingId: a, at: 1_000, params: params('tea'), filters: {}, status: 'ready' as const, organicRead: 1, organicUnnamed: 0, complete: true, featuresComplete: true, features: [] },
+    b: { readingId: b, at: 2_000, params: params('tea'), filters: {}, status: 'ready' as const, organicRead: 1, organicUnnamed: 0, complete: true, featuresComplete: true, features: [] },
     rows: [{ domain: 'example.com', a: { position: 2, url: null }, b: { position: 1, url: null }, movement: 'up' as const, change: 1, role: 'site' as const }],
     features: [],
     site: null,
@@ -143,7 +143,7 @@ afterEach(() => {
 describe('rankings components', () => {
   test('compare-shares-one-dates-read', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]));
-    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'coffee') }));
+    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'coffee'), truncated: false }));
     await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
     await flush();
     // One search on both sides: one read, A on the second-newest, B on the newest.
@@ -163,7 +163,7 @@ describe('rankings components', () => {
 
   test('compare-keeps-picks-on-refresh', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
-    fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea') });
+    fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea'), truncated: false });
     fakes.rankings.compare.mockImplementation(async (_project: string, a: string, b: string) => comparison(a, b));
     await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
     await flush();
@@ -191,7 +191,7 @@ describe('rankings components', () => {
   // spec: specs/rankings.feature.md — Compare (opens on the first search's newest pair, the earlier reading Before)
   test('compare-opens-on-the-newest-pair', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]));
-    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'coffee') }));
+    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'coffee'), truncated: false }));
     fakes.rankings.compare.mockImplementation(async (_project: string, a: string, b: string) => comparison(a, b));
     await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
     await flush();
@@ -216,7 +216,7 @@ describe('rankings components', () => {
   // spec: specs/rankings.feature.md — Compare (chips by movement; the site first; the movement in words)
   test('compare-filters-by-movement', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
-    fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea') });
+    fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea'), truncated: false });
     const answer = comparison('tea-1', 'tea-2');
     const place = (position: number) => ({ position, url: null });
     fakes.rankings.compare.mockResolvedValue({
@@ -252,7 +252,7 @@ describe('rankings components', () => {
   test('compare-two-searches-is-not-a-change', async () => {
     const mobile = { ...row(KEY_B, 'tea'), params: { ...params('tea'), device: 'mobile' as const, gl: 'de' } };
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), mobile]));
-    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'mobile') }));
+    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'mobile'), truncated: false }));
     const answer = comparison('tea-2', 'mobile-2').comparison;
     fakes.rankings.compare.mockResolvedValue({ status: 'ok', comparison: { ...answer, b: { ...answer.b, params: mobile.params }, site: { a: { ...point('tea-2', 1_000), position: 3 }, b: { ...point('mobile-2', 2_000), position: 2 } } } });
     await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
@@ -262,7 +262,7 @@ describe('rankings components', () => {
     await flush();
     await click('compare-run');
     const result = $('compare-result')!;
-    expect($('compare-headline')!.textContent).toBe('Your site: 3 in the first search, 2 in the second');
+    expect($('compare-headline')!.textContent).toBe("Your site's organic position: 3 in the first search, 2 in the second");
     expect($('compare-different')!.textContent).toBe(RANK_VIEW_TEXT.compareDifferentNote);
     expect(result.textContent).toContain('“tea” on Google (desktop)');
     expect(result.textContent).toContain('“tea” on Google (DE, mobile)');
@@ -278,7 +278,7 @@ describe('rankings components', () => {
   // spec: specs/rankings.feature.md — Compare: which side was not read, and nothing claimed for want of it
   test('compare-says-what-was-not-read', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
-    fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea') });
+    fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea'), truncated: false });
     const answer = comparison('tea-1', 'tea-2').comparison;
     const unread = { status: 'unreadable' as const, complete: false, featuresComplete: false, organicRead: 0 };
     const missing = { domain: 'old.net', a: { position: 2, url: null }, b: null, movement: 'unknown' as const, change: null, role: null };
@@ -300,7 +300,7 @@ describe('rankings components', () => {
     await show({ a: { ...answer.a, organicRead: 0 }, b: { ...answer.b, ...unread }, rows: [] }, 3);
     expect($('compare-result')!.textContent).not.toContain(RANK_VIEW_TEXT.compareNoResults);
     // Their organic results were read whole and the page was not: the plain statement stands, and the gap is said.
-    await show({ a: { ...answer.a, featuresComplete: false }, rows: [], features: [{ type: 'shopping', a: null, b: true }] }, 4);
+    await show({ a: { ...answer.a, organicRead: 0, featuresComplete: false }, b: { ...answer.b, organicRead: 0 }, rows: [], features: [{ type: 'shopping', a: null, b: true }] }, 4);
     expect(all('compare-gap').map((gap) => gap.textContent)).toEqual([RANK_VIEW_TEXT.compareFeaturesCut.replace('{side}', 'Before')]);
     expect($('compare-result')!.textContent).toContain(RANK_VIEW_TEXT.compareNoResults);
     expect([...$('compare-feature')!.querySelectorAll('td')].map((cell) => cell.textContent)).toEqual([RANK_VIEW_TEXT.unknown, RANK_VIEW_TEXT.present]);
@@ -309,16 +309,44 @@ describe('rankings components', () => {
     await show({ rows: [], features: [{ type: 'shopping', a: null, b: true }] }, 5);
     expect($('compare-feature-note')!.textContent).toBe(RANK_VIEW_TEXT.compareFeatureNotReported);
     // Both read whole: the plain statement.
-    await show({ rows: [] }, 6);
+    const none = { a: { ...answer.a, organicRead: 0 }, b: { ...answer.b, organicRead: 0 } };
+    await show({ ...none, rows: [] }, 6);
     expect(all('compare-gap')).toHaveLength(0);
     expect($('compare-result')!.textContent).toContain(RANK_VIEW_TEXT.compareNoResults);
+    // Each has an organic result whose site is not known: that is said, and never "no results".
+    await show({ a: { ...answer.a, organicUnnamed: 1 }, b: { ...answer.b, organicUnnamed: 1 }, rows: [] }, 7);
+    expect(all('compare-gap').map((gap) => gap.textContent)).toEqual(['Before', 'After'].map((side) => RANK_VIEW_TEXT.compareUnnamed.replace('{side}', side).replace('{n}', '1').replace('{total}', '1')));
+    expect($('compare-empty')!.textContent).toBe(RANK_VIEW_TEXT.compareNoDomains);
+    expect($('compare-result')!.textContent).not.toContain(RANK_VIEW_TEXT.compareNoResults);
+  });
+
+  // spec: specs/rankings.feature.md — Compare: what the pickers and the chips leave out (compare-says-its-limits)
+  test('compare-says-its-limits', async () => {
+    const answer = comparison('tea-1', 'tea-2');
+    const show = async (key: number, cut: { readonly table: boolean; readonly dates: boolean; readonly domains: boolean }) => {
+      fakes.rankings.table.mockResolvedValue({ ...tableAnswer([row(KEY_A, 'tea')]), truncated: cut.table });
+      fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea'), truncated: cut.dates });
+      fakes.rankings.compare.mockResolvedValue({ ...answer, comparison: { ...answer.comparison, truncated: cut.domains } });
+      await act(async () => root.render(createElement(Compare, { key, projectId: P1, refreshKey: 1 })));
+      await flush();
+      return ['compare-searches-truncated', 'compare-dates-truncated', 'compare-truncated'].map((testId) => $(testId)?.textContent ?? null);
+    };
+    expect(await show(1, { table: false, dates: false, domains: false })).toEqual([null, null, null]);
+    expect(all('compare-filter')[0]!.textContent).toBe('All1');
+    expect(await show(2, { table: true, dates: false, domains: false })).toEqual([RANK_VIEW_TEXT.compareSearchesTruncated, null, null]);
+    expect(await show(3, { table: false, dates: true, domains: false })).toEqual([null, RANK_VIEW_TEXT.compareDatesTruncated, null]);
+    expect(await show(4, { table: false, dates: false, domains: true })).toEqual([null, null, RANK_VIEW_TEXT.compareTruncated]);
+    // The count is of the domains listed, and the note comes before it.
+    expect(all('compare-filter')[0]!.textContent).toBe('All shown1');
+    expect($('compare-truncated')!.compareDocumentPosition(all('compare-filter')[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(RANK_VIEW_TEXT.compareTruncated).not.toContain('the first');
   });
 
   // spec: specs/rankings.feature.md — Compare: no two searches look alike in the picker, and the result says the same
   test('compare-names-each-search-in-full', async () => {
     const filtered = { ...row(KEY_B, 'tea'), filters: { tbs: 'qdr:w' } };
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), filtered]));
-    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'week') }));
+    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'week'), truncated: false }));
     const answer = comparison('tea-2', 'week-2').comparison;
     fakes.rankings.compare.mockResolvedValue({ status: 'ok', comparison: { ...answer, b: { ...answer.b, filters: { tbs: 'qdr:w' } } } });
     await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));

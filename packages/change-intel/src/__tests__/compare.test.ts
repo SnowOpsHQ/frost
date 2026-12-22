@@ -59,7 +59,7 @@ test('compare-two-readings', () => {
     { type: 'people-also-ask', a: true, b: true },
     { type: 'ai-overview', a: false, b: true },
   ]);
-  expect(comparison.a).toEqual({ readingId: a.id, at: NOW - DAY, params: a.params, filters: {}, status: 'ready', organicRead: 7, complete: true, featuresComplete: true, features: ['featured-snippet', 'people-also-ask'] });
+  expect(comparison.a).toEqual({ readingId: a.id, at: NOW - DAY, params: a.params, filters: {}, status: 'ready', organicRead: 7, organicUnnamed: 0, complete: true, featuresComplete: true, features: ['featured-snippet', 'people-also-ask'] });
   expect(comparison.b).toMatchObject({ readingId: b.id, status: 'ready', organicRead: 6, features: ['people-also-ask', 'ai-overview'] });
   expect(comparison.site?.a).toMatchObject({ outcome: 'ranked', position: 5, alsoIn: ['featured-snippet'] });
   expect(comparison.site?.b).toMatchObject({ outcome: 'ranked', position: 6 });
@@ -91,6 +91,18 @@ test('compare-claims-only-what-was-read', () => {
   expect(movements(whole, cut)).toEqual({ 'both.org': 'down', 'only.org': 'unknown', 'x.org': 'new' });
   // Both read whole: new and gone, as before.
   expect(movements(observe(ready([organic('https://both.org/1')]), NOW - DAY), whole)).toEqual({ 'both.org': 'same', 'only.org': 'new' });
+});
+
+test('compare-counts-organic-results-without-a-domain', () => {
+  // spec: rankings.feature.md — Comparison: a result whose redirect could not be resolved is in no row, and counted
+  const [first, second] = [ready([organic('https://a.org/1'), organic('https://b.org/2')]), ready([organic('https://a.org/1')])];
+  const hidden = (snapshot: SerpReadyShape, ranks: readonly number[]): SerpReadyShape => ({ ...snapshot, results: snapshot.results.map((result) => (ranks.includes(result.rank) ? { ...result, url: null, domain: null } : result)) });
+  const none = compareSerps(observe(hidden(first, [1, 2]), NOW - DAY), observe(hidden(second, [1]), NOW), { site: SITE });
+  expect(none.rows).toEqual([]);
+  expect([none.a.organicRead, none.a.organicUnnamed, none.b.organicRead, none.b.organicUnnamed]).toEqual([2, 2, 1, 1]);
+  const some = compareSerps(observe(hidden(first, [1]), NOW - DAY), observe(second, NOW), { site: SITE });
+  expect(some.rows.map((row) => row.domain)).toEqual(['a.org', 'b.org']);
+  expect([some.a.organicUnnamed, some.b.organicUnnamed]).toEqual([1, 0]);
 });
 
 test('compare-features-only-where-read', () => {

@@ -64,6 +64,14 @@ export type ScreenshotKind = (typeof SCREENSHOT_KINDS)[number];
 export const RETENTION_MODES = ['forever', 'versions', 'days'] as const;
 export type RetentionMode = (typeof RETENTION_MODES)[number];
 
+/**
+ * Said wherever a policy's limits for a search are (`RETENTION_RULE_NOTES`, `RANK_HISTORY_NOTE`): a lane is
+ * a search's parameters and render profile, not the filters of the page landed at, while the rankings (and
+ * the purge of API readings) take each set of filters for a search of its own.
+ */
+export const RETENTION_FILTERS_NOTE =
+  "A search's result pages with and without filters (SafeSearch, a time range and so on) count together here, so its only capture without a filter can be deleted when newer ones have one. API readings of each are kept apart.";
+
 /** Why a purge ran: the project's retention, the user's "Purge now", or the project was deleted. */
 export const PURGE_REASONS = ['retention', 'purge-now', 'project-deleted'] as const;
 export type PurgeReason = (typeof PURGE_REASONS)[number];

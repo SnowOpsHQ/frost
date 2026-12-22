@@ -19,6 +19,7 @@ import {
   type SerpSnapshotShape,
   type SiteMatch,
 } from '@app/specs/rankings.spec';
+import { RETENTION_FILTERS_NOTE } from '@app/specs/capture-db.spec';
 import { retentionRuleNote } from '@app/specs/retention.spec';
 import { rankCsvRows, rankOf, rankRowOf, rankSeries, rankTable } from '../index';
 import { DAY, KEY, NOW, PARAMS, UNREADABLE, keyOf, observe, organic, page, paramsOf, ready } from './serp-fixtures';
@@ -401,6 +402,13 @@ test('rank-labels-and-history-note', () => {
     expect(days).toContain(kept);
   }
   expect(days).not.toContain('at most');
+  // The rankings take each set of filters for a search, the purge does not: both views say so.
+  for (const mode of ['versions', 'days'] as const) {
+    expect(rankHistoryNote({ mode, value: 1 })).toContain(RETENTION_FILTERS_NOTE);
+    expect(retentionRuleNote(mode, 1)).toContain(RETENTION_FILTERS_NOTE);
+  }
+  expect(RETENTION_FILTERS_NOTE).toMatch(/only capture without a filter can be deleted/);
+  expect(rankHistoryNote({ mode: 'forever', value: null })).not.toContain(RETENTION_FILTERS_NOTE);
   expect(rankHistoryNote({ mode: 'versions', value: 5 })).toContain('newest 5 versions');
   expect(rankHistoryNote({ mode: 'versions', value: 5 })).toContain('newest 5 API readings of each search');
   expect(rankHistoryNote({ mode: 'forever', value: null })).toContain(RANK_HISTORY_NOTE.forever);

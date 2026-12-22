@@ -128,7 +128,9 @@ or `compare.test.ts`.
 - Two readings, A (the left pick) and B: two dates of one search or two searches. Per **owner domain**
   (`domain` of organic results, as Phase 3's ownership groups them) its best organic place on each side;
   movement (`COMPARE_MOVEMENTS`): on both, `up` (better on B), `down`, `same`, with `change` = A − B;
-  only on B `new`; only on A `gone`. `new` and `gone` need the other side read whole: a domain missing
+  only on B `new`; only on A `gone`. An organic result whose domain could not be identified (a redirect
+  that could not be resolved) is in no row; each side counts them (`organicUnnamed`, of its `organicRead`).
+  `new` and `gone` need the other side read whole: a domain missing
   from an unreadable side, or from one whose organic results a reader cap cut (`complete` false), is
   `unknown`, never new or gone. (`compare-claims-only-what-was-read`)
 - Rows sorted by B's position, then the rows without one by A's position, then by domain.
@@ -139,7 +141,8 @@ or `compare.test.ts`.
   the same way. "No" needs the page read to its end (`featuresComplete`: ready, and no reader cap cut it,
   whichever results the cap took) **and** a source that looks for that type (`readsFeature`, from main: the
   selector pack's blocks for the engine, or the vendor's `SERP_API_TYPE_MAP`); else it is `null`, not
-  known. (`compare-features-only-where-read`)
+  known. Main has the bundled pack only, so a reading of another pack version, older or newer, answers
+  nothing: a pack may drop a type as well as gain one. (`compare-features-only-where-read`)
 - Bounded: at most `RANK_LIMITS.maxRows` rows (the site's and competitors' rows are always kept), with
   `truncated`; never throws.
 
@@ -150,7 +153,8 @@ or `compare.test.ts`.
   retention (a reading lives as long as its capture, Decision 15), with what the purge always keeps, as
   Project Settings says it (`RETENTION_RULE_NOTES`): under "Keep N days" the newest version of each search
   in each render profile and the newest API reading of each search stay past N days, so nothing says "at
-  most". And that positions are as your signed-in browser profile sees them.
+  most". A search's result pages with and without filters are searches of their own in the rankings and one
+  lane of the purge, so both notes say `RETENTION_FILTERS_NOTE`: the only capture without a filter can go. And that positions are as your signed-in browser profile sees them.
 
 ## Router (Phase 10 Task 5)
 Spec: `rankings.spec.ts` (`RANKINGS_REFUSALS`, `RankTableAnswer`, `RankSeriesAnswer`, `ReadingDate`,
@@ -206,7 +210,8 @@ Spec: `rankings.spec.ts` (`RANKINGS_REFUSALS`, `RankTableAnswer`, `RankSeriesAns
   by the read's byte budget, `MAX_READING_BYTES_PER_READ`). It also answers each competitor's position
   in those same readings (`competitors`, one position per point; `null` when the reading does not say
   one): the readings Compare uses, read once, no other source. `readingDates` reads ids, times and
-  statuses only (the repository's `readingDates`; no reading JSON), at most `MAX_READING_DATES`, so it
+  statuses only (the repository's `readingDates`; no reading JSON), at most `MAX_READING_DATES`
+  (`truncated`: the search has older ones), so it
   may list a reading whose JSON is tampered: `compare` refuses that one.
 - **Older key versions.** Every read takes a search's stored keys from `readingSearches`: its own,
   and older-version keys whose newest parameters and filters have its key today (`SearchKeyOf`); each
@@ -323,15 +328,19 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
     open on the first search with a reading, Before on its second-newest reading and After on its newest,
     and that pair is compared at once (only the view's first pair: any later choice waits for "Compare",
     `rankings.compare`, enabled with two different readings). The earlier reading is always Before: picked
-    the other way round, they are swapped when compared.
+    the other way round, they are swapped when compared. What the pickers leave out is said by them: a
+    project with more searches than the table lists (`compareSearchesTruncated`), a search with more
+    readings than `MAX_READING_DATES` (`compareDatesTruncated`). (`compare-says-its-limits`)
   - "Compare with a different search" gives each side its own search and reading ("First search", "Second
     search"); its link goes back to one search. A result of two different searches names both searches with
     their settings (engine, country, language, device) and times, says `compareDifferentNote`, and never
     says before, after or that the site moved.
   - The result: a headline (`compareHeadline`: "Your site moved up 1, from 3 to 2", "Your site stayed at
-    2", "Your site dropped out of this page of results, from 4 to > 10": only one page was read; or both
-    positions when either is unknown), the search and the two times; chips that filter the
-    domains by movement, each with its count (All, then the movements the result has); the domains
+    2", "Your site dropped out of the organic results of this page, from 4 to > 10": only one page was read,
+    and the site may still be in one of its SERP features, so every line that is not of two positions says
+    "organic"; or both positions when either is unknown), the search and the two times; chips that filter the
+    domains by movement, each with its count (All, then the movements the result has; "All shown", with
+    `compareTruncated` above the chips, when the domains were cut: the counts are of the ones listed); the domains
     (`compareViewRows`: the site's row first, then as main answers; each side's position, `—` when absent;
     the movement `COMPARE_MOVEMENT_LABELS` with an arrow or sign; the site and competitors marked); and
     the SERP features on each side.
@@ -342,12 +351,14 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   - A page frost could not read, or read only the first results of, is said first
     (`compareGaps`, `compare-gap`: which side, and what that leaves unknown). A domain missing there reads
     "Unreadable" or "Unknown" on that side, its movement "Not known" (no New or Gone); "No organic results
-    on either page" is said only of two pages whose organic results were read whole. A SERP feature
+    on either page" is said only of two pages whose organic results were read whole and that had none
+    (`compareEmptyText`); results whose sites could not be identified are counted, by side
+    (`compareUnnamed`), and with nothing else the list says `compareNoDomains`. A SERP feature
     missing there reads the same: "No" only where the page was read to its end and frost looks for it.
     A page whose organic results were all read but not its end says so too (`compareFeaturesCut`), and an
     "Unknown" left on a page read whole is explained under the features (`compareFeatureNotReported`).
     (`compare-says-what-was-not-read`)
-  - `truncated` says `RANK_VIEW_TEXT.compareTruncated`; no site set says `RANK_VIEW_TEXT.noSite`.
+  - No site set says `RANK_VIEW_TEXT.noSite`.
     The result stays, under its own search and times, until the next one.
 - **Refusals.** A refused read shows `RANKINGS_REFUSAL_MESSAGES[reason]`; an IPC failure shows the
   `store-failed` wording. Nothing throws into the sheet. In Compare a refused table read or dates read
@@ -458,7 +469,8 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
 - **Scenario: compare-features-only-where-read** — a SERP feature missing from a side is `false` only when
   the page was read to its end by a source that looks for the type; cut (its organic results whole or
   not), unreadable, or never looked for, it is `null`. (`compare.test.ts`; with the bundled pack and the
-  vendors' maps: `compare-features-only-where-looked-for`, `rankings.test.ts`)
+  vendors' maps, a reading of an older or a newer pack answering nothing:
+  `compare-features-only-where-looked-for`, `rankings.test.ts`)
 - **Scenario: compare-is-bounded** — readings with hundreds of organic domains answer at most
   `maxRows` rows with `truncated`, keeping the site's and competitors' rows; garbage never throws.
   (`compare.test.ts`)
@@ -494,13 +506,18 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
 - **Scenario: compare-owner-row-is-not-the-exact-site** — the owner domain's row is qualified when its
   positions are not the exact site's, and says "Your site" when they are. (`rankings-view.test.ts`)
 - **Scenario: compare-says-what-was-not-read** — one page unreadable, both, or one cut: the side is named,
-  nothing is New or Gone for want of it, and the empty message claims nothing. (`rankings-view.test.ts`,
+  nothing is New or Gone for want of it, and the empty message claims nothing. Organic results with no known
+  site are counted, and never read as "no results". (`rankings-view.test.ts`,
   `rankings-components.test.ts`)
 - **Scenario: position-chart-dates-never-overlap** — at every width from the chart's least, with and without
   seconds, the two dates neither overlap nor leave the drawing. (`rankings-view.test.ts`)
 - **Scenario: compare-headline-from-two-points** — "moved up", "moved down" and "stayed" only with a
-  position on both sides; in, out, neither and unknown say so; two searches never "move".
+  position on both sides; in, out, neither and unknown say so, of organic results only; two searches never
+  "move".
   (`rankings-view.test.ts`)
+- **Scenario: compare-says-its-limits** — more searches than the table lists, more readings than the dates
+  hold, and domains that were cut are each said, and the chips then count "All shown"; within the limits
+  nothing is said. (`rankings-components.test.ts`; the answers: `rankings.test.ts` `reading-dates-say-when-cut`)
 - **Scenario: compare-shares-one-dates-read** — one search reads its dates once (Before the second-newest,
   After the newest); a different search on the second side reads its own.
   (`apps/desktop/src/renderer/__tests__/rankings-components.test.ts`)

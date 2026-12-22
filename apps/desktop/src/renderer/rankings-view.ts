@@ -515,14 +515,15 @@ function movementLabel(movement: CompareMovement, change: number | null): string
   return label.includes('{n}') ? (typeof change === 'number' && Number.isFinite(change) ? label.replace('{n}', String(Math.abs(change))) : label.replace(' {n}', '')) : label;
 }
 
-/** What a comparison leaves unknown, by side: a page frost could not read, read only the first organic results of, or did not read to its end. `names`: how the view names the sides. */
+/** What a comparison leaves unknown, by side: a page frost could not read, read only the first organic results of, could not tell the site of some of them, or did not read to its end. `names`: how the view names the sides. */
 export function compareGaps(comparison: SerpComparison, names: { readonly a: string; readonly b: string }): { readonly side: 'a' | 'b'; readonly text: string }[] {
   return (['a', 'b'] as const).flatMap((side) => {
-    const { status, complete, featuresComplete, organicRead } = comparison[side];
+    const { status, complete, featuresComplete, organicRead, organicUnnamed } = comparison[side];
     const said = [];
     if (status === 'unreadable') said.push(RANK_VIEW_TEXT.compareUnreadable);
     else {
       if (!complete) said.push(RANK_VIEW_TEXT.compareCut.replace('{n}', String(organicRead)));
+      if (organicUnnamed > 0) said.push(RANK_VIEW_TEXT.compareUnnamed.replace('{n}', String(organicUnnamed)).replace('{total}', String(organicRead)));
       if (!featuresComplete) said.push(RANK_VIEW_TEXT.compareFeaturesCut);
     }
     return said.map((text) => ({ side, text: text.replace('{side}', names[side]) }));
@@ -551,6 +552,12 @@ export function compareViewRows(comparison: SerpComparison): CompareRowView[] {
     role: row.role,
     roleLabel: row.role === 'site' ? siteRoleLabel(row, comparison.site) : row.role === 'competitor' ? RANK_VIEW_TEXT.competitorRole : '',
   }));
+}
+
+/** Why a comparison lists no domains: neither page had an organic result, or none that was read says whose it is; `null` when it is not known (the gaps say why). */
+export function compareEmptyText({ a, b }: Pick<SerpComparison, 'a' | 'b'>): string | null {
+  if (a.organicRead + b.organicRead > 0) return RANK_VIEW_TEXT.compareNoDomains;
+  return a.complete && b.complete ? RANK_VIEW_TEXT.compareNoResults : null;
 }
 
 /** The movements a result has, in `COMPARE_MOVEMENTS` order, with how many of its domains made each. */

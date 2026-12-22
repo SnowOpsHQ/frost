@@ -135,14 +135,14 @@ function observationOf(row: unknown, projectId: string): SerpObservation | null 
 
 /**
  * Whether the source of a reading looks for `type`: its vendor reports it (`SERP_API_TYPE_MAP`), or the
- * selector pack has a block for it on the engine. Only the bundled pack is at hand: an older one may have
- * looked for less, so nothing is said of its readings; a newer one keeps what the bundled one reads.
+ * selector pack has a block for it on the engine. Only the bundled pack is at hand, and another version of
+ * it, older or newer, may have looked for less: nothing is said of its readings.
  */
 function readsFeature(observation: SerpObservation, type: SerpFeatureType): boolean {
   if (observation.source === 'serp-api') return observation.provider !== undefined && Object.values(SERP_API_TYPE_MAP[observation.provider]).includes(type);
   const pack = bundledPack();
   const version = observation.snapshot.packVersion;
-  if (pack === null || version === null || version < pack.version) return false;
+  if (pack === null || version !== pack.version) return false;
   return pack.engines.find((engine) => engine.id === observation.params.engine)?.layout.blocks.some((block) => block.type === type) === true;
 }
 
@@ -401,12 +401,12 @@ export function createRankingsService(deps: RankingsServiceDeps): RankingsServic
           // Ids, times and statuses only: no reading JSON is loaded for the picker.
           const found = new Map<string, ReadingDate>();
           for (const key of storedKeysOf(await searchKeys(projectId), searchKey)) {
-            for (const row of objects<ReadingDateRow>(await store.readingDates({ projectId, searchKey: key, limit: MAX_READING_DATES }))) {
+            for (const row of objects<ReadingDateRow>(await store.readingDates({ projectId, searchKey: key, limit: MAX_READING_DATES + 1 }))) {
               if (typeof row.id === 'string' && typeof row.observedAt === 'number' && (row.status === 'ready' || row.status === 'unreadable')) found.set(row.id, { readingId: row.id, at: row.observedAt, status: row.status });
             }
           }
-          const dates = [...found.values()].sort((a, b) => b.at - a.at || (a.readingId < b.readingId ? 1 : a.readingId > b.readingId ? -1 : 0)).slice(0, MAX_READING_DATES);
-          return { status: 'ok' as const, dates };
+          const dates = [...found.values()].sort((a, b) => b.at - a.at || (a.readingId < b.readingId ? 1 : a.readingId > b.readingId ? -1 : 0));
+          return { status: 'ok' as const, dates: dates.slice(0, MAX_READING_DATES), truncated: dates.length > MAX_READING_DATES };
         },
         refused('store-failed'),
       ),

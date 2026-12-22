@@ -37,6 +37,7 @@ function sideOf(observation: unknown): Side {
   const features: SerpFeatureType[] = [];
   const places = new Map<string, SerpComparisonPlace>();
   let organicRead = 0;
+  let organicUnnamed = 0;
   for (const result of results ?? []) {
     if (isFeature(result)) {
       if (!features.includes(result.type)) features.push(result.type);
@@ -44,7 +45,10 @@ function sideOf(observation: unknown): Side {
     }
     if (!isOrganic(result)) continue;
     organicRead += 1;
-    if (typeof result.domain !== 'string' || result.domain.length === 0) continue;
+    if (typeof result.domain !== 'string' || result.domain.length === 0) {
+      organicUnnamed += 1;
+      continue;
+    }
     const domain = lower(result.domain);
     const position = result.position as number;
     const known = places.get(domain);
@@ -59,6 +63,7 @@ function sideOf(observation: unknown): Side {
       filters: isRecord(record.filters) ? (record.filters as SerpFilters) : {},
       status: results === null ? 'unreadable' : 'ready',
       organicRead,
+      organicUnnamed,
       complete: results !== null && isRecord(snapshot.ownership) && snapshot.ownership.complete === true,
       featuresComplete: results !== null && snapshot.truncated === false,
       features,

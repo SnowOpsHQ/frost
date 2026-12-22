@@ -191,7 +191,7 @@ export const RankSeriesSchema = z.discriminatedUnion('status', [
 
 /** `rankings.readingDates`'s answer (`ReadingDatesAnswer`). */
 export const ReadingDatesSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('ok'), dates: z.array(z.strictObject({ readingId: id, at: count, status: z.enum(SERP_READING_STATUSES) })).max(MAX_READING_DATES).readonly() }),
+  z.strictObject({ status: z.literal('ok'), dates: z.array(z.strictObject({ readingId: id, at: count, status: z.enum(SERP_READING_STATUSES) })).max(MAX_READING_DATES).readonly(), truncated: z.boolean() }),
   refused,
 ]) satisfies z.ZodType<ReadingDatesAnswer>;
 
@@ -203,6 +203,7 @@ const side = z.strictObject({
   filters: SerpFiltersSchema,
   status: z.enum(SERP_READING_STATUSES),
   organicRead: z.int().min(0).max(SERP_READ_LIMITS.maxResults),
+  organicUnnamed: z.int().min(0).max(SERP_READ_LIMITS.maxResults),
   complete: z.boolean(),
   featuresComplete: z.boolean(),
   features: z.array(z.enum(SERP_FEATURE_TYPES)).max(SERP_FEATURE_TYPES.length).readonly(),

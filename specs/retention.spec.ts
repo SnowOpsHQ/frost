@@ -10,7 +10,7 @@
  * at most once per `RETENTION_ENFORCE_MIN_INTERVAL_MS`; and at startup for each project not enforced
  * within that interval. "Purge now" shows its plan in main's dialog first (`PURGE_NOW`).
  */
-import { MAX_RETENTION_DAYS, MAX_RETENTION_VERSIONS, type PurgeReason, type RetentionMode } from './capture-db.spec';
+import { MAX_RETENTION_DAYS, MAX_RETENTION_VERSIONS, RETENTION_FILTERS_NOTE, type PurgeReason, type RetentionMode } from './capture-db.spec';
 
 // ---- Cadence and bounds --------------------------------------------------------------------------
 
@@ -19,6 +19,8 @@ export const RETENTION_ENFORCE_MIN_INTERVAL_MS = 86_400_000;
 
 /** The purge log shows this many `ci_purges` rows, newest first. */
 export const PURGE_LOG_LIMIT = 20;
+/** Said under a purge log as long as that. */
+export const PURGE_LOG_NOTE = `At most the newest ${PURGE_LOG_LIMIT} purges are listed.`;
 
 /** The orphan sweep leaves a file younger than this alone: a write under way may own it. */
 export const ORPHAN_TMP_MIN_AGE_MS = 3_600_000;
@@ -149,14 +151,14 @@ export const RETENTION_LABELS: Readonly<Record<RetentionMode, string>> = {
 /**
  * What each policy keeps and deletes, said before Save (the repository's rules, `capture-db.feature.md`
  * and `workspace-db.feature.md`): that the deleting is automatic, and its limits per page or search in
- * each render profile, per kind of screenshot and per search's API readings. `{n}` is the number typed
- * (`retentionRuleNote`).
+ * each render profile (a search's filters aside: `RETENTION_FILTERS_NOTE`), per kind of screenshot and per
+ * search's API readings. `{n}` is the number typed (`retentionRuleNote`).
  */
 export const RETENTION_RULE_NOTES: Readonly<Record<RetentionMode, string>> = {
   forever: 'Nothing is deleted: captures, screenshots and API readings stay until you delete the project.',
   versions:
-    'Once saved, frost deletes older ones by itself, without asking: after captures and API checks, and when it starts. It keeps the newest {n} versions of each page or search in each render profile, the newest {n} screenshots of each kind there, and the newest {n} API readings of each search.',
-  days: 'Once saved, frost deletes captures, screenshots and API readings older than {n} days by itself, without asking: after captures and API checks, and when it starts. It always keeps the newest version of each page or search in each render profile, the newest screenshot of each kind there, and the newest API reading of each search.',
+    `Once saved, frost deletes older ones by itself, without asking: after captures and API checks, and when it starts. It keeps the newest {n} versions of each page or search in each render profile, the newest {n} screenshots of each kind there, and the newest {n} API readings of each search. ${RETENTION_FILTERS_NOTE}`,
+  days: `Once saved, frost deletes captures, screenshots and API readings older than {n} days by itself, without asking: after captures and API checks, and when it starts. It always keeps the newest version of each page or search in each render profile, the newest screenshot of each kind there, and the newest API reading of each search. ${RETENTION_FILTERS_NOTE}`,
 };
 
 /** A policy's rule with its number, "N" while none that can be saved is typed. */

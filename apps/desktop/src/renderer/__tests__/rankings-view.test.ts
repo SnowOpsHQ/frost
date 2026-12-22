@@ -25,6 +25,7 @@ import { serpFiltersOf } from '@app/specs/rankings-url.spec';
 import { SERP_RESULT_TYPE_LABELS } from '@app/specs/serp-selector-pack.spec';
 import {
   CHART_GEOMETRY,
+  compareEmptyText,
   compareFeatureRows,
   compareGaps,
   compareProblem,
@@ -371,7 +372,7 @@ describe('rankings view', () => {
   });
 
   test('compare-view-rows', () => {
-    const side = (changes: Partial<SerpComparisonSide> = {}): SerpComparisonSide => ({ readingId: P1, at: 1_000, params: params(), filters: {}, status: 'ready', organicRead: 10, complete: true, featuresComplete: true, features: [], ...changes });
+    const side = (changes: Partial<SerpComparisonSide> = {}): SerpComparisonSide => ({ readingId: P1, at: 1_000, params: params(), filters: {}, status: 'ready', organicRead: 10, organicUnnamed: 0, complete: true, featuresComplete: true, features: [], ...changes });
     const comparison: SerpComparison = {
       a: side(),
       b: side({ readingId: 'b', at: 2_000 }),
@@ -433,7 +434,7 @@ describe('rankings view', () => {
     expect(compareProblem('r2', 'r2')).toBe(RANK_VIEW_TEXT.compareSame);
   });
 
-  const sideOf = (changes: Partial<SerpComparisonSide> = {}): SerpComparisonSide => ({ readingId: P1, at: 1_000, params: params(), filters: {}, status: 'ready', organicRead: 10, complete: true, featuresComplete: true, features: [], ...changes });
+  const sideOf = (changes: Partial<SerpComparisonSide> = {}): SerpComparisonSide => ({ readingId: P1, at: 1_000, params: params(), filters: {}, status: 'ready', organicRead: 10, organicUnnamed: 0, complete: true, featuresComplete: true, features: [], ...changes });
   const compared = (changes: Partial<SerpComparison>): SerpComparison => ({ a: sideOf(), b: sideOf({ readingId: 'b', at: 2_000 }), rows: [], features: [], site: null, truncated: false, ...changes });
 
   // spec: specs/rankings.feature.md — Compare: a search is named by everything that makes it one of its own
@@ -502,6 +503,16 @@ describe('rankings view', () => {
     expect([compared({ features: [unknown] }), compared({ features: [feature] }), compared({ b: cut, features: [unknown] }), compared({ b: unread, features: [unknown] })].map(featureNotReported)).toEqual([true, false, false, false]);
   });
 
+  // spec: specs/rankings.feature.md — Compare: "No organic results on either page" is of pages that had none
+  test('compare-empty-says-why', () => {
+    const [none, some, cut] = [sideOf({ organicRead: 0 }), sideOf({ organicRead: 2, organicUnnamed: 2 }), sideOf({ organicRead: 0, complete: false })];
+    expect(compareEmptyText({ a: none, b: none })).toBe(RANK_VIEW_TEXT.compareNoResults);
+    expect(compareEmptyText({ a: some, b: some })).toBe(RANK_VIEW_TEXT.compareNoDomains);
+    expect(compareEmptyText({ a: none, b: some })).toBe(RANK_VIEW_TEXT.compareNoDomains);
+    expect(compareEmptyText({ a: none, b: cut })).toBeNull();
+    expect(compareGaps(compared({ b: some }), { a: 'Before', b: 'After' })).toEqual([{ side: 'b', text: RANK_VIEW_TEXT.compareUnnamed.replace('{side}', 'After').replace('{n}', '2').replace('{total}', '2') }]);
+  });
+
   test('rankings-claim-only-the-range', () => {
     // One point of the chosen range, and what its CSV holds: neither says there is no other reading.
     expect(RANK_VIEW_TEXT.oneReading).toBe('One reading in this range: a line needs two.');
@@ -517,13 +528,16 @@ describe('rankings view', () => {
     expect(compareHeadline({ a: at(3), b: at(2) }, true)).toBe('Your site moved up 1, from 3 to 2');
     expect(compareHeadline({ a: at(2), b: at(5) }, true)).toBe('Your site moved down 3, from 2 to 5');
     expect(compareHeadline({ a: at(2), b: at(2) }, true)).toBe('Your site stayed at 2');
-    expect(compareHeadline({ a: missing, b: at(4) }, true)).toBe('Your site came into this page of results at 4, from > 10');
-    expect(compareHeadline({ a: at(4), b: missing }, true)).toBe('Your site dropped out of this page of results, from 4 to > 10');
-    expect(compareHeadline({ a: missing, b: missing }, true)).toBe('Your site is in neither reading');
+    expect(compareHeadline({ a: missing, b: at(4) }, true)).toBe('Your site came into the organic results of this page at 4, from > 10');
+    expect(compareHeadline({ a: at(4), b: missing }, true)).toBe('Your site dropped out of the organic results of this page, from 4 to > 10');
+    expect(compareHeadline({ a: missing, b: missing }, true)).toBe('Your site has no organic position in either reading');
     // An unknown side is no movement: both are said as they are.
-    expect(compareHeadline({ a: unknown, b: at(2) }, true)).toBe('Your site: Unknown before, 2 after');
+    expect(compareHeadline({ a: unknown, b: at(2) }, true)).toBe("Your site's organic position: Unknown before, 2 after");
     // Two searches never "move"; nor does a project without a site.
-    expect(compareHeadline({ a: at(3), b: at(2) }, false)).toBe('Your site: 3 in the first search, 2 in the second');
+    expect(compareHeadline({ a: at(3), b: at(2) }, false)).toBe("Your site's organic position: 3 in the first search, 2 in the second");
     expect(compareHeadline(null, true)).not.toContain('moved up');
+    // In a featured snippet on both pages, with no organic position: it is on them, so nothing says it is not.
+    const snippet = point({ outcome: 'not-found', position: null, organicRead: 10, alsoIn: ['featured-snippet'] });
+    for (const [a, b] of [[snippet, snippet], [snippet, at(4)], [at(4), snippet]] as const) expect(compareHeadline({ a, b }, true)).toMatch(/organic/);
   });
 });

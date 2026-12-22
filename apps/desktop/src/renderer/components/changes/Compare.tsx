@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { RANK_VIEW_TEXT, compareHeadline, type CompareAnswer, type CompareMovement, type RankTableRow, type ReadingDate } from '@app/specs/rankings.spec';
 import { rankingsActions } from '../../ipc';
 import { rankCheckShown } from '../../projects-view';
-import { compareFeatureRows, compareGaps, compareProblem, compareSideLabel, compareViewRows, defaultComparePicks, featureNotReported, formatWhenRange, inTimeOrder, movementCounts, noReadingsText, rankingsRefusalText, readingDateOptions, searchSummary } from '../../rankings-view';
+import { compareEmptyText, compareFeatureRows, compareGaps, compareProblem, compareSideLabel, compareViewRows, defaultComparePicks, featureNotReported, formatWhenRange, inTimeOrder, movementCounts, noReadingsText, rankingsRefusalText, readingDateOptions, searchSummary } from '../../rankings-view';
 import { Chip, ChipGroup } from '../Chips';
 import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
@@ -32,6 +32,8 @@ interface DatesState {
   readonly key: string | null;
   readonly dates: readonly ReadingDate[] | null | undefined;
   readonly problem: string | null;
+  /** It has older readings than `dates`. */
+  readonly truncated?: boolean;
 }
 
 const IDLE_DATES: DatesState = { key: null, dates: undefined, problem: null };
@@ -44,7 +46,7 @@ function useReadingDates(projectId: string, searchKey: string | null, refreshKey
     setState((current) => (current.key === searchKey ? current : { key: searchKey, dates: undefined, problem: null }));
     void rankingsActions.readingDates(projectId, searchKey).then((answer) => {
       if (!live) return;
-      setState(answer?.status === 'ok' ? { key: searchKey, dates: answer.dates, problem: null } : { key: searchKey, dates: null, problem: rankingsRefusalText(answer) });
+      setState(answer?.status === 'ok' ? { key: searchKey, dates: answer.dates, problem: null, truncated: answer.truncated } : { key: searchKey, dates: null, problem: rankingsRefusalText(answer) });
     });
     return () => {
       live = false;
@@ -113,6 +115,7 @@ function Result({ answer, sameSearch }: Shown) {
   const names = RANK_VIEW_TEXT.compareSides;
   const columns = sameSearch ? { a: names.before, b: names.after } : { a: names.first, b: names.second };
   const rows = compareViewRows(comparison);
+  const empty = compareEmptyText(comparison);
   const movements = movementCounts(rows);
   // A movement this result does not have (chosen on the one before) filters nothing.
   const filter = movements.some((item) => item.movement === movement) ? movement : null;
@@ -154,11 +157,16 @@ function Result({ answer, sameSearch }: Shown) {
         </p>
       ))}
       {comparison.site === null ? <p className="rankings-notice">{RANK_VIEW_TEXT.noSite}</p> : null}
+      {comparison.truncated ? (
+        <p className="projects-note" data-testid="compare-truncated">
+          {RANK_VIEW_TEXT.compareTruncated}
+        </p>
+      ) : null}
       {rows.length > 0 ? (
         <>
           <ChipGroup label="Movement">
             <Chip pressed={filter === null} count={String(rows.length)} data-testid="compare-filter" onClick={() => setMovement(null)}>
-              {RANK_VIEW_TEXT.compareAll}
+              {comparison.truncated ? RANK_VIEW_TEXT.compareAllShown : RANK_VIEW_TEXT.compareAll}
             </Chip>
             {movements.map((item) => (
               <Chip key={item.movement} pressed={filter === item.movement} count={String(item.count)} data-testid="compare-filter" data-movement={item.movement} onClick={() => setMovement(item.movement)}>
@@ -202,10 +210,11 @@ function Result({ answer, sameSearch }: Shown) {
             </table>
           </div>
         </>
-      ) : comparison.a.complete && comparison.b.complete ? (
-        <p className="projects-empty">{RANK_VIEW_TEXT.compareNoResults}</p>
+      ) : empty !== null ? (
+        <p className="projects-empty" data-testid="compare-empty">
+          {empty}
+        </p>
       ) : null}
-      {comparison.truncated ? <p className="projects-note">{RANK_VIEW_TEXT.compareTruncated}</p> : null}
       {features.length > 0 ? (
         <div className="rankings-table-wrap">
           <table className="rankings-table compare-features">
@@ -240,6 +249,8 @@ function Result({ answer, sameSearch }: Shown) {
 export function Compare({ projectId, refreshKey }: { readonly projectId: string; readonly refreshKey: unknown }) {
   const id = useId();
   const [searches, setSearches] = useState<readonly RankTableRow[] | undefined>(undefined);
+  /** The project has more searches than these. */
+  const [searchesTruncated, setSearchesTruncated] = useState(false);
   const [tableProblem, setTableProblem] = useState<string | null>(null);
   const [searchA, setSearchA] = useState<string | null>(null);
   const [searchB, setSearchB] = useState<string | null>(null);
@@ -265,6 +276,7 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
       const rows = next.rows;
       setTableProblem(null);
       setSearches(rows);
+      setSearchesTruncated(next.truncated);
       const first = rows.find((row) => row.latest !== null)?.searchKey ?? rows[0]?.searchKey ?? null;
       const known = (key: string | null) => key !== null && rows.some((row) => row.searchKey === key);
       setSearchA((current) => (known(current) ? current : first));
@@ -368,6 +380,16 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
         <DateSelect side="a" label={two ? names.firstReading : names.before} dates={datesA} readingId={pickA} onDate={(readingId) => chooseDate('a', readingId)} />
         {two ? <SearchSelect side="b" label={names.second} searches={searches ?? []} searchKey={searchB} onSearch={(key) => choose('b', key)} /> : null}
         <DateSelect side="b" label={two ? names.secondReading : names.after} dates={datesB} readingId={pickB} onDate={(readingId) => chooseDate('b', readingId)} />
+        {searchesTruncated ? (
+          <p className="projects-note" data-testid="compare-searches-truncated">
+            {RANK_VIEW_TEXT.compareSearchesTruncated}
+          </p>
+        ) : null}
+        {datesA.truncated === true || datesB.truncated === true ? (
+          <p className="projects-note" data-testid="compare-dates-truncated">
+            {RANK_VIEW_TEXT.compareDatesTruncated}
+          </p>
+        ) : null}
         <DatesProblem side="a" dates={datesA} />
         {shared ? null : <DatesProblem side="b" dates={datesB} />}
         <div className="compare-actions">
