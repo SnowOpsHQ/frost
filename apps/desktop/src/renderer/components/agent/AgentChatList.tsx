@@ -216,13 +216,14 @@ export function AgentChatList({
   const [query, setQuery] = useState('');
   /** Main's answer for the query now (`null`: no query, or not answered yet). */
   const [results, setResults] = useState<readonly AgentChatSummary[] | null>(null);
-  /** The chats whose export formats and rename field are open, as they were listed then. */
-  const [exporting, setExporting] = useState<AgentChatSummary | null>(null);
-  const [renaming, setRenaming] = useState<AgentChatSummary | null>(null);
+  const [exporting, setExporting] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  /** The days and their chats as they were last drawn. */
+  const drawn = useRef<ReturnType<typeof chatDayGroups>>([]);
   // Another search or filter takes rows away (archiving, its own): what one had open doesn't open again, and take focus,
   // when it is back.
   const closeEditors = (id?: string) => {
-    const others = (open: AgentChatSummary | null) => (id === undefined || open?.id === id ? null : open);
+    const others = (open: string | null) => (id === undefined || open === id ? null : open);
     setExporting(others);
     setRenaming(others);
   };
@@ -266,32 +267,31 @@ export function AgentChatList({
       </>
     );
   }
-  // A refresh never takes away, or moves, a row the user has something open in: what is typed there would go with it.
-  const shown = [renaming, exporting].reduce<readonly AgentChatSummary[]>(
-    (list, open) => {
-      const now = open === null ? undefined : chats.find((chat) => chat.id === open.id);
-      if (open === null || now === undefined) return list;
-      return [...list.filter((chat) => chat.id !== open.id), { ...open, ...now, updatedAt: open.updatedAt }].sort((a, b) => b.updatedAt - a.updatedAt);
-    },
-    searching ? (results ?? []) : chatsInView(chats, filter),
-  );
-  const items = chatListItems(shown, activeId);
-  const empty = searching ? (results !== null ? CHAT_HISTORY_WORDS.noMatch : null) : filter === 'archived' ? CHAT_HISTORY_WORDS.noArchived : CHAT_HISTORY_WORDS.noActive;
+  const found = searching ? (results ?? []) : null;
+  // What a row says is always the newest: main's chats, and the search's last answer for its snippet.
+  const newest = new Map(chatListItems(chats.map((chat) => ({ ...chat, match: found?.find((hit) => hit.id === chat.id)?.match })), activeId).map((item) => [item.id, item]));
   const now = Date.now();
-  const listed = (id: string) => shown.find((chat) => chat.id === id) ?? null;
+  // While a rename field or export formats are open the list stands still, whatever main or the clock says: a row put
+  // elsewhere would lose what is typed in it. Only a deleted chat's row goes.
+  const still = [renaming, exporting].some((id) => id !== null && newest.has(id));
+  const days = (still ? drawn.current : chatDayGroups(chatListItems(found ?? chatsInView(chats, filter), activeId), now))
+    .map(({ label, items }) => ({ label, items: items.flatMap(({ id }) => newest.get(id) ?? []) }))
+    .filter(({ items }) => items.length > 0);
+  drawn.current = days;
+  const empty = searching ? (results !== null ? CHAT_HISTORY_WORDS.noMatch : null) : filter === 'archived' ? CHAT_HISTORY_WORDS.noArchived : CHAT_HISTORY_WORDS.noActive;
   const row = (item: ChatListItem) => {
     const actions: RowActions = {
-      rename: () => setRenaming(listed(item.id)),
+      rename: () => setRenaming(item.id),
       archive: () => {
         closeEditors(item.id);
         void agentActions.archiveChat(item.id, !item.archived);
       },
-      exportChat: () => setExporting(exporting?.id === item.id ? null : listed(item.id)),
+      exportChat: () => setExporting(exporting === item.id ? null : item.id),
       remove: () => void agentActions.deleteChat(item.id),
     };
     return (
       <li key={item.id} className="agent-chat-item" data-testid="agent-chat-item" data-selected={item.selected} data-running={item.running} data-archived={item.archived}>
-        {renaming?.id === item.id ? (
+        {renaming === item.id ? (
           <RenameField chatId={item.id} title={item.title} onDone={() => setRenaming(null)} />
         ) : (
           <button
@@ -319,8 +319,8 @@ export function AgentChatList({
             )}
           </button>
         )}
-        {item.selected ? <OpenChatActions item={item} exporting={exporting?.id === item.id} actions={actions} /> : <ChatMenu item={item} exporting={exporting?.id === item.id} actions={actions} />}
-        {exporting?.id === item.id ? <ExportButtons chatId={item.id} title={item.title} /> : null}
+        {item.selected ? <OpenChatActions item={item} exporting={exporting === item.id} actions={actions} /> : <ChatMenu item={item} exporting={exporting === item.id} actions={actions} />}
+        {exporting === item.id ? <ExportButtons chatId={item.id} title={item.title} /> : null}
       </li>
     );
   };
@@ -358,13 +358,13 @@ export function AgentChatList({
             ))}
           </ChipGroup>
         </div>
-        {items.length === 0 && empty !== null ? (
+        {days.length === 0 && empty !== null ? (
           <p className="agent-section-text agent-muted" role="status" data-testid={searching ? 'agent-chats-no-match' : 'agent-chats-view-empty'}>
             {empty}
           </p>
         ) : null}
         <div className="agent-chat-days" data-testid="agent-chats">
-          {chatDayGroups(items, now).map((group) => (
+          {days.map((group) => (
             <section key={group.label} aria-label={group.label}>
               <h3 className="agent-caps" data-testid={AGENT_POLISH_TEST_IDS.day}>
                 {group.label}

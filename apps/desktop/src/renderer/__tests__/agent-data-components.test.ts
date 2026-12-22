@@ -519,6 +519,92 @@ describe('agent data components', () => {
     calls.renameChat.mockImplementation(async () => true);
   });
 
+  test('chat-list-stands-still-while-a-row-is-open', async () => {
+    // Only the clock is the test's.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 5, 10, 23, 55));
+      const at = (minutes: number) => Date.now() - minutes * 60_000;
+      const base = { tabId: 1, running: false, archived: false };
+      const A = { ...base, id: 'A', title: 'Green tea', updatedAt: at(10), running: true };
+      const B = { ...base, id: 'B', title: 'Oolong tea', updatedAt: at(5) };
+      const C = { ...base, id: 'C', title: 'White tea', updatedAt: at(10) };
+      const show = (chats: readonly (typeof A)[]) => render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+      const field = () => byTestId('agent-chat-rename-input') as HTMLInputElement | null;
+      const pick = (index: number, action: string) => pickFromMenu(allByTestId(AGENT_POLISH_TEST_IDS.chatMore)[index]!, action);
+      const days = () => allByTestId(AGENT_POLISH_TEST_IDS.day).map((el) => [el.textContent, el.parentElement!.querySelectorAll('li').length]);
+      const names = () => allByTestId('agent-chat-item').map((row) => row.querySelector('[data-testid="agent-chat-title"]')?.textContent ?? '(renaming)');
+      const answers: ((ok: boolean) => void)[] = [];
+      calls.renameChat.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+
+      // Another chat's rename is on its way, and this one's draft is typed. Focus is in the search.
+      show([B, A, C]);
+      await pick(0, 'agent-chat-rename');
+      type(field(), 'Black tea');
+      act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      await pick(1, 'agent-chat-rename');
+      const open = field()!;
+      type(open, 'a draft');
+      const search = byTestId('agent-chats-search')!;
+      act(() => search.focus());
+      const same = (what: string, rows: readonly string[]) => {
+        expect(field(), what).toBe(open);
+        expect(open.value, what).toBe('a draft');
+        expect(document.activeElement, what).toBe(search);
+        expect(names(), what).toEqual(rows);
+        expect(days(), what).toEqual([['Today', rows.length]]);
+      };
+      // Its turn ends after midnight.
+      vi.setSystemTime(new Date(2026, 5, 11, 0, 5));
+      const ended = { ...A, running: false, updatedAt: Date.now() };
+      show([ended, B, C]);
+      same('a turn ends', ['Oolong tea', '(renaming)', 'White tea']);
+      expect(open.closest('li')!.dataset['running']).toBe('false');
+      const renamed = { ...B, title: 'Black tea', updatedAt: Date.now() };
+      show([renamed, ended, C]);
+      await act(async () => answers[0]!(true));
+      same('another is renamed', ['Black tea', '(renaming)', 'White tea']);
+      const archived = { ...C, archived: true };
+      show([renamed, ended, archived]);
+      same('another is archived', ['Black tea', '(renaming)', 'White tea']);
+      expect(allByTestId('agent-chat-item')[2]!.dataset['archived']).toBe('true');
+      const added = { ...base, id: 'D', title: 'A new chat', updatedAt: Date.now() };
+      show([added, ended, archived]);
+      same('another is deleted, and one is new', ['(renaming)', 'White tea']);
+      // Closed, the list is main's again.
+      act(() => open.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      expect(names()).toEqual(['A new chat', 'Green tea']);
+
+      // The first of two chats of the same time stays the first. A deleted chat's open field holds nothing still.
+      const twin = { ...added, id: 'E', title: 'Its twin' };
+      const old = { ...base, id: 'F', title: 'An old chat', updatedAt: at(10_000) };
+      show([added, twin, old]);
+      await pick(0, 'agent-chat-export-toggle');
+      expect(names()).toEqual(['A new chat', 'Its twin', 'An old chat']);
+      show([added, twin]);
+      expect(days()).toEqual([['Today', 2]]);
+      show([ended, twin]);
+      expect(names()).toEqual(['Green tea', 'Its twin']);
+
+      // Opened between a new search and its answer, a row shows what the new search found.
+      const found = async (snippet: string, query: string, before?: () => Promise<void>) => {
+        calls.listChats.mockClear();
+        calls.listChats.mockResolvedValueOnce([{ ...twin, match: { snippet, start: 0, length: 3 } }]);
+        type(search, query);
+        await before?.();
+        await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled());
+        await flush();
+        expect(byTestId('agent-chat-snippet')!.textContent).toBe(snippet);
+      };
+      await found('oolong is fresh', 'ool');
+      await found('hot water', 'hot', () => pick(0, 'agent-chat-export-toggle'));
+      expect(byTestId('agent-chat-export')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+      calls.renameChat.mockImplementation(async () => true);
+    }
+  });
+
   test('skills-list-marks-builtins', async () => {
     calls.skillDetail.mockResolvedValue(DETAIL);
     render(createElement(AgentSkills, { skills: SKILLS }));
