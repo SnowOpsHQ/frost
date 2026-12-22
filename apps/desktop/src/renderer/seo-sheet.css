@@ -320,7 +320,6 @@
   border-inline-start: 2px solid var(--warn);
   background: var(--warn-soft);
   color: var(--warn-ink);
-  box-decoration-break: clone;
 }
 
 s.cut-lost {
