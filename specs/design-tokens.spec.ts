@@ -540,8 +540,9 @@ export const FORCED_COLOURS_BUSY = [
     element: ['.panel-button', '.panel-button-primary', ".panel-button[aria-disabled='true']"],
     why: 'the crawl sheet\'s Start crawl and AI answers\' Ask while their run is under way (aria-disabled primary buttons)',
   },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], why: 'About frost’s Skip this version while its step runs' },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], why: 'the update notice\'s Download or Show file while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', ".update-button[aria-disabled='true']"], why: 'About frost’s Skip this version while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', ".update-button[aria-disabled='true']"], why: 'the update notice\'s Download or Show file while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], why: 'About frost’s Check for Updates in a build without updates' },
   { stylesheet: 'styles.css', element: ['.find-tool', '.find-tool:disabled'], why: 'the find bar\'s Previous and Next with no match' },
   { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
   { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']"], why: 'the Issues details\' Previous or Next at an end of the list (aria-disabled, still focusable)' },
@@ -1834,8 +1835,8 @@ export interface TextColourRule extends LoadsBefore {
 }
 
 /** The update notice's buttons under the pointer (TEXT_COLOUR_RULES and FOCUS_RING_RULES). */
-const UPDATE_BUTTON_HOVER = '.update-button:hover:where(:not(:disabled))';
-const UPDATE_PRIMARY_HOVER = '.update-primary:hover:where(:not(:disabled))';
+const UPDATE_BUTTON_HOVER = ".update-button:hover:where(:not(:disabled, [aria-disabled='true']))";
+const UPDATE_PRIMARY_HOVER = ".update-primary:hover:where(:not(:disabled, [aria-disabled='true']))";
 const OK_TINT = '--ok as text on its own 14% tint is 2.82:1 in light (11px chips)';
 /** The address bar's render control (lane L5), hovered and focused; and the address bar with its input focused. */
 const RENDER_CONTROL_HOVER = '.render-control:hover';
@@ -2053,8 +2054,9 @@ export const TEXT_COLOUR_RULES = [
     unfaded: true,
     why: 'the crawl sheet\'s Start crawl and AI answers\' Ask while their run is under way (aria-disabled), hovered too',
   },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Skip this version while its step runs' },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Download or Show file while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', ".update-button[aria-disabled='true']"], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Skip this version while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', ".update-button[aria-disabled='true']"], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Download or Show file while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Check for Updates in a build without updates' },
   { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a DevTools drawer button with nothing to act on' },
   // Page Speed (Indexability, Page Speed and Compliance's PR): a band, a party and the measurement's
   // source are badges, -ink on -soft (they drew the tone on its tint: --ok 3.30:1 as text); the band is
@@ -2723,7 +2725,7 @@ const SEO_REF_HOVER = '.seo-ref-head:hover:where(:not(:disabled))';
 const SEO_ICON_ACTION_HOVER = '.seo-icon-action:hover:where(:not(:disabled))';
 const PANEL_BUTTON_HOVER = '.panel-button:hover:where(:not(:disabled))';
 const PANEL_PRIMARY_HOVER = '.panel-button-primary:hover:where(:not(:disabled))';
-const UPDATE_QUIET_HOVER = '.update-quiet:hover:where(:not(:disabled))';
+const UPDATE_QUIET_HOVER = ".update-quiet:hover:where(:not(:disabled, [aria-disabled='true']))";
 const FIND_TOOL_HOVER = '.find-tool:hover:where(:not(:disabled))';
 const RENDER_CONTROL_ON_HOVER = ".render-control[data-state='on']:hover";
 const STATUS_CHIP_HOVER = ":where(button).status-render-profile:hover:where(:not([data-status='failed']))";

@@ -243,10 +243,17 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   (`UPDATE_TRACK_LABEL`) of Download, Check and the last step, `Restart` where frost stages updates
   (`canStage`, or `install: 'restart'`) and `Show file` where the user installs by hand. Under each, a
   short line: the size, the percentage while downloading, then Done; Signed checksum, then Verified
-  only once main reports `ready` (it checks the signed size and checksum before that); When you choose.
+  only once main reports `ready` or `install-failed` (both after every check of the signed size and checksum);
+  When you choose.
   One step is `aria-current="step"`. An error of an offered version marks the step it stopped at
-  Failed (`UPDATE_ERROR_STEPS`) and the ones after it stay to do; any other error has no track. Every
+  Failed (`UPDATE_ERROR_STEPS`) and the ones after it stay to do: a download refused for its size, perhaps
+  before a byte arrived, is never Done, and a file that no longer matches when staging reads it again is a
+  failed Check. Any other error has no track. Every
   state is said in words, never by colour alone.
+- **Scenario: update-notice-keeps-focus** (`update-notice.test.ts`) — Download goes away with the offer, so from the
+  keyboard focus moves to the close button before the download starts, and Escape still closes the notice. An
+  action that stays (Show file, Restart) is `aria-disabled` and guarded while it runs, never `disabled`. About
+  frost's Updates do the same (`about-updates-keep-focus` in `about-view.test.ts`).
 - **Scenario: update-notice-release-notes** — with signed notes, Release notes opens About frost with
   them unfolded (plain text there, as before) and in view, also where Updates is below the version card in a
   narrow window (e2e `update-available-download-verify-show`). No notes, no button.
@@ -269,7 +276,10 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
 - **Scenario: update-palette** — with a feed: "Check for Updates" (answers what the check found:
   `updateAvailableText`, `UPDATE_PALETTE_MESSAGES.upToDate`, or the error's message) and "Turn
   Automatic Update Checks Off" while on, "…On" while off. Without a feed (`disabled`), or before the
-  first state, omit these update commands. About frost still shows version information.
+  first state, omit these update commands.
+- **Scenario: update-palette-says-what-automatic-checks-download** — where frost stages updates (`canStage`) a
+  scheduled check downloads by itself, so the descriptions say so; "Nothing is downloaded until you choose to"
+  is said only where that is true. About frost still shows version information.
 
 ### e2e (`apps/desktop/e2e/update.e2e.ts`)
 Against a TLS fake feed (`__tests__/fake-feed.ts` over Node `https` with a per-run self-signed

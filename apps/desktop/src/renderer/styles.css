@@ -8109,28 +8109,30 @@ input {
 }
 
 /* The state checks sit in :where(), so a hover adds no weight over the focus rule below. */
-.update-button:hover:where(:not(:disabled)) {
+.update-button:hover:where(:not(:disabled, [aria-disabled='true'])) {
   box-shadow:
     inset 0 0 0 var(--h-chip) var(--bg-hover),
     var(--e-raised);
 }
 
-.update-primary:hover:where(:not(:disabled)) {
+.update-primary:hover:where(:not(:disabled, [aria-disabled='true'])) {
   background: var(--accent-hover);
   box-shadow: none;
 }
 
-.update-quiet:hover:where(:not(:disabled)) {
+.update-quiet:hover:where(:not(:disabled, [aria-disabled='true'])) {
   background: var(--bg-hover);
   box-shadow: none;
 }
 
-.update-button:active:where(:not(:disabled)) {
+.update-button:active:where(:not(:disabled, [aria-disabled='true'])) {
   transform: translateY(1px);
 }
 
-/* While its step runs: --text-faint on --bg-subtle with no shadow (it faded), primary or not. */
-.update-button:disabled {
+/* While its step runs: --text-faint on --bg-subtle with no shadow (it faded), primary or not. The ones that
+   stay are only guarded (aria-disabled), so keyboard focus is not lost. */
+.update-button:disabled,
+.update-button[aria-disabled='true'] {
   background: var(--bg-subtle);
   box-shadow: none;
   color: var(--text-faint);
@@ -8172,7 +8174,8 @@ input {
 
 /* Forced colours replace the colours that say disabled (FORCED_COLOURS_BUSY). */
 @media (forced-colors: active) {
-  .update-button:disabled {
+  .update-button:disabled,
+  .update-button[aria-disabled='true'] {
     border-color: GrayText;
     color: GrayText;
   }

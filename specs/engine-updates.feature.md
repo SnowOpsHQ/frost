@@ -40,6 +40,9 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
 
 ## Applying updates
 
+- **stage-check-failure-is-not-an-install-failure** — Staging reads the download again. If its size or digest is not the
+  signed one any more (`UpdateChangedError`), the update fails as `hash-mismatch`, the file is deleted and staging stays
+  available; only a failure after that check is `install-failed`.
 - **stage-verified-only** — Automatic checks may download and stage an eligible packaged
   update when enabled. Manual checks, disabled checks, unsupported installs and development
   builds retain the explicit download step. No forced restart. Never pass a remote URL,

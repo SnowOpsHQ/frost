@@ -223,7 +223,9 @@ export type UpdateStatusKind = (typeof UPDATE_STATUS_KINDS)[number];
  *   redirect, too many redirects);
  * - `too-large`: the artifact is longer than its signed `size`;
  * - `size-mismatch`: it ended short of its signed `size`;
- * - `hash-mismatch`: its SHA-256 is not the signed one (the file is deleted);
+ * - `hash-mismatch`: its SHA-256 is not the signed one, after the download or when staging reads the file
+ *   again (the file is deleted);
+ * - `install-failed`: the file passed every check, and staging it failed after that;
  * - `insecure-redirect`: a redirect (or the URL itself) leaves `https:`;
  * - `private-address`: a hop's host is, or resolves to, a private address;
  * - `disk`: the file or the prefs could not be written;
@@ -348,15 +350,17 @@ export const UPDATE_STEP_NOTES = { check: 'Signed checksum', install: 'When you 
 
 /**
  * The step each error of an offered version (`UpdateStatus.version`) stopped at. The other errors, and
- * any error with no version, are about the feed or frost itself: no offer, so no track.
+ * any error with no version, are about the feed or frost itself: no offer, so no track. A step before it
+ * reads done, so each entry must prove those: a wrong size stops the download (`too-large` can be refused
+ * by its `Content-Length`, before a byte arrived), and only `install-failed` has passed the check.
  */
 export const UPDATE_ERROR_STEPS: Readonly<Partial<Record<UpdateErrorReason, UpdateStepId>>> = {
   'download-failed': 'download',
   'insecure-redirect': 'download',
   'private-address': 'download',
   disk: 'download',
-  'too-large': 'check',
-  'size-mismatch': 'check',
+  'too-large': 'download',
+  'size-mismatch': 'download',
   'hash-mismatch': 'check',
   'install-failed': 'install',
 };
@@ -384,7 +388,7 @@ export const UPDATE_ERROR_MESSAGES: Readonly<Record<UpdateErrorReason, string>> 
   'older-than-seen': 'The update feed offered an older release than one already seen, so it was ignored.',
   'install-failed': 'Couldn’t stage the update. Check again to download the manual installer.',
   'download-failed': 'The update couldn’t be downloaded.',
-  'too-large': 'The download was larger than signed, so it was discarded.',
+  'too-large': 'The download is larger than its signed size, so it was stopped.',
   'hash-mismatch': 'The download didn’t match its signed checksum, so it was deleted.',
   'size-mismatch': 'The download ended short of its signed size, so it was discarded.',
   'insecure-redirect': 'The update server redirected away from https, so the request was stopped.',

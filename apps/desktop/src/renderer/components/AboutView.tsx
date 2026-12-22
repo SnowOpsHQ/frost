@@ -78,6 +78,7 @@ export function AboutContent() {
   // The Update Notice's Release notes: this view opens, or is already open, with the offer's notes unfolded.
   const offered = state?.status.kind === 'available' ? state.status.version : null;
   const updates = useRef<HTMLElement>(null);
+  const primaryButton = useRef<HTMLButtonElement>(null);
   const [notesAsked, setNotesAsked] = useState(0);
   useEffect(() => {
     const show = () => {
@@ -139,7 +140,7 @@ export function AboutContent() {
                 <p role="status">{failure ?? message}</p>
               </div>
               <div className="update-actions">
-                <button type="button" className="update-button update-primary" disabled={disabled}
+                <button ref={primaryButton} type="button" className="update-button update-primary" disabled={disabled}
                   aria-disabled={busy || status === 'checking' || status === 'downloading'}
                   onClick={() => {
                     if (status !== 'checking' && status !== 'downloading') void act(primary.run, 'Couldn’t complete the update action.');
@@ -147,8 +148,12 @@ export function AboutContent() {
                   {primary.label}
                 </button>
                 {view.kind === 'available' && view.canSkip && (
-                  <button type="button" className="update-button" data-testid="update-skip" disabled={busy}
-                    onClick={() => void act(updateActions.skip, 'Couldn’t skip this version.')}>
+                  <button type="button" className="update-button" data-testid="update-skip" aria-disabled={busy}
+                    onClick={(event) => {
+                      // It goes with the offer: keep keyboard focus on the button that stays.
+                      if (document.activeElement === event.currentTarget) primaryButton.current?.focus();
+                      void act(updateActions.skip, 'Couldn’t skip this version.');
+                    }}>
                     {UPDATE_BAR_LABELS.skip}
                   </button>
                 )}
@@ -168,7 +173,7 @@ export function AboutContent() {
             )}
             {!disabled && (
               <label className="about-automatic">
-                <input type="checkbox" checked={state.checks === 'on'} disabled={busy}
+                <input type="checkbox" checked={state.checks === 'on'} aria-disabled={busy}
                   onChange={() => void act(() => updateActions.setChecks(state.checks === 'on' ? 'off' : 'on'), UPDATE_PALETTE_MESSAGES.settingFailed)} />
                 {state.canStage ? 'Automatically check for updates and prepare them for the next restart' : 'Automatically check for updates'}
               </label>

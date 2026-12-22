@@ -111,7 +111,12 @@ describe('update bar view', () => {
     expect(read(state({ kind: 'ready', version: '1.3.0', install: 'restart', fileName: 'f' }))?.[2]).toBe('Restart: When you choose (current)');
     // An error of an offered version: the step it stopped at, and nothing after it claimed.
     expect(read(state({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0' }))).toEqual(['Download: Done (done)', 'Check: Failed (failed)', 'Show file: When you choose (todo)']);
-    expect(read(state({ kind: 'error', reason: 'install-failed', version: '1.3.0' }))?.[2]).toBe('Restart: Failed (failed)');
+    // Main says install-failed only once every check passed.
+    expect(read(state({ kind: 'error', reason: 'install-failed', version: '1.3.0' }))).toEqual(['Download: Done (done)', 'Check: Verified (done)', 'Restart: Failed (failed)']);
+    // A wrong size stops the download, perhaps before a byte arrived: it was never done.
+    for (const reason of ['too-large', 'size-mismatch', 'download-failed'] as const) {
+      expect(read(state({ kind: 'error', reason, version: '1.3.0' })), reason).toEqual(['Download: Failed (failed)', 'Check: Signed checksum (todo)', 'Show file: When you choose (todo)']);
+    }
     for (const reason of UPDATE_ERROR_REASONS) {
       expect(updateTrack(state({ kind: 'error', reason })), reason).toBeNull();
       const track = updateTrack(state({ kind: 'error', reason, version: '1.3.0' }));
@@ -166,5 +171,21 @@ describe('update palette', () => {
     const failing = setup(state({ kind: 'idle' }), null);
     expect(await failing.offered()[1]!.run(ctx)).toBe(UPDATE_PALETTE_MESSAGES.settingFailed);
     expect(checkOutcome(state({ kind: 'checking' }))).toBe(UPDATE_PALETTE_MESSAGES.checking);
+  });
+
+  test('update-palette-says-what-automatic-checks-download', () => {
+    const says = (known: UpdateState, id: string) => {
+      const { description } = setup(known).offered().find((action) => action.id === id)!;
+      return typeof description === 'function' ? description(ctx) : description;
+    };
+    // By hand: only the user's Download fetches anything.
+    const manual = state({ kind: 'off' }, 'off');
+    for (const id of ['update.check', 'update.checks-on']) expect(says(manual, id), id).toMatch(/Nothing is downloaded until you choose to\.$/);
+    // Where frost stages updates, a scheduled check downloads what it finds by itself (`stage-verified-only`), and a
+    // manual one can join one already running.
+    const staged = { ...manual, canStage: true };
+    for (const id of ['update.check', 'update.checks-on']) expect(says(staged, id), id).not.toMatch(/nothing is downloaded/i);
+    expect(says(staged, 'update.checks-on')).toMatch(/downloads .* prepares .* next restart/);
+    expect(says({ ...state({ kind: 'idle' }), canStage: true }, 'update.checks-off')).toMatch(/looking for updates and downloading them/);
   });
 });

@@ -1,4 +1,5 @@
 // Spec: specs/update-client.spec.ts · Acceptance: specs/update-client.feature.md (Client)
+import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +16,7 @@ import {
 } from '@app/specs/update-client.spec';
 import { MAX_ENVELOPE_BYTES, artifactFileName } from '@app/specs/update-manifest.spec';
 import { createUpdateClient, type UpdateClient, type UpdateClientDeps, type UpdateTimers } from '../client';
+import { UpdateChangedError } from '../install';
 import { createPrefsStore, type UpdatePrefsStore } from '../prefs';
 import { artifactBytes, manifestFor, nodeTransport, sha256Hex, signEnvelope, startFakeFeed, tableResolver, testSigningKey, type FakeFeed } from './fake-feed';
 
@@ -617,6 +619,28 @@ test('stage-verified-only', async () => {
   expect(bad.client.state().status).toMatchObject({ kind: 'error', reason: 'hash-mismatch' });
   expect(stage).toHaveBeenCalledOnce();
   expect(bad.client.restart()).toBe(false);
+});
+
+test('stage-check-failure-is-not-an-install-failure', async () => {
+  // The file changed between the download's check and staging's own: Check failed, whatever the first one said.
+  let file = '';
+  const { client, timers } = await makeClient({
+    isPackaged: true, feed: { url: `https://${HOST}/feed.json` },
+    stage: async (input) => {
+      file = input.file;
+      expect(existsSync(file)).toBe(true);
+      throw new UpdateChangedError('Update digest changed');
+    },
+  });
+  serve(manifest());
+  timers.fire();
+  await settle(client);
+  expect(client.state().status).toEqual({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0' });
+  expect(existsSync(file)).toBe(false);
+  expect(client.readyFile()).toBeNull();
+  expect(client.restart()).toBe(false);
+  // Nothing was wrong with the install: it still stages the next good download.
+  expect(client.state().canStage).toBe(true);
 });
 
 test('stage failure recovers with the manual installer', async () => {
