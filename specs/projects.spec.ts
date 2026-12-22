@@ -643,7 +643,7 @@ export const PROJECT_SETTINGS_TEXT = {
   competitorAdded: 'Competitor added.',
   competitorExists: 'That domain is already a competitor.',
   competitorRemoved: 'Competitor removed.',
-  keepLabel: 'Captures and screenshots',
+  keepLabel: 'Captures, screenshots and API readings',
   usageLabel: 'Disk usage',
   usageOpen: 'Purge and compact…',
   deleteLabel: 'Delete project',
@@ -697,6 +697,8 @@ export const PROJECTS_UNREAD_TEXT = {
   project: 'This project could not be read. Choose it again.',
   projectOld: 'This project could not be read again: what is shown may be out of date.',
   gone: 'That project no longer exists.',
+  /** The chosen project's first read is under way: nothing of the one before is shown. */
+  reading: 'Reading the project…',
 } as const;
 
 /** The tag editor of a page or saved search (Phase 10 Task 7; plan Decision 8). */

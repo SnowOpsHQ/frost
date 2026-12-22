@@ -397,7 +397,8 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   - the ways to add: "Add page…" and "Add saved search…" open their form under the buttons (the address;
     the query, engine, country, language and device), "Add the current page" adds at once, "Bulk add…"
     opens its dialog. One is open at a time; its field gets focus; it stays open after adding; pressing
-    its button again or Esc closes it (not the sheet) and gives focus back to that button;
+    its button again or Esc, wherever focus is in the sheet, closes it (not the sheet) and gives focus
+    back to that button;
   - the run bar at the foot of the view, always in sight: what the next run visits
     (`capturePlanText`: "2 pages, no saved searches"; past `PROJECT_RUN_LIMITS.maxRunTargets`, that only
     the first of them are), Capture now, the render profile, "Viewport screenshots" (off when the sheet
@@ -495,7 +496,14 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 - **Focus stays in the sheet (surface polish).** A control whose call runs, or that has nothing to do, is
   `aria-disabled` and stays focusable (`WaitButton`); "disabled" above means that. When a focused control
   goes (Remove, a form that closes), focus goes to the one nearest to it, the same control of the next
-  entry first, else to the sheet (`useKeptFocus`). So Esc always closes the sheet.
+  entry first, else to the sheet (`useKeptFocus`). So Esc is always heard.
+- **Esc closes one thing at a time** (`useEscLayer`): what was opened in the sheet last (an add form, Bulk
+  add, a tag editor, a rename, Rankings' Export options, the "Check via API" confirm), wherever focus is in
+  the sheet, with focus back on what opened it; the sheet only when none is open. The one holding focus
+  goes first.
+- **The project shown is the one chosen.** While a newly chosen project is read the last one's figures and
+  controls are gone (`PROJECTS_UNREAD_TEXT.reading`, `projects-detail-reading`); a project read again keeps
+  what it shows until the answer.
 - **What was not read is said.** A list or project the store could not give says `PROJECTS_UNREAD_TEXT`
   (`projects-list-unread`, `projects-detail-unread`), not "no projects". An entry with versions and no
   known time says `PROJECT_OVERVIEW_TEXT.notKnown`, and a newest version with nothing before it to compare
@@ -503,8 +511,8 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 - **Late answers.** An answer that comes after another project was chosen is said with its project's name
   in front, and never changes which project is shown or what is being typed.
 
-- **Scenario: projects-focus-stays-in-the-sheet**, **projects-unread-is-not-none**, **projects-late-answers**
-  — the three rules above, control by control. (`renderer/__tests__/projects-sheet-focus.test.ts`)
+- **Scenario: projects-focus-stays-in-the-sheet**, **projects-unread-is-not-none**, **projects-late-answers**,
+  **projects-esc-closes-one-thing**, **projects-shows-the-chosen-project** — the rules above, control by control. (`renderer/__tests__/projects-sheet-focus.test.ts`)
 - **Scenario: overview-says-what-it-holds** — the figures, the one table (pages, then searches) with each
   one's last capture, version count and tags, a page never captured reading "Not yet" with 0 versions,
   and the project list's counts. (`renderer/__tests__/project-overview.test.ts`)

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Spec: specs/projects.spec.ts (PROJECT_OVERVIEW_TEXT, PROJECTS_UNREAD_TEXT), specs/retention.spec.ts
 // Acceptance: specs/projects.feature.md (The sheet: Focus stays in the sheet, What was not read is said,
-// Late answers): projects-focus-stays-in-the-sheet, projects-unread-is-not-none, projects-late-answers
+// Late answers, Esc closes one thing at a time, The project shown is the one chosen): projects-focus-stays-in-the-sheet,
+// projects-unread-is-not-none, projects-late-answers, projects-esc-closes-one-thing, projects-shows-the-chosen-project
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -362,5 +363,102 @@ describe('projects-late-answers', () => {
     await flush();
     expect($('projects-detail')!.dataset['project']).toBe(P2);
     expect(status()).toBe('Created New.');
+  });
+});
+
+describe('projects-esc-closes-one-thing', () => {
+  const esc = async (on: HTMLElement) => {
+    on.focus();
+    await act(async () => void on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await flush();
+  };
+
+  test.each([
+    ['projects-page-open-form', 'projects-page-url'],
+    ['projects-query-open-form', 'projects-query-text'],
+    ['projects-bulk-open', 'projects-bulk'],
+  ])('%s: Esc from elsewhere in the sheet closes the form, then the sheet', async (opener, form) => {
+    stored.pages = [page('a')];
+    await openSheet();
+    await press($(opener)!);
+    expect($(form)).not.toBeNull();
+    // Tabbed past the form, to Capture now.
+    await esc($('projects-capture')!);
+    expect($(form)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(focused()).toBe(opener);
+    await esc($(opener)!);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  test('a tag editor and a rename, the last opened first; the one holding focus before any other', async () => {
+    stored.pages = [page('a')];
+    await openSheet();
+    await press($('projects-page-tags-edit')!);
+    await press($('projects-page-open-form')!);
+    // Focus in the tag editor: that one goes, and the form stays.
+    await esc($('projects-tags-save')!);
+    expect($('projects-tags-editor')).toBeNull();
+    expect(focused()).toBe('projects-page-tags-edit');
+    expect($('projects-page-url')).not.toBeNull();
+    await press($('projects-page-tags-edit')!);
+    await press(host.querySelector<HTMLElement>(`[data-testid="projects-item"][data-project="${P2}"] [data-testid="projects-rename"]`)!);
+    // On Save, not in its field.
+    await esc($('projects-rename-save')!);
+    expect($('projects-rename-input')).toBeNull();
+    expect(focused()).toBe('projects-rename');
+    await esc($('projects-capture')!);
+    expect($('projects-tags-editor')).toBeNull();
+    expect(focused()).toBe('projects-page-tags-edit');
+    await esc($('projects-capture')!);
+    expect($('projects-page-url')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    // A form its button closed is no longer in the way.
+    await press($('projects-page-open-form')!);
+    await press($('projects-page-open-form')!);
+    await esc($('projects-capture')!);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('projects-shows-the-chosen-project', () => {
+  const chooseItem = async (id: string) => {
+    await press(host.querySelector<HTMLElement>(`[data-testid="projects-item"][data-project="${id}"] [data-testid="projects-item-open"]`)!);
+  };
+
+  test.each(['overview', 'settings'] as const)('%s: a project being read never shows the one before it', async (view) => {
+    stored.pages = [page('a')];
+    await openSheet(view);
+    expect($('projects-detail')!.dataset['project']).toBe(P1);
+    const late = deferred<unknown>();
+    const answer = fakes.get.getMockImplementation()!;
+    fakes.get.mockImplementation((input: { projectId: string }) => (input.projectId === P2 ? late.promise : answer(input)));
+    await chooseItem(P2);
+    // Nothing of the first project: no figure, and no control that would change it.
+    expect($('projects-detail')).toBeNull();
+    for (const control of ['projects-capture', 'projects-page-remove', 'retention-save', 'projects-delete']) expect($(control), control).toBeNull();
+    expect($('projects-detail-reading')!.textContent).toBe(PROJECTS_UNREAD_TEXT.reading);
+    expect(focused()).toBe('projects-item-open');
+    await act(async () => late.resolve(await answer({ projectId: P2 })));
+    await flush();
+    expect($('projects-detail')!.dataset['project']).toBe(P2);
+    expect($('projects-detail-reading')).toBeNull();
+    // Read again (a change of its own): what it shows stays meanwhile.
+    fakes.get.mockReturnValue(new Promise(() => undefined));
+    fakes.create.mockResolvedValue({ status: 'refused', reason: 'store-failed' });
+    fakes.rename.mockResolvedValue({ status: 'ok' });
+    await press(host.querySelector<HTMLElement>(`[data-testid="projects-item"][data-project="${P2}"] [data-testid="projects-rename"]`)!);
+    await press($('projects-rename-save')!);
+    expect($('projects-detail')!.dataset['project']).toBe(P2);
+  });
+
+  test('a project that could not be read does not speak for the next one', async () => {
+    fakes.get.mockResolvedValue(null);
+    await openSheet();
+    expect($('projects-detail-unread')!.textContent).toBe(PROJECTS_UNREAD_TEXT.project);
+    fakes.get.mockReturnValue(new Promise(() => undefined));
+    await chooseItem(P2);
+    expect($('projects-detail-unread')).toBeNull();
+    expect($('projects-detail-reading')).not.toBeNull();
   });
 });

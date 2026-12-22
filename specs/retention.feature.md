@@ -116,9 +116,11 @@ retention procedures of `packages/ipc-contract/src/projects-router.ts`; and the 
 
 ## The project view
 - Settings' **What to keep** (`Retention.tsx`; Unfiled's too), two rows:
-  - "Captures and screenshots": the policy as a menu (`RETENTION_LABELS`), N's input when it has one
+  - "Captures, screenshots and API readings": the policy as a menu (`RETENTION_LABELS`), N's input when it has one
     (bounded, `noValidate`: the app's own message says what to fix) and Save (disabled while the form
-    shows the saved policy), with the policy's one-line rule (`RETENTION_RULE_NOTES`) as its help;
+    shows the saved policy), with the chosen policy's rule under its name as its help, before Save
+    (`retentionRuleNote`, with the number typed): that frost deletes by itself and when, the limits per
+    page or search in each render profile and per kind of screenshot, and each search's API readings;
   - "Disk usage": the project's captures and their size, and the database file of all projects, in a
     line; "Purge and compact…" (`retention-open`, `aria-expanded`) opens the rest under it: the preview
     line ("Purging now would remove … (≈ X)"), refreshed after each change; Purge now (main confirms; the
@@ -137,6 +139,10 @@ retention procedures of `packages/ipc-contract/src/projects-router.ts`; and the 
 ## Scenarios
 - **Scenario: retention-spec-values** — bounds, cadence, wording, dialogs, `formatBytes`. Test:
   `apps/desktop/src/main/changes/__tests__/retention.test.ts` `retention-spec-values`.
+- **Scenario: retention-rule-says-what-save-starts** — choosing a limited policy says, before Save, that
+  the deleting is automatic, its limits and that API readings are included, whatever the project holds;
+  Keep everything says nothing is deleted. Tests: `retention-api-readings.test.ts`
+  `retention-rule-says-what-save-starts`; what a purge really keeps: `retention.test.ts` in `@app/db`.
 - **Scenario: set-retention-validates** — Test: `retention.test.ts` `set-retention-validates`.
 - **Scenario: preview-writes-nothing** — Test: `retention.test.ts` `preview-writes-nothing`.
 - **Scenario: purge-now-confirms-and-matches-its-plan** — counts, bytes, the purge record and the

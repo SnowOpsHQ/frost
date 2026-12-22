@@ -555,7 +555,7 @@ describe('projects view', () => {
     }
     expect(retentionFromForm({ mode: 'days', value: '3651' })).toEqual({ problem: 'Enter a whole number from 1 to 3,650.' });
     expect(retentionFromForm({ mode: 'bogus' as 'days', value: '3' })).toEqual({ problem: 'Choose what to keep.' });
-    expect(retentionNote('days')).toBe(RETENTION_RULE_NOTES.days);
+    expect(retentionNote({ mode: 'days', value: '30' })).toBe(RETENTION_RULE_NOTES.days.replaceAll('{n}', '30'));
     // Purge now follows the saved policy: a form showing another one is unsaved.
     expect(retentionFormChanged({ mode: 'versions', value: '3' }, { mode: 'versions', value: 3 })).toBe(false);
     expect(retentionFormChanged({ mode: 'versions', value: ' 3 ' }, { mode: 'versions', value: 3 })).toBe(false);
@@ -564,7 +564,7 @@ describe('projects view', () => {
     expect(retentionFormChanged({ mode: 'days', value: '3' }, { mode: 'versions', value: 3 })).toBe(true);
     expect(retentionFormChanged({ mode: 'versions', value: '10' }, { mode: 'forever', value: null })).toBe(true);
     expect(UNSAVED_POLICY_PREVIEW).toContain('Save the policy first');
-    expect(RETENTION_RULE_NOTES.days).toContain('Each page always keeps its newest version.'.slice(0, -1));
+    expect(RETENTION_RULE_NOTES.days).toContain('always keeps the newest version of each page');
   });
 
   test('retention-view-wording', () => {

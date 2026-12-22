@@ -83,7 +83,7 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
 - What could not be read is said, never shown as empty: the visits (`HISTORY_VIEW_TEXT.unread`), the next
   page (`moreUnread`, with "Show more" still there to try again) and the projects to filter by
   (`projectFailed`). (`history-unread-is-not-empty`)
-- "Clear history…" (`history-clear-open`) shows the two ways to clear, and Esc there hides them again: a
+- "Clear history…" (`history-clear-open`) shows the two ways to clear, and Esc, wherever focus is in the sheet, hides them again: a
   range ("Clear history from", then Clear) and "Clear all history". Both ask in main, worded as before.
 - With at most `HISTORY_PROJECT_CHIPS_MAX` projects the project filter is a row of chips, else a select.
 - "Delete from history" removes one URL's visit (stored and pending). "Clear all history" asks in main

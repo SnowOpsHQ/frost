@@ -142,7 +142,7 @@ export function Retention({
               {PROJECT_SETTINGS_TEXT.keepLabel}
             </label>
             <span className="row-card-help" id={`${id}-rule`} data-testid="retention-rule">
-              {retentionNote(form.mode)}
+              {retentionNote(form)}
             </span>
           </div>
           {/* noValidate: the app's own message says what to fix (`retentionFromForm`). */}

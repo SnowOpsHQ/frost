@@ -284,7 +284,9 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
     event.preventDefault();
-    close();
+    // The ways to clear go first, wherever focus is.
+    if (clearing) hideClear();
+    else close();
   };
 
   const now = Date.now();

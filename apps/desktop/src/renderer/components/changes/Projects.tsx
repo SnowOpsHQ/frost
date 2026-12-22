@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { PROJECT_NAME_MAX_CHARS } from '@app/specs/capture-db.spec';
 import {
@@ -17,6 +17,7 @@ import {
   type RunState,
 } from '@app/specs/projects.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { EscLayers, useEscLayer } from '../../hooks/useEscLayer';
 import { useKeptFocus } from '../../hooks/useKeptFocus';
 import { CloseIcon, PencilIcon, PlusIcon } from '../../icons';
 import { actions, ipc, projectsActions } from '../../ipc';
@@ -152,14 +153,18 @@ function ProjectItem({
     event.preventDefault();
     if (await onRename(name)) setRenaming(false);
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const cancel = () => {
+    refocus.current = true;
+    setRenaming(false);
+    setName(project.name);
+  };
+  useEscLayer(renaming, cancel);
+  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key !== 'Escape') return;
     // Esc ends the rename here, not the sheet.
     event.preventDefault();
     event.stopPropagation();
-    refocus.current = true;
-    setRenaming(false);
-    setName(project.name);
+    cancel();
   };
   useEffect(() => {
     if (renaming || !refocus.current) return;
@@ -177,7 +182,7 @@ function ProjectItem({
         </button>
       )}
       {renaming ? (
-        <form className="projects-rename" onSubmit={(event) => void save(event)}>
+        <form className="projects-rename" onSubmit={(event) => void save(event)} onKeyDown={onKeyDown}>
           <input
             className="projects-input"
             data-testid="projects-rename-input"
@@ -186,7 +191,6 @@ function ProjectItem({
             value={name}
             autoFocus
             onChange={(event) => setName(event.target.value)}
-            onKeyDown={onKeyDown}
           />
           <button type="submit" className="projects-small-button" data-testid="projects-rename-save">
             Save
@@ -388,7 +392,21 @@ function ProjectView({
 
 // ---- The sheet -----------------------------------------------------------------------------------
 
-export function Projects({ tab, onClose }: { readonly tab: TabState | undefined; readonly onClose: () => void }) {
+interface ProjectsProps {
+  readonly tab: TabState | undefined;
+  readonly onClose: () => void;
+}
+
+export function Projects(props: ProjectsProps) {
+  const layers = useRef<(() => void)[]>([]);
+  return (
+    <EscLayers value={layers}>
+      <ProjectsSheet {...props} layers={layers} />
+    </EscLayers>
+  );
+}
+
+function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly layers: RefObject<(() => void)[]> }) {
   const request = useProjectsRequest();
   const run = useRunState();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -396,8 +414,8 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   /** The list's last read failed: `projects` is an earlier read's, or none. */
   const [listUnread, setListUnread] = useState(false);
   const [detail, setDetail] = useState<NonNullable<ProjectDetail> | undefined>(undefined);
-  /** The chosen project's last read answered none: it is gone, or could not be read (the list says which). */
-  const [missing, setMissing] = useState(false);
+  /** The project whose last read answered none: it is gone, or could not be read (the list says which). */
+  const [missingId, setMissingId] = useState<string | null>(null);
   const [addUrl, setAddUrl] = useState<string | null>(request?.addUrl ?? null);
   const [view, setView] = useState<ProjectViewId>(request?.view ?? 'overview');
   const [newName, setNewName] = useState('');
@@ -450,7 +468,7 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
       .catch(() => null)
       .then((answer) => {
         if (!live) return;
-        setMissing(answer === null);
+        setMissingId(answer === null ? selected : null);
         // Not read again: this project's earlier answer stays, never another's.
         setDetail((current) => answer ?? (current?.project.id === selected ? current : undefined));
       });
@@ -481,7 +499,8 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
-    close();
+    // What was opened in the sheet last, wherever focus is; the sheet when nothing is.
+    (layers.current.at(-1) ?? close)();
   };
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -542,9 +561,12 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   };
 
   const running = run !== null && runActive(run.state);
+  // Only the chosen project's: until it is read, nothing of the one before it, whose controls would change that one.
+  const current = detail?.project.id === selected ? detail : undefined;
+  const missing = missingId !== null && missingId === selected;
   /** The chosen project is not in a list that was read: it is gone. */
   const gone = missing && !listUnread && projects !== null && !projects.some((project) => project.id === selected);
-  const detailNote = !missing || (projects === null && !listUnread) ? null : gone ? PROJECTS_UNREAD_TEXT.gone : detail ? PROJECTS_UNREAD_TEXT.projectOld : PROJECTS_UNREAD_TEXT.project;
+  const detailNote = !missing || (projects === null && !listUnread) ? null : gone ? PROJECTS_UNREAD_TEXT.gone : current ? PROJECTS_UNREAD_TEXT.projectOld : PROJECTS_UNREAD_TEXT.project;
   return (
     <section ref={sheet} tabIndex={-1} className="projects-sheet" data-testid="projects-view" data-running={running ? 'true' : undefined} aria-labelledby="projects-title" onKeyDown={onKeyDown}>
       <div className="projects">
@@ -612,10 +634,15 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
                 {detailNote}
               </p>
             ) : null}
-            {detail && !gone ? (
+            {selected !== null && !current && !missing ? (
+              <p className="projects-empty" role="status" data-testid="projects-detail-reading">
+                {PROJECTS_UNREAD_TEXT.reading}
+              </p>
+            ) : null}
+            {current && !gone ? (
               <ProjectView
-                key={detail.project.id}
-                detail={detail}
+                key={current.project.id}
+                detail={current}
                 run={run}
                 tab={tab}
                 view={view}
@@ -623,18 +650,18 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
                 onChanged={reload}
                 onDeleted={() => {
                   // "Capture project now" no longer offers it.
-                  if (lastOpenedProject() === detail.project.id) setLastOpenedProject(undefined);
+                  if (lastOpenedProject() === current.project.id) setLastOpenedProject(undefined);
                   notifyProjectsChanged();
-                  setProjects((current) => current?.filter((project) => project.id !== detail.project.id) ?? null);
+                  setProjects((listed) => listed?.filter((project) => project.id !== current.project.id) ?? null);
                   // Another project was chosen meanwhile: it stays.
-                  if (shown.current === detail.project.id) {
+                  if (shown.current === current.project.id) {
                     setSelected(null);
                     setDetail(undefined);
                   }
                   reload();
                 }}
                 onOpenUrl={openUrl}
-                say={sayOf(detail.project)}
+                say={sayOf(current.project)}
               />
             ) : null}
           </div>

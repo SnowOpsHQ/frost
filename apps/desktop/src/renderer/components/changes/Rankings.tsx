@@ -15,6 +15,7 @@ import {
   type RankTableAnswer,
   type RankTableRow,
 } from '@app/specs/rankings.spec';
+import { useEscLayer } from '../../hooks/useEscLayer';
 import { useTableFit } from '../../hooks/useTableFit';
 import { CloseIcon } from '../../icons';
 import { createSerpProviderCache, dataSourcesPaletteSources, onApiCheckRequest, requestApiCheck, takeApiCheckRequest } from '../../data-sources-palette';
@@ -143,6 +144,12 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
     if (confirmPanel.current?.contains(document.activeElement)) checkButton.current?.focus();
     setConfirm(null);
   };
+  // Esc is Cancel; a check under way is not cancelled by it.
+  useEscLayer(confirm !== null, () => {
+    if (checking) return;
+    checkButton.current?.focus();
+    setConfirm(null);
+  });
   const send = async () => {
     if (confirm === null) return;
     setChecking(true);
@@ -509,6 +516,11 @@ export function Rankings({
   const [kind, setKind] = useState<RankCsvKind>('table');
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportButton = useRef<HTMLButtonElement>(null);
+  useEscLayer(exportOpen, () => {
+    setExportOpen(false);
+    exportButton.current?.focus();
+  });
   /** Each row's open button, so closing the series gives focus back to the row it was opened from. */
   const openButtons = useRef(new Map<string, HTMLButtonElement>());
   /** The tags the project had at the last answer: a tag it no longer has is not asked for. */
@@ -579,7 +591,7 @@ export function Rankings({
         </label>
         <span className="rankings-toolbar-gap" />
         {apiCheck.button}
-        <WaitButton type="button" className="projects-small-button" data-testid="rankings-export" aria-expanded={exportOpen} aria-controls={exportOpen ? `${id}-export` : undefined} waiting={ok === null} onClick={() => setExportOpen((open) => !open)}>
+        <WaitButton ref={exportButton} type="button" className="projects-small-button" data-testid="rankings-export" aria-expanded={exportOpen} aria-controls={exportOpen ? `${id}-export` : undefined} waiting={ok === null} onClick={() => setExportOpen((open) => !open)}>
           {RANK_VIEW_TEXT.exportOpen}
         </WaitButton>
       </div>

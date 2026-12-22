@@ -51,12 +51,12 @@ import { SERP_DEVICES } from '@app/specs/serp.spec';
 import {
   PURGE_REASON_LABELS,
   RETENTION_REFUSAL_MESSAGES,
-  RETENTION_RULE_NOTES,
   RETENTION_VALUE_BOUNDS,
   formatBytes,
   plural,
   purgeCountsText,
   purgesNothing,
+  retentionRuleNote,
   type CompactAnswer,
   type PurgeLogEntry,
   type PurgeNowAnswer,
@@ -538,8 +538,11 @@ export function retentionFromForm(form: RetentionForm): { readonly policy: Reten
   return { policy: { mode: form.mode, value } };
 }
 
-/** What a policy keeps, in a line. */
-export const retentionNote = (mode: RetentionMode): string => RETENTION_RULE_NOTES[mode];
+/** What the policy in the form keeps and deletes, with its number ("N" while it is not one that can be saved). */
+export function retentionNote(form: RetentionForm): string {
+  const parsed = retentionFromForm(form);
+  return retentionRuleNote(form.mode, 'policy' in parsed ? parsed.policy.value : null);
+}
 
 /** Whether the form shows another policy than the saved one (Purge now follows the saved one). */
 export function retentionFormChanged(form: RetentionForm, saved: { readonly mode: RetentionMode; readonly value: number | null }): boolean {

@@ -4,6 +4,7 @@ import { SERP_DEVICE_LABELS, SERP_DEVICES } from '@app/specs/serp.spec';
 import { CloseIcon, PlusIcon } from '../../icons';
 import { projectsActions } from '../../ipc';
 import { EMPTY_BULK_FORM, QUERY_ENGINES, TAGS_TEXT_MAX_CHARS, bulkAddNote, bulkFromForm, bulkOutcomeRows, bulkResultText, bulkSummaryText, canAddLocale, rankCheckShown, type BulkForm, type BulkOutcomeRow } from '../../projects-view';
+import { useEscLayer } from '../../hooks/useEscLayer';
 import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
 
@@ -61,6 +62,7 @@ export function BulkAdd({
       setSending(false);
     }
   };
+  useEscLayer(true, onClose);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     // Esc closes the dialog here, not the sheet.

@@ -110,6 +110,19 @@ test('history-view-chooses-and-acts', async () => {
   expect(onClose).toHaveBeenCalledOnce();
 });
 
+test('history-esc-hides-the-ways-to-clear-first', async () => {
+  await render();
+  await click('history-clear-open');
+  expect($('history-clear-range')).not.toBeNull();
+  // From the search box, not from in the options: they go, and focus is back on their button.
+  await key($('history-search')!, 'Escape');
+  expect($('history-clear-range')).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe($('history-clear-open'));
+  await key($('history-clear-open')!, 'Escape');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
 test('history-details-say-what-is-known', async () => {
   // No project, then a read that failed: never the one for the other.
   fakes.projectsForPage.mockResolvedValueOnce([]).mockResolvedValueOnce(null);

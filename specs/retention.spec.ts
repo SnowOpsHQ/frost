@@ -146,12 +146,21 @@ export const RETENTION_LABELS: Readonly<Record<RetentionMode, string>> = {
   days: 'Keep N days',
 };
 
-/** One line on what each policy keeps (the repository's rules, `capture-db.feature.md`). */
+/**
+ * What each policy keeps and deletes, said before Save (the repository's rules, `capture-db.feature.md`
+ * and `workspace-db.feature.md`): that the deleting is automatic, and its limits per page or search in
+ * each render profile, per kind of screenshot and per search's API readings. `{n}` is the number typed
+ * (`retentionRuleNote`).
+ */
 export const RETENTION_RULE_NOTES: Readonly<Record<RetentionMode, string>> = {
-  forever: 'Captures and screenshots stay until you purge them or delete the project.',
-  versions: 'Each page keeps the captures of its newest N versions, and the newest N screenshots of each kind.',
-  days: 'Each page always keeps its newest version, and the newest screenshot of each kind.',
+  forever: 'Nothing is deleted: captures, screenshots and API readings stay until you delete the project.',
+  versions:
+    'Once saved, frost deletes older ones by itself, without asking: after captures and API checks, and when it starts. It keeps the newest {n} versions of each page or search in each render profile, the newest {n} screenshots of each kind there, and the newest {n} API readings of each search.',
+  days: 'Once saved, frost deletes captures, screenshots and API readings older than {n} days by itself, without asking: after captures and API checks, and when it starts. It always keeps the newest version of each page or search in each render profile, the newest screenshot of each kind there, and the newest API reading of each search.',
 };
+
+/** A policy's rule with its number, "N" while none that can be saved is typed. */
+export const retentionRuleNote = (mode: RetentionMode, value: number | null): string => RETENTION_RULE_NOTES[mode].replaceAll('{n}', value === null ? 'N' : NUMBER.format(value));
 
 export const PURGE_REASON_LABELS: Readonly<Record<PurgeReason, string>> = {
   retention: 'Retention',

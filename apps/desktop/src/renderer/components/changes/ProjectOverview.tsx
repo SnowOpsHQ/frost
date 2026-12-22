@@ -38,6 +38,7 @@ import {
   tagsTextOf,
   type QueryForm,
 } from '../../projects-view';
+import { useEscLayer } from '../../hooks/useEscLayer';
 import { isolatedTooltip } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
 import { WaitButton } from '../WaitButton';
@@ -65,7 +66,7 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
 }
 
 /** An entry's tags, edited inline: comma-separated, read as main reads them (`normalizeTags`). */
-function TagEditor({ label, tags, onSave, onDone }: { readonly label: string; readonly tags: readonly string[]; readonly onSave: (tags: string[]) => Promise<boolean>; readonly onDone: () => void }) {
+function TagEditor({ label, tags, onSave, onDone, onCancel }: { readonly label: string; readonly tags: readonly string[]; readonly onSave: (tags: string[]) => Promise<boolean>; readonly onDone: () => void; readonly onCancel: () => void }) {
   const [text, setText] = useState(tagsTextOf(tags));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -82,12 +83,13 @@ function TagEditor({ label, tags, onSave, onDone }: { readonly label: string; re
       setSaving(false);
     }
   };
+  useEscLayer(true, onCancel);
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key !== 'Escape') return;
     // Esc ends the edit here, not the sheet.
     event.preventDefault();
     event.stopPropagation();
-    onDone();
+    onCancel();
   };
   return (
     <form className="projects-tags-editor" data-testid="projects-tags-editor" onSubmit={(event) => void save(event)} onKeyDown={onKeyDown}>
@@ -108,7 +110,7 @@ function TagEditor({ label, tags, onSave, onDone }: { readonly label: string; re
       <WaitButton type="submit" className="projects-small-button" data-testid="projects-tags-save" waiting={saving}>
         Save
       </WaitButton>
-      <button type="button" className="projects-small-button" data-testid="projects-tags-cancel" onClick={onDone}>
+      <button type="button" className="projects-small-button" data-testid="projects-tags-cancel" onClick={onCancel}>
         Cancel
       </button>
       <span className="projects-note" id={noteId} role={problem !== null ? 'alert' : undefined}>
@@ -157,6 +159,10 @@ function EntryRow({
     setEditing(false);
     if (inEditor) editButton.current?.focus();
   };
+  const cancel = () => {
+    setEditing(false);
+    editButton.current?.focus();
+  };
   return (
     <>
       <tr role="row" className="project-overview-row" data-testid={testId} data-url={url} data-captured={captured}>
@@ -199,7 +205,7 @@ function EntryRow({
       {editing ? (
         <tr ref={editor} role="row" className="project-overview-editor">
           <td role="cell" colSpan={5}>
-            <TagEditor label={name} tags={tags} onSave={onSaveTags} onDone={done} />
+            <TagEditor label={name} tags={tags} onSave={onSaveTags} onDone={done} onCancel={cancel} />
           </td>
         </tr>
       ) : null}
@@ -211,6 +217,7 @@ type Adding = 'page' | 'search' | 'bulk';
 
 /** A form that opens under the buttons: Esc closes it here, not the sheet. */
 function AddForm({ className, id, onSubmit, onClose, children }: { readonly className: string; readonly id: string; readonly onSubmit: (event: FormEvent) => void; readonly onClose: () => void; readonly children: ReactNode }) {
+  useEscLayer(true, onClose);
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key !== 'Escape') return;
     event.preventDefault();

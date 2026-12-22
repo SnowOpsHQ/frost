@@ -59,3 +59,43 @@ test('api-only-purge-counts-show-readings', async () => {
   expect(host.textContent).toContain('Purging now would remove nothing.');
   expect(purgeButton().getAttribute('aria-disabled')).toBe('true');
 });
+
+// Acceptance: specs/retention.feature.md (The project view: retention-rule-says-what-save-starts)
+test('retention-rule-says-what-save-starts', async () => {
+  // An API-only project keeping everything, its purge preview closed.
+  fakes.retentionPreview.mockResolvedValue({ status: 'ok', policy: { mode: 'forever', value: null }, counts: { captures: 0, versions: 0, diffs: 0, screenshots: 0 }, bytes: 0 });
+  await act(async () => root.render(createElement(Retention, { projectId: P1, retention: { mode: 'forever', value: null }, refreshKey: 0, busy: false, say: vi.fn(), onChanged: vi.fn() })));
+  const rule = () => host.querySelector('[data-testid="retention-rule"]')!.textContent!;
+  expect(purgeButton()).toBeNull();
+  expect(rule()).toMatch(/^Nothing is deleted: .*API readings/);
+  const mode = host.querySelector<HTMLSelectElement>('[data-testid="retention-mode"]')!;
+  const choose = (value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(mode, value);
+      mode.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  const typeValue = (value: string) =>
+    act(async () => {
+      const input = host.querySelector<HTMLInputElement>('[data-testid="retention-value"]')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  // Chosen, not saved yet: what saving starts, with the number typed.
+  await choose('versions');
+  expect(rule()).toContain('deletes older ones by itself, without asking');
+  expect(rule()).toContain('the newest 10 versions of each page or search in each render profile');
+  expect(rule()).toContain('the newest 10 screenshots of each kind');
+  expect(rule()).toContain('the newest 10 API readings of each search');
+  await typeValue('3');
+  expect(rule()).toContain('the newest 3 API readings of each search');
+  // A number that cannot be saved is not promised.
+  await typeValue('0');
+  expect(rule()).toContain('the newest N versions');
+  await choose('days');
+  await typeValue('1200');
+  expect(rule()).toContain('captures, screenshots and API readings older than 1,200 days by itself, without asking');
+  expect(rule()).toContain('always keeps the newest version of each page or search in each render profile');
+  expect(rule()).toContain('the newest API reading of each search');
+  expect(mode.getAttribute('aria-describedby')).toBe(host.querySelector('[data-testid="retention-rule"]')!.id);
+  expect(host.textContent).toContain('Captures, screenshots and API readings');
+});

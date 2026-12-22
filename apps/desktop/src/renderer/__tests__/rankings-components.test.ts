@@ -847,6 +847,39 @@ describe('rankings components', () => {
     }
   });
 
+  // spec: specs/projects.feature.md — The sheet: Esc closes one thing at a time
+  test('rankings-esc-closes-export-and-the-confirm-first', async () => {
+    fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
+    fakes.dataSources.checkPlan.mockResolvedValue({ status: 'ready', provider: 'serpapi', requests: 3 });
+    await openSheet(summary(P1, 'Shop'));
+    await click('projects-view-rankings');
+    await flush();
+    const esc = async (testId: string) => {
+      $(testId)!.focus();
+      await act(async () => void $(testId)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+      await flush();
+    };
+    await click('rankings-export');
+    await click('rankings-api-check');
+    await flush();
+    // Focus on neither: the confirm goes (nothing sent), then Export's choices.
+    await esc('rankings-range');
+    expect($('rankings-api-check-confirm')).toBeNull();
+    expect(document.activeElement).toBe($('rankings-api-check'));
+    expect($('rankings-export-kind')).not.toBeNull();
+    await esc('rankings-range');
+    expect($('rankings-export-kind')).toBeNull();
+    expect(document.activeElement).toBe($('rankings-export'));
+    // A check under way: Esc neither stops it nor closes the sheet over it.
+    fakes.dataSources.checkProjectSearches.mockReturnValue(new Promise(() => undefined));
+    await click('rankings-api-check');
+    await flush();
+    await click('rankings-api-check-send');
+    await esc('rankings-range');
+    expect($('rankings-api-check-confirm')).not.toBeNull();
+    expect($('projects-view')).not.toBeNull();
+  });
+
   test('api-check-says-the-count-first', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
     fakes.dataSources.checkPlan.mockResolvedValue({ status: 'ready', provider: 'serpapi', requests: 3 });
