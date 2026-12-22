@@ -22,7 +22,7 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 - **Scenario: 02A — Compare the two addresses** — Show “Self-canonical” only when the addresses match. Expose the full URL once, or show both with the differing segment marked.
 - **Scenario: 02B — Distinguish length from fit** — Give each field one line (characters with their range, width with its limit) and one verdict. Mark the words mobile drops in the text itself. Open the matching Content preview.
-- **Scenario: 02C — Turn totals into shortcuts** — Answer Content, Links and Images in their own rows; each opens to its totals and a button to its panel. Land on the relevant list with a return path, and return to the open row.
+- **Scenario: 02C — Turn totals into shortcuts** — Answer Content, Links and Images in their own rows; each opens to its totals and a button to its panel. Land on the relevant list with a return path, and return to the open row, every row as it was left and the button in view.
 
 ## Content
 

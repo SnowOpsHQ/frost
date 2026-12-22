@@ -364,6 +364,29 @@ test('snippet-editor-previews', async () => {
 });
 
 // Phase 11 Task 3: the result preview's schema facts, toggles, site-name override and rich variants.
+// What the reader copies is the page's text: frost's own "Not shown:" at the cut is for assistive technology alone.
+test('cut-text-copies-as-the-page-wrote-it', async () => {
+  await openContent(articleUrl());
+  /** Selects the whole text of `testId` and copies it as the user would. */
+  const copied = async (testId: string) => {
+    await expect(page.getByTestId(testId).locator('.cut-lost')).not.toHaveCount(0);
+    await app!.evaluate(({ clipboard }) => clipboard.writeText('before'));
+    await page.getByTestId(testId).evaluate((el) => getSelection()!.selectAllChildren(el));
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.copy());
+    await expect.poll(() => app!.evaluate(({ clipboard }) => clipboard.readText())).not.toBe('before');
+    return app!.evaluate(({ clipboard }) => clipboard.readText());
+  };
+  await showView('snippet');
+  await page.locator('[data-testid="seo-serp-device"][data-device="both"]').click();
+  expect(await copied('seo-serp-desktop-title')).toBe(WIDE_TITLE);
+  expect(await copied('seo-serp-mobile-description')).toBe(DESCRIPTION);
+  await railItem('on-page').click();
+  expect(await copied('seo-fact-title-value')).toBe(WIDE_TITLE);
+  expect(await copied('seo-fact-description-value')).toBe(DESCRIPTION);
+  // Assistive technology still hears it.
+  await expect(page.getByTestId('seo-fact-title-value')).toContainText('Not shown: ');
+});
+
 test('serp-preview-schema-facts-and-variants', async () => {
   await openContent(`${site.origin}/guides/sencha`);
   await showView('snippet');

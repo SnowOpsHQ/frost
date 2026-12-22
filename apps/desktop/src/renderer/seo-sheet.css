@@ -322,6 +322,11 @@
   color: var(--warn-ink);
 }
 
+/* frost's own words in the page's text: said, never selected or copied. */
+.cut-said {
+  user-select: none;
+}
+
 s.cut-lost {
   border-inline-start: 0;
   border-radius: var(--r-xs);
@@ -389,6 +394,7 @@ s.cut-lost {
 /* Each check keeps its place; its worst result is a shape and a height as well as a colour. */
 .result-strip {
   display: flex;
+  align-items: center;
   gap: 2px;
 }
 
@@ -419,7 +425,6 @@ s.cut-lost {
   box-sizing: border-box;
   height: 18px;
   border-radius: calc(var(--r-xs) - 1px);
-  background: var(--track);
   forced-color-adjust: none;
 }
 
@@ -443,14 +448,14 @@ s.cut-lost {
   background: transparent;
 }
 
-/* The compact strip (AI readiness): a check passed is a filled mark, since nothing else there is. */
+/* The compact strip (AI readiness). */
 .result-strip[role='img'] .result-mark {
   width: 14px;
   height: 10px;
 }
 
-.result-strip[role='img'] .result-mark[data-status='pass'] {
-  background: var(--text-muted);
+.result-strip[role='img'] .result-mark[data-status='info'] {
+  height: 6px;
 }
 
 /* ---- Overview's summary -------------------------------------------------------------------- */
@@ -528,6 +533,14 @@ s.cut-lost {
   height: 8px;
 }
 
+/* A pass is a low bar in every strip and in the legend: an error's block differs without its colour too. */
+.result-mark[data-status='pass'],
+.result-strip[role='img'] .result-mark[data-status='pass'],
+.overview-legend .result-mark[data-status='pass'] {
+  height: 4px;
+  background: var(--text-faint);
+}
+
 .overview-ai {
   margin-top: var(--space-4);
   padding-top: var(--space-4);
@@ -562,6 +575,20 @@ s.cut-lost {
 
   .sheet-section-body {
     padding: 0 var(--space-3) var(--space-3);
+  }
+}
+
+/* The Audit button while an audit runs (aria-disabled, still focusable): shown by colour, as .tool:disabled. */
+.tool.sheet-audit[aria-disabled='true'] {
+  background: transparent;
+  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  .tool.sheet-audit[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
   }
 }
 

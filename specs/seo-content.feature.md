@@ -206,11 +206,14 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
 - **Four views (surface polish).** The panel's tools are Preview, Query, Phrases and Readability: one shows
   at a time, picked in a segmented control at the top (group "Writing tools"), so each opens without
   scrolling. All four stay mounted, so a draft, a device or a phrase length outlives a switch. The panel
-  opens on Preview; On-Page's "Open Content" opens it on Phrases, and "Set target query…" on Query. The AI
+  opens on Preview; On-Page's "Open Content" opens it on Phrases, and "Set target query…" on Query. The view
+  the reader picked stays while the page shows, also after an audit or a visit to another panel. The AI
   checks' row and "Local notes and drafts" stay under every view.
 - **The words a result drops stay in the preview**, struck through on `--warn-soft` and said to assistive
-  technology ("Not shown:"), under a line saying on which device they do not show. One device shows at a
+  technology ("Not shown:", which no copy holds), under a line saying on which device they do not show. One device shows at a
   time (the one that cuts the description first), or both.
+- **A draft keeps the focus.** New draft moves it to the new draft's title, Delete draft to the snippet shown
+  next ("This page"), or to New draft once no draft is left. Clearing the target query leaves it in the field.
 - **One ruler per text.** The description's shows its width against the mobile and the desktop limit, the
   title's against its one limit, on the same scale. Limits are approximate, and the panel says so.
 - **Preview options** (a closed row under the evidence) holds the result format, the parts shown, the
@@ -224,6 +227,10 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
   fits marks nothing.
 - **Scenario: four-views** (`content-panel.test.ts`) — one view shows at a time, each control pressed
   with it; the route's destination and a target query request pick theirs, the request focusing the field.
+- **Scenario: content-view-outlives-an-audit** (`seo-sheet-state.test.ts`) — the picked view shows after an
+  audit; On-Page's "Open Content" still leads to Phrases.
+- **Scenario: drafts-keep-the-focus** (`content-panel.test.ts`) — to the last free slot and back to none.
+- **Scenario: clearing-the-query-keeps-the-focus** (`content-panel.test.ts`) — the field has it, empty.
 - **Scenario: preview-options** (`content-panel.test.ts`) — the closed row names the format; a format
   without markup is disabled with its reason in words.
 - **Scenario: trail-crumbs** — the preview's address line as its crumbs, each but the last holding its `›`

@@ -8,6 +8,7 @@ import { exportStatus } from '../../export-palette';
 import { CopyIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { formatCount, isolatedTooltip, type LengthIndicator } from '../../seo-view';
+import { tagNotRead } from '../../overview-view';
 import { cutWords, onPageAnswers, readScope } from '../../sheet-view';
 import { StatusMark } from '../StatusMark';
 import { auditRef, Flash, HighlightToggle, useFlash } from './actions';
@@ -28,11 +29,11 @@ const VERDICT: Readonly<Record<LengthIndicator, { readonly label: string; readon
 };
 
 /** A field of the search result: its verdict beside its name, its text with the words a result drops marked, and one line of numbers. */
-function Measured({ label, kind, value, total, min, max, cut, mobile, testId }: { readonly label: string; readonly kind: 'title' | 'description'; readonly value: SeoAudit['page']['title']; readonly total: number; readonly min: number; readonly max: number; readonly cut: SnippetCut | null; readonly mobile?: SnippetCut | null; readonly testId: string }) {
+function Measured({ label, kind, unread, value, total, min, max, cut, mobile, testId }: { readonly label: string; readonly kind: 'title' | 'description'; /** The page has it, past frost's time limit. */ readonly unread: boolean; readonly value: SeoAudit['page']['title']; readonly total: number; readonly min: number; readonly max: number; readonly cut: SnippetCut | null; readonly mobile?: SnippetCut | null; readonly testId: string }) {
   const text = value?.text ?? '';
   // Characters are counted against the guide range; "too long" is the width (Phase 2.5 Task 3, seo-content.spec.ts).
   const indicator = snippetIndicator(value?.length ?? null, cut, minSnippetWidth(kind));
-  const verdict = mobile?.truncated && indicator !== 'long' ? ({ label: 'Cut off on mobile', tone: 'warning' } as const) : VERDICT[indicator];
+  const verdict = unread ? ({ label: 'Not read', tone: 'warning' } as const) : mobile?.truncated && indicator !== 'long' ? ({ label: 'Cut off on mobile', tone: 'warning' } as const) : VERDICT[indicator];
   const dropped = cutWords(text, mobile?.truncated ? mobile : cut);
   return (
     <div className="sheet-field" data-testid={testId}>
@@ -45,7 +46,7 @@ function Measured({ label, kind, value, total, min, max, cut, mobile, testId }: 
       </div>
       {text === '' ? (
         <span className="seo-missing" data-testid={`${testId}-value`} data-missing="true">
-          {total === 0 ? 'Missing' : 'Empty'}
+          {unread ? 'Not read' : total === 0 ? 'Missing' : 'Empty'}
         </span>
       ) : (
         <bdi className="seo-page-text sheet-field-value" data-kind={kind} dir="auto" title={isolatedTooltip(text)} data-testid={`${testId}-value`}>
@@ -65,6 +66,15 @@ function Measured({ label, kind, value, total, min, max, cut, mobile, testId }: 
       </p>
     </div>
   );
+}
+
+/** Why the outline has fewer headings than the page: a full list, a page read in part, or hidden ones, which are never listed. */
+function headingsLeftOut(page: SeoAudit['page']): string {
+  const total = formatCount(page.headingTotal);
+  if (page.headings.length >= SNAPSHOT_LIMITS.maxHeadings) return `Showing the first ${formatCount(page.headings.length)} of ${total} headings, hidden ones included.`;
+  if (page.partial) return `The page has ${total} ${page.headingTotal === 1 ? 'heading' : 'headings'}, not all of them read.`;
+  const hidden = page.headingTotal - page.headings.length;
+  return `${formatCount(hidden)} hidden ${hidden === 1 ? 'heading is' : 'headings are'} not listed.`;
 }
 
 function Addresses({ url, canonical }: Pick<SeoAudit['page'], 'url' | 'canonical'>) {
@@ -126,8 +136,8 @@ export function OnPage({
     <div className="seo-onpage" data-testid="seo-onpage">
       <SheetCard>
         <SheetSection title="Search appearance" answer={answers.search} open testId="seo-search-section">
-          <Measured label="Title" kind="title" value={page.title} total={page.titleTotal} min={TITLE_MIN_CHARS} max={TITLE_MAX_CHARS} cut={title} testId="seo-fact-title" />
-          <Measured label="Meta description" kind="description" value={page.description} total={page.descriptionTotal} min={DESCRIPTION_MIN_CHARS} max={DESCRIPTION_MAX_CHARS} cut={descriptionDesktop} mobile={descriptionMobile} testId="seo-fact-description" />
+          <Measured label="Title" kind="title" unread={tagNotRead(page, page.title, page.titleTotal)} value={page.title} total={page.titleTotal} min={TITLE_MIN_CHARS} max={TITLE_MAX_CHARS} cut={title} testId="seo-fact-title" />
+          <Measured label="Meta description" kind="description" unread={tagNotRead(page, page.description, page.descriptionTotal)} value={page.description} total={page.descriptionTotal} min={DESCRIPTION_MIN_CHARS} max={DESCRIPTION_MAX_CHARS} cut={descriptionDesktop} mobile={descriptionMobile} testId="seo-fact-description" />
           {descriptionMobile?.truncated && (
             <div className="sheet-next">
               <span className="sheet-next-why">
@@ -143,7 +153,7 @@ export function OnPage({
 
         <SheetSection title="Headings" answer={answers.headings} open testId="seo-headings-section">
           {page.headings.length === 0 ? (
-            <p className="seo-empty-line">No headings{readScope(page) || ' on this page'}.</p>
+            <p className="seo-empty-line">{page.headingTotal === 0 ? `No headings${readScope(page) || ' on this page'}.` : page.partial ? 'Headings not read.' : 'No visible headings on this page.'}</p>
           ) : (
             <>
               <div className="sheet-tools">
@@ -184,7 +194,7 @@ export function OnPage({
               </ol>
             </>
           )}
-          {page.headingTotal > page.headings.length ? <p className="seo-note">Showing the first {formatCount(page.headings.length)} of {formatCount(page.headingTotal)} headings.</p> : null}
+          {page.headingTotal > page.headings.length ? <p className="seo-note">{headingsLeftOut(page)}</p> : null}
         </SheetSection>
 
         <SheetSection title="URL and indexing" answer={answers.url} testId="seo-url-section">
@@ -198,10 +208,14 @@ export function OnPage({
 
         <SheetSection title="Content" answer={answers.content} testId="seo-content-section">
           <div className="sheet-next">
-            <span>
-              <strong data-testid="seo-fact-words">{formatCount(page.wordCount)}</strong>
-              {page.textTruncated && '+'} words of text
-            </span>
+            {page.wordCount === 0 && page.textTruncated ? (
+              <span>Words not counted</span>
+            ) : (
+              <span>
+                <strong data-testid="seo-fact-words">{formatCount(page.wordCount)}</strong>
+                {page.textTruncated && '+'} words of text
+              </span>
+            )}
             <button type="button" className="panel-button" data-testid="seo-jump-content" onClick={(e) => shortcut('content', e.currentTarget, 'seo-content-ngrams')}>
               Open Content
             </button>
@@ -210,15 +224,19 @@ export function OnPage({
 
         <SheetSection title="Links" answer={answers.links} testId="seo-links-section">
           <p data-testid="seo-links-total">
-            {page.links.analysed < page.links.total
+            {page.links.analysed > 0 && page.links.analysed < page.links.total
               ? `First ${formatCount(page.links.analysed)} of ${formatCount(page.links.total)} links analysed.`
               : `${formatCount(page.links.total)} links on the page.`}
           </p>
           <div className="sheet-next">
-            <span>
-              <strong data-testid="seo-links-internal">{formatCount(page.links.internal)}</strong> internal · <strong data-testid="seo-links-external">{formatCount(page.links.external)}</strong> external ·{' '}
-              <strong data-testid="seo-links-nofollow">{formatCount(page.links.nofollow)}</strong> nofollow · <strong data-testid="seo-links-other">{formatCount(page.links.other)}</strong> other
-            </span>
+            {page.links.analysed === 0 && page.links.total > 0 ? (
+              <span>Not read</span>
+            ) : (
+              <span>
+                <strong data-testid="seo-links-internal">{formatCount(page.links.internal)}</strong> internal · <strong data-testid="seo-links-external">{formatCount(page.links.external)}</strong> external ·{' '}
+                <strong data-testid="seo-links-nofollow">{formatCount(page.links.nofollow)}</strong> nofollow · <strong data-testid="seo-links-other">{formatCount(page.links.other)}</strong> other
+              </span>
+            )}
             <button type="button" className="panel-button" data-testid="seo-jump-links" onClick={(e) => shortcut('links', e.currentTarget, 'seo-links-search')}>
               Open Links
             </button>
@@ -230,9 +248,13 @@ export function OnPage({
             <strong data-testid="seo-images-total">{formatCount(page.images.total)}</strong> {page.images.total === 1 ? 'image' : 'images'} on the page
           </p>
           <div className="sheet-next">
-            <span>
-              <strong data-testid="seo-images-missing-alt">{formatCount(page.images.missingAlt)}</strong> missing alt text among {formatCount(page.images.analysed)} checked images
-            </span>
+            {page.images.analysed === 0 && page.images.total > 0 ? (
+              <span>Alt text not checked</span>
+            ) : (
+              <span>
+                <strong data-testid="seo-images-missing-alt">{formatCount(page.images.missingAlt)}</strong> missing alt text among {formatCount(page.images.analysed)} checked images
+              </span>
+            )}
             <button type="button" className="panel-button" data-testid="seo-jump-images" onClick={(e) => shortcut('images', e.currentTarget, 'seo-images-shown')}>
               Open Images
             </button>

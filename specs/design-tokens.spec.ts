@@ -520,6 +520,7 @@ export const FORCED_COLOURS_BUSY = [
     why: 'a disabled primary Settings button',
   },
   // The browser chrome: a disabled tool (Back, Forward, Reload with no page) is --text-faint at half strength, where it faded.
+  { stylesheet: 'seo-sheet.css', loadsBefore: ['styles.css'], element: ['.tool', '.sheet-audit.tool', ".tool.sheet-audit[aria-disabled='true']"], why: 'the SEO Sheet\'s Audit button while an audit runs (aria-disabled, still focusable)' },
   { stylesheet: 'styles.css', element: ['.tool', '.tool:disabled'], why: 'a disabled toolbar tool (Back or Forward with nowhere to go)' },
   { stylesheet: 'styles.css', element: ['.prompt-button', '.prompt-button:disabled'], why: 'the permission prompt\'s Allow and Block before they arm, and once answered' },
   { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-disabled='true']"], why: 'a status bar button with nothing to do (the zoom at its end, Run the audit again while it is asked)' },
@@ -707,7 +708,7 @@ export const FORCED_COLOURS_KEPT = [
   },
   { stylesheet: 'surfaces.css', element: ['.status-mark', ".status-mark[data-status='unchecked']"], why: 'the shared status mark (Overview\'s checks by category): not checked (a dashed ring)' },
   // The result strip's marks (specs/surface-parts.feature.md, Result strip): shape and height say the same.
-  { stylesheet: 'seo-sheet.css', element: ['.result-mark'], why: 'a result strip\'s mark, passed (a quiet block)' },
+  { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='pass']"], why: 'a result strip\'s mark, passed (a low bar)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='error']"], why: 'a result strip\'s mark, an error (a filled block)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='warning']"], why: 'a result strip\'s mark, a warning (a tall ring)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='info']"], why: 'a result strip\'s mark, a notice (a short ring)' },
@@ -2881,6 +2882,7 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'devtools.css', element: ['.devtools-row-button', '.devtools-row-button:focus-visible'], why: 'a DevTools drawer row\'s button, focused' },
   { stylesheet: 'devtools.css', element: ['.devtools-search', '.devtools-search:focus-visible'], why: 'the DevTools drawer\'s search, focused' },
   { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']", '.tool:focus-visible'], why: 'the Issues details\' Previous or Next at an end of the list, focused' },
+  { stylesheet: 'seo-sheet.css', loadsBefore: ['styles.css'], element: ['.tool', '.sheet-audit.tool', ".tool.sheet-audit[aria-disabled='true']", '.tool:focus-visible'], why: 'the SEO Sheet\'s Audit button while an audit runs, focused' },
   { stylesheet: 'devtools.css', element: ['.devtools-toolbar select', '.devtools-toolbar select:focus-visible'], why: 'the DevTools drawer\'s filters, focused' },
   { stylesheet: 'styles.css', element: ['.history-search', '.history-search:focus-within'], why: 'History\'s search, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.history-clear', '.history-clear:hover', '.history-clear:focus-visible'], why: 'History\'s Clear, focused and hovered' },

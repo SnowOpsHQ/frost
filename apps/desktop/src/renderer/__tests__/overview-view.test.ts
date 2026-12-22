@@ -1,6 +1,7 @@
 // Acceptance: specs/seo-sidebar.feature.md (Overview and On-Page)
 import { expect, test } from 'vitest';
 import type { SeoAudit } from '@app/seo-core';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { SEO_CATEGORIES, type SeoCategory, type SeoSeverity } from '@app/specs/seo-rules.spec';
 import type { A11yView } from '../compliance-view';
 import { checkAreas, checkLegend } from '../overview-view';
@@ -31,15 +32,42 @@ test('check-areas-not-run', () => {
   expect(area(audit(), idle, 'accessibility')).toMatchObject({ status: 'unchecked', result: 'Not run' });
   expect(checkLegend(checkAreas(audit(), idle))).toEqual([{ status: 'pass', text: '18 passed' }, { status: 'unchecked', text: '1 not run' }]);
   const blind = { ...audit(), performance: null, javascript: { status: 'unavailable' }, compliance: { security: { headersKnown: false } } } as unknown as SeoAudit;
-  expect(['performance', 'javascript', 'security'].map((id) => area(blind, DONE, id as SeoCategory))).toMatchObject([
+  expect(['indexability', 'performance', 'javascript', 'security'].map((id) => area(blind, DONE, id as SeoCategory))).toMatchObject([
+    { status: 'unchecked', result: 'Headers not read' },
     { status: 'unchecked', result: 'Not measured' },
     { status: 'unchecked', result: 'Not available' },
     { status: 'unchecked', result: 'Headers not read' },
   ]);
   expect(area(audit({ javascript: { status: 'pending' } }), DONE, 'javascript').result).toBe('Checking…');
+  // A served page cut short is not compared (no JavaScript rule runs), though its report is ready.
+  for (const status of ['ready', 'identical']) {
+    expect(area(audit({ javascript: { status, partial: true } }), DONE, 'javascript')).toMatchObject({ status: 'unchecked', result: 'Partial' });
+    expect(area(audit({ javascript: { status, partial: false } }), DONE, 'javascript')).toMatchObject({ status: 'pass', notRun: null });
+  }
   // Several reasons: the legend counts them together, and does not call them passes.
-  expect(checkLegend(checkAreas(blind, idle))).toEqual([{ status: 'pass', text: '15 passed' }, { status: 'unchecked', text: '4 not complete' }]);
+  expect(checkLegend(checkAreas(blind, idle))).toEqual([{ status: 'pass', text: '14 passed' }, { status: 'unchecked', text: '5 not complete' }]);
   // What it did find still shows, with the reason beside it.
   const partly = { ...blind, findings: [{ category: 'security', severity: 'error' }] } as unknown as SeoAudit;
   expect(area(partly, DONE, 'security')).toMatchObject({ status: 'error', result: 'Headers not read · 1 error' });
+});
+
+// Lists cut at their limit, a page read in part and an unread robots.txt: found clean so far is not a pass.
+test('check-areas-read-in-part', () => {
+  const page = (changes: object) => ({ ...audit(), page: { ...audit().page, ...changes } }) as unknown as SeoAudit;
+  const notPassed = (value: SeoAudit) => checkAreas(value, DONE).filter((entry) => entry.status !== 'pass').map((entry) => `${entry.id}: ${entry.result}`);
+  expect(notPassed(audit())).toEqual([]);
+  expect(notPassed(page({ images: { analysed: 500, total: 900, missingAlt: 0 }, links: { ...audit().page.links, analysed: 1_000, total: 4_000 } }))).toEqual(['images: Partial', 'links: Partial']);
+  // Hidden headings are not checked on purpose; a full list may leave visible ones out.
+  expect(notPassed(page({ headingTotal: 3 }))).toEqual([]);
+  expect(notPassed(page({ headings: Array.from({ length: SNAPSHOT_LIMITS.maxHeadings }, () => ({ level: 2, text: 'Heading' })), headingTotal: 900 }))).toEqual(['headings: Partial']);
+  // The head is read first: only what is missing from it was not read.
+  expect(notPassed(page({ partial: true }))).toEqual(['headings: Partial', 'hreflang: Partial', 'content: Partial', 'schema: Partial']);
+  expect(notPassed(page({ partial: true, title: null, titleTotal: 1, description: null, descriptionTotal: 1, canonical: null, canonicalTotal: 1, robots: null }))).toEqual([
+    'title: Partial', 'meta-description: Partial', 'headings: Partial', 'canonical: Partial', 'indexing: Partial', 'hreflang: Partial', 'content: Partial', 'schema: Partial',
+  ]);
+  expect(notPassed({ ...audit(), schema: { partial: true } } as unknown as SeoAudit)).toEqual(['schema: Partial']);
+
+  const robots = (value: unknown) => ({ ...audit(), indexability: { ...audit().indexability, robots: value } }) as unknown as SeoAudit;
+  expect(notPassed(robots({ outcome: 'pending', agents: [] }))).toEqual(['indexability: Checking…']);
+  expect(notPassed(robots(null))).toEqual(['indexability: robots.txt not read']);
 });

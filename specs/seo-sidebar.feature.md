@@ -165,9 +165,14 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   AI-readiness row. A mark moves to its row in the Checks list at the end of the panel.
 - An area whose check did not run is dashed, and the legend counts it apart from the passes: Accessibility
   until its test ran whole ("Not run", "Checking…", "Partial"), JavaScript while the served HTML is
-  read or could not be ("Checking…", "Not available"), Page speed with no measurement ("Not measured"),
-  Security with no response headers ("Headers not read"). Findings such an area has already win over that,
-  and both are said.
+  read, could not be, or was cut short, when no rule compares it ("Checking…", "Not available", "Partial"), Page
+  speed with no measurement ("Not measured"), Security with no response headers ("Headers not read"),
+  Indexability while robots.txt is read, or without it or the headers ("Checking…", "robots.txt not read",
+  "Headers not read"). An area checked on a part of its data is "Partial": Images, Links and Headings with a list
+  cut at its limit, and on a page past frost's time limit also Content, Structured data, hreflang and any
+  head tag the page has that was not read. Findings such an area has already win over that, and both are said.
+- "Every on-page check passed." stands only with all 19 areas passed; else, with nothing to fix, it is "No errors
+  or warnings." The search preview says a title or description was not read rather than missing.
 - Then the findings: every error and warning visible in ranked order, "Highlight" (everything) at the
   right of the "N to fix" line, and the first one open on its fix, its "Open in …" button and "Why and
   evidence" (reason, facts and samples) in one row. An open finding is one card. The notices disclosure
@@ -268,12 +273,19 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - **Scenario: check-areas-worst-first** — each area's worst severity, its counts in words, and the legend:
   only the counts there are, adding up to the 19 areas.
 - **Scenario: check-areas-not-run** — an area whose check did not run is `unchecked` with its reason, never
-  a pass; findings it has still show, with the reason beside them.
+  a pass; findings it has still show, with the reason beside them. A ready JavaScript report on a served page
+  cut short is "Partial".
+- **Scenario: check-areas-read-in-part** — a list cut at its limit, a page read in part and an unread robots.txt
+  are not passes; hidden headings alone are no reason, nor is a head tag that was read.
+- **Scenario: all-clear-only-when-every-area-ran** — "Every on-page check passed." needs every area passed.
+- **Scenario: preview-does-not-call-an-unread-tag-missing** — "(title not read)", "Meta description not read."
 - **Scenario: strip-jumps-to-the-check** — a mark moves focus to its row in the Checks list.
 - **Scenario: first-finding-starts-open** — the worst finding is open on its fix, and a click closes it; with
   nothing to fix, or only notices, none is.
 - **Scenario: on-page-sections-answer** — the six rows in order, the first two open, each with its answer;
   a description cut on mobile has the dropped words marked and the verdict "Cut off on mobile".
+- **Scenario: on-page-evidence-says-what-was-not-read** — under the answers too: hidden headings are said to be
+  left out, "Showing the first 300 of 900" is only for a full list, and what was not read is not a zero.
 
 ## Resize and pins (Phase 11 Task 10, Decision 12; `renderer/__tests__/sidebar-layout.test.ts`)
 Spec: `SIDEBAR_PANEL_WIDTH_RANGE`, `SIDEBAR_WIDTH_STORAGE_KEY`, `SIDEBAR_PINS_STORAGE_KEY`,
