@@ -126,6 +126,7 @@ the Settings section), registered from `components/seo/AiChecksCard.tsx`.
   note; queued; checking; a result; each unavailable reason has its own words (`not-anonymous` explains
   that nothing was sent). Turning `off` while a check is queued collapses the card to its line as main
   answers.
+- `check-keeps-focus` — the button goes while the check runs: focus stays on its card.
 - `labelled-ai-judgment` — the card and the Quality row show the model's answer only under the label,
   and no model text in any other state.
 - `model-text-inert` — a quality reason or suggested target holding markup, a link, a `javascript:` URL

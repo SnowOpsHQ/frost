@@ -210,6 +210,8 @@ On a result page (a `pending`, `ready` or `unreadable` reading with search param
 shows an **Open in** row under the search tools, and the editor shows the same row: one button per
 `AI_SEARCH_DESTINATIONS` entry (Perplexity, ChatGPT, Google AI Mode), with `AI_DESTINATION_NOTE`
 stated beside it before any click. The palette offers the same, asking first with the note.
+- **Scenario: open-in-keeps-focus** (`renderer/__tests__/open-in-ai.test.ts`) — while main answers, the buttons are
+  `aria-disabled` and guarded, never `disabled`, so the one pressed keeps focus and nothing is opened twice.
 - **The tab's own search, and the one the user saw.** A button or palette action calls `serp.openDestination`
   with the destination id, the page (`page-ref.feature.md`) and the search the button or the question was
   about. Main only compares those two with what the tab shows now, and refuses when either differs. It reads the tab's SERP state, takes its `params.query`, builds the URL

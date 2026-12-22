@@ -713,12 +713,12 @@ export type RenderChangeKey = (typeof RENDER_CHANGE_KEYS)[number];
 export const RENDER_CHANGE_NOTES = {
   device: 'The page is laid out at this size.',
   crawler: 'Only the user agent changes. Requests still come from your network and frost renders the page.',
-  mobile: 'The page is told this is a mobile browser.',
+  mobile: 'Pages are told this is a mobile browser.',
   /** Before the custom user agent itself. */
   custom: 'This tab says it is:',
   network: 'Loading is slowed to this speed.',
   offline: 'Pages load as if there were no network.',
-  javascript: 'The page’s scripts don’t run.',
+  javascript: 'Pages load without running their scripts.',
   cache: 'Files are fetched again, not read from the cache.',
   css: 'The top page’s stylesheets are off. Inline styles and frames keep theirs.',
   cookies: 'This tab sends none and keeps none, with exceptions. Slightly slows loading in all tabs.',

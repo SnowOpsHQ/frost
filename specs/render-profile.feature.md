@@ -218,6 +218,9 @@ for the control to sit where the reference's "Location ▾" does.
   (e2e `notes-row-never-widens-the-page-sheet`)
 - **Opened and closed** by the status bar's chip (above), and closed by its own close button at its
   end (`render-notes-close`, "Close render notes"), which hands focus to the chip. (`notes-close-button-closes-the-row`)
+- **Focus.** A focused control that goes, by its own click or not (the page reloaded, a change was turned off, the
+  profile was cleared, another tab, fullscreen), hands focus to the open row's close button, else to the chip, else to the
+  render control. (`notes-row-keeps-focus`)
 - **Open state** is kept per tab in the chrome and forgotten when the tab closes. The row opens by
   itself only when cookies off or one of the two failures (`RENDER_NOTES_THAT_OPEN`) starts to apply
   to a tab: absent before, present now, also for a tab in the background (its row is open when it is
@@ -252,7 +255,8 @@ for the control to sit where the reference's "Location ▾" does.
   (`setTabOverrides`), closes and returns focus to the address bar's render control. Cancel and Esc
   close without applying and return focus to it. (e2e `custom-field-set-cancel-escape`)
 - **It ends** without applying when another tab becomes active, the tab closes or it goes into HTML
-  fullscreen. (`the-field-ends-on-tab-change-close-or-fullscreen`)
+  fullscreen. (`the-field-ends-on-tab-change-close-or-fullscreen`) Focus that was in it goes to the render control;
+  focus elsewhere is left alone. (`custom-field-keeps-focus`)
 
 ## Recorded with audits
 - Every audit records the profile its extraction ran under (`seo.getAudit`'s ready answer,

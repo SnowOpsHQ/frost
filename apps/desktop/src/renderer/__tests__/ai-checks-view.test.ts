@@ -313,6 +313,17 @@ describe('AI checks: the Overview card and the Quality row', () => {
 
   // Phase 9 Task 12 (found end to end): a ChatGPT plan model is named as the account lists it, as the
   // Settings section's cost note names it, never by its raw id.
+  test('check-keeps-focus', async () => {
+    // The button goes while the check runs: focus stays on its card.
+    fake.state = aiState({ status: 'idle' });
+    await showCard();
+    byTest('ai-checks-check')!.focus();
+    await click(byTest('ai-checks-check'));
+    await push(aiState({ status: 'checking' }));
+    expect(byTest('ai-checks-check')).toBeNull();
+    expect(document.activeElement).toBe(byTest('ai-checks-card'));
+  });
+
   test('chatgpt-plan-model-named-from-the-account-list', async () => {
     const plan = { route: 'chatgpt', modelId: 'chatgpt/gpt-e2e' } as const;
     fake.agent = agentState({ setup: agentSetup({ route: 'chatgpt', modelId: plan.modelId, chatgpt: { account: { state: 'signed-in', acknowledged: true }, models: [{ id: plan.modelId, label: 'GPT E2E' }] } as never }) });

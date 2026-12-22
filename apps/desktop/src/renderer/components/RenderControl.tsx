@@ -30,6 +30,7 @@ import {
   type RenderNotesToggle,
 } from '@app/specs/render-profile.spec';
 import { BlockedIcon, ChevronIcon, CloseIcon, CodeIcon, GlobeIcon, LocationIcon, PinIcon, ReloadIcon, RobotIcon, SpeedIcon, ThemeIcon, WarningGlyph } from '../icons';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { actions } from '../ipc';
 import {
   consumeRenderCustomRequest,
@@ -171,17 +172,27 @@ const LIMITS_ID = 'render-notes-full';
 /**
  * The notes row under the page header: what this tab pretends, a cell per change; the full notes behind a
  * disclosure; Reload to apply while one is needed; and a close button at its end, which gives focus to the
- * status bar's render chip. `hidden` while closed.
+ * status bar's render chip. `hidden` while closed. A focused control that goes, with the row or on its own (the page
+ * reloaded, the last change was turned off, another tab), hands focus to the open row's close button, else to
+ * the chip, else to the render control.
  */
 export function RenderNotes({ tab, notes }: { readonly tab: RenderControlTab | undefined; readonly notes: RenderNotesToggle }) {
-  if (!tab || tab.fullscreen !== null || renderChanges(tab).length === 0) return null;
-  return <NotesRow key={tab.id} tab={tab} notes={notes} />;
+  const slot = useRef<HTMLDivElement>(null);
+  useFocusKept(slot, () => slot.current?.querySelector<HTMLElement>(':scope > :not([hidden]) .render-notes-close') ?? renderNotesChip() ?? document.querySelector<HTMLElement>(`.${RENDER_MENU_BUTTON_CLASS}`));
+  return (
+    // Always there, and no box of its own: it outlives the row to notice that a focused control went.
+    <div ref={slot} className="render-notes-slot">
+      {!tab || tab.fullscreen !== null || renderChanges(tab).length === 0 ? null : <NotesRow key={tab.id} tab={tab} notes={notes} />}
+    </div>
+  );
 }
+
+/** The status bar's chip that opens the row, while there is one. */
+const renderNotesChip = () => document.querySelector<HTMLElement>(`[aria-controls="${RENDER_NOTES_ID}"]`);
 
 function NotesRow({ tab, notes }: { readonly tab: RenderControlTab; readonly notes: RenderNotesToggle }) {
   const [limits, setLimits] = useState(false);
   const full = useRef<HTMLUListElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
   const list = renderNotes(tab);
   const failures = list.filter((note) => note.tone === 'danger');
   const limited = list.filter((note) => note.tone !== 'danger' && note.key !== 'pinned');
@@ -191,12 +202,7 @@ function NotesRow({ tab, notes }: { readonly tab: RenderControlTab; readonly not
   }, [limits]);
   const close = (): void => {
     if (notes.open) notes.toggle();
-    document.querySelector<HTMLElement>(`[aria-controls="${RENDER_NOTES_ID}"]`)?.focus();
-  };
-  const reload = (): void => {
-    void actions.reload();
-    // The button goes once the reload applies the profile: focus stays in the row.
-    closeButton.current?.focus();
+    renderNotesChip()?.focus();
   };
   return (
     <section id={RENDER_NOTES_ID} className="render-notes" data-testid={IDS.notes} aria-label={RENDER_NOTES_LABEL} hidden={!notes.open} tabIndex={0}>
@@ -260,11 +266,11 @@ function NotesRow({ tab, notes }: { readonly tab: RenderControlTab; readonly not
         ) : null}
         <span className="render-notes-end">
           {renderNeedsReload(tab) ? (
-            <button type="button" className="render-button render-button-primary" data-testid={IDS.notesReload} onClick={reload}>
+            <button type="button" className="render-button render-button-primary" data-testid={IDS.notesReload} onClick={() => void actions.reload()}>
               {RELOAD_TO_APPLY_LABEL}
             </button>
           ) : null}
-          <button ref={closeButton} type="button" className="tool render-notes-close" data-testid={IDS.notesClose} aria-label={RENDER_NOTES_CLOSE_LABEL} title={RENDER_NOTES_CLOSE_LABEL} onClick={close}>
+          <button type="button" className="tool render-notes-close" data-testid={IDS.notesClose} aria-label={RENDER_NOTES_CLOSE_LABEL} title={RENDER_NOTES_CLOSE_LABEL} onClick={close}>
             <CloseIcon />
           </button>
         </span>

@@ -4,6 +4,7 @@ import { UPDATE_BAR_LABELS, UPDATE_PALETTE_LABELS, UPDATE_PALETTE_MESSAGES, type
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
 import type { ReleaseNote } from '@app/specs/whats-new.schema';
 import { onHelpSheetRequest, requestHelpSheet, takeReleaseNotesRequest } from '../help-palette';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { updateActions, useUpdateSnapshot } from '../hooks/useUpdate';
 import { CopyIcon, FrostAppIcon } from '../icons';
 import { ipc } from '../ipc';
@@ -100,6 +101,8 @@ export function AboutContent() {
     };
   }, []);
   const ready = state !== null && releases !== undefined;
+  // Skip and Release notes go with the offer, whoever ends it: focus moves to the button that stays.
+  useFocusKept(updates, () => primaryButton.current, ready);
   // In a narrow window Updates is below the version card: the notes asked for come into view.
   useEffect(() => {
     if (ready && notesAsked > 0) updates.current?.scrollIntoView({ block: 'start' });
@@ -149,11 +152,7 @@ export function AboutContent() {
                 </button>
                 {view.kind === 'available' && view.canSkip && (
                   <button type="button" className="update-button" data-testid="update-skip" aria-disabled={busy}
-                    onClick={(event) => {
-                      // It goes with the offer: keep keyboard focus on the button that stays.
-                      if (document.activeElement === event.currentTarget) primaryButton.current?.focus();
-                      void act(updateActions.skip, 'Couldn’t skip this version.');
-                    }}>
+                    onClick={() => void act(updateActions.skip, 'Couldn’t skip this version.')}>
                     {UPDATE_BAR_LABELS.skip}
                   </button>
                 )}

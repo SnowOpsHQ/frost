@@ -2,6 +2,11 @@
 
 /* ---- The notes row ---- */
 
+/* It holds the row and draws nothing: the row is the page frame's own flex item. */
+.render-notes-slot {
+  display: contents;
+}
+
 /* In the page frame, under its lip and before the page column, on the frame's --bg-surface at --r-md,
    --space-1 in from the frame's sides (room for its ring); at most RENDER_NOTES_MAX_HEIGHT of the frame. The
    frame colours its border as its own edge (styles.css). Its inline size is contained: the notes wrap to the

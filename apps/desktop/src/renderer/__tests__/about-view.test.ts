@@ -109,7 +109,7 @@ test('about-updates-keep-focus', async () => {
   try {
     await show();
     const primary = button('Download');
-    // Skip goes with the offer: focus is already on the button that stays.
+    // Skip goes with the offer: focus goes to the button that stays.
     const skip = button('Skip this version');
     skip.focus();
     update.skip.mockImplementation(async () => {
@@ -119,6 +119,16 @@ test('about-updates-keep-focus', async () => {
     await act(async () => skip.click());
     expect(button('Skip this version')).toBeUndefined();
     expect(document.activeElement).toBe(primary);
+    // So it does when nothing here was pressed: a scheduled check takes the offer away.
+    for (const name of ['Skip this version', 'Release notes']) {
+      update.status = { kind: 'available', version: '1.3.0', size: 1024, required: false, notes: 'New.' };
+      await show();
+      button(name).focus();
+      update.status = { kind: 'checking' };
+      await show();
+      expect(button(name)).toBeUndefined();
+      expect(document.activeElement, name).toBe(primary);
+    }
     // The setting stays: while it saves it is guarded, not disabled.
     const automatic = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     automatic.focus();

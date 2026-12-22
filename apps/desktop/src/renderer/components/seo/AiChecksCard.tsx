@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { SeoAudit } from '@app/seo-core';
 import { AI_CHECKS_COPY as COPY } from '@app/specs/ai-checks.spec';
 import type { TabState } from '@app/specs/browser.spec';
@@ -10,6 +10,7 @@ import { aiChecksCardView, type AiChecksAction, type AiChecksCardView, type AiJu
 import { useAgentState } from '../../hooks/useAgentState';
 import { aiChecksActions, useAiChecks } from '../../hooks/useAiChecks';
 import type { ContentNotesApi } from '../../hooks/useContentNotes';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { registerPaletteActions } from '../../palette/registry';
 import { requestSettings } from '../../settings-open';
 import { PageText } from './parts';
@@ -54,8 +55,11 @@ function ActionButton({ action, tab }: { readonly action: AiChecksAction; readon
 
 /** The card's frame: its title, and `data-state` / `data-reason` for what it shows. */
 function Frame({ view, title, testId, children }: { readonly view: AiChecksCardView; readonly title: string; readonly testId: string; readonly children: ReactNode }) {
+  // Its button goes while a check runs: focus stays on the card.
+  const card = useRef<HTMLElement>(null);
+  useFocusKept(card, () => card.current);
   return (
-    <section className="seo-section ai-judgment-card" data-testid={testId} data-state={view.kind} data-reason={view.kind === 'unavailable' ? view.reason : undefined} aria-label={title}>
+    <section ref={card} tabIndex={-1} className="seo-section ai-judgment-card" data-testid={testId} data-state={view.kind} data-reason={view.kind === 'unavailable' ? view.reason : undefined} aria-label={title}>
       <header className="seo-section-head">
         <h3 className="seo-section-title">{title}</h3>
       </header>

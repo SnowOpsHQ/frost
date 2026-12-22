@@ -110,6 +110,7 @@ The renderer imports only these plain values and the schema module's types.
 ### Card (`apps/desktop/src/renderer/__tests__/gsc-inspection-card.test.ts`, jsdom, IPC faked)
 - `inspect-only-on-click` — mounting both cards calls nothing; one click sends one `gsc.inspect({ page })`
   (the fragment dropped) and both cards show the answer.
+- `inspect-keeps-focus` — the button goes while Google is asked: focus stays on its card.
 - `inspect-again-sends-fresh` — "Inspect again" sends `{ page, fresh: true }`.
 - `inspection-of-a-page-gone-by-leaves-the-entry` (`gsc-inspection-view.test.ts`) — `page-changed` gives back the earlier
   answer, or none.

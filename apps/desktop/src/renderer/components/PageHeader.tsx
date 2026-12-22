@@ -1,7 +1,8 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { PlusIcon } from '../icons';
 import { actions } from '../ipc';
+import { focusFell } from '../page-focus';
 import { focusRenderControl, RenderCustomFieldForm, RenderStatus, useRenderCustomField } from './RenderControl';
 import { TabStrip } from './TabStrip';
 
@@ -15,14 +16,19 @@ import { TabStrip } from './TabStrip';
 
 export function PageHeader({ state, tab }: { readonly state: BrowserState | null; readonly tab: TabState | undefined }) {
   const custom = useRenderCustomField(state);
-  // Set, Cancel and Esc give focus back to the address bar's render control once the field is gone.
+  const field = custom.field !== null && tab?.id === custom.field.tabId ? custom.field : null;
+  // Set, Cancel and Esc give focus back to the address bar's render control once the field is gone. So does a field
+  // that ends without them (another tab, HTML fullscreen), if focus was in it.
   const [refocus, setRefocus] = useState(false);
+  const wasOpen = useRef(false);
+  const open = field !== null;
   useLayoutEffect(() => {
-    if (!refocus || custom.field !== null) return;
+    const ended = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (open || !(refocus || (ended && focusFell()))) return;
     setRefocus(false);
     focusRenderControl(document);
-  }, [refocus, custom.field]);
-  const field = custom.field !== null && tab?.id === custom.field.tabId ? custom.field : null;
+  }, [refocus, open]);
   return (
     <div className="page-header" data-testid="page-header" data-mode={field ? 'custom' : undefined}>
       {/* Out of the flow, and mounted whatever the header holds (`render-profile.feature.md`, Announced apart). */}

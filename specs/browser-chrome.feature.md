@@ -43,6 +43,8 @@ items of one pill. In DOM, Tab and visual order (`renderer/__tests__/status-bar.
   on a finding asks for Overview; the arrow runs the audit once until main answers.
 - **Scenario: status-bar-messages** — each message replaces the page's pills; an empty tab says "Ready" and
   has no zoom.
+- **Scenario: status-bar-keeps-focus** — a load, a message, fullscreen or a change turned off takes the group or chip
+  that has focus: focus goes to the SEO Devtools switch, which is always there.
 - **Scenario: status-bar-devtools-switch** — `aria-pressed` follows the drawer; a click asks it to toggle.
 - **Scenario: status-bar-zoom-steps** — the value, the two commands, each unavailable at its end (where `stepZoom` moves
   no further, within `ZOOM_TOLERANCE`).

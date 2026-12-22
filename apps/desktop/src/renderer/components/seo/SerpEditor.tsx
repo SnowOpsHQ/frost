@@ -42,8 +42,9 @@ export function OpenInAi({ search, testId }: { readonly search: SearchShown; rea
             data-testid={`${testId}-${destination.id}`}
             aria-label={aiDestinationLabel(destination)}
             title={`${aiDestinationLabel(destination)} (${aiDestinationHost(destination)})`}
-            disabled={busy}
+            aria-disabled={busy || undefined}
             onClick={() => {
+              if (busy) return;
               setBusy(true);
               void serpActions.openDestination(search.page, destination.id, search.query).then((result) => {
                 setBusy(false);

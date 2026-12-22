@@ -175,6 +175,16 @@ describe('Search Console inspection card', () => {
     expect(cards().map((card) => card.dataset.state)).toEqual(['ok', 'ok']);
   }, 30_000);
 
+  test('inspect-keeps-focus', async () => {
+    // The button goes while Google is asked: focus stays on its card, and is not taken back later.
+    await mount(gsc());
+    fake.answer = new Promise(() => undefined);
+    button('inspect')!.focus();
+    await click(button('inspect'));
+    expect(cards()[0]!.dataset.state).toBe('inspecting');
+    expect(document.activeElement).toBe(cards()[0]);
+  }, 30_000);
+
   test('open-in-search-console-uses-main', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     await mount(gsc());

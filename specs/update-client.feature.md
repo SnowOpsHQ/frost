@@ -258,7 +258,8 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   goes with its offer, and Escape still closes the notice), else to its button in the SEO Rail, else, when a scheduled
   check takes the whole notice, to the rail's Settings gear. Focus anywhere else is left alone. An
   action that stays (Show file, Restart) is `aria-disabled` and guarded while it runs, never `disabled`. About
-  frost's Updates do the same (`about-updates-keep-focus` in `about-view.test.ts`).
+  frost's Updates do the same: Skip and Release notes go with the offer, and focus goes to the main button, which
+  stays (`about-updates-keep-focus` in `about-view.test.ts`).
 - **Scenario: update-notice-release-notes** — with signed notes, Release notes opens About frost with
   them unfolded (plain text there, as before) and in view, also where Updates is below the version card in a
   narrow window (e2e `update-available-download-verify-show`). No notes, no button.
