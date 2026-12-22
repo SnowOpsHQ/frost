@@ -18,6 +18,7 @@ import {
   CHATGPT_UI,
   CHATGPT_USAGE_URL,
 } from '@app/specs/agent-chatgpt.spec';
+import { AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { IPC_BRIDGE_KEY } from '@app/specs/ipc-transport.spec';
 import { closeApp, launchApp } from './harness';
@@ -90,13 +91,16 @@ async function send(text: string): Promise<void> {
   await expect(page.locator('[data-testid="agent-message"][data-kind="user"]').last()).toHaveText(text);
 }
 
+/** Agent settings' Model and route page: the ChatGPT account and its models are there. */
 async function openSettings(): Promise<void> {
   if (!(await page.getByTestId('agent-settings').isVisible())) await page.getByTestId('agent-settings-toggle').click();
-  await expect(page.getByTestId('agent-settings')).toBeVisible();
+  if ((await panel().getAttribute('data-view')) === 'settings') await page.getByTestId(AGENT_POLISH_TEST_IDS.modelAction).click();
+  await expect(panel()).toHaveAttribute('data-view', 'route');
 }
 
 async function openChat(): Promise<void> {
-  if (await page.getByTestId('agent-settings').isVisible()) await page.getByTestId('agent-settings-toggle').click();
+  // Back to Agent settings, then to the chat.
+  for (let step = 0; step < 2 && (await panel().getAttribute('data-view')) !== 'chat'; step += 1) await page.getByTestId(AGENT_POLISH_TEST_IDS.back).click();
   await expect(page.getByTestId('agent-input')).toBeVisible();
 }
 

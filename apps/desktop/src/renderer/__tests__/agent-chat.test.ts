@@ -13,6 +13,9 @@ import {
   AGENT_EMPTY_WORDS,
   AGENT_MESSAGE_ACTIONS,
   AGENT_SETUP_WORDS,
+  AGENT_POLISH_TEST_IDS,
+  AGENT_REASONING_LABELS,
+  AGENT_REPLY_WORDS,
   AGENT_STARTER_PROMPTS,
   AGENT_TOOL_STATUS_LABELS,
   AGENT_TRACE_INPUT_LABEL,
@@ -21,7 +24,9 @@ import {
   AGENT_TOOLBAR_WORDS,
   AGENT_TRACE_TITLES,
   AGENT_UNTRUSTED_OUTPUT_LABEL,
+  agentFindingPrompt,
 } from '@app/specs/agent-panel.spec';
+import type { SeoAudit } from '@app/seo-core';
 import type { AgentActiveChatView, AgentMessageView, AgentSendResult, AgentToolCardView } from '@app/specs/agent-session.spec';
 import { surfaceFixtureView, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { modelOptionGroups, reasoningSelect, traceIcon, traceTitle } from '../agent-view';
@@ -123,6 +128,10 @@ describe('agent chat on AI Elements', () => {
         ]),
       ]),
     );
+    // The reply is complete, so its steps are in its last line, open here: one was denied and one is an MCP server's.
+    const steps = one(AGENT_POLISH_TEST_IDS.steps)!;
+    expect(steps.getAttribute('aria-expanded')).toBe('true');
+    expect(steps.textContent).toBe(`2 steps: ${AGENT_TRACE_TITLES.page_text.done}, ${AGENT_TRACE_STATE_TITLES.denied}: Search the docs`);
     const trace = one(AGENT_CHAT_TEST_IDS.trace)!;
     expect(trace.tagName).toBe('OL');
     const rows = all('agent-tool-card', trace);
@@ -162,7 +171,14 @@ describe('agent chat on AI Elements', () => {
     await draw(chat([user('u1', 'Audit'), reply('a1', 'Here is **the** card.', [card(), surface])]));
     const message = all('agent-message').at(-1)!;
     const order = [...message.children].map((child) => (child as HTMLElement).dataset['testid']);
-    expect(order).toEqual([AGENT_CHAT_TEST_IDS.trace, 'agent-assistant-text', AGENT_CHAT_TEST_IDS.surfaces, AGENT_CHAT_TEST_IDS.footer]);
+    expect(order).toEqual(['agent-assistant-text', AGENT_CHAT_TEST_IDS.surfaces]);
+    // Complete, the reply ends in one line: its steps, folded, then Copy.
+    const steps = one(AGENT_POLISH_TEST_IDS.steps)!;
+    expect(message.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(steps.getAttribute('aria-expanded')).toBe('false');
+    expect(steps.parentElement!.contains(one(AGENT_CHAT_TEST_IDS.footer))).toBe(true);
+    click(steps);
+    await flush();
     expect(one(SURFACE_TEST_IDS.surface, one(AGENT_CHAT_TEST_IDS.surfaces)!)).not.toBeNull();
     const row = all('agent-tool-card').find((el) => el.dataset['tool'] === 'show_surface')!;
     expect(one(AGENT_CHAT_TEST_IDS.traceToggle, row)!.textContent).toContain(AGENT_TRACE_TITLES.show_surface.done);
@@ -170,6 +186,63 @@ describe('agent chat on AI Elements', () => {
     expect(one('agent-tool-output', row)).toBeNull();
     // The reply's text is Markdown.
     expect(one('agent-assistant-text')!.querySelector('strong')!.textContent).toBe('the');
+  });
+
+  test('complete-reply-leads-with-its-closing-sentence', async () => {
+    const surface = card({ callId: 'call-s', toolName: 'show_surface', label: 'Show a result card', surface: surfaceFixtureView('call-s') });
+    const turn = (streaming: boolean) => [user('u1', 'Audit'), reply('a1', 'I will read the audit.', [card()]), reply('a2', '', [surface]), reply('a3', 'Fix the title first.', [], streaming)];
+    const texts = () => all('agent-assistant-text').map((el) => el.textContent);
+    // Under way, nothing moves: the order it was written in, each message's trace over its words, no last line.
+    await draw({ ...chat(turn(true)), running: true }, true);
+    expect(texts()).toEqual(['I will read the audit.', 'Fix the title first.']);
+    expect(one(AGENT_POLISH_TEST_IDS.turn)!.dataset['complete']).toBe('false');
+    expect(all(AGENT_CHAT_TEST_IDS.trace)).toHaveLength(2);
+    expect(one(AGENT_POLISH_TEST_IDS.steps)).toBeNull();
+    // The last words are written but the turn still runs: still nothing.
+    await draw({ ...chat(turn(false)), running: true }, true);
+    expect(texts()).toEqual(['I will read the audit.', 'Fix the title first.']);
+    // Complete: the closing sentence leads; the rest keeps its order.
+    await draw(chat(turn(false)));
+    expect(texts()).toEqual(['Fix the title first.', 'I will read the audit.']);
+    expect(all('agent-message').filter((el) => el.dataset['lead'] === 'true')).toHaveLength(1);
+    // The last line opens the steps and the reply in the order it was written.
+    const folded = () => one(AGENT_POLISH_TEST_IDS.asWritten)!.closest('[hidden]') !== null;
+    expect(folded()).toBe(true);
+    click(one(AGENT_POLISH_TEST_IDS.steps)!);
+    await flush();
+    expect(folded()).toBe(false);
+    expect(all('agent-tool-card', one(AGENT_CHAT_TEST_IDS.trace)!)).toHaveLength(2);
+    expect([...one(AGENT_POLISH_TEST_IDS.asWritten)!.querySelectorAll('p')].map((el) => el.textContent)).toEqual([AGENT_REPLY_WORDS.asWritten, 'I will read the audit.', 'Fix the title first.']);
+    // One Copy for the reply (main writes all of it, in order).
+    expect(all(AGENT_CHAT_TEST_IDS.copy)).toHaveLength(1);
+    click(one(AGENT_CHAT_TEST_IDS.copy)!);
+    await flush();
+    expect(calls.copyMessage).toHaveBeenCalledExactlyOnceWith(CHAT_ID, 'a3');
+  });
+
+  test('empty-chat-offers-the-audit', async () => {
+    const finding = (ruleId: string, title: string, severity: string) => ({ ruleId, title, severity, category: 'title' });
+    const audit = { score: 72, band: 'fair', indexable: true, counts: { error: 1, warning: 1, info: 1 }, page: { url: 'https://a.example/', title: { text: '<b>Shop</b>', length: 11 } }, findings: [finding('w', 'Title is short', 'warning'), finding('i', 'A notice', 'info'), finding('e', 'Title is missing', 'error')] } as unknown as SeoAudit;
+    const empty = (value: SeoAudit | null, running = false) => act(() => root.render(createElement(AgentChat, { active: null, running, setup: setup({ ready: true }), notice: null, audit: value, onOpenSettings: () => undefined })));
+    empty(audit);
+    const box = one(AGENT_POLISH_TEST_IDS.emptyAudit)!;
+    expect(box.textContent).toContain('72');
+    // The page's title is text.
+    expect(box.textContent).toContain('<b>Shop</b>');
+    expect(box.querySelector('b')).toBeNull();
+    const findings = all(AGENT_POLISH_TEST_IDS.finding) as HTMLButtonElement[];
+    expect(findings.map((button) => button.dataset['rule'])).toEqual(['e', 'w']);
+    click(findings[0]!);
+    click(findings[0]!);
+    await flush();
+    expect(calls.send).toHaveBeenCalledExactlyOnceWith(null, agentFindingPrompt('Title is missing'));
+    empty(audit, true);
+    expect((all(AGENT_POLISH_TEST_IDS.finding) as HTMLButtonElement[]).every((button) => button.disabled)).toBe(true);
+    // No finished audit: the invitation, and no score.
+    empty(null);
+    expect(one(AGENT_POLISH_TEST_IDS.emptyAudit)).toBeNull();
+    expect(one('agent-empty')!.textContent).toContain(AGENT_EMPTY_WORDS.title);
+    expect(one('agent-empty')!.querySelector('[data-logo]')).not.toBeNull();
   });
 
   test('message-footer-copy-and-retry', async () => {
@@ -308,7 +381,9 @@ describe('the message box on AI Elements', () => {
     box({ setup: ready });
     const toolbar = one(AGENT_CHAT_TEST_IDS.toolbar)!;
     const model = one(AGENT_CHAT_TEST_IDS.modelMenu, toolbar) as HTMLButtonElement;
-    expect(model.textContent).toContain('Claude Sonnet 5.5');
+    expect(model.textContent).toContain('Sonnet 5.5');
+    // The button's short name keeps the full one as its title.
+    expect(model.title).toContain('Claude Sonnet 5.5');
     await open(model);
     // The route's models, grouped by provider, the one in use checked.
     const options = inDocument(AGENT_CHAT_TEST_IDS.modelOption);
@@ -321,7 +396,8 @@ describe('the message box on AI Elements', () => {
 
     // The Effort menu: the levels main offers this model, the one in effect checked.
     const effort = one(AGENT_CHAT_TEST_IDS.effortMenu) as HTMLButtonElement;
-    expect(effort.textContent).toContain(AGENT_TOOLBAR_WORDS.effort);
+    expect(effort.textContent).toBe(AGENT_TOOLBAR_WORDS.effortAuto);
+    expect(effort.getAttribute('aria-label')).toBe(`${AGENT_TOOLBAR_WORDS.effortMenu}: ${AGENT_REASONING_LABELS.auto}`);
     expect(effort.disabled).toBe(false);
     await open(effort);
     const levels = inDocument(AGENT_CHAT_TEST_IDS.effortOption);

@@ -357,7 +357,6 @@ export const AGENT_TOOLBAR_WORDS = {
   skillMenu: 'Choose a skill',
   modelMenu: 'Choose the model',
   effortMenu: 'Choose the reasoning effort',
-  effort: 'Effort',
   /** The Effort button's short word for Auto (the menu says "Auto (the model's default)"). */
   effortAuto: 'Auto',
   send: 'Send',
@@ -408,4 +407,180 @@ export const AGENT_CHAT_TEST_IDS = {
   context: 'agent-context',
   /** Under the box: a Model or Effort choice main refused. */
   toolbarMessage: 'agent-toolbar-message',
+} as const;
+
+// ---- Surface polish (plan `docs/plans/surface-polish.md`, PR 11) -----------------------------------
+
+/**
+ * The panel's views. `chat` has no way back; `chats` and `settings` go back to the chat; every other
+ * one is a page of Agent settings and goes back there (`agentViewBack`).
+ */
+export const AGENT_VIEWS = ['chat', 'chats', 'settings', 'route', 'keys', 'history', 'process', 'mcp', 'grants', 'skills'] as const;
+export type AgentView = (typeof AGENT_VIEWS)[number];
+
+/** The header's title in every view but the chat, whose title is the chat's own name. */
+export const AGENT_VIEW_TITLES: Readonly<Record<Exclude<AgentView, 'chat'>, string>> = {
+  chats: 'Chats',
+  settings: 'Agent settings',
+  route: 'Model and route',
+  keys: 'Keys',
+  history: 'Chat history',
+  process: 'Agent process',
+  mcp: 'MCP servers',
+  grants: 'Site grants',
+  skills: 'Skills',
+};
+
+export function agentViewBack(view: AgentView): 'chat' | 'settings' | null {
+  if (view === 'chat') return null;
+  return view === 'chats' || view === 'settings' ? 'chat' : 'settings';
+}
+
+/** The views with the message box: it steps aside in Agent settings and its pages. */
+export const agentViewHasComposer = (view: AgentView): boolean => view === 'chat' || view === 'chats';
+
+export const AGENT_HEADER_WORDS = {
+  switchChat: 'Switch chat',
+  back: { chat: 'Back to the chat', settings: 'Back to Agent settings' },
+} as const;
+
+/** The empty chat's card: the audit the SEO Sheet already ran, its worst findings each ready to ask about. */
+export const AGENT_EMPTY_AUDIT_WORDS = {
+  score: 'Health score',
+  toFix: 'to fix',
+  nothingToFix: 'nothing to fix',
+  findings: 'Findings to ask about',
+  ask: 'Ask',
+  starters: 'Or ask about this page',
+} as const;
+/** How many findings the empty chat offers, most serious first. */
+export const AGENT_EMPTY_FINDINGS = 3;
+/** What a press on a finding sends: frost's own sentence around the rule's title. */
+export const agentFindingPrompt = (title: string): string => `Explain "${title}" on this page and how to fix it.`;
+
+/** A finished reply. */
+export const AGENT_REPLY_WORDS = {
+  askNext: 'Ask next',
+  /** Over the reply's own words, in the order it wrote them, when its closing sentence leads. */
+  asWritten: 'The reply in the order it was written',
+} as const;
+/** The longest closing sentence that leads its reply. */
+export const AGENT_LEAD_MAX_CHARS = 160;
+
+/** The approval card's words around the request. */
+export const AGENT_APPROVAL_WORDS = {
+  openAddress: 'Open this address in this tab?',
+  /** The asking chat works in a tab other than the one on screen (or it isn't known to be this one). */
+  openAddressElsewhere: "Open this address in the chat's tab?",
+  waiting: 'Waiting for your answer',
+  site: 'Site',
+  page: 'Page',
+  data: 'Data in address',
+  noData: 'None',
+  youAreOn: 'You are on',
+  askedBy: 'Asked by',
+  sameSite: 'Same as this page',
+  otherSite: 'Another site',
+  notSecure: 'Not secure',
+  exactInput: 'Exact input',
+  note: 'Esc denies. Once means it asks again next time.',
+} as const;
+
+/** The chat list's day headings, in order, and the open chat's tag. */
+export const AGENT_CHAT_DAYS = ['Today', 'Yesterday', 'Earlier'] as const;
+export const AGENT_CHAT_LIST_WORDS = {
+  openNow: 'Open now',
+  rename: 'Rename',
+  archive: 'Archive',
+  unarchive: 'Unarchive',
+  export: 'Export…',
+  delete: 'Delete',
+  more: 'More actions',
+  changeRetention: 'Change',
+} as const;
+
+/** Agent settings' first page: the route drawn, then a row per page with its current value. */
+export const AGENT_SETTINGS_WORDS = {
+  path: 'The path to the model',
+  app: 'frost',
+  appPlace: 'On this computer',
+  pathNote: "Your messages and the page text the agent reads go along this path. Keys stay with frost's main process.",
+  noKey: 'No key yet',
+  keySaved: 'Key saved',
+  /** The route works with no key saved here. */
+  ready: 'Ready',
+  addKey: 'Add key',
+  signIn: 'Sign in',
+  setUp: 'Set up',
+  change: 'Change',
+  reasoning: 'Reasoning',
+  mayDo: 'What it may do',
+  onComputer: 'On this computer',
+  none: 'None',
+  idleProcess: 'Starts with your first message',
+} as const;
+/** Short names for the drawn route's middle step (the select keeps `AGENT_ROUTE_LABELS`). */
+export const AGENT_ROUTE_SHORT_LABELS: Readonly<Record<ModelRoute, string>> = {
+  gateway: 'AI Gateway (Vercel)',
+  'byok-anthropic': 'Anthropic',
+  'byok-openai': 'OpenAI',
+  chatgpt: CHATGPT_UI.routeLabel,
+  'claude-code': 'Claude Code',
+  antigravity: 'Antigravity',
+  pi: 'Pi',
+};
+
+/** Site grants' table: who is asked, for every kind of tool. */
+export const AGENT_ASK_TABLE = {
+  title: 'Will it ask me?',
+  acting: { label: 'Opening pages, clicking', help: 'And fetching a page as crawlers do. Not on the sites below', answer: 'Asks first' },
+  running: { label: 'JavaScript, MCP tools', help: 'And AI search queries. No site can be exempt', answer: 'Asks every time' },
+  sites: "Sites that don't ask",
+  since: 'Since',
+} as const;
+
+/** The skill library's groups, by the job a skill does; the user's own come last, under "Your skills". */
+export const AGENT_SKILL_JOBS = [
+  { label: 'Check this page', skills: ['audit-this-page', 'content-quality-review', 'check-structured-data', 'check-hreflang', 'diagnose-rendering', 'check-crawl-and-indexing'] },
+  { label: 'Write', skills: ['rewrite-title-meta', 'internal-link-suggestions', 'content-brief', 'rewrite-page-content', 'write-social-tags'] },
+  { label: 'Search results and traffic', skills: ['match-page-to-queries', 'diagnose-search-performance', 'analyse-serp'] },
+] as const;
+/** A built-in skill no job lists is never hidden: it goes here. */
+export const AGENT_SKILL_OTHER_JOB = 'Other';
+export const AGENT_SKILLS_WORDS = { more: 'Import and export', fullText: 'Full text', loading: 'Loading…', unavailable: 'That skill is no longer available.' } as const;
+
+/** The test ids this redesign adds. */
+export const AGENT_POLISH_TEST_IDS = {
+  back: 'agent-back',
+  headTitle: 'agent-head-title',
+  switchChat: 'agent-switch-chat',
+  emptyAudit: 'agent-empty-audit',
+  finding: 'agent-empty-finding',
+  turn: 'agent-turn',
+  lead: 'agent-reply-lead',
+  steps: 'agent-steps',
+  asWritten: 'agent-reply-as-written',
+  askNext: 'agent-ask-next',
+  site: 'agent-approval-site',
+  path: 'agent-approval-path',
+  data: 'agent-approval-data',
+  exactInput: 'agent-approval-exact',
+  waiting: 'agent-waiting',
+  day: 'agent-chats-day',
+  chatMore: 'agent-chat-more',
+  chatTime: 'agent-chat-time',
+  changeRetention: 'agent-chats-retention',
+  routeCard: 'agent-route-card',
+  routeAction: 'agent-route-action',
+  modelAction: 'agent-model-action',
+  /** A settings row: `agent-open-<page>`. */
+  openPage: 'agent-open-',
+  keychainWarning: 'agent-route-keychain',
+  askTable: 'agent-ask-table',
+  grantSite: 'agent-grant-site',
+  grantSince: 'agent-grant-since',
+  skillGroup: 'agent-skill-group',
+  skillsMore: 'agent-skills-more',
+  skillText: 'agent-skill-text',
+  skillOpen: 'agent-skill-open',
 } as const;

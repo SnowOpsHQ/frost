@@ -7,7 +7,7 @@ import { act, createElement, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS } from '@app/specs/agent-panel.spec';
-import { AGENT_APPROVAL_BUTTONS, AGENT_REASONING_HINT, AGENT_REASONING_LABELS, AGENT_REASONING_UNAVAILABLE, AGENT_SET_KEY_MESSAGES } from '@app/specs/agent-panel.spec';
+import { AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS, AGENT_REASONING_HINT, AGENT_REASONING_LABELS, AGENT_REASONING_UNAVAILABLE, AGENT_SET_KEY_MESSAGES } from '@app/specs/agent-panel.spec';
 import { APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE } from '@app/specs/agent-session.spec';
 import { modelOptionGroups } from '../agent-view';
 import { approval, card, jsApproval, setup, SKILLS } from './agent-fixtures';
@@ -74,7 +74,7 @@ describe('agent panel components', () => {
     render(createElement(AgentApprovalCard, { approval: { request: approval(), queued: 1 }, covered: false }));
     const allow = byTestId('agent-allow-once') as HTMLButtonElement;
     const always = byTestId('agent-allow-always') as HTMLButtonElement;
-    expect(byTestId('agent-approval-title')!.textContent).toBe('Allow navigation to https://next.example.com?');
+    expect(byTestId('agent-approval-title')!.textContent).toBe(AGENT_APPROVAL_WORDS.openAddressElsewhere);
     expect(byTestId('agent-approval-queued')!.textContent).toBe('1 more waiting');
     expect(always.textContent).toBe(AGENT_APPROVAL_BUTTONS.allowAlways);
     expect(allow.disabled).toBe(true);
@@ -128,16 +128,37 @@ describe('agent panel components', () => {
       heights.mockRestore();
       client.mockRestore();
     }
-    render(createElement(AgentApprovalCard, { key: 'nav', approval: { request: approval(), queued: 0 }, covered: false, context: { activeChatId: 'other', chats: [{ id: approval().chatId, title: 'Shop audit' }] } }));
+    render(createElement(AgentApprovalCard, { key: 'nav', approval: { request: approval(), queued: 0 }, covered: false, context: { activeChatId: 'other', chats: [{ id: approval().chatId, title: 'Shop audit', tabId: 1 }], tab: { id: 1, url: 'https://www.example.com/a' } } }));
     expect(byTestId('agent-approval-destination')!.textContent).toBe('https://next.example.com/b');
     expect(byTestId('agent-approval-destination')!.tagName).toBe('BDI');
     expect(byTestId('agent-approval-chat')!.textContent).toContain('Shop audit');
     expect(byTestId('agent-approval-code-more')).toBeNull();
+    // The site emphasised, then its parts one per row; the page the tab shows is still named.
+    expect(byTestId('agent-approval-destination')!.querySelector('strong')!.textContent).toBe('next.example.com');
+    expect(byTestId(AGENT_POLISH_TEST_IDS.site)!.textContent).toBe(`${AGENT_APPROVAL_WORDS.site}next.example.com${AGENT_APPROVAL_WORDS.otherSite}`);
+    expect(byTestId(AGENT_POLISH_TEST_IDS.path)!.textContent).toBe('/b');
+    expect(byTestId(AGENT_POLISH_TEST_IDS.data)!.textContent).toBe(AGENT_APPROVAL_WORDS.noData);
+    expect(byTestId('agent-approval-page')!.textContent).toBe('https://www.example.com/a');
+    // The exact input is one press away, whole.
+    const exact = byTestId(AGENT_POLISH_TEST_IDS.exactInput) as HTMLDetailsElement;
+    expect(exact.open).toBe(false);
+    expect(exact.querySelector('summary')!.textContent).toBe(AGENT_APPROVAL_WORDS.exactInput);
+    expect(exact.querySelector('[data-testid="agent-approval-input"]')!.textContent).toBe(approval().input);
+    // Deny stands first, both answers draw alike, and focus is on the card: Enter answers nothing.
+    const buttons = [...byTestId('agent-approval')!.querySelectorAll('button')].map((button) => button.dataset['testid']);
+    expect(buttons).toEqual(['agent-deny', 'agent-allow-once', 'agent-allow-always']);
+    expect(byTestId('agent-allow-once')!.className).toBe(byTestId('agent-deny')!.className);
+    expect(document.activeElement).toBe(byTestId('agent-approval'));
+    // An input with more than the address stays in the open.
+    render(createElement(AgentApprovalCard, { key: 'more', approval: { request: approval({ input: '{"url":"https://next.example.com/b","wait":true}' }), queued: 0 }, covered: false }));
+    expect(byTestId(AGENT_POLISH_TEST_IDS.exactInput)).toBeNull();
+    expect(byTestId('agent-approval-input')!.textContent).toBe('{"url":"https://next.example.com/b","wait":true}');
   });
 
   test('settings-key-field-never-keeps-the-key', async () => {
+    const settingsPage = (page: 'keys' | 'process' | 'route') => createElement(AgentSettings, { page, setup: setup({ protection: 'weak' }), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined });
     const secret = 'sk-test-0123456789abcdef';
-    render(createElement(AgentSettings, { setup: setup({ protection: 'weak' }), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined }));
+    render(settingsPage('keys'));
     const field = host.querySelector<HTMLInputElement>('[data-slot="gateway"] [data-testid="agent-key-input"]')!;
     expect(field.type).toBe('password');
     expect(field.autocomplete).toBe('off');
@@ -149,8 +170,11 @@ describe('agent panel components', () => {
     expect(host.querySelector('[data-slot="gateway"] [data-testid="agent-key-message"]')!.textContent).toBe(AGENT_SET_KEY_MESSAGES['no-keychain']);
     expect(host.innerHTML).not.toContain(secret);
     expect(byTestId('agent-protection')!.textContent).toBe("No system keychain is available, so frost can't store a key here");
+    render(settingsPage('process'));
     expect(byTestId('agent-isolation')!.textContent).toBe('Agent process: network functions removed. File sandbox: not in effect');
     // The model list is exactly the route's.
+    render(settingsPage('route'));
+    expect(host.innerHTML).not.toContain(secret);
     const models = [...host.querySelectorAll<HTMLOptionElement>('[data-testid="agent-model"] option')].map((o) => o.value);
     expect(models).toEqual(setup().allowedModels);
     // Grouped by provider (Phase 8 Task 7, model-options-grouped-by-provider).
@@ -159,7 +183,7 @@ describe('agent panel components', () => {
   });
 
   test('reasoning-select-sends-set-reasoning-effort', async () => {
-    const props = (changes: Parameters<typeof setup>[0]) => ({ setup: setup(changes), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d' as const, onOpen: () => undefined });
+    const props = (changes: Parameters<typeof setup>[0]) => ({ page: 'route' as const, setup: setup(changes), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d' as const, onOpen: () => undefined });
     render(createElement(AgentSettings, props({ modelId: 'openai/gpt-5', reasoning: { effort: 'auto', levels: ['auto', 'off', 'low', 'medium', 'high'] } })));
     const select = byTestId('agent-reasoning') as HTMLSelectElement;
     // Under the Model select, named by a label, with the cost hint.
@@ -204,7 +228,7 @@ describe('agent panel components', () => {
   });
 
   test('reasoning-auto-only-explained', () => {
-    const props = { grantsCount: 0, readToolsAllowed: true, chatRetention: '30d' as const, onOpen: () => undefined };
+    const props = { page: 'route' as const, grantsCount: 0, readToolsAllowed: true, chatRetention: '30d' as const, onOpen: () => undefined };
     render(createElement(AgentSettings, { ...props, setup: setup({ modelId: 'spacexai/grok-4.7', reasoning: { effort: 'auto', levels: ['auto'] } }) }));
     const select = byTestId('agent-reasoning') as HTMLSelectElement;
     expect(select.disabled).toBe(true);

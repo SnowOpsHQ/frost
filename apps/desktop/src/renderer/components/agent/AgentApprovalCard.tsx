@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { ApprovalDecision } from '@app/specs/agent-approvals.spec';
-import { AGENT_APPROVAL_BUTTONS } from '@app/specs/agent-panel.spec';
+import { AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
 import { APPROVAL_ENABLE_DELAY_MS, type AgentState } from '@app/specs/agent-session.spec';
 import { agentActions } from '../../agent-actions';
 import { answerMessage, approvalCardModel, type ApprovalContext } from '../../agent-view';
+import { ChevronIcon } from '../../icons';
 import { usePromptArmed } from '../../hooks/usePromptArmed';
 import { CodeBlock } from '../ai-elements/code-block';
+import { Badge } from '../ui/badge';
 import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDescription, ConfirmationFact, ConfirmationFacts, ConfirmationHeader, ConfirmationTitle } from '../ai-elements/confirmation';
 
 // The approval card (`agent-panel.feature.md`, Approvals; Task 4's review): main's oldest pending
@@ -17,8 +19,10 @@ import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDesc
 // the chat asking when it isn't the one on screen, and the whole input; for `execute_javascript`
 // the exact code in a scrollable, wrapping monospace block (nothing hides past its right edge; a
 // hint says when more lies below) and its note. Drawn as a Confirmation (plan `docs/plans/agent-ai-elements.md`,
-// Decision 8): an icon and the title, the facts as a list (Page, Opens, Asked by), the code or the exact input in
-// a code block, then Deny, Always allow on this site and Allow once.
+// Decision 8), as docs/plans/surface-polish.md's PR 11 picked it: an icon and the title; for `navigate` the whole
+// address, its site emphasised, then Site, Page and Data in address (`approvalAddress`: read from the address by
+// the URL parser, never from how it looks) with the exact input one press away; for every other tool the code or
+// the exact input in the open; then two equal answers, Deny first, and Always allow on this site under them.
 
 function CodeIcon() {
   return (
@@ -82,13 +86,18 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
     });
   };
 
+  const input =
+    model.input !== null ? <CodeBlock caption="Input" code={model.input} preProps={{ 'data-testid': 'agent-approval-input', tabIndex: 0, 'aria-label': 'The exact input' }} /> : null;
+
   return (
     <Confirmation
       ref={card}
-      className="tw:mx-4 tw:mb-4 tw:max-h-1/2 tw:flex-none tw:overflow-y-auto tw:select-text tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-primary"
+      className="tw:mx-4 tw:mb-4 tw:flex-none tw:overflow-y-auto tw:select-text tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-primary"
       role="dialog"
       aria-modal="false"
       aria-labelledby="agent-approval-title"
+      // Focus lands here, so the address and what it is are read with the question.
+      aria-describedby={model.address !== null ? 'agent-approval-address agent-approval-facts' : undefined}
       tabIndex={-1}
       data-testid="agent-approval"
       data-approval-id={model.id}
@@ -107,22 +116,57 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
         <ConfirmationTitle id="agent-approval-title" data-testid="agent-approval-title">
           {model.title}
         </ConfirmationTitle>
-        <ConfirmationDescription>{model.label}</ConfirmationDescription>
+        <ConfirmationDescription>{model.address === null ? `${model.label}. ${AGENT_APPROVAL_WORDS.waiting}` : AGENT_APPROVAL_WORDS.waiting}</ConfirmationDescription>
       </ConfirmationHeader>
-      {model.pageUrl !== null || model.destination !== null || model.askingChat !== null ? (
-        <ConfirmationFacts>
+      {model.destination !== null ? (
+        <p id="agent-approval-address" className="agent-approval-address">
+          <bdi data-testid="agent-approval-destination">
+            {model.address === null ? (
+              model.destination
+            ) : (
+              <>
+                {model.address.before}
+                <strong>{model.address.host}</strong>
+                {model.address.after}
+              </>
+            )}
+          </bdi>
+        </p>
+      ) : null}
+      {model.address !== null || model.pageUrl !== null || model.askingChat !== null ? (
+        <ConfirmationFacts id="agent-approval-facts">
+          {model.address !== null ? (
+            <>
+              <ConfirmationFact term={AGENT_APPROVAL_WORDS.site} data-testid={AGENT_POLISH_TEST_IDS.site} data-same={model.address.sameSite ?? undefined} data-secure={model.address.secure}>
+                <span className="agent-approval-value">
+                  {model.address.sameSite === true ? AGENT_APPROVAL_WORDS.sameSite : <bdi>{model.address.site}</bdi>}
+                  {model.address.sameSite === false ? <Badge variant="warning">{AGENT_APPROVAL_WORDS.otherSite}</Badge> : null}
+                  {model.address.secure ? null : <Badge variant="warning">{AGENT_APPROVAL_WORDS.notSecure}</Badge>}
+                </span>
+              </ConfirmationFact>
+              <ConfirmationFact term={AGENT_APPROVAL_WORDS.page}>
+                <bdi className="agent-approval-mono" data-testid={AGENT_POLISH_TEST_IDS.path}>
+                  {model.address.path}
+                </bdi>
+              </ConfirmationFact>
+              <ConfirmationFact term={AGENT_APPROVAL_WORDS.data}>
+                {model.address.data === null ? (
+                  <span data-testid={AGENT_POLISH_TEST_IDS.data}>{AGENT_APPROVAL_WORDS.noData}</span>
+                ) : (
+                  <bdi className="agent-approval-mono" data-testid={AGENT_POLISH_TEST_IDS.data}>
+                    {model.address.data}
+                  </bdi>
+                )}
+              </ConfirmationFact>
+            </>
+          ) : null}
           {model.pageUrl !== null ? (
-            <ConfirmationFact term="Page">
+            <ConfirmationFact term={model.address !== null ? AGENT_APPROVAL_WORDS.youAreOn : AGENT_APPROVAL_WORDS.page}>
               <bdi data-testid="agent-approval-page">{model.pageUrl}</bdi>
             </ConfirmationFact>
           ) : null}
-          {model.destination !== null ? (
-            <ConfirmationFact term="Opens">
-              <bdi data-testid="agent-approval-destination">{model.destination}</bdi>
-            </ConfirmationFact>
-          ) : null}
           {model.askingChat !== null ? (
-            <ConfirmationFact term="Asked by">
+            <ConfirmationFact term={AGENT_APPROVAL_WORDS.askedBy}>
               <bdi data-testid="agent-approval-chat">{model.askingChat}</bdi>
             </ConfirmationFact>
           ) : null}
@@ -136,7 +180,17 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
           More code below: scroll to read all of it
         </p>
       ) : null}
-      {model.input !== null ? <CodeBlock caption="Input" code={model.input} preProps={{ 'data-testid': 'agent-approval-input', tabIndex: 0, 'aria-label': 'The exact input' }} /> : null}
+      {model.input === null ? null : model.inputFolds ? (
+        <details className="agent-approval-exact" data-testid={AGENT_POLISH_TEST_IDS.exactInput}>
+          <summary>
+            {AGENT_APPROVAL_WORDS.exactInput}
+            <ChevronIcon />
+          </summary>
+          {input}
+        </details>
+      ) : (
+        input
+      )}
       {model.note !== null ? (
         <p className="tw:m-0 tw:text-xs tw:text-warn-ink" data-testid="agent-approval-note">
           {model.note}
@@ -147,18 +201,19 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
           {message}
         </p>
       ) : null}
-      <ConfirmationActions>
-        <ConfirmationAction variant="ghost" data-testid="agent-deny" disabled={busy} onClick={() => answer('deny')}>
+      <ConfirmationActions className="agent-approval-answers">
+        <ConfirmationAction variant="outline" data-testid="agent-deny" disabled={busy} onClick={() => answer('deny')}>
           {AGENT_APPROVAL_BUTTONS.deny}
         </ConfirmationAction>
+        <ConfirmationAction variant="outline" data-testid="agent-allow-once" disabled={busy || !armed} onClick={() => answer('allow-once')}>
+          {AGENT_APPROVAL_BUTTONS.allowOnce}
+        </ConfirmationAction>
         {model.showAlways ? (
-          <ConfirmationAction variant="outline" data-testid="agent-allow-always" disabled={busy || !armed} onClick={() => answer('allow-always')}>
+          <ConfirmationAction className="agent-approval-always" variant="ghost" data-testid="agent-allow-always" disabled={busy || !armed} onClick={() => answer('allow-always')}>
             {AGENT_APPROVAL_BUTTONS.allowAlways}
           </ConfirmationAction>
         ) : null}
-        <ConfirmationAction variant="primary" data-testid="agent-allow-once" disabled={busy || !armed} onClick={() => answer('allow-once')}>
-          {AGENT_APPROVAL_BUTTONS.allowOnce}
-        </ConfirmationAction>
+        <p className="agent-approval-esc">{AGENT_APPROVAL_WORDS.note}</p>
       </ConfirmationActions>
       {model.queuedText !== null ? (
         <p className="tw:m-0 tw:text-xs tw:text-faint" data-testid="agent-approval-queued">

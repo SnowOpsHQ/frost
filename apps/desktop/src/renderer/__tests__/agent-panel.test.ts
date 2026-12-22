@@ -3,11 +3,11 @@
 // APPROVAL_ENABLE_DELAY_MS)
 // Acceptance: specs/agent-panel.feature.md (agent-panel-swapped-approval-starts-disarmed,
 // agent-panel-approval-opens-without-changing-the-preference, agent-panel-palette-requests-move-focus,
-// agent-toggle-badge-and-focus)
+// agent-toggle-badge-and-focus, agent-header-titles-and-back, agent-waiting-replaces-the-message-box)
 import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AGENT_PANEL_STORAGE_KEY } from '@app/specs/agent-panel.spec';
+import { AGENT_PANEL_STORAGE_KEY, AGENT_POLISH_TEST_IDS, AGENT_VIEW_TITLES, AGENT_VIEWS, agentViewBack, agentViewHasComposer, type AgentView } from '@app/specs/agent-panel.spec';
 import { APPROVAL_ENABLE_DELAY_MS, type AgentState } from '@app/specs/agent-session.spec';
 import { SKILLS, approval, state as makeState } from './agent-fixtures';
 
@@ -190,12 +190,13 @@ test('agent-toggle-badge-and-focus', () => {
   click('agent-toggle');
   expect(isOpen()).toBe(false);
   expect(document.activeElement).toBe(toggle());
-  // The panel keeps its view while collapsed: reopened on Agent settings, focus still goes to the composer.
+  // Left on Agent settings (no message box there), it opens on the chat again, focus in the composer.
   click('agent-toggle');
   click('agent-settings-toggle');
   click('agent-toggle');
   click('agent-toggle');
   expect(isOpen()).toBe(true);
+  expect(byTestId('agent-panel')!.dataset['view']).toBe('chat');
   expect(document.activeElement).toBe(byTestId('agent-input'));
   click('agent-settings-toggle');
   click('agent-toggle');
@@ -213,4 +214,83 @@ test('agent-toggle-badge-and-focus', () => {
   expect(document.activeElement).toBe(toggle());
   click('agent-collapse');
   expect(badge()).toBe('approval');
+});
+
+test('agent-header-titles-and-back', () => {
+  const chat = { id: '00000000-0000-4000-8000-000000000001', title: '<b>Shop</b> audit', tabId: 1, messages: [], truncated: false, running: false, error: null, chatgptError: null, usage: null, contextTokens: null, contextWindow: null, modelId: null, attachments: [] };
+  show(makeState());
+  click('agent-toggle');
+  const title = () => byTestId(AGENT_POLISH_TEST_IDS.headTitle)!;
+  const view = () => byTestId('agent-panel')!.dataset['view'];
+  const back = () => byTestId(AGENT_POLISH_TEST_IDS.back);
+  const foot = () => host.querySelector<HTMLElement>('.agent-foot')!;
+  // The chat: its name as the title (as text), which opens the list; no way back.
+  expect(title().textContent).toBe('New chat');
+  show(makeState({ active: chat }));
+  expect(title().textContent).toBe('<b>Shop</b> audit');
+  expect(title().querySelector('b')).toBeNull();
+  expect(back()).toBeNull();
+  // Something typed stays in the box while it steps aside.
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'half a thought');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  click(AGENT_POLISH_TEST_IDS.switchChat);
+  expect(view()).toBe('chats');
+  expect(document.activeElement).toBe(back());
+  // Every other view: its own title, a back arrow to where it belongs, the same tools in the same places.
+  const tools = ['agent-new-chat', 'agent-chats-toggle', 'agent-settings-toggle', 'agent-collapse'];
+  const at = (next: AgentView) => {
+    expect(view()).toBe(next);
+    expect(title().tagName).toBe('H2');
+    expect(title().textContent).toBe(AGENT_VIEW_TITLES[next as Exclude<AgentView, 'chat'>]);
+    expect(foot().hidden).toBe(!agentViewHasComposer(next));
+    expect([...host.querySelectorAll<HTMLElement>('.agent-head button')].map((button) => button.dataset['testid'])).toEqual([AGENT_POLISH_TEST_IDS.back, ...tools]);
+  };
+  at('chats');
+  click(AGENT_POLISH_TEST_IDS.back);
+  expect(view()).toBe('chat');
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+  click('agent-settings-toggle');
+  at('settings');
+  for (const page of AGENT_VIEWS.filter((name) => agentViewBack(name) === 'settings')) {
+    // The model's page opens from the drawn route, the others from their rows.
+    click(page === 'route' ? AGENT_POLISH_TEST_IDS.modelAction : AGENT_POLISH_TEST_IDS.openPage + page);
+    at(page);
+    expect(document.activeElement).toBe(back());
+    click(AGENT_POLISH_TEST_IDS.back);
+    at('settings');
+  }
+  click(AGENT_POLISH_TEST_IDS.back);
+  expect(view()).toBe('chat');
+  expect((byTestId('agent-input') as HTMLTextAreaElement).value).toBe('half a thought');
+  // New chat, from anywhere, lands in the chat's message box.
+  click('agent-settings-toggle');
+  click('agent-new-chat');
+  expect(view()).toBe('chat');
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+});
+
+test('agent-waiting-replaces-the-message-box', () => {
+  const chat = { id: approval().chatId, title: 'Chat', running: true, archived: false, tabId: 1, updatedAt: 1 };
+  show(makeState());
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'next question');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  show(makeState({ running: true, chats: [chat], approval: { request: approval(), queued: 0 } }));
+  const waiting = byTestId(AGENT_POLISH_TEST_IDS.waiting)!;
+  expect(byTestId('agent-composer')).toBeNull();
+  expect((waiting.querySelector('[data-testid="agent-stop"]') as HTMLButtonElement).disabled).toBe(false);
+  // Leaving the chat leaves the request in view.
+  click('agent-settings-toggle');
+  expect(byTestId('agent-approval')).not.toBeNull();
+  click('agent-settings-toggle');
+  // Answered: the box is back with what was typed.
+  show(makeState());
+  expect(byTestId(AGENT_POLISH_TEST_IDS.waiting)).toBeNull();
+  expect((byTestId('agent-input') as HTMLTextAreaElement).value).toBe('next question');
 });

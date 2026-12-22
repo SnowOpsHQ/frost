@@ -991,6 +991,8 @@ test.describe('agent panel', () => {
 
   test('agent-empty', async () => {
     await expect(page.getByTestId('agent-message')).toHaveCount(0);
+    // The page's audit leads the empty chat once it is ready.
+    await expect(page.getByTestId('agent-empty-audit')).toBeVisible({ timeout: AUDIT_WAIT });
     await capture('agent-empty');
   });
 
@@ -1057,7 +1059,7 @@ test.describe('agent surface', () => {
     const surface = page.getByTestId(SURFACE_TEST_IDS.surface);
     await expect(surface).toBeVisible();
     await expect(surface.getByTestId(SURFACE_TEST_IDS.issue)).toHaveCount(3);
-    await expect(page.getByTestId('agent-assistant-text').last()).toHaveText('The missing title is the first thing to fix.');
+    await expect(page.getByTestId('agent-assistant-text').first()).toHaveText('The missing title is the first thing to fix.');
     await expect(page.getByTestId('agent-send')).toBeVisible();
     // The longest label is all there, on more than one line, inside the panel.
     const longest = surface.getByTestId(SURFACE_TEST_IDS.suggestion).last();

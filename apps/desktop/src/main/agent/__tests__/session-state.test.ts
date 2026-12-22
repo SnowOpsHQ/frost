@@ -192,6 +192,16 @@ describe('session state', () => {
     expect(session.copyMessage(chatId, 'entry-999')).toBe(false);
     expect(session.copyMessage('00000000-0000-4000-8000-00000000ffff', reply!.id)).toBe(false);
     expect(copied).toHaveLength(2);
+    // A reply of several steps is one reply: all its messages in the order written, whichever one is named, and
+    // none of the reply before it.
+    await session.send(chatId, 'Again');
+    f.emit({ type: 'chat.step', chatId, step: 1, text: 'First words.', toolCalls: [] });
+    f.emit({ type: 'chat.step', chatId, step: 2, text: 'Last words.', toolCalls: [] });
+    f.emit({ type: 'chat.finish', chatId, finishReason: 'stop', steps: 2, usage: { input: null, output: null } });
+    const again = session.getState().active!.messages.slice(-2);
+    expect(again.map((message) => message.kind)).toEqual(['assistant', 'assistant']);
+    for (const message of again) expect(session.copyMessage(chatId, message.id)).toBe(true);
+    expect(copied.slice(2)).toEqual(['First words.\n\nLast words.', 'First words.\n\nLast words.']);
     // Without the port: nothing, and `false`.
     const bare = fakeDeps();
     const other = createAgentSession(bare.deps);

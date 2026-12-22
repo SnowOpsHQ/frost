@@ -1,4 +1,4 @@
-// Specs: specs/agent-panel.spec.ts (AGENT_SET_KEY_MESSAGES, AGENT_TOOL_STATUS_LABELS, AGENT_APPROVAL_BUTTONS),
+// Specs: specs/agent-panel.spec.ts (AGENT_SET_KEY_MESSAGES, AGENT_TOOL_STATUS_LABELS, AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS),
 // specs/agent-session.spec.ts (AGENT_E2E_SCRIPT_SWITCH, APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE),
 // specs/agent-e2e-script.schema.ts (the script format)
 // specs/agent-data.spec.ts (AGENT_GRANTS_EXPLAINER, CHAT_EXPORT_MESSAGES, CHAT_EXPORT_UNTRUSTED_NOTE, SKILL_USER_LABEL, SKILL_LIBRARY_WORDS,
@@ -16,12 +16,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
+  AGENT_APPROVAL_WORDS,
+  AGENT_CHAT_LIST_WORDS,
   AGENT_ATTACHMENT_STATE_LABELS,
   AGENT_LOGO_FILES,
   AGENT_MODEL_PROVIDER_LABELS,
   AGENT_PANEL_RESIZE_LABEL,
   AGENT_PANEL_WIDTH,
   AGENT_PANEL_WIDTH_RANGE,
+  AGENT_POLISH_TEST_IDS,
   AGENT_REASONING_HINT,
   AGENT_REASONING_UNAVAILABLE,
   AGENT_SET_KEY_MESSAGES,
@@ -250,11 +253,15 @@ test('agent-approval-flow', async () => {
   await watchArming();
   await send('Open the next page');
 
-  // The approval card names the destination's origin and the exact input.
+  // The approval card shows the whole address, its site, and (one click away) the exact input.
   await expect(approvalCard()).toBeVisible();
-  await expect(page.getByTestId('agent-approval-title')).toHaveText(`Allow navigation to ${site.origin}?`);
-  await expect(page.getByTestId('agent-approval-input')).toHaveText(JSON.stringify({ url: next }));
+  await expect(page.getByTestId('agent-approval-title')).toHaveText(AGENT_APPROVAL_WORDS.openAddress);
   await expect(page.getByTestId('agent-approval-destination')).toHaveText(next);
+  await expect(page.getByTestId('agent-approval-destination')).toBeVisible();
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.site)).toContainText(AGENT_APPROVAL_WORDS.sameSite);
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.exactInput).locator('summary').click();
+  await expect(page.getByTestId('agent-approval-input')).toBeVisible();
+  await expect(page.getByTestId('agent-approval-input')).toHaveText(JSON.stringify({ url: next }));
   // A plain-http origin can't carry a standing grant: no "Always allow on this site".
   await expect(page.getByTestId('agent-allow-always')).toHaveCount(0);
   await expect(toolCards().last()).toHaveAttribute('data-status', 'awaiting-approval');
@@ -390,9 +397,10 @@ test('agent-approval-deny', async () => {
 test('agent-stop', async () => {
   const id = await launchWith([{ text: ['Opening it now.'], toolCalls: [{ toolName: 'navigate', input: { url: `${site.origin}/next` } }] }, { text: ['This step is never reached.'] }]);
   await send('Open the next page');
-  // The turn waits on the approval: running, with Stop in place of Send and the field disabled.
+  // The turn waits on the approval: the message box gives way to a line that says so, with Stop on it.
   await expect(approvalCard()).toBeVisible();
-  await expect(page.getByTestId('agent-input')).toBeDisabled();
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.waiting)).toContainText(AGENT_APPROVAL_WORDS.waiting);
+  await expect(page.getByTestId('agent-input')).toHaveCount(0);
   await page.getByTestId('agent-stop').click();
   // The pending approval expires with the turn; the turn ends.
   await expect(approvalCard()).toHaveCount(0);
@@ -462,11 +470,14 @@ test('agent-settings-never-shows-key', async () => {
   await launchWith([{ text: ['unused'] }], null);
   await page.getByTestId('agent-settings-toggle').click();
   await expect(page.getByTestId('agent-settings')).toBeVisible();
+  await page.getByTestId('agent-open-process').click();
   // Honest about isolation: no file sandbox is claimed on Electron 45.
   // (The runtime hasn't started in this test, so the line says so; it never claims more.)
   await expect(page.getByTestId('agent-isolation')).toContainText('Agent process:');
   for (const claim of ['File sandbox: in effect', 'file access limited', 'network access']) await expect(page.getByTestId('agent-isolation')).not.toContainText(claim);
 
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.back).click();
+  await page.getByTestId('agent-open-keys').click();
   const row = page.locator('[data-testid="agent-key"][data-slot="gateway"]');
   const field = row.getByTestId('agent-key-input');
   await expect(field).toHaveAttribute('type', 'password');
@@ -503,6 +514,7 @@ test('agent-model-and-reasoning-settings', async () => {
   await launchWith([{ text: ['unused'] }], null);
   await page.getByTestId('agent-settings-toggle').click();
   await expect(page.getByTestId('agent-settings')).toBeVisible();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.modelAction).click();
   // The gateway route serves the Gemini and Grok models, grouped under their providers.
   await expect(page.getByTestId('agent-route')).toHaveValue('gateway');
   const model = page.getByTestId('agent-model');
@@ -544,6 +556,7 @@ const injectedStyles = () => page.evaluate(() => document.querySelectorAll('styl
 test('agent-logo-assets', async () => {
   await launchWith([{ text: ['unused'] }], null);
   await page.getByTestId('agent-settings-toggle').click();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.modelAction).click();
   const settings = page.getByTestId('agent-settings');
   const route = settings.getByTestId('agent-route');
   const model = settings.getByTestId('agent-model');
@@ -626,6 +639,7 @@ test('agent-toolbar-menus', async () => {
   await expect(effort).toContainText('Medium');
   // Settings shows what the toolbar set: they write the same settings.
   await page.getByTestId('agent-settings-toggle').click();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.modelAction).click();
   await expect(page.getByTestId('agent-model')).toHaveValue('google/gemini-4-argon');
   await expect(page.getByTestId('agent-reasoning')).toHaveValue('medium');
   // Closed again, Base UI's menus still injected no stylesheet.
@@ -640,8 +654,14 @@ test('agent-trace-folds-under-csp', async () => {
     if (/Content Security Policy|Trusted Type/i.test(message.text())) reports.push(message.text());
   });
   await send('What does this page say?');
+  await expect(assistantTexts().last()).toHaveText('I read the page.');
+  await expect(page.getByTestId('agent-send')).toBeVisible();
+  // The finished reply keeps its steps behind one line; a click opens them.
   const row = toolCards().first();
   await expect(row).toHaveAttribute('data-status', 'done');
+  await expect(row).toBeHidden();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.steps).click();
+  await expect(row).toBeVisible();
   // Folded, the row's input and output are in the document but not shown (Base UI's `hidden` holds against the
   // part's own display utility).
   const input = row.getByTestId('agent-tool-input');
@@ -794,12 +814,15 @@ test('agent-skill-pack-listed', async () => {
   expect(listed.flatMap(([, ids]) => ids)).toHaveLength(14);
 });
 
-/** Opens a view reached from the settings (`agent-open-grants`, `agent-open-skills`). */
-async function openFromSettings(button: 'agent-open-grants' | 'agent-open-skills'): Promise<void> {
+/** Opens a page of Agent settings from its row there. */
+async function openFromSettings(button: 'agent-open-grants' | 'agent-open-skills' | 'agent-open-mcp'): Promise<void> {
   await page.getByTestId('agent-settings-toggle').click();
   await expect(page.getByTestId('agent-settings')).toBeVisible();
   await page.getByTestId(button).click();
 }
+
+/** Opens a skill's row in the library: its text and its actions are inside. */
+const openSkillRow = (id: string) => page.locator(`[data-testid="agent-skill-item"][data-skill-id="${id}"]`).getByTestId(AGENT_POLISH_TEST_IDS.skillOpen).click();
 
 /** Back to the chat from a view reached from the settings. */
 async function backToChat(): Promise<void> {
@@ -839,11 +862,12 @@ test('agent-grants-revoke', async () => {
   // The grants page lists it, says what it means, and revokes it.
   await openFromSettings('agent-open-grants');
   await expect(page.getByTestId('agent-grants-explainer')).toHaveText(AGENT_GRANTS_EXPLAINER);
-  const grant = page.getByTestId('agent-grant');
+  const siteRow = page.getByTestId(AGENT_POLISH_TEST_IDS.grantSite);
+  const grant = siteRow.getByTestId('agent-grant');
   await expect(grant).toHaveCount(1);
   await expect(grant).toHaveAttribute('data-tool', 'navigate');
-  await expect(grant.getByTestId('agent-grant-origin')).toHaveText(tlsSite.origin);
-  await grant.getByTestId('agent-grant-revoke').click();
+  await expect(siteRow.getByTestId('agent-grant-origin')).toHaveText(tlsSite.origin);
+  await siteRow.getByTestId('agent-grant-revoke').click();
   await expect(page.getByTestId('agent-grant')).toHaveCount(0);
   await expect(page.getByTestId('agent-grants-empty')).toBeVisible();
 
@@ -851,7 +875,9 @@ test('agent-grants-revoke', async () => {
   await backToChat();
   await send('Open the secure next page again');
   await expect(approvalCard()).toBeVisible();
-  await expect(page.getByTestId('agent-approval-title')).toHaveText(`Allow navigation to ${tlsSite.origin}?`);
+  await expect(page.getByTestId('agent-approval-title')).toHaveText(AGENT_APPROVAL_WORDS.openAddress);
+  await expect(page.getByTestId('agent-approval-destination')).toHaveText(next);
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.site)).toContainText(AGENT_APPROVAL_WORDS.sameSite);
   await page.getByTestId('agent-deny').click();
   await expect(assistantTexts().last()).toHaveText('Not this time.');
   expect(await urlOf(id!)).toBe(start);
@@ -862,6 +888,8 @@ test('agent-skill-editor-saves', async () => {
   await openFromSettings('agent-open-skills');
   const builtin = page.locator('[data-testid="agent-skill-item"][data-skill-id="audit-this-page"]');
   await expect(builtin).toHaveAttribute('data-builtin', 'true');
+  await openSkillRow('audit-this-page');
+  await expect(builtin.getByTestId('agent-skill-duplicate')).toBeVisible();
   await expect(builtin.getByTestId('agent-skill-edit')).toHaveCount(0);
   // Duplicate a built-in, rename it, save it.
   await builtin.getByTestId('agent-skill-duplicate').click();
@@ -881,6 +909,7 @@ test('agent-skill-editor-saves', async () => {
   await expect(editor).toHaveCount(0);
   const mine = page.locator('[data-testid="agent-skill-item"][data-skill-id="audit-this-page-copy"]');
   await expect(mine.getByTestId('agent-skill-name')).toHaveText('My page audit');
+  await openSkillRow('audit-this-page-copy');
   await expect(mine.getByTestId('agent-skill-badge')).toHaveText(SKILL_USER_LABEL);
 
   // It appears in the composer's Skill menu, marked as the user's own.
@@ -911,7 +940,7 @@ test('agent-skill-library-search-and-disable', async () => {
     await expect(toggle).toBeChecked();
     await toggle.click();
     await expect(toggle).not.toBeChecked();
-    await expect(row().locator('label.agent-toggle')).toHaveText(SKILL_LIBRARY_WORDS.off);
+    await expect(row().locator('label')).toHaveText(SKILL_LIBRARY_WORDS.off);
     await search.fill('no such skill anywhere');
     await expect(page.getByTestId('agent-skills-no-match')).toHaveText(SKILL_LIBRARY_WORDS.noMatch);
     await search.fill('');
@@ -935,7 +964,7 @@ test('agent-skill-library-search-and-disable', async () => {
     // Switched on again, it comes back.
     await row().getByTestId('agent-skill-switch').click();
     await expect(row().getByTestId('agent-skill-switch')).toBeChecked();
-    await expect(row().locator('label.agent-toggle')).toHaveText(SKILL_LIBRARY_WORDS.on);
+    await expect(row().locator('label')).toHaveText(SKILL_LIBRARY_WORDS.on);
     await backToChat();
     await openSkillMenu();
     await expect(option()).toHaveCount(1);
@@ -966,10 +995,15 @@ test('agent-skill-export-import', async () => {
     }, target);
   const row = (id: string) => page.locator(`[data-testid="agent-skill-item"][data-skill-id="${id}"]`);
   const message = () => page.getByTestId('agent-skills-message');
+  const fromMenu = async (item: 'agent-skills-import' | 'agent-skills-export-all') => {
+    await page.getByTestId(AGENT_POLISH_TEST_IDS.skillsMore).click();
+    await page.getByTestId(item).click();
+  };
   try {
     // A skill of the user's own: a renamed copy of a built-in.
     await launchWith([{ text: ['unused'] }], '/start', { userDataDir: first });
     await openFromSettings('agent-open-skills');
+    await openSkillRow('audit-this-page');
     await row('audit-this-page').getByTestId('agent-skill-duplicate').click();
     await page.getByTestId('agent-skill-field-name').fill('My page audit');
     // A long unbroken line and many short ones: the review must wrap and scroll them, not overflow.
@@ -983,10 +1017,10 @@ test('agent-skill-export-import', async () => {
 
     // Export all: a cancelled dialog writes nothing; then the chosen file gets the user's skills.
     await answerSave('');
-    await page.getByTestId('agent-skills-export-all').click();
+    await fromMenu('agent-skills-export-all');
     await expect(message()).toHaveText(SKILL_EXPORT_MESSAGES.cancelled);
     await answerSave(file);
-    await page.getByTestId('agent-skills-export-all').click();
+    await fromMenu('agent-skills-export-all');
     await expect(message()).toHaveText(SKILL_EXPORT_MESSAGES.saved);
     const written = JSON.parse(await readFile(file, 'utf8')) as { format: string; version: number; skills: { id: string; name: string; instructions: string }[] };
     expect(written.format).toBe(SKILL_FILE_FORMAT);
@@ -1000,13 +1034,13 @@ test('agent-skill-export-import', async () => {
     await openFromSettings('agent-open-skills');
     await expect(page.getByTestId('agent-skill-item')).toHaveCount(BUILTIN_SKILL_IDS.length);
     await answerOpen('');
-    await page.getByTestId('agent-skills-import').click();
+    await fromMenu('agent-skills-import');
     await expect(message()).toHaveText(SKILL_IMPORT_MESSAGES.cancelled);
     await expect(page.getByTestId('agent-skill-item')).toHaveCount(BUILTIN_SKILL_IDS.length);
 
     // The review: Import waits until the instructions have been on screen.
     await answerOpen(file);
-    await page.getByTestId('agent-skills-import').click();
+    await fromMenu('agent-skills-import');
     await expect(page.getByTestId('agent-skill-import')).toBeVisible();
     await expect(page.getByTestId('agent-skill-import-item')).toHaveCount(1);
     const confirm = page.getByTestId('agent-skill-import-confirm');
@@ -1046,10 +1080,11 @@ test('agent-skill-export-import', async () => {
     await confirm.click();
     await expect(message()).toHaveText(SKILL_IMPORT_MESSAGES.imported);
     await expect(row('audit-this-page-copy').getByTestId('agent-skill-name')).toHaveText('My page audit');
+    await openSkillRow('audit-this-page-copy');
     await expect(row('audit-this-page-copy').getByTestId('agent-skill-badge')).toHaveText(SKILL_USER_LABEL);
 
     // Imported again: the id clashes, so it comes in as a copy and the first is kept.
-    await page.getByTestId('agent-skills-import').click();
+    await fromMenu('agent-skills-import');
     await expect(page.getByTestId('agent-skill-import-conflict')).toHaveText(SKILL_IMPORT_CONFLICT_MESSAGES.exists!);
     await page.getByTestId('agent-skill-import-show').click();
     await confirm.click();
@@ -1127,24 +1162,29 @@ test('chat-rename-archive-search', async () => {
   const items = page.getByTestId('agent-chat-item');
   const titles = page.getByTestId('agent-chat-title');
   await expect(titles).toHaveText(['What does this page say?', 'Green tea notes']);
+  // The open chat has its actions in words; any other chat keeps them in its menu.
+  const fromMenu = async (item: typeof items, action: 'agent-chat-rename' | 'agent-chat-archive') => {
+    await item.getByTestId(AGENT_POLISH_TEST_IDS.chatMore).click();
+    await page.locator('[role="menu"]').getByTestId(action).click();
+  };
   // Rename inline: Escape keeps the title, Enter saves the new one.
   const tea = items.filter({ hasText: 'Green tea notes' });
-  await tea.getByTestId('agent-chat-rename').click();
+  await fromMenu(tea, 'agent-chat-rename');
   const field = page.getByTestId('agent-chat-rename-input');
   await expect(field).toBeFocused();
   await field.fill('Discarded');
   await field.press('Escape');
   await expect(titles).toHaveText(['What does this page say?', 'Green tea notes']);
-  await tea.getByTestId('agent-chat-rename').click();
+  await fromMenu(tea, 'agent-chat-rename');
   await field.fill('  Tea tasting  ');
   await field.press('Enter');
   await expect(titles).toHaveText(['What does this page say?', 'Tea tasting']);
   // Archive: gone from Active, listed under Archived.
-  await items.filter({ hasText: 'Tea tasting' }).getByTestId('agent-chat-archive').click();
+  await fromMenu(items.filter({ hasText: 'Tea tasting' }), 'agent-chat-archive');
   await expect(titles).toHaveText(['What does this page say?']);
   await page.getByTestId('agent-chats-filter-archived').click();
   await expect(titles).toHaveText(['Tea tasting']);
-  await expect(page.getByTestId('agent-chat-archive')).toHaveAttribute('aria-label', `${CHAT_HISTORY_WORDS.unarchive}: Tea tasting`);
+  await expect(items.getByTestId(AGENT_POLISH_TEST_IDS.chatMore)).toHaveAccessibleName(/Tea tasting/);
   // Search (main's): the assistant's words, with a snippet and the match marked.
   const search = page.getByTestId('agent-chats-search');
   await search.fill('FRESH and');
@@ -1163,7 +1203,9 @@ test('chat-rename-archive-search', async () => {
   // Cleared: the Active list again; unarchive brings the chat back.
   await search.fill('');
   await page.getByTestId('agent-chats-filter-archived').click();
-  await page.getByTestId('agent-chat-archive').click();
+  await items.getByTestId(AGENT_POLISH_TEST_IDS.chatMore).click();
+  await expect(page.locator('[role="menu"]').getByTestId('agent-chat-archive')).toHaveText(AGENT_CHAT_LIST_WORDS.unarchive);
+  await page.locator('[role="menu"]').getByTestId('agent-chat-archive').click();
   await expect(page.getByTestId('agent-chats-view-empty')).toHaveText(CHAT_HISTORY_WORDS.noArchived);
   await page.getByTestId('agent-chats-filter-active').click();
   await expect(titles).toHaveText(['What does this page say?', 'Tea tasting']);
@@ -1242,7 +1284,7 @@ test('agent-mcp-tool-asks', async () => {
       return { response: options?.buttons.indexOf('Start server') ?? 0, checkboxChecked: false };
     };
   });
-  await page.getByTestId('agent-settings-toggle').click();
+  await openFromSettings('agent-open-mcp');
   await expect(page.getByTestId('agent-mcp')).toBeVisible();
   await page.getByTestId('agent-mcp-field-name').fill('Fake Tools');
   await page.getByTestId('agent-mcp-field-command').fill(node);
@@ -1279,7 +1321,7 @@ test('agent-mcp-tool-asks', async () => {
   }
   expect(dialogs[0]!.detail).toContain('Environment variables it gets besides PATH and HOME: none');
 
-  await page.getByTestId('agent-settings-toggle').click();
+  await backToChat();
   await send('Echo something');
   await expect(approvalCard()).toBeVisible();
   await expect(approvalCard()).toHaveAttribute('data-untrusted', 'true');
@@ -1308,7 +1350,7 @@ test('agent-mcp-preset-fills-form', async () => {
     });
   }, AGENT_MCP_PARTITION);
   const preset = MCP_PRESETS.find((item) => item.id === 'linear')!;
-  await page.getByTestId('agent-settings-toggle').click();
+  await openFromSettings('agent-open-mcp');
   await expect(page.getByTestId('agent-mcp')).toBeVisible();
   await page.getByTestId('agent-mcp-catalogue-open').click();
   await page.getByTestId('agent-mcp-catalogue-search').fill('linear');

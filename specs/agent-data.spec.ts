@@ -89,6 +89,14 @@ export const CHAT_RETENTION_LABELS: Readonly<Record<ChatRetention, string>> = {
   forever: 'Keep chats until I delete them',
 };
 
+/** The same choice as Agent settings' Chat history row says it. */
+export const CHAT_RETENTION_VALUES: Readonly<Record<ChatRetention, string>> = {
+  off: 'Not kept',
+  '7d': 'Kept 7 days',
+  '30d': 'Kept 30 days',
+  forever: 'Kept until deleted',
+};
+
 /** What the chat list says about where chats live, per retention. */
 export const CHAT_RETENTION_HINTS: Readonly<Record<ChatRetention, string>> = {
   off: 'Chats are not saved: they are kept until frost quits.',

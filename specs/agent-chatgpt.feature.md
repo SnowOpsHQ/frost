@@ -320,7 +320,7 @@ named test.
 
 ## Panel (Task 5: `apps/desktop/src/renderer/__tests__/agent-chatgpt-view.test.ts`, `agent-chatgpt-components.test.ts`)
 The renderer sees `ChatgptAccountView` and the account's model list only (never a token); every
-word is `CHATGPT_UI` / the messages. A sign-in is a click: main spends that click's gesture.
+word is `CHATGPT_UI` / the messages. The account's section is on Agent settings' Model and route page. A sign-in is a click: main spends that click's gesture.
 - **Scenario: chatgpt-route-offered** — the route select offers every route, `chatgpt` as "ChatGPT plan".
 - **Scenario: chatgpt-model-labels-from-account-list** — a ChatGPT model is named by the account
   list's `display_name`; one the list lacks shows its id.

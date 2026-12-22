@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { AgentActiveChatView, AgentAttachableTab, AgentAttachmentView, AgentSetupView, AgentSkillView } from '@app/specs/agent-session.spec';
-import { AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS, AGENT_CHAT_TEST_IDS, AGENT_TOOLBAR_WORDS } from '@app/specs/agent-panel.spec';
+import { AGENT_APPROVAL_WORDS, AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS, AGENT_CHAT_TEST_IDS, AGENT_POLISH_TEST_IDS, AGENT_TOOLBAR_WORDS } from '@app/specs/agent-panel.spec';
 import { MAX_CHAT_ATTACHMENTS } from '@app/specs/agent-tools.spec';
 import { SKILL_LIBRARY_WORDS } from '@app/specs/agent-data.spec';
 import { CHAT_TEXT_MAX_CHARS } from '@app/specs/agent-session.spec';
@@ -15,6 +15,7 @@ import {
   modelLabel,
   modelLogo,
   modelOptionGroups,
+  modelShortLabel,
   pickedSkill,
   pickerSkills,
   reasoningChoice,
@@ -37,7 +38,10 @@ import { SendIcon, StopSquareIcon } from './agent-icons';
 // The message box (`agent-panel.feature.md`, Composer and Message box; plan docs/plans/agent-ai-elements.md,
 // Decision 9): one bordered box (the vendored `PromptInput`) holding the attached tabs' chips, the skill's form
 // while a skill is picked, the message field, then a toolbar: Attach, the Skill menu, the Model and Effort menus,
-// the context ring, and Send (Run for a skill; Stop while a turn runs). Enter sends, Shift+Enter is a new line.
+// and Send (Run for a skill; Stop while a turn runs), all on one row. Model and Effort say their short names
+// ("Sonnet 5.5", "Auto"); the whole ones are in their menus, titles and accessible names. The context meter sits
+// on the hint line below. Enter sends, Shift+Enter is a new line. While a request waits for an answer the box is
+// one line with Stop (`waiting`): what was typed or picked stays in this component's state.
 // While a turn runs (one at a time, app-wide) the field and the menus are disabled. A refused send keeps the text
 // (main raises the notice); a started one clears it.
 //
@@ -152,7 +156,9 @@ function SkillMenu({
     <Popover open={open && !disabled} onOpenChange={(next) => (next && !disabled ? setOpen(true) : close())}>
       <PopoverTrigger ref={pickerRef} data-testid="agent-skill-picker" aria-label={AGENT_TOOLBAR_WORDS.skillMenu + ': ' + (picked === null ? AGENT_TOOLBAR_WORDS.noSkill : skillDisplayName(picked))} title={AGENT_TOOLBAR_WORDS.skillMenu} disabled={disabled}>
         <SparkleIcon />
-        <span className="tw:min-w-0">{picked === null ? AGENT_TOOLBAR_WORDS.skill : skillDisplayName(picked)}</span>
+        <span className="tw:min-w-0" data-narrow={picked === null ? 'hide' : undefined}>
+          {picked === null ? AGENT_TOOLBAR_WORDS.skill : skillDisplayName(picked)}
+        </span>
       </PopoverTrigger>
       <PopoverContent data-testid={AGENT_CHAT_TEST_IDS.skillMenu} aria-label={AGENT_TOOLBAR_WORDS.skillMenu}>
         <input
@@ -220,9 +226,9 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
   return (
     <>
       <DropdownMenu open={open === 'model' && !disabled} onOpenChange={openChange('model')} disabled={disabled}>
-        <DropdownMenuTrigger className="tw:px-1" data-testid={AGENT_CHAT_TEST_IDS.modelMenu} aria-label={AGENT_TOOLBAR_WORDS.modelMenu + ': ' + model} title={AGENT_TOOLBAR_WORDS.modelMenu} disabled={disabled}>
+        <DropdownMenuTrigger className="tw:px-1" data-testid={AGENT_CHAT_TEST_IDS.modelMenu} aria-label={AGENT_TOOLBAR_WORDS.modelMenu + ': ' + model} title={AGENT_TOOLBAR_WORDS.modelMenu + ': ' + model} disabled={disabled}>
           <AgentLogo name={modelLogo(setup.modelId)} />
-          <span className="tw:min-w-0">{model}</span>
+          <span className="tw:min-w-0">{modelShortLabel(setup.modelId, setup.chatgpt.models)}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent aria-label={AGENT_TOOLBAR_WORDS.modelMenu}>
           <DropdownMenuRadioGroup
@@ -252,10 +258,10 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
           className="tw:px-1"
           data-testid={AGENT_CHAT_TEST_IDS.effortMenu}
           aria-label={AGENT_TOOLBAR_WORDS.effortMenu + ': ' + effortLabel}
-          title={effort.unavailable ?? AGENT_TOOLBAR_WORDS.effortMenu}
+          title={effort.unavailable ?? AGENT_TOOLBAR_WORDS.effortMenu + ': ' + effortLabel}
           disabled={disabled || effort.disabled}
         >
-          <span className="tw:min-w-0">{AGENT_TOOLBAR_WORDS.effort + ': ' + effortShort}</span>
+          <span className="tw:min-w-0">{effortShort}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent aria-label={AGENT_TOOLBAR_WORDS.effortMenu}>
           <DropdownMenuRadioGroup
@@ -281,6 +287,7 @@ function ModelMenus({ setup, disabled, onFailed }: { readonly setup: AgentSetupV
 export function AgentComposer({
   chatId,
   running,
+  waiting = false,
   stopChatId,
   inputRef,
   pickerRef,
@@ -292,6 +299,8 @@ export function AgentComposer({
   /** The selected chat (`null`: the next message starts a new one). */
   readonly chatId: string | null;
   readonly running: boolean;
+  /** Whether a request waits for the user's answer (its card is above): the box is one line with Stop. */
+  readonly waiting?: boolean;
   /** The running chat, for Stop. */
   readonly stopChatId: string | null;
   readonly inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -455,6 +464,20 @@ export function AgentComposer({
       </div>
     ) : null;
 
+  const stopButton = (
+    <Button variant="inverse" size="round" data-testid="agent-stop" aria-label={AGENT_TOOLBAR_WORDS.stop} title={AGENT_TOOLBAR_WORDS.stop} disabled={stopping || stopChatId === null} onClick={stop}>
+      <StopSquareIcon />
+    </Button>
+  );
+  if (waiting) {
+    return (
+      <div className="agent-waiting" data-testid={AGENT_POLISH_TEST_IDS.waiting}>
+        <span>{AGENT_APPROVAL_WORDS.waiting}</span>
+        {stopButton}
+      </div>
+    );
+  }
+
   return (
     <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1">
       <PromptInput data-testid="agent-composer" data-mode={skill !== null ? 'skill' : 'message'} busy={busy} onSubmit={skill !== null ? runSkill : send}>
@@ -514,8 +537,8 @@ export function AgentComposer({
             }}
           />
         ) : null}
-        {/* The menus wrap among themselves; the ring and Send keep the end of the last row. */}
-        <PromptInputFooter className="tw:flex-nowrap tw:items-end" data-testid={AGENT_CHAT_TEST_IDS.toolbar}>
+        {/* One row at every panel width with the catalogue's models; a longer name wraps among the menus. */}
+        <PromptInputFooter className="tw:flex-nowrap tw:items-center" data-testid={AGENT_CHAT_TEST_IDS.toolbar}>
           <PromptInputTools className="tw:flex-1">
             <PromptInputButton
               label={AGENT_ATTACH_WORDS.button}
@@ -551,11 +574,8 @@ export function AgentComposer({
             {setup !== undefined ? <ModelMenus setup={setup} disabled={busy} onFailed={setSaveFailed} /> : null}
           </PromptInputTools>
           <PromptInputTools className="tw:shrink-0 tw:flex-nowrap">
-            <AgentContextMeter active={active} />
             {running ? (
-              <Button variant="inverse" size="round" data-testid="agent-stop" aria-label={AGENT_TOOLBAR_WORDS.stop} title={AGENT_TOOLBAR_WORDS.stop} disabled={stopping || stopChatId === null} onClick={stop}>
-                <StopSquareIcon />
-              </Button>
+              stopButton
             ) : skill !== null ? (
               <PromptInputSubmit label={AGENT_TOOLBAR_WORDS.run} data-testid="agent-skill-run" disabled={sending} icon={<SendIcon />} />
             ) : (
@@ -569,7 +589,10 @@ export function AgentComposer({
           {SAVE_FAILED}
         </p>
       ) : (
-        <p className="tw:m-0 tw:px-2 tw:text-xs tw:text-faint">{AGENT_TOOLBAR_WORDS.hint}</p>
+        <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:justify-between tw:gap-x-2 tw:px-2">
+          <p className="tw:m-0 tw:text-xs tw:text-faint">{AGENT_TOOLBAR_WORDS.hint}</p>
+          <AgentContextMeter active={active} />
+        </div>
       )}
     </div>
   );

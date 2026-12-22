@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AGENT_CHAT_LIST_WORDS, AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
 import {
   CHAT_HISTORY_WORDS,
   CHAT_LIST_FILTERS,
@@ -14,8 +15,10 @@ import {
 } from '@app/specs/agent-data.spec';
 import type { AgentChatSummary } from '@app/specs/agent-session.spec';
 import { agentActions } from '../../agent-actions';
-import { chatListItems, chatsInView, exportMessage, retentionHint, snippetParts } from '../../agent-view';
-import { ArchiveIcon, ExportIcon, PencilIcon, TrashIcon } from './agent-icons';
+import { chatDayGroups, chatListItems, chatsInView, chatTime, exportMessage, retentionHint, snippetParts, type ChatListItem } from '../../agent-view';
+import { Chip, ChipGroup } from '../Chips';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { MoreIcon } from './agent-icons';
 
 // The chat list (`agent-panel.feature.md`, Chats): every chat, most recently updated first; select
 // one to show it, or delete it (a running chat is stopped first, by main). Task 9
@@ -24,11 +27,16 @@ import { ArchiveIcon, ExportIcon, PencilIcon, TrashIcon } from './agent-icons';
 // history): an Active / Archived switch, a search box (main searches titles and the user's and the
 // assistant's text, never tool output, and answers a snippet), rename inline (Enter saves, Escape
 // cancels) and archive / unarchive. Titles and snippets are untrusted text: React text in
-// `<bdi dir="auto">` only, the match in a `<mark>`.
+// `<bdi dir="auto">` only, the match in a `<mark>`. docs/plans/surface-polish.md, PR 11: the rows stand under Today,
+// Yesterday and Earlier, each with its time and one menu (Rename, Archive, Export, Delete); the open chat is a raised
+// card with the same actions in words; how long chats are kept is the list's footer, with the way to change it.
 
 function ExportButtons({ chatId, title }: { readonly chatId: string; readonly title: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Opened from a row's menu, which closes: focus goes to the first format.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.querySelector('button')?.focus(), []);
   const run = (format: ChatExportFormat) => {
     setBusy(true);
     setMessage(null);
@@ -38,7 +46,7 @@ function ExportButtons({ chatId, title }: { readonly chatId: string; readonly ti
     });
   };
   return (
-    <div className="agent-chat-export" data-testid="agent-chat-export">
+    <div ref={box} className="agent-chat-export" data-testid="agent-chat-export">
       <button type="button" className="agent-button" data-testid="agent-export-markdown" disabled={busy} aria-label={`Export as Markdown: ${title}`} onClick={() => run('markdown')}>
         Markdown
       </button>
@@ -116,15 +124,76 @@ function Snippet({ match }: { readonly match: ChatSearchMatch }) {
   );
 }
 
+/** What a row can do: the same actions in the open chat's words and in every other row's menu. */
+interface RowActions {
+  readonly rename: () => void;
+  readonly archive: () => void;
+  readonly exportChat: () => void;
+  readonly remove: () => void;
+}
+
+function OpenChatActions({ item, exporting, actions }: { readonly item: ChatListItem; readonly exporting: boolean; readonly actions: RowActions }) {
+  return (
+    <div className="agent-chat-words">
+      <button type="button" className="agent-word" data-testid="agent-chat-rename" aria-label={`${CHAT_HISTORY_WORDS.rename}: ${item.title}`} onClick={actions.rename}>
+        {AGENT_CHAT_LIST_WORDS.rename}
+      </button>
+      <button type="button" className="agent-word" data-testid="agent-chat-archive" aria-label={`${item.archived ? CHAT_HISTORY_WORDS.unarchive : CHAT_HISTORY_WORDS.archive}: ${item.title}`} onClick={actions.archive}>
+        {item.archived ? AGENT_CHAT_LIST_WORDS.unarchive : AGENT_CHAT_LIST_WORDS.archive}
+      </button>
+      <button type="button" className="agent-word" data-testid="agent-chat-export-toggle" aria-label={`Export chat: ${item.title}`} aria-expanded={exporting} onClick={actions.exportChat}>
+        {AGENT_CHAT_LIST_WORDS.export}
+      </button>
+      <button type="button" className="agent-word agent-word-danger" data-testid="agent-chat-delete" aria-label={`Delete chat: ${item.title}`} onClick={actions.remove}>
+        {AGENT_CHAT_LIST_WORDS.delete}
+      </button>
+    </div>
+  );
+}
+
+function ChatMenu({ item, actions }: { readonly item: ChatListItem; readonly actions: RowActions }) {
+  const label = `${AGENT_CHAT_LIST_WORDS.more}: ${item.title}`;
+  // Rename and Export put a field or a button in the row and focus it: the menu then leaves focus there.
+  const keepsFocus = useRef(false);
+  const moving = (act: () => void) => () => {
+    keepsFocus.current = true;
+    act();
+  };
+  return (
+    <DropdownMenu onOpenChange={(open) => open && (keepsFocus.current = false)}>
+      <DropdownMenuTrigger icon className="tw:shrink-0" data-testid={AGENT_POLISH_TEST_IDS.chatMore} aria-label={label} title={AGENT_CHAT_LIST_WORDS.more}>
+        <MoreIcon className="agent-more-icon" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="tw:w-44" side="bottom" align="end" aria-label={label} finalFocus={() => !keepsFocus.current}>
+        <DropdownMenuItem data-testid="agent-chat-rename" onClick={moving(actions.rename)}>
+          {AGENT_CHAT_LIST_WORDS.rename}
+        </DropdownMenuItem>
+        <DropdownMenuItem data-testid="agent-chat-archive" onClick={actions.archive}>
+          {item.archived ? AGENT_CHAT_LIST_WORDS.unarchive : AGENT_CHAT_LIST_WORDS.archive}
+        </DropdownMenuItem>
+        <DropdownMenuItem data-testid="agent-chat-export-toggle" onClick={moving(actions.exportChat)}>
+          {AGENT_CHAT_LIST_WORDS.export}
+        </DropdownMenuItem>
+        <DropdownMenuItem destructive data-testid="agent-chat-delete" onClick={actions.remove}>
+          {AGENT_CHAT_LIST_WORDS.delete}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function AgentChatList({
   chats,
   activeId,
   onSelected,
+  onOpenRetention,
   chatRetention,
 }: {
   readonly chats: readonly AgentChatSummary[];
   readonly activeId: string | null;
   readonly onSelected: () => void;
+  /** The retention footer's Change: Agent settings' Chat history page. */
+  readonly onOpenRetention: () => void;
   readonly chatRetention: ChatRetention;
 }) {
   const [filter, setFilter] = useState<ChatListFilter>('active');
@@ -153,119 +222,119 @@ export function AgentChatList({
     };
   }, [filter, query, searching, listKey]);
 
+  const retention = (
+    <p className="agent-chats-foot">
+      <span data-testid="agent-chats-hint">{retentionHint(chatRetention)}</span>{' '}
+      <button type="button" className="agent-link" data-testid={AGENT_POLISH_TEST_IDS.changeRetention} aria-label={`${AGENT_CHAT_LIST_WORDS.changeRetention} how long chats are kept`} onClick={onOpenRetention}>
+        {AGENT_CHAT_LIST_WORDS.changeRetention}
+      </button>
+    </p>
+  );
   if (chats.length === 0) {
     return (
-      <div className="agent-hint" data-testid="agent-chats-empty">
-        <p className="agent-hint-title">No chats yet</p>
-        <p className="agent-hint-text">{retentionHint(chatRetention)}</p>
-      </div>
+      <>
+        <div className="agent-scroll">
+          <div className="agent-hint" data-testid="agent-chats-empty">
+            <p className="agent-hint-title">No chats yet</p>
+          </div>
+        </div>
+        {retention}
+      </>
     );
   }
   const shown = searching ? (results ?? []) : chatsInView(chats, filter);
   const items = chatListItems(shown, activeId);
   const empty = searching ? (results !== null ? CHAT_HISTORY_WORDS.noMatch : null) : filter === 'archived' ? CHAT_HISTORY_WORDS.noArchived : CHAT_HISTORY_WORDS.noActive;
+  const now = Date.now();
+  const row = (item: ChatListItem) => {
+    const actions: RowActions = {
+      rename: () => setRenaming(item.id),
+      archive: () => void agentActions.archiveChat(item.id, !item.archived),
+      exportChat: () => setExporting(exporting === item.id ? null : item.id),
+      remove: () => void agentActions.deleteChat(item.id),
+    };
+    return (
+      <li key={item.id} className="agent-chat-item" data-testid="agent-chat-item" data-selected={item.selected} data-running={item.running} data-archived={item.archived}>
+        {renaming === item.id ? (
+          <RenameField chatId={item.id} title={item.title} onDone={() => setRenaming(null)} />
+        ) : (
+          <button
+            type="button"
+            className="agent-chat-select"
+            aria-current={item.selected ? 'true' : undefined}
+            onClick={() => {
+              void agentActions.selectChat(item.id);
+              onSelected();
+            }}
+          >
+            {item.running ? <span className="agent-dot" aria-hidden="true" /> : null}
+            <span className="agent-chat-text">
+              <span className="agent-chat-title" data-testid="agent-chat-title">
+                <bdi dir="auto">{item.title}</bdi>
+              </span>
+              {item.match !== undefined ? <Snippet match={item.match} /> : null}
+            </span>
+            {item.selected ? (
+              <span className="agent-chip">{AGENT_CHAT_LIST_WORDS.openNow}</span>
+            ) : (
+              <span className="agent-chat-time" data-testid={AGENT_POLISH_TEST_IDS.chatTime}>
+                {chatTime(item.updatedAt, now)}
+              </span>
+            )}
+          </button>
+        )}
+        {item.selected ? <OpenChatActions item={item} exporting={exporting === item.id} actions={actions} /> : <ChatMenu item={item} actions={actions} />}
+        {exporting === item.id ? <ExportButtons chatId={item.id} title={item.title} /> : null}
+      </li>
+    );
+  };
   return (
     <>
-      <p className="agent-section-text agent-muted agent-chats-hint" data-testid="agent-chats-hint">
-        {retentionHint(chatRetention)}
-      </p>
-      <div className="agent-chats-tools">
-        <input
-          type="search"
-          className="agent-text-field"
-          data-testid="agent-chats-search"
-          aria-label={CHAT_HISTORY_WORDS.searchLabel}
-          placeholder={CHAT_HISTORY_WORDS.searchPlaceholder}
-          maxLength={CHAT_SEARCH_MAX_CHARS}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <div className="agent-chips agent-chats-filter" role="group" aria-label={CHAT_HISTORY_WORDS.filterLabel}>
-          {CHAT_LIST_FILTERS.map((value) => (
-            <button
-              key={value}
-              type="button"
-              className="agent-chip"
-              data-testid={`agent-chats-filter-${value}`}
-              aria-pressed={filter === value}
-              onClick={() => {
-                setFilter(value);
-                setResults(null);
-              }}
-            >
-              {value === 'active' ? CHAT_HISTORY_WORDS.active : CHAT_HISTORY_WORDS.archived}
-            </button>
+      <div className="agent-scroll">
+        <div className="agent-chats-tools">
+          <input
+            type="search"
+            className="agent-text-field"
+            data-testid="agent-chats-search"
+            aria-label={CHAT_HISTORY_WORDS.searchLabel}
+            placeholder={CHAT_HISTORY_WORDS.searchPlaceholder}
+            maxLength={CHAT_SEARCH_MAX_CHARS}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <ChipGroup label={CHAT_HISTORY_WORDS.filterLabel}>
+            {CHAT_LIST_FILTERS.map((value) => (
+              <Chip
+                key={value}
+                data-testid={`agent-chats-filter-${value}`}
+                pressed={filter === value}
+                onClick={() => {
+                  setFilter(value);
+                  setResults(null);
+                }}
+              >
+                {value === 'active' ? CHAT_HISTORY_WORDS.active : CHAT_HISTORY_WORDS.archived}
+              </Chip>
+            ))}
+          </ChipGroup>
+        </div>
+        {items.length === 0 && empty !== null ? (
+          <p className="agent-section-text agent-muted" role="status" data-testid={searching ? 'agent-chats-no-match' : 'agent-chats-view-empty'}>
+            {empty}
+          </p>
+        ) : null}
+        <div className="agent-chat-days" data-testid="agent-chats">
+          {chatDayGroups(items, now).map((group) => (
+            <section key={group.label} aria-label={group.label}>
+              <h3 className="agent-caps" data-testid={AGENT_POLISH_TEST_IDS.day}>
+                {group.label}
+              </h3>
+              <ul className="agent-chats">{group.items.map(row)}</ul>
+            </section>
           ))}
         </div>
       </div>
-      {items.length === 0 && empty !== null ? (
-        <p className="agent-section-text agent-muted" role="status" data-testid={searching ? 'agent-chats-no-match' : 'agent-chats-view-empty'}>
-          {empty}
-        </p>
-      ) : null}
-      <ul className="agent-chats" data-testid="agent-chats">
-        {items.map((item) => (
-          <li key={item.id} className="agent-chat-item" data-testid="agent-chat-item" data-selected={item.selected} data-running={item.running} data-archived={item.archived}>
-            {renaming === item.id ? (
-              <RenameField chatId={item.id} title={item.title} onDone={() => setRenaming(null)} />
-            ) : (
-              <button
-                type="button"
-                className="agent-chat-select"
-                aria-current={item.selected ? 'true' : undefined}
-                onClick={() => {
-                  void agentActions.selectChat(item.id);
-                  onSelected();
-                }}
-              >
-                {item.running ? <span className="agent-dot" aria-hidden="true" /> : null}
-                <span className="agent-chat-text">
-                  <span className="agent-chat-title" data-testid="agent-chat-title">
-                    <bdi dir="auto">{item.title}</bdi>
-                  </span>
-                  {item.match !== undefined ? <Snippet match={item.match} /> : null}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="tool agent-chat-action"
-              data-testid="agent-chat-rename"
-              aria-label={`${CHAT_HISTORY_WORDS.rename}: ${item.title}`}
-              aria-pressed={renaming === item.id}
-              title={CHAT_HISTORY_WORDS.rename}
-              onClick={() => setRenaming(renaming === item.id ? null : item.id)}
-            >
-              <PencilIcon />
-            </button>
-            <button
-              type="button"
-              className="tool agent-chat-action"
-              data-testid="agent-chat-archive"
-              aria-label={`${item.archived ? CHAT_HISTORY_WORDS.unarchive : CHAT_HISTORY_WORDS.archive}: ${item.title}`}
-              title={item.archived ? CHAT_HISTORY_WORDS.unarchive : CHAT_HISTORY_WORDS.archive}
-              onClick={() => void agentActions.archiveChat(item.id, !item.archived)}
-            >
-              <ArchiveIcon />
-            </button>
-            <button
-              type="button"
-              className="tool agent-chat-export-toggle"
-              data-testid="agent-chat-export-toggle"
-              aria-label={`Export chat: ${item.title}`}
-              aria-expanded={exporting === item.id}
-              title="Export chat"
-              onClick={() => setExporting(exporting === item.id ? null : item.id)}
-            >
-              <ExportIcon />
-            </button>
-            <button type="button" className="tool agent-chat-delete" data-testid="agent-chat-delete" aria-label={`Delete chat: ${item.title}`} title="Delete chat" onClick={() => void agentActions.deleteChat(item.id)}>
-              <TrashIcon />
-            </button>
-            {exporting === item.id ? <ExportButtons chatId={item.id} title={item.title} /> : null}
-          </li>
-        ))}
-      </ul>
+      {retention}
     </>
   );
 }

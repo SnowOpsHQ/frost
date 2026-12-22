@@ -133,8 +133,9 @@ Each line maps to one named test.
   **attach-tool-result**, **isolation-view-is-honest**,
   **system-prompt-is-stable-and-says-tool-output-is-untrusted** — the helpers.
 - **Scenario: copy-message-writes-the-reply** (plan `docs/plans/agent-ai-elements.md`, Decision 5) —
-  `copyMessage(chatId, messageId)` writes the assistant message's text, as main holds it (its raw
-  Markdown, a streaming one's text so far), through the session's `copyText` port and answers `true`;
+  `copyMessage(chatId, messageId)` writes the text of the reply that message belongs to (every
+  assistant message between two of the user's, in order, a blank line between them), as main holds it
+  (its raw Markdown, a streaming one's text so far), through the session's `copyText` port and answers `true`;
   an unknown chat, an unknown message or a user message writes nothing and answers `false`, as does a
   session without the port.
 

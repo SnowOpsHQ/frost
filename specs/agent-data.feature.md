@@ -18,7 +18,10 @@ Spec: `specs/agent-data.spec.ts` (grants page words, `CHAT_RETENTIONS`, `DEFAULT
 ## Decisions
 - **Grants are the user's to see and take back.** The grants page lists every standing grant (the
   tool's label, the origin, when it was given), revokes one or all (all asks first, in the panel),
-  and holds the read tools' switch. It says plainly: "A grant lets the agent use this tool on this
+  and holds the read tools' switch. One table, "Will it ask me?" (`AGENT_ASK_TABLE`), says it for every kind of
+  tool: reading (the switch), opening pages and clicking (asks first), JavaScript and MCP tools (asks every
+  time, no site can be exempt). Under it each exempt site stands once with its permissions, the time said once
+  when they share it. It says plainly, right above them: "A grant lets the agent use this tool on this
   site without asking. Text on that site can steer what it does there — for example, which element
   it clicks." Revoking takes effect at once (`AgentGrants.revoke` empties the cache before it writes).
 - **Chats are stored locally, within a retention the user picks.** `off` (never written; chats live
@@ -270,11 +273,18 @@ Scenarios (`apps/desktop/src/main/agent/__tests__/skill-files.test.ts` unless no
   **skill-editor-draft-helpers** · **skill-save-answers** — the view model.
 - **Scenario: grants-page-lists-revokes-and-confirms** — revoke one; revoke all asks in the panel; the
   read tools' switch; a new grants version reads the list again.
+- **Scenario: grants-page-answers-will-it-ask** — a row per kind of tool with its answer; a site with two
+  permissions shows its address once.
 - **Scenario: grants-page-origin-is-text** — origins and labels are React text only.
 - **Scenario: settings-retention-and-delete-all** — the retention select (main's answer: kept or
-  failed), "Delete all chats", the ways to the grants page and the skills editor.
+  failed), "Delete all chats"; the first page's rows open the grants page and the skills editor.
+- **Scenario: chat-list-days-and-menus** — the rows under Today, Yesterday and Earlier with their times; a row's
+  menu holds Rename, Archive, Export and Delete, the open chat's row the same four in words; the footer says how
+  long chats are kept and opens Chat history.
 - **Scenario: chat-list-exports** — Markdown / JSON export per chat and main's answer; the retention hint.
-- **Scenario: skills-list-marks-builtins** — built-ins read-only with "Duplicate to edit", "Your skill".
+- **Scenario: skills-list-marks-builtins** — grouped by job (`AGENT_SKILL_JOBS`, every built-in once, "Your
+  skills" last); a row shows name, description and switch, and its name opens the badge, the full text and the
+  actions: built-ins read-only with "Duplicate to edit", "Your skill".
 - **Scenario: skill-editor-duplicates-edits-and-shows-errors** — duplicate, edit, inline errors, save.
 - **Scenario: skill-editor-new-and-delete** — a new skill's answer; delete asks first.
 

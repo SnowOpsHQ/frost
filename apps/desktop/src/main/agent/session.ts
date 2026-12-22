@@ -1678,10 +1678,17 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
     },
     copyMessage(chatId: string, messageId: string) {
       const chat = typeof chatId === 'string' ? chats.get(chatId) : undefined;
-      const entry = chat?.entries.find((item) => item.id === messageId);
-      if (entry === undefined || entry.kind !== 'assistant' || deps.copyText === undefined) return false;
+      const entries = chat?.entries ?? [];
+      const at = entries.findIndex((item) => item.id === messageId);
+      if (entries[at]?.kind !== 'assistant' || deps.copyText === undefined) return false;
+      // The whole reply the message belongs to: every message written between two of the user's, in order.
+      let first = at;
+      while (entries[first - 1]?.kind === 'assistant') first -= 1;
+      let end = at + 1;
+      while (entries[end]?.kind === 'assistant') end += 1;
+      const texts = entries.slice(first, end).flatMap((item) => (item.kind === 'assistant' && item.text !== '' ? [item.text] : []));
       try {
-        deps.copyText(entry.text);
+        deps.copyText(texts.join('\n\n'));
         return true;
       } catch {
         return false;

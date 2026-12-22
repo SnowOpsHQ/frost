@@ -120,7 +120,7 @@ export function App() {
               </div>
             </div>
           </div>
-          <AgentPanel tab={tab} agent={agent} />
+          <AgentPanel tab={tab} agent={agent} audit={empty ? null : audit} />
         </div>
         {/* The SEO devtools drawer (`devtools.feature.md`): a band under the workspace, which shrinks above it. */}
         <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={(panel) => setPanelJump((last) => ({ panel, focus: true, seq: (last?.seq ?? 0) + 1 }))} />

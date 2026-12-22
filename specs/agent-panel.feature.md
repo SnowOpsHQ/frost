@@ -11,6 +11,14 @@ Code: `apps/desktop/src/renderer/agent-view.ts`, `agent-actions.ts`, `agent-pale
 to one named test.
 
 ## Decisions
+- **One header, every view** (`docs/plans/surface-polish.md`, PR 11). A 48px row. In the chat its title is the
+  chat's name ("New chat" until it has one), a button that opens the chat list; in every other view it is the
+  view's name (`AGENT_VIEW_TITLES`) after a back arrow. Chats and Agent settings go back to the chat, every
+  settings page to Agent settings (`agentViewBack`). New chat, Chats, Agent settings and Collapse keep their
+  places in all of them. A move inside the panel puts focus on the new view's back arrow, or on the message box
+  in the chat. The message box steps aside in Agent settings and its pages (`agentViewHasComposer`) and stays
+  mounted, so what was typed is there on the way back. Opened from the row's toggle, the panel shows the chat
+  when it was left on a view without the message box, because that is where focus goes.
 - **Layout.** The workspace row is the SEO sidebar (its rail at the window's edge, then its
   panel) | page | agent, floating sheets `WORKSPACE_GAP` apart (`workspace-layout.feature.md`).
   Both panels may be open; each gives way before the page goes under
@@ -61,8 +69,9 @@ to one named test.
   `APPROVAL_ENABLE_DELAY_MS` after the card appears (and again after the window regains focus, and
   while the tab's fullscreen page covers the chrome: the permission bar's arming, with this delay).
   Deny and Escape always work. "Always allow on this site" only when `grantable`. The card shows the
-  page, `navigate`'s full destination ("Opens", bidi-isolated), the chat asking when it isn't the
-  one on screen, and the whole input; `execute_javascript` its exact code in a scrollable monospace
+  page, `navigate`'s full destination (bidi-isolated, right under the title), the chat asking when it isn't the
+  one on screen, and the whole input (one press away under "Exact input" when it is only the address already
+  shown whole; in the open for everything else); `execute_javascript` its exact code in a scrollable monospace
   block that wraps (nothing hides past its right edge), a hint while more code lies below, and
   `EXECUTE_JS_APPROVAL_NOTE`.
 - **Keys.** A key field per slot is a password input the panel never keeps in state: Save reads it,
@@ -78,6 +87,18 @@ to one named test.
 - **Scenario: approval-titles-per-tool** — navigate, click, execute_javascript, MCP, read tools.
 - **Scenario: approval-card-shows-whole-input-and-code** — input in full, code as code, queued count.
 - **Scenario: approval-names-destination-and-asking-chat** — navigate's URL; another chat by title.
+- **Scenario: approval-address-is-parsed** — the site, path and data the URL parser reads: a sign-in name before
+  the real host, an international host in punycode, a port, a scheme that isn't `https:`, a page on another
+  site or none; the site is emphasised only where the text plainly shows it; the exact input folds only when it
+  is that address and nothing else.
+- **Scenario: reply-rows-and-lead** — replies grouped between the user's messages; the closing sentence leads
+  only after a drawn card, when it is the last message, one short line, not a Markdown block and not still
+  being written.
+- **Scenario: steps-line** — the steps counted and named; attention for a step that failed, was denied, expired
+  or is an MCP server's.
+- **Scenario: empty-audit-model** — the ready audit's score, band and worst findings, never a notice.
+- **Scenario: chat-days-and-times** — Today, Yesterday and Earlier by local day; the hour, then the date.
+- **Scenario: route-step** — the drawn route's middle step per route, what is missing and which page fixes it.
 - **Scenario: always-allow-only-when-grantable**, **answer-messages**, **set-key-messages**.
 - **Scenario: context-meter** — tokens against the window with a percentage; tokens only without one.
 - **Scenario: setup-checklist-and-protection-wording**, **isolation-wording-is-honest**.
@@ -106,7 +127,8 @@ to one named test.
 - **Scenario: tool-output-renders-as-text** — markup in the output stays text; no element is made.
 - **Scenario: approval-buttons-arm-after-delay**, **approval-covered-stays-disarmed**.
 - **Scenario: approval-escape-denies-and-no-always-unless-grantable**.
-- **Scenario: approval-code-hint-and-destination** — the hint while code overflows; the "Opens" line.
+- **Scenario: approval-code-hint-and-destination** — the hint while code overflows; the whole address and its
+  parts for `navigate`, the exact input one press away; Deny before Allow once, focus on neither.
 - **Scenario: agent-panel-swapped-approval-starts-disarmed** (`agent-panel.test.ts`) — the next
   request's card is disarmed for a whole delay.
 - **Scenario: agent-panel-approval-opens-without-changing-the-preference** (`agent-panel.test.ts`) —
@@ -116,6 +138,11 @@ to one named test.
   carries the badge (`running`, then `approval` over it) and none while open; opening from the
   toggle focuses the composer (also when the panel kept another view, such as Agent settings), and collapsing from the header's Collapse, the toggle or the palette's
   toggle focuses the toggle.
+- **Scenario: agent-header-titles-and-back** (`agent-panel.test.ts`) — the chat's title is its name and opens
+  the list; every other view has its own title and a back arrow to the view `agentViewBack` names, and focus
+  follows; the message box is hidden in Agent settings and its pages and keeps its text.
+- **Scenario: agent-waiting-replaces-the-message-box** (`agent-panel.test.ts`) — while a request waits the box is
+  one line with a Stop that works, and the text typed before is back once the request is answered.
 - **Scenario: agent-panel-palette-requests-move-focus** (`agent-panel.test.ts`; issue #25) — from the
   palette, settings focuses the settings button and a skill run (or a new chat) the composer (its
   skill picker while a skill is picked, again when the run's turn ends), with the panel closed or
@@ -130,9 +157,9 @@ to one named test.
 
 ## The chat on AI Elements (plan `docs/plans/agent-ai-elements.md`)
 - **Messages** (Decision 5). The user's turn is a muted bubble at the end of the line, a skill run's
-  name a tag above it. The agent's turn has no bubble: its trace (each tool call, in call order), its
+  name a tag above it. The agent's turn has no bubble: its trace (each tool call, in call order; in the closing line once the reply is complete), its
   Markdown text, the cards its accepted `show_surface` calls drew (inline, after the text, in call
-  order), then a footer with Copy (the reply's raw Markdown, written by main: `agent.copyMessage`
+  order), then a footer with Copy (the whole reply's raw Markdown, written by main: `agent.copyMessage`
   names the message, and the chrome never touches the clipboard) and, on the last reply only and only while
   no turn runs, Retry (the last user message's text again through `agentActions.send`; a skill run
   has no Retry). Text and tools are not interleaved.
@@ -144,14 +171,23 @@ to one named test.
   `AGENT_UNTRUSTED_OUTPUT_LABEL`. Rows are joined by a 1px line. The row keeps `agent-tool-card`,
   `agent-tool-status` (the status in words, `AGENT_TOOL_STATUS_LABELS`), `agent-tool-input`,
   `agent-tool-output`, `agent-tool-untrusted`, `data-tool` and `data-status`.
-- **Approval** (Decision 8). The approval card is a Confirmation: an icon and the title, the facts as
-  a list (Page, Opens, Asked by), the code or the exact input in a code block, and Deny, Always allow
-  on this site and Allow once. Arming, the queued count, the code-more hint and every test id stay.
+- **Approval** (Decision 8, redrawn by PR 11). The approval card is a Confirmation: an icon and the title, the
+  facts as a list, the code or the exact input in a code block. For `navigate` the title is "Open this address
+  in this tab?" ("in the chat's tab?" unless that is the tab on screen), then the whole address in monospace with its site emphasised, then one row each for Site,
+  Page, Data in address, You are on and Asked by. Site compares with the tab on screen, only when the asking chat works
+  in it: "Same as this page", or the site and "Another site" with You are on under it; otherwise it names the site alone. "Not secure" stands beside it unless the scheme is `https:`. Data is a sign-in name, the query and the fragment, or "None". All of it comes from the
+  URL parser (`approvalAddress`), never from how the text reads. Then Deny and Allow once, equal in size and
+  look, Deny first; Always allow on this site under them; and "Esc denies. Once means it asks again next time."
+  Focus lands on the card, never on a button. When approval is asked, arming, the queued count, the code-more
+  hint and every test id stay. While a request waits, the message box is one line with Stop
+  (`agent-waiting`), its typed text kept.
 - **Message box** (Decision 9). One box: the attachment chips, the skill form while a skill is picked,
-  the message field, then a toolbar: Attach, the Skill menu (its search field inside), the Model menu
-  (the route's models grouped by provider; `agentActions.setModel`), the Effort menu
-  (`reasoningSelect`; `agentActions.setReasoningEffort`), the context ring and percent, and Send (Stop
-  while the chat runs). The Model, Effort, Skill and Attach menus are disabled while a turn runs: one
+  the message field, then a toolbar: Attach, the Skill menu (its search field inside; its icon alone at the
+  panel's narrowest), the Model menu (the route's models grouped by provider; `agentActions.setModel`), the
+  Effort menu (`reasoningSelect`; `agentActions.setReasoningEffort`), and Send (Stop while the chat runs). The
+  Model and Effort buttons show short names (`modelShortLabel`) with the full ones as their titles. Under the
+  box, one quiet line: the keys, and how much of the context is used (`ContextMeterModel.short`, the full
+  count as its title). The Model, Effort, Skill and Attach menus are disabled while a turn runs: one
   open when a turn starts (from anywhere) closes, and a pick in it writes nothing. The Model and Effort
   menus show what Settings shows, because they write the same settings. The box takes the muted fill
   only while a turn runs, not because Send is disabled. Opened from its button, the Attach menu takes
@@ -159,8 +195,23 @@ to one named test.
   field (the Skill menu's button while a skill is picked). The Skill menu's search clears when it
   closes.
 - **Setup and empty** (Decision 10). The setup checklist is a card of rows, each with an ok or warn
-  mark, and "Open agent settings". The empty chat shows the mark, `AGENT_EMPTY_WORDS`, the attach hint
-  and `AGENT_STARTER_PROMPTS` as suggestions.
+  mark, and "Open agent settings". The empty chat opens with the page's own audit, when the SEO Sheet has a
+  finished one for the tab the chat works on: score, band, page title, how many findings to fix, and the
+  `AGENT_EMPTY_FINDINGS` worst errors and warnings, each a button that asks about it (`agentFindingPrompt`).
+  No audit, one still running or one of another tab: the mark and `AGENT_EMPTY_WORDS.title` instead, never a
+  made-up score. Then `AGENT_STARTER_PROMPTS` as suggestions, and at the foot what the agent reads, when it
+  asks, and the attach hint.
+- **A finished reply** (PR 11). A reply is every message the agent wrote between two of the user's
+  (`chatRows`). While its turn runs it is drawn as it is written, trace and all, and nothing moves. Complete,
+  it ends in one line: the steps it took (`stepsLine`), which fold open to the trace, then Copy and Retry. The
+  line starts open when a step failed, was denied, expired or was an MCP server's. When the reply's last message is one short
+  line (`AGENT_LEAD_MAX_CHARS`) of plain sentence written after the reply drew a card, that sentence leads the
+  reply as its heading (`closingLead`); every other reply keeps its order. With a leading sentence the steps
+  line also opens the reply's words in the order they were written. Copy writes the whole reply, in that order.
+- **Agent settings** (PR 11). The first page draws the route as three steps, frost, the service or program, and the
+  model (`routeStep`, `modelStepText`), with what is missing and the button that fixes it at the step that needs
+  it, and the keychain's sentence when no key can be stored. Under it one row per page with its current value:
+  Site grants, Skills, MCP servers; Keys, Chat history, Agent process. Each page holds the fields it had.
 
 ### Markdown (`renderer/__tests__/agent-markdown.test.ts`, jsdom)
 - **Scenario: markdown-draws-the-allowlist** — every allowlisted node becomes its element (`p`,
@@ -189,7 +240,12 @@ to one named test.
 ### Chat (`renderer/__tests__/agent-chat.test.ts`, jsdom)
 - **Scenario: trace-rows-title-and-fold** — a row's title per status and tool, the MCP chip, the
   status in words, input and output folded under their captions, the output as text.
-- **Scenario: surfaces-draw-after-the-text** — a reply's accepted `show_surface` cards sit after its
+- **Scenario: complete-reply-leads-with-its-closing-sentence** — while the turn runs the messages keep their
+  order and show their traces; once it ends the sentence written after the card comes first, the steps line
+  opens the trace and the reply as it was written, and Copy names the reply.
+- **Scenario: empty-chat-offers-the-audit** — the score, the worst findings and what a press sends; without a
+  finished audit the logo and the title, and no score.
+- **Scenario: surfaces-draw-after-the-text** — a message's accepted `show_surface` cards sit after its
   text, in call order; the row reads "Drew a card" and folds only its input.
 - **Scenario: message-footer-copy-and-retry** — Copy writes the raw Markdown and announces "Copied"
   in a polite live region; Retry is on the last reply only, hidden while a turn runs, sends the last
@@ -210,7 +266,7 @@ to one named test.
 - **Scenario: agent-toolbar-menus** — the Effort menu opens from the keyboard, moves with the arrows,
   sets the level (Settings shows it) and closes with Escape; the CSP reports nothing and no `<style>`
   or adopted stylesheet exists.
-- **Scenario: agent-trace-folds-under-csp** — a folded trace row's input and output are hidden (not
+- **Scenario: agent-trace-folds-under-csp** — a finished reply's steps line opens its trace; a folded trace row's input and output are hidden (not
   only marked `hidden`), a click shows them and Enter folds them again; the Skill menu opens, searches,
   closes with Escape and opens again with an empty search; the CSP reports nothing and no `<style>` or
   adopted stylesheet exists.
@@ -236,14 +292,15 @@ to one named test.
   panel; no Zod schema imported.
 
 ## End to end (`apps/desktop/e2e/agent.e2e.ts`, scripted model seam)
-- **Scenario: agent-approval-flow** — a scripted navigate shows the card with the destination's
-  origin; Allow once is disabled for the delay; allowed, the tab navigates and the scripted text
+- **Scenario: agent-approval-flow** — a scripted navigate shows the card with the whole address,
+  its site (the same as this page) and, one click away, the exact input; Allow once is disabled for the delay; allowed, the tab navigates and the scripted text
   streams in; the context meter shows the step's tokens.
 - **Scenario: agent-panel-keeps-the-page-view-clear** — open, the tab's view ends at the panel's left
   edge; collapsed, it widens again, the page card reaching the workspace's right inset (no rail, no
   gap) and the view with it.
 - **Scenario: agent-approval-deny** — denied: no navigation, the card says Denied, the chat goes on.
-- **Scenario: agent-stop** — Stop during an approval: the card expires and the turn ends.
+- **Scenario: agent-stop** — Stop during an approval, on the line that replaced the message box: the card
+  expires, the turn ends and the message box is back.
 - **Scenario: agent-execute-js-asks-every-time** — each run asks, with the full code and the note;
   the next card starts disarmed; long code shows the hint and padded code wraps into view; Escape
   denies.
