@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   EXPORT_REDACTION_HINT,
   EXPORT_URLS_REDACTED_NOTE,
@@ -152,6 +152,32 @@ function Details({ tabId, entry }: { readonly tabId: number; readonly entry: Net
   );
 }
 
+/**
+ * Shows the type chips while they fit beside the rest of the toolbar, else the select (`data-select`,
+ * `devtools.css`), whatever types the log holds. Measured on the chips themselves (`data-measure`), with
+ * the select still drawn, so its open list and its focus stay.
+ */
+function useChipsOrSelect(box: RefObject<HTMLDivElement | null>, types: unknown): void {
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => {
+      el.setAttribute('data-measure', '');
+      const select = el.scrollWidth > el.clientWidth;
+      el.removeAttribute('data-measure');
+      if (select === el.hasAttribute('data-select')) return;
+      const focused = el.contains(document.activeElement);
+      el.toggleAttribute('data-select', select);
+      if (focused) el.querySelector<HTMLElement>(select ? 'select' : '[aria-pressed="true"]')?.focus();
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el.parentElement!);
+    return () => observer.disconnect();
+  }, [box, types]);
+}
+
 const typeLabel = (type: NetworkTypeFilter, all: string) => (type === 'all' ? all : NETWORK_TYPE_LABELS[type]);
 
 /** One request. Memoised: a log holds up to 2,000 rows, and most stay as they are when it changes. */
@@ -232,6 +258,8 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
   const shown = useMemo(() => filterNetwork(entries, filter), [entries, filter]);
   const bars = useMemo(() => waterfall(shown), [shown]);
   const types = useMemo(() => networkTypes(entries, filter.type), [entries, filter.type]);
+  const typesBox = useRef<HTMLDivElement>(null);
+  useChipsOrSelect(typesBox, types);
   const pageHost = hostOf(log?.pageUrl ?? '');
   const onSelect = useCallback((key: number) => setSelected((was) => (was === key ? null : key)), []);
   const chosen = selected === null ? undefined : entries.find((e) => e.key === selected);
@@ -243,7 +271,7 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
   return (
     <div className="devtools-network" data-testid="devtools-network">
       <div className="devtools-toolbar">
-        <div className="devtools-types">
+        <div className="devtools-types" ref={typesBox}>
           <ChipGroup label="Type">
             {types.map(({ type, count }) => (
               <Chip key={type} data-testid="devtools-network-type" data-type={type} pressed={type === filter.type} count={formatCount(count)} onClick={() => set({ type })}>
@@ -251,21 +279,15 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
               </Chip>
             ))}
           </ChipGroup>
+          {/* The chips' place where they don't fit, and in a narrow drawer (DEVTOOLS_NARROW_BELOW): devtools.css shows one of the two. */}
+          <select data-testid="devtools-network-type-select" aria-label="Type" value={filter.type} onChange={(e) => set({ type: e.currentTarget.value as NetworkTypeFilter })}>
+            {types.map(({ type, count }) => (
+              <option key={type} value={type}>
+                {typeLabel(type, 'All types')} ({formatCount(count)})
+              </option>
+            ))}
+          </select>
         </div>
-        {/* The chips' place in a narrow drawer (DEVTOOLS_NARROW_BELOW): devtools.css shows one of the two. */}
-        <select
-          className="devtools-types-select"
-          data-testid="devtools-network-type-select"
-          aria-label="Type"
-          value={filter.type}
-          onChange={(e) => set({ type: e.currentTarget.value as NetworkTypeFilter })}
-        >
-          {types.map(({ type, count }) => (
-            <option key={type} value={type}>
-              {typeLabel(type, 'All types')} ({formatCount(count)})
-            </option>
-          ))}
-        </select>
         <span className="devtools-rule" aria-hidden="true" />
         <ChipGroup label="Show only">
           <Chip data-testid="devtools-network-failed" pressed={filter.failed} onClick={() => set({ failed: !filter.failed })}>
@@ -287,7 +309,12 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
         />
         <span className="devtools-count">
           <span data-testid="devtools-network-count" aria-live="polite">
-            {shown.length === entries.length ? '' : `${shown.length} of ${entries.length} requests`}
+            {shown.length === entries.length ? null : (
+              <>
+                {shown.length} of {entries.length}
+                <span className="devtools-count-noun"> requests</span>
+              </>
+            )}
           </span>
           <span data-testid="devtools-network-export-status" aria-live="polite">
             {exportStatus}

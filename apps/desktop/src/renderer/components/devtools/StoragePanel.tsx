@@ -10,7 +10,7 @@ import {
   type WebStorageUnavailableReason,
 } from '@app/specs/devtools.spec';
 import { cookieFlags, formatBytes, formatExpiry, storageSummary } from '../../devtools-view';
-import { useDevtoolsData } from '../../hooks/useDevtools';
+import { useDocumentData } from '../../hooks/useDevtools';
 import { formatCount } from '../../seo-view';
 import { devtoolsApi } from './api';
 import type { DevtoolsPanelProps } from './DevtoolsDrawer';
@@ -149,16 +149,26 @@ export function StoragePanel({ tab, version }: DevtoolsPanelProps) {
     if (read && answer !== null && answer.status !== 'ready' && readSent.current === key) readSent.current = null;
     return answer;
   };
-  const storage = useDevtoolsData(load, tab.id, version, `${tab.documentSeq}:${refreshSeq}`);
+  const storage = useDocumentData(load, tab, version, String(refreshSeq));
   const [status, setStatus] = useState('');
   if (storage === null) return <p className="devtools-empty">Loading…</p>;
+  const refresh = () => setRefreshSeq((seq) => seq + 1);
+  if (storage === 'failed') {
+    return (
+      <p className="devtools-empty" data-testid="devtools-storage-failed">
+        This page’s storage couldn’t be read.{' '}
+        <button type="button" className="devtools-link" data-testid="devtools-storage-refresh" onClick={refresh}>
+          Try again
+        </button>
+      </p>
+    );
+  }
   if (storage.status !== 'ready') return <p className="devtools-empty">This page has no site storage.</p>;
   const clear = async () => {
     const result = await devtoolsApi.clearSiteData(tab.id);
     setStatus(result === null ? 'Nothing was cleared.' : CLEAR_MESSAGES[result]);
   };
   const web = storage.webStorage;
-  const refresh = () => setRefreshSeq((seq) => seq + 1);
   return (
     <div className="devtools-storage" data-testid="devtools-storage">
       <div className="devtools-toolbar">
@@ -176,67 +186,69 @@ export function StoragePanel({ tab, version }: DevtoolsPanelProps) {
           Clear this site’s data…
         </button>
       </div>
-      <div className="devtools-kinds">
-        <Kind title="Cookies" total={storage.cookieTotal} shown={storage.cookies.length}>
-          <table className="devtools-table devtools-cookie-table">
-            <Heads names={['Name', 'Value', 'Domain', 'Path', 'Expires', 'Flags']} />
-            <tbody>
-              {storage.cookies.map((cookie) => (
-                <tr key={`${cookie.domain}\u0000${cookie.path}\u0000${cookie.name}`} className="devtools-row" data-testid="devtools-cookie" data-name={cookie.name} data-masked={cookie.value === null}>
-                  <td title={cookie.name}>
-                    <bdi>{cookie.name}</bdi>
-                  </td>
-                  <td className={cookie.value === null ? undefined : 'devtools-revealed'}>
-                    {cookie.value === null ? (
-                      <>
-                        <span data-testid="devtools-cookie-value" aria-label="Hidden value">
-                          {MASKED_VALUE}
-                        </span>{' '}
-                        <button
-                          type="button"
-                          className="devtools-link"
-                          data-testid="devtools-cookie-reveal"
-                          aria-label={`Reveal the value of ${cookie.name}`}
-                          onClick={() => void devtoolsApi.revealCookie(tab.id, { name: cookie.name, domain: cookie.domain, path: cookie.path })}
-                        >
-                          Reveal
-                        </button>
-                      </>
-                    ) : (
-                      <span data-testid="devtools-cookie-value">
-                        <bdi>{cookie.value}</bdi>
-                        {cookie.valueTruncated ? <span className="devtools-muted"> (cut)</span> : null}
-                      </span>
-                    )}
-                  </td>
-                  <td title={cookie.domain}>
-                    <bdi>{cookie.domain}</bdi>
-                  </td>
-                  <td title={cookie.path}>
-                    <bdi>{cookie.path}</bdi>
-                  </td>
-                  <td>{formatExpiry(cookie.expires)}</td>
-                  <td className="devtools-flags">{cookieFlags(cookie)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {storage.cookies.length === 0 ? <p className="devtools-empty">No cookies for this page.</p> : null}
-        </Kind>
-        {web === null ? (
-          <Kind title="Local and session storage" total={null} shown={0}>
-            <p className="devtools-empty" data-testid="devtools-web-storage-unread">
-              Press Refresh to read this page’s local and session storage.
-            </p>
+      <div className="devtools-storage-body">
+        <div className="devtools-kinds">
+          <Kind title="Cookies" total={storage.cookieTotal} shown={storage.cookies.length}>
+            <table className="devtools-table devtools-cookie-table">
+              <Heads names={['Name', 'Value', 'Domain', 'Path', 'Expires', 'Flags']} />
+              <tbody>
+                {storage.cookies.map((cookie) => (
+                  <tr key={`${cookie.domain}\u0000${cookie.path}\u0000${cookie.name}`} className="devtools-row" data-testid="devtools-cookie" data-name={cookie.name} data-masked={cookie.value === null}>
+                    <td title={cookie.name}>
+                      <bdi>{cookie.name}</bdi>
+                    </td>
+                    <td className={cookie.value === null ? undefined : 'devtools-revealed'}>
+                      {cookie.value === null ? (
+                        <>
+                          <span data-testid="devtools-cookie-value" aria-label="Hidden value">
+                            {MASKED_VALUE}
+                          </span>{' '}
+                          <button
+                            type="button"
+                            className="devtools-link"
+                            data-testid="devtools-cookie-reveal"
+                            aria-label={`Reveal the value of ${cookie.name}`}
+                            onClick={() => void devtoolsApi.revealCookie(tab.id, { name: cookie.name, domain: cookie.domain, path: cookie.path })}
+                          >
+                            Reveal
+                          </button>
+                        </>
+                      ) : (
+                        <span data-testid="devtools-cookie-value">
+                          <bdi>{cookie.value}</bdi>
+                          {cookie.valueTruncated ? <span className="devtools-muted"> (cut)</span> : null}
+                        </span>
+                      )}
+                    </td>
+                    <td title={cookie.domain}>
+                      <bdi>{cookie.domain}</bdi>
+                    </td>
+                    <td title={cookie.path}>
+                      <bdi>{cookie.path}</bdi>
+                    </td>
+                    <td>{formatExpiry(cookie.expires)}</td>
+                    <td className="devtools-flags">{cookieFlags(cookie)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {storage.cookies.length === 0 ? <p className="devtools-empty">No cookies for this page.</p> : null}
           </Kind>
-        ) : (
-          WEB_STORAGE_AREAS.map((area) => <WebStorageSection key={area} tabId={tab.id} area={area} view={web[area]} />)
-        )}
+          {web === null ? (
+            <Kind title="Local and session storage" total={null} shown={0}>
+              <p className="devtools-empty" data-testid="devtools-web-storage-unread">
+                Press Refresh to read this page’s local and session storage.
+              </p>
+            </Kind>
+          ) : (
+            WEB_STORAGE_AREAS.map((area) => <WebStorageSection key={area} tabId={tab.id} area={area} view={web[area]} />)
+          )}
+        </div>
+        <p className="devtools-footnote" data-testid="devtools-storage-usage">
+          {storage.usage !== null ? `Storage used: ${formatStorageBytes(storage.usage)}${storage.quota !== null ? ` of ${formatStorageBytes(storage.quota)}` : ''}. ` : ''}
+          Values stay hidden until you reveal one; a revealed value is hidden again when the page changes. {STORAGE_USAGE_NOTE}
+        </p>
       </div>
-      <p className="devtools-footnote" data-testid="devtools-storage-usage">
-        {storage.usage !== null ? `Storage used: ${formatStorageBytes(storage.usage)}${storage.quota !== null ? ` of ${formatStorageBytes(storage.quota)}` : ''}. ` : ''}
-        Values stay hidden until you reveal one; a revealed value is hidden again when the page changes. {STORAGE_USAGE_NOTE}
-      </p>
     </div>
   );
 }

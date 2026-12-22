@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { TabState } from '@app/specs/browser.spec';
 import { DEVTOOLS_STORAGE_KEYS, type DevtoolsTabId } from '@app/specs/devtools.spec';
 import { devtoolsApi } from '../components/devtools/api';
 import { onDevtoolsRequest } from '../devtools-palette';
@@ -104,6 +105,28 @@ export function useDevtoolsVersion(tabId: number | undefined, active: boolean): 
     };
   }, [tabId, active]);
   return version;
+}
+
+/**
+ * As `useDevtoolsData`, for what belongs to one document: an answer is stamped with the document it was
+ * asked for and never returned for another (`null` until the new one answers). A failed call is `'failed'`,
+ * unless this document answered before: that answer stays.
+ */
+export function useDocumentData<T>(load: (tabId: number) => Promise<T | null>, tab: Pick<TabState, 'id' | 'documentSeq'>, version: number, key = ''): T | 'failed' | null {
+  const document = `${tab.id}:${tab.documentSeq}`;
+  const [data, setData] = useState<{ readonly document: string; readonly value: T | 'failed' } | null>(null);
+  const loader = useRef(load);
+  loader.current = load;
+  useEffect(() => {
+    let live = true;
+    void loader.current(tab.id).then((value) => {
+      if (live) setData((was) => (value === null && was?.document === document ? was : { document, value: value ?? 'failed' }));
+    });
+    return () => {
+      live = false;
+    };
+  }, [document, version, key]);
+  return data?.document === document ? data.value : null;
 }
 
 /** What `load` answers for the tab, fetched again whenever `version` or `key` changes; `null` until it answers (and after a tab change). */

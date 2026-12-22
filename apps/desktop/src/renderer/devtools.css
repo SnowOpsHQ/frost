@@ -123,8 +123,9 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  /* Network's type chips and Storage's columns follow the drawer's width (DEVTOOLS_NARROW_BELOW). */
-  container: devtools / inline-size;
+  /* Network's type chips and Storage's columns follow the drawer's width (DEVTOOLS_NARROW_BELOW), Storage's
+     scrolling its height. */
+  container: devtools / size;
 }
 
 .devtools-network,
@@ -171,8 +172,65 @@
   max-width: 200px;
 }
 
-.devtools-toolbar .devtools-types-select {
+/* Network's toolbar is one row whatever the log holds: only the types give way, to a select. The count
+   keeps its place while it is empty, so narrowing the list never swaps the chips. */
+.devtools-network .devtools-toolbar {
+  flex-wrap: nowrap;
+}
+
+.devtools-network .devtools-toolbar > * {
+  flex: none;
+}
+
+.devtools-network .devtools-toolbar .seo-chips {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.devtools-network .devtools-toolbar > .devtools-types {
+  display: flex;
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.devtools-network .devtools-toolbar > .devtools-search {
+  flex: 1 0 100px;
+}
+
+.devtools-network .devtools-toolbar > .devtools-count {
+  flex: 1 0 150px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.devtools-count > [data-testid='devtools-network-count'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.devtools-types select,
+.devtools-types[data-select] .seo-chips {
   display: none;
+}
+
+.devtools-types[data-select] select {
+  display: block;
+}
+
+.devtools-network .devtools-toolbar > .devtools-types[data-select]:not([data-measure]) {
+  flex-shrink: 0;
+}
+
+/* Measuring (NetworkPanel.tsx): the chips alone, as if they were shown. */
+.devtools-types[data-measure] .seo-chips {
+  display: flex;
+}
+
+.devtools-types[data-measure] select {
+  position: absolute;
+  width: 0;
 }
 
 .devtools-rule {
@@ -758,6 +816,14 @@
   border-bottom: 1px solid var(--divider);
 }
 
+/* Storage's rows over its footnote. */
+.devtools-storage-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
 /* Storage: its three kinds side by side, each under its own heading and scrolling by itself. */
 .devtools-kinds {
   display: grid;
@@ -817,12 +883,21 @@
 
 /* A narrow drawer (DEVTOOLS_NARROW_BELOW): one select for the type chips, Storage's kinds stacked. */
 @container devtools (width < 1100px) {
-  .devtools-types {
+  .devtools-types .seo-chips,
+  .devtools-types[data-measure] .seo-chips {
     display: none;
   }
 
-  .devtools-toolbar .devtools-types-select {
+  .devtools-types select {
     display: block;
+  }
+
+  .devtools-network .devtools-toolbar > .devtools-types {
+    flex-shrink: 0;
+  }
+
+  .devtools-network .devtools-toolbar > .devtools-count {
+    flex-basis: 0;
   }
 
   .devtools-console-table th:nth-child(4) {
@@ -840,6 +915,62 @@
 
   .devtools-kind .devtools-table-wrap {
     overflow: visible;
+  }
+}
+
+/* Near the narrowest window: the count goes without its noun and the search gives up width, so a narrowed
+   list still takes one row. Only the export's result, longer than what is left, takes a second one. */
+@container devtools (width < 800px) {
+  .devtools-network .devtools-toolbar {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .devtools-network .devtools-toolbar > .devtools-search {
+    box-sizing: border-box;
+    flex-basis: 64px;
+    min-width: 64px;
+  }
+
+  /* No gap for an empty result. */
+  .devtools-network .devtools-toolbar > .devtools-count {
+    flex: 1 0 auto;
+    gap: 0;
+  }
+
+  .devtools-count > span + span:not(:empty) {
+    margin-left: var(--space-3);
+  }
+
+  /* Bounded: a select's own width differs by platform. */
+  .devtools-types select {
+    max-width: 130px;
+  }
+
+  .devtools-network .devtools-rule,
+  .devtools-count-noun {
+    display: none;
+  }
+}
+
+/* A short drawer (down to DEVTOOLS_HEIGHT.min): the headings and the footnote would leave Storage's tables
+   no height, so all of it under the toolbar scrolls as one. */
+@container devtools (height < 200px) {
+  .devtools-storage-body {
+    display: block;
+    overflow: auto;
+  }
+
+  /* Network's: one line of the notice, and the export's note, each read by scrolling it. */
+  .devtools-notice {
+    max-height: 25px;
+    overflow: auto;
+  }
+
+  .devtools-export-menu {
+    box-sizing: border-box;
+    max-height: calc(100cqh - 41px);
+    overflow: auto;
   }
 }
 

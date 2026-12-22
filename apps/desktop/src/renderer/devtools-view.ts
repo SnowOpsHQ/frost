@@ -199,8 +199,9 @@ export function statusLabel(entry: Pick<NetworkEntry, 'state' | 'status' | 'erro
   return String(entry.status);
 }
 
-/** A request's status mark: a redirect is a warning (it costs a hop), a request still pending is not checked. */
+/** A request's status mark: a redirect is a warning (it costs a hop), a request still pending is not checked, whatever its status. */
 export function requestMark(entry: Pick<NetworkEntry, 'state' | 'status'>): 'pass' | 'warning' | 'error' | 'unchecked' {
+  if (entry.state === 'pending') return 'unchecked';
   if (isFailed(entry)) return 'error';
   if (entry.state === 'redirected') return 'warning';
   return entry.status === null ? 'unchecked' : 'pass';

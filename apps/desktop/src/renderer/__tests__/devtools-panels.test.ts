@@ -15,7 +15,8 @@ type Ready<T> = Extract<T, { status: 'ready' }>;
 const main = {
   network: null as unknown as Ready<NetworkLogAnswer>,
   console: null as unknown as Ready<ConsoleLogAnswer>,
-  storage: null as unknown as Ready<StorageAnswer>,
+  /** `null`: the call failed. */
+  storage: null as unknown as Ready<StorageAnswer> | null | Promise<null>,
   redirects: null as unknown as Ready<RedirectTraceAnswer>,
 };
 vi.mock('../components/devtools/api', () => ({
@@ -89,7 +90,7 @@ const network = (version = 1) => show(createElement(NetworkPanel, { tab, version
 test('devtools-tabs-share-one-toolbar', async () => {
   const panels: ReactElement[] = [
     ...[NetworkPanel, ConsolePanel, StoragePanel, RedirectsPanel].map((panel) => createElement(panel, { tab, version: 1 })),
-    createElement(IssuesPanel, { audit, onOpenPanel: () => {} }),
+    createElement(IssuesPanel, { tab, audit, onOpenPanel: () => {} }),
   ];
   for (const panel of panels) {
     await show(panel);
@@ -161,7 +162,7 @@ test('console-levels-named-and-counted', async () => {
 
 test('issue-details-beside-the-list', async () => {
   const opened: string[] = [];
-  await show(createElement(IssuesPanel, { audit, onOpenPanel: (panel) => void opened.push(panel) }));
+  await show(createElement(IssuesPanel, { tab, audit, onOpenPanel: (panel) => void opened.push(panel) }));
   const chosen = () => host.querySelector('[data-testid="devtools-issue"] [aria-current="true"]')!.textContent;
   const at = () => one('devtools-issue-position').textContent;
   // The worst first, and selected.
@@ -198,7 +199,70 @@ test('issue-details-beside-the-list', async () => {
   expect([chosen(), at()]).toEqual(['Title c-error', '1 of 1']);
 });
 
+test('issue-pick-is-the-documents', async () => {
+  const issues = (documentSeq: number, findings: unknown[]) =>
+    show(createElement(IssuesPanel, { tab: { ...tab, documentSeq }, audit: { status: 'ready', audit: { findings } } as unknown as SeoAuditResponse, onOpenPanel: () => {} }));
+  const chosen = () => host.querySelector('[data-testid="devtools-issue"] [aria-current="true"]')!.textContent;
+  await issues(1, [finding('a-warn', 'warning', 'images'), finding('b-note', 'info', 'links')]);
+  await click(all('devtools-issue')[1]!);
+  // The same document audited again keeps the pick; another document starts at its worst.
+  await issues(1, [finding('c-error', 'error', 'security'), finding('b-note', 'info', 'links')]);
+  expect(chosen()).toBe('Title b-note');
+  await issues(2, [finding('c-error', 'error', 'security'), finding('b-note', 'info', 'links')]);
+  expect(chosen()).toBe('Title c-error');
+});
+
+test('issue-arrow-keys-start-from-the-focus', async () => {
+  const four = { status: 'ready', audit: { findings: ['r1', 'r2', 'r3', 'r4'].map((id) => finding(id, 'error', 'links')) } } as unknown as SeoAuditResponse;
+  await show(createElement(IssuesPanel, { tab, audit: four, onOpenPanel: () => {} }));
+  const chosen = () => host.querySelector('[data-testid="devtools-issue"] [aria-current="true"]')!.textContent;
+  // Tabbed to the third row while the first is selected.
+  all('devtools-issue-select')[2]!.focus();
+  await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })));
+  expect([chosen(), document.activeElement!.textContent]).toEqual(['Title r4', 'Title r4']);
+  // Previous steps from the selection, wherever the focus is.
+  all('devtools-issue-select')[0]!.focus();
+  await click(one('devtools-issue-previous'));
+  expect(chosen()).toBe('Title r3');
+});
+
+test('storage-never-shows-another-document', async () => {
+  const storage = (documentSeq: number, version: number) => show(createElement(StoragePanel, { tab: { ...tab, documentSeq }, version }));
+  const ready = main.storage as Ready<StorageAnswer>;
+  const revealed = { ...cookie('sid'), value: 'old-secret' };
+  main.storage = { ...ready, cookies: [revealed], cookieTotal: 1 };
+  await storage(1, 1);
+  expect(one('devtools-cookie-value').textContent).toBe('old-secret');
+  // A failed refetch in the same document keeps what is known of it.
+  main.storage = null;
+  await storage(1, 2);
+  expect(one('devtools-cookie-value').textContent).toBe('old-secret');
+  // The next document, not answered yet: nothing of the old one.
+  let fail = (_: null) => {};
+  main.storage = new Promise<null>((resolve) => (fail = resolve));
+  await storage(2, 2);
+  expect(host.textContent).toBe('Loading…');
+  // Its answer fails: said, and it can be asked again.
+  await act(async () => fail(null));
+  expect(one('devtools-storage-failed').textContent).toContain('couldn’t be read');
+  expect(host.textContent).not.toContain('old-secret');
+  main.storage = { ...ready, cookies: [cookie('sid')], cookieTotal: 1 };
+  await click(one('devtools-storage-refresh'));
+  expect(one('devtools-cookie-value').textContent).toBe(MASKED_VALUE);
+});
+
+test('other-tabs-keep-their-content-while-the-next-document-answers', async () => {
+  for (const [panel, row] of [[NetworkPanel, 'devtools-network-row'], [ConsolePanel, 'devtools-console-row'], [RedirectsPanel, 'devtools-redirect-final']] as const) {
+    await show(createElement(panel, { tab, version: 1 }));
+    // Before the effects' answers arrive (a synchronous act), the drawn rows stay.
+    act(() => root.render(createElement(panel, { tab: { ...tab, documentSeq: 2 }, version: 2 })));
+    expect(all(row), row).toHaveLength(1);
+    await act(async () => {});
+  }
+});
+
 test('storage-kinds-side-by-side', async () => {
+  const empty = main.storage as Ready<StorageAnswer>;
   const storage = () => show(createElement(StoragePanel, { tab, version: Math.random() }));
   const kinds = () => [...host.querySelectorAll('.devtools-kind')].map((kind) => [kind.getAttribute('aria-label'), kind.querySelector('h3')!.textContent]);
   const answer = () => one('devtools-storage-answer').textContent;
@@ -207,11 +271,11 @@ test('storage-kinds-side-by-side', async () => {
   expect(answer()).toBe('Nothing stored');
   expect(host.textContent).toContain('No cookies for this page.');
   // Not read yet: said, never counted as empty.
-  main.storage = { ...main.storage, webStorage: null };
+  main.storage = { ...empty, webStorage: null };
   await storage();
   expect(answer()).toBe('No cookies');
   expect(one('devtools-web-storage-unread').textContent).toContain('Press Refresh');
-  main.storage = { ...main.storage, cookies: [cookie('sid')], cookieTotal: 201, webStorage: { local: area(['token', 'theme']), session: { status: 'unavailable', reason: 'denied' } } };
+  main.storage = { ...empty, cookies: [cookie('sid')], cookieTotal: 201, webStorage: { local: area(['token', 'theme']), session: { status: 'unavailable', reason: 'denied' } } };
   await storage();
   expect(answer()).toBe('201 cookies, 2 keys');
   expect(kinds()).toEqual([['Cookies', 'Cookies201 (the first 1 shown)'], ['Local storage', 'Local storage2'], ['Session storage', 'Session storage']]);
@@ -248,9 +312,13 @@ test('redirect-rows-and-headers', async () => {
   expect(details).toContain('age12');
   await click(hops[1]!.querySelector('button')!);
   expect(one('devtools-redirect-details').textContent).toContain('a redirect Chromium made itself');
-  // No response recorded: no claim that the page answered directly.
-  main.redirects = { ...main.redirects, hops: [], hopTotal: 0, source: 'navigation', finalStatus: null };
-  await redirects();
-  expect(all('devtools-redirects-answer')).toHaveLength(0);
-  expect(cells(one('devtools-redirect-final')).slice(3)).toEqual(['Not recorded', 'Not recorded']);
+  // Nothing recorded (back/forward cache, or an in-page move): no claim about redirects or headers; a known status stays.
+  for (const [source, finalStatus, shown] of [['navigation', 200, '200'], ['navigation', null, '—'], ['in-page', null, '—']] as const) {
+    main.redirects = { ...main.redirects, hops: [], hopTotal: 0, source, finalStatus };
+    await redirects();
+    expect(all('devtools-redirects-answer')).toHaveLength(0);
+    expect(one('devtools-redirects-summary').textContent).toBe('Not recorded: any redirects before this page aren’t known.');
+    expect(host.textContent).not.toMatch(/answered directly|Not sent|1 response|the trace is/);
+    expect(cells(one('devtools-redirect-final'))).toEqual([shown, 'https://site.example/', 'Final page', 'Not recorded', 'Not recorded']);
+  }
 });

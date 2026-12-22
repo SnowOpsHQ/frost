@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Finding, SeoAuditResponse } from '@app/seo-core';
+import type { TabState } from '@app/specs/browser.spec';
 import type { IssueSortKey } from '@app/specs/devtools.spec';
 import type { SeoSeverity } from '@app/specs/seo-rules.spec';
 import { SEO_PANELS, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
@@ -25,10 +26,21 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
   );
 }
 
-export function IssuesPanel({ audit, onOpenPanel }: { readonly audit: SeoAuditResponse | null; readonly onOpenPanel: (panel: SeoPanelId) => void }) {
+export function IssuesPanel({
+  tab,
+  audit,
+  onOpenPanel,
+}: {
+  readonly tab: Pick<TabState, 'id' | 'documentSeq'> | undefined;
+  readonly audit: SeoAuditResponse | null;
+  readonly onOpenPanel: (panel: SeoPanelId) => void;
+}) {
   const [sort, setSort] = useState<{ readonly key: IssueSortKey; readonly ascending: boolean }>({ key: 'severity', ascending: true });
   const [severity, setSeverity] = useState<SeoSeverity | 'all'>('all');
-  const [picked, setPicked] = useState<string | null>(null);
+  // The user's pick, of the document it was made in.
+  const [picked, setPicked] = useState<{ readonly document: string; readonly ruleId: string } | null>(null);
+  const document = `${tab?.id}:${tab?.documentSeq}`;
+  const pick = (ruleId: string) => setPicked({ document, ruleId });
   const list = useRef<HTMLTableSectionElement>(null);
   const findings = audit?.status === 'ready' ? audit.audit.findings : NO_FINDINGS;
   const shown = useMemo(() => sortIssues(severity === 'all' ? findings : findings.filter((f) => f.severity === severity), sort.key, sort.ascending), [findings, severity, sort]);
@@ -38,21 +50,23 @@ export function IssuesPanel({ audit, onOpenPanel }: { readonly audit: SeoAuditRe
   if (findings.length === 0) return <p className="devtools-empty" data-testid="devtools-issues-none">No issues: every check passed.</p>;
 
   // The user's pick while it is listed, else the worst.
-  const chosen = shown.find((f) => f.ruleId === picked) ?? sortIssues(shown, 'severity', true)[0];
+  const chosen = shown.find((f) => picked?.document === document && f.ruleId === picked.ruleId) ?? sortIssues(shown, 'severity', true)[0];
   const at = chosen ? shown.indexOf(chosen) : -1;
-  /** Selects the issue `by` rows away; its row's button (in view), or `null` at an end. */
-  const step = (by: 1 | -1): HTMLElement | null => {
-    const next = shown[at + by];
+  /** Selects the issue at `index`; its row's button (in view), or `null` past an end. */
+  const select = (index: number): HTMLElement | null => {
+    const next = shown[index];
     if (!next) return null;
-    setPicked(next.ruleId);
-    const row = list.current?.rows[at + by];
+    pick(next.ruleId);
+    const row = list.current?.rows[index];
     row?.scrollIntoView({ block: 'nearest' });
     return row?.querySelector('button') ?? null;
   };
   const onListKey = (event: KeyboardEvent) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
-    step(event.key === 'ArrowDown' ? 1 : -1)?.focus();
+    // From the row the focus is in, which Tab moves without selecting.
+    const from = [...event.currentTarget.children].findIndex((row) => row.contains(event.target as Node));
+    select(from + (event.key === 'ArrowDown' ? 1 : -1))?.focus();
   };
   const sortable = (key: IssueSortKey, label: string) => (
     <th scope="col" aria-sort={sort.key === key ? (sort.ascending ? 'ascending' : 'descending') : 'none'}>
@@ -108,7 +122,7 @@ export function IssuesPanel({ audit, onOpenPanel }: { readonly audit: SeoAuditRe
                   data-rule={finding.ruleId}
                   data-severity={finding.severity}
                   data-panel={panelForCategory(finding.category)}
-                  onClick={() => setPicked(finding.ruleId)}
+                  onClick={() => pick(finding.ruleId)}
                 >
                   <td>
                     <Level level={finding.severity} />
@@ -138,10 +152,10 @@ export function IssuesPanel({ audit, onOpenPanel }: { readonly audit: SeoAuditRe
               <span className="devtools-position" data-testid="devtools-issue-position">
                 {at + 1} of {shown.length}
               </span>
-              <button type="button" className="tool devtools-step devtools-step-previous" data-testid="devtools-issue-previous" aria-label="Previous issue" aria-disabled={at === 0 ? 'true' : undefined} onClick={() => step(-1)}>
+              <button type="button" className="tool devtools-step devtools-step-previous" data-testid="devtools-issue-previous" aria-label="Previous issue" aria-disabled={at === 0 ? 'true' : undefined} onClick={() => select(at - 1)}>
                 <ChevronIcon />
               </button>
-              <button type="button" className="tool devtools-step" data-testid="devtools-issue-next" aria-label="Next issue" aria-disabled={at === shown.length - 1 ? 'true' : undefined} onClick={() => step(1)}>
+              <button type="button" className="tool devtools-step" data-testid="devtools-issue-next" aria-label="Next issue" aria-disabled={at === shown.length - 1 ? 'true' : undefined} onClick={() => select(at + 1)}>
                 <ChevronIcon />
               </button>
             </div>

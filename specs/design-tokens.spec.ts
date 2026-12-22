@@ -455,7 +455,7 @@ export interface LoadsBefore {
  *   `reducedMotion` (`no-preference` when not); an upper-bound width (`max-width`, `width <`, `width <=`) when
  *   `narrow` names `viewport` or `*`; `screen` and `all` always; features joined by `and` must all hold;
  * - `@container <name> (<upper-bound width>)`: when `narrow` names the container or `*` (`not`, `and`, `or` and
- *   `none` are never a container's name);
+ *   `none` are never a container's name); `@container <name> (<upper-bound height>)`: when it names `<name>:short` or `*`;
  * - `@supports (<property>: <value>)`: always (the renderer runs in one engine, Electron's Chromium, which a
  *   feature query is written for); `@supports not (<property>: <value>)`: never;
  * - `@keyframes`: never (its blocks are keyframes, not elements);
@@ -472,7 +472,7 @@ export interface LoadsBefore {
 export interface CascadeContext {
   readonly name: string;
   readonly reducedMotion?: boolean;
-  /** The containers (by name; `viewport` for `@media` widths; `*` for all) narrower than every query on them. */
+  /** The containers (by name; `viewport` for `@media` widths; `*` for all) narrower than every query on them; `<name>:short`: a container shorter than every query on its height. */
   readonly narrow?: readonly string[];
 }
 

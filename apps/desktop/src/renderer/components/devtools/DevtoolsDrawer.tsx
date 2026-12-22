@@ -158,7 +158,7 @@ export function DevtoolsDrawer({
         </div>
         <div className="devtools-panel" id="devtools-panel" role="tabpanel" aria-labelledby={`devtools-tab-${shown}`} data-testid="devtools-panel" data-tab={shown}>
           {shown === 'issues' ? (
-            <IssuesPanel audit={audit} onOpenPanel={onOpenPanel} />
+            <IssuesPanel tab={tab} audit={audit} onOpenPanel={onOpenPanel} />
           ) : !tab || !page ? (
             <p className="devtools-empty" data-testid="devtools-empty">
               Open a web page to inspect it.

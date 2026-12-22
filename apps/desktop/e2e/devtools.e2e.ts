@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { CLEAR_SITE_DATA, DEVTOOLS_HEIGHT, DEVTOOLS_MENU_ID, DEVTOOLS_STORAGE_KEYS, EXPORT_REDACTION_HINT, EXPORT_URLS_REDACTED_NOTE, HAR_NO_BODY_COMMENT, MASKED_VALUE, REDACTED_VALUE } from '@app/specs/devtools.spec';
+import { CLEAR_SITE_DATA, DEVTOOLS_HEIGHT, DEVTOOLS_MENU_ID, DEVTOOLS_STORAGE_KEYS, EXPORT_REDACTION_HINT, EXPORT_URLS_REDACTED_NOTE, HAR_NO_BODY_COMMENT, MASKED_VALUE, NETWORK_TYPE_FILTERS, REDACTED_VALUE } from '@app/specs/devtools.spec';
 import { PAGE_SHEET_INSET, WORKSPACE_GAP } from '@app/specs/workspace-layout.spec';
 import { HarLogSchema } from '@app/specs/devtools.schema';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
@@ -68,6 +68,14 @@ async function startSiteServer() {
       </script></html>`);
     if (path === '/cookies')
       return html('<html lang="en"><title>Cookies</title><h1>Cookies</h1></html>', { 'Set-Cookie': [`session_id=${COOKIE_SECRET}; Path=/; HttpOnly`, 'theme=dark; Path=/; SameSite=Lax; Max-Age=3600'] });
+    // One request of every type the log can hold (`NETWORK_RESOURCE_TYPES`; main observes http(s) only, so no WebSocket).
+    if (path === '/every-type')
+      return html(`<html lang="en"><head><title>Every type</title><link rel="stylesheet" href="/site.css"><script src="/app.js"></script>
+        <style>@font-face { font-family: probe; src: url(/probe.woff2) } h1 { font-family: probe }</style></head>
+        <body><h1>Every type</h1><img src="/logo.png" alt=""><iframe src="/final" title="Frame"></iframe><video src="/clip.mp4" preload="auto"></video><script>
+          fetch('/api');
+          navigator.sendBeacon('/beacon', 'x');
+        </script></body></html>`);
     if (path === '/greedy')
       return html(`<html lang="en"><title>Greedy</title><input id="field" autofocus><script>
         window.seen = [];
@@ -438,6 +446,102 @@ test('devtools-fits-narrow-and-default', async () => {
     }
   } finally {
     await page.setViewportSize(before);
+  }
+});
+
+test('network-toolbar-one-row-with-every-type', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/every-type`);
+  await contentsIdAt(`${site.origin}/every-type`);
+  await expect(page.getByTestId('devtools-network-type')).toHaveCount(NETWORK_TYPE_FILTERS.length - 1);
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const select = page.getByTestId('devtools-network-type-select');
+  const toolbar = async () => (await page.locator('.devtools-toolbar').boundingBox())!.height;
+  try {
+    for (const [width, chips] of [[1280, false], [1800, true], [CHROME_MIN_CONTENT_WIDTH_PX, false], [1800, true], [1280, false]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(typeChip('all'), String(width)).toBeVisible({ visible: chips });
+      await expect(select, String(width)).toBeVisible({ visible: !chips });
+      expect(await toolbar(), String(width)).toBe(41);
+      // Narrowing the list says its count in the same row, without swapping the chips under the pointer.
+      await page.getByTestId('devtools-network-failed').click();
+      await expect(page.getByTestId('devtools-network-count')).toContainText(' of ');
+      expect(await toolbar(), `${width}, narrowed`).toBe(41);
+      await expect(select, `${width}, narrowed`).toBeVisible({ visible: !chips });
+      for (const id of ['devtools-network-count', 'devtools-network-export']) {
+        const [inner, outer] = [(await page.getByTestId(id).boundingBox())!, (await page.locator('.devtools-toolbar').boundingBox())!];
+        expect(inner.x + inner.width, `${width} ${id}`).toBeLessThanOrEqual(outer.x + outer.width);
+        expect(await page.getByTestId(id).evaluate((el) => el.scrollWidth - el.clientWidth), `${width} ${id} whole`).toBeLessThanOrEqual(0);
+      }
+      if (width === CHROME_MIN_CONTENT_WIDTH_PX) {
+        // A full log's numbers (`NETWORK_LIMITS.maxPerDocument`), written in: the widest the row gets.
+        await page.getByTestId('devtools-network').evaluate((root) => {
+          root.querySelector('option')!.textContent = 'All types (2,000)';
+          const [some, , all] = root.querySelector('[data-testid="devtools-network-count"]')!.childNodes;
+          some!.textContent = '1999';
+          all!.textContent = '2000';
+        });
+        expect(await toolbar(), 'a full log').toBe(41);
+      }
+      await page.getByTestId('devtools-network-failed').click();
+    }
+  } finally {
+    await page.setViewportSize(before);
+  }
+});
+
+test('devtools-usable-at-its-shortest', async () => {
+  await setDrawer(true);
+  await go(`${site.origin}/cookies`);
+  await contentsIdAt(`${site.origin}/cookies`);
+  await go(`${site.origin}/storage`);
+  await contentsIdAt(`${site.origin}/storage`);
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const grip = page.getByTestId('devtools-resize');
+  try {
+    await grip.focus();
+    for (let i = 0; i < 40 && (await grip.getAttribute('aria-valuenow')) !== String(DEVTOOLS_HEIGHT.min); i++) await page.keyboard.press('ArrowDown');
+    await expect(grip).toHaveAttribute('aria-valuenow', String(DEVTOOLS_HEIGHT.min));
+    for (const width of [1280, CHROME_MIN_CONTENT_WIDTH_PX]) {
+      await page.setViewportSize({ width, height: 800 });
+      // Each table keeps its head and a whole row in view.
+      for (const [id, row] of [['network', 'devtools-network-row'], ['redirects', 'devtools-redirect-final'], ['issues', 'devtools-issue']] as const) {
+        await showTab(id);
+        await expect(page.getByTestId(row).first()).toBeVisible({ timeout: AUDIT_WAIT });
+        const [first, frame] = [(await page.getByTestId(row).first().boundingBox())!, (await page.locator('.devtools-table-wrap').boundingBox())!];
+        expect(first.y + first.height, `${width} ${id}`).toBeLessThanOrEqual(frame.y + frame.height);
+      }
+      // The export menu's note is read to its end.
+      await showTab('network');
+      await page.getByTestId('devtools-network-export').click();
+      const note = page.getByTestId('devtools-network-export-note');
+      await note.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      const [end, panel] = [(await note.boundingBox())!, (await page.getByTestId('devtools-panel').boundingBox())!];
+      expect(end.y + end.height, String(width)).toBeLessThanOrEqual(panel.y + panel.height);
+      expect(await page.getByTestId('devtools-network').evaluate((el) => el.scrollTop + el.parentElement!.scrollTop), 'only the menu scrolled').toBe(0);
+      await page.getByTestId('devtools-network-export').click();
+      // Storage scrolls as one, its footnote included; nothing inside it scrolls down by itself.
+      await showTab('storage');
+      await expect(page.getByTestId('devtools-web-storage-item').first()).toBeAttached();
+      const scrollers = () =>
+        page.getByTestId('devtools-storage').evaluate((root) => [...root.querySelectorAll('*')].filter((el) => el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY)).map((el) => el.className));
+      await expect.poll(scrollers, { message: String(width) }).toEqual(['devtools-storage-body']);
+      const frame = (await page.locator('.devtools-storage-body').boundingBox())!;
+      expect(frame.height, String(width)).toBeGreaterThan(50);
+      for (const target of [page.getByTestId('devtools-cookie').first(), page.getByTestId('devtools-web-storage-item').last(), page.getByTestId('devtools-storage-usage')]) {
+        await target.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+        const box = (await target.boundingBox())!;
+        expect(box.height).toBeGreaterThan(0);
+        expect(box.y + box.height, String(width)).toBeLessThanOrEqual(frame.y + frame.height + 1);
+        expect(box.y + box.height, String(width)).toBeGreaterThan(frame.y);
+      }
+    }
+  } finally {
+    await page.setViewportSize(before);
+    // The other tests' height.
+    await grip.focus();
+    for (let i = 0; i < 40 && Number(await grip.getAttribute('aria-valuenow')) < DEVTOOLS_HEIGHT.default; i++) await page.keyboard.press('ArrowUp');
   }
 });
 

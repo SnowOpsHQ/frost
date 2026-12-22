@@ -137,14 +137,20 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   Under it each tab has one toolbar row of one height, so changing tab never moves the content: what
   the tab says or filters by on the left, a count or a result after it, the actions at the right edge.
   Issues C was drawn without a toolbar; it takes the shared one, with Console's counted chips.
+- **One document at a time.** What Storage shows is stamped with the document (`documentSeq`) it was asked
+  for and never drawn for another: after a navigation the tab says "Loading…" until the new document
+  answers, and that its storage couldn't be read (with Try again) when that call fails. The other tabs keep
+  their rows until the next answer, so they never blink (Network may keep them anyway, Preserve log).
 - **One table.** Text starts on one left edge. The first column says the status or severity in words
   beside its mark (`StatusMark`, or the level's glyph), never by colour alone. Columns have fixed
   widths; in a drawer too narrow for them the table scrolls sideways inside its own frame.
 - **Details beside the list.** Network, Issues and Redirects open the selected row in the same pane.
 - **Network.** Type is a group of counted chips (`ChipGroup`): All, then each type the log holds (and
   the chosen one, though it has none left), counted over the whole log. "Failed" and "Third-party" are
-  toggles beside them; Preserve log and Export… stand at the right edge. The count is said only while a
-  filter narrows the list ("2 of 40 requests"). A row is status, name, type, size, time, robots.txt and
+  toggles beside them; Preserve log and Export… stand at the right edge. When the chips can't fit beside
+  those (a log of every type at the default window), one select with the same types and counts takes their
+  place, so the toolbar is always one row. The count is said only while a filter narrows the list ("2 of 40
+  requests"), in a place kept for it. A request still pending has the unchecked mark, whatever its status. A row is status, name, type, size, time, robots.txt and
   waterfall. The name is the path, its last part in full weight and the last to be cut; it starts with
   the host when that is not the page's own, and with the method when that is not GET. "Third-party" and
   "Cached" stand after the name, where they had columns of their own; the method is also in the details.
@@ -154,20 +160,25 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
 - **Issues.** The list is severity, issue, category, rule; severity, category and rule still sort. The
   selected issue's evidence is in the pane, one fact per line and never cut, then its category and rule,
   then a button naming the SEO Panel it opens. The worst issue is selected until the user picks one, so
-  the pane is never blank. The pane's Previous and Next buttons, and Up and Down in the list, step
-  through the issues as listed; the pane says the position ("1 of 10"). At an end the button is
+  the pane is never blank; a pick is of the tab's document and ends with it. The pane's Previous and Next buttons, and Up and Down in the list, step
+  through the issues as listed (the buttons from the selected issue, the keys from the focused row); the pane says the position ("1 of 10"). At an end the button is
   `aria-disabled`, so it keeps the focus.
 - **Storage.** The site and one answer ("Nothing stored", "2 cookies, 3 keys") lead; Refresh and Clear
   this site's data stand at the right edge. "Nothing stored" is said only when all three kinds were read
   and are empty. Cookies, Local storage and Session storage stand side by side, each under its own
   heading and count and scrolling by itself. HttpOnly, Secure and SameSite share the Flags column. A
-  revealed value wraps, so all of it is read.
+  revealed value wraps, so all of it is read. In a short drawer everything under the toolbar, the footnote
+  too, scrolls as one.
 - **Redirects.** A tag (Direct or Redirected) and a sentence give the answer. One row per response: status,
   URL, step (Redirect or Final page), `cache-control` and `x-robots-tag`; a header the response lacked
   says "Not sent", one the drawer never recorded "Not recorded". Opening a row shows the whole URL, where
-  it redirected and every key header kept.
+  it redirected and every key header kept. When no response was recorded (`source` `navigation` or
+  `in-page`) there is no tag: the sentence says redirects aren't known, the headers read "Not recorded", and
+  a status that is known stays.
 - **Narrow** (`DEVTOOLS_NARROW_BELOW`). Under that width Network's type chips give way to one select with
   the same types and counts, and Storage's three kinds stack and scroll together.
+  Near the minimum window the count drops the word "requests" and the search field narrows, so the toolbar
+  stays one row; only an export's result ("Saved.") may take a second one there.
 - **As fast as before.** Nothing here is virtualised (the logs are capped: `NETWORK_LIMITS`,
   `CONSOLE_LIMITS`). A Network row is drawn again only when its own request, bar or selection changes.
 - *Not taken:* one switch for the three kinds of storage; a details pane for Network that is always open.
@@ -393,7 +404,7 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
 - **Scenario: network-type-counts** — All and each type in the log with its count over the whole log; the
   chosen type stays, at 0, when the log has none left.
 - **Scenario: request-status-marks** — a failure is an error, a redirect a warning, a pending request not
-  checked, anything else a pass.
+  checked (also one whose status is known), anything else a pass.
 - **Scenario: console-worst-first** — errors, warnings, info, debug, each in the page's order; counts per
   level.
 - **Scenario: storage-answer** — "Nothing stored" only when cookies and both areas were read and are empty;
@@ -415,10 +426,20 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
 - **Scenario: issue-details-beside-the-list** — the worst issue is selected at first, whatever the sort;
   Next, Previous and the arrow keys step in the list's order with the position said, and stop at the ends
   keeping the focus; the button names its panel and opens it.
+- **Scenario: issue-pick-is-the-documents** — the pick stays when the same document is audited again; another
+  document with the same rule starts at its worst issue.
+- **Scenario: issue-arrow-keys-start-from-the-focus** — Down on the third row, the first selected, goes to the
+  fourth; Previous steps from the selection.
+- **Scenario: storage-never-shows-another-document** — a revealed value is gone as soon as the tab has another
+  document, before that one answers; a failed answer says so and can be asked again; in the same document a
+  failed refetch keeps what was shown.
+- **Scenario: other-tabs-keep-their-content-while-the-next-document-answers** — Network, Console and Redirects
+  keep their rows until the new answer.
 - **Scenario: storage-kinds-side-by-side** — three headed, counted kinds; empty, unread and refused
   storage each say so, and the answer claims "Nothing stored" for the first only.
 - **Scenario: redirect-rows-and-headers** — status, URL, step and the two headers per response, "Not sent"
-  told from "Not recorded"; an opened row shows the other key headers and where it redirected.
+  told from "Not recorded"; an opened row shows the other key headers and where it redirected; with no
+  recorded response, no tag, no claim about redirects or headers, and the status if it is known.
 
 ## End to end (`e2e/devtools.e2e.ts`, loopback)
 - **Scenario: drawer-toggles-and-page-shrinks** — the shortcut, the menu item, the palette and the
@@ -445,6 +466,14 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
 - **Scenario: devtools-fits-narrow-and-default** — with real rows at the default window and at the minimum
   one, every tab's toolbar is one row of the same height, nothing is wider than the drawer (a table
   scrolls in its frame), and Network's types are chips in the first and a select in the second.
+- **Scenario: network-toolbar-one-row-with-every-type** — with a request of every type the log can hold, the
+  toolbar is one row at the default, a wide and the minimum window, the list narrowed or not (at the minimum
+  also with a full log's numbers): chips where they
+  fit, else the select, and nothing in it cut.
+- **Scenario: devtools-usable-at-its-shortest** — at `DEVTOOLS_HEIGHT.min`, at the default and the minimum
+  window: Network, Redirects and Issues show their head and a whole row, and the export menu's note is
+  read to its end by scrolling the menu; Storage scrolls as one, and its first
+  cookie, last key and footnote can all be scrolled into view.
 - **Scenario: devtools-shortcut-not-swallowed** — a page that cancels every key still cannot keep
   `Mod+Shift+D` from toggling the drawer, and never sees it.
 - **Scenario: network-export-har-without-bodies-and-redacted** — with main's save dialog stubbed,

@@ -157,6 +157,9 @@ describe('devtools drawer helpers', () => {
     expect(requestMark({ state: 'done', status: 404 })).toBe('error');
     expect(requestMark({ state: 'failed', status: null })).toBe('error');
     expect(requestMark({ state: 'pending', status: null })).toBe('unchecked');
+    // Its response started, its body has not arrived.
+    expect(requestMark({ state: 'pending', status: 200 })).toBe('unchecked');
+    expect(requestMark({ state: 'pending', status: 404 })).toBe('unchecked');
   });
 
   test('console-worst-first', () => {

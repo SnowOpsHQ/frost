@@ -15,7 +15,7 @@ const SOURCE_NOTES: Readonly<Record<string, string>> = {
   network: '',
   cache: 'The final answer came from the HTTP cache.',
   navigation: 'This page was shown without a recorded response (back/forward cache, or before recording).',
-  'in-page': 'The URL changed in place: the trace is the document’s.',
+  'in-page': 'The URL changed in place, without a response of its own.',
 };
 
 const COLUMN_HEADERS = ['cache-control', 'x-robots-tag'] as const;
@@ -78,24 +78,25 @@ export function RedirectsPanel({ tab, version }: DevtoolsPanelProps) {
   if (trace === null) return <p className="devtools-empty">Loading…</p>;
   if (trace.status !== 'ready') return <p className="devtools-empty" data-testid="devtools-redirects-none">No main-frame response was recorded for this page.</p>;
   const note = SOURCE_NOTES[trace.source] ?? '';
-  const answered = trace.finalStatus !== null;
+  // Without a recorded response only the status may be known: nothing is said about redirects or headers.
+  const recorded = trace.source === 'network' || trace.source === 'cache';
   const rows: readonly ResponseRow[] = [
     ...trace.hops.map((hop) => ({ url: hop.url, status: hop.status, location: hop.location, internal: hop.internal, headers: hop.headersRecorded ? hop.headers : null })),
-    { url: trace.url, status: trace.finalStatus, location: null, internal: false, headers: answered || trace.finalHeaders.length > 0 ? trace.finalHeaders : null },
+    { url: trace.url, status: trace.finalStatus, location: null, internal: false, headers: recorded ? trace.finalHeaders : null },
   ];
-  const responses = trace.hopTotal + (answered ? 1 : 0);
+  const responses = recorded ? trace.hopTotal + 1 : 0;
   const at = opened?.tabId === tab.id && opened.documentSeq === tab.documentSeq ? opened.index : -1;
   const open = rows[at];
   return (
     <div className="devtools-redirects" data-testid="devtools-redirects">
       <div className="devtools-toolbar">
-        {trace.hopTotal > 0 || answered ? (
+        {recorded ? (
           <span className="devtools-tag" data-tone={trace.hopTotal > 0 ? 'warning' : 'pass'} data-testid="devtools-redirects-answer">
             {trace.hopTotal > 0 ? 'Redirected' : 'Direct'}
           </span>
         ) : null}
         <span className="devtools-answer" data-testid="devtools-redirects-summary">
-          {trace.hopTotal === 0 ? 'No redirects: the page answered directly.' : trace.hopTotal === 1 ? '1 redirect before the page.' : `${trace.hopTotal} redirects before the page.`}
+          {!recorded ? 'Not recorded: any redirects before this page aren’t known.' : trace.hopTotal === 0 ? 'No redirects: the page answered directly.' : trace.hopTotal === 1 ? '1 redirect before the page.' : `${trace.hopTotal} redirects before the page.`}
           {trace.hopTotal > trace.hops.length ? ` The first ${trace.hops.length} are shown.` : ''}
         </span>
         {note ? <span className="devtools-muted">{note}</span> : null}

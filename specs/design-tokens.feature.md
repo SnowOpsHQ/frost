@@ -1320,7 +1320,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   inside any at-rule, and applies its block by the state it resolves in (`CASCADE_CONTEXTS`, `CascadeContext`):
   the dark and forced-colours blocks as before; a `prefers-reduced-motion: reduce` block only in reduced motion;
   an upper-bound width `@media` (`max-width: 760px`) only with the viewport narrow; a `@container` block only
-  with that container narrow (`seo-panel`, not `chrome`; `*` names every container); `@supports (display: grid)`
+  with that container narrow (`seo-panel`, not `chrome`; `*` names every container), or, for an upper-bound
+  height, with it short (`devtools:short`); `@supports (display: grid)`
   always and `@supports not (display: grid)` never; `@keyframes` never; features joined by `and` all must hold,
   and an at-rule inside another applies when both do. Native nesting under one parent selector is read:
   `.a { &:hover { … } }` is `.a:hover`, `.a { .b { … } }` is `.a .b`, `.a { & + & { … } }` is `.a + .a`, and
