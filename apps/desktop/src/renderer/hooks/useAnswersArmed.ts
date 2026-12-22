@@ -83,8 +83,8 @@ export function useAnswersArmed(answers: RefObject<HTMLElement | null>, { held, 
     on('keydown', (event) => dispatch({ type: 'keydown', repeat: event.repeat, ...key(event) }));
     on('keyup', (event) => {
       dispatch({ type: 'keyup', ...key(event) });
-      // Space clicks now, before anything else runs.
-      setTimeout(() => dispatch({ type: 'key-over' }));
+      // Space clicks now, before anything else runs. (By then the card can be gone, with the answer that key gave.)
+      setTimeout(() => void send.current?.({ type: 'key-over' }));
     });
     on('focusin', (event) => dispatch({ type: 'focus', trusted: isTrustedEvent(event), on: answerAt(event.target) }));
     on('focusout', (event) => {

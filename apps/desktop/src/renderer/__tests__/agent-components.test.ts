@@ -351,6 +351,7 @@ describe('agent panel components', () => {
     }));
 
   test('approval-gone-hears-nothing', () => {
+    vi.useFakeTimers();
     const failures: unknown[] = [];
     const onError = (event: ErrorEvent) => {
       event.preventDefault();
@@ -363,8 +364,11 @@ describe('agent panel components', () => {
         if (el === null) window.dispatchEvent(new FocusEvent('focusout'));
       };
       render(createElement('div', null, createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }), createElement('i', { ref: leaving })));
+      // Space let go just before it goes: what waits for its click is left behind.
+      press(allowOnce(), 'keyup', { key: ' ', code: 'Space' });
       render(createElement('div'));
       expect(byTestId('agent-approval')).toBeNull();
+      expect(() => vi.runAllTimers()).not.toThrow();
       expect(failures).toEqual([]);
     } finally {
       window.removeEventListener('error', onError);
