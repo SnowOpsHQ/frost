@@ -238,13 +238,13 @@ Phase 0 external-open policy in `specs/security-policy.spec.ts` (`ALLOWED_EXTERN
   text keeps a `{placeholder}`.
 - **Scenario: offline-is-said-of-the-load-or-of-the-preset** — `ERR_INTERNET_DISCONNECTED` says that this load had
   no connection: nothing about the device being offline, and no path (a lookup may have been tried). A load
-  that ran with the network preset Offline in effect (`LoadError.offlinePreset`), which gives the same code on a
-  connected device, names that setting and the Render menu instead (`OFFLINE_PRESET_ERROR`), as it was for that
-  load; no other code is explained by it.
+  that ran with the network preset set to Offline (`LoadError.offlinePreset`), which gives the same code on a
+  connected device, names that setting as what may be why, and the Render menu (`OFFLINE_PRESET_ERROR`), as it was
+  for that load; no other code is explained by it.
 - **Scenario: load-error-keeps-the-offline-preset-it-failed-under** (`main/browser/__tests__/render-profile.test.ts`) —
   main records it with the failure: turning the preset off, or on, afterwards changes nothing; on for a moment of
-  the load counts, since it fails requests under way too; a preset that could not be applied doesn't, nor does the pin
-  of the site the tab falls back to.
+  the load counts, since it fails requests under way too; a preset Chromium refused, before the load or during it,
+  doesn't (one it has not answered yet does), nor does the pin of the site the tab falls back to.
 - **Scenario: load-error-copy-stays-within-the-code** — each entry says no more than Chromium's
   `net_error_list.h` does: no route is only the usual cause of `ERR_ADDRESS_UNREACHABLE`, a protocol error in
   HTTP/2 names no step and no answer, an HTTP error status says nothing about its body, an empty response is no data

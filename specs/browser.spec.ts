@@ -131,7 +131,7 @@ export const TAB_VIEW_WEB_PREFERENCES = {
  * Why the tab's last main-frame load failed (`did-fail-load`, `browse-guard.feature.md`): Chromium's
  * net error `code` (negative; never `IGNORED_LOAD_ERROR_CODES`), its short `description`
  * (`ERR_CONNECTION_REFUSED` …) and the URL that failed, without userinfo; `offlinePreset`: whether the
- * tab's render profile had the network preset Offline in effect while that load ran, recorded with the failure
+ * tab's render profile had the network preset set to Offline while that load ran (and Chromium had not refused it), recorded with the failure
  * because the setting can change afterwards. Set until a main-frame page commits; while set, the tab's view is hidden and the chrome shows its error panel.
  */
 export const LoadErrorSchema = z.strictObject({

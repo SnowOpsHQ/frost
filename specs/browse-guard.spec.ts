@@ -73,14 +73,15 @@ export const LOAD_ERROR_TITLES = {
 export type LoadErrorClass = keyof typeof LOAD_ERROR_TITLES;
 
 /**
- * `ERR_INTERNET_DISCONNECTED` of a load that ran with the tab's network preset Offline in effect
+ * `ERR_INTERNET_DISCONNECTED` of a load that ran with the tab's network preset set to Offline
  * (`LoadError.offlinePreset`): that alone gives the code, on a connected device too, so the panel names the
- * setting. Without it the code says only that this load had no connection. It speaks of that load, not of how
- * the tab is set now.
+ * setting. It leaves the cause open: the device can have no connection as well, and Chromium may not have
+ * confirmed the preset yet. Without it the code says only that this load had no connection. It speaks of that
+ * load, not of how the tab is set now.
  */
 export const OFFLINE_PRESET_ERROR = {
   title: 'This tab was set to Offline',
-  message: 'This tab’s network was set to Offline, which stopped {host} from loading. If it still is, choose another network in the Render menu. Then try again.',
+  message: 'This tab’s network was set to Offline, which may be why {host} didn’t load. If it still is, choose another network in the Render menu. Then try again.',
 } as const;
 
 /** How far a request can get, in order: the error panel draws these three steps. */
