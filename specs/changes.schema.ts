@@ -14,6 +14,7 @@ import {
   CAPTURE_REFUSALS,
   type CaptureAnswer,
   type CaptureInput,
+  type DiffAnswer,
   type DiffInput,
   type DiffSummary,
   type HistoryAnswer,
@@ -80,13 +81,20 @@ export const HistoryVersionSchema = z.strictObject({
   parentVersionId: id.nullable(),
   summary: DiffSummarySchema.nullable(),
   changeCount: count.nullable(),
+  partial: z.literal(true).optional(),
+  summaryUnreadable: z.literal(true).optional(),
 });
 
-export const HistoryAnswerSchema = z.strictObject({ versions: z.array(HistoryVersionSchema).max(MAX_HISTORY_PAGE), next: HistoryCursorSchema.nullable() }) satisfies z.ZodType<HistoryAnswer>;
+export const HistoryAnswerSchema = z.strictObject({
+  versions: z.array(HistoryVersionSchema).max(MAX_HISTORY_PAGE),
+  next: HistoryCursorSchema.nullable(),
+  skipped: z.literal(true).optional(),
+  failed: z.literal(true).optional(),
+}) satisfies z.ZodType<HistoryAnswer>;
 
 export const VersionAnswerSchema = CaptureSnapshotSchema.nullable();
 
-export const DiffAnswerSchema = SnapshotDiffSchema.nullable();
+export const DiffAnswerSchema = z.union([z.strictObject({ failed: z.literal(true) }), SnapshotDiffSchema]).nullable() satisfies z.ZodType<DiffAnswer>;
 
 export const PagesAnswerSchema = z.strictObject({
   pages: z.array(z.strictObject({ url: z.string().min(1).refine(isWebUrl, { message: 'not an http(s) URL' }), captureCount: count, lastCapturedAt: time })).max(MAX_HISTORY_PAGE),
@@ -150,7 +158,7 @@ export const CHANGES_READ_API = {
     output: PagesAnswerSchema,
   },
   history: {
-    description: 'The distinct versions of one page, newest first, each with its lane (render profile and, for a search results page, its search parameters: engine, query, country gl, language hl, device, page and canonical URL), how often it was captured, and how many changes it brought against the version before it.',
+    description: 'The distinct versions of one page, newest first, each with its lane (render profile and, for a search results page, its search parameters: engine, query, country gl, language hl, device, page and canonical URL), how often it was captured, and how many changes it brought against the version before it (`partial`: counted only in what was read of both). `skipped`: some versions could not be read back. `failed`: the history could not be read, so an empty list means nothing.',
     input: HistoryInputSchema,
     output: HistoryAnswerSchema,
   },
@@ -160,12 +168,12 @@ export const CHANGES_READ_API = {
     output: VersionAnswerSchema,
   },
   diff: {
-    description: 'What changed between two versions of the same lane, change by change and grouped by page region. Null when either version is missing or they are in different lanes.',
+    description: 'What changed between two versions of the same lane, change by change and grouped by page region. Null when either version is missing or they are in different lanes; `failed` when the history could not be read.',
     input: DiffInputSchema,
     output: DiffAnswerSchema,
   },
   listScreenshots: {
-    description: 'Screenshots taken of one page and/or in one project, newest first: kind (viewport, full page or a selected area), pixel size, file size, the render profile and search parameters (of a search results page; null for any other page) they were taken with, and when. Images are not included.',
+    description: 'Screenshots taken of one page and/or in one project, newest first: kind (viewport, full page or a selected area), pixel size, file size, the render profile and search parameters (of a search results page; null for any other page) they were taken with, and when. Images are not included. `skipped`: some could not be read back. `failed`: they could not be read, so an empty list means nothing.',
     input: ScreenshotsInputSchema,
     output: ScreenshotsAnswerSchema,
   },

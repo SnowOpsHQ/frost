@@ -182,7 +182,7 @@ export const ProjectSummarySchema = z.strictObject({
   due: z.boolean(),
 }) satisfies z.ZodType<ProjectSummary>;
 
-export const ProjectsAnswerSchema = z.strictObject({ projects: z.array(ProjectSummarySchema).max(MAX_PROJECTS + 1) }) satisfies z.ZodType<ProjectsAnswer>;
+export const ProjectsAnswerSchema = z.strictObject({ projects: z.array(ProjectSummarySchema).max(MAX_PROJECTS + 1), failed: z.literal(true).optional() }) satisfies z.ZodType<ProjectsAnswer>;
 
 const captures = { lastCapturedAt: count.nullable(), changeCount: count.nullable() };
 export const ProjectDetailSchema = z

@@ -134,11 +134,13 @@ It never rejects: each failure is a refusal and one log line, which never holds 
 database error is logged by its code or name only (its message holds the query's parameters).
 
 Reads parse everything the database answers with the Zod schemas: `history` skips a version whose
-render profile or search parameters do not parse (a diff summary that does not parse is `null`);
+render profile or search parameters do not parse and says so (`skipped`); a diff summary that does not
+parse is `null` with `summaryUnreadable`, and one of a diff cut short is `partial`;
 `version` answers `null` for a snapshot that does not parse or is of another snapshot version;
 `diff` answers the stored diff of that pair when it is of `DIFF_ENGINE_VERSION`, of their lane, and
 parses, else computes it (`null` when the versions are in different lanes or either is unreadable);
-`pages` answers the captured pages. A database failure answers empty (or `null`) and logs.
+`pages` answers the captured pages. A database failure logs and answers empty (or `null`); `history`,
+`diff` and the screenshots' list also answer `failed`, so nobody takes it for "there is nothing".
 `ChangesReadService` (`listPages`, `history`, `getVersion`, `diff`) is the same reads, each answer
 parsing with its `CHANGES_READ_API` output schema.
 
@@ -365,14 +367,18 @@ are main's reads only (`ChangesReadService`'s `getVersion` and `listPages`).
   tab is not; after the first ends the tab can be captured again.
 - **Scenario: capture-never-rejects** — a throwing extraction, an extraction that never settles, a
   throwing audit or store each answer a refusal and log one line without page text (a database
-  error by its code, never its message).
+  error by its code, never its message). A read whose database fails answers empty with `failed`
+  (the history, a diff, the screenshots).
 - **Scenario: region-answer-is-validated** — a garbage answer, an oversized one, extra keys, and an
   untruncated region whose text is not its blocks are `extract-failed`.
 - **Scenario: diff-needs-same-lane** — two versions of one lane diff (the stored diff, or one
   computed for another pair); versions of two lanes answer `null`.
 - **Scenario: tampered-json-is-skipped** — a version whose stored snapshot, render profile or
-  search parameters do not parse is `null` or skipped; a stored diff that does not parse is
-  computed afresh.
+  search parameters do not parse is `null` or skipped (the page of history says `skipped`); a stored
+  diff that does not parse is computed afresh, and its version in the history is `summaryUnreadable`.
+- **Scenario: history-says-what-was-cut** — a capture with more links than are kept: the answer, its
+  version in the history and its diff are `partial`, also when only the link past the cap changed and
+  when the diff was stored without saying so.
 - **Scenario: read-api-schemas-parse-answers** — every `ChangesReadService` answer parses with its
   `CHANGES_READ_API` output schema, and every operation has a description and both schemas;
   `listPages` and `getVersion` (main's reads only, no procedure) refuse malformed ids, out-of-range

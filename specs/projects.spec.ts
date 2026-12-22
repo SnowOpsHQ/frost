@@ -568,8 +568,10 @@ export interface ProjectCompetitor {
  */
 export type ProjectDetail = { project: ProjectSummary; pages: ProjectPageEntry[]; queries: ProjectQueryEntry[]; competitors: ProjectCompetitor[] } | null;
 
+/** Projects. `failed` (only when so): the database could not be read, and the empty answer says nothing. */
 export interface ProjectsAnswer {
   projects: ProjectSummary[];
+  failed?: true;
 }
 
 export type CreateProjectAnswer = { status: 'created'; project: ProjectSummary } | ProjectRefused;

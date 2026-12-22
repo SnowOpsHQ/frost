@@ -128,8 +128,11 @@ lists, empty regions), and every scalar of `after` counts as new, so everything 
 
 `url`, `takenAt`, `partial` and `truncated` are not compared.
 
-**Partial snapshots.** The diff is `partial` when either side is `partial` or has a `truncated`
-region: it may miss changes. When the new side is cut short, what it lacks at its end may only
+**Partial snapshots.** The diff is `partial` when either side is **cut short** (`isCutShort`): it may
+miss changes. A snapshot is cut short when it is `partial`, has a `truncated` region, or keeps less
+than the page had: more links in total than `maxLinks`, another list at its cap (headings, `hreflang`, JSON-LD
+blocks, types, findings), or a head value or URL cut at its cap. A list exactly at its cap counts as
+cut: what was past it is not known. When the new side is cut short, what it lacks at its end may only
 have been cut, so the diff does not report it as removed:
 - text blocks of a region whose new side is `truncated` (or the snapshot `partial`);
 - headings, when the new snapshot is `partial` or holds `maxHeadings`;
@@ -215,7 +218,10 @@ parse is skipped. There is no migration: captured rows are append-only by design
   each page region's changes stay in it.
 - **Scenario: unchanged-snapshots-diff-empty** — a snapshot diffed with itself, or with a copy that
   differs only in `takenAt`, `partial` or a region's `truncated`, has no changes, a zero summary,
-  `changeCount` 0 and is not truncated; it is `partial` exactly when a side is partial or truncated.
+  `changeCount` 0 and is not truncated; it is `partial` exactly when a side is cut short.
+- **Scenario: a-list-past-its-cap-is-partial** — of 501 links 500 are kept: the diff of two such pages
+  is `partial`, as with headings, `hreflang`, JSON-LD blocks, types, findings, a head value and a URL at
+  their caps; a page with every link kept is not.
 - **Scenario: hidden-text-reports-changes-past-kept-blocks** — a region whose `textHash` changed
   while its blocks did not gives one `changed` `hidden-text` change with the first 12 hex digits of
   each hash; when a block changed too, there is no `hidden-text` change.

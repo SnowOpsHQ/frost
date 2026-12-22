@@ -90,7 +90,8 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
   orphan sweep (Task 7).
 - The answer: `{ status: 'saved', id, kind, width, height, bytes, truncated }`, or a refusal. The
   service never rejects; a failure is one log line, never page text or a path beyond the
-  profile-relative directory.
+  profile-relative directory. A list the database fails to read is empty and `failed`; one with a row
+  that does not read back leaves it out and says `skipped`.
 
 ## Files (main only)
 - A screenshot holds its hash's lock (`ScreenshotFiles.lock`, per hash) from its file's write until

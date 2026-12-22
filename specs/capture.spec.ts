@@ -333,8 +333,8 @@ export interface ChangeCounts {
 /**
  * The diff of two snapshots: the changes (at most `maxChanges`, in change order), counts per region
  * of every change found (also those past the cap), how many there were, whether `changes` stops
- * short of them, and whether either side is `partial` or has a `truncated` region (so the diff may
- * miss changes, and does not report removals it cannot be sure of).
+ * short of them, and whether either side was cut short: `partial`, a `truncated` region, or a list or
+ * value at its cap (so the diff may miss changes, and does not report removals it cannot be sure of).
  */
 export interface SnapshotDiff {
   engine: number;

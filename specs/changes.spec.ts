@@ -202,18 +202,31 @@ export interface HistoryVersion {
   parentVersionId: string | null;
   summary: DiffSummary | null;
   changeCount: number | null;
+  /** Only when so: either side of that diff was cut short, so the counts are of what was read of both. */
+  partial?: true;
+  /** Only when so: there is a stored diff, but it does not read back (a diff that is gone has no mark). */
+  summaryUnreadable?: true;
 }
 
+/**
+ * One page of the history. `skipped` (only when so): a version on this page does not read back and is
+ * left out. `failed` (only when so): the database could not be read, and the empty answer says nothing.
+ */
 export interface HistoryAnswer {
   versions: HistoryVersion[];
   next: HistoryCursor | null;
+  skipped?: true;
+  failed?: true;
 }
 
 /** A version's snapshot, or `null` (no such version, or its row does not read back). */
 export type VersionAnswer = CaptureSnapshot | null;
 
-/** The diff of two versions of one lane, or `null` (either is missing or unreadable, or they are in different lanes). */
-export type DiffAnswer = SnapshotDiff | null;
+/**
+ * The diff of two versions of one lane, `null` (either is missing or unreadable, or they are in
+ * different lanes), or `failed`: the database could not be read, so nothing is known of the two.
+ */
+export type DiffAnswer = SnapshotDiff | { failed: true } | null;
 
 export interface CapturedPageAnswer {
   url: string;

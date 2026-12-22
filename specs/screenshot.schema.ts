@@ -104,6 +104,8 @@ export const ScreenshotEntrySchema = z
 export const ScreenshotsAnswerSchema = z.strictObject({
   screenshots: z.array(ScreenshotEntrySchema).max(MAX_HISTORY_PAGE),
   next: ScreenshotsCursorSchema.nullable(),
+  skipped: z.literal(true).optional(),
+  failed: z.literal(true).optional(),
 }) satisfies z.ZodType<ScreenshotsAnswer>;
 
 /** A thumbnail (PNG) or preview (JPEG) as a base64 `data:` URL of at most `maxImageDataUrlChars` (the chrome's CSP allows `img-src data:`), or `null`. */

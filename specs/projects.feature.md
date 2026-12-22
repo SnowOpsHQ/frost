@@ -273,7 +273,8 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 
 ## The service
 - Every method answers; none rejects. A refusal is typed (`PROJECT_REFUSALS`, `RUN_REFUSALS`); a
-  database failure is `store-failed` and one log line with its code, never its message.
+  database failure is `store-failed` and one log line with its code, never its message; `list` and
+  `forPage` then answer empty with `failed`, so nobody takes it for "there are no projects".
 - `get` answers the pages and saved searches, each with its last capture **in this project** and the change
   count of its lane's latest version (a page's lane has no search parameters, or those the SERP
   service read when the page is a result page; a query's has its own, so a desktop and a mobile query
