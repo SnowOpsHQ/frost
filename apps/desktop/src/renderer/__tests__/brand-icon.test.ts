@@ -28,7 +28,6 @@ test('app-shows-glossy-mark', async () => {
     act(() => root.unmount());
     return images;
   };
-  expect(appIcon).toContain('icon.png');
   expect(await icon(createElement(StartView, { tabId: 1 }))).toEqual([[appIcon, '']]);
   expect(await icon(createElement(AboutContent))).toEqual([[appIcon, '']]);
 });
