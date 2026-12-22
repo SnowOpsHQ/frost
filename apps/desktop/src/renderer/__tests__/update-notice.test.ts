@@ -79,6 +79,16 @@ test('update-notice-keeps-focus: a scheduled check takes the whole notice away',
   expect(document.activeElement).toBe(byId('update-dismiss'));
 });
 
+test('update-notice-keeps-focus: Download never turns into another action under the focus', async () => {
+  // A quick download: the chrome sees `ready` right after the offer.
+  await show(AVAILABLE);
+  const download = byId('update-download')!;
+  download.focus();
+  await show({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' });
+  expect(byId('update-show-file')).not.toBe(download);
+  expect(document.activeElement).toBe(byId('update-dismiss'));
+});
+
 test('update-notice-keeps-focus: an action that stays is never disabled, only guarded', async () => {
   await show({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' });
   const file = byId('update-show-file') as HTMLButtonElement;

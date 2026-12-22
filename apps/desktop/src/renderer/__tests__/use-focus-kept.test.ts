@@ -52,20 +52,6 @@ describe('useFocusKept', () => {
     expect(document.activeElement).toBe(host.querySelector('h2'));
   });
 
-  test('focus-kept-when-no-event-told-of-it', async () => {
-    // A document without the window's focus sends no focus events: the key pressed on the control tells.
-    const silence = (event: Event) => event.stopImmediatePropagation();
-    window.addEventListener('focusin', silence, true);
-    try {
-      pause().focus();
-      pause().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await draw({ button: false });
-      expect(document.activeElement).toBe(host.querySelector('h2'));
-    } finally {
-      window.removeEventListener('focusin', silence, true);
-    }
-  });
-
   test('focus-left-on-purpose-stays-away', async () => {
     // Moved to a control outside, then nowhere: the control's going, and a later change, ask for nothing.
     pause().focus();

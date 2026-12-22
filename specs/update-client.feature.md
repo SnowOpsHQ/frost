@@ -256,7 +256,8 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
 - **Scenario: update-notice-keeps-focus** (`update-notice.test.ts`) — a focused control of the notice that goes away,
   for whatever reason, hands focus on (`useFocusKept`): to the notice's close button while the card is open (Download
   goes with its offer, and Escape still closes the notice), else to its button in the SEO Rail, else, when a scheduled
-  check takes the whole notice, to the rail's Settings gear. Focus anywhere else is left alone. An
+  check takes the whole notice, to the rail's Settings gear. Focus anywhere else is left alone. Each action is
+  its own button, so Download never turns into Show file under the focus (a quick download goes straight to `ready`). An
   action that stays (Show file, Restart) is `aria-disabled` and guarded while it runs, never `disabled`. About
   frost's Updates do the same: Skip and Release notes go with the offer, and focus goes to the main button, which
   stays (`about-updates-keep-focus` in `about-view.test.ts`).

@@ -385,7 +385,7 @@ test('palette-open-in-asks-first-and-opens', async () => {
 
     // The page moves (no new document) while the question is open: the question was about the old address,
     // so it closes, says why, and nothing is sent or remembered.
-    const inPage = (script: string) => app.evaluate(({ webContents }, [host, code]) => webContents.getAllWebContents().find((contents) => contents.getURL().includes(host!))!.executeJavaScript(code!), [PUBLIC_HOST, script] as const);
+    const inPage = (script: string) => app.evaluate(({ webContents }, [host, code]) => webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(host!))!.executeJavaScript(code!), [`http://${PUBLIC_HOST}/`, script] as const);
     await input().press('Enter');
     await expect(page.getByTestId('command-palette-confirm-accept')).toBeFocused();
     await inPage("history.pushState(null, '', '/article?private=value'); 0");

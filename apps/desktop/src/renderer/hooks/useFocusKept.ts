@@ -18,7 +18,7 @@ export function useFocusKept(root: RefObject<HTMLElement | null>, to: (near: Ele
     let held: HTMLElement | null = null;
     /** What was around `held`, nearest first: once it is gone it no longer says. */
     let around: Element[] = [];
-    const hold = (event: Event) => {
+    const onFocusIn = (event: FocusEvent) => {
       held = event.target as HTMLElement;
       around = [];
       for (let el = held.parentElement; el !== null && box.contains(el); el = el.parentElement) around.push(el);
@@ -42,14 +42,11 @@ export function useFocusKept(root: RefObject<HTMLElement | null>, to: (near: Ele
       if (moved) return;
       latest.current(around.find((el) => el.isConnected) ?? box)?.focus();
     });
-    box.addEventListener('focusin', hold);
-    // A document without the window's focus sends no focus events; a key pressed on a control still says where focus is.
-    box.addEventListener('keydown', hold, true);
+    box.addEventListener('focusin', onFocusIn);
     box.addEventListener('focusout', onFocusOut);
     observer.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
     return () => {
-      box.removeEventListener('focusin', hold);
-      box.removeEventListener('keydown', hold, true);
+      box.removeEventListener('focusin', onFocusIn);
       box.removeEventListener('focusout', onFocusOut);
       observer.disconnect();
     };

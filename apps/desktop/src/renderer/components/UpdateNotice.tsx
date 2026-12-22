@@ -136,13 +136,14 @@ function NoticeContent({ view, track, bounded, onDismiss }: { readonly view: Not
         {view.kind === 'available' && view.requiredText && <p className="update-required" data-testid="update-required">{view.requiredText}</p>}
         {(view.kind === 'available' || view.kind === 'ready') && (
           <div className="update-actions">
+            {/* A key each: a button never turns into another action while it has focus. */}
             {view.kind === 'available' ? (
-              <button type="button" className="update-button update-primary" data-testid="update-download" aria-disabled={busy || undefined}
+              <button key="download" type="button" className="update-button update-primary" data-testid="update-download" aria-disabled={busy || undefined}
                 onClick={() => act(updateActions.download)}>
                 {labels.download}
               </button>
             ) : (
-              <button type="button" className="update-button update-primary" data-testid={view.canShowFile ? 'update-show-file' : 'update-restart'} aria-disabled={busy || undefined} onClick={() => act(updateActions.install)}>
+              <button key={view.canShowFile ? 'show-file' : 'restart'} type="button" className="update-button update-primary" data-testid={view.canShowFile ? 'update-show-file' : 'update-restart'} aria-disabled={busy || undefined} onClick={() => act(updateActions.install)}>
                 {view.canShowFile ? labels.showFile : labels.restart}
               </button>
             )}
