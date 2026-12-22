@@ -81,6 +81,19 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
 - **Panels before their own row.** A panel that still has its own cards (`Section`, `.sheet-details`) keeps
   them unchanged in the frame.
 
+## An answer is of one page
+Surface polish, row 8 (SERP, Visibility, Search Console, Changes, Inspector). These panels ask main and wait,
+while the tab, the reader's choices and the panel itself go on. Three rules hold in all of them:
+- **Only what was seen is said.** An answer that was cut, or read in part, never becomes a claim about the whole:
+  its counts, "none" and "the same" are of what was read, in the panel's visible words, not only in a note.
+- **The page shown and the last choice win.** An answer is shown only while it is of the tab's present document
+  and address (`page-identity.ts`; a fragment is no other page) and of what is chosen now. A late one changes
+  neither what is shown nor what the reader chose since.
+- **Focus outlives its control** (`hooks/useFocusKept.ts`). When the control that has the focus goes or is
+  disabled, focus goes to what stands in its place, else to words that stay; never to a button that sends a
+  request. Focus the reader has moved is left alone. A button that is only busy keeps its focus
+  (`aria-disabled`).
+
 ## Scenarios (`apps/desktop/src/renderer/__tests__/surface-parts.test.ts`)
 - **Scenario: chip-group-names-and-counts** — the group has its name; each chip's name holds its label
   and its count, the chosen one is pressed, and a click reports it; a chip without a count shows none.
@@ -113,3 +126,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   height and a fill; a pass is a bar 4px high.
 
 The row card is covered where it is used (`settings-history`, e2e `settings-fits-default-and-narrow`).
+- **Scenario: panel-cases** (`panel-cases.ts`, in each panel's own test file) — SERP, Visibility, Search Console,
+  Changes and Inspector each answer the same six: a partial answer, a failed one, one for the page before, one
+  after another choice, navigation while one is awaited, and the focused control going away
+  (`<panel>-partial-answer`, `-failed-answer`, `-answer-for-the-page-before`, `-answer-after-another-choice`,
+  `-navigation-while-waiting`, `-focused-control-goes-away`).

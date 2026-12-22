@@ -241,17 +241,48 @@ export interface ProbeDifference {
   readonly mono?: boolean;
 }
 
+/** How much of a crawler's page was compared with the browser's: `whole`, only the part frost read, or none of it. */
+export type ProbeReach = 'whole' | 'part' | 'none';
+
+/** A crawler whose page could not be compared, and why (`null`: the browser's own page is what is missing). */
+export interface ProbeUncompared extends ProbeColumn {
+  readonly why: string | null;
+}
+
 export interface ProbeDifferences {
-  /** Each crawler that differs, with the facts that do. */
-  readonly differ: readonly (ProbeColumn & { readonly facts: readonly ProbeDifference[] })[];
-  /** Compared, with nothing that differs. */
+  /** Each crawler that differs, with the facts that do, and what is unknown beside them (`limit`; `null`: nothing). */
+  readonly differ: readonly (ProbeColumn & { readonly facts: readonly ProbeDifference[]; readonly limit: string | null })[];
+  /** Compared whole, with nothing that differs. */
   readonly same: readonly ProbeColumn[];
+  /** Nothing differs in the part read; the rest is not known. */
+  readonly sameInPart: readonly ProbeColumn[];
+  /** Answered, with nothing that differs in the answer, but its page could not be compared. */
+  readonly unread: readonly ProbeUncompared[];
   readonly waiting: readonly ProbeColumn[];
   /** Stopped before it could be compared. */
   readonly stopped: readonly ProbeColumn[];
   /** Why the browser's own request got no page (`null`: it did, or is still asked). */
   readonly browser: string | null;
 }
+
+/** How far `diff` could look: a page is compared only when both answers were read (main's `diffRow`). */
+function reachOf(state: ProbesState, diff: ProbeDiff): ProbeReach {
+  const read = (agent: ProbeAgentId) => state.rows.find((row) => row.agent === agent)?.outcome === 'ok';
+  if (!read(PROBE_BASELINE) || !read(diff.agent)) return 'none';
+  return diff.contentTruncated ? 'part' : 'whole';
+}
+
+/** Why an agent's answer has no page to compare, in a few words (`null`: it has one). */
+function unreadWhy(row: ProbeRow): string | null {
+  if (row.outcome === 'ok') return null;
+  return row.outcome === 'http-status' && row.status !== null ? `HTTP ${row.status}` : OUTCOME_SHORT[row.outcome];
+}
+
+const LIMITS: Readonly<Record<ProbeReach, string | null>> = {
+  whole: null,
+  part: 'Compared on part of the page only.',
+  none: 'Its page could not be compared.',
+};
 
 /** The run told by its differences (`serp-panels.feature.md`, Decisions: The differences spelled out). */
 export function probeDifferences(state: ProbesState): ProbeDifferences | null {
@@ -260,7 +291,7 @@ export function probeDifferences(state: ProbesState): ProbeDifferences | null {
   if (table === null || at < 0) return null;
   const rowOf = (agent: ProbeAgentId) => state.rows.find((row) => row.agent === agent)!;
   const browser = rowOf(PROBE_BASELINE);
-  const compared = new Set(state.diffs.map((diff) => diff.agent));
+  const reach = new Map(state.diffs.map((diff) => [diff.agent, reachOf(state, diff)]));
   const crawlers = table.columns.map((column, index) => ({ column, index })).filter(({ column }) => !column.baseline);
   const only = (keep: (column: ProbeColumn) => boolean) => crawlers.filter(({ column }) => keep(column)).map(({ column }) => column);
   const factsOf = (column: ProbeColumn, index: number): ProbeDifference[] =>
@@ -277,10 +308,12 @@ export function probeDifferences(state: ProbesState): ProbeDifferences | null {
         return { ...fact, from: base.text, to: `${cell.text}, through other addresses` };
       });
   return {
-    differ: crawlers.filter(({ column }) => column.differs).map(({ column, index }) => ({ ...column, facts: factsOf(column, index) })),
-    same: only((column) => compared.has(column.agent) && !column.differs),
-    waiting: only((column) => !compared.has(column.agent) && rowOf(column.agent).outcome !== 'stopped' && state.status === 'running'),
-    stopped: only((column) => !compared.has(column.agent) && (rowOf(column.agent).outcome === 'stopped' || state.status !== 'running')),
+    differ: crawlers.filter(({ column }) => column.differs).map(({ column, index }) => ({ ...column, facts: factsOf(column, index), limit: LIMITS[reach.get(column.agent) ?? 'none'] })),
+    same: only((column) => reach.get(column.agent) === 'whole' && !column.differs),
+    sameInPart: only((column) => reach.get(column.agent) === 'part' && !column.differs),
+    unread: only((column) => reach.get(column.agent) === 'none' && !column.differs).map((column) => ({ ...column, why: unreadWhy(rowOf(column.agent)) })),
+    waiting: only((column) => !reach.has(column.agent) && rowOf(column.agent).outcome !== 'stopped' && state.status === 'running'),
+    stopped: only((column) => !reach.has(column.agent) && (rowOf(column.agent).outcome === 'stopped' || state.status !== 'running')),
     browser: browser.outcome === 'ok' || browser.outcome === 'pending' ? null : PROBE_OUTCOME_MESSAGES[browser.outcome],
   };
 }
@@ -293,10 +326,15 @@ export function probeSummary(state: ProbesState): string {
     return `${PROBE_STATUS_LABELS.running} ${settled} of ${state.rows.length} answered`;
   }
   if (state.status === 'stopped') return PROBE_STATUS_LABELS.stopped;
-  const compared = state.diffs.filter((diff) => diff.agent !== PROBE_BASELINE).length;
-  const differ = state.diffs.filter((diff) => diff.agent !== PROBE_BASELINE && diff.facts.length > 0).length;
-  if (differ === 0) return `${PROBE_STATUS_LABELS.done}: no agent differs from the browser`;
-  return `${PROBE_STATUS_LABELS.done}: ${differ} of ${compared} agents ${differ === 1 ? 'differs' : 'differ'} from the browser`;
+  const answers = state.diffs.filter((diff) => diff.agent !== PROBE_BASELINE).map((diff) => ({ differs: diff.facts.length > 0, reach: reachOf(state, diff) }));
+  const differ = answers.filter((answer) => answer.differs).length;
+  // What the count does not know: a page not compared, or in part, is never "the same" in silence.
+  const none = answers.filter((answer) => answer.reach === 'none').length;
+  const part = answers.filter((answer) => answer.reach === 'part').length;
+  if (none === answers.length && differ === 0) return `${PROBE_STATUS_LABELS.done}: no agent’s page could be compared with the browser’s`;
+  const unknown = [none > 0 ? `${none} could not be compared` : null, part > 0 ? `${part} compared in part` : null].filter((text) => text !== null).join(', ');
+  const found = differ > 0 ? `${differ} of ${answers.length} agents ${differ === 1 ? 'differs' : 'differ'} from the browser` : unknown === '' ? 'no agent differs from the browser' : 'no difference found';
+  return `${PROBE_STATUS_LABELS.done}: ${found}${unknown === '' ? '' : `; ${unknown}`}`;
 }
 
 export interface ProbeNotes {

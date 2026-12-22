@@ -5,6 +5,7 @@ import type { PackStatus, SerpState, SerpTabState } from '@app/specs/serp-servic
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import type { SerpComposition, SerpOwnership, SerpReady } from '@app/specs/serp-snapshot.schema';
 import { SERP_NOT_SERP_MESSAGE, SERP_OUTLINE_STYLES } from '@app/specs/serp-service.spec';
+import { samePage, type ShownPage } from './page-identity';
 import { formatCount } from './seo-view';
 import { SERP_DEVICE_LABELS, SERP_TRUNCATED_NOTE, SERP_UNREADABLE_MESSAGES, type SerpUnreadableReason } from '@app/specs/serp.spec';
 
@@ -61,6 +62,33 @@ export function serpParams(state: SerpState): SearchParams | null {
   }
 }
 
+/**
+ * Whether a state is of the page the tab shows now: a reading of the page before it is not
+ * (`not-serp` knows only its address, `disabled` holds for every page).
+ */
+export function serpIsCurrent(state: SerpState, tab: ShownPage): boolean {
+  if (state.status === 'disabled') return true;
+  // No address: main does not repeat one that is too long.
+  if (state.status === 'not-serp') return state.url === '' || samePage(state.url, tab.url);
+  return state.documentSeq === tab.documentSeq && samePage(state.url, tab.url);
+}
+
+/** The search a reading is of: what "Open in" says it sends, so what it must be asked for by. */
+export interface ReadSearch {
+  readonly tabId: number;
+  readonly documentSeq: number;
+  readonly url: string;
+  readonly engine: string;
+  readonly query: string;
+}
+
+/** The search a state knows, with the page it was read from (`null`: none). */
+export function readSearch(state: SerpState): ReadSearch | null {
+  const params = serpParams(state);
+  if (params === null || state.status === 'disabled' || state.status === 'not-serp') return null;
+  return { tabId: state.tabId, documentSeq: state.documentSeq, url: state.url, engine: params.engine, query: params.query };
+}
+
 /** `value` (0–1) as a whole percent. */
 export function percent(value: number): string {
   return `${Math.round(Math.min(Math.max(value, 0), 1) * 100)}%`;
@@ -84,12 +112,12 @@ export function compositionSegments(composition: SerpComposition): CompositionSe
   }));
 }
 
-/** The counts' list by name: the total, then each type's count. */
-export function compositionSummary(composition: SerpComposition): string {
+/** The counts' list by name: the total, then each type's count (`cut`: the page has more than was read). */
+export function compositionSummary(composition: SerpComposition, cut = false): string {
   const segments = compositionSegments(composition);
   const total = segments.reduce((sum, segment) => sum + segment.count, 0);
   if (total === 0) return 'No results read';
-  return `${total} ${total === 1 ? 'result' : 'results'}: ${segments.map((segment) => `${segment.label} ${segment.count}`).join(', ')}`;
+  return `${cut ? 'The first ' : ''}${total} ${total === 1 ? 'result' : 'results'}${cut ? ' read' : ''}: ${segments.map((segment) => `${segment.label} ${segment.count}`).join(', ')}`;
 }
 
 export interface OwnershipRow {
@@ -104,6 +132,12 @@ export function ownershipRows(ownership: SerpOwnership): OwnershipRow[] {
   return ownership.domains.map((domain) => ({ domain: domain.domain, count: domain.count, share: percent(domain.share), positions: domain.positions.join(', ') }));
 }
 
+/** What a domain's share is of, and its count in words: of what was read, when a reader cap cut organic results. */
+export function ownershipWords(ownership: SerpOwnership, count: number): { readonly of: string; readonly results: string } {
+  const results = `${formatCount(count)} ${count === 1 ? 'result' : 'results'}`;
+  return ownership.complete ? { of: 'organic', results } : { of: 'of organic read', results: `${results} read` };
+}
+
 /**
  * A domain as its labels, each but the last with its dot (`shop.`, `example.`, `uk`): the domain switch
  * puts a break opportunity (`<wbr>`) between them, so a long domain wraps at its dots (and its hyphens),
@@ -115,6 +149,16 @@ export function domainLabels(domain: string): string[] {
 
 export function ownershipTitle(ownership: SerpOwnership): string {
   return `Who owns page ${ownership.page}`;
+}
+
+/** The domain switch by name: whose results it counts. */
+export function ownershipLabel(ownership: SerpOwnership): string {
+  return `${ownershipTitle(ownership)}, ${ownership.complete ? 'organic results only' : 'the organic results read only'}`;
+}
+
+/** A page without an organic owner: a page cut before its organic results may have one. */
+export function noOwnersText(ownership: SerpOwnership): string {
+  return ownership.complete ? 'No organic results with a link on this page.' : 'No organic results with a link among the results read.';
 }
 
 /** `SERP_TRUNCATED_NOTE` when a reader cap cut organic results. */
@@ -133,12 +177,13 @@ export interface DomainSwitchRow extends OwnershipRow {
 /**
  * The domain switch: the first `DOMAIN_SWITCH_SHORT` owners (all when `expanded`) and how many more. The
  * picked domain always has its button, so it can be unpicked, in a reading that does not have it too.
+ * `complete`: every organic result was read (else a missing one was only not found in what was).
  */
-export function domainSwitch(rows: readonly OwnershipRow[], results: SerpReady['results'], picked: string | null, expanded: boolean): { readonly shown: readonly DomainSwitchRow[]; readonly more: number } {
+export function domainSwitch(rows: readonly OwnershipRow[], results: SerpReady['results'], picked: string | null, expanded: boolean, complete = true): { readonly shown: readonly DomainSwitchRow[]; readonly more: number } {
   const shown: DomainSwitchRow[] = rows.filter((row, i) => expanded || i < DOMAIN_SWITCH_SHORT || row.domain === picked).map((row) => ({ ...row, absent: null }));
   const more = rows.length - shown.length;
   if (picked !== null && !shown.some((row) => row.domain === picked)) {
-    const absent = results.some((result) => result.domain === picked) ? 'No organic result' : `Not found in the ${formatCount(results.length)} ${results.length === 1 ? 'result' : 'results'} read`;
+    const absent = results.some((result) => result.domain === picked) ? (complete ? 'No organic result' : 'No organic result among those read') : `Not found in the ${formatCount(results.length)} ${results.length === 1 ? 'result' : 'results'} read`;
     shown.push({ domain: picked, count: 0, share: '', positions: '', absent });
   }
   return { shown, more };
@@ -190,6 +235,15 @@ export interface SerpStateView {
   readonly reason?: SerpUnreadableReason;
   /** Whether the state offers "Check for selector updates" in place (an unreadable layout). */
   readonly offerUpdate: boolean;
+}
+
+/** The sheet's footer: what was read (a cut page's results are the first ones only). */
+export function serpFooter(state: SerpState | null): string {
+  if (state === null) return 'Reading results…';
+  if (state.status !== 'ready') return 'No results read';
+  const { results, truncated } = state.snapshot;
+  const count = `${formatCount(results.length)} ${results.length === 1 ? 'result' : 'results'}`;
+  return truncated ? `First ${count} read` : `${count} on page`;
 }
 
 /** What the panel says for a state (the `ready` reading itself is drawn by the panel). */

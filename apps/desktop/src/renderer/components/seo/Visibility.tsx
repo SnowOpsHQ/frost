@@ -6,6 +6,7 @@ import type { IntentAnswer } from '@app/specs/intent-classifier.spec';
 import { PROBE_DISCLOSURE, type ProbeAgentId } from '@app/specs/visibility-probes.spec';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { serpActions, useIntentState, useProbes } from '../../hooks/useSerp';
 import { RobotIcon, SearchIcon, StopIcon, WarningGlyph } from '../../icons';
 import { intentChip } from '../../serp-view';
@@ -157,13 +158,13 @@ function Notes({ probes }: { readonly probes: ProbesState }) {
   );
 }
 
-/** Agents by name on one line, `*` where their directives are frost's model. */
-function AgentNames({ label, agents, testId }: { readonly label: string; readonly agents: readonly ProbeColumn[]; readonly testId: string }) {
+/** Agents by name on one line, `*` where their directives are frost's model, each with its reason if it has one. */
+function AgentNames({ label, agents, testId }: { readonly label: string; readonly agents: readonly (ProbeColumn & { readonly why?: string | null })[]; readonly testId: string }) {
   if (agents.length === 0) return null;
   return (
     <p className="visibility-names" data-testid={testId}>
       <strong>{label}</strong>
-      <span>{agents.map((agent) => `${agent.label}${agent.modelled ? '*' : ''}`).join(', ')}</span>
+      <span>{agents.map((agent) => `${agent.label}${agent.modelled ? '*' : ''}${agent.why ? ` (${agent.why})` : ''}`).join(', ')}</span>
     </p>
   );
 }
@@ -206,11 +207,18 @@ function Differences({ found }: { readonly found: ProbeDifferences }) {
                   </div>
                 ))}
               </dl>
+              {agent.limit === null ? null : (
+                <p className="seo-note" data-testid="visibility-limit">
+                  {agent.limit}
+                </p>
+              )}
             </li>
           ))}
         </ul>
       )}
       <AgentNames label="Same as the browser" agents={found.same} testId="visibility-same" />
+      <AgentNames label="No difference in the part read" agents={found.sameInPart} testId="visibility-same-in-part" />
+      <AgentNames label="Page could not be compared" agents={found.unread} testId="visibility-unread" />
       <AgentNames label="Not compared yet" agents={found.waiting} testId="visibility-waiting" />
       <AgentNames label="Stopped before it could be compared" agents={found.stopped} testId="visibility-stopped" />
     </>
@@ -243,14 +251,15 @@ function Result({ tabId, probes, table, found, summary, stop }: { readonly tabId
 }
 
 function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: ProbesState | null }) {
-  // The tab whose run could not start (so the line resets with the tab).
-  const [refusedTab, setRefusedTab] = useState<number | null>(null);
+  const page = `${tab.id}:${tab.documentSeq}:${tab.url.split('#')[0]}`;
+  // The page whose run could not start (so the line resets with the page).
+  const [refusedPage, setRefusedPage] = useState<string | null>(null);
   const summary = useRef<HTMLHeadingElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
   const run = useRef<HTMLButtonElement>(null);
-  /** The tab whose Run was just pressed here: its result comes into view once there is one. */
-  const pressed = useRef<number | null>(null);
-  const refused = refusedTab === tab.id;
+  /** The page whose Run was just pressed here: its result comes into view once there is one. */
+  const pressed = useRef<string | null>(null);
+  const refused = refusedPage === page;
   const onWebPage = isWebUrl(tab.url) && tab.error === null && !tab.crashed;
   const running = probes?.status === 'running';
   const table = probes ? probeTable(probes) : null;
@@ -258,25 +267,12 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
   const shown = table !== null && found !== null;
   // A run started here: its result to the top, and focus from Run to Stop, unless it went elsewhere.
   useEffect(() => {
-    if (!shown || !running || pressed.current !== tab.id) return;
+    if (!shown || !running || pressed.current !== page) return;
     pressed.current = null;
     summary.current?.closest('section')?.scrollIntoView({ block: 'start' });
     if (document.activeElement === run.current) stop.current?.focus({ preventScroll: true });
-  }, [shown, running, tab.id]);
-  // Stop goes with the run: a focus that was on it (now on nothing) moves to what the run found.
-  const stopHeld = useRef(false);
-  useEffect(() => {
-    if (!running && stopHeld.current && document.activeElement === document.body) summary.current?.focus({ preventScroll: true });
-    stopHeld.current = false;
-    if (!running) return;
-    const track = () => {
-      stopHeld.current = stop.current !== null && document.activeElement === stop.current;
-    };
-    track();
-    document.addEventListener('focusin', track);
-    return () => document.removeEventListener('focusin', track);
-  }, [running]);
-  const status = !onWebPage ? 'Probes run on web pages (http and https) only.' : refused ? 'The probes could not start on this tab.' : probes ? probeSummary(probes) : 'Not run';
+  }, [shown, running, page]);
+  const status = !onWebPage ? 'Probes run on web pages (http and https) only.' : refused ? 'The probes could not start on this tab.' : probes ? probeSummary(probes) : 'Looking for a run of this page…';
   return (
     <>
       {shown && probes ? <Result tabId={tab.id} probes={probes} table={table} found={found} summary={summary} stop={stop} /> : null}
@@ -295,13 +291,13 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
             aria-disabled={running || undefined}
             onClick={() => {
               if (running) return;
-              const tabId = tab.id;
-              setRefusedTab(null);
-              pressed.current = tabId;
-              void serpActions.runProbes(tabId).then((started) => {
+              setRefusedPage(null);
+              pressed.current = page;
+              void serpActions.runProbes(tab.id).then((started) => {
                 if (started) return;
-                pressed.current = null;
-                setRefusedTab(tabId);
+                // Not another run's, pressed since.
+                if (pressed.current === page) pressed.current = null;
+                setRefusedPage(page);
               });
             }}
           >
@@ -315,7 +311,7 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
             {onWebPage && !refused ? '' : status}
           </p>
         ) : (
-          <p className="seo-checks-summary" data-testid="visibility-summary" data-status={probes?.status ?? 'idle'} aria-live="polite">
+          <p className="seo-checks-summary" data-testid="visibility-summary" data-status={probes?.status ?? 'loading'} aria-live="polite">
             {status}
           </p>
         )}
@@ -404,12 +400,19 @@ export function QueryIntent() {
   );
 }
 
+/** Where focus goes when its control does: to what the run found, a disclosure's own row, or the words above Run (never Run: it sends requests). */
+function focusAfter(panel: HTMLElement | null, near: Element): HTMLElement | null | undefined {
+  return near.closest('details')?.querySelector('summary') ?? panel?.querySelector<HTMLElement>(near.closest('.visibility-result') ? 'h3[data-testid="visibility-summary"]' : '.visibility-disclosure');
+}
+
 /** `audit`: the tab's ready audit as the sidebar shows it (`null`: none yet). */
 export function Visibility({ tab, audit }: { readonly tab: TabState; readonly audit: SeoAudit | null }) {
-  const probes = useProbes(tab.id);
-  useSheetStatus(probes?.status === 'running' ? 'Probes running…' : probes?.status === 'done' ? 'Probes complete' : probes?.status === 'stopped' ? 'Probes stopped' : 'Probes not run');
+  const probes = useProbes(tab);
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusKept(panel, (near) => focusAfter(panel.current, near));
+  useSheetStatus(probes === null ? 'Looking for probes…' : probes.status === 'running' ? 'Probes running…' : probes.status === 'done' ? 'Probes complete' : probes.status === 'stopped' ? 'Probes stopped' : 'Probes not run');
   return (
-    <div className="visibility" data-testid="visibility-panel">
+    <div ref={panel} className="visibility" data-testid="visibility-panel">
       <AiReadiness audit={audit} probes={probes} />
       <Probes tab={tab} probes={probes} />
       <details className="sheet-details">

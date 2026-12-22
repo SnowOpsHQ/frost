@@ -5,6 +5,7 @@ import type { EditorState } from '@app/specs/serp-param-editor.spec';
 import type { SerpTabState } from '@app/specs/serp-service.schema';
 import { serpActions } from '../../hooks/useSerp';
 import { actions, ipc } from '../../ipc';
+import { readSearch, type ReadSearch } from '../../serp-view';
 import { onSerpEditorRequest, serpEditorModel, takeSerpEditorRequest, editorApply, editorFieldRows, trackAnswerText, trackProjectChoices, trackView, unsupportedNote, type SerpEditorMode, type SerpEditorModel } from '../../serp-editor-view';
 import { notifyProjectsChanged, openProjects } from '../changes/projects-sheet';
 import { Flash, useFlash } from './actions';
@@ -23,8 +24,12 @@ import { Flash, useFlash } from './actions';
  * "Open in" an AI engine: a button per `AI_SEARCH_DESTINATIONS` entry, with `AI_DESTINATION_NOTE`.
  * It opens only on a click (nothing here runs on mount or on a new reading). `testId` prefixes each
  * hook (`serp-open-in` in the panel: `serp-open-in-perplexity` …; `serp-edit-open-in` in the editor).
+ *
+ * `search`: the reading it stands beside, which the panel shows only while it is of the tab's page. Main still
+ * builds the URL from the tab's own search, by the tab alone; once `serp.openDestination` takes the reading's
+ * `documentSeq`, `url`, `engine` and `query`, they are passed here, so it refuses a search other than the one shown.
  */
-export function OpenInAi({ tabId, testId }: { readonly tabId: number; readonly testId: string }) {
+export function OpenInAi({ search, testId }: { readonly search: ReadSearch; readonly testId: string }) {
   const [busy, setBusy] = useState(false);
   const [message, flash] = useFlash();
   const noteId = useId();
@@ -40,10 +45,11 @@ export function OpenInAi({ tabId, testId }: { readonly tabId: number; readonly t
             data-testid={`${testId}-${destination.id}`}
             aria-label={aiDestinationLabel(destination)}
             title={`${aiDestinationLabel(destination)} (${aiDestinationHost(destination)})`}
-            disabled={busy}
+            aria-disabled={busy || undefined}
             onClick={() => {
+              if (busy) return;
               setBusy(true);
-              void serpActions.openDestination(tabId, destination.id).then((result) => {
+              void serpActions.openDestination(search.tabId, destination.id).then((result) => {
                 setBusy(false);
                 flash(openDestinationMessage(destination, result));
               });
@@ -62,7 +68,7 @@ export function OpenInAi({ tabId, testId }: { readonly tabId: number; readonly t
 }
 
 /** The editor: one labelled menu per field, Apply (disabled while there is no URL) and Cancel. */
-function Editor({ model, tabId, onClose }: { readonly model: SerpEditorModel; readonly tabId: number; readonly onClose: () => void }) {
+function Editor({ model, search, onClose }: { readonly model: SerpEditorModel; readonly search: ReadSearch | null; readonly onClose: () => void }) {
   const [state, setState] = useState<EditorState>(model.initial);
   const [busy, setBusy] = useState(false);
   const [message, flash] = useFlash();
@@ -120,9 +126,9 @@ function Editor({ model, tabId, onClose }: { readonly model: SerpEditorModel; re
       )}
       <p className="seo-note">The search opens in this tab, on page 1. frost sends only these settings and the page’s own query.</p>
       {/* "Open in" an AI engine (Phase 10 Task 10): the tab's own search as it is now, not these settings. */}
-      <OpenInAi tabId={tabId} testId="serp-edit-open-in" />
+      {search && <OpenInAi search={search} testId="serp-edit-open-in" />}
       <div className="seo-panel-tools">
-        <button type="submit" className="panel-button" data-testid="serp-edit-apply" disabled={apply.url === null || busy} data-busy={busy}>
+        <button type="submit" className="panel-button" data-testid="serp-edit-apply" disabled={apply.url === null} aria-disabled={busy || undefined} data-busy={busy}>
           Apply
         </button>
         <button type="button" className="panel-button" data-testid="serp-edit-cancel" onClick={onClose}>
@@ -205,7 +211,7 @@ function Track({ model, onClose }: { readonly model: SerpEditorModel; readonly o
       ) : null}
       <p className="seo-note">The project keeps it as a saved search: Check rankings visits it later. Nothing is searched now.</p>
       <div className="seo-panel-tools">
-        <button type="submit" className="panel-button" data-testid="serp-track-save" disabled={view.search === null || projectId === '' || busy} data-busy={busy}>
+        <button type="submit" className="panel-button" data-testid="serp-track-save" disabled={view.search === null || projectId === ''} aria-disabled={busy || undefined} data-busy={busy}>
           Save search
         </button>
         <button type="button" className="panel-button" data-testid="serp-track-cancel" onClick={onClose}>
@@ -222,12 +228,11 @@ function Track({ model, onClose }: { readonly model: SerpEditorModel; readonly o
 /**
  * The search tools: "Edit search" and its editor, which `children` places in the search's own card,
  * and under it "Track this search…" (disabled with the reason when the search cannot be a saved
- * search). The palette opens either through `requestSerpEditor`.
+ * search). The palette opens either through `requestSerpEditor`. `open`, `onOpen`: whether the tools show.
  */
-export function SearchTools({ state, children, tools }: { readonly state: SerpTabState; readonly children: (edit: ReactNode, editor: ReactNode) => ReactNode; readonly tools?: ReactNode }) {
+export function SearchTools({ state, open, onOpen, children, tools }: { readonly state: SerpTabState; readonly open: boolean; readonly onOpen: (open: boolean) => void; readonly children: (edit: ReactNode, editor: ReactNode) => ReactNode; readonly tools?: ReactNode }) {
   const model = useMemo(() => serpEditorModel(state), [state]);
   const [mode, setMode] = useState<SerpEditorMode | null>(null);
-  const disclosure = useRef<HTMLDetailsElement>(null);
   const editButton = useRef<HTMLButtonElement | null>(null);
   const trackButton = useRef<HTMLButtonElement | null>(null);
   const reasonId = useId();
@@ -236,7 +241,7 @@ export function SearchTools({ state, children, tools }: { readonly state: SerpTa
   useEffect(() => {
     const take = () => {
       const requested = takeSerpEditorRequest(tabId);
-      if (requested === 'track' && disclosure.current) disclosure.current.open = true;
+      if (requested === 'track') onOpen(true);
       if (requested !== null) setMode(requested);
     };
     take();
@@ -285,9 +290,9 @@ export function SearchTools({ state, children, tools }: { readonly state: SerpTa
         >
           Edit
         </button>,
-        mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} tabId={tabId} onClose={close} /> : null,
+        mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} search={readSearch(state.serp)} onClose={close} /> : null,
       )}
-      <details className="sheet-details serp-toolbox" ref={disclosure}>
+      <details className="sheet-details serp-toolbox" open={open} onToggle={(event) => onOpen(event.currentTarget.open)}>
         <summary>Tools · Tracking, engines, intent and selectors</summary>
         <div className="seo-panel-tools">
           <button

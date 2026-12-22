@@ -244,7 +244,7 @@ function FindingActions({ finding, audit, tab, asked, onReveal, onInspect }: {
 
 /** The AI-readiness score in one row: its checks as marks, and the way to the Visibility panel. */
 function AiReadinessTile({ audit, tab, onOpenPanel }: { readonly audit: SeoAudit; readonly tab: TabState; readonly onOpenPanel: (panel: SeoPanelId) => void }) {
-  const tile = aiTileView(audit, useProbes(tab.id));
+  const tile = aiTileView(audit, useProbes(tab));
   return (
     <section className="overview-ai" data-testid="ai-readiness-tile" aria-label={AI_READINESS_COPY.tileTitle}>
       <div className="overview-ai-text">

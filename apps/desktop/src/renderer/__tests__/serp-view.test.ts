@@ -20,8 +20,11 @@ import {
   forgetSerp,
   intentChip,
   knownSerp,
+  noOwnersText,
+  ownershipLabel,
   ownershipNote,
   ownershipRows,
+  ownershipWords,
   domainLabels,
   ownershipTitle,
   packStatusText,
@@ -30,7 +33,10 @@ import {
   rememberSerp,
   readAtText,
   resultRows,
+  readSearch,
   searchContext,
+  serpFooter,
+  serpIsCurrent,
   serpParams,
   serpStateView,
 } from '../serp-view';
@@ -100,6 +106,25 @@ describe('SERP panel view model', () => {
     expect(serpParams({ status: 'disabled', tabId: 1, reason: 'pack-invalid' })).toBeNull();
   });
 
+  test('serp-reading-of-the-shown-page', () => {
+    const tab = { id: 1, url: PARAMS.url, documentSeq: 4 };
+    const pending: SerpState = { status: 'pending', tabId: 1, documentSeq: 4, url: PARAMS.url, params: PARAMS };
+    expect(serpIsCurrent(pending, tab)).toBe(true);
+    // A place in the page, and a sign-in the chrome's copy of the address leaves out, are no other page.
+    expect(serpIsCurrent(pending, { ...tab, url: `${PARAMS.url}#more` })).toBe(true);
+    expect(serpIsCurrent({ status: 'not-serp', tabId: 1, url: 'https://me:secret@tea.example/' }, { ...tab, url: 'https://tea.example/' })).toBe(true);
+    // Another document (a reload too), another address.
+    expect(serpIsCurrent(pending, { ...tab, documentSeq: 5 })).toBe(false);
+    expect(serpIsCurrent(pending, { ...tab, url: 'https://www.google.com/search?q=coffee' })).toBe(false);
+    expect(serpIsCurrent({ status: 'not-serp', tabId: 1, url: 'https://tea.example/' }, tab)).toBe(false);
+    // Not repeated (too long), and the same for every page.
+    expect(serpIsCurrent({ status: 'not-serp', tabId: 1, url: '' }, tab)).toBe(true);
+    expect(serpIsCurrent({ status: 'disabled', tabId: 1, reason: 'pack-invalid' }, tab)).toBe(true);
+    // What "Open in" stands for.
+    expect(readSearch(pending)).toEqual({ tabId: 1, documentSeq: 4, url: PARAMS.url, engine: 'google', query: 'green tea' });
+    expect(readSearch({ status: 'not-serp', tabId: 1, url: PARAMS.url })).toBeNull();
+  });
+
   test('serp-composition-segments', () => {
     const segments = compositionSegments(SNAPSHOT.composition);
     // SERP_RESULT_TYPES order, only the types present.
@@ -107,6 +132,12 @@ describe('SERP panel view model', () => {
     expect(segments.map((segment) => segment.count)).toEqual([3, 1, 1, 1]);
     expect(segments.map((segment) => segment.color)).toEqual(segments.map((segment) => SERP_OUTLINE_STYLES[segment.type].color));
     expect(compositionSummary(SNAPSHOT.composition)).toBe('6 results: Organic result 3, Ad 1, Featured snippet 1, Related questions 1');
+    expect(compositionSummary(SNAPSHOT.composition, true)).toBe('The first 6 results read: Organic result 3, Ad 1, Featured snippet 1, Related questions 1');
+    const ready = { status: 'ready', tabId: 1, documentSeq: 1, url: PARAMS.url, readAt: 1, snapshot: SNAPSHOT } as const;
+    expect(serpFooter(ready)).toBe('6 results on page');
+    expect(serpFooter({ ...ready, snapshot: { ...SNAPSHOT, truncated: true } })).toBe('First 6 results read');
+    expect(serpFooter({ status: 'not-serp', tabId: 1, url: '' })).toBe('No results read');
+    expect(serpFooter(null)).toBe('Reading results…');
     const empty: SerpComposition = { counts: counts({}), features: [] };
     expect(compositionSegments(empty)).toEqual([]);
     expect(compositionSummary(empty)).toBe('No results read');
@@ -121,7 +152,17 @@ describe('SERP panel view model', () => {
     expect(ownershipTitle(SNAPSHOT.ownership)).toBe('Who owns page 1');
     expect(ownershipTitle({ ...SNAPSHOT.ownership, page: 3 })).toBe('Who owns page 3');
     expect(ownershipNote(SNAPSHOT.ownership)).toBeNull();
-    expect(ownershipNote({ ...SNAPSHOT.ownership, complete: false })).toBe(SERP_TRUNCATED_NOTE);
+    // Each domain's number of results in words, and what its share is of.
+    expect(ownershipWords(SNAPSHOT.ownership, 2)).toEqual({ of: 'organic', results: '2 results' });
+    expect(ownershipWords(SNAPSHOT.ownership, 1).results).toBe('1 result');
+    expect(ownershipLabel(SNAPSHOT.ownership)).toBe('Who owns page 1, organic results only');
+    expect(noOwnersText(SNAPSHOT.ownership)).toBe('No organic results with a link on this page.');
+    // Organic results were cut: all of it is of what was read.
+    const cut = { ...SNAPSHOT.ownership, complete: false };
+    expect(ownershipNote(cut)).toBe(SERP_TRUNCATED_NOTE);
+    expect(ownershipWords(cut, 1)).toEqual({ of: 'of organic read', results: '1 result read' });
+    expect(ownershipLabel(cut)).toBe('Who owns page 1, the organic results read only');
+    expect(noOwnersText(cut)).toBe('No organic results with a link among the results read.');
   });
 
   test('serp-domain-switch', () => {
@@ -142,6 +183,8 @@ describe('SERP panel view model', () => {
     expect(domainSwitch([], SNAPSHOT.results.slice(0, 1), 'gone.example', false).shown[0]!.absent).toBe('Not found in the 1 result read');
     // On the page, but in no organic result.
     expect(domainSwitch(rows, SNAPSHOT.results, 'google.com', false).shown.at(-1)!.absent).toBe('No organic result');
+    // Organic results were cut: only that none was read.
+    expect(domainSwitch(rows, SNAPSHOT.results, 'google.com', false, false).shown.at(-1)!.absent).toBe('No organic result among those read');
   });
 
   test('domain-labels', () => {

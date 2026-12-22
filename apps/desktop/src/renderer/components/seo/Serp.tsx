@@ -6,6 +6,7 @@ import { PACK_UPDATE_MESSAGES, type PackUpdateOutcome } from '@app/specs/serp-se
 import type { PackStatus, SerpTabState } from '@app/specs/serp-service.schema';
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import type { SerpReady } from '@app/specs/serp-snapshot.schema';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { serpActions, useIntentState, useSerp } from '../../hooks/useSerp';
 import { ReloadIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
@@ -21,14 +22,19 @@ import {
   intentChip,
   knownIntent,
   knownSerp,
+  noOwnersText,
+  ownershipLabel,
   ownershipNote,
   ownershipRows,
-  ownershipTitle,
+  ownershipWords,
   packStatusText,
   packUpdateLine,
   readAtText,
+  readSearch,
   resultRows,
   searchContext,
+  serpFooter,
+  serpIsCurrent,
   serpParams,
   serpStateView,
   type SerpStateView,
@@ -109,8 +115,9 @@ export function EnableIntent({ onDone, testId }: { readonly onDone: () => void; 
           className="panel-button"
           data-testid={`${testId}-button`}
           data-busy={busy}
-          disabled={busy}
+          aria-disabled={busy || undefined}
           onClick={() => {
+            if (busy) return;
             setBusy(true);
             void serpActions.enableIntent().then((outcome) => {
               setBusy(false);
@@ -170,10 +177,16 @@ function IntentLine({ state, intentState, onEnabled }: { readonly state: SerpTab
 /** The results of one domain: every place it holds, by a button per organic owner (ads not counted). */
 function DomainSwitch({ snapshot, picked, onPick }: { readonly snapshot: SerpReady; readonly picked: string | null; readonly onPick: (domain: string | null) => void }) {
   const [expanded, setExpanded] = useState(false);
-  const { shown, more } = domainSwitch(ownershipRows(snapshot.ownership), snapshot.results, picked, expanded);
-  if (shown.length === 0) return <p className="seo-note serp-none">No organic results with a link on this page.</p>;
+  const { ownership } = snapshot;
+  const { shown, more } = domainSwitch(ownershipRows(ownership), snapshot.results, picked, expanded, ownership.complete);
+  if (shown.length === 0)
+    return (
+      <p className="seo-note serp-none" data-testid="serp-no-owners">
+        {noOwnersText(ownership)}
+      </p>
+    );
   return (
-    <div className="serp-domains" role="group" aria-label={`${ownershipTitle(snapshot.ownership)}, organic results only`} data-testid="serp-ownership">
+    <div className="serp-domains" role="group" aria-label={ownershipLabel(ownership)} data-testid="serp-ownership">
       {shown.map((row) => (
         <button
           key={row.domain}
@@ -182,16 +195,13 @@ function DomainSwitch({ snapshot, picked, onPick }: { readonly snapshot: SerpRea
           data-testid="serp-ownership-row"
           data-domain={row.domain}
           aria-pressed={row.domain === picked}
-          onClick={(event) => {
-            // A pick with no organic result here loses its button with the pick: focus goes to what follows.
-            if (row.absent !== null) event.currentTarget.closest('.serp-map')!.querySelector<HTMLButtonElement>('.serp-domain[aria-pressed="false"], .serp-foot button')?.focus();
-            onPick(row.domain === picked ? null : row.domain);
-          }}
+          onClick={() => onPick(row.domain === picked ? null : row.domain)}
         >
           <PageText value={row.domain} parts={domainLabels(row.domain)} className="serp-domain-name" />
           {row.absent === null ? (
             <span className="serp-domain-place">
-              <strong data-testid="serp-ownership-share">{row.share}</strong> organic · <span className="visually-hidden">{row.count === 1 ? 'position ' : 'positions '}</span>
+              <strong data-testid="serp-ownership-share">{row.share}</strong> {ownershipWords(ownership, row.count).of} · <span data-testid="serp-ownership-count">{ownershipWords(ownership, row.count).results}</span> at{' '}
+              <span className="visually-hidden">{row.count === 1 ? 'position ' : 'positions '}</span>
               <span data-testid="serp-ownership-positions">{row.positions}</span>
             </span>
           ) : (
@@ -224,7 +234,7 @@ function PageMap({ snapshot, picked, onPick }: { readonly snapshot: SerpReady; r
           {note}
         </p>
       ) : null}
-      <ul className="serp-counts" aria-label={compositionSummary(snapshot.composition)} data-testid="serp-composition">
+      <ul className="serp-counts" aria-label={compositionSummary(snapshot.composition, snapshot.truncated)} data-testid="serp-composition">
         {compositionSegments(snapshot.composition).map((segment) => (
           <li key={segment.type} className="serp-count" data-testid="serp-composition-count" data-type={segment.type} data-count={segment.count}>
             <svg className="serp-swatch" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
@@ -307,8 +317,11 @@ function PackCard({ pack, testId = 'serp-pack' }: { readonly pack: PackStatus; r
           className="panel-button"
           data-testid="serp-pack-update"
           data-busy={pack.checking}
-          disabled={pack.checking || pack.state === 'disabled'}
-          onClick={() => void serpActions.checkPackUpdate().then((next) => setOutcome(next ?? 'unreachable'))}
+          disabled={pack.state === 'disabled'}
+          aria-disabled={pack.checking || undefined}
+          onClick={() => {
+            if (!pack.checking) void serpActions.checkPackUpdate().then((next) => setOutcome(next ?? 'unreachable'));
+          }}
         >
           <ReloadIcon />
           <span>Check for selector updates</span>
@@ -329,7 +342,7 @@ function StateCard({ view }: { readonly view: SerpStateView }) {
         <span className="serp-state-icon" aria-hidden="true">
           <SerpIcon />
         </span>
-        <p className="serp-state-title" data-testid="serp-state-title">
+        <p className="serp-state-title" tabIndex={-1} data-testid="serp-state-title">
           {view.title}
         </p>
       </div>
@@ -343,18 +356,34 @@ function StateCard({ view }: { readonly view: SerpStateView }) {
   );
 }
 
+/**
+ * Where focus goes when its control does: in the domain switch to what says the same ("N more domains", else the
+ * last domain), in the tools to their summary, else to what the panel says now.
+ */
+function focusAfter(panel: HTMLElement | null, near: Element): HTMLElement | null | undefined {
+  const domains = near.closest('.serp-domains');
+  if (domains) return domains.querySelector<HTMLElement>('.serp-domains-more') ?? [...domains.querySelectorAll<HTMLElement>('.serp-domain')].at(-1);
+  return near.closest('.serp-toolbox')?.querySelector('summary') ?? panel?.querySelector<HTMLElement>('.serp-state-title') ?? panel?.querySelector<HTMLElement>('.serp-foot button');
+}
+
 export function Serp({ tab }: { readonly tab: TabState }) {
-  const state = useSerp(tab.id);
+  const answer = useSerp(tab.id);
+  // Only a reading of the page the tab shows now: the last page's goes the moment the tab moves on.
+  const state = answer !== null && serpIsCurrent(answer.serp, tab) ? answer : null;
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusKept(panel, (near) => focusAfter(panel.current, near));
   /** The picked domain and the search (tab, engine, query) it was picked in. */
   const [pick, setPick] = useState<{ readonly search: string; readonly domain: string } | null>(null);
+  // Kept here: a page's turn takes the tools away for a moment.
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [intentState, refreshIntent] = useIntentState(state?.version ?? null);
-  useSheetStatus(state?.serp.status === 'ready' ? `${state.serp.snapshot.results.length} results on page` : state ? 'No results read' : 'Reading results…');
+  useSheetStatus(serpFooter(state?.serp ?? null));
   // Leaving the panel (another panel, a collapsed sidebar) turns the tab's outlines off, and the
   // palette stops trusting a state no panel watches any more.
   // `requested` covers a toggle whose answer the watch has not brought back yet (an extra off is a no-op).
   const outlinesOn = useRef(false);
   const requested = useRef(false);
-  outlinesOn.current = state?.outlines === true;
+  outlinesOn.current = answer?.outlines === true;
   useEffect(
     () => () => {
       if (outlinesOn.current || requested.current) void serpActions.setOutlines(tab.id, false);
@@ -365,7 +394,7 @@ export function Serp({ tab }: { readonly tab: TabState }) {
   );
   if (state === null) {
     return (
-      <div className="serp" data-testid="serp-panel" data-state="loading" aria-busy="true">
+      <div ref={panel} className="serp" data-testid="serp-panel" data-state="loading" aria-busy="true">
         <StateCard view={{ kind: 'pending', title: 'Reading this tab…', message: null, offerUpdate: false }} />
       </div>
     );
@@ -373,14 +402,17 @@ export function Serp({ tab }: { readonly tab: TabState }) {
   const params = serpParams(state.serp);
   const view = serpStateView(state.serp);
   const ready = state.serp.status === 'ready' ? state.serp : null;
+  const read = readSearch(state.serp);
   const search = params ? `${tab.id}\n${params.engine}\n${params.query}` : null;
   return (
-    <div className="serp" data-testid="serp-panel" data-state={state.serp.status}>
+    <div ref={panel} className="serp" data-testid="serp-panel" data-state={state.serp.status}>
       <SearchTools
         state={state}
+        open={toolsOpen}
+        onOpen={setToolsOpen}
         tools={
           <>
-            {params && <OpenInAi tabId={tab.id} testId="serp-open-in" />}
+            {read && <OpenInAi key={`${read.documentSeq}\n${read.url}`} search={read} testId="serp-open-in" />}
             {params && <IntentLine state={state} intentState={intentState} onEnabled={refreshIntent} />}
             <PackCard pack={state.pack} />
           </>

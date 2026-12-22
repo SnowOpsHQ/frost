@@ -95,7 +95,17 @@ named test.
     again" is under it; the result's own head holds no button that starts anything, only Stop while a
     run goes on.
   - **Focus follows the button.** Pressing Run brings the result into view and moves focus to Stop;
-    when the run ends and Stop goes, a focus that was on it moves to the summary.
+    when the run ends and Stop goes, a focus that was on it moves to the summary. When the page goes with a
+    run's result, it moves to the words above Run.
+  - **"The same" is only for pages that were compared.** Main compares two pages only when both answers were
+    read. A crawler whose answer was not an HTML page or could not be read has no fact that differs, and is
+    still not the same: it is under "Page could not be compared", with why. One compared on part of the page is
+    under "No difference in the part read". The summary counts both ("Done: no difference found; 2 could not be
+    compared, 1 compared in part"), and a crawler that differs says beside its facts what was not compared.
+  - **A run is of one page.** Its result goes the moment the tab shows another address or document.
+- **The reading shown is the tab's.** The SERP panel draws a reading only while its document and address are the
+  tab's (`serpIsCurrent`), and "Open in" stands beside such a reading only: until the next one is there the
+  panel says it is reading, and an answer to the last page's "Open in" says nothing beside the new search.
 
 ## SERP panel view model (`apps/desktop/src/renderer/__tests__/serp-view.test.ts`)
 - **Scenario: serp-params-labels** — the search parameters bar from `SearchParams`: engine label,
@@ -105,17 +115,24 @@ named test.
 - **Scenario: serp-search-context** — the head's lines: engine, device and page; the country and the
   language, each "not set" in words when the URL has none, and one phrase when neither is set; the
   location's label, or the user's own connection; the time of the reading, with its date on another day.
+- **Scenario: serp-reading-of-the-shown-page** — a state is current only for the tab's document and address
+  (a fragment, or a sign-in in the address, is no other page); the search "Open in" stands for.
 - **Scenario: serp-composition-segments** — one entry per type with results, in `SERP_RESULT_TYPES`
-  order, each with its count and its `SERP_OUTLINE_STYLES` colour; a summary sentence names the list.
+  order, each with its count and its `SERP_OUTLINE_STYLES` colour; a summary sentence names the list. Of a cut
+  page the sentence and the sheet's footer say "the first N results read".
 - **Scenario: serp-domain-switch** — the first four domains and how many more; all of them once
   expanded; a picked domain past the fourth stays in the short list; a pick is only for its tab and
-  query, and one without an organic result in the reading keeps a button that says so.
+  query, and one without an organic result in the reading keeps a button that says so ("among those read"
+  when organic results were cut).
 - **Scenario: domain-labels** — a domain as its labels, each but the last with its dot, joined the domain:
   the domain switch puts a `<wbr>` between them, so it wraps at dots and hyphens, never inside a label
   (`design-tokens.feature.md`, The panels at 300px).
-- **Scenario: serp-ownership-rows** — one row per domain in main's order, with its count, its share as
-  a whole percent and its positions; the title names the page; `SERP_TRUNCATED_NOTE` when
-  `ownership.complete` is false.
+- **Scenario: serp-ownership-rows** — one row per domain in main's order, with its count in words ("2 results"),
+  its share as a whole percent and its positions; the title names the page. When `ownership.complete` is false
+  the share, the count, the list's name and "no organic results" are all of what was read, beside
+  `SERP_TRUNCATED_NOTE`.
+- **Scenario: panel-cases** (`serp-panel.test.ts`, `visibility-panel.test.ts`; `surface-parts.feature.md`, An answer
+  is of one page) — also `serp-busy-button-keeps-the-focus` and `serp-tools-stay-open-across-a-page`.
 - **Scenario: serp-result-rows** — every result with its rank, its type's name and colour, its own
   position (organic results and ads; `null` for a feature), its title ("No title" when empty) and its
   domain (`null` without a link).
@@ -151,6 +168,9 @@ named test.
   no browser value; redirects that read alike name the final addresses, else say they went through other
   addresses); those that match; those still waited for; those stopped before their answer. A browser
   request without a page says so; a run without crawlers has none.
+- **Scenario: probe-pages-not-compared** — `not-html`, `parse-failed` and cut answers with no fact that differs:
+  not the same, each with its reason; the summary counts them; a browser request without a page leaves nothing
+  compared.
 - **Scenario: probe-table-cells** — a row's status, redirect hops, robots.txt verdict, noindex /
   nofollow, canonical, word count, size (with "cut") and text similarity as short text, the longer
   wording (`PROBE_OUTCOME_MESSAGES`, `PROBE_ROBOTS_VERDICT_LABELS`) as the cell's title; a row still
