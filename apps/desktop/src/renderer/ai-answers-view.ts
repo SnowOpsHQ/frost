@@ -1,7 +1,7 @@
 import { registrableDomain } from '@app/seo-core';
-import { AI_ANSWERS_RUN_REFUSAL_TEXT } from '@app/specs/ai-answers.spec';
+import { AI_ANSWER_MARKS_SHOWN, AI_ANSWERS_RUN_REFUSAL_TEXT, AI_ANSWERS_VIEW_TEXT } from '@app/specs/ai-answers.spec';
 // Type-only from the Zod specs (their schemas must stay out of this bundle: strict Trusted Types).
-import type { AiAnswersEngineView, AiAnswersRunAnswer, AiAnswersView } from '@app/specs/ai-answers.schema';
+import type { AiAnswerSummary, AiAnswersEngineView, AiAnswersRunAnswer, AiAnswersView } from '@app/specs/ai-answers.schema';
 import type { AiCitation } from '@app/specs/ai-search.schema';
 import { AI_SEARCH_ENGINE_LABELS, AI_SEARCH_VIA_LABELS, type AiSearchEngine, type AiSearchVia } from '@app/specs/ai-search.spec';
 import { LEGAL_GATE_NOTE } from '@app/specs/data-sources.spec';
@@ -111,6 +111,45 @@ export function citationRows(citations: readonly AiCitation[], watched: string |
 /** A count of sources in words ("1 source", "3 sources"). */
 export function sourcesText(count: number): string {
   return `${count} ${count === 1 ? 'source' : 'sources'}`;
+}
+
+// ---- The answers table ---------------------------------------------------------------------------
+
+/** One source's mark in a row: its number in the engine's order, and whether it is on the watched domain. */
+export interface SourceMark {
+  readonly n: number;
+  readonly watched: boolean;
+}
+
+/** Each citation's host as a mark, in order. */
+export function sourceMarks(hosts: readonly string[], watched: string | null): SourceMark[] {
+  return hosts.map((host, index) => ({ n: index + 1, watched: watched !== null && host !== '' && registrableDomain(host) === watched }));
+}
+
+/** The marks a row draws (`AI_ANSWER_MARKS_SHOWN` at most, the watched ones kept first, in order) and how many it leaves out. */
+export function marksShown(marks: readonly SourceMark[]): { readonly marks: readonly SourceMark[]; readonly left: number } {
+  if (marks.length <= AI_ANSWER_MARKS_SHOWN) return { marks, left: 0 };
+  const kept = [...marks.filter((mark) => mark.watched), ...marks.filter((mark) => !mark.watched)].slice(0, AI_ANSWER_MARKS_SHOWN);
+  return { marks: kept.sort((a, b) => a.n - b.n), left: marks.length - kept.length };
+}
+
+/** Where the watched domain stands among an answer's sources, in words (`null`: no domain is watched). */
+export function positionText(marks: readonly SourceMark[], watched: string | null): string | null {
+  if (marks.length === 0) return 'No sources';
+  if (watched === null) return null;
+  const mine = marks.filter((mark) => mark.watched).map((mark) => mark.n);
+  if (mine.length === 0) return `Not in ${sourcesText(marks.length)}`;
+  const shown = mine.length <= AI_ANSWER_MARKS_SHOWN ? mine.join(', ') : `${mine.slice(0, AI_ANSWER_MARKS_SHOWN).join(', ')} and ${mine.length - AI_ANSWER_MARKS_SHOWN} more`;
+  return `${mine.length === 1 ? 'Source' : 'Sources'} ${shown} of ${marks.length}`;
+}
+
+/** The sheet's heading: how many of the kept answers cite the watched domain (`more`: only the newest are loaded). */
+export function citedHeadline(rows: readonly Pick<AiAnswerSummary, 'citedHosts'>[], page: { readonly more: boolean; readonly total: number }, watched: string | null): string {
+  const answers = (count: number) => `${count} ${count === 1 ? 'answer' : 'answers'}`;
+  if (rows.length === 0) return AI_ANSWERS_VIEW_TEXT.noAnswers;
+  if (watched === null) return `${answers(page.total)} kept`;
+  const cited = rows.filter((row) => sourceMarks(row.citedHosts, watched).some((mark) => mark.watched)).length;
+  return `Cited in ${cited} of ${page.more ? 'the newest ' : ''}${answers(rows.length)}`;
 }
 
 export interface DomainGroup {

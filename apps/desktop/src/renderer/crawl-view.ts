@@ -1,8 +1,8 @@
 import { formatBytes } from '@app/seo-core';
 import { LEGAL_GATE_NOTE } from '@app/specs/data-sources.spec';
-import { SEO_CATEGORY_LABELS, SEO_RULE_SPECS, type SeoCategory } from '@app/specs/seo-rules.spec';
+import { SEO_CATEGORY_LABELS, SEO_RULE_SPECS, type SeoCategory, type SeoSeverity } from '@app/specs/seo-rules.spec';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
-import type { CrawlCsvAnswer, CrawlPageFilter, CrawlPageListRow, CrawlRunView, CrawlStartInput, CrawlStatusView, CrawlTreeNode, CrawlWatchView } from '@app/specs/site-crawl.schema';
+import type { CrawlCsvAnswer, CrawlPageFilter, CrawlPageListRow, CrawlPagesSummary, CrawlRunView, CrawlStartInput, CrawlStatusView, CrawlTreeNode, CrawlWatchView } from '@app/specs/site-crawl.schema';
 import {
   CRAWL_EXCLUDED_CATEGORIES,
   CRAWL_EXCLUDED_RULES,
@@ -17,6 +17,7 @@ import {
   CRAWL_SCORE_LABEL,
   CRAWL_SLOW_DOWN_MESSAGE,
   crawlPageFlags,
+  type CrawlPageOutcome,
   type CrawlPageSort,
   type CrawlRobotsVerdict,
   type CrawlRunReason,
@@ -24,6 +25,7 @@ import {
   type CrawlScope,
   type CrawlServiceAnswer,
   type CrawlSortDirection,
+  type CrawlStatusClass,
 } from '@app/specs/site-crawl.spec';
 import { parseWebUrl } from '@app/specs/web-url.spec';
 
@@ -70,6 +72,17 @@ export function crawlFormFor(startUrl: string | undefined | null, scope: CrawlSc
   return { startUrl: crawlSiteOf(startUrl) ?? '', scope, include: '', exclude: '', maxPages: String(CRAWL_LIMITS.defaultMaxPages), intervalMs: CRAWL_INTERVAL_MS.default, sitemaps: true };
 }
 
+/** The options button: what a crawl started now would do, in one line. */
+export function crawlOptionsText(form: CrawlForm): string {
+  return [
+    CRAWL_SCOPE_LABELS[form.scope],
+    `${form.maxPages.trim() || '?'} pages`,
+    `every ${form.intervalMs / 1000} s`,
+    ...(form.include.trim() !== '' || form.exclude.trim() !== '' ? ['path rules'] : []),
+    ...(form.sitemaps ? [] : ['no sitemaps']),
+  ].join(' · ');
+}
+
 const PREFIX_FORBIDDEN = /[\s\u0000-\u001f\u007f-\u009f]/;
 
 /** One prefix per line, trimmed, blank lines dropped; `null` when one is not a literal path prefix or there are too many. */
@@ -83,17 +96,18 @@ function prefixesOf(text: string): string[] | null {
 }
 
 /**
- * The form as main's `crawl.start` input, or what is wrong with it (frost's own words). Main checks it
+ * The form as main's `crawl.start` input, or what is wrong with it (frost's own words) and whether it is
+ * the address or one of the options. Main checks it
  * again with `CrawlSettingsSchema` (a private start's scope, too).
  */
-export function crawlStartInput(form: CrawlForm, projectId: string | null): { readonly ok: true; readonly input: CrawlStartInput } | { readonly ok: false; readonly problem: string } {
+export function crawlStartInput(form: CrawlForm, projectId: string | null): { readonly ok: true; readonly input: CrawlStartInput } | { readonly ok: false; readonly problem: string; readonly about: 'address' | 'options' } {
   const start = parseWebUrl(form.startUrl.trim());
-  if (start === null || start.username !== '' || start.password !== '' || form.startUrl.trim().length > CRAWL_LIMITS.maxUrlChars) return { ok: false, problem: 'Type an http or https address to start from.' };
+  if (start === null || start.username !== '' || start.password !== '' || form.startUrl.trim().length > CRAWL_LIMITS.maxUrlChars) return { ok: false, problem: 'Type an http or https address to start from.', about: 'address' };
   const include = prefixesOf(form.include);
   const exclude = prefixesOf(form.exclude);
-  if (include === null || exclude === null) return { ok: false, problem: `Prefixes are paths starting with /, one per line, at most ${CRAWL_LIMITS.maxPrefixes}.` };
+  if (include === null || exclude === null) return { ok: false, problem: `Prefixes are paths starting with /, one per line, at most ${CRAWL_LIMITS.maxPrefixes}.`, about: 'options' };
   const maxPages = /^\d+$/.test(form.maxPages.trim()) ? Number(form.maxPages.trim()) : Number.NaN;
-  if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > CRAWL_LIMITS.maxPagesCap) return { ok: false, problem: `Max pages is a number from 1 to ${CRAWL_LIMITS.maxPagesCap}.` };
+  if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > CRAWL_LIMITS.maxPagesCap) return { ok: false, problem: `Max pages is a number from 1 to ${CRAWL_LIMITS.maxPagesCap}.`, about: 'options' };
   const intervalMs = Math.min(CRAWL_INTERVAL_MS.max, Math.max(CRAWL_INTERVAL_MS.min, Math.round(form.intervalMs)));
   return { ok: true, input: { settings: { startUrl: form.startUrl.trim(), scope: form.scope, include, exclude, maxPages, intervalMs, sitemaps: form.sitemaps }, projectId } };
 }
@@ -169,6 +183,13 @@ export function runRowOf(run: CrawlRunView, view: CrawlStatusView): CrawlRunRow 
     canExport: true,
     resume,
   };
+}
+
+const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** A run in the list of runs: its address, state and when it was made. */
+export function runPickText(run: Pick<CrawlRunView, 'startUrl' | 'state' | 'createdAt'>): string {
+  return `${run.startUrl} · ${CRAWL_RUN_STATE_LABELS[run.state]} · ${WHEN.format(run.createdAt)}`;
 }
 
 /** What main's answer to a run action says (`null`: nothing to say). `unavailable` is the gate's note as main sent it. */
@@ -247,19 +268,89 @@ export function crawlRuleSetNote(): { readonly categories: string[]; readonly ex
 
 // ---- Pages --------------------------------------------------------------------------------------
 
-/** The Pages table's columns; the score column is `CRAWL_SCORE_LABEL`. */
-export const CRAWL_PAGE_COLUMNS = [
-  { id: 'url', label: 'URL' },
+/** The Pages table's columns; the score column is `CRAWL_SCORE_LABEL`, drawn as its `short` word. */
+export const CRAWL_PAGE_COLUMNS: readonly { readonly id: string; readonly label: string; readonly short?: string }[] = [
+  { id: 'page', label: 'Page' },
   { id: 'status', label: 'Status' },
   { id: 'indexable', label: 'Indexable' },
-  { id: 'depth', label: 'Depth' },
-  { id: 'inlinks', label: 'In-links' },
-  { id: 'words', label: 'Words' },
-  { id: 'robots', label: 'robots.txt' },
-  { id: 'score', label: CRAWL_SCORE_LABEL },
+  { id: 'score', label: CRAWL_SCORE_LABEL, short: 'Score' },
   { id: 'findings', label: 'Findings' },
-  { id: 'notes', label: 'Notes' },
-] as const;
+  { id: 'words', label: 'Words' },
+  { id: 'inlinks', label: 'In-links' },
+  { id: 'depth', label: 'Depth' },
+];
+
+/** A status's class, as the filter names it; `null` for one outside them. */
+export function statusClassOf(status: number | null): CrawlStatusClass | null {
+  if (status === null) return 'none';
+  const digit = Math.floor(status / 100);
+  return digit >= 2 && digit <= 5 ? (`${digit}xx` as CrawlStatusClass) : null;
+}
+
+/** The run's pages, and how many are in each status class. */
+export function statusCounts(statuses: CrawlPagesSummary['statuses']): { readonly total: number; readonly classes: ReadonlyMap<CrawlStatusClass, number> } {
+  const classes = new Map<CrawlStatusClass, number>();
+  let total = 0;
+  for (const { status, pages } of statuses) {
+    total += pages;
+    const of = statusClassOf(status);
+    if (of !== null) classes.set(of, (classes.get(of) ?? 0) + pages);
+  }
+  return { total, classes };
+}
+
+/** The run's result in one line, over all its pages. */
+export function crawlHeadline(statuses: CrawlPagesSummary['statuses']): string {
+  const { total, classes } = statusCounts(statuses);
+  if (total === 0) return 'No pages recorded yet';
+  const of = (pages: number) => `${pages} of ${plural(total, 'page')}`;
+  const errors = statuses.filter(({ status }) => status !== null && status >= 400);
+  const failed = errors.reduce((sum, { pages }) => sum + pages, 0);
+  if (errors.length === 1) return `${of(failed)} answered ${errors[0]!.status}`;
+  if (failed > 0) return `${of(failed)} answered with an error`;
+  const silent = classes.get('none') ?? 0;
+  if (silent > 0) return `${of(silent)} ${silent === 1 ? 'has' : 'have'} no answer`;
+  return total === 1 ? 'The one page answered without an error' : `All ${total} pages answered without an error`;
+}
+
+/** A page's name in the table: its path when it is on the run's start origin, else its whole address. */
+export function pageLabel(url: string, startUrl: string): string {
+  const page = parseWebUrl(url);
+  return page !== null && page.origin === parseWebUrl(startUrl)?.origin ? `${page.pathname}${page.search}` : url;
+}
+
+const OUTCOME_TEXT: Readonly<Record<Exclude<CrawlPageOutcome, 'crawled'>, string>> = {
+  'not-html': 'Not an HTML page, not checked',
+  'parse-failed': 'Its HTML could not be read in time, not checked',
+  redirected: 'Redirects to another host, not checked',
+  'blocked-by-robots': 'Blocked by robots.txt, not checked',
+  'out-of-scope': 'Redirects out of the crawl’s scope, not followed',
+  'private-redirect': 'Redirects to a private address, not followed',
+  'robots-unreachable': 'Its robots.txt could not be read, not checked',
+  'private-address': 'A private address, not requested',
+  'too-many-redirects': 'Too many redirects',
+  'bad-redirect': 'Redirects to an address that cannot be used',
+  'no-location': 'Redirects without saying where',
+  unreachable: 'Could not be reached',
+  timeout: 'Did not answer in time',
+};
+
+/** Why a page has nothing to show for itself (`null`: it was checked). */
+export function pageOutcomeText(row: Pick<CrawlPageListRow, 'outcome' | 'status' | 'score'>): string | null {
+  if (row.outcome !== 'crawled') return OUTCOME_TEXT[row.outcome];
+  if (row.score !== null || row.status === null || row.status < 400) return null;
+  return row.status < 500 ? 'Client error, not checked' : 'Server error, not checked';
+}
+
+const SEVERITY_ORDER: readonly SeoSeverity[] = ['error', 'warning', 'info'];
+const SEVERITY_WORDS: Readonly<Record<SeoSeverity, string>> = { error: 'Error', warning: 'Warning', info: 'Notice' };
+
+/** A page's findings by name, worst first, each with its severity in words. */
+export function pageFindings(row: Pick<CrawlPageListRow, 'findings'>): { readonly id: string; readonly severity: SeoSeverity; readonly word: string; readonly title: string }[] {
+  return row.findings
+    .map(({ id, severity }) => ({ id, severity, word: SEVERITY_WORDS[severity], title: findingTitle(id) }))
+    .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+}
 
 /** What the Pages view asks main for. */
 export interface CrawlPagesQuery {
@@ -299,7 +390,22 @@ export function pageFlagsText(row: CrawlPageListRow): string[] {
 const VERDICT_TEXT: Readonly<Record<CrawlRobotsVerdict, string>> = { allowed: 'allowed', blocked: 'blocked', unknown: 'unknown' };
 
 /**
- * The robots.txt cell (Decision 6): the crawl's own verdict (`frost-crawl`) and Googlebot's, both from the
+ * The robots.txt line under the table: what every page of the run shares, or how many both agents may
+ * fetch (`split`: each other page then says its own verdicts, `robotsText`).
+ */
+export function robotsSummary(robots: CrawlPagesSummary['robots']): { readonly text: string | null; readonly split: boolean } {
+  const total = robots.reduce((sum, { pages }) => sum + pages, 0);
+  if (total === 0) return { text: null, split: false };
+  const every = total === 1 ? 'the one page' : `all ${total} pages`;
+  const allowed = robots.find(({ crawl, googlebot }) => crawl === 'allowed' && googlebot === 'allowed')?.pages ?? 0;
+  if (robots.length > 1) return { text: `robots.txt allows frost-crawl and Googlebot on ${allowed} of ${total} pages. Each other page says its own verdicts.`, split: true };
+  if (allowed === total) return { text: `robots.txt allows frost-crawl and Googlebot on ${every}.`, split: false };
+  const [{ crawl, googlebot }] = robots as [CrawlPagesSummary['robots'][number]];
+  return { text: `robots.txt on ${every}: ${robotsText({ robotsCrawl: crawl, robotsGooglebot: googlebot })}.`, split: false };
+}
+
+/**
+ * One page's robots.txt verdicts (Decision 6): the crawl's own verdict (`frost-crawl`) and Googlebot's, both from the
  * same robots.txt (nothing was fetched as Googlebot).
  */
 export function robotsText(row: Pick<CrawlPageListRow, 'robotsCrawl' | 'robotsGooglebot'>): string {

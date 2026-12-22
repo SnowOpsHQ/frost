@@ -174,6 +174,8 @@ test('ai-answers-agent-and-view-end-to-end', async () => {
   await expect(domains.first()).toHaveAttribute('data-watched', 'true');
   await expect(domains.nth(1)).toContainText('example.org · 1');
   await expect(shown().locator('[data-testid="ai-answer-citation"][data-watched="true"]')).toHaveCount(2);
+  await expect(page.getByTestId('ai-answers-headline')).toHaveText('Cited in 1 of 1 answer');
+  await expect(page.getByTestId('ai-answers-position')).toContainText(`of ${PERPLEXITY_FIXTURE.citations.length}`);
 
   // The view runs one query itself: the cost note first, then Send; no approval card.
   await page.getByTestId('ai-answers-query').fill(VIEW_QUERY);
@@ -194,6 +196,11 @@ test('ai-answers-agent-and-view-end-to-end', async () => {
   await expect(shown().getByTestId('ai-answer-text')).toHaveText(OPENAI_FIXTURE.text);
   await expect(shown().getByTestId('ai-answer-citation')).toHaveCount(OPENAI_FIXTURE.citations.length);
   await expect(page.getByTestId('ai-answers-pick')).toHaveCount(2, { timeout: WAIT });
+  // Its question closes it in place, and opens it again (a press anywhere on its row does).
+  await page.getByTestId('ai-answers-row').first().click({ position: { x: 5, y: 5 } });
+  await expect(shown()).toHaveCount(0);
+  await page.getByTestId('ai-answers-pick').first().press('Enter');
+  await expect(shown().getByTestId('ai-answer-query')).toHaveText(VIEW_QUERY);
   // One request to OpenAI web search: the fixed body for the query, the user's key.
   expect(fake.requestsTo('openai-search')).toHaveLength(1);
   expect(sentBody('openai-search')).toEqual(aiSearchRequestBody('openai-search', VIEW_QUERY));

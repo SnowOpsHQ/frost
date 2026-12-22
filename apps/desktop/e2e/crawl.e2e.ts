@@ -121,6 +121,7 @@ test('crawl-runs-pauses-across-a-restart-and-resumes', async () => {
   await openSheet();
   await expect(chrome.getByTestId('crawl-start')).toBeEnabled();
   await chrome.getByTestId('crawl-start-url').fill(`${CRAWL_ORIGIN}/`);
+  await chrome.getByTestId('crawl-options').click();
   await chrome.getByTestId('crawl-scope').selectOption('host');
   // The fastest the sheet offers: robots.txt's Crawl-delay must decide the pacing.
   await chrome.getByTestId('crawl-interval').selectOption(String(CRAWL_INTERVAL_MS.min));
@@ -167,10 +168,14 @@ test('crawl-pages-and-structure-show-the-site', async () => {
   await expect(chrome.getByTestId('crawl-page')).toHaveCount(CRAWL_PAGE_PATHS.length);
   for (const pathname of CRAWL_PAGE_PATHS) await expect(pageRow(pathname), pathname).toHaveCount(1);
   const cells = async (pathname: string) => (await pageRow(pathname).locator('td').allTextContents()).map((text) => text.trim());
-  // Status, indexable, depth, … (CRAWL_PAGE_COLUMNS after the URL).
+  // Status, indexable, score, … (CRAWL_PAGE_COLUMNS after the page).
   expect((await cells(MISSING_PATH))[0]).toBe('404');
   expect((await cells(NOINDEX_PATH)).slice(0, 2)).toEqual(['200', 'No']);
-  expect((await cells(BLOCKED_PATH))[0]).toBe('blocked-by-robots');
+  expect((await cells(BLOCKED_PATH))[0]).toBe('—');
+  await expect(pageRow(BLOCKED_PATH)).toContainText('Blocked by robots.txt, not checked');
+  // robots.txt: one line for the run, and the verdicts on the one page that differs.
+  await expect(chrome.getByTestId('crawl-robots')).toContainText(`on ${CRAWL_PAGE_PATHS.length - 1} of ${CRAWL_PAGE_PATHS.length} pages`);
+  await expect(chrome.getByTestId('crawl-page-robots')).toHaveCount(1);
   await expect(pageRow(BLOCKED_PATH).getByTestId('crawl-page-robots')).toHaveText('frost-crawl: blocked · Googlebot: blocked');
   expect((await cells('/about')).slice(0, 2)).toEqual(['200', 'Yes']);
   expect((await cells(PDF_PATH))[0]).toBe('200');

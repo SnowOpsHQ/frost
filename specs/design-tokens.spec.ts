@@ -660,11 +660,9 @@ export const FORCED_COLOURS_PRESSED = [
     why: 'a Search Console filter in force (a month preset, a country, a device: an --accent edge and text)',
   },
   { stylesheet: 'gsc-panel.css', element: ['.gsc-cal-day', ".gsc-cal-day[aria-selected='true']"], why: 'a calendar day inside the chosen range (an --accent-soft band, its ends --accent)' },
-  { stylesheet: 'crawl.css', element: ['.crawl-tab', ".crawl-tab[aria-pressed='true']"], why: 'the crawl sheet\'s chosen view (Pages or Site structure), a segment' },
-  { stylesheet: 'crawl.css', element: ['.crawl-run', ".crawl-run[data-selected='true']"], why: 'the crawl run the sheet shows (--accent-soft, an --accent edge)' },
-  { stylesheet: 'ai-answers.css', element: ['.ai-answers-pick', ".ai-answers-pick[aria-pressed='true']"], why: 'the AI answer the sheet shows' },
+  { stylesheet: 'crawl.css', element: ['.crawl-chip-select', ".crawl-chip-select[data-set='true']"], why: 'a Pages filter in force (a finding, indexable, a depth), a select drawn as a chip' },
   { stylesheet: 'ai-answers.css', element: ['.ai-answer-domain', ".ai-answer-domain[data-watched='true']"], why: 'a cited domain that is the watched one' },
-  { stylesheet: 'ai-answers.css', element: ['.ai-answer-citation', ".ai-answer-citation[data-watched='true']"], why: 'a citation on the watched domain' },
+  { stylesheet: 'ai-answers.css', element: ['.ai-answer-mark', ".ai-answer-mark[data-watched='true']"], why: 'a source on the watched domain: its number filled --inverse' },
 ] as const satisfies readonly ForcedColoursPressed[];
 
 /**
@@ -1238,6 +1236,7 @@ const A11Y_RESULTS = { selector: '.seo-a11y-results', value: 'a11y-results / inl
 const SERP_TABLE = { selector: '.serp-table-wrap', value: 'serp-table / inline-size' } as const;
 const SERP_TABLE_QUERY = '@container serp-table (width < 280px)';
 const GSC = { selector: '.gsc', value: 'gsc / inline-size' } as const;
+const AI_ANSWERS = { selector: '.ai-answers', value: 'ai-answers / inline-size' } as const;
 const SERP_TABLE_NARROWEST = '@container serp-table (width < 180px)';
 const SPEED_CARD = { selector: '.seo-speed-card', value: 'speed-card / inline-size' } as const;
 const SPEED_CARD_QUERY = '@container speed-card (width < 270px)';
@@ -1288,8 +1287,9 @@ export const NARROW_PANEL_FITS = [
   { stylesheet: 'styles.css', selector: '.visibility-table thead th', query: null, set: { 'padding-inline-end': '0' }, why: "Visibility's probe table: a header has no end padding, so \"smartphone\" holds its line in the 300px panel's 79px column (it broke \"smartphon|e\")" },
   { stylesheet: 'styles.css', selector: '.visibility-robots-file', query: null, set: { 'flex-wrap': 'wrap' }, why: "Visibility's robots.txt as read: when it was read goes under the URL where they don't fit together" },
   { stylesheet: 'styles.css', selector: '.visibility-robots-file .seo-page-text', query: null, set: { 'white-space': 'normal', 'text-overflow': 'clip' }, why: "Visibility's robots.txt as read: the file's URL is whole on its lines (it was cut by an ellipsis at 300px)" },
-  // The AI answers sheet (found by #55's review): a citation's button beside a long URL.
-  { stylesheet: 'ai-answers.css', selector: '.ai-answer-citation .panel-button', query: null, set: { flex: 'none' }, why: 'AI answers: a citation\'s "Open in tab" keeps its one line; the URL beside it (`overflow-wrap: anywhere`) wraps instead (it asked for the whole row and squeezed the button onto two lines)' },
+  // The AI answers sheet beside open docks: an answer over its sources, then the marks give way to the position's words.
+  { stylesheet: 'ai-answers.css', selector: '.ai-answer', query: '@container ai-answers (width < 640px)', container: AI_ANSWERS, set: { 'grid-template-columns': 'minmax(0, 1fr)' }, why: 'AI answers: an open answer has its sources under it, not in a second column' },
+  { stylesheet: 'ai-answers.css', selector: '.ai-answers-table .ai-answers-sources', query: '@container ai-answers (width < 520px)', container: AI_ANSWERS, set: { display: 'none' }, why: 'AI answers: the numbered marks give their column to the question; the position beside them says the same in words' },
 ] as const satisfies readonly NarrowPanelFit[];
 
 /**
@@ -2306,7 +2306,6 @@ export const HOVER_OVERLAYS_SKIP_PRESSED = [
   { stylesheet: 'styles.css', control: '.seo-ngram-highlight', why: 'Content: an n-gram row\'s highlight button, pressed while the page shows that phrase' },
   { stylesheet: 'styles.css', control: '.changes-version', why: 'a version in the Changes panel\'s history, the chosen one pressed (its --accent-soft fill and edge stay under the pointer)' },
   { stylesheet: 'gsc-panel.css', control: '.gsc-tile', why: 'Search Console\'s total tile the chart shows: its hover would replace the pressed edge\'s inner line' },
-  { stylesheet: 'ai-answers.css', control: '.ai-answers-pick', why: 'the AI answer the sheet shows (--accent-soft): the hover would lay --bg-hover over it' },
 ] as const satisfies readonly HoverSkipsPressed[];
 
 /**
@@ -2478,17 +2477,10 @@ export const PRESSED_EDGES = [
   },
   {
     stylesheet: 'crawl.css',
-    element: ['.crawl-run', ".crawl-run[data-selected='true']"],
+    element: ['.crawl-chip-select', ".crawl-chip-select[data-set='true']"],
     edge: '--text-muted',
     fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
-    why: 'the crawl run the sheet shows, a card on the page card',
-  },
-  {
-    stylesheet: 'ai-answers.css',
-    element: ['.ai-answers-pick', ".ai-answers-pick[aria-pressed='true']"],
-    edge: '--text-muted',
-    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
-    why: 'the AI answer the sheet shows, a row on the page card',
+    why: 'a Pages filter of the crawl sheet in force, a select drawn as a chip on the page card',
   },
   {
     stylesheet: 'ai-answers.css',
@@ -2496,13 +2488,6 @@ export const PRESSED_EDGES = [
     edge: '--accent',
     fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
     why: 'a cited domain that is the watched one (an unwatched one is a --bg-subtle chip)',
-  },
-  {
-    stylesheet: 'ai-answers.css',
-    element: ['.ai-answer-citation', ".ai-answer-citation[data-watched='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
-    why: 'a citation on the watched domain',
   },
 ] as const satisfies readonly PressedEdge[];
 
@@ -2705,8 +2690,7 @@ const PROJECTS_ITEM_HOVER = ".projects-item:where(:not([data-selected='true'])) 
 const GSC_TILE_HOVER = ".gsc-tile:hover:where(:not([aria-pressed='true']))";
 const GSC_CAL_NAV_HOVER = '.gsc-cal-nav:hover:where(:not(:disabled))';
 const GSC_CAL_DAY_HOVER = ".gsc-cal-day:hover:where(:not([aria-disabled='true'], [aria-selected='true']))";
-const AI_ANSWERS_PICK_HOVER = ".ai-answers-pick:hover:where(:not([aria-pressed='true']))";
-const CRAWL_TAB_HOVER = ".crawl-tab:hover:where(:not([aria-pressed='true']))";
+const CRAWL_CHIP_HOVER = ".crawl-chip-select:hover:where(:not([data-set='true']))";
 
 export const FOCUS_RING_RULES = [
   {
@@ -3021,14 +3005,13 @@ export const FOCUS_RING_RULES = [
   },
   { stylesheet: 'ai-answers.css', element: ['.ai-answers-input', '.ai-answers-input:focus-visible'], why: 'the AI answers sheet\'s query and watched-domain fields, focused' },
   { stylesheet: 'ai-answers.css', element: ['.ai-answers-select', '.ai-answers-select:focus-visible'], why: 'the AI answers sheet\'s engine, retention and "reach through" selects, focused' },
-  { stylesheet: 'ai-answers.css', element: ['.ai-answers-pick', AI_ANSWERS_PICK_HOVER, '.ai-answers-pick:focus-visible'], why: 'an AI answer in the list, focused and hovered' },
-  { stylesheet: 'ai-answers.css', element: ['.ai-answers-pick', ".ai-answers-pick[aria-pressed='true']", '.ai-answers-pick:focus-visible'], why: 'the AI answer the sheet shows, focused' },
+  { stylesheet: 'ai-answers.css', element: ['.ai-answers-pick', '.ai-answers-pick:focus-visible'], why: 'an AI answer\'s question in the table (it opens the answer), focused' },
   { stylesheet: 'crawl.css', element: ['.crawl-input', '.crawl-input:focus-visible'], why: 'a crawl field (start URL, page cap, include and exclude rules), focused' },
-  { stylesheet: 'crawl.css', element: ['.crawl-select', '.crawl-select:focus-visible'], why: 'a crawl select (scope, pace, the Pages filters and sort), focused' },
-  { stylesheet: 'crawl.css', element: ['.crawl-rules-more > summary', '.crawl-rules-more > summary:focus-visible'], why: 'the crawl rule set\'s "what is left out" disclosure, focused' },
-  { stylesheet: 'crawl.css', element: ['.crawl-run-pick', '.crawl-run-pick:focus-visible'], why: 'a crawl run\'s name (it shows the run), focused' },
-  { stylesheet: 'crawl.css', element: ['.crawl-tab', CRAWL_TAB_HOVER, '.crawl-tab:focus-visible'], why: 'the crawl sheet\'s Pages or Site structure, focused and hovered' },
-  { stylesheet: 'crawl.css', element: ['.crawl-tab', ".crawl-tab[aria-pressed='true']", '.crawl-tab:focus-visible'], why: 'the chosen view, focused: its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'crawl.css', element: ['.crawl-select', '.crawl-select:focus-visible'], why: 'a crawl select (scope, pace, the run), focused' },
+  { stylesheet: 'crawl.css', element: ['.crawl-rules-more > summary', '.crawl-rules-more > summary:focus-visible'], why: 'a note under the crawl\'s results (the rule set, retention), focused' },
+  { stylesheet: 'crawl.css', element: ['.crawl-findings-more > summary', '.crawl-findings-more > summary:focus-visible'], why: 'the rest of a crawled page\'s findings, focused' },
+  { stylesheet: 'crawl.css', element: ['.crawl-chip-select', CRAWL_CHIP_HOVER, '.crawl-chip-select:focus-visible'], why: 'a Pages filter or the sort, focused and hovered' },
+  { stylesheet: 'crawl.css', element: ['.crawl-chip-select', ".crawl-chip-select[data-set='true']", '.crawl-chip-select:focus-visible'], why: 'a Pages filter in force, focused' },
   { stylesheet: 'crawl.css', element: ['.crawl-tree-toggle', '.crawl-tree-toggle:focus-visible'], why: 'a folder in the site structure (it opens), focused' },
   { stylesheet: 'crawl.css', element: ['.crawl-link-button', '.crawl-link-button:hover', '.crawl-link-button:focus-visible'], why: 'a crawl page\'s Open in tab, focused and hovered' },
 ] as const satisfies readonly FocusRingRule[];

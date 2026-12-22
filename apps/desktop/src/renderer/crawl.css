@@ -3,9 +3,9 @@
    Bundled and served from app:// (CSP style-src 'self'): no inline styles. Page text wraps or
    ellipsises, never widens the sheet: the table scrolls inside its own box. Signal
    (specs/design-tokens.feature.md, The panel stylesheets): the sheet sets --text-body on its root (Help's
-   frame sets no font); fields are the field inside a card, a run a card (the chosen run has a
-   --text-muted edge), Pages and Site structure a segmented control. This sheet loads before styles.css,
-   so a rule that changes .panel-button names its class too. */
+   frame sets no font); fields are the field inside a card, the pages a table in a ring, the filters
+   chips (Chips.tsx, and selects drawn as them), Pages and Site structure the SEO sheet's segmented
+   control. This sheet loads before styles.css, so a rule that changes .panel-button names its class too. */
 
 .help:has(> .help-body > .crawl) {
   width: min(1120px, 100%);
@@ -30,13 +30,6 @@
   background: var(--accent-soft);
 }
 
-.crawl-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
 .crawl-section-title {
   margin: 0;
   font: var(--text-heading);
@@ -58,11 +51,44 @@
   display: none;
 }
 
+/* The start form: the address, the options and Start on one line, wrapping where they don't fit. */
+.crawl-start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.crawl-start-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.crawl-start-row .crawl-start-url {
+  flex: 1 1 260px;
+  padding: 0 var(--space-4);
+  font: var(--text-mono);
+}
+
+.panel-button.crawl-options-button {
+  border-radius: var(--r-sm);
+  font-weight: 400;
+}
+
+.crawl-options-button[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
 .crawl-form {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: var(--space-3) var(--space-4);
   align-items: end;
+  padding: var(--space-4);
+  border-radius: var(--r-md);
+  background: var(--bg-subtle);
 }
 
 .crawl-field {
@@ -100,14 +126,6 @@
   resize: vertical;
 }
 
-.crawl-select-wide {
-  max-width: 260px;
-}
-
-.crawl-input-narrow {
-  width: 8em;
-}
-
 .crawl-check {
   display: inline-flex;
   align-items: center;
@@ -116,22 +134,45 @@
   font: var(--text-small);
 }
 
-.crawl-rules {
+/* The two notes under the results, each a line that opens. */
+.crawl-notes {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+}
+
+.crawl-rules-more {
+  border-top: 1px solid var(--divider);
 }
 
 .crawl-rules-more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--h-control);
   border-radius: var(--r-xs);
   cursor: default;
+  font: var(--text-small);
   font-weight: 500;
+  list-style: none;
+}
+
+.crawl-rules-more > summary .icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-muted);
+}
+
+.crawl-rules-more[open] > summary .icon {
+  transform: rotate(180deg);
 }
 
 .crawl-rules-more[open] {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  padding-bottom: var(--space-3);
 }
 
 .crawl-rule-list {
@@ -141,10 +182,52 @@
   font: var(--text-small);
 }
 
-.crawl-start-row,
+/* Which run the sheet shows, when there are several. */
+.crawl-runs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.crawl-runs .crawl-select {
+  flex: 0 1 auto;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+/* The run: its result, then its pages or its structure. */
+.crawl-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--divider);
+}
+
+.crawl-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-4);
+}
+
+.crawl-run-text {
+  display: flex;
+  flex: 1 1 300px;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  min-width: 0;
+}
+
+.crawl-run-meta {
+  overflow-wrap: anywhere;
+}
+
 .crawl-run-actions,
-.crawl-toolbar,
-.crawl-paging,
 .crawl-confirm {
   display: flex;
   flex-wrap: wrap;
@@ -152,108 +235,20 @@
   gap: var(--space-3);
 }
 
-.crawl-toolbar {
-  align-items: end;
+.crawl-tabs .seo-segment {
+  padding: 0 var(--space-4);
 }
 
-.crawl-gap {
-  flex: 1 1 auto;
-}
-
-.crawl-runs {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* A run: a card on the page card; the one the sheet shows is raised with a --text-muted edge
-   (PRESSED_EDGES). */
-.crawl-run {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  box-shadow: var(--e-ring);
-}
-
-.crawl-run[data-selected='true'] {
-  border-color: var(--text-muted);
-  background: var(--bg-selected);
-  box-shadow: var(--e-selected);
-}
-
-.crawl-run-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.crawl-run-pick {
-  min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-xs);
+/* Delete run: the last of the run's controls and the quietest, until it asks. */
+.panel-button.crawl-delete {
   background: transparent;
-  color: var(--text);
-  font: var(--text-body);
-  font-weight: 600;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.crawl-run-state {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--text-muted);
-  font: var(--text-small);
+  box-shadow: none;
 }
 
 /* Delete this crawl, confirmed: --danger-ink. It names .panel-button too, which would otherwise win with
    its --text (styles.css loads after this sheet). */
 .panel-button.crawl-danger {
   color: var(--danger-ink);
-}
-
-/* Pages and Site structure: the canvas's segmented control (they were underlined tabs). An --r-pill
-   track on --bg-subtle, the chosen one raised. */
-.crawl-tabs {
-  display: flex;
-  align-self: flex-start;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border-radius: var(--r-pill);
-  background: var(--bg-subtle);
-}
-
-.crawl-tab {
-  height: var(--h-chip);
-  padding: 0 calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--text-muted);
-  font: var(--text-small);
-  font-weight: 500;
-}
-
-.crawl-tab:hover:where(:not([aria-pressed='true'])) {
-  color: var(--text);
-}
-
-.crawl-tab[aria-pressed='true'] {
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
 }
 
 .crawl-pages,
@@ -264,42 +259,152 @@
   min-width: 0;
 }
 
+/* One row of filters and the sort at its end; what doesn't fit takes the next line. */
+.crawl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A select drawn as a filter chip: it says its own name and choice ("Depth: any"). */
+.crawl-chip-select {
+  min-width: 0;
+  max-width: 220px;
+  field-sizing: content;
+  height: var(--h-chip);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.crawl-chip-select:hover:where(:not([data-set='true'])) {
+  color: var(--text);
+}
+
+/* In force: a pressed chip's fill and edge (PRESSED_EDGES). */
+.crawl-chip-select[data-set='true'] {
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.crawl-sort {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.crawl-sort > .crawl-chip-select {
+  background: transparent;
+}
+
+.crawl-sort .tool .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.crawl-sort .tool[data-direction='asc'] .icon {
+  transform: rotate(180deg);
+}
+
+/* Positioned: the screen-reader-only words inside it scroll with it. */
 .crawl-table-wrap {
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  padding: 0 var(--space-4);
+  border-radius: var(--r-md);
+  box-shadow: var(--e-ring);
 }
 
 .crawl-table {
   width: 100%;
+  min-width: 640px;
   border-collapse: collapse;
   font: var(--text-small);
+  table-layout: fixed;
 }
 
 .crawl-table th,
 .crawl-table td {
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--divider);
   text-align: start;
   vertical-align: top;
 }
 
+.crawl-table tr > :first-child {
+  padding-inline-start: 0;
+}
+
+.crawl-table tr > :last-child {
+  padding-inline-end: 0;
+}
+
+.crawl-table tbody > tr:last-child > * {
+  border-bottom: 0;
+}
+
 .crawl-table thead th {
+  width: 60px;
+  padding-block: var(--space-2);
   color: var(--text-muted);
   font: var(--text-micro);
   letter-spacing: 0.01em;
-  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.crawl-table thead th[data-column='page'] {
+  width: auto;
+}
+
+.crawl-table thead th[data-column='indexable'] {
+  width: 76px;
+}
+
+.crawl-table thead th[data-column='findings'] {
+  width: 66px;
 }
 
 .crawl-table tbody th {
   font-weight: 400;
 }
 
-.crawl-url-cell {
+.crawl-table .crawl-number {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.crawl-page-name {
   display: flex;
-  flex-direction: column;
-  gap: calc(var(--space-1) / 2);
-  max-width: 420px;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.crawl-page-name > .crawl-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: var(--text-mono);
+}
+
+/* A row's Open in tab: --h-chip square, and no taller a line for it. */
+.crawl-page-name > .tool {
+  width: var(--h-chip);
+  height: var(--h-chip);
+  margin-block: calc(var(--space-2) * -1);
+}
+
+.crawl-page-name > .tool .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
 
 .crawl-url,
@@ -312,6 +417,78 @@
 
 .crawl-page-title {
   color: var(--text-muted);
+}
+
+/* frost's own words wrap; only the page's are cut. */
+span.crawl-page-title {
+  white-space: normal;
+}
+
+/* An HTTP status: tinted by its class, its number always there. */
+.crawl-answer {
+  display: inline-flex;
+  align-items: center;
+  height: var(--h-badge);
+  margin-block: calc(var(--space-1) / -2);
+  padding: 0 var(--space-3);
+  border-radius: var(--r-pill);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.crawl-answer[data-class='2xx'] {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+
+.crawl-answer[data-class='4xx'],
+.crawl-answer[data-class='5xx'] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.crawl-findings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crawl-findings > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.crawl-findings-more {
+  margin-top: var(--space-1);
+}
+
+.crawl-findings-more > summary {
+  width: fit-content;
+  border-radius: var(--r-xs);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.crawl-paging {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.crawl-paging > :first-child {
+  flex: 1 1 260px;
+}
+
+.crawl-range {
+  font-variant-numeric: tabular-nums;
 }
 
 .crawl-link-button {
@@ -438,9 +615,9 @@
 /* Focus: the ring, after the hover and the pressed rule. */
 .crawl-input:focus-visible,
 .crawl-select:focus-visible,
+.crawl-chip-select:focus-visible,
 .crawl-rules-more > summary:focus-visible,
-.crawl-run-pick:focus-visible,
-.crawl-tab:focus-visible,
+.crawl-findings-more > summary:focus-visible,
 .crawl-tree-toggle:focus-visible,
 .crawl-link-button:focus-visible {
   outline: 2px solid transparent;
@@ -448,10 +625,9 @@
   box-shadow: var(--focus-ring);
 }
 
-/* Forced colours replace the fills and the edge that say chosen (FORCED_COLOURS_PRESSED). */
+/* Forced colours replace the fill and the edge that say a filter is in force (FORCED_COLOURS_PRESSED). */
 @media (forced-colors: active) {
-  .crawl-tab[aria-pressed='true'],
-  .crawl-run[data-selected='true'] {
+  .crawl-chip-select[data-set='true'] {
     border-color: Highlight;
   }
 }

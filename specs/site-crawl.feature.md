@@ -643,11 +643,32 @@ SL-096/097. Spec: `CRAWL_WATCH`, `CRAWL_STATUS_CLASSES`, `CRAWL_INDEXABLE_FILTER
 - **Bounded refreshes.** While a run runs, the sheet reads its pages and structure again at most every
   `CRAWL_REFRESH_MS` (another run or state: at once); main counts one change per page.
 
+- **Results first (surface polish, 2026-12-22).** Starting takes one line: the start URL, a button that
+  says the options in use ("This host · 500 pages · every 1 s", and "path rules" or "no sitemaps" when
+  set) and opens them under it, and Start crawl. The disclosure (`FETCH_DISCLOSURE`) and the gate's or the
+  busy note stay under that line, always shown before Start. A form problem that is about an option
+  opens the options. The sheet then shows one run: the one chosen, else the running one, else the newest.
+  With more than one, a select names each by address, state and time.
+- **The run says its result.** Its heading counts the pages that answered with an error, naming the code
+  when there is only one ("2 of 3 pages answered 404"); with none, how many had no answer, else that every page
+  answered without an error. The counts are the whole run's (`CrawlPagesSummarySchema`, counted by main
+  over the stored rows), whatever the table is filtered to; the status chips carry the same counts.
+- **A page says what is wrong with it.** Its row holds its path (the whole address when it is on another origin
+  than the start URL; the address is always its title), its title or, with nothing checked, why, its marks
+  and its findings by name, worst first. The score's column reads "Score" and is named
+  `CRAWL_SCORE_LABEL`.
+- **robots.txt once.** When every page of the run has the same two verdicts, one line under the table
+  says them. Otherwise that line counts the pages both agents may fetch, and each other page carries its
+  two verdicts.
+- The rule-set note and the note on how crawl data is kept and deleted are two disclosures under the
+  results.
+
 ### The queries (`packages/db/src/site-crawl/__tests__/site-crawl-views.test.ts`)
 - `crawl-pages-query-paged-and-filtered` — a run's pages come at most `maxPageSize` a page, with the total
   the filter selects; filters by status class (`2xx` … `5xx`, `none`), indexable (`yes`, `no`,
   `unknown`), a failing crawl rule (`finding`), an exact depth and "links cut", combined with AND, all in
-  SQL; each row carries its in-links from the frontier and no run id; another run's pages never show.
+  SQL; each row carries its in-links from the frontier and no run id; another run's pages never show. The
+  run's summary counts every page by status and by its pair of robots.txt verdicts.
 - `crawl-pages-sorted-in-sql` — every `CRAWL_PAGE_SORTS` entry, ascending and descending; pages without
   the value sort last either way; ties keep the crawl's order.
 - `crawl-structure-tree` — the root level lists the run's origins, a folder's level its path segments
@@ -679,7 +700,8 @@ SL-096/097. Spec: `CRAWL_WATCH`, `CRAWL_STATUS_CLASSES`, `CRAWL_INDEXABLE_FILTER
 - `crawl-ipc-passes-the-gate-through` — as shipped, `start` and `resume` answer `unavailable` with
   `LEGAL_GATE_NOTE` and the view says `available: false`; cancel and delete still work.
 - `crawl-reads-answer-pages-and-structure` — `pages` and `structure` answer one run's page of rows and
-  one tree level with its histogram and orphans (the first `maxOrphansShown` and their total); a run that
+  one tree level with its histogram and orphans (the first `maxOrphansShown` and their total); the pages'
+  summary is the whole run's under any filter; a run that
   is gone is `not-found`, a failing store `store-failed` (logged by code, never message).
 
 ### The router (`packages/ipc-contract/src/__tests__/crawl-router.test.ts`)
@@ -724,8 +746,13 @@ SL-096/097. Spec: `CRAWL_WATCH`, `CRAWL_STATUS_CLASSES`, `CRAWL_INDEXABLE_FILTER
 - `crawl-view-progress-long-poll` — each poll passes the last version seen; a failed poll and an answer
   with an unchanged version each rest `CRAWL_WATCH.retryMs` (never a spin); a closed sheet drops the
   poll in flight.
-- `crawl-view-robots-verdicts-and-refresh` — the robots.txt column shows the `frost-crawl` and Googlebot
-  verdicts; `refreshDelay` reads again at once for another run or state, at most every
+- `crawl-view-headline` — the heading for one error code, several, no answer, no error and no page yet;
+  one page reads as one.
+- `crawl-view-page-text` — a page's path or, off the start URL's origin, its whole address; what stands for a
+  missing title (each outcome, a client and a server error); findings worst first with their severity in words.
+- `crawl-view-options-summary` — the options button's words for the form's values.
+- `crawl-view-robots-verdicts-and-refresh` — the robots.txt line for a run whose pages agree and for one
+  whose pages do not; the `frost-crawl` and Googlebot verdicts of one page; `refreshDelay` reads again at once for another run or state, at most every
   `CRAWL_REFRESH_MS` for new pages, never when nothing changed; a project covering its subdomains starts
   with the `site` scope.
 - `crawl-view-answer-texts` — refusals in frost's words; `unavailable` is main's note.
@@ -734,9 +761,15 @@ SL-096/097. Spec: `CRAWL_WATCH`, `CRAWL_STATUS_CLASSES`, `CRAWL_INDEXABLE_FILTER
 - `crawl-sheet-gated-disabled` — rendered with an injected main view `available: false`: the disclosure
   (`FETCH_DISCLOSURE`) and rule-set note show, Start and Resume are disabled with the note beside them,
   the run's size and the per-run deletion note show, export and delete stay enabled, the run's pages are
-  asked for a page at a time with the score column labelled, a cut page is marked, both robots.txt
-  verdicts show, the rule set's intro shows outside its details, and "Open in tab" closes the sheet and
-  navigates through the address bar's path.
+  asked for a page at a time with the score column labelled, a cut page is marked, its findings are named,
+  the robots.txt line shows, the rule set and the retention note are under the results, and "Open in tab"
+  closes the sheet and navigates through the address bar's path.
+- `crawl-sheet-options` — the options are closed at first and the button says them; opened, they fill the
+  form; a problem with an option opens them, one with the address does not.
+- `crawl-sheet-filters-by-chip` — the chips carry the run's counts, only classes with a page (and the
+  chosen one) show, and pressing one asks main for that class.
+- `crawl-sheet-picks-a-run` — with two runs the select lists both; choosing one shows its result and pages.
+- `crawl-sheet-delete-asks-first` — Delete run asks, Keep returns, and only the confirmation deletes.
 - `crawl-sheet-injected-open-view` — rendered with `available: true`: Start and Resume are enabled and
   send main the form's settings and the run id; main's refusal shows as its note; the Pages / Site
   structure switch is pressed buttons; Site structure shows the tree, the histogram and the orphans.

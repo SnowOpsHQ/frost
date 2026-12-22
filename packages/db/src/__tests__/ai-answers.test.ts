@@ -208,7 +208,7 @@ describe('ai answers storage', () => {
     expect(first.more).toBe(true);
     expect(first.total).toBe(5);
     for (const summary of first.rows) expect(AiAnswerSummarySchema.parse(summary)).toEqual(summary);
-    expect(first.rows[0]).toMatchObject({ preview: write().answer, citationCount: 3, citedDomains: ['tea.example', 'leaf.example.org'], origin: 'agent' });
+    expect(first.rows[0]).toMatchObject({ preview: write().answer, citationCount: 3, citedDomains: ['tea.example', 'leaf.example.org'], citedHosts: ['tea.example', 'shop.tea.example', 'leaf.example.org'], origin: 'agent' });
     const second = await repo.list({ beforeId: first.rows[1]!.id, limit: 10 });
     expect(second.rows.map((r) => r.query)).toEqual(['q2', 'q1', 'q0']);
     expect(second.more).toBe(false);

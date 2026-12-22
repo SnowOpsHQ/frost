@@ -31,6 +31,8 @@ import {
   CRAWL_PAGE_COLUMNS,
   answerText,
   crawlFormFor,
+  crawlHeadline,
+  crawlOptionsText,
   crawlRuleSetNote,
   crawlSiteOf,
   crawlStartInput,
@@ -38,9 +40,13 @@ import {
   depthBars,
   openInTab,
   openTargetOf,
+  pageFindings,
   pageFlagsText,
+  pageLabel,
+  pageOutcomeText,
   pagesQueryWith,
   refreshDelay,
+  robotsSummary,
   robotsText,
   pagingOf,
   runCrawlWatch,
@@ -249,9 +255,54 @@ describe('the crawl view model', () => {
     expect(pagingOf(DEFAULT_PAGES_QUERY, 0).text).toBe('No pages');
   });
 
+  test('crawl-view-headline', () => {
+    expect(crawlHeadline([])).toBe('No pages recorded yet');
+    expect(crawlHeadline([{ status: 200, pages: 1 }, { status: 404, pages: 2 }])).toBe('2 of 3 pages answered 404');
+    expect(crawlHeadline([{ status: 200, pages: 5 }, { status: 404, pages: 2 }, { status: 503, pages: 1 }])).toBe('3 of 8 pages answered with an error');
+    // An error outranks a page with no answer; without one, no answer is the news.
+    expect(crawlHeadline([{ status: null, pages: 4 }, { status: 404, pages: 1 }])).toBe('1 of 5 pages answered 404');
+    expect(crawlHeadline([{ status: null, pages: 1 }, { status: 200, pages: 49 }])).toBe('1 of 50 pages has no answer');
+    expect(crawlHeadline([{ status: 200, pages: 12 }, { status: 301, pages: 1 }])).toBe('All 13 pages answered without an error');
+    expect(crawlHeadline([{ status: 200, pages: 1 }])).toBe('The one page answered without an error');
+    expect(crawlHeadline([{ status: 404, pages: 1 }])).toBe('1 of 1 page answered 404');
+  });
+
+  test('crawl-view-page-text', () => {
+    expect(pageLabel('https://example.com/a?b=1', 'https://example.com/')).toBe('/a?b=1');
+    expect(pageLabel('https://example.com/', 'https://example.com/start')).toBe('/');
+    // Another origin (a `site` crawl's subdomain, http beside https) is never cut to its path.
+    expect(pageLabel('https://shop.example.com/a', 'https://example.com/')).toBe('https://shop.example.com/a');
+    expect(pageLabel('http://example.com/a', 'https://example.com/')).toBe('http://example.com/a');
+    expect(pageOutcomeText(pageRow())).toBeNull();
+    expect(pageOutcomeText(pageRow({ status: 404, score: null }))).toBe('Client error, not checked');
+    expect(pageOutcomeText(pageRow({ status: 500, score: null }))).toBe('Server error, not checked');
+    expect(pageOutcomeText(pageRow({ outcome: 'blocked-by-robots', status: null, score: null }))).toBe('Blocked by robots.txt, not checked');
+    const findings = pageFindings(pageRow({ findings: [{ id: 'title-too-short', severity: 'warning' }, { id: 'title-missing', severity: 'error' }] }));
+    expect(findings.map(({ severity, word }) => [severity, word])).toEqual([
+      ['error', 'Error'],
+      ['warning', 'Warning'],
+    ]);
+    for (const finding of findings) expect(finding.title).not.toBe(finding.id);
+  });
+
+  test('crawl-view-options-summary', () => {
+    const form = crawlFormFor('https://example.com/');
+    expect(crawlOptionsText(form)).toBe('This host · 500 pages · every 1 s');
+    expect(crawlOptionsText({ ...form, scope: 'site', maxPages: ' 50 ', intervalMs: 500, include: '/blog', sitemaps: false })).toBe('The whole domain · 50 pages · every 0.5 s · path rules · no sitemaps');
+    // The form says which part a problem is about, so the sheet can open the options.
+    expect(crawlStartInput({ ...form, startUrl: 'ftp://x' }, null)).toMatchObject({ ok: false, about: 'address' });
+    expect(crawlStartInput({ ...form, maxPages: '0' }, null)).toMatchObject({ ok: false, about: 'options' });
+    expect(crawlStartInput({ ...form, exclude: 'blog' }, null)).toMatchObject({ ok: false, about: 'options' });
+  });
+
   test('crawl-view-robots-verdicts-and-refresh', () => {
-    // Decision 6: the crawl's own verdict and Googlebot's, from the same robots.txt.
-    expect(CRAWL_PAGE_COLUMNS.map((column) => column.label)).toContain('robots.txt');
+    // Decision 6: the crawl's own verdict and Googlebot's, from the same robots.txt; said once when every page agrees.
+    expect(robotsSummary([])).toEqual({ text: null, split: false });
+    expect(robotsSummary([{ crawl: 'allowed', googlebot: 'allowed', pages: 3 }])).toEqual({ text: 'robots.txt allows frost-crawl and Googlebot on all 3 pages.', split: false });
+    expect(robotsSummary([{ crawl: 'allowed', googlebot: 'blocked', pages: 3 }])).toEqual({ text: 'robots.txt on all 3 pages: frost-crawl: allowed · Googlebot: blocked.', split: false });
+    const split = robotsSummary([{ crawl: 'allowed', googlebot: 'allowed', pages: 49 }, { crawl: 'blocked', googlebot: 'blocked', pages: 1 }]);
+    expect(split.split).toBe(true);
+    expect(split.text).toContain('on 49 of 50 pages');
     expect(robotsText(pageRow({ robotsCrawl: 'allowed', robotsGooglebot: 'blocked' }))).toBe('frost-crawl: allowed · Googlebot: blocked');
     expect(robotsText(pageRow({ robotsCrawl: 'blocked', robotsGooglebot: 'unknown' }))).toBe('frost-crawl: blocked · Googlebot: unknown');
     // While a run runs, its views read again at most every CRAWL_REFRESH_MS; another run or state at once.
@@ -357,6 +408,7 @@ const ipcMock = vi.hoisted(() => ({
   structure: vi.fn(),
   start: vi.fn(),
   resume: vi.fn(),
+  remove: vi.fn(async (_input: unknown) => ({ status: 'ok' })),
   navigate: vi.fn(async (_url: string) => true),
 }));
 const never = () => new Promise<never>(() => undefined);
@@ -377,7 +429,7 @@ vi.mock('../ipc', () => ({
       resume: { mutate: (input: unknown) => ipcMock.resume(input) },
       pause: { mutate: async () => ({ status: 'ok' }) },
       cancel: { mutate: async () => ({ status: 'ok' }) },
-      delete: { mutate: async () => ({ status: 'ok' }) },
+      delete: { mutate: (input: unknown) => ipcMock.remove(input) },
       exportCsv: { mutate: async () => ({ status: 'cancelled' }) },
     },
     help: { watch: { query: never } },
@@ -394,13 +446,14 @@ describe('the crawl sheet', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    const pages: CrawlPagesAnswer = { status: 'ok', total: 1, offset: 0, rows: [pageRow({ linksCut: true, linkTotal: 2_000 })] };
+    const pages: CrawlPagesAnswer = { status: 'ok', summary: { statuses: [{ status: 200, pages: 1 }], robots: [{ crawl: 'allowed', googlebot: 'allowed', pages: 1 }] }, total: 1, offset: 0, rows: [pageRow({ linksCut: true, linkTotal: 2_000 })] };
     const structure: CrawlStructureAnswer = { status: 'ok', tree: { prefix: null, nodes: [{ label: 'https://example.com', pages: 1, prefix: 'https://example.com/', url: null }], more: 0 }, depths: [{ depth: 1, pages: 1 }], orphans: { urls: ['https://example.com/orphan'], total: 1 } };
     ipcMock.pages.mockReset().mockResolvedValue(pages);
     ipcMock.structure.mockReset().mockResolvedValue(structure);
     ipcMock.start.mockReset().mockResolvedValue({ status: 'refused', reason: 'unavailable', note: LEGAL_GATE_NOTE });
     ipcMock.resume.mockReset().mockResolvedValue({ status: 'resumed', runId: RUN_ID });
     ipcMock.navigate.mockClear();
+    ipcMock.remove.mockClear();
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -435,7 +488,7 @@ describe('the crawl sheet', () => {
   test('crawl-sheet-gated-disabled', async () => {
     await show(view());
     expect(q('crawl-view')).not.toBeNull();
-    // The disclosure and the rule-set note are on the start form; the score is never called a health score.
+    // The disclosure is on the start form, the rule-set note under the results; the score is never called a health score.
     expect(q('crawl-disclosure')!.textContent).toContain(FETCH_DISCLOSURE);
     expect(q('crawl-rule-set')!.textContent).toContain(CRAWL_SCORE_LABEL);
     expect(host.textContent!.toLowerCase()).not.toContain('health score');
@@ -454,11 +507,14 @@ describe('the crawl sheet', () => {
     expect(ipcMock.pages).toHaveBeenCalledWith(expect.objectContaining({ runId: RUN_ID, offset: 0, limit: CRAWL_PAGES_LIMITS.defaultPageSize }));
     expect(q('crawl-pages')!.querySelector('thead')!.textContent).toContain(CRAWL_SCORE_LABEL);
     expect(q('crawl-page-flags')!.textContent).toContain(CRAWL_PAGE_FLAGS.linksCut);
-    // Both robots.txt verdicts (Decision 6).
-    expect(q('crawl-pages')!.querySelector('thead')!.textContent).toContain('robots.txt');
-    expect(q('crawl-page-robots')!.textContent).toBe('frost-crawl: allowed · Googlebot: allowed');
-    // The rule set's intro is shown outside its details.
-    expect(q('crawl-rule-set-intro')!.closest('details')).toBeNull();
+    // The run's result is its heading; the page's findings are named, their severity in words.
+    expect(q('crawl-headline')!.textContent).toBe('The one page answered without an error');
+    expect(q('crawl-page-findings')!.textContent).toMatch(/^Warning: \S/);
+    // Both robots.txt verdicts (Decision 6), once: every page agrees.
+    expect(q('crawl-robots')!.textContent).toBe('robots.txt allows frost-crawl and Googlebot on the one page.');
+    expect(q('crawl-page-robots')).toBeNull();
+    // The rule set and the retention note come after the results.
+    for (const note of ['crawl-rule-set-intro', 'crawl-retention-note']) expect(q('crawl-run')!.compareDocumentPosition(q(note)!) & Node.DOCUMENT_POSITION_FOLLOWING, note).toBeTruthy();
     // Open in tab: the sheet closes and the address bar's path opens the page.
     await act(async () => q('crawl-open-in-tab')!.click());
     expect(ipcMock.navigate).toHaveBeenCalledWith('https://example.com/a');
@@ -486,12 +542,90 @@ describe('the crawl sheet', () => {
     expect(q('crawl-depths')!.textContent).toContain('1');
     expect(q('crawl-orphans')!.textContent).toContain('https://example.com/orphan');
   });
+
+  /** Types into a controlled field as a person does (React watches the native setter). */
+  const type = (field: HTMLInputElement | HTMLSelectElement, value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value);
+      field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    });
+
+  test('crawl-sheet-options', async () => {
+    await show(view({ available: true }));
+    const options = q('crawl-options')!;
+    expect(options.getAttribute('aria-expanded')).toBe('false');
+    expect(options.textContent).toBe('Options: This host · 500 pages · every 1 s');
+    expect(q('crawl-max-pages')).toBeNull();
+    // A problem with the address leaves them closed…
+    await type(q<HTMLInputElement>('crawl-start-url')!, 'ftp://x');
+    await act(async () => q('crawl-start')!.click());
+    expect(q('crawl-status')!.textContent).not.toBe('');
+    expect(q('crawl-max-pages')).toBeNull();
+    await type(q<HTMLInputElement>('crawl-start-url')!, 'https://example.com/');
+    // …opened, they fill the form, and keep what was typed when closed again.
+    await act(async () => options.click());
+    expect(options.getAttribute('aria-expanded')).toBe('true');
+    await type(q<HTMLInputElement>('crawl-max-pages')!, '0');
+    await act(async () => options.click());
+    expect(q('crawl-max-pages')).toBeNull();
+    expect(options.textContent).toContain('0 pages');
+    // A problem with an option opens them.
+    await act(async () => q('crawl-start')!.click());
+    expect(q<HTMLInputElement>('crawl-max-pages')!.value).toBe('0');
+    expect(ipcMock.start).not.toHaveBeenCalled();
+  });
+
+  test('crawl-sheet-filters-by-chip', async () => {
+    ipcMock.pages.mockResolvedValue({ status: 'ok', summary: { statuses: [{ status: 200, pages: 1 }, { status: 404, pages: 2 }], robots: [{ crawl: 'allowed', googlebot: 'allowed', pages: 2 }, { crawl: 'blocked', googlebot: 'blocked', pages: 1 }] }, total: 1, offset: 0, rows: [pageRow({ robotsCrawl: 'blocked', robotsGooglebot: 'blocked' })] });
+    await show(view());
+    const chips = () => [...host.querySelectorAll<HTMLButtonElement>('[data-testid="crawl-filter-status"]')];
+    expect(chips().map((chip) => chip.textContent)).toEqual(['All3', '2xx1', '4xx2']);
+    expect(chips().map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    expect(q('crawl-headline')!.textContent).toBe('2 of 3 pages answered 404');
+    // The run's pages disagree on robots.txt: this one says its own verdicts.
+    expect(q('crawl-page-robots')!.textContent).toBe('frost-crawl: blocked · Googlebot: blocked');
+    await act(async () => chips()[2]!.click());
+    expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ filter: { status: '4xx' }, offset: 0 }));
+    expect(chips()[2]!.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => q('crawl-filter-links-cut')!.click());
+    expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ filter: { status: '4xx', linksCut: true } }));
+    await act(async () => chips()[0]!.click());
+    expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ filter: { linksCut: true } }));
+  });
+
+  test('crawl-sheet-picks-a-run', async () => {
+    const other = '01900000-0000-7000-8000-0000000000a2';
+    await show(view({ runs: [run(), run({ id: other, startUrl: 'https://other.example/', state: 'done' })] }));
+    const pick = q<HTMLSelectElement>('crawl-run-pick')!;
+    expect([...pick.options].map((option) => option.value)).toEqual([RUN_ID, other]);
+    expect(pick.options[1]!.textContent).toMatch(/^https:\/\/other\.example\/ · Done · /);
+    expect(q('crawl-run-state')!.textContent).toBe('Paused');
+    await type(pick, other);
+    expect(q('crawl-run-state')!.textContent).toBe('Done');
+    expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ runId: other }));
+    // One run needs no picking.
+    await act(async () => ipcMock.push!(view()));
+    expect(q('crawl-run-pick')).toBeNull();
+  });
+
+  test('crawl-sheet-delete-asks-first', async () => {
+    await show(view());
+    await act(async () => q('crawl-delete')!.click());
+    expect(ipcMock.remove).not.toHaveBeenCalled();
+    expect(q('crawl-delete-confirm')!.parentElement!.textContent).toContain(CRAWL_VIEW_TEXT.deleteConfirm);
+    await act(async () => q('crawl-delete-keep')!.click());
+    expect(q('crawl-delete-confirm')).toBeNull();
+    expect(document.activeElement).toBe(q('crawl-delete'));
+    await act(async () => q('crawl-delete')!.click());
+    await act(async () => q('crawl-delete-confirm')!.click());
+    expect(ipcMock.remove).toHaveBeenCalledExactlyOnceWith({ runId: RUN_ID });
+  });
 });
 
 describe('the crawl sheet among the other sheets', () => {
   test('crawl-and-help-sheets-exclude-each-other', async () => {
     ipcMock.status.current = view();
-    ipcMock.pages.mockResolvedValue({ status: 'ok', total: 0, offset: 0, rows: [] });
+    ipcMock.pages.mockResolvedValue({ status: 'ok', summary: { statuses: [], robots: [] }, total: 0, offset: 0, rows: [] });
     const { CrawlSheet } = await import('../components/crawl/CrawlSheet');
     const { SiteCrawlButton } = await import('../components/crawl/SiteCrawlButton');
     const { ShortcutsSheet } = await import('../components/ShortcutsView');
@@ -518,6 +652,7 @@ describe('the crawl sheet among the other sheets', () => {
     expect(help()).toBeNull();
     // The project's site and, as it covers its subdomains, the `site` scope.
     expect(host.querySelector<HTMLInputElement>('[data-testid="crawl-start-url"]')!.value).toBe('https://shop.example.com/');
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="crawl-options"]')!.click());
     expect(host.querySelector<HTMLSelectElement>('[data-testid="crawl-scope"]')!.value).toBe('site');
     act(() => root.unmount());
     host.remove();

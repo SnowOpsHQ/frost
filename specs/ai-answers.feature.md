@@ -50,7 +50,23 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
   when the retention is `off`). Cited domains are grouped by `registrableDomain`; the watched domain (by
   default the active tab's) is highlighted. Engines are text labels only; `chatgpt` reads "OpenAI web
   search — may differ from the ChatGPT app" (a select's option says "OpenAI web search", its caveat
-  beside the select). Gated engines are disabled with `LEGAL_GATE_NOTE`.
+  under the form). Gated engines are disabled with `LEGAL_GATE_NOTE`.
+- **Who gets cited (surface polish, 2026-12-22).** The sheet leads with why one asks: its heading counts the
+  kept answers whose sources include the watched domain ("Cited in 2 of 3 answers"; while older ones are not
+  loaded, "of the newest 20 answers"; no watched domain: how many are kept). Answers are a table, newest
+  first: the question, its engine and time, its sources as numbered marks in the engine's order with the
+  watched domain's filled in, and that position in words ("Source 2 of 4", "Not in 4 sources", "No
+  sources"), so the marks are never the only cue. A list row carries each citation's host in order
+  (`citedHosts`; `''` for one that is not a web page), read from the stored citations: no migration.
+  At most `AI_ANSWER_MARKS_SHOWN` marks show, the watched ones first among them, then how many are left.
+- **An answer opens in place**, in a row under its question, one at a time (the newest at first); its
+  question closes it again. An answer the table does not hold (not kept, or not listed yet) opens in a row
+  of its own on top.
+- **Asking stays at the foot** of the sheet with its cost note always in view (on a short window it is the
+  sheet's last part instead). Enter in the question does what Ask does: it opens the confirmation, and only
+  Send sends.
+- **Settings are the sheet's second view**, chosen in its header (Answers, Settings). Every open request
+  shows Answers; a question being typed survives a look at the settings.
 - **Phase 9 independence.** Nothing under Phase 9's AI-readiness score imports `ai-answers*` or
   `main/ai-search/**`.
 
@@ -60,7 +76,7 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
 - **Scenario: ai-answers-retention-purges** — the default `30d`; `7d`, `30d` and `forever` cutoffs on
   write and on purge; `off` stores nothing and deletes what was kept; at most `maxStored`.
 - **Scenario: ai-answers-rows-checked** — an invalid answer is refused; a tampered row reads as none
-  and is skipped in a list; paging newest first.
+  and is skipped in a list; paging newest first; a list row carries its citations' hosts in order.
 - **Scenario: ai-answers-not-synced** — `ai_answers` is not in `SYNC_TABLES`.
 - **Scenario: ai-search-settings-written** — each engine's via and the default engine, read back by
   `aiSearchSettings`; anything else writes nothing; `null` clears the default.
@@ -93,6 +109,15 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
   username or password (shown without them), through the address bar's path.
 - **Scenario: ai-answers-cited-domains-grouped** — by registrable domain, counted.
 - **Scenario: ai-answers-watched-domain-highlighted** — the watched domain's citations and group marked.
+- **Scenario: ai-answers-headline** — the count of answers citing the watched domain, for all, some and none
+  of them, with more to load, without a watched domain and with nothing kept.
+- **Scenario: ai-answers-source-marks** — a row's marks in order with the watched ones marked, cut to
+  `AI_ANSWER_MARKS_SHOWN` with the watched ones kept, and the position in words.
+- **Scenario: ai-answers-opens-in-place** — one answer open at a time, under its question; its question closes
+  it, and so does a refresh that no longer lists it; one not in the list yet opens on top.
+- **Scenario: ai-answers-settings-view** — Answers and Settings in the header; the question typed is still
+  there on the way back; another open request shows Answers.
+- **Scenario: ai-answers-enter-asks-first** — Enter in the question opens the confirmation and sends nothing.
 - **Scenario: ai-answers-view-shows-cost-note-first** — Ask shows the cost note and Send; only Send
   calls `run`.
 - **Scenario: ai-answers-busy-ask-opens-nothing** — while a question runs, Ask is `aria-disabled` (it
@@ -101,7 +126,7 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
   with `LEGAL_GATE_NOTE`, Ask disabled.
 - **Scenario: ai-answers-engine-caveat-beside-the-select** — selects and list rows name an engine only
   ("OpenAI web search"), so no option is cut; with that engine chosen, its caveat ("OpenAI web search
-  may differ from the ChatGPT app.") shows beside the Engine select and describes it; the confirm and an
+  may differ from the ChatGPT app.") shows under the form and describes the Engine select; the confirm and an
   answer's meta line keep the full label.
 - **Scenario: ai-answers-delete-asks-first** — Delete and Delete all each ask first; a shorter retention
   or `off` asks first too (a longer one is saved at once).

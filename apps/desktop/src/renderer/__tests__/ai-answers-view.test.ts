@@ -8,12 +8,12 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { AI_ANSWER_RETENTION_LABELS, AI_ANSWERS_VIEW_TEXT, aiAnswerRetentionDeletes } from '@app/specs/ai-answers.spec';
+import { AI_ANSWER_MARKS_SHOWN, AI_ANSWER_RETENTION_LABELS, AI_ANSWERS_VIEW_TEXT, aiAnswerRetentionDeletes } from '@app/specs/ai-answers.spec';
 import type { AiAnswerRecord, AiAnswerSummary, AiAnswersRunAnswer, AiAnswersView } from '@app/specs/ai-answers.schema';
 import { AI_SEARCH_ENGINE_LABELS } from '@app/specs/ai-search.spec';
 import { DATA_SPEND_NOTE, LEGAL_GATE_NOTE } from '@app/specs/data-sources.spec';
 import { aiAnswersPaletteSources } from '../ai-answers-palette';
-import { answerParagraphs, askControl, citationRows, domainGroups, engineCaveat, engineChoices, engineLabel, engineShortLabel, sourcesText, watchedDomainOf } from '../ai-answers-view';
+import { answerParagraphs, askControl, citationRows, citedHeadline, domainGroups, engineCaveat, engineChoices, engineLabel, engineShortLabel, marksShown, positionText, sourceMarks, sourcesText, watchedDomainOf } from '../ai-answers-view';
 
 const CITATIONS = [
   { url: 'https://tea.example/brewing', title: 'Brewing' },
@@ -37,7 +37,7 @@ const RECORD: AiAnswerRecord = {
   chatId: null,
   createdAt: Date.UTC(2026, 10, 10, 9, 30),
 };
-const SUMMARY: AiAnswerSummary = { id: 7, query: RECORD.query, engine: 'chatgpt', via: 'api', provider: 'openai-search', origin: 'agent', preview: 'Use …', citationCount: 4, citedDomains: RECORD.citedDomains, chatId: null, createdAt: RECORD.createdAt };
+const SUMMARY: AiAnswerSummary = { id: 7, query: RECORD.query, engine: 'chatgpt', via: 'api', provider: 'openai-search', origin: 'agent', preview: 'Use …', citationCount: 4, citedDomains: RECORD.citedDomains, citedHosts: ['tea.example', 'shop.tea.example', 'leaf.example.org', 'www.tea.example'], chatId: null, createdAt: RECORD.createdAt };
 
 function view(open = false, patch: Partial<AiAnswersView> = {}): AiAnswersView {
   return {
@@ -111,6 +111,39 @@ describe('the AI answers view, pure', () => {
     const watched = watchedDomainOf('tea.example');
     expect(citationRows(CITATIONS, watched).map((row) => row.watched)).toEqual([true, true, false, true]);
     expect(domainGroups(CITATIONS, watched)[0]).toEqual({ domain: 'tea.example', count: 3, watched: true });
+  });
+
+  test('ai-answers-headline', () => {
+    const cites = { citedHosts: ['blog.tea.example'] };
+    const not = { citedHosts: ['example.org', ''] };
+    expect(citedHeadline([cites, cites], { more: false, total: 2 }, 'tea.example')).toBe('Cited in 2 of 2 answers');
+    expect(citedHeadline([cites, not, not], { more: false, total: 3 }, 'tea.example')).toBe('Cited in 1 of 3 answers');
+    expect(citedHeadline([not], { more: false, total: 1 }, 'tea.example')).toBe('Cited in 0 of 1 answer');
+    // Older ones not loaded: said of the newest only.
+    expect(citedHeadline([cites, not], { more: true, total: 57 }, 'tea.example')).toBe('Cited in 1 of the newest 2 answers');
+    expect(citedHeadline([cites, not], { more: true, total: 57 }, null)).toBe('57 answers kept');
+    expect(citedHeadline([cites], { more: false, total: 1 }, null)).toBe('1 answer kept');
+    expect(citedHeadline([], { more: false, total: 0 }, 'tea.example')).toBe(AI_ANSWERS_VIEW_TEXT.noAnswers);
+  });
+
+  test('ai-answers-source-marks', () => {
+    const marks = sourceMarks(SUMMARY.citedHosts, 'tea.example');
+    expect(marks.map((mark) => mark.watched)).toEqual([true, true, false, true]);
+    expect(marks.map((mark) => mark.n)).toEqual([1, 2, 3, 4]);
+    expect(positionText(marks, 'tea.example')).toBe('Sources 1, 2, 4 of 4');
+    expect(positionText(sourceMarks(['a.example', 'tea.example'], 'tea.example'), 'tea.example')).toBe('Source 2 of 2');
+    expect(positionText(sourceMarks(['a.example', ''], 'tea.example'), 'tea.example')).toBe('Not in 2 sources');
+    expect(positionText(sourceMarks(['a.example'], null), null)).toBeNull();
+    expect(positionText([], 'tea.example')).toBe('No sources');
+    expect(marksShown(marks)).toEqual({ marks, left: 0 });
+    // A long list is cut, the watched one kept in its place.
+    const long = sourceMarks([...Array.from({ length: 11 }, (_, i) => `s${i}.example`), 'tea.example', 'z.example'], 'tea.example');
+    const cut = marksShown(long);
+    expect(cut.marks.map((mark) => mark.n)).toEqual([1, 2, 3, 12]);
+    expect(cut.marks).toHaveLength(AI_ANSWER_MARKS_SHOWN);
+    expect(cut.left).toBe(9);
+    const mine = sourceMarks(Array.from({ length: 7 }, () => 'tea.example'), 'tea.example');
+    expect(positionText(mine, 'tea.example')).toBe('Sources 1, 2, 3, 4 and 3 more of 7');
   });
 
   test('ai-answers-gated-providers-disabled', () => {
@@ -246,8 +279,8 @@ describe('the AI answers sheet', () => {
     expect(answer.querySelector('img, b, strong, a')).toBeNull();
     // Each paragraph takes its own direction.
     expect([...answer.querySelectorAll('p')].map((p) => p.getAttribute('dir'))).toEqual(['auto', 'auto']);
-    // The list row counts its sources in words.
-    expect(q('ai-answers-pick')!.textContent).toContain('4 sources');
+    // The row counts its sources in words.
+    expect(q('ai-answers-row')!.textContent).toContain('4 sources');
     // No link anywhere in the sheet: URLs are text.
     expect(host.querySelector('a')).toBeNull();
     expect(q('ai-answer-meta')!.textContent).toContain(AI_SEARCH_ENGINE_LABELS.chatgpt);
@@ -272,12 +305,18 @@ describe('the AI answers sheet', () => {
     expect(q<HTMLInputElement>('ai-answers-watch')!.value).toBe('tea.example');
     expect(all('ai-answer-citation').map((row) => row.dataset['watched'] === 'true')).toEqual([true, true, false, true]);
     // Not by colour alone: screen readers hear it.
-    expect(all('ai-answer-citation').map((row) => row.querySelector('.visually-hidden')?.textContent ?? null)).toEqual([' (watched)', ' (watched)', null, ' (watched)']);
+    expect(all('ai-answer-citation').map((row) => row.querySelector('.ai-answer-tag')?.textContent ?? null)).toEqual(['Watched', 'Watched', null, 'Watched']);
+    expect(q('ai-answers-position')!.textContent).toBe('Sources 1, 2, 4 of 4');
+    expect(q('ai-answers-headline')!.textContent).toBe('Cited in 1 of 1 answer');
     expect(q('ai-answers-pick')!.querySelector('.visually-hidden')!.textContent).toContain('watched');
     const groups = all('ai-answer-domain');
     expect(groups.map((group) => group.textContent)).toEqual(['tea.example · 3 · watched', 'example.org · 1']);
     await act(async () => type(q<HTMLInputElement>('ai-answers-watch')!, 'example.org'));
     expect(all('ai-answer-domain').map((group) => group.dataset['watched'] === 'true')).toEqual([false, true]);
+    expect(q('ai-answers-position')!.textContent).toBe('Source 3 of 4');
+    await act(async () => type(q<HTMLInputElement>('ai-answers-watch')!, 'other.example'));
+    expect(q('ai-answers-position')!.textContent).toBe('Not in 4 sources');
+    expect(q('ai-answers-headline')!.textContent).toBe('Cited in 0 of 1 answer');
   });
 
   test('ai-answers-gated-providers-disabled', async () => {
@@ -297,6 +336,7 @@ describe('the AI answers sheet', () => {
     // The options name the engine only, so none is cut; no engine to ask yet, so no caveat.
     expect(options.map((option) => option.textContent)).toEqual([AI_ANSWERS_VIEW_TEXT.defaultEngineChoice, 'Perplexity', 'OpenAI web search', 'Google AI Mode']);
     expect(q('ai-answers-engine-caveat')).toBeNull();
+    await act(async () => q('ai-answers-tab-settings')!.click());
     // The settings name engines the same way (each "Reach through" row, the default engine's options).
     expect(all('ai-answers-engine-note-chatgpt')[0]!.closest('li')!.querySelector('span')!.textContent).toBe(`OpenAI web search · ${AI_ANSWERS_VIEW_TEXT.viaLabel}`);
     expect([...q<HTMLSelectElement>('ai-answers-default-engine')!.options].map((option) => option.textContent)).toEqual([AI_ANSWERS_VIEW_TEXT.noDefaultEngine, 'Perplexity', 'OpenAI web search', 'Google AI Mode']);
@@ -336,8 +376,8 @@ describe('the AI answers sheet', () => {
     expect(q('ai-answers-confirm')!.textContent).toContain(AI_SEARCH_ENGINE_LABELS.chatgpt);
     expect(q('ai-answer-meta')!.textContent).toContain(AI_SEARCH_ENGINE_LABELS.chatgpt);
     // The list row names the engine only.
-    expect(q('ai-answers-pick')!.textContent).toContain('OpenAI web search · ');
-    expect(q('ai-answers-pick')!.textContent).not.toContain('ChatGPT app');
+    expect(q('ai-answers-row')!.textContent).toContain('OpenAI web search');
+    expect(q('ai-answers-row')!.textContent).not.toContain('ChatGPT app');
   });
 
   test('ai-answers-view-shows-cost-note-first', async () => {
@@ -409,6 +449,7 @@ describe('the AI answers sheet', () => {
     await act(async () => q('ai-answers-delete-all-confirm')!.click());
     expect(ipcMock.deleteAll).toHaveBeenCalledTimes(1);
     // The retention select: a longer one is saved at once.
+    await act(async () => q('ai-answers-tab-settings')!.click());
     const retention = q<HTMLSelectElement>('ai-answers-retention')!;
     expect([...retention.options].map((option) => option.textContent)).toEqual(Object.values(AI_ANSWER_RETENTION_LABELS));
     const choose = (value: string) =>
@@ -434,6 +475,72 @@ describe('the AI answers sheet', () => {
     expect(ipcMock.setRetention).toHaveBeenCalledWith({ retention: 'off' });
   });
 
+  test('ai-answers-opens-in-place', async () => {
+    ipcMock.list.mockResolvedValue({ rows: [{ ...SUMMARY, id: 9, query: 'newest' }, SUMMARY], more: false, total: 2 });
+    ipcMock.get.mockImplementation(async ({ id }: { id: number }) => ({ ...RECORD, id, query: id === 9 ? 'newest' : RECORD.query }));
+    await show(view());
+    const picks = () => all('ai-answers-pick');
+    // The newest is open, in the row after its question.
+    expect(picks().map((pick) => pick.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+    expect(q('ai-answer')!.closest('tr')!.previousElementSibling).toBe(all('ai-answers-row')[0]);
+    expect(q('ai-answer')!.closest('tr')!.id).toBe(picks()[0]!.getAttribute('aria-controls'));
+    // Another question opens its own; one answer at a time.
+    await act(async () => picks()[1]!.click());
+    expect(picks().map((pick) => pick.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+    expect(all('ai-answer')).toHaveLength(1);
+    expect(q('ai-answer')!.closest('tr')!.previousElementSibling).toBe(all('ai-answers-row')[1]);
+    // Gone from the list (a shorter retention deleted it), it closes on the next read.
+    ipcMock.list.mockResolvedValue({ rows: [{ ...SUMMARY, id: 9, query: 'newest' }], more: false, total: 1 });
+    await act(async () => q('ai-answers-refresh')!.click());
+    expect(picks()).toHaveLength(1);
+    expect(q('ai-answer')).toBeNull();
+    ipcMock.list.mockResolvedValue({ rows: [{ ...SUMMARY, id: 9, query: 'newest' }, SUMMARY], more: false, total: 2 });
+    await act(async () => q('ai-answers-refresh')!.click());
+    await act(async () => picks()[1]!.click());
+    expect(q('ai-answer')).not.toBeNull();
+    // Its question closes it.
+    await act(async () => picks()[1]!.click());
+    expect(q('ai-answer')).toBeNull();
+    expect(picks().map((pick) => pick.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
+  });
+
+  test('ai-answers-settings-view', async () => {
+    await show(view(true));
+    expect(q('ai-answers-tab-answers')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q('ai-answers-retention')).toBeNull();
+    await act(async () => type(q<HTMLInputElement>('ai-answers-query')!, 'green tea'));
+    await act(async () => q('ai-answers-tab-settings')!.click());
+    expect(q('ai-answers-tab-settings')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q('ai-answers-retention')).not.toBeNull();
+    expect(q('ai-answers-query')!.closest('[hidden]')).not.toBeNull();
+    // Back: what was typed is still there.
+    await act(async () => q('ai-answers-tab-answers')!.click());
+    expect(q('ai-answers-retention')).toBeNull();
+    expect(q<HTMLInputElement>('ai-answers-query')!.value).toBe('green tea');
+    expect(q('ai-answers-query')!.closest('[hidden]')).toBeNull();
+    // Opened again, for a question: Answers shows, the question focused.
+    await act(async () => q('ai-answers-tab-settings')!.click());
+    const { openAiAnswers } = await import('../components/ai-answers/ai-answers-sheet');
+    await act(async () => openAiAnswers({ focus: 'ask' }));
+    for (let i = 0; i < 3; i++) await act(async () => undefined);
+    expect(q('ai-answers-tab-answers')!.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(q('ai-answers-query'));
+  });
+
+  test('ai-answers-enter-asks-first', async () => {
+    await show(view(true), 'ask');
+    const form = q<HTMLInputElement>('ai-answers-query')!.form!;
+    // Nothing typed: Enter asks nothing.
+    await act(async () => form.requestSubmit());
+    expect(q('ai-answers-confirm')).toBeNull();
+    await act(async () => type(q<HTMLInputElement>('ai-answers-query')!, 'green tea'));
+    // Enter submits the form: twice still only asks.
+    await act(async () => form.requestSubmit());
+    await act(async () => form.requestSubmit());
+    expect(q('ai-answers-confirm')).not.toBeNull();
+    expect(ipcMock.run).not.toHaveBeenCalled();
+  });
+
   test('ai-answers-kept-status', async () => {
     // Not kept with retention off: "Shown, not kept"; not kept otherwise: it could not be kept.
     ipcMock.run.mockResolvedValue({ status: 'ok', answer: { ...RECORD, id: null, origin: 'view', query: 'green tea' } });
@@ -454,5 +561,9 @@ describe('the AI answers sheet', () => {
     // The unkept answer shows, with no Delete.
     expect(q('ai-answer-query')!.textContent).toContain('green tea');
     expect(q('ai-answer-delete')).toBeNull();
+    // It is no kept answer: a row of its own on top, not counted.
+    expect(all('ai-answers-row')).toHaveLength(2);
+    expect(all('ai-answers-row')[0]!.textContent).toContain('green tea');
+    expect(q('ai-answers-headline')!.textContent).toBe('Cited in 1 of 1 answer');
   });
 });

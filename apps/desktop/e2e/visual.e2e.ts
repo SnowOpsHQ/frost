@@ -1106,16 +1106,18 @@ test.describe('crawl and AI answers runs', () => {
     await paletteSheet('Show site crawl', 'crawl.show', 'crawl-view');
     await expect(page.getByTestId('crawl-start')).toBeEnabled();
     await page.getByTestId('crawl-start-url').fill(`${ORIGIN}/guide`);
+    await page.getByTestId('crawl-options').click();
     await page.getByTestId('crawl-scope').selectOption('host');
     await page.getByTestId('crawl-interval').selectOption(String(CRAWL_INTERVAL_MS.min));
+    await page.getByTestId('crawl-options').click();
     await page.getByTestId('crawl-start').click();
     const run = page.getByTestId('crawl-run');
     await expect(run).toHaveCount(1);
     await expect(run.getByTestId('crawl-run-state')).toHaveText('Done', { timeout: RUN_WAIT });
     await expect(page.getByTestId('crawl-tab-pages')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('crawl-page')).toHaveCount(3, { timeout: RUN_WAIT });
-    // The runs section at the top of the sheet's scroller: the run card, the Pages and Site structure segments, the table.
-    await capture('crawl-sheet-run', { scroll: { selector: '.help-body', into: '.crawl-section:has(#crawl-runs-title)' } });
+    // The start line, the run's result, its filters and the table: the whole sheet from its top.
+    await capture('crawl-sheet-run');
     await page.getByTestId('crawl-view-close').click();
     await expect(page.getByTestId('crawl-view')).toHaveCount(0);
   });
@@ -1158,8 +1160,8 @@ test.describe('crawl and AI answers runs', () => {
     await page.getByTestId('ai-answers-watch').fill(AI_FIXTURE_WATCHED_DOMAIN);
     await expect(shown.locator('[data-testid="ai-answer-domain"][data-watched="true"]')).toHaveCount(1);
     expect(fake.refused).toEqual([]);
-    // From the Answers section down: the picks, the answer card with both its citations whole (the watched one marked).
-    await capture('ai-answers-sheet-answers', { scroll: { selector: '.help-body', into: '.ai-answers-section:has(#ai-answers-list-title)' } });
+    // The headline, the table with the newest answer open (the watched source marked), asking at the foot.
+    await capture('ai-answers-sheet-answers');
     await page.getByTestId('ai-answers-view-close').click();
     await expect(page.getByTestId('ai-answers-view')).toHaveCount(0);
   });

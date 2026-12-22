@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AI_ANSWER_RETENTION_LABELS, AI_ANSWER_RETENTIONS, AI_ANSWERS_LIMITS, AI_ANSWERS_VIEW_TEXT as TEXT, aiAnswerRetentionDeletes, type AiAnswerRetention } from '@app/specs/ai-answers.spec';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
 import type { AiAnswerRecord, AiAnswerSummary, AiAnswersView } from '@app/specs/ai-answers.schema';
 import { AI_SEARCH_VIA_SETTINGS, type AiSearchEngine, type AiSearchViaSetting } from '@app/specs/ai-search.spec';
 import { aiAnswersPaletteSources } from '../../ai-answers-palette';
-import { askControl, engineCaveat, engineChoices, engineLabel, engineNote, engineShortLabel, engineToAsk, openInTab, runAnswerText, settingResultText, sourcesText, viaChoiceDisabled, watchedDomainOf, whenText } from '../../ai-answers-view';
+import { askControl, citationRows, citedHeadline, engineCaveat, engineChoices, engineLabel, engineNote, engineShortLabel, engineToAsk, marksShown, openInTab, positionText, runAnswerText, settingResultText, sourceMarks, sourcesText, viaChoiceDisabled, watchedDomainOf, whenText } from '../../ai-answers-view';
 import { useSeqChange } from '../../hooks/useSeqChange';
+import { ChevronIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { closeScreenshotEditor, onScreenshotEditorOpened } from '../../screenshot-editor';
@@ -20,13 +21,15 @@ import '../../ai-answers.css';
 
 // The AI answers sheet (Phase 12 Task 9, SL-046/084; acceptance `ai-answers.feature.md`, Renderer; plan
 // Decision 9). Over the page column like the Help sheets (one sheet at a time), it holds:
-// - "Ask AI engines": a question and an engine (the default, or one main says is usable), the cost note
+// - its header chooses Answers or Settings;
+// - "Ask AI engines", at the foot of Answers: a question and an engine (the default, or one main says is usable), the cost note
 //   (`DATA_SPEND_NOTE`) always shown, and Ask, which asks first (the note again, the engine, Send or Cancel).
 //   Only Send calls main (`aiAnswers.run`): a user action, no approval card. Main refuses anyway while the
 //   engine's provider is gated off (as shipped: `LEGAL_GATE_NOTE`), and Ask is disabled with that note.
-// - the kept answers (newest first, paged) and the chosen one (`AiAnswer.tsx`, inert text), a watched
-//   domain (by default the active tab's registrable domain) marked in its sources, Delete and Delete all
-//   (each asks first), the note that an answer inside a chat follows the chat's retention;
+// - the kept answers (newest first, paged) as a table under how many of them cite the watched domain (by
+//   default the active tab's registrable domain): each with its sources in order, that domain's marked, and
+//   the chosen one open under its question (`AiAnswer.tsx`, inert text); Delete and Delete all (each asks
+//   first), the note that an answer inside a chat follows the chat's retention;
 // - settings: the retention, each engine's via (`api` or off; `api` disabled while its gate is closed) and
 //   the default engine.
 // Everything from an engine is React text; links open only through "Open in tab".
@@ -37,14 +40,17 @@ import.meta.hot?.dispose(unregisterPaletteActions);
 
 type Shown = Omit<AiAnswerRecord, 'id'> & { readonly id: number | null };
 
-function AskForm({ view, focusSeq, say, onAnswer }: { readonly view: AiAnswersView | null; readonly focusSeq: number | null; readonly say: (text: string | null) => void; readonly onAnswer: (answer: Shown) => void }) {
+function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: AiAnswersView | null; /** Answers is the view shown (a hidden field takes no focus). */ readonly visible: boolean; readonly focusSeq: number | null; readonly say: (text: string | null) => void; readonly onAnswer: (answer: Shown) => void }) {
   const [query, setQuery] = useState('');
   const [engine, setEngine] = useState<AiSearchEngine | ''>('');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  /** The request whose focus was given: a look at the settings and back asks for none. */
+  const focused = useRef<number | null>(null);
   const noteId = useId();
   const caveatId = useId();
+  const costId = useId();
   const control = askControl(view, engine, query);
   const choices = engineChoices(view);
   const asked = engineToAsk(view, engine);
@@ -52,8 +58,10 @@ function AskForm({ view, focusSeq, say, onAnswer }: { readonly view: AiAnswersVi
   const caveat = engineCaveat(asked);
   // After the frame's own focus (its heading): parents' effects run after their children's.
   useEffect(() => {
-    if (focusSeq !== null) queueMicrotask(() => input.current?.focus());
-  }, [focusSeq]);
+    if (focusSeq === null || !visible || focused.current === focusSeq) return;
+    focused.current = focusSeq;
+    queueMicrotask(() => input.current?.focus());
+  }, [focusSeq, visible]);
   const send = async () => {
     setConfirming(false);
     if (control.disabled || busy) return;
@@ -65,66 +73,59 @@ function AskForm({ view, focusSeq, say, onAnswer }: { readonly view: AiAnswersVi
     else say(runAnswerText(answer));
   };
   return (
-    <section className="ai-answers-section" aria-labelledby="ai-answers-ask-title">
-      <h2 className="ai-answers-section-title" id="ai-answers-ask-title">
-        {TEXT.askTitle}
-      </h2>
-      <div className="ai-answers-form">
-        <label className="ai-answers-field ai-answers-field-wide">
-          <span>{TEXT.queryLabel}</span>
-          <input
-            ref={input}
-            className="ai-answers-input"
-            data-testid="ai-answers-query"
-            type="text"
-            maxLength={AI_ANSWERS_LIMITS.maxQueryChars}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setConfirming(false);
-            }}
-          />
-        </label>
-        <label className="ai-answers-field">
-          <span>{TEXT.engineLabel}</span>
-          <select
-            className="ai-answers-select"
-            data-testid="ai-answers-engine"
-            aria-describedby={caveat === null ? undefined : caveatId}
-            value={engine}
-            onChange={(event) => {
-              setEngine(event.target.value as AiSearchEngine | '');
-              setConfirming(false);
-            }}
-          >
-            <option value="">{TEXT.defaultEngineChoice}</option>
-            {choices.map((choice) => (
-              <option key={choice.engine} value={choice.engine} disabled={choice.disabled}>
-                {choice.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {caveat !== null ? (
-          <p className="ai-answers-note ai-answers-engine-caveat" id={caveatId} data-testid="ai-answers-engine-caveat">
-            {caveat}
-          </p>
-        ) : null}
-      </div>
-      <p className="ai-answers-note" data-testid="ai-answers-cost-note">
-        {TEXT.costNote}
-      </p>
-      <div className="ai-answers-row">
-        <button type="button" className="panel-button panel-button-primary" data-testid="ai-answers-ask" disabled={control.disabled} aria-describedby={noteId} aria-disabled={busy || undefined} onClick={() => {
-            // Busy (aria-disabled, still focusable): drawn disabled, so it asks nothing.
-            if (!busy) setConfirming(true);
-          }}>
+    <section className="ai-answers-foot" aria-label={TEXT.askTitle}>
+      <form
+        className="ai-answers-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          // Busy (aria-disabled, still focusable): drawn disabled, so it asks nothing.
+          if (!busy && !control.disabled) setConfirming(true);
+        }}
+      >
+        <input
+          ref={input}
+          className="ai-answers-input ai-answers-question"
+          data-testid="ai-answers-query"
+          type="text"
+          aria-label={TEXT.queryLabel}
+          placeholder={TEXT.queryPlaceholder}
+          maxLength={AI_ANSWERS_LIMITS.maxQueryChars}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setConfirming(false);
+          }}
+        />
+        <select
+          className="ai-answers-select"
+          data-testid="ai-answers-engine"
+          aria-label={TEXT.engineLabel}
+          aria-describedby={caveat === null ? undefined : caveatId}
+          value={engine}
+          onChange={(event) => {
+            setEngine(event.target.value as AiSearchEngine | '');
+            setConfirming(false);
+          }}
+        >
+          <option value="">{TEXT.defaultEngineChoice}</option>
+          {choices.map((choice) => (
+            <option key={choice.engine} value={choice.engine} disabled={choice.disabled}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="panel-button panel-button-primary" data-testid="ai-answers-ask" disabled={control.disabled} aria-describedby={`${noteId} ${costId}`} aria-disabled={busy || undefined}>
           <span>{TEXT.ask}</span>
         </button>
-        <p className="ai-answers-note" id={noteId} data-testid="ai-answers-ask-note">
-          {control.note}
+      </form>
+      {caveat !== null ? (
+        <p className="ai-answers-note" id={caveatId} data-testid="ai-answers-engine-caveat">
+          {caveat}
         </p>
-      </div>
+      ) : null}
+      <p className="ai-answers-note" id={noteId} data-testid="ai-answers-ask-note">
+        {control.note}
+      </p>
       {confirming && !control.disabled ? (
         <div className="ai-answers-confirm ai-answers-confirm-box" role="group" aria-label={TEXT.send} data-testid="ai-answers-confirm">
           <p className="ai-answers-note">
@@ -138,7 +139,67 @@ function AskForm({ view, focusSeq, say, onAnswer }: { readonly view: AiAnswersVi
           </button>
         </div>
       ) : null}
+      <p className="ai-answers-note" id={costId} data-testid="ai-answers-cost-note">
+        {TEXT.costNote}
+      </p>
     </section>
+  );
+}
+
+/** One answer as the table shows it: a kept one from the list, or the one shown that the list does not hold. */
+interface TableRow {
+  readonly id: number | null;
+  readonly query: string;
+  readonly engine: AiSearchEngine;
+  readonly createdAt: number;
+  readonly hosts: readonly string[];
+}
+
+function AnswerRow({ row, watched, open, onToggle, children }: { readonly row: TableRow; readonly watched: string | null; readonly open: boolean; readonly onToggle: () => void; /** The answer itself, while open. */ readonly children: ReactNode }) {
+  const answerId = useId();
+  const marks = sourceMarks(row.hosts, watched);
+  const { marks: drawn, left } = marksShown(marks);
+  const position = positionText(marks, watched);
+  const cites = marks.some((mark) => mark.watched);
+  return (
+    <>
+      <tr className="ai-answers-row-main" data-testid="ai-answers-row" data-open={open}>
+        <th scope="row">
+          <button type="button" className="ai-answers-pick" data-testid="ai-answers-pick" aria-expanded={open} aria-controls={open ? answerId : undefined} data-watched={cites ? 'true' : undefined} onClick={onToggle}>
+            <bdi className="ai-answers-pick-query" dir="auto" title={row.query}>
+              {row.query}
+            </bdi>
+            {cites ? <span className="visually-hidden">{` (cites ${watched}, ${TEXT.watched})`}</span> : null}
+          </button>
+        </th>
+        <td>
+          {engineShortLabel(row.engine)}
+          <span className="ai-answers-when">{whenText(row.createdAt)}</span>
+        </td>
+        <td className="ai-answers-sources">
+          <span className="visually-hidden">{sourcesText(marks.length)}</span>
+          <span className="ai-answers-marks" aria-hidden="true">
+            {drawn.map((mark) => (
+              <span key={mark.n} className="ai-answer-mark" data-watched={mark.watched ? 'true' : undefined}>
+                {mark.n}
+              </span>
+            ))}
+            {left > 0 ? `+${left}` : null}
+          </span>
+        </td>
+        <td className="ai-answers-position" data-testid="ai-answers-position">
+          {position ?? '—'}
+        </td>
+        <td className="ai-answers-chevron">
+          <ChevronIcon />
+        </td>
+      </tr>
+      {open ? (
+        <tr className="ai-answers-row-open" id={answerId}>
+          <td colSpan={5}>{children}</td>
+        </tr>
+      ) : null}
+    </>
   );
 }
 
@@ -162,7 +223,7 @@ function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; 
       <h2 className="ai-answers-section-title" id="ai-answers-settings-title">
         {TEXT.settingsTitle}
       </h2>
-      <div className="ai-answers-form">
+      <div className="ai-answers-settings-form">
         <label className="ai-answers-field">
           <span>{TEXT.retentionLabel}</span>
           <select
@@ -243,6 +304,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   const [status, setStatus] = useState<string | null>(null);
   const [watch, setWatch] = useState('');
   const [confirmingAll, setConfirmingAll] = useState(false);
+  const [panel, setPanel] = useState<'answers' | 'settings'>('answers');
   const latestOnOpen = useRef(onOpen);
   latestOnOpen.current = onOpen;
   const latestTabUrl = useRef(tab?.url);
@@ -268,7 +330,11 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     return page;
   }, []);
 
-  const reloadView = useCallback(() => void aiAnswersActions.view().then(setView), []);
+  /** Read again by hand, or after a setting that may have deleted some: an open answer no longer listed closes. */
+  const refresh = async () => {
+    const page = await load();
+    if (page !== undefined) setShown((was) => (was === null || was.id === null || page.rows.some((row) => row.id === was.id) ? was : null));
+  };
 
   // Each open request: the other sheets close (one at a time); the answers are read again.
   useEffect(() => {
@@ -283,6 +349,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     latestOnOpen.current();
     setStatus(null);
     setConfirmingAll(false);
+    setPanel('answers');
     setWatch(watchedDomainOf(latestTabUrl.current) ?? '');
     void load().then((page) => {
       const newest = page?.rows[0];
@@ -332,85 +399,114 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   };
 
   if (!open) return null;
+  const table: TableRow[] = rows.map(({ id, query, engine, createdAt, citedHosts }) => ({ id, query, engine, createdAt, hosts: citedHosts }));
+  // The answer shown but not in the list yet (not kept, or newer than the list) has a row of its own on top.
+  if (shown !== null && (shown.id === null || shown.id > (rows[0]?.id ?? 0))) table.unshift({ id: shown.id, query: shown.query, engine: shown.engine, createdAt: shown.createdAt, hosts: citationRows(shown.citations, null).map((row) => row.host) });
   return (
-    <HelpSheetFrame testId="ai-answers-view" title={TEXT.title} closeLabel={TEXT.close} focusSeq={request?.focus === 'ask' ? -1 : (request?.seq ?? 0)} onClose={closeAiAnswers}>
+    <HelpSheetFrame
+      testId="ai-answers-view"
+      title={TEXT.title}
+      closeLabel={TEXT.close}
+      focusSeq={request?.focus === 'ask' ? -1 : (request?.seq ?? 0)}
+      onClose={closeAiAnswers}
+      actions={
+        <div className="seo-segmented ai-answers-tabs" role="group" aria-label="View">
+          <button type="button" className="seo-segment" data-testid="ai-answers-tab-answers" aria-pressed={panel === 'answers'} onClick={() => setPanel('answers')}>
+            {TEXT.answersTitle}
+          </button>
+          <button type="button" className="seo-segment" data-testid="ai-answers-tab-settings" aria-pressed={panel === 'settings'} onClick={() => setPanel('settings')}>
+            {TEXT.settingsTitle}
+          </button>
+        </div>
+      }
+    >
       <div className="ai-answers">
         <p className="ai-answers-status" role="status" aria-live="polite" data-testid="ai-answers-status">
           {status}
         </p>
-        <AskForm
-          view={view}
-          focusSeq={request?.focus === 'ask' ? request.seq : null}
-          say={setStatus}
-          onAnswer={(answer) => {
-            setShown(answer);
-            if (answer.id === null) setStatus(view?.retention === 'off' ? TEXT.shownNotKept : TEXT.notKept);
-            void load();
-          }}
-        />
-        <section className="ai-answers-section" aria-labelledby="ai-answers-list-title">
-          <div className="ai-answers-row ai-answers-row-spread">
-            <h2 className="ai-answers-section-title" id="ai-answers-list-title">
-              {TEXT.answersTitle} {total > 0 ? `(${total})` : null}
-            </h2>
-            <label className="ai-answers-field ai-answers-field-inline">
-              <span>{TEXT.watchLabel}</span>
-              <input className="ai-answers-input" data-testid="ai-answers-watch" type="text" maxLength={AI_ANSWERS_LIMITS.maxDomainChars} placeholder={TEXT.watchPlaceholder} value={watch} onChange={(event) => setWatch(event.target.value)} />
-            </label>
-          </div>
-          <p className="ai-answers-note" data-testid="ai-answers-chat-retention-note">
-            {TEXT.chatRetentionNote}
-          </p>
-          {view !== null && rows.length === 0 ? <p className="ai-answers-note">{TEXT.noAnswers}</p> : null}
-          <div className="ai-answers-split">
-            {rows.length > 0 ? (
-              <ul className="ai-answers-list" aria-label={TEXT.answersTitle}>
-                {rows.map((row) => (
-                  <li key={row.id}>
-                    <button type="button" className="ai-answers-pick" aria-pressed={shown?.id === row.id} data-testid="ai-answers-pick" data-watched={watched !== null && row.citedDomains.includes(watched) ? 'true' : undefined} onClick={() => void show(row.id)}>
-                      <bdi className="ai-answers-pick-query" dir="auto">
-                        {row.query}
-                      </bdi>
-                      <span className="ai-answers-note">
-                        {engineShortLabel(row.engine)} · {whenText(row.createdAt)} · {sourcesText(row.citationCount)}
-                      </span>
-                      {watched !== null && row.citedDomains.includes(watched) ? <span className="visually-hidden">{` (cites ${watched}, ${TEXT.watched})`}</span> : null}
-                    </button>
-                  </li>
-                ))}
-                {more ? (
-                  <li>
-                    <button type="button" className="panel-button" data-testid="ai-answers-more" onClick={() => void showMore()}>
-                      <span>{TEXT.more}</span>
-                    </button>
-                  </li>
-                ) : null}
-              </ul>
+        <div className="ai-answers-panel" hidden={panel !== 'answers'}>
+          <section className="ai-answers-section" aria-labelledby="ai-answers-list-title">
+            <div className="ai-answers-row ai-answers-row-spread">
+              <h2 className="ai-answers-headline" id="ai-answers-list-title" data-testid="ai-answers-headline">
+                {view === null ? TEXT.answersTitle : citedHeadline(rows, { more, total }, watched)}
+              </h2>
+              <label className="ai-answers-field ai-answers-field-inline">
+                <span>{TEXT.watchLabel}</span>
+                <input className="ai-answers-input" data-testid="ai-answers-watch" type="text" maxLength={AI_ANSWERS_LIMITS.maxDomainChars} placeholder={TEXT.watchPlaceholder} value={watch} onChange={(event) => setWatch(event.target.value)} />
+              </label>
+            </div>
+            {table.length > 0 ? (
+              <table className="ai-answers-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{TEXT.queryLabel}</th>
+                    <th scope="col">{TEXT.engineLabel}</th>
+                    <th scope="col" className="ai-answers-sources">
+                      {TEXT.sourcesColumn}
+                    </th>
+                    <th scope="col">{TEXT.positionColumn}</th>
+                    <td />
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.map((row) => {
+                    const isOpen = shown !== null && shown.id === row.id;
+                    return (
+                      <AnswerRow key={row.id ?? 'unkept'} row={row} watched={watched} open={isOpen} onToggle={() => (isOpen ? setShown(null) : row.id !== null && void show(row.id))}>
+                        {isOpen ? <AiAnswer answer={shown} watched={watched} onOpenUrl={openUrl} onDelete={shown.id === null ? undefined : () => void deleteOne(shown.id!)} /> : null}
+                      </AnswerRow>
+                    );
+                  })}
+                </tbody>
+              </table>
             ) : null}
-            {shown !== null ? <AiAnswer key={shown.id ?? 'unkept'} answer={shown} watched={watched} onOpenUrl={openUrl} onDelete={shown.id === null ? undefined : () => void deleteOne(shown.id!)} /> : null}
-          </div>
-          <div className="ai-answers-row">
-            <button type="button" className="panel-button" data-testid="ai-answers-refresh" onClick={() => void load()}>
-              <span>{TEXT.refresh}</span>
-            </button>
-            {confirmingAll ? (
-              <span className="ai-answers-confirm" role="group" aria-label={TEXT.deleteAllConfirm} data-testid="ai-answers-delete-all-confirm-row">
-                <span className="ai-answers-note">{TEXT.deleteAllConfirm}</span>
-                <button type="button" className="panel-button ai-answers-danger" data-testid="ai-answers-delete-all-confirm" onClick={() => void deleteAll()}>
+            {more ? (
+              <div className="ai-answers-row">
+                <button type="button" className="panel-button" data-testid="ai-answers-more" onClick={() => void showMore()}>
+                  <span>{TEXT.more}</span>
+                </button>
+                <span className="ai-answers-note">
+                  {rows.length} of {total}
+                </span>
+              </div>
+            ) : null}
+            <div className="ai-answers-row ai-answers-keeping">
+              <p className="ai-answers-note" data-testid="ai-answers-chat-retention-note">
+                {TEXT.chatRetentionNote}
+              </p>
+              <button type="button" className="panel-button" data-testid="ai-answers-refresh" onClick={() => void refresh()}>
+                <span>{TEXT.refresh}</span>
+              </button>
+              {confirmingAll ? (
+                <span className="ai-answers-confirm" role="group" aria-label={TEXT.deleteAllConfirm} data-testid="ai-answers-delete-all-confirm-row">
+                  <span className="ai-answers-note">{TEXT.deleteAllConfirm}</span>
+                  <button type="button" className="panel-button ai-answers-danger" data-testid="ai-answers-delete-all-confirm" onClick={() => void deleteAll()}>
+                    <span>{TEXT.deleteAll}</span>
+                  </button>
+                  <button type="button" className="panel-button" data-testid="ai-answers-delete-all-keep" onClick={() => setConfirmingAll(false)}>
+                    <span>{TEXT.keep}</span>
+                  </button>
+                </span>
+              ) : (
+                <button type="button" className="panel-button ai-answers-danger" data-testid="ai-answers-delete-all" disabled={total === 0} onClick={() => setConfirmingAll(true)}>
                   <span>{TEXT.deleteAll}</span>
                 </button>
-                <button type="button" className="panel-button" data-testid="ai-answers-delete-all-keep" onClick={() => setConfirmingAll(false)}>
-                  <span>{TEXT.keep}</span>
-                </button>
-              </span>
-            ) : (
-              <button type="button" className="panel-button" data-testid="ai-answers-delete-all" disabled={total === 0} onClick={() => setConfirmingAll(true)}>
-                <span>{TEXT.deleteAll}</span>
-              </button>
-            )}
-          </div>
-        </section>
-        <Settings view={view} reload={reloadView} say={setStatus} />
+              )}
+            </div>
+          </section>
+          <AskForm
+            view={view}
+            visible={panel === 'answers'}
+            focusSeq={request?.focus === 'ask' ? request.seq : null}
+            say={setStatus}
+            onAnswer={(answer) => {
+              setShown(answer);
+              if (answer.id === null) setStatus(view?.retention === 'off' ? TEXT.shownNotKept : TEXT.notKept);
+              void load();
+            }}
+          />
+        </div>
+        {panel === 'settings' ? <Settings view={view} reload={() => void refresh()} say={setStatus} /> : null}
       </div>
     </HelpSheetFrame>
   );
