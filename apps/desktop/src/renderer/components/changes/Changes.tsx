@@ -1,28 +1,29 @@
 import { useSheetStatus } from '../seo/sheet-status';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { DIFF_FIELD_LABELS, DIFF_REGION_LABELS, type Change, type SnapshotDiff } from '@app/specs/capture.spec';
 import { CAPTURE_REFUSAL_MESSAGES, type CaptureAnswer, type HistoryCursor, type HistoryVersion } from '@app/specs/changes.spec';
 import type { TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
-import { changesPaletteSources, onPageCaptured } from '../../changes-palette';
+import { capturePageAt, changesPaletteSources, onPageCaptured } from '../../changes-palette';
 import {
   CHANGE_KIND_LABELS,
   FIRST_HISTORY_GOAL,
   MAX_HISTORY_READS,
   REGION_LINKS_MIN,
+  VERSIONS_SHOWN,
   canCapture,
   captureCountText,
   countBadge,
   captureInput,
   captureOutcomeKind,
   captureOutcomeText,
-  changeParts,
+  changesText,
   compareFrom,
   contextLabel,
+  diffRows,
   groupByLane,
-  groupChangesByRegion,
   historyGoalMet,
   historyReadLimit,
   mergeHistory,
@@ -35,18 +36,21 @@ import {
   unchangedRegions,
   versionSummaryText,
   versionsBetween,
+  windowStart,
+  type ChangeParts,
   type HistoryGoal,
   type Lane,
 } from '../../changes-view';
 import { ChevronIcon, ReloadIcon } from '../../icons';
 import { ipc } from '../../ipc';
+import { samePage } from '../../page-identity';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
 import { captureProject, useCaptureProject } from './capture-project';
 import { CaptureGlyph, ChangesIcon } from './changes-icons';
 import { PageScreenshots, startScreenshot } from './Screenshots';
 import { useProjectsGeneration } from './projects-sheet';
-import { useFocusNext } from './focus-next';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import '../../changes-panel.css';
 
 // The Changes panel (acceptance `changes-panel.feature.md`): the current page's captured versions,
@@ -86,7 +90,7 @@ function Text({ value, testId }: { readonly value: string; readonly testId?: str
 
 function Hint({ testId, title, message }: { readonly testId: string; readonly title: string; readonly message: string }) {
   return (
-    <div className="seo-hint changes-hint" data-testid={testId}>
+    <div className="seo-hint changes-hint" data-testid={testId} tabIndex={-1}>
       <span className="seo-hint-art" aria-hidden="true">
         <ChangesIcon className="panel-art" />
       </span>
@@ -145,6 +149,8 @@ function useHistory(url: string) {
     goal.current = next;
     setGeneration((n) => n + 1);
   }, []);
+  /** Asks again for what could not be read. */
+  const retry = () => setGeneration((n) => n + 1);
   const loadMore = () => {
     if (state.status !== 'ready' || state.next === null || state.loadingMore) return;
     const { next } = state;
@@ -156,55 +162,89 @@ function useHistory(url: string) {
       .then((answer) => settle((current) => ({ ...current, versions: mergeHistory(current.versions, answer.versions), next: answer.next, loadingMore: false })))
       .catch(() => settle((current) => ({ ...current, loadingMore: false, moreFailed: true })));
   };
-  return { state, reload, loadMore };
+  return { state, reload, retry, loadMore };
 }
 
-/** Moves focus between the versions with the arrow keys, Home and End (Enter and Space select: they are buttons). */
-function onVersionKey(event: KeyboardEvent<HTMLOListElement>): void {
-  const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('.changes-version')];
-  const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-  if (at < 0) return;
-  const last = buttons.length - 1;
-  const to = { ArrowDown: Math.min(at + 1, last), ArrowUp: Math.max(at - 1, 0), Home: 0, End: last }[event.key];
-  if (to === undefined) return;
-  event.preventDefault();
-  buttons[to]!.focus();
-}
-
-function VersionList({ versions, label, selected, onSelect }: { readonly versions: readonly HistoryVersion[]; readonly label: string; readonly selected: string; readonly onSelect: (versionId: string) => void }) {
+/** The listed versions, at most `VERSIONS_SHOWN` of them drawn; `children` follow the last one listed. */
+function VersionList({ versions, label, selected, onSelect, children }: { readonly versions: readonly HistoryVersion[]; readonly label: string; readonly selected: string; readonly onSelect: (versionId: string) => void; readonly children: ReactNode }) {
+  const list = useRef<HTMLOListElement>(null);
+  const selectedAt = versions.findIndex((version) => version.versionId === selected);
+  const [wanted, setWanted] = useState(() => windowStart(versions.length, selectedAt, 0));
+  // A list read again can be shorter.
+  const start = windowStart(versions.length, wanted, wanted);
+  const shown = versions.slice(start, start + VERSIONS_SHOWN);
+  const older = versions.length - start - shown.length;
+  // Tab reaches the list once: on the selected version, or the first one drawn.
+  const tabStop = shown.some((version) => version.versionId === selected) ? selected : shown[0]?.versionId;
+  /** The version the keys go to, focused once it is drawn. */
+  const going = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (going.current === null) return;
+    list.current?.querySelector<HTMLElement>(`[data-version-id="${going.current}"]`)?.focus();
+    going.current = null;
+  });
+  /** Moves focus between the versions with the arrow keys, Home and End (Enter and Space select: they are buttons). */
+  const onKeyDown = (event: KeyboardEvent<HTMLOListElement>) => {
+    const at = versions.findIndex((version) => version.versionId === (document.activeElement as HTMLElement | null)?.dataset.versionId);
+    if (at < 0) return;
+    const last = versions.length - 1;
+    const to = { ArrowDown: Math.min(at + 1, last), ArrowUp: Math.max(at - 1, 0), Home: 0, End: last }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = windowStart(versions.length, to, start);
+    if (next === start) event.currentTarget.querySelectorAll<HTMLElement>('.changes-version')[to - start]!.focus();
+    else {
+      going.current = versions[to]!.versionId;
+      setWanted(next);
+    }
+  };
   return (
-    <ol className="changes-versions" aria-label={label} onKeyDown={onVersionKey}>
-      {versions.map((version) => {
-        const isSelected = version.versionId === selected;
-        return (
-          <li key={version.versionId}>
-            <button
-              type="button"
-              className="changes-version"
-              data-testid="changes-version"
-              data-version-id={version.versionId}
-              data-selected={isSelected}
-              aria-pressed={isSelected}
-              // Roving: Tab reaches the list once (on the selected version); the arrows move within it.
-              tabIndex={isSelected ? 0 : -1}
-              onClick={() => onSelect(version.versionId)}
-            >
-              <span className="changes-version-head">
-                <span className="changes-version-time" data-testid="changes-version-time">
-                  {versionTime(version.createdAt)}
+    <>
+      {start > 0 ? (
+        <button type="button" className="seo-action changes-load-more" data-testid="changes-newer" onClick={() => setWanted(Math.max(0, start - VERSIONS_SHOWN))}>
+          {formatCount(start)} newer
+        </button>
+      ) : null}
+      <ol ref={list} className="changes-versions" aria-label={label} onKeyDown={onKeyDown}>
+        {shown.map((version, i) => {
+          const isSelected = version.versionId === selected;
+          return (
+            <li key={version.versionId} aria-posinset={start + i + 1} aria-setsize={versions.length}>
+              <button
+                type="button"
+                className="changes-version"
+                data-testid="changes-version"
+                data-version-id={version.versionId}
+                data-selected={isSelected}
+                aria-pressed={isSelected}
+                // Roving: the arrows move within the list.
+                tabIndex={version.versionId === tabStop ? 0 : -1}
+                onClick={() => onSelect(version.versionId)}
+              >
+                <span className="changes-version-head">
+                  <span className="changes-version-time" data-testid="changes-version-time">
+                    {versionTime(version.createdAt)}
+                  </span>
+                  <span className="changes-version-count" data-testid="changes-version-count">
+                    {captureCountText(version.captureCount)}
+                  </span>
                 </span>
-                <span className="changes-version-count" data-testid="changes-version-count">
-                  {captureCountText(version.captureCount)}
+                <span className="changes-version-summary" data-testid="changes-version-summary" data-first={version.parentVersionId === null}>
+                  {versionSummaryText(version)}
                 </span>
-              </span>
-              <span className="changes-version-summary" data-testid="changes-version-summary" data-first={version.parentVersionId === null}>
-                {versionSummaryText(version)}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ol>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {older > 0 ? (
+        <button type="button" className="seo-action changes-load-more" data-testid="changes-older" onClick={() => setWanted(start + VERSIONS_SHOWN)}>
+          {formatCount(older)} older
+        </button>
+      ) : (
+        children
+      )}
+    </>
   );
 }
 
@@ -241,6 +281,10 @@ function VersionPoint({ version, side, alone, open, onToggle, buttonRef }: { rea
   );
 }
 
+/**
+ * The line: the two versions compared, and Save version (`save`) as its next point, which stays the same control
+ * whatever lane or versions the line shows (`null`: none yet).
+ */
 function Timeline({
   lane,
   from,
@@ -250,24 +294,34 @@ function Timeline({
   more,
   save,
 }: {
-  readonly lane: Lane;
+  readonly lane: Lane | null;
   readonly from: HistoryVersion | null;
-  readonly to: HistoryVersion;
+  readonly to: HistoryVersion | null;
   readonly onSelect: (versionId: string) => void;
   readonly onCompare: (versionId: string) => void;
-  readonly more: Extract<HistoryState, { status: 'ready' }> & { readonly load: () => void };
+  readonly more: { readonly state: HistoryState; readonly load: () => void };
   readonly save: ReactNode;
 }) {
-  const [open, setOpen] = useState<Side | null>(null);
+  // Which point's versions are open, and in which lane: another lane's are closed.
+  const [opened, setOpened] = useState<{ readonly lane: string; readonly side: Side } | null>(null);
   const before = useRef<HTMLButtonElement>(null);
   const after = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
+  if (lane === null || to === null)
+    return (
+      <div className="changes-timeline">
+        <div className="changes-line" data-alone="none">
+          {null}
+          {null}
+          {save}
+        </div>
+      </div>
+    );
+  const open = opened?.lane === lane.key ? opened.side : null;
   // The list's versions are Before's while its point has them, else After's.
   const side: Side = open === 'before' && from !== null ? 'before' : 'after';
-  const toggle = (which: Side) => setOpen((now) => (now === which ? null : which));
+  const toggle = (which: Side) => setOpened(open === which ? null : { lane: lane.key, side: which });
   const between = from === null ? 0 : versionsBetween(lane, from.versionId, to.versionId);
-  // "Load more" goes with the last page: focus stays in the list.
-  const loadMore = useFocusNext(more.next === null, () => list.current?.querySelector<HTMLElement>('.changes-version[tabindex="0"]') ?? null);
+  const { state } = more;
   return (
     <div className="changes-timeline" data-testid="changes-history" data-lane={lane.key}>
       <div className="changes-line" data-alone={from === null}>
@@ -281,39 +335,33 @@ function Timeline({
         </p>
       ) : null}
       <div
-        ref={list}
         id="changes-versions"
         className="changes-line-versions"
         hidden={open === null}
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
           event.stopPropagation();
-          setOpen(null);
+          setOpened(null);
           (side === 'before' ? before : after).current?.focus();
         }}
       >
-        <VersionList
-          versions={side === 'before' ? olderInLane(lane, to.versionId) : lane.versions}
-          label={side === 'before' ? 'Before: versions older than After, newest first' : 'After: versions, newest first'}
-          selected={side === 'before' ? from!.versionId : to.versionId}
-          onSelect={side === 'before' ? onCompare : onSelect}
-        />
-        {more.next !== null ? (
-          <button
-            type="button"
-            className="seo-action changes-load-more"
-            data-testid="changes-load-more"
-            data-busy={more.loadingMore}
-            aria-disabled={more.loadingMore}
-            onClick={() => {
-              loadMore();
-              more.load();
-            }}
+        {/* Built only while it is open: a page can have thousands of versions. */}
+        {open === null ? null : (
+          <VersionList
+            key={side}
+            versions={side === 'before' ? olderInLane(lane, to.versionId) : lane.versions}
+            label={side === 'before' ? 'Before: versions older than After, newest first' : 'After: versions, newest first'}
+            selected={side === 'before' ? from!.versionId : to.versionId}
+            onSelect={side === 'before' ? onCompare : onSelect}
           >
-            {more.loadingMore ? 'Loading…' : 'Load more'}
-          </button>
-        ) : null}
-        {more.moreFailed ? <p className="seo-empty-line">More versions could not be read.</p> : null}
+            {state.status === 'ready' && state.next !== null ? (
+              <button type="button" className="seo-action changes-load-more" data-testid="changes-load-more" data-busy={state.loadingMore} aria-disabled={state.loadingMore} onClick={more.load}>
+                {state.loadingMore ? 'Loading…' : 'Load more'}
+              </button>
+            ) : null}
+            {state.status === 'ready' && state.moreFailed ? <p className="seo-empty-line">More versions could not be read.</p> : null}
+          </VersionList>
+        )}
       </div>
     </div>
   );
@@ -347,8 +395,7 @@ function useDiff(fromId: string | null, toId: string | null): { readonly state: 
 }
 
 /** What changed, once: a sentence with its removed and added words, or the old value, an arrow and the new. */
-function ChangeValue({ change }: { readonly change: Change }) {
-  const parts = changeParts(change);
+function ChangeValue({ parts }: { readonly parts: ChangeParts }) {
   if (parts.as === 'sentence')
     return (
       <bdi className="changes-text" dir="auto" data-testid="changes-change-segments">
@@ -377,7 +424,7 @@ function ChangeValue({ change }: { readonly change: Change }) {
   );
 }
 
-function ChangeItem({ change, region }: { readonly change: Change; readonly region: string }) {
+const ChangeItem = memo(function ChangeItem({ change, parts, region }: { readonly change: Change; readonly parts: ChangeParts; readonly region: string }) {
   return (
     <li className="changes-change" data-testid="changes-change" data-field={change.field} data-kind={change.kind}>
       <div className="changes-change-head">
@@ -391,7 +438,7 @@ function ChangeItem({ change, region }: { readonly change: Change; readonly regi
         </span>
       </div>
       <div className="changes-change-value">
-        <ChangeValue change={change} />
+        <ChangeValue parts={parts} />
         {change.context !== null && change.context !== '' ? (
           <p className="changes-context" data-testid="changes-change-context">
             {contextLabel(change.field)} <Text value={change.context} />
@@ -400,27 +447,28 @@ function ChangeItem({ change, region }: { readonly change: Change; readonly regi
       </div>
     </li>
   );
-}
+});
 
-function DiffBody({ diff }: { readonly diff: SnapshotDiff }) {
+/** A diff's rows, worked out once for each diff. Of captures cut short it says only what was seen. */
+const DiffBody = memo(function DiffBody({ diff }: { readonly diff: SnapshotDiff }) {
   const [showUnchanged, setShowUnchanged] = useState(false);
-  const groups = groupChangesByRegion(diff.changes);
+  const groups = useMemo(() => diffRows(diff), [diff]);
   const unchanged = unchangedRegions(diff);
   return (
     <>
       <header className="changes-diff-head">
         <h3 className="changes-diff-title" data-testid="changes-diff-count">
-          {diff.changeCount === 0 ? 'No changes' : `${formatCount(diff.changeCount)} ${diff.changeCount === 1 ? 'change' : 'changes'}`}
+          {changesText(diff.changeCount, diff.partial)}
         </h3>
         {unchanged.length > 0 ? (
           <button type="button" className="seo-action changes-unchanged-toggle" data-testid="changes-unchanged-toggle" aria-expanded={showUnchanged} onClick={() => setShowUnchanged(!showUnchanged)}>
-            {showUnchanged ? 'Hide unchanged' : 'Show unchanged'}
+            {showUnchanged ? 'Hide' : 'Show'} {diff.partial ? 'other regions' : 'unchanged'}
           </button>
         ) : null}
       </header>
       {showUnchanged ? (
         <div className="changes-unchanged">
-          <p id="changes-unchanged-label">No change in</p>
+          <p id="changes-unchanged-label">{diff.partial ? 'No change found, in what was read of' : 'No change in'}</p>
           <ul data-testid="changes-unchanged" aria-labelledby="changes-unchanged-label">
             {unchanged.map((region) => (
               <li key={region}>{DIFF_REGION_LABELS[region]}</li>
@@ -438,7 +486,7 @@ function DiffBody({ diff }: { readonly diff: SnapshotDiff }) {
           One of these captures was cut short (a cap or the deadline), so some changes may be missing and removals are not reported.
         </p>
       ) : null}
-      {groups.length === 0 ? <p className="seo-empty-line" data-testid="changes-diff-same">These versions read the same.</p> : null}
+      {groups.length === 0 ? <p className="seo-empty-line" data-testid="changes-diff-same">{diff.partial ? 'What was read of both versions is the same. The rest was not compared.' : 'These versions read the same.'}</p> : null}
       {groups.length > 1 && diff.changes.length > REGION_LINKS_MIN ? (
         <nav className="seo-chips changes-region-links" aria-label="Changed regions">
           {groups.map((group) => (
@@ -464,38 +512,27 @@ function DiffBody({ diff }: { readonly diff: SnapshotDiff }) {
           </h4>
           <ul className="changes-list">
             {group.changes.map((change, i) => (
-              <ChangeItem key={i} change={change} region={group.label} />
+              <ChangeItem key={i} change={change} parts={group.rows[i]!} region={group.label} />
             ))}
           </ul>
         </section>
       ))}
     </>
   );
-}
+});
 
 function DiffView({ from, to, hasMore, loadingMore, onLoadMore }: { readonly from: HistoryVersion | null; readonly to: HistoryVersion; readonly hasMore: boolean; readonly loadingMore: boolean; readonly onLoadMore: () => void }) {
   const { state, retry } = useDiff(from?.versionId ?? null, to.versionId);
   const shown = from === null ? (to.parentVersionId === null ? 'first' : hasMore ? 'more' : 'removed') : state === null || state.status === 'loading' ? 'loading' : state.status === 'error' ? 'error' : state.diff === null ? 'none' : 'ready';
   const diff = state?.status === 'ready' ? state.diff : null;
-  const card = useRef<HTMLElement>(null);
-  // Retry and Load more go with what they asked for: focus stays on this card.
-  const keepFocus = useFocusNext(shown, () => card.current);
   return (
-    <section ref={card} tabIndex={-1} className="sheet-card changes-diff" aria-label="What changed" data-testid="changes-diff" data-state={shown} aria-busy={shown === 'loading'}>
+    <section tabIndex={-1} className="sheet-card changes-diff" aria-label="What changed" data-testid="changes-diff" data-state={shown} aria-busy={shown === 'loading'}>
       {shown === 'first' ? <p className="seo-empty-line">First capture: there is nothing to compare it with yet.</p> : null}
       {shown === 'removed' ? <p className="seo-empty-line">Earlier versions removed: the version before this one is no longer kept.</p> : null}
       {shown === 'more' ? (
         <p className="seo-empty-line">
           The version before this one is further back.{' '}
-          <button
-            type="button"
-            className="seo-action"
-            aria-disabled={loadingMore}
-            onClick={() => {
-              keepFocus();
-              onLoadMore();
-            }}
-          >
+          <button type="button" className="seo-action" aria-disabled={loadingMore} onClick={onLoadMore}>
             Load more
           </button>
         </p>
@@ -504,15 +541,7 @@ function DiffView({ from, to, hasMore, loadingMore, onLoadMore }: { readonly fro
       {shown === 'error' ? (
         <div className="changes-error" data-testid="changes-diff-error">
           <p className="seo-empty-line">The diff could not be read.</p>
-          <button
-            type="button"
-            className="panel-button"
-            data-testid="changes-diff-retry"
-            onClick={() => {
-              keepFocus();
-              retry();
-            }}
-          >
+          <button type="button" className="panel-button" data-testid="changes-diff-retry" onClick={retry}>
             <ReloadIcon />
             <span>Retry</span>
           </button>
@@ -532,55 +561,70 @@ function captureHint(audit: AuditState, loading: boolean): string {
   return audit === 'unavailable' ? 'This page has no audit, so it cannot be captured now.' : CAPTURE_REFUSAL_MESSAGES['no-audit'];
 }
 
-function PageChanges({ tab, response }: { readonly tab: TabState; readonly response: SeoAuditResponse | null }) {
+/** What the user chose to compare (`null`: the newest lane, version or pair). */
+interface Choice {
+  readonly lane: string | null;
+  readonly to: string | null;
+  readonly from: string | null;
+}
+const NO_CHOICE: Choice = { lane: null, to: null, from: null };
+
+function PageChanges({ tab, response: latest }: { readonly tab: TabState; readonly response: SeoAuditResponse | null }) {
+  // The last page's audit says nothing of this one.
+  const response = latest !== null && samePage(latest.url, tab.url) ? latest : null;
   const history = useHistory(pageUrlOf(tab.url));
   const { reload } = history;
   // The project captures go to (`capture-project.ts`: the project picker sets it).
   const projectId = useCaptureProject();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ readonly text: string; readonly kind: string } | null>(null);
-  const [chosenLane, setChosenLane] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [compareWith, setCompareWith] = useState<string | null>(null);
+  const [choice, setChoice] = useState<Choice>(NO_CHOICE);
+  /** When the user last chose (`performance.now()`). */
+  const choseAt = useRef(Number.NEGATIVE_INFINITY);
+  const choose = (next: Choice) => {
+    choseAt.current = performance.now();
+    setChoice(next);
+  };
   const [captured, setCaptured] = useState<string | null>(null);
   // Bumped after each saved screenshot: the gallery reads again.
   const [shots, setShots] = useState(0);
   const announceShot = useCallback((answer: TakeScreenshotAnswer | null | undefined) => setOutcome(answer === undefined ? null : { text: screenshotOutcomeText(answer), kind: screenshotOutcomeKind(answer) }), []);
   const shotSaved = useCallback(() => setShots((n) => n + 1), []);
   const audit: AuditState = response?.status ?? 'none';
-  const ready = response?.status === 'ready';
   const capturable = canCapture(tab, response);
   const { state } = history;
   const versions = state.status === 'ready' ? state.versions : [];
 
-  /** After a capture (here or from the palette): its lane, newest first; the history re-read as far as it was listed. */
+  // After a capture of this page, from here or the palette: the history is read again as far as it was listed, and the
+  // capture's lane shown, newest first; but what was chosen since the capture was started stays.
   const listed = useRef(0);
   listed.current = versions.length;
-  const afterCapture = useCallback(
-    (answer: CaptureAnswer | null) => {
-      if (answer?.status !== 'captured') return;
-      setCaptured(answer.versionId);
-      setChosenLane(null);
-      setSelected(null);
-      setCompareWith(null);
-      reload({ want: listed.current, include: answer.versionId });
-    },
-    [reload],
+  const url = pageUrlOf(tab.url);
+  useEffect(
+    () =>
+      onPageCaptured((capture) => {
+        if (capture.answer?.status !== 'captured' || pageUrlOf(capture.url) !== url) return;
+        const { versionId } = capture.answer;
+        if (choseAt.current < capture.startedAt) {
+          setCaptured(versionId);
+          setChoice(NO_CHOICE);
+        }
+        reload({ want: listed.current, include: versionId });
+      }),
+    [reload, url],
   );
-  useEffect(() => onPageCaptured(afterCapture), [afterCapture]);
 
   const capture = async () => {
     if (!capturable || busy) return;
     setBusy(true);
     setOutcome(null);
-    const answer = await capturePage(tab.id, projectId);
+    const answer = await capturePageAt(tab.url, () => capturePage(tab.id, projectId));
     setBusy(false);
     setOutcome({ text: captureOutcomeText(answer), kind: captureOutcomeKind(answer) });
-    afterCapture(answer);
   };
 
   const lanes = groupByLane(versions);
-  const lane = shownLane(lanes, chosenLane ?? versions.find((version) => version.versionId === captured)?.laneKey ?? null);
+  const lane = shownLane(lanes, choice.lane ?? versions.find((version) => version.versionId === captured)?.laneKey ?? null);
   useSheetStatus(
     busy
       ? 'Saving version…'
@@ -590,38 +634,20 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
           ? 'History unavailable'
           : `${countBadge(versions.length, state.next !== null)} saved ${versions.length === 1 ? 'version' : 'versions'}`,
   );
-  const to = lane ? (lane.versions.find((version) => version.versionId === selected) ?? lane.versions[0]!) : null;
-  const from = lane && to ? compareFrom(lane, to.versionId, compareWith) : null;
-  const select = (versionId: string) => {
-    setSelected(versionId);
-    setCompareWith(null);
-  };
-  const head = useRef<HTMLElement>(null);
-  // Retry goes once the history is read: focus moves to the card that shows it.
-  const keepFocus = useFocusNext(state.status, () => head.current);
-  // Save version stands on the line of the lane shown: a new line (the first capture, another lane) draws it
-  // again, and the focus it had goes with it (React says no blur for a control it takes away).
-  const saveButton = useRef<HTMLButtonElement>(null);
-  const saveFocused = useRef(false);
-  useLayoutEffect(() => {
-    if (saveFocused.current && (document.activeElement === null || document.activeElement === document.body)) saveButton.current?.focus();
-  }, [state.status, lane?.key]);
+  const to = lane ? (lane.versions.find((version) => version.versionId === choice.to) ?? lane.versions[0]!) : null;
+  const from = lane && to ? compareFrom(lane, to.versionId, choice.from) : null;
+  // A choice says all of what is compared, so a version saved later moves none of it.
+  const select = (versionId: string) => choose({ lane: lane!.key, to: versionId, from: null });
+  const compare = (versionId: string) => choose({ lane: lane!.key, to: to!.versionId, from: versionId });
   const save = (
     // Busy or not possible yet, it keeps the focus it has (aria-disabled); the line under it says why.
     <button
-      ref={saveButton}
       type="button"
       className="panel-button panel-button-primary changes-capture"
       data-testid="changes-capture"
       data-busy={busy}
       aria-disabled={!capturable || busy}
       aria-describedby={capturable ? undefined : 'changes-capture-hint'}
-      onFocus={() => {
-        saveFocused.current = true;
-      }}
-      onBlur={() => {
-        saveFocused.current = false;
-      }}
       onClick={() => void capture()}
     >
       <CaptureGlyph />
@@ -630,21 +656,17 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
   );
 
   return (
-    <div className="changes" data-testid="changes" data-audit={audit} data-audit-at={ready ? response.audit.takenAt : undefined}>
-      <section ref={head} tabIndex={-1} className="sheet-card changes-capture-card" aria-label="Versions">
+    <>
+      <section tabIndex={-1} className="sheet-card changes-capture-card" aria-label="Versions">
         {lanes.length > 1 && lane !== null ? (
           <LaneChips
             lanes={lanes}
             shown={lane.key}
             more={state.status === 'ready' && state.next !== null}
-            onChoose={(key) => {
-              setChosenLane(key);
-              setSelected(null);
-              setCompareWith(null);
-            }}
+            onChoose={(key) => choose({ lane: key, to: null, from: null })}
           />
         ) : null}
-        {state.status === 'ready' && lane !== null && to !== null ? <Timeline key={lane.key} lane={lane} from={from} to={to} onSelect={select} onCompare={setCompareWith} more={{ ...state, load: history.loadMore }} save={save} /> : <div className="changes-line" data-alone="none">{save}</div>}
+        <Timeline lane={lane} from={from} to={to} onSelect={select} onCompare={compare} more={{ state, load: history.loadMore }} save={save} />
         {!capturable ? (
           <p className="changes-note" id="changes-capture-hint" data-testid="changes-capture-hint">
             {captureHint(audit, tab.loading)}
@@ -662,14 +684,7 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
       {state.status === 'error' ? (
         <div className="changes-error" data-testid="changes-error" role="alert">
           <p className="seo-empty-line">The history of this page could not be read.</p>
-          <button
-            type="button"
-            className="panel-button"
-            onClick={() => {
-              keepFocus();
-              reload();
-            }}
-          >
+          <button type="button" className="panel-button" data-testid="changes-retry" onClick={history.retry}>
             <ReloadIcon />
             <span>Retry</span>
           </button>
@@ -684,20 +699,38 @@ function PageChanges({ tab, response }: { readonly tab: TabState; readonly respo
       ) : null}
       {state.status === 'ready' && to !== null ? <DiffView from={from} to={to} hasMore={state.next !== null} loadingMore={state.loadingMore} onLoadMore={history.loadMore} /> : null}
       <PageScreenshots tab={tab} url={pageUrlOf(tab.url)} projectId={projectId} announce={announceShot} saved={shotSaved} generation={shots} />
-    </div>
+    </>
+  );
+}
+
+/** Where the focus of a control that went away goes, from what is left around it (`useFocusKept`). */
+function focusAfter(near: Element, panel: HTMLElement | null): HTMLElement | null | undefined {
+  const find = (selector: string, inside: string) => near.closest(inside)?.querySelector<HTMLElement>(selector);
+  return (
+    // A closed preview's: what opens it. The gallery's and the comparison's: that card.
+    find('.changes-shot-actions button', '.changes-shot-item') ??
+    near.closest<HTMLElement>('.changes-shots, .changes-diff') ??
+    // An area selection's Cancel: what starts one, or what shows it.
+    find('.changes-shot-panel:not([hidden]) [data-shot="area"]', '.changes-shot') ??
+    find('.changes-shots-toggle', '.changes-shot') ??
+    find('.changes-version[tabindex="0"]', '#changes-versions') ??
+    panel?.querySelector<HTMLElement>('.changes-capture-card, .changes-hint')
   );
 }
 
 /** The Changes panel for the active tab (`response`: its audit as the sidebar shows it; history does not wait for it). */
 export function Changes({ tab, response }: { readonly tab: TabState | undefined; readonly response: SeoAuditResponse | null }) {
-  if (!tab || !isWebUrl(tab.url) || tab.error !== null || tab.crashed) {
-    return (
-      <div className="changes" data-testid="changes" data-audit={response?.status ?? 'none'}>
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusKept(panel, (near) => focusAfter(near, panel.current));
+  return (
+    <div ref={panel} className="changes" data-testid="changes" data-audit={response?.status ?? 'none'} data-audit-at={response?.status === 'ready' ? response.audit.takenAt : undefined}>
+      {!tab || !isWebUrl(tab.url) || tab.error !== null || tab.crashed ? (
         <Hint testId="changes-no-page" title="No page to track" message="Open a web page (http or https) to capture it and see how it changes over time." />
-      </div>
-    );
-  }
-  // A new tab or page starts afresh: its own history, lanes, selection and capture outcome. An
-  // in-page anchor (`#fragment`) is the same page.
-  return <PageChanges key={`${tab.id} ${pageUrlOf(tab.url)}`} tab={tab} response={response} />;
+      ) : (
+        // A new tab or page starts afresh: its own history, lanes, selection and capture outcome. An
+        // in-page anchor (`#fragment`) is the same page.
+        <PageChanges key={`${tab.id} ${pageUrlOf(tab.url)}`} tab={tab} response={response} />
+      )}
+    </div>
+  );
 }

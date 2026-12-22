@@ -218,11 +218,15 @@ describe('changes service', () => {
     // The same page, read in part: the last link was not reached. Nothing changed, so no new version.
     state.answer = { ...full, partial: true, links: { ...full.links, list: full.links.list.slice(0, 1) } };
     const two = captured(await service.capture(1));
-    expect(two).toMatchObject({ versionId: one.versionId, newVersion: false, changeCount: 0 });
+    expect(two).toMatchObject({ versionId: one.versionId, newVersion: false, changeCount: 0, partial: true });
+    expect(one).not.toHaveProperty('partial');
     expect(rows('ci_versions')).toHaveLength(1);
     // A partial capture that did change still makes a version.
     state.answer = { ...full, partial: true, regions: { ...full.regions, main: regionText(['Main heading', 'A new first paragraph.']) } };
-    expect(captured(await service.capture(1)).newVersion).toBe(true);
+    expect(captured(await service.capture(1))).toMatchObject({ newVersion: true, partial: true });
+    // Read whole again, it is still compared with a version read in part.
+    state.answer = { ...full, regions: { ...full.regions, main: regionText(['Main heading', 'A second first paragraph.']) } };
+    expect(captured(await service.capture(1))).toMatchObject({ newVersion: true, partial: true });
   });
 
   test('project-tombstoned-mid-capture', async () => {

@@ -47,7 +47,7 @@ describe('changes palette actions', () => {
     await expect(Promise.resolve(registry.resolve(ctx)[1]!.run(ctx))).resolves.toBe('Captured a new version: 2 changes.');
     expect(api.capture).toHaveBeenCalledWith(3);
     expect(captured).toHaveBeenCalledTimes(1);
-    expect(captured).toHaveBeenCalledWith({ status: 'captured', captureId: ID, versionId: ID, newVersion: true, changeCount: 2 });
+    expect(captured).toHaveBeenCalledWith({ answer: { status: 'captured', captureId: ID, versionId: ID, newVersion: true, changeCount: 2 }, url: ctx.tab!.url, startedAt: expect.any(Number) });
     stop();
     // Only on a loaded web page with a settled, ready audit (`canCapture`).
     // (Screenshots need only a web page: see screenshot-palette-actions.)

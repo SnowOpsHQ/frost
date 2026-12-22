@@ -147,6 +147,10 @@ answer is `[del a, ins b]` (an empty side left out); since `maxInlineWords²` is
 the diff's work budget can refuse a side within it (same answer). Equal inputs are one `same`
 segment (none when both are empty).
 
+**A list of them** (`inlineDiffs()`): the sentences a view cuts for one diff share one budget, `maxWorkCells` of work
+(the characters read and the LCS cells) and `maxInlineSegments` segments (those the diff already has count too). Past
+either, the answer is `null`: the view shows the whole values.
+
 ## Change order
 Changes come in `DIFF_REGIONS` order, then `DIFF_FIELDS` order within a region, then document
 order within a field. For an LCS list that is the edit script's order, and within one run of edits:
@@ -262,6 +266,8 @@ parse is skipped. There is no migration: captured rows are append-only by design
 - **Scenario: inline-diff-merges-and-falls-back** — segments rebuild both sides; adjacent ops are
   merged, deletions precede insertions and whitespace between edits is folded in; punctuation, CJK
   and Thai are their own tokens; a side over `maxInlineWords` tokens gives `[del a, ins b]`.
+- **Scenario: inline-diffs-share-one-budget** — of 500 edited 200-character links the first are cut into segments,
+  the last are `null`, and the segments stay within `maxInlineSegments`; the work is one budget as well.
 
 ### Canonical JSON (`canonical-json.test.ts`)
 - **Scenario: canonical-json-is-key-order-free** — objects with the same entries in any key order

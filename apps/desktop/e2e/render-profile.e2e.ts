@@ -714,7 +714,7 @@ test('capture-now-refused-with-emulation', async () => {
   const status = chrome.getByTestId('changes-capture-status');
   await expect(status).toHaveAttribute('data-outcome', 'refused');
   await expect(status).toHaveText(CAPTURE_REFUSAL_MESSAGES['tab-emulation-on']);
-  await expect(chrome.getByTestId('changes-version')).toHaveCount(0);
+  await expect(chrome.getByTestId('changes-history')).toHaveCount(0);
 });
 
 test('screenshot-refused-with-emulation', async () => {

@@ -92,6 +92,13 @@ const diff = () => page.getByTestId('changes-diff');
 const region = (id: string) => page.locator(`[data-testid="changes-diff-region"][data-region="${id}"]`);
 const changeIn = (regionId: string, field: string) => region(regionId).locator(`[data-testid="changes-change"][data-field="${field}"]`);
 
+/** Opens the lane's versions (After's), which are listed only while they are open. */
+async function openVersions(): Promise<void> {
+  const after = page.getByTestId('changes-after');
+  if ((await after.getAttribute('aria-expanded')) !== 'true') await after.click();
+  await expect(after).toHaveAttribute('aria-expanded', 'true');
+}
+
 /** A change written as one sentence, as its old side and its new side. */
 const sentence = (change: Locator) =>
   change.getByTestId('changes-segment').evaluateAll((segments) => ['ins', 'del'].map((left) => segments.filter((segment) => segment.getAttribute('data-op') !== left).map((segment) => segment.textContent).join('')));
@@ -168,6 +175,7 @@ test('changes-capture-first-version', async () => {
   await expect(page.getByTestId('changes-history')).toBeVisible();
   await expect(captureButton()).toBeFocused();
   await expect(captureStatus()).toHaveAttribute('aria-live', 'polite');
+  await openVersions();
   await expect(versions()).toHaveCount(1);
   await expect(versions().first().getByTestId('changes-version-summary')).toHaveText('First capture');
   await expect(versions().first().getByTestId('changes-version-count')).toHaveText('1 capture');
@@ -185,6 +193,7 @@ test('changes-capture-no-change', async () => {
   await captureGuide('same');
   await capture('same');
   await expect(captureStatus()).toHaveText('No change since the last capture.');
+  await openVersions();
   await expect(versions()).toHaveCount(1);
   await expect(versions().first().getByTestId('changes-version-count')).toHaveText('2 captures');
 });
@@ -195,12 +204,14 @@ test('changes-diff-by-region', async () => {
   await reloadAndWait();
   await capture('new');
   await expect(captureStatus()).toHaveText(/^Captured a new version: \d+ changes?\.$/);
+  await openVersions();
   await expect(versions()).toHaveCount(2);
   // Newest first, selected; its summary names the regions it changed.
   await expect(versions().first()).toHaveAttribute('data-selected', 'true');
   await expect(versions().first().getByTestId('changes-version-summary')).toContainText(DIFF_REGION_LABELS.head);
   await expect(versions().first().getByTestId('changes-version-summary')).toContainText(DIFF_REGION_LABELS.main);
   await expect(versions().nth(1).getByTestId('changes-version-summary')).toHaveText('First capture');
+  await page.getByTestId('changes-after').click();
   // The latest pair's diff, grouped by region under region headings.
   await expect(diff()).toHaveAttribute('data-state', 'ready');
   await expect(region('head').getByRole('heading')).toContainText(DIFF_REGION_LABELS.head);
@@ -245,8 +256,8 @@ test('changes-diff-by-region', async () => {
   await page.getByTestId('changes-unchanged-toggle').click();
   await expect(page.getByTestId('changes-unchanged')).toContainText(DIFF_REGION_LABELS.footer);
   // Selecting the first version: nothing older in its lane.
-  await expect(versions().nth(1)).toBeHidden();
-  await page.getByTestId('changes-after').click();
+  await expect(versions()).toHaveCount(0);
+  await openVersions();
   await versions().nth(1).click();
   await expect(diff()).toHaveAttribute('data-state', 'first');
   // Roving tabindex: only the selected version is in the Tab order.
@@ -262,7 +273,7 @@ test('changes-diff-by-region', async () => {
   // Escape closes the versions, focus back on their point; Before lists only the versions older than After.
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('changes-after')).toBeFocused();
-  await expect(versions().first()).toBeHidden();
+  await expect(versions()).toHaveCount(0);
   await page.getByTestId('changes-compare').click();
   await expect(versions()).toHaveCount(1);
   await expect(versions().first().getByTestId('changes-version-summary')).toHaveText('First capture');
@@ -275,6 +286,7 @@ test('changes-history-shows-while-pending', async () => {
   const url = `${site.origin}/slow`;
   await load(url);
   await capture('first');
+  await openVersions();
   await expect(versions()).toHaveCount(1);
   // Away, then back to a load that never finishes: its audit stays pending (a reload of the same URL
   // would keep the ready audit on screen), and the history still shows.
@@ -289,6 +301,7 @@ test('changes-history-shows-while-pending', async () => {
     // The history of this page shows anyway, not the audit's skeleton.
     await expect(page.getByTestId('seo-pending')).toHaveCount(0);
     await expect(page.getByTestId('changes-history')).toBeVisible();
+    await openVersions();
     await expect(versions()).toHaveCount(1);
     await expect(versions().first().getByTestId('changes-version-summary')).toHaveText('First capture');
     await expect(captureButton()).toBeDisabled();

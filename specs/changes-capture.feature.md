@@ -127,7 +127,8 @@ the tab's result page, `null` for any other page (`changes-diff.feature.md`, Sea
    any other failure is `store-failed`, unless the project was deleted meanwhile (`no-project`).
    **A capture cut short** (`partial`, or a region `truncated`) whose diff against the head's
    readable snapshot has no change is one more capture of the head version: a page read in part
-   does not make a new version only because it was read in part.
+   does not make a new version only because it was read in part. The answer says `partial` when this
+   capture, or the version it was compared with, was cut short.
 
 It never rejects: each failure is a refusal and one log line, which never holds page text. A
 database error is logged by its code or name only (its message holds the query's parameters).
@@ -321,7 +322,7 @@ are main's reads only (`ChangesReadService`'s `getVersion` and `listPages`).
 - **Scenario: long-urls-are-invalid-pages** — a tab whose URL is longer than `maxUrlChars` is
   `invalid-page` (logged), not left at `no-audit`.
 - **Scenario: partial-capture-without-changes-reuses-version** — a partial capture whose only
-  difference is a link it did not reach is a capture of the head version; a partial capture that
+  difference is a link it did not reach is a capture of the head version (its answer `partial`); a partial capture that
   changed text makes a new one.
 - **Scenario: project-tombstoned-mid-capture** — a project deleted while its capture runs answers
   `no-project`, and nothing is stored.

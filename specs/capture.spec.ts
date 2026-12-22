@@ -138,6 +138,11 @@ export const DIFF_LIMITS = {
    * per side. Its square is `maxLcsCells`, so a side within it never needs more than one LCS's cells.
    */
   maxInlineWords: 500,
+  /**
+   * The pieces (`InlineSegment`) all the sentences of one shown diff may be cut into, whoever cut them. Past it, and past
+   * `maxWorkCells`, a change is shown as its whole old value and its whole new one (`inlineDiffs`).
+   */
+  maxInlineSegments: 5_000,
   /** A removed and an added text block are one edited block when their word sets' Jaccard index is at least this. */
   similarity: 0.5,
   /** Longest `context` of a text change (the nearest unchanged block before it), cut with `…`. */

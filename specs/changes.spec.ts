@@ -176,9 +176,11 @@ export interface PagesInput {
 /**
  * A capture: stored (`newVersion` when the page changed since its lane's latest version;
  * `changeCount` the changes against that version, `null` for a lane's first version), or refused.
+ * `partial` (only when so): this capture, or the version it was compared with, was cut short, so there
+ * may be changes it does not count.
  */
 export type CaptureAnswer =
-  | { status: 'captured'; captureId: string; versionId: string; newVersion: boolean; changeCount: number | null }
+  | { status: 'captured'; captureId: string; versionId: string; newVersion: boolean; changeCount: number | null; partial?: true }
   | { status: 'refused'; reason: CaptureRefusal };
 
 /** Counts of changes per diff region (`SnapshotDiff.summary`). */

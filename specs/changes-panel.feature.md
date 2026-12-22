@@ -32,12 +32,19 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
 - Each point is a button (`aria-expanded`) that opens the lane's versions under the line (History, below)
   to choose that side: After any listed version, Before any listed version older than After. The same
   button, or Escape in the list, closes it and gives focus back to the point.
+- The versions are listed only while a point has them open, and at most `VERSIONS_SHOWN` of them are drawn:
+  "N newer" above and "N older" under them move on by as many. "Load more" follows the last one listed. The keys
+  (History, below) go through all that are listed, and Tab reaches the selected version, or the first one drawn.
 - Versions between the two are not compared: when there are some, a line says how many ("2 versions
   between these two are not compared.", `versionsBetween`).
 - The capture's outcome is announced in the same card, under the line.
-- Save version stays focusable while it can't be used (`aria-disabled`), and keeps the focus it had when
-  the line is drawn again: the first capture, or another lane. A Retry or Load more that goes with what it
-  asked for leaves the focus on the card that now shows it.
+- Save version stays focusable while it can't be used (`aria-disabled`), and is one control whatever the line
+  shows: the first capture and another lane leave the focus on it.
+- A control that goes away with what it asked for leaves its focus to what is still there (`useFocusKept`): the
+  comparison's Retry and Load more to that card, the list's Load more to its selected version, the gallery's to
+  the gallery, an area selection's Cancel to what starts one (or shows it), a closed preview's to its Preview
+  button, and any other, on this page or the next, to the timeline's card (without a web page, the hint). Focus
+  the user has moved stays where it is.
 - The project a version is saved to and the page's screenshots share the panel's last card, on one row:
   the project picker, "Projects", and "Screenshots · N" (`aria-expanded`), which opens the screenshot
   buttons, the full page's note and the gallery. An area selection's band shows whether it is open or not.
@@ -54,11 +61,17 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
   - a lane's first version: "Captured the first version of this page.";
   - a new version: "Captured a new version: N changes." (one change: "1 change");
   - an unchanged page: "No change since the last capture.";
+  - of a page read only in part, or compared with a version that was (`partial`), only what was seen: "No change
+    found since the last capture, but the page was read only in part.", "2 changes in what was read", "the first
+    version of this page, read only in part";
   - a refusal: its `CAPTURE_REFUSAL_MESSAGES` text;
   - an IPC failure: "The capture could not be saved."
 - After a capture (from the panel or the palette) the history is read again, as far as it was
   listed (a "Load more" is not undone) and at least as far as the captured version, following the
   cursor (`historyReadLimit`, `historyGoalMet`; at most `MAX_HISTORY_READS` pages).
+- The captured version is then the one shown, unless a lane or a version was chosen since the capture was
+  **started**: that choice stays, whole (its lane and both its sides), and the new version is only listed. A
+  capture of another page moves nothing here (`PageCapture`: its page and when it was started).
 
 ## History
 - `changes.history({ url })` for the tab's URL, newest first, one page (`HISTORY_PAGE_SIZE`) at a
@@ -110,11 +123,17 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
     said to screen readers. Without the added words the row reads the old text, without the removed ones the new;
   - its context line, when it has one, labelled by what it names (`contextLabel`: a text change's
     is the unchanged block it **follows**, a link's its URL, a heading's its tag).
+- All the sentences of one diff share one budget (`diffRows`, `inlineDiffs`: `maxWorkCells` of work and
+  `maxInlineSegments` pieces, the diff's own segments included). A change past it is its whole old value and its
+  whole new one. The rows are worked out once for a diff, not again when something beside them changes.
 - `truncated`: "Showing the first N of M changes." `partial`: "One of these captures was cut short
   (a cap or the deadline), so some changes may be missing and removals are not reported."
 - Over `REGION_LINKS_MIN` changes, links above the list go to each region (its name and count).
 - **Show unchanged** (a toggle button beside the heading) lists the regions with no change (`unchangedRegions`).
 - No change at all: "These versions read the same."
+- A `partial` diff says only what was seen: "No changes in what was read" (or "5 changes in what was read"), "What
+  was read of both versions is the same. The rest was not compared.", and "Show other regions", listed as "No change
+  found, in what was read of".
 - A diff answered `null`: "These versions cannot be compared."
 - A diff that could not be read: a line and **Retry**.
 
@@ -153,15 +172,27 @@ text. No inline `style` attribute anywhere (strict CSP).
   version is listed or the history ends; a text change's context "Follows".
 - **Scenario: change-in-one-line** — an edited title is one sentence whose segments rebuild both sides; a
   link's text too; a word count is `old → new`; an added value has no old one, a removed one no new.
+- **Scenario: diff-rows-share-one-budget** — of 500 edited links of 200 characters the first are sentences, the
+  last whole values, and their segments together stay within `maxInlineSegments`.
+- **Scenario: versions-drawn-in-a-window** — `windowStart` moves the window only as far as shows a row, within the list.
 - **Scenario: versions-between-are-counted** — the versions between the two compared, none for neighbours
   or when a side is not in the lane.
 - **Scenario: compare-candidates** — the older versions of a lane, the default pair, and merging a
   further history page without repeats.
 
+### Unit (`apps/desktop/src/renderer/__tests__/changes-panel-cases.test.ts`)
+- **Scenario: panel-cases** (`surface-parts.feature.md`) — a comparison cut short; a history, a comparison and a
+  capture that fail; the last page's history, comparison, audit and capture; a capture saved after another
+  comparison was chosen; navigation while a capture runs; and each control that goes away.
+- **Scenario: changes-list-built-when-opened** — no version is drawn before a point is opened; of 110, 50 are,
+  and the keys and "older" reach the rest without losing the focus.
+- **Scenario: changes-rows-are-worked-out-once** — 500 edited links draw a bounded number of segments, and showing
+  the other regions cuts no text again.
+
 ### Command palette (`apps/desktop/src/renderer/__tests__/changes-palette.test.ts`)
 - **Scenario: changes-palette-actions** — "Open Changes panel" opens the panel focused; "Capture
   this page" is offered only on a web page with a ready audit, calls the capture with the tab's id
-  and answers the outcome (and tells the panel, with the answer); it is not offered for a provisional
+  and answers the outcome (and tells the panel, with the answer, the page and when it was started); it is not offered for a provisional
   audit or a loading page; the built-ins leave the panel's jump to it.
 
 ### End to end (`apps/desktop/e2e/changes.e2e.ts`, loopback; the page can be switched v1 ↔ v2)

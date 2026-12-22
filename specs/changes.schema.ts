@@ -60,7 +60,7 @@ export const PagesInputSchema = z.strictObject({ projectId: id.optional(), limit
 // ---- Answers -----------------------------------------------------------------------------------
 
 export const CaptureAnswerSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('captured'), captureId: id, versionId: id, newVersion: z.boolean(), changeCount: count.nullable() }),
+  z.strictObject({ status: z.literal('captured'), captureId: id, versionId: id, newVersion: z.boolean(), changeCount: count.nullable(), partial: z.literal(true).optional() }),
   z.strictObject({ status: z.literal('refused'), reason: z.enum(CAPTURE_REFUSALS) }),
 ]) satisfies z.ZodType<CaptureAnswer>;
 

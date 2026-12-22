@@ -6,7 +6,6 @@ import { SCREENSHOTS_PAGE_SIZE, canScreenshot, countBadge, formatBytes, laneLabe
 import { ChevronIcon, ReloadIcon } from '../../icons';
 import { ipc } from '../../ipc';
 import { openScreenshotEditor, useScreenshotEdits } from '../../screenshot-editor';
-import { useFocusNext } from './focus-next';
 import { ProjectPicker } from './ProjectPicker';
 import { useProjectsGeneration } from './projects-sheet';
 import { onScreenshotFinished, runScreenshot, useScreenshotRun } from './screenshot-runs';
@@ -53,8 +52,6 @@ export function PageScreenshots({ tab, url, projectId, generation, announce, sav
   const [open, setOpen] = useState(false);
   /** The gallery's count badge (`null`: not read). */
   const [count, setCount] = useState<string | null>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const area = useRef<HTMLButtonElement>(null);
   // The latest callbacks, so the listener is set up once per tab.
   const latest = useRef({ announce, saved });
   latest.current = { announce, saved };
@@ -74,14 +71,12 @@ export function PageScreenshots({ tab, url, projectId, generation, announce, sav
     announce(undefined);
     void startScreenshot(tabId, kind, projectId);
   };
-  // The band's Cancel goes with the selection: back to the button that started it, or to what opens it.
-  const keepFocus = useFocusNext(running, () => (open ? area.current : toggle.current));
 
   return (
     <section className="sheet-card changes-shot" aria-label="Project and screenshots" data-testid="screenshot-controls" data-running={running ?? ''}>
       <div className="changes-foot-row">
         <ProjectPicker url={url} />
-        <button ref={toggle} type="button" className="panel-button changes-shots-toggle" data-testid="screenshots-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+        <button type="button" className="panel-button changes-shots-toggle" data-testid="screenshots-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
           <span>
             Screenshots
             {running !== null ? ' · In progress' : count === null ? '' : ` · ${count}`}
@@ -96,10 +91,7 @@ export function PageScreenshots({ tab, url, projectId, generation, announce, sav
             type="button"
             className="seo-action"
             data-testid="screenshot-area-cancel"
-            onClick={() => {
-              keepFocus();
-              void ipc.screenshots.cancelArea.mutate({ tabId }).catch(() => false);
-            }}
+            onClick={() => void ipc.screenshots.cancelArea.mutate({ tabId }).catch(() => false)}
           >
             Cancel
           </button>
@@ -113,7 +105,7 @@ export function PageScreenshots({ tab, url, projectId, generation, announce, sav
           {KINDS.map(({ kind, label }) => (
             <button
               key={kind}
-              ref={kind === 'area' ? area : undefined}
+              data-shot={kind}
               type="button"
               className="seo-segment changes-shot-kind-button"
               data-testid={`screenshot-${kind}`}
@@ -249,8 +241,6 @@ function ScreenshotGallery({ url, generation, onCount }: { readonly url: string;
   }, [url, generation, attempt, projects, edits]);
   const badge = state.status === 'ready' ? countBadge(state.screenshots.length, state.next !== null) : null;
   useEffect(() => onCount(badge), [badge, onCount]);
-  const section = useRef<HTMLElement>(null);
-  const keepFocus = useFocusNext(state, () => section.current);
   const loadMore = () => {
     if (state.status !== 'ready' || state.next === null || state.loadingMore) return;
     const { next } = state;
@@ -268,7 +258,7 @@ function ScreenshotGallery({ url, generation, onCount }: { readonly url: string;
   };
 
   return (
-    <section ref={section} tabIndex={-1} className="changes-shots" aria-label="Screenshots of this page" data-testid="screenshots" data-state={state.status}>
+    <section tabIndex={-1} className="changes-shots" aria-label="Screenshots of this page" data-testid="screenshots" data-state={state.status}>
       {state.status === 'loading' ? <p className="seo-empty-line">Reading this page’s screenshots…</p> : null}
       {state.status === 'error' ? (
         <div className="changes-error">
@@ -276,10 +266,7 @@ function ScreenshotGallery({ url, generation, onCount }: { readonly url: string;
           <button
             type="button"
             className="panel-button"
-            onClick={() => {
-              keepFocus();
-              setAttempt((n) => n + 1);
-            }}
+            onClick={() => setAttempt((n) => n + 1)}
           >
             <ReloadIcon />
             <span>Retry</span>
@@ -299,7 +286,7 @@ function ScreenshotGallery({ url, generation, onCount }: { readonly url: string;
         </ul>
       ) : null}
       {state.status === 'ready' && state.next !== null ? (
-        <button type="button" className="seo-action changes-load-more" data-testid="screenshots-load-more" data-busy={state.loadingMore} aria-disabled={state.loadingMore} onClick={() => { keepFocus(); loadMore(); }}>
+        <button type="button" className="seo-action changes-load-more" data-testid="screenshots-load-more" data-busy={state.loadingMore} aria-disabled={state.loadingMore} onClick={loadMore}>
           {state.loadingMore ? 'Loading…' : 'Load more'}
         </button>
       ) : null}

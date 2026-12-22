@@ -1,4 +1,4 @@
-import { inlineDiff } from '@app/change-intel';
+import { inlineDiffs, type InlineDiffs } from '@app/change-intel';
 import type { SeoAuditResponse } from '@app/seo-core';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
@@ -56,13 +56,19 @@ export function captureInput(tabId: number, projectId?: string): CaptureInput {
   return projectId === undefined ? { tabId } : { tabId, projectId };
 }
 
+/** "2 changes"; of a comparison cut short, "2 changes in what was read" (there may be more). */
+export function changesText(n: number, partial: boolean): string {
+  return `${n === 0 ? 'No' : count(n)} ${n === 1 ? 'change' : 'changes'}${partial ? ' in what was read' : ''}`;
+}
+
 /** What a capture's outcome says (`null`: the call itself failed). */
 export function captureOutcomeText(answer: CaptureAnswer | null): string {
   if (answer === null) return CAPTURE_REFUSAL_MESSAGES['store-failed'];
   if (answer.status === 'refused') return CAPTURE_REFUSAL_MESSAGES[answer.reason];
-  if (!answer.newVersion) return 'No change since the last capture.';
-  if (answer.changeCount === null) return 'Captured the first version of this page.';
-  return `Captured a new version: ${count(answer.changeCount)} ${answer.changeCount === 1 ? 'change' : 'changes'}.`;
+  const partial = answer.partial === true;
+  if (!answer.newVersion) return partial ? 'No change found since the last capture, but the page was read only in part.' : 'No change since the last capture.';
+  if (answer.changeCount === null) return partial ? 'Captured the first version of this page, read only in part.' : 'Captured the first version of this page.';
+  return `Captured a new version: ${changesText(answer.changeCount, partial)}.`;
 }
 
 /** The outcome's kind, for styling and tests: `first`, `new`, `same`, `refused` or `failed`. */
@@ -129,6 +135,15 @@ export function olderInLane(lane: Lane, versionId: string): HistoryVersion[] {
 export function compareFrom(lane: Lane, versionId: string, chosen: string | null): HistoryVersion | null {
   const older = olderInLane(lane, versionId);
   return older.find((version) => version.versionId === chosen) ?? older[0] ?? null;
+}
+
+/** The versions the timeline draws at once, however many are listed. */
+export const VERSIONS_SHOWN = 50;
+
+/** Where a window of `VERSIONS_SHOWN` rows starts in a list of `length` so that it shows row `at`, moved from `start` no further than that takes. */
+export function windowStart(length: number, at: number, start: number): number {
+  const near = at < start ? at : at >= start + VERSIONS_SHOWN ? at - VERSIONS_SHOWN + 1 : start;
+  return Math.max(0, Math.min(near, length - VERSIONS_SHOWN));
 }
 
 /** How many of the lane's versions lie between two of them (none when either is not in it). */
@@ -218,11 +233,23 @@ export const REGION_LINKS_MIN = 8;
  */
 export type ChangeParts = { readonly as: 'sentence'; readonly segments: readonly InlineSegment[] } | { readonly as: 'values'; readonly before: string | null; readonly after: string | null };
 
-export function changeParts(change: Pick<Change, 'field' | 'before' | 'after' | 'segments'>): ChangeParts {
-  if (change.segments?.length) return { as: 'sentence', segments: change.segments };
+/** `change`'s row; its sentence comes out of `inline`, the budget of the list it is in: past it, whole values. */
+export function changeParts(change: Pick<Change, 'field' | 'before' | 'after' | 'segments'>, inline: InlineDiffs = inlineDiffs()): ChangeParts {
   const { before, after } = change;
-  if (before && after && INLINE_FIELDS.includes(change.field)) return { as: 'sentence', segments: inlineDiff(before, after) };
-  return { as: 'values', before, after };
+  if (change.segments?.length) return inline.fits(change.segments) ? { as: 'sentence', segments: change.segments } : { as: 'values', before, after };
+  const segments = before && after && INLINE_FIELDS.includes(change.field) ? inline.diff(before, after) : null;
+  return segments === null ? { as: 'values', before, after } : { as: 'sentence', segments };
+}
+
+export interface RowGroup extends RegionGroup {
+  /** One for each of `changes`. */
+  readonly rows: readonly ChangeParts[];
+}
+
+/** A whole diff's rows by region, their sentences out of one budget. */
+export function diffRows(diff: Pick<SnapshotDiff, 'changes'>): RowGroup[] {
+  const inline = inlineDiffs();
+  return groupChangesByRegion(diff.changes).map((group) => ({ ...group, rows: group.changes.map((change) => changeParts(change, inline)) }));
 }
 
 /** What a change's `context` names (`changes-diff.feature.md`, How each part is compared). */

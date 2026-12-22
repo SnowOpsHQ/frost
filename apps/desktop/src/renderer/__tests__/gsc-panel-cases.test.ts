@@ -38,7 +38,7 @@ const { draw, wait, all, one, text, press, goElsewhere, focused, elsewhere } = p
 const reads = main.performance as Read<GscPerformanceAnswer>[];
 const queryReads = main.queries as Read<GscQueriesAnswer>[];
 const range = (days: 7 | 28): GscDateRange => gscDateRange(days, Date.now());
-const property = { siteUrl: 'sc-domain:example.com', kind: 'domain' } as const;
+const property = { siteUrl: 'sc-domain:example.com', kind: 'domain', permissionLevel: 'siteOwner' } as const;
 const performance = (clicks: number, over: GscDateRange): GscPerformanceAnswer => {
   const totals = { clicks, impressions: clicks * 10, ctr: clicks === 0 ? 0 : 0.1, position: clicks === 0 ? null : 3 };
   return { status: 'ok', property, scope: 'page', range: over, totals, rows: clicks === 0 ? [] : [{ date: over.start, ...totals }] } as GscPerformanceAnswer;

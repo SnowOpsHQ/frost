@@ -5,10 +5,13 @@
 import { describe, expect, test } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import { MAX_HISTORY_PAGE } from '@app/specs/capture-db.spec';
-import { CHANGE_KINDS, DIFF_REGIONS, DIFF_REGION_LABELS, type Change, type ChangeCounts, type DiffRegion } from '@app/specs/capture.spec';
+import { CHANGE_KINDS, DIFF_LIMITS, DIFF_REGIONS, DIFF_REGION_LABELS, type Change, type ChangeCounts, type DiffRegion } from '@app/specs/capture.spec';
 import { CAPTURE_REFUSALS, CAPTURE_REFUSAL_MESSAGES, type DiffSummary, type HistoryVersion } from '@app/specs/changes.spec';
 import { DEFAULT_RENDER_PROFILE, QUICK_RENDER_PROFILES, renderProfileSummary } from '@app/specs/render-profile.spec';
 import {
+  VERSIONS_SHOWN,
+  diffRows,
+  windowStart,
   CHANGE_KIND_LABELS,
   FIRST_HISTORY_GOAL,
   HISTORY_PAGE_SIZE,
@@ -136,6 +139,11 @@ describe('changes-view', () => {
     expect(captureOutcomeText({ status: 'captured', captureId: id, versionId: id, newVersion: true, changeCount: 1 })).toBe('Captured a new version: 1 change.');
     expect(captureOutcomeText({ status: 'captured', captureId: id, versionId: id, newVersion: true, changeCount: 7 })).toBe('Captured a new version: 7 changes.');
     expect(captureOutcomeText({ status: 'captured', captureId: id, versionId: id, newVersion: false, changeCount: null })).toBe('No change since the last capture.');
+    // A page read only in part: no more is said than was seen.
+    const partial = { status: 'captured', captureId: id, versionId: id, partial: true } as const;
+    expect(captureOutcomeText({ ...partial, newVersion: false, changeCount: 0 })).toBe('No change found since the last capture, but the page was read only in part.');
+    expect(captureOutcomeText({ ...partial, newVersion: true, changeCount: 2 })).toBe('Captured a new version: 2 changes in what was read.');
+    expect(captureOutcomeText({ ...partial, newVersion: true, changeCount: null })).toBe('Captured the first version of this page, read only in part.');
     for (const reason of CAPTURE_REFUSALS) expect(captureOutcomeText({ status: 'refused', reason })).toBe(CAPTURE_REFUSAL_MESSAGES[reason]);
     expect(captureOutcomeText(null)).toBe(CAPTURE_REFUSAL_MESSAGES['store-failed']);
     // The project seam (Task 6): Unfiled by default.
@@ -162,6 +170,26 @@ describe('changes-view', () => {
     expect(edit('words', '2', '4')).toEqual({ as: 'values', before: '2', after: '4' });
     expect(edit('title', null, 'New')).toEqual({ as: 'values', before: null, after: 'New' });
     expect(edit('link', 'Old', null)).toEqual({ as: 'values', before: 'Old', after: null });
+  });
+
+  test('diff-rows-share-one-budget', () => {
+    const words = (seed: string) => Array.from({ length: 40 }, (_, n) => (n % 2 ? seed : 'word')).join(' ');
+    const links = Array.from({ length: 500 }, (): Change => ({ region: 'nav', field: 'link', kind: 'changed', before: words('a'), after: words('b'), context: null }));
+    const [group] = diffRows({ changes: links });
+    expect(group!.rows).toHaveLength(500);
+    expect(group!.rows[0]!.as).toBe('sentence');
+    expect(group!.rows.at(-1)).toEqual({ as: 'values', before: words('a'), after: words('b') });
+    expect(group!.rows.reduce((sum, row) => sum + (row.as === 'sentence' ? row.segments.length : 0), 0)).toBeLessThanOrEqual(DIFF_LIMITS.maxInlineSegments);
+  });
+
+  test('versions-drawn-in-a-window', () => {
+    // The window moves only as far as it takes to show a row, and stays within the list.
+    expect(windowStart(20, 3, 0)).toBe(0);
+    expect(windowStart(500, 0, 0)).toBe(0);
+    expect(windowStart(500, VERSIONS_SHOWN, 0)).toBe(1);
+    expect(windowStart(500, 499, 0)).toBe(500 - VERSIONS_SHOWN);
+    expect(windowStart(500, 120, 200)).toBe(120);
+    expect(windowStart(60, 200, 200)).toBe(60 - VERSIONS_SHOWN);
   });
 
   test('versions-between-are-counted', () => {

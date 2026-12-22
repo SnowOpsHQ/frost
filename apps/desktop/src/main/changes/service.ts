@@ -405,7 +405,7 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
             // Stored without its reading: said once, now that the capture is in.
             if (reading !== null && 'skipped' in reading) log(`SERP reading not recorded: ${reading.skipped}`);
             captured(projectId);
-            return { status: 'captured', captureId: result.captureId, versionId: result.versionId, newVersion: result.newVersion, changeCount: result.newVersion ? (diff?.changeCount ?? null) : 0 };
+            return { status: 'captured', captureId: result.captureId, versionId: result.versionId, newVersion: result.newVersion, changeCount: result.newVersion ? (diff?.changeCount ?? null) : 0, ...(cutShort(snapshot) || diff?.partial === true ? { partial: true as const } : {}) };
           }
         }
         return goneOr('its lane kept changing while it was written');
