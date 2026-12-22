@@ -8,27 +8,75 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
 ## Find in page
 - `Mod+F` is reserved (`find-in-page`): taken from every tab's and the chrome's `before-input-event`
   and consumed, so a page that swallows keys can neither see nor block it. It opens the active tab's
-  find bar, or focuses it again (`focusSeq`), and moves keyboard focus to the chrome. A tab with no
+  find bar, or focuses it again (`focusSeq`), and moves keyboard focus to it. A tab with no
   page (empty, error or crash panel) gets no bar. (`find-shortcut-opens-bar`, e2e
   `find-shortcuts-beat-a-greedy-page`)
-- The bar is a chrome row above the workspace (the tab's view is laid out below it). It
-  runs `webContents.findInPage` in main: a new session for each new text or case switch, a follow-up
-  for next / previous; `''` stops the find. The count is the latest `found-in-page` answer's
+- The bar is drawn in the floating view (`floating-view.feature.md`), over the page's top right corner: the page
+  isn't laid out again. Its top row is the field, the count, Match case, previous, next and close; under it the
+  sentences (below). It runs `webContents.findInPage` in main: a new session for each new text or case switch, a
+  follow-up for next / previous; `''` stops the find. The count is the latest `found-in-page` answer's
   (`findCountLabel`: `n of m`, or `No results`). (`find-search-runs-find-in-page`,
   `find-results-follow-latest-request`, `find-count-label`)
 - Next / previous: Enter / Shift+Enter in the bar, and `Mod+G` / `Mod+Shift+G`, reserved only while
   the active tab's bar is open. Esc in the bar (or its close button) closes it with
-  `stopFindInPage('clearSelection')` and gives focus back to the page. (`find-step-shortcut-only-while-open`,
+  `stopFindInPage('clearSelection')` and gives focus back where it was. (`find-step-shortcut-only-while-open`,
   `find-close-clears-selection`, e2e `find-counts-steps-and-clears`)
 - Per tab: each tab keeps its own bar (text, case, counts); switching back shows it again. A new
   main-frame document in the tab closes its bar; an in-page (SPA) navigation does not.
   (`find-is-per-tab`, `find-closes-on-navigation`)
-- The find text stays in the chrome and main: it is never written into the page, and the page's
-  scripts get no event carrying it (Chromium's find runs below the page's script world). A page may
-  still learn *where* a match is, never the text: it may notice that it was scrolled to a match, and
-  Chromium fires `beforematch` on a `hidden=until-found` element whose content matched (revealing
-  it), so a page can tell which element matched. The text is capped (`FIND_TEXT_MAX_CHARS`).
-  (`find-input-is-validated`)
+- The page's scripts never get the find text and get no event carrying it: Chromium's find runs below their world,
+  and the reader (below) gets it in an isolated world, writes nothing to the document and leaves nothing behind. A
+  page may still learn *where* a match is: it may notice that it was scrolled to a match, and Chromium fires
+  `beforematch` on a `hidden=until-found` element whose content matched (revealing it), so a page can tell which
+  element matched. The text is capped (`FIND_TEXT_MAX_CHARS`). (`find-input-is-validated`)
+
+### Matches in their sentences
+- For each search and step main runs the **reader** (`main/browser/find-reader.ts`) in the tab's main frame, in the
+  isolated world `FIND_WORLD_ID`, in the same tick right before `findInPage`: Chromium handles the two in order, so
+  both see the same document. Nothing is read before the user has typed something, in any tab, on any partition;
+  what is read is kept in memory with that tab's bar, is dropped when the next answer replaces it, the text is
+  emptied, the bar closes, the document goes or the tab does, and is never stored, logged or sent.
+- **What it matches** is what Chromium counts: the rendered text of the flat tree in order (open shadow roots,
+  slots), one block at a time, with white space collapsed, `&nbsp;` as a space, soft hyphens ignored, and case (unless
+  Match case) and accents folded; not across `<br>`, blocks or cells; not `display: none`, `visibility: hidden`,
+  `inert`, `content-visibility: hidden` or `<noscript>`; and a text field's value, or its placeholder while empty, and
+  a list box's options. For each match it answers the words around it, one sentence (`Intl.Segmenter`), cut to
+  `FIND_SENTENCE_LIMITS`, with control and bidi characters taken out, and its place in the viewport. A match in a
+  field is `null`: counted, its words never read out (`FIND_IN_FIELD`; a password field isn't searched).
+  (`reader-quotes-in-order`, `reader-folds-like-chromium`, `reader-skips-hidden-text`, `reader-never-quotes-fields`)
+- **Bounded:** `FIND_READ_BUDGET_MS` in the page, `FIND_READ_MAX_CHARS`, `FIND_READ_MAX` matches with words,
+  `FIND_READ_TIMEOUT_MS` in main, and a strict schema on what comes back (another process's words). Over a bound, no
+  list. (`reader-is-bounded`, `reading-is-validated`)
+- **It agrees with Chromium or says less.** The list is shown only when the reader counted the same number of matches as
+  `found-in-page` and the active match is at the same place (`selectionArea` against its rectangle, scaled by the
+  zoom, `FIND_RECT_TOLERANCE_PX`). A disagreement waits `FIND_SETTLE_MS` for Chromium's next answer, then the
+  bar says `FIND_QUOTES_UNAVAILABLE`, with count and steps working as ever. So: matches in frames and closed shadow roots
+  (Chromium counts them, the reader can't see them), a page changing under the search, and very long pages give no list
+  rather than a wrong one. (`quotes-need-the-same-count-and-place`, `quotes-settle-or-say-so`)
+- The list has at most `FIND_LIST_MAX` rows, a window that holds the active match, and says which
+  (`findListLabel`). The match is in bold, the active one marked (`aria-current`). Page text is drawn as text,
+  bidi-isolated. (`find-panel-lists-sentences`)
+- **Clicking a sentence goes to that match** (`floating.goTo`): main steps Chromium's find the shorter way round to it
+  and the count follows. The input names the reading its list came from; if the text, the document or the reading has
+  changed since, nothing happens. (`go-to-steps-to-the-match`, `go-to-refuses-a-stale-reading`)
+- **The note** under the list says whether the words are in this document's title, meta description and headings
+  (`findPlacesNote`), from the same reading, never from an audit or another page. (`find-places-note`)
+- **After an in-page (SPA) navigation** to another address (a plain `#fragment` is a place in the same page; `#/` and
+  `#!` are routes) the list and note are taken away and the bar says `FIND_PAGE_MOVED` until the
+  next search or step. An answer to an older search is dropped. (`quotes-go-when-the-page-moves`)
+- Not covered: a page changed by script with no navigation keeps the list of the last search until the next step; a
+  click steps as many matches as that list says, and the count and list that come back say where it landed.
+
+- Scenarios (`main/browser/__tests__/browser-polish.test.ts`, "matches in their sentences"; `find-reader.test.ts`, jsdom):
+  besides those named above, **nothing-is-read-before-a-search**, **list-is-a-window-around-the-match**,
+  **reader-says-where-else-the-words-are**, **reader-changes-nothing** (no node, attribute or selection),
+  **searched-text-is-data** (quotes, line separators and markup in it run nothing).
+- The panel (`renderer/floating/__tests__/floating-page.test.ts`, "the find panel"): **find-panel-lists-sentences**,
+  **find-steps-keep-the-focus** (a step that can do nothing is `aria-disabled` and keeps the focus),
+  **request-is-asked-under-the-field** (no list or note while a request is asked; answered, focus is in the field).
+- End to end (`e2e/browser-polish.e2e.ts`): **find-lists-sentences-and-goes-to-them** (real layout: every kind of place,
+  in Chromium's order; clicking scrolls the page there; markup is text; the list goes with the route) and
+  **find-says-less-when-it-cannot-see-a-match** (a subframe, a closed shadow root: Chromium's count, no list).
 
 ## Reopen closed tab
 - `Mod+Shift+T` is reserved (`reopen-closed-tab`); File › Reopen Closed Tab and the palette run the

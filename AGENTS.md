@@ -9,7 +9,7 @@ Read this file before designing, naming, or modifying UI surfaces, specs, or cod
 Quick reference (see [`docs/ui-reference/SURFACES.md`](docs/ui-reference/SURFACES.md) for the full visual map and complete 6-layer inventory):
 
 - **Left → Right Workspace layout:** **SEO Rail** → **SEO Sheet** *(left dock, collapsible/resizable)* → **Page Sheet** *(center)* → **Agent Panel** *(right dock, on-demand/resizable)*, with the **SEO Devtools Drawer** as a bottom band under the Workspace stack. *(Older notes saying the SEO sidebar docks on the right are stale.)*
-- **Top Chrome & Bands:** **Chrome Row** (Navigation Group, **Address Bar** with leading **Render Control**, right-side Toggle Group, Loading Line) + transient **Chrome Bands** (Permission Prompt Bar, Find Bar). The **Update Notice** opens beside the **SEO Rail** above App Settings.
+- **Top Chrome & Bands:** **Chrome Row** (Navigation Group, **Address Bar** with leading **Render Control**, right-side Toggle Group, Loading Line) + the transient **Floating View** over the page (Permission Prompt Bar, Find Bar; the only view that may float over it). The **Update Notice** opens beside the **SEO Rail** above App Settings.
 - **Inside the Page Sheet:** **Page Header** (Tab Strip + New Tab, or **Custom Render Field**) over **Page Frame** (optional **Render Notes Row** + **Page Column**).
 - **Inside the Page Column:**
   - **Page-Column Bands** *(shrink the Page Card vertically)*: Command Palette, Projects Capture Run Band.

@@ -4,9 +4,9 @@
  * `apps/desktop/src/main/browser/permissions.ts` (decisions, the prompt broker and the browse
  * session's handlers), `browser/controller.ts` and `browser/tab-permissions.ts` (per-tab prompt
  * state and its lifetime), `browser/guard.ts` (`hardenBrowseSession` installs the handlers) and the
- * chrome's prompt bar (`renderer/permission-prompt.ts`, `renderer/components/PermissionBar.tsx`).
- * The schemas that use these values (`PermissionPromptSchema`, `AnswerPermissionInputSchema`) are
- * in `browser.spec.ts`.
+ * floating view's card (`renderer/floating/PermissionCard.tsx`, `renderer/permission-prompt.ts`;
+ * `floating-view.feature.md`). The schemas that use these values are `PermissionPromptSchema`
+ * (`browser.spec.ts`) and `FloatingAnswerInputSchema` (`floating-view.schema.ts`).
  *
  * Plain values with no imports, so the chrome renderer can use them without bundling Zod (whose
  * eval probe the app's strict Trusted Types CSP blocks).
@@ -79,14 +79,14 @@ export type SitePermission = (typeof SITE_PERMISSIONS)[number];
 export const MEDIA_TYPE_PERMISSION = { video: 'camera', audio: 'microphone' } as const satisfies Record<MediaType, SitePermission>;
 
 /**
- * The chrome's answers to a prompt (`browser.answerPermission`):
+ * The user's answers to a prompt (`floating.answerPermission`):
  * - `allow` / `block` — grant / deny this request, every coalesced duplicate, and every other
  *   pending request (any tab) this decision now settles; remembered per (origin, `SitePermission`)
  *   for the rest of the app session (`REMEMBERED_DECISIONS`). Only a Block also survives a
  *   relaunch (`PERSISTED_DECISIONS`, `browser-session-db.feature.md`): an Allow is asked for again
  *   in the next app session, so a grant never lasts longer than the user is around to see it.
  *   Clear Browsing Data forgets both.
- * - `dismiss` (the prompt's ×, or Esc in the bar) — deny this request only; nothing is
+ * - `dismiss` ("Not now", or Esc in the card) — deny this request only; nothing is
  *   remembered, so the page may ask again.
  */
 export const PERMISSION_DECISIONS = ['allow', 'block', 'dismiss'] as const;
@@ -118,12 +118,18 @@ export const MAX_PROMPT_IGNORES = 3;
 export const MAX_COALESCED_REQUESTS = 16;
 
 /**
- * Against clickjacking, the prompt bar's Allow and Block ignore activation for this long after the
- * bar appears, after the shown tab (or prompt) changes, and after the chrome's window regains focus
- * or becomes visible. The buttons are rendered but disabled meanwhile; the dismiss × (which only
- * denies) is always live.
+ * Against clickjacking, the card's Allow ignores activation until the card has stood on screen, still and
+ * uncovered, for this long: after it appears, after the tab or the request changes, after the view or the window
+ * moves, resizes, or gains or loses focus (`permissions.feature.md`, When Allow counts). Both the card and main hold it to this.
+ * Block and "Not now" only deny, so they are always live.
  */
 export const PROMPT_ARMING_DELAY_MS = 750;
+/**
+ * And the pointer must have been on the card for this long before the press: a page's own popup (an open
+ * `<select>`, a picture-in-picture window) can lie over the card where neither the card nor main can see it, and
+ * go away between the two clicks of a double click.
+ */
+export const PROMPT_POINTER_SETTLE_MS = 500;
 
 /**
  * At most this many distinct prompts wait per tab (duplicates coalesce into one); a request beyond
@@ -142,7 +148,8 @@ export const MAX_PENDING_PROMPTS_PER_TAB = 8;
  */
 
 /**
- * The prompt bar's sentence: `<origin> wants to <action>`. `media` names the devices asked for
+ * The request in words: `<host> wants to <action>` (announced by the chrome, the card's description); the card's
+ * heading is the action as a question (`permissionQuestion`). `media` names the devices asked for
  * (`camera`, `microphone`, or both).
  */
 export const PERMISSION_PROMPT_ACTIONS = {
@@ -154,9 +161,23 @@ export const PERMISSION_PROMPT_ACTIONS = {
   'clipboard-read': 'see text and images you copy to the clipboard',
 } as const;
 export type PromptKind = keyof typeof PERMISSION_PROMPT_ACTIONS;
+/** The card's heading: "Show notifications?". */
+export function permissionQuestion(kind: PromptKind): string {
+  const action = PERMISSION_PROMPT_ACTIONS[kind];
+  return `${action.charAt(0).toUpperCase()}${action.slice(1)}?`;
+}
 
-/** Button labels of the prompt bar (the dismiss × is labelled for assistive technology). */
-export const PERMISSION_PROMPT_LABELS = { allow: 'Allow', block: 'Block', dismiss: 'Dismiss' } as const;
+/** The card's three answers, in order. */
+export const PERMISSION_PROMPT_LABELS = { allow: 'Allow', block: 'Block', dismiss: 'Not now' } as const;
+/** What each answer does and for how long, as `browser/permissions.ts` really keeps it. */
+export const PERMISSION_ANSWER_NOTES = {
+  allow: 'Until you quit frost',
+  block: { 'until-cleared': 'Until you clear browsing data', 'until-quit': 'Until you quit frost' },
+  dismiss: { again: 'Deny this once; the site can ask again', last: 'Deny it; the site can\u2019t ask again until you quit frost' },
+} as const;
+/** On the card's second line when the asking page, or the page around it, came over plain http. */
+export const PERMISSION_NOT_SECURE = 'Not secure' as const;
+
 
 /**
  * How the prompt names an embedded requester: "<host> (embedded in <top-level host>) wants to …".

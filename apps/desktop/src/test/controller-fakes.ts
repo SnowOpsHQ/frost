@@ -26,6 +26,7 @@ export class FakeTabContents extends EventEmitter {
   setZoomFactor = vi.fn((factor: number) => {
     this.zoomFactor = factor;
   });
+  /** Tests that follow focus set `focused` themselves, or use `focusable`. */
   focus = vi.fn();
   /** Whether the page has keyboard focus (the command palette records it: `command-palette.spec.ts`). */
   focused = false;

@@ -4,13 +4,12 @@ import { useAgentPanel } from './components/agent/useAgentPanel';
 import { ChromeRow } from './components/ChromeRow';
 import { CommandPalette } from './components/CommandPalette';
 import { DevtoolsDrawer } from './components/devtools/DevtoolsDrawer';
-import { FindBar } from './components/FindBar';
 import { FullscreenNotice } from './components/FullscreenNotice';
 import { HistoryView } from './components/HistoryView';
 import { PageArea } from './components/PagePanels';
 import { PageHeader } from './components/PageHeader';
-import { PromptBar } from './components/PermissionBar';
 import { RenderNotes, useRenderNotes } from './components/RenderControl';
+import { RequestAnnouncement } from './components/RequestAnnouncement';
 import { SeoSidebar as Sidebar } from './components/SeoSidebar';
 import { StatusBar } from './components/StatusBar';
 import { useBrowserState } from './hooks/useBrowserState';
@@ -36,14 +35,14 @@ import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 
 // The browser chrome (spec `browser-chrome.feature.md`, Layout; `tabs.feature.md`). Its rows: the
 // chrome row (the navigation tools, the address bar with the render control at its start, and the toolbar's toggles, one `--h-chrome` row:
-// `tabs.feature.md`, The chrome row), the permission prompt bar, the find bar while the active tab's is open
-// (`browser-polish.feature.md`), the workspace (the SEO sidebar, then the page sheet: the page header
+// `tabs.feature.md`, The chrome row), the workspace (the SEO sidebar, then the page sheet: the page header
 // with the tab strip and New tab, then the page frame with the render notes row while open
 // (`render-profile.feature.md`) and the page column, with the command
 // palette's sheet or the History sheet over the page area: `workspace-layout.feature.md`,
 // `command-palette.feature.md`, `seo-sidebar.feature.md`; then the agent panel), the SEO devtools drawer while open
 // (`devtools.feature.md`), and the status bar; and the fullscreen notice. The page area takes what
-// the others leave, and main lays the tab's view out over exactly that.
+// the others leave, and main lays the tab's view out over exactly that. The find bar and the permission request are
+// not here: main draws them in the floating view over the page (`floating-view.feature.md`, `floating/`).
 // All browser state lives in main; this page renders it and sends user intents over the
 // sender-guarded `browser.*` procedures (`ipc.ts`). Styling is the bundled styles.css only
 // (strict CSP). Runtime constants come from the Zod-free specs (`tabs.spec`, `permissions.spec`,
@@ -75,7 +74,7 @@ export function App() {
   // The render notes row (`render-profile.feature.md`, The notes row): open or not per tab, kept here; the
   // status bar's render chip toggles it.
   const notes = useRenderNotes(state);
-  // Browser polish (`browser-polish.feature.md`): the History sheet (per window) and the active tab's find bar.
+  // Browser polish (`browser-polish.feature.md`): the History sheet (per window).
   const [historyOpen, closeHistory] = useHistoryView(state?.historyViewSeq, tab);
   const explore = useExplore({ tab, historySeq: state?.historyViewSeq, onOpen: closeHistory });
   // Projects (`projects.feature.md`): the Projects sheet over the page column, like History.
@@ -90,14 +89,9 @@ export function App() {
         onOpenOverview={openOverview}
         agent={agent}
       />
-      {/* Always present (empty without a prompt), so the grid rows stay put; polite, not focus-taking. */}
-      <div className="prompt-slot" aria-live="polite">
-        {tab?.permissionPrompt ? <PromptBar key={`${tab.id} ${tab.permissionPrompt.id}`} prompt={tab.permissionPrompt} covered={tab.fullscreen !== null} /> : null}
-      </div>
-      {/* The find bar's row: empty unless the active tab's bar is open, and while the History sheet shows. */}
-      <div className="find-slot">{historyOpen ? null : <FindBar find={state?.find} />}</div>
       {/* The workspace and, under it, the devtools drawer's band: the drawer is clamped against their height. */}
       <div className="workspace-stack">
+        <RequestAnnouncement prompt={tab?.permissionPrompt ?? null} shown={state?.floating === 'prompt'} />
         <div className="workspace">
           <SeoSidebar sampleOutline={empty ? explore.outline : null} folded={folded} onQuickOpen={openPalette} tab={tab} open={sidebarOpen} response={empty ? null : audit} onOpenChange={setSidebarOpen} jump={panelJump} notesGeneration={state?.contentNotesGeneration} />
           {/* The page sheet (`workspace-layout.feature.md`): the page header, then the page frame: the render notes row while open and the page column, inside one outline that the active tab joins. */}

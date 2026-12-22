@@ -13,6 +13,7 @@ import { fitRenderViewport } from '@app/specs/render-profile.spec';
 import { AGENT_PANEL_WIDTH } from '@app/specs/agent-panel.spec';
 import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH } from '@app/specs/seo-sidebar.spec';
 import { NARROW_WINDOW, PAGE_SHEET_INSET, pageViewRadius, TIGHT_WORKSPACE_BELOW, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceGap, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
+import { floatingHelpers } from './floating-helpers';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers, cutText } from './helpers';
 import { RC, renderHelpers } from './render-helpers';
@@ -27,6 +28,7 @@ const { go, menu, press, realClick, run, contentsIdAt } = chromeHelpers(
   () => app,
   () => page,
 );
+const { findBar, floatingPlace } = floatingHelpers(() => app);
 
 const html = (title: string, body = '') => `<!doctype html><title>${title}</title><body style="margin:0"><button id="go" style="margin:24px" onclick="document.documentElement.requestFullscreen()">Fullscreen</button><h1>${title}</h1>${body}</body>`;
 /** The corner test's page colour: magenta reads the same in an RGBA and a BGRA bitmap. */
@@ -217,16 +219,18 @@ test('page-view-matches-the-card', async () => {
     await page.getByTestId('seo-toggle').click();
     await expect(page.getByTestId('seo-panel')).toBeVisible();
     await cardMatches(PLAIN);
-    // The band above the workspace (the find bar), and the render notes row in the page sheet (cookies off
-    // opens it), both: each pushes the card down.
+    // The find bar floats over the page and leaves the card where it is; the render notes row in the page
+    // sheet (cookies off opens it) pushes it down.
+    const still = await box('.page-area');
     await press(id, 'F', ['mod']);
-    await expect(page.getByTestId('find-bar')).toBeVisible();
+    const view = await findBar();
     await cardMatches(PLAIN);
+    expect(await box('.page-area')).toEqual(still);
     await render.setOverrides({ cookies: true });
     await expect(page.getByTestId(RC.notes)).toBeVisible();
     await cardMatches(PLAIN);
-    await page.getByTestId('find-close').click();
-    await expect(page.getByTestId('find-bar')).toHaveCount(0);
+    await view.getByTestId('find-close').click();
+    await expect.poll(floatingPlace).toBeNull();
     await cardMatches(PLAIN);
     // A render profile with no device preset: no frame, the view still fills the card at its corner.
     await render.applyProfile({ js: true });

@@ -1,6 +1,5 @@
 import { TRPCError } from '@trpc/server';
 import {
-  AnswerPermissionInputSchema,
   BrowserStateSchema,
   NavigateInputSchema,
   OpenBackgroundTabInputSchema,
@@ -9,11 +8,10 @@ import {
   PopupRenderMenuResultSchema,
   CloseTabInputSchema,
   TabIdInputSchema,
-  WATCH_TIMEOUT_MS,
   WatchInputSchema,
-  type BrowserState,
 } from '@app/specs/browser.spec';
 import { OpenToolInputSchema, PageCommandInputSchema, SeoCopyValueInputSchema } from '@app/specs/command-palette.schema';
+import { EnterFloatingInputSchema } from '@app/specs/floating-view.schema';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { ClearRenderProfileInputSchema, SetRenderProfileInputSchema } from '@app/specs/render-profile.schema.spec';
 import { PreviewAnswerSchema, PreviewInputSchema, SeoCopySchemaInputSchema, SeoCopyUrlInputSchema, SeoHighlightInputSchema, SeoLinksCsvInputSchema, SeoTabInputSchema } from '@app/specs/seo-snapshot.spec';
@@ -23,6 +21,8 @@ import { agentRouter } from './agent-router';
 import { contentRouter } from './content-router';
 import { javascriptRouter } from './javascript-router';
 import { devtoolsRouter } from './devtools-router';
+import { floatingRouter } from './floating-router';
+import { longPoll } from './long-poll';
 import { findRouter, historyRouter, settingsRouter } from './polish-router';
 import { updateRouter } from './update-router';
 import { serpRouter } from './serp-router';
@@ -30,7 +30,6 @@ import { telemetryRouter } from './telemetry-router';
 import { gscRouter } from './gsc-router';
 import { aiChecksRouter } from './ai-checks-router';
 import { rankingsRouter } from './rankings-router';
-import type { BrowserService } from './services';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 import { changesRouter, screenshotsRouter } from './changes-router';
 import { projectsRouter } from './projects-router';
@@ -65,36 +64,11 @@ const requireSeo = middleware(({ ctx, next }) => {
 });
 
 /**
- * The long-poll behind `browser.watch` (spec `WATCH_TIMEOUT_MS`): the current state at once if it
- * is newer than `sinceVersion`, else the state from the service's next change, or the current
- * state after `WATCH_TIMEOUT_MS`. Either way the timer is cleared and the service's waiter released.
- */
-async function watchState(browser: BrowserService, sinceVersion: number): Promise<BrowserState> {
-  const current = browser.getState();
-  if (current.version > sinceVersion) return current;
-  // A version from the future (a stale or forged poll) waits for the next change, not forever.
-  const since = Math.min(sinceVersion, current.version);
-  const release = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      browser.watch(since, release.signal),
-      new Promise<BrowserState>((resolve) => {
-        timer = setTimeout(() => resolve(browser.getState()), WATCH_TIMEOUT_MS);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-    release.abort();
-  }
-}
-
-/**
  * Browser chrome ↔ main (spec `browser-chrome.feature.md`, `tabs.feature.md` and
  * `permissions.feature.md`, Router). `navigate` answers whether a navigation started; `newTab` the
  * new tab's id (`null` at `MAX_TABS`); `closeTab` / `activateTab` whether the id named an open
  * tab; `openBackgroundTab` the new background tab's id (`null` when nothing opened);
- * `answerPermission` whether the id was the active tab's prompt; the other mutations answer
+ * `enterFloating` whether the floating view took focus; the other mutations answer
  * `null`.
  * `navigate`, `back`, `forward`, `reload` and `stop` act on the active tab.
  */
@@ -163,11 +137,12 @@ const browserRouter = router({
       ctx.browser.setPageBounds(input);
       return null;
     }),
-  answerPermission: publicProcedure
+  // The chrome's only say about the floating view (`floating-view.feature.md`, Focus): keyboard focus goes in.
+  enterFloating: publicProcedure
     .use(enforceSender)
     .use(requireBrowser)
-    .input(AnswerPermissionInputSchema)
-    .mutation(({ ctx, input }) => ctx.browser.answerPermission(input.promptId, input.decision) === true),
+    .input(EnterFloatingInputSchema)
+    .mutation(({ ctx, input }) => ctx.browser.enterFloating?.(input.at) === true),
   // The command palette (`command-palette.feature.md`, Router): a page command (zoom …) as the menu
   // runs it, focus back to the page, and the menu's confirming Clear Browsing Data…; each answers `null`
   // but `focusPage` (whether a page took focus).
@@ -225,7 +200,7 @@ const browserRouter = router({
     .use(requireBrowser)
     .input(WatchInputSchema)
     .output(BrowserStateSchema)
-    .query(({ ctx, input }) => watchState(ctx.browser, input.sinceVersion)),
+    .query(({ ctx, input }) => longPoll(ctx.browser, input.sinceVersion)),
 });
 
 /**
@@ -310,6 +285,7 @@ export const appRouter = router({
   devtools: devtoolsRouter,
   // Phase 2.5 Task 6 (`browser-polish.feature.md`): find in page, history and reopen tab, settings.
   find: findRouter,
+  floating: floatingRouter,
   history: historyRouter,
   settings: settingsRouter,
   // Phase 2.5 Task 7 (`seo-checks.feature.md`): link status, sitemap and hreflang reciprocity checks.

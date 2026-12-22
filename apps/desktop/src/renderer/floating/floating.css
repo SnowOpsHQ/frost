@@ -1,0 +1,366 @@
+/* The floating view's page (specs/floating-view.feature.md): the visible tab's Find Bar and permission request, in
+   the one small view over the page. Bundled by Vite and served from app:// (CSP style-src 'self'): no inline
+   styles. The view's bounds are the painted card: its edge is drawn inside them and there is no shadow, so no
+   transparent margin takes a click meant for the page. Nothing here animates: Allow waits for the card to stand still. */
+
+:root {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--bg-surface);
+  color: var(--text);
+  font: var(--text-body);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The card, edge to edge; main rounds the view by the same radius. What doesn't fit in the room main gives it scrolls. */
+.floating {
+  position: relative;
+  height: 100%;
+  overflow: hidden auto;
+  border: 1px solid var(--track);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+}
+
+/* The keyboard's way out, at both ends; never drawn. */
+.floating-edge {
+  position: absolute;
+  outline: 0;
+}
+
+.icon {
+  display: block;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+/* ---- Find ---- */
+
+/* In view however far the sentences are scrolled. */
+.find-bar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  background: var(--bg-surface);
+}
+
+.find-icon {
+  flex: none;
+  margin-right: var(--space-3);
+  color: var(--text-muted);
+}
+
+.find-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--h-chip);
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  user-select: text;
+  cursor: text;
+}
+
+.find-input::placeholder {
+  color: var(--text-faint);
+}
+
+/* The field has no box of its own: the row says it has the focus. */
+.find-bar:has(.find-input:focus-visible) {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.find-count {
+  flex: none;
+  padding: 0 var(--space-2);
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.find-count[data-empty='true'] {
+  color: var(--danger-ink);
+}
+
+/* --h-chip circles; the transparent border is the edge forced colours draw. */
+.find-tool {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--h-chip);
+  height: var(--h-chip);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-weight: 600;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.find-tool:hover:where(:not([aria-disabled='true'])) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.find-tool:active:where(:not([aria-disabled='true'])) {
+  background: var(--bg-active);
+}
+
+.find-tool[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+}
+
+.find-case[aria-pressed='true'] {
+  background: var(--bg-selected);
+  box-shadow: var(--e-selected);
+  color: var(--text);
+}
+
+.find-previous .icon {
+  transform: rotate(180deg);
+}
+
+.find-tool:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.find-list {
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+}
+
+.find-list button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-muted);
+  font: var(--text-small);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* Clear of the sticky row above. */
+  scroll-margin-block: 52px var(--space-3);
+}
+
+.find-list b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.find-list button:hover {
+  background: var(--bg-hover);
+}
+
+.find-list button[aria-current='true'] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.find-list button:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.find-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--divider);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+/* Right under the field's row, whose edge is there already. */
+.find-bar + .find-note {
+  border-top: 0;
+}
+
+/* ---- Permission request ---- */
+
+.permission-card {
+  padding: var(--space-5);
+  outline: 0;
+}
+
+.permission-card:focus-visible {
+  outline: 2px solid var(--text-muted);
+  outline-offset: -4px;
+  border-radius: var(--r-md);
+}
+
+.permission-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.permission-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  background: var(--bg-active);
+}
+
+.permission-icon .icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.permission-who {
+  position: relative;
+  min-width: 0;
+}
+
+.permission-who h2 {
+  margin: 0;
+  font: var(--text-heading);
+}
+
+/* Who asks, whole: it wraps, it is never cut. */
+.permission-who p {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.permission-who strong {
+  color: var(--warn-ink);
+  font-weight: 500;
+}
+
+.permission-answers {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The three weigh the same: frost does not nudge any answer. */
+.permission-answers button {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: baseline;
+  width: 100%;
+  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  font-weight: 500;
+  text-align: start;
+}
+
+.permission-note {
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.permission-answers button:hover:where(:not([aria-disabled='true'])) {
+  background: var(--bg-hover);
+}
+
+.permission-answers button:active:where(:not([aria-disabled='true'])) {
+  background: var(--bg-active);
+}
+
+/* Not yet armed, or answered. */
+.permission-answers button[aria-disabled='true'] {
+  color: var(--text-faint);
+}
+
+.permission-answers button:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* Forced colours replace the colours that say disabled, pressed and current. */
+@media (forced-colors: active) {
+  .find-tool[aria-disabled='true'],
+  .permission-answers button[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  .permission-answers button:where(:not([aria-disabled='true'])) {
+    border-color: ButtonBorder;
+  }
+
+  .find-case[aria-pressed='true'],
+  .find-list button[aria-current='true'] {
+    border-color: Highlight;
+  }
+
+  .find-bar:has(.find-input:focus-visible) {
+    border-bottom-color: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .find-tool {
+    transition: none;
+  }
+}

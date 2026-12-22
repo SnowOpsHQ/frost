@@ -519,7 +519,7 @@ export const FORCED_COLOURS_BUSY = [
   },
   // The browser chrome: a disabled tool (Back, Forward, Reload with no page) is --text-faint at half strength, where it faded.
   { stylesheet: 'styles.css', element: ['.tool', '.tool:disabled'], why: 'a disabled toolbar tool (Back or Forward with nowhere to go)' },
-  { stylesheet: 'styles.css', element: ['.prompt-button', '.prompt-button:disabled'], why: 'the permission prompt\'s Allow and Block before they arm, and once answered' },
+  { stylesheet: 'floating/floating.css', element: ['.permission-answers button', ".permission-answers button[aria-disabled='true']"], why: 'the permission request\'s Allow before it arms, and every answer once one is given' },
   { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-disabled='true']"], why: 'a status bar button with nothing to do (the zoom at its end, Run the audit again while it is asked)' },
   // Overview: a severity with no finding is a dimmed pill (--text-faint, where it faded); forced colours mark it GrayText, text and edge.
   { stylesheet: 'styles.css', element: ['.seo-count', ".seo-count[data-count='0']"], why: 'Overview\'s count pill for a severity with no finding ("0 errors")' },
@@ -542,7 +542,7 @@ export const FORCED_COLOURS_BUSY = [
   },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], why: 'About frost’s Skip this version while its step runs' },
   { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], why: 'the update notice\'s Download or Show file while its step runs' },
-  { stylesheet: 'styles.css', element: ['.find-tool', '.find-tool:disabled'], why: 'the find bar\'s Previous and Next with no match' },
+  { stylesheet: 'floating/floating.css', element: ['.find-tool', ".find-tool[aria-disabled='true']"], why: 'the find bar\'s Previous and Next with no match' },
   { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
   { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']"], why: 'the Issues details\' Previous or Next at an end of the list (aria-disabled, still focusable)' },
   // Compliance (Indexability, Page Speed and Compliance's PR): an impact with no violated rule is a
@@ -616,7 +616,8 @@ export const FORCED_COLOURS_PRESSED = [
   { stylesheet: 'styles.css', element: ['.seo-segment', ".seo-segment[aria-pressed='true']"], why: 'the chosen segment (Links\' type filter, Schema\'s Tree or Raw)' },
   { stylesheet: 'styles.css', element: ['.seo-chip-button', ".seo-chip-button[aria-pressed='true']"], why: 'a filter chip, pressed (Images\' filters)' },
   // The rest of the browser chrome: a pressed or selected item drawn as the canvas's segmented control's (--bg-surface, --e-raised).
-  { stylesheet: 'styles.css', element: ['.find-tool', ".find-case[aria-pressed='true']"], why: 'the find bar\'s Match case, pressed' },
+  { stylesheet: 'floating/floating.css', element: ['.find-tool', ".find-case[aria-pressed='true']"], why: 'the find bar\'s Match case, pressed' },
+  { stylesheet: 'floating/floating.css', element: ['.find-list button', ".find-list button[aria-current='true']"], why: 'the find bar\'s active match in its list (--accent-soft)' },
   { stylesheet: 'devtools.css', element: ['.devtools-tab', ".devtools-tab[aria-selected='true']"], why: 'the DevTools drawer\'s selected tab' },
   { stylesheet: 'styles.css', element: ['.seo-ngram-highlight', ".seo-ngram-highlight[aria-pressed='true']"], why: 'Content: an n-gram row\'s highlight button, pressed (the page shows that phrase)' },
   // Settings › History (UI polish round 2): the chosen retention, raised as the canvas's chosen segment.
@@ -845,10 +846,10 @@ export const SIGNAL_SURFACES = [
   // The browser chrome's rows (specs/browser-chrome.feature.md, Layout; permissions.feature.md;
   // page-commands.feature.md; tabs.feature.md, The chrome row and The page header): the grid, the one
   // chrome row (the navigation tools, the address bar, the toggles and its loading line), the page sheet
-  // and its header (the tablist, New tab), the permission prompt, the fullscreen notice, the page area's
+  // and its header (the tablist, New tab), the fullscreen notice, the page area's
   // frame and the status bar. Its classes share no prefix, so it lists them, with `.page-column` (the page
   // area and the sheets above it, layout only). Not the shared `.icon` and `.visually-hidden`, nor the new tab's view, the error
-  // panels, the render profile's parts, the find bar, History and the update notice: their own entries
+  // panels, the render profile's parts, History and the update notice: their own entries
   // below. Some of their rules name a chrome class, so this entry checks those too:
   // the `.page-column … > .page-area` rules of History, Projects and the shot editor (layout only).
   {
@@ -887,8 +888,7 @@ export const SIGNAL_SURFACES = [
       '.sidebar-toggle',
       '.address-*',
       '.progress-*',
-      // The permission prompt and the fullscreen notice
-      '.prompt-*',
+      // The fullscreen notice
       '.fullscreen-notice-*',
       // The status bar
       '.status-bar',
@@ -1070,8 +1070,8 @@ export const SIGNAL_SURFACES = [
   },
   // The SEO devtools drawer (specs/devtools.feature.md, components/devtools/).
   { name: 'DevTools drawer', stylesheet: 'devtools.css', selectorPrefix: '.devtools' },
-  // The find bar (specs/browser-polish.feature.md), a band.
-  { name: 'find bar', stylesheet: 'styles.css', selectorPrefix: '.find' },
+  // The floating view (specs/floating-view.feature.md): the find bar and the permission request, over the page.
+  { name: 'floating view', stylesheet: 'floating/floating.css', classes: ['.floating-*', '.find-*', '.permission-*'] },
   // The History sheet (specs/browser-polish.feature.md).
   { name: 'History sheet', stylesheet: 'styles.css', selectorPrefix: '.history' },
   // The update notice (specs/update-client.feature.md, Chrome), anchored to the SEO Rail.
@@ -1620,7 +1620,7 @@ export const CONTRAST_PAIRS = [
     min: 4.5,
     why: 'the permission prompt, a band (--bg-prompt → --accent-soft, "band slot fill") under the toolbar: the asking origin and the dismiss button hovered (--text; the hover\'s --bg-hover on the band keeps more than 10:1) (4.5:1)',
   },
-  { fg: '--text-muted', bg: '--accent-soft', over: '--bg-window', min: 4.5, why: 'the permission prompt\'s question and its dismiss icon (--text-muted) on the band (4.5:1)' },
+  { fg: '--text-muted', bg: '--accent-soft', over: '--bg-window', min: 4.5, why: 'muted text on a band (the canvas\'s band slot: --accent-soft over --bg-window) (4.5:1)' },
   // Status text on a soft fill
   { fg: '--ok-ink', bg: '--ok-soft', over: '--bg-surface', min: 4.5, why: INK },
   { fg: '--warn-ink', bg: '--warn-soft', over: '--bg-surface', min: 4.5, why: INK },
@@ -1654,7 +1654,7 @@ export const CONTRAST_PAIRS = [
   // --accent-hover; disabled --text-faint on --bg-subtle), the drawer's text on --bg-sheet (--text,
   // --text-muted, --text-faint, --accent links, a selected row's --text on --accent-soft), History's on
   // --bg-surface, the status chips' failed state (--danger-ink on --danger-soft over --bg-window). New with it:
-  { fg: '--danger-ink', bg: '--accent-soft', over: '--bg-window', min: 4.5, why: `the find bar's "no matches" count (12px, was --danger) on a band (the canvas's band slot: --accent-soft over --bg-window) (4.5:1)` },
+  { fg: '--danger-ink', bg: '--bg-surface', min: 4.5, why: `the find bar's "no matches" count (12px, was --danger) on the floating view's card (4.5:1)` },
   { fg: '--text', bg: '--danger-soft', over: '--bg-window', min: 4.5, why: 'a failed update: the notice\'s headline on its --danger-soft band (4.5:1)' },
   { fg: '--text-muted', bg: '--danger-soft', over: '--bg-window', min: 4.5, why: 'a failed update: the notice\'s text on its --danger-soft band (4.5:1)' },
   { fg: '--danger', bg: '--danger-soft', over: '--bg-window', min: 3, why: 'a failed update: the notice\'s alert icon (--danger) on its band (graphics, 3:1)' },
@@ -2000,7 +2000,9 @@ export const TEXT_COLOUR_RULES = [
     why: 'Schema: a nameless entity\'s "No name", in a row that can be hovered (--text-faint there is 4.26:1 in dark)',
   },
   // The rest of the browser chrome (its surface PR): status text takes its -ink.
-  { stylesheet: 'styles.css', element: ['.find-count', ".find-count[data-empty='true']"], color: '--danger-ink', why: 'the find bar\'s count with no match (12px, was --danger) on its band' },
+  { stylesheet: 'floating/floating.css', element: ['.find-count', ".find-count[data-empty='true']"], color: '--danger-ink', why: 'the find bar\'s count with no match (12px, was --danger) on its card' },
+  { stylesheet: 'floating/floating.css', element: ['.permission-who p', '.permission-who strong'], color: '--warn-ink', why: 'a permission request\'s "Not secure" (12px)' },
+  { stylesheet: 'floating/floating.css', element: ['.permission-answers button', ".permission-answers button[aria-disabled='true']"], color: '--text-faint', why: 'Allow before it is armed' },
   { stylesheet: 'styles.css', element: ['.render-control'], color: '--text-muted', why: 'the address bar\'s render control at rest: --text-muted on the address bar' },
   { stylesheet: 'styles.css', element: ['.render-control', ".render-control[data-state='on']"], color: '--accent', background: '--accent-soft', why: 'the render control, on: --accent on --accent-soft' },
   {
@@ -2714,8 +2716,7 @@ const TOOL_PRESSED = '.tool:active:where(:not(:disabled))';
 const TAB_HOVER = ".tab:hover:where(:not([data-active='true']))";
 /** The tab's focusable part is its inner `role="tab"`; the ring goes around the whole tab. */
 const TAB_FOCUS = '.tab:has(.tab-main:focus-visible)';
-const PROMPT_BUTTON_HOVER = '.prompt-button:hover:where(:not(:disabled))';
-const PROMPT_DISMISS_HOVER = '.prompt-dismiss:hover:where(:not(:disabled))';
+const PERMISSION_ANSWER_HOVER = ".permission-answers button:hover:where(:not([aria-disabled='true']))";
 const SEO_ISSUE_HOVER = '.seo-issue-head:hover';
 const SEO_TOGGLE_HOVER = ".seo-toggle:hover:where(:not(:disabled, [aria-pressed='true']))";
 const SEO_ACTION_HOVER = ".seo-action:hover:where(:not(:disabled, [aria-pressed='true']))";
@@ -2724,7 +2725,7 @@ const SEO_ICON_ACTION_HOVER = '.seo-icon-action:hover:where(:not(:disabled))';
 const PANEL_BUTTON_HOVER = '.panel-button:hover:where(:not(:disabled))';
 const PANEL_PRIMARY_HOVER = '.panel-button-primary:hover:where(:not(:disabled))';
 const UPDATE_QUIET_HOVER = '.update-quiet:hover:where(:not(:disabled))';
-const FIND_TOOL_HOVER = '.find-tool:hover:where(:not(:disabled))';
+const FIND_TOOL_HOVER = ".find-tool:hover:where(:not([aria-disabled='true']))";
 const RENDER_CONTROL_ON_HOVER = ".render-control[data-state='on']:hover";
 const STATUS_CHIP_HOVER = ":where(button).status-render-profile:hover:where(:not([data-status='failed']))";
 const DEVTOOLS_TAB_HOVER = ".devtools-tab:hover:where(:not([aria-selected='true']))";
@@ -2797,7 +2798,7 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'help.css', element: ['.explore-button', '.explore-button:hover', '.explore-button:focus-visible'], why: 'an Explore frost action, focused and hovered' },
   { stylesheet: 'help.css', element: ['.explore-link', '.explore-link:hover', '.explore-link:focus-visible'], why: 'an optional tool or dismissal, focused and hovered' },
   // The browser chrome (its surface PR): the shared `.tool` (the toolbar's, and the agent panel's and
-  // SEO sidebar's header tools), the tabs, the new-tab button, the address bar and the permission prompt.
+  // SEO sidebar's header tools), the tabs, the new-tab button and the address bar; then the permission request.
   { stylesheet: 'styles.css', element: ['.tool', TOOL_HOVER, '.tool:focus-visible'], why: 'a toolbar tool, focused and hovered' },
   { stylesheet: 'styles.css', element: ['.tool', TOOL_HOVER, TOOL_PRESSED, '.tool:focus-visible'], why: 'a toolbar tool, focused and pressed' },
   {
@@ -2816,8 +2817,7 @@ export const FOCUS_RING_RULES = [
     why: 'a status bar button, focused and hovered',
   },
   { stylesheet: 'styles.css', element: ['.start-search-field', '.start-search-field:focus-within'], why: 'the new tab\'s search field, focused (:focus-within): its --e-raised edge gives way to --focus-ring, as the address bar\'s' },
-  { stylesheet: 'styles.css', element: ['.prompt-button', PROMPT_BUTTON_HOVER, '.prompt-button:focus-visible'], why: 'the permission prompt\'s Allow or Block, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.prompt-dismiss', PROMPT_DISMISS_HOVER, '.prompt-dismiss:focus-visible'], why: 'the permission prompt\'s dismiss button, focused and hovered' },
+  { stylesheet: 'floating/floating.css', element: ['.permission-answers button', PERMISSION_ANSWER_HOVER, '.permission-answers button:focus-visible'], why: 'an answer to a permission request, focused and hovered' },
   // Overview and On-Page (their surface PR): the focusable controls inside them that are their own. An
   // issue's heading row (Overview's, and the Links, Images, Social and Page Speed issue lists') and the
   // link button under a list ("Show all", the frame's shared part). Their highlight and Copy as CSV
@@ -2881,10 +2881,10 @@ export const FOCUS_RING_RULES = [
     why: 'About frost’s Release notes, focused and hovered',
   },
   { stylesheet: 'styles.css', element: ['.update-dismiss', '.update-dismiss:hover', '.update-dismiss:focus-visible'], why: 'the update notice\'s Dismiss, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.find-input', '.find-input:focus-visible'], why: 'the find bar\'s field, focused: its --e-raised edge gives way to --focus-ring' },
-  { stylesheet: 'styles.css', element: ['.find-tool', FIND_TOOL_HOVER, '.find-tool:focus-visible'], why: 'a find bar tool, focused and hovered' },
+  { stylesheet: 'floating/floating.css', element: ['.find-list button', '.find-list button:hover', '.find-list button:focus-visible'], why: 'a match in the find bar\'s list, focused and hovered' },
+  { stylesheet: 'floating/floating.css', element: ['.find-tool', FIND_TOOL_HOVER, '.find-tool:focus-visible'], why: 'a find bar tool, focused and hovered' },
   {
-    stylesheet: 'styles.css',
+    stylesheet: 'floating/floating.css',
     element: ['.find-tool', FIND_TOOL_HOVER, ".find-case[aria-pressed='true']", '.find-tool:focus-visible'],
     why: 'the find bar\'s Match case, pressed (--e-raised), focused and hovered',
   },
@@ -3165,8 +3165,9 @@ export const BUNDLED_FONTS = [
  * `body`. Form controls draw the font of the element around them only where a rule says so (Chromium's
  * own stylesheet gives them a system font): the `inherit` elements take `font: inherit` in one rule
  * (`button, input`, as before), and a `select` or a `textarea` sets its own type through its class.
+ * The renderer has two pages, each with a stylesheet of its own: the chrome's and the floating view's.
  */
-export const BASE_TYPE = { stylesheet: 'styles.css', selector: 'body', font: '--text-body', inherit: ['button', 'input'] } as const;
+export const BASE_TYPE = { stylesheets: ['styles.css', 'floating/floating.css'], selector: 'body', font: '--text-body', inherit: ['button', 'input'] } as const;
 
 /**
  * Text that drew in the body's face because nothing around it set a font: since the base face it sets its

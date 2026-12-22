@@ -6,16 +6,10 @@ import type { WindowTheme } from '@app/specs/browser-polish.schema';
 // acceptance `browser-polish.feature.md`). Main implements them (the browser controller, the
 // session database, its own dialog); this package only knows the interfaces.
 
-/** Find in page (`webContents.findInPage` in main); each acts on an open tab, `false` for any other id. */
+/** What the chrome may do with find in page: ask for it. Searching is the floating view's (`floating-service.ts`). */
 export interface FindService {
   /** Opens the active tab's find bar (or focuses it again), as Mod+F does. */
   open(): void;
-  /** Runs `text` as a new find session in the tab's open bar (`''` clears the highlights); `false` if it has none. */
-  search(tabId: number, text: string, matchCase: boolean): boolean;
-  /** The next (`forward`) or previous match of the tab's open bar; `false` if it has none or no text. */
-  step(tabId: number, forward: boolean): boolean;
-  /** Closes the tab's bar (`stopFindInPage('clearSelection')`) and focuses its page; `false` if it had none. */
-  close(tabId: number): boolean;
 }
 
 /** One `recent_visits` row as the History view and the new-tab page see it. */

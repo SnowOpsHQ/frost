@@ -505,7 +505,7 @@ test('chrome-row-holds-address-and-tools', async () => {
       controlInAddress: el.querySelector('.address > [data-testid="render-control"]') !== null,
       // The address bar right after the navigation, and the toggles' fixed --space-6 margin plus the row's gap after it.
       address: { width: address.width, before: address.left - el.querySelector('.nav-buttons')!.getBoundingClientRect().right, after: el.querySelector('.chrome-tools')!.getBoundingClientRect().left - address.right },
-      bands: ['.prompt-slot', '.find-slot', '.page-sheet'].map(below),
+      bands: ['.page-sheet'].map(below),
       bottom: box.bottom,
     };
   }, [...CHROME_ROW]);
@@ -695,9 +695,9 @@ test('chrome-row-tab-order', async () => {
   await expect(strip().nth(0)).toBeFocused();
   await page.keyboard.press('End');
   await expect(strip().nth(1)).toBeFocused();
-  // DOM order is visual order: the chrome row, the find bar's band, the SEO sidebar, the page header, the page.
+  // DOM order is visual order: the chrome row, the SEO sidebar, the page header, the page.
   const inDomOrder = await page.evaluate(() => {
-    const nodes = ['[data-testid="chrome-row"]', '.find-slot', '[data-testid="seo-sidebar"]', '[data-testid="page-header"]', '[data-testid="page-area"]'].map((selector) => document.querySelector(selector));
+    const nodes = ['[data-testid="chrome-row"]', '[data-testid="seo-sidebar"]', '[data-testid="page-header"]', '[data-testid="page-area"]'].map((selector) => document.querySelector(selector));
     return nodes.every((node, i) => node !== null && (i === 0 || (nodes[i - 1]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0));
   });
   expect(inDomOrder).toBe(true);

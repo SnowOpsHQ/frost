@@ -7,8 +7,10 @@ import {
   IPC_SENDER_ERROR_CODE,
   type IpcSenderRejection,
 } from '@app/specs/ipc-sender.spec';
+import { FLOATING_PROCEDURES } from '@app/specs/floating-view.spec';
 import {
   appRouter,
+  callRejection,
   createContext,
   createSenderPolicy,
   enforceSender,
@@ -29,6 +31,8 @@ interface SenderSetup {
   hasWindow?: boolean;
   /** `false` → the sender is a webContents hosted in the window, not the window's own. */
   isWindowContents?: boolean;
+  /** `true` → the sender is the window's registered floating view, not its own webContents. */
+  isFloatingView?: boolean;
   noFrame?: boolean;
   windowDestroyed?: boolean;
   contentsDestroyed?: boolean;
@@ -44,7 +48,7 @@ function optsFor(s: SenderSetup): CreateContextOptions {
     mainFrame: { frameTreeNodeId: MAIN_FRAME_ID },
     isDestroyed: () => s.contentsDestroyed === true,
   };
-  const windowContents = s.isWindowContents === false ? { ...sender, id: 2 } : sender;
+  const windowContents = s.isWindowContents === false || s.isFloatingView === true ? { ...sender, id: 2 } : sender;
   const senderFrame = {
     origin: s.origin,
     frameTreeNodeId: s.frameTreeNodeId ?? (s.isMainFrame ? MAIN_FRAME_ID : MAIN_FRAME_ID + 1),
@@ -60,7 +64,9 @@ function optsFor(s: SenderSetup): CreateContextOptions {
   return {
     sender,
     senderFrame: s.noFrame ? null : senderFrame,
-    window: s.hasWindow === false ? null : window,
+    // The registry answers the floating view's window, whatever Electron answers for it.
+    window: s.hasWindow === false || s.isFloatingView === true ? null : window,
+    floatingOwner: s.isFloatingView === true && s.hasWindow !== false ? window : null,
     policy: createSenderPolicy({
       knownWindowIds: new Set(s.windowKnown === false ? [] : [WINDOW_ID]),
       devServerUrl: s.devServerUrl,
@@ -235,6 +241,84 @@ describe('enforceSender', () => {
       code: -32003,
       data: { code: IPC_SENDER_ERROR_CODE, httpStatus: 403, path: 'ping' },
     });
+  });
+
+  /** Calls every procedure with no input and answers which ones the sender guard refused. */
+  async function refusedPaths(ctx: unknown): Promise<string[]> {
+    const refused: string[] = [];
+    for (const path of Object.keys(appRouter._def.procedures)) {
+      const caller = appRouter.createCaller(ctx as never) as unknown as Record<string, unknown>;
+      const call = path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], caller);
+      const error = await Promise.resolve()
+        .then(() => (call as (input?: unknown) => unknown)(undefined))
+        .then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+      if (error instanceof TRPCError && error.code === IPC_SENDER_ERROR_CODE) refused.push(path);
+    }
+    return refused;
+  }
+  const allPaths = Object.keys(appRouter._def.procedures);
+  const floatingSender = { origin: APP_ORIGIN, isMainFrame: true, isFloatingView: true } as const;
+
+  test('floating-view-calls-its-procedures-only', async () => {
+    const refused = await refusedPaths(ctxFor(floatingSender));
+    expect(allPaths.filter((path) => !refused.includes(path)).sort()).toEqual([...FLOATING_PROCEDURES].sort());
+    for (const path of allPaths) {
+      const mine = (FLOATING_PROCEDURES as readonly string[]).includes(path);
+      expect(callRejection(ctxFor(floatingSender), path), path).toBe(mine ? null : 'procedure-not-allowed');
+    }
+    for (const path of [undefined, null, '', 'floating', 'floating.', 'Floating.watch', 'floating.watch ', 'x.floating.watch', ['floating.watch']]) {
+      expect(callRejection(ctxFor(floatingSender), path), String(path)).toBe('procedure-not-allowed');
+    }
+  });
+
+  test('chrome-calls-everything-but-the-floating-views', async () => {
+    const refused = await refusedPaths(ctxFor(appSender));
+    expect(refused.sort()).toEqual([...FLOATING_PROCEDURES].sort());
+    for (const path of [undefined, null, '']) expect(callRejection(ctxFor(appSender), path), String(path)).toBe('procedure-not-allowed');
+  });
+
+  test('floating-view-is-known-by-the-registry-not-its-host', () => {
+    // Electron can answer the hosting window for a view inside it (`owner window`), or none while it is away.
+    const opts = optsFor(floatingSender);
+    const host = opts.floatingOwner!;
+    const may = (change: Partial<CreateContextOptions>) => callRejection(createContext({ ...opts, ...change }), 'floating.watch');
+    expect(may({ window: null })).toBeNull();
+    expect(may({ window: host })).toBeNull();
+    expect(callRejection(createContext({ ...opts, window: host }), 'browser.openTab')).toBe('procedure-not-allowed');
+    // Hosted in another window than the one it is registered for, or not registered (a tab's page).
+    expect(may({ window: { ...host, id: WINDOW_ID + 1 } })).not.toBeNull();
+    expect(may({ window: host, floatingOwner: null })).toBe('not-window-contents');
+    // A window's own contents is its chrome, whatever a registry says.
+    expect(may({ window: { ...host, webContents: opts.sender } })).toBe('procedure-not-allowed');
+  });
+
+  test('floating-view-is-held-to-every-other-rule', () => {
+    const cases: [Partial<SenderSetup>, IpcSenderRejection][] = [
+      [{ isMainFrame: false }, 'not-main-frame'],
+      [{ isMainFrame: false, frameTreeNodeId: MAIN_FRAME_ID }, 'not-main-frame'],
+      [{ origin: 'https://evil.com' }, 'origin-not-allowed'],
+      [{ origin: 'null' }, 'origin-not-allowed'],
+      [{ windowKnown: false }, 'unknown-window'],
+      [{ hasWindow: false }, 'unknown-window'],
+      [{ windowDestroyed: true }, 'sender-destroyed'],
+      [{ contentsDestroyed: true }, 'sender-destroyed'],
+      [{ frameDestroyed: true }, 'sender-destroyed'],
+      [{ frameDetached: true }, 'sender-destroyed'],
+      [{ noFrame: true }, 'no-sender-frame'],
+      // Hosted in a known window, but not the registered floating view (a tab).
+      [{ isFloatingView: false, isWindowContents: false }, 'not-window-contents'],
+    ];
+    for (const [change, reason] of cases) {
+      const ctx = ctxFor({ ...floatingSender, ...change });
+      for (const path of FLOATING_PROCEDURES) expect(callRejection(ctx, path), `${reason} ${path}`).toBe(reason);
+    }
+  });
+
+  test('floating-procedures-are-the-floating-router', () => {
+    expect(allPaths.filter((path) => path.startsWith('floating.')).sort()).toEqual([...FLOATING_PROCEDURES].sort());
   });
 
   test('every-procedure-enforces-sender', async () => {

@@ -13,7 +13,6 @@ import { appRouter, createSenderPolicy, type BrowserService, type IpcContext } f
 import { createIpcRequestHandler } from '../transport/main';
 
 const WINDOW_ID = 7;
-const PROMPT_ID = '0f8b2f63-3b7e-4b0e-9d43-7f1f0d6f2a11';
 
 function stateAt(version: number): BrowserState {
   return {
@@ -41,7 +40,7 @@ function fakeService(version = 3) {
     reload: vi.fn(),
     stop: vi.fn(),
     setPageBounds: vi.fn(),
-    answerPermission: vi.fn((promptId: string, _decision: 'allow' | 'block' | 'dismiss') => promptId === PROMPT_ID),
+    enterFloating: vi.fn((_at: 'start' | 'end') => true),
     // The command palette's (palette-router.test.ts).
     runPageCommand: vi.fn((_command: string) => undefined),
     focusPage: vi.fn(() => true),
@@ -109,7 +108,7 @@ const VALID_INPUT: Record<string, unknown> = {
   stop: undefined,
   setPageBounds: { x: 0, y: 48, width: 1280, height: 720 },
   watch: { sinceVersion: 0 },
-  answerPermission: { promptId: PROMPT_ID, decision: 'allow' },
+  enterFloating: { at: 'start' },
   // The command palette's (palette-router.test.ts).
   pageCommand: { command: 'zoom-in' },
   focusPage: undefined,
@@ -297,51 +296,19 @@ describe('browser router', () => {
   });
 });
 
-describe('browser.answerPermission', () => {
-  test('answer-permission-enforces-sender', async () => {
-    for (const origin of ['https://evil.com', 'http://127.0.0.1:8080', 'null']) {
-      const { service } = fakeService();
-      const error = await errorOf(procedure(ctxFor(service, origin), 'answerPermission')({ promptId: PROMPT_ID, decision: 'allow' }));
-      expect(error.code, origin).toBe(IPC_SENDER_ERROR_CODE);
-      expect(service.answerPermission).not.toHaveBeenCalled();
-    }
-  });
-
-  test('answer-permission-validates-input', async () => {
-    const malformed = [
-      undefined,
-      PROMPT_ID,
-      {},
-      { promptId: PROMPT_ID },
-      { decision: 'allow' },
-      { promptId: 'prompt-1', decision: 'allow' },
-      { promptId: '', decision: 'allow' },
-      { promptId: `${PROMPT_ID} `, decision: 'allow' },
-      { promptId: 1, decision: 'allow' },
-      { promptId: PROMPT_ID, decision: 'grant' },
-      { promptId: PROMPT_ID, decision: 'ALLOW' },
-      { promptId: PROMPT_ID, decision: true },
-      { promptId: PROMPT_ID, decision: 'allow', tabId: 1 },
-    ];
-    for (const input of malformed) {
-      const { service } = fakeService();
-      const error = await errorOf(procedure(ctxFor(service), 'answerPermission')(input));
-      expect(error.code, String(JSON.stringify(input))).toBe('BAD_REQUEST');
-      for (const fn of Object.values(service)) expect(fn).not.toHaveBeenCalled();
-    }
-  });
-
-  test('answer-permission-calls-service', async () => {
+// specs/floating-view.feature.md (Focus): the chrome's one say about the floating view.
+describe('browser.enterFloating', () => {
+  test('enter-floating-names-an-end-only', async () => {
     const { service } = fakeService();
-    const ctx = ctxFor(service);
-    for (const decision of ['allow', 'block', 'dismiss'] as const) {
-      await expect(procedure(ctx, 'answerPermission')({ promptId: PROMPT_ID, decision }), decision).resolves.toBe(true);
-      expect(service.answerPermission).toHaveBeenLastCalledWith(PROMPT_ID, decision);
+    for (const at of ['start', 'end'] as const) {
+      await expect(procedure(ctxFor(service), 'enterFloating')({ at })).resolves.toBe(true);
+      expect(service.enterFloating).toHaveBeenLastCalledWith(at);
     }
-    // A stale or unknown (well-formed) id is the service's no-op: `false`, not an error.
-    const stale = crypto.randomUUID();
-    await expect(procedure(ctx, 'answerPermission')({ promptId: stale, decision: 'allow' })).resolves.toBe(false);
-    expect(service.answerPermission).toHaveBeenLastCalledWith(stale, 'allow');
+    service.enterFloating.mockClear();
+    for (const input of [undefined, {}, { at: 'middle' }, { at: 'start', promptId: 'x' }]) {
+      expect((await errorOf(procedure(ctxFor(service), 'enterFloating')(input))).code).toBe('BAD_REQUEST');
+    }
+    expect(service.enterFloating).not.toHaveBeenCalled();
   });
 });
 

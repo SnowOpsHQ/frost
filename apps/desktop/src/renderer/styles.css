@@ -59,9 +59,9 @@ input {
    --h-status; text on the --text-* tokens (Geist). */
 .chrome {
   display: grid;
-  /* Only Permission Prompt Bar and Find Bar get transient rows. The Update Notice
-     belongs to the SEO Rail and never takes height away from the Workspace. */
-  grid-template-rows: var(--h-chrome) auto auto minmax(0, 1fr) var(--h-status);
+  /* No transient rows: the Find Bar and the permission request are in the floating view over the page
+     (specs/floating-view.feature.md), and the Update Notice belongs to the SEO Rail. */
+  grid-template-rows: var(--h-chrome) minmax(0, 1fr) var(--h-status);
   /* One column, the window's width: nothing in a row (the status bar's chips, say) widens it past the
      window (specs/render-profile.feature.md, The status bar's render chip). */
   grid-template-columns: minmax(0, 1fr);
@@ -71,10 +71,7 @@ input {
   container: chrome / inline-size;
 }
 
-/* The last two rows are pinned, counted from the end: if a slot above them ever leaves the layout
-   (display: none), the slots after it move up into an `auto` row, never the workspace into an
-   `auto` row (sized to its content) or the status bar into the page's row. Keep the slots
-   themselves in the layout; hide what is inside them. */
+/* The last two rows are pinned, counted from the end, so a slot added above them moves neither. */
 .chrome > .workspace-stack {
   grid-row: -3;
 }
@@ -283,7 +280,7 @@ input {
   color: var(--warn);
 }
 
-/* A background tab whose page asks for a permission: a small accent ring after its label. */
+/* A tab whose page asks for a permission where the request isn't on screen: a small accent ring after its label. */
 .tab-attention {
   display: grid;
   place-items: center;
@@ -594,140 +591,6 @@ input {
   }
   to {
     transform: translateX(320%);
-  }
-}
-
-/* ---- Permission prompt -------------------------------------------------------------------- */
-
-/* The row between the chrome row and the page area; empty unless the active tab has a prompt. */
-.prompt-slot {
-  min-width: 0;
-}
-
-/* A band (the canvas's band slot): --accent-soft at --r-md, inset under the chrome row, no edge or
-   shadow. The transparent border is the edge forced colours draw (1px less padding). */
-.prompt-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-height: 44px;
-  margin: 0 var(--space-3) var(--space-3);
-  padding: calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--text);
-  font: var(--text-body);
-  animation: prompt-in var(--dur-base) var(--ease-out) backwards;
-}
-
-.prompt-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: var(--accent);
-}
-
-.prompt-text {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.prompt-origin {
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* "(embedded in site.example)": the top-level site, a step quieter than the requester. */
-.prompt-embedder .prompt-origin {
-  font-weight: 500;
-}
-
-.prompt-actions {
-  display: flex;
-  flex: none;
-  gap: var(--space-2);
-}
-
-/* Allow and Block weigh the same: frost does not nudge either answer. --h-chip pills on --bg-surface
-   with --e-raised; hover lays --bg-hover over them. */
-.prompt-button {
-  min-width: 72px;
-  height: var(--h-chip);
-  padding: 0 calc(var(--space-5) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
-  font-weight: 500;
-  transition:
-    box-shadow var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
-}
-
-/* The state checks sit in :where(), so a hover adds no weight over the focus rule below. */
-.prompt-button:hover:where(:not(:disabled)) {
-  box-shadow:
-    inset 0 0 0 var(--h-chip) var(--bg-hover),
-    var(--e-raised);
-}
-
-.prompt-button:active:where(:not(:disabled)) {
-  transform: translateY(1px);
-}
-
-.prompt-dismiss {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--h-chip);
-  height: var(--h-chip);
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--text-muted);
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-
-.prompt-dismiss:hover:where(:not(:disabled)) {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.prompt-dismiss .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-/* Not yet armed, or answered: shown by colour (they faded). */
-.prompt-button:disabled,
-.prompt-dismiss:disabled {
-  color: var(--text-faint);
-  cursor: default;
-}
-
-.prompt-button:focus-visible,
-.prompt-dismiss:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-/* Forced colours replace the colour that says disabled (FORCED_COLOURS_BUSY). */
-@media (forced-colors: active) {
-  .prompt-button:disabled,
-  .prompt-dismiss:disabled {
-    border-color: GrayText;
-    color: GrayText;
   }
 }
 
@@ -4424,7 +4287,6 @@ input {
   .start-mark,
   .tab-spinner,
   .page-fallback-body,
-  .prompt-bar,
   .panel-button[data-busy='true'] .icon,
   .seo-panel,
   .seo-issue-body,
@@ -7396,158 +7258,9 @@ input {
 
 /* End of JavaScript panel */
 
-/* Browser polish (Phase 2.5 Task 6, specs/browser-polish.feature.md): the find bar, the History
-   sheet and the new-tab page's "Jump back in". Tab views are drawn above the chrome's DOM, so none of
-   these overlays the page: the find bar is a chrome row above the workspace, and while the History
-   sheet is open it fills the page column and the page area shrinks to nothing. */
-
-/* ---- Find bar ---- */
-
-.find-slot {
-  min-width: 0;
-}
-
-/* A band (the canvas's band slot), as the permission prompt: --accent-soft at --r-md, inset under the
-   chrome row, at least 44px; the transparent border is the edge forced colours draw (1px less padding). */
-.find-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  min-height: 44px;
-  margin: 0 var(--space-3) var(--space-3);
-  padding: calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--text);
-  font: var(--text-body);
-  contain: inline-size;
-}
-
-/* The band's lead glyph. */
-.find-icon {
-  display: grid;
-  place-items: center;
-  margin-right: var(--space-3);
-  color: var(--accent);
-}
-
-.find-icon .icon {
-  width: var(--icon-size);
-  height: var(--icon-size);
-}
-
-/* An --h-chip pill on --bg-surface with --e-raised (the canvas's field); focus rings it. */
-.find-input {
-  flex: 0 1 280px;
-  min-width: 80px;
-  height: var(--h-chip);
-  padding: 0 calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  outline: 0;
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  user-select: text;
-  cursor: text;
-}
-
-.find-input::placeholder {
-  color: var(--text-faint);
-}
-
-.find-input:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-.find-count {
-  min-width: 72px;
-  padding: 0 var(--space-2);
-  color: var(--text-muted);
-  font: var(--text-small);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.find-count[data-empty='true'] {
-  color: var(--danger-ink);
-}
-
-/* Tools: --h-chip circles in --text-muted; the transparent border is the edge forced colours draw. */
-.find-tool {
-  display: grid;
-  place-items: center;
-  width: var(--h-chip);
-  height: var(--h-chip);
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--text-muted);
-  font: var(--text-small);
-  font-weight: 600;
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-
-.find-tool .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.find-tool:hover:where(:not(:disabled)) {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.find-tool:active:where(:not(:disabled)) {
-  background: var(--bg-active);
-}
-
-/* Disabled: shown by colour, as the chrome's tools (it faded). */
-.find-tool:disabled {
-  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
-}
-
-/* Match case, pressed: the canvas's segmented control's pressed item (the band is --accent-soft already). */
-.find-case[aria-pressed='true'] {
-  background: var(--bg-selected);
-  box-shadow: var(--e-selected);
-  color: var(--text);
-}
-
-.find-tool:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-/* Forced colours replace the colours that say disabled and pressed. */
-@media (forced-colors: active) {
-  .find-tool:disabled {
-    border-color: GrayText;
-    color: GrayText;
-  }
-
-  .find-case[aria-pressed='true'] {
-    border-color: Highlight;
-  }
-}
-
-.find-previous .icon {
-  transform: rotate(180deg);
-}
-
-.find-divider {
-  width: 1px;
-  height: var(--icon-size);
-  margin: 0 var(--space-1);
-  background: var(--divider);
-}
+/* Browser polish (Phase 2.5 Task 6, specs/browser-polish.feature.md): the History sheet and the new-tab
+   page's "Jump back in" (the find bar is in the floating view). Tab views are drawn above the chrome's DOM, so
+   while the History sheet is open it fills the page column and the page area shrinks to nothing. */
 
 /* ---- History sheet ---- */
 
@@ -10619,11 +10332,6 @@ input {
   .seo-separator::after {
     left: auto;
     right: calc(var(--space-1) / 2 - 1px);
-  }
-
-  .prompt-bar,
-  .find-bar {
-    margin: 0 var(--space-1) var(--space-1);
   }
 }
 

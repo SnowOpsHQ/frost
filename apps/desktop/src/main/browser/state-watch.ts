@@ -1,10 +1,10 @@
-import { MAX_PENDING_WATCHES, type BrowserState } from '@app/specs/browser.spec';
+import { MAX_PENDING_WATCHES } from '@app/specs/browser.spec';
 
-// State versioning and the `browser.watch` long-poll (spec `browser-chrome.feature.md`,
+// State versioning and the `browser.watch` (and `floating.watch`) long-poll (spec `browser-chrome.feature.md`,
 // `watch-resolves-on-change` …): main pushes nothing; the chrome asks for the state newer than the
 // version it has, and is answered once there is one.
 
-export interface StateWatch {
+export interface StateWatch<S> {
   /** The current state version (starts at 1). */
   version(): number;
   /** The state changed: the version advances by one (waiters are woken by `wake`). */
@@ -16,12 +16,12 @@ export interface StateWatch {
    * is aborted; when it aborts later). A version from the future waits for the next change only.
    * At `MAX_PENDING_WATCHES` waiting, the oldest is answered early with the current state.
    */
-  watch(sinceVersion: number, signal?: AbortSignal): Promise<BrowserState>;
+  watch(sinceVersion: number, signal?: AbortSignal): Promise<S>;
   /** How many watches are waiting. */
   pending(): number;
 }
 
-export function createStateWatch(snapshot: () => BrowserState): StateWatch {
+export function createStateWatch<S>(snapshot: () => S): StateWatch<S> {
   let version = 1;
   /** Pending watches, oldest first: their wake-up check → their early finish. */
   const waiters = new Map<() => void, () => void>();

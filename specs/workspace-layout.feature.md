@@ -191,9 +191,9 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   covers the 4px gap and the pane's own 4px edge beside it (never the page card, which the native view
   covers), so its hit area and focus line stay as they were. Drag, keys, ranges and storage are
   unchanged.
-- **Bands.** The Permission Prompt Bar and Find Bar are Chrome Bands above the workspace, already `--space-3` in from the window's edges with
-  `--space-3` under each (the canvas's band slot), so their edges line up with the sheets' and a band
-  pushes the whole workspace down, alone or together, as before. Unchanged.
+- **Over the workspace, not in it.** The Permission Prompt Bar and Find Bar are drawn in the floating view
+  (`floating-view.feature.md`): they take no room, and no sheet or page card moves for them. They were bands above
+  the workspace that pushed it down.
 - **The command palette's band** stays at the top of the page column, pushing the page card down. It
   is transparent (the page frame shows through; the page sheet before Tab Strip, the window's
   fill before that) and its card is `--r-md` with `--e-ring`. Its padding is `0 --space-1 --space-1`
@@ -340,7 +340,7 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   is reset.
 - **Scenario: page-view-matches-the-card** (e2e `workspace.e2e.ts`; Linux, Windows and macOS) — in
   each state (the SEO sidebar open and collapsed, at its narrowest and widest; the agent panel open
-  and collapsed; the find bar and the render notes row, alone and together; the DevTools
+  and collapsed; the find bar, which leaves the card where it is, and the render notes row; the DevTools
   drawer; the palette's band; two window sizes; a narrow chrome with the page held at its minimum,
   the agent panel opening and collapsing beside the open SEO sheet; with the agent collapsed the card
   reaches the workspace's right inset) the view's bounds equal the page card's box (`x`, `y`,
@@ -351,7 +351,7 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   no device preset the view still fills the card, and with a device preset it sits `DEVICE_FIT_INSET`
   inside it (`fitRenderViewport`), both with radius 12; in HTML fullscreen it fills the window with
   radius 0, and gets 12 back on leaving. The permission prompt keeps its own e2e
-  (`permissions.e2e.ts`: the view starts below the band); the Update Notice floats beside the SEO Rail
+  (`permissions.e2e.ts`: the page's view doesn't move); the Update Notice floats beside the SEO Rail
   without moving the Page Card (`update-client.feature.md`).
 - **Scenario: page-view-corner-is-drawn-rounded** (e2e `workspace.e2e.ts`; Linux, Windows and macOS; skipped on
   a Wayland desktop, whose screen capture waits for a person through a portal) — that the corner is drawn

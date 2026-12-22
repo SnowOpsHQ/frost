@@ -1,0 +1,316 @@
+// Specs: specs/floating-view.spec.ts (FLOATING_GEOMETRY, FLOATING_VIEW_URL), specs/permissions.spec.ts (PROMPT_ARMING_DELAY_MS)
+// Acceptance: specs/floating-view.feature.md (End to end)
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
+import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
+import { FLOATING_GEOMETRY } from '@app/specs/floating-view.spec';
+import { PROMPT_ARMING_DELAY_MS } from '@app/specs/permissions.spec';
+import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
+import { floatingHelpers } from './floating-helpers';
+import { closeApp, launchApp } from './harness';
+import { chromeHelpers } from './helpers';
+
+/**
+ * `/hostile`: a page that covers itself with a fixed element at the top z-index, opens a modal `<dialog>` in the top
+ * layer and takes focus every 50 ms, logging every pointer event it sees. `/typing`: a field that has the focus.
+ * `/words`: "tea" 60 times. Anything else a plain page.
+ */
+async function startSite() {
+  const server = createServer((request, response) => {
+    const { pathname } = new URL(request.url ?? '/', 'http://x');
+    const body =
+      pathname === '/hostile'
+        ? `<title>Hostile</title><style>#all{position:fixed;inset:0;z-index:2147483647;background:#f0f}dialog{inset:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;background:#0ff}</style>
+           <input id="field"><div id="all"></div><dialog id="top">Click here</dialog><script>
+           window.seen = []; for (const type of ['pointerdown','pointermove','click']) addEventListener(type, (event) => seen.push(type), true);
+           document.getElementById('top').showModal(); setInterval(() => { window.focus(); document.getElementById('field').focus(); }, 50);</script>`
+        : pathname === '/typing'
+          ? '<title>Typing</title><input id="field" autofocus>'
+          : pathname === '/words'
+            ? `<title>Words</title>${'<p>A pot of tea for everyone at the long table by the window.</p>'.repeat(60)}`
+            : `<title>Plain ${pathname}</title><p>plain</p>`;
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="en">${body}</html>`);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+let app: ElectronApplication;
+let page: Page;
+let site: Awaited<ReturnType<typeof startSite>>;
+const { go, contentsIdAt, menu, press, run, runInFrame, closeAllTabs, address, activeTab } = chromeHelpers(
+  () => app,
+  () => page,
+);
+const { floating, floatingPlace, request, noRequest, answer, findBar } = floatingHelpers(() => app);
+
+const ASK = 'Notification.requestPermission()';
+/** Loads `path` (a fresh site per test: decisions last the app session); answers its WebContents id. */
+async function open(path: string): Promise<number> {
+  await go(`${site.origin}${path}`);
+  const id = await contentsIdAt(`${site.origin}${path}`);
+  await expect.poll(() => run(id, 'document.readyState')).toBe('complete');
+  return id;
+}
+const isFocused = (id: number) => app.evaluate(({ webContents }, id) => webContents.fromId(id)!.isFocused(), id);
+const focus = (id: number) => app.evaluate(({ webContents }, id) => webContents.fromId(id)!.focus(), id);
+const state = (promise: Promise<unknown>) => Promise.race([promise, new Promise((resolve) => setTimeout(resolve, 300, 'pending'))]);
+
+test.beforeAll(async () => {
+  ({ app, page } = await launchApp());
+  await page.waitForLoadState('domcontentloaded');
+});
+test.afterAll(async () => closeApp(app));
+test.beforeEach(async () => {
+  site = await startSite();
+  await closeAllTabs();
+});
+test.afterEach(async () => site.close());
+
+test('request-over-a-hostile-page', async () => {
+  const id = await open('/hostile');
+  const asked = runInFrame(id, ASK);
+  const view = await request();
+  const place = (await floatingPlace())!;
+  // Above the page's view, whatever is in that page's top layer, and over the tab strip, where no page can draw.
+  expect(place.onTop).toBe(true);
+  expect(place.y).toBe(FLOATING_GEOMETRY.cardTop);
+  const bar = (await page.locator('.chrome-row .address').boundingBox())!;
+  expect(Math.abs(place.x - bar.x)).toBeLessThanOrEqual(1);
+  // What is painted is the view, edge to edge: nothing beside the card takes a click meant for the page.
+  const painted = await view.locator('.floating').evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x, y, width, height, view: [innerWidth, innerHeight], scrolls: el.scrollHeight - el.clientHeight };
+  });
+  expect(painted).toEqual({ x: 0, y: 0, width: place.width, height: place.height, view: [place.width, place.height], scrolls: 0 });
+  await run(id, 'window.seen.length = 0');
+  await answer('allow');
+  await expect(asked).resolves.toBe('granted');
+  // The page saw nothing of the pointer over the card, nor of the press.
+  expect(await run(id, 'window.seen')).toEqual([]);
+  await expect.poll(floatingPlace).toBeNull();
+});
+
+test('early-allow-is-refused', async () => {
+  const id = await open('/plain');
+  const asked = run(id, ASK);
+  const view = await request();
+  const box = (await view.getByTestId('permission-allow').boundingBox())!;
+  const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await view.mouse.click(...at);
+  // The early press does nothing, and starts the wait again.
+  expect(await state(asked)).toBe('pending');
+  await expect(view.getByTestId('permission-allow')).toHaveAttribute('aria-disabled', 'true');
+  await expect(view.getByTestId('permission-prompt')).toHaveAttribute('data-armed', 'true', { timeout: PROMPT_ARMING_DELAY_MS + 3_000 });
+  await view.mouse.click(...at);
+  await expect(asked).resolves.toBe('granted');
+  await noRequest();
+});
+
+test('allow-refused-after-the-view-moves', async () => {
+  const id = await open('/plain');
+  const asked = run(id, ASK);
+  const view = await request();
+  const allow = view.getByTestId('permission-allow');
+  await allow.hover();
+  await view.waitForTimeout(PROMPT_ARMING_DELAY_MS + 200);
+  await expect(view.getByTestId('permission-prompt')).toHaveAttribute('data-armed', 'true');
+  const box = (await allow.boundingBox())!;
+  // The window moves and the press comes in the same tick: the card can't know, main does.
+  await app.evaluate(
+    ({ BrowserWindow, webContents }, { url, x, y }) => {
+      const contents = webContents.getAllWebContents().find((one) => one.getURL() === url)!;
+      BrowserWindow.getAllWindows()[0]!.emit('move');
+      contents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+      contents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+    },
+    { url: view.url(), x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) },
+  );
+  expect(await state(asked)).toBe('pending');
+  await expect(view.getByTestId('permission-prompt')).toBeVisible();
+  // It stands still again: it counts.
+  await answer('allow');
+  await expect(asked).resolves.toBe('granted');
+});
+
+test('floating-view-calls-nothing-else', async () => {
+  const id = await open('/plain');
+  const asked = run(id, ASK);
+  const view = await request();
+  const call = (from: Page, path: string, input: unknown, type = 'mutation') =>
+    from.evaluate(
+      async ({ path, input, type }) => {
+        const { frostIpc } = globalThis as unknown as { frostIpc: { invoke(envelope: unknown): Promise<unknown> } };
+        try {
+          return JSON.stringify(await frostIpc.invoke({ type, path, input }));
+        } catch (error) {
+          return `threw ${String(error)}`;
+        }
+      },
+      { path, input, type },
+    );
+  for (const [path, input, type] of [
+    ['browser.newTab', undefined, 'mutation'],
+    ['browser.navigate', { input: `${site.origin}/other` }, 'mutation'],
+    ['browser.getState', undefined, 'query'],
+    ['settings.setWindowTheme', { theme: 'dark' }, 'mutation'],
+  ] as const)
+    expect(await call(view, path, input, type), path).not.toContain('"ok":true');
+  await expect(activeTab()).toHaveAttribute('title', 'Plain /plain');
+  // And the chrome can't answer the request, for all it could learn of it.
+  const promptId = await page.evaluate(async () => {
+    const { frostIpc } = globalThis as unknown as { frostIpc: { invoke(envelope: unknown): Promise<unknown> } };
+    return JSON.stringify(await frostIpc.invoke({ type: 'query', path: 'browser.getState' })).match(/"permissionPrompt":\{"id":"([^"]+)"/)?.[1];
+  });
+  expect(promptId).toBeTruthy();
+  expect(await call(page, 'floating.answerPermission', { promptId, decision: 'block', placement: 0 })).toContain('FORBIDDEN');
+  expect(await state(asked)).toBe('pending');
+  // Its page leads nowhere, and opens nothing.
+  const windows = app.windows().length;
+  await view.evaluate(() => {
+    window.open('https://example.com/');
+    location.href = 'app://app/index.html';
+  });
+  await expect(view.getByTestId('permission-prompt')).toBeVisible();
+  expect(app.windows().length).toBe(windows);
+  await answer('dismiss');
+  await expect(asked).resolves.toBe('denied');
+});
+
+test('request-leaves-the-typing-alone', async () => {
+  const id = await open('/typing');
+  await focus(id);
+  await expect.poll(() => isFocused(id)).toBe(true);
+  await press(id, 'a');
+  const asked = run(id, ASK);
+  await request();
+  expect(await isFocused(id)).toBe(true);
+  await expect(page.getByTestId('permission-announcement')).toContainText('wants to show notifications');
+  await app.evaluate(({ webContents }, id) => webContents.fromId(id)!.sendInputEvent({ type: 'char', keyCode: 'b' }), id);
+  await expect.poll(() => run(id, 'document.getElementById("field").value')).toBe('b');
+  await answer('block');
+  await expect(asked).resolves.toBe('denied');
+  await noRequest();
+});
+
+test('keyboard-reaches-the-request', async () => {
+  const id = await open('/plain');
+  const asked = run(id, ASK);
+  const view = await request();
+  await menu('focus-address-bar');
+  await expect(address()).toBeFocused();
+  const cardFocused = () => view.getByTestId('permission-prompt').evaluate((el) => document.activeElement === el && document.hasFocus());
+  // The address bar's own audit result may come first.
+  for (let i = 0; i < 3 && !(await cardFocused()); i++) {
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(200);
+  }
+  expect(await cardFocused()).toBe(true);
+  // Shift+Tab goes back to the address bar; and in again.
+  await view.keyboard.press('Shift+Tab');
+  await expect(address()).toBeFocused();
+  for (let i = 0; i < 3 && !(await cardFocused()); i++) {
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(200);
+  }
+  await view.keyboard.press('Tab');
+  await expect(view.getByTestId('permission-allow')).toBeFocused();
+  // Too early: refused. The focus stays on it.
+  await view.keyboard.press('Enter');
+  expect(await state(asked)).toBe('pending');
+  await expect(view.getByTestId('permission-allow')).toBeFocused();
+  await expect(view.getByTestId('permission-prompt')).toHaveAttribute('data-armed', 'true');
+  await view.keyboard.press('Enter');
+  await expect(asked).resolves.toBe('granted');
+  // Focus goes back where it came from.
+  await expect(address()).toBeFocused();
+});
+
+test('floating-fits-the-narrow-window', async () => {
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const sidebar = page.getByTestId('seo-sidebar');
+  const wasOpen = (await sidebar.getAttribute('data-open')) === 'true';
+  try {
+    const id = await open('/words');
+    await page.setViewportSize({ width: NARROW_WINDOW.width, height: 480 });
+    if (!wasOpen) await page.getByTestId('seo-toggle').click();
+    if ((await page.getByTestId('agent-panel').count()) === 0) await page.getByTestId('agent-toggle').click();
+    await press('chrome', 'F', ['mod']);
+    let view = await findBar();
+    await view.getByTestId('find-input').fill('tea');
+    await expect(view.getByTestId('find-count')).toHaveText('1 of 60');
+    await expect(view.getByTestId('find-match').first()).toBeVisible();
+    const inside = async () => {
+      const place = (await floatingPlace())!;
+      expect(place.x).toBeGreaterThanOrEqual(0);
+      expect(place.x + place.width).toBeLessThanOrEqual(NARROW_WINDOW.width);
+      expect(place.width).toBeGreaterThanOrEqual(FLOATING_GEOMETRY.minWidth);
+      return view.locator('.floating').evaluate((el) => el.scrollWidth - el.clientWidth);
+    };
+    expect(await inside()).toBe(0);
+    // The last sentence can be scrolled to and pressed, under the field that stays.
+    await view.getByTestId('find-match').last().click();
+    await expect(view.getByTestId('find-count')).toHaveText('50 of 60');
+    await expect(view.getByTestId('find-input')).toBeInViewport();
+
+    // A request, asked under the field.
+    const asked = run(id, ASK);
+    view = await request();
+    expect(await inside()).toBe(0);
+    await expect(view.getByTestId('find-match')).toHaveCount(0);
+    await view.getByTestId('permission-block').click();
+    await expect(asked).resolves.toBe('denied');
+    await expect(view.getByTestId('find-match').first()).toBeVisible();
+    await view.getByTestId('find-close').click();
+    await expect.poll(floatingPlace).toBeNull();
+  } finally {
+    await page.setViewportSize(before);
+    if ((await page.getByTestId('agent-panel').count()) > 0) await page.getByTestId('agent-toggle').click();
+    if (!wasOpen && (await sidebar.getAttribute('data-open')) === 'true') await page.getByTestId('seo-toggle').click();
+  }
+});
+
+test('covered-and-back', async () => {
+  const id = await open('/plain');
+  const asked = run(id, ASK);
+  await request();
+  // The palette, then a sheet, over the page: the request waits, and the tab says so.
+  for (const item of [COMMAND_PALETTE_MENU_ID, HISTORY_MENU_ID]) {
+    await menu(item);
+    await expect.poll(floatingPlace, item).toBeNull();
+    await expect(page.getByTestId('tab-permission-dot')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect.poll(floatingPlace, item).not.toBeNull();
+    await expect(page.getByTestId('tab-permission-dot')).toHaveCount(0);
+  }
+  await answer('allow');
+  await expect(asked).resolves.toBe('granted');
+});
+
+test('find-opens-at-once', async () => {
+  const id = await open('/words');
+  await focus(id);
+  const times: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const from = Date.now();
+    await press(id, 'F', ['mod']);
+    const view = await floating();
+    await expect(view.getByTestId('find-input')).toBeFocused();
+    times.push(Date.now() - from);
+    await view.getByTestId('find-input').press('Escape');
+    await expect.poll(floatingPlace).toBeNull();
+    await expect.poll(() => isFocused(id)).toBe(true);
+  }
+  test.info().annotations.push({ type: 'find opens in ms (the first makes the view)', description: times.join(', ') });
+  console.log('find opens in ms', times.join(', '));
+});

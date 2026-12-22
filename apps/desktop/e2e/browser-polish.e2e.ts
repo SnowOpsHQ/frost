@@ -13,16 +13,19 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
-import { CLEAR_HISTORY, CLEAR_HISTORY_RANGE, clearHistoryRangeMessage, HISTORY_ALL_PAGES_LABEL, HISTORY_EMPTY_MESSAGE, HISTORY_MENU_ID, HISTORY_NO_MATCHES, JUMP_BACK_IN_TITLE, searchEngineUrl } from '@app/specs/browser-polish.spec';
+import { CLEAR_HISTORY, CLEAR_HISTORY_RANGE, clearHistoryRangeMessage, FIND_IN_FIELD, FIND_PAGE_MOVED, FIND_QUOTES_UNAVAILABLE, HISTORY_ALL_PAGES_LABEL, HISTORY_EMPTY_MESSAGE, HISTORY_MENU_ID, HISTORY_NO_MATCHES, JUMP_BACK_IN_TITLE, searchEngineUrl } from '@app/specs/browser-polish.spec';
 import { DB_FILE_NAME } from '@app/specs/browser-session-db.spec';
+import { FLOATING_GEOMETRY } from '@app/specs/floating-view.spec';
 import { EXPLORE_FROST, HELP_URLS, KEYBOARD_SHORTCUTS, SHORTCUTS_TEXT, WHATS_NEW_SEEN_SETTING_KEY } from '@app/specs/help.spec';
 import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import type { ReleaseNotes } from '@app/specs/whats-new.schema';
+import { floatingHelpers } from './floating-helpers';
 import { APP_DIR, closeApp, launchApp } from './harness';
 import { chromeHelpers, cutText, sidewaysScroll } from './helpers';
 
 /**
- * Loopback pages: `/find` (three "tea"s; it logs every key and input event it sees), `/greedy`
+ * Loopback pages: `/find` (three "tea"s; it logs every key and input event it sees), `/sentences` ("tea" in every
+ * kind of place), `/framed` and `/closed-shadow` (one where a script can't read it), `/greedy`
  * (cancels every keydown), `/h/<name>` (a page titled `<Name> page`), anything else a plain page.
  */
 async function startSiteServer() {
@@ -34,6 +37,15 @@ async function startSiteServer() {
         window.seen = [];
         for (const type of ['keydown', 'keypress', 'input', 'beforeinput']) addEventListener(type, (event) => seen.push(type + ':' + (event.key ?? event.data ?? '')), true);
       </script></body>`);
+    else if (url.pathname.startsWith('/sentences'))
+      html(`<title>Tea and more</title><body><main><h1>The tea list</h1><p>First, warm the pot. Steep the <b>tea</b> for three minutes. Then pour.</p><p>Split <i>te</i>a here.</p><p>Accented téa counts.</p>
+        <p style="display:none">hidden tea</p><p style="visibility:hidden">hidden tea</p><input type="password" value="hidden tea"><input value="my secret tea"><div id="host"></div>
+        <table><tr><td>cell tea</td><td>cof</td><td>fee</td></tr></table><div id="scroller" style="height:80px;overflow:auto"><p style="margin-top:400px">deep in a scroller, tea.</p></div>
+        <p>&lt;img src=x onerror=alert(1)&gt;</p><p style="margin-top:3000px">The last tea of the day.</p></main><script>
+        document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<p>From a shadow root: tea.</p>';
+      </script></body>`);
+    else if (url.pathname === '/framed') html(`<title>Framed</title><p>One tea here.</p><iframe srcdoc="<p>And a framed tea.</p>"></iframe>`);
+    else if (url.pathname === '/closed-shadow') html(`<title>Closed</title><p>One tea here.</p><div id="host"></div><script>document.getElementById('host').attachShadow({ mode: 'closed' }).innerHTML = '<p>And a closed tea.</p>';</script>`);
     else if (url.pathname === '/greedy')
       html(`<title>Greedy</title><input id="field" autofocus><script>
         window.seen = [];
@@ -64,9 +76,20 @@ const { go, contentsIdAt, menu, press, run, strip, activeTab, closeAllTabs, chro
   () => page,
 );
 
-const findBar = () => page.getByTestId('find-bar');
-const findInput = () => page.getByTestId('find-input');
-const findCount = () => page.getByTestId('find-count');
+const floatingView = floatingHelpers(() => app);
+/** The floating view's page with the find bar on screen (set by `findOpen`). */
+let view: Page;
+const findOpen = async () => {
+  view = await floatingView.findBar();
+  await expect(findInput()).toBeFocused();
+};
+const findInput = () => view.getByTestId('find-input');
+const findCount = () => view.getByTestId('find-count');
+const sentences = () => view.getByTestId('find-match');
+const findClosed = async () => {
+  await expect.poll(floatingView.floatingPlace).toBeNull();
+  await expect(view.getByTestId('find-bar')).toHaveCount(0);
+};
 const history = () => page.getByTestId('history-view');
 const rows = () => page.getByTestId('history-row');
 const pageSaw = (id: number) => run(id, 'window.seen') as Promise<string[]>;
@@ -244,14 +267,15 @@ test('find-counts-steps-and-clears', async () => {
     };
   }, id);
 
+  const pageView = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children[0]!.getBounds());
+  const before = await pageView();
   await press(id, 'F', ['mod']);
-  await expect(findBar()).toBeVisible();
-  await expect(findInput()).toBeFocused();
-  // The bar is a row above the page area: the view moves below it (once the chrome reported the
-  // new page area to main, which lays the view out: asynchronously).
-  const bar = (await findBar().boundingBox())!;
-  const viewTop = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children[0]!.getBounds().y);
-  await expect.poll(viewTop).toBeGreaterThanOrEqual(Math.round(bar.y + bar.height) - 1);
+  await findOpen();
+  // The bar floats at the page's corner: the page's own view hasn't moved.
+  expect(await pageView()).toEqual(before);
+  const place = (await floatingView.floatingPlace())!;
+  expect(place.onTop).toBe(true);
+  expect([place.x + place.width, place.y]).toEqual([before.x + before.width - FLOATING_GEOMETRY.inset, before.y + FLOATING_GEOMETRY.inset]);
 
   await findInput().fill('tea');
   await expect(findCount()).toHaveText('1 of 3');
@@ -267,9 +291,9 @@ test('find-counts-steps-and-clears', async () => {
   await press(id, 'G', ['mod', 'shift']);
   await expect(findCount()).toHaveText('2 of 3');
   // Match case: only the two lower-case ones (a new session starts from the active match).
-  await page.getByTestId('find-case').click();
+  await view.getByTestId('find-case').click();
   await expect(findCount()).toHaveText(/^[12] of 2$/);
-  await page.getByTestId('find-case').click();
+  await view.getByTestId('find-case').click();
   await expect(findCount()).toHaveText(/^[1-3] of 3$/);
   await findInput().fill('no such words');
   await expect(findCount()).toHaveText('No results');
@@ -278,19 +302,84 @@ test('find-counts-steps-and-clears', async () => {
 
   // Esc closes the bar, clears the page's find highlight and gives the page focus back.
   await findInput().press('Escape');
-  await expect(findBar()).toHaveCount(0);
+  await findClosed();
   await expect.poll(() => app.evaluate(() => (globalThis as { __polishStops?: string[] }).__polishStops ?? [])).toContain('clearSelection');
   await expect.poll(() => isPageFocused(id)).toBe(true);
   // The find text never reached the page: it saw no key or input event of it.
   expect((await pageSaw(id)).filter((entry) => /:(t|e|a|tea|no such words)$/i.test(entry))).toEqual([]);
   // Mod+F again: the text is kept (selected) and found again.
   await press(id, 'F', ['mod']);
+  await findOpen();
   await expect(findInput()).toHaveValue('tea');
   await expect(findCount()).toHaveText('1 of 3');
   // A new document closes the bar.
   await go(`${site.origin}/plain`);
   await contentsIdAt(`${site.origin}/plain`);
-  await expect(findBar()).toHaveCount(0);
+  await findClosed();
+});
+
+test('find-lists-sentences-and-goes-to-them', async () => {
+  const url = `${site.origin}/sentences`;
+  await go(url);
+  const id = await contentsIdAt(url);
+  await app.evaluate(({ webContents }, id) => webContents.fromId(id)!.focus(), id);
+  await press(id, 'F', ['mod']);
+  await findOpen();
+  // Every kind of place Chromium finds text in, in its order (it is what puts the list on screen at all).
+  await findInput().fill('tea');
+  await expect(findCount()).toHaveText('1 of 9');
+  await expect(sentences()).toHaveText([/^The tea list$/, /^Steep the tea for three minutes\.$/, /^Split tea here\.$/, /^Accented téa counts\.$/, FIND_IN_FIELD, /^From a shadow root: tea\.$/, /^cell tea$/, /^deep in a scroller, tea\.$/, /^The last tea of the day\.$/]);
+  await expect(view.getByTestId('find-note')).toHaveText('In the title and headings. Not in the meta description.');
+  // Nothing typed in a field is read out, nor is anything Chromium doesn't find.
+  const drawn = await view.locator('body').innerText();
+  expect(drawn).not.toMatch(/my secret|hidden/);
+  // A sentence goes to its match: the count, the mark and the page follow.
+  await sentences().nth(8).click();
+  await expect(findCount()).toHaveText('9 of 9');
+  await expect(sentences().nth(8)).toHaveAttribute('aria-current', 'true');
+  await expect.poll(() => run(id, 'scrollY')).toBeGreaterThan(1_000);
+  await sentences().nth(1).click();
+  await expect(findCount()).toHaveText('2 of 9');
+  await expect.poll(() => run(id, 'scrollY')).toBe(0);
+  await sentences().nth(7).click();
+  await expect(findCount()).toHaveText('8 of 9');
+  await expect.poll(() => run(id, 'document.getElementById("scroller").scrollTop')).toBeGreaterThan(0);
+  // Page text is text: it draws no markup of its own.
+  await findInput().fill('onerror');
+  await expect(findCount()).toHaveText('1 of 1');
+  await expect(sentences()).toContainText('<img src=x onerror=alert(1)>');
+  expect(await view.locator('img').count()).toBe(0);
+
+  // The page moves on without a new document: its old sentences go, until it is searched again.
+  await findInput().fill('tea');
+  await expect(sentences()).toHaveCount(9);
+  await run(id, `document.querySelector('main').innerHTML = '<p>Another tea page.</p>'; history.pushState({}, '', '/sentences/2')`);
+  await expect(view.getByTestId('find-note')).toHaveText(FIND_PAGE_MOVED);
+  await expect(sentences()).toHaveCount(0);
+  await findInput().press('Enter');
+  await expect(sentences()).toHaveText([/^Another tea page\.$/]);
+  await findInput().press('Escape');
+  await findClosed();
+});
+
+test('find-says-less-when-it-cannot-see-a-match', async () => {
+  for (const path of ['/framed', '/closed-shadow']) {
+    const url = `${site.origin}${path}`;
+    await go(url);
+    const id = await contentsIdAt(url);
+    await app.evaluate(({ webContents }, id) => webContents.fromId(id)!.focus(), id);
+    await press(id, 'F', ['mod']);
+    await findOpen();
+    await findInput().fill('tea');
+    // Chromium counts the one inside too; frost can't read it, so it lists none rather than a wrong one.
+    await expect(findCount()).toHaveText('1 of 2');
+    await expect(view.getByTestId('find-note')).toHaveText(FIND_QUOTES_UNAVAILABLE);
+    await expect(sentences()).toHaveCount(0);
+    await findInput().press('Enter');
+    await expect(findCount()).toHaveText('2 of 2');
+    await findInput().press('Escape');
+    await findClosed();
+  }
 });
 
 test('find-shortcuts-beat-a-greedy-page', async () => {
@@ -307,8 +396,7 @@ test('find-shortcuts-beat-a-greedy-page', async () => {
   await expect.poll(() => pageSaw(greedy)).toEqual(['a']);
 
   await press(greedy, 'F', ['mod']);
-  await expect(findBar()).toBeVisible();
-  await expect(findInput()).toBeFocused();
+  await findOpen();
 
   // Close the other tab, then Mod+Shift+T from the greedy page brings it back.
   // (The close button shows on hover; a dispatched click runs it.)

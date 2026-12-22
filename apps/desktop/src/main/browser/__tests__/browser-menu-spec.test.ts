@@ -374,7 +374,7 @@ describe('BrowserState.renderCustomRequest', () => {
     toggleSidebarSeq: 0,
     commandPalette: { seq: 0, returnFocus: 'chrome' },
     notice: null,
-    find: null,
+    floating: null,
     historyViewSeq: 0,
     closedTabCount: 0,
     searchEngine: 'google',

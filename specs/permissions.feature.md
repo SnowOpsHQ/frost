@@ -3,11 +3,12 @@
 Spec: `specs/permissions.spec.ts` (`PROMPTABLE_PERMISSIONS`, `SILENTLY_ALLOWED_PERMISSIONS`,
 `MEDIA_TYPES`, `SITE_PERMISSIONS`, `MEDIA_TYPE_PERMISSION`, `PERMISSION_DECISIONS`,
 `PERMISSION_PROMPT_TIMEOUT_MS`, `MAX_PROMPT_IGNORES`, `MAX_COALESCED_REQUESTS`,
-`PROMPT_ARMING_DELAY_MS`, `MAX_PENDING_PROMPTS_PER_TAB`,
+`PROMPT_ARMING_DELAY_MS`, `PROMPT_POINTER_SETTLE_MS`, `MAX_PENDING_PROMPTS_PER_TAB`, `PERMISSION_ANSWER_NOTES`,
 `PERMISSION_PROMPT_ACTIONS`, `PERMISSION_PROMPT_LABELS`, `PERMISSION_PROMPT_EMBEDDED_IN`,
 `FULLSCREEN_NOTICE_MS`, `FULLSCREEN_BANNER_HEIGHT`, `FULLSCREEN_NOTICE_TEXT`, `FULLSCREEN_EXIT_KEY`;
 Zod-free so the chrome can import it) and `specs/browser.spec.ts` (`PermissionPromptSchema`,
-`TabStateSchema.permissionPrompt` / `.fullscreen`, `AnswerPermissionInputSchema`). Design doc §3. Phase 1 Task 4; builds on `browser-chrome.feature.md`
+`TabStateSchema.permissionPrompt` / `.fullscreen`) and `specs/floating-view.schema.ts`
+(`FloatingPromptSchema`, `FloatingAnswerInputSchema`). Design doc §3. Phase 1 Task 4; builds on `browser-chrome.feature.md`
 (the browse session), `tabs.feature.md` and `browse-guard.feature.md`. Each scenario maps to one
 named test.
 
@@ -58,15 +59,19 @@ named test.
 - **Back-off.** After `MAX_PROMPT_IGNORES` dismissals or timeouts of the same (scope,
   `SitePermission`) in the app session, requests for it are denied silently for the rest of the
   session (or until Clear Browsing Data).
-- **Answers** (`browser.answerPermission({ promptId, decision })`): `allow` grants, `block` denies;
-  both are remembered. `dismiss` (the × or Esc) denies this request only, remembering nothing, so
+- **Answers** (`floating.answerPermission({ promptId, decision, placement })`): `allow` grants, `block` denies;
+  both are remembered. `dismiss` ("Not now" or Esc) denies this request only, remembering nothing, so
   the page may ask again. Only the prompt the **active** tab shows can be answered: another tab's
   prompt id, a queued (not yet shown) one, an answered one (ids are single-use), a timed-out one or
   an unknown one is a no-op answering `false`. When answered, each waiting request's frame is
   checked again: one whose frame has gone or navigated to another origin is denied (the decision
   itself is still remembered for the scope the prompt named). Prompt ids are opaque, unguessable UUIDs
-  (`crypto.randomUUID`), validated by `AnswerPermissionInputSchema` (a malformed one is
-  `BAD_REQUEST`).
+  (`crypto.randomUUID`), validated by `FloatingAnswerInputSchema` (a malformed one is
+  `BAD_REQUEST`). An Allow has to meet more ("When Allow counts" below).
+- **What each answer lasts** is written on its button (`PERMISSION_ANSWER_NOTES`), and is what the broker
+  does: Allow until frost quits; Block until Clear Browsing Data, or, in a location tab, whose decisions
+  are never stored, until frost quits (`blockLasts`); "Not now" for this request only, and the site can ask again,
+  unless this is its `MAX_PROMPT_IGNORES`th time (`mayAskAgain`), when it says that instead.
 - **Lifetime.** A tab's pending prompts are all **denied** (nothing remembered) when the tab
   closes, its WebContents is destroyed, its main frame commits another document (`did-navigate`,
   or a main-frame load failure that commits an error page), or its renderer crashes. A
@@ -116,21 +121,29 @@ named test.
   takes the window out of OS fullscreen. A cross-document commit or `leave-html-full-screen` ends it. While a tab is
   fullscreen its new permission requests are denied at once (a prompt would be hidden). Bounds are
   re-applied on the window's `resize`, `enter-full-screen` and `leave-full-screen`, not only when
-  the chrome reports its page area. No new WebContents is involved.
-- **Prompt bar.** For the active tab's prompt the chrome shows a bar under the toolbar (the page
-  area, and so the tab's view, moves down to make room): a frost-drawn icon per permission,
-  "<origin's host> wants to <`PERMISSION_PROMPT_ACTIONS`>", or for an embedded requester "<host>
-  (`PERMISSION_PROMPT_EMBEDDED_IN` <top-level host>) wants to …" (the full origins as its tooltip),
-  then **Allow**, **Block** and a dismiss **×** (`PERMISSION_PROMPT_LABELS`). Allow and Block stay
-  disabled for `PROMPT_ARMING_DELAY_MS` after the bar appears, after the shown prompt or tab
-  changes, after the chrome's window regains focus or becomes visible, and after the active tab
-  leaves HTML fullscreen (clickjacking). While the active tab is fullscreen its page covers the
-  bar: the bar is marked covered (`data-covered`) and stays disarmed, so it never comes back from
-  under the page already armed. It is a labelled
-  `role="dialog"` (non-modal) that does not take focus from the page; Tab reaches its buttons and
-  Esc inside it dismisses. A background tab with a pending prompt shows a small indicator dot in the
-  strip (and says so to assistive technology). Light and dark follow `styles.css`; no `style=`
-  attribute, no `innerHTML`.
+  the chrome reports its page area. The floating view is out of the window meanwhile.
+- **The card.** The active tab's request is a card in the floating view (`floating-view.feature.md`), under
+  the Address Bar and over the tab strip: the page doesn't move, and can't draw there. It has a frost-drawn icon
+  per permission; the action as a question ("Show notifications?", `permissionQuestion`); the asking host in full,
+  wrapping, never cut, and "Not secure" (`PERMISSION_NOT_SECURE`) when it came over plain http; for an embedded
+  requester "<host> (`PERMISSION_PROMPT_EMBEDDED_IN` <top-level host>)", not secure if either is; the full origins
+  as its tooltip; then the three answers as a list of buttons, **Allow**, **Block**, **Not now**
+  (`PERMISSION_PROMPT_LABELS`), each with what it lasts. The card is a labelled `role="dialog"` (non-modal),
+  described by the whole sentence, "<host> wants to <`PERMISSION_PROMPT_ACTIONS`>", that never takes focus; Esc
+  in it is "Not now". The chrome announces the same sentence once per request with how to reach it
+  (`FLOATING_PROMPT_HINT`). A tab whose request isn't on screen shows a dot in the strip and says so to assistive
+  technology: a background tab, and the active one while the card is away. No `style=` attribute, no `innerHTML`.
+- **When Allow counts** (clickjacking). At the press, not before and not since. In the card, Allow is armed only
+  once the card and the button have been in the same place, at the same scale, on a visible page, for
+  `PROMPT_ARMING_DELAY_MS`; any change of request, `placement`, visibility, size or position starts the
+  wait again. A press counts only if the whole of it, from pointer or key down to the click, falls in one armed
+  stretch; if the pointer had been on the card for `PROMPT_POINTER_SETTLE_MS` before it went down (a page's
+  `<select>` popup or picture-in-picture window can lie over the card unseen; a finger, which is nowhere before it goes
+  down, needs an earlier tap instead); if a held key's repeats didn't make
+  it; and if the button is where it was when it armed, measured again at the click. Main then checks the
+  same from its side (`floating-view.feature.md`), so a move of the view its page never hears of refuses it too.
+  An early or refused Allow does nothing, says "Wait a moment" by its look (`aria-disabled`; focus stays), and
+  starts the wait again. Block, "Not now" and Esc only deny: they always work, armed or not.
 
 ## Decisions (`apps/desktop/src/main/browser/__tests__/permissions.test.ts`, "decisions")
 - **Scenario: promptable-permissions-prompt** — `classifyPermissionRequest(permission, details)`
@@ -200,6 +213,11 @@ named test.
 - **Scenario: answer-rechecks-requesting-frame** — a request whose frame check fails by the time
   the prompt is allowed is denied, while a coalesced request whose frame is still there is granted.
 
+- **Scenario: request-knows-what-its-answers-last** — `outlook(tabId)` for the shown prompt: `blockLasts` is
+  `until-cleared`, and `until-quit` in a scope with a context (a location tab); `mayAskAgain` is `true` until
+  `MAX_PROMPT_IGNORES - 1` ignores, then `false`; after `forgetDecisions` `true` again; and what it says is what then
+  happens.
+
 ## Session wiring (`permissions.test.ts`, "browse session", via the Electron fake)
 - **Scenario: browse-session-prompts-for-tabs** — with the handlers installed by
   `hardenBrowseSession`, a `notifications` request from a tab's WebContents creates that tab's
@@ -232,7 +250,7 @@ named test.
 - **Scenario: prompt-in-tab-state** — a broker prompt for a tab appears as that tab's
   `permissionPrompt` (others `null`), bumps the version, and the state parses with
   `BrowserStateSchema`.
-- **Scenario: answer-applies-to-active-tab-only** — `answerPermission` answers the active tab's
+- **Scenario: answer-applies-to-active-tab-only** — `floating.answerPermission` answers the active tab's
   prompt; a background tab's prompt id answers `false` and stays pending.
 - **Scenario: tab-id-of-contents** — `tabIdOf(contents)` names the tab of a live view's
   WebContents, `null` for anything else.
@@ -266,58 +284,69 @@ named test.
   `enter-html-full-screen` and leaving it.
 
 ## Router (`packages/ipc-contract/src/__tests__/browser-router.test.ts`)
-- **Scenario: answer-permission-enforces-sender** — a rejected sender is refused before the
-  service is called.
-- **Scenario: answer-permission-validates-input** — a non-UUID id, an unknown decision, or extra
-  keys are `BAD_REQUEST`; the service is not called.
-- **Scenario: answer-permission-calls-service** — a valid input reaches
-  `answerPermission(promptId, decision)` and answers its boolean.
+- **Scenario: answer-permission-validates-input** — a non-UUID id, an unknown decision, a missing `placement`, or extra
+  keys are `BAD_REQUEST`; the service is not called. (The sender: `ipc-sender.feature.md`.)
+- **Scenario: answer-permission-calls-service** — a valid input reaches `answerPermission(input)` and answers its boolean.
 
 ## Renderer (`apps/desktop/src/renderer/__tests__/permission-prompt.test.ts`)
 - **Scenario: prompt-copy-per-permission** — `promptView(prompt)`: the host (with port) of the
   origin, the top-level host for an embedded requester (else `null`), and
   `PERMISSION_PROMPT_ACTIONS` by kind (`media` → camera, microphone, or both).
-- **Scenario: prompt-buttons-arm-after-delay** (`prompt-arming.test.ts`, fake timers) — a fresh
-  arming is disarmed, armed after `PROMPT_ARMING_DELAY_MS` (not before); `disarm()` (focus,
-  visibility) restarts the delay; `dispose()` leaves no timer.
-- **Scenario: prompt-disarms-while-covered** (`prompt-arming.test.ts`, fake timers) —
-  `setCovered(true)` disarms at once and keeps it disarmed however long it lasts (no timer);
-  `setCovered(false)` after that arms only `PROMPT_ARMING_DELAY_MS` later; `setCovered(false)`
-  when not covered changes nothing.
+- **Scenario: prompt-notes-say-what-is-stored** — `answerNotes`'s three for each `blockLasts` / `mayAskAgain`.
+- **Scenario: prompt-buttons-arm-after-delay**, **prompt-disarms-while-covered** (`prompt-arming.test.ts`, fake
+  timers) — the timer the Agent Panel's approval card also uses.
+
+### The card (`apps/desktop/src/renderer/floating/__tests__/floating-page.test.ts`, "the card")
+- **Scenario: card-shows-the-request** — the question, hosts, "Not secure" only for http, three answers with their
+  notes in order, the description, and no focus taken.
+- **Scenario: allow-waits-until-it-is-armed** — a click before the wait is over sends nothing and starts it again; one
+  after sends `allow` with the state's `placement`.
+- **Scenario: allow-refused-if-the-card-moved** — the button's rectangle or the scale differs at the click from when
+  it armed: nothing is sent.
+- **Scenario: allow-refused-if-the-press-began-too-early** — pointer or key down before it armed, in an earlier armed
+  stretch, or repeated by a held key.
+- **Scenario: allow-refused-if-the-pointer-just-arrived** — down less than `PROMPT_POINTER_SETTLE_MS` after the pointer
+  came on the card.
+- **Scenario: allow-by-touch-takes-a-second-tap** — a finger isn't on the card before it goes down: its first tap only
+  shows that it could have been, the next, a whole wait later, answers.
+- **Scenario: allow-refused-for-a-doubtful-press** — an event the page's script made, a double click's second click, a
+  press with a second button, cancelled, across a blur, or let go by another pointer.
+- **Scenario: allow-refused-by-main-can-be-given-again** — main answers `false`: the card waits again, with its focus.
+- **Scenario: allow-rearms-on-a-new-placement** — a state with another `placement` or request disarms at once.
+- **Scenario: block-not-now-and-esc-always-work** — at once, before arming.
 
 ## End to end (`apps/desktop/e2e/permissions.e2e.ts`, real Electron, loopback pages)
 Each scenario uses fresh loopback origins (decisions are remembered for the app session).
 - **Scenario: allow-grants-and-is-remembered-e2e** — `Notification.requestPermission()` shows the
-  prompt bar naming the page's origin (a labelled `dialog`), with the tab's view laid out below it;
+  card naming the page's origin (a labelled `dialog`), and the tab's view doesn't move;
   Allow resolves it `granted` in the page; a second request resolves `granted` with no prompt, and
   `Notification.permission` reads `granted`.
 - **Scenario: block-denies-and-is-remembered-e2e** — Block resolves `denied`; a second request
   resolves `denied` with no prompt.
-- **Scenario: dismiss-denies-and-asks-again-e2e** — × resolves `denied`; a second request prompts
+- **Scenario: dismiss-denies-and-asks-again-e2e** — Not now resolves `denied`; a second request prompts
   again.
 - **Scenario: prompt-names-requesting-origin-e2e** (Review Focus) — a cross-origin iframe (second
   loopback port, `allow="geolocation"`) asking for geolocation: the prompt names the iframe's
-  origin embedded in the page's ("<frame host> (embedded in <page host>) wants to use your
-  location"); Block fails the iframe's request with `PERMISSION_DENIED` and a second iframe request
+  origin embedded in the page's ("<frame host> (embedded in <page host>)", "Use your location?"); Block fails the iframe's request with `PERMISSION_DENIED` and a second iframe request
   is denied with no prompt; the page's own request, and the iframe's origin loaded as a top-level
   page, still prompt (the decision was scoped to the pair).
 - **Scenario: sandboxed-document-denied** — with the site's origin allowed notifications and
   geolocation, a same-origin page served with CSP `sandbox allow-scripts` gets `denied` from
   `Notification.requestPermission()`, and an `<iframe sandbox="allow-scripts" allow="geolocation">`
   of a same-origin URL gets `PERMISSION_DENIED`, with no prompt.
-- **Scenario: prompt-buttons-arm-after-delay-e2e** — a click on Allow right after the bar appears
+- **Scenario: prompt-buttons-arm-after-delay-e2e** — a click on Allow right after the card appears
   does nothing (the request stays pending); a click after `PROMPT_ARMING_DELAY_MS` grants. The
-  delay is measured in the chrome's renderer (`performance.now()` when the bar mounts and when
+  delay is measured in the view's renderer (`performance.now()` when the card mounts and when
   `data-armed` turns `true`, recorded by a test-only `MutationObserver`), never from the test
   process.
 - **Scenario: prompt-disarms-after-fullscreen-e2e** — with an armed prompt showing, the page goes
-  fullscreen (a real click): the bar is covered and disarmed; after Esc it is uncovered and armed
+  fullscreen (a real click): the card is out of the window; after Esc it is back and armed
   again only `PROMPT_ARMING_DELAY_MS` after that (measured in the renderer), and Allow then
   grants.
 - **Scenario: navigate-away-denies-pending-e2e** — with a prompt showing, the page navigates
-  elsewhere: the prompt bar goes away, and the new page's request prompts afresh (a new id).
+  elsewhere: the card goes away, and the new page's request prompts afresh (a new id).
 - **Scenario: non-promptable-denied-without-prompt-e2e** — `navigator.requestMIDIAccess()` rejects
-  and `navigator.storage.persist()` resolves `false`, with no prompt bar ever shown.
+  and `navigator.storage.persist()` resolves `false`, with no card ever shown.
 - **Scenario: clearing-decisions-reevaluates-narrowed-prompts-e2e** — (Chromium's fake media
   devices, `--use-fake-device-for-media-stream`) `getUserMedia({ video })` allowed; then
   `getUserMedia({ video, audio })` prompts for the microphone only; Clear Browsing Data… from the
@@ -326,10 +355,10 @@ Each scenario uses fresh loopback origins (decisions are remembered for the app 
   `NotAllowedError` (no camera); a microphone-only request is then granted with no prompt, and a
   camera request prompts again.
 - **Scenario: background-tab-prompt-shows-dot-e2e** — a prompt in a background tab shows its strip
-  dot, not the bar; activating the tab shows the bar.
+  dot, not the card; activating the tab shows the card.
 - **Scenario: app-session-stays-deny-all-e2e** — the chrome page's own
   `Notification.requestPermission()` resolves `denied`, its notifications permission queries
-  `denied`, and no prompt bar appears.
+  `denied`, and no card appears.
 - **Scenario: html-fullscreen-fills-window-e2e** — a real click calling `requestFullscreen()` is
   granted with no prompt; the notice banner names the host while the view sits below it; after
   `FULLSCREEN_NOTICE_MS` the view covers the whole content area and the banner is gone; after

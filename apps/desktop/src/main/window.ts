@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { BrowserWindow, nativeTheme, WebContentsView } from 'electron';
 import { APP_ENTRY_URL } from '@app/specs/app-protocol.spec';
+import { FLOATING_VIEW_FILE, FLOATING_VIEW_URL } from '@app/specs/floating-view.spec';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
 import type { WindowTheme } from '@app/specs/browser-polish.schema';
 import { CHROME_MIN_CONTENT_WIDTH_PX } from '@app/specs/tabs.spec';
@@ -117,6 +118,41 @@ export function createTabView(partition: string = BROWSE_PARTITION): WebContents
     webContents.on('did-navigate', () => void webContents.insertCSS(PAGE_NO_DRAG_CSS, { cssOrigin: 'user' }).catch(() => {}));
   }
   return view;
+}
+
+/**
+ * Creates the floating view (`floating-view.feature.md`, `floating-view.spec.ts`): the small view over the page for
+ * the Find Bar and the Permission Prompt Bar. The hardened webPreferences as literals (for Electronegativity, as
+ * above), the app's own (default) session, so the chrome's CSP and `app://` rules, and a preload of its own whose
+ * bridge sends `FLOATING_PROCEDURES` only. It shows one page, ever: every navigation is refused, no window opens
+ * (and nothing opens outside: the app pin's external links are not this view's to use), and no `<webview>` attaches.
+ */
+export function createFloatingView(): WebContentsView {
+  const view = new WebContentsView({
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      disableDialogs: true,
+      // Made for a request while the user types in the page: loading it must not take their focus.
+      focusOnNavigation: false,
+      preload: path.join(__dirname, 'floating.cjs'),
+    },
+  });
+  const { webContents } = view;
+  const refuse = (event: { preventDefault(): void }): void => event.preventDefault();
+  webContents.on('will-navigate', refuse);
+  webContents.on('will-frame-navigate', refuse);
+  webContents.on('will-redirect', refuse);
+  webContents.on('will-attach-webview', refuse);
+  webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return view;
+}
+
+/** Loads the floating view's page: from the Vite dev server when `devServerUrl` is given, else over `app://`. */
+export function loadFloatingView(view: Pick<WebContentsView, 'webContents'>, opts: { devServerUrl: string | undefined }): Promise<void> {
+  return view.webContents.loadURL(opts.devServerUrl === undefined ? FLOATING_VIEW_URL : new URL(FLOATING_VIEW_FILE, opts.devServerUrl).href);
 }
 
 /**

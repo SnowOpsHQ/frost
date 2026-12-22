@@ -77,7 +77,7 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `seo-visibility-table` | seo-visibility-table | Visibility after a probe run on the probe site's page, `.seo-body` from the run's summary down: the crawler chips (Googlebot, GPTBot and ClaudeBot marked as differing) and the table comparing Googlebot (the first that differs, chosen) with the browser in three columns (Fact, Browser (frost), Googlebot smartphone, its noindex cell marked), its rows from HTTP status to Visible text, the modelled-directives note, robots.txt as read | `visibility` visibility-probes-per-agent |
 | `seo-inspector` | seo-inspector | the Inspector on the guide: the DOM tree, its root open (head and body) | `inspector` inspector-tree-expands-to-h1 |
 | `devtools-drawer` | devtools-drawer | the SEO devtools drawer on Console | `devtools` |
-| `find-bar` | find-bar | the find bar, "tea", 1 of 3 | `browser-polish` find-counts-steps-and-clears |
+| `find-bar` | find-bar | the floating view's own page: the find bar, "tea", 1 of 3, its three sentences (the first current) and where else the words are | `browser-polish` find-counts-steps-and-clears |
 | `command-palette` | command-palette | the palette with "zoom" typed: the matches over the related commands, Zoom in selected, its preview pane (the level before and after, the scale, its shortcut, its undo and its group) | `command-palette`, `update` |
 | `settings` | settings | the Settings sheet, every section answered | `settings` |
 | `settings-lower` | settings | the same, `.settings-content` at its end: AI checks' end, Telemetry | |
@@ -92,7 +92,7 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `render-on-notes` | render-on-notes | the guide with the phone preset and Googlebot smartphone and cookies off for the tab (Browser menu items clicked by id in main, `render-helpers.ts`), not reloaded: the address bar's render control "on" with its "Render" label, the status bar's one render chip ("3 render changes · Reload to apply"), the notes row opened by cookies off (a cell each for the phone, the crawler with "Not the real crawler", and cookies off) over Limits and exceptions, Reload to apply and its close button, the device outline in the page area | `render-control` crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch |
 | `render-control-narrow` | render-on-notes | the same at the window's 664px minimum (as `narrow-window`): the render control's label dropped (icon and chevron), the status bar's render chip inside the window, the notes row open, its cells stacked and scrolling over its foot | `render-control` render-label-drops-in-a-narrow-address-bar, status-bar-fits-the-narrowest-window |
 | `render-custom-field` | render-custom-field | the render menu's Custom location… (a spy answers `Menu.popup`, opened from the address bar's render control): the page header replaced by the location field, the empty position grid, the cities, latitude focused, longitude, accuracy, Set location, Cancel | `render-control` custom-field-set-cancel-escape |
-| `permission-bar` | permission-bar | the notification prompt bar, armed | `permissions` allow-grants-and-is-remembered-e2e |
+| `permission-bar` | permission-bar | the floating view's own page: the notification request, armed, over plain http | `permissions` allow-grants-and-is-remembered-e2e |
 | `page-error` | page-error | a load Chromium refuses (port 9, `ERR_UNSAFE_PORT`), the Error View stopped at its first step (Address), with Edit address and Try again, and On-Page showing Audit unavailable, including when run alone | `browse-guard` connection-refused-shows-error-panel-e2e |
 | `update-bar` | update-bar | the SEO Rail Update Notice offering 99.0.0 (signed fake feed over TLS): both versions, the three-step track at Download, Download and Release notes | `update` update-available-download-verify-show |
 | `agent-empty` | agent-empty | the Agent Panel open, the default lab logo above the starter prompts and beside the model name | `agent` `launchWith` |
@@ -163,6 +163,8 @@ fails by name rather than as an image difference. Then every capture waits until
 - **No pointer or focus noise.** Focus leaves the chrome (except where the focused field is the
   state: find bar, palette, the custom field) and the pointer rests on the status bar. `animations: 'disabled'`,
   `caret: 'hide'`.
+- **The floating view** (`floating-view.feature.md`) is a WebContents of its own over the chrome's: its two captures
+  are of its page, at the size main gave it, not of the window.
 - **Hidden, not masked.** A mask paints an element's own box, and a box sized by date or clock text
   changes size from one day to the next. Instead `visual.css` is inserted into the chrome from main
   (`webContents.insertCSS`) for each capture: Playwright's `stylePath` would inject a `<style>`

@@ -4,7 +4,8 @@ import type { LinkFilter } from '@app/seo-core';
 import type { SeoAuditRef } from '@app/ipc-contract';
 import type { CopyValueKey, OpenInTemplateId } from '@app/specs/command-palette.spec';
 import type { PageCommand } from '@app/specs/page-commands.spec';
-import type { PermissionDecision } from '@app/specs/permissions.spec';
+import type { PageBounds } from '@app/specs/browser.spec';
+import type { FloatingEntry } from '@app/specs/floating-view.spec';
 import type { RenderProfile, TabOverrides } from '@app/specs/render-profile.spec';
 import type { HighlightMode, ImageFilter } from '@app/specs/seo-sidebar.spec';
 import type { PreviewInput, SeoCopyUrlInput } from '@app/specs/seo-snapshot.spec';
@@ -35,8 +36,9 @@ export const actions = {
   forward: () => ipc.browser.forward.mutate().catch(ignore),
   reload: () => ipc.browser.reload.mutate().catch(ignore),
   stop: () => ipc.browser.stop.mutate().catch(ignore),
-  answerPermission: (promptId: string, decision: PermissionDecision) => ipc.browser.answerPermission.mutate({ promptId, decision }).catch(ignore),
-  setPageBounds: (bounds: { x: number; y: number; width: number; height: number }) => ipc.browser.setPageBounds.mutate(bounds).catch(ignore),
+  /** Sends keyboard focus into the floating view over the page (`floating-view.feature.md`), at one end; resolves whether it took it. */
+  enterFloating: (at: FloatingEntry) => ipc.browser.enterFloating.mutate({ at }).catch(() => false),
+  setPageBounds: (bounds: PageBounds) => ipc.browser.setPageBounds.mutate(bounds).catch(ignore),
   /** Audits the tab again (`seo.rerun`). */
   preview: (input: PreviewInput) => ipc.seo.preview.query(input).catch(() => null),
   rerunAudit: (tabId: number) => ipc.seo.rerun.mutate({ tabId }).catch(ignore),
@@ -87,10 +89,6 @@ export const actions = {
   // Browser polish (`browser-polish.feature.md`): find in page, history, reopen tab, search engine.
   /** Opens the active tab's find bar (as Mod+F). */
   openFind: () => ipc.find.open.mutate().catch(ignore),
-  /** Runs `text` in the tab's find bar (main calls `findInPage`); resolves whether its bar was open. */
-  findSearch: (tabId: number, text: string, matchCase: boolean) => ipc.find.search.mutate({ tabId, text, matchCase }).catch(() => false),
-  findStep: (tabId: number, forward: boolean) => ipc.find.step.mutate({ tabId, forward }).catch(() => false),
-  closeFind: (tabId: number) => ipc.find.close.mutate({ tabId }).catch(() => false),
   /** One page of history; an empty one on an IPC failure. */
   historyList: (query: string, after: HistoryCursorAnswer | null, projectId?: string): Promise<HistoryPageAnswer> =>
     ipc.history.list.query({ query, after, ...(projectId === undefined ? {} : { projectId }) }).catch(() => ({ visits: [], next: null })),

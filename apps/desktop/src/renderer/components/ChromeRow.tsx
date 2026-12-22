@@ -1,4 +1,5 @@
-import { useRef } from 'react';
+import { useRef, type FocusEvent } from 'react';
+import { FLOATING_STOP_LABELS } from '@app/specs/floating-view.spec';
 import { openProjects } from './changes/projects-sheet';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { BackIcon, ForwardIcon, ReloadIcon, ProjectsIcon, SidebarIcon, StopIcon } from '../icons';
@@ -7,6 +8,23 @@ import { usePageStart } from '../sidebar-layout';
 import { AddressBar } from './AddressBar';
 import { AgentToggle } from './agent/AgentToggle';
 import type { AgentPanelControl } from './agent/useAgentPanel';
+
+/**
+ * The keyboard's way from the address bar into the floating view over the page (`floating-view.feature.md`, Focus):
+ * a stop that isn't drawn, there only while the view is.
+ */
+function FloatingStop({ shows }: { readonly shows: keyof typeof FLOATING_STOP_LABELS }) {
+  const enter = (event: FocusEvent<HTMLElement>) => {
+    const stop = event.currentTarget;
+    const from = event.relatedTarget;
+    // Or it would send focus in again whenever this window gets it back.
+    stop.blur();
+    void actions.enterFloating(from instanceof Node && (stop.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? 'end' : 'start').then((entered) => {
+      if (!entered) document.querySelector<HTMLElement>('.address-input')?.focus();
+    });
+  };
+  return <button type="button" className="visually-hidden" data-testid="floating-stop" aria-label={FLOATING_STOP_LABELS[shows]} onFocus={enter} />;
+}
 
 // Keyboard order follows CHROME_ROW in tabs.spec.ts. The panel buttons and the page navigation are two groups, and the
 // navigation reaches as far as the page starts, so the address bar starts there (specs/tabs.feature.md, The chrome
@@ -77,6 +95,7 @@ export function ChromeRow({
         </div>
       </nav>
       <AddressBar tab={tab} focusSeq={state?.focusAddressBarSeq} onOpenOverview={onOpenOverview} />
+      {state?.floating ? <FloatingStop shows={state.floating} /> : null}
       {/* The toggle group: at least --space-6 from the address bar, so the row keeps some room to drag by. */}
       <div className="chrome-tools">
         <AgentToggle agent={agent} />

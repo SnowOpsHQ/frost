@@ -17,8 +17,13 @@ named test.
 - **Not covered by the page: the palette takes a band of the page area.** A tab's view is a native
   `WebContentsView` drawn above the chrome's DOM, so an overlay in the DOM would be hidden behind
   the page. Rejected: hiding the view (the page the commands are about disappears), a second view
-  for the palette (another `app://` WebContents and IPC sender to secure), and a captured image of
+  for the palette, and a captured image of
   the page behind a dimmed overlay (moves page pixels into the chrome and needs `img-src blob:`).
+  One small view over the page is allowed since `docs/plans/surface-polish.md`, Decision 2: the
+  floating view (`floating-view.feature.md`), for the Find Bar and the Permission Prompt Bar only. It
+  is safe because it can do so little: eight procedures, no navigation, one tab's search or request.
+  The palette can't live there: its actions reach nearly every procedure, so a view that ran them
+  would be a second chrome, the very sender this decision refuses. It stays a band.
   Chosen: while open, the palette is a sheet `PALETTE_SHEET_HEIGHT` px high at the top of the page
   column (at least `PALETTE_PAGE_MIN_VISIBLE` px of the page stays in view in a short window), and
   the page area below shrinks. The chrome reports the smaller area through the existing

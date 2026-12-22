@@ -56,8 +56,9 @@ Phase 1 Task 2. Each scenario maps to one named test.
   with two groups: the panel buttons (the SEO Sheet toggle, whose icon shows its panel on the left as the
   sheet is, and Projects) and the page navigation (Back, Forward and Reload / Stop). The Address Bar follows, then the
   Agent Panel toggle at the right edge. App Settings is at the foot of the SEO Rail. Here the loading line runs along the row's foot. No tab, tablist or New tab is in it: they
-  are the page header's. The permission prompt, the find bar and the update
-  notice stay bands under the row (the render-profile editor bar that was one is gone: the render
+  are the page header's. The permission prompt and the find bar float over the page
+  (`floating-view.feature.md`) and take no room under the row, where they were bands (the render-profile editor bar
+  that was one is gone too: the render
   control's menu and notes row replace it, `render-profile.feature.md`).
   - **Width** (measured on the row's own width, so a window narrower than it asked for gets the same
     order): the tools never shrink (each stays an `--h-control` circle).
@@ -536,8 +537,7 @@ width, as a narrower or wider page sheet would lay it out).
   (Back and Forward enabled), Tab from the SEO Sheet toggle walks Projects, Back, Forward,
   Reload, the Render Control, the Address Bar and the Agent Panel toggle, in that order, and Shift+Tab
   walks back; from the active tab Tab reaches New tab, and Shift+Tab walks back; the
-  tablist's keys still work from the tab Shift+Tab lands on from New tab; the chrome row, the find bar's
-  band, the SEO sidebar, the page header and the page area are in that DOM order; Mod+L (via the menu,
+  tablist's keys still work from the tab Shift+Tab lands on from New tab; the chrome row, the SEO sidebar, the page header and the page area are in that DOM order; Mod+L (via the menu,
   as its accelerator does) focuses the address bar from the page.
 - **Scenario: narrow-header-tabs-scroll** — in a 560px header with 12 tabs, every tab is at least
   `TAB_MIN_WIDTH_PX` wide and the tablist scrolls (its scroll width over its client width); the header

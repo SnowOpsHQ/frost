@@ -5,6 +5,7 @@ export type { BrowserService, IpcServices, SeoAuditRef, SeoService } from './ser
 export type { ContentNotesAnswer, ContentService, ContentVariant, PreviewJsonLdFields, PreviewJsonLdSource, SnippetHtmlSource } from './content-service';
 export type { JavascriptService } from './javascript-router';
 export type { DevtoolsService } from './devtools-service';
+export type { FloatingService } from './floating-service';
 export type { FindService, HistoryCursorAnswer, HistoryPageAnswer, HistoryRetentionAnswer, HistoryService, HistoryVisitAnswer, JumpBackInAnswer, SettingsService } from './polish-services';
 export type { ChecksService } from './checks-service';
 export type { UpdateService } from './update-router';
@@ -29,6 +30,7 @@ export type { CrawlIpcService } from './crawl-service';
 export type { LocationService } from './location-service';
 export type { AiAnswersService } from './ai-answers-service';
 export {
+  callRejection,
   createContext,
   createSenderPolicy,
   senderRejection,
