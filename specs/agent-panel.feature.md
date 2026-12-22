@@ -163,6 +163,7 @@ to one named test.
   after an answer; a release that never came costs one press at most; a click that isn't its press's.
 - **Scenario: approval-takes-no-scripted-click**, **approval-forgets-a-press-let-go-elsewhere**,
   **approval-disarms-when-the-window-moves** — the same through the card.
+- **Scenario: approval-gone-hears-nothing** — events while the card is being removed fail nothing.
 - **Scenario: approval-denies-in-every-state** — Deny and Escape: armed, disarmed, with a pointer or Space down on
   Allow, moved, and with an Allow in flight; the press going on then allows nothing.
 - **Scenario: approval-disarms-when-a-neighbour-moves-it** — a neighbour that changes size and moves the answers

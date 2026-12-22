@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { firstState, step, type AnswerEvent, type Seen } from '../deliberate-press';
 import { isTrustedEvent } from '../trusted-event';
@@ -38,7 +38,8 @@ export function useAnswersArmed(answers: RefObject<HTMLElement | null>, { held, 
   const known = useRef({ held, readable });
   known.current = { held, readable };
   const send = useRef<((event: AnswerEvent<Element>) => boolean) | null>(null);
-  useEffect(() => {
+  // A layout effect, so that it has stopped listening before the answers leave the page: removing focus is an event too.
+  useLayoutEffect(() => {
     const box = answers.current!;
     const see = (): Seen => ({ place: placeOf(box), held: known.current.held || !known.current.readable() });
     let state = firstState<Element>(see());

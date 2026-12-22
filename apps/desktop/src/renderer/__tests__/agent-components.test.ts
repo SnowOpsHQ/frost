@@ -283,6 +283,27 @@ describe('agent panel components', () => {
       expect(allowOnce().disabled).toBe(true);
     }));
 
+  test('approval-gone-hears-nothing', () => {
+    const failures: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+      event.preventDefault();
+      failures.push(event.error);
+    };
+    window.addEventListener('error', onError);
+    try {
+      // What Chromium does when the element with focus is removed: `focusout`, in the middle of React's removal.
+      const leaving = (el: HTMLElement | null) => {
+        if (el === null) window.dispatchEvent(new FocusEvent('focusout'));
+      };
+      render(createElement('div', null, createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }), createElement('i', { ref: leaving })));
+      render(createElement('div'));
+      expect(byTestId('agent-approval')).toBeNull();
+      expect(failures).toEqual([]);
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+  });
+
   test('approval-denies-in-every-state', async () => {
     const states: [string, (layout: ReturnType<typeof layoutOf>) => void][] = [
       ['armed', () => undefined],
