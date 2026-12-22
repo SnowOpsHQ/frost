@@ -159,7 +159,9 @@ const isFlag = (value: unknown): value is 0 | 1 => value === 0 || value === 1;
 /** Most live tags a project can hold (every page and saved search at its cap). */
 const MAX_PROJECT_TAG_ROWS = (MAX_PROJECT_PAGES + MAX_PROJECT_QUERIES) * MAX_TAGS_PER_ENTRY;
 
-/** A lane with at most this many of the project's captures finds its newest version from them. */
+/** How a lane's newest version of the project's is looked for (`capturesOf`): among its last ones, then by how much there is to read. */
+const LAST_VERSIONS = 10;
+const FEW_LANDINGS = 10;
 const FEW_CAPTURES = 1_000;
 
 const competitorColumns = {
@@ -250,50 +252,62 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
       .orderBy(desc(sql`${ciProjects.id} = ${UNFILED_PROJECT_ID}`), asc(ciProjects.createdAt), asc(ciProjects.id))
       .limit(MAX_PROJECTS);
 
-  /** An entry's captures: those of the project in lane `laneKey` that landed with `filterQuery`. */
-  type Target = readonly [entry: string, laneKey: string, filterQuery: string | null];
+  /** Captures of one lane read together: those of the project in lane `laneKey` that landed with one of `landings`. */
+  type Group = readonly [name: string, laneKey: string, landings: readonly (string | null)[]];
+  /** What the captures of one group hold. */
+  interface GroupCaptures extends EntryCaptures {
+    /** When its newest version was stored. */
+    readonly newestAt: number;
+  }
   const landed = sql.raw(captureFiltersSql('c.'));
   const queryOf = sql.raw(captureQuerySql('c.'));
 
   /**
-   * `landings(entry, lane_key, landed)`: the filter parameters the project's captures in the lanes of
-   * `lanes(entry, lane_key)` landed with, each once. Each next one is searched for (`min` past the last): a
-   * lane may hold many captures, and they land with few.
+   * `landings(lane_key, landed)`: the filter parameters the project's captures in the lanes of
+   * `lanes(lane_key)` landed with, each once. Each next one is searched for (`min` past the last): a lane
+   * may hold many captures, and they land with few.
    */
   const landingsSql = (projectId: string): SQL => {
     const inLane = (lane: SQL) => sql`FROM ci_captures c WHERE c.project_id = ${projectId} AND c.lane_key = ${lane}`;
     return sql`
-          filtered(entry, lane_key, landed) AS (
-            SELECT entry, lane_key, (SELECT min(${landed}) ${inLane(sql`lanes.lane_key`)} AND ${landed} > '') FROM lanes
-            UNION ALL SELECT entry, lane_key, (SELECT min(${landed}) ${inLane(sql`filtered.lane_key`)} AND ${landed} > filtered.landed) FROM filtered WHERE filtered.landed IS NOT NULL
+          filtered(lane_key, landed) AS (
+            SELECT lane_key, (SELECT min(${landed}) ${inLane(sql`lanes.lane_key`)} AND ${landed} > '') FROM lanes
+            UNION ALL SELECT lane_key, (SELECT min(${landed}) ${inLane(sql`filtered.lane_key`)} AND ${landed} > filtered.landed) FROM filtered WHERE filtered.landed IS NOT NULL
           ),
-          landings(entry, lane_key, landed) AS (
-            SELECT entry, lane_key, NULL FROM lanes WHERE EXISTS (SELECT 1 ${inLane(sql`lanes.lane_key`)} AND ${landed} IS NULL)
-            UNION ALL SELECT entry, lane_key, landed FROM filtered WHERE landed IS NOT NULL
+          landings(lane_key, landed) AS (
+            SELECT lane_key, NULL FROM lanes WHERE EXISTS (SELECT 1 ${inLane(sql`lanes.lane_key`)} AND ${landed} IS NULL)
+            UNION ALL SELECT lane_key, landed FROM filtered WHERE landed IS NOT NULL
           )`;
   };
 
   /**
-   * What the captures of `targets` hold, by entry: per lane, how many versions, the last capture and the
-   * newest version the project captured (the lane's order, `(created_at, id)`), then each entry's lanes
-   * together. Everything is searched by project and lane, and no snapshot is read.
+   * What the captures of `groups` hold, by group: how many versions, the last capture and
+   * the newest version the project captured (the lane's order, `(created_at, id)`). Everything is searched by
+   * project and lane, and no snapshot is read. A group costs what its captures do, so entries that share
+   * one ask for it once (`together`).
    */
-  const capturesOf = async (projectId: string, targets: readonly Target[]): Promise<Map<string, EntryCaptures>> => {
-    const out = new Map<string, EntryCaptures & { readonly newestAt: number }>();
-    if (targets.length === 0) return new Map();
-    const own = sql`targets t CROSS JOIN ci_captures c ON c.project_id = ${projectId} AND c.lane_key = t.lane_key AND ${landed} IS t.landed`;
-    const held = sql`t.entry = held.entry AND t.lane_key = held.lane_key`;
-    // One read of each lane's captures, never sorted (a grouped join would copy every one). The newest
-    // version: of a lane with few of the project's captures from those, else down the lane from its newest
-    // (another project may hold many of a lane this one holds few of, and the other way round).
+  const capturesOf = async (projectId: string, groups: readonly Group[]): Promise<Map<string, GroupCaptures>> => {
+    const out = new Map<string, GroupCaptures>();
+    if (groups.length === 0) return out;
+    const own = sql`json_each(held.landings) t CROSS JOIN ci_captures c ON c.project_id = ${projectId} AND c.lane_key = held.lane_key AND ${landed} IS t.value`;
+    const isOwn = (version: SQL) => sql`EXISTS (SELECT 1 FROM ${own} AND c.version_id = ${version}.id)`;
+    const newestFirst = (version: SQL) => sql`ORDER BY ${version}.created_at DESC, ${version}.id DESC LIMIT 1`;
+    const [v, last] = [sql`v`, sql`last`];
+    const fewLandings = sql`json_array_length(held.landings) <= ${FEW_LANDINGS}`;
+    // One read of each group's captures, never sorted (a grouped join would copy every one). The newest
+    // version is mostly one of the lane's last few. If not, another project captures the lane too, and may
+    // hold many of one this one holds few of, or the other way round: of few captures, or ones that landed
+    // in many ways, it is found from those, else down the lane from its newest.
     const found = await db.all(sql`
-          WITH targets(entry, lane_key, landed) AS MATERIALIZED (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(${JSON.stringify(targets)})),
-          held(entry, lane_key) AS MATERIALIZED (SELECT DISTINCT entry, lane_key FROM targets),
+          WITH held(entry, lane_key, landings) AS MATERIALIZED (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(${JSON.stringify(groups)})),
           newest(entry, counts, id) AS MATERIALIZED (
-            SELECT held.entry, (SELECT json_array(count(DISTINCT c.version_id), max(c.created_at)) FROM ${own} WHERE ${held}),
-              CASE WHEN (SELECT count(*) FROM (SELECT 1 FROM ${own} WHERE ${held} LIMIT ${FEW_CAPTURES + 1})) <= ${FEW_CAPTURES}
-                THEN (SELECT v.id FROM ${own} CROSS JOIN ci_versions v ON v.id = c.version_id WHERE ${held} ORDER BY v.created_at DESC, v.id DESC LIMIT 1)
-                ELSE (SELECT v.id FROM ci_versions v WHERE v.lane_key = held.lane_key AND EXISTS (SELECT 1 FROM ${own} AND c.version_id = v.id WHERE ${held}) ORDER BY v.created_at DESC, v.id DESC LIMIT 1) END
+            SELECT held.entry, (SELECT json_array(count(DISTINCT c.version_id), max(c.created_at)) FROM ${own}),
+              coalesce(
+                CASE WHEN ${fewLandings} THEN (SELECT last.id FROM (SELECT v.id, v.created_at FROM ci_versions v WHERE v.lane_key = held.lane_key ORDER BY v.created_at DESC, v.id DESC LIMIT ${LAST_VERSIONS}) last WHERE ${isOwn(last)} ${newestFirst(last)}) END,
+                CASE WHEN NOT ${fewLandings} OR (SELECT count(*) FROM (SELECT 1 FROM ${own} LIMIT ${FEW_CAPTURES + 1})) <= ${FEW_CAPTURES}
+                  THEN (SELECT v.id FROM ${own} CROSS JOIN ci_versions v ON v.id = c.version_id ${newestFirst(v)})
+                  ELSE (SELECT v.id FROM ci_versions v WHERE v.lane_key = held.lane_key AND ${isOwn(v)} ${newestFirst(v)}) END
+              )
             FROM held
           )
           SELECT newest.entry AS "entry", json_extract(newest.counts, '$[0]') AS "versions", json_extract(newest.counts, '$[1]') AS "lastAt", v.created_at AS "newestAt",
@@ -301,12 +315,21 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
           FROM newest CROSS JOIN ci_versions v ON v.id = newest.id`);
     for (const { entry, versions, lastAt, newestAt, changes } of rowsOf<Record<'entry' | 'versions' | 'lastAt' | 'newestAt' | 'changes', unknown>>(found, ['entry', 'versions', 'lastAt', 'newestAt', 'changes'])) {
       if (typeof entry !== 'string' || !isCount(versions, 1) || !isTime(lastAt) || !isTime(newestAt)) continue;
-      const changeCount = isCount(changes) ? changes : null;
-      const other = out.get(entry);
-      const latest = other === undefined || newestAt > other.newestAt ? { newestAt, changeCount } : { newestAt: other.newestAt, changeCount: other.changeCount };
-      out.set(entry, { ...latest, versions: versions + (other?.versions ?? 0), lastCapturedAt: Math.max(lastAt, other?.lastCapturedAt ?? 0) });
+      out.set(entry, { versions, lastCapturedAt: lastAt, changeCount: isCount(changes) ? changes : null, newestAt });
     }
-    return new Map([...out].map(([entry, { versions, lastCapturedAt, changeCount }]) => [entry, { versions, lastCapturedAt, changeCount }]));
+    return out;
+  };
+
+  /** Each entry's groups together (`groups`, by entry); an entry with no captures is absent. */
+  const together = (groups: ReadonlyMap<string, readonly string[]>, held: ReadonlyMap<string, GroupCaptures>): Map<string, EntryCaptures> => {
+    const out = new Map<string, EntryCaptures>();
+    for (const [entry, names] of groups) {
+      const parts = names.flatMap((name) => held.get(name) ?? []);
+      if (parts.length === 0) continue;
+      const newest = parts.reduce((best, part) => (part.newestAt > best.newestAt ? part : best));
+      out.set(entry, { versions: parts.reduce((sum, part) => sum + part.versions, 0), lastCapturedAt: Math.max(...parts.map((part) => part.lastCapturedAt)), changeCount: newest.changeCount });
+    }
+    return out;
   };
 
   const operations: WorkspaceOperations = {
@@ -504,8 +527,8 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
       const ranges = asked.map((query) => [`"query":${JSON.stringify(query)},`, `"query":${JSON.stringify(query)}-`]);
       const found = await db.all(sql`
           WITH RECURSIVE ranges(low, high) AS (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(${JSON.stringify(ranges)})),
-          lanes(entry, lane_key) AS MATERIALIZED (
-            SELECT DISTINCT NULL, c.lane_key FROM ranges CROSS JOIN ci_captures c ON c.project_id = ${projectId} AND ${queryOf} >= ranges.low AND ${queryOf} < ranges.high AND c.search_params IS NOT NULL
+          lanes(lane_key) AS MATERIALIZED (
+            SELECT DISTINCT c.lane_key FROM ranges CROSS JOIN ci_captures c ON c.project_id = ${projectId} AND ${queryOf} >= ranges.low AND ${queryOf} < ranges.high AND c.search_params IS NOT NULL
           ),
           searches(lane_key, params) AS MATERIALIZED (
             SELECT lane_key, (SELECT substr(c.search_params, 1, ${MAX_SEARCH_PARAMS_JSON_BYTES + 1}) FROM ci_captures c WHERE c.project_id = ${projectId} AND c.lane_key = lanes.lane_key LIMIT 1) FROM lanes
@@ -519,20 +542,42 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
     async entryCaptures({ projectId, pageUrls, searches }) {
       if (!isId(projectId)) return { pages: new Map(), searches: new Map() };
       const urls = [...new Set(pageUrls.filter(isStoredUrl))];
-      const lanes =
+      // Each page's lanes, and where the captures of each lane landed, a lane once however many pages share it
+      // (one search lands at many URLs, and each of them may be saved).
+      const found =
         urls.length === 0
           ? []
           : await db.all(sql`
           WITH RECURSIVE pages(url) AS (SELECT value FROM json_each(${JSON.stringify(urls)})),${pageLanesSql('ci_captures')},
-          lanes(entry, lane_key) AS MATERIALIZED (
+          held(url, lane_key) AS MATERIALIZED (
             SELECT url, lane_key FROM ci_captures_lanes l WHERE EXISTS (SELECT 1 FROM ci_captures c WHERE c.page_url = l.url AND c.lane_key = l.lane_key AND c.project_id = ${projectId})
-          ),${landingsSql(projectId)}
-          SELECT entry AS "entry", lane_key AS "laneKey", landed AS "landed" FROM landings`);
-      const pages = rowsOf<Record<'entry' | 'laneKey' | 'landed', unknown>>(lanes, ['entry', 'laneKey', 'landed']).flatMap(({ entry, laneKey, landed: filterQuery }): Target[] =>
-        typeof entry === 'string' && isHash(laneKey) && (filterQuery === null || typeof filterQuery === 'string') ? [[entry, laneKey, filterQuery]] : [],
-      );
-      const landings = searches.flatMap(({ entry, landings }) => landings.map(({ laneKey, filterQuery }): Target => [entry, laneKey, filterQuery]));
-      return { pages: await capturesOf(projectId, pages), searches: await capturesOf(projectId, landings) };
+          ),
+          lanes(lane_key) AS MATERIALIZED (SELECT DISTINCT lane_key FROM held),${landingsSql(projectId)}
+          SELECT url AS "url", lane_key AS "laneKey", NULL AS "landed" FROM held
+          UNION ALL SELECT NULL, lane_key, landed FROM landings`);
+      const pages = new Map<string, string[]>();
+      const ofLanes = new Map<string, (string | null)[]>();
+      for (const { url, laneKey, landed: filterQuery } of rowsOf<Record<'url' | 'laneKey' | 'landed', unknown>>(found, ['url', 'laneKey', 'landed'])) {
+        if (!isHash(laneKey) || !(filterQuery === null || typeof filterQuery === 'string')) continue;
+        if (typeof url === 'string') pages.set(url, [...(pages.get(url) ?? []), laneKey]);
+        else if (ofLanes.has(laneKey)) ofLanes.get(laneKey)!.push(filterQuery);
+        else ofLanes.set(laneKey, [filterQuery]);
+      }
+      // A saved search's group is a lane and the landings given for it there.
+      const saved = new Map<string, string[]>();
+      const ofSearches = new Map<string, Group>();
+      for (const { entry, landings } of searches) {
+        const lanes = new Map<string, Set<string | null>>();
+        for (const { laneKey, filterQuery } of landings) lanes.set(laneKey, (lanes.get(laneKey) ?? new Set()).add(filterQuery));
+        const groups = [...lanes].map(([laneKey, of]): Group => {
+          const landings = [...of].sort();
+          return [JSON.stringify([laneKey, landings]), laneKey, landings];
+        });
+        saved.set(entry, groups.map(([name]) => name));
+        for (const group of groups) ofSearches.set(group[0], group);
+      }
+      const ofPages = [...ofLanes].map(([laneKey, landings]): Group => [laneKey, laneKey, landings]);
+      return { pages: together(pages, await capturesOf(projectId, ofPages)), searches: together(saved, await capturesOf(projectId, [...ofSearches.values()])) };
     },
   };
   return operations;

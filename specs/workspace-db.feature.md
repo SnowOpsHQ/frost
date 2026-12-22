@@ -120,6 +120,9 @@ test; unless named otherwise it is in `packages/db/src/change-intel/__tests__/wo
   captured is absent. A page's captures are those at its URL and the others of their lanes; a saved
   search's are those of the landings given for it. A lane another project captures too is read for this
   project's captures only, however many the other has (Test: `entry-captures-newest-of-a-shared-lane`).
+  Each lane (for a saved search: with its landings) is read **once**, however many of the entries share it:
+  one search lands at many URLs, and 200 of them saved as pages cost what one does
+  (Test: `entry-captures-read-a-shared-lane-once`).
   `searchLandings(projectId, queries)` answers where the project's captures of result pages for those
   queries (exact text) landed: each lane with its search parameters and the filter parameters of the URLs
   landed at, each once. Which of them is a saved search's only main can say: the search key is a hash of

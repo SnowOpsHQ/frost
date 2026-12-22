@@ -773,6 +773,43 @@ describe('workspace storage', () => {
     expect(await read(mine.id)).toEqual({ versions: 2, lastCapturedAt: 3_000, changeCount: 1 });
     expect(await read(theirs.id)).toEqual({ versions: 2, lastCapturedAt: 4_000, changeCount: 1 });
   });
+
+  // spec: specs/workspace-db.feature.md — Repository: a lane is read once, however many entries share it.
+  test('entry-captures-read-a-shared-lane-once', async () => {
+    const [mine, theirs] = [(await t.repo.createProject('Mine', 500))!, (await t.repo.createProject('Theirs', 500))!];
+    const [N, URLS] = [20_000, 200];
+    const params = `{"engine":"google","query":"green tea","url":"${SERP}"}`;
+    const lane = laneOf('tea', null, params);
+    const url = (i: number) => `${SERP}&ei=${i}`;
+    // One search captured 20,000 times, a version each, at 200 tracking URLs.
+    t.raw.exec('BEGIN');
+    const version = t.raw.prepare("INSERT INTO ci_versions (id, lane_key, page_url, snapshot, snapshot_hash, snapshot_bytes, schema_version, created_at) VALUES (?, ?, ?, '{}', ?, 2, 1, ?)");
+    const captured = t.raw.prepare("INSERT INTO ci_captures (id, project_id, version_id, lane_key, page_url, render_profile_partial, search_params, source, audit_taken_at, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, 'manual', 1, ?)");
+    for (let i = 0; i < N; i++) {
+      const id = uuidv7(1_000 + i);
+      version.run(id, lane, url(i % URLS), sha256(id), 1_000 + i);
+      captured.run(uuidv7(1_000 + i), mine.id, id, lane, url(i % URLS), params, 1_000 + i);
+    }
+    t.raw.exec('COMMIT');
+    const urls = Array.from({ length: URLS }, (_, i) => url(i));
+    const landings = await t.repo.searchLandings(mine.id, ['green tea']);
+    expect(landings).toEqual([{ laneKey: lane, searchParamsJson: params, filterQuery: null }]);
+    const ask = (n: number) => ({ projectId: mine.id, pageUrls: urls.slice(0, n), searches: Array.from({ length: n }, (_, i) => ({ entry: `s${i}`, landings })) });
+    const held = { versions: N, lastCapturedAt: 1_000 + N - 1, changeCount: null };
+    expect(await t.repo.entryCaptures(ask(URLS))).toEqual({ pages: new Map(urls.map((page) => [page, held])), searches: new Map(urls.map((_, i) => [`s${i}`, held])) });
+    expect((await t.repo.entryCaptures({ ...ask(URLS), projectId: theirs.id })).pages).toEqual(new Map());
+    // Two hundred of each cost about what one does, not two hundred times it (the best of a few: a busy machine is slow now and then).
+    const best = async (n: number) => {
+      let least = Number.POSITIVE_INFINITY;
+      for (let run = 0; run < 5; run++) {
+        const from = performance.now();
+        await t.repo.entryCaptures(ask(n));
+        least = Math.min(least, performance.now() - from);
+      }
+      return least;
+    };
+    expect(await best(URLS)).toBeLessThan((await best(1)) * 20);
+  });
 });
 
 // ---- On both drivers ---------------------------------------------------------------------------

@@ -364,10 +364,10 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
       if (!lanes.has(laneKey)) lanes.set(laneKey, capturedParams(searchParamsJson));
       const params = lanes.get(laneKey) ?? null;
       const filters = params === null ? null : filterQuery === null ? {} : serpFiltersOf(`https://landed.invalid/?${filterQuery}`, params.engine);
-      if (params === null || filters === null) continue;
-      const of = `${laneKey} ${canonicalJson(filters)}`;
-      if (!keys.has(of)) keys.set(of, searchKeyOf(params, filters));
-      out.get(keys.get(of) ?? '')?.push(landing);
+      // A saved search has no filters of its own: a filtered page is another search's.
+      if (params === null || filters === null || Object.keys(filters).length > 0) continue;
+      if (!keys.has(laneKey)) keys.set(laneKey, searchKeyOf(params, {}));
+      out.get(keys.get(laneKey) ?? '')?.push(landing);
     }
     return out;
   };
