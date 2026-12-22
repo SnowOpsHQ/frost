@@ -16,14 +16,14 @@ import {
   RENDER_CHANGE_KEYS,
   RENDER_CHANGE_NOTES,
   RENDER_CHANGES_COUNT,
-  RENDER_CHANGES_PARTLY_APPLIED,
   RENDER_CONTROL_LABEL,
   RENDER_CONTROL_TITLE,
   RENDER_NOTE_KEYS,
   RENDER_NOTES_THAT_OPEN,
+  RENDER_PARTLY_UNCONFIRMED,
   RENDER_STATUS_TEXT,
+  RENDER_UNCONFIRMED,
   TAB_OVERRIDES_FAILED_NOTE,
-  TAB_OVERRIDES_NOT_APPLIED,
   TAB_OVERRIDE_LABELS,
   USER_AGENT_LABELS,
   type RenderChangeKey,
@@ -86,8 +86,11 @@ export interface RenderChange {
   readonly value?: string;
   /** A crawler's user agent: not the real crawler. */
   readonly crawler: boolean;
-  /** The profile, or the overrides' part this belongs to, could not be applied. */
-  readonly failed: boolean;
+  /**
+   * Something in the group this belongs to (the profile, or the overrides) failed: this change may or may not
+   * be in effect. Main sends the commands together and doesn't say which one was refused.
+   */
+  readonly unconfirmed: boolean;
 }
 
 /** Every change `tab`'s profile and overrides make, in `RENDER_CHANGE_KEYS` order. */
@@ -98,7 +101,7 @@ export function renderChanges(tab: RenderControlTab | undefined): readonly Rende
   const { cssDisabled, cookiesDisabled, geolocation } = tab.tabOverrides;
   const overridesFailed = tab.overridesStatus === 'failed';
   const notes = RENDER_CHANGE_NOTES;
-  const of = (key: RenderChangeKey, title: string, note: string, failed: boolean, more: Partial<RenderChange> = {}): RenderChange => ({ key, title, note, crawler: false, failed, ...more });
+  const of = (key: RenderChangeKey, title: string, note: string, unconfirmed: boolean, more: Partial<RenderChange> = {}): RenderChange => ({ key, title, note, crawler: false, unconfirmed, ...more });
   const userAgent = (): RenderChange | null => {
     if (!profile || profile.userAgent === 'browser') return null;
     if (profile.userAgent === 'custom') return of('user-agent', 'Custom user agent', notes.custom, profileFailed, { value: profile.customUserAgent });
@@ -130,7 +133,7 @@ export interface RenderChipView {
   readonly text: string;
   /** Behind a count, the crawler and its tag for the accessible name: who the tab says it is is never only counted. */
   readonly crawler: string | null;
-  /** "not applied" or "some not applied"; it never truncates. */
+  /** "unconfirmed" or "some unconfirmed"; it never truncates. */
   readonly problem: string | null;
   /** "Reload to apply"; it never truncates. */
   readonly todo: string | null;
@@ -143,14 +146,14 @@ export function renderChip(tab: RenderControlTab | undefined): RenderChipView | 
   const changes = renderChanges(tab);
   const [only] = changes;
   if (!tab || !only) return null;
-  const failed = changes.filter((change) => change.failed).length;
+  const unconfirmed = changes.filter((change) => change.unconfirmed).length;
   const crawler = changes.find((change) => change.crawler);
   const named = crawler ? `${crawler.title} · ${NOT_THE_REAL_CRAWLER_LABEL}` : null;
   const lines = [renderControlView(tab).title, crawler ? NOT_THE_REAL_CRAWLER_LABEL : null, overridesFailedNote(tab.tabOverrides, tab.overridesStatus)];
   return {
     text: changes.length === 1 ? (named ?? only.title) : RENDER_CHANGES_COUNT.replace('{count}', String(changes.length)),
     crawler: changes.length === 1 ? null : named,
-    problem: failed === 0 ? null : failed === changes.length ? TAB_OVERRIDES_NOT_APPLIED : RENDER_CHANGES_PARTLY_APPLIED,
+    problem: unconfirmed === 0 ? null : unconfirmed === changes.length ? RENDER_UNCONFIRMED : RENDER_PARTLY_UNCONFIRMED,
     todo: renderNeedsReload(tab) ? RELOAD_TO_APPLY_LABEL : null,
     pinned: tab.renderProfile?.pinned === true,
     title: lines.filter((line) => line !== null).join('\n'),

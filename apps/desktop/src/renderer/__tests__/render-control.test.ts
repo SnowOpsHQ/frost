@@ -209,13 +209,13 @@ describe('render control', () => {
   test('overrides-failure-shown-without-a-profile', () => {
     const failed = tab({ tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cookiesDisabled: true }, overridesStatus: 'failed' });
     control(failed);
-    expect(byId(IDS.control)!.getAttribute('aria-label')).toBe('Render profile: Cookies off · not applied');
+    expect(byId(IDS.control)!.getAttribute('aria-label')).toBe('Render profile: Cookies off · unconfirmed');
     expect(byId(IDS.control)!.getAttribute('data-state')).toBe('failed');
     expect(byId(IDS.status)!.textContent).toBe(RENDER_STATUS_TEXT.overridesFailed);
     act(() => root.render(createElement(RenderNotes, { tab: failed, notes: { ...closedNotes, open: true } })));
     expect(byId('render-note-overrides-failed')?.textContent).toBe(TAB_OVERRIDES_FAILED_NOTE);
     act(() => root.render(createElement(StatusRenderChip, { tab: failed, notes: null })));
-    expect(byId('status-render-profile')?.textContent).toBe('Cookies off· not applied');
+    expect(byId('status-render-profile')?.textContent).toBe('Cookies off· unconfirmed');
     expect(byId('status-render-profile')?.dataset.status).toBe('failed');
     expect(byId('status-render-profile')?.getAttribute('title')).toContain(TAB_OVERRIDES_FAILED_NOTE);
     // Applied (or still applying): no note, no suffix.
@@ -289,11 +289,11 @@ describe('status bar render chip', () => {
     expect(byId(IDS.notesLimits)!.getAttribute('aria-expanded')).toBe('false');
     row(tab({ renderProfile: profile() }));
     expect(byId(IDS.notesLimits)).toBeNull();
-    // A failure is said over the cells, not behind anything, and beside what failed.
+    // A failure is said over the cells, not behind anything, and the cells it may concern are unconfirmed.
     row(tab({ renderProfile: profile({ profile: googlebot }), tabOverrides: cookiesOff, overridesStatus: 'failed' }));
     expect(byId('render-note-overrides-failed')!.closest('[hidden]')).toBeNull();
-    expect(byId('render-change-cookies')?.textContent).toContain('not applied');
-    expect(byId('render-change-device')?.textContent).not.toContain('not applied');
+    expect(byId('render-change-cookies')?.textContent).toContain('unconfirmed');
+    expect(byId('render-change-device')?.textContent).not.toContain('unconfirmed');
     // Nothing changed: no row.
     row(tab());
     expect(byId(IDS.notes)).toBeNull();

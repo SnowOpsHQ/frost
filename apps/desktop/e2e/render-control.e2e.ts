@@ -26,7 +26,7 @@ import {
   NOT_THE_REAL_CRAWLER_LABEL,
   PROFILE_FAILED_NOTE,
   RELOAD_TO_APPLY_LABEL,
-  RENDER_CHANGES_PARTLY_APPLIED,
+  RENDER_PARTLY_UNCONFIRMED,
   RENDER_CONTROL_TEXT,
   RENDER_CUSTOM_FIELD_LABELS,
   RENDER_LABEL_MIN_ADDRESS_WIDTH_PX,
@@ -283,14 +283,14 @@ test('reload-to-apply', async () => {
 test('failure-states', async () => {
   const tabId = await openPage('/a');
   const contents = await contentsOf('/a');
-  // Overrides only, refused: the control drawn failed with its warning, "not applied", announced on its own;
+  // Overrides only, refused: the control drawn failed with its warning, "unconfirmed", announced on its own;
   // the notes row opens.
   await refuse(contents, 'Emulation.setGeolocationOverride');
   await r.setOverrides({ location: 'berlin' });
   await expect.poll(async () => (await r.activeTabState()).overridesStatus).toBe('failed');
   await expect(r.control()).toHaveAttribute('data-state', 'failed');
   await expect(page.getByTestId(RC.warning)).toBeVisible();
-  await r.expectChips('Location 52.52000, 13.40500 · not applied');
+  await r.expectChips('Location 52.52000, 13.40500 · unconfirmed');
   await expect(page.getByTestId(RC.status)).toHaveText(RENDER_STATUS_TEXT.overridesFailed);
   await expect(notes()).toBeVisible();
   await expect(page.getByTestId('render-note-overrides-failed')).toHaveText(TAB_OVERRIDES_FAILED_NOTE);
@@ -299,7 +299,7 @@ test('failure-states', async () => {
   await r.applyProfile({ js: true });
   await expect.poll(async () => (await r.activeTabState()).renderProfile?.status).toBe('failed');
   await expect(page.getByTestId(RC.status)).toHaveText(`${RENDER_STATUS_TEXT.profileFailed}. ${RENDER_STATUS_TEXT.overridesFailed}`);
-  await r.expectChips('JavaScript off · not applied', 'contains');
+  await r.expectChips('JavaScript off · unconfirmed', 'contains');
   await expect(page.getByTestId('render-note-profile-failed')).toHaveText(PROFILE_FAILED_NOTE);
   // A failed profile is not "Reload to apply".
   await expect(r.chip()).not.toContainText(RELOAD_TO_APPLY_LABEL);
@@ -492,14 +492,14 @@ test('status-bar-keeps-the-crawler-tag-and-the-connection', async () => {
     await expect(chip).toHaveAccessibleName(new RegExp(crawler('Googlebot smartphone')));
     await expect(chip).toHaveAttribute('title', new RegExp(`Googlebot smartphone[\\s\\S]*${NOT_THE_REAL_CRAWLER_LABEL}`));
   }
-  // The longest marks a chip can have: a part that was not applied, a reload to do, and the pin.
+  // The longest marks a chip can have: a part that is unconfirmed, a reload to do, and the pin.
   await page.evaluate((label) => {
     const mark = document.createElement('span');
     mark.className = 'status-render-profile-mark';
     mark.id = 'e2e-mark';
     mark.textContent = `· ${label}`;
     document.querySelector('.status-render-profile-text')!.after(mark);
-  }, RENDER_CHANGES_PARTLY_APPLIED);
+  }, RENDER_PARTLY_UNCONFIRMED);
   for (const width of widths) await check(width, 'the longest marks');
   await page.evaluate(() => document.getElementById('e2e-mark')!.remove());
   // A lone crawler is named with its tag, which its text says itself.

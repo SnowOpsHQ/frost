@@ -23,7 +23,7 @@ import {
   RENDER_NOTES_ID,
   RENDER_NOTES_LABEL,
   RENDER_NOTES_LIMITS_LABEL,
-  TAB_OVERRIDES_NOT_APPLIED,
+  RENDER_UNCONFIRMED,
   type RenderChangeKey,
   type RenderControlProps,
   type RenderControlTab,
@@ -220,9 +220,9 @@ function NotesRow({ tab, notes }: { readonly tab: RenderControlTab; readonly not
                       {NOT_THE_REAL_CRAWLER_LABEL}
                     </span>
                   ) : null}
-                  {change.failed ? (
+                  {change.unconfirmed ? (
                     <span className="render-change-tag" data-tone="danger">
-                      {TAB_OVERRIDES_NOT_APPLIED}
+                      {RENDER_UNCONFIRMED}
                     </span>
                   ) : null}
                 </div>

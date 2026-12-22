@@ -128,7 +128,7 @@ With only `BROWSE_PARTITION` registered, behaviour is exactly Phase 11's.
   session registers that session's own `onBeforeSendHeaders` / `onHeadersReceived` pair (one each),
   removed when its last cookies-off tab turns it off or closes; the browse session's pair is
   unaffected throughout; a session that is not browse-class never gets a pair, and that tab's
-  `overridesStatus` is `failed` (the chip's "not applied", `TAB_OVERRIDES_FAILED_NOTE`) until cookies
+  `overridesStatus` is `failed` (the chip's "unconfirmed", `TAB_OVERRIDES_FAILED_NOTE`) until cookies
   are back on.
 - **Scenario: cookie-block-refusal-is-reported** — `CookieBlock.add` answers `true` when the tab's
   block is in effect and `false` when its session is not browse-class or the pair could not be

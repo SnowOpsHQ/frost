@@ -8,6 +8,7 @@ import {
   CSS_OFF_HINT,
   DEFAULT_RENDER_PROFILE,
   DEFAULT_TAB_OVERRIDES,
+  GEOLOCATION_FIELD_NOTE,
   GEOLOCATION_HINT,
   GEOLOCATION_PRESETS,
   PINNED_TO_SITE_LABEL,
@@ -17,7 +18,9 @@ import {
   RENDER_CHANGE_KEYS,
   RENDER_CHANGE_NOTES,
   RENDER_NOTE_KEYS,
+  RENDER_PARTLY_UNCONFIRMED,
   RENDER_STATUS_TEXT,
+  RENDER_UNCONFIRMED,
   TAB_OVERRIDES_FAILED_NOTE,
   type RenderControlTab,
   type TabRenderProfile,
@@ -71,17 +74,17 @@ describe('render control view', () => {
     expect(renderControlView(tab({ renderProfile: profile(), tabOverrides: cookiesOff }))).toMatchObject({ state: 'on', label: 'Render profile: JavaScript off · Cookies off' });
     // Overrides only: on.
     expect(renderControlView(tab({ tabOverrides: cookiesOff }))).toMatchObject({ state: 'on', label: 'Render profile: Cookies off' });
-    // Profile failed: failed (the warning mark), "not applied" in the name, announced.
+    // Profile failed: failed (the warning mark), "unconfirmed" in the name, announced.
     expect(renderControlView(tab({ renderProfile: profile({ status: 'failed', needsReload: true }) }))).toMatchObject({
       state: 'failed',
-      label: 'Render profile: JavaScript off · not applied',
+      label: 'Render profile: JavaScript off · unconfirmed',
       status: RENDER_STATUS_TEXT.profileFailed,
     });
     // Overrides failed, with or without a profile.
-    expect(renderControlView(tab({ tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({ state: 'failed', label: 'Render profile: Cookies off · not applied', status: RENDER_STATUS_TEXT.overridesFailed });
+    expect(renderControlView(tab({ tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({ state: 'failed', label: 'Render profile: Cookies off · unconfirmed', status: RENDER_STATUS_TEXT.overridesFailed });
     expect(renderControlView(tab({ renderProfile: profile({ needsReload: true }), tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({
       state: 'failed',
-      label: 'Render profile: JavaScript off · Reload to apply · Cookies off · not applied',
+      label: 'Render profile: JavaScript off · Reload to apply · Cookies off · unconfirmed',
     });
     // Both failures: both announced, each with its own text.
     expect(renderControlView(tab({ renderProfile: profile({ status: 'failed' }), tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({
@@ -116,14 +119,15 @@ describe('render changes', () => {
     expect(changes.map((change) => change.key)).toEqual([...RENDER_CHANGE_KEYS]);
     expect(changes.map((change) => change.title)).toEqual(['Phone 412×915', 'Googlebot smartphone', 'Slow 3G', 'JavaScript off', 'Cache off', 'CSS off (stylesheets)', 'Cookies off', 'Location 51.50740, -0.12780']);
     expect(changes.filter((change) => change.crawler).map((change) => change.key)).toEqual(['user-agent']);
-    expect(changes.some((change) => change.failed)).toBe(false);
+    expect(changes.some((change) => change.unconfirmed)).toBe(false);
     // Offline is no speed; a custom user agent shows its own text, and only a crawler is called one.
     expect(renderChanges(tab({ renderProfile: profile({ profile: { ...DEFAULT_RENDER_PROFILE, network: 'offline' } }) }))[0]).toMatchObject({ note: RENDER_CHANGE_NOTES.offline });
     expect(renderChanges(tab({ renderProfile: profile({ profile: { ...DEFAULT_RENDER_PROFILE, userAgent: 'custom', customUserAgent: 'Bot/1' } }) }))).toMatchObject([{ title: 'Custom user agent', value: 'Bot/1', crawler: false }]);
     expect(renderChanges(tab({ renderProfile: profile({ profile: { ...DEFAULT_RENDER_PROFILE, userAgent: 'mobile' } }) }))).toMatchObject([{ title: 'Mobile browser', note: RENDER_CHANGE_NOTES.mobile, crawler: false }]);
-    // What failed is marked, and only that: CSS off is no part of what the overrides' status reports.
-    expect(renderChanges({ ...everything, overridesStatus: 'failed' }).filter((change) => change.failed).map((change) => change.key)).toEqual(['cookies', 'location']);
-    expect(renderChanges(tab({ ...everything, renderProfile: { ...everything.renderProfile!, status: 'failed' } })).filter((change) => change.failed)).toHaveLength(5);
+    // Main knows only that something in the group failed, so each of its changes is unconfirmed, none called
+    // failed or unapplied; CSS off is no part of what the overrides' status reports.
+    expect(renderChanges({ ...everything, overridesStatus: 'failed' }).filter((change) => change.unconfirmed).map((change) => change.key)).toEqual(['cookies', 'location']);
+    expect(renderChanges(tab({ ...everything, renderProfile: { ...everything.renderProfile!, status: 'failed' } })).filter((change) => change.unconfirmed)).toHaveLength(5);
   });
 
   test('status-chip-names-one-and-counts-more', () => {
@@ -143,9 +147,29 @@ describe('render changes', () => {
       title: 'Render profile: Phone 412×915 · Googlebot smartphone (pinned to this site) · Reload to apply · Cookies off\nNot the real crawler',
     });
     // A failure: all of it, or only part; a failed profile asks for no reload.
-    expect(renderChip(tab({ tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({ problem: 'not applied', title: `Render profile: Cookies off · not applied\n${TAB_OVERRIDES_FAILED_NOTE}` });
-    expect(renderChip({ ...three, overridesStatus: 'failed' })).toMatchObject({ problem: 'some not applied', todo: 'Reload to apply' });
-    expect(renderChip({ ...three, renderProfile: { ...three.renderProfile!, status: 'failed' } })).toMatchObject({ problem: 'some not applied', todo: null });
+    expect(renderChip(tab({ tabOverrides: cookiesOff, overridesStatus: 'failed' }))).toMatchObject({ problem: 'unconfirmed', title: `Render profile: Cookies off · unconfirmed\n${TAB_OVERRIDES_FAILED_NOTE}` });
+    expect(renderChip({ ...three, overridesStatus: 'failed' })).toMatchObject({ problem: 'some unconfirmed', todo: 'Reload to apply' });
+    expect(renderChip({ ...three, renderProfile: { ...three.renderProfile!, status: 'failed' } })).toMatchObject({ problem: 'some unconfirmed', todo: null });
+  });
+});
+
+describe('render honesty', () => {
+  test('a-failed-group-claims-no-single-change', () => {
+    // Main sends a tab's commands together and hears one refusal for the lot: the others may be in effect.
+    for (const text of [PROFILE_FAILED_NOTE, TAB_OVERRIDES_FAILED_NOTE, RENDER_STATUS_TEXT.profileFailed, RENDER_STATUS_TEXT.overridesFailed]) {
+      expect(text).toMatch(/may/);
+      expect(text).not.toMatch(/not applied|could not be applied|without it/);
+    }
+    expect([RENDER_UNCONFIRMED, RENDER_PARTLY_UNCONFIRMED]).toEqual(['unconfirmed', 'some unconfirmed']);
+  });
+
+  test('location-texts-promise-only-the-location-api', () => {
+    // A search site allowed to read the location may use it for its results.
+    for (const text of [GEOLOCATION_HINT, GEOLOCATION_FIELD_NOTE]) {
+      expect(text).toContain('location API');
+      expect(text).toMatch(/IP address, time zone and language stay the same/);
+      expect(text).not.toMatch(/search|result/i);
+    }
   });
 });
 
