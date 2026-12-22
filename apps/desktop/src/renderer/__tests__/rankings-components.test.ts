@@ -302,7 +302,7 @@ describe('rankings components', () => {
     await flush();
     expect($('compare-refused')).toBeNull();
     expect($('compare-dates-refused-a')!.textContent).toBe(RANKINGS_REFUSAL_MESSAGES['store-failed']);
-    expect($<HTMLButtonElement>('compare-run')!.disabled).toBe(true);
+    expect($('compare-run')!.getAttribute('aria-disabled')).toBe('true');
   });
 
   // spec: specs/rankings.feature.md — Series (a capped series carries the capped hint); Scenario: rank-series-says-when-capped
@@ -355,6 +355,77 @@ describe('rankings components', () => {
     fakes.rankings.copyCsv.mockResolvedValue(2);
     await click('rankings-copy-csv');
     expect(fakes.rankings.copyCsv).toHaveBeenCalledWith(P1, 'table', '30d', null);
+  });
+
+  // spec: specs/rankings.feature.md — A table wider than its sheet
+  test('rankings-table-gives-way-then-scrolls', async () => {
+    // 600px of columns, and 100px of Trend while it shows, in a card of `card` px.
+    let card = 800;
+    const prototype = HTMLElement.prototype;
+    vi.spyOn(prototype, 'clientWidth', 'get').mockImplementation(() => card);
+    vi.spyOn(prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return Math.max(card, this.dataset['trend'] === 'hidden' ? 600 : 700);
+    });
+    try {
+      fakes.rankings.table.mockResolvedValue({ ...tableAnswer([row(KEY_A, 'tea')]), competitors: ['rival.com'] });
+      const render = (refreshKey: number) => act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+      await render(1);
+      const scroller = () => $('rankings-scroller')!;
+      const state = () => [scroller().dataset['trend'], scroller().tabIndex, $('rankings-more')?.textContent];
+      expect(state()).toEqual([undefined, -1, undefined]);
+      // The Trend column gives way first.
+      card = 650;
+      await render(2);
+      expect(state()).toEqual(['hidden', -1, undefined]);
+      // Then the table scrolls: a named region in the tab order that says there is more.
+      card = 500;
+      await render(3);
+      expect(state()).toEqual(['hidden', 0, RANK_VIEW_TEXT.moreColumns]);
+      expect([scroller().getAttribute('role'), scroller().getAttribute('aria-label'), scroller().getAttribute('aria-describedby')]).toEqual(['region', RANK_VIEW_TEXT.tableRegion, $('rankings-more')!.id]);
+      expect(scroller().dataset['more']).toBe('end');
+      await act(async () => {
+        scroller().scrollLeft = 100;
+        scroller().dispatchEvent(new Event('scroll'));
+      });
+      expect(scroller().dataset['more']).toBe('start');
+      // Widened while it has focus: it keeps it.
+      scroller().focus();
+      card = 800;
+      await render(4);
+      expect(state()).toEqual([undefined, -1, undefined]);
+      expect(document.activeElement).toBe(scroller());
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  test('rankings-never-shows-another-range', async () => {
+    let answerTable!: (value: unknown) => void;
+    fakes.rankings.table.mockReturnValueOnce(new Promise((resolve) => (answerTable = resolve)));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    // The first read is under way: it says so, and nothing reads as empty.
+    expect($('rankings-reading')!.textContent).toBe(RANK_VIEW_TEXT.reading);
+    expect($('rankings-no-readings')).toBeNull();
+    await act(async () => answerTable({ ...tableAnswer([row(KEY_A, 'tea')]), tags: ['shop', 'blog'] }));
+    expect($('rankings-reading')).toBeNull();
+    expect(all('rankings-row')).toHaveLength(1);
+    // Another range (and another tag): the old figures are not shown as its own, and "no search has this tag" is not said yet.
+    for (const [control, value] of [['rankings-range', 'all'], ['rankings-tag', 'blog']] as const) {
+      fakes.rankings.table.mockReturnValueOnce(new Promise((resolve) => (answerTable = resolve)));
+      await select(control, value);
+      expect($('rankings-reading'), control).not.toBeNull();
+      expect(all('rankings-row'), control).toHaveLength(0);
+      expect($('rankings-no-tagged'), control).toBeNull();
+      expect($<HTMLSelectElement>(control)!.value, control).toBe(value);
+      expect($('rankings-export')!.getAttribute('aria-disabled'), control).toBe('true');
+      await act(async () => answerTable({ ...tableAnswer([{ ...row(KEY_A, 'tea'), saved: { searchId: PAGE, tags: ['blog'] } } as unknown as RankTableRow]), tags: ['shop', 'blog'] }));
+      expect($('rankings-reading'), control).toBeNull();
+      expect(all('rankings-row'), control).toHaveLength(1);
+    }
+    // The same range read again after a run: its figures stay meanwhile.
+    fakes.rankings.table.mockReturnValueOnce(new Promise(() => undefined));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 2, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    expect(all('rankings-row')).toHaveLength(1);
   });
 
   test('series-close-returns-focus', async () => {
@@ -419,12 +490,12 @@ describe('rankings components', () => {
     fakes.workspace.removeCompetitor.mockReturnValueOnce(new Promise((resolve) => (answerRemove = resolve)));
     await click('projects-competitor-remove');
     expect(fakes.workspace.removeCompetitor).toHaveBeenLastCalledWith(P1, COMPETITOR);
-    expect($<HTMLButtonElement>('projects-competitor-remove')!.disabled).toBe(true);
+    expect($('projects-competitor-remove')!.getAttribute('aria-disabled')).toBe('true');
     await click('projects-competitor-remove');
     expect(fakes.workspace.removeCompetitor).toHaveBeenCalledTimes(1);
     await act(async () => answerRemove({ status: 'refused', reason: 'not-found' }));
     expect($('projects-status')!.textContent).toBe(PROJECT_REFUSAL_MESSAGES['not-found']);
-    expect($<HTMLButtonElement>('projects-competitor-remove')!.disabled).toBe(false);
+    expect($('projects-competitor-remove')!.getAttribute('aria-disabled')).toBeNull();
   });
 
   // spec: specs/projects.feature.md — The sheet (Settings: Unfiled has no site or competitors)
@@ -738,19 +809,42 @@ describe('rankings components', () => {
     // No key, no vendor chosen, nothing to check: disabled, with the reason in words.
     for (const reason of ['no-key', 'no-provider', 'no-searches'] as const) {
       await render({ status: 'refused', reason });
-      expect($<HTMLButtonElement>('rankings-api-check')!.disabled, reason).toBe(true);
+      expect($('rankings-api-check')!.getAttribute('aria-disabled'), reason).toBe('true');
       expect($('rankings-api-check-reason')!.textContent, reason).toBe(DATA_CHECK_REFUSAL_MESSAGES[reason]);
     }
     expect(DATA_CHECK_REFUSAL_MESSAGES['no-key']).toBe('Add a key in Settings › Data sources.');
     expect(DATA_CHECK_REFUSAL_MESSAGES['no-provider']).toBe('Choose a provider in Settings › Data sources.');
     // Ready: enabled, and disabled while a capture run is under way.
     await render({ status: 'ready', provider: 'serpapi', requests: 3 });
-    expect($<HTMLButtonElement>('rankings-api-check')!.disabled).toBe(false);
+    expect($('rankings-api-check')!.getAttribute('aria-disabled')).toBeNull();
     expect($('rankings-api-check-reason')).toBeNull();
     await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: true, onOpenUrl: vi.fn(), say: vi.fn() })));
     await flush();
-    expect($<HTMLButtonElement>('rankings-api-check')!.disabled).toBe(true);
+    expect($('rankings-api-check')!.getAttribute('aria-disabled')).toBe('true');
+    // Pressed all the same (it stays focusable): nothing is asked, nothing opens.
+    const plans = fakes.dataSources.checkPlan.mock.calls.length;
+    await click('rankings-api-check');
+    expect(fakes.dataSources.checkPlan).toHaveBeenCalledTimes(plans);
+    expect($('rankings-api-check-confirm')).toBeNull();
     expect(fakes.dataSources.checkProjectSearches).not.toHaveBeenCalled();
+  });
+
+  test('api-check-gives-focus-back', async () => {
+    fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
+    fakes.dataSources.checkPlan.mockResolvedValue({ status: 'ready', provider: 'serpapi', requests: 3 });
+    fakes.dataSources.checkProjectSearches.mockResolvedValue({ status: 'checked', provider: 'serpapi', results: [] });
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await flush();
+    // The confirm closes under the pressed button: focus goes back to the button that opened it.
+    for (const press of ['rankings-api-check-cancel', 'rankings-api-check-send']) {
+      await click('rankings-api-check');
+      await flush();
+      $(press)!.focus();
+      await click(press);
+      await flush();
+      expect($('rankings-api-check-confirm'), press).toBeNull();
+      expect(document.activeElement, press).toBe($('rankings-api-check'));
+    }
   });
 
   test('api-check-says-the-count-first', async () => {

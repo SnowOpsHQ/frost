@@ -253,12 +253,20 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   reading's time (`Never`) and where it came from. Under the table `RANK_VIEW_TEXT.lowerIsBetter` says
   which way is better. A row whose latest point is also in SERP features says so ("Also in …"). A row
   `capped` by main carries `RANK_VIEW_TEXT.capped` as its hint (`data-capped`), beside its best.
-  `truncated` says `RANK_VIEW_TEXT.truncated`. A narrow sheet leaves out the Trend column (the chart
-  below a chosen search draws the same positions); past that the table scrolls inside its card.
+  `truncated` says `RANK_VIEW_TEXT.truncated`.
+- **A table wider than its sheet** (a project may have ten competitors, the sheet be 280px). Nothing is cut
+  off with no way to reach it. The Trend column gives way first (the chart below a chosen search draws the
+  same positions), and the Search column narrows to 180px. If the rest still does not fit, only the table
+  scrolls sideways: the Search column stays in view (at most 44% of the card), the scroller is a named
+  region in the tab order (the arrow keys scroll it), `RANK_VIEW_TEXT.moreColumns` above it says so, its
+  right edge is marked while there is more to that side, and the Search column's while there is more to the
+  left. A competitor's domain is written in full, over several lines when long. An opened search stays as
+  wide as the card. (`rankings-table-gives-way-then-scrolls`, e2e `rankings-ten-competitors`)
 - **Filters.** A range (`RANK_RANGES`, `RANK_RANGE_LABELS`, opening on `DEFAULT_RANK_RANGE`) and a tag
   (`All searches`, then the project's tags as main answers them). A tag the project no longer has is
   dropped from the request (all searches); the rows shown keep only searches carrying the tag. With a
-  tag and no row: `RANK_VIEW_TEXT.noTagged`.
+  tag and no row: `RANK_VIEW_TEXT.noTagged`. Until main has answered for the chosen range and tag the view
+  says `RANK_VIEW_TEXT.reading` (`rankings-reading`): no row, note or empty state of the one before.
 - **Empty states.** No site set (`site` `null`): "Set your site's domain to see its position", with a
   button (`rankings-open-settings`, Phase 10 Task 7) that opens the project's Settings view. No row
   with a reading: "No readings yet: capture a search or run Check rankings" (`RANK_VIEW_TEXT.noReadings`;
@@ -462,6 +470,13 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   (`rankings-components.test.ts`)
 - **Scenario: compare-says-refusals** — a refused table read shows `RANKINGS_REFUSAL_MESSAGES[reason]`,
   not the empty state; a refused dates read says so and Compare waits. (`rankings-components.test.ts`)
+- **Scenario: rankings-never-shows-another-range** — while a chosen range or tag is read, the last one's
+  rows are gone and nothing reads as empty; a refresh of the same one keeps its rows meanwhile.
+  (`rankings-components.test.ts`)
+- **Scenario: rankings-table-gives-way-then-scrolls** — the Trend column goes first, then the table scrolls
+  in a named, focusable region that says so; a table that fits has neither. (`rankings-components.test.ts`)
+- **Scenario: api-check-gives-focus-back** — Send and Cancel give focus back to "Check via API".
+  (`rankings-components.test.ts`)
 - **Scenario: series-close-returns-focus** — closing the series focuses its row's button.
   (`rankings-components.test.ts`)
 

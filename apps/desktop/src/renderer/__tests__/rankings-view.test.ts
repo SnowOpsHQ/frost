@@ -287,6 +287,8 @@ describe('rankings view', () => {
     expect(historyNote({ mode: 'versions', value: 5 }).text).toContain('newest 5 versions');
     expect(historyNote({ mode: 'days', value: 30 }).text).toContain('30 days');
     expect(historyNote({ mode: 'days', value: 30 }).text).toContain(RANK_HISTORY_NOTE.profile);
+    // A limit, not a claim that there are 30 days of readings.
+    expect(historyNote({ mode: 'days', value: 30 }).text).toContain('reaches back at most 30 days');
     // Empty states follow the site and the readings.
     const site = { domain: 'example.com', subdomains: true };
     expect(emptyStates({ site, rows: [row()] })).toEqual([]);

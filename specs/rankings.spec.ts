@@ -373,9 +373,9 @@ export function compareHeadline(site: { readonly a: RankPoint; readonly b: RankP
  * capture), by the project's retention mode (`{n}` its value), and on whose view a position is.
  */
 export const RANK_HISTORY_NOTE = {
-  forever: 'This project keeps every capture, so its rank history reaches back to the first reading.',
+  forever: 'This project keeps every capture, so its rank history reaches back to the oldest one stored.',
   versions: 'This project keeps the newest {n} versions of each search, so its rank history reaches back only that far; result pages change often, so that can be days.',
-  days: 'This project keeps captures for {n} days, so its rank history reaches back {n} days.',
+  days: 'This project keeps captures for {n} days, so its rank history reaches back at most {n} days.',
   profile: 'Positions are as your signed-in browser profile sees them: an engine may tailor results to the account, location and history of that profile.',
 } as const;
 
@@ -596,6 +596,11 @@ export const RANK_VIEW_TEXT = {
   seriesEmpty: 'No readings of this search in this range.',
   /** Said under the rank table: which way is better, in words. */
   lowerIsBetter: 'Position 1 is the top of the results: a lower number is better.',
+  /** The table of the chosen range and tag is being read (the last one's figures are not shown as its own). */
+  reading: 'Reading…',
+  /** Said over a rank table that is wider than its sheet. */
+  moreColumns: 'There are more columns: scroll the table sideways to see them.',
+  tableRegion: 'Rank table',
   positionOverTime: 'Position over time',
   oneReading: 'One reading so far: a line needs two.',
   nothingToDraw: 'None of these readings has a position to draw.',

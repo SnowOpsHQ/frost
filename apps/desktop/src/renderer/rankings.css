@@ -106,7 +106,8 @@
 
 /* The table's card: --bg-surface at --r-md with --e-ring (the transparent border is the edge forced
    colours draw). It is the container an opened search measures: that stays the card's width while a
-   table with many competitors scrolls behind it. */
+   table with many competitors scrolls behind it. While there are more columns to the
+   right its edge is 2px of --accent. */
 .rankings-table-wrap {
   container-type: inline-size;
   max-width: 100%;
@@ -118,6 +119,16 @@
   box-shadow: var(--e-ring);
 }
 
+.rankings-table-wrap:is([data-more='end'], [data-more='both']) {
+  box-shadow: var(--e-ring), inset -2px 0 0 var(--accent);
+}
+
+.rankings-table-wrap:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
 /* Separate borders with no spacing draw the same rules as collapsed ones. */
 .rankings-table {
   width: 100%;
@@ -125,8 +136,7 @@
   font: var(--text-small);
 }
 
-/* Long search and competitor text ellipsises (its full text is the title); the card scrolls only as a
-   fallback (many competitors, a narrow window). */
+/* Long search text ellipsises (its full text is the title). */
 .rankings-table th,
 .rankings-table td {
   padding: var(--space-2) var(--space-3);
@@ -168,6 +178,23 @@
   background: var(--bg-active);
 }
 
+/* The Search column stays while the others scroll under it: the card's fill, and the row's over that. */
+.rankings-table-wrap > .rankings-table > thead > tr > th:first-child,
+.rankings-search {
+  position: sticky;
+  inset-inline-start: 0;
+  border-inline-end: 1px solid transparent;
+  background: var(--bg-surface);
+}
+
+.rankings-table-wrap:is([data-more='start'], [data-more='both']) > .rankings-table > * > tr > :is(thead th:first-child, .rankings-search) {
+  border-inline-end-color: var(--divider);
+}
+
+.rankings-row[data-selected='true'] > .rankings-search {
+  box-shadow: inset 0 0 0 100vmax var(--bg-active);
+}
+
 .rankings-row .rankings-row-open {
   font-weight: 600;
 }
@@ -184,19 +211,22 @@
 }
 
 .rankings-search {
-  max-width: 220px;
+  max-width: min(220px, 44cqi);
 }
 
-.rankings-row-open .rankings-text,
-.rankings-competitor .rankings-text {
+.rankings-row-open .rankings-text {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* A competitor's domain in full, on as many lines as it takes. */
 .rankings-competitor .rankings-text {
+  display: block;
   max-width: 10em;
+  overflow-wrap: break-word;
+  white-space: normal;
 }
 
 .rankings-row-open:hover .rankings-text {
@@ -319,15 +349,19 @@
   white-space: nowrap;
 }
 
-/* The trend only where the sheet has room for it: the chart below a chosen search draws the same positions. */
+/* The trend only where the card has room for it (`useTableFit`): the chart below a chosen search draws the
+   same positions. */
 .rankings-trend-cell {
   white-space: nowrap;
 }
 
-@container projects (max-width: 900px) {
-  .rankings-table .rankings-trend-cell {
-    display: none;
-  }
+.rankings-table-wrap[data-trend='hidden'] .rankings-trend-cell {
+  display: none;
+}
+
+/* Then the Search column gives some of its width, before the table scrolls. */
+.rankings-table-wrap[data-trend='hidden'] .rankings-search {
+  max-width: min(180px, 44cqi);
 }
 
 .rankings-trend {

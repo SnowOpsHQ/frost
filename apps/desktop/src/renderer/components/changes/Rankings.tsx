@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { DATA_CHECK_REFUSAL_MESSAGES, DATA_CHECK_TEXT, DATA_PROVIDER_LABELS, DATA_SPEND_NOTE } from '@app/specs/data-sources.spec';
 // Type-only from the Zod schema (its schemas must stay out of this bundle: strict Trusted Types).
 import type { DataCheckPlan, DataCheckProjectAnswer } from '@app/specs/data-sources.schema';
@@ -15,6 +15,7 @@ import {
   type RankTableAnswer,
   type RankTableRow,
 } from '@app/specs/rankings.spec';
+import { useTableFit } from '../../hooks/useTableFit';
 import { CloseIcon } from '../../icons';
 import { createSerpProviderCache, dataSourcesPaletteSources, onApiCheckRequest, requestApiCheck, takeApiCheckRequest } from '../../data-sources-palette';
 import { rankingsActions } from '../../ipc';
@@ -42,6 +43,7 @@ import {
 } from '../../rankings-view';
 import { rankCheckShown } from '../../projects-view';
 import { isolatedTooltip } from '../../seo-view';
+import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
 import { lastOpenedProject, openProjects } from './projects-sheet';
 
@@ -95,6 +97,8 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
   const [checking, setChecking] = useState(false);
   const [asked, setAsked] = useState(false);
   const [generation, setGeneration] = useState(0);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const confirmPanel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -134,6 +138,11 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
     if (fresh?.status === 'ready') setConfirm(fresh);
     else say(fresh === null ? DATA_CHECK_TEXT.failed : DATA_CHECK_REFUSAL_MESSAGES[fresh.reason]);
   };
+  /** Closes the confirm; focus that was in it goes back to the button that opened it. */
+  const closeConfirm = () => {
+    if (confirmPanel.current?.contains(document.activeElement)) checkButton.current?.focus();
+    setConfirm(null);
+  };
   const send = async () => {
     if (confirm === null) return;
     setChecking(true);
@@ -141,7 +150,7 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
     try {
       say(checkedText(await dataSourcesActions.checkProjectSearches({ projectId, provider: confirm.provider, requests: confirm.requests })));
     } finally {
-      setConfirm(null);
+      closeConfirm();
       setChecking(false);
       setGeneration((n) => n + 1);
       onChecked();
@@ -152,16 +161,17 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
   const shown = plan !== undefined && plan !== null && !(plan.status === 'refused' && plan.reason === 'unavailable');
   const reason = plan?.status === 'refused' ? DATA_CHECK_REFUSAL_MESSAGES[plan.reason] : null;
   const button = shown ? (
-    <button
+    <WaitButton
+      ref={checkButton}
       type="button"
       className="projects-small-button"
       data-testid="rankings-api-check"
-      disabled={plan.status !== 'ready' || busy || checking || confirm !== null}
+      waiting={plan.status !== 'ready' || busy || checking || confirm !== null}
       title={reason ?? undefined}
       onClick={() => void ask()}
     >
       {DATA_CHECK_TEXT.button}
-    </button>
+    </WaitButton>
   ) : null;
   const note =
     shown && reason !== null ? (
@@ -171,17 +181,17 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
     ) : null;
   const panel =
     confirm !== null ? (
-      <div className="rankings-notice" role="group" aria-label={DATA_CHECK_TEXT.button} data-testid="rankings-api-check-confirm">
+      <div ref={confirmPanel} className="rankings-notice" role="group" aria-label={DATA_CHECK_TEXT.button} data-testid="rankings-api-check-confirm">
         <p className="projects-note">{DATA_CHECK_TEXT.confirm(confirm.requests, DATA_PROVIDER_LABELS[confirm.provider])}</p>
         <p className="projects-note">{DATA_SPEND_NOTE}</p>
         {/* The app's confirm buttons (as AI answers' Send / Cancel): Send is the primary action. */}
         <div className="rankings-notice-actions">
-          <button type="button" className="panel-button panel-button-primary" data-testid="rankings-api-check-send" disabled={checking || busy} onClick={() => void send()}>
+          <WaitButton type="button" className="panel-button panel-button-primary" data-testid="rankings-api-check-send" waiting={checking || busy} onClick={() => void send()}>
             {DATA_CHECK_TEXT.send(confirm.requests)}
-          </button>
-          <button type="button" className="panel-button" data-testid="rankings-api-check-cancel" disabled={checking} onClick={() => setConfirm(null)}>
+          </WaitButton>
+          <WaitButton type="button" className="panel-button" data-testid="rankings-api-check-cancel" waiting={checking} onClick={closeConfirm}>
             {DATA_CHECK_TEXT.cancel}
-          </button>
+          </WaitButton>
         </div>
       </div>
     ) : null;
@@ -266,6 +276,36 @@ function PositionChart({ points, competitors, siteHost }: { readonly points: rea
       </svg>
       {points.length === 1 ? <p className="projects-note">{RANK_VIEW_TEXT.oneReading}</p> : null}
     </div>
+  );
+}
+
+/** The rank table's card: a table wider than it scrolls sideways inside it, and it says so. */
+function TableScroller({ children }: { readonly children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { wide, more, onScroll } = useTableFit(box);
+  const id = useId();
+  return (
+    <>
+      {wide ? (
+        <p className="projects-note" id={id} data-testid="rankings-more">
+          {RANK_VIEW_TEXT.moreColumns}
+        </p>
+      ) : null}
+      {/* In the tab order only while it scrolls; still focusable after, so it never loses focus to the page. */}
+      <div
+        ref={box}
+        className="rankings-table-wrap"
+        data-testid="rankings-scroller"
+        data-more={more}
+        role="region"
+        aria-label={RANK_VIEW_TEXT.tableRegion}
+        aria-describedby={wide ? id : undefined}
+        tabIndex={wide ? 0 : -1}
+        onScroll={onScroll}
+      >
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -395,9 +435,9 @@ function Series({
             </span>
           ) : null}
         </h4>
-        <button type="button" className="projects-small-button" data-testid="rankings-open-result" disabled={url === null || busy} title={url === null ? undefined : isolatedTooltip(url)} onClick={() => url !== null && onOpenUrl(url)}>
+        <WaitButton type="button" className="projects-small-button" data-testid="rankings-open-result" waiting={url === null || busy} title={url === null ? undefined : isolatedTooltip(url)} onClick={() => url !== null && onOpenUrl(url)}>
           {RANK_VIEW_TEXT.openResultPage}
-        </button>
+        </WaitButton>
         <button type="button" className="projects-icon-button" data-testid="rankings-series-close" aria-label="Close this history" title="Close" onClick={onClose}>
           <CloseIcon />
         </button>
@@ -463,7 +503,8 @@ export function Rankings({
   const onChecked = useCallback(() => setChecks((n) => n + 1), []);
   const apiCheck = useApiCheck({ projectId, refreshKey, busy, say, onChecked });
   const [filter, setFilter] = useState<RankFilter>({ range: DEFAULT_RANK_RANGE, tag: null });
-  const [answer, setAnswer] = useState<RankTableAnswer | null | undefined>(undefined);
+  /** Main's last answer, and the range and tag it is for. */
+  const [read, setRead] = useState<{ readonly filter: RankFilter; readonly answer: RankTableAnswer | null } | undefined>(undefined);
   const [selected, setSelected] = useState<string | null>(null);
   const [kind, setKind] = useState<RankCsvKind>('table');
   const [exportOpen, setExportOpen] = useState(false);
@@ -477,7 +518,7 @@ export function Rankings({
     let live = true;
     void rankingsActions.table(rankTableInput(projectId, filter, knownTags.current)).then((next) => {
       if (!live) return;
-      setAnswer(next);
+      setRead({ filter, answer: next });
       if (next?.status === 'ok') {
         knownTags.current = next.tags;
         if (filter.tag !== null && !next.tags.includes(filter.tag)) setFilter((current) => ({ ...current, tag: null }));
@@ -498,6 +539,8 @@ export function Rankings({
     }
   };
 
+  // Another range or tag was chosen since: its figures are not the last answer's.
+  const answer = read?.filter === filter ? read.answer : undefined;
   const ok = answer?.status === 'ok' ? answer : null;
   const rows = ok ? rowsForTag(ok.rows, input.tag ?? null) : [];
   const competitors = ok?.competitors ?? [];
@@ -527,7 +570,7 @@ export function Rankings({
         <label className="projects-field projects-profile">
           <span>Tag</span>
           <select className="projects-select" data-testid="rankings-tag" value={input.tag ?? ''} onChange={(event) => setFilter((current) => ({ ...current, tag: event.target.value === '' ? null : event.target.value }))}>
-            {tagOptions(ok?.tags ?? []).map((option) => (
+            {tagOptions(knownTags.current).map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -536,9 +579,9 @@ export function Rankings({
         </label>
         <span className="rankings-toolbar-gap" />
         {apiCheck.button}
-        <button type="button" className="projects-small-button" data-testid="rankings-export" aria-expanded={exportOpen} aria-controls={exportOpen ? `${id}-export` : undefined} disabled={ok === null} onClick={() => setExportOpen((open) => !open)}>
+        <WaitButton type="button" className="projects-small-button" data-testid="rankings-export" aria-expanded={exportOpen} aria-controls={exportOpen ? `${id}-export` : undefined} waiting={ok === null} onClick={() => setExportOpen((open) => !open)}>
           {RANK_VIEW_TEXT.exportOpen}
-        </button>
+        </WaitButton>
       </div>
       {exportOpen ? (
         <div className="rankings-toolbar rankings-export" id={`${id}-export`} role="group" aria-label="Export">
@@ -552,17 +595,22 @@ export function Rankings({
               ))}
             </select>
           </label>
-          <button type="button" className="projects-small-button" data-testid="rankings-copy-csv" disabled={ok === null || exporting} onClick={() => void exportCsv(false)}>
+          <WaitButton type="button" className="projects-small-button" data-testid="rankings-copy-csv" waiting={ok === null || exporting} onClick={() => void exportCsv(false)}>
             Copy CSV
-          </button>
-          <button type="button" className="projects-small-button" data-testid="rankings-save-csv" disabled={ok === null || exporting} onClick={() => void exportCsv(true)}>
+          </WaitButton>
+          <WaitButton type="button" className="projects-small-button" data-testid="rankings-save-csv" waiting={ok === null || exporting} onClick={() => void exportCsv(true)}>
             Save CSV…
-          </button>
+          </WaitButton>
         </div>
       ) : null}
       {apiCheck.note}
       {apiCheck.panel}
 
+      {answer === undefined ? (
+        <p className="projects-note" role="status" data-testid="rankings-reading">
+          {RANK_VIEW_TEXT.reading}
+        </p>
+      ) : null}
       {problem !== null ? (
         <p className="projects-empty" data-testid="rankings-refused">
           {problem}
@@ -592,7 +640,7 @@ export function Rankings({
       ) : null}
 
       {rows.length > 0 ? (
-        <div className="rankings-table-wrap">
+        <TableScroller>
           <table className="rankings-table" data-testid="rankings-table">
             <thead>
               <tr>
@@ -637,7 +685,7 @@ export function Rankings({
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroller>
       ) : null}
       {ok?.truncated ? <p className="projects-note">{RANK_VIEW_TEXT.truncated}</p> : null}
       {rows.length > 0 ? <p className="projects-note">{RANK_VIEW_TEXT.lowerIsBetter}</p> : null}
