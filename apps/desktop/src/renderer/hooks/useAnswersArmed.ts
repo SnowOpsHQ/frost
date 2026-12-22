@@ -41,7 +41,7 @@ export function useAnswersArmed(answers: RefObject<HTMLElement | null>, { held, 
   // A layout effect, so that it has stopped listening before the answers leave the page: removing focus is an event too.
   useLayoutEffect(() => {
     const box = answers.current!;
-    const see = (): Seen => ({ place: placeOf(box), held: known.current.held || !known.current.readable() });
+    const see = (): Seen => ({ place: placeOf(box), held: known.current.held || !known.current.readable(), now: performance.now() });
     let state = firstState<Element>(see());
     let timer: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
@@ -67,24 +67,22 @@ export function useAnswersArmed(answers: RefObject<HTMLElement | null>, { held, 
     const stop = new AbortController();
     /** Heard on the way down from the window, wherever it happens: nothing on the page can keep one from being seen. */
     const on = <K extends keyof WindowEventMap>(type: K, heard: (event: WindowEventMap[K]) => void) => window.addEventListener(type, heard, { capture: true, signal: stop.signal });
-    let pointer = -1;
-    on('pointerdown', (event) => {
-      pointer = event.pointerId;
-      dispatch({ type: 'pointerdown', trusted: isTrustedEvent(event), id: event.pointerId, on: answerAt(event.target), primary: event.button === 0 });
-    });
+    on('pointerdown', (event) => dispatch({ type: 'pointerdown', trusted: isTrustedEvent(event), id: event.pointerId, on: answerAt(event.target), primary: event.button === 0 }));
     // A finger's events go to what it first touched: what it is over now is asked of the page.
     on('pointerup', (event) => dispatch({ type: 'pointerup', trusted: isTrustedEvent(event), id: event.pointerId, on: answerAt(document.elementFromPoint?.(event.clientX, event.clientY) ?? event.target) }));
     for (const type of ['pointercancel', 'lostpointercapture'] as const) on(type, (event) => dispatch({ type: 'pointercancel', trusted: isTrustedEvent(event), id: event.pointerId }));
-    // A second button of a mouse whose first is down: no `pointerdown` tells of it.
     on('mousedown', (event) => {
-      if (event.button !== 0) dispatch({ type: 'pointercancel', trusted: isTrustedEvent(event), id: pointer });
+      if (event.button !== 0) dispatch({ type: 'other-button', trusted: isTrustedEvent(event) });
     });
-    on('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') dispatch({ type: 'keydown', trusted: isTrustedEvent(event), key: event.key, on: answerAt(event.target), repeat: event.repeat });
+    // A mouse whose release was never seen (a system menu took it) is up if it moves with no button down.
+    on('pointermove', (event) => {
+      if (event.buttons === 0 && state.down.size > 0) dispatch({ type: 'pointercancel', trusted: isTrustedEvent(event), id: event.pointerId });
     });
+    // (A virtual keyboard's key may have no code.)
+    const key = (event: KeyboardEvent) => ({ trusted: isTrustedEvent(event), code: event.code || event.key, key: event.key, on: answerAt(event.target) });
+    on('keydown', (event) => dispatch({ type: 'keydown', repeat: event.repeat, ...key(event) }));
     on('keyup', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      dispatch({ type: 'keyup', trusted: isTrustedEvent(event), key: event.key, on: answerAt(event.target) });
+      dispatch({ type: 'keyup', ...key(event) });
       // Space clicks now, before anything else runs.
       setTimeout(() => dispatch({ type: 'key-over' }));
     });

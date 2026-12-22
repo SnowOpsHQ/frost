@@ -173,6 +173,7 @@ describe('agent panel components', () => {
       layout.at.y += 47;
       press(allowOnce(), 'keydown', { key: 'Enter' });
       press(allowOnce(), 'click', { detail: 0 });
+      press(allowOnce(), 'keyup', { key: 'Enter' });
       refused('key');
       layout.at.y += 47;
       press(allowOnce(), 'pointerdown', {});
@@ -190,8 +191,11 @@ describe('agent panel components', () => {
         act(() => void window.dispatchEvent(new Event('focus')));
         arm();
         if (down === 'keydown') press(allowOnce(), down, { ...init, repeat: true });
-        press(allowOnce(), down === 'pointerdown' ? 'pointerup' : 'keyup', down === 'pointerdown' || init.key === 'Enter' ? {} : init);
+        // (Enter clicks while it is down, the others once they are up.)
+        const enter = down === 'keydown' && init.key === 'Enter';
+        if (!enter) press(allowOnce(), down === 'pointerdown' ? 'pointerup' : 'keyup', init);
         press(allowOnce(), 'click', { detail });
+        if (enter) press(allowOnce(), 'keyup', init);
         refused(`held: ${down}`);
       }
       // A pointer's click whose press nobody saw (it began on another card).
@@ -281,6 +285,69 @@ describe('agent panel components', () => {
       vi.stubGlobal('screenY', 30);
       act(() => vi.advanceTimersByTime(100));
       expect(allowOnce().disabled).toBe(true);
+    }));
+
+  const space = { key: ' ', code: 'Space' };
+  const refused = (name: string) => {
+    expect(calls.answerApproval, name).not.toHaveBeenCalled();
+    arm();
+    expect(allowOnce().disabled, name).toBe(false);
+  };
+  test('approval-refuses-a-press-over-a-held-one', () =>
+    withArmedCard(() => {
+      const cardEl = byTestId('agent-approval')!;
+      // Space held on the card, a click elsewhere, then Allow pressed; Space says that it is still down before the release.
+      press(cardEl, 'keydown', space);
+      press(cardEl, 'pointerdown', {});
+      press(cardEl, 'pointerup', {});
+      press(allowOnce(), 'pointerdown', {});
+      press(allowOnce(), 'keydown', { ...space, repeat: true });
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      refused('Space held through a pointer press');
+      press(allowOnce(), 'keyup', space);
+      act(() => vi.advanceTimersByTime(1));
+      // The other way round: a pointer held, and Space pressed.
+      press(cardEl, 'pointerdown', {});
+      press(allowOnce(), 'keydown', space);
+      press(allowOnce(), 'keyup', space);
+      press(allowOnce(), 'click', { detail: 0 });
+      refused('a pointer held through Space');
+    }));
+
+  test('approval-refuses-a-press-joined-by-any-key', () =>
+    withArmedCard(() => {
+      press(allowOnce(), 'keydown', space);
+      press(allowOnce(), 'keydown', { key: 'a', code: 'KeyA' });
+      press(allowOnce(), 'keyup', { key: 'a', code: 'KeyA' });
+      press(allowOnce(), 'keyup', space);
+      press(allowOnce(), 'click', { detail: 0 });
+      refused('A during Space');
+    }));
+
+  test('approval-tells-one-enter-from-the-other', () =>
+    withArmedCard(() => {
+      press(byTestId('agent-approval')!, 'keydown', { key: 'Enter', code: 'Enter' });
+      press(allowOnce(), 'keydown', { key: 'Enter', code: 'NumpadEnter' });
+      press(allowOnce(), 'click', { detail: 0 });
+      refused('Enter held, Numpad Enter pressed');
+      press(allowOnce(), 'keyup', { key: 'Enter', code: 'NumpadEnter' });
+      press(allowOnce(), 'keyup', { key: 'Enter', code: 'Enter' });
+      act(() => vi.advanceTimersByTime(1));
+      press(allowOnce(), 'keydown', { key: 'Enter', code: 'NumpadEnter' });
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
+    }));
+
+  test('approval-takes-no-notice-of-a-modifier', () =>
+    withArmedCard(() => {
+      // A modifier is no press and spoils none (Caps Lock on a Mac is down for as long as it is on).
+      press(allowOnce(), 'keydown', { key: 'CapsLock', code: 'CapsLock' });
+      press(allowOnce(), 'keydown', space);
+      press(allowOnce(), 'keydown', { key: 'Shift', code: 'ShiftLeft' });
+      press(allowOnce(), 'keyup', space);
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
     }));
 
   test('approval-gone-hears-nothing', () => {

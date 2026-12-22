@@ -673,6 +673,30 @@ test('agent-approval-answers-only-a-deliberate-press', async () => {
       await page.keyboard.down('Enter');
     });
     await page.keyboard.up('Enter');
+    // Two at once: Space held on the card through a pointer's press, another key during Space, and the other Enter.
+    await refused('pointer, while Space is held', async () => {
+      await approvalCard().focus();
+      await page.keyboard.down(' ');
+      await over('agent-allow-once');
+      await page.mouse.down();
+      await page.keyboard.down(' ');
+      await page.mouse.up();
+    });
+    await page.keyboard.up(' ');
+    await refused('Space, with another key', async () => {
+      await allow.focus();
+      await page.keyboard.down(' ');
+      await page.keyboard.press('a');
+      await page.keyboard.up(' ');
+    });
+    await refused('Numpad Enter, while Enter is held', async () => {
+      await approvalCard().focus();
+      await page.keyboard.down('Enter');
+      await allow.focus();
+      await page.keyboard.down('NumpadEnter');
+    });
+    await page.keyboard.up('NumpadEnter');
+    await page.keyboard.up('Enter');
     for (const way of ways) {
       await armed();
       await expect(page.getByTestId('agent-approval-code'), way).toHaveText(`'${way}'`);

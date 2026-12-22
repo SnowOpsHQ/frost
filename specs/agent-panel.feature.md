@@ -86,9 +86,18 @@ to one named test.
     change of size of 1px or more (whatever moved them, the window on the screen too), another display scale, the
     window focused again, the tab's page covering the chrome, too little room to read.
   - On one button: begun on it, let go on it, and focus not gone from it to anything else meanwhile.
-  - Alone: a second pointer, another of the mouse's buttons, or a second key spoils it. So does a cancel, a lost
-    capture before it is up, or the window losing focus.
+  - Alone: begun while no other pointer or key was down, wherever that one went down, and with none going down before
+    its click. A key that is found to have been down all along (its repeat or its release is the first heard of it)
+    spoils it too, and so does another of the mouse's buttons, a cancel, a lost capture before it is up, or the
+    window losing focus. A key is told by which it is (`code`), not by what it types: the two Enters are two keys.
   - Single: a double click's second click doesn't count, and neither does a key's repeat, which never begins a press.
+  What is down is kept apart from the press that may answer, for pointers and every key but a modifier. Shift, Control,
+  Alt, Meta, Caps Lock and the like neither begin a press nor spoil one: they answer nothing alone, a screen reader's
+  commands hold them, and Caps Lock on a Mac is down for as long as it is on. A release that is never seen (a system
+  menu or another window had it) doesn't hold the card for good: nothing counts as down once the window has focus or
+  is visible again, a mouse that moves with no button down is up, and a key not heard of for 2 seconds
+  (`KEY_FORGOTTEN_MS`) is let go, as one held down repeats sooner. If it was down after all, its next repeat or its
+  release spoils the press going on.
   A request is allowed at most once: after an answer nothing more is, unless main says that it wasn't taken, and then
   the whole delay runs again. Deny and Escape need none of this: they answer in every state, in the middle of a press
   and while an Allow is on its way to main (which takes whichever comes first).
@@ -159,8 +168,19 @@ to one named test.
   activation: every way a press starts, with everything that can happen during it (and the answers armed again after
   it or not), with every way it ends. Only a deliberate press answers, with its own button; afterwards a new press
   of the same way does, once per request.
+- **Scenario: press-interleavings** (`deliberate-press.test.ts`) — every pair of a pointer, a finger, Enter, Numpad
+  Enter, Space, another key and an assistive activation, in every order of their downs, repeats, ups and clicks; each
+  begun on either Allow button or off them, let go there or elsewhere, a key also down since before or its release lost; the
+  answers arming at each point, never, or whenever they can, and Deny at each point. An Allow comes from a press that began on
+  that button armed and alone, with nothing going down before its click, and from every such press; one per request at most;
+  none after Deny; and once all is let go and armed again, a fresh press of any way answers.
 - **Scenario: press-answers-once**, **press-recovers**, **press-loose-ends** (`deliberate-press.test.ts`) — nothing
-  after an answer; a release that never came costs one press at most; a click that isn't its press's.
+  after an answer; a release that never came is got over, by focus, by the mouse's next move or after 2 seconds; a
+  click that isn't its press's.
+- **Scenario: approval-refuses-a-press-over-a-held-one**, **approval-refuses-a-press-joined-by-any-key**,
+  **approval-tells-one-enter-from-the-other**, **approval-takes-no-notice-of-a-modifier** — through the card: Space held
+  through a pointer's press, and a pointer through Space's; another key during Space; Numpad Enter while Enter is
+  held; Caps Lock on, or Shift held, a press answers.
 - **Scenario: approval-takes-no-scripted-click**, **approval-forgets-a-press-let-go-elsewhere**,
   **approval-disarms-when-the-window-moves** — the same through the card.
 - **Scenario: approval-gone-hears-nothing** — events while the card is being removed fail nothing.
