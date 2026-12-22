@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import type { CheckKind, ChecksState } from '@app/specs/seo-checks.spec';
 import { forgetChecks, rememberChecks } from '../checks-view';
 import { ipc } from '../ipc';
@@ -10,11 +11,11 @@ import { ipc } from '../ipc';
 /** How long to wait after a failed poll. */
 const RETRY_MS = 1_000;
 
-/** The checks' procedures (each resolves `false` on an IPC failure). */
+/** The checks' procedures (each check is for the page its button was drawn on: main starts none for another; each resolves `false` on an IPC failure). */
 export const checksActions = {
-  checkLinks: (tabId: number) => ipc.checks.checkLinks.mutate({ tabId }).catch(() => false),
-  checkSitemaps: (tabId: number) => ipc.checks.checkSitemaps.mutate({ tabId }).catch(() => false),
-  checkHreflang: (tabId: number) => ipc.checks.checkHreflang.mutate({ tabId }).catch(() => false),
+  checkLinks: (page: PageRef) => ipc.checks.checkLinks.mutate({ page }).catch(() => false),
+  checkSitemaps: (page: PageRef) => ipc.checks.checkSitemaps.mutate({ page }).catch(() => false),
+  checkHreflang: (page: PageRef) => ipc.checks.checkHreflang.mutate({ page }).catch(() => false),
   stop: (tabId: number, check: CheckKind) => ipc.checks.stop.mutate({ tabId, check }).catch(() => false),
 };
 

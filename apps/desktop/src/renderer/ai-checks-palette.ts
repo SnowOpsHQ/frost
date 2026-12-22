@@ -1,6 +1,7 @@
 import { AI_CHECKS_COPY as COPY } from '@app/specs/ai-checks.spec';
 import type { SettingsSectionId } from '@app/specs/account-settings.spec';
 import type { TabState } from '@app/specs/browser.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { knownAiChecks } from './ai-checks-view';
 import type { PaletteSource } from './palette/registry';
@@ -15,7 +16,7 @@ import type { PaletteSource } from './palette/registry';
 
 export interface AiChecksPaletteApi {
   /** `aiChecks.checkNow` for the tab: whether a check runs or waits its turn. */
-  checkNow(tabId: number): Promise<boolean>;
+  checkNow(page: PageRef): Promise<boolean>;
   openSettings(section: SettingsSectionId): void;
 }
 
@@ -29,13 +30,13 @@ export function aiChecksPaletteSources(api: AiChecksPaletteApi): PaletteSource[]
     {
       id: 'ai-checks.check-page',
       label: COPY.palette.check,
-      description: 'Sends an extract of this page to your AI provider for one check, on your own key or plan, and opens Overview.',
+      description: 'Opens Overview and sends an extract of this page to your AI provider, on your own key or plan, unless it already has an answer for the page as it is.',
       group: 'audit',
       keywords: [...KEYWORDS, 'check', 'judge', 'run'],
       icon: 'panel-overview',
       available: (ctx) => onWebPage(ctx.tab) && knownAiChecks(ctx.tab.id)?.mode !== 'off',
       run: async (ctx) => {
-        const started = await api.checkNow(ctx.tab!.id);
+        const started = await api.checkNow(pageRefOf(ctx.tab!));
         ctx.chrome.openPanel('overview', { focus: false });
         return started ? COPY.palette.started : COPY.palette.notStarted;
       },

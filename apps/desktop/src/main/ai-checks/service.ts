@@ -453,9 +453,10 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
       return next;
     },
 
-    async checkNow(tabId, again) {
+    async checkNow(tabId, again, still) {
       await load();
-      if (disposed) return false;
+      // The page was the user's when they asked; the tab may have moved on meanwhile.
+      if (disposed || !still()) return false;
       const page = pageOf(tabId);
       const url = page === null ? '' : keyOf(page.url);
       if (mode === 'off' || url === '') {

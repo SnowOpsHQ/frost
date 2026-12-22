@@ -855,7 +855,7 @@ describe('guards', () => {
     contents.back = true;
     fail(contents, -102, 'ERR_CONNECTION_REFUSED', 'http://user:pw@127.0.0.1:9/x');
     expect(tabState(a.id)).toMatchObject({
-      error: { code: -102, description: 'ERR_CONNECTION_REFUSED', url: 'http://127.0.0.1:9/x' },
+      error: { code: -102, description: 'ERR_CONNECTION_REFUSED', url: 'http://127.0.0.1:9/x', offlinePreset: false },
       crashed: false,
       loading: false,
       canGoBack: true,

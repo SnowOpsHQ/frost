@@ -9,9 +9,9 @@ import {
   isDefaultRenderProfile,
   MAX_CUSTOM_USER_AGENT_LENGTH,
   RELOAD_TO_APPLY_LABEL,
+  RENDER_UNCONFIRMED,
   renderProfileSummary,
   TAB_OVERRIDES_FAILED_NOTE,
-  TAB_OVERRIDES_NOT_APPLIED,
   type RenderProfileStatus,
   type DevicePresetId,
   type NetworkPresetId,
@@ -31,7 +31,7 @@ import {
 export function badgeLabel(state: TabRenderProfile): string {
   const where = state.source === 'site' ? ' (pinned to this site)' : '';
   // What its edge says (dashed, solid): failed first.
-  const status = state.status === 'failed' ? ` · ${TAB_OVERRIDES_NOT_APPLIED}` : state.needsReload ? ` · ${RELOAD_TO_APPLY_LABEL}` : '';
+  const status = state.status === 'failed' ? ` · ${RENDER_UNCONFIRMED}` : state.needsReload ? ` · ${RELOAD_TO_APPLY_LABEL}` : '';
   return `Render profile: ${renderProfileSummary(state.profile)}${where}${status}`;
 }
 
@@ -90,13 +90,13 @@ export function profileOfDraft(draft: ProfileDraft): { readonly ok: true; readon
 // ---- Tab overrides (Phase 11 Task 6, `render-profile.feature.md`, Tab overrides: Visible state) ----
 
 /**
- * The overrides in words (the render control's name, the status chip's title), or `null` when every override is off; `· not applied` when their
+ * The overrides in words (the render control's name, the status chip's title), or `null` when every override is off; `· unconfirmed` when their
  * CDP part failed (`TabState.overridesStatus`), as a failed profile's badge says.
  */
 export function overridesChipText(overrides: TabOverrides, status: RenderProfileStatus = 'active'): string | null {
   if (isDefaultTabOverrides(overrides)) return null;
   const summary = tabOverridesSummary(overrides);
-  return status === 'failed' ? `${summary} · ${TAB_OVERRIDES_NOT_APPLIED}` : summary;
+  return status === 'failed' ? `${summary} · ${RENDER_UNCONFIRMED}` : summary;
 }
 
 /** The "This tab only" row's note when the overrides' CDP part failed (`null` otherwise, or when all are off). */

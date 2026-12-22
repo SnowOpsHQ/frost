@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 // Type-only from the Zod specs (their schemas must stay out of this bundle: strict Trusted Types).
 import type { AiChecksState } from '@app/specs/ai-checks.schema';
 import type { AiCheckMode } from '@app/specs/ai-checks.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import { forgetAiChecks, rememberAiChecks } from '../ai-checks-view';
 import { ipc } from '../ipc';
 
@@ -24,7 +25,7 @@ export const aiChecksActions = {
   /** Asks for `mode`; resolves the mode in effect afterwards (main asks first when leaving `off`), `null` on a failure. */
   setMode: (mode: AiCheckMode): Promise<AiCheckMode | null> => ipc.aiChecks.setMode.mutate({ mode }).catch(() => null),
   /** "Check this page" (`again`: "Check again", past a cached answer); resolves whether a check runs or waits its turn. */
-  checkNow: (tabId: number, again = false): Promise<boolean> => ipc.aiChecks.checkNow.mutate(again ? { tabId, again: true } : { tabId }).catch(() => false),
+  checkNow: (page: PageRef, again = false): Promise<boolean> => ipc.aiChecks.checkNow.mutate(again ? { page, again: true } : { page }).catch(() => false),
 };
 
 /** The tab's AI checks as main answers them (`null` until the first answer, or without a tab). */

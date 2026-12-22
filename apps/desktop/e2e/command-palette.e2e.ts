@@ -14,6 +14,7 @@ import {
   OPEN_IN_QUERY_NOTE,
   OPEN_IN_TEMPLATES,
   OPEN_TOOL_REFUSAL_MESSAGES,
+  PALETTE_CONFIRM_STALE_MESSAGE,
   PALETTE_SHEET_MIN_HEIGHT,
   PALETTE_TOO_SHORT_MESSAGE,
   PALETTE_RELATED_FILL,
@@ -382,6 +383,21 @@ test('palette-open-in-asks-first-and-opens', async () => {
     expect(await tools.seen()).toEqual([]);
     await expect(strip()).toHaveCount(1);
 
+    // The page moves (no new document) while the question is open: the question was about the old address,
+    // so it closes, says why, and nothing is sent or remembered.
+    const inPage = (script: string) => app.evaluate(({ webContents }, [host, code]) => webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(host!))!.executeJavaScript(code!), [`http://${PUBLIC_HOST}/`, script] as const);
+    await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-accept')).toBeFocused();
+    await inPage("history.pushState(null, '', '/article?private=value'); 0");
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-status')).toHaveText(PALETTE_CONFIRM_STALE_MESSAGE);
+    await expect(input()).toBeFocused();
+    expect(await tools.seen()).toEqual([]);
+    expect(await page.evaluate((key) => localStorage.getItem(key), OPEN_IN_CONSENT_STORAGE_KEY)).toBeNull();
+    await inPage("history.replaceState(null, '', '/article?topic=tea'); 0");
+    await expect(page.getByTestId('command-palette-preview-detail')).toContainText('query string');
+    await contentsIdAt(pageUrl);
+
     // Confirmed: one background tab, the page's tab still active, its request exactly the template's URL.
     await input().press('Enter');
     await expect(page.getByTestId('command-palette-confirm-accept')).toBeFocused();
@@ -395,13 +411,20 @@ test('palette-open-in-asks-first-and-opens', async () => {
     await expect(page.getByTestId('command-palette-status')).toHaveText('Opened search.google.com in a background tab');
     expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as unknown, OPEN_IN_CONSENT_STORAGE_KEY)).toEqual(['search.google.com']);
 
-    // The same host again: no question.
+    // The same host again, and the address still carries a query: asked again, with its warning.
     await press('chrome', 'K', ['mod']);
     await input().fill('rich results');
     await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-note')).toHaveText(OPEN_IN_QUERY_NOTE);
+    expect(await tools.seen()).toEqual([expected]);
+    await page.keyboard.press('Escape');
+    // Without a query the remembered answer stands: no question.
+    await inPage("history.replaceState(null, '', '/article'); 0");
+    await expect(page.getByTestId('command-palette-preview-detail')).not.toContainText('query string');
+    await input().press('Enter');
     await expect(palette()).toHaveCount(0);
     await expect(strip()).toHaveCount(3);
-    await expect.poll(async () => (await tools.seen()).length).toBe(2);
+    await expect.poll(tools.seen).toEqual([expected, `https://search.google.com/test/rich-results?url=${encodeURIComponent(`http://${PUBLIC_HOST}/article`)}`]);
   } finally {
     await tools.stop();
     await app.evaluate(({ session }, partition) => session.fromPartition(partition).protocol.unhandle('http'), BROWSE_PARTITION);

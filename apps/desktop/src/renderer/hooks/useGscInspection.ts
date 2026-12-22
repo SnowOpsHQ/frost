@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { GscOpenLinkResult } from '@app/specs/gsc-inspection.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import type { GscStatus } from '@app/specs/gsc.spec';
 import { createGscInspectionStore, gscInspectionKey, type GscInspectionEntry } from '../gsc-inspection-view';
 import { ipc } from '../ipc';
@@ -17,7 +18,7 @@ export const gscInspectionStore = createGscInspectionStore((input) => ipc.gsc.in
 /** The palette's view of it (`gsc-palette.ts`): main's connection as last answered, and asking for a page. */
 export const gscInspectPaletteApi = {
   status: (): GscStatus | null => gscStore.current(),
-  inspect: (url: string): void => gscInspectionStore.inspect(url, false),
+  inspect: (page: PageRef): void => gscInspectionStore.inspect(page, false),
 };
 
 export interface GscInspection {
@@ -31,15 +32,16 @@ export interface GscInspection {
   readonly openLink: () => Promise<GscOpenLinkResult>;
 }
 
-export function useGscInspection(url: string): GscInspection {
+export function useGscInspection(page: PageRef): GscInspection {
   const status = useGscStatus();
   const version = status?.version ?? null;
   useEffect(() => {
     if (version !== null) gscInspectionStore.sync(version);
   }, [version]);
+  const { tabId, documentSeq, url } = page;
   const key = gscInspectionKey(url);
   const entry = useSyncExternalStore(gscInspectionStore.subscribe, () => gscInspectionStore.get(key));
-  const inspect = useCallback((fresh: boolean) => gscInspectionStore.inspect(key, fresh), [key]);
+  const inspect = useCallback((fresh: boolean) => gscInspectionStore.inspect({ tabId, documentSeq, url }, fresh), [tabId, documentSeq, url]);
   const openLink = useCallback(() => ipc.gsc.openInspectionLink.mutate({ url: key }).catch((): GscOpenLinkResult => 'no-link'), [key]);
   return { status, entry, inspect, openLink };
 }

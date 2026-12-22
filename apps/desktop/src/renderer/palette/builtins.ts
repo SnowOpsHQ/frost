@@ -16,9 +16,10 @@ import {
   type OpenInTemplateId,
   type OpenToolResult,
 } from '@app/specs/command-palette.spec';
-import { DEFAULT_ZOOM, stepZoom, ZOOM_TOLERANCE, ZOOM_FACTORS, type PageCommand, type ZoomDirection } from '@app/specs/page-commands.spec';
+import { DEFAULT_ZOOM, stepZoom, ZOOM_FACTORS, ZOOM_TOLERANCE, zoomMoves, type PageCommand, type ZoomDirection } from '@app/specs/page-commands.spec';
 import { HIGHLIGHT_PANELS, SEO_PANELS, SEO_RERUNNABLE_REASONS, type HighlightMode, type SeoPanelId, type SeoUnavailableReason } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 import { zoomLabel } from '../zoom-label';
 import { createConsentStore, type ConsentStore } from './consent';
 import { openInUrl, sendsQuery, siteFileUrl, templateHost } from './open-in';
@@ -48,8 +49,8 @@ export interface PaletteApi {
   copyValue(tabId: number, audit: { url: string; takenAt: number }, key: CopyValueKey): Promise<boolean>;
   copySchemaJson(tabId: number, audit: { url: string; takenAt: number }, block: number): Promise<boolean>;
   openBackgroundTab(url: string): Promise<number | null>;
-  /** Main builds the tool's URL from the table and the active tab, and may refuse (`null`: IPC failure). */
-  openTool(tool: OpenInTemplateId): Promise<OpenToolResult | null>;
+  /** Main builds the tool's URL from the table and the active tab, and may refuse, also when the tab does not show `page` any more (`null`: IPC failure). */
+  openTool(tool: OpenInTemplateId, page: PageRef, queryShown: boolean): Promise<OpenToolResult | null>;
   clearBrowsingData(): Promise<unknown>;
 }
 
@@ -69,8 +70,6 @@ const showsWebPage = (tab: TabState | undefined): tab is TabState => showsPage(t
 /** The tab shows a web page and its audit is ready. */
 const auditReady = (ctx: PaletteContext): boolean => showsWebPage(ctx.tab) && readyAudit(ctx) !== null;
 const ref = (audit: SeoAudit) => ({ url: audit.url, takenAt: audit.takenAt });
-const ZOOM_MIN = ZOOM_FACTORS[0];
-const ZOOM_MAX = ZOOM_FACTORS[ZOOM_FACTORS.length - 1]!;
 
 /** Panels whose feature registers its own jump (`FEATURE_PANEL_JUMPS`). */
 const OWN_JUMPS: ReadonlySet<string> = new Set(FEATURE_PANEL_JUMPS);
@@ -262,19 +261,19 @@ function openInActions(api: PaletteApi, consent: ConsentStore): PaletteAction[] 
       icon: 'external',
       detail: (ctx) => (ctx.tab && sendsQuery(ctx.tab.url) ? 'Sends this page’s address, query string included' : 'Sends this page’s address'),
       available: (ctx) => showsPage(ctx.tab) && openInUrl(template, ctx.tab.url) !== null,
-      // The first use of each destination host asks (inline); the answer is kept as a preference.
-      confirm: (ctx) =>
-        consent.has(host)
-          ? null
-          : {
-              message: OPEN_IN_CONSENT_MESSAGE.replace('{host}', host),
-              note: ctx.tab && sendsQuery(ctx.tab.url) ? OPEN_IN_QUERY_NOTE : null,
-              confirmLabel: OPEN_IN_CONFIRM_LABEL,
-              accept: () => consent.grant(host),
-            },
-      run: async () => {
-        // Main builds the URL from the table and the active tab's own URL, and checks where the page came from.
-        const result = await api.openTool(template.id);
+      // The first use of each destination host asks (inline); the answer is kept as a preference. An
+      // address with a query string asks every time: a remembered yes never covers what is in it.
+      confirm: (ctx) => {
+        const query = ctx.tab !== undefined && sendsQuery(ctx.tab.url);
+        if (consent.has(host) && !query) return null;
+        return { message: OPEN_IN_CONSENT_MESSAGE.replace('{host}', host), note: query ? OPEN_IN_QUERY_NOTE : null, confirmLabel: OPEN_IN_CONFIRM_LABEL };
+      },
+      run: async (ctx, answered) => {
+        // Main builds the URL from the table and the active tab's own URL, and checks that it still shows
+        // this page, that the user was told about its query string, and where the page came from.
+        const result = await api.openTool(template.id, pageRefOf(ctx.tab!), answered?.note === OPEN_IN_QUERY_NOTE);
+        // Kept only once something was sent.
+        if (answered && result?.status === 'opened') consent.grant(host);
         if (result === null) return 'Couldn’t open a tab';
         return result.status === 'opened' ? opened(result.tabId, host) : OPEN_TOOL_REFUSAL_MESSAGES[result.reason];
       },
@@ -319,8 +318,9 @@ function pageActions(api: PaletteApi): PaletteAction[] {
     if (ctx.tab.location) return `Applies to every page on ${host} in this location.`;
     return stepZoom(ctx.tab.zoom, direction) === DEFAULT_ZOOM ? `Applies to every page on ${host}.` : `Applies to every page on ${host}, and is remembered.`;
   };
-  // The opposite step undoes one only from a factor on the scale.
-  const zoomUndo = (shortcut: PaletteShortcut) => (ctx: PaletteContext) => (ctx.tab && place(ctx.tab.zoom) >= 0 ? shortcut : null);
+  // The opposite step undoes one only from a factor on the scale, and only a step that moves.
+  const zoomUndo = (direction: ZoomDirection, shortcut: PaletteShortcut) => (ctx: PaletteContext) =>
+    ctx.tab && place(ctx.tab.zoom) >= 0 && zoomMoves(ctx.tab.zoom, direction) ? shortcut : null;
   return [
     {
       id: 'page.reload',
@@ -339,7 +339,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.hard-reload',
       label: 'Reload, ignoring the cache',
       group: 'page',
-      description: 'Loads this address again and asks the site for every file, instead of using the copies kept from before.',
+      description: 'Loads this address again and asks the site for every file, instead of using the copies kept from before. Text you typed into the page may be lost.',
       keywords: ['hard', 'refresh', 'cache', 'force'],
       icon: 'reload',
       shortcut: 'Mod+Shift+R',
@@ -363,7 +363,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.back',
       label: 'Go back',
       group: 'page',
-      description: 'Returns to the page this tab showed before.',
+      description: 'Returns to the page this tab showed before. Text you typed into this one may be lost.',
       keywords: ['back', 'previous page', 'history'],
       icon: 'back',
       shortcut: { mac: 'Mod+[', other: 'Alt+Left' },
@@ -376,7 +376,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       id: 'page.forward',
       label: 'Go forward',
       group: 'page',
-      description: 'Returns to the page you went back from.',
+      description: 'Returns to the page you went back from. Text you typed into this one may be lost.',
       keywords: ['forward', 'next page', 'history'],
       icon: 'forward',
       shortcut: { mac: 'Mod+]', other: 'Alt+Right' },
@@ -391,12 +391,12 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       group: 'page',
       description: zoomScope('in'),
       preview: zoomPreview('in'),
-      undo: zoomUndo('Mod+-'),
+      undo: zoomUndo('in', 'Mod+-'),
       keywords: ['bigger', 'larger', 'magnify'],
       icon: 'zoom-in',
       shortcut: 'Mod+=',
       detail: zoomDetail,
-      available: (ctx) => showsPage(ctx.tab) && ctx.tab.zoom < ZOOM_MAX,
+      available: (ctx) => showsPage(ctx.tab) && zoomMoves(ctx.tab.zoom, 'in'),
       run: pageCommand('zoom-in'),
     },
     {
@@ -405,12 +405,12 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       group: 'page',
       description: zoomScope('out'),
       preview: zoomPreview('out'),
-      undo: zoomUndo('Mod+='),
+      undo: zoomUndo('out', 'Mod+='),
       keywords: ['smaller'],
       icon: 'zoom-out',
       shortcut: 'Mod+-',
       detail: zoomDetail,
-      available: (ctx) => showsPage(ctx.tab) && ctx.tab.zoom > ZOOM_MIN,
+      available: (ctx) => showsPage(ctx.tab) && zoomMoves(ctx.tab.zoom, 'out'),
       run: pageCommand('zoom-out'),
     },
     {
@@ -423,7 +423,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       icon: 'zoom-reset',
       shortcut: 'Mod+0',
       detail: zoomDetail,
-      available: (ctx) => showsPage(ctx.tab) && ctx.tab.zoom !== DEFAULT_ZOOM,
+      available: (ctx) => showsPage(ctx.tab) && zoomMoves(ctx.tab.zoom, 'reset'),
       run: pageCommand('zoom-reset'),
     },
   ];
@@ -460,7 +460,7 @@ function tabActions(api: PaletteApi): PaletteAction[] {
       id: 'tab.close',
       label: 'Close this tab',
       group: 'tabs',
-      description: 'Closes the tab you are on.',
+      description: 'Closes the tab you are on. Text you typed into its page may be lost.',
       keywords: ['close', 'remove'],
       icon: 'tab-close',
       shortcut: 'Mod+W',

@@ -121,7 +121,7 @@ export function createTab(id: number, openerId: number | null = null, location: 
 }
 
 function sameError(a: LoadError | null, b: LoadError | null): boolean {
-  return a === b || (a !== null && b !== null && a.code === b.code && a.description === b.description && a.url === b.url);
+  return a === b || (a !== null && b !== null && a.code === b.code && a.description === b.description && a.url === b.url && a.offlinePreset === b.offlinePreset);
 }
 
 export function sameTabState(a: PageState, b: PageState): boolean {

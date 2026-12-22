@@ -455,7 +455,7 @@ describe('skill files', () => {
     expect(s.forks.calls).toHaveLength(0);
     expect(s.session.getState().chats).toEqual([]);
     expect(s.session.getState().skills.some((skill) => skill.id === 'steering')).toBe(false);
-    expect(await s.session.send(null, { skillId: 'steering' })).toBe('unknown-skill');
+    expect(await s.session.send(null, { page: s.page(), skillId: 'steering' })).toBe('unknown-skill');
     // Once the user confirms it is stored (listed as theirs), still not run.
     expect(await s.session.importSkills(review.token, [2])).toEqual({ result: 'imported', count: 1 });
     expect(s.session.getState().skills.find((skill) => skill.id === 'steering')).toMatchObject({ builtin: false, name: 'Braces }} in a name' });

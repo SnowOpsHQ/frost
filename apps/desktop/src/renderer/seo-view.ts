@@ -1,4 +1,6 @@
 import { panelStatus, type SchemaEntity, type SeoAuditResponse } from '@app/seo-core';
+// Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
+import type { TabState } from '@app/specs/browser.spec';
 import { HIGHLIGHT_PANELS, LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS, type HighlightMode, type PanelStatus, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { RAW_VIEW_MARKED, SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
@@ -24,19 +26,40 @@ export function railStatuses(response: SeoAuditResponse | null): Partial<Record<
   return statuses;
 }
 
-/** A fetched `seo.getAudit` answer and the tab it was asked for. */
+/** What `seo.getAudit`'s answer depends on, of the tab it is asked for. */
+export type AuditedTab = Pick<TabState, 'id' | 'url' | 'auditVersion' | 'documentSeq' | 'error' | 'crashed'>;
+
+/** Which answer `tab` has now: another key means main's answer changed and is to be read again. */
+export function auditKey(tab: Omit<AuditedTab, 'documentSeq'>): string {
+  return [tab.id, tab.url, tab.auditVersion, tab.error?.code ?? '', tab.crashed].join('\u0000');
+}
+
+/** A fetched `seo.getAudit` answer, the tab it was asked for and the `auditKey` it had then. */
 export interface FetchedAudit {
   readonly tabId: number;
+  readonly key: string;
   readonly response: SeoAuditResponse;
 }
 
 /**
  * What the sidebar shows for `tab`: the fetched answer only if it is this tab's and for the URL the
- * tab shows now; anything else (another tab's, an SPA that moved on, nothing yet) is `pending`.
+ * tab shows now; anything else (another tab's, an SPA that moved on, nothing yet) is `pending`. While a
+ * newer answer is being read the last one stays, so a panel keeps its place; once that read has failed or
+ * taken `AUDIT_READ_GRACE_MS` (`late`), the last one is `pending` too.
  */
-export function shownResponse(tab: { readonly id: number; readonly url: string }, fetched: FetchedAudit | null): SeoAuditResponse {
-  if (fetched && fetched.tabId === tab.id && fetched.response.url === tab.url) return fetched.response;
+export function shownResponse(tab: AuditedTab, fetched: FetchedAudit | null, late: boolean): SeoAuditResponse {
+  if (fetched && fetched.tabId === tab.id && fetched.response.url === tab.url && (!late || fetched.key === auditKey(tab))) return fetched.response;
   return { status: 'pending', url: tab.url };
+}
+
+/**
+ * The answer as the palette may use it (what its copies preview is what they copy): only main's latest one,
+ * and a ready audit only while the tab still shows the document it read (`documentSeq`; a reload of the same
+ * URL is another). Anything else is `pending`.
+ */
+export function currentResponse(tab: AuditedTab, fetched: FetchedAudit | null): SeoAuditResponse {
+  const response = shownResponse(tab, fetched, true);
+  return response.status === 'ready' && response.documentSeq !== tab.documentSeq ? { status: 'pending', url: tab.url } : response;
 }
 
 /**

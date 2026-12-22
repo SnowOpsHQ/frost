@@ -1,14 +1,16 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import {
   OPEN_IN_BACK_LABEL,
+  PALETTE_CONFIRM_STALE_MESSAGE,
   PALETTE_EMPTY_MESSAGE,
   PALETTE_FAILED_MESSAGE,
   PALETTE_GROUPS,
   PALETTE_PREVIEW_CUT_NOTE,
   PALETTE_QUERY_MAX_CHARS,
+  PALETTE_SCROLL_HINT,
   PALETTE_STATUS_MS,
   PALETTE_TOO_SHORT_MESSAGE,
 } from '@app/specs/command-palette.spec';
@@ -22,6 +24,7 @@ import { paletteKey, resolveActive, shortcutLabel } from '../palette/keys';
 import { closesForFullscreen, columnContentHeight, paletteFits } from '../palette/layout';
 import { paletteSections, rankActions, relatedActions, type RankedAction } from '../palette/match';
 import { pushRecent, readRecents, writeRecents } from '../palette/recents';
+import { focusFell, pageFocus } from '../page-focus';
 import { paletteRegistry, registerPaletteActions, type PaletteAction, type PaletteConfirm, type PaletteContext, type PalettePreview, type PanelJump } from '../palette/registry';
 import { isolatedTooltip } from '../seo-view';
 import { exportPaletteSources } from '../export-palette';
@@ -182,13 +185,39 @@ function Scale({ change }: { readonly change: Extract<PalettePreview, { kind: 'c
 }
 
 /** What the selected command does (`command-palette.feature.md`, The effect is shown before running). */
-function Preview({ id, action, ctx }: { readonly id: string; readonly action: PaletteAction; readonly ctx: PaletteContext }) {
+function Preview({
+  id,
+  action,
+  ctx,
+  pane,
+  onScrolls,
+}: {
+  readonly id: string;
+  readonly action: PaletteAction;
+  readonly ctx: PaletteContext;
+  readonly pane: RefObject<HTMLDivElement | null>;
+  /** Whether the pane holds more than it shows. */
+  readonly onScrolls: (scrolls: boolean) => void;
+}) {
   const { description, detail } = wordsOf(action, ctx);
   const preview = safely(() => action.preview?.(ctx));
   const undo = safely(() => action.undo?.(ctx));
+  const text = preview?.kind === 'text' ? preview.text : null;
+  // Another command, or the same one with other text, starts at its top.
+  useLayoutEffect(() => {
+    if (pane.current) pane.current.scrollTop = 0;
+  }, [pane, action.id, text]);
+  useLayoutEffect(() => {
+    const measure = () => onScrolls(pane.current !== null && pane.current.scrollHeight > pane.current.clientHeight + 1);
+    measure();
+    if (!pane.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane.current);
+    return () => observer.disconnect();
+  }, [pane, onScrolls, action.id, text, description, detail]);
   return (
     // A press here must not take focus from the search box (that closes the palette).
-    <div id={id} className="palette-preview" data-testid="command-palette-preview" data-preview-of={action.id} onMouseDown={(event) => event.preventDefault()}>
+    <div ref={pane} id={id} className="palette-preview" data-testid="command-palette-preview" data-preview-of={action.id} onMouseDown={(event) => event.preventDefault()}>
       <p className="palette-preview-title" aria-hidden="true">
         {action.label}
       </p>
@@ -241,6 +270,19 @@ function Preview({ id, action, ctx }: { readonly id: string; readonly action: Pa
   );
 }
 
+/** The question `action` asks now (`null`: none). One that cannot be put together is never skipped: nothing runs. */
+function questionOf(action: PaletteAction, ctx: PaletteContext): PaletteConfirm | null | 'failed' {
+  try {
+    return action.confirm?.(ctx) ?? null;
+  } catch {
+    return 'failed';
+  }
+}
+
+/** Whether what the user is reading is still what would be asked. */
+const sameQuestion = (shown: PaletteConfirm, now: PaletteConfirm | null | 'failed'): boolean =>
+  now !== null && now !== 'failed' && shown.message === now.message && (shown.note ?? null) === (now.note ?? null) && shown.subject === now.subject;
+
 export function CommandPalette({
   quickOpen,
   state,
@@ -262,8 +304,10 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   // The active option, by action id (`null`: the first row).
   const [activeId, setActiveId] = useState<string | null>(null);
-  // An action waiting for the user's answer to its question (`PaletteConfirm`).
-  const [pending, setPending] = useState<{ readonly item: RankedAction<PaletteAction>; readonly step: PaletteConfirm } | null>(null);
+  // An action waiting for the user's answer to its question (`PaletteConfirm`), and the page it asked about.
+  const [pending, setPending] = useState<{ readonly item: RankedAction<PaletteAction>; readonly step: PaletteConfirm; readonly page: string } | null>(null);
+  const page = tab ? `${tab.id} ${tab.documentSeq} ${tab.url}` : '';
+  const [previewScrolls, setPreviewScrolls] = useState(false);
   const [recents, setRecents] = useState<string[]>([]);
   const [status, setStatus] = useState('');
   const openRef = useRef(false);
@@ -271,6 +315,7 @@ export function CommandPalette({
   const input = useRef<HTMLInputElement>(null);
   const anchor = useRef<HTMLSpanElement>(null);
   const acceptButton = useRef<HTMLButtonElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
   const jumps = useRef(0);
   const statusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pointer = useRef<{ x: number; y: number } | null>(null);
@@ -314,6 +359,15 @@ export function CommandPalette({
   );
   const optionId = (index: number) => `${baseId}-option-${index}`;
 
+  /** Gives focus back to where the palette was opened from; that can be gone by now, or never have been a control (`pageFocus`). */
+  const giveBack = (from: Origin) => {
+    if (from.kind === 'chrome' && from.element?.isConnected) {
+      from.element.focus();
+      if (document.activeElement === from.element) return;
+    }
+    pageFocus()?.focus();
+  };
+
   const close = (restore: boolean) => {
     if (!openRef.current) return;
     openRef.current = false;
@@ -321,9 +375,7 @@ export function CommandPalette({
     setPending(null);
     const from = origin.current;
     origin.current = null;
-    if (!restore || !from) return;
-    if (from.kind === 'page') void actions.focusPage();
-    else if (from.element?.isConnected) from.element.focus();
+    if (restore && from) giveBack(from);
   };
 
   /** The page column (the anchor's parent) and whether its content box holds the palette's sheet. */
@@ -336,7 +388,7 @@ export function CommandPalette({
     // Never open invisible: a page column too short for the sheet says so instead.
     if (!columnFits()) {
       flash(PALETTE_TOO_SHORT_MESSAGE);
-      if (fromPage) void actions.focusPage();
+      if (fromPage) pageFocus()?.focus();
       return;
     }
     const focused = document.activeElement;
@@ -359,6 +411,14 @@ export function CommandPalette({
     if (open && pending === null) input.current?.focus();
     else if (open) acceptButton.current?.focus();
   }, [open, pending]);
+  // A question is about the page it was asked on: once the tab, its document or its URL changed, or the
+  // question would now read otherwise, it closes before that change is painted, and running the action asks again.
+  const stale = pending !== null && (pending.page !== page || !sameQuestion(pending.step, questionOf(pending.item.action, ctx)));
+  useLayoutEffect(() => {
+    if (!stale) return;
+    setPending(null);
+    flash(PALETTE_CONFIRM_STALE_MESSAGE);
+  }, [stale]);
   // While open, the column can shrink under the palette (a band, the DevTools drawer, a shorter window):
   // once it no longer holds the sheet, close as Esc does and say why. The observer goes with the palette.
   const closeRef = useRef(close);
@@ -387,44 +447,41 @@ export function CommandPalette({
 
   /** Runs `item`, or asks its question first (`PaletteConfirm`). */
   const run = (item: RankedAction<PaletteAction>) => {
-    let step: PaletteConfirm | null = null;
-    try {
-      step = item.action.confirm?.(ctx) ?? null;
-    } catch {
-      step = null;
-    }
-    if (step) setPending({ item, step });
-    else execute(item);
+    const step = questionOf(item.action, ctx);
+    if (step === 'failed') return flash(PALETTE_FAILED_MESSAGE);
+    if (step) setPending({ item, step, page });
+    else execute(item, null);
   };
 
   const accept = () => {
-    if (!pending) return;
-    try {
-      pending.step.accept();
-    } catch {
-      // The answer is not kept; the action still runs this once.
-    }
-    execute(pending.item);
+    if (pending && !stale) execute(pending.item, pending.step);
   };
 
   const back = () => {
     setPending(null);
   };
 
-  const execute = (item: RankedAction<PaletteAction>) => {
+  const execute = (item: RankedAction<PaletteAction>, answered: PaletteConfirm | null) => {
     const { action } = item;
     const next = pushRecent(recents, action.id);
     setRecents(next);
     writeRecents(storage(), next);
     const context = ctx;
+    const from = origin.current;
     close(action.focus !== 'handler');
+    // A handler that was to take focus and opened nothing leaves it nowhere: back to where it was.
+    const failed = (message: string) => {
+      flash(message);
+      if (action.focus === 'handler' && from !== null && document.hasFocus() && focusFell()) giveBack(from);
+    };
     void Promise.resolve()
-      .then(() => action.run(context))
+      .then(() => action.run(context, answered))
       .then(
         (outcome) => {
-          if (typeof outcome === 'string' && outcome !== '') flash(outcome);
+          if (typeof outcome === 'object' && outcome !== null) failed(outcome.refused);
+          else if (typeof outcome === 'string' && outcome !== '') flash(outcome);
         },
-        () => flash(PALETTE_FAILED_MESSAGE),
+        () => failed(PALETTE_FAILED_MESSAGE),
       );
   };
 
@@ -434,6 +491,7 @@ export function CommandPalette({
     if (result === null) return;
     event.preventDefault();
     if (result.type === 'move') setActiveId(flat[result.index]?.action.id ?? null);
+    else if (result.type === 'scroll' && pane.current) pane.current.scrollTop += (result.by * pane.current.clientHeight) / 2;
     else if (result.type === 'close') close(true);
     else if (result.type === 'run' && current >= 0) run(flat[current]!);
   };
@@ -561,7 +619,7 @@ export function CommandPalette({
                   </div>
                 ))}
               </div>
-              {current >= 0 ? <Preview id={previewId} action={flat[current]!.action} ctx={ctx} /> : null}
+              {current >= 0 ? <Preview id={previewId} action={flat[current]!.action} ctx={ctx} pane={pane} onScrolls={setPreviewScrolls} /> : null}
             </div>
             {flat.length === 0 && pending === null ? (
               <div className="palette-empty" data-testid="command-palette-empty">
@@ -583,6 +641,13 @@ export function CommandPalette({
                 <span className="palette-foot-hint">
                   <kbd className="palette-kbd">Esc</kbd>
                   <span className="palette-foot-label">to go back</span>
+                </span>
+              ) : null}
+              {previewScrolls && current >= 0 ? (
+                <span className="palette-foot-hint palette-foot-list" data-testid="command-palette-scroll-hint">
+                  <kbd className="palette-kbd">{shortcutLabel('Alt+Up', MAC)}</kbd>
+                  <kbd className="palette-kbd">↓</kbd>
+                  <span className="palette-foot-label">{PALETTE_SCROLL_HINT}</span>
                 </span>
               ) : null}
               <span className="palette-foot-count palette-foot-list" data-testid="command-palette-count">

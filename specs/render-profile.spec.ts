@@ -467,8 +467,12 @@ export const RENDER_CONTROL_TEST_IDS = {
   customCancel: 'render-custom-cancel',
 } as const;
 
-/** Shown when the profile could not be applied. */
-export const PROFILE_FAILED_NOTE = 'This profile could not be applied; the page is shown without it.' as const;
+/**
+ * Shown when a render command failed while a profile was applied. Main sends a tab's commands as one list and
+ * hears only that not all of them worked: some may be in effect, and it does not know which, so this says no
+ * more than that (nor does the mark beside each change, `RENDER_UNCONFIRMED`).
+ */
+export const PROFILE_FAILED_NOTE = 'Part of this render profile may not be applied: a setting failed and frost can’t tell which. The page may still see the others.' as const;
 
 /** The lab-data caveat of page speed under a profile (the Speed panel's `LAB_DATA_NOTE` otherwise). */
 export function profileLabDataNote(profile: RenderProfile): string {
@@ -580,15 +584,18 @@ export const COOKIES_OFF_HINT =
  * Shown in the render notes row and in the status-bar chip's title when the overrides' CDP part could not
  * be applied (`TabState.overridesStatus` `failed`; whole-branch review).
  */
-export const TAB_OVERRIDES_FAILED_NOTE = 'Cookies off or the location could not be applied in this tab: the page may get its cookies or your real location.' as const;
+export const TAB_OVERRIDES_FAILED_NOTE = 'frost couldn’t confirm cookies off or the location in this tab: the page may get its cookies or your real location.' as const;
 
-/** The chip and badge suffix of overrides that were not applied (as a failed profile's `· not applied`). */
-export const TAB_OVERRIDES_NOT_APPLIED = 'not applied' as const;
+/**
+ * The mark of a change whose group (the profile, or the overrides) failed, in its cell, the chip, the badge and
+ * the control's name: it may or may not be in effect (`PROFILE_FAILED_NOTE`).
+ */
+export const RENDER_UNCONFIRMED = 'unconfirmed' as const;
 
-export const GEOLOCATION_HINT = 'What this tab’s pages get from the browser’s location API, once you allow it. Search results, your IP address, time zone and language are unchanged.' as const;
+export const GEOLOCATION_HINT = 'Changes only what this tab’s pages get from the browser’s location API, once you allow it. Your IP address, time zone and language stay the same.' as const;
 
 /** The custom location field's line: the same limits, for a value not set yet. */
-export const GEOLOCATION_FIELD_NOTE = 'Pages in this tab get this once you allow location. Search results, IP address, time zone and language are unchanged.' as const;
+export const GEOLOCATION_FIELD_NOTE = 'Sets the browser’s location API for this tab, once you allow location. IP address, time zone and language stay the same.' as const;
 
 /** Where a value names the location (`48.85660, 2.35220`): five decimals, as entered. */
 export function geolocationText(geolocation: GeolocationOverride): string {
@@ -658,8 +665,8 @@ export const NOT_THE_REAL_CRAWLER_LABEL = 'Not the real crawler' as const;
  */
 export const RENDER_STATUS_TEXT = {
   crawler: NOT_THE_REAL_CRAWLER_LABEL,
-  profileFailed: 'Render profile not applied',
-  overridesFailed: 'Tab overrides not applied',
+  profileFailed: 'Part of the render profile may not be applied',
+  overridesFailed: 'Tab overrides may not be applied',
 } as const;
 
 /**
@@ -706,12 +713,12 @@ export type RenderChangeKey = (typeof RENDER_CHANGE_KEYS)[number];
 export const RENDER_CHANGE_NOTES = {
   device: 'The page is laid out at this size.',
   crawler: 'Only the user agent changes. Requests still come from your network and frost renders the page.',
-  mobile: 'The page is told this is a mobile browser.',
+  mobile: 'Pages are told this is a mobile browser.',
   /** Before the custom user agent itself. */
   custom: 'This tab says it is:',
   network: 'Loading is slowed to this speed.',
   offline: 'Pages load as if there were no network.',
-  javascript: 'The page’s scripts don’t run.',
+  javascript: 'Pages load without running their scripts.',
   cache: 'Files are fetched again, not read from the cache.',
   css: 'The top page’s stylesheets are off. Inline styles and frames keep theirs.',
   cookies: 'This tab sends none and keeps none, with exceptions. Slightly slows loading in all tabs.',
@@ -724,9 +731,9 @@ export const RENDER_CHANGES_LABEL = 'What this tab changes' as const;
 /** The disclosure in the row's foot that opens the full notes of the changes that have one. */
 export const RENDER_NOTES_LIMITS_LABEL = 'Limits and exceptions' as const;
 
-/** The status chip: one change is named, more are counted; the suffix when only some could not be applied. */
+/** The status chip: one change is named, more are counted; the suffix when only some of them are unconfirmed (`RENDER_UNCONFIRMED`). */
 export const RENDER_CHANGES_COUNT = '{count} render changes' as const;
-export const RENDER_CHANGES_PARTLY_APPLIED = 'some not applied' as const;
+export const RENDER_PARTLY_UNCONFIRMED = 'some unconfirmed' as const;
 
 /**
  * The full notes, in this order, whichever apply to the active tab: this site's pin, the crawler
@@ -744,8 +751,15 @@ export type RenderNoteKey = (typeof RENDER_NOTE_KEYS)[number];
  */
 export const RENDER_NOTES_THAT_OPEN = ['profile-failed', 'cookies-off', 'overrides-failed'] as const satisfies readonly RenderNoteKey[];
 
-/** The notes row's tallest: `min(40%, 240px)` of the page frame (the box it is in); its cells and notes scroll inside, reachable by keyboard, above its foot. */
+/** The notes row's tallest: `min(40%, 240px)` of the page frame (the box it is in); it scrolls inside, reachable by keyboard. */
 export const RENDER_NOTES_MAX_HEIGHT = { percent: 40, px: 240 } as const;
+
+/**
+ * The row's height (CSS px) from which its foot stays in view over what scrolls: the foot (37, or 69 on two lines
+ * in a narrow sheet) and at least three lines of notes. A shorter row (46 under a devtools drawer at its tallest,
+ * `DEVTOOLS_HEIGHT.pageMinVisible`) starts with the notes, and its foot scrolls with them.
+ */
+export const RENDER_NOTES_FOOT_STAYS_FROM = 120;
 
 /**
  * The custom field's group name, by the Custom… item that asked for it (`BrowserState.renderCustomRequest`'s

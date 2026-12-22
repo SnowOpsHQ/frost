@@ -72,7 +72,7 @@ function setup(
   };
   const browser = {
     tabIdOf: (contents: unknown) => (live !== null && contents === live ? 2 : null),
-    getState: () => ({ activeTabId: 2, tabs: [{ id: 2, url: 'https://example.com/', title: 'Example' }] }),
+    getState: () => ({ activeTabId: 2, tabs: [{ id: 2, url: 'https://example.com/', title: 'Example', documentSeq: 4 }] }),
     navigate: () => false,
     seo: { getAudit: () => ({ status: 'unavailable' as const, url: '', reason: 'no-tab' as const }) },
   };
@@ -181,7 +181,7 @@ describe('agent service wiring', () => {
     // The tab strip says one thing; the live page another: a skill reads the live page.
     const { service, quit } = setup({ script: { steps: [{ text: ['Done.'] }] }, liveTab: { url: 'https://user:pw@example.com/live?x=1#top', title: 'Live title' } });
     await vi.waitFor(() => expect(service.getState().version).toBeGreaterThan(1));
-    expect(await service.send(null, { skillId: 'audit-this-page' })).toBe('started');
+    expect(await service.send(null, { page: { tabId: 2, documentSeq: 4, url: 'https://example.com/live?x=1' }, skillId: 'audit-this-page' })).toBe('started');
     await vi.waitFor(() => expect(service.getState().running).toBe(false));
     expect(service.getState().active!.messages[0]).toMatchObject({ kind: 'user', text: 'Page: https://example.com/live?x=1', skill: { id: 'audit-this-page' } });
     quit.forEach((listener) => listener());

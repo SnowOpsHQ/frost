@@ -5,8 +5,9 @@ import type { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { copyValueOf } from '@app/seo-core';
 import { BrowserStateSchema } from '@app/specs/browser.spec';
-import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES } from '@app/specs/command-palette.spec';
-import { openInUrl } from '@app/specs/open-in.spec';
+import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES, type OpenInTemplateId } from '@app/specs/command-palette.spec';
+import { openInUrl, pageUrlToSend } from '@app/specs/open-in.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import { MAX_TABS } from '@app/specs/tabs.spec';
 import { AUDIT_DEBOUNCE_MS } from '@app/specs/seo-limits.spec';
 import { commit, FakeHostWindow, FakeTabView } from '../../../test/controller-fakes';
@@ -63,6 +64,14 @@ function loadPage(url = 'https://example.com/') {
   commit(contents, url, 'Example');
   return contents;
 }
+
+/** The page the active tab shows, as the chrome tells main what the user agreed to send. */
+function shownPage(): PageRef {
+  const state = controller.getState();
+  const tab = state.tabs.find((t) => t.id === state.activeTabId);
+  return { tabId: tab?.id ?? 1, documentSeq: tab?.documentSeq ?? 0, url: pageUrlToSend(tab?.url ?? '') ?? 'https://www.example.com/' };
+}
+const openTool = (tool: OpenInTemplateId, page = shownPage(), queryShown = true) => controller.openTool(tool, page, queryShown);
 
 describe('command palette (controller)', () => {
   test('palette-shortcut-is-reserved', () => {
@@ -125,13 +134,13 @@ describe('command palette (controller)', () => {
 
   test('open-tool-builds-from-the-table-and-the-active-tab', () => {
     // No page.
-    expect(controller.openTool('rich-results')).toEqual({ status: 'refused', reason: 'no-page' });
+    expect(openTool('rich-results')).toEqual({ status: 'refused', reason: 'no-page' });
     const page = 'https://www.example.com/guide?x=1';
     const contents = loadPage(page);
     addresses.set(contents, '93.184.216.34');
     const before = controller.getState().tabs.length;
     for (const template of OPEN_IN_TEMPLATES) {
-      const result = controller.openTool(template.id);
+      const result = openTool(template.id);
       expect(result.status, template.id).toBe('opened');
       const opened = views.at(-1)!.contents;
       expect(opened.loadURL).toHaveBeenLastCalledWith(openInUrl(template, page));
@@ -144,14 +153,14 @@ describe('command palette (controller)', () => {
     create();
     const local = loadPage('http://printer.local/status');
     addresses.set(local, null);
-    expect(controller.openTool('rich-results')).toEqual({ status: 'refused', reason: 'not-public' });
+    expect(openTool('rich-results')).toEqual({ status: 'refused', reason: 'not-public' });
     expect(controller.getState().tabs).toHaveLength(1);
 
     // The tab limit.
     create();
     loadPage(page);
     for (let i = controller.getState().tabs.length; i < MAX_TABS; i++) controller.openBackgroundTab(`https://www.example.com/${i}`);
-    expect(controller.openTool('rich-results')).toEqual({ status: 'refused', reason: 'not-opened' });
+    expect(openTool('rich-results')).toEqual({ status: 'refused', reason: 'not-opened' });
   });
 
   test('open-in-backlink-entries-are-fixed-https-templates', () => {
@@ -163,7 +172,7 @@ describe('command palette (controller)', () => {
       create();
       const contents = loadPage(page);
       addresses.set(contents, '93.184.216.34');
-      expect(controller.openTool(template.id).status, template.id).toBe('opened');
+      expect(openTool(template.id).status, template.id).toBe('opened');
       const loaded = new URL(views.at(-1)!.contents.loadURL.mock.lastCall![0] as string);
       // Main builds it from the table: the vendor's fixed https origin and path, the page URL (no
       // credentials, no fragment) only as the `urlParam` value.
@@ -175,10 +184,10 @@ describe('command palette (controller)', () => {
       // A page from a private address, or a non-public name: refused like every other entry.
       create();
       addresses.set(loadPage('https://www.example.com/'), '10.0.0.8');
-      expect(controller.openTool(template.id), template.id).toEqual({ status: 'refused', reason: 'private-address' });
+      expect(openTool(template.id), template.id).toEqual({ status: 'refused', reason: 'private-address' });
       create();
       loadPage('http://intranet/');
-      expect(controller.openTool(template.id), template.id).toEqual({ status: 'refused', reason: 'not-public' });
+      expect(openTool(template.id), template.id).toEqual({ status: 'refused', reason: 'not-public' });
     }
   });
 
@@ -188,15 +197,54 @@ describe('command palette (controller)', () => {
       create();
       const contents = loadPage(page);
       addresses.set(contents, address);
-      expect(controller.openTool('page-speed'), address).toEqual({ status: 'refused', reason: 'private-address' });
+      expect(openTool('page-speed'), address).toEqual({ status: 'refused', reason: 'private-address' });
       expect(controller.getState().tabs, address).toHaveLength(1);
     }
     for (const address of ['93.184.216.34', '2606:4700::1111', null]) {
       create();
       const contents = loadPage(page);
       addresses.set(contents, address);
-      expect(controller.openTool('page-speed').status, String(address)).toBe('opened');
+      expect(openTool('page-speed').status, String(address)).toBe('opened');
     }
+  });
+
+  test('open-tool-refuses-a-page-that-changed', () => {
+    const agreed = 'https://www.example.com/article';
+    const refused = { status: 'refused', reason: 'page-changed' };
+    /** What each move leaves on screen when the click on "Send and open" reaches main. */
+    const moves: readonly [string, (contents: ReturnType<typeof loadPage>) => void][] = [
+      ['pushState added a private query', (contents) => {
+        contents.url = `${agreed}?private=value`;
+        contents.emit('did-navigate-in-page', {}, contents.url, true);
+      }],
+      ['another page loaded', (contents) => commit(contents, 'https://www.example.com/account', 'Account')],
+      ['the same address loaded again', (contents) => commit(contents, agreed, 'Example')],
+      ['another tab became active', () => {
+        controller.newTab();
+        loadPage(agreed);
+      }],
+    ];
+    for (const [move, make] of moves) {
+      create();
+      const contents = loadPage(agreed);
+      const page = shownPage();
+      make(contents);
+      const open = controller.getState().tabs.length;
+      const loads = views.map((view) => view.contents.loadURL.mock.calls.length);
+      expect(openTool('archive', page), move).toEqual(refused);
+      expect(controller.getState().tabs, move).toHaveLength(open);
+      expect(views.map((view) => view.contents.loadURL.mock.calls.length), move).toEqual(loads);
+      // Asked again about the page now shown, it opens.
+      expect(openTool('archive').status, move).toBe('opened');
+    }
+    // A fragment is never sent: moving to one changes nothing the user agreed to.
+    create();
+    const contents = loadPage(agreed);
+    const page = shownPage();
+    contents.url = `${agreed}#comments`;
+    contents.emit('did-navigate-in-page', {}, contents.url, true);
+    expect(openTool('archive', page).status).toBe('opened');
+    expect(new URL(views.at(-1)!.contents.loadURL.mock.lastCall![0] as string).href).toBe(openInUrl(OPEN_IN_TEMPLATES.find((t) => t.id === 'archive')!, agreed));
   });
 
   test('response-recorder-keeps-the-address', () => {
@@ -300,5 +348,20 @@ describe('command palette (controller)', () => {
     expect(controller.seo.copyValue(tabId, { ...shown, url: 'https://example.com/b' }, 'title')).toBe(false);
     expect(controller.seo.copyValue(999, shown, 'title')).toBe(false);
     expect(clipboard.writeText).toHaveBeenCalledTimes(calls);
+  });
+
+  test('open-in-refuses-a-query-the-user-was-not-told-about', () => {
+    const contents = loadPage('https://www.example.com/a?session=abc');
+    const tabs = controller.getState().tabs.length;
+    // The chrome names the very page shown, so it is no "page changed": only the missing warning stops it.
+    expect(openTool('archive', shownPage(), false)).toEqual({ status: 'refused', reason: 'query-not-shown' });
+    expect(controller.getState().tabs).toHaveLength(tabs);
+    expect(openTool('archive', shownPage(), true).status).toBe('opened');
+    // An address without one needs no warning, and one that was shown does no harm.
+    commit(contents, 'https://www.example.com/a', 'A');
+    expect(openTool('archive', shownPage(), false).status).toBe('opened');
+    // A bare "?" sends nothing.
+    commit(contents, 'https://www.example.com/a?', 'A');
+    expect(openTool('archive', shownPage(), false).status).toBe('opened');
   });
 });

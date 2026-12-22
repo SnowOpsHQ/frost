@@ -36,7 +36,7 @@ describe('javascript palette actions', () => {
     await registry.resolve(ctx)[0]!.run(ctx);
     expect(chrome.openPanel).toHaveBeenCalledWith('javascript', { focus: true });
     await expect(Promise.resolve(registry.resolve(ctx)[1]!.run(ctx))).resolves.toBe('Fetching the served HTML again');
-    expect(api.refetchServed).toHaveBeenCalledWith(3);
+    expect(api.refetchServed).toHaveBeenCalledWith({ tabId: 3, documentSeq: 1, url: URL_A });
     // Only on a web page with a ready audit.
     expect(setup({ audit: { status: 'pending', url: URL_A } }).ids()).toEqual(['panel.javascript']);
     expect(setup({ tab: tab({ url: 'about:blank' }) }).ids()).toEqual(['panel.javascript']);

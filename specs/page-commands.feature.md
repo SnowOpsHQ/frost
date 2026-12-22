@@ -65,6 +65,9 @@ Phase 1 usable-browser gaps. Each scenario maps to one named test.
   direction; within `ZOOM_TOLERANCE` of one counts as that one), clamped at both ends; reset is `DEFAULT_ZOOM`.
 
 ## Controller (`apps/desktop/src/main/browser/__tests__/controller.test.ts`, "page commands")
+- **Scenario: zoom-ends-by-the-status-bar-tolerance** (`palette/__tests__/builtins.test.ts`) — `zoomMoves(factor, direction)`: whether
+  `stepZoom` leaves the shown level. The Status Bar's steps and the palette's zoom commands go by it, so neither
+  offers a step, or its undo, that would move nothing.
 - **Scenario: page-commands-act-on-active-tab** — `runPageCommand`: reload → `reload()`, hard
   reload → `reloadIgnoringCache()`, back / forward → `navigationHistory.goBack/goForward` (only
   when possible), stop → `stop()` only while loading and not fullscreen; all on the active tab only,

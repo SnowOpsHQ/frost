@@ -141,7 +141,7 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 
 ## Router (`packages/ipc-contract/src/__tests__/checks-router.test.ts`)
 - `checks-procedures-enforce-sender` — every `checks.*` procedure rejects a foreign sender before the service.
-- `checks-inputs-validated` — tab ids, versions and check kinds are validated; extra keys refused.
+- `checks-inputs-validated` — the page a check is for (`page-ref.feature.md`), tab ids, versions and check kinds are validated; extra keys refused.
 - `checks-without-service-fail-closed` — no service: a masked internal error.
 - `checks-watch-long-polls` — answers at once when newer, else on the next push.
 

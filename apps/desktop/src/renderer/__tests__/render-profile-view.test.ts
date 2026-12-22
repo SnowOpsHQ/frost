@@ -19,10 +19,10 @@ describe('render-profile view', () => {
   test('render-profile-view', () => {
     expect(badgeLabel(state())).toBe('Render profile: Phone 412×915 · Googlebot smartphone');
     expect(badgeLabel(state({ source: 'site', pinned: true }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone (pinned to this site)');
-    // The badge's name says what its edge does: needs a reload (dashed), not applied (solid; failed wins).
+    // The badge's name says what its edge does: needs a reload (dashed), unconfirmed (solid; failed wins).
     expect(badgeLabel(state({ needsReload: true }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone · Reload to apply');
-    expect(badgeLabel(state({ status: 'failed' }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone · not applied');
-    expect(badgeLabel(state({ status: 'failed', needsReload: true, source: 'site', pinned: true }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone (pinned to this site) · not applied');
+    expect(badgeLabel(state({ status: 'failed' }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone · unconfirmed');
+    expect(badgeLabel(state({ status: 'failed', needsReload: true, source: 'site', pinned: true }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone (pinned to this site) · unconfirmed');
   });
 
   test('outline-follows-the-fit', () => {
@@ -71,7 +71,7 @@ describe('tab overrides failure', () => {
   test('tab-overrides-failure-shown', () => {
     const cookies = { ...DEFAULT_TAB_OVERRIDES, cookiesDisabled: true };
     expect(overridesChipText(cookies, 'applying')).toBe('Cookies off');
-    expect(overridesChipText(cookies, 'failed')).toBe('Cookies off · not applied');
+    expect(overridesChipText(cookies, 'failed')).toBe('Cookies off · unconfirmed');
     expect(overridesChipText(DEFAULT_TAB_OVERRIDES, 'failed')).toBeNull();
     expect(overridesFailedNote(cookies, 'failed')).toBe(TAB_OVERRIDES_FAILED_NOTE);
     expect(overridesFailedNote(cookies, 'active')).toBeNull();

@@ -90,6 +90,25 @@ test('status-bar-messages', () => {
   expect(host.querySelector('.status-text')).toBeNull();
 });
 
+test('status-bar-keeps-focus', async () => {
+  // A load, a message, a tab without a page or without render changes: each takes its groups away.
+  const summary = { auditSummary: audited(1, 0) };
+  const pretends = { tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cssDisabled: true } };
+  for (const [button, next] of [
+    [() => findings()[0]!, { loading: true }],
+    [() => byId('status-rerun')!, { crashed: true }],
+    [() => byId('status-render-profile')!, { tabOverrides: DEFAULT_TAB_OVERRIDES }],
+    [() => byId('status-render-profile')!, { fullscreen: 'full' }],
+    [() => host.querySelector<HTMLElement>('button[aria-label="Zoom in"]')!, { url: '' }],
+  ] as const) {
+    show({ ...summary, ...pretends });
+    button().focus();
+    expect(document.activeElement).toBe(button());
+    await act(async () => void show({ ...summary, ...pretends, ...next } as Partial<TabState>));
+    expect(document.activeElement, JSON.stringify(next)).toBe(byId('status-devtools'));
+  }
+});
+
 test('status-bar-devtools-switch', () => {
   const asked = vi.fn();
   const stop = onDevtoolsRequest(asked);

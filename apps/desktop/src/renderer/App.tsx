@@ -19,6 +19,7 @@ import { usePing } from './hooks/usePing';
 import { useSeoAudit } from './hooks/useSeoAudit';
 import { useSidebarOpen } from './hooks/useSidebarOpen';
 import { SettingsSlot } from './settings-view';
+import type { TabState } from '@app/specs/browser.spec';
 import type { PanelJump } from './palette/registry';
 import { Projects } from './components/changes/Projects';
 import { useProjectsSheet } from './components/changes/projects-sheet';
@@ -51,6 +52,7 @@ import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 
 // Agent streaming updates App frequently. The SEO Sheet has independent inputs.
 const SeoSidebar = memo(Sidebar);
+const NO_TABS: readonly TabState[] = [];
 
 export function App() {
   const state = useBrowserState();
@@ -62,7 +64,7 @@ export function App() {
   const [sidebarOpen, setSidebarOpen, toggleSidebar, folded] = useSidebarOpen(state?.toggleSidebarSeq, agent.open);
   const [quickOpen, setQuickOpen] = useState(0);
   const openPalette = useCallback(() => setQuickOpen((seq) => seq + 1), []);
-  const audit = useSeoAudit(tab);
+  const { shown: audit, current: currentAudit } = useSeoAudit(tab);
   useEffect(() => {
     if (audit?.status === 'ready') hideStartHint();
   }, [audit?.status]);
@@ -101,7 +103,7 @@ export function App() {
               <RenderNotes tab={tab} notes={notes} />
               {/* The palette's sheet and the History sheet sit above the page area, never under the tab's view (`command-palette.spec.ts`). */}
               <div className="page-column" data-history={historyOpen ? 'open' : undefined}>
-                <CommandPalette quickOpen={quickOpen} state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
+                <CommandPalette quickOpen={quickOpen} state={state} tab={tab} audit={empty ? null : currentAudit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
                 {historyOpen ? <HistoryView onClose={closeHistory} /> : null}
                 {projectsOpen ? <Projects tab={tab} onClose={closeProjects} /> : null}
                 <ScreenshotEditorSheet historySeq={state?.historyViewSeq} onOpen={closeHistory} />
@@ -118,7 +120,7 @@ export function App() {
               </div>
             </div>
           </div>
-          <AgentPanel tab={tab} agent={agent} />
+          <AgentPanel tab={tab} tabs={state?.tabs ?? NO_TABS} agent={agent} />
         </div>
         {/* The SEO devtools drawer (`devtools.feature.md`): a band under the workspace, which shrinks above it. */}
         <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={openPanel} onOpenChange={setDevtoolsOpen} />

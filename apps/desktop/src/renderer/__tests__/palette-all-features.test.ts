@@ -103,6 +103,30 @@ describe('palette actions of every feature', () => {
     expect(labels).toEqual(expect.arrayContaining(['Ask AI engines…', 'Show AI answers']));
   });
 
+  test('palette-descriptions-stay-within-the-code', () => {
+    const active = tab();
+    const ctx: PaletteContext = { state: { version: 1, tabs: [active], activeTabId: active.id } as unknown as BrowserState, tab: active, audit: READY, sidebarOpen: true, chrome: { openPanel: vi.fn(), setSidebarOpen: vi.fn() } };
+    const every = everySource().flatMap((source) => (typeof source === 'function' ? source(ctx) : [source]));
+    const text = (id: string) => {
+      const { description } = every.find((action) => action.id === id)!;
+      return typeof description === 'function' ? description(ctx) : description;
+    };
+    // `clearRenderProfile` leaves the tab's overrides on; a tab's own profile wins over a pin.
+    expect(text('render.reset')).toMatch(/CSS, cookies and location settings stay\.$/);
+    // It reloads a page that loaded under the profile (`render-profile.ts`, `clear`); the chrome can't tell which one did.
+    expect(text('render.reset')).toMatch(/A page loaded with them reloads, so text you typed may be lost\./);
+    // Every command that loads the page again, leaves it or closes it says what can go with it.
+    for (const id of ['render.reset', 'page.reload', 'page.hard-reload', 'page.back', 'page.forward', 'tab.close']) expect(text(id), id).toMatch(/text you typed.* may be lost/i);
+    // Setting a profile reloads nothing by itself.
+    expect(text('render.quick.no-javascript')).toMatch(/A page already open may need a reload\.$/);
+    expect(text('render.pin')).toMatch(/tabs that have no render profile of their own/);
+    // A stored answer for the same page is shown without a request (`aiChecks.checkNow`).
+    expect(text('ai-checks.check-page')).toMatch(/unless it already has an answer for the page as it is/);
+    // frost knows the proxy, not where it is; tabs of the same location share their storage.
+    const [location] = every.filter((action) => action.id.startsWith('location.new-tab.')).map((action) => text(action.id));
+    expect(location).toBe('Opens an empty tab that loads pages through this location’s proxy, apart from your ordinary tabs.');
+  });
+
   test('palette-every-command-says-what-it-does', () => {
     const active = tab();
     const ctx: PaletteContext = { state: { version: 1, tabs: [active], activeTabId: active.id } as unknown as BrowserState, tab: active, audit: READY, sidebarOpen: true, chrome: { openPanel: vi.fn(), setSidebarOpen: vi.fn() } };

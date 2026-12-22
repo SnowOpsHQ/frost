@@ -11,13 +11,13 @@ import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import {
   UPDATE_BAR_LABELS,
   UPDATE_DOWNLOADS_DIR,
-  UPDATE_ERROR_MESSAGES,
   UPDATE_FEED_SWITCH,
   UPDATE_PARTITION,
   UPDATE_PREFS_FILE,
   UPDATE_PUBLIC_KEY_SWITCH,
   UPDATE_REQUIRED_TEXT,
   UPDATE_TEST_CERT_SWITCH,
+  updateErrorText,
   updateReadyManualText,
   updateUserAgent,
 } from '@app/specs/update-client.spec';
@@ -293,6 +293,22 @@ test('update-available-download-verify-show', async () => {
   await expect(slot()).toHaveAttribute('data-update-status', 'ready');
 });
 
+test('update-notice-keeps-focus-e2e', async () => {
+  serveOffer();
+  feed.route('/frost-artifact', { body: BYTES });
+  await launch();
+  await checkAndSeeOffer();
+  // Download from the keyboard: the button goes with the offer, focus stays in the notice, and Escape closes it.
+  await page.getByTestId('update-download').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('update-dismiss')).toBeFocused();
+  await expect(notice()).toHaveAttribute('data-kind', 'ready', { timeout: 30_000 });
+  await expect(page.getByTestId('update-dismiss')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(notice()).toHaveCount(0);
+  await expect(trigger()).toBeFocused();
+});
+
 test('no-silent-install', async () => {
   serveOffer();
   feed.route('/frost-artifact', { body: BYTES });
@@ -330,7 +346,7 @@ test('tampered-artifact-shows-error', async () => {
   await checkAndSeeOffer();
   await page.getByTestId('update-download').click();
   await expect(notice()).toHaveAttribute('data-kind', 'error', { timeout: 30_000 });
-  await expect(page.getByTestId('update-text')).toHaveText(UPDATE_ERROR_MESSAGES['hash-mismatch']);
+  await expect(page.getByTestId('update-text')).toHaveText(updateErrorText({ reason: 'hash-mismatch', deleted: true }));
   await expect(page.getByTestId('update-step-check')).toHaveAttribute('data-state', 'failed');
   await expect(page.getByTestId('update-show-file')).toHaveCount(0);
   // No file is left: neither the partial nor a "verified" one.

@@ -6,6 +6,7 @@ import type { IntentAnswer } from '@app/specs/intent-classifier.spec';
 import { PROBE_DISCLOSURE, type ProbeAgentId } from '@app/specs/visibility-probes.spec';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { serpActions, useIntentState, useProbes } from '../../hooks/useSerp';
 import { RobotIcon, SearchIcon, StopIcon, WarningGlyph } from '../../icons';
 import { intentChip } from '../../serp-view';
@@ -181,7 +182,7 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
             onClick={() => {
               const tabId = tab.id;
               setRefusedTab(null);
-              void serpActions.runProbes(tabId).then((started) => {
+              void serpActions.runProbes(pageRefOf(tab)).then((started) => {
                 if (!started) setRefusedTab(tabId);
               });
             }}

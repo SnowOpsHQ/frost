@@ -19,6 +19,10 @@ export interface AiChecksService {
    * answer is the mode in effect afterwards (still `off` when the dialog was cancelled).
    */
   setMode(mode: AiCheckMode): Promise<AiCheckMode>;
-  /** "Check this page" (`again`: "Check again"): `true` when a check runs or waits for its turn now. */
-  checkNow(tabId: number, again: boolean): Promise<boolean>;
+  /**
+   * "Check this page" (`again`: "Check again"): `true` when a check runs or waits for its turn now.
+   * `still` says whether the tab still shows the page the user asked about: asked after any wait, right
+   * before the page is taken; `false` checks nothing.
+   */
+  checkNow(tabId: number, again: boolean, still: () => boolean): Promise<boolean>;
 }

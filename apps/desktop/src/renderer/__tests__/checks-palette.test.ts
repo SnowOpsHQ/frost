@@ -39,10 +39,10 @@ describe('checks palette actions', () => {
     // The palette says the sites can see the requests, as every check surface does.
     for (const id of ['checks.links', 'checks.sitemaps']) expect(get(id).detail?.(ctx)).toBe(CHECKS_PALETTE_DETAIL);
     await expect(get('checks.links').run(ctx)).resolves.toBe('Checking links');
-    expect(chrome.openPanel).toHaveBeenLastCalledWith('links');
-    expect(api.checkLinks).toHaveBeenCalledWith(3);
+    expect(chrome.openPanel).toHaveBeenLastCalledWith('links', { focus: true });
+    expect(api.checkLinks).toHaveBeenCalledWith({ tabId: 3, documentSeq: 1, url: URL_A });
     await expect(get('checks.sitemaps').run(ctx)).resolves.toBe('The sitemap check could not start');
-    expect(chrome.openPanel).toHaveBeenLastCalledWith('indexability');
+    expect(chrome.openPanel).toHaveBeenLastCalledWith('indexability', { focus: true });
 
     // hreflang needs annotations; Stop needs a running link check.
     const running: ChecksState = { version: 1, tabId: 3, url: URL_A, links: { ...IDLE_LINK_RUN, status: 'running' }, sitemaps: IDLE_SITEMAP_RUN, hreflang: IDLE_HREFLANG_RUN };

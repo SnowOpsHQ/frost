@@ -927,6 +927,13 @@ input {
   white-space: nowrap;
 }
 
+/* Beside the render chip a message has only the room the chip leaves, a few characters at least: it gives
+   way first, then the chip's text does. */
+.status-text:has(+ .status-render-profile) {
+  flex: 1 1 48px;
+  min-width: 48px;
+}
+
 .connection {
   display: inline-flex;
   align-items: center;
@@ -6141,16 +6148,19 @@ input {
 /* The status bar's render chip (render-profile.feature.md, The status bar's render chip): an --h-badge pill,
    --accent on --accent-soft, that counts what the tab changes. Its text truncates with an ellipsis (its title
    holds the whole) and the icon, what is still to do and the pin mark never do, so it shrinks and never widens
-   the status bar; squeezed under those fixed parts it clips them at its own edge, never over its neighbour. A
+   the status bar, and never under those parts (its min-content). A
    button that toggles the notes row: hovered --bg-hover over the tint (plain text, in HTML fullscreen, has no
    hover), focused --focus-ring (the ring's lowest pixel falls outside the window: the bar leaves 3px under the
    chip), pressed (the row open) a Highlight edge under forced colours. The transparent border is that edge. */
 .status-render-profile {
-  display: flex;
+  display: grid;
   flex: 0 1 auto;
+  grid-auto-flow: column;
+  /* The icon, the text (its column may shrink to 24px, so min-content below holds no more of it), the marks. */
+  grid-template-columns: auto minmax(24px, auto);
   align-items: center;
   gap: var(--space-1);
-  min-width: 0;
+  min-width: min-content;
   height: var(--h-badge);
   margin-left: auto;
   padding: 0 calc(var(--space-3) - 1px);
@@ -7822,28 +7832,30 @@ input {
 }
 
 /* The state checks sit in :where(), so a hover adds no weight over the focus rule below. */
-.update-button:hover:where(:not(:disabled)) {
+.update-button:hover:where(:not(:disabled, [aria-disabled='true'])) {
   box-shadow:
     inset 0 0 0 var(--h-chip) var(--bg-hover),
     var(--e-raised);
 }
 
-.update-primary:hover:where(:not(:disabled)) {
+.update-primary:hover:where(:not(:disabled, [aria-disabled='true'])) {
   background: var(--accent-hover);
   box-shadow: none;
 }
 
-.update-quiet:hover:where(:not(:disabled)) {
+.update-quiet:hover:where(:not(:disabled, [aria-disabled='true'])) {
   background: var(--bg-hover);
   box-shadow: none;
 }
 
-.update-button:active:where(:not(:disabled)) {
+.update-button:active:where(:not(:disabled, [aria-disabled='true'])) {
   transform: translateY(1px);
 }
 
-/* While its step runs: --text-faint on --bg-subtle with no shadow (it faded), primary or not. */
-.update-button:disabled {
+/* While its step runs: --text-faint on --bg-subtle with no shadow (it faded), primary or not. The ones that
+   stay are only guarded (aria-disabled), so keyboard focus is not lost. */
+.update-button:disabled,
+.update-button[aria-disabled='true'] {
   background: var(--bg-subtle);
   box-shadow: none;
   color: var(--text-faint);
@@ -7885,7 +7897,8 @@ input {
 
 /* Forced colours replace the colours that say disabled (FORCED_COLOURS_BUSY). */
 @media (forced-colors: active) {
-  .update-button:disabled {
+  .update-button:disabled,
+  .update-button[aria-disabled='true'] {
     border-color: GrayText;
     color: GrayText;
   }

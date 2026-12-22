@@ -163,7 +163,7 @@ describe('open in', () => {
     for (const host of ['router.localdomain', 'api.test', 'x.invalid', 'abcdefghijklmnop.onion', 'shop.example']) expect(isPublicHost(host), host).toBe(false);
   });
 
-  test('open-in-rejects-malformed-templates', () => {
+  test('open-in-rejects-malformed-templates', async () => {
     const good: OpenInTemplate = { id: 'probe', label: 'Probe', keywords: [], origin: 'https://tool.example.com', path: '/check', urlParam: 'url', params: {} };
     expect(openInUrl(good, PAGE)).toMatch(/^https:\/\/tool\.example\.com\/check\?url=/);
     const malformed: OpenInTemplate[] = [
@@ -189,7 +189,7 @@ describe('open in', () => {
     expect(sendsQuery('http://localhost/a?q=1')).toBe(false);
   });
 
-  test('open-in-backlink-entries-are-fixed-https-templates', () => {
+  test('open-in-backlink-entries-are-fixed-https-templates', async () => {
     // Decision 2: the vendors' public backlink pages, names only; Semrush is left out (its report needs a sign-in).
     const backlinks = OPEN_IN_TEMPLATES.filter((t) => t.id.startsWith('backlinks-'));
     expect(backlinks.map((t) => [t.id, t.origin, t.path, t.urlParam])).toEqual([
@@ -227,8 +227,10 @@ describe('open in', () => {
       expect(action.label).toBe(openInLabel(template));
       const step = action.confirm!(ctx)!;
       expect(step.message).toBe(OPEN_IN_CONSENT_MESSAGE.replace('{host}', new URL(template.origin).host));
-      step.accept();
-      expect(action.confirm!(ctx)).toBeNull();
+      await action.run(ctx, step);
+      // This page's address carries a query, so it asks again; one without does not.
+      expect(action.confirm!(ctx)).not.toBeNull();
+      expect(action.confirm!({ ...ctx, tab: { ...ctx.tab!, url: 'https://www.example.com/a' } })).toBeNull();
     }
   });
 });

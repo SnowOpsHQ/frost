@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { UPDATE_BAR_LABELS as labels, UPDATE_TRACK_LABEL } from '@app/specs/update-client.spec';
 import { requestHelpSheet, requestReleaseNotes } from '../help-palette';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { knownUpdate, updateActions, useUpdate } from '../hooks/useUpdate';
 import { AlertIcon, StopIcon } from '../icons';
 import { registerPaletteActions } from '../palette/registry';
@@ -52,6 +53,9 @@ export function UpdateNotice({ livePage, sheetOpen, openSheet }: {
   const view = updateBarView(state);
   const { slot, room } = useNoticeRoom(livePage && view.kind !== 'hidden');
   const trigger = useRef<HTMLButtonElement>(null);
+  // Main can take any of this away at any time (a download starts, a scheduled check hides it all): focus that
+  // was on it goes to the card's own button, else the trigger, else Settings under it, which is always there.
+  useFocusKept(slot, () => slot.current?.querySelector<HTMLElement>('.update-dismiss') ?? trigger.current ?? slot.current?.closest('.seo-rail')?.querySelector<HTMLElement>('.seo-rail-settings'));
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const visible = view.kind !== 'hidden';
   const expanded = visible && room !== 'rail' && !dismissed.has(view.key);
@@ -132,12 +136,14 @@ function NoticeContent({ view, track, bounded, onDismiss }: { readonly view: Not
         {view.kind === 'available' && view.requiredText && <p className="update-required" data-testid="update-required">{view.requiredText}</p>}
         {(view.kind === 'available' || view.kind === 'ready') && (
           <div className="update-actions">
+            {/* A key each: a button never turns into another action while it has focus. */}
             {view.kind === 'available' ? (
-              <button type="button" className="update-button update-primary" data-testid="update-download" disabled={busy} onClick={() => act(updateActions.download)}>
+              <button key="download" type="button" className="update-button update-primary" data-testid="update-download" aria-disabled={busy || undefined}
+                onClick={() => act(updateActions.download)}>
                 {labels.download}
               </button>
             ) : (
-              <button type="button" className="update-button update-primary" data-testid={view.canShowFile ? 'update-show-file' : 'update-restart'} disabled={busy} onClick={() => act(updateActions.install)}>
+              <button key={view.canShowFile ? 'show-file' : 'restart'} type="button" className="update-button update-primary" data-testid={view.canShowFile ? 'update-show-file' : 'update-restart'} aria-disabled={busy || undefined} onClick={() => act(updateActions.install)}>
                 {view.canShowFile ? labels.showFile : labels.restart}
               </button>
             )}

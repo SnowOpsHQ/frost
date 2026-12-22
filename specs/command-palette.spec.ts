@@ -14,7 +14,7 @@
  *   id: 'render.reset',                       // PALETTE_ACTION_ID_PATTERN, unique, stable (recents keep it)
  *   label: 'Reset the render profile',        // frost's own words, never page text
  *   group: 'page',                            // a PALETTE_GROUPS id
- *   description: 'Puts this tab back to the default rendering.', // what running it does; required, true on every platform and in every state it is offered in
+ *   description: 'Turns off this tab’s render profile.', // what running it does; required, true on every platform and in every state it is offered in
  *   keywords: ['emulation', 'device'],        // extra words the search matches
  *   available: (ctx) => ctx.tab?.url !== '',  // from ctx (tab / state / audit / sidebarOpen); other inputs: see below
  *   run: (ctx) => actions.clearRenderProfile(ctx.tab!.id).then(() => 'Render profile reset'),
@@ -140,6 +140,10 @@ export const PALETTE_DETAIL_MAX_CHARS = 120;
 export const PALETTE_STATUS_MS = 2_400;
 /** What the status line says when a handler threw or its IPC failed. */
 export const PALETTE_FAILED_MESSAGE = 'That command didn’t run' as const;
+/** What it says when an action's question closed because the tab, its document or its URL changed under it. */
+export const PALETTE_CONFIRM_STALE_MESSAGE = 'The page changed, so nothing was sent' as const;
+/** The key hint while the preview pane holds more than it shows (Alt with ↑ or ↓ scrolls it). */
+export const PALETTE_SCROLL_HINT = 'to scroll the preview' as const;
 
 /** What the list says when nothing matches the query. */
 export const PALETTE_EMPTY_MESSAGE = 'No matching commands' as const;
@@ -279,9 +283,15 @@ export const COPY_VALUE_MAX_CHARS = 1_000_000;
  * descriptions of what the tool does, followed by the host the URL goes to (`openInLabel`: `Rich
  * results test — search.google.com`), so the destination is matched, highlighted and read out.
  *
- * Main builds and opens it (`browser.openTool({ tool })`, `enforceSender` first): from the table and
- * the active tab's own URL, never a URL the chrome sends. Main refuses (`OPEN_TOOL_REFUSALS`) when
- * the active tab shows no web page (`no-page`), its URL cannot be sent (`not-public`), its
+ * Main builds and opens it (`browser.openTool({ tool, page, queryShown })`, `enforceSender` first): from
+ * the table and the active tab's own URL, never a URL the chrome sends. `page` is the page the user was
+ * asked about (`PageRef`, `page-ref.spec.ts`), which main only compares with the one the active tab shows
+ * now; `queryShown` says whether the question carried `OPEN_IN_QUERY_NOTE`. Main refuses
+ * (`OPEN_TOOL_REFUSALS`) when the active tab shows no web page (`no-page`), its URL cannot be sent
+ * (`not-public`), it is not that page any more (`page-changed`: another tab, a new document or another
+ * address to send, so a private query added after the question never goes out unasked), its address has a
+ * query string and `queryShown` is false (`query-not-shown`: main reads the address itself, so a mistake
+ * in the chrome never sends a query the user was not told about), its
  * main-frame response came from a private, loopback or otherwise non-public IP address
  * (`private-address`: the webRequest `ip` main recorded for the document; a public name can resolve
  * to a LAN address), or no tab opened (`not-opened`: the tab limit). With no recorded address (a
@@ -290,11 +300,16 @@ export const COPY_VALUE_MAX_CHARS = 1_000_000;
  *
  * Before the first use of each destination host the palette asks, as an inline step (never a
  * native dialog): `OPEN_IN_CONSENT_MESSAGE`, plus `OPEN_IN_QUERY_NOTE` when the page URL has a
- * query string. Confirming remembers the host in the chrome's own `localStorage`
+ * query string. **An address with a query string is asked about every time**, whatever was agreed to
+ * before: a query can hold a search, a session or a token, so a remembered yes covers addresses without
+ * one only. (A user name, a password and the fragment need no question: `pageUrlToSend` never sends
+ * them.) Confirming remembers the host in the chrome's own `localStorage`
  * (`OPEN_IN_CONSENT_STORAGE_KEY`, a JSON array of hosts, at most `OPEN_IN_CONSENT_MAX`); it is a
  * preference, so Clear Browsing Data (which clears the browse partition) leaves it. Going back
- * (Esc, "Back") returns to the list and sends nothing. A row whose page URL has a query string says
- * so in its detail line every time.
+ * (Esc, "Back") returns to the list and sends nothing. The question is about the page it was asked on:
+ * when the active tab, its document or its URL changes, the step closes and the palette says why
+ * (`PALETTE_CONFIRM_STALE_MESSAGE`). An answer is remembered only if a tool then opened. A row whose page
+ * URL has a query string says so in its detail line every time.
  */
 export const OPEN_IN_TEMPLATES = [
   {
@@ -401,11 +416,13 @@ export const OPEN_IN_CONFIRM_LABEL = 'Send and open' as const;
 export const OPEN_IN_BACK_LABEL = 'Back' as const;
 
 /** Why main did not open a tool (`browser.openTool`), and what the status line says. */
-export const OPEN_TOOL_REFUSALS = ['no-page', 'not-public', 'private-address', 'not-opened'] as const;
+export const OPEN_TOOL_REFUSALS = ['no-page', 'not-public', 'page-changed', 'query-not-shown', 'private-address', 'not-opened'] as const;
 export type OpenToolRefusal = (typeof OPEN_TOOL_REFUSALS)[number];
 export const OPEN_TOOL_REFUSAL_MESSAGES: Readonly<Record<OpenToolRefusal, string>> = {
   'no-page': 'Nothing sent: this tab shows no web page',
   'not-public': 'Nothing sent: this page’s address isn’t public',
+  'page-changed': 'Nothing sent: the page changed. Try again.',
+  'query-not-shown': 'Nothing sent: the address has a query string you weren’t asked about. Try again.',
   'private-address': 'Nothing sent: this page came from a private network address',
   'not-opened': 'Couldn’t open a tab',
 };

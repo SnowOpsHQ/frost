@@ -223,7 +223,10 @@ export type UpdateStatusKind = (typeof UPDATE_STATUS_KINDS)[number];
  *   redirect, too many redirects);
  * - `too-large`: the artifact is longer than its signed `size`;
  * - `size-mismatch`: it ended short of its signed `size`;
- * - `hash-mismatch`: its SHA-256 is not the signed one (the file is deleted);
+ * - `hash-mismatch`: the file failed its check: its SHA-256 is not the signed one after the download, or
+ *   staging read it again and found another size, too few bytes or another SHA-256 (the file is deleted,
+ *   and `deleted` says whether that worked);
+ * - `install-failed`: the file passed every check, and staging it failed after that;
  * - `insecure-redirect`: a redirect (or the URL itself) leaves `https:`;
  * - `private-address`: a hop's host is, or resolves to, a private address;
  * - `disk`: the file or the prefs could not be written;
@@ -273,6 +276,8 @@ export type UpdateStatus =
       readonly reason: UpdateErrorReason;
       /** The offered version, when a download failed. */
       readonly version?: string;
+      /** On `hash-mismatch`: whether main saw the file go. */
+      readonly deleted?: boolean;
     };
 
 /** What the chrome sees (`update.watch`, Task 5). */
@@ -348,15 +353,17 @@ export const UPDATE_STEP_NOTES = { check: 'Signed checksum', install: 'When you 
 
 /**
  * The step each error of an offered version (`UpdateStatus.version`) stopped at. The other errors, and
- * any error with no version, are about the feed or frost itself: no offer, so no track.
+ * any error with no version, are about the feed or frost itself: no offer, so no track. A step before it
+ * reads done, so each entry must prove those: a wrong size stops the download (`too-large` can be refused
+ * by its `Content-Length`, before a byte arrived), and only `install-failed` has passed the check.
  */
 export const UPDATE_ERROR_STEPS: Readonly<Partial<Record<UpdateErrorReason, UpdateStepId>>> = {
   'download-failed': 'download',
   'insecure-redirect': 'download',
   'private-address': 'download',
   disk: 'download',
-  'too-large': 'check',
-  'size-mismatch': 'check',
+  'too-large': 'download',
+  'size-mismatch': 'download',
   'hash-mismatch': 'check',
   'install-failed': 'install',
 };
@@ -375,23 +382,32 @@ export const updateReadyManualText = (version: string, fileName: string): string
 /** `ready` with `install: 'restart'`. */
 export const updateReadyRestartText = (version: string): string => `frost ${version} is ready. Restart to finish updating.`;
 
-/** The Update Notice’s line for each error (frost's own words; never a server's text). */
+/**
+ * The Update Notice’s line for each error (frost's own words; never a server's text). Each line is true
+ * of every way its reason comes about, and none says that a file was deleted: only main knows (`updateErrorText`).
+ */
 export const UPDATE_ERROR_MESSAGES: Readonly<Record<UpdateErrorReason, string>> = {
   'feed-unreachable': 'Couldn’t reach the update feed.',
   'feed-too-large': 'The update feed sent more than an update manifest can hold.',
-  'bad-envelope': 'The update feed’s signature didn’t verify, so it was ignored.',
+  'bad-envelope': 'The update feed’s answer couldn’t be verified, so it was ignored.',
   stale: 'The update offer has expired or isn’t valid yet.',
   'older-than-seen': 'The update feed offered an older release than one already seen, so it was ignored.',
   'install-failed': 'Couldn’t stage the update. Check again to download the manual installer.',
   'download-failed': 'The update couldn’t be downloaded.',
-  'too-large': 'The download was larger than signed, so it was discarded.',
-  'hash-mismatch': 'The download didn’t match its signed checksum, so it was deleted.',
-  'size-mismatch': 'The download ended short of its signed size, so it was discarded.',
-  'insecure-redirect': 'The update server redirected away from https, so the request was stopped.',
-  'private-address': 'The update server is on a private address, so the request was stopped.',
+  'too-large': 'The download is larger than its signed size, so it was stopped.',
+  'hash-mismatch': 'The update file failed its check against the signed release, so it wasn’t used.',
+  'size-mismatch': 'The download ended short of its signed size, so it wasn’t used.',
+  'insecure-redirect': 'The update led to an address without https, so the request was stopped.',
+  'private-address': 'The update led to a private address, so the request was stopped.',
   disk: 'The update couldn’t be saved to disk.',
   internal: 'Something went wrong with the update.',
 };
+/** Said after the line of a file that failed its check: "deleted" only once main saw it go. */
+export const UPDATE_FILE_DELETED_TEXT = 'It was deleted.';
+export const UPDATE_FILE_LEFT_TEXT = 'It may still be on this computer.';
+/** The whole line for an error status. */
+export const updateErrorText = ({ reason, deleted }: { readonly reason: UpdateErrorReason; readonly deleted?: boolean }): string =>
+  deleted === undefined ? UPDATE_ERROR_MESSAGES[reason] : `${UPDATE_ERROR_MESSAGES[reason]} ${deleted ? UPDATE_FILE_DELETED_TEXT : UPDATE_FILE_LEFT_TEXT}`;
 
 /**
  * The command palette's update actions (group `browser`): "Check for Updates", and one of "Turn

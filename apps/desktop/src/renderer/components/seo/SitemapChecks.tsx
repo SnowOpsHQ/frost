@@ -1,5 +1,6 @@
 import type { TabState } from '@app/specs/browser.spec';
 import { SITEMAP_ERROR_LABELS, type HreflangRunState, type SitemapFileReport, type SitemapRunState } from '@app/specs/seo-checks.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { reciprocityText, reciprocityTone } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
 import { GlobeIcon, SitemapIcon, StopIcon } from '../../icons';
@@ -52,7 +53,7 @@ export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly r
       </header>
       <ChecksNotice testId="seo-sitemap-checks-notice" />
       <div className="seo-panel-tools">
-        <StartStop running={running} done={checked} start={() => void checksActions.checkSitemaps(tab.id)} stop={() => void checksActions.stop(tab.id, 'sitemaps')} label="Check sitemaps" testId="seo-sitemap-checks" />
+        <StartStop running={running} done={checked} start={() => void checksActions.checkSitemaps(pageRefOf(tab))} stop={() => void checksActions.stop(tab.id, 'sitemaps')} label="Check sitemaps" testId="seo-sitemap-checks" />
       </div>
       {!checked ? (
         <p className="seo-empty-line">Follows sitemap indexes to check whether this page is listed.</p>
@@ -137,7 +138,7 @@ export function HreflangChecks({ tab, run }: { readonly tab: TabState; readonly 
             <span>Stop</span>
           </button>
         ) : (
-          <button type="button" className="seo-toggle seo-checks-start" data-testid="seo-hreflang-checks-start" onClick={() => void checksActions.checkHreflang(tab.id)}>
+          <button type="button" className="seo-toggle seo-checks-start" data-testid="seo-hreflang-checks-start" onClick={() => void checksActions.checkHreflang(pageRefOf(tab))}>
             <GlobeIcon />
             <span>{checked ? 'Check again' : 'Check return links'}</span>
           </button>

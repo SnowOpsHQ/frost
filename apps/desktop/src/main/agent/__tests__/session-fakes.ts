@@ -1,6 +1,7 @@
 // Fakes for the session manager's tests (no Electron, no network): the real host, key store,
 // settings, grants and approval broker from `createAgent`, over a fake utility process that runs
 // the real runtime in this process with the e2e seam's scripted model, and a scripted tool runner.
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import type { AiSearchContext } from '@app/specs/ai-search.spec';
 import { vi } from 'vitest';
 import type { SkillRegistry } from '@app/ai-skills/skills';
@@ -123,7 +124,7 @@ export async function setupSession(
     grants: agent.grants,
     start: () => agent.start(),
     activeTabId: () => TAB,
-    tabPage: (tabId) => (tabId === TAB ? { url: tab.url, title: tab.title } : null),
+    tabPage: (tabId) => (tabId === TAB ? { url: tab.url, title: tab.title, documentSeq: 1 } : null),
     ...(options.skills ? { skills: options.skills } : {}),
     ...(options.data ?? {}),
     ...(options.now ? { now: options.now } : {}),
@@ -162,6 +163,8 @@ export async function setupSession(
     session,
     runner,
     tab,
+    /** The chat's page as the chrome names it when a skill is run on it. */
+    page: () => pageRefOf({ id: TAB, documentSeq: 1, url: tab.url ?? '' }),
     forks,
     logs,
     sent,

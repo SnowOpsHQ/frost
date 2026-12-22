@@ -647,6 +647,65 @@ describe('render profiles in the controller', () => {
     expect(tabState(id).renderProfile!.needsReload).toBe(true);
   });
 
+  test('load-error-keeps-the-offline-preset-it-failed-under', async () => {
+    const OFFLINE: RenderProfile = { ...DEFAULT_RENDER_PROFILE, network: 'offline' };
+    const { id, contents } = await openAt('https://a.example/');
+    const start = (url: string) => contents.emit('did-start-navigation', fakeEvent({ url, isMainFrame: true, isSameDocument: false }));
+    const fail = (url: string) => contents.emit('did-fail-load', fakeEvent(), -106, 'ERR_INTERNET_DISCONNECTED', url, true);
+    const recorded = () => tabState(id).error?.offlinePreset;
+    const NEXT = 'https://a.example/next';
+
+    // Failed under the preset; turning it off afterwards does not rewrite why.
+    controller.setRenderProfile(id, OFFLINE, false);
+    await settle();
+    start(NEXT);
+    fail(NEXT);
+    expect(recorded()).toBe(true);
+    expect(BrowserStateSchema.parse(controller.getState())).toEqual(controller.getState());
+    controller.clearRenderProfile(id);
+    await settle();
+    expect(recorded()).toBe(true);
+    // Failed without it; turning it on afterwards does not blame it.
+    start(NEXT);
+    fail(NEXT);
+    expect(recorded()).toBe(false);
+    controller.setRenderProfile(id, OFFLINE, false);
+    await settle();
+    expect(recorded()).toBe(false);
+    // Turned on, or off again, while the load ran: it was in effect for that load.
+    controller.clearRenderProfile(id);
+    await settle();
+    start(NEXT);
+    controller.setRenderProfile(id, OFFLINE, false);
+    controller.clearRenderProfile(id);
+    fail(NEXT);
+    expect(recorded()).toBe(true);
+    // Another network preset, or one that was never put into effect, is not Offline.
+    controller.setRenderProfile(id, { ...DEFAULT_RENDER_PROFILE, network: 'slow-3g' }, false);
+    await settle();
+    start(NEXT);
+    fail(NEXT);
+    expect(recorded()).toBe(false);
+    debuggers.get(contents)!.send.mockRejectedValueOnce(new Error('refused'));
+    controller.setRenderProfile(id, OFFLINE, false);
+    await settle();
+    expect(tabState(id).renderProfile!.status).toBe('failed');
+    start(NEXT);
+    fail(NEXT);
+    expect(recorded()).toBe(false);
+  });
+
+  test('load-error-keeps-the-offline-preset-it-failed-under: a pin of the site left behind', async () => {
+    // The tab goes back to its own site once the load failed, and that site's pin is Offline: not the load's.
+    const { id, contents } = await openAt('https://a.example/');
+    controller.setRenderProfile(id, { ...DEFAULT_RENDER_PROFILE, network: 'offline' }, true);
+    await settle();
+    contents.emit('did-start-navigation', fakeEvent({ url: 'https://b.example/', isMainFrame: true, isSameDocument: false }));
+    contents.emit('did-fail-load', fakeEvent(), -106, 'ERR_INTERNET_DISCONNECTED', 'https://b.example/', true);
+    expect(tabState(id).renderProfile!.profile.network).toBe('offline');
+    expect(tabState(id).error!.offlinePreset).toBe(false);
+  });
+
   test('load-carries-profile', async () => {
     // A profile set on an empty tab is dispatched when its view comes, before the first load starts.
     const id = activeId();
@@ -827,7 +886,7 @@ describe('render profiles in the controller', () => {
     controller.activateTab(id);
     controller.setRenderProfile(id, PHONE_BOT, false);
     await settle();
-    const result = controller.openTool('rich-results');
+    const result = controller.openTool('rich-results', { tabId: id, documentSeq: tabState(id).documentSeq, url: 'https://www.frost-tools.net/guide' }, false);
     expect(result.status).toBe('opened');
     await settle();
     expect(tabState((result as { tabId: number }).tabId).renderProfile).toBeNull();

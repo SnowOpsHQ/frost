@@ -64,7 +64,7 @@ export interface AgentServiceApp {
 
 /** The tab controller as the agent sees it: the page tools' calls, and each tab's URL. */
 export interface AgentServiceBrowser extends PageToolsBrowser {
-  getState(): { readonly activeTabId: number | null; readonly tabs: readonly { readonly id: number; readonly url: string; readonly title: string }[] };
+  getState(): { readonly activeTabId: number | null; readonly tabs: readonly { readonly id: number; readonly url: string; readonly title: string; readonly documentSeq: number }[] };
   /**
    * Called after each tab state change (`BrowserController.onStateChange`), so the attached tabs'
    * chips (Phase 11 Task 9) show a tab that closed or moved on. Optional (tests).
@@ -275,7 +275,8 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
       if (contents === undefined) return null;
       const url = contents.getURL();
       const title = contents.getTitle();
-      return { url: url === '' ? null : url, title: title === '' ? null : title };
+      const documentSeq = deps.browser.getState().tabs.find((tab) => tab.id === tabId)?.documentSeq ?? -1;
+      return { url: url === '' ? null : url, title: title === '' ? null : title, documentSeq };
     },
     skills: userSkills.registry,
     userSkills,

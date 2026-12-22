@@ -11,6 +11,7 @@ import type { AiCheckResult, AiChecksState, AiCheckView } from '@app/specs/ai-ch
 import { AI_CHECK_UNAVAILABLE, AI_CHECKS_COPY as COPY } from '@app/specs/ai-checks.spec';
 import { AGENT_MODEL_LABELS, AGENT_ROUTE_LABELS } from '@app/specs/agent-panel.spec';
 import type { AgentState } from '@app/specs/agent-session.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { PAGE_TYPE_LABELS } from '@app/specs/page-type.spec';
 import { TARGET_QUERY_MAX_CHARS } from '@app/specs/seo-content.spec';
@@ -73,7 +74,7 @@ const { rememberAiChecks, forgetAiChecks } = await import('../ai-checks-view');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const TAB = { id: 4, url: PAGE, title: 'Green tea', loading: false, error: null, crashed: false } as TabState;
+const TAB = { id: 4, url: PAGE, title: 'Green tea', documentSeq: 2, loading: false, error: null, crashed: false } as TabState;
 const MODEL = { route: 'byok-anthropic', modelId: 'anthropic/claude-sonnet-5-5' } as const;
 
 function result(output: Partial<AiCheckResult['output']> = {}, changes: Partial<AiCheckResult> = {}): AiCheckResult {
@@ -244,7 +245,7 @@ describe('AI checks: the Overview card and the Quality row', () => {
       expect(byTest('ai-checks-cost')!.textContent).toBe(COPY.cost.replace('{model}', AGENT_MODEL_LABELS[MODEL.modelId]).replace('{route}', AGENT_ROUTE_LABELS[MODEL.route]));
       expect(byTest('ai-checks-check')!.textContent).toBe(COPY.checkNow);
       await click(byTest('ai-checks-check'));
-      expect(callsTo('aiChecks.checkNow')).toEqual([{ tabId: TAB.id }]);
+      expect(callsTo('aiChecks.checkNow')).toEqual([{ page: pageRefOf(TAB) }]);
 
       // Queued, then checking.
       await push(aiState({ status: 'queued' }));
@@ -269,7 +270,7 @@ describe('AI checks: the Overview card and the Quality row', () => {
       expect(byTest('ai-cached')!.textContent).toBe(COPY.cached);
       expect(byTest('ai-checks-check')!.textContent).toBe(COPY.checkAgain);
       await click(byTest('ai-checks-check'));
-      expect(callsTo('aiChecks.checkNow')).toEqual([{ tabId: TAB.id }, { tabId: TAB.id, again: true }]);
+      expect(callsTo('aiChecks.checkNow')).toEqual([{ page: pageRefOf(TAB) }, { page: pageRefOf(TAB), again: true }]);
       // The model could not tell: said, not guessed.
       await push(aiState({ status: 'ready', result: result({ pageType: null, intent: null, quality: null, suggestedTarget: null }), cached: false }));
       expect(byTest('ai-intent')!.textContent).toBe(COPY.couldNotTell);
@@ -312,6 +313,17 @@ describe('AI checks: the Overview card and the Quality row', () => {
 
   // Phase 9 Task 12 (found end to end): a ChatGPT plan model is named as the account lists it, as the
   // Settings section's cost note names it, never by its raw id.
+  test('check-keeps-focus', async () => {
+    // The button goes while the check runs: focus stays on its card.
+    fake.state = aiState({ status: 'idle' });
+    await showCard();
+    byTest('ai-checks-check')!.focus();
+    await click(byTest('ai-checks-check'));
+    await push(aiState({ status: 'checking' }));
+    expect(byTest('ai-checks-check')).toBeNull();
+    expect(document.activeElement).toBe(byTest('ai-checks-card'));
+  });
+
   test('chatgpt-plan-model-named-from-the-account-list', async () => {
     const plan = { route: 'chatgpt', modelId: 'chatgpt/gpt-e2e' } as const;
     fake.agent = agentState({ setup: agentSetup({ route: 'chatgpt', modelId: plan.modelId, chatgpt: { account: { state: 'signed-in', acknowledged: true }, models: [{ id: plan.modelId, label: 'GPT E2E' }] } as never }) });
@@ -435,10 +447,10 @@ describe('AI checks: the Overview card and the Quality row', () => {
   });
 
   test('palette-check-and-change-mode', async () => {
-    const checks: number[] = [];
+    const checks: PageRef[] = [];
     const opened: string[] = [];
     const sources = aiChecksPaletteSources({
-      checkNow: async (tabId) => (checks.push(tabId), true),
+      checkNow: async (page) => (checks.push(page), true),
       openSettings: (section) => void opened.push(section),
     });
     const actions = sources.flatMap((source) => (typeof source === 'function' ? [] : [source]));
@@ -458,7 +470,7 @@ describe('AI checks: the Overview card and the Quality row', () => {
     expect(check.available!(ctx({ ...TAB, url: 'about:blank' }))).toBe(false);
     expect(check.available!(ctx(undefined))).toBe(false);
     await check.run(ctx(TAB));
-    expect(checks).toEqual([TAB.id]);
+    expect(checks).toEqual([pageRefOf(TAB)]);
     expect(openPanel).toHaveBeenCalledWith('overview', { focus: false });
     // "AI checks: change mode…" opens the Settings section (main's dialog guards turning them on).
     expect(mode.available?.(ctx(TAB)) ?? true).toBe(true);

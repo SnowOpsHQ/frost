@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATE_IDS } from './command-palette.spec';
 import { PAGE_COMMANDS } from './page-commands.spec';
 import { SeoAuditRefSchema } from './seo-snapshot.spec';
+import { PageRefSchema } from './page-ref.schema';
 
 /**
  * `seo.copyValue` input: the tab, the audit the chrome shows (`SeoAuditRefSchema`) and one
@@ -25,9 +26,15 @@ export const PageCommandInputSchema = z.strictObject({ command: z.enum(PAGE_COMM
 export type PageCommandInput = z.infer<typeof PageCommandInputSchema>;
 
 /**
- * `browser.openTool` input: one `OPEN_IN_TEMPLATES` id. Main builds the URL from the table and the
- * active tab's own URL (never a URL from the chrome) and refuses a page that came from a non-public
- * address (`OPEN_TOOL_REFUSALS`).
+ * `browser.openTool` input: one `OPEN_IN_TEMPLATES` id, the page the user agreed to send (`PageRef`), and
+ * whether the question said that its query string goes too. Main builds the URL from the table and the
+ * active tab's own URL (never a URL from the chrome: `page` is only compared) and refuses a page that is
+ * not that one any more, one with a query string the user was not told about, or one that came from a
+ * non-public address (`OPEN_TOOL_REFUSALS`).
  */
-export const OpenToolInputSchema = z.strictObject({ tool: z.enum(OPEN_IN_TEMPLATE_IDS) });
+export const OpenToolInputSchema = z.strictObject({
+  tool: z.enum(OPEN_IN_TEMPLATE_IDS),
+  page: PageRefSchema,
+  queryShown: z.boolean(),
+});
 export type OpenToolInput = z.infer<typeof OpenToolInputSchema>;

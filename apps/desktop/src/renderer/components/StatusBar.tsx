@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
-import { stepZoom, ZOOM_TOLERANCE } from '@app/specs/page-commands.spec';
+import { zoomMoves } from '@app/specs/page-commands.spec';
 import type { RenderNotesToggle } from '@app/specs/render-profile.spec';
 import { NOTICE_MESSAGES, UNRESPONSIVE_STATUS, type NoticeKind } from '@app/specs/tabs.spec';
+import { useFocusKept } from '../hooks/useFocusKept';
 import type { Connection } from '../hooks/usePing';
 import { auditTime, auditWords, severityCount } from '../audit-summary-view';
 import { requestDevtools } from '../devtools-palette';
@@ -79,8 +80,7 @@ function PageSecurity({ security }: { readonly security: 'secure' | 'insecure' }
 
 /** The page's zoom, a step down and a step up (`page-commands.feature.md`, Zoom). */
 function PageZoom({ zoom }: { readonly zoom: number }) {
-  const ends = (direction: 'in' | 'out') => Math.abs(stepZoom(zoom, direction) - zoom) <= ZOOM_TOLERANCE;
-  const [least, most] = [ends('out'), ends('in')];
+  const [least, most] = [!zoomMoves(zoom, 'out'), !zoomMoves(zoom, 'in')];
   return (
     <div className="status-group status-zoom" role="group" aria-label="Page zoom">
       <button type="button" aria-label="Zoom out" title="Zoom out" aria-disabled={least || undefined} onClick={() => void (least ? undefined : actions.pageCommand('zoom-out'))}>
@@ -114,6 +114,9 @@ export function StatusBar({
   readonly devtoolsOpen: boolean;
   readonly onOpenOverview: () => void;
 }) {
+  // Its groups and its chip come and go with the page: focus on one that goes moves to the switch that is always here.
+  const bar = useRef<HTMLElement>(null);
+  useFocusKept(bar, () => bar.current?.querySelector<HTMLElement>('.status-devtools'));
   const url = tab?.url ?? '';
   const host = hostOf(url);
   const security = tabSecurity(tab);
@@ -126,7 +129,7 @@ export function StatusBar({
   // No toggle in HTML fullscreen: the notes row is not rendered there, so there is nothing to control.
   const toggle = tab?.fullscreen === null ? notes : null;
   return (
-    <footer className="status-bar" data-testid="status-bar">
+    <footer ref={bar} className="status-bar" data-testid="status-bar">
       {notice !== null ? (
         <span className="status-text status-notice" data-testid="status-notice" role="status">
           {NOTICE_MESSAGES[notice]}

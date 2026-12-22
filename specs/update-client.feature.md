@@ -80,6 +80,8 @@ Manual recovery reveals a file. Restart is offered only after successful staging
   other entry in `updates/` (older versions) is removed.
 - **Scenario: rejects-hash-mismatch** — one byte different (same size): `hash-mismatch`, and
   neither the `.partial` nor a final file exists; an older ready version is kept.
+- **Scenario: deleted-only-when-removed** (also `client.test.ts`; not on Windows, not as root) — the folder of a file
+  that failed its check no longer lets it go: `deleted: false`, after the download and after staging's own check.
 - **Scenario: short-writes-are-completed** — a disk that writes fewer bytes than asked per call still
   gets every byte (the rest is written in further calls), so the file on disk is exactly what was
   hashed and counted; a write that reports no progress fails the download (`disk`), never a short
@@ -94,7 +96,8 @@ Manual recovery reveals a file. Restart is offered only after successful staging
   `idleMs` (`timeout` → `download-failed`).
 - **Scenario: prune-downloads** — `pruneDownloads(userData, keep)` removes every entry of
   `updates/` but `keep`'s (all for `null`); a missing directory is fine; a symbolic link in place
-  of `updates/` is left alone, and so is everything it points to.
+  of `updates/` is left alone, and so is everything it points to. It answers the versions it could not
+  remove, or `null` when it could not look.
 - **Scenario: download-stays-in-updates** — a version that is not `VERSION_PATTERN` (`../x`) writes
   nothing (`disk`); an `updates` directory, or a version directory, that is a symbolic link is
   refused (`disk`).
@@ -139,7 +142,7 @@ Manual recovery reveals a file. Restart is offered only after successful staging
   `download()` outside `available` is a no-op; with it: `downloading` (bytes, total), then `ready`
   with `install: 'manual'` and the file name (no path); `readyFile()` gives the verified path.
 - **Scenario: download-errors-shown** — a tampered artifact: `error` `hash-mismatch` with the
-  offered version, no file left, `readyFile()` `null`; an offer whose manifest expired since the
+  offered version and `deleted: true`, no file left, `readyFile()` `null`; an offer whose manifest expired since the
   check is `stale` and requests nothing.
 - **Scenario: stale-before-ready** — a manifest that expires while its artifact downloads: the
   verified file is deleted and the state is `error` `stale`, `readyFile()` `null`.
@@ -243,10 +246,21 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   (`UPDATE_TRACK_LABEL`) of Download, Check and the last step, `Restart` where frost stages updates
   (`canStage`, or `install: 'restart'`) and `Show file` where the user installs by hand. Under each, a
   short line: the size, the percentage while downloading, then Done; Signed checksum, then Verified
-  only once main reports `ready` (it checks the signed size and checksum before that); When you choose.
+  only once main reports `ready` or `install-failed` (both after every check of the signed size and checksum);
+  When you choose.
   One step is `aria-current="step"`. An error of an offered version marks the step it stopped at
-  Failed (`UPDATE_ERROR_STEPS`) and the ones after it stay to do; any other error has no track. Every
+  Failed (`UPDATE_ERROR_STEPS`) and the ones after it stay to do: a download refused for its size, perhaps
+  before a byte arrived, is never Done, and a file that no longer matches when staging reads it again is a
+  failed Check. Any other error has no track. Every
   state is said in words, never by colour alone.
+- **Scenario: update-notice-keeps-focus** (`update-notice.test.ts`) — a focused control of the notice that goes away,
+  for whatever reason, hands focus on (`useFocusKept`): to the notice's close button while the card is open (Download
+  goes with its offer, and Escape still closes the notice), else to its button in the SEO Rail, else, when a scheduled
+  check takes the whole notice, to the rail's Settings gear. Focus anywhere else is left alone. Each action is
+  its own button, so Download never turns into Show file under the focus (a quick download goes straight to `ready`). An
+  action that stays (Show file, Restart) is `aria-disabled` and guarded while it runs, never `disabled`. About
+  frost's Updates do the same: Skip and Release notes go with the offer, and focus goes to the main button, which
+  stays (`about-updates-keep-focus` in `about-view.test.ts`).
 - **Scenario: update-notice-release-notes** — with signed notes, Release notes opens About frost with
   them unfolded (plain text there, as before) and in view, also where Updates is below the version card in a
   narrow window (e2e `update-available-download-verify-show`). No notes, no button.
@@ -263,13 +277,19 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   element and a whole percentage, `0` for a zero total).
 - **Scenario: update-bar-ready** — `install: 'manual'`: `updateReadyManualText`, Show file
   (`update.install`) and Dismiss; `restart`: `updateReadyRestartText`, Restart to update and Dismiss.
-- **Scenario: update-bar-error** — `UPDATE_ERROR_MESSAGES[reason]` and Dismiss; a dismissal is keyed
+- **Scenario: update-error-says-only-what-main-knows** (`update-view.test.ts`) — a file that failed its check is said to
+  have failed it against the signed release: staging can stop at its size, before any digest, so no line names the
+  checksum. "It was deleted." is added only when main saw it go, else "It may still be on this computer.".
+- **Scenario: update-bar-error** — `updateErrorText(status)` and Dismiss; a dismissal is keyed
   by the state version the error came with, so the same error after a new check shows again, even
   when the chrome never saw the states in between.
 - **Scenario: update-palette** — with a feed: "Check for Updates" (answers what the check found:
   `updateAvailableText`, `UPDATE_PALETTE_MESSAGES.upToDate`, or the error's message) and "Turn
   Automatic Update Checks Off" while on, "…On" while off. Without a feed (`disabled`), or before the
-  first state, omit these update commands. About frost still shows version information.
+  first state, omit these update commands.
+- **Scenario: update-palette-says-what-automatic-checks-download** — where frost stages updates (`canStage`) a
+  scheduled check downloads by itself, so the descriptions say so; "Nothing is downloaded until you choose to"
+  is said only where that is true. About frost still shows version information.
 
 ### e2e (`apps/desktop/e2e/update.e2e.ts`)
 Against a TLS fake feed (`__tests__/fake-feed.ts` over Node `https` with a per-run self-signed
@@ -284,7 +304,7 @@ no automatic check runs mid-test); the check is the palette's "Check for Updates
 - **Scenario: no-silent-install** — with an offer on screen and time passing, the fake feed never
   sees an artifact request until Download is clicked.
 - **Scenario: tampered-artifact-shows-error** — an artifact one byte off: the Update Notice shows
-  `UPDATE_ERROR_MESSAGES['hash-mismatch']`, and no file is left in `updates/`.
+  `updateErrorText` of a deleted `hash-mismatch`, and no file is left in `updates/`.
 - **Scenario: feed-request-headers** — the manifest request Chromium sends carries only the
   allowlisted headers (`host`, `user-agent` = `updateUserAgent`, and Chromium's own `connection`,
   `accept-encoding`), no cookie, no referrer, nothing holding the install ID.

@@ -540,8 +540,9 @@ export const FORCED_COLOURS_BUSY = [
     element: ['.panel-button', '.panel-button-primary', ".panel-button[aria-disabled='true']"],
     why: 'the crawl sheet\'s Start crawl and AI answers\' Ask while their run is under way (aria-disabled primary buttons)',
   },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], why: 'About frost’s Skip this version while its step runs' },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], why: 'the update notice\'s Download or Show file while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', ".update-button[aria-disabled='true']"], why: 'About frost’s Skip this version while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', ".update-button[aria-disabled='true']"], why: 'the update notice\'s Download or Show file while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], why: 'About frost’s Check for Updates in a build without updates' },
   { stylesheet: 'floating/floating.css', element: ['.find-tool', ".find-tool[aria-disabled='true']"], why: 'the find bar\'s Previous and Next with no match' },
   { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], why: 'a DevTools drawer button with nothing to act on' },
   { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']"], why: 'the Issues details\' Previous or Next at an end of the list (aria-disabled, still focusable)' },
@@ -1630,7 +1631,7 @@ export const CONTRAST_PAIRS = [
     bg: '--danger-soft',
     over: '--bg-window',
     min: 4.5,
-    why: `${INK}: the status bar's render chip when a change was not applied (11.5px), --danger-soft over --bg-window`,
+    why: `${INK}: the status bar's render chip when a change is unconfirmed (11.5px), --danger-soft over --bg-window`,
   },
   // UI and graphics
   { fg: '--switch-off', bg: '--bg-surface', min: 3, why: '"--switch-off is a switch\'s off track (≥ 3:1 against its card)"' },
@@ -1834,15 +1835,15 @@ export interface TextColourRule extends LoadsBefore {
 }
 
 /** The update notice's buttons under the pointer (TEXT_COLOUR_RULES and FOCUS_RING_RULES). */
-const UPDATE_BUTTON_HOVER = '.update-button:hover:where(:not(:disabled))';
-const UPDATE_PRIMARY_HOVER = '.update-primary:hover:where(:not(:disabled))';
+const UPDATE_BUTTON_HOVER = ".update-button:hover:where(:not(:disabled, [aria-disabled='true']))";
+const UPDATE_PRIMARY_HOVER = ".update-primary:hover:where(:not(:disabled, [aria-disabled='true']))";
 const OK_TINT = '--ok as text on its own 14% tint is 2.82:1 in light (11px chips)';
 /** The address bar's render control (lane L5), hovered and focused; and the address bar with its input focused. */
 const RENDER_CONTROL_HOVER = '.render-control:hover';
 const RENDER_CONTROL_FOCUS = '.render-control:focus-visible';
 const RENDER_CONTROL_FOCUS_HOVER = '.render-control:focus-visible:hover';
 const ADDRESS_INPUT_FOCUSED = '.address:has(.address-input:focus)';
-const NOTES_BODY_FOCUSED = '.render-notes:has(> .render-notes-body:focus-visible)';
+const NOTES_FOCUSED = '.render-notes:focus-visible';
 
 /** A shared control's hover in `styles.css` (TEXT_COLOUR_RULES, FOCUS_RING_RULES and DISABLED_CONTROLS of the panel stylesheets). */
 const CHIP_HOVER = ".seo-chip-button:hover:where(:not(:disabled, [aria-pressed='true']))";
@@ -1914,7 +1915,7 @@ export const TEXT_COLOUR_RULES = [
     element: ['.status-render-profile', ".status-render-profile[data-status='failed']"],
     color: '--danger-ink',
     background: '--danger-soft',
-    why: 'the status bar\'s render chip when a change was not applied: --danger on its 14% tint over --bg-window is 3.33:1 (light); -ink on -soft is 5.30',
+    why: 'the status bar\'s render chip when a change is unconfirmed: --danger on its 14% tint over --bg-window is 3.33:1 (light); -ink on -soft is 5.30',
   },
   { stylesheet: 'styles.css', element: ['.seo-badge', ".seo-badge[data-severity='error']"], color: '--danger-ink', why: DANGER_TINT },
   // Schema's PR put the block status on the sheet's -soft fills (a badge), so the pair is -ink on -soft.
@@ -2015,7 +2016,7 @@ export const TEXT_COLOUR_RULES = [
   { stylesheet: 'render-notes.css', element: ['.render-notes'], color: '--text-muted', background: '--bg-surface', why: 'the render notes row: --text-muted on --bg-surface' },
   { stylesheet: 'styles.css', element: ['.status-render-profile'], color: '--accent', background: '--accent-soft', why: 'the status bar\'s render chip: --accent on --accent-soft' },
   { stylesheet: 'render-notes.css', element: ['.render-change-tag', ".render-change-tag[data-tone='warn']"], color: '--warn-ink', background: '--warn-soft', why: 'the notes row\'s "Not the real crawler" tag (11px): -ink on -soft' },
-  { stylesheet: 'render-notes.css', element: ['.render-change-tag', ".render-change-tag[data-tone='danger']"], color: '--danger-ink', background: '--danger-soft', why: 'the notes row\'s "not applied" tag (11px): -ink on -soft' },
+  { stylesheet: 'render-notes.css', element: ['.render-change-tag', ".render-change-tag[data-tone='danger']"], color: '--danger-ink', background: '--danger-soft', why: 'the notes row\'s "unconfirmed" tag (11px): -ink on -soft' },
   { stylesheet: 'render-notes.css', element: [".render-note[data-tone='danger']"], color: '--danger-ink', background: '--danger-soft', why: 'the notes row\'s failure notes: -ink on -soft' },
   { stylesheet: 'render-notes.css', element: ['.render-custom-error'], color: '--danger-ink', why: 'the custom field\'s error (12px) on the page sheet' },
   { stylesheet: 'devtools.css', element: ['.devtools-notice'], color: '--warn-ink', why: 'the DevTools drawer\'s notice (was --caution, 3.0:1 on the drawer in light)' },
@@ -2055,8 +2056,9 @@ export const TEXT_COLOUR_RULES = [
     unfaded: true,
     why: 'the crawl sheet\'s Start crawl and AI answers\' Ask while their run is under way (aria-disabled), hovered too',
   },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Skip this version while its step runs' },
-  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Download or Show file while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', ".update-button[aria-disabled='true']"], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Skip this version while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', ".update-button[aria-disabled='true']"], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'the update notice\'s Download or Show file while its step runs' },
+  { stylesheet: 'styles.css', element: ['.update-button', '.update-primary', '.update-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'About frost’s Check for Updates in a build without updates' },
   { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a DevTools drawer button with nothing to act on' },
   // Page Speed (Indexability, Page Speed and Compliance's PR): a band, a party and the measurement's
   // source are badges, -ink on -soft (they drew the tone on its tint: --ok 3.30:1 as text); the band is
@@ -2603,7 +2605,7 @@ export const STATE_EDGES = [
   },
   // Later states: the tab's render-profile badge. At rest no edge (Canvas under forced colours); a tab that
   // needs a reload a dashed --accent edge; a profile that failed a solid one (failed wins when both hold, as
-  // the status chip says "not applied" then). The edge lies on every tab state (TAB_STRIP: the active tab
+  // the status chip says "unconfirmed" then). The edge lies on every tab state (TAB_STRIP: the active tab
   // --bg-surface, a hovered one --bg-hover over the page header's --bg-sheet, an inactive one the header),
   // against the badge's own --accent-soft inside and the tab outside.
   {
@@ -2724,7 +2726,7 @@ const SEO_REF_HOVER = '.seo-ref-head:hover:where(:not(:disabled))';
 const SEO_ICON_ACTION_HOVER = '.seo-icon-action:hover:where(:not(:disabled))';
 const PANEL_BUTTON_HOVER = '.panel-button:hover:where(:not(:disabled))';
 const PANEL_PRIMARY_HOVER = '.panel-button-primary:hover:where(:not(:disabled))';
-const UPDATE_QUIET_HOVER = '.update-quiet:hover:where(:not(:disabled))';
+const UPDATE_QUIET_HOVER = ".update-quiet:hover:where(:not(:disabled, [aria-disabled='true']))";
 const FIND_TOOL_HOVER = ".find-tool:hover:where(:not([aria-disabled='true']))";
 const RENDER_CONTROL_ON_HOVER = ".render-control[data-state='on']:hover";
 const STATUS_CHIP_HOVER = ":where(button).status-render-profile:hover:where(:not([data-status='failed']))";
@@ -2903,9 +2905,9 @@ export const FOCUS_RING_RULES = [
   {
     stylesheet: 'styles.css',
     element: ['.status-render-profile', ".status-render-profile[data-status='failed']", '.status-render-profile:focus-visible'],
-    why: 'the status bar\'s render chip when a change was not applied, focused',
+    why: 'the status bar\'s render chip when a change is unconfirmed, focused',
   },
-  { stylesheet: 'render-notes.css', element: ['.render-notes', NOTES_BODY_FOCUSED], why: 'the render notes row, its cells focused to scroll them (the row draws the ring: they are inside its clip)' },
+  { stylesheet: 'render-notes.css', element: ['.render-notes', NOTES_FOCUSED], why: 'the render notes row, focused to scroll it' },
   { stylesheet: 'render-notes.css', element: ['.render-notes-limits', '.render-notes-limits:focus-visible'], why: 'the notes row\'s Limits and exceptions, focused' },
   { stylesheet: 'render-notes.css', element: ['.render-custom-input', '.render-custom-ua', '.render-custom-input:focus-visible'], why: 'the custom field\'s user agent, focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'render-notes.css', element: ['.render-custom-input', '.render-custom-labelled', '.render-custom-input:has(> .render-custom-number:focus)'], why: 'the custom field\'s latitude, longitude and accuracy, focused: the pill draws the ring around the label too' },

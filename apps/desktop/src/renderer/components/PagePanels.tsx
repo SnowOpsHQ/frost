@@ -2,8 +2,10 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { LOAD_PATH_LABEL, LOAD_STEP_LABELS, LOAD_STEP_STATE_LABELS, type LoadStep } from '@app/specs/browse-guard.spec';
 import { BackIcon, CheckIcon, CloseIcon, ForwardIcon, PageIcon, ReloadIcon, SearchIcon } from '../icons';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { actions } from '../ipc';
 import { crashView, loadErrorView, type PanelAction, type PathStep } from '../page-error';
+import { pageFocus } from '../page-focus';
 import '../page-fallback.css';
 import { RenderDeviceOutline } from './RenderProfile';
 import { StartView } from './StartView';
@@ -106,7 +108,6 @@ function CrashPanel({ tab }: { readonly tab: TabState }) {
   return (
     <section className="page-fallback" data-testid="page-crashed" data-error-class="crashed" aria-labelledby="page-crashed-title">
       <div className="page-fallback-body">
-        <LoadPath path={view.path} />
         <h1 className="page-fallback-title" id="page-crashed-title" data-testid="page-crashed-title">
           {view.title}
         </h1>
@@ -121,14 +122,18 @@ function CrashPanel({ tab }: { readonly tab: TabState }) {
 
 /** What fills the page area instead of the view: the crash or error panel, the start view, or nothing. */
 function PageContent({ tab, empty }: { readonly tab: TabState | undefined; readonly empty: boolean }) {
-  if (tab?.crashed) return <CrashPanel tab={tab} />;
-  if (tab?.error) return <ErrorPanel tab={{ ...tab, error: tab.error }} />;
+  // One panel per tab and failure: another failure's panel never takes over this one's buttons.
+  if (tab?.crashed) return <CrashPanel key={`${tab.id} crashed`} tab={tab} />;
+  if (tab?.error) return <ErrorPanel key={`${tab.id} ${tab.error.code} ${tab.error.url}`} tab={{ ...tab, error: tab.error }} />;
   return empty ? <StartView tabId={tab?.id} /> : null;
 }
 
 /** The area the tab's page view covers; its rectangle, and what of the chrome's lies over it, is reported to main on every change. */
 export function PageArea({ tab, empty }: { readonly tab: TabState | undefined; readonly empty: boolean }) {
   const area = useRef<HTMLElement>(null);
+  // A panel's button goes with the panel, or on its own: focus that was on it goes to the page, else to
+  // what is there now. Focus elsewhere is left alone.
+  useFocusKept(area, pageFocus);
   const report = useCallback(() => {
     const el = area.current;
     if (!el) return;

@@ -209,13 +209,13 @@ describe('render control', () => {
   test('overrides-failure-shown-without-a-profile', () => {
     const failed = tab({ tabOverrides: { ...DEFAULT_TAB_OVERRIDES, cookiesDisabled: true }, overridesStatus: 'failed' });
     control(failed);
-    expect(byId(IDS.control)!.getAttribute('aria-label')).toBe('Render profile: Cookies off · not applied');
+    expect(byId(IDS.control)!.getAttribute('aria-label')).toBe('Render profile: Cookies off · unconfirmed');
     expect(byId(IDS.control)!.getAttribute('data-state')).toBe('failed');
     expect(byId(IDS.status)!.textContent).toBe(RENDER_STATUS_TEXT.overridesFailed);
     act(() => root.render(createElement(RenderNotes, { tab: failed, notes: { ...closedNotes, open: true } })));
     expect(byId('render-note-overrides-failed')?.textContent).toBe(TAB_OVERRIDES_FAILED_NOTE);
     act(() => root.render(createElement(StatusRenderChip, { tab: failed, notes: null })));
-    expect(byId('status-render-profile')?.textContent).toBe('Cookies off· not applied');
+    expect(byId('status-render-profile')?.textContent).toBe('Cookies off· unconfirmed');
     expect(byId('status-render-profile')?.dataset.status).toBe('failed');
     expect(byId('status-render-profile')?.getAttribute('title')).toContain(TAB_OVERRIDES_FAILED_NOTE);
     // Applied (or still applying): no note, no suffix.
@@ -289,11 +289,11 @@ describe('status bar render chip', () => {
     expect(byId(IDS.notesLimits)!.getAttribute('aria-expanded')).toBe('false');
     row(tab({ renderProfile: profile() }));
     expect(byId(IDS.notesLimits)).toBeNull();
-    // A failure is said over the cells, not behind anything, and beside what failed.
+    // A failure is said over the cells, not behind anything, and the cells it may concern are unconfirmed.
     row(tab({ renderProfile: profile({ profile: googlebot }), tabOverrides: cookiesOff, overridesStatus: 'failed' }));
     expect(byId('render-note-overrides-failed')!.closest('[hidden]')).toBeNull();
-    expect(byId('render-change-cookies')?.textContent).toContain('not applied');
-    expect(byId('render-change-device')?.textContent).not.toContain('not applied');
+    expect(byId('render-change-cookies')?.textContent).toContain('unconfirmed');
+    expect(byId('render-change-device')?.textContent).not.toContain('unconfirmed');
     // Nothing changed: no row.
     row(tab());
     expect(byId(IDS.notes)).toBeNull();
@@ -306,10 +306,53 @@ describe('status bar render chip', () => {
       expect(byId(IDS.notesReload)).toBeNull();
     }
     row({ needsReload: true });
+    byId(IDS.notesReload)!.focus();
     act(() => byId(IDS.notesReload)!.click());
     expect(actions.reload).toHaveBeenCalledTimes(1);
-    // The button goes once the page has reloaded: focus does not go with it.
+  });
+
+  test('notes-row-keeps-focus', async () => {
+    const crawler = tab({ renderProfile: profile({ profile: googlebot, needsReload: true }) });
+    const show = (t: TabState | undefined, notes = openNotes, chip = true) =>
+      act(async () =>
+        root.render(
+          createElement(
+            Fragment,
+            null,
+            createElement(RenderControl, { tab: t }),
+            createElement(RenderNotes, { tab: t, notes }),
+            chip && t ? createElement(StatusRenderChip, { tab: t, notes: t.fullscreen === null ? notes : null }) : null,
+          ),
+        ),
+      );
+    // Reloaded, by this button or by any other way: the button goes, the row stays.
+    await show(crawler);
+    byId(IDS.notesReload)!.focus();
+    await show({ ...crawler, renderProfile: profile({ profile: googlebot }) });
+    expect(byId(IDS.notesReload)).toBeNull();
     expect(document.activeElement).toBe(byId(IDS.notesClose));
+    // The last change with a note goes: so does the disclosure.
+    byId(IDS.notesLimits)!.focus();
+    await show(tab({ renderProfile: profile() }));
+    expect(byId(IDS.notesLimits)).toBeNull();
+    expect(document.activeElement).toBe(byId(IDS.notesClose));
+    // Another tab: its own open row, else the chip that opens it, else the control.
+    await show({ ...crawler, id: 9 });
+    expect(document.activeElement).toBe(byId(IDS.notesClose));
+    await show(tab({ id: 10, renderProfile: profile() }), closedNotes);
+    expect(document.activeElement).toBe(byId('status-render-profile'));
+    for (const next of [tab(), tab({ ...crawler, fullscreen: 'full' }), undefined]) {
+      await show(crawler);
+      byId(IDS.notes)!.focus();
+      await show(next);
+      expect(byId(IDS.notes)).toBeNull();
+      expect(document.activeElement).toBe(byId(IDS.control));
+    }
+    // Focus elsewhere is left alone.
+    await show(crawler);
+    byId(IDS.control)!.focus();
+    await show(tab({ id: 11 }));
+    expect(document.activeElement).toBe(byId(IDS.control));
   });
 
   test('notes-close-button-closes-the-row', () => {
@@ -325,10 +368,10 @@ describe('status bar render chip', () => {
         ),
       ),
     );
-    // The row: shown while open, its cells scrollable by keyboard, its close button last.
+    // The row: shown while open, scrollable by keyboard, its close button last.
     const row = byId(IDS.notes)!;
     expect([row.id, row.hidden, row.getAttribute('aria-label')]).toEqual([RENDER_NOTES_ID, false, 'Render notes']);
-    expect(row.querySelector<HTMLElement>('.render-notes-body')!.tabIndex).toBe(0);
+    expect(row.tabIndex).toBe(0);
     const close = byId(IDS.notesClose)!;
     expect([close.tagName, close.getAttribute('aria-label'), [...row.querySelectorAll('button')].at(-1)]).toEqual(['BUTTON', RENDER_NOTES_CLOSE_LABEL, close]);
     act(() => close.click());
@@ -356,6 +399,31 @@ describe('custom field', () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
       el.dispatchEvent(new Event('input', { bubbles: true }));
     });
+
+  test('custom-field-keeps-focus', () => {
+    // It ends without Set, Cancel or Esc: focus that was in it goes to the control that opened it.
+    const [a, b] = [tab({ id: 4 }), tab({ id: 5 })];
+    let seq = 0;
+    for (const next of [stateOf([a, b], 5), stateOf([b], 5), stateOf([tab({ id: 4, fullscreen: 'full' }), b], 4)]) {
+      header(stateOf([a, b], 4));
+      seq += 1;
+      header(stateOf([a, b], 4, { kind: 'location', tabId: 4, seq }));
+      const city = byId(IDS.customField)!.querySelector<HTMLElement>('button')!;
+      city.focus();
+      header(next);
+      expect(byId(IDS.customField)).toBeNull();
+      expect(document.activeElement).toBe(byId(IDS.control));
+    }
+    // Focus that left the field first is left alone.
+    header(stateOf([a, b], 4));
+    header(stateOf([a, b], 4, { kind: 'location', tabId: 4, seq: seq + 1 }));
+    const other = host.appendChild(document.createElement('button'));
+    other.focus();
+    header(stateOf([a, b], 5));
+    expect(byId(IDS.customField)).toBeNull();
+    expect(document.activeElement).toBe(other);
+    other.remove();
+  });
 
   test('custom-field-set-cancel-escape', async () => {
     const a = tab({ id: 4 });

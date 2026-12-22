@@ -43,6 +43,13 @@ export type SeoUnavailableReason = (typeof SEO_UNAVAILABLE_REASONS)[number];
  */
 export const SEO_RERUNNABLE_REASONS: readonly SeoUnavailableReason[] = ['timeout', 'invalid-snapshot', 'extraction-failed', 'analysis-timeout', 'analysis-failed'];
 
+/**
+ * How long the chrome keeps showing an audit whose successor it is reading (`seo.getAudit`, ms): long enough
+ * that an ordinary read never blinks. After it, or once the read failed, the audit is `pending`; a failed read is
+ * asked again after as long.
+ */
+export const AUDIT_READ_GRACE_MS = 1_000;
+
 /** What the sidebar says for each reason (frost's own strings; page text is never part of them). */
 export const SEO_UNAVAILABLE_MESSAGES: Readonly<Record<SeoUnavailableReason, string>> = {
   'no-page': 'Only web pages (http and https) are audited.',

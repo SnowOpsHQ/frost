@@ -1,9 +1,10 @@
 import { TRPCError } from '@trpc/server';
 import { WATCH_TIMEOUT_MS } from '@app/specs/browser.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
-import { ChecksStopInputSchema, ChecksTabInputSchema, ChecksWatchInputSchema } from '@app/specs/seo-checks.schema';
+import { ChecksPageInputSchema, ChecksStopInputSchema, ChecksWatchInputSchema } from '@app/specs/seo-checks.schema';
 import type { ChecksState } from '@app/specs/seo-checks.spec';
 import type { ChecksService } from './checks-service';
+import { onPage } from './page-ref';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // The link, sitemap and hreflang checks ↔ main (Phase 2.5 Task 7; spec `seo-checks.schema.ts`;
@@ -47,18 +48,18 @@ export const checksRouter = router({
   checkLinks: publicProcedure
     .use(enforceSender)
     .use(requireChecks)
-    .input(ChecksTabInputSchema)
-    .mutation(({ ctx, input }) => ctx.checks.checkLinks(input.tabId) === true),
+    .input(ChecksPageInputSchema)
+    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.checks.checkLinks(input.page.tabId) === true),
   checkSitemaps: publicProcedure
     .use(enforceSender)
     .use(requireChecks)
-    .input(ChecksTabInputSchema)
-    .mutation(({ ctx, input }) => ctx.checks.checkSitemaps(input.tabId) === true),
+    .input(ChecksPageInputSchema)
+    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.checks.checkSitemaps(input.page.tabId) === true),
   checkHreflang: publicProcedure
     .use(enforceSender)
     .use(requireChecks)
-    .input(ChecksTabInputSchema)
-    .mutation(({ ctx, input }) => ctx.checks.checkHreflang(input.tabId) === true),
+    .input(ChecksPageInputSchema)
+    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.checks.checkHreflang(input.page.tabId) === true),
   stop: publicProcedure
     .use(enforceSender)
     .use(requireChecks)

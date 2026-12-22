@@ -29,14 +29,14 @@ export function locationPaletteSources(api: LocationPaletteApi): PaletteSource[]
         (profile): PaletteAction => ({
           id: `location.new-tab.${profile.id}`,
           label: LOCATION_PALETTE.label(profile.label),
-          description: 'Opens an empty tab that browses from this location, apart from your other tabs.',
+          description: 'Opens an empty tab that loads pages through this location’s proxy, apart from your ordinary tabs.',
           group: 'tabs',
           keywords: [...KEYWORDS, LOCATION_PALETTE.group],
           icon: 'tab-new',
           focus: 'handler',
           run: async () => {
             const result = await api.newTab(profile.id);
-            return result === 'opened' ? null : 'The location tab could not be opened.';
+            return result === 'opened' ? null : { refused: 'The location tab could not be opened.' };
           },
         }),
       );

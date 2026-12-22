@@ -1,4 +1,5 @@
 import type { TabState } from '@app/specs/browser.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { readyAudit, type PaletteSource } from './palette/registry';
 
@@ -10,7 +11,7 @@ import { readyAudit, type PaletteSource } from './palette/registry';
 
 export interface JavascriptPaletteApi {
   /** `javascript.refetchServed`; resolves whether a fresh fetch and audit started. */
-  refetchServed(tabId: number): Promise<boolean>;
+  refetchServed(page: PageRef): Promise<boolean>;
 }
 
 const KEYWORDS = ['javascript', 'js', 'served', 'rendered', 'html', 'source', 'seo'];
@@ -39,7 +40,7 @@ export function javascriptPaletteSources(api: JavascriptPaletteApi): PaletteSour
       keywords: [...KEYWORDS, 'refetch', 'reload', 'compare', 'again'],
       icon: 'reload',
       available: (ctx) => onWebPage(ctx.tab) && readyAudit(ctx) !== null,
-      run: async (ctx) => ((await api.refetchServed(ctx.tab!.id)) ? 'Fetching the served HTML again' : 'Could not fetch again'),
+      run: async (ctx) => ((await api.refetchServed(pageRefOf(ctx.tab!))) ? 'Fetching the served HTML again' : 'Could not fetch again'),
     },
   ];
 }

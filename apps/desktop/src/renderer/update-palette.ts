@@ -20,6 +20,9 @@ export interface UpdatePaletteApi {
   known(): UpdateState | undefined;
 }
 
+/** Whether a scheduled check downloads and stages what it finds by itself (`stage-verified-only`); else only Download does. */
+const stages = (api: UpdatePaletteApi): boolean => api.known()?.canStage === true;
+
 const KEYWORDS = ['update', 'upgrade', 'version', 'release', 'frost'];
 
 /** A feed is configured (the client is not `disabled`). */
@@ -30,7 +33,7 @@ export function updatePaletteSources(api: UpdatePaletteApi): PaletteSource[] {
     {
       id: 'update.check',
       label: UPDATE_PALETTE_LABELS.check,
-      description: 'Asks now whether a newer frost is out. Nothing is downloaded until you choose to.',
+      description: () => (stages(api) ? 'Asks now whether a newer frost is out.' : 'Asks now whether a newer frost is out. Nothing is downloaded until you choose to.'),
       group: 'browser',
       keywords: [...KEYWORDS, 'check now', 'new version'],
       available: () => hasFeed(api.known()),
@@ -39,7 +42,7 @@ export function updatePaletteSources(api: UpdatePaletteApi): PaletteSource[] {
     {
       id: 'update.checks-off',
       label: UPDATE_PALETTE_LABELS.checksOff,
-      description: 'frost stops looking for updates by itself. You can still check whenever you like.',
+      description: () => `frost stops looking for updates${stages(api) ? ' and downloading them' : ''} by itself. You can still check whenever you like.`,
       group: 'browser',
       keywords: [...KEYWORDS, 'automatic', 'disable', 'stop checking'],
       available: () => {
@@ -51,7 +54,10 @@ export function updatePaletteSources(api: UpdatePaletteApi): PaletteSource[] {
     {
       id: 'update.checks-on',
       label: UPDATE_PALETTE_LABELS.checksOn,
-      description: 'frost looks for updates by itself from time to time. Nothing is downloaded until you choose to.',
+      description: () =>
+        stages(api)
+          ? 'frost looks for updates by itself from time to time, downloads one it finds and prepares it for the next restart.'
+          : 'frost looks for updates by itself from time to time. Nothing is downloaded until you choose to.',
       group: 'browser',
       keywords: [...KEYWORDS, 'automatic', 'enable'],
       available: () => {

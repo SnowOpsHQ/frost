@@ -7,6 +7,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { AI_DESTINATION_NOTE, AI_SEARCH_DESTINATIONS, OPEN_DESTINATION_REFUSAL_MESSAGES, openDestinationMessage } from '@app/specs/ai-destinations.spec';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { FEATURE_PANEL_JUMPS } from '@app/specs/command-palette.spec';
+import type { SearchShown } from '../serp-view';
 import { INTENT_ENABLE_MESSAGES, INTENT_ENABLE_PROMPT, type IntentState } from '@app/specs/intent-classifier.spec';
 import { TRACK_REFUSAL_MESSAGES } from '@app/specs/serp-param-editor.spec';
 import { PACK_UPDATE_MESSAGES } from '@app/specs/serp-selector-pack.spec';
@@ -51,7 +52,7 @@ function setup(context: Partial<PaletteContext> = {}, known: Known = {}) {
     runProbes: vi.fn(async () => true),
     stopProbes: vi.fn(async () => true),
     openEditor: vi.fn(),
-    openDestination: vi.fn(async (_tabId: number, _destination: string) => ({ status: 'opened' as const, tabId: 11 })),
+    openDestination: vi.fn(async (_search: SearchShown, _destination: string) => ({ status: 'opened' as const, tabId: 11 })),
     knownSerp: () => known.serp,
     knownProbes: () => known.probes,
     knownIntent: () => known.intent,
@@ -163,7 +164,7 @@ describe('SERP palette actions', () => {
     await expect(Promise.resolve(action('probes.run').run(ctx))).resolves.toBe('Running visibility probes');
     expect(action('probes.run').focus).toBe('handler');
     expect(chrome.openPanel).toHaveBeenCalledWith('visibility', { focus: true });
-    expect(api.runProbes).toHaveBeenCalledWith(3);
+    expect(api.runProbes).toHaveBeenCalledWith({ tabId: 3, documentSeq: 1, url: URL_A });
     // Only on a web page; not while a run is under way (Stop instead).
     expect(setup({ tab: tab({ url: 'about:blank' }) }).ids()).not.toContain('probes.run');
     expect(setup({ tab: undefined }).ids()).not.toContain('probes.run');
@@ -202,9 +203,9 @@ describe('SERP palette actions', () => {
     expect(known.api.openEditor).toHaveBeenLastCalledWith(3, 'track');
     // A search a saved search cannot be: the reason, and nothing opens.
     const filtered = setup({ tab: tab({ url: 'https://www.google.com/search?q=tea&tbs=qdr:w' }) }, { serp: pending('https://www.google.com/search?q=tea&tbs=qdr:w') });
-    await expect(Promise.resolve(filtered.action('serp.track').run(filtered.ctx))).resolves.toBe(TRACK_REFUSAL_MESSAGES.filters);
+    await expect(Promise.resolve(filtered.action('serp.track').run(filtered.ctx))).resolves.toEqual({ refused: TRACK_REFUSAL_MESSAGES.filters });
     const german = setup({ tab: tab({ url: 'https://www.google.de/search?q=tea' }) }, { serp: pending('https://www.google.de/search?q=tea') });
-    await expect(Promise.resolve(german.action('serp.track').run(german.ctx))).resolves.toBe(TRACK_REFUSAL_MESSAGES.address);
+    await expect(Promise.resolve(german.action('serp.track').run(german.ctx))).resolves.toEqual({ refused: TRACK_REFUSAL_MESSAGES.address });
     expect(german.api.openEditor).not.toHaveBeenCalled();
     // Another engine: editable only with the pack's names from main.
     expect(setup({}, { serp: pending('http://search.frost-e2e.net/find?q=tea', 'synthetic') }).ids()).not.toContain('serp.edit');
@@ -237,10 +238,10 @@ describe('SERP palette actions', () => {
       expect(confirm.note).toBe(AI_DESTINATION_NOTE);
       expect(confirm.message).toContain(destination.label);
       expect(api.openDestination).toHaveBeenCalledTimes(index);
-      // Running it names the tab and the table id only.
-      await expect(Promise.resolve(item.run(ctx))).resolves.toBe(openDestinationMessage(destination, { status: 'opened', tabId: 11 }));
-      expect(api.openDestination).toHaveBeenLastCalledWith(3, destination.id);
-      expect((api.openDestination as ReturnType<typeof vi.fn>).mock.lastCall).toHaveLength(2);
+      expect(confirm.subject).toBe('tea');
+      // Running it names the page, the table id and the search the question was about, for main to compare.
+      await expect(Promise.resolve(item.run(ctx, confirm))).resolves.toBe(openDestinationMessage(destination, { status: 'opened', tabId: 11 }));
+      expect(api.openDestination).toHaveBeenLastCalledWith({ page: { tabId: 3, documentSeq: 1, url: URL_A }, engine: 'google', query: 'tea' }, destination.id);
     }
     expect(api.openDestination).toHaveBeenCalledTimes(AI_SEARCH_DESTINATIONS.length);
     // Main's refusals and an IPC failure are reported.
