@@ -119,7 +119,9 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
         setView('chat');
         return;
       }
-      const field = input.current ?? picker.current;
+      // While a request waits there is no message box: the card itself, where Escape denies (never a button, so a
+      // held Enter answers nothing).
+      const field = input.current ?? picker.current ?? aside.current?.querySelector<HTMLElement>('[data-testid="agent-approval"]') ?? null;
       if (field === null && !loaded) return;
       field?.focus();
     }

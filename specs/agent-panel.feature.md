@@ -42,7 +42,8 @@ to one named test.
   palette request moves focus into what it shows, even when the panel was already there (the palette
   restores none): "AI agent settings" to the head's settings button, "New AI agent chat" and "Run
   skill: {name}" to the composer. The composer's focus is its message field, or its skill picker
-  while a picked skill replaces that field. A new approval opening the panel moves no focus.
+  while a picked skill replaces that field. While a request waits there is no message box: focus goes to the
+  approval card itself, where Escape denies, never to a button. A new approval opening the panel moves no focus.
 - **State.** The panel renders main's `AgentState` only, long-polled over `agent.watch` with backoff
   on error and a short pause after an answer that didn't advance the version (never a tight loop).
   Every `useAgentState` caller reads one shared poll (issue #25, Efficiency: never one each against
@@ -148,6 +149,8 @@ to one named test.
   follows; the message box is hidden in Agent settings and its pages and keeps its text.
 - **Scenario: agent-waiting-replaces-the-message-box** (`agent-panel.test.ts`) — while a request waits the box is
   one line with a Stop that works, and the text typed before is back once the request is answered.
+- **Scenario: agent-reopened-with-a-request-focuses-the-card** (`agent-panel.test.ts`) — opened by the request, focus
+  stays; collapsed and opened again by the user, from any view, the card has it and arms afresh.
 - **Scenario: agent-panel-palette-requests-move-focus** (`agent-panel.test.ts`; issue #25) — from the
   palette, settings focuses the settings button and a skill run (or a new chat) the composer (its
   skill picker while a skill is picked, again when the run's turn ends), with the panel closed or
@@ -192,6 +195,10 @@ to one named test.
   focusable and named, the whole of each readable. The card stands on the panel's lower edge and all that the page or
   the model can change (You are on, the site's comparison, the queued count, the thread) stands above the answers, the
   details at a fixed height for `navigate`, so nothing they do moves Deny or Allow once.
+  At least 56px to read in stay between the head and the answers: where they don't fit together, the head scrolls with
+  the rest. In a panel lower than 380px (the devtools drawer open, a low window) the whole request is one scroll, its
+  closing note in it, and the answers stand on one row under it. A move the card can't prevent (a window, a drawer or
+  the panel resized; a permission bar the page opens) disables the Allow buttons for the delay again.
 - **Message box** (Decision 9). One box: the attachment chips, the skill form while a skill is picked,
   the message field, then a toolbar: Attach, the Skill menu (its search field inside; its icon alone at the
   panel's narrowest), the Model menu (the route's models grouped by provider; `agentActions.setModel`), the
@@ -311,6 +318,12 @@ to one named test.
   320 px and in the 664 px window: title, Site and both answers in view inside the card, the address scrolling to its
   last character; the page rewriting its own address to 1,500 characters while the card waits, armed, moves none of
   them.
+- **Scenario: agent-approval-reads-in-a-short-panel** — the devtools drawer open, at 1280×680 and 664×560, for a
+  `navigate` that can be always allowed and for a script on a page with a long address: every line of the request
+  scrolls to where nothing covers it; both answers stay in the card and where they were while it scrolls and while
+  the page rewrites its address.
+- **Scenario: agent-approval-disarms-when-its-answers-move** — the page asks for a permission while an armed card
+  waits over the drawer: the answers move with the panel, and Allow once waits its delay again.
 - **Scenario: agent-panel-keeps-the-page-view-clear** — open, the tab's view ends at the panel's left
   edge; collapsed, it widens again, the page card reaching the workspace's right inset (no rail, no
   gap) and the view with it.

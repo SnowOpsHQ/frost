@@ -43,6 +43,35 @@ function ShieldIcon() {
   );
 }
 
+/** The room to read, in px, that stays between the card's head and its answers: about three lines. */
+const READING_ROOM = 56;
+/** Under this panel height, in px, the card takes its short form (agent.css): the head, the tallest answers and `READING_ROOM` no longer fit. */
+const SHORT_PANEL = 380;
+
+/**
+ * How the card fits the panel. `short`: the panel is too low for the usual form. `headScrolls`: what the head and the
+ * answers leave between them is less than `READING_ROOM`, so the head scrolls with the rest. Neither changes the size
+ * it is measured from.
+ */
+function useCardFit(card: RefObject<HTMLElement | null>, head: RefObject<HTMLElement | null>, answers: RefObject<HTMLElement | null>) {
+  const [short, setShort] = useState(false);
+  const [headScrolls, setHeadScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const [box, top, bottom] = [card.current!, head.current!, answers.current!];
+    const panel = box.parentElement;
+    if (panel === null || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      setShort(panel.clientHeight < SHORT_PANEL);
+      setHeadScrolls(box.clientHeight < top.offsetHeight + READING_ROOM + bottom.offsetHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const el of [panel, box, top, bottom]) observer.observe(el);
+    return () => observer.disconnect();
+  }, [card, head, answers]);
+  return { short, headScrolls };
+}
+
 /** Whether a scroller has content below what it shows. */
 function useMoreBelow<T extends HTMLElement>(): [RefObject<T | null>, boolean, () => void] {
   const ref = useRef<T>(null);
@@ -67,10 +96,13 @@ type Approval = NonNullable<AgentState['approval']>;
 export function AgentApprovalCard({ approval, covered, context }: { readonly approval: Approval; readonly covered: boolean; readonly context?: ApprovalContext }) {
   const model = approvalCardModel(approval, context);
   const [codeBlock, moreCode, measureCode] = useMoreBelow<HTMLPreElement>();
-  const armed = usePromptArmed(covered, APPROVAL_ENABLE_DELAY_MS);
+  const answers = useRef<HTMLDivElement>(null);
+  const armed = usePromptArmed(covered, APPROVAL_ENABLE_DELAY_MS, answers);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const card = useRef<HTMLElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const { short, headScrolls } = useCardFit(card, head, answers);
 
   // Escape needs focus inside the card: it takes focus when nothing else holds it (the composer is
   // disabled while a turn runs) or focus is already in the panel. Never a button: Enter does nothing.
@@ -89,6 +121,7 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
     });
   };
 
+  const note = <p className="agent-approval-esc">{AGENT_APPROVAL_WORDS.note}</p>;
   const input =
     model.input !== null ? <CodeBlock caption="Input" code={model.input} preProps={{ 'data-testid': 'agent-approval-input', tabIndex: 0, 'aria-label': 'The exact input' }} /> : null;
 
@@ -106,6 +139,8 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
       data-approval-id={model.id}
       data-tool={model.toolName}
       data-armed={armed}
+      data-short={short || undefined}
+      data-head-scrolls={headScrolls || undefined}
       data-untrusted={model.untrusted}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
@@ -115,7 +150,7 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
         }
       }}
     >
-      <div className="agent-approval-head">
+      <div ref={head} className="agent-approval-head">
         <ConfirmationHeader icon={model.code !== null ? <CodeIcon /> : <ShieldIcon />}>
           <ConfirmationTitle id="agent-approval-title" data-testid="agent-approval-title">
             {model.title}
@@ -222,7 +257,9 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
           {message}
         </p>
       ) : null}
-      <ConfirmationActions className="agent-approval-answers">
+      {/* In a short panel the note reads with the rest, not under the answers. */}
+      {short ? note : null}
+      <ConfirmationActions ref={answers} className="agent-approval-answers">
         <ConfirmationAction variant="outline" data-testid="agent-deny" disabled={busy} onClick={() => answer('deny')}>
           {AGENT_APPROVAL_BUTTONS.deny}
         </ConfirmationAction>
@@ -234,7 +271,7 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
             {AGENT_APPROVAL_BUTTONS.allowAlways}
           </ConfirmationAction>
         ) : null}
-        <p className="agent-approval-esc">{AGENT_APPROVAL_WORDS.note}</p>
+        {short ? null : note}
       </ConfirmationActions>
     </Confirmation>
   );

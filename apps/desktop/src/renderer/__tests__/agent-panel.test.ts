@@ -216,6 +216,30 @@ test('agent-toggle-badge-and-focus', () => {
   expect(badge()).toBe('approval');
 });
 
+test('agent-reopened-with-a-request-focuses-the-card', () => {
+  show(makeState());
+  const toggle = () => byTestId('agent-toggle') as HTMLButtonElement;
+  toggle().focus();
+  // Opened by the request itself: focus stays where it was.
+  show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+  expect(isOpen()).toBe(true);
+  expect(document.activeElement).toBe(toggle());
+  act(() => void vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS));
+  click('agent-collapse');
+  expect(document.activeElement).toBe(toggle());
+  // Reopened by the user: there is no message box, so the card takes focus (Escape denies), never a button, and it arms afresh.
+  click('agent-toggle');
+  expect(isOpen()).toBe(true);
+  expect(document.activeElement).toBe(byTestId('agent-approval'));
+  expect(allowOnce().disabled).toBe(true);
+  // Also when it was left on a view without the message box.
+  click('agent-settings-toggle');
+  click('agent-toggle');
+  click('agent-toggle');
+  expect(byTestId('agent-panel')!.dataset['view']).toBe('chat');
+  expect(document.activeElement).toBe(byTestId('agent-approval'));
+});
+
 test('agent-header-titles-and-back', () => {
   const chat = { id: '00000000-0000-4000-8000-000000000001', title: '<b>Shop</b> audit', tabId: 1, messages: [], truncated: false, running: false, error: null, chatgptError: null, usage: null, contextTokens: null, contextWindow: null, modelId: null, attachments: [] };
   show(makeState());

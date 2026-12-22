@@ -55,6 +55,7 @@ import { AGENT_MCP_PARTITION, MCP_NO_SANDBOX_SENTENCE, mcpCommandLine } from '@a
 import { MCP_PRESET_WORDS, MCP_PRESETS } from '@app/specs/agent-mcp-presets.spec';
 import { AGENT_E2E_SCRIPT_SWITCH, APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE } from '@app/specs/agent-session.spec';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
+import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { APP_DIR, closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
@@ -127,7 +128,7 @@ let page: Page;
 let site: Awaited<ReturnType<typeof startSite>>;
 let tlsSite: Awaited<ReturnType<typeof startTlsSite>>;
 let scripts: string;
-const { go, contentsIdAt, urlOf, strip, activeTab } = chromeHelpers(
+const { go, contentsIdAt, urlOf, strip, activeTab, menu } = chromeHelpers(
   () => app!,
   () => page,
 );
@@ -380,6 +381,147 @@ test('agent-approval-stays-put', async () => {
     }
     await page.getByTestId('agent-deny').click();
     await expect(approvalCard()).toHaveCount(0);
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+/**
+ * Scrolls each line of `id`'s text into view, as a reader would (its own area first, then the card), and answers the
+ * lines that something else covers wherever they are scrolled.
+ */
+const coveredLines = (id: string) =>
+  page.getByTestId(id).evaluate((el) => {
+    const card = el.closest<HTMLElement>('[data-testid="agent-approval"]')!;
+    const answers = card.lastElementChild!;
+    const scrollers: HTMLElement[] = [];
+    for (let at: HTMLElement | null = el as HTMLElement; at !== null && at !== card.parentElement; at = at.parentElement) if (/auto|scroll/.test(getComputedStyle(at).overflowY)) scrollers.push(at);
+    // Each text node's own lines: a range over elements answers their boxes too.
+    const ranges: Range[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode() !== null) {
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      ranges.push(range);
+    }
+    const lines = () => ranges.flatMap((range) => [...range.getClientRects()]).filter((rect) => rect.width > 0);
+    const seen = (index: number) => {
+      const rect = lines()[index]!;
+      return [rect.top + 1, rect.bottom - 1].every((y) => el.contains(document.elementFromPoint(rect.left + Math.min(4, rect.width / 2), y)));
+    };
+    const covered: number[] = [];
+    for (let index = 0; index < lines().length; index += 1) {
+      let found = false;
+      // Wherever in the part of the card above the answers the line can stand: from its top to the answers.
+      for (let at = 1; at >= 0 && !found; at -= 0.125) {
+        for (const scroller of scrollers) {
+          const rect = lines()[index]!;
+          const box = scroller.getBoundingClientRect();
+          const top = scroller === card ? box.top + (answers.getBoundingClientRect().top - box.top - rect.height) * at : box.top + (box.height - rect.height) / 2;
+          scroller.scrollTop += rect.top - top;
+        }
+        found = seen(index);
+      }
+      if (!found) covered.push(index);
+    }
+    return { lines: lines().length, covered };
+  });
+
+test('agent-approval-reads-in-a-short-panel', async () => {
+  // The SEO Devtools Drawer open leaves the panel little height; a site that can be always allowed has the tallest answers.
+  const next = `${tlsSite.origin}/next/${'a-long-path/'.repeat(20)}?q=${'z'.repeat(200)}`;
+  const code = Array.from({ length: 30 }, (_, line) => `const line${line} = document.title;`).join('\n');
+  const id = await launchWith(
+    [{ toolCalls: [{ toolName: 'navigate', input: { url: next } }] }, { text: ['Not opened.'] }, { toolCalls: [{ toolName: 'execute_javascript', input: { code } }] }, { text: ['Not run.'] }],
+    `/start?${'a-long-address-'.repeat(12)}`,
+  );
+  const setHash = (hash: string) =>
+    app!.evaluate(({ webContents }, { id, hash }) => webContents.fromId(id)!.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`), { id: id!, hash });
+  const answers = () => page.evaluate(() => ['agent-deny', 'agent-allow-once', 'agent-allow-always'].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().toJSON() as DOMRect | undefined));
+  await page.setViewportSize({ width: 1_280, height: 680 });
+  try {
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(page.getByTestId('devtools')).toBeVisible();
+    for (const [ask, parts] of [
+      ['Open the secure next page', ['agent-approval-title', AGENT_POLISH_TEST_IDS.site, 'agent-approval-destination', AGENT_POLISH_TEST_IDS.path, AGENT_POLISH_TEST_IDS.data, 'agent-approval-page', 'agent-approval-input']],
+      ['Read the title', ['agent-approval-title', AGENT_POLISH_TEST_IDS.site, 'agent-approval-page', 'agent-approval-code', 'agent-approval-note']],
+    ] as const) {
+      await send(ask);
+      await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+      const exact = page.getByTestId(AGENT_POLISH_TEST_IDS.exactInput);
+      if ((await exact.count()) > 0) await exact.evaluate((el) => void ((el as HTMLDetailsElement).open = true));
+      for (const [width, height] of [[1_280, 680], [664, 560]] as const) {
+        await page.setViewportSize({ width, height });
+        const name = `${ask} at ${width}x${height}`;
+        await setHash('');
+        const before = await answers();
+        const card = (await approvalCard().boundingBox())!;
+        // Two lines of the request at least; nothing shows under the answers, and nothing runs sideways.
+        const fit = await approvalCard().evaluate((el) => ({ room: el.clientHeight - (el.lastElementChild as HTMLElement).offsetHeight, under: Math.round(el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom), sideways: el.scrollWidth - el.clientWidth }));
+        expect.soft(fit.room, name).toBeGreaterThanOrEqual(34);
+        expect.soft(fit.under, name).toBeLessThanOrEqual(2);
+        expect.soft(fit.sideways, name).toBe(0);
+        for (const button of before) if (button !== undefined) expect(button.top >= card.y && button.bottom <= card.y + card.height, name).toBe(true);
+        for (const part of parts) {
+          const read = await coveredLines(part);
+          expect(read.lines, `${name}: ${part}`).toBeGreaterThan(0);
+          expect.soft(read.covered, `${name}: ${part}`).toEqual([]);
+        }
+        // Scrolled, and with the page rewriting its own address: the answers are where they were.
+        await setHash(`grown-${'y'.repeat(1_500)}`);
+        await expect.poll(() => urlOf(id!)).toContain('grown');
+        await page.waitForTimeout(200);
+        expect(await answers(), name).toEqual(before);
+      }
+      await page.getByTestId('agent-deny').click();
+      await expect(approvalCard()).toHaveCount(0);
+      await expect(page.getByTestId('agent-send')).toBeVisible();
+      await page.setViewportSize({ width: 1_280, height: 680 });
+    }
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('agent-approval-disarms-when-its-answers-move', async () => {
+  await launchWith([{ toolCalls: [{ toolName: 'navigate', input: { url: `${tlsSite.origin}/next` } }] }, { text: ['Not opened.'] }], null);
+  await go(`${tlsSite.origin}/start`);
+  const id = (await contentsIdAt(`${tlsSite.origin}/start`))!;
+  await page.setViewportSize({ width: 664, height: 560 });
+  try {
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(page.getByTestId('devtools')).toBeVisible();
+    await send('Open the secure next page');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    // Every frame: where Allow once is, and whether it could be pressed sooner after a move than the arming delay.
+    await page.evaluate((delay) => {
+      const seen = { moves: 0, early: 0 };
+      (window as unknown as { __moves: typeof seen }).__moves = seen;
+      let last: string | null = null;
+      let movedAt = -Infinity;
+      const frame = (now: number) => {
+        const button = document.querySelector<HTMLButtonElement>('[data-testid="agent-allow-once"]');
+        if (button === null) return;
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const place = `${x} ${y} ${width} ${height}`;
+        if (last !== null && place !== last) {
+          seen.moves += 1;
+          movedAt = now;
+        }
+        last = place;
+        // (The frames right after a move are the renderer's own turn-round, far under a person's.)
+        if (!button.disabled && now - movedAt > 100 && now - movedAt < delay - 100) seen.early += 1;
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }, APPROVAL_ENABLE_DELAY_MS);
+    // The page asks for a permission: its bar takes a row above the workspace, and the drawer under the panel gives way.
+    await app!.evaluate(({ webContents }, id) => void webContents.fromId(id)!.executeJavaScript('navigator.geolocation.getCurrentPosition(() => {}, () => {}); 0', true), id);
+    await expect(page.getByTestId('permission-prompt')).toBeVisible();
+    const moves = () => page.evaluate(() => (window as unknown as { __moves: { moves: number; early: number } }).__moves);
+    await expect.poll(async () => (await moves()).moves).toBeGreaterThan(0);
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    expect((await moves()).early).toBe(0);
   } finally {
     await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
   }
