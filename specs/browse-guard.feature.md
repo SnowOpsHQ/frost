@@ -232,6 +232,14 @@ Phase 0 external-open policy in `specs/security-policy.spec.ts` (`ALLOWED_EXTERN
   draws three steps with exactly that one failed, those before it passed (or not checked, where the entry
   says so) and those after it not reached; `ERR_UNSAFE_PORT` names the port and says nothing was sent. No
   text keeps a `{placeholder}`.
+- **Scenario: offline-is-said-of-the-load-or-of-the-preset** — `ERR_INTERNET_DISCONNECTED` says that this load had
+  no connection: nothing about the device being offline, and no path (a lookup may have been tried). While the
+  tab's render profile has the network preset Offline, which gives the same code on a connected device, the
+  panel names that setting and the Render menu instead (`OFFLINE_PRESET_ERROR`); no other code is explained by it.
+- **Scenario: load-error-copy-stays-within-the-code** — each entry says no more than Chromium's
+  `net_error_list.h` does: no route is only the usual cause of `ERR_ADDRESS_UNREACHABLE`, a protocol error in
+  HTTP/2 names no step and no answer, an HTTP error status says nothing about its body, an empty response is no data
+  at all, and `ERR_INSECURE_RESPONSE` doesn't blame the certificate.
 - **Scenario: load-error-unknown-code-claims-no-step** — a code without an entry, and one with no `failed`
   step, has no path; the unknown one keeps the general title and sentence.
 - **Scenario: load-error-main-action-fits-the-cause** — a wrong port, name or address leads with Edit

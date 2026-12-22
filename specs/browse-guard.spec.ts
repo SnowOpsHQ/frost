@@ -67,10 +67,20 @@ export const OFFLINE_ERROR_CODES = [-106] as const;
 export const LOAD_ERROR_TITLES = {
   certificate: 'Your connection to this site isn’t private',
   unreachable: 'This site can’t be reached',
-  offline: 'You’re offline',
+  offline: 'There was no connection',
   generic: 'This page couldn’t be loaded',
 } as const;
 export type LoadErrorClass = keyof typeof LOAD_ERROR_TITLES;
+
+/**
+ * `ERR_INTERNET_DISCONNECTED` in a tab whose render profile has the network preset Offline: that alone gives
+ * the code, on a connected device too, so the panel names the setting. Without the preset the code says only
+ * that this load had no connection.
+ */
+export const OFFLINE_PRESET_ERROR = {
+  title: 'This tab is set to Offline',
+  message: 'This tab’s network is set to Offline in the Render menu, which stops {host} from loading. Choose another network there, then try again.',
+} as const;
 
 /** How far a request can get, in order: the error and crash panels draw these three steps. */
 export const LOAD_STEPS = ['address', 'connection', 'page'] as const;
@@ -94,7 +104,7 @@ export interface LoadErrorStop {
   readonly title?: string;
   readonly message: string;
   readonly failed?: { readonly step: LoadStep; readonly note: string };
-  /** The address step was never checked here (offline, or left to a proxy): its line. */
+  /** The address step was never checked here (left to a proxy): its line. */
   readonly addressSkipped?: string;
   /** The page step's line after an earlier failure, when "Not requested" is not certain. */
   readonly pageSkipped?: string;
@@ -124,11 +134,11 @@ const CLIENT_CERTIFICATE = {
  */
 export const LOAD_ERROR_STOPS: Readonly<Record<number, LoadErrorStop>> = {
   // ERR_TIMED_OUT: any step can time out with it.
-  [-7]: { title: 'The request timed out', message: '{host} took too long to respond. The site may be busy or off.' },
+  [-7]: { title: 'The request timed out', message: 'Loading {host} took too long. The site may be busy or off, or this network may be slow.' },
   // ERR_NETWORK_CHANGED
   [-21]: { title: 'Your network changed', message: 'This device’s network connection changed while {host} was loading.' },
   // ERR_CONNECTION_CLOSED, ERR_CONNECTION_RESET, ERR_CONNECTION_ABORTED
-  [-100]: { title: 'The connection was closed', message: '{host} closed the connection before the page arrived.', failed: { step: 'connection', note: 'Closed early' }, pageSkipped: NOT_RECEIVED },
+  [-100]: { title: 'The connection was closed', message: 'The connection to {host} was closed before the page arrived.', failed: { step: 'connection', note: 'Closed early' }, pageSkipped: NOT_RECEIVED },
   [-101]: { title: 'The connection was cut off', message: 'The connection to {host} was reset before the page arrived.', failed: { step: 'connection', note: 'Reset' }, pageSkipped: NOT_RECEIVED },
   [-103]: { title: 'The connection was cut off', message: 'The connection to {host} ended before the page arrived.', failed: { step: 'connection', note: 'Ended early' }, pageSkipped: NOT_RECEIVED },
   // ERR_CONNECTION_REFUSED
@@ -142,16 +152,12 @@ export const LOAD_ERROR_STOPS: Readonly<Record<number, LoadErrorStop>> = {
     failed: { step: 'address', note: 'Not found' },
     editFirst: true,
   },
-  // ERR_INTERNET_DISCONNECTED
-  [-106]: {
-    message: 'frost couldn’t reach {host} because this device isn’t connected to a network.',
-    failed: { step: 'connection', note: 'No network' },
-    addressSkipped: LOAD_STEP_SKIPPED_NOTES.address,
-  },
+  // ERR_INTERNET_DISCONNECTED: a lookup or a connection may have been tried first, so no step is named.
+  [-106]: { message: 'frost had no internet connection when it tried to load {host}. Check this device’s network, then try again.' },
   // ERR_SSL_PROTOCOL_ERROR, ERR_SSL_VERSION_OR_CIPHER_MISMATCH: no plain-HTTP advice, a secure connection failed.
   [-107]: {
     title: 'A secure connection couldn’t be made',
-    message: '{host} didn’t answer the way a secure site should. It may be set up wrongly, or something on the network may be in the way.',
+    message: 'A secure connection to {host} couldn’t be set up. The site may be set up wrongly, or something on the network may be in the way.',
     failed: { step: 'connection', note: 'Not secure' },
   },
   [-113]: {
@@ -161,27 +167,27 @@ export const LOAD_ERROR_STOPS: Readonly<Record<number, LoadErrorStop>> = {
   },
   // ERR_ADDRESS_INVALID
   [-108]: { title: 'This address can’t be used', message: '{host} has an IP address or a port that can’t be connected to. Check the address.', failed: { step: 'address', note: 'Not valid' }, editFirst: true },
-  // ERR_ADDRESS_UNREACHABLE
-  [-109]: { message: 'This device has no network route to {host}. The server may be off, or on a network this device isn’t on.', failed: { step: 'connection', note: 'No route' }, editSecond: true },
+  // ERR_ADDRESS_UNREACHABLE: usually, not always, no route.
+  [-109]: { message: 'This device couldn’t reach {host}’s IP address. Usually that means there is no network route to it: the server may be off, or on a network this device isn’t on.', failed: { step: 'connection', note: 'Unreachable' }, editSecond: true },
   // ERR_SSL_CLIENT_AUTH_CERT_NEEDED, ERR_BAD_SSL_CLIENT_AUTH_CERT (`select-client-certificate` answers with none)
   [-110]: CLIENT_CERTIFICATE,
   [-117]: CLIENT_CERTIFICATE,
   // ERR_TUNNEL_CONNECTION_FAILED, ERR_PROXY_CONNECTION_FAILED
-  [-111]: { title: 'The proxy couldn’t connect', message: 'This device’s proxy server couldn’t open a connection to {host}.', failed: { step: 'connection', note: 'Proxy failed' }, addressSkipped: LEFT_TO_PROXY },
+  [-111]: { title: 'No connection through the proxy', message: 'A connection to {host} couldn’t be set up through the proxy server. The proxy may not allow it, or may not reach the site.', failed: { step: 'connection', note: 'Not through the proxy' }, addressSkipped: LEFT_TO_PROXY },
   [-130]: {
     title: 'The proxy can’t be reached',
-    message: 'This device sends its requests through a proxy server, and frost couldn’t connect to it. Check the proxy settings. Nothing was sent to {host}.',
+    message: 'Requests here go through a proxy server, and frost couldn’t connect to it. Check the proxy settings. Nothing was sent to {host}.',
     failed: { step: 'connection', note: 'No proxy' },
     addressSkipped: LEFT_TO_PROXY,
   },
   // ERR_CONNECTION_TIMED_OUT
-  [-118]: { title: 'The connection timed out', message: '{host} took too long to respond. The server may be busy or off.', failed: { step: 'connection', note: 'No answer' }, editSecond: true },
+  [-118]: { title: 'The connection timed out', message: 'Connecting to {host} took too long. The server may be busy or off.', failed: { step: 'connection', note: 'No answer' }, editSecond: true },
   // ERR_NAME_RESOLUTION_FAILED: the lookup itself failed, which says nothing about the spelling.
   [-137]: { title: 'The address lookup failed', message: '{host}’s server address couldn’t be looked up. This network’s name lookup (DNS) may have a problem.', failed: { step: 'address', note: 'Lookup failed' }, editSecond: true },
   // ERR_INVALID_URL
   [-300]: { title: 'This address isn’t valid', message: 'This isn’t an address frost can open. Check it for a typo.', failed: { step: 'address', note: 'Not valid' }, editFirst: true },
   // ERR_TOO_MANY_REDIRECTS, ERR_UNSAFE_REDIRECT
-  [-310]: { title: 'This page redirects too often', message: '{host} kept sending the request on to another address, so no page was reached.', failed: { step: 'page', note: 'Too many redirects' } },
+  [-310]: { title: 'This page redirects too often', message: 'The request for {host} was sent on to another address too many times, so no page was reached.', failed: { step: 'page', note: 'Too many redirects' } },
   [-311]: { title: 'This redirect was blocked', message: 'The site sent the request on to an address that a web page isn’t allowed to open.', failed: { step: 'page', note: 'Blocked redirect' } },
   // ERR_UNSAFE_PORT: Chromium refuses the port before any request.
   [-312]: {
@@ -190,16 +196,17 @@ export const LOAD_ERROR_STOPS: Readonly<Record<number, LoadErrorStop>> = {
     failed: { step: 'address', note: 'Port {port} is blocked' },
     editFirst: true,
   },
-  // ERR_INVALID_RESPONSE, ERR_INVALID_CHUNKED_ENCODING, ERR_CONTENT_DECODING_FAILED, ERR_HTTP2_PROTOCOL_ERROR, ERR_INVALID_HTTP_RESPONSE
+  // ERR_INVALID_RESPONSE, ERR_INVALID_CHUNKED_ENCODING, ERR_CONTENT_DECODING_FAILED, ERR_INVALID_HTTP_RESPONSE
   [-320]: BROKEN_ANSWER,
   [-321]: BROKEN_ANSWER,
   [-330]: BROKEN_ANSWER,
-  [-337]: BROKEN_ANSWER,
   [-370]: BROKEN_ANSWER,
+  // ERR_HTTP2_PROTOCOL_ERROR: on the connection or on this request, before an answer or during one.
+  [-337]: { title: 'The connection broke its protocol', message: 'The HTTP/2 connection to {host} had a protocol error, so the page couldn’t be loaded. The site, or something between it and this device, may be set up wrongly.' },
   // ERR_EMPTY_RESPONSE
-  [-324]: { title: 'The site sent nothing back', message: '{host} closed the connection without sending a page.', failed: { step: 'page', note: 'Empty answer' } },
-  // ERR_HTTP_RESPONSE_CODE_FAILURE: an error status with no body of its own.
-  [-379]: { title: 'The site sent an error', message: '{host} answered with an error and no page of its own.', failed: { step: 'page', note: 'Error answer' } },
+  [-324]: { title: 'The site sent nothing back', message: '{host} closed the connection without sending any data.', failed: { step: 'page', note: 'Nothing sent' } },
+  // ERR_HTTP_RESPONSE_CODE_FAILURE: a status outside 2xx; it doesn't say whether a body came with it.
+  [-379]: { title: 'The site sent an error', message: '{host} answered with an HTTP error, so there is no page to show.', failed: { step: 'page', note: 'Error answer' } },
 };
 
 /** The sentence every certificate error ends with; before it, what the code says is wrong. Never a way past it. */
@@ -210,6 +217,8 @@ export const CERT_ERROR_REASONS: Readonly<Record<number, { readonly note: string
   [-201]: { note: 'Certificate out of date', reason: '{host}’s certificate has expired or isn’t valid yet by this device’s clock.' },
   [-202]: { note: 'Unknown issuer', reason: '{host}’s certificate comes from an issuer this device doesn’t trust.' },
   [-206]: { note: 'Certificate revoked', reason: '{host}’s certificate was withdrawn by its issuer.' },
+  // ERR_INSECURE_RESPONSE: a certificate error is only an example of its cause.
+  [-501]: { note: 'Not secure', reason: 'The answer from {host} wasn’t secure.' },
 };
 /** Any other certificate error. */
 export const CERT_ERROR_FALLBACK = { note: 'Certificate refused', reason: 'frost couldn’t verify the certificate of {host}.' } as const;

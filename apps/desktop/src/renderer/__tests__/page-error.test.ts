@@ -11,6 +11,7 @@ import {
   LOAD_ERROR_TITLES,
   LOAD_STEPS,
   OFFLINE_ERROR_CODES,
+  OFFLINE_PRESET_ERROR,
   UNREACHABLE_ERROR_CODES,
 } from '@app/specs/browse-guard.spec';
 import { crashView, loadErrorClass, loadErrorView } from '../page-error';
@@ -73,8 +74,34 @@ describe('page panels', () => {
     expect(port.title).toBe('Port 9 can’t be opened');
     expect(port.message).toContain('Nothing was sent to 127.0.0.1.');
     expect(port.path!.map((step) => step.note)).toEqual(['Port 9 is blocked', 'Not tried', 'Not requested']);
-    // Offline: nothing looked the name up, so the address did not pass.
-    expect(loadErrorView(error(-106), false).path!.map((step) => step.state)).toEqual(['skipped', 'failed', 'skipped']);
+    // A proxy looks the name up itself, so the address did not pass here.
+    expect(loadErrorView(error(-130), false).path!.map((step) => step.state)).toEqual(['skipped', 'failed', 'skipped']);
+  });
+
+  test('offline-is-said-of-the-load-or-of-the-preset', () => {
+    // The code says this load had no connection: not that the device has no network, nor which steps ran.
+    const view = loadErrorView(error(-106), false);
+    expect(view).toMatchObject({ errorClass: 'offline', path: null, title: LOAD_ERROR_TITLES.offline });
+    expect(view.message).toContain('shop.example.test:8443');
+    expect(`${view.title} ${view.message}`).not.toMatch(/you’re offline|isn’t connected|not connected/i);
+    // frost's own Offline preset gives the same code on a connected device: the panel names the setting.
+    const preset = loadErrorView(error(-106), true, true);
+    expect(preset).toMatchObject({ errorClass: 'offline', path: null, title: OFFLINE_PRESET_ERROR.title, actions: ['retry', 'back'] });
+    expect(preset.message).toContain('Render menu');
+    // Only that code: the preset explains no other failure.
+    expect(loadErrorView(error(-102), false, true)).toEqual(loadErrorView(error(-102), false));
+  });
+
+  test('load-error-copy-stays-within-the-code', () => {
+    // `net_error_list.h`: -109 only usually is no route; -337 doesn't show that an answer came; -379 doesn't
+    // show an empty body; -324 is no data at all; -501 is not always the certificate.
+    expect(loadErrorView(error(-109), false).message).toMatch(/usually/i);
+    expect(loadErrorView(error(-109), false).path![1]!.note).toBe('Unreachable');
+    expect(loadErrorView(error(-337), false)).toMatchObject({ path: null });
+    expect(loadErrorView(error(-337), false).message).not.toMatch(/answer/);
+    expect(loadErrorView(error(-379), false).message).not.toMatch(/no page of its own|empty/);
+    expect(loadErrorView(error(-324), false).message).toContain('without sending any data');
+    expect(loadErrorView(error(-501), false).message).not.toMatch(/certificate/);
   });
 
   test('load-error-unknown-code-claims-no-step', () => {
@@ -91,7 +118,7 @@ describe('page panels', () => {
   test('load-error-main-action-fits-the-cause', () => {
     for (const code of [-312, -105, -108, -300]) expect(loadErrorView(error(code), true).actions, String(code)).toEqual(['edit', 'retry', 'back']);
     for (const code of [-118, -102]) expect(loadErrorView(error(code), true).actions, String(code)).toEqual(['retry', 'edit', 'back']);
-    for (const code of [-7, -106, -324, -20]) expect(loadErrorView(error(code), true).actions, String(code)).toEqual(['retry', 'back']);
+    for (const code of [-7, -106, -324, -337, -20]) expect(loadErrorView(error(code), true).actions, String(code)).toEqual(['retry', 'back']);
   });
 
   test('cert-error-offers-no-proceed', () => {

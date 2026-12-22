@@ -68,7 +68,7 @@ function PanelButton({ testId, icon: ButtonIcon, primary, label, busy, onClick }
  * fills the page area. A refused certificate offers no way to proceed.
  */
 function ErrorPanel({ tab }: { readonly tab: TabState & { readonly error: NonNullable<TabState['error']> } }) {
-  const view = loadErrorView(tab.error, tab.canGoBack);
+  const view = loadErrorView(tab.error, tab.canGoBack, tab.renderProfile?.profile.network === 'offline');
   const button = (action: PanelAction, primary: boolean) => {
     switch (action) {
       case 'edit':

@@ -14,6 +14,7 @@ import {
   LOAD_STEP_SKIPPED_NOTES,
   LOAD_STEPS,
   OFFLINE_ERROR_CODES,
+  OFFLINE_PRESET_ERROR,
   UNREACHABLE_ERROR_CODES,
   type LoadErrorClass,
   type LoadErrorStop,
@@ -80,7 +81,8 @@ function pathTo(failed: { readonly step: LoadStep; readonly note: string }, note
 }
 
 /** What the code says about this error: its own entry, a certificate's reason, or only general wording. */
-function stopOf(errorClass: LoadErrorClass, code: number): LoadErrorStop {
+function stopOf(errorClass: LoadErrorClass, code: number, offlinePreset: boolean): LoadErrorStop {
+  if (errorClass === 'offline' && offlinePreset) return OFFLINE_PRESET_ERROR;
   if (errorClass === 'certificate') {
     const { note, reason } = CERT_ERROR_REASONS[code] ?? CERT_ERROR_FALLBACK;
     return { message: `${reason} ${CERT_ERROR_WARNING}`, failed: { step: 'connection', note }, pageSkipped: 'Not loaded' };
@@ -98,10 +100,13 @@ function filled(text: string, url: string): string {
   return whole.startsWith('this site') ? `T${whole.slice(1)}` : whole;
 }
 
-/** What the error panel shows for `error` (`canGoBack`: whether the tab has a page to go back to). */
-export function loadErrorView(error: LoadError, canGoBack: boolean): LoadErrorView {
+/**
+ * What the error panel shows for `error` (`canGoBack`: whether the tab has a page to go back to;
+ * `offlinePreset`: the tab's render profile has the network preset Offline).
+ */
+export function loadErrorView(error: LoadError, canGoBack: boolean, offlinePreset = false): LoadErrorView {
   const errorClass = loadErrorClass(error.code);
-  const stop = stopOf(errorClass, error.code);
+  const stop = stopOf(errorClass, error.code, offlinePreset);
   const main: PanelAction[] = stop.editFirst ? ['edit', 'retry'] : stop.editSecond ? ['retry', 'edit'] : ['retry'];
   return {
     errorClass,
