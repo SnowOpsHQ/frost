@@ -254,12 +254,19 @@ test('network-lists-requests-and-filters', async () => {
   await expect(rowFor('/api')).toHaveAttribute('data-robots', 'not-checked');
 
   const all = await rows().count();
-  await typeChip('script').click();
-  await expect(rows()).toHaveCount(3);
-  for (const type of await rows().evaluateAll((els) => els.map((el) => el.getAttribute('data-type')))) expect(type).toBe('script');
-  await expect(typeChip('script')).toContainText('3');
-  await expect(page.getByTestId('devtools-network-count')).toHaveText(`3 of ${all} requests`);
-  await typeChip('all').click();
+  // Wide enough for the type chips, whatever the runner's screen (network-toolbar-one-row-with-every-type has the select).
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  try {
+    await typeChip('script').click();
+    await expect(rows()).toHaveCount(3);
+    for (const type of await rows().evaluateAll((els) => els.map((el) => el.getAttribute('data-type')))) expect(type).toBe('script');
+    await expect(typeChip('script')).toContainText('3');
+    await expect(page.getByTestId('devtools-network-count')).toHaveText(`3 of ${all} requests`);
+    await typeChip('all').click();
+  } finally {
+    await page.setViewportSize(before);
+  }
   await page.getByTestId('devtools-network-third-party').click();
   await expect(page.getByTestId('devtools-network-third-party')).toHaveAttribute('aria-pressed', 'true');
   await expect(rows()).toHaveCount(1);
