@@ -114,6 +114,8 @@ export const ChecksContextSchema = z.strictObject({
       noReturn: z.array(z.strictObject({ lang: z.string().max(SNAPSHOT_LIMITS.maxHreflangChars), url: webUrl, status: z.enum(NO_RETURN_STATUSES) })).max(HREFLANG_CHECK_LIMITS.maxAlternates),
     })
     .nullable(),
+  /** When the run each part is from started (`null`: no part): a surface tells a finding of the run it shows from an earlier one's. */
+  startedAt: z.strictObject({ links: count.nullable(), sitemaps: count.nullable(), hreflang: count.nullable() }).optional(),
 });
 export type ChecksContext = z.infer<typeof ChecksContextSchema>;
 

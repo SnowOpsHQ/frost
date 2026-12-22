@@ -1,6 +1,7 @@
 import type { AuditRenderProfile, TabOverrides } from '@app/specs/render-profile.spec';
 import type { AccessibilityRunState } from '@app/specs/seo-compliance.spec';
 import type { ScoreBand, SeoCategory, SeoRuleId, SeoRuleSpec, SeoSeverity } from '@app/specs/seo-rules.spec';
+import type { CheckKind } from '@app/specs/seo-checks.spec';
 import type { SeoUnavailableReason } from '@app/specs/seo-sidebar.spec';
 // Types only: the snapshot's Zod schema stays in main (it is the untrusted page's data).
 import type { CappedText, PageHeading, PageImage, PageLink, PageSnapshot, PageSocial } from '@app/specs/seo-snapshot.spec';
@@ -119,6 +120,8 @@ export interface SeoAudit {
   readonly aiReadiness: AiReadinessReport;
   /** What kind of page this is, worked out on this device from the snapshot (Phase 9 Task 8, `page-type.spec.ts`); never read by `score`. */
   readonly pageType: PageTypeReport;
+  /** When the link, sitemap and return-link runs its findings are from started (`null`: from none). */
+  readonly checkRuns: Readonly<Record<CheckKind, number | null>>;
 }
 
 /**

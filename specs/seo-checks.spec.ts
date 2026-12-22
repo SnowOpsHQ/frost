@@ -272,16 +272,20 @@ export interface SitemapRunState {
    * Whether the page's URL or its effective canonical (fragment aside; `https://a.example` and
    * `https://a.example/` are one URL, other paths keep their trailing slash) is a `<loc>` of one of
    * them; `null` when no `urlset` was read, or when the page was not found and not every sitemap
-   * could be read (a file failed, or a cap stopped the run): then frost cannot tell.
+   * could be read (robots.txt or a file failed, or a cap stopped the run): then frost cannot tell.
    */
   readonly listed: boolean | null;
-  /** Every sitemap the run found was read whole (no file failed, no cap was hit). */
+  /** Every sitemap the site names was read whole (robots.txt was read, no file failed, no cap was hit, none was left out). */
   readonly complete: boolean;
+  /** Sitemaps robots.txt or an index names that are not among `files` nor `errors`: past `maxSources` or `maxFiles`, or with no address frost can read. */
+  readonly omitted: number;
+  /** robots.txt was read whole, or the site has none: else it may name sitemaps the run does not know of. */
+  readonly robotsRead: boolean;
   readonly lastmod: { readonly invalid: number; readonly future: number; readonly samples: readonly string[] };
   readonly errors: readonly { readonly url: string; readonly kind: SitemapErrorKind }[];
 }
 
-export const IDLE_SITEMAP_RUN: SitemapRunState = { status: 'idle', startedAt: null, finishedAt: null, source: null, files: [], urlCount: 0, listed: null, complete: true, lastmod: { invalid: 0, future: 0, samples: [] }, errors: [] };
+export const IDLE_SITEMAP_RUN: SitemapRunState = { status: 'idle', startedAt: null, finishedAt: null, source: null, files: [], urlCount: 0, listed: null, complete: true, omitted: 0, robotsRead: true, lastmod: { invalid: 0, future: 0, samples: [] }, errors: [] };
 
 // ---- hreflang reciprocity -----------------------------------------------------------------------
 

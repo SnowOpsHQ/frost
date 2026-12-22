@@ -3,6 +3,7 @@ import { SaxesParser, type SaxesTagNS } from 'saxes';
 import { alternateHead, decodeRobotsBytes, lastmodIssue, matchRobots, parseLinkHeader, parseRobotsTxt, reciprocityOf, robotsPathOf, type ReturnLink } from '@app/seo-core';
 import { HREFLANG_CHECK_LIMITS, LINK_ROBOTS_AGENT, SITEMAP_LIMITS, SITEMAP_NAMESPACE, type SitemapErrorKind } from '@app/specs/seo-checks.spec';
 import { ChecksJobSchema, type HreflangJob, type RobotsJob, type SitemapJob } from '@app/specs/seo-checks.schema';
+import { ROBOTS_ALLOW_ALL_OUTCOMES } from '@app/specs/seo-indexability.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { RobotsFetchSchema } from '@app/specs/seo-snapshot.spec';
 
@@ -24,8 +25,10 @@ export interface SitemapParse {
   readonly counted: number;
   /** One counted `<loc>` is the page's URL or its canonical (fragment aside). */
   readonly listed: boolean;
-  /** An index's `<sitemap>` locations (`http(s)`, at most `SITEMAP_LIMITS.maxFiles`). */
+  /** An index's `<sitemap>` locations (`http(s)`, each once, at most `SITEMAP_LIMITS.maxFiles`). */
   readonly children: readonly string[];
+  /** Its entries that are not among them: past that cap, or with no address frost can read. */
+  readonly omitted: number;
   readonly lastmodInvalid: number;
   readonly lastmodFuture: number;
   /** The first few `lastmod` problems, as `value (issue)`. */
@@ -42,6 +45,10 @@ export interface RobotsParse {
   /** One per job URL: disallowed for `LINK_ROBOTS_AGENT`. */
   readonly blocked: readonly boolean[];
   readonly sitemaps: readonly string[];
+  /** Its `Sitemap:` lines that are not among them: past `SITEMAP_LIMITS.maxSources`, or with no address frost can read. */
+  readonly omitted: number;
+  /** Every line it has was read: `false` when it could not be fetched (`ROBOTS_UNKNOWN_OUTCOMES`) or was cut. */
+  readonly whole: boolean;
 }
 
 export type ChecksAnalysis = { readonly kind: 'sitemap'; readonly sitemap: SitemapParse } | { readonly kind: 'hreflang'; readonly hreflang: HreflangParse } | { readonly kind: 'robots'; readonly robots: RobotsParse };
@@ -113,13 +120,14 @@ export function parseSitemap(job: SitemapJob, locs?: SitemapLocs): SitemapParse 
   let entries = 0;
   let counted = 0;
   let listed = false;
-  const children: string[] = [];
+  const children = new Set<string>();
+  let omitted = 0;
   let lastmodInvalid = 0;
   let lastmodFuture = 0;
   const lastmodSamples: string[] = [];
   let error: SitemapErrorKind | null = null;
   const inflated = inflate(job.bytes);
-  const result = (): SitemapParse => ({ type, gzip: inflated.gzip, entries, counted, listed, children, lastmodInvalid, lastmodFuture, lastmodSamples, error });
+  const result = (): SitemapParse => ({ type, gzip: inflated.gzip, entries, counted, listed, children: [...children], omitted, lastmodInvalid, lastmodFuture, lastmodSamples, error });
   if (!inflated.ok) {
     error = inflated.error;
     return result();
@@ -186,9 +194,10 @@ export function parseSitemap(job: SitemapJob, locs?: SitemapLocs): SitemapParse 
         }
         counted += 1;
         if (!listed && done.loc !== null && pageKeys.has(keyOf(done.loc) ?? '')) listed = true;
-      } else if (done.loc !== null && children.length < SITEMAP_LIMITS.maxFiles) {
-        const child = keyOf(done.loc);
-        if (child !== null) children.push(child);
+      } else {
+        const child = done.loc === null ? null : keyOf(done.loc);
+        if (child === null || (!children.has(child) && children.size >= SITEMAP_LIMITS.maxFiles)) omitted += 1;
+        else children.add(child);
       }
       if (done.lastmod !== null) {
         const issue = lastmodIssue(done.lastmod, job.now);
@@ -235,10 +244,13 @@ export function parseAlternate(job: HreflangJob): HreflangParse {
   return { status: answer.status, returnLangs: answer.returnLangs.slice(0, HREFLANG_CHECK_LIMITS.maxAlternates) };
 }
 
+/** The outcomes that say there is no robots.txt, so no `Sitemap:` line either. */
+const ALLOW_ALL: ReadonlySet<string> = new Set(ROBOTS_ALLOW_ALL_OUTCOMES);
+
 /** Which job URLs robots.txt blocks for `LINK_ROBOTS_AGENT`, and its sitemaps (`RobotsJob`). Only a fetched file (`ok`) blocks anything. */
 export function parseRobots(job: RobotsJob): RobotsParse {
   const fetched = RobotsFetchSchema.safeParse(job.robots);
-  if (!fetched.success || fetched.data.outcome !== 'ok') return { blocked: job.urls.map(() => false), sitemaps: [] };
+  if (!fetched.success || fetched.data.outcome !== 'ok') return { blocked: job.urls.map(() => false), sitemaps: [], omitted: 0, whole: fetched.success && ALLOW_ALL.has(fetched.data.outcome) };
   const file = parseRobotsTxt(decodeRobotsBytes(fetched.data.body));
   const base = fetched.data.finalUrl ?? fetched.data.url;
   const blocked = job.urls.map((url) => {
@@ -248,8 +260,11 @@ export function parseRobots(job: RobotsJob): RobotsParse {
       return false;
     }
   });
-  const sitemaps = [...new Set(file.sitemaps.map((sitemap) => keyOf(sitemap.raw, base)).filter((url): url is string => url !== null && url.length <= SNAPSHOT_LIMITS.maxUrlChars))].slice(0, SITEMAP_LIMITS.maxSources);
-  return { blocked, sitemaps };
+  const named = file.sitemaps.map((sitemap) => keyOf(sitemap.raw, base));
+  const usable = new Set(named.filter((url): url is string => url !== null && url.length <= SNAPSHOT_LIMITS.maxUrlChars));
+  const sitemaps = [...usable].slice(0, SITEMAP_LIMITS.maxSources);
+  const omitted = usable.size - sitemaps.length + named.filter((url) => url === null || !usable.has(url)).length + (file.sitemapTotal - file.sitemaps.length);
+  return { blocked, sitemaps, omitted, whole: !fetched.data.truncated };
 }
 
 /** Validates and runs one checks job; never throws. */

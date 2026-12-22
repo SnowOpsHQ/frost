@@ -49,5 +49,6 @@ export function checksContextOf(runs: { readonly links: LinkRunState; readonly s
         noReturn: hreflang.alternates.filter((alternate) => NO_RETURN.has(alternate.status) && fits(alternate.url)).map((alternate) => ({ lang: alternate.lang.slice(0, SNAPSHOT_LIMITS.maxHreflangChars), url: alternate.url, status: alternate.status as (typeof NO_RETURN_STATUSES)[number] })),
       }
     : null;
-  return { links: linkPart, sitemaps: sitemapPart, hreflang: hreflangPart };
+  const at = (part: object | null, run: { readonly startedAt: number | null }): number | null => (part === null ? null : run.startedAt);
+  return { links: linkPart, sitemaps: sitemapPart, hreflang: hreflangPart, startedAt: { links: at(linkPart, runs.links), sitemaps: at(sitemapPart, sitemaps), hreflang: at(hreflangPart, hreflang) } };
 }

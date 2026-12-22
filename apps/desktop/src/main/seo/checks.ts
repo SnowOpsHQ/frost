@@ -278,10 +278,17 @@ export function createChecks(options: ChecksOptions): Checks {
     const robots = await robotsOf(entry.key);
     if (!live()) return;
     let sources: string[] = [];
+    // Sitemaps the site names that this run does not read, and whether its robots.txt was read whole.
+    let omitted = 0;
+    let robotsRead = false;
     if (robots) {
       const answer = await analyse({ kind: 'robots', robots, urls: [] });
       if (!live()) return;
-      if (answer.ok && answer.kind === 'robots') sources = [...answer.robots.sitemaps].slice(0, sitemapLimits.maxSources);
+      if (answer.ok && answer.kind === 'robots') {
+        sources = answer.robots.sitemaps.slice(0, sitemapLimits.maxSources);
+        omitted = answer.robots.omitted + answer.robots.sitemaps.length - sources.length;
+        robotsRead = answer.robots.whole;
+      }
     }
     const source = sources.length > 0 ? 'robots' : 'fallback';
     if (sources.length === 0) sources = [`${originOf(entry.key)}/sitemap.xml`];
@@ -291,7 +298,7 @@ export function createChecks(options: ChecksOptions): Checks {
     let urlCount = 0;
     let listed: boolean | null = null;
     // Every sitemap found was read whole: else a page not found in them is not known to be missing.
-    let complete = true;
+    let complete = robotsRead && omitted === 0;
     let downloaded = 0;
     const addError = (url: string, kind: SitemapErrorKind): void => {
       if (kind !== 'not-found') complete = false;
@@ -299,7 +306,7 @@ export function createChecks(options: ChecksOptions): Checks {
     };
     const publish = (): void => {
       const shownListed = listed === true ? true : complete ? listed : null;
-      entry.sitemaps = { ...entry.sitemaps, source, files: [...files], urlCount, listed: shownListed, complete, lastmod: { ...lastmod, samples: [...lastmod.samples] }, errors: [...errors] };
+      entry.sitemaps = { ...entry.sitemaps, source, files: [...files], urlCount, listed: shownListed, complete, omitted, robotsRead, lastmod: { ...lastmod, samples: [...lastmod.samples] }, errors: [...errors] };
       push(false);
     };
     publish();
@@ -360,6 +367,8 @@ export function createChecks(options: ChecksOptions): Checks {
           lastmod.invalid += read.lastmodInvalid;
           lastmod.future += read.lastmodFuture;
           for (const sample of read.lastmodSamples) if (lastmod.samples.length < sitemapLimits.maxSamples) lastmod.samples.push(sample);
+          if (read.omitted > 0) complete = false;
+          omitted += read.omitted;
           for (const child of read.children) {
             if (seen.has(child)) continue;
             seen.add(child);

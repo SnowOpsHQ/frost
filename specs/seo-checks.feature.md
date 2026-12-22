@@ -69,6 +69,7 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `hreflang-targets-capped` — distinct alternates other than the page, at most 20, and the page's own values.
 - `hreflang-reciprocity` — reciprocal, wrong language, missing return; the canonical counts as the page.
 - `checks-context-of-finished-runs` — only done or stopped runs count; broken and internal redirects summarised.
+- `audit-knows-which-run-its-findings-are-from` — the audit says when each check it scored began (`checkRuns`), `null` where none has finished: a panel can tell its findings from those of the check running now.
 
 ## Rules (one named test per rule; an unchecked page passes all → `checks-rules-pass-unchecked`)
 - `links-broken` · `links-internal-redirect` · `sitemap-page-not-listed` · `sitemap-unreachable` · `hreflang-no-return-link`
@@ -96,6 +97,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 ## Worker parsing (`apps/desktop/src/main/seo/__tests__/checks-analyse.test.ts`)
 - `sitemap-urlset-listed` — URLs counted, the page found (fragment aside), `lastmod` problems counted.
 - `sitemap-index-children` — an index's `<sitemap>` locations, at most 20.
+- `sitemap-index-counts-what-it-left-out` — an index's entries past 20 different ones, or with no address frost
+  can read, are counted.
 - `sitemap-dtd-refused` — a DOCTYPE stops the parse.
 - `sitemap-entity-bomb` — a billion-laughs file is refused, and an undefined entity is malformed, quickly.
 - `sitemap-depth-capped` — 40,000 nested elements stop past `maxXmlDepth` (16), fast (`malformed`).
@@ -109,6 +112,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
   bases against the alternate's URL; one that does not parse falls back to that URL, one with another
   scheme leaves relative `href`s with no `http(s)` target); the `Link` header's never do.
 - `robots-job-blocks-and-lists-sitemaps` — Googlebot's verdict per URL; only a fetched file blocks.
+- `robots-job-says-what-it-left-out` — `Sitemap:` lines past the tenth or with no address frost can read are
+  counted, and a robots.txt that could not be fetched, or was cut, is not read whole (one that is not there is).
 - `checks-job-validated` — anything not a `ChecksJobSchema` job is `invalid-job`.
 
 ## Runs (`apps/desktop/src/main/seo/__tests__/checks.test.ts`)
@@ -123,6 +128,10 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `clear-browsing-data-cancels-checks` — Clear Browsing Data cancels running checks (their requests aborted).
 - `sitemap-listed-unknown-when-incomplete` — a failed file or a cap hit leaves "listed" unknown
   (`null`, "Couldn’t check every sitemap") unless the page was found; `sitemap-page-not-listed` then passes.
+- `sitemap-sources-left-out-leave-listing-unknown` — eleven declared, the page only in the eleventh: `omitted` 1 and
+  "listed" unknown, so `sitemap-page-not-listed` does not fail; the same for an index's entry with no usable address.
+- `sitemap-robots-unread-leaves-listing-unknown` — robots.txt that timed out, could not be asked or was cut may name
+  other sitemaps: `/sitemap.xml` is still tried, and a page not in it is not known to be missing.
 - `sitemap-url-cap-publishes-incomplete` — the URL budget spent with a file still queued: that file is
   `too-many-urls` and "listed" unknown, not "not listed" (the state is published before the run ends).
 - `sitemap-stop-leaves-listing-unknown` — Stop with files unread leaves "listed" unknown (incomplete).

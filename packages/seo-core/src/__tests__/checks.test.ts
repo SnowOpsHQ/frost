@@ -6,7 +6,7 @@ import { CHECKS_RULE_SPECS, HREFLANG_CHECK_LIMITS, IDLE_HREFLANG_RUN, IDLE_LINK_
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { FINDING_SAMPLE_LIMIT, SEO_RULE_SPECS, type SeoRuleId } from '@app/specs/seo-rules.spec';
 import type { ChecksContext } from '@app/specs/seo-snapshot.spec';
-import { alternateHead, checksContextOf, classifyLink, headHreflangLinks, hreflangTargets, lastmodIssue, lastmodTime, linkTargetKey, needsGetFallback, originNeedsGet, reciprocityOf, RULES, type FindingDetails, type HreflangReport, type PageLink, type PageSnapshot } from '../index';
+import { alternateHead, checksContextOf, classifyLink, headHreflangLinks, hreflangTargets, lastmodIssue, lastmodTime, linkTargetKey, needsGetFallback, originNeedsGet, reciprocityOf, RULES, runAudit, type FindingDetails, type HreflangReport, type PageLink, type PageSnapshot } from '../index';
 import { cleanSnapshot, page } from './fixtures';
 
 const NOW = Date.UTC(2026, 9, 27, 12, 0, 0);
@@ -110,6 +110,12 @@ describe('classification', () => {
     expect(alternateHead('<head></head><body><base href="/body/">', 10).baseHref).toBeNull();
     expect(alternateHead('<head><div><base href="/div/">', 10).baseHref).toBeNull();
   });
+
+  test('audit-knows-which-run-its-findings-are-from', () => {
+    const runs = { links: { ...IDLE_LINK_RUN, status: 'done' as const, startedAt: 7 }, sitemaps: { ...IDLE_SITEMAP_RUN, status: 'running' as const, startedAt: 8 }, hreflang: IDLE_HREFLANG_RUN };
+    expect(runAudit(page({ checks: checksContextOf(runs, []) })).checkRuns).toEqual({ links: 7, sitemaps: null, hreflang: null });
+    expect(runAudit(page()).checkRuns).toEqual({ links: null, sitemaps: null, hreflang: null });
+  });
 });
 
 describe('hreflang reciprocity', () => {
@@ -149,7 +155,7 @@ describe('hreflang reciprocity', () => {
       result('https://other.test/d', { kind: 'skipped', status: null, reason: 'over-cap', method: null }),
     ];
     const running = checksContextOf({ links: { ...IDLE_LINK_RUN, status: 'running', results }, sitemaps: IDLE_SITEMAP_RUN, hreflang: IDLE_HREFLANG_RUN }, links);
-    expect(running).toEqual({ links: null, sitemaps: null, hreflang: null });
+    expect(running).toEqual({ links: null, sitemaps: null, hreflang: null, startedAt: { links: null, sitemaps: null, hreflang: null } });
     const done = checksContextOf(
       {
         links: { ...IDLE_LINK_RUN, status: 'stopped', results },

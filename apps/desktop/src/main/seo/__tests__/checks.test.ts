@@ -296,14 +296,16 @@ describe('sitemaps and hreflang', () => {
 
   test('sitemap-run-fallback-and-errors', async () => {
     const net = fakeFetch({ 'https://example.com/sitemap.xml': () => response(404) });
-    const { checks } = setup(audit([]), { fetch: net.fetch });
+    // robots.txt was read and names none: only then is "no Sitemap line" known.
+    const NO_LINE = robotsTxt('User-agent: *\nAllow: /\n');
+    const { checks } = setup(audit([]), { fetch: net.fetch }, NO_LINE);
     checks.checkSitemaps(1);
     await vi.runAllTimersAsync();
     // A guessed /sitemap.xml that is not there: no sitemap, not a broken one (Phase 2.5 Task 2 review).
     expect(checks.state(1).sitemaps).toMatchObject({ status: 'done', source: 'fallback', listed: null, complete: true, errors: [{ url: 'https://example.com/sitemap.xml', kind: 'not-found' }] });
     expect(ChecksContextSchema.parse(checks.contextFor(11, PAGE)).sitemaps?.errors).toEqual([{ url: 'https://example.com/sitemap.xml', kind: 'not-found' }]);
     const again = fakeFetch({ 'https://example.com/sitemap.xml': xml(loc('https://example.com/other')) });
-    const second = setup(audit([]), { fetch: again.fetch });
+    const second = setup(audit([]), { fetch: again.fetch }, NO_LINE);
     second.checks.checkSitemaps(1);
     await vi.runAllTimersAsync();
     expect(second.checks.state(1).sitemaps).toMatchObject({ listed: false, urlCount: 1, errors: [] });
@@ -373,6 +375,36 @@ describe('sitemap review fixes', () => {
     capped.checks.checkSitemaps(1);
     await vi.runAllTimersAsync();
     expect(capped.checks.state(1).sitemaps).toMatchObject({ listed: null, complete: false });
+  });
+
+  test('sitemap-sources-left-out-leave-listing-unknown', async () => {
+    // Eleven declared, ten read; the page is in the eleventh only.
+    const names = Array.from({ length: 11 }, (_, i) => `https://example.com/s${i}.xml`);
+    const routes = Object.fromEntries(names.map((name, i) => [name, xml(loc(i === 10 ? PAGE : 'https://example.com/other'))]));
+    const net = fakeFetch(routes);
+    const { checks } = setup(audit([]), { fetch: net.fetch }, robotsWith(...names));
+    checks.checkSitemaps(1);
+    await vi.runAllTimersAsync();
+    expect(net.asked).toHaveLength(10);
+    expect(checks.state(1).sitemaps).toMatchObject({ status: 'done', listed: null, complete: false, omitted: 1, robotsRead: true, errors: [] });
+    expect(ChecksContextSchema.parse(checks.contextFor(11, PAGE)).sitemaps?.listed).toBeNull();
+    // An index with an entry that has no address to read.
+    const index = fakeFetch({ 'https://example.com/i.xml': xml(loc('https://example.com/a.xml', 'sitemap') + loc('ftp://example.com/b.xml', 'sitemap'), 'sitemapindex'), 'https://example.com/a.xml': xml(loc('https://example.com/other')) });
+    const second = setup(audit([]), { fetch: index.fetch }, robotsWith('https://example.com/i.xml'));
+    second.checks.checkSitemaps(1);
+    await vi.runAllTimersAsync();
+    expect(second.checks.state(1).sitemaps).toMatchObject({ listed: null, complete: false, omitted: 1 });
+  });
+
+  test('sitemap-robots-unread-leaves-listing-unknown', async () => {
+    // robots.txt timed out, could not be asked, or was cut: it may name other sitemaps than the guessed one.
+    for (const robots of [{ ...robotsTxt(''), outcome: 'timeout' as const, status: null }, null, { ...robotsTxt('User-agent: *\n'), truncated: true }]) {
+      const net = fakeFetch({ 'https://example.com/sitemap.xml': xml(loc('https://example.com/other')) });
+      const { checks } = setup(audit([]), { fetch: net.fetch }, robots);
+      checks.checkSitemaps(1);
+      await vi.runAllTimersAsync();
+      expect(checks.state(1).sitemaps).toMatchObject({ status: 'done', source: 'fallback', listed: null, complete: false, robotsRead: false });
+    }
   });
 
   test('sitemap-url-cap-publishes-incomplete', async () => {
