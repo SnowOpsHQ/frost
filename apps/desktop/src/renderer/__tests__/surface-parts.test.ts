@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // Acceptance: specs/surface-parts.feature.md (Scenarios)
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -112,6 +114,38 @@ test('result-strip', () => {
   expect(host.querySelector('button')).toBeNull();
   expect(host.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('AI readiness checks. Title: passed. Security: 1 error, 4 notices. Accessibility: Not run');
   expect([...host.querySelectorAll('.result-mark')].map((mark) => mark.getAttribute('data-status'))).toEqual(['pass', 'error', 'unchecked']);
+});
+
+// Without colour (a reader who cannot tell the hues, or a greyscale print) each status is still its own shape.
+test('result-marks-differ-without-colour', () => {
+  const style = document.head.appendChild(document.createElement('style'));
+  // Every token is the one colour (jsdom resolves no `var()`).
+  style.textContent = readFileSync(resolve(import.meta.dirname, '../seo-sheet.css'), 'utf8').replace(/var\(--[\w-]+\)/g, 'red');
+  const statuses = ['pass', 'error', 'warning', 'info', 'unchecked'] as const;
+  const marks = statuses.map((status) => ({ id: status, name: status, status, result: status }));
+  /** The mark's height, and whether it is filled, ringed or dashed: no colour. */
+  const shapes = () =>
+    [...host.querySelectorAll('.result-mark')].map((mark) => {
+      const { height, backgroundColor, borderTopStyle } = getComputedStyle(mark);
+      const open = backgroundColor === 'transparent' || backgroundColor === 'rgba(0, 0, 0, 0)';
+      return `${height} ${open ? borderTopStyle : 'filled'}`;
+    });
+  try {
+    for (const [where, view] of Object.entries({
+      strip: createElement(ResultStrip, { label: 'Check areas', marks, onPick: () => {} }),
+      compact: createElement(ResultStrip, { label: 'AI readiness checks', marks }),
+      legend: createElement('ul', { className: 'overview-legend' }, ...statuses.map((status) => createElement('li', { key: status }, createElement('span', { className: 'result-mark', 'data-status': status })))),
+    })) {
+      act(() => root.render(view));
+      const found = shapes();
+      expect(found, where).toHaveLength(statuses.length);
+      expect(new Set(found).size, `${where}: ${found.join(', ')}`).toBe(statuses.length);
+      // A pass is a low bar, well under every other mark's height.
+      expect(Number.parseFloat(found[0]!), where).toBeLessThanOrEqual(4);
+    }
+  } finally {
+    style.remove();
+  }
 });
 
 test('sheet-header-actions-before-close', () => {

@@ -70,7 +70,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   of a field's name.
 - **Result strip** (`ResultStrip`, `.result-strip`). Many checks as one row of marks in a fixed order, each
   with its own shape: a filled block for an error, a tall ring for a warning, a short ring for a notice, a
-  quiet block for a pass, a dashed one for a check that did not run. With `onPick` it is a toolbar with one tab
+  low bar for a pass, a dashed block for a check that did not run. The shapes hold in the compact strip and in
+  the legend, so no status is told by its colour alone. With `onPick` it is a toolbar with one tab
   stop, arrow keys, Home and End, and each mark names its check and result; without, it is one image
   whose name lists them.
 - **Panels before their own row.** A panel that still has its own cards (`Section`, `.sheet-details`) keeps
@@ -95,5 +96,7 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   with another answer leaves it as the reader left it.
 - **Scenario: result-strip** — one tab stop; the arrows, Home and End move along it; each mark names its
   check and result; a click picks it; without `onPick` it is one named image.
+- **Scenario: result-marks-differ-without-colour** — in both strips and the legend, no two statuses share a
+  height and a fill; a pass is a bar 4px high.
 
 The row card is covered where it is used (`settings-history`, e2e `settings-fits-default-and-narrow`).

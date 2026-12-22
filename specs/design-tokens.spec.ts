@@ -708,7 +708,7 @@ export const FORCED_COLOURS_KEPT = [
   },
   { stylesheet: 'surfaces.css', element: ['.status-mark', ".status-mark[data-status='unchecked']"], why: 'the shared status mark (Overview\'s checks by category): not checked (a dashed ring)' },
   // The result strip's marks (specs/surface-parts.feature.md, Result strip): shape and height say the same.
-  { stylesheet: 'seo-sheet.css', element: ['.result-mark'], why: 'a result strip\'s mark, passed (a quiet block)' },
+  { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='pass']"], why: 'a result strip\'s mark, passed (a low bar)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='error']"], why: 'a result strip\'s mark, an error (a filled block)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='warning']"], why: 'a result strip\'s mark, a warning (a tall ring)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='info']"], why: 'a result strip\'s mark, a notice (a short ring)' },

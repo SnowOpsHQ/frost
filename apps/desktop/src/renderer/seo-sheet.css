@@ -389,6 +389,7 @@ s.cut-lost {
 /* Each check keeps its place; its worst result is a shape and a height as well as a colour. */
 .result-strip {
   display: flex;
+  align-items: center;
   gap: 2px;
 }
 
@@ -419,7 +420,6 @@ s.cut-lost {
   box-sizing: border-box;
   height: 18px;
   border-radius: calc(var(--r-xs) - 1px);
-  background: var(--track);
   forced-color-adjust: none;
 }
 
@@ -443,14 +443,14 @@ s.cut-lost {
   background: transparent;
 }
 
-/* The compact strip (AI readiness): a check passed is a filled mark, since nothing else there is. */
+/* The compact strip (AI readiness). */
 .result-strip[role='img'] .result-mark {
   width: 14px;
   height: 10px;
 }
 
-.result-strip[role='img'] .result-mark[data-status='pass'] {
-  background: var(--text-muted);
+.result-strip[role='img'] .result-mark[data-status='info'] {
+  height: 6px;
 }
 
 /* ---- Overview's summary -------------------------------------------------------------------- */
@@ -526,6 +526,14 @@ s.cut-lost {
 
 .overview-legend .result-mark[data-status='info'] {
   height: 8px;
+}
+
+/* A pass is a low bar in every strip and in the legend: an error's block differs without its colour too. */
+.result-mark[data-status='pass'],
+.result-strip[role='img'] .result-mark[data-status='pass'],
+.overview-legend .result-mark[data-status='pass'] {
+  height: 4px;
+  background: var(--text-faint);
 }
 
 .overview-ai {
