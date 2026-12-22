@@ -227,9 +227,8 @@ test('ai-answers-agent-and-view-end-to-end', async () => {
 test('ai-answers-narrow-window', async () => {
   // The smallest window beside a dock: each question over its engine and position, still a table.
   const size = { width: 664, height: 800 };
-  await app!.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.setContentSize(s.width, s.height), size);
-  // A tiling window manager keeps its own size, so lay the chrome out at this one (visual.e2e.ts).
-  if (!process.env['CI']) await page.setViewportSize(size);
+  // The chrome is laid out at this size: a window manager, and Windows, can keep the window itself wider.
+  await page.setViewportSize(size);
   await expect.poll(() => page.evaluate(() => innerWidth)).toBe(size.width);
   const width = await view().evaluate((el) => el.clientWidth);
   expect(width).toBeLessThan(520);

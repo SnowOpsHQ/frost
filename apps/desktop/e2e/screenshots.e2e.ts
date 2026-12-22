@@ -319,8 +319,10 @@ test('annotate-crop-and-save-a-copy', async () => {
   expect(box.y + box.height).toBeLessThanOrEqual(sheet.y + sheet.height);
   expect(Math.abs(box.width / box.height - source.width / source.height)).toBeLessThan(0.02);
   expect(await editor.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
-  const at = (fx: number, fy: number) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
-  const dragOnCanvas = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+  /** Drags between two points, each a fraction of the canvas as it is now: a tool's own controls can take a row from it. */
+  const dragOnCanvas = async (...points: readonly [from: readonly [number, number], to: readonly [number, number]]) => {
+    const now = (await canvas.boundingBox())!;
+    const [from, to] = points.map(([fx, fy]) => ({ x: now.x + now.width * fx, y: now.y + now.height * fy })) as [{ x: number; y: number }, { x: number; y: number }];
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 });
@@ -330,7 +332,7 @@ test('annotate-crop-and-save-a-copy', async () => {
 
   // An arrow, undone and redone, undone again.
   await page.getByTestId('screenshot-editor-tool-arrow').click();
-  await dragOnCanvas(at(0.7, 0.7), at(0.8, 0.8));
+  await dragOnCanvas([0.7, 0.7], [0.8, 0.8]);
   await expect(page.getByTestId('screenshot-editor-undo')).toBeEnabled();
   await page.getByTestId('screenshot-editor-undo').click();
   await expect(page.getByTestId('screenshot-editor-redo')).toBeEnabled();
@@ -340,9 +342,9 @@ test('annotate-crop-and-save-a-copy', async () => {
   await page.getByTestId('screenshot-editor-tool-box').click();
   await page.getByTestId('screenshot-editor-filled').check();
   await page.locator('[data-testid="screenshot-editor-color"][data-color="#0090ff"]').click();
-  await dragOnCanvas(at(0.2, 0.2), at(0.4, 0.4));
+  await dragOnCanvas([0.2, 0.2], [0.4, 0.4]);
   await page.getByTestId('screenshot-editor-tool-crop').click();
-  await dragOnCanvas(at(0.1, 0.1), at(0.6, 0.6));
+  await dragOnCanvas([0.1, 0.1], [0.6, 0.6]);
   await page.getByTestId('screenshot-editor-save').click();
   const outcome = page.getByTestId('screenshot-editor-status');
   await expect(outcome).toHaveAttribute('data-outcome', 'saved', { timeout: 30_000 });
@@ -411,9 +413,8 @@ test('screenshot-editor-narrow-window', async () => {
   const editor = page.getByTestId('screenshot-editor');
   await expect(editor).toBeVisible();
   const size = { width: 664, height: 800 };
-  await app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.setContentSize(s.width, s.height), size);
-  // A tiling window manager keeps its own size, so lay the chrome out at this one (visual.e2e.ts).
-  if (!process.env['CI']) await page.setViewportSize(size);
+  // The chrome is laid out at this size: a window manager, and Windows, can keep the window itself wider.
+  await page.setViewportSize(size);
   await expect.poll(() => page.evaluate(() => innerWidth)).toBe(size.width);
   // The smallest window beside the SEO Sheet: the hint on its own line, nothing past the sheet's edge.
   const save = (await page.getByTestId('screenshot-editor-save').boundingBox())!;
