@@ -114,7 +114,7 @@ export const COVERAGE_CASES: readonly CoverageCase[] = [
   ...(['lcp', 'cls', 'fcp', 'ttfb'] as const).map((metric): CoverageCase => ({ fields: ['performance.vitals[].value'], what: `no ${metric.toUpperCase()}`, change: speed({}, { [metric]: null }), areas: ['performance'] })),
   { fields: ['performance.bufferFull'], what: 'the timing buffer was full', change: speed({ bufferFull: true }), areas: ['performance'] },
   { fields: ['performance.requests.notItemised', 'performance.requests.itemised', 'performance.requests.total'], what: 'more requests than are itemised', change: speed({ resourceTotal: 40 }), areas: ['performance'] },
-  { fields: ['performance.requests.unavailable', 'performance.byType[].unavailable'], what: 'requests that reported no size', change: speed({ resources: [...measurement().resources, { ...measurement().resources[0]!, transfer: 0, encoded: 0, decoded: 0 }], resourceTotal: 4 }), areas: ['performance'] },
+  { fields: ['performance.requests.unavailable', 'performance.byType[].unavailable', 'performance.thirdParty.hosts[].unavailable'], what: 'requests that reported no size', change: speed({ resources: [...measurement().resources, { ...measurement().resources[0]!, transfer: 0, encoded: 0, decoded: 0 }], resourceTotal: 4 }), areas: ['performance'] },
   { fields: ['performance.resourcesLow'], what: 'far fewer requests than the page asks for', change: speed({ resourceHints: 400 }), areas: ['performance'] },
   // The served HTML.
   { fields: ['javascript.status'], what: 'the served HTML still being fetched', change: { served: { status: 'pending' } as PageSnapshot['served'] }, areas: ['javascript'] },

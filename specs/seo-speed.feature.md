@@ -153,6 +153,16 @@ many visits on many devices), which can be very different. The panel says so und
   first), Supporting metrics (FCP, TTFB on their scales), Navigation (phase by phase), Requests, Largest
   files, Hosts, DOM elements. Last, which reading page health, the SEO Rail and CSV use, and the CSV
   button.
+- **Counts and sizes say what was measured** (`speed-sizes-say-what-is-known`, `speed-view.test.ts`;
+  `speed-rows-say-what-was-measured`, `page-panels.test.ts`): requests of which none reported a size have
+  "size unavailable", never `0 B`; a size some of its requests are missing from ends in "+", and so does a
+  count of requests from a log that was full or started late. That goes for the closed rows as for the lists in
+  them. The third parties' share of the bytes is of the itemised requests' bytes (the rest have no host) and
+  says so when they are not all, or some have no size; with no size known there is no share.
+- **Rows and controls outlive a poll** (`speed-rows-are-known-by-address`, `speed-controls-keep-the-focus`,
+  `page-panels.test.ts`): a largest file is known by its address, wherever the next poll lists it. Live and At audit
+  time stay in the tab order when there is nothing to choose; when Resume, or a row, goes while it has the
+  focus, the focus goes to the chosen reading, never to nothing.
 - **The panel is inert.** URLs are React text (`PageText`); "Open in new tab" asks main
   (`browser.openBackgroundTab`, http(s) only, never for a cut URL). Bars and markers are SVG `<rect>`
   elements sized by their attributes (React sets attributes, not styles): no `style=` anywhere, so the
@@ -176,7 +186,7 @@ many visits on many devices), which can be very different. The panel says so und
 - **Scenario: resource-types-classify**, **third-party-is-another-registrable-domain** (sibling
   subdomains are one site; `MULTI_PART_SUFFIXES`; ports ignored; approximate), **uncompressed-detection**.
 - **Scenario: summary-counts-requests-and-bytes**, **summary-lists-are-capped**,
-  **summary-third-party-share**, **navigation-phases**, **summary-notes-route-change-wayland-and-few-requests**,
+  **summary-third-party-share** (a host's requests with no size are counted), **navigation-phases**, **summary-notes-route-change-wayland-and-few-requests**,
   **speed-report-has-measured-findings-only**, **formats** (CLS always with three decimals).
 - **Scenario: byte-sizes-read-the-same-everywhere** — one byte formatter (`formatBytes`, seo-core) writes a
   size in decimal SI units, `1 kB = 1,000 B`: `512 B`, `12.3 kB`, `345.7 kB`, `3.4 MB`, `1.2 GB`, one decimal from

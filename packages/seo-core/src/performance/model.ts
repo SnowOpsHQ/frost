@@ -54,6 +54,8 @@ export interface HostShare {
   readonly host: string;
   readonly requests: number;
   readonly weight: number;
+  /** Requests that reported no size. */
+  readonly unavailable: number;
   readonly thirdParty: boolean;
 }
 

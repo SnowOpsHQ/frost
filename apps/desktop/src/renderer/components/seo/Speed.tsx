@@ -1,5 +1,5 @@
-import { type ReactNode } from 'react';
-import { auditCoverage, formatBytes, formatMs, formatVital, type Finding, type LargeResource, type NavigationReport, type Reading, type SeoAudit, type SpeedReport, type VitalReading } from '@app/seo-core';
+import { useRef, type ReactNode } from 'react';
+import { auditCoverage, formatMs, formatVital, type Finding, type LargeResource, type NavigationReport, type Reading, type SeoAudit, type SpeedReport, type VitalReading } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { profileLabDataNote, type AuditRenderProfile } from '@app/specs/render-profile.spec';
 import {
@@ -11,7 +11,6 @@ import {
   SPEED_SOURCE_LABELS,
   WAYLAND_PAINT_NOTE,
   RESOURCE_TYPE_LABELS,
-  SIZE_UNAVAILABLE_LABEL,
   SIZE_UNAVAILABLE_NOTE,
   SPEED_LIVE_MAX_POLLS,
   SPEED_UNAVAILABLE_MESSAGES,
@@ -24,9 +23,10 @@ import { CopyIcon, OpenTabIcon, ReloadIcon } from '../../icons';
 import { exportStatus } from '../../export-palette';
 import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
+import { useFocusFallback } from '../../hooks/usePanelParts';
 import { useSpeed } from '../../hooks/useSpeed';
-import { formatCount } from '../../seo-view';
-import { agoText, barWidth, loadTimeline, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, shareText, shownSpeed, speedIssues, speedIssuesAnswer, speedNotes, speedVerdict, vitalsMeasured, waterfall } from '../../speed-view';
+import { formatCount, occurrences } from '../../seo-view';
+import { agoText, barWidth, loadTimeline, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, requestWords, shownSpeed, sizeText, speedIssues, speedIssuesAnswer, speedNotes, speedVerdict, thirdPartyShare, vitalsMeasured, waterfall, type RequestWords } from '../../speed-view';
 import type { SpeedPollState } from '../../speed-poller';
 import { auditRef, Flash, useFlash } from './actions';
 import { Issue } from './Overview';
@@ -269,7 +269,7 @@ function NavigationCard({ nav }: { readonly nav: NavigationReport | null }) {
   );
 }
 
-function ResourcesCard({ report }: { readonly report: SpeedReport }) {
+function ResourcesCard({ report, words }: { readonly report: SpeedReport; readonly words: RequestWords }) {
   const max = Math.max(1, ...report.byType.map((b) => b.weight));
   const { requests } = report;
   return (
@@ -278,16 +278,16 @@ function ResourcesCard({ report }: { readonly report: SpeedReport }) {
         <div>
           <dt>Page weight</dt>
           <dd data-testid="seo-speed-weight" data-bytes={requests.weight}>
-            {formatBytes(requests.weight)}
+            {words.weight}
           </dd>
         </div>
         <div>
           <dt>Transferred</dt>
-          <dd>{formatBytes(requests.transfer)}</dd>
+          <dd>{words.transfer}</dd>
         </div>
         <div>
           <dt>Decoded</dt>
-          <dd>{formatBytes(requests.decoded)}</dd>
+          <dd>{words.decoded}</dd>
         </div>
       </dl>
       <ul className="seo-speed-types" data-testid="seo-speed-breakdown">
@@ -299,7 +299,7 @@ function ResourcesCard({ report }: { readonly report: SpeedReport }) {
               <rect className="seo-speed-bar-fill" data-type={type.type} x="0" y="0" width={barWidth(type.weight, max)} height="6" />
             </svg>
             <span className="seo-speed-num">{formatCount(type.requests)}</span>
-            <span className="seo-speed-num seo-speed-bytes">{type.requests > 0 && type.weight === 0 && type.unavailable === type.requests ? SIZE_UNAVAILABLE_LABEL : formatBytes(type.weight)}</span>
+            <span className="seo-speed-num seo-speed-bytes">{sizeText(type.weight, type.requests, type.unavailable)}</span>
           </li>
         ))}
       </ul>
@@ -329,7 +329,7 @@ function LargeRow({ resource, flash }: { readonly resource: LargeResource; reado
         <PageText value={resource.url} className="seo-mono seo-speed-large-url" />
         <span className="seo-speed-large-meta">
           <span className="seo-tag">{RESOURCE_TYPE_LABELS[resource.type]}</span>
-          <span className="seo-speed-num">{formatBytes(resource.weight)}</span>
+          <span className="seo-speed-num">{sizeText(resource.weight, 1, 0)}</span>
           <span className="seo-speed-num">{formatMs(resource.duration)}</span>
           {resource.cached ? <span className="seo-speed-flag">cached</span> : null}
           {resource.thirdParty ? <span className="seo-speed-flag" data-party="third">3rd party</span> : null}
@@ -351,6 +351,7 @@ function LargeRow({ resource, flash }: { readonly resource: LargeResource; reado
 }
 
 function LargestCard({ report, flash }: { readonly report: SpeedReport; readonly flash: (message: string) => void }) {
+  const ids = occurrences(report.largest.map((resource) => resource.url));
   return (
     <div className="speed-evidence" data-testid="seo-speed-largest">
       {report.largest.length === 0 ? (
@@ -358,7 +359,7 @@ function LargestCard({ report, flash }: { readonly report: SpeedReport; readonly
       ) : (
         <ol className="seo-speed-large-list">
           {report.largest.map((resource, index) => (
-            <LargeRow key={index} resource={resource} flash={flash} />
+            <LargeRow key={ids[index]} resource={resource} flash={flash} />
           ))}
         </ol>
       )}
@@ -367,11 +368,12 @@ function LargestCard({ report, flash }: { readonly report: SpeedReport; readonly
 }
 
 function ThirdPartyCard({ report }: { readonly report: SpeedReport }) {
-  const { thirdParty, requests } = report;
+  const { thirdParty } = report;
+  const share = thirdPartyShare(report);
   return (
     <div className="speed-evidence" data-testid="seo-speed-third-party">
       <p className="seo-speed-share" data-testid="seo-speed-third-share">
-        Third parties: <strong>{shareText(thirdParty.requests, requests.itemised)}</strong> of requests, <strong>{shareText(thirdParty.weight, requests.weight)}</strong> of bytes
+        Third parties: <strong>{share.requests}</strong> {share.ofRequests}, {share.bytes === null ? 'bytes unknown' : <><strong>{share.bytes}</strong> {share.ofBytes}</>}
       </p>
       <ul className="seo-speed-hosts">
         {thirdParty.hosts.map((host) => (
@@ -381,7 +383,7 @@ function ThirdPartyCard({ report }: { readonly report: SpeedReport }) {
               {host.thirdParty ? '3rd party' : '1st party'}
             </span>
             <span className="seo-speed-num">{formatCount(host.requests)}</span>
-            <span className="seo-speed-num seo-speed-bytes">{formatBytes(host.weight)}</span>
+            <span className="seo-speed-num seo-speed-bytes">{sizeText(host.weight, host.requests, host.unavailable)}</span>
           </li>
         ))}
       </ul>
@@ -417,11 +419,16 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
   const live = shownSpeed(tab.url, state.response, audit);
   const [atAudit, setAtAudit] = useKept('speed-at-audit', false);
   const { report, source } = atAudit && audit.performance ? shownSpeed(tab.url, null, audit) : live;
+  const read = auditCoverage({ ...audit, performance: report });
+  const words = report ? requestWords(report, read.inputs.requests.read === 'full') : null;
+  // Resume goes when it is pressed, and what a poll no longer has goes with it.
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusFallback(panel, () => panel.current?.querySelector<HTMLElement>('.speed-reading .seo-segment[aria-pressed="true"]') ?? panel.current?.querySelector<HTMLElement>('.speed-reading .seo-segment'));
   const band = report?.verdict ?? null;
   const vitals = vitalsMeasured(report?.vitals ?? []);
   const metrics = (core: boolean) => (report?.vitals ?? []).filter((reading) => (CORE_WEB_VITALS as readonly string[]).includes(reading.metric) === core);
   return (
-    <div className="seo-speed" data-testid="seo-speed" data-source={source ?? 'none'}>
+    <div ref={panel} className="seo-speed" data-testid="seo-speed" data-source={source ?? 'none'}>
       <section className="seo-section" data-testid="seo-speed-verdict" data-band={band ?? 'none'}>
         <div className="speed-lead">
           <StatusMark status={band ? BAND_MARK[band] : 'unchecked'} />
@@ -450,10 +457,10 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
         </p>
         <div className="speed-reading">
           <div className="seo-segmented sheet-segments" role="group" aria-label="Measurement">
-            <button type="button" className="seo-segment" aria-pressed={source === 'live'} disabled={live.source !== 'live'} onClick={() => setAtAudit(false)}>
+            <button type="button" className="seo-segment" aria-pressed={source === 'live'} aria-disabled={live.source !== 'live' || undefined} onClick={() => live.source === 'live' && setAtAudit(false)}>
               {SPEED_SOURCE_LABELS.live}
             </button>
-            <button type="button" className="seo-segment" aria-pressed={source === 'audit'} disabled={!audit.performance} onClick={() => setAtAudit(true)}>
+            <button type="button" className="seo-segment" aria-pressed={source === 'audit'} aria-disabled={!audit.performance || undefined} onClick={() => audit.performance && setAtAudit(true)}>
               {SPEED_SOURCE_LABELS.audit}
             </button>
           </div>
@@ -489,8 +496,8 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
       {report ? <Timeline report={report} /> : null}
 
       <SheetCard>
-        <Issues findings={speedIssues(report, audit)} source={source} reading={auditCoverage({ ...audit, performance: report }).areas.performance} />
-        {report ? (
+        <Issues findings={speedIssues(report, audit)} source={source} reading={read.areas.performance} />
+        {report && words ? (
           <>
             <SheetSection title="Supporting metrics" answer={{ text: metrics(false).map((reading) => `${VITAL_LABELS[reading.metric].short} ${reading.value === null ? 'not measured' : formatVital(reading.metric, reading.value)}`).join(' · '), status: null }} inline testId="seo-speed-supporting">
               <ul className="speed-metrics">
@@ -502,13 +509,13 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
             <SheetSection title="Navigation" answer={{ text: !report.navigation ? 'Not available' : report.navigation.load === null ? 'Not loaded yet' : `Loaded in ${formatMs(report.navigation.load)}`, status: null }} inline testId="seo-speed-navigation-row">
               <NavigationCard nav={report.navigation} />
             </SheetSection>
-            <SheetSection title="Requests" answer={{ text: `${formatCount(report.requests.total)} · ${formatBytes(report.requests.weight)}`, status: null }} inline testId="seo-speed-requests-row">
-              <ResourcesCard report={report} />
+            <SheetSection title="Requests" answer={{ text: `${words.count} · ${words.weight}`, status: null }} inline testId="seo-speed-requests-row">
+              <ResourcesCard report={report} words={words} />
             </SheetSection>
-            <SheetSection title="Largest files" answer={{ text: formatCount(report.largest.length), status: null }} inline>
+            <SheetSection title="Largest files" answer={{ text: words.largest, status: null }} inline testId="seo-speed-largest-row">
               <LargestCard report={report} flash={flash} />
             </SheetSection>
-            <SheetSection title="Hosts" answer={{ text: formatCount(report.thirdParty.hostTotal), status: null }} inline>
+            <SheetSection title="Hosts" answer={{ text: words.hosts, status: null }} inline testId="seo-speed-hosts-row">
               <ThirdPartyCard report={report} />
             </SheetSection>
             <SheetSection title="DOM elements" answer={{ text: formatCount(report.dom.elements), status: null }} inline>
@@ -523,9 +530,10 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
           type="button"
           className="seo-toggle"
           data-testid="seo-speed-copy-csv"
-          disabled={audit.performance === null}
+          aria-disabled={audit.performance === null || undefined}
           title="Copies the measurement taken with the audit, not the live one"
           onClick={() => {
+            if (audit.performance === null) return;
             void actions.copySeoCsv(tab.id, auditRef(audit), 'speed').then((copied) => flash(exportStatus('speed', copied)));
           }}
         >

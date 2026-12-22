@@ -287,7 +287,7 @@ describe('summary', () => {
     );
     expect(s.thirdParty.requests).toBe(2);
     expect(s.thirdParty.weight).toBe(5_000);
-    expect(s.thirdParty.hosts.find((h) => h.host === 'cdn.tracker.test')).toEqual({ host: 'cdn.tracker.test', requests: 2, weight: 5_000, thirdParty: true });
+    expect(s.thirdParty.hosts.find((h) => h.host === 'cdn.tracker.test')).toEqual({ host: 'cdn.tracker.test', requests: 2, weight: 5_000, unavailable: 1, thirdParty: true });
     expect(s.thirdParty.hosts.find((h) => h.host === 'static.example.com')?.thirdParty).toBe(false);
     // The size-unavailable request is counted as a request, never in bytes, and never "largest".
     expect(s.requests.unavailable).toBe(1);

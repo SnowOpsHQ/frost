@@ -17,7 +17,7 @@ import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
 import { a11yLiveText, a11yNote, a11ySummary, a11yView, countLabel, elapsedSeconds, HEADER_OF_FINDING, headersToAdd, headersUnknownNote, headerTone, impactCounts, mixedNote, nodesShown, runButtonLabel, runProgress, securityLabel, securitySteps, securitySummary, STEP_FINDINGS, type A11yView } from '../../compliance-view';
 import type { Tone } from '../../indexability-view';
-import { formatCount, openableUrl } from '../../seo-view';
+import { formatCount, openProblem } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
 import { Flash, useFlash } from './actions';
 import { ElementIcon, LocalHostIcon, ShieldCheckIcon, ShieldIcon, ShieldOffIcon, ShieldWarnIcon, StopwatchIcon } from './compliance-icons';
@@ -308,7 +308,7 @@ function NodeList({ rule }: { readonly rule: A11yViolation }) {
 function RuleRow({ rule, flash }: { readonly rule: A11yViolation; readonly flash: (message: string) => void }) {
   const [open, setOpen] = useKept(`a11y-rule:${rule.id}`, false);
   const bodyId = `seo-a11y-rule-${rule.id}`;
-  const openable = rule.helpUrl !== '' && openableUrl(rule.helpUrl);
+  const problem = openProblem(rule.helpUrl);
   return (
     <li className="seo-a11y-rule" data-testid="seo-a11y-rule" data-rule-id={rule.id} data-impact={rule.impact} data-open={open}>
       <button type="button" className="seo-a11y-rule-head" data-testid="seo-a11y-rule-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
@@ -338,8 +338,8 @@ function RuleRow({ rule, flash }: { readonly rule: A11yViolation; readonly flash
                 type="button"
                 className="seo-action"
                 data-testid="seo-a11y-open-help"
-                disabled={!openable}
-                title={openable ? undefined : 'Only http and https addresses open in a tab'}
+                disabled={problem !== null}
+                title={problem ?? undefined}
                 onClick={() => void actions.openBackgroundTab(rule.helpUrl).then((id) => flash(id === null ? 'Could not open a tab' : 'Opened in a background tab'))}
               >
                 <OpenTabIcon />

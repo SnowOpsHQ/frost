@@ -7,15 +7,18 @@ import { checksContextOf, runAudit, type PageSnapshot } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { collectedSnapshot } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
+import { measurement, resource } from '../../../../../packages/seo-core/src/__tests__/performance-fixtures';
 import { IDLE_HREFLANG_RUN, IDLE_LINK_RUN, IDLE_SITEMAP_RUN, type ChecksState, type LinkCheckResult } from '@app/specs/seo-checks.spec';
 import { Images } from '../components/seo/Images';
 import { Indexability } from '../components/seo/Indexability';
 import { Links } from '../components/seo/Links';
+import { Speed } from '../components/seo/Speed';
 import { Schema } from '../components/seo/Schema';
 import { Social } from '../components/seo/Social';
 
-const mocks = vi.hoisted(() => ({ checks: null as unknown, observed: [] as { el: Element; show: (entries: unknown[]) => void }[] }));
+const mocks = vi.hoisted(() => ({ checks: null as unknown, speed: { session: null, response: null, polls: 0, paused: false } as unknown, observed: [] as { el: Element; show: (entries: unknown[]) => void }[] }));
 vi.mock('../hooks/useChecks', () => ({ useChecks: () => mocks.checks, checksActions: { checkLinks: () => true, checkSitemaps: () => true, checkHreflang: () => true, stop: () => true } }));
+vi.mock('../hooks/useSpeed', () => ({ useSpeed: () => ({ state: mocks.speed, resume: () => undefined, restart: () => undefined }) }));
 vi.mock('../hooks/useGscInspection', () => ({ useGscInspection: () => ({ status: null, entry: null, inspect: () => undefined, openLink: async () => 'opened' }), gscInspectPaletteApi: {} }));
 vi.mock('../ipc', () => ({ ipc: {}, actions: { preview: () => Promise.resolve('data:image/png;base64,AA==') } }));
 vi.stubGlobal(
@@ -352,4 +355,64 @@ test('schema-outline-shows-the-followed-node', async () => {
   expect(current()).toHaveLength(1);
   expect(current()[0]).toContain('Thing 79');
   expect(document.activeElement?.textContent).toBe('Thing');
+});
+
+// ---- Page Speed ----
+
+const speed = (changes: Parameters<typeof measurement>[0]) => audited({ performance: measurement(changes) });
+const live = (report: ReturnType<typeof speed>['performance'], paused = false) => {
+  mocks.speed = { session: null, polls: 1, paused, response: report ? { status: 'ready', url: TAB.url, report } : null };
+};
+const file = (name: string, size: number) => resource({ url: `https://example.com/${name}.js`, transfer: size, encoded: size, decoded: size });
+const NO_SIZE = { transfer: 0, encoded: 0, decoded: 0 };
+const segments = () => [...host.querySelectorAll<HTMLButtonElement>('.speed-reading .seo-segment')];
+
+test('speed-rows-say-what-was-measured', async () => {
+  live(null);
+  const rows = () => ['requests', 'largest', 'hosts'].map((id) => one(`seo-speed-${id}-row`).querySelector('.sheet-section-answer')!.textContent);
+  await show(createElement(Speed, { audit: speed({ navigation: null, resources: [{ ...file('a', 0), ...NO_SIZE }], resourceTotal: 1 }), tab: TAB }));
+  expect(rows()).toEqual(['1 · size unavailable', 'No sizes', '1']);
+  expect(one('seo-speed-resources').querySelector('dl')!.textContent).not.toContain('0 B');
+  expect(one('seo-speed-host').textContent).toContain('size unavailable');
+  expect(one('seo-speed-third-share').textContent).toContain('bytes unknown');
+  // Bytes with no host are in no one's share.
+  await show(createElement(Speed, { audit: speed({ navigation: null, resources: [resource({ url: 'https://cdn.other.test/a.js', transfer: 100, encoded: 100 })], resourceTotal: 10, overflow: { transfer: 900, encoded: 900, decoded: 900, weight: 900 } }), tab: TAB }));
+  expect(one('seo-speed-third-share').textContent).toBe('Third parties: 100% of the first 1 requests, 100% of their bytes');
+  expect(rows()).toEqual(['10 · 1.0 kB', '1 with a known size', '1+']);
+});
+
+test('speed-rows-are-known-by-address', async () => {
+  const audit = speed({});
+  const files = (...resources: ReturnType<typeof resource>[]) => live(speed({ navigation: null, resources, resourceTotal: resources.length }).performance);
+  const url = () => document.activeElement!.closest('li')?.querySelector('.seo-speed-large-url')?.textContent;
+  files(file('a', 900), file('b', 500));
+  await show(createElement(Speed, { audit, tab: TAB }));
+  all<HTMLButtonElement>('seo-speed-open')[1]!.focus();
+  expect(url()).toBe('https://example.com/b.js');
+  files(file('a', 900), file('b', 500), file('new', 9_000));
+  await show(createElement(Speed, { audit, tab: TAB }));
+  expect(url()).toBe('https://example.com/b.js');
+  // Gone from the list: the focus is not lost with it.
+  files(file('a', 900));
+  await show(createElement(Speed, { audit, tab: TAB }));
+  expect(document.activeElement).toBe(segments()[0]);
+});
+
+test('speed-controls-keep-the-focus', async () => {
+  const audit = speed({});
+  live(audit.performance, true);
+  await show(createElement(Speed, { audit, tab: TAB }));
+  one('seo-speed-resume').focus();
+  live(audit.performance);
+  await show(createElement(Speed, { audit, tab: TAB }));
+  expect(all('seo-speed-resume')).toHaveLength(0);
+  expect(document.activeElement).toBe(segments()[0]);
+  // A reload has no live answer yet: Live has nothing to show and keeps the focus.
+  live(null);
+  await show(createElement(Speed, { audit, tab: TAB }));
+  const [first, second] = segments();
+  expect(document.activeElement).toBe(first);
+  expect([first!.disabled, first!.getAttribute('aria-disabled')]).toEqual([false, 'true']);
+  await click(first!);
+  expect(second!.getAttribute('aria-pressed')).toBe('true');
 });

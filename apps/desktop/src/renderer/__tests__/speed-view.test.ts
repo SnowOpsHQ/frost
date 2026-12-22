@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Finding, NavigationReport, SeoAudit, SpeedReport, VitalReading } from '@app/seo-core';
 import { INP_HINT, LOADED_HIDDEN_HINT, NAVIGATION_PHASE_MIN_WIDTH, SPEED_SOURCE_LABELS, WAYLAND_HINT, WAYLAND_PAINT_NOTE } from '@app/specs/seo-speed.spec';
-import { agoText, barWidth, loadTimeline, meterGeometry, missingVitalText, speedNotes, openableResource, shareText, shownSpeed, speedIssues, speedIssuesAnswer, speedVerdict, waterfall } from '../speed-view';
+import { agoText, barWidth, loadTimeline, meterGeometry, missingVitalText, speedNotes, openableResource, requestWords, shareText, shownSpeed, sizeText, thirdPartyShare, speedIssues, speedIssuesAnswer, speedVerdict, waterfall } from '../speed-view';
 
 const finding = (ruleId: string, severity: Finding['severity']): Finding => ({ ruleId: ruleId as Finding['ruleId'], category: 'performance', severity, title: ruleId, why: '', fix: '', details: { facts: [], samples: [] } });
 
@@ -212,6 +212,25 @@ describe('speed view helpers', () => {
   test('bars-and-shares', () => {
     expect([barWidth(0, 10), barWidth(1, 1_000), barWidth(5, 10), barWidth(20, 10), barWidth(3, 0)]).toEqual([0, 1, 50, 100, 0]);
     expect([shareText(0, 10), shareText(1, 1_000), shareText(1, 3), shareText(5, 0)]).toEqual(['0%', '<1%', '33%', '0%']);
+  });
+
+  test('speed-sizes-say-what-is-known', () => {
+    expect([sizeText(0, 0, 0), sizeText(1_200, 3, 0), sizeText(1_200, 3, 1), sizeText(0, 2, 2)]).toEqual(['0 B', '1.2 kB', '1.2 kB+', 'size unavailable']);
+    const requests = { total: 10, itemised: 10, notItemised: 0, transfer: 900, decoded: 2_000, weight: 1_000, unavailable: 0, cached: 1 };
+    const of = (changes: Partial<typeof requests>, counted = true, largest = 3) => requestWords({ requests: { ...requests, ...changes }, largest: Array(largest).fill({}) as never, thirdParty: { hostTotal: 4 } as never }, counted);
+    expect(of({})).toEqual({ count: '10', weight: '1.0 kB', transfer: '900 B', decoded: '2.0 kB', largest: '3', hosts: '4' });
+    expect(of({ unavailable: 2 })).toMatchObject({ count: '10', weight: '1.0 kB+', transfer: '900 B+', largest: '3 with a known size', hosts: '4' });
+    expect(of({ unavailable: 10, weight: 0, transfer: 0, decoded: 0 }, true, 0)).toMatchObject({ weight: 'size unavailable', transfer: 'size unavailable', decoded: 'size unavailable', largest: 'No sizes' });
+    expect(of({ total: 900, notItemised: 890 })).toMatchObject({ count: '900', weight: '1.0 kB', largest: '3 with a known size', hosts: '4+' });
+    // The browser's log was full, or began late.
+    expect(of({}, false)).toMatchObject({ count: '10+', weight: '1.0 kB+', hosts: '4+' });
+
+    // 100 third-party bytes of the 100 itemised ones; 900 more whose host nobody knows.
+    const share = (changes: Partial<typeof requests>, itemised: number, third: number) => thirdPartyShare({ requests: { ...requests, ...changes }, byType: [{ weight: itemised }] as never, thirdParty: { requests: 5, weight: third } as never });
+    expect(share({}, 1_000, 100)).toEqual({ requests: '50%', ofRequests: 'of requests', bytes: '10%', ofBytes: 'of bytes' });
+    expect(share({ total: 900, notItemised: 890 }, 100, 100)).toEqual({ requests: '50%', ofRequests: 'of the first 10 requests', bytes: '100%', ofBytes: 'of their bytes' });
+    expect(share({ unavailable: 2 }, 1_000, 100)).toMatchObject({ bytes: '10%', ofBytes: 'of the bytes known for them' });
+    expect(share({ unavailable: 10 }, 0, 0).bytes).toBeNull();
   });
 
   test('shown-speed-prefers-live-for-this-url', () => {

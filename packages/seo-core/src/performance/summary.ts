@@ -74,7 +74,7 @@ export function summariseSpeed(m: PerformanceMeasurement): SpeedSummary {
   const records: ResourceRecord[] = m.navigation ? [documentRecord(m.url, m.navigation), ...m.resources] : [...m.resources];
   const pageHost = hostOf(m.url);
   const byType = new Map<ResourceType, { requests: number; transfer: number; decoded: number; weight: number; unavailable: number }>(RESOURCE_TYPES.map((type) => [type, { requests: 0, transfer: 0, decoded: 0, weight: 0, unavailable: 0 }]));
-  const hosts = new Map<string, { requests: number; weight: number; thirdParty: boolean }>();
+  const hosts = new Map<string, { requests: number; weight: number; unavailable: number; thirdParty: boolean }>();
   const largest: LargeResource[] = [];
   const uncompressed: UncompressedResource[] = [];
   let transfer = m.overflow.transfer;
@@ -112,7 +112,8 @@ export function summariseSpeed(m: PerformanceMeasurement): SpeedSummary {
     if (share) {
       share.requests += 1;
       share.weight += w;
-    } else hosts.set(host, { requests: 1, weight: w, thirdParty: third });
+      share.unavailable += none ? 1 : 0;
+    } else hosts.set(host, { requests: 1, weight: w, unavailable: none ? 1 : 0, thirdParty: third });
     if (w > 0) largest.push({ url: record.url, urlCut: record.urlCut, type, weight: w, transfer: record.transfer, decoded: record.decoded, duration: record.duration, cached: isCached, thirdParty: third });
     if (isUncompressedText(record, type)) uncompressed.push({ url: record.url, urlCut: record.urlCut, type, decoded: record.decoded });
   }

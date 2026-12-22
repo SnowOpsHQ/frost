@@ -2752,7 +2752,7 @@ input {
   white-space: nowrap;
 }
 
-.seo-segment:hover:where(:not(:disabled)) {
+.seo-segment:hover:where(:not(:disabled, [aria-disabled='true'])) {
   color: var(--text);
 }
 
@@ -2764,7 +2764,8 @@ input {
 
 /* Disabled on the same track: --text-faint at half strength (DISABLED_INK; plain --text-faint is 1.40:1
    off the enabled --text-muted), as the toolbar's disabled tool. */
-.seo-segment:disabled {
+.seo-segment:disabled,
+.seo-segment[aria-disabled='true'] {
   color: color-mix(in srgb, var(--text-faint) 50%, transparent);
   cursor: default;
 }
@@ -2854,6 +2855,7 @@ input {
   .seo-toggle[aria-disabled='true'],
   .seo-action:disabled,
   .seo-segment:disabled,
+  .seo-segment[aria-disabled='true'],
   .seo-chip-button:disabled {
     border-color: GrayText;
     color: GrayText;

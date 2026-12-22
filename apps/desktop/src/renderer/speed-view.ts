@@ -1,4 +1,4 @@
-import { formatMs, rankFindings, type Finding, type NavigationPhase, type NavigationReport, type Reading, type SeoAudit, type SpeedReport, type SpeedResponse, type SpeedSummary, type VitalReading } from '@app/seo-core';
+import { formatBytes, formatMs, rankFindings, type Finding, type NavigationPhase, type NavigationReport, type Reading, type SeoAudit, type SpeedReport, type SpeedResponse, type SpeedSummary, type VitalReading } from '@app/seo-core';
 import {
   BUFFER_FULL_NOTE,
   CORE_WEB_VITALS,
@@ -7,6 +7,7 @@ import {
   LOADED_HIDDEN_HINT,
   LOW_RESOURCES_NOTE,
   NAVIGATION_PHASE_MIN_WIDTH,
+  SIZE_UNAVAILABLE_LABEL,
   SNAPSHOT_PERFORMANCE_RULES,
   SOFT_NAVIGATION_NOTE,
   VITAL_BAND_LABELS,
@@ -16,6 +17,7 @@ import {
   type VitalMetric,
 } from '@app/specs/seo-speed.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { formatCount } from './seo-view';
 
 // Pure helpers behind the Speed panel (spec `seo-speed.spec.ts`; acceptance `seo-speed.feature.md`,
 // Renderer helpers). Every geometry is in a 0…100 SVG user space: the panel draws bars as SVG
@@ -186,6 +188,52 @@ export function shareText(part: number, whole: number): string {
   if (!(whole > 0) || !(part > 0)) return '0%';
   const value = (part / whole) * 100;
   return value < 1 ? '<1%' : `${Math.round(value)}%`;
+}
+
+/** `bytes` as `of` requests reported them, `unavailable` of which reported none: "+" when some are missing from it. */
+export function sizeText(bytes: number, of: number, unavailable: number): string {
+  return of > 0 && unavailable >= of ? SIZE_UNAVAILABLE_LABEL : `${formatBytes(bytes)}${unavailable > 0 ? '+' : ''}`;
+}
+
+export interface RequestWords {
+  /** Every request seen; "+" when the browser's log missed some. */
+  readonly count: string;
+  readonly weight: string;
+  readonly transfer: string;
+  readonly decoded: string;
+  /** Of which the largest files are the largest. */
+  readonly largest: string;
+  readonly hosts: string;
+}
+
+/** The requests' totals in words, each with what is missing from it. */
+export function requestWords({ requests, largest, thirdParty }: Pick<SpeedSummary, 'requests' | 'largest' | 'thirdParty'>, counted: boolean): RequestWords {
+  const missed = counted ? '' : '+';
+  const size = (bytes: number) => {
+    const text = sizeText(bytes, requests.total, requests.unavailable);
+    return text === SIZE_UNAVAILABLE_LABEL || text.endsWith('+') ? text : `${text}${missed}`;
+  };
+  const whole = counted && requests.unavailable === 0 && requests.notItemised === 0;
+  return {
+    count: `${formatCount(requests.total)}${missed}`,
+    weight: size(requests.weight),
+    transfer: size(requests.transfer),
+    decoded: size(requests.decoded),
+    largest: largest.length === 0 ? 'No sizes' : whole ? formatCount(largest.length) : `${formatCount(largest.length)} with a known size`,
+    hosts: `${formatCount(thirdParty.hostTotal)}${counted && requests.notItemised === 0 ? '' : '+'}`,
+  };
+}
+
+/** The third parties' share of the itemised requests and of their bytes, and what each is a share of. `bytes`: `null` with no size known. */
+export function thirdPartyShare({ requests, byType, thirdParty }: Pick<SpeedSummary, 'requests' | 'byType' | 'thirdParty'>): { readonly requests: string; readonly ofRequests: string; readonly bytes: string | null; readonly ofBytes: string } {
+  const itemised = byType.reduce((sum, type) => sum + type.weight, 0);
+  const some = requests.notItemised > 0 ? ` the first ${formatCount(requests.itemised)}` : '';
+  return {
+    requests: shareText(thirdParty.requests, requests.itemised),
+    ofRequests: some === '' ? 'of requests' : `of${some} requests`,
+    bytes: requests.unavailable >= requests.itemised || itemised === 0 ? null : shareText(thirdParty.weight, itemised),
+    ofBytes: requests.unavailable > 0 ? 'of the bytes known for them' : some === '' ? 'of bytes' : 'of their bytes',
+  };
 }
 
 /** What the panel shows: the live report for the tab's current URL, else the audit's (taken with it), else none. */
