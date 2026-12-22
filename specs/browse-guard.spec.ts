@@ -80,7 +80,7 @@ export type LoadErrorClass = keyof typeof LOAD_ERROR_TITLES;
  */
 export const OFFLINE_PRESET_ERROR = {
   title: 'This tab was set to Offline',
-  message: 'This tab’s network was set to Offline in the Render menu, which stopped {host} from loading. If it still is, choose another network there. Then try again.',
+  message: 'This tab’s network was set to Offline, which stopped {host} from loading. If it still is, choose another network in the Render menu. Then try again.',
 } as const;
 
 /** How far a request can get, in order: the error panel draws these three steps. */
