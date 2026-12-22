@@ -147,6 +147,13 @@ describe('region extraction', () => {
     const huge = extract(`<main><p>${'x'.repeat(5_000)}</p><p>${'y '.repeat(30_000)}</p></main>`, { extra: { maxScanChars: 20_000 } });
     expect(huge.regions.main.blocks[0]).toHaveLength(CAPTURE_LIMITS.maxBlockChars);
     expect(huge.partial).toBe(true);
+    // A role's first word is looked for in a bounded number of characters over the whole page.
+    const spaced = (n: number) => `<div role="${' '.repeat(n)}navigation"><a href="/a">A</a></div>`;
+    const read = extract(`${spaced(900)}${spaced(900)}<div role="navigation"><a href="/b">B</a></div>`, { extra: { maxRoleChars: 2_000 } });
+    expect(read.links.list.map((link) => link.region)).toEqual(['nav', 'main', 'nav']);
+    expect(read.partial).toBe(true);
+    const whole = extract(spaced(900), { extra: { maxRoleChars: 2_000 } });
+    expect([whole.links.list[0]!.region, whole.partial]).toEqual(['nav', false]);
     expect(huge.regions.main.truncated).toBe(true);
 
     // A hostile DOM: 100 000 elements, 2 000 levels deep, thousands of links and headings, a huge text node.

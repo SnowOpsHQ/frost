@@ -112,7 +112,17 @@ export function extractRegions(document: RegionDocument, L: CaptureLimits, X: Re
   const ROOT: Info = { region: null, sectioned: false, hidden: false, block: null };
   const infos = new Map<RegionElement, Info>();
   /** The landmark `el` itself is: an explicit, non-empty `role` decides by its first token; else its element (a header or footer only outside sectioning content). */
-  const roleOf = (el: RegionElement): string => (el.getAttribute('role') ?? '').trim().toLowerCase().split(/\s+/)[0] ?? '';
+  let roleChars = X.maxRoleChars;
+  const roleOf = (el: RegionElement): string => {
+    const role = el.getAttribute('role') ?? '';
+    const room = Math.max(256, roleChars);
+    const at = (role.length > room ? role.slice(0, room) : role).search(/\S/);
+    const looked = at < 0 ? Math.min(role.length, room) : at;
+    if (looked > 256) roleChars = Math.max(0, roleChars - looked);
+    if (at < 0 && role.length > room) partial = true;
+    // Its first word, cut far past the longest that is a landmark's.
+    return at < 0 ? '' : cut(role.slice(at), 100).toLowerCase().split(/\s+/)[0]!;
+  };
   const landmarkOf = (el: RegionElement, sectioned: boolean): Region | null => {
     const role = roleOf(el);
     if (role !== '') return role === 'main' ? 'main' : role === 'navigation' ? 'nav' : role === 'complementary' ? 'aside' : role === 'banner' ? 'header' : role === 'contentinfo' ? 'footer' : null;

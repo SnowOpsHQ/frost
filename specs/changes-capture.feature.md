@@ -56,7 +56,8 @@ defines reaches it, and it changes nothing on the page.
   cut inside a surrogate pair drops its high half. Since blocks hold no lone surrogate, H never ends
   in one otherwise. Main hashes `text` with `node:crypto`; the extraction never hashes.
 - **Bounds**: the walk visits at most `maxNodeVisits` nodes and reads at most `maxScanChars`
-  characters; everything stops at `extractBudgetMs` from the start. Stopping early answers what was
+  characters; the first words of long `role`s are looked for in at most `maxRoleChars` characters (one not
+  reached is read as no role, `partial`); everything stops at `extractBudgetMs` from the start. Stopping early answers what was
   read with `partial: true`, and every region `truncated`. Main gives up on an extraction after
   `extractTimeoutMs` (`extract-failed`), and parses the answer with `RegionAnswerSchema` (anything
   else is `extract-failed`).

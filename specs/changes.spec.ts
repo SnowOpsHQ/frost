@@ -80,11 +80,14 @@ export const CAPTURE_STALE_RETRIES = 1;
  * huge text node cannot cost more than the budget; past it the walk stops and the capture is
  * `partial`. `maxMainScan` caps the elements looked at when deciding whether the page has a main
  * landmark. `maxLinkScan` caps the links counted for the totals (internal, external, nofollow).
+ * `maxRoleChars` caps the characters looked through for the first word of every long `role`; one it does
+ * not reach the word of is read as no role, and the capture is `partial`.
  */
 export const REGION_EXTRACT_LIMITS = {
   maxScanChars: 2_000_000,
   maxMainScan: 256,
   maxLinkScan: 100_000,
+  maxRoleChars: 1_000_000,
 } as const;
 
 /**
