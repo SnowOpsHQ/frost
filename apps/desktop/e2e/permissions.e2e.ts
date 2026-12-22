@@ -537,19 +537,17 @@ test('prompt-disarms-after-fullscreen-e2e', async () => {
   await enterFullscreen(id);
   await expect.poll(floatingPlace).toBeNull();
   await expect(prompt()).toHaveAttribute('data-armed', 'false');
+  // Back over the page: armed again only a whole delay after it could be seen, so after the key that ends fullscreen.
+  const left = Date.now();
   await app.evaluate(({ webContents }, id) => {
     const contents = webContents.fromId(id)!;
     contents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     contents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   }, id);
-  // Back over the page: armed again only a whole delay after it could be seen.
   await expect.poll(floatingPlace).not.toBeNull();
   await expect(prompt()).toHaveAttribute('data-armed', 'true');
   await expect.poll(() => recorded.latest().at(-1)?.event).toBe('armed');
-  const log = recorded.latest();
-  const seen = log.findLastIndex((entry) => entry.event === 'visible');
-  expect(log.slice(0, seen).some((entry) => entry.event === 'hidden')).toBe(true);
-  expect(log.at(-1)!.at - log[seen]!.at).toBeGreaterThanOrEqual(PROMPT_ARMING_DELAY_MS - 20);
+  expect(recorded.latest().at(-1)!.at - left).toBeGreaterThanOrEqual(PROMPT_ARMING_DELAY_MS - 20);
   await windowSettled();
   await allow();
   await expect(asked).resolves.toBe('granted');

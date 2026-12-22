@@ -444,6 +444,21 @@ describe('allow', () => {
     expect(granted).not.toHaveBeenCalled();
   });
 
+  test('allow-needs-the-request-drawn', () => {
+    open('https://a.test/');
+    controller.find.open();
+    draw();
+    // On screen under Find's field, but the view has not said it laid the request out: the user can't have seen it.
+    const granted = ask('https://a.test');
+    expect(inWindow()).toBe(true);
+    wait();
+    expect(answer('allow')).toBe(false);
+    expect(granted).not.toHaveBeenCalled();
+    draw();
+    wait();
+    expect(answer('allow')).toBe(true);
+  });
+
   test('answer-names-the-shown-request', () => {
     open('https://a.test/');
     const a = activeId();

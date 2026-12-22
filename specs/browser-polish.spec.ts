@@ -106,8 +106,8 @@ export function findCountLabel(state: { readonly text: string; readonly matches:
  * to `FIND_SENTENCE_LIMITS` (characters), and where each match is. Main shows them only where they agree with
  * Chromium's answer: the same number of matches, and the active one in the same place (`FIND_RECT_TOLERANCE_PX`).
  * The reader gives up after `FIND_READ_BUDGET_MS` in the page or `FIND_READ_MAX_CHARS` of text; main after
- * `FIND_READ_TIMEOUT_MS`; an answer that disagrees gets `FIND_SETTLE_MS` for Chromium's next one before frost
- * says so. It answers at most `FIND_READ_MAX` matches, and the view lists `FIND_LIST_MAX` at a time.
+ * `FIND_READ_TIMEOUT_MS`; on a disagreement the page is read once more (it may have scrolled to the match since),
+ * then `FIND_SETTLE_MS` is left for Chromium's next answer before frost says so. It answers at most `FIND_READ_MAX` matches, and the view lists `FIND_LIST_MAX` at a time.
  */
 export const FIND_WORLD_ID = 1_702;
 export const FIND_SENTENCE_LIMITS = { before: 28, match: 80, after: 120 } as const;

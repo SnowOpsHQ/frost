@@ -6,6 +6,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { FLOATING_GEOMETRY } from '@app/specs/floating-view.spec';
+import { IPC_CHANNEL } from '@app/specs/ipc-transport.spec';
 import { PROMPT_ARMING_DELAY_MS } from '@app/specs/permissions.spec';
 import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import { floatingHelpers } from './floating-helpers';
@@ -92,7 +93,9 @@ test('request-over-a-hostile-page', async () => {
     const { x, y, width, height } = el.getBoundingClientRect();
     return { x, y, width, height, view: [innerWidth, innerHeight], scrolls: el.scrollHeight - el.clientHeight };
   });
-  expect(painted).toEqual({ x: 0, y: 0, width: place.width, height: place.height, view: [place.width, place.height], scrolls: 0 });
+  // (Within the pixel a fractional display scale rounds away.)
+  expect([painted.x, painted.y, painted.scrolls]).toEqual([0, 0, 0]);
+  for (const [css, dip] of [[painted.width, place.width], [painted.height, place.height], [painted.view[0]!, place.width], [painted.view[1]!, place.height]] as const) expect(Math.abs(css - dip)).toBeLessThanOrEqual(1);
   await run(id, 'window.seen.length = 0');
   await answer('allow');
   await expect(asked).resolves.toBe('granted');
@@ -159,32 +162,56 @@ test('floating-view-calls-nothing-else', async () => {
       },
       { path, input, type },
     );
+  /** The view's own frame asks main's handler directly: what a view whose bridge was got round would hear. */
+  const refusedByMain = (path: string, input: unknown, type: string) =>
+    app.evaluate(
+      async ({ ipcMain, webContents }, { url, channel, envelope }) => {
+        const sender = webContents.getAllWebContents().find((one) => one.getURL() === url)!;
+        const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (event: unknown, envelope: unknown) => Promise<unknown>> })._invokeHandlers;
+        return JSON.stringify(await handlers.get(channel)!({ sender, senderFrame: sender.mainFrame }, envelope));
+      },
+      { url: view.url(), channel: IPC_CHANNEL, envelope: { type, path, input } },
+    );
+  // The same way in, its own procedures answer.
+  expect(await refusedByMain('floating.watch', { sinceVersion: 0 }, 'query')).toContain('"result"');
   for (const [path, input, type] of [
     ['browser.newTab', undefined, 'mutation'],
     ['browser.navigate', { input: `${site.origin}/other` }, 'mutation'],
-    ['browser.getState', undefined, 'query'],
-    ['settings.setWindowTheme', { theme: 'dark' }, 'mutation'],
-  ] as const)
-    expect(await call(view, path, input, type), path).not.toContain('"ok":true');
+    ['browser.watch', { sinceVersion: 0 }, 'query'],
+    ['browser.enterFloating', { at: 'start' }, 'mutation'],
+    ['browser.setPageBounds', { x: 0, y: 0, width: 1, height: 1 }, 'mutation'],
+    ['settings.get', undefined, 'query'],
+    ['ping', undefined, 'query'],
+  ] as const) {
+    // Its own bridge doesn't send it…
+    expect(await call(view, path, input, type), path).toMatch(/FORBIDDEN|threw/);
+    // …and main would refuse it if it did: the same call from its page's own frame, past the bridge.
+    expect(await refusedByMain(path, input, type), path).toContain('FORBIDDEN');
+  }
   await expect(activeTab()).toHaveAttribute('title', 'Plain /plain');
   // And the chrome can't answer the request, for all it could learn of it.
   const promptId = await page.evaluate(async () => {
     const { frostIpc } = globalThis as unknown as { frostIpc: { invoke(envelope: unknown): Promise<unknown> } };
-    return JSON.stringify(await frostIpc.invoke({ type: 'query', path: 'browser.getState' })).match(/"permissionPrompt":\{"id":"([^"]+)"/)?.[1];
+    return JSON.stringify(await frostIpc.invoke({ type: 'query', path: 'browser.watch', input: { sinceVersion: 0 } })).match(/"permissionPrompt":\{"id":"([^"]+)"/)?.[1];
   });
   expect(promptId).toBeTruthy();
   expect(await call(page, 'floating.answerPermission', { promptId, decision: 'block', placement: 0 })).toContain('FORBIDDEN');
   expect(await state(asked)).toBe('pending');
-  // Its page leads nowhere, and opens nothing.
-  const windows = app.windows().length;
-  await view.evaluate(() => {
-    window.open('https://example.com/');
-    location.href = 'app://app/index.html';
-  });
-  await expect(view.getByTestId('permission-prompt')).toBeVisible();
-  expect(app.windows().length).toBe(windows);
   await answer('dismiss');
   await expect(asked).resolves.toBe('denied');
+
+  // Its page leads nowhere, and opens nothing. (Asked and seen from main: Playwright waits for ever for a refused navigation.)
+  const left = await app.evaluate(async ({ BrowserWindow, webContents }, url) => {
+    const contents = webContents.getAllWebContents().find((one) => one.getURL() === url)!;
+    const before = [webContents.getAllWebContents().length, BrowserWindow.getAllWindows().length];
+    await contents.executeJavaScript(`window.stays = true; window.open('https://example.com/'); location.href = 'app://app/index.html'; 0`, true);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const after = [webContents.getAllWebContents().length, BrowserWindow.getAllWindows().length];
+    const seen = { url: contents.getURL(), stays: (await contents.executeJavaScript('window.stays === true')) as boolean, opened: after.map((count, i) => count - before[i]!) };
+    contents.close();
+    return seen;
+  }, view.url());
+  expect(left).toEqual({ url: view.url(), stays: true, opened: [0, 0] });
 });
 
 test('request-leaves-the-typing-alone', async () => {
@@ -312,5 +339,4 @@ test('find-opens-at-once', async () => {
     await expect.poll(() => isFocused(id)).toBe(true);
   }
   test.info().annotations.push({ type: 'find opens in ms (the first makes the view)', description: times.join(', ') });
-  console.log('find opens in ms', times.join(', '));
 });

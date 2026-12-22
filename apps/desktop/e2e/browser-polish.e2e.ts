@@ -333,6 +333,11 @@ test('find-lists-sentences-and-goes-to-them', async () => {
   // Nothing typed in a field is read out, nor is anything Chromium doesn't find.
   const drawn = await view.locator('body').innerText();
   expect(drawn).not.toMatch(/my secret|hidden/);
+  // Under forced colours the current one is filled, not told apart by the hue of its edge.
+  await view.emulateMedia({ forcedColors: 'active' });
+  const fill = (row: number) => sentences().nth(row).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await fill(0)).not.toBe(await fill(1));
+  await view.emulateMedia({ forcedColors: null });
   // A sentence goes to its match: the count, the mark and the page follow.
   await sentences().nth(8).click();
   await expect(findCount()).toHaveText('9 of 9');

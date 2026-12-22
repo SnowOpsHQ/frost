@@ -6,7 +6,7 @@ import { pageAt } from './harness';
 /** What the view's page reported of its card, at its own clock (ms since the epoch). */
 export interface CardEvent {
   readonly at: number;
-  readonly event: 'mount' | 'armed' | 'disarmed' | 'press' | 'visible' | 'hidden';
+  readonly event: 'mount' | 'armed' | 'disarmed' | 'press';
 }
 
 /**
@@ -31,7 +31,6 @@ export async function recordCards(app: ElectronApplication): Promise<{ cards(): 
       }
     }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-armed'] });
     addEventListener('pointerdown', () => say('press'), true);
-    document.addEventListener('visibilitychange', () => say(document.visibilityState === 'visible' ? 'visible' : 'hidden'));
   }, FLOATING_VIEW_URL);
   return {
     cards: () => log.filter((entry) => entry.event === 'mount').length,

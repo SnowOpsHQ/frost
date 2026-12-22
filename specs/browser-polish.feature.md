@@ -49,12 +49,14 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   list. (`reader-is-bounded`, `reading-is-validated`)
 - **It agrees with Chromium or says less.** The list is shown only when the reader counted the same number of matches as
   `found-in-page` and the active match is at the same place (`selectionArea` against its rectangle, scaled by the
-  zoom, `FIND_RECT_TOLERANCE_PX`). A disagreement waits `FIND_SETTLE_MS` for Chromium's next answer, then the
+  zoom, `FIND_RECT_TOLERANCE_PX`). Chromium may say where the match is before or after the page scrolled to it, so on
+  a disagreement the page is read once more, around that match, and that reading is held to the same two checks
+  (`quotes-read-again-once-the-page-scrolled`). Then it waits `FIND_SETTLE_MS` for Chromium's next answer, and the
   bar says `FIND_QUOTES_UNAVAILABLE`, with count and steps working as ever. So: matches in frames and closed shadow roots
   (Chromium counts them, the reader can't see them), a page changing under the search, and very long pages give no list
   rather than a wrong one. (`quotes-need-the-same-count-and-place`, `quotes-settle-or-say-so`)
 - The list has at most `FIND_LIST_MAX` rows, a window that holds the active match, and says which
-  (`findListLabel`). The match is in bold, the active one marked (`aria-current`). Page text is drawn as text,
+  (`findListLabel`). The match is in bold, the active one marked (`aria-current`; filled, under forced colours too). Page text is drawn as text,
   bidi-isolated. (`find-panel-lists-sentences`)
 - **Clicking a sentence goes to that match** (`floating.goTo`): main steps Chromium's find the shorter way round to it
   and the count follows. The input names the reading its list came from; if the text, the document or the reading has

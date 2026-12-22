@@ -100,6 +100,8 @@ own clock. Block and "Not now" need the shown request's id and nothing else.
 - **Scenario: allow-refused-after-any-move** — after each kind of change above, the old `placement` is refused and
   the new one waits its own delay.
 - **Scenario: allow-refused-while-away** — with the view out of the window, refused.
+- **Scenario: allow-needs-the-request-drawn** — a request that comes while Find is on screen: refused, however long the
+  wait, until the view has said it laid that request out.
 - **Scenario: answer-names-the-shown-request** — an id that was answered, replaced, queued or another tab's is
   refused for every decision.
 - **Scenario: block-and-not-now-never-wait** — taken at once, with a stale `placement`.

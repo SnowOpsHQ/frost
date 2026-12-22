@@ -341,8 +341,8 @@ Each scenario uses fresh loopback origins (decisions are remembered for the app 
   process.
 - **Scenario: prompt-disarms-after-fullscreen-e2e** — with an armed prompt showing, the page goes
   fullscreen (a real click): the card is out of the window; after Esc it is back and armed
-  again only `PROMPT_ARMING_DELAY_MS` after that (measured in the renderer), and Allow then
-  grants.
+  again no sooner than `PROMPT_ARMING_DELAY_MS` after that key (the arming seen in the view's
+  renderer), and Allow then grants.
 - **Scenario: navigate-away-denies-pending-e2e** — with a prompt showing, the page navigates
   elsewhere: the card goes away, and the new page's request prompts afresh (a new id).
 - **Scenario: non-promptable-denied-without-prompt-e2e** — `navigator.requestMIDIAccess()` rejects

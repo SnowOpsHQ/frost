@@ -16,7 +16,10 @@ let focusSeen = 0;
 function Sentences({ find, list }: { readonly find: FloatingFind; readonly list: NonNullable<FloatingFind['list']> }) {
   const active = useRef<HTMLButtonElement>(null);
   const current = find.quotes === 'shown' ? find.active : 0;
-  useEffect(() => active.current?.scrollIntoView?.({ block: 'nearest' }), [current, list]);
+  useEffect(() => {
+    // Its answer (a promise for the end of the scroll) is not this effect's clean-up.
+    active.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [current, list]);
   const part = findListLabel(list.from, list.rows.length, find.matches);
   return (
     <>

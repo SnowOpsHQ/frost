@@ -878,6 +878,49 @@ describe('matches in their sentences', () => {
     expect(findOf()).toMatchObject({ list: null });
   });
 
+  test('quotes-read-again-once-the-page-scrolled', async () => {
+    vi.useFakeTimers();
+    const scrolled = (ordinal: number) => [10, ordinal * 20 - 300, 30, 16];
+    const after = (total: number, from = 1, length = total): Reading => ({ ...reading(total, {}, from, length), matches: reading(total, {}, from, length).matches.map((match, i) => ({ ...match, rect: scrolled(from + i) })) });
+    controller.find.open();
+    // Chromium says where the match is once the page has scrolled to it, and not where it was.
+    answers = [reading(30), after(30)];
+    search();
+    await vi.advanceTimersByTimeAsync(0);
+    found(30, 20, scrolled(20));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(findOf()).toMatchObject({ quotes: 'shown', active: 20 });
+    expect(read).toHaveBeenCalledTimes(2);
+    // A search that goes on from far down the page: the second reading is around the match it went to.
+    answers = [reading(900, {}, 1, FIND_READ_MAX), reading(900, {}, 701, FIND_READ_MAX)];
+    search('teas');
+    await vi.advanceTimersByTimeAsync(0);
+    found(900, 800);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(findOf()).toMatchObject({ quotes: 'shown', active: 800 });
+    expect(JSON.stringify(read.mock.calls.at(-1)![1])).toContain('\\"around\\":800');
+    // Once for each answer of Chromium's, no more.
+    read.mockClear();
+    answers = [reading(3)];
+    search();
+    await vi.advanceTimersByTimeAsync(0);
+    found(4, 1);
+    await vi.advanceTimersByTimeAsync(FIND_SETTLE_MS * 4);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(findOf()).toMatchObject({ quotes: 'unavailable' });
+    // The bar closed while the second reading was out: nothing of it stays.
+    let late!: (value: unknown) => void;
+    answers = [reading(3), new Promise((resolve) => (late = resolve))];
+    search('te');
+    await vi.advanceTimersByTimeAsync(0);
+    found(3, 2, scrolled(2));
+    controller.floating.closeFind(activeId());
+    late(after(3));
+    await vi.advanceTimersByTimeAsync(FIND_SETTLE_MS);
+    controller.find.open();
+    expect(findOf()).toMatchObject({ list: null, places: null });
+  });
+
   test('reading-is-validated', async () => {
     vi.useFakeTimers();
     controller.find.open();

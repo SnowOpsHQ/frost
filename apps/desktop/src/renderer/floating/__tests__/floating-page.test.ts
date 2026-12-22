@@ -225,6 +225,11 @@ describe('the card', () => {
     await show({ prompt: prompt() });
     for (const spoil of [
       () => (main.trusted = false),
+      // A script's click: like an assistive technology's, it has no press and no count, but the browser didn't make it.
+      () => {
+        main.trusted = false;
+        click(get('permission-allow'), { pointerType: '', detail: 0 });
+      },
       () => press(get('permission-allow'), { detail: 2 }),
       () => {
         down();
@@ -253,6 +258,10 @@ describe('the card', () => {
       main.trusted = true;
       expect(answers()).toEqual([]);
     }
+    // The assistive technology's own counts.
+    await settle();
+    click(get('permission-allow'), { pointerType: '', detail: 0 });
+    expect(answers()).toHaveLength(1);
   });
 
   test('allow-rearms-on-a-new-placement', async () => {
@@ -330,6 +339,21 @@ describe('the find panel', () => {
     expect(get('find-note').textContent).toBe(FIND_QUOTES_UNAVAILABLE);
     await show({ find: find({ quotes: 'moved' }) });
     expect(get('find-note').textContent).toBe(FIND_PAGE_MOVED);
+  });
+
+  test('active-sentence-is-kept-in-view', async () => {
+    // Chromium answers a promise for the end of the scroll: it is not an effect's clean-up.
+    const scrolled = vi.fn(async () => {});
+    Element.prototype.scrollIntoView = scrolled as never;
+    try {
+      await show({ find: find({ list, active: 1 }) });
+      await show({ find: find({ list, active: 3 }) });
+      expect(scrolled.mock.contexts.map((el) => (el as unknown as Element).textContent)).toEqual(['A jar, loose tea and a little…', '…strain the tea twice']);
+      await show({ find: find({ matches: 0, active: 0, quotes: 'none' }) });
+      expect(at('find-input')).not.toBeNull();
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 
   test('find-steps-keep-the-focus', async () => {

@@ -12,7 +12,7 @@ import type { Tab, TabView } from './tab-model';
 // The sentences (Matches in their sentences): before each find or step, in the same tick, the reader
 // (`find-reader.ts`) runs in the page. Chromium handles the two in order, so they see one document, and
 // `settle` compares them: the list is shown only when the counts agree and the active match is in the
-// same place. Everything read lives in the tab's `Entry` and goes with it.
+// same place. (Where Chromium has scrolled to it before it says where, the page is read once more.) Everything read lives in the tab's `Entry` and goes with it.
 
 type TabContents = TabView['webContents'];
 
@@ -63,6 +63,8 @@ interface Entry {
   reading: number;
   /** What the reader answered for it; `undefined` while it is out. */
   read: FindReading | null | undefined;
+  /** Whether the page was read again for `answer`. */
+  again: boolean;
   /** Chromium's latest answer to it. */
   answer: FoundInPage | null;
   /** The page's address when it was made (`routeOf`). */
@@ -80,7 +82,7 @@ interface FoundInPage {
   readonly requestId?: unknown;
   readonly matches?: unknown;
   readonly activeMatchOrdinal?: unknown;
-  /** Where the active match was before the page scrolled to it, in the page's viewport (CSS px by the zoom). */
+  /** Where the active match is, before or after the page scrolled to it, in the page's viewport (CSS px by the zoom). */
   readonly selectionArea?: unknown;
 }
 
@@ -115,7 +117,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
   const entryOf = (tab: Tab): Entry => {
     let entry = entries.get(tab);
     if (!entry) {
-      entry = { open: false, text: '', matchCase: false, matches: 0, active: 0, focusSeq: 0, request: -1, reading: 0, read: null, answer: null, route: '', quotes: 'none', list: null, listed: 0, places: null, settling: undefined };
+      entry = { open: false, text: '', matchCase: false, matches: 0, active: 0, focusSeq: 0, request: -1, reading: 0, read: null, again: false, answer: null, route: '', quotes: 'none', list: null, listed: 0, places: null, settling: undefined };
       entries.set(tab, entry);
     }
     return entry;
@@ -142,6 +144,17 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
     entry.places = null;
   };
 
+  /** Reads the page for the entry's text, and settles; an answer for an earlier search or step is dropped. */
+  const readPage = (tab: Tab, entry: Entry, contents: TabContents, around: number): void => {
+    const { reading } = entry;
+    entry.read = undefined;
+    void runFindReader(contents, { text: entry.text, matchCase: entry.matchCase, around }).then((read) => {
+      if (entry.reading !== reading) return;
+      entry.read = read;
+      settle(tab, entry);
+    });
+  };
+
   /** Compares the reading with Chromium's answer once both are in: the list, or why there is none. */
   const settle = (tab: Tab, entry: Entry): void => {
     const { read, answer } = entry;
@@ -165,8 +178,13 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
       const rows = read.matches.slice(from - read.from, from - read.from + FIND_LIST_MAX).map((row) => row.sentence);
       return finish('shown', { from, rows }, read.places);
     }
-    // Chromium can answer more than once: this may be the first, partial one.
     if (read === null) return finish('unavailable', null, null);
+    // It may have said where the match is once the page had scrolled to it: the page is read as it stands now.
+    if (!entry.again && contents) {
+      entry.again = true;
+      return readPage(tab, entry, contents, Math.max(1, entry.active));
+    }
+    // Chromium can answer more than once: this may be the first, partial one.
     entry.settling = setTimeout(() => finish(entry.matches === 0 ? 'none' : 'unavailable', null, null), FIND_SETTLE_MS);
   };
 
@@ -190,18 +208,12 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
     clearTimeout(entry.settling);
     entry.settling = undefined;
     readings += 1;
-    const reading = readings;
-    entry.reading = reading;
-    entry.read = undefined;
+    entry.reading = readings;
     entry.answer = null;
     entry.route = routeOf(contents);
     entry.quotes = 'pending';
     // First the reading, then the find, in one tick: the page does them in this order (it scrolls only after).
-    void runFindReader(contents, { text: entry.text, matchCase: entry.matchCase, around }).then((read) => {
-      if (entry.reading !== reading) return;
-      entry.read = read;
-      settle(tab, entry);
-    });
+    readPage(tab, entry, contents, around);
     try {
       entry.request = contents.findInPage(entry.text, { ...options, matchCase: entry.matchCase });
     } catch {
@@ -310,6 +322,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
         const matches = count(result.matches, entry.matches);
         const active = Math.min(count(result.activeMatchOrdinal, entry.active), matches);
         entry.answer = result;
+        entry.again = false;
         const same = matches === entry.matches && active === entry.active;
         entry.matches = matches;
         entry.active = active;
