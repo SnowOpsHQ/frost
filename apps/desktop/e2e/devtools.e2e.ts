@@ -13,6 +13,7 @@ import { PAGE_SHEET_INSET, WORKSPACE_GAP } from '@app/specs/workspace-layout.spe
 import { HarLogSchema } from '@app/specs/devtools.schema';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
+import { CHROME_MIN_CONTENT_WIDTH_PX } from '@app/specs/tabs.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 
@@ -112,6 +113,7 @@ const AUDIT_WAIT = AUDIT_DEBOUNCE_MS + EXTRACT_TIMEOUT_MS + 5_000;
 const drawer = () => page.getByTestId('devtools');
 const tabButton = (id: string) => page.locator(`[data-testid="devtools-tab"][data-tab="${id}"]`);
 const rows = () => page.getByTestId('devtools-network-row');
+const typeChip = (type: string) => page.locator(`[data-testid="devtools-network-type"][data-type="${type}"]`);
 const rowFor = (suffix: string) => page.locator('[data-testid="devtools-network-row"]').filter({ has: page.locator(`[title$="${suffix}"]`) });
 /** The attached tab view's bounds, as main laid it out. */
 const viewBounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children.map((child) => child.getBounds())[0] ?? null);
@@ -244,18 +246,23 @@ test('network-lists-requests-and-filters', async () => {
   await expect(rowFor('/api')).toHaveAttribute('data-robots', 'not-checked');
 
   const all = await rows().count();
-  await page.getByTestId('devtools-network-type').selectOption('script');
+  await typeChip('script').click();
   await expect(rows()).toHaveCount(3);
   for (const type of await rows().evaluateAll((els) => els.map((el) => el.getAttribute('data-type')))) expect(type).toBe('script');
-  await page.getByTestId('devtools-network-type').selectOption('all');
-  await page.getByTestId('devtools-network-third-party').check();
+  await expect(typeChip('script')).toContainText('3');
+  await expect(page.getByTestId('devtools-network-count')).toHaveText(`3 of ${all} requests`);
+  await typeChip('all').click();
+  await page.getByTestId('devtools-network-third-party').click();
+  await expect(page.getByTestId('devtools-network-third-party')).toHaveAttribute('aria-pressed', 'true');
   await expect(rows()).toHaveCount(1);
   await expect(rowFor('/lib.js')).toHaveCount(1);
-  await page.getByTestId('devtools-network-third-party').uncheck();
-  await page.getByTestId('devtools-network-failed').check();
+  // Not the page's host: its name says whose it is.
+  await expect(rowFor('/lib.js').getByTestId('devtools-network-name')).toHaveText(`${THIRD_HOST}:${site.port}/lib.js`);
+  await page.getByTestId('devtools-network-third-party').click();
+  await page.getByTestId('devtools-network-failed').click();
   await expect(rows()).toHaveCount(1);
   await expect(rowFor('/missing.png')).toHaveCount(1);
-  await page.getByTestId('devtools-network-failed').uncheck();
+  await page.getByTestId('devtools-network-failed').click();
   await page.getByTestId('devtools-network-search').fill('LOGO');
   await expect(rows()).toHaveCount(1);
   await page.getByTestId('devtools-network-search').fill('');
@@ -306,11 +313,14 @@ test('redirects-show-the-chain', async () => {
   await expect(hops).toHaveCount(2);
   await expect(hops.nth(0)).toHaveAttribute('data-status', '301');
   await expect(hops.nth(1)).toHaveAttribute('data-status', '302');
-  await expect(hops.nth(0)).toContainText(`${site.origin}/r302`);
+  await expect(hops.nth(1)).toContainText(`${site.origin}/r302`);
   await expect(hops.nth(0).locator('[data-testid="devtools-header"][data-name="cache-control"]')).toContainText('max-age=60');
   await expect(hops.nth(1).locator('[data-testid="devtools-header"][data-name="x-robots-tag"]')).toContainText('noarchive');
   await expect(page.getByTestId('devtools-redirect-final')).toHaveAttribute('data-status', '200');
   await expect(page.getByTestId('devtools-redirect-final')).toContainText(`${site.origin}/final`);
+  // An opened hop says where it redirected.
+  await hops.nth(0).getByTestId('devtools-redirect-open').click();
+  await expect(page.getByTestId('devtools-redirect-details')).toContainText(`Redirected to ${site.origin}/r302`);
 });
 
 test('console-dedupes-messages', async () => {
@@ -320,10 +330,12 @@ test('console-dedupes-messages', async () => {
   await contentsIdAt(`${site.origin}/page`);
   const repeated = page.getByTestId('devtools-console-row').filter({ hasText: 'repeat me' });
   await expect(repeated).toHaveCount(1);
-  await expect(repeated.getByTestId('devtools-console-count')).toHaveText('×3');
+  await expect(repeated.getByTestId('devtools-console-count')).toHaveText('3');
   const once = page.getByTestId('devtools-console-row').filter({ hasText: 'only once' });
   await expect(once).toHaveAttribute('data-level', 'warning');
-  await expect(once.getByTestId('devtools-console-count')).toHaveCount(0);
+  await expect(once.getByTestId('devtools-console-count')).toHaveText('1');
+  // The warning, logged last, stands first.
+  await expect(page.getByTestId('devtools-console-row').first()).toHaveAttribute('data-level', 'warning');
 });
 
 test('cookies-masked-reveal-resets', async () => {
@@ -390,9 +402,43 @@ test('issues-jump-to-panel', async () => {
   const target = issues.filter({ has: page.locator('[data-panel]:not([data-panel="on-page"])') }).first();
   const row = (await target.count()) > 0 ? target : issues.first();
   const panel = (await row.getAttribute('data-panel'))!;
-  await row.getByTestId('devtools-issue-open').click();
+  await row.getByTestId('devtools-issue-select').click();
+  await expect(page.getByTestId('devtools-issue-details')).toContainText((await row.getByTestId('devtools-issue-select').textContent())!);
+  await page.getByTestId('devtools-issue-open').click();
   await expect(page.getByTestId('seo-sidebar')).toHaveAttribute('data-open', 'true');
   await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', panel);
+});
+
+test('devtools-fits-narrow-and-default', async () => {
+  await setDrawer(true);
+  await go(`${site.origin}/cookies`);
+  await contentsIdAt(`${site.origin}/cookies`);
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    for (const [width, narrow] of [[1280, false], [CHROME_MIN_CONTENT_WIDTH_PX, true]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      const toolbars: number[] = [];
+      for (const [id, ready] of [['network', 'devtools-network-row'], ['redirects', 'devtools-redirect-final'], ['console', 'devtools-console-row'], ['storage', 'devtools-cookie'], ['issues', 'devtools-issue-details']] as const) {
+        await showTab(id);
+        await expect(page.getByTestId(ready).first()).toBeVisible({ timeout: AUDIT_WAIT });
+        // Nothing is wider than the drawer but a table inside its own scrolling frame.
+        await expect
+          .poll(() => page.getByTestId('devtools-panel').evaluate((panel) => [panel, ...panel.querySelectorAll('.devtools-toolbar, .devtools-split, .devtools-details, .devtools-kinds')].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.className)), { message: `${id} ${narrow}` })
+          .toEqual([]);
+        toolbars.push((await page.locator('.devtools-toolbar').boundingBox())!.height);
+        if (id !== 'network') continue;
+        await expect(typeChip('all')).toBeVisible({ visible: !narrow });
+        await expect(page.getByTestId('devtools-network-type-select')).toBeVisible({ visible: narrow });
+      }
+      // One row of one height, so changing tab never moves the content.
+      expect(new Set(toolbars), `${width}: ${toolbars.join(', ')}`).toEqual(new Set([41]));
+    }
+  } finally {
+    await page.setViewportSize(before);
+  }
 });
 
 test('devtools-shortcut-not-swallowed', async () => {

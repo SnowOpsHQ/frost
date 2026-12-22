@@ -1,0 +1,256 @@
+// @vitest-environment jsdom
+// Spec: specs/devtools.spec.ts (the `devtools.*` answers, MASKED_VALUE)
+// Acceptance: specs/devtools.feature.md (Panels; The five tabs' layout)
+import { act, createElement, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { SeoAuditResponse } from '@app/seo-core';
+import type { TabState } from '@app/specs/browser.spec';
+import { MASKED_VALUE, type ConsoleLogAnswer, type NetworkEntry, type NetworkLogAnswer, type RedirectTraceAnswer, type StorageAnswer } from '@app/specs/devtools.spec';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Ready<T> = Extract<T, { status: 'ready' }>;
+/** What main answers. */
+const main = {
+  network: null as unknown as Ready<NetworkLogAnswer>,
+  console: null as unknown as Ready<ConsoleLogAnswer>,
+  storage: null as unknown as Ready<StorageAnswer>,
+  redirects: null as unknown as Ready<RedirectTraceAnswer>,
+};
+vi.mock('../components/devtools/api', () => ({
+  devtoolsApi: {
+    network: async () => main.network,
+    requestHeaders: async () => ({ status: 'ready', requestHeaders: [], omittedRequestHeaders: 0, responseHeaders: [], omittedResponseHeaders: 0, headersDropped: false }),
+    console: async () => main.console,
+    storage: async () => main.storage,
+    redirects: async () => main.redirects,
+    setPreserveLog: async () => true,
+  },
+}));
+/** How often each status was drawn: once per drawn Network row. */
+const drawn: string[] = [];
+vi.mock('../components/StatusMark', () => ({
+  StatusMark: ({ status }: { status: string }) => {
+    drawn.push(status);
+    return createElement('span', { className: 'status-mark', 'data-status': status, 'aria-hidden': true });
+  },
+}));
+
+const { NetworkPanel } = await import('../components/devtools/NetworkPanel');
+const { ConsolePanel } = await import('../components/devtools/ConsolePanel');
+const { StoragePanel } = await import('../components/devtools/StoragePanel');
+const { RedirectsPanel } = await import('../components/devtools/RedirectsPanel');
+const { IssuesPanel } = await import('../components/devtools/IssuesPanel');
+
+let host: HTMLElement;
+let root: Root;
+const tab = { id: 7, documentSeq: 1 } as TabState;
+
+const request = (key: number, over: Partial<NetworkEntry> = {}): NetworkEntry =>
+  ({ key, rev: key, document: 1, method: 'GET', url: `https://site.example/a/${key}.js`, urlTruncated: false, type: 'script', state: 'done', status: 200, error: null, redirectTo: null, size: 10, startedAt: 1_000, durationMs: 5, fromCache: false, thirdParty: false, robots: 'allowed', requestHeaderCount: 0, responseHeaderCount: 0, headersDropped: false, ...over }) as NetworkEntry;
+const log = (entries: NetworkEntry[], over: Partial<Ready<NetworkLogAnswer>> = {}): Ready<NetworkLogAnswer> => ({ status: 'ready', tabId: 7, pageUrl: 'https://site.example/', rev: 1, full: true, more: false, entries, removed: [], dropped: 0, notKept: 0, overBudget: { entries: 0, bytes: 0 }, preserve: false, ...over });
+const message = (key: number, level: 'debug' | 'info' | 'warning' | 'error', text: string, count = 1) => ({ key, level, message: text, truncated: false, source: 'https://site.example/app.js', line: 3, count, firstAt: 0, lastAt: 0 });
+const cookie = (name: string) => ({ name, domain: 'site.example', path: '/', hostOnly: true, expires: null, httpOnly: true, secure: false, sameSite: 'lax' as const, value: null, valueTruncated: false });
+const area = (keys: string[]) => ({ status: 'ready' as const, total: keys.length, items: keys.map((key) => ({ key, keyTruncated: false, size: 4, value: null, valueTruncated: false })) });
+const finding = (ruleId: string, severity: string, category: string, facts: [string, string][] = [], count?: number) => ({ ruleId, severity, category, title: `Title ${ruleId}`, why: '', fix: '', details: { facts: facts.map(([label, value]) => ({ label, value })), samples: [], count } });
+const audit = {
+  status: 'ready',
+  audit: { findings: [finding('b-note', 'info', 'links'), finding('c-error', 'error', 'security', [['URL', 'http://site.example/'], ['Scheme', 'http']]), finding('a-warn', 'warning', 'images', [], 3)] },
+} as unknown as SeoAuditResponse;
+
+beforeEach(() => {
+  main.network = log([request(1)]);
+  main.console = { status: 'ready', total: 1, dropped: 0, entries: [message(1, 'info', 'hello')] };
+  main.storage = { status: 'ready', origin: 'https://site.example', cookies: [], cookieTotal: 0, usage: null, quota: null, webStorage: { local: area([]), session: area([]) } };
+  main.redirects = { status: 'ready', url: 'https://site.example/', source: 'network', hops: [], hopTotal: 0, finalStatus: 200, finalHeaders: [] };
+  drawn.length = 0;
+  Element.prototype.scrollIntoView = () => {};
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+const show = (element: ReactElement) => act(async () => root.render(element));
+const all = (testId: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)];
+const one = (testId: string) => {
+  const found = all(testId);
+  expect(found, testId).toHaveLength(1);
+  return found[0]!;
+};
+const click = (el: Element) => act(async () => (el as HTMLElement).click());
+const heads = (scope: ParentNode = host) => [...scope.querySelectorAll('th')].map((th) => th.textContent);
+const cells = (row: Element) => [...row.children].map((cell) => cell.textContent);
+const network = (version = 1) => show(createElement(NetworkPanel, { tab, version }));
+
+test('devtools-tabs-share-one-toolbar', async () => {
+  const panels: ReactElement[] = [
+    ...[NetworkPanel, ConsolePanel, StoragePanel, RedirectsPanel].map((panel) => createElement(panel, { tab, version: 1 })),
+    createElement(IssuesPanel, { audit, onOpenPanel: () => {} }),
+  ];
+  for (const panel of panels) {
+    await show(panel);
+    expect(host.querySelectorAll('.devtools-toolbar')).toHaveLength(1);
+    expect(host.firstElementChild!.firstElementChild!.className).toBe('devtools-toolbar');
+  }
+});
+
+test('network-row-reads-status-first', async () => {
+  main.network = log([request(1, { url: 'https://site.example/img/jar.png', type: 'image' }), request(2, { url: 'https://cdn.other.net/api', type: 'fetch', method: 'POST', thirdParty: true, fromCache: true, status: 404 })]);
+  await network();
+  expect(heads()).toEqual(['Status', 'Name', 'Type', 'Size', 'Time', 'robots.txt', 'Waterfall']);
+  const [image, api] = all('devtools-network-row');
+  expect(cells(image!).slice(0, 3)).toEqual(['200', '/img/jar.png', 'Image']);
+  expect(image!.querySelector('.devtools-path-name')!.textContent).toBe('jar.png');
+  expect(cells(api!)[1]).toBe('POST cdn.other.net/apiThird-partyCached');
+  expect(api!.querySelector('.status-mark')!.getAttribute('data-status')).toBe('error');
+  // Counted chips, over the whole log.
+  const chips = all('devtools-network-type');
+  expect(chips.map((chip) => chip.textContent)).toEqual(['All2', 'Image1', 'Fetch/XHR1']);
+  expect(one('devtools-network-count').textContent).toBe('');
+  await click(chips[1]!);
+  expect(all('devtools-network-type').map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+  expect(all('devtools-network-row')).toHaveLength(1);
+  expect(one('devtools-network-count').textContent).toBe('1 of 2 requests');
+  // The narrow drawer's select says and does the same.
+  const select = one('devtools-network-type-select') as HTMLSelectElement;
+  expect(select.value).toBe('image');
+  expect([...select.options].map((option) => option.textContent)).toEqual(['All types (2)', 'Image (1)', 'Fetch/XHR (1)']);
+  await click(all('devtools-network-type')[0]!);
+  await click(one('devtools-network-failed'));
+  expect(one('devtools-network-failed').getAttribute('aria-pressed')).toBe('true');
+  expect(all('devtools-network-row').map((row) => row.dataset.type)).toEqual(['fetch']);
+});
+
+test('network-rows-redraw-alone', async () => {
+  main.network = log([1, 2, 3].map((key) => request(key)));
+  await network();
+  expect(all('devtools-network-row')).toHaveLength(3);
+  drawn.length = 0;
+  main.network = log([request(2, { rev: 9, status: 500 })], { full: false, rev: 9 });
+  await network(2);
+  expect(all('devtools-network-row').map((row) => row.dataset.status)).toEqual(['200', '500', '200']);
+  expect(drawn).toEqual(['error']);
+  // Opening a row draws that row again, not the list.
+  drawn.length = 0;
+  await click(all('devtools-network-name')[0]!);
+  expect(one('devtools-network-details').textContent).toContain('GET https://site.example/a/1.js');
+  expect(drawn).toEqual(['pass']);
+});
+
+test('console-levels-named-and-counted', async () => {
+  main.console = { status: 'ready', total: 5, dropped: 0, entries: [message(1, 'info', 'first', 3), message(2, 'warning', 'careful'), message(3, 'error', 'broken')] };
+  await show(createElement(ConsolePanel, { tab, version: 1 }));
+  expect(heads()).toEqual(['Level', 'Times', 'Message', 'Source']);
+  expect(all('devtools-console-row').map((row) => cells(row).slice(0, 3))).toEqual([
+    ['Error', '1', 'broken'],
+    ['Warning', '1', 'careful'],
+    ['Info', '3', 'first'],
+  ]);
+  const chips = () => all('devtools-console-level');
+  expect(chips().map((chip) => chip.textContent)).toEqual(['All3', 'Error1', 'Warning1', 'Info1', 'Debug0']);
+  await click(chips()[2]!);
+  expect(all('devtools-console-row').map((row) => row.dataset.level)).toEqual(['warning']);
+  await click(chips()[4]!);
+  expect(all('devtools-console-row')).toHaveLength(0);
+  expect(host.querySelector('.devtools-empty')!.textContent).toBe('No messages at this level.');
+});
+
+test('issue-details-beside-the-list', async () => {
+  const opened: string[] = [];
+  await show(createElement(IssuesPanel, { audit, onOpenPanel: (panel) => void opened.push(panel) }));
+  const chosen = () => host.querySelector('[data-testid="devtools-issue"] [aria-current="true"]')!.textContent;
+  const at = () => one('devtools-issue-position').textContent;
+  // The worst first, and selected.
+  expect(all('devtools-issue').map((row) => row.dataset.rule)).toEqual(['c-error', 'a-warn', 'b-note']);
+  expect([chosen(), at()]).toEqual(['Title c-error', '1 of 3']);
+  const facts = () => [...one('devtools-issue-details').querySelectorAll('dl > div')].map((row) => [...row.children].map((cell) => cell.textContent));
+  expect(facts()).toEqual([['URL', 'http://site.example/'], ['Scheme', 'http'], ['Category', 'Security'], ['Rule', 'c-error']]);
+  expect(one('devtools-issue-open').textContent).toBe('Open the Compliance panel');
+  await click(one('devtools-issue-open'));
+  expect(opened).toEqual(['compliance']);
+  // Next and Previous step in the list's order; the end is aria-disabled and does nothing.
+  const [previous, next] = [one('devtools-issue-previous'), one('devtools-issue-next')];
+  expect(previous.getAttribute('aria-disabled')).toBe('true');
+  await click(next);
+  expect([chosen(), at()]).toEqual(['Title a-warn', '2 of 3']);
+  expect(facts()[0]).toEqual(['Found', '3']);
+  next.focus();
+  await click(next);
+  await click(next);
+  expect([chosen(), at()]).toEqual(['Title b-note', '3 of 3']);
+  expect(next.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(next);
+  // Up in the list moves the selection and the focus.
+  const press = (key: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  (host.querySelector('[data-testid="devtools-issue"] [aria-current="true"]') as HTMLElement).focus();
+  await press('ArrowUp');
+  expect(chosen()).toBe('Title a-warn');
+  expect(document.activeElement!.textContent).toBe('Title a-warn');
+  // A sort keeps the selection; a severity narrows the list and the position follows.
+  await click(host.querySelector('[data-testid="devtools-issue-sort"][data-key="rule"]')!);
+  expect([chosen(), at()]).toEqual(['Title a-warn', '1 of 3']);
+  await click(all('devtools-issue-severity')[1]!);
+  expect(all('devtools-issue-severity').map((chip) => chip.textContent)).toEqual(['All3', 'Error1', 'Warning1', 'Info1']);
+  expect([chosen(), at()]).toEqual(['Title c-error', '1 of 1']);
+});
+
+test('storage-kinds-side-by-side', async () => {
+  const storage = () => show(createElement(StoragePanel, { tab, version: Math.random() }));
+  const kinds = () => [...host.querySelectorAll('.devtools-kind')].map((kind) => [kind.getAttribute('aria-label'), kind.querySelector('h3')!.textContent]);
+  const answer = () => one('devtools-storage-answer').textContent;
+  await storage();
+  expect(kinds()).toEqual([['Cookies', 'Cookies0'], ['Local storage', 'Local storage0'], ['Session storage', 'Session storage0']]);
+  expect(answer()).toBe('Nothing stored');
+  expect(host.textContent).toContain('No cookies for this page.');
+  // Not read yet: said, never counted as empty.
+  main.storage = { ...main.storage, webStorage: null };
+  await storage();
+  expect(answer()).toBe('No cookies');
+  expect(one('devtools-web-storage-unread').textContent).toContain('Press Refresh');
+  main.storage = { ...main.storage, cookies: [cookie('sid')], cookieTotal: 201, webStorage: { local: area(['token', 'theme']), session: { status: 'unavailable', reason: 'denied' } } };
+  await storage();
+  expect(answer()).toBe('201 cookies, 2 keys');
+  expect(kinds()).toEqual([['Cookies', 'Cookies201 (the first 1 shown)'], ['Local storage', 'Local storage2'], ['Session storage', 'Session storage']]);
+  expect(heads(host.querySelector('.devtools-kind')!)).toEqual(['Name', 'Value', 'Domain', 'Path', 'Expires', 'Flags']);
+  expect(cells(one('devtools-cookie')).at(-1)).toBe('HttpOnly, SameSite Lax');
+  expect(one('devtools-cookie-value').textContent).toBe(MASKED_VALUE);
+  expect(one('devtools-web-storage-unavailable').dataset.reason).toBe('denied');
+});
+
+test('redirect-rows-and-headers', async () => {
+  const header = (name: string, value: string) => ({ name, value, masked: false, truncated: false });
+  const redirects = () => show(createElement(RedirectsPanel, { tab, version: Math.random() }));
+  await redirects();
+  expect(one('devtools-redirects-answer').textContent).toBe('Direct');
+  expect(heads()).toEqual(['Status', 'URL', 'Step', 'cache-control', 'x-robots-tag']);
+  expect(cells(one('devtools-redirect-final'))).toEqual(['200', 'https://site.example/', 'Final page', 'Not sent', 'Not sent']);
+  main.redirects = {
+    ...main.redirects,
+    hops: [
+      { url: 'http://site.example/', status: 301, location: 'https://site.example/', internal: false, headers: [header('cache-control', 'max-age=60'), header('age', '12')], headersRecorded: true },
+      { url: 'http://site.example/b', status: 307, location: 'https://site.example/b', internal: true, headers: [], headersRecorded: false },
+    ],
+    hopTotal: 2,
+  };
+  await redirects();
+  expect(one('devtools-redirects-answer').textContent).toBe('Redirected');
+  expect(one('devtools-redirects-summary').textContent).toBe('2 redirects before the page.');
+  const hops = all('devtools-redirect-hop');
+  expect(cells(hops[0]!)).toEqual(['301', 'http://site.example/', 'Redirect', 'max-age=60', 'Not sent']);
+  expect(cells(hops[1]!).slice(3)).toEqual(['Not recorded', 'Not recorded']);
+  await click(hops[0]!.querySelector('button')!);
+  const details = one('devtools-redirect-details').textContent;
+  expect(details).toContain('Redirected to https://site.example/');
+  expect(details).toContain('age12');
+  await click(hops[1]!.querySelector('button')!);
+  expect(one('devtools-redirect-details').textContent).toContain('a redirect Chromium made itself');
+  // No response recorded: no claim that the page answered directly.
+  main.redirects = { ...main.redirects, hops: [], hopTotal: 0, source: 'navigation', finalStatus: null };
+  await redirects();
+  expect(all('devtools-redirects-answer')).toHaveLength(0);
+  expect(cells(one('devtools-redirect-final')).slice(3)).toEqual(['Not recorded', 'Not recorded']);
+});

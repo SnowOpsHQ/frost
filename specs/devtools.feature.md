@@ -125,11 +125,52 @@ line maps to one named test.
   *Rejected:* CDP `DOMStorage` (an observing domain); returning every value for main to mask;
   editing values.
 - **Issues from the shown audit.** The chrome's own audit (the sidebar's), every finding in one
-  table sortable by severity, rule and category; clicking a row opens the SEO sidebar on the most
-  specific panel after Overview that covers the finding's category (the one with the fewest
+  table sortable by severity, rule and category; the details pane's button opens the SEO sidebar on the
+  most specific panel after Overview that covers the finding's category (the one with the fewest
   categories; `ISSUE_FALLBACK_PANEL` otherwise). The Category column and its sort header name a category by
   its label (`SEO_CATEGORY_LABELS` of `specs/seo-rules.spec.ts`: `Meta description`, `Page speed`), never by
   its id (`meta-description`, `performance`); an id with no label shows as it is.
+
+## The five tabs' layout (surface polish, row 12 of `docs/plans/surface-polish.md`)
+Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in `devtools.css`.
+- **One header, one toolbar.** The header (the tabs, "Read-only", Close) is the same for every tab.
+  Under it each tab has one toolbar row of one height, so changing tab never moves the content: what
+  the tab says or filters by on the left, a count or a result after it, the actions at the right edge.
+  Issues C was drawn without a toolbar; it takes the shared one, with Console's counted chips.
+- **One table.** Text starts on one left edge. The first column says the status or severity in words
+  beside its mark (`StatusMark`, or the level's glyph), never by colour alone. Columns have fixed
+  widths; in a drawer too narrow for them the table scrolls sideways inside its own frame.
+- **Details beside the list.** Network, Issues and Redirects open the selected row in the same pane.
+- **Network.** Type is a group of counted chips (`ChipGroup`): All, then each type the log holds (and
+  the chosen one, though it has none left), counted over the whole log. "Failed" and "Third-party" are
+  toggles beside them; Preserve log and Export… stand at the right edge. The count is said only while a
+  filter narrows the list ("2 of 40 requests"). A row is status, name, type, size, time, robots.txt and
+  waterfall. The name is the path, its last part in full weight and the last to be cut; it starts with
+  the host when that is not the page's own, and with the method when that is not GET. "Third-party" and
+  "Cached" stand after the name, where they had columns of their own; the method is also in the details.
+- **Console.** Counted chips: All, Error, Warning, Info, Debug (distinct messages). A table: the level in
+  words, the times it was logged, the message in full, its source. Errors come first, then warnings,
+  info and debug; within a level the page's order.
+- **Issues.** The list is severity, issue, category, rule; severity, category and rule still sort. The
+  selected issue's evidence is in the pane, one fact per line and never cut, then its category and rule,
+  then a button naming the SEO Panel it opens. The worst issue is selected until the user picks one, so
+  the pane is never blank. The pane's Previous and Next buttons, and Up and Down in the list, step
+  through the issues as listed; the pane says the position ("1 of 10"). At an end the button is
+  `aria-disabled`, so it keeps the focus.
+- **Storage.** The site and one answer ("Nothing stored", "2 cookies, 3 keys") lead; Refresh and Clear
+  this site's data stand at the right edge. "Nothing stored" is said only when all three kinds were read
+  and are empty. Cookies, Local storage and Session storage stand side by side, each under its own
+  heading and count and scrolling by itself. HttpOnly, Secure and SameSite share the Flags column. A
+  revealed value wraps, so all of it is read.
+- **Redirects.** A tag (Direct or Redirected) and a sentence give the answer. One row per response: status,
+  URL, step (Redirect or Final page), `cache-control` and `x-robots-tag`; a header the response lacked
+  says "Not sent", one the drawer never recorded "Not recorded". Opening a row shows the whole URL, where
+  it redirected and every key header kept.
+- **Narrow** (`DEVTOOLS_NARROW_BELOW`). Under that width Network's type chips give way to one select with
+  the same types and counts, and Storage's three kinds stack and scroll together.
+- **As fast as before.** Nothing here is virtualised (the logs are capped: `NETWORK_LIMITS`,
+  `CONSOLE_LIMITS`). A Network row is drawn again only when its own request, bar or selection changes.
+- *Not taken:* one switch for the three kinds of storage; a details pane for Network that is always open.
 
 ## Request observers (`main/browser/__tests__/web-request-requests.test.ts`)
 - **Scenario: request-observers-share-the-session-listeners** — `observeRequests` installs one
@@ -346,10 +387,38 @@ line maps to one named test.
   stable.
 - **Scenario: issue-jumps-to-panel** — a finding's category opens the most specific covering panel
   after Overview (`seo-sidebar.spec.ts` `SEO_PANELS`), else `ISSUE_FALLBACK_PANEL`.
+- **Scenario: request-name-parts** — a request's name splits into host (only when not the page's), folder
+  and last part with its query; a root path, a trailing slash and a URL that is not a web address keep a
+  name.
+- **Scenario: network-type-counts** — All and each type in the log with its count over the whole log; the
+  chosen type stays, at 0, when the log has none left.
+- **Scenario: request-status-marks** — a failure is an error, a redirect a warning, a pending request not
+  checked, anything else a pass.
+- **Scenario: console-worst-first** — errors, warnings, info, debug, each in the page's order; counts per
+  level.
+- **Scenario: storage-answer** — "Nothing stored" only when cookies and both areas were read and are empty;
+  otherwise what is known, in numbers.
+- **Scenario: cookie-flags** — HttpOnly, Secure and SameSite in one text; an unset SameSite is not named.
 - **Scenario: devtools-palette-actions** — "Toggle SEO devtools" and one "Show devtools: …" per tab
   are registered and ask the drawer to toggle or open on that tab.
 - **Scenario: devtools-styles-are-its-own** (`devtools-styles` test) — every `.devtools` rule lives in
   the drawer's stylesheet, `devtools.css`, and the drawer's components never use `style=`.
+
+## Panels (`renderer/__tests__/devtools-panels.test.ts`, jsdom)
+- **Scenario: devtools-tabs-share-one-toolbar** — each of the five tabs, with data, draws exactly one
+  toolbar, first, over its content.
+- **Scenario: network-row-reads-status-first** — the columns in order; a third-party, cached POST says so
+  in its name; chips and toggles are pressed as chosen; the count shows only while the list is narrowed.
+- **Scenario: network-rows-redraw-alone** — when one request changes, only its row is drawn again.
+- **Scenario: console-levels-named-and-counted** — level words, times, chips with counts, worst first; a
+  level with no message says so.
+- **Scenario: issue-details-beside-the-list** — the worst issue is selected at first, whatever the sort;
+  Next, Previous and the arrow keys step in the list's order with the position said, and stop at the ends
+  keeping the focus; the button names its panel and opens it.
+- **Scenario: storage-kinds-side-by-side** — three headed, counted kinds; empty, unread and refused
+  storage each say so, and the answer claims "Nothing stored" for the first only.
+- **Scenario: redirect-rows-and-headers** — status, URL, step and the two headers per response, "Not sent"
+  told from "Not recorded"; an opened row shows the other key headers and where it redirected.
 
 ## End to end (`e2e/devtools.e2e.ts`, loopback)
 - **Scenario: drawer-toggles-and-page-shrinks** — the shortcut, the menu item, the palette and the
@@ -364,14 +433,18 @@ line maps to one named test.
   page, its network log and its console.
 - **Scenario: redirects-show-the-chain** — a 301 → 302 → 200 chain lists both hops with their
   status and `Location`, then the final 200.
-- **Scenario: console-dedupes-messages** — the same message logged three times is one row ×3.
+- **Scenario: console-dedupes-messages** — the same message logged three times is one row, 3 times; the
+  warning stands above it.
 - **Scenario: cookies-masked-reveal-resets** — cookies are listed with masked values; Reveal shows
   one; a navigation masks it again.
 - **Scenario: clear-site-data-asks** — with main's dialog answering Cancel the cookies stay; with
   OK they are gone.
 - **Scenario: issues-show-category-labels** — each row's Category reads as `SEO_CATEGORY_LABELS` says (an
   unknown id as itself), while the row keeps the id for sorting and for the panel it opens.
-- **Scenario: issues-jump-to-panel** — clicking an issue opens the SEO sidebar on its panel.
+- **Scenario: issues-jump-to-panel** — an issue's details name its panel and open the SEO sidebar on it.
+- **Scenario: devtools-fits-narrow-and-default** — with real rows at the default window and at the minimum
+  one, every tab's toolbar is one row of the same height, nothing is wider than the drawer (a table
+  scrolls in its frame), and Network's types are chips in the first and a select in the second.
 - **Scenario: devtools-shortcut-not-swallowed** — a page that cancels every key still cannot keep
   `Mod+Shift+D` from toggling the drawer, and never sees it.
 - **Scenario: network-export-har-without-bodies-and-redacted** — with main's save dialog stubbed,

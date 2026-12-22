@@ -19,6 +19,7 @@ import { SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { WORKSPACE_GAP, WORKSPACE_GAP_TIGHT } from '@app/specs/workspace-layout.spec';
 import {
   clampHeight,
+  cookieFlags,
   drawerColumn,
   maxHeight,
   filterNetwork,
@@ -29,6 +30,11 @@ import {
   heightFromStorage,
   isFailed,
   mergeRows,
+  networkTypes,
+  requestMark,
+  requestName,
+  storageSummary,
+  worstFirst,
   watchStep,
   NO_NETWORK_FILTER,
   openFromStorage,
@@ -123,6 +129,56 @@ describe('devtools drawer helpers', () => {
     expect([formatDuration(null), formatDuration(12.4), formatDuration(1_234)]).toEqual(['—', '12 ms', '1.23 s']);
     expect([shortName('https://a.test/x/app.js?v=1'), shortName('https://a.test/'), shortName('not a url')]).toEqual(['app.js?v=1', 'a.test', 'not a url']);
     expect([formatExpiry(null), formatExpiry(Date.UTC(2030, 0, 2, 3, 4))]).toEqual(['Session', '2030-01-02 03:04 UTC']);
+  });
+
+  test('request-name-parts', () => {
+    const name = (url: string, host = 'www.example.com') => Object.values(requestName(url, host));
+    expect(name('https://www.example.com/img/jar.png?v=2')).toEqual(['', '/img/', 'jar.png?v=2']);
+    expect(name('https://www.example.com/')).toEqual(['', '', '/']);
+    expect(name('https://www.example.com/blog/2026/')).toEqual(['', '/blog/', '2026/']);
+    // Another host leads the name, a subdomain or port too.
+    expect(name('https://cdn.other.net/lib.js')).toEqual(['cdn.other.net', '/', 'lib.js']);
+    expect(name('https://www.example.com:8443/a', 'www.example.com')).toEqual(['www.example.com:8443', '/', 'a']);
+    expect(name('not a url')).toEqual(['', '', 'not a url']);
+    expect(name('data:image/png;base64,AA/BB')).toEqual(['', '', 'data:image/png;base64,AA/BB']);
+  });
+
+  test('network-type-counts', () => {
+    const log = [row({ type: 'image' }), row({ type: 'document' }), row({ type: 'image' })];
+    expect(networkTypes(log, 'all')).toEqual([{ type: 'all', count: 3 }, { type: 'document', count: 1 }, { type: 'image', count: 2 }]);
+    expect(networkTypes(log, 'font')).toEqual([{ type: 'all', count: 3 }, { type: 'document', count: 1 }, { type: 'image', count: 2 }, { type: 'font', count: 0 }]);
+    expect(networkTypes([], 'all')).toEqual([{ type: 'all', count: 0 }]);
+  });
+
+  test('request-status-marks', () => {
+    expect(requestMark({ state: 'done', status: 200 })).toBe('pass');
+    expect(requestMark({ state: 'done', status: 304 })).toBe('pass');
+    expect(requestMark({ state: 'redirected', status: 301 })).toBe('warning');
+    expect(requestMark({ state: 'done', status: 404 })).toBe('error');
+    expect(requestMark({ state: 'failed', status: null })).toBe('error');
+    expect(requestMark({ state: 'pending', status: null })).toBe('unchecked');
+  });
+
+  test('console-worst-first', () => {
+    const log = (['info', 'debug', 'error', 'info', 'warning', 'error'] as const).map((level, key) => ({ level, key }));
+    expect(worstFirst(log).map((e) => e.key)).toEqual([2, 5, 4, 0, 3, 1]);
+  });
+
+  test('storage-answer', () => {
+    const area = (total: number) => ({ status: 'ready', total, items: [] }) as const;
+    const refused = { status: 'unavailable', reason: 'denied' } as const;
+    expect(storageSummary({ cookieTotal: 0, webStorage: { local: area(0), session: area(0) } })).toBe('Nothing stored');
+    // Not read, or refused: never claimed empty.
+    expect(storageSummary({ cookieTotal: 0, webStorage: null })).toBe('No cookies');
+    expect(storageSummary({ cookieTotal: 0, webStorage: { local: area(0), session: refused } })).toBe('No cookies, 0 keys');
+    expect(storageSummary({ cookieTotal: 1, webStorage: { local: area(1), session: area(0) } })).toBe('1 cookie, 1 key');
+    expect(storageSummary({ cookieTotal: 214, webStorage: { local: area(2), session: area(3) } })).toBe('214 cookies, 5 keys');
+  });
+
+  test('cookie-flags', () => {
+    expect(cookieFlags({ httpOnly: true, secure: true, sameSite: 'lax' })).toBe('HttpOnly, Secure, SameSite Lax');
+    expect(cookieFlags({ httpOnly: false, secure: true, sameSite: 'no_restriction' })).toBe('Secure, SameSite None');
+    expect(cookieFlags({ httpOnly: false, secure: false, sameSite: 'unspecified' })).toBe('—');
   });
 
   test('watch-backs-off-without-news', () => {

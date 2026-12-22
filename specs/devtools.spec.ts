@@ -61,6 +61,13 @@ export const DEVTOOLS_HEIGHT = {
   keyboardStep: 24,
 } as const;
 
+/**
+ * The drawer's width (CSS px) under which Network's type chips give way to a select and Storage's three
+ * kinds stack (`devtools.css`'s container query): the type chips of an ordinary page, the toggles, the
+ * search and the actions need about 1,080px on one line.
+ */
+export const DEVTOOLS_NARROW_BELOW = 1_100;
+
 export const DEVTOOLS_TABS = [
   { id: 'network', label: 'Network' },
   { id: 'redirects', label: 'Redirects' },
