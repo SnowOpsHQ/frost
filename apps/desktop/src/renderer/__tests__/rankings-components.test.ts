@@ -114,13 +114,13 @@ const COMPETITOR = '01920000-0000-7000-8000-0000000000c1';
 const summary = (id: string, name: string, more: Partial<ProjectSummary> = {}): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0, ...more });
 
 /** Renders the sheet on `project` (no run under way). */
-async function openSheet(project: ProjectSummary, detail: Record<string, unknown> = {}, list: ProjectSummary[] = [project]) {
+async function openSheet(project: ProjectSummary, detail: Record<string, unknown> = {}, list: ProjectSummary[] = [project], onClose = vi.fn()) {
   fakes.projects.list.mockResolvedValue({ projects: list });
   fakes.projects.get.mockImplementation(async () => ({ project, pages: [], queries: [], competitors: [], ...detail }));
   fakes.projects.runState.mockReturnValue(new Promise(() => undefined));
   const { openProjects } = await import('../components/changes/projects-sheet');
   openProjects({ projectId: project.id });
-  await act(async () => root.render(createElement(Projects, { tab: undefined, onClose: vi.fn() })));
+  await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
   await flush();
 }
 
@@ -366,7 +366,7 @@ describe('rankings components', () => {
   test('series-shows-when-capped', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]));
     fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_A, points: [point('tea-2', 2_000)], capped: true, competitors: [] });
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
     await flush();
     await act(async () => host.querySelectorAll<HTMLButtonElement>('[data-testid="rankings-row-open"]')[0]!.click());
     await flush();
@@ -385,7 +385,7 @@ describe('rankings components', () => {
   test('series-opens-below-its-row', async () => {
     fakes.rankings.table.mockResolvedValue({ ...tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]), competitors: ['rival.com'] });
     fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_A, points: [{ ...point('tea-1', 1_000), position: 5 }, point('tea-2', 2_000)], capped: false, competitors: [{ host: 'rival.com', positions: [1, null] }] });
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
     await flush();
     await act(async () => all<HTMLButtonElement>('rankings-row-open')[0]!.click());
     await flush();
@@ -425,7 +425,7 @@ describe('rankings components', () => {
     });
     try {
       fakes.rankings.table.mockResolvedValue({ ...tableAnswer([row(KEY_A, 'tea')]), competitors: ['rival.com'] });
-      const render = (refreshKey: number) => act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+      const render = (refreshKey: number) => act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
       await render(1);
       const scroller = () => $('rankings-scroller')!;
       const state = () => [scroller().dataset['trend'], scroller().tabIndex, $('rankings-more')?.textContent];
@@ -459,7 +459,7 @@ describe('rankings components', () => {
   test('rankings-never-shows-another-range', async () => {
     let answerTable!: (value: unknown) => void;
     fakes.rankings.table.mockReturnValueOnce(new Promise((resolve) => (answerTable = resolve)));
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
     // The first read is under way: it says so, and nothing reads as empty.
     expect($('rankings-reading')!.textContent).toBe(RANK_VIEW_TEXT.reading);
     expect($('rankings-no-readings')).toBeNull();
@@ -481,14 +481,14 @@ describe('rankings components', () => {
     }
     // The same range read again after a run: its figures stay meanwhile.
     fakes.rankings.table.mockReturnValueOnce(new Promise(() => undefined));
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 2, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 2, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
     expect(all('rankings-row')).toHaveLength(1);
   });
 
   test('series-close-returns-focus', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]));
     fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_B, points: [point('coffee-2', 2_000)], capped: false, competitors: [] });
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
     await flush();
     const opener = host.querySelectorAll<HTMLButtonElement>('[data-testid="rankings-row-open"]')[1]!;
     await act(async () => opener.click());
@@ -657,16 +657,13 @@ describe('rankings components', () => {
     await flush();
     expect(fakes.workspace.setFavorite).toHaveBeenCalledWith(P1, true);
     expect(names()).toEqual(['Unfiled', 'Blog', 'Shop']);
-    // Unstarring Blog moves it below Shop; its star gets focus back (a browser drops focus from a
-    // moved node, which jsdom does not: the blur below stands in for it).
+    // Unstarring Blog moves it below Shop; its star keeps the focus (in Chromium too: e2e `projects-focus-follows-a-moved-project`).
     let answerFavorite!: (value: unknown) => void;
     fakes.workspace.setFavorite.mockReturnValueOnce(new Promise((resolve) => (answerFavorite = resolve)));
     fakes.projects.list.mockResolvedValue({ projects: [unfiled, { ...shop, favorite: true }, { ...blog, favorite: false }] });
     const blogStar = () => host.querySelector<HTMLButtonElement>(`[data-project="${P2}"] [data-testid="projects-star"]`)!;
     blogStar().focus();
     await act(async () => blogStar().click());
-    blogStar().blur();
-    expect(document.activeElement).not.toBe(blogStar());
     await act(async () => answerFavorite({ status: 'ok' }));
     await flush();
     expect(fakes.workspace.setFavorite).toHaveBeenLastCalledWith(P2, false);
@@ -798,7 +795,7 @@ describe('rankings components', () => {
       flags.rankCheck = flag;
       // Rankings and Compare with no readings yet.
       fakes.rankings.table.mockResolvedValue(tableAnswer([]));
-      await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+      await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
       await flush();
       expect($('rankings-no-readings')!.textContent, String(flag)).toBe(empty);
       await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
@@ -842,7 +839,7 @@ describe('rankings components', () => {
     const coffee = row(KEY_B, 'coffee');
     fakes.rankings.table.mockResolvedValue(tableAnswer([tea, coffee]));
     fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_A, points: [point('tea-2', 2_000), api, { ...point('tea-4', 4_000), source: 'serp-api' }], capped: false, competitors: [] });
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
     await flush();
     expect(all('rankings-source').map((cell) => cell.textContent)).toEqual(['SerpApi API', DATA_CHECK_TEXT.sourceCapture]);
     await act(async () => host.querySelectorAll<HTMLButtonElement>('[data-testid="rankings-row-open"]')[0]!.click());
@@ -855,7 +852,7 @@ describe('rankings components', () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
     const render = async (plan: unknown) => {
       fakes.dataSources.checkPlan.mockResolvedValue(plan);
-      await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: Math.random(), busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+      await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: Math.random(), busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
       await flush();
     };
     // The legal gate closed (as shipped), or main unreachable: no button at all.
@@ -875,7 +872,7 @@ describe('rankings components', () => {
     await render({ status: 'ready', provider: 'serpapi', requests: 3 });
     expect($('rankings-api-check')!.getAttribute('aria-disabled')).toBeNull();
     expect($('rankings-api-check-reason')).toBeNull();
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: true, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: true, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
     await flush();
     expect($('rankings-api-check')!.getAttribute('aria-disabled')).toBe('true');
     // Pressed all the same (it stays focusable): nothing is asked, nothing opens.
@@ -890,7 +887,7 @@ describe('rankings components', () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
     fakes.dataSources.checkPlan.mockResolvedValue({ status: 'ready', provider: 'serpapi', requests: 3 });
     fakes.dataSources.checkProjectSearches.mockResolvedValue({ status: 'checked', provider: 'serpapi', results: [] });
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
     await flush();
     // The confirm closes under the pressed button: focus goes back to the button that opened it.
     for (const press of ['rankings-api-check-cancel', 'rankings-api-check-send']) {
@@ -908,7 +905,8 @@ describe('rankings components', () => {
   test('rankings-esc-closes-export-and-the-confirm-first', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
     fakes.dataSources.checkPlan.mockResolvedValue({ status: 'ready', provider: 'serpapi', requests: 3 });
-    await openSheet(summary(P1, 'Shop'));
+    const onClose = vi.fn();
+    await openSheet(summary(P1, 'Shop'), {}, undefined, onClose);
     await click('projects-view-rankings');
     await flush();
     const esc = async (testId: string) => {
@@ -927,14 +925,14 @@ describe('rankings components', () => {
     await esc('rankings-range');
     expect($('rankings-export-kind')).toBeNull();
     expect(document.activeElement).toBe($('rankings-export'));
-    // A check under way: Esc neither stops it nor closes the sheet over it.
+    // A check under way: Esc does not stop it, and it is not in the way of Esc, which now is the sheet's.
     fakes.dataSources.checkProjectSearches.mockReturnValue(new Promise(() => undefined));
     await click('rankings-api-check');
     await flush();
     await click('rankings-api-check-send');
     await esc('rankings-range');
     expect($('rankings-api-check-confirm')).not.toBeNull();
-    expect($('projects-view')).not.toBeNull();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   test('api-check-says-the-count-first', async () => {
@@ -942,7 +940,14 @@ describe('rankings components', () => {
     fakes.dataSources.checkPlan.mockResolvedValue({ status: 'ready', provider: 'serpapi', requests: 3 });
     fakes.dataSources.checkProjectSearches.mockResolvedValue({ status: 'checked', provider: 'serpapi', results: [] });
     const say = vi.fn();
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say })));
+    // The sheet reads the project again when a check ended, and gives the view another `refreshKey`.
+    let refreshKey = 1;
+    const onChecked = () => {
+      refreshKey += 1;
+      render();
+    };
+    const render = () => root.render(createElement(Rankings, { projectId: P1, refreshKey, busy: false, onOpenUrl: vi.fn(), say, onChecked }));
+    await act(async () => render());
     await flush();
     // The confirm, before anything is sent: the count, the vendor and the cost note. Cancel sends nothing.
     await click('rankings-api-check');
@@ -990,7 +995,7 @@ describe('rankings components', () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
     fakes.dataSources.checkPlan.mockResolvedValue({ status: 'ready', provider: 'serpapi', requests: 1 });
     requestApiCheck(P1);
-    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
     await flush();
     expect($('rankings-api-check-confirm')!.textContent).toContain('This sends 1 request to SerpApi.');
     // While the view is open too; another project's request is not this view's.

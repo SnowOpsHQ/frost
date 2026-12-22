@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { RETENTION_MODES, type RetentionMode } from '@app/specs/capture-db.spec';
 import { RETENTION_LABELS, RETENTION_REFUSAL_MESSAGES, RETENTION_VALUE_BOUNDS, USAGE_NOTE, purgesNothing, type PurgeLogEntry, type RetentionPreviewAnswer, type UsageAnswer } from '@app/specs/retention.spec';
 import { PROJECT_SETTINGS_TEXT } from '@app/specs/projects.spec';
@@ -65,10 +65,15 @@ export function Retention({
   const [generation, setGeneration] = useState(0);
   const refresh = useCallback(() => setGeneration((n) => n + 1), []);
 
-  // The saved policy, as main answers it. The preview shown was of the one before.
+  // The saved policy, as main answers it: the form follows it, unless another one was typed since the last.
+  // The preview shown was of the one before.
+  const saved = useRef(retention);
   useEffect(() => {
+    const before = saved.current;
+    const policy = { mode: retention.mode, value: retention.value };
+    saved.current = policy;
     setPreview(undefined);
-    setForm(retentionFormOf({ mode: retention.mode, value: retention.value }));
+    setForm((current) => (retentionFormChanged(current, before) ? current : retentionFormOf(policy)));
   }, [retention.mode, retention.value]);
 
   useEffect(() => {

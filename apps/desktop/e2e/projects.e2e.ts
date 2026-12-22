@@ -200,6 +200,35 @@ test('projects-capture-now', async () => {
   expect(screenshotFiles()).toHaveLength(2);
 });
 
+// Chromium drops focus from a node that moves: the list keeps it on the control that was used.
+test('projects-focus-follows-a-moved-project', async () => {
+  await openSheet();
+  await page.getByTestId('projects-create-name').fill('Aroma');
+  await page.getByTestId('projects-create').click();
+  await expect(page.getByTestId('projects-name')).toHaveText('Aroma');
+  const names = page.getByTestId('projects-item').locator('.projects-item-name');
+  await expect(names).toHaveText(['Unfiled', 'Aroma', PROJECT]);
+  const star = projectItem(PROJECT).getByTestId('projects-star');
+  for (const [pressed, order] of [
+    ['true', ['Unfiled', PROJECT, 'Aroma']],
+    ['false', ['Unfiled', 'Aroma', PROJECT]],
+  ] as const) {
+    await star.click();
+    await expect(star).toHaveAttribute('aria-pressed', pressed);
+    await expect(names).toHaveText([...order]);
+    await expect(star).toBeFocused();
+    // Aroma is shown: the line names the project it is about.
+    await expect(page.getByTestId('projects-status')).toHaveText(new RegExp(`^${PROJECT}: `));
+  }
+  await projectItem('Aroma').getByTestId('projects-rename').click();
+  await page.getByTestId('projects-rename-input').fill('Zest');
+  await page.getByTestId('projects-rename-input').press('Enter');
+  await expect(names).toHaveText(['Unfiled', PROJECT, 'Zest']);
+  await expect(projectItem('Zest').getByTestId('projects-rename')).toBeFocused();
+  await page.getByTestId('projects-close').click();
+  await expect(sheet()).toHaveCount(0);
+});
+
 test('projects-delete-purges', async () => {
   await openSheet();
   await projectItem(PROJECT).getByTestId('projects-item-open').click();

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PROJECT_QUERY_MAX_CHARS } from '@app/specs/capture-db.spec';
 import {
   CAPTURE_RUN_NOTE,
@@ -71,6 +71,10 @@ function TagEditor({ label, tags, onSave, onDone, onCancel }: { readonly label: 
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const noteId = useId();
+  const editor = useRef<HTMLFormElement>(null);
+  /** The text as it is now, for an answer that arrives after more was typed. */
+  const latest = useRef(text);
+  latest.current = text;
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const parsed = tagsFromText(text);
@@ -78,21 +82,15 @@ function TagEditor({ label, tags, onSave, onDone, onCancel }: { readonly label: 
     setProblem(null);
     setSaving(true);
     try {
-      if (await onSave(parsed.tags)) onDone();
+      // Closed (and maybe opened again) or typed on meanwhile: what is open now stays.
+      if ((await onSave(parsed.tags)) && editor.current !== null && latest.current === text) onDone();
     } finally {
       setSaving(false);
     }
   };
-  useEscLayer(true, onCancel);
-  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key !== 'Escape') return;
-    // Esc ends the edit here, not the sheet.
-    event.preventDefault();
-    event.stopPropagation();
-    onCancel();
-  };
+  useEscLayer(editor, true, onCancel);
   return (
-    <form className="projects-tags-editor" data-testid="projects-tags-editor" onSubmit={(event) => void save(event)} onKeyDown={onKeyDown}>
+    <form ref={editor} className="projects-tags-editor" data-testid="projects-tags-editor" onSubmit={(event) => void save(event)}>
       <input
         className="projects-input"
         data-testid="projects-tags-input"
@@ -217,15 +215,10 @@ type Adding = 'page' | 'search' | 'bulk';
 
 /** A form that opens under the buttons: Esc closes it here, not the sheet. */
 function AddForm({ className, id, onSubmit, onClose, children }: { readonly className: string; readonly id: string; readonly onSubmit: (event: FormEvent) => void; readonly onClose: () => void; readonly children: ReactNode }) {
-  useEscLayer(true, onClose);
-  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    onClose();
-  };
+  const form = useRef<HTMLFormElement>(null);
+  useEscLayer(form, true, onClose);
   return (
-    <form className={`project-overview-form ${className}`} id={id} onSubmit={onSubmit} onKeyDown={onKeyDown}>
+    <form ref={form} className={`project-overview-form ${className}`} id={id} onSubmit={onSubmit}>
       {children}
     </form>
   );

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CADENCE_TEXT, CAPTURE_SCHEDULE_NOTE } from '@app/specs/capture-schedule.spec';
 import { PROJECT_SETTINGS_TEXT, SITE_INPUT_MAX_CHARS, type ProjectCompetitor, type ProjectSummary, type SetSiteAnswer } from '@app/specs/projects.spec';
 import { CloseIcon } from '../../icons';
@@ -62,11 +62,20 @@ function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummar
       setSaving(false);
     }
   };
-  /** Saves the site as typed (`null`: clears it) and shows what main kept. */
+  /** Saves the site as typed (`null`: clears it) and shows what main kept, unless more was typed meanwhile. */
   const saveSite = async (domain: string | null) => {
     const answer = await send(domain, subdomains);
-    if (answer?.status === 'ok') setForm(siteFormOf(answer.site));
+    if (answer?.status === 'ok') setForm((now) => (now === form ? siteFormOf(answer.site) : now));
   };
+  // The stored site (a save elsewhere, or a refresh): the form follows it, unless another was typed since the last.
+  const stored = useRef(project.site);
+  const domain = project.site?.domain;
+  const follow = useEffectEvent(() => {
+    const before = stored.current;
+    stored.current = project.site;
+    setForm((now) => (now.domain.trim() === (before?.domain ?? '') ? siteFormOf(project.site) : now));
+  });
+  useEffect(() => follow(), [domain]);
   const switchSubdomains = () => {
     if (saving) return;
     // Only the switch is saved: a domain being typed stays as it is.
@@ -305,8 +314,7 @@ export function ProjectSettings({
             {PROJECT_SETTINGS_TEXT.trackTitle}
           </h3>
           <ul className="row-card">
-            {/* Keyed by the stored domain: a save elsewhere (or a refresh) shows what main holds. */}
-            <SiteRows key={`${project.id} ${project.site?.domain ?? ''}`} project={project} onChanged={onChanged} say={say} />
+            <SiteRows project={project} onChanged={onChanged} say={say} />
             <CompetitorsRow projectId={project.id} competitors={competitors} onChanged={onChanged} say={say} />
             {rankCheckShown() ? <CadenceRow project={project} onChanged={onChanged} say={say} /> : null}
           </ul>

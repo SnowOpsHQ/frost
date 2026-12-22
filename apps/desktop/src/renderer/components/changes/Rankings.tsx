@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { DATA_CHECK_REFUSAL_MESSAGES, DATA_CHECK_TEXT, DATA_PROVIDER_LABELS, DATA_SPEND_NOTE } from '@app/specs/data-sources.spec';
 // Type-only from the Zod schema (its schemas must stay out of this bundle: strict Trusted Types).
 import type { DataCheckPlan, DataCheckProjectAnswer } from '@app/specs/data-sources.schema';
@@ -144,9 +144,8 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
     if (confirmPanel.current?.contains(document.activeElement)) checkButton.current?.focus();
     setConfirm(null);
   };
-  // Esc is Cancel; a check under way is not cancelled by it.
-  useEscLayer(confirm !== null, () => {
-    if (checking) return;
+  // Esc is Cancel; a check under way is not cancelled by it, and not in the way of it.
+  useEscLayer(confirmPanel, confirm !== null && !checking, () => {
     checkButton.current?.focus();
     setConfirm(null);
   });
@@ -491,6 +490,7 @@ export function Rankings({
   busy,
   onOpenUrl,
   say,
+  onChecked,
   onOpenSettings,
 }: {
   readonly projectId: string;
@@ -501,13 +501,12 @@ export function Rankings({
   /** Loads `url` in the active tab through `browser.navigate` (and closes the sheet). */
   readonly onOpenUrl: (url: string) => void;
   readonly say: (text: string) => void;
+  /** A "Check via API" ended, maybe after this view was left: reads the project again (and so changes `refreshKey`). */
+  readonly onChecked: () => void;
   /** Shows the project's Settings view (where its site is set; Phase 10 Task 7). */
   readonly onOpenSettings?: () => void;
 }) {
   const id = useId();
-  // A "Check via API" stored readings: the table is read again.
-  const [checks, setChecks] = useState(0);
-  const onChecked = useCallback(() => setChecks((n) => n + 1), []);
   const apiCheck = useApiCheck({ projectId, refreshKey, busy, say, onChecked });
   const [filter, setFilter] = useState<RankFilter>({ range: DEFAULT_RANK_RANGE, tag: null });
   /** Main's last answer, and the range and tag it is for. */
@@ -517,7 +516,8 @@ export function Rankings({
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const exportButton = useRef<HTMLButtonElement>(null);
-  useEscLayer(exportOpen, () => {
+  const exportOptions = useRef<HTMLDivElement>(null);
+  useEscLayer(exportOptions, exportOpen, () => {
     setExportOpen(false);
     exportButton.current?.focus();
   });
@@ -539,7 +539,7 @@ export function Rankings({
     return () => {
       live = false;
     };
-  }, [projectId, filter, refreshKey, checks]);
+  }, [projectId, filter, refreshKey]);
 
   const input = rankTableInput(projectId, filter, knownTags.current);
   const exportCsv = async (save: boolean) => {
@@ -596,7 +596,7 @@ export function Rankings({
         </WaitButton>
       </div>
       {exportOpen ? (
-        <div className="rankings-toolbar rankings-export" id={`${id}-export`} role="group" aria-label="Export">
+        <div ref={exportOptions} className="rankings-toolbar rankings-export" id={`${id}-export`} role="group" aria-label="Export">
           <label className="projects-field projects-profile">
             <span>Export</span>
             <select className="projects-select" data-testid="rankings-export-kind" value={kind} onChange={(event) => setKind(event.target.value as RankCsvKind)}>

@@ -2,11 +2,13 @@
 // Spec: specs/projects.spec.ts (PROJECT_OVERVIEW_TEXT, PROJECTS_UNREAD_TEXT), specs/retention.spec.ts
 // Acceptance: specs/projects.feature.md (The sheet: Focus stays in the sheet, What was not read is said,
 // Late answers, Esc closes one thing at a time, The project shown is the one chosen): projects-focus-stays-in-the-sheet,
-// projects-unread-is-not-none, projects-late-answers, projects-esc-closes-one-thing, projects-shows-the-chosen-project
+// projects-unread-is-not-none, projects-late-answers, projects-esc-closes-one-thing, projects-esc-layers, projects-shows-the-chosen-project
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { PROJECTS_UNREAD_TEXT, PROJECT_SETTINGS_TEXT, type ProjectSummary } from '@app/specs/projects.spec';
+import { FAVORITE_TEXT, PROJECTS_UNREAD_TEXT, PROJECT_SETTINGS_TEXT, type ProjectSummary } from '@app/specs/projects.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -16,16 +18,18 @@ const P2 = '01920000-0000-7000-8000-0000000000a2';
 const fakes = vi.hoisted(() => ({
   list: vi.fn(), get: vi.fn(), runState: vi.fn(), create: vi.fn(), rename: vi.fn(), addPage: vi.fn(), removePage: vi.fn(), remove: vi.fn(), startRun: vi.fn(), addCurrentPage: vi.fn(),
   retentionPreview: vi.fn(), usage: vi.fn(), purgeLog: vi.fn(), setRetention: vi.fn(), purgeNow: vi.fn(), compact: vi.fn(),
-  setSite: vi.fn(), addCompetitor: vi.fn(), removeCompetitor: vi.fn(), setTags: vi.fn(), addSearches: vi.fn(),
+  setSite: vi.fn(), addCompetitor: vi.fn(), removeCompetitor: vi.fn(), setTags: vi.fn(), addSearches: vi.fn(), setFavorite: vi.fn(),
+  table: vi.fn(), copyCsv: vi.fn(), checkPlan: vi.fn(), checkProjectSearches: vi.fn(),
 }));
 vi.mock('../ipc', () => {
-  const { setSite, addCompetitor, removeCompetitor, setTags, addSearches, list, get, runState, retentionPreview, usage, purgeLog, ...mutations } = fakes;
+  const { setSite, addCompetitor, removeCompetitor, setTags, addSearches, setFavorite, table, copyCsv, checkPlan, checkProjectSearches, list, get, runState, retentionPreview, usage, purgeLog, ...mutations } = fakes;
   const query = (fake: unknown) => ({ query: fake });
   return {
-    rankingsActions: {},
-    projectsActions: { setSite, addCompetitor, removeCompetitor, setTags, addSearches },
+    rankingsActions: { table, copyCsv },
+    projectsActions: { setSite, addCompetitor, removeCompetitor, setTags, addSearches, setFavorite },
     actions: { focusPage: vi.fn(async () => true), navigate: vi.fn(async () => true) },
     ipc: {
+      dataSources: { checkPlan: query(checkPlan), checkProjectSearches: { mutate: checkProjectSearches }, serpProvider: query(vi.fn(async () => null)) },
       projects: {
         list: query(list), get: query(get), runState: query(runState), retentionPreview: query(retentionPreview), usage: query(usage), purgeLog: query(purgeLog),
         cancelRun: { mutate: vi.fn(async () => true) },
@@ -77,7 +81,7 @@ const PLAN = { status: 'ok', policy: { mode: 'versions', value: 5 }, counts: { c
 
 /** What main holds: every read answers it, and a change in a test changes it. */
 let stored: { projects: ProjectSummary[]; pages: ReturnType<typeof page>[]; competitors: { id: string; domain: string }[] };
-async function openSheet(view: 'overview' | 'settings' = 'overview', projectId = P1) {
+async function openSheet(view: 'overview' | 'settings' | 'rankings' = 'overview', projectId = P1) {
   openProjects({ projectId, view });
   await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
   await flush();
@@ -95,6 +99,8 @@ beforeEach(() => {
   fakes.retentionPreview.mockResolvedValue(PLAN);
   fakes.usage.mockResolvedValue(null);
   fakes.purgeLog.mockResolvedValue({ entries: [] });
+  fakes.table.mockResolvedValue({ status: 'ok', rows: [], truncated: false, retention: { mode: 'forever', value: null }, site: null, competitors: [], tags: [] });
+  fakes.checkPlan.mockResolvedValue({ status: 'ready', provider: 'serpapi', requests: 2 });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -366,6 +372,164 @@ describe('projects-late-answers', () => {
   });
 });
 
+describe('projects-late-answers: the list and what is typed', () => {
+  const item = (id: string) => host.querySelector<HTMLElement>(`[data-testid="projects-item"][data-project="${id}"]`)!;
+  const control = (id: string, testId: string) => item(id).querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
+  const answered = async (answer: { resolve: (value: unknown) => void }, value: unknown) => {
+    await act(async () => answer.resolve(value));
+    await flush();
+  };
+  /** Chooses the second project and starts typing a page for it. */
+  const typeInOther = async () => {
+    await press(control(P2, 'projects-item-open'));
+    await press($('projects-page-open-form')!);
+    await type('projects-page-url', 'https://example.com/mine');
+    expect(focused()).toBe('projects-page-url');
+  };
+  const stillTyping = () => {
+    expect(focused()).toBe('projects-page-url');
+    expect($<HTMLInputElement>('projects-page-url')!.value).toBe('https://example.com/mine');
+    expect($('projects-detail')!.dataset['project']).toBe(P2);
+  };
+
+  test.each([
+    ['projects-star', 'setFavorite', { status: 'ok' }, FAVORITE_TEXT.added],
+    ['projects-star', 'setFavorite', null, 'Something went wrong. Try again.'],
+    ['projects-rename-save', 'rename', { status: 'ok' }, 'Renamed.'],
+    ['projects-rename-save', 'rename', null, 'Something went wrong. Try again.'],
+    ['projects-add-here', 'addPage', { status: 'added', page: { id: 'x', url: 'https://example.com/here' } }, 'Page added.'],
+    ['projects-add-here', 'addPage', null, 'Something went wrong. Try again.'],
+  ] as const)('%s, %s answers %j after another project was chosen: focus stays, and the line names its project', async (button, fake, answer, said) => {
+    const late = deferred<unknown>();
+    fakes[fake].mockReturnValue(late.promise);
+    await openSheet();
+    if (button === 'projects-add-here') await act(async () => openProjects({ addUrl: 'https://example.com/here' }));
+    if (button === 'projects-rename-save') await press(control(P1, 'projects-rename'));
+    await press(control(P1, button));
+    await typeInOther();
+    await answered(late, answer);
+    stillTyping();
+    expect(status()).toBe(`Shop: ${said}`);
+  });
+
+  test('the same without choosing another project: focus moved, so it stays', async () => {
+    await openSheet();
+    await act(async () => openProjects({ addUrl: 'https://example.com/here' }));
+    await press(control(P2, 'projects-item-open'));
+    const late = deferred<unknown>();
+    fakes.addPage.mockReturnValue(late.promise);
+    await press(control(P1, 'projects-add-here'));
+    await press($('projects-page-open-form')!);
+    await type('projects-page-url', 'https://example.com/mine');
+    await answered(late, { status: 'added', page: { id: 'x', url: 'https://example.com/here' } });
+    stillTyping();
+    expect(status()).toBe('Shop: Page added.');
+
+    const created = deferred<unknown>();
+    fakes.create.mockReturnValue(created.promise);
+    await type('projects-create-name', 'New');
+    await press($('projects-create')!);
+    $('projects-page-url')!.focus();
+    await answered(created, { status: 'created', project: summary({ id: '01920000-0000-7000-8000-0000000000a3', name: 'New' }) });
+    stillTyping();
+  });
+
+  test('focus still there: Add here shows its project, a star keeps it wherever the list moves', async () => {
+    fakes.addPage.mockResolvedValue({ status: 'added', page: { id: 'x', url: 'https://example.com/here' } });
+    fakes.setFavorite.mockImplementation(async (id: string, favorite: boolean) => {
+      stored.projects = stored.projects.map((project) => (project.id === id ? { ...project, favorite } : project));
+      return { status: 'ok' };
+    });
+    await openSheet();
+    await act(async () => openProjects({ addUrl: 'https://example.com/here' }));
+    await press(control(P2, 'projects-add-here'));
+    expect($('projects-detail')!.dataset['project']).toBe(P2);
+    expect(status()).toBe('Page added.');
+    const ids = () => all('projects-item').map((entry) => entry.dataset['project']);
+    const before = ids();
+    await press(control(before[1]!, 'projects-star'));
+    expect(ids()).toEqual([...before].reverse());
+    expect(document.activeElement).toBe(control(before[1]!, 'projects-star'));
+  });
+
+  test('an edit typed on, or closed and opened again, is not closed by the answer to the one before', async () => {
+    stored.pages = [page('a')];
+    await openSheet();
+    const tags = deferred<unknown>();
+    fakes.setTags.mockReturnValue(tags.promise);
+    await press($('projects-page-tags-edit')!);
+    await type('projects-tags-input', 'one');
+    await press($('projects-tags-save')!);
+    await press($('projects-tags-cancel')!);
+    await press($('projects-page-tags-edit')!);
+    await type('projects-tags-input', 'two');
+    await answered(tags, { status: 'ok', tags: ['one'] });
+    expect($<HTMLInputElement>('projects-tags-input')!.value).toBe('two');
+    const again = deferred<unknown>();
+    fakes.setTags.mockReturnValue(again.promise);
+    await press($('projects-tags-save')!);
+    await type('projects-tags-input', 'two, three');
+    await answered(again, { status: 'ok', tags: ['two'] });
+    expect($<HTMLInputElement>('projects-tags-input')!.value).toBe('two, three');
+
+    const renamed = deferred<unknown>();
+    fakes.rename.mockReturnValue(renamed.promise);
+    await press(control(P1, 'projects-rename'));
+    await type('projects-rename-input', 'Store');
+    await press($('projects-rename-save')!);
+    await type('projects-rename-input', 'Stores');
+    stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, name: 'Store' } : project));
+    await answered(renamed, { status: 'ok' });
+    expect($<HTMLInputElement>('projects-rename-input')!.value).toBe('Stores');
+  });
+
+  test('Settings: a site and a retention typed on stay, and focus with them', async () => {
+    await openSheet('settings');
+    const site = deferred<unknown>();
+    fakes.setSite.mockReturnValue(site.promise);
+    await type('projects-site-input', 'shop.com');
+    await press($('projects-site-save')!);
+    $('projects-site-input')!.focus();
+    await type('projects-site-input', 'shop.org');
+    stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, site: { domain: 'shop.com', subdomains: true } } : project));
+    await answered(site, { status: 'ok', site: { domain: 'shop.com', subdomains: true } });
+    expect($<HTMLInputElement>('projects-site-input')!.value).toBe('shop.org');
+    expect(focused()).toBe('projects-site-input');
+    // Saved as main keeps it when nothing was typed since.
+    fakes.setSite.mockImplementation(async () => {
+      stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, site: { domain: 'shop.org', subdomains: true } } : project));
+      return { status: 'ok', site: { domain: 'shop.org', subdomains: true } };
+    });
+    await type('projects-site-input', 'https://shop.org/tea');
+    await press($('projects-site-save')!);
+    expect($<HTMLInputElement>('projects-site-input')!.value).toBe('shop.org');
+
+    const kept = deferred<unknown>();
+    fakes.setRetention.mockReturnValue(kept.promise);
+    await type('retention-value', '3');
+    await press($('retention-save')!);
+    await type('retention-value', '34');
+    stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, retention: { mode: 'versions' as const, value: 3 } } : project));
+    await answered(kept, { status: 'ok' });
+    expect($<HTMLInputElement>('retention-value')!.value).toBe('34');
+    expect($('retention-save')!.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  test('a check via the API that ends after the view was left and opened again: the table is read again', async () => {
+    const checked = deferred<unknown>();
+    fakes.checkProjectSearches.mockReturnValue(checked.promise);
+    await openSheet('rankings');
+    await press($('rankings-api-check')!);
+    await press($('rankings-api-check-send')!);
+    await press($('projects-view-overview')!);
+    await press($('projects-view-rankings')!);
+    fakes.table.mockClear();
+    await answered(checked, { status: 'done', provider: 'serpapi', results: [{ queryId: 'q', result: 'stored' }] });
+    expect(fakes.table).toHaveBeenCalled();
+    expect(focused()).toBe('projects-view-rankings');
+  });
+});
+
 describe('projects-esc-closes-one-thing', () => {
   const esc = async (on: HTMLElement) => {
     on.focus();
@@ -417,6 +581,71 @@ describe('projects-esc-closes-one-thing', () => {
     await press($('projects-page-open-form')!);
     await press($('projects-page-open-form')!);
     await esc($('projects-capture')!);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+/** Every user of `useEscLayer`: how it opens, a control in it that takes focus, and what gets focus back. */
+const LAYERS = [
+  { name: 'Add page', file: 'changes/ProjectOverview.tsx', view: 'overview', opener: 'projects-page-open-form', inside: 'projects-page-add' },
+  { name: 'Add search', file: 'changes/ProjectOverview.tsx', view: 'overview', opener: 'projects-query-open-form', inside: 'projects-query-add' },
+  { name: 'Bulk add', file: 'changes/BulkAdd.tsx', view: 'overview', opener: 'projects-bulk-open', inside: 'projects-bulk-submit' },
+  { name: 'Tags', file: 'changes/ProjectOverview.tsx', view: 'overview', opener: 'projects-page-tags-edit', inside: 'projects-tags-save' },
+  { name: 'Rename', file: 'changes/Projects.tsx', view: 'overview', opener: 'projects-rename', inside: 'projects-rename-save' },
+  { name: 'Export', file: 'changes/Rankings.tsx', view: 'rankings', opener: 'rankings-export', inside: 'rankings-copy-csv' },
+  { name: 'Check via API', file: 'changes/Rankings.tsx', view: 'rankings', opener: 'rankings-api-check', inside: 'rankings-api-check-send' },
+] as const;
+
+describe('projects-esc-layers: the one holding focus closes first', () => {
+  const esc = async (on: HTMLElement) => {
+    on.focus();
+    expect(document.activeElement).toBe(on);
+    await act(async () => void on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await flush();
+  };
+
+  test.each(LAYERS)('$name', async ({ view, opener, inside }) => {
+    stored.pages = [page('a')];
+    await openSheet(view);
+    await press($(opener)!);
+    // The last project's Rename, opened after it (for Rename itself: the first one's was opened before).
+    const later = all('projects-item').at(-1)!;
+    await press(later.querySelector<HTMLElement>('[data-testid="projects-rename"]')!);
+    const input = () => later.querySelector('[data-testid="projects-rename-input"]');
+    expect(input()).not.toBeNull();
+    await esc($(inside)!);
+    if (opener !== 'projects-rename') expect($(inside)).toBeNull();
+    expect(input()).not.toBeNull();
+    expect(focused()).toBe(opener);
+    // Focus in neither: the one still open goes, then the sheet.
+    await esc($('projects-close')!);
+    expect(input()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await esc($('projects-close')!);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  test('every user of the hook is listed above, and none has an Esc handler of its own', () => {
+    const root = path.resolve(__dirname, '../components');
+    const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.tsx'));
+    const users = files.flatMap((file) => [...readFileSync(path.join(root, file), 'utf8').matchAll(/\buseEscLayer\(/g)].map(() => file.replaceAll('\\', '/')));
+    // The two add forms are one component.
+    expect(users.sort()).toEqual(LAYERS.filter(({ name }) => name !== 'Add search').map(({ file }) => file as string).sort());
+    // The sheet's own, in Projects.tsx, is the only one.
+    for (const file of new Set(users)) expect(readFileSync(path.join(root, file), 'utf8').split("'Escape'").length - 1, file).toBe(file === 'changes/Projects.tsx' ? 1 : 0);
+  });
+
+  test('a check under way is not in the way of Esc', async () => {
+    fakes.checkProjectSearches.mockReturnValue(new Promise(() => undefined));
+    await openSheet('rankings');
+    await press($('rankings-export')!);
+    await press($('rankings-api-check')!);
+    await press($('rankings-api-check-send')!);
+    await esc($('rankings-api-check-send')!);
+    expect($('rankings-api-check-confirm')).not.toBeNull();
+    expect($('rankings-copy-csv')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await esc($('rankings-api-check-send')!);
     expect(onClose).toHaveBeenCalledOnce();
   });
 });

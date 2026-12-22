@@ -248,6 +248,47 @@ test('history-late-delete-keeps-the-choice', async () => {
   expect(document.activeElement).toBe($('history-search'));
 });
 
+test('history-late-answers-leave-focus', async () => {
+  await render();
+  const late = () => {
+    let answer!: (value: boolean) => void;
+    return { promise: new Promise<boolean>((resolve) => (answer = resolve)), answer: (value: boolean) => act(async () => answer(value)) };
+  };
+  // Deleted while the search is typed in: the next visit is chosen, and the search keeps the focus.
+  const deleted = late();
+  fakes.removeVisit.mockReturnValueOnce(deleted.promise);
+  $('history-delete')!.focus();
+  await click('history-delete');
+  $('history-search')!.focus();
+  await deleted.answer(true);
+  expect(chosen()).toEqual([CLEAN.url]);
+  expect(document.activeElement).toBe($('history-search'));
+
+  // Cleared after the ways to clear were hidden and shown again: those stay, and focus where it is.
+  const cleared = late();
+  fakes.clearHistory.mockReturnValueOnce(cleared.promise);
+  await click('history-clear-open');
+  await click('history-clear-all');
+  await click('history-clear-open');
+  await click('history-clear-open');
+  $('history-search')!.focus();
+  await cleared.answer(true);
+  expect($('history-clear-all')).not.toBeNull();
+  expect(document.activeElement).toBe($('history-search'));
+  // Still open, focus elsewhere: hidden, and focus stays; focus still on it: back to what opened them.
+  for (const [at, to] of [['history-search', 'history-search'], ['history-clear-all', 'history-clear-open']] as const) {
+    if ($('history-clear-all') === null) await click('history-clear-open');
+    const again = late();
+    fakes.clearHistory.mockReturnValueOnce(again.promise);
+    $('history-clear-all')!.focus();
+    await click('history-clear-all');
+    $(at)!.focus();
+    await again.answer(true);
+    expect($('history-clear-all')).toBeNull();
+    expect(document.activeElement).toBe($(to));
+  }
+});
+
 test('history-hides-nothing-when-narrow', () => {
   expect(readFileSync(path.resolve(__dirname, '../history.css'), 'utf8')).not.toMatch(/display:\s*none/);
 });

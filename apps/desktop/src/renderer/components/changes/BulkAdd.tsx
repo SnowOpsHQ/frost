@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { BULK_ADD_TEXT, BULK_SEARCH_LIMITS, QUERY_FIELD_MAX_CHARS } from '@app/specs/projects.spec';
 import { SERP_DEVICE_LABELS, SERP_DEVICES } from '@app/specs/serp.spec';
 import { CloseIcon, PlusIcon } from '../../icons';
@@ -62,17 +62,11 @@ export function BulkAdd({
       setSending(false);
     }
   };
-  useEscLayer(true, onClose);
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
-    // Esc closes the dialog here, not the sheet.
-    event.preventDefault();
-    event.stopPropagation();
-    onClose();
-  };
+  const dialog = useRef<HTMLElement>(null);
+  useEscLayer(dialog, true, onClose);
 
   return (
-    <section className="projects-bulk" role="dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-note`} data-testid="projects-bulk" onKeyDown={onKeyDown}>
+    <section ref={dialog} className="projects-bulk" role="dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-note`} data-testid="projects-bulk">
       <div className="projects-bulk-head">
         <h4 className="projects-bulk-title" id={`${id}-title`}>
           {BULK_ADD_TEXT.title}

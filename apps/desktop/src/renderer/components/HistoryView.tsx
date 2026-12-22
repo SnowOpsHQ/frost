@@ -21,6 +21,7 @@ import { auditMark, auditTime, auditWords } from '../audit-summary-view';
 import { browserPolishPaletteSources } from '../browser-polish-palette';
 import { dayLabel, groupByDay, monogram, visitAddress, visitLabel, visitTime } from '../history-view';
 import { useHistoryListing } from '../hooks/useHistoryView';
+import { focusHeld } from '../focus-held';
 import { useKeptFocus } from '../hooks/useKeptFocus';
 import { CloseIcon, SearchIcon } from '../icons';
 import { actions } from '../ipc';
@@ -189,6 +190,7 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   const sheet = useRef<HTMLElement>(null);
   useKeptFocus(sheet);
   const clearButton = useRef<HTMLButtonElement>(null);
+  const clearOptions = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   /** The search as listed: the typed text once typing settles. */
   const [searched, setSearched] = useState('');
@@ -242,14 +244,15 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
     void actions.navigate(visit.url);
   };
   const removeVisit = (visit: HistoryVisitAnswer) => {
+    const held = focusHeld();
     void actions.removeVisit(visit.url).then((removed) => {
       if (!removed) return;
-      // Another visit was chosen meanwhile: the choice, and focus, stay.
+      // Another visit was chosen meanwhile: the choice stays; focus was moved: it stays.
       if (shown.current.chosen?.url === visit.url) {
         const { visits } = shown.current;
         const at = visits.findIndex((listed) => listed.url === visit.url);
         setChosenUrl((visits[at + 1] ?? visits[at - 1])?.url ?? null);
-        refocus.current = true;
+        refocus.current = held();
       }
       drop(visit.url);
     });
@@ -259,9 +262,15 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
     clearButton.current?.focus();
   };
   const clear = (request: Promise<boolean>) => {
+    const options = clearOptions.current;
+    const held = focusHeld();
     void request.then((cleared) => {
       if (!cleared) return;
-      hideClear();
+      // Hidden and shown again meanwhile: those stay. Focus moved on: it stays.
+      if (clearOptions.current === options) {
+        if (held()) hideClear();
+        else setClearing(false);
+      }
       reload();
     });
   };
@@ -359,6 +368,7 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
         </div>
         {clearing ? (
           <div
+            ref={clearOptions}
             className="history-clear-options"
             id="history-clear-options"
             role="group"

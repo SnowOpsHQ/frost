@@ -17,7 +17,8 @@ import {
   type RunState,
 } from '@app/specs/projects.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
-import { EscLayers, useEscLayer } from '../../hooks/useEscLayer';
+import { focusHeld } from '../../focus-held';
+import { EscLayers, closeTopLayer, useEscLayer, type EscLayer } from '../../hooks/useEscLayer';
 import { useKeptFocus } from '../../hooks/useKeptFocus';
 import { CloseIcon, PencilIcon, PlusIcon } from '../../icons';
 import { actions, ipc, projectsActions } from '../../ipc';
@@ -147,25 +148,29 @@ function ProjectItem({
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(project.name);
   const renameButton = useRef<HTMLButtonElement>(null);
-  /** Esc in the form: focus goes back to Rename. */
+  const form = useRef<HTMLFormElement>(null);
+  /** The form closes: focus goes back to Rename. */
   const refocus = useRef(false);
+  /** The name as it is now, for an answer that arrives after more was typed. */
+  const latest = useRef(name);
+  latest.current = name;
+  const open = () => {
+    setName(project.name);
+    setRenaming(true);
+  };
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (await onRename(name)) setRenaming(false);
+    const sent = form.current;
+    // Closed (and maybe opened again) or typed on meanwhile: what is open now stays.
+    if (!(await onRename(name)) || form.current !== sent || latest.current !== name) return;
+    refocus.current = sent?.contains(document.activeElement) === true;
+    setRenaming(false);
   };
   const cancel = () => {
     refocus.current = true;
     setRenaming(false);
-    setName(project.name);
   };
-  useEscLayer(renaming, cancel);
-  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key !== 'Escape') return;
-    // Esc ends the rename here, not the sheet.
-    event.preventDefault();
-    event.stopPropagation();
-    cancel();
-  };
+  useEscLayer(form, renaming, cancel);
   useEffect(() => {
     if (renaming || !refocus.current) return;
     refocus.current = false;
@@ -182,7 +187,7 @@ function ProjectItem({
         </button>
       )}
       {renaming ? (
-        <form className="projects-rename" onSubmit={(event) => void save(event)} onKeyDown={onKeyDown}>
+        <form ref={form} className="projects-rename" onSubmit={(event) => void save(event)}>
           <input
             className="projects-input"
             data-testid="projects-rename-input"
@@ -217,7 +222,7 @@ function ProjectItem({
         </span>
       ) : null}
       {!project.unfiled && !renaming ? (
-        <button ref={renameButton} type="button" className="projects-icon-button" data-testid="projects-rename" aria-label={`Rename ${project.name}`} title="Rename" onClick={() => setRenaming(true)}>
+        <button ref={renameButton} type="button" className="projects-icon-button" data-testid="projects-rename" aria-label={`Rename ${project.name}`} title="Rename" onClick={open}>
           <PencilIcon />
         </button>
       ) : null}
@@ -368,7 +373,7 @@ function ProjectView({
       {mine && run ? <RunProgress run={run} onCancel={() => void ipc.projects.cancelRun.mutate().catch(() => false)} /> : null}
 
       <div className="projects-view-panel" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${view}`} data-testid="projects-view-panel">
-        {view === 'rankings' ? <Rankings projectId={projectId} refreshKey={detail} busy={busy} onOpenUrl={onOpenUrl} say={say} onOpenSettings={project.unfiled ? undefined : openSettings} /> : null}
+        {view === 'rankings' ? <Rankings projectId={projectId} refreshKey={detail} busy={busy} onOpenUrl={onOpenUrl} say={say} onChecked={onChanged} onOpenSettings={project.unfiled ? undefined : openSettings} /> : null}
         {view === 'compare' ? <Compare projectId={projectId} refreshKey={detail} /> : null}
         {view === 'settings' ? (
           <ProjectSettings
@@ -398,7 +403,7 @@ interface ProjectsProps {
 }
 
 export function Projects(props: ProjectsProps) {
-  const layers = useRef<(() => void)[]>([]);
+  const layers = useRef<EscLayer[]>([]);
   return (
     <EscLayers value={layers}>
       <ProjectsSheet {...props} layers={layers} />
@@ -406,7 +411,7 @@ export function Projects(props: ProjectsProps) {
   );
 }
 
-function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly layers: RefObject<(() => void)[]> }) {
+function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly layers: RefObject<EscLayer[]> }) {
   const request = useProjectsRequest();
   const run = useRunState();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -423,8 +428,6 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   // View state only: never sent to main or kept.
   const [sort, setSort] = useState<ProjectSort>(DEFAULT_PROJECT_SORT);
   const sheet = useRef<HTMLElement>(null);
-  /** The project whose star or Rename was just used: that button gets focus back once the list (maybe reordered) shows. */
-  const focusItem = useRef<{ readonly projectId: string; readonly testId: string } | null>(null);
   /** The project shown now, for an answer that arrives after another was chosen. */
   const shown = useRef(selected);
   shown.current = selected;
@@ -438,8 +441,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
         const unread = answer === null || answer.unread === true;
         setListUnread(unread);
         // Not read is not "no projects": the ones shown stay.
-        if (unread) focusItem.current = null;
-        else setProjects(answer.projects);
+        if (!unread) setProjects(answer.projects);
       });
   }, []);
   const [generation, setGeneration] = useState(0);
@@ -451,7 +453,11 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   // A new request (the palette, the Changes panel) shows what it asked for.
   useEffect(() => {
     if (!request) return;
-    if (request.projectId !== null) setSelected(request.projectId);
+    if (request.projectId !== null) {
+      // A line about one project does not stay over another.
+      if (request.projectId !== shown.current) setStatus('');
+      setSelected(request.projectId);
+    }
     if (request.view !== null) setView(request.view);
     setAddUrl(request.addUrl);
   }, [request]);
@@ -499,53 +505,48 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
-    // What was opened in the sheet last, wherever focus is; the sheet when nothing is.
-    (layers.current.at(-1) ?? close)();
+    if (!closeTopLayer(layers.current, event.target)) close();
   };
   const create = async (event: FormEvent) => {
     event.preventDefault();
     const from = shown.current;
+    const held = focusHeld();
     const answer = await ipc.projects.create.mutate({ name: newName }).catch(() => null);
     if (answer?.status === 'created') {
       // What was typed, or chosen, meanwhile stays.
       setNewName((current) => (current === newName ? '' : current));
-      if (shown.current === from) setSelected(answer.project.id);
+      if (shown.current === from && held()) setSelected(answer.project.id);
       setStatus(`Created ${answer.project.name}.`);
       notifyProjectsChanged();
       reload();
     } else setStatus(refusalText(answer) ?? '');
   };
-  const rename = async (projectId: string, name: string): Promise<boolean> => {
-    const answer = await ipc.projects.rename.mutate({ projectId, name }).catch(() => null);
+  /** Says a line about `project`: by its name once another one is shown. */
+  const sayOf = (project: Pick<ProjectSummary, 'id' | 'name'>) => (text: string) => setStatus(shown.current === project.id || text === '' ? text : `${project.name}: ${text}`);
+  const rename = async (project: ProjectSummary, name: string): Promise<boolean> => {
+    const answer = await ipc.projects.rename.mutate({ projectId: project.id, name }).catch(() => null);
     const problem = refusalText(answer);
-    setStatus(problem ?? 'Renamed.');
-    if (problem === null) focusItem.current = { projectId, testId: 'projects-rename' };
+    sayOf(project)(problem ?? 'Renamed.');
     notifyProjectsChanged();
     reload();
     return problem === null;
   };
-  const addHere = async (projectId: string) => {
+  const addHere = async (project: ProjectSummary) => {
     if (addUrl === null) return;
     const from = shown.current;
-    const answer = await ipc.projects.addPage.mutate({ projectId, url: addUrl }).catch(() => null);
-    setStatus(addPageText(answer));
+    const held = focusHeld();
+    const answer = await ipc.projects.addPage.mutate({ projectId: project.id, url: addUrl }).catch(() => null);
     notifyProjectsChanged();
-    if (answer?.status === 'added') {
-      setAddUrl((current) => (current === addUrl ? null : current));
-      if (shown.current === from) setSelected(projectId);
-    }
+    // The project added to is shown next, unless another was chosen or something else is being done by now.
+    const show = answer?.status === 'added' && shown.current === from && held();
+    if (show) setStatus(addPageText(answer));
+    else sayOf(project)(addPageText(answer));
+    if (answer?.status === 'added') setAddUrl((current) => (current === addUrl ? null : current));
+    if (show) setSelected(project.id);
     reload();
   };
-  useEffect(() => {
-    if (focusItem.current === null || projects === null) return;
-    const { projectId, testId } = focusItem.current;
-    focusItem.current = null;
-    const item = [...(sheet.current?.querySelectorAll<HTMLElement>('[data-testid="projects-item"]') ?? [])].find((element) => element.dataset.project === projectId);
-    item?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
-  }, [projects]);
-  const favorite = async (projectId: string, next: boolean) => {
-    focusItem.current = { projectId, testId: 'projects-star' };
-    setStatus(favoriteText(await projectsActions.setFavorite(projectId, next), next));
+  const favorite = async (project: ProjectSummary, next: boolean) => {
+    sayOf(project)(favoriteText(await projectsActions.setFavorite(project.id, next), next));
     reload();
   };
   const choose = (projectId: string) => {
@@ -553,8 +554,6 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     if (projectId !== selected) setStatus('');
     setSelected(projectId);
   };
-  /** Says a line about `project`: by its name once another one is shown. */
-  const sayOf = (project: ProjectSummary) => (text: string) => setStatus(shown.current === project.id || text === '' ? text : `${project.name}: ${text}`);
   const openUrl = (url: string) => {
     onClose();
     void actions.navigate(url);
@@ -609,14 +608,14 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
             <ul className="projects-items">
               {listedProjects(projects ?? [], sort).map((project) => (
                 <ProjectItem
-                  key={`${project.id} ${project.name}`}
+                  key={project.id}
                   project={project}
                   selected={project.id === selected}
                   addUrl={addUrl}
                   onSelect={() => choose(project.id)}
-                  onRename={(name) => rename(project.id, name)}
-                  onAddHere={() => void addHere(project.id)}
-                  onFavorite={(next) => void favorite(project.id, next)}
+                  onRename={(name) => rename(project, name)}
+                  onAddHere={() => void addHere(project)}
+                  onFavorite={(next) => void favorite(project, next)}
                 />
               ))}
             </ul>

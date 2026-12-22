@@ -80,8 +80,9 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   (e2e `history-lists-searches-deletes-clears`, `history-view-chooses-and-acts` in
   `renderer/__tests__/history-sheet.test.ts`)
 - After a delete the visit that took the deleted one's place is chosen and focused (the search when none
-  is left). If another visit was chosen while main deleted it, the choice and focus stay there.
-  (`history-late-delete-keeps-the-choice`)
+  is left). If another visit was chosen while main deleted it, the choice and focus stay there; focus moved
+  meanwhile stays where it is, after a delete and after a clear, and the ways to clear shown again since stay
+  shown. (`history-late-delete-keeps-the-choice`, `history-late-answers-leave-focus`)
 - What could not be read is said, never shown as empty: the visits (`HISTORY_VIEW_TEXT.unread`), the next
   page (`moreUnread`, with "Show more" still there to try again) and the projects to filter by
   (`projectFailed`). (`history-unread-is-not-empty`)
