@@ -61,7 +61,7 @@
   place-items: center;
   width: var(--h-control);
   height: var(--h-control);
-  /* Its icon, not its box, ends where the hairline does. */
+  /* Its icon, not its box, ends about where the hairline does. */
   margin-right: -8px;
   padding: 0;
   border: 0;
