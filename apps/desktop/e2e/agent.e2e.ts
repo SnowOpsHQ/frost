@@ -499,50 +499,46 @@ test('agent-approval-reads-in-a-short-panel', async () => {
 
 /**
  * From now on, every frame: whether Allow once moved, and whether it was live in a painted frame sooner after a move
- * than the arming delay (`early`: none, with no allowance). A frame's callback runs before that frame's layout is
- * observed and painted, so the button can still be live in it: nobody has seen it there. With `press`, it is pressed on
- * the spot (`pressed` counts these), which must never answer.
+ * than the arming delay (`early`, in ms after it: none, with no allowance). A frame's callback runs before that
+ * frame's layout is observed and painted, so the button can still be live in it: nobody has seen it there, and
+ * `agent-approval-answers-only-a-deliberate-press` presses it sooner still.
  */
-const watchAllow = (press: boolean) =>
-  page.evaluate(
-    ({ delay, press }) => {
-      const seen = { moves: 0, early: 0, pressed: 0, stop: false };
-      const holder = window as unknown as { __allow?: typeof seen };
-      if (holder.__allow !== undefined) holder.__allow.stop = true;
-      holder.__allow = seen;
-      const find = () => document.querySelector<HTMLButtonElement>('[data-testid="agent-allow-once"]');
-      const placeOf = (button: HTMLButtonElement) => {
-        const { x, y, width, height } = button.getBoundingClientRect();
-        return `${x} ${y} ${width} ${height}`;
-      };
-      // Read now: the move can come before the next frame.
-      let last = placeOf(find()!);
-      let movedAt = -Infinity;
-      const frame = (now: number) => {
-        const button = find();
-        if (button === null || seen.stop) return;
-        const place = placeOf(button);
-        if (place !== last) {
-          seen.moves += 1;
-          movedAt = now;
-          if (press && !button.disabled) {
-            seen.pressed += 1;
-            button.click();
-          }
-        } else if (!button.disabled && now - movedAt < delay) seen.early += 1;
-        last = place;
-        requestAnimationFrame(frame);
-      };
+const watchAllow = () =>
+  page.evaluate((delay) => {
+    const seen = { moves: 0, early: [] as number[], stop: false };
+    const holder = window as unknown as { __allow?: typeof seen };
+    if (holder.__allow !== undefined) holder.__allow.stop = true;
+    holder.__allow = seen;
+    const find = () => document.querySelector<HTMLButtonElement>('[data-testid="agent-allow-once"]');
+    const placeOf = (button: HTMLButtonElement) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return `${x} ${y} ${width} ${height}`;
+    };
+    // Read now: the move can come before the next frame.
+    let last = placeOf(find()!);
+    let movedAt = -Infinity;
+    /** The last frame that showed it where it was: the move came after it, and the delay may have started from there. */
+    let lastFrame = performance.now();
+    const frame = (now: number) => {
+      const button = find();
+      if (button === null || seen.stop) return;
+      const place = placeOf(button);
+      if (place !== last) {
+        seen.moves += 1;
+        movedAt = lastFrame;
+      } else if (!button.disabled && now - movedAt < delay) seen.early.push(Math.round(now - movedAt));
+      last = place;
+      lastFrame = now;
       requestAnimationFrame(frame);
-    },
-    { delay: APPROVAL_ENABLE_DELAY_MS, press },
-  );
-const allowSeen = () => page.evaluate(() => (window as unknown as { __allow: { moves: number; early: number; pressed: number } }).__allow);
+    };
+    requestAnimationFrame(frame);
+  }, APPROVAL_ENABLE_DELAY_MS);
+const allowSeen = () => page.evaluate(() => (window as unknown as { __allow: { moves: number; early: number[] } }).__allow);
 /** It moved, was never live too soon, and is live again where it stands. */
 async function expectDisarmedByMove(name: string): Promise<void> {
   await expect.poll(async () => (await allowSeen()).moves, name).toBeGreaterThan(0);
   await expect(approvalCard(), name).toHaveAttribute('data-armed', 'true');
-  expect((await allowSeen()).early, name).toBe(0);
+  expect((await allowSeen()).early, name).toEqual([]);
 }
 
 test('agent-approval-disarms-when-its-answers-move', async () => {
@@ -558,14 +554,14 @@ test('agent-approval-disarms-when-its-answers-move', async () => {
     await expect(page.getByTestId('devtools')).toBeVisible();
     await send('Open the secure next page');
     await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
-    await watchAllow(false);
+    await watchAllow();
     await ask();
     await expect(bar).toBeVisible();
     await expectDisarmedByMove('the permission bar opens');
-    await watchAllow(true);
+    await watchAllow();
     await bar.getByRole('button', { name: PERMISSION_PROMPT_LABELS.dismiss }).click();
     await expect(bar).toHaveCount(0);
-    await expectDisarmedByMove('the permission bar closes, pressed in the frame of the move');
+    await expectDisarmedByMove('the permission bar closes');
 
     // A press that begins before the move and ends on Allow once where it stands after it, armed again.
     const allow = page.getByTestId('agent-allow-once');
@@ -575,7 +571,7 @@ test('agent-approval-disarms-when-its-answers-move', async () => {
     };
     await over();
     await page.mouse.down();
-    await watchAllow(false);
+    await watchAllow();
     await ask();
     await expect(bar).toBeVisible();
     await expectDisarmedByMove('pressed before the move');
@@ -584,27 +580,130 @@ test('agent-approval-disarms-when-its-answers-move', async () => {
     await expect(approvalCard()).toHaveAttribute('data-armed', 'false');
     await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
 
-    // Moved and pressed in one go, before anything could notice: by a click, and by a key's.
-    const refused = await page.evaluate(async () => {
-      const button = document.querySelector<HTMLButtonElement>('[data-testid="agent-allow-once"]')!;
-      const card = button.closest<HTMLElement>('[data-testid="agent-approval"]')!;
-      const from = button.getBoundingClientRect().top;
-      card.style.marginBottom = '24px';
-      const to = button.getBoundingClientRect().top;
-      button.focus();
-      button.click();
-      await new Promise(requestAnimationFrame);
-      return { moved: from !== to, disabled: button.disabled, focused: document.activeElement === card };
-    });
-    expect(refused).toEqual({ moved: true, disabled: true, focused: true });
-    // Every press above was refused: the request still waits, and Escape denies it from the card.
+    // The press was refused: the request still waits, and Escape denies it from the card, with a press going on.
+    await over();
+    await page.mouse.down();
     await expect(approvalCard()).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(approvalCard()).toHaveCount(0);
+    await page.mouse.up();
     expect(await urlOf(id)).toBe(`${tlsSite.origin}/start`);
   } finally {
     await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
   }
+});
+
+test('agent-approval-answers-only-a-deliberate-press', async () => {
+  // One request per way to press; each asks again.
+  const ways = ['pointer', 'touch', 'Enter', 'Space', 'assistive'] as const;
+  await launchWith([...ways.map((way) => ({ toolCalls: [{ toolName: 'execute_javascript', input: { code: `'${way}'` } }] })), { text: ['All run.'] }]);
+  await page.setViewportSize({ width: 1_280, height: 800 });
+  const cdp = await page.context().newCDPSession(page);
+  const allow = page.getByTestId('agent-allow-once');
+  const armed = (value = 'true') => expect(approvalCard()).toHaveAttribute('data-armed', value);
+  const middle = async (id: string) => {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const over = async (id: string) => {
+    const at = await middle(id);
+    await page.mouse.move(at.x, at.y);
+  };
+  /** Moves the card when `type` is heard, in the same task as the click that follows it: nothing can have noticed. */
+  const moveOn = (type: string) =>
+    page.evaluate((type) => {
+      const card = document.querySelector<HTMLElement>('[data-testid="agent-approval"]')!;
+      window.addEventListener(type, () => (card.style.marginBottom = card.style.marginBottom === '24px' ? '' : '24px'), { capture: true, once: true });
+    }, type);
+  /** Presses for real, refused: the same request waits, and the delay runs again. */
+  const refused = async (name: string, press: () => Promise<unknown>) => {
+    await armed();
+    const id = await approvalCard().getAttribute('data-approval-id');
+    await press();
+    await expect(approvalCard(), name).toHaveAttribute('data-armed', 'false');
+    await armed();
+    await expect(approvalCard(), name).toHaveAttribute('data-approval-id', id!);
+  };
+  const touch = (type: 'touchStart' | 'touchEnd', touchPoints: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const tap = async () => {
+    await touch('touchStart', [await middle('agent-allow-once')]);
+    await touch('touchEnd', []);
+  };
+  // The way an assistive technology presses, as far as the page can tell: the browser's own click, with no press. An access key makes one.
+  const assistive = async () => {
+    await allow.evaluate((el) => ((el as HTMLButtonElement).accessKey = 'y'));
+    const key = { key: 'y', code: 'KeyY', windowsVirtualKeyCode: 89, unmodifiedText: 'y', modifiers: process.platform === 'darwin' ? 3 : 1 };
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+  };
+  const press: Record<(typeof ways)[number], () => Promise<unknown>> = {
+    pointer: () => allow.click(),
+    touch: tap,
+    Enter: () => allow.press('Enter'),
+    Space: () => allow.press(' '),
+    assistive,
+  };
+  try {
+    await send('Run them');
+    await armed();
+    // A script's click, and a press let go elsewhere: nothing at all.
+    await allow.evaluate((el) => (el as HTMLButtonElement).click());
+    await over('agent-allow-once');
+    await page.mouse.down();
+    await over('agent-approval-title');
+    await page.mouse.up();
+    await over('agent-allow-once');
+    await page.mouse.click((await middle('agent-allow-once')).x, (await middle('agent-allow-once')).y, { button: 'right' });
+    await page.waitForTimeout(100);
+    await armed();
+    // Moved between the press and its click.
+    await moveOn('pointerup');
+    await refused('pointer, moved', press.pointer);
+    await moveOn('mousedown');
+    await refused('touch, moved', press.touch);
+    await moveOn('keypress');
+    await refused('Enter, moved', press.Enter);
+    await moveOn('keyup');
+    await refused('Space, moved', press.Space);
+    // Enter held on the card while focus comes to Allow.
+    await refused('Enter, held from elsewhere', async () => {
+      await approvalCard().focus();
+      await page.keyboard.down('Enter');
+      await allow.focus();
+      await page.keyboard.down('Enter');
+    });
+    await page.keyboard.up('Enter');
+    for (const way of ways) {
+      await armed();
+      await expect(page.getByTestId('agent-approval-code'), way).toHaveText(`'${way}'`);
+      await press[way]();
+      // Answered: the next request, disarmed, or none.
+      if (way === 'assistive') await expect(approvalCard(), way).toHaveCount(0);
+      else await expect(page.getByTestId('agent-approval-code'), way).not.toHaveText(`'${way}'`);
+    }
+    await expect(page.locator('[data-testid="agent-tool-card"][data-tool="execute_javascript"][data-status="done"]')).toHaveCount(ways.length);
+  } finally {
+    await cdp.detach();
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('agent-approval-disarms-when-the-window-moves', async () => {
+  await launchWith([{ toolCalls: [{ toolName: 'navigate', input: { url: 'https://other.example/' } }] }, { text: ['Not opened.'] }]);
+  await send('Open the other site');
+  await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+  const at = () => page.evaluate(() => `${screenX} ${screenY}`);
+  const from = await at();
+  await app!.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0]!;
+    const [x, y] = window.getPosition();
+    window.setPosition(x! + 40, y! + 30);
+  });
+  await page.waitForTimeout(50);
+  // (A tiling window manager may keep the window where it is.)
+  test.skip((await at()) === from, 'this window manager places the window itself');
+  await expect(approvalCard()).toHaveAttribute('data-armed', 'false');
+  await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
 });
 
 test('agent-approval-disarms-however-it-moves', async () => {
@@ -632,7 +731,7 @@ test('agent-approval-disarms-however-it-moves', async () => {
       ['and back', () => page.setViewportSize({ width: 1_280, height: 800 })],
     ];
     for (const [name, move] of moves) {
-      await watchAllow(false);
+      await watchAllow();
       await move();
       await expectDisarmedByMove(name);
     }
@@ -686,7 +785,7 @@ test('agent-approval-needs-room-to-read', async () => {
     await expect(page.getByTestId('agent-allow-always')).toBeDisabled();
     expect(await fit()).toMatchObject({ reason: true, deny: true });
     // Taller again: the reason goes, and the whole delay runs from there.
-    await watchAllow(false);
+    await watchAllow();
     await page.setViewportSize({ width: 664, height: 560 });
     await expectDisarmedByMove('made taller');
     await expect(reason).toHaveCount(0);

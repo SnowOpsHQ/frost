@@ -120,12 +120,13 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
   const model = approvalCardModel(approval, context);
   const [codeBlock, moreCode, measureCode] = useMoreBelow<HTMLPreElement>();
   const answers = useRef<HTMLDivElement>(null);
+  /** An answer is given: the Allow buttons wait for main's reply. */
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const card = useRef<HTMLElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const { short, givesWay, headScrolls, room } = useCardFit(card, head, answers);
-  const { armed, ready } = useAnswersArmed(covered || !room, APPROVAL_ENABLE_DELAY_MS, answers, () => hasRoom(card.current!, answers.current!));
+  const { armed, allows, denied, returned } = useAnswersArmed(answers, { held: covered || !room, delayMs: APPROVAL_ENABLE_DELAY_MS, readable: () => hasRoom(card.current!, answers.current!) });
 
   // Escape needs focus inside the card: it takes focus when nothing else holds it (the composer is
   // disabled while a turn runs) or focus is already in the panel. Never a button: Enter does nothing.
@@ -142,18 +143,32 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
     if (lost) card.current!.focus({ preventScroll: true });
   }, [armed, busy, givesWay]);
 
-  // Allowing is decided at the click, not by what was last drawn.
-  const allow = (event: MouseEvent, decision: ApprovalDecision) => {
-    if (ready(event)) answer(decision);
-  };
-  const answer = (decision: ApprovalDecision) => {
-    if (busy) return;
+  /** The answers main hasn't replied to: an Allow, a Deny after it, or both. */
+  const inFlight = useRef(new Set<ApprovalDecision>());
+  const taken = useRef(false);
+  const send = (decision: ApprovalDecision) => {
+    inFlight.current.add(decision);
     setBusy(true);
     setMessage(null);
     void agentActions.answerApproval(model.id, decision).then((result) => {
-      setMessage(answerMessage(result));
+      inFlight.current.delete(decision);
+      const refusal = answerMessage(result);
+      if (refusal === null) taken.current = true;
+      // Main takes the first answer. Another one's "no longer waiting" says nothing new.
+      if (inFlight.current.size > 0 || taken.current) return;
+      setMessage(refusal);
       setBusy(false);
+      returned();
     });
+  };
+  // Allowing is decided at the click, not by what was last drawn. Denying waits for nothing, an Allow in flight included.
+  const allow = (event: MouseEvent<HTMLElement>, decision: ApprovalDecision) => {
+    if (allows(event)) send(decision);
+  };
+  const deny = () => {
+    if (inFlight.current.has('deny')) return;
+    denied();
+    send('deny');
   };
 
   const note = <p className="agent-approval-esc">{AGENT_APPROVAL_WORDS.note}</p>;
@@ -182,7 +197,7 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
-          answer('deny');
+          deny();
         }
       }}
     >
@@ -301,7 +316,7 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
             {AGENT_APPROVAL_WORDS.noRoom}
           </p>
         )}
-        <ConfirmationAction variant="outline" data-testid="agent-deny" disabled={busy} onClick={() => answer('deny')}>
+        <ConfirmationAction variant="outline" data-testid="agent-deny" onClick={deny}>
           {AGENT_APPROVAL_BUTTONS.deny}
         </ConfirmationAction>
         <ConfirmationAction variant="outline" data-testid="agent-allow-once" disabled={busy || !armed} onClick={(event) => allow(event, 'allow-once')}>

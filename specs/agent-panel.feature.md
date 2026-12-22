@@ -69,15 +69,29 @@ to one named test.
   reordered under the pointer), "N more waiting" behind it. Allow buttons are disabled for
   `APPROVAL_ENABLE_DELAY_MS` after the card appears (and again after the window regains focus, and
   while the tab's fullscreen page covers the chrome: the permission bar's arming, with this delay).
-  Allowing is decided at the click, from what is true then and never from what was last drawn: the answers armed,
-  standing within 1px of where they armed, with room to read, and the whole press (pointer or key) under that arming.
-  Otherwise nothing is answered and the delay starts again.
+  Allowing is decided at the click, from what is true then and never from what was last drawn, and only for a
+  deliberate press (below). Otherwise nothing is answered and the delay starts again.
   Deny and Escape always work. "Always allow on this site" only when `grantable`. The card shows the
   page, `navigate`'s full destination (bidi-isolated, right under the title), the chat asking when it isn't the
   one on screen, and the whole input (one press away under "Exact input" when it is only the address already
   shown whole; in the open for everything else); `execute_javascript` its exact code in a scrollable monospace
   block that wraps (nothing hides past its right edge), a hint while more code lies below, and
   `EXECUTE_JS_APPROVAL_NOTE`.
+- **What counts as a deliberate press** (`deliberate-press.ts`, a pure state machine; `hooks/useAnswersArmed.ts` feeds
+  it). An Allow button answers only for a press that is all of this:
+  - A person's: the browser trusts its events. A script's change nothing.
+  - One press, of one kind: a pointer's main button or one finger, Enter, or Space, down and up; or an assistive
+    technology's activation, which is a trusted click with no press before it, taken while no pointer or key is down.
+  - Begun after the answers armed, for this request, and with nothing starting the delay again since: a move or a
+    change of size of 1px or more (whatever moved them, the window on the screen too), another display scale, the
+    window focused again, the tab's page covering the chrome, too little room to read.
+  - On one button: begun on it, let go on it, and focus not gone from it to anything else meanwhile.
+  - Alone: a second pointer, another of the mouse's buttons, or a second key spoils it. So does a cancel, a lost
+    capture before it is up, or the window losing focus.
+  - Single: a double click's second click doesn't count, and neither does a key's repeat, which never begins a press.
+  A request is allowed at most once: after an answer nothing more is, unless main says that it wasn't taken, and then
+  the whole delay runs again. Deny and Escape need none of this: they answer in every state, in the middle of a press
+  and while an Allow is on its way to main (which takes whichever comes first).
 - **Keys.** A key field per slot is a password input the panel never keeps in state: Save reads it,
   empties it before the call, and shows main's answer. A slot says only "Key saved" / "No key".
   Protection and isolation are said plainly, and a file sandbox is never claimed when the runtime
@@ -141,6 +155,16 @@ to one named test.
 - **Scenario: approval-allows-only-where-its-answers-armed** — moved with nothing told yet, a key, a pointer, a press
   begun before the move, a press or key held through a new arming and a click with no press each answer nothing and
   start the delay again (a changed display scale too); the whole press in place answers; Deny answers wherever it stands.
+- **Scenario: press-table** (`deliberate-press.test.ts`) — for a pointer, a finger, Enter, Space and an assistive
+  activation: every way a press starts, with everything that can happen during it (and the answers armed again after
+  it or not), with every way it ends. Only a deliberate press answers, with its own button; afterwards a new press
+  of the same way does, once per request.
+- **Scenario: press-answers-once**, **press-recovers**, **press-loose-ends** (`deliberate-press.test.ts`) — nothing
+  after an answer; a release that never came costs one press at most; a click that isn't its press's.
+- **Scenario: approval-takes-no-scripted-click**, **approval-forgets-a-press-let-go-elsewhere**,
+  **approval-disarms-when-the-window-moves** — the same through the card.
+- **Scenario: approval-denies-in-every-state** — Deny and Escape: armed, disarmed, with a pointer or Space down on
+  Allow, moved, and with an Allow in flight; the press going on then allows nothing.
 - **Scenario: approval-disarms-when-a-neighbour-moves-it** — a neighbour that changes size and moves the answers
   disarms; one that moves nothing doesn't; a move nobody heard starts the delay again when it ends.
 - **Scenario: approval-disarmed-keeps-focus-in-the-card** — from either Allow button to the card, once however often
@@ -215,7 +239,8 @@ to one named test.
   once the request is answered. If 56px to read in still isn't left above the answers and the request doesn't show
   whole, the Allow buttons stay disabled and the card says why (`AGENT_APPROVAL_WORDS.noRoom`,
   `agent-approval-no-room`); when there is room again the delay starts from there.
-  A move the card can't prevent (a window, a drawer or the panel resized or zoomed; a permission bar the page opens;
+  A move the card can't prevent (a window moved on the screen, which is looked for every 100ms as no event tells of it;
+  a window, a drawer or the panel resized or zoomed; a permission bar the page opens;
   another view opened, the notice dismissed) disables the Allow buttons for the delay again, in the frame that draws
   the move. Focus on an Allow button that is disabled goes to the card, never to a button, so Escape still denies;
   focus anywhere else stays. A page that keeps moving the panel can keep Allow disabled, and nothing else.
@@ -344,8 +369,13 @@ to one named test.
   the page rewrites its address.
 - **Scenario: agent-approval-disarms-when-its-answers-move** — the page asks for a permission while an armed card
   waits over the drawer: the answers move with the panel, and Allow once is live in no painted frame until its delay
-  has passed again. Pressed in the frame of the move, before it is painted, moved and pressed in one go, or pressed
-  before the move and let go after it, it answers nothing; Escape then denies.
+  has passed again. Pressed before the move and let go after it, it answers nothing; Escape denies with a press going on.
+- **Scenario: agent-approval-answers-only-a-deliberate-press** — real input: a mouse, a finger, Enter, Space and the
+  browser's own click with no press each answer one request. Refused: a script's click, a press let go elsewhere, the
+  right button, Enter held from before focus came to Allow, and each of the four with the card moved in the same task
+  as its click.
+- **Scenario: agent-approval-disarms-when-the-window-moves** — moved on the screen (skipped where the window manager
+  places windows itself).
 - **Scenario: agent-approval-disarms-however-it-moves** — in a tall panel with a short request: Agent settings opened
   and closed, the panel dragged wider, the window's page made smaller and larger as a zoom does.
 - **Scenario: agent-approval-needs-room-to-read** — the drawer as tall as it goes, at 1280×680 and 664×560: the message

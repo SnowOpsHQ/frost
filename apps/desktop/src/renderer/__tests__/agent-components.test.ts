@@ -28,6 +28,9 @@ const calls = vi.hoisted(() => ({
   detachTab: vi.fn(async (..._args: unknown[]) => true),
 }));
 vi.mock('../agent-actions', () => ({ agentActions: calls }));
+// jsdom trusts no event: here the test says whether the browser made them.
+const seam = vi.hoisted(() => ({ trusted: true }));
+vi.mock('../trusted-event', () => ({ isTrustedEvent: () => seam.trusted }));
 
 const { AgentApprovalCard } = await import('../components/agent/AgentApprovalCard');
 const { AgentToolCard } = await import('../components/agent/AgentToolCard');
@@ -53,6 +56,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
+  seam.trusted = true;
 });
 
 describe('agent panel components', () => {
@@ -172,10 +176,12 @@ describe('agent panel components', () => {
       refused('key');
       layout.at.y += 47;
       press(allowOnce(), 'pointerdown', {});
+      press(allowOnce(), 'pointerup', {});
       press(allowOnce(), 'click', { detail: 1 });
       refused('pointer');
       press(allowOnce(), 'pointerdown', {});
       layout.at.y += 47;
+      press(allowOnce(), 'pointerup', {});
       press(allowOnce(), 'click', { detail: 1 });
       refused('pressed before the move');
       // The same press held until the card has armed again, where it now stands: still the press of before.
@@ -184,6 +190,7 @@ describe('agent panel components', () => {
         act(() => void window.dispatchEvent(new Event('focus')));
         arm();
         if (down === 'keydown') press(allowOnce(), down, { ...init, repeat: true });
+        press(allowOnce(), down === 'pointerdown' ? 'pointerup' : 'keyup', down === 'pointerdown' || init.key === 'Enter' ? {} : init);
         press(allowOnce(), 'click', { detail });
         refused(`held: ${down}`);
       }
@@ -196,6 +203,7 @@ describe('agent panel components', () => {
       refused('scale');
       // The whole press where the answers armed.
       press(allowOnce(), 'pointerdown', {});
+      press(allowOnce(), 'pointerup', {});
       press(allowOnce(), 'click', { detail: 1 });
       await flush();
       expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
@@ -209,6 +217,102 @@ describe('agent panel components', () => {
     } finally {
       layout.restore();
     }
+  });
+
+  /** An armed card, its answers' place and the window's the test's. */
+  async function withArmedCard(run: (layout: ReturnType<typeof layoutOf>) => Promise<void> | void) {
+    vi.useFakeTimers();
+    const layout = layoutOf();
+    try {
+      render(createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }));
+      layout.settle();
+      arm();
+      expect(allowOnce().disabled).toBe(false);
+      await run(layout);
+    } finally {
+      layout.restore();
+    }
+  }
+
+  test('approval-takes-no-scripted-click', () =>
+    withArmedCard(() => {
+      seam.trusted = false;
+      press(allowOnce(), 'click', { detail: 0 });
+      press(allowOnce(), 'pointerdown', {});
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      press(allowOnce(), 'keydown', { key: 'Enter' });
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      // And it changes nothing: an assistive technology's activation, trusted with no press before it, answers.
+      seam.trusted = true;
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
+    }));
+
+  test('approval-forgets-a-press-let-go-elsewhere', () =>
+    withArmedCard(() => {
+      press(allowOnce(), 'pointerdown', {});
+      press(byTestId('agent-approval')!, 'pointerup', {});
+      // A key held since before focus came to Allow.
+      press(byTestId('agent-approval')!, 'keydown', { key: 'Enter' });
+      act(() => allowOnce().focus());
+      press(allowOnce(), 'keydown', { key: 'Enter', repeat: true });
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      press(allowOnce(), 'keyup', { key: 'Enter' });
+      arm();
+      // Down on one Allow button, up on the other.
+      press(byTestId('agent-allow-always')!, 'pointerdown', {});
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+    }));
+
+  test('approval-disarms-when-the-window-moves', () =>
+    withArmedCard(() => {
+      vi.stubGlobal('screenX', 40);
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      expect(allowOnce().disabled).toBe(true);
+      arm();
+      expect(allowOnce().disabled).toBe(false);
+      // Seen too, with no click: no event tells a page that its window moved.
+      vi.stubGlobal('screenY', 30);
+      act(() => vi.advanceTimersByTime(100));
+      expect(allowOnce().disabled).toBe(true);
+    }));
+
+  test('approval-denies-in-every-state', async () => {
+    const states: [string, (layout: ReturnType<typeof layoutOf>) => void][] = [
+      ['armed', () => undefined],
+      ['disarmed', () => act(() => void window.dispatchEvent(new Event('focus')))],
+      ['a pointer down on Allow', () => press(allowOnce(), 'pointerdown', {})],
+      ['Space down on Allow', () => press(allowOnce(), 'keydown', { key: ' ' })],
+      ['moved', (layout) => (layout.at.y += 47)],
+      ['Allow in flight', () => press(allowOnce(), 'click', { detail: 0 })],
+    ];
+    for (const [name, enter] of states)
+      for (const how of ['Deny', 'Escape'] as const) {
+        calls.answerApproval.mockClear();
+        // (Never answers: it stays in flight.)
+        calls.answerApproval.mockImplementationOnce(() => new Promise(() => undefined));
+        render(createElement('div'));
+        await withArmedCard((layout) => {
+          enter(layout);
+          if (how === 'Deny') press(byTestId('agent-deny')!, 'click', { detail: 1 });
+          else press(byTestId('agent-approval')!, 'keydown', { key: 'Escape' });
+          expect(calls.answerApproval.mock.calls.filter(([, decision]) => decision === 'deny'), `${name}: ${how}`).toEqual([['approval-1', 'deny']]);
+          // The press going on ends on Allow: denied already.
+          const before = calls.answerApproval.mock.calls.length;
+          press(allowOnce(), 'pointerup', {});
+          press(allowOnce(), 'keyup', { key: ' ' });
+          press(allowOnce(), 'click', { detail: 1 });
+          press(allowOnce(), 'click', { detail: 0 });
+          expect(calls.answerApproval, `${name}: ${how}, then Allow`).toHaveBeenCalledTimes(before);
+        });
+        vi.useRealTimers();
+      }
   });
 
   test('approval-disarms-when-a-neighbour-moves-it', () => {
