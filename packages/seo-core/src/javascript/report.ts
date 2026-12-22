@@ -81,6 +81,8 @@ export type JavascriptReport =
       readonly noscript: ServedSnapshot['noscript'];
       /** The served snapshot is partial (a parse cap, or the body cut at `maxBytes`): rules are not checked. */
       readonly partial: boolean;
+      /** A side has more links than its list holds: which ones JavaScript added is not known (`js-links-added`). */
+      readonly linksCut: boolean;
     };
 export type JavascriptComparison = Extract<JavascriptReport, { status: 'ready' | 'identical' }>;
 
@@ -303,7 +305,8 @@ export function compareServed(served: ServedSnapshot, fetch: ServedFetch, render
     headings,
     structuredData,
     noscript: served.noscript,
-    partial: served.partial || fetch.truncated,
+    partial: served.partial || served.textTruncated || fetch.truncated,
+    linksCut: served.links.length < served.linkTotal || rendered.links.length < rendered.linkTotal,
   };
 }
 

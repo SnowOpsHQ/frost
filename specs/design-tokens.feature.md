@@ -287,7 +287,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   icon `--accent`, a transparent outline for forced colours) and loses the 3px side marker, as on the
   screen. Status dots say it by shape, not hue alone: an error a filled `--danger` square (corners
   half of `--r-xs`), a warning a `--warn` ring (`--caution`; a 2px border, not a shadow, so forced
-  colours keep it), a pass the screen's check glyph (`PASS_CHECK`, Later states: it was a filled `--ok` disc), each
+  colours keep it), a pass the screen's check glyph (`PASS_CHECK`, Later states: it was a filled `--ok` disc), a
+  panel not fully checked a dashed `--text-faint` ring (as an unchecked result mark; surface polish 6), each
   cut out by a halo in the sheet or card under it (none on a hovered or focused "More panels" row, whose
   tint the halo would ring). The dots keep their own colours in forced colours
   (`forced-color-adjust: none`), where the halo and the ring's fill turn transparent. The rail tip and

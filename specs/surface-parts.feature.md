@@ -45,20 +45,34 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   section's name (`h3.sheet-section-title`), its answer (`.sheet-section-answer`) and one chevron; the evidence
   is under it (`.sheet-section-body`). `open` is where it starts; it is the reader's after that, while the
   document shows: a new audit of the page (whose skeleton takes the panel's place meanwhile) and a visit to
-  another panel leave it as it was (`SheetKept`, `useKept`). Another document starts anew. `inline` puts a short answer at the row's right instead of under the
+  another panel leave it as it was (What the reader opened). `inline` puts a short answer at the row's right instead of under the
   name, for a row of options ("Preview options", "Standard format").
+- **What the reader opened** (`SheetKept`, `useKept`, `KeptDetails`). Every disclosure of the sheet and every choice
+  of what it shows (a filter, a view, a device, a row, "Show all") stays as the reader left it while the document
+  shows: over a new audit, whether its skeleton takes the panel away or not, over an audit that fails, and over a
+  visit to another panel, also one that ends while an audit is on. Another document starts anew, also when it is
+  the same address loaded again and the panel never went away. Where a finding or another panel's button leads (a
+  filter, a view) shows for that visit, also over an audit, and does not replace the reader's own choice. A choice a new audit no longer has (a finding that
+  is fixed, a block that is gone, "Broken only" without results) gives way to where the panel starts. Kept
+  nowhere: menus (Search Console's dates), forms that take the focus as they open ("Edit search", "Track this
+  search"), text typed to ask something, and the Inspector's tree and view, which read the live page afresh. The
+  SERP panel's picked domain and open tools also hold on the search's next page, which is another document.
+- **Scroll.** The panel is where it was after an audit, also one that failed first. Another panel or document
+  starts at its top.
 - **One-line answer** (`SectionAnswer`, `sectionAnswer`). What the section says while closed, from the ready
   audit alone. With an error or a warning in the section's categories it is the worst finding's title, "and N
   more" when there are others, led by that severity's status mark and its name for assistive technology.
   Otherwise it is a plain fact the panel gives (`clean`), with no mark, and "N notices" after it if there are
   any. A mark therefore always means something to fix.
-- **A check that could not run says so.** The answer never says a thing is fine that frost did not look
-  at: words counted up to a limit are "440+ words", a list cut at its limit is "in the first 2,000", and a
-  page read in part "in the part read" (`readScope`). Things the page has and frost read none of are counted
-  as such: "20 images · alt text not checked", "40 links · not read", "Words not counted". Hidden headings are
-  in the page's total and never in the outline: the answer counts the visible ones ("No visible headings" with
-  none), and is "in the first 300" only for a full list. A panel whose check waits for the user answers
-  "Not run".
+- **A check that could not run says so.** The answer never says a thing is fine, or missing, that frost did
+  not look at (`auditCoverage`, `seo-rules.feature.md`, What was read): words counted up to a limit are "440+
+  words", a list cut at its limit is "in the first 2,000", and a page read in part "in the part read"
+  (`readScope`). Things the page has and frost read none of are counted as such: "20 images · alt text not
+  checked", "40 links · not read", "5 headings · not read", "Words not counted"; a tag is "Title not read",
+  "Canonical not read", "robots not read", and its open row says "Not read" with no length. A total of none is
+  "No images" however little time was left. Hidden headings are in the page's total and never in the outline:
+  the answer counts the visible ones ("No visible headings" with none), and is "in the first 300" only for a
+  full list. A panel whose check waits for the user answers "Not run".
 - **A cut text never "fits".** Search appearance's answer comes from the measured cuts: a description cut on
   mobile alone, or on desktop and mobile, is said and marked, although no rule reports the first and the second is
   only a notice there (`meta-description-too-wide` keeps that severity in Overview). A cut title is a warning by
@@ -77,7 +91,13 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   stop, arrow keys, Home and End, and each mark names its check and result; without, it is one image
   whose name lists them.
 - **Focus outlives its control.** The Audit button is `aria-disabled` while an audit runs, never disabled. A
-  control of the panel that an audit takes away (Retry, a row the reader stood on) hands the focus to it.
+  control of the sheet that goes away with the focus on it (a row the reader stood on, Audit itself when the
+  audit fails, Retry with its message) hands the focus to the first there is of Retry, Audit and the collapse
+  button. Focus anywhere else stays, and nothing takes it when nothing had it.
+- **Back waits.** "Back to On-Page" leads to the button the reader left by, at the scroll position they left.
+  While an audit's skeleton or message stands there, Audit (or Retry) holds the focus and the way back is kept
+  until the panel is there; the focus then moves on unless the reader took it elsewhere. A pick on the rail or
+  another document drops it.
 - **Panels before their own row.** A panel that still has its own cards (`Section`, `.sheet-details`) keeps
   them unchanged in the frame.
 
@@ -116,6 +136,22 @@ while the tab, the reader's choices and the panel itself go on. Three rules hold
   page starts anew.
 - **Scenario: an-audit-keeps-the-focus** (`seo-sheet-state.test.ts`) — the Audit button keeps the focus while it
   is busy and runs nothing more; a panel's focused control, or Retry, hands it over; focus elsewhere stays.
+- **Scenario: what-the-reader-opened-stays** (`seo-sheet-sequences.test.ts`) — for each panel of a busy page, with
+  every disclosure turned, every group's last choice taken and the filters typed in: the same after an audit, a
+  rescoring without a skeleton, an audit that failed first, another panel and back, and back during an audit;
+  as at the start after a reload, with a skeleton or without.
+- **Scenario: a-finding-filters-images-for-that-visit** (`seo-sheet-sequences.test.ts`) — "Inspect images" shows the
+  images without alt text, also after an audit; the next visit shows them all.
+- **Scenario: every-disclosure-is-kept** (`seo-sheet-sequences.test.ts`) — no plain `<details>` in the sheet's
+  components.
+- **Scenario: scroll-outlives-an-audit** (`seo-sheet-sequences.test.ts`; e2e `seo-sidebar.e2e.ts`
+  `sheet-stays-put-over-an-audit`) — the same position after an audit and after one that failed first; the top
+  for another panel and another document.
+- **Scenario: back-to-where-the-button-was** (`seo-sheet-sequences.test.ts`) — at once, after an audit, during one
+  (Audit holds the focus) and during one that fails (Retry holds it): the button has the focus and the scroll is
+  where it was; a focus moved elsewhere stays; a rail pick or a reload drops the way back.
+- **Scenario: a-failed-audit-hands-the-focus-on** (`seo-sheet-sequences.test.ts`) — from Audit to Retry and back; to the
+  collapse button without a Retry, and on to Retry once it is there; from another control, or none, not at all.
 - **Scenario: show-on-page-keeps-the-focus-when-the-image-is-gone** (`seo-sheet-state.test.ts`) — Overview's
   "Show on page" becomes "Check the page again" in place.
 - **Scenario: cut-text-copies-as-the-page-wrote-it** (e2e `seo-content.e2e.ts`) — the title and description

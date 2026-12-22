@@ -57,7 +57,7 @@ import { useFocusKept } from '../../hooks/useFocusKept';
 import { ipc } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { ChevronIcon, SearchIcon } from '../../icons';
-import { SheetCard } from '../seo/SheetSection';
+import { KeptDetails, SheetCard } from '../seo/SheetSection';
 import { StatusMark } from '../StatusMark';
 import { InspectorIcon, PickGlyph } from './changes-icons';
 import '../../inspector-panel.css';
@@ -705,10 +705,10 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
             <span>{isPicking ? INSPECTOR_LABELS.cancelPick : INSPECTOR_LABELS.pick}</span>
           </button>
         </div>
-        <details className="sheet-details" data-testid="inspector-pick-note">
+        <KeptDetails id="inspector-pick" className="sheet-details" data-testid="inspector-pick-note">
           <summary id={`${ids}-pick-note`}>{INSPECTOR_LABELS.pickNote}</summary>
           {INSPECTOR_PICK_NOTE}
-        </details>
+        </KeptDetails>
         {isPicking ? (
           <div className="changes-shot-selecting" role="status" aria-live="polite" data-testid="inspector-pick-hint">
             <span>{INSPECTOR_PICK_HINT}</span>

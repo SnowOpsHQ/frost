@@ -16,6 +16,7 @@ import { AiReadiness } from './AiReadiness';
 import { PageText, Section } from './parts';
 import { StatusMark } from '../StatusMark';
 import { EnableIntent } from './Serp';
+import { KeptDetails, useKept } from './SheetSection';
 import '../../seo-sheet.css';
 import '../../visibility-panel.css';
 
@@ -62,8 +63,8 @@ function ProbeCellView({ agent, cell }: { readonly agent: ProbeAgentId; readonly
  */
 function ProbeResults({ table }: { readonly table: ProbeTable }) {
   // `null`: the comparison's own choice (the first crawler that differs).
-  const [chosen, setChosen] = useState<ProbeAgentId | null>(null);
-  const [diffFirst, setDiffFirst] = useState(true);
+  const [chosen, setChosen] = useKept<ProbeAgentId | null>('probe-agent', null);
+  const [diffFirst, setDiffFirst] = useKept('probe-differences', true);
   const tableId = useId();
   const comparison = probeComparison(table, chosen);
   if (comparison === null) return null;
@@ -241,11 +242,11 @@ function Result({ tabId, probes, table, found, summary, stop }: { readonly tabId
         ) : null}
       </header>
       <Differences found={found} />
-      <details className="sheet-details visibility-all" data-testid="visibility-all">
+      <KeptDetails id="visibility-all" className="sheet-details visibility-all" data-testid="visibility-all">
         <summary>All facts, one agent at a time</summary>
         <ProbeResults key={tabId} table={table} />
         <Notes probes={probes} />
-      </details>
+      </KeptDetails>
     </section>
   );
 }
@@ -415,10 +416,10 @@ export function Visibility({ tab, audit }: { readonly tab: TabState; readonly au
     <div ref={panel} className="visibility" data-testid="visibility-panel">
       <AiReadiness audit={audit} probes={probes} />
       <Probes tab={tab} probes={probes} />
-      <details className="sheet-details">
+      <KeptDetails id="query-intent" className="sheet-details">
         <summary>Query intent</summary>
         <QueryIntent />
-      </details>
+      </KeptDetails>
     </div>
   );
 }

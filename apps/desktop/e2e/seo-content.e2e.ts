@@ -614,7 +614,8 @@ test('delete-all-notes-and-clear-browsing-data', async () => {
   await expect(page.getByTestId('seo-content-flash')).toHaveText('Nothing was deleted');
   expect((await calls())[0]).toMatchObject({ message: 'Delete all content notes?' });
   expect(await storedNotes()).toEqual({ query: 'loose leaf', drafts: 1 });
-  await page.getByTestId('seo-content-notes').locator('summary').click();
+  // The row is as the reader left it.
+  await expect(page.getByTestId('seo-content-notes')).toHaveAttribute('open');
   await page.getByTestId('seo-notes-delete-all').click();
   await expect(page.getByTestId('seo-content-flash')).toHaveText('Every content note deleted');
   // The open panel drops them at once.

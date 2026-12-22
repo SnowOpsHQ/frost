@@ -44,7 +44,7 @@ import { requestSettings } from '../../settings-open';
 import { GscCalendar, localeWeekStart } from './GscCalendar';
 import { GscIcon } from './gsc-icons';
 import { PageText } from './parts';
-import { SheetCard } from './SheetSection';
+import { SheetCard, useKept } from './SheetSection';
 import '../../gsc-panel.css';
 
 // The Search Console panel (Phase 4 Task 10; spec `gsc-panel.spec.ts`; acceptance `gsc-panel.feature.md`):
@@ -434,7 +434,7 @@ function QueryTable({ rows, full }: { readonly rows: readonly GscQueryRow[]; rea
 }
 
 function Queries({ queries }: { readonly queries: NonNullable<GscPanelView['queries']> }) {
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useKept('gsc-full-table', false);
   const rows: readonly GscQueryRow[] = queries.status === 'ok' ? queries.rows : [];
   return (
     <section className="sheet-card gsc-queries" data-testid="gsc-queries">

@@ -43,6 +43,7 @@ import { knownProbes } from '../../visibility-view';
 import { Flash, useFlash } from './actions';
 import { PageText, Section } from './parts';
 import { OpenInAi, SearchTools } from './SerpEditor';
+import { useKept } from './SheetSection';
 import { OutlineIcon, SerpIcon } from './serp-icons';
 import '../../seo-sheet.css';
 import '../../serp-panel.css';
@@ -176,7 +177,7 @@ function IntentLine({ state, intentState, onEnabled }: { readonly state: SerpTab
 
 /** The results of one domain: every place it holds, by a button per organic owner (ads not counted). */
 function DomainSwitch({ snapshot, picked, onPick }: { readonly snapshot: SerpReady; readonly picked: string | null; readonly onPick: (domain: string | null) => void }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useKept('serp-domains', false);
   const { ownership } = snapshot;
   const { shown, more } = domainSwitch(ownershipRows(ownership), snapshot.results, picked, expanded, ownership.complete);
   if (shown.length === 0)
@@ -366,6 +367,16 @@ function focusAfter(panel: HTMLElement | null, near: Element): HTMLElement | nul
   return near.closest('.serp-toolbox')?.querySelector('summary') ?? panel?.querySelector<HTMLElement>('.serp-state-title') ?? panel?.querySelector<HTMLElement>('.serp-foot button');
 }
 
+/** A choice kept over a search's pages, each a document of its own, and over a visit to another panel (`useKept`). */
+function useKeptOverPages<T>(id: string, start: T): [T, (value: T) => void] {
+  const [kept, keep] = useKept(id, start);
+  const [value, setValue] = useState(kept);
+  useEffect(() => {
+    if (kept !== value) keep(value);
+  }, [kept, value, keep]);
+  return [value, setValue];
+}
+
 export function Serp({ tab }: { readonly tab: TabState }) {
   const answer = useSerp(tab.id);
   // Only a reading of the page the tab shows now: the last page's goes the moment the tab moves on.
@@ -373,9 +384,8 @@ export function Serp({ tab }: { readonly tab: TabState }) {
   const panel = useRef<HTMLDivElement>(null);
   useFocusKept(panel, (near) => focusAfter(panel.current, near));
   /** The picked domain and the search (tab, engine, query) it was picked in. */
-  const [pick, setPick] = useState<{ readonly search: string; readonly domain: string } | null>(null);
-  // Kept here: a page's turn takes the tools away for a moment.
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [pick, setPick] = useKeptOverPages<{ readonly search: string; readonly domain: string } | null>('serp-domain', null);
+  const [toolsOpen, setToolsOpen] = useKeptOverPages('serp-tools-open', false);
   const [intentState, refreshIntent] = useIntentState(state?.version ?? null);
   useSheetStatus(serpFooter(state?.serp ?? null));
   // Leaving the panel (another panel, a collapsed sidebar) turns the tab's outlines off, and the

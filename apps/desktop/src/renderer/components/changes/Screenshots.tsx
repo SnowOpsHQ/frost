@@ -8,6 +8,7 @@ import { ipc } from '../../ipc';
 import { openScreenshotEditor, useScreenshotEdits } from '../../screenshot-editor';
 import { ProjectPicker } from './ProjectPicker';
 import { useProjectsGeneration } from './projects-sheet';
+import { useKept } from '../seo/SheetSection';
 import { onScreenshotFinished, runScreenshot, useScreenshotRun } from './screenshot-runs';
 
 // Screenshots in the Changes panel (acceptance `screenshot.feature.md`, The Changes panel): the
@@ -49,7 +50,7 @@ export function PageScreenshots({ tab, url, projectId, generation, announce, sav
   const running = useScreenshotRun(tabId);
   const panelId = useId();
   const noteId = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept('screenshots', false);
   /** The gallery's count badge (`null`: not read). */
   const [count, setCount] = useState<string | null>(null);
   // The latest callbacks, so the listener is set up once per tab.
@@ -152,7 +153,7 @@ function useImage(id: string, size: 'thumb' | 'preview', wanted: boolean): Image
 
 function ScreenshotItem({ entry }: { readonly entry: ScreenshotEntry }) {
   const thumb = useImage(entry.id, 'thumb', true);
-  const [previewing, setPreviewing] = useState(false);
+  const [previewing, setPreviewing] = useKept(`screenshot-preview:${entry.id}`, false);
   const preview = useImage(entry.id, 'preview', previewing);
   const [note, setNote] = useState<string | null>(null);
   const alt = screenshotAlt(entry);

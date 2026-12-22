@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ChevronIcon } from '../../icons';
 import type { SectionAnswer } from '../../sheet-view';
 import { StatusMark } from '../StatusMark';
@@ -7,21 +7,60 @@ import '../../seo-sheet.css';
 // The SEO Sheet's frame parts every panel shares (specs/surface-parts.feature.md, The SEO Sheet's
 // frame): one card of section rows, each a native disclosure with the section's name and its answer.
 
-/** What the reader opened or chose in the sheet, kept by `SeoSidebar` while its document shows: another panel and a new audit both take the panel away for a while. */
-export const SheetKept = createContext<Map<string, unknown> | null>(null);
+/**
+ * What the reader opened or chose in the sheet (`chosen`), kept by `SeoSidebar` while its document shows:
+ * another panel and a new audit both take the panel away for a while. `led`: where a button elsewhere
+ * led instead, for this visit to the panel.
+ */
+export interface Kept {
+  readonly chosen: Map<string, unknown>;
+  readonly led: Map<string, unknown>;
+}
+export const SheetKept = createContext<Kept | null>(null);
 
-/** State that outlives its panel (`SheetKept`; without one, plain state). `id` is unique in the sheet; `lead`: where a button elsewhere leads, over what was kept. */
+/**
+ * State that outlives its panel (`SheetKept`; without one, plain state). `id` is unique in the sheet;
+ * `lead`: where a button elsewhere leads, over what was kept, until the reader chooses or leaves the
+ * panel. Another document, or another `id`, has its own value, even while the component stays mounted.
+ */
 export function useKept<T>(id: string, start: T, lead?: T): [T, (value: T) => void] {
   const kept = useContext(SheetKept);
-  const [value, setValue] = useState<T>(() => {
-    if (lead !== undefined) kept?.set(id, lead);
-    return lead ?? (kept?.has(id) ? (kept.get(id) as T) : start);
-  });
-  const keep = (next: T) => {
-    kept?.set(id, next);
-    setValue(next);
+  const read = () => {
+    const from = [kept?.led, kept?.chosen].find((map) => map?.has(id));
+    return from ? (from.get(id) as T) : start;
   };
+  const [held, setHeld] = useState(() => {
+    if (lead !== undefined) kept?.led.set(id, lead);
+    return { kept, id, value: lead ?? read() };
+  });
+  let { value } = held;
+  if (held.kept !== kept || held.id !== id) {
+    value = read();
+    setHeld({ kept, id, value });
+  }
+  const at = useRef({ kept, id });
+  at.current = { kept, id };
+  const keep = useCallback((next: T) => {
+    at.current.kept?.led.delete(at.current.id);
+    at.current.kept?.chosen.set(at.current.id, next);
+    setHeld({ ...at.current, value: next });
+  }, []);
   return [value, keep];
+}
+
+/** A native disclosure that stays as the reader left it (`useKept`). `id`: unique in the sheet; `start`: open to begin with; `onShown`: told of each turn. */
+export function KeptDetails({ id, start = false, onShown, ...props }: { readonly id: string; readonly start?: boolean; readonly onShown?: (shown: boolean) => void } & Omit<ComponentProps<'details'>, 'id' | 'open' | 'onToggle'>) {
+  const [shown, setShown] = useKept(`details:${id}`, start);
+  return (
+    <details
+      {...props}
+      open={shown}
+      onToggle={(event) => {
+        setShown(event.currentTarget.open);
+        onShown?.(event.currentTarget.open);
+      }}
+    />
+  );
 }
 
 /** The card that holds a panel's `SheetSection`s, a hairline between them. */
@@ -35,9 +74,8 @@ export function SheetCard({ children }: { readonly children: ReactNode }) {
  * row's right, for a row of options.
  */
 export function SheetSection({ title, answer, open, inline, testId, children }: { readonly title: string; readonly answer: SectionAnswer; readonly open?: boolean; readonly inline?: boolean; readonly testId?: string; readonly children: ReactNode }) {
-  const [shown, setShown] = useKept(`section:${testId ?? title}`, open ?? false);
   return (
-    <details className="sheet-section" open={shown} data-inline={inline} data-testid={testId} onToggle={(event) => setShown(event.currentTarget.open)}>
+    <KeptDetails id={testId ?? title} start={open} className="sheet-section" data-inline={inline} data-testid={testId}>
       <summary className="sheet-section-head">
         <span className="sheet-section-text">
           <h3 className="sheet-section-title">{title}</h3>
@@ -54,7 +92,7 @@ export function SheetSection({ title, answer, open, inline, testId, children }: 
         <ChevronIcon className="sheet-section-chevron" />
       </summary>
       <div className="sheet-section-body">{children}</div>
-    </details>
+    </KeptDetails>
   );
 }
 

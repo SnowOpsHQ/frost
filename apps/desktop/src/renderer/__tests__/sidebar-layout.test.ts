@@ -362,6 +362,9 @@ describe('rail pins', () => {
     expect(worstStatus({ links: 'pass', images: 'warn', schema: 'error' }, ['links', 'images'])).toBe('warn');
     expect(worstStatus({ links: 'pass', images: 'warn', schema: 'error' }, ['links', 'images', 'schema'])).toBe('error');
     expect(worstStatus({ links: 'pass', images: 'warn' }, ['links'])).toBe('pass');
+    // Not fully checked is worse than passed, and nothing to fix.
+    expect(worstStatus({ links: 'pass', images: 'unchecked' }, ['links', 'images'])).toBe('unchecked');
+    expect(worstStatus({ links: 'warn', images: 'unchecked' }, ['links', 'images'])).toBe('warn');
     // Panels without a status (no rules, or no audit) give no dot.
     expect(worstStatus({ links: 'error' }, ['serp', 'changes'])).toBeNull();
     expect(worstStatus({}, ['links'])).toBeNull();

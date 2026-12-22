@@ -43,7 +43,8 @@ import {
   type GscRequest,
   type GscViewInput,
 } from '../gsc-view';
-import { railStatuses } from '../seo-view';
+import { railStatuses } from '../overview-view';
+import { audit as cleanAudit } from './ai-readiness-fixtures';
 
 const NOW = Date.parse('2026-10-28T15:00:00Z');
 const URL_A = 'https://www.example.com/blog/post';
@@ -487,7 +488,7 @@ describe('Search Console panel view model', () => {
     const panel = SEO_PANELS.find((p) => p.id === 'search-console');
     expect(panel).toMatchObject({ label: 'Search Console', available: true });
     expect(panel!.categories).toEqual([]);
-    const audit = { url: URL_A, takenAt: 1, findings: [{ category: 'title', severity: 'error' }, { category: 'links', severity: 'warning' }] } as unknown as SeoAudit;
+    const audit = { ...cleanAudit(), url: URL_A, takenAt: 1, findings: [{ category: 'title', severity: 'error' }, { category: 'links', severity: 'warning' }] } as unknown as SeoAudit;
     const response: SeoAuditResponse = { status: 'ready', url: URL_A, audit };
     const statuses = railStatuses(response);
     expect(statuses.overview).toBe('error');

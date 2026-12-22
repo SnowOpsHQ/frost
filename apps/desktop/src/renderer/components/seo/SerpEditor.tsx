@@ -9,6 +9,7 @@ import { readSearch, type ReadSearch } from '../../serp-view';
 import { onSerpEditorRequest, serpEditorModel, takeSerpEditorRequest, editorApply, editorFieldRows, trackAnswerText, trackProjectChoices, trackView, unsupportedNote, type SerpEditorMode, type SerpEditorModel } from '../../serp-editor-view';
 import { notifyProjectsChanged, openProjects } from '../changes/projects-sheet';
 import { Flash, useFlash } from './actions';
+import { KeptDetails } from './SheetSection';
 
 // The SERP panel's "Edit search" and "Track this search…" (acceptance `serp-panels.feature.md`, Edit
 // search; spec `serp-param-editor.spec.ts`). The editor offers closed menus only and builds the URL
@@ -228,20 +229,25 @@ function Track({ model, onClose }: { readonly model: SerpEditorModel; readonly o
 /**
  * The search tools: "Edit search" and its editor, which `children` places in the search's own card,
  * and under it "Track this search…" (disabled with the reason when the search cannot be a saved
- * search). The palette opens either through `requestSerpEditor`. `open`, `onOpen`: whether the tools show.
+ * search). The palette opens either through `requestSerpEditor`. `open`, `onOpen`: whether the tools show, also on the
+ * search's next page, which is another document (`KeptDetails` keeps them for one).
  */
 export function SearchTools({ state, open, onOpen, children, tools }: { readonly state: SerpTabState; readonly open: boolean; readonly onOpen: (open: boolean) => void; readonly children: (edit: ReactNode, editor: ReactNode) => ReactNode; readonly tools?: ReactNode }) {
   const model = useMemo(() => serpEditorModel(state), [state]);
   const [mode, setMode] = useState<SerpEditorMode | null>(null);
   const editButton = useRef<HTMLButtonElement | null>(null);
   const trackButton = useRef<HTMLButtonElement | null>(null);
+  const toolbox = useRef<HTMLDetailsElement | null>(null);
   const reasonId = useId();
   const tabId = state.tabId;
   // A request the palette made for this tab, now or before the panel mounted.
   useEffect(() => {
     const take = () => {
       const requested = takeSerpEditorRequest(tabId);
-      if (requested === 'track') onOpen(true);
+      if (requested === 'track') {
+        onOpen(true);
+        if (toolbox.current) toolbox.current.open = true;
+      }
       if (requested !== null) setMode(requested);
     };
     take();
@@ -292,7 +298,7 @@ export function SearchTools({ state, open, onOpen, children, tools }: { readonly
         </button>,
         mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} search={readSearch(state.serp)} onClose={close} /> : null,
       )}
-      <details className="sheet-details serp-toolbox" open={open} onToggle={(event) => onOpen(event.currentTarget.open)}>
+      <KeptDetails id="serp-tools" ref={toolbox} start={open} className="sheet-details serp-toolbox" onShown={onOpen}>
         <summary>Tools · Tracking, engines, intent and selectors</summary>
         <div className="seo-panel-tools">
           <button
@@ -316,7 +322,7 @@ export function SearchTools({ state, open, onOpen, children, tools }: { readonly
 
         {mode === 'track' && track.search !== null ? <Track key={pageKey} model={model} onClose={close} /> : null}
         {tools}
-      </details>
+      </KeptDetails>
     </div>
   );
 }

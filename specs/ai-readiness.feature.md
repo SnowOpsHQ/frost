@@ -82,7 +82,9 @@ security review (Task 7: the `/llms.txt` fetch). Each line maps to one named tes
   robots.txt is not checked; indexable passes, canonicalised warns, not-indexable fails.
 - `score-null-until-static-checks` — with any of search-indexable, ai-search-crawlers and
   served-content not checked the score is `null`, whatever else is checked; a pending served
-  comparison or a pending robots.txt keeps it `null`.
+  comparison or a pending robots.txt keeps it `null`. So does a part: a served page or a robots.txt cut
+  short, or an indexable page whose headers or robots metas were not all read (`auditCoverage`,
+  `seo-rules.feature.md`), is not checked, in the mark, the score and the count alike.
 - `training-and-llms-unscored` — live-fetch agents, training opt-outs and `llms.txt` weigh 0, so no
   status of theirs moves the score; training opt-outs read the neutral `info` whether every training
   token is blocked, some or none, and `not-checked` before robots.txt is read (pending or

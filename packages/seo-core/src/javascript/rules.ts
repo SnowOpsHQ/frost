@@ -20,10 +20,11 @@ function fieldChanged(snapshot: PageSnapshot, id: JsFieldDiff['id']): FindingDet
 }
 
 export const JAVASCRIPT_CHECKS = {
-  'js-canonical-changed': (s) => fieldChanged(s, 'canonical'),
-  'js-robots-changed': (s) => fieldChanged(s, 'robots'),
+  // A tag the rendered page has and frost did not read was not changed by JavaScript.
+  'js-canonical-changed': (s) => (s.canonicals.length === 0 && s.canonicalTotal > 0 ? null : fieldChanged(s, 'canonical')),
+  'js-robots-changed': (s) => (s.metaRobots.length < (s.metaRobotsTotal ?? 0) ? null : fieldChanged(s, 'robots')),
   'js-title-changed': (s) => {
-    if (!comparableReport(s) || s.served?.status !== 'ready') return null;
+    if (!comparableReport(s) || s.served?.status !== 'ready' || (s.titles.length === 0 && s.titleTotal > 0)) return null;
     const served = s.served.snapshot.titles[0]?.text ?? '';
     const rendered = s.titles[0]?.text ?? '';
     if (served === rendered) return null;
@@ -38,7 +39,8 @@ export const JAVASCRIPT_CHECKS = {
   },
   'js-links-added': (s) => {
     const report = comparableReport(s);
-    if (!report || report.metrics.linksAdded === 0) return null;
+    // Past a list's limit, a link only one side lists may be on both.
+    if (!report || report.linksCut || report.metrics.linksAdded === 0) return null;
     const { linksAdded, renderedLinks } = report.metrics;
     return details(
       [fact('Links only after JavaScript', formatCount(linksAdded)), fact('Links after JavaScript', formatCount(renderedLinks))],

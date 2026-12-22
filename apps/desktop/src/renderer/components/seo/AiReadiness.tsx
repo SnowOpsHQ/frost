@@ -6,6 +6,7 @@ import { aiReadinessView, type AiAssistantView, type AiCheckView, type AiRingVie
 import { CheckCircleIcon, ChevronIcon, ErrorGlyph, InfoGlyph, WarningGlyph } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { PageText } from './parts';
+import { KeptDetails } from './SheetSection';
 import '../../seo-sheet.css';
 import '../../ai-readiness.css';
 
@@ -55,7 +56,7 @@ function Status({ status, label }: { readonly status: AiCheckStatus; readonly la
 function Check({ check }: { readonly check: AiCheckView }) {
   return (
     <li className="ai-check" data-testid="ai-check" data-check={check.id} data-status={check.status} data-scored={check.scored}>
-      <details className="sheet-details">
+      <KeptDetails id={`ai-check:${check.id}`} className="sheet-details">
         <summary>
           <span className="ai-check-head">
             <span className="ai-check-label">{check.label}</span>
@@ -103,7 +104,7 @@ function Check({ check }: { readonly check: AiCheckView }) {
             {note}
           </p>
         ))}
-      </details>
+      </KeptDetails>
       {check.id === 'agent-reachability' && check.status === 'not-checked' && (
         <button
           type="button"
@@ -196,7 +197,7 @@ export function AiReadiness({ audit, probes }: { readonly audit: AiReadinessAudi
           ))}
         </ul>
       ) : null}
-      <details className="sheet-section ai-more">
+      <KeptDetails id="ai-more" className="sheet-section ai-more">
         <summary className="sheet-section-head">
           <span className="sheet-section-text">How the score works{unscored.length > 0 ? ', unscored checks' : ''}{view.assistants.length > 0 ? ', assistants' : ''}</span>
           <ChevronIcon className="sheet-section-chevron" />
@@ -227,7 +228,7 @@ export function AiReadiness({ audit, probes }: { readonly audit: AiReadinessAudi
             </div>
           ) : null}
         </div>
-      </details>
+      </KeptDetails>
     </section>
   );
 }

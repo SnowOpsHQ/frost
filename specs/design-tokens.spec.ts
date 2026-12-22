@@ -686,6 +686,7 @@ export const FORCED_COLOURS_KEPT = [
   { stylesheet: 'styles.css', element: ['.seo-rail-dot', ".seo-rail-dot[data-status='pass']"], why: 'an SEO rail dot, pass (a check)' },
   { stylesheet: 'styles.css', element: ['.seo-rail-dot', ".seo-rail-dot[data-status='warn']"], why: 'an SEO rail dot, warning (a ring)' },
   { stylesheet: 'styles.css', element: ['.seo-rail-dot', ".seo-rail-dot[data-status='error']"], why: 'an SEO rail dot, error (a square)' },
+  { stylesheet: 'styles.css', element: ['.seo-rail-dot', ".seo-rail-dot[data-status='unchecked']"], why: 'an SEO rail dot, not fully checked (a dashed ring)' },
   {
     stylesheet: 'surfaces.css',
     element: ['.status-mark', ".status-mark[data-status='pass']"],
@@ -717,6 +718,7 @@ export const FORCED_COLOURS_KEPT = [
   { stylesheet: 'styles.css', element: ['.seo-status-dot'], why: 'Schema\'s status mark: valid (a disc)' },
   { stylesheet: 'styles.css', element: ['.seo-status-dot', ".seo-status-dot[data-status='warn']"], why: 'Schema\'s status mark: warnings (a ring)' },
   { stylesheet: 'styles.css', element: ['.seo-status-dot', ".seo-status-dot[data-status='error']"], why: 'Schema\'s status mark: errors (a square)' },
+  { stylesheet: 'styles.css', element: ['.seo-status-dot', ".seo-status-dot[data-status='unchecked']"], why: 'Schema\'s status mark: nothing found, read in part (a dashed ring)' },
   // Indexability's, Compliance's and JavaScript's signals under a verdict (Indexability, Page Speed and
   // Compliance's PR), shaped as the rail's dots, and a neutral one a dash (it was a disc in four hues).
   { stylesheet: 'styles.css', element: ['.seo-signal-dot'], why: 'a verdict\'s signal mark, neutral (a dash: "Unknown", "Not applicable")' },

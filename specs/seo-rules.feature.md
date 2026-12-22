@@ -39,7 +39,7 @@ changes nothing); rules over images and links look at the snapshot's (capped) li
 
 ## Meta description
 - **Scenario: meta-description-missing** — fails with none, or only empty ones; passes with text,
-  also when an empty one comes first.
+  also when an empty one comes first, and while one of the page's was not read.
 - **Scenario: meta-description-too-short** — fails when narrower than `DESCRIPTION_MIN_CHARS` average
   lowercase Latin letters (a width since the Phase 2.5 Task 3 review); passes at `DESCRIPTION_MIN_CHARS` `x`;
   measures the first description with text (an empty one before a short one still fails, an empty
@@ -49,7 +49,8 @@ changes nothing); rules over images and links look at the snapshot's (capped) li
 - **Scenario: meta-description-multiple** — fails with two; passes with one.
 
 ## Headings
-- **Scenario: h1-missing** — fails with no H1 (an H2 alone is not one); passes with one.
+- **Scenario: h1-missing** — fails with no H1 (an H2 alone is not one); passes with one, and while one may
+  follow the headings that were read.
 - **Scenario: h1-multiple** — fails with two H1s (samples: their texts); passes with one.
 - **Scenario: h1-empty** — fails when an H1 has text `''`; passes when every H1 has text.
 - **Scenario: heading-level-skipped** — fails for H1 → H3 (samples: `H1 → H3` with the deeper
@@ -83,7 +84,8 @@ changes nothing); rules over images and links look at the snapshot's (capped) li
 
 ## Content
 - **Scenario: content-thin** — fails below `THIN_CONTENT_WORDS` words; passes at it, and passes
-  when the count is `textTruncated` (incomplete counts never accuse a page of being thin).
+  when the count is `textTruncated` or the page read in part (incomplete counts never accuse a page of being
+  thin).
 
 ## Images
 - **Scenario: images-missing-alt** — fails when an image's `alt` is `null` (count: how many;
@@ -143,31 +145,62 @@ changes nothing); rules over images and links look at the snapshot's (capped) li
   `poor`) instead of 93, the audit is `indexable: false` and its page facts name the tags that ask
   (`noindexFor`); a lower score with noindex stays lower; without it the audit is `indexable`.
 - **Scenario: passed-counts-rules-that-ran** — the audit's `passed` (the Overview's "N checks
-  passed") counts the rules that ran and found nothing. A rule ran when its input is known; a rule
-  whose input is unknown, or that does not apply to the page (HSTS or mixed content on a page not
-  served over https), has no finding but is not counted either. Not counted: the `http-status-*`
-  rules without a status (no response recorded, or an `in-page` one); `http-redirect-chain` unless
-  the redirects were recorded (a `network` or `cache` response); the `x-robots-*`,
-  `canonical-header-conflict` and security header rules without the response's headers (the `csp-*`
-  rules also run on a meta policy that is not empty, the `referrer-policy-*` rules on a meta
-  referrer); `canonical-elsewhere` without an HTML canonical, and without the headers;
-  `csp-unsafe-inline` with a cut CSP header, `clickjacking-unprotected` with one (a
-  `frame-ancestors` after the cut would override X-Frame-Options), and a `mixed-content-*` rule with
-  one while it has resources of its kind; the HSTS and mixed-content rules over http; the robots.txt
-  rules until robots.txt is read (`robots-txt-unreachable` until its fetch settles); the measured
-  speed rules without a measurement, and a Core Web Vital's two rules without its value;
-  `render-blocking-scripts` without the extractor's count; the accessibility rules until a check has
-  run; the JavaScript rules without a complete comparison; the link, sitemap and hreflang-return
-  rules until that check has run, and `sitemap-page-not-listed` while frost cannot tell (`listed`
-  null). The hreflang rules count as ran on the HTML alone, even with unknown headers (an hreflang
-  only in a `Link` header is then missed). The clean fixture (no measurement, served HTML, accessibility check or site checks)
-  counts every other rule; with all of them collected and passing, every rule. Every catalog rule is
-  either one that needs input (it has one in `rules/ran.ts`) or one that reads only the page's HTML
-  and URL, and on a page with nothing collected exactly the latter run, so a new rule must be
-  classified.
+  passed") counts the rules that apply to the page (`rules/applies.ts`: not HSTS or mixed content on a page
+  not served over https, INP's two before the reader has used the page, nor a site check that has not run),
+  whose every input was read in full (What was read, below), and that found nothing. The clean fixture (no
+  measurement, served HTML, accessibility check or site checks) counts every other rule; with all of them
+  collected and passing, every rule. Every catalog rule is either one that needs more than the page's own
+  HTML and URL or one that reads only those, and on a page with nothing collected exactly the latter run,
+  so a new rule must be classified.
 - **Scenario: panel-status** — `panelStatus` is `error` with an error in the panel's categories,
   `warn` with a warning and no error, `pass` with only info findings or none.
 - **Scenario: page-facts-summarise-links-images-and-social** — the audit's facts count internal,
   external, other and nofollow links, images and images without alt over the snapshot's lists, and
   carry the page's totals, the lists themselves (the Links and Images panels' rows) and the social
   tags.
+
+## What was read (`packages/seo-core/src/coverage.ts`; `coverage.test.ts`, `apps/desktop/src/renderer/__tests__/coverage-surfaces.test.ts`)
+frost reads a page within limits, so what it did not find may still be there. One module says what was read:
+`auditCoverage(audit, accessibility)` takes the audit (and the accessibility run as it stands) and gives, for
+each thing the rules read (`ReadInput`: the title, the canonical, the headings, robots.txt, each vital and so
+on) and for each of the 19 check areas, whether it was read in full, in part or not at all, and why in a few
+words ("Checking…", "Not run", "Incomplete", "Not measured", "Not available", "robots.txt not read",
+"Headers not read", "Not read", "Partial"). `RULE_READS` names what each rule reads, and an area is read in
+full only when all its rules read was.
+
+- The audit's `passed`, Overview, On-Page, the AI-readiness score and strip, the SEO Rail's marks and
+  DevTools' Issues tab all take it from there. None decides alone, so none calls clean, counts as passed or
+  calls missing what was not read. The other panels' "no issues" lines and "None"s ask it too.
+- A total counts the whole page, however little time was left: none on the page is a full answer.
+- What was found stays: an area read in part keeps its findings, with the reason beside them.
+- A rule that reports something missing (`h1-missing`, `meta-description-missing`, `content-thin`,
+  `hreflang-missing-self`, `hreflang-no-x-default`, `robots-txt-no-sitemap`, `schema-required-missing`,
+  `schema-recommended-missing`, `schema-breadcrumb-positions`, a price or currency an offer lacks) does so
+  only where all of it was read.
+- `requests.unavailable`: a request that hides its size makes the page's weight a lower bound, so Page speed
+  is "Partial" with one. INP without a value is no gap: there was nothing to measure. A Link header may carry
+  hreflang links, so with unknown headers hreflang is "Headers not read".
+- robots.txt over its size limit is "Partial", and its checks are not judged. The crawlers' own rows stay:
+  a crawler ignores the rest too.
+
+- **Scenario: coverage-full-when-everything-was-read** — a page with everything collected: every input and
+  area full, every rule passed.
+- **Scenario: coverage-each-field-on-its-own** — the table (`coverage-cases.ts`): each field of the audit
+  that says something was cut, capped, timed out, unavailable or pending, alone on that page, leaves exactly
+  its areas not read in full, with a reason. No rule that reads it counts as passed, none reports a thing
+  missing, and the AI-readiness marks, score and count agree.
+- **Scenario: coverage-knows-every-field-that-says-so** — a field of the audit whose name says so is in the
+  table, or in its list of those that leave no check unread, with the reason. A new one fails until it is.
+- **Scenario: coverage-why-in-the-most-telling-words** — of several reasons the first in the order above; one
+  tag not read is "Partial" for an area that read others.
+- **Scenario: coverage-none-on-the-page-is-an-answer** — no images, links, headings, robots metas or canonical
+  on a page read in part: all read, and `h1-missing` and `canonical-missing` stand.
+- **Scenario: coverage-keeps-what-was-found** — an empty H1 among headings read in part, and each rule about
+  something missing on both sides of its limit.
+- **Scenario: coverage-surfaces-pass-a-page-read-whole**, **coverage-surfaces-agree** — over the same table:
+  Overview's strip, legend, Checks list and all-clear line, the search preview, On-Page, the SEO Rail, the AI
+  strip and DevTools' Issues never say or count "passed" for an area in it, nor that the page lacks what it has.
+- **Scenario: on-page-words-for-what-was-not-read** — "Title and description not read" with no "0 characters",
+  "Canonical not read, robots not read", "5 headings · not read", "300 H2 in the first 300", "1 of 9 read".
+- **Scenario: coverage-panels-claim-only-what-was-read** — over the same table: Links, Images, Schema, Speed,
+  Compliance, Indexability and Content's preview say "no issues", "None" or "No title" only where all was read.

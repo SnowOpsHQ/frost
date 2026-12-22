@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest';
 import { measureSnippet, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
+import { audit as cleanAudit } from './ai-readiness-fixtures';
 
 vi.mock('../ipc', () => ({ actions: {}, ipc: {} }));
 const { OnPage } = await import('../components/seo/OnPage');
@@ -17,12 +18,14 @@ const DESCRIPTION = 'How to make smooth cold-brew coffee at home: the ratio, the
 
 const auditOf = (page: object = {}, findings: object[] = []) =>
   ({
+    ...cleanAudit(),
     url: URL_,
     takenAt: 1,
     findings,
     content: { snippet: measureSnippet(TITLE, DESCRIPTION) },
     page: {
-      url: URL_, canonical: URL_, robots: null, lang: 'en', viewport: null, partial: false, textTruncated: false, wordCount: 440,
+      ...cleanAudit().page,
+      url: URL_, canonical: URL_, robots: null, robotsTotal: 0, lang: 'en', viewport: null, partial: false, textTruncated: false, wordCount: 440,
       title: { text: TITLE, length: TITLE.length }, titleTotal: 1,
       description: { text: DESCRIPTION, length: DESCRIPTION.length }, descriptionTotal: 1,
       headings: [{ level: 1, text: 'Cold brew', imageOnly: false }, { level: 3, text: 'Grind', imageOnly: false }], headingTotal: 2,

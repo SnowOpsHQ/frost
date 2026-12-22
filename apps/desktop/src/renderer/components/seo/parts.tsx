@@ -39,18 +39,20 @@ export function Section({ title, badge, children, testId, hidden }: { readonly h
 }
 
 /** A label / value row; `value` `null` renders frost's own "Not set". */
-export function FactRow({ label, value, testId, mono }: { readonly label: string; readonly value: string | null; readonly testId?: string; readonly mono?: boolean }) {
+/** `unread`: the page has one and frost did not read it; `note`: what of the value is missing. */
+export function FactRow({ label, value, testId, mono, unread, note }: { readonly label: string; readonly value: string | null; readonly testId?: string; readonly mono?: boolean; readonly unread?: boolean; readonly note?: string | null }) {
   return (
     <div className="seo-row">
       <dt className="seo-row-label">{label}</dt>
       <dd className="seo-row-value">
         {value === null || value === '' ? (
           <span className="seo-missing" data-testid={testId} data-missing="true">
-            Not set
+            {unread ? 'Not read' : 'Not set'}
           </span>
         ) : (
           <PageText value={value} testId={testId} className={mono ? 'seo-mono' : undefined} />
         )}
+        {note ? <span className="seo-note">{note}</span> : null}
       </dd>
     </div>
   );

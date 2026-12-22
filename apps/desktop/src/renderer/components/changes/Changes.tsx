@@ -50,6 +50,7 @@ import { captureProject, useCaptureProject } from './capture-project';
 import { CaptureGlyph, ChangesIcon } from './changes-icons';
 import { PageScreenshots, startScreenshot } from './Screenshots';
 import { useProjectsGeneration } from './projects-sheet';
+import { useKept } from '../seo/SheetSection';
 import { useFocusKept } from '../../hooks/useFocusKept';
 import '../../changes-panel.css';
 
@@ -303,7 +304,7 @@ function Timeline({
   readonly save: ReactNode;
 }) {
   // Which point's versions are open, and in which lane: another lane's are closed.
-  const [opened, setOpened] = useState<{ readonly lane: string; readonly side: Side } | null>(null);
+  const [opened, setOpened] = useKept<{ readonly lane: string; readonly side: Side } | null>('changes-versions', null);
   const before = useRef<HTMLButtonElement>(null);
   const after = useRef<HTMLButtonElement>(null);
   if (lane === null || to === null)
@@ -451,7 +452,7 @@ const ChangeItem = memo(function ChangeItem({ change, parts, region }: { readonl
 
 /** A diff's rows, worked out once for each diff. Of captures cut short it says only what was seen. */
 const DiffBody = memo(function DiffBody({ diff }: { readonly diff: SnapshotDiff }) {
-  const [showUnchanged, setShowUnchanged] = useState(false);
+  const [showUnchanged, setShowUnchanged] = useKept('changes-unchanged', false);
   const groups = useMemo(() => diffRows(diff), [diff]);
   const unchanged = unchangedRegions(diff);
   return (
@@ -566,8 +567,10 @@ interface Choice {
   readonly lane: string | null;
   readonly to: string | null;
   readonly from: string | null;
+  /** When (`performance.now()`): what is saved by a capture started later replaces it. */
+  readonly at: number;
 }
-const NO_CHOICE: Choice = { lane: null, to: null, from: null };
+const NO_CHOICE: Choice = { lane: null, to: null, from: null, at: Number.NEGATIVE_INFINITY };
 
 function PageChanges({ tab, response: latest }: { readonly tab: TabState; readonly response: SeoAuditResponse | null }) {
   // The last page's audit says nothing of this one.
@@ -578,13 +581,10 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
   const projectId = useCaptureProject();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ readonly text: string; readonly kind: string } | null>(null);
-  const [choice, setChoice] = useState<Choice>(NO_CHOICE);
-  /** When the user last chose (`performance.now()`). */
-  const choseAt = useRef(Number.NEGATIVE_INFINITY);
-  const choose = (next: Choice) => {
-    choseAt.current = performance.now();
-    setChoice(next);
-  };
+  const [choice, setChoice] = useKept<Choice>('changes-choice', NO_CHOICE);
+  const chosen = useRef(choice);
+  chosen.current = choice;
+  const choose = (next: Omit<Choice, 'at'>) => setChoice({ ...next, at: performance.now() });
   const [captured, setCaptured] = useState<string | null>(null);
   // Bumped after each saved screenshot: the gallery reads again.
   const [shots, setShots] = useState(0);
@@ -605,7 +605,7 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
       onPageCaptured((capture) => {
         if (capture.answer?.status !== 'captured' || pageUrlOf(capture.url) !== url) return;
         const { versionId } = capture.answer;
-        if (choseAt.current < capture.startedAt) {
+        if (chosen.current.at < capture.startedAt) {
           setCaptured(versionId);
           setChoice(NO_CHOICE);
         }

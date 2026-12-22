@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { missingAltSource, type Finding, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, missingAltSource, type Finding, type SeoAudit } from '@app/seo-core';
 import { AI_READINESS_COPY } from '@app/specs/ai-readiness.spec';
 import { findingsToFix } from '@app/specs/audit-summary.spec';
 import type { TabState } from '@app/specs/browser.spec';
@@ -8,7 +8,7 @@ import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORY_LABELS, type SeoCategory
 import { SEO_PANELS, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import type { A11yView } from '../../compliance-view';
 import { aiTileView } from '../../ai-readiness-view';
-import { checkAreas, checkLegend, tagNotRead, type CheckArea } from '../../overview-view';
+import { checkAreas, checkLegend, type CheckArea } from '../../overview-view';
 import { usePageIntent } from '../../hooks/usePageIntent';
 import { useProbes } from '../../hooks/useSerp';
 import { panelForCategory } from '../../devtools-view';
@@ -22,6 +22,7 @@ import { sourceName, auditRef, HighlightToggle, useFlash } from './actions';
 import { AiChecksCard } from './AiChecksCard';
 import { PageText, Section, SEVERITY_LABEL, SeverityGlyph } from './parts';
 import { ResultStrip } from './ResultStrip';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Overview (spec `seo-sidebar.feature.md`, Sidebar): the health score with its band, the check areas
 // as one strip (`overview-view.ts`), and the ranked issues, the first one open, each expandable to how
@@ -37,6 +38,7 @@ function plural(n: number, [one, many]: [string, string]): string {
 /** A search-result style preview, drawn by frost from the page's title, URL and description (text only). */
 function SearchPreview({ audit }: { readonly audit: SeoAudit }) {
   const { page } = audit;
+  const { title: titleRead, description: descriptionRead } = auditCoverage(audit).inputs;
   let crumbs = page.url;
   try {
     const url = new URL(page.url);
@@ -44,7 +46,7 @@ function SearchPreview({ audit }: { readonly audit: SeoAudit }) {
   } catch {
     // Shown as is.
   }
-  const title = page.title?.text || (tagNotRead(page, page.title, page.titleTotal) ? '(title not read)' : '(no title)');
+  const title = page.title?.text || (titleRead.read === 'none' ? '(title not read)' : '(no title)');
   return (
     <section className="seo-section seo-preview" data-testid="seo-preview" aria-label="Search result preview">
       <header className="seo-section-head">
@@ -56,7 +58,7 @@ function SearchPreview({ audit }: { readonly audit: SeoAudit }) {
         <PageText value={page.description.text} className="seo-preview-description" lines={2} />
       ) : (
         <span className="seo-preview-description seo-missing">
-          {tagNotRead(page, page.description, page.descriptionTotal) ? 'Meta description not read.' : 'No meta description: search engines will pick text from the page.'}
+          {descriptionRead.read === 'none' ? 'Meta description not read.' : 'No meta description: search engines will pick text from the page.'}
         </span>
       )}
     </section>
@@ -101,7 +103,7 @@ export function Issue({
   readonly onToggle?: () => void;
   readonly children?: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useKept(`issue:${finding.ruleId}`, false);
   const open = selected ?? expanded;
   const detailsId = `seo-issue-${finding.ruleId}`;
   const lead = finding.details.facts[0];
@@ -233,10 +235,10 @@ function FindingActions({ finding, audit, tab, asked, onReveal, onInspect }: {
             {lost ? 'Check the page again' : 'Show on page'}
           </button>
         )}
-        <details className="finding-evidence">
+        <KeptDetails id={`evidence:${finding.ruleId}`} className="finding-evidence">
           <summary>Why and evidence</summary>
           <Evidence finding={finding} />
-        </details>
+        </KeptDetails>
       </div>
     </>
   );
@@ -380,11 +382,13 @@ export function Overview({
   /** Main's content notes generation (`BrowserState.contentNotesGeneration`), for the target query. */
   readonly notesGeneration?: number;
 }) {
-  const [all, setAll] = useState(restore?.all ?? false);
+  const [all, setAll] = useKept('overview-notices', false, restore?.all);
   const shown = audit.findings.filter((f) => f.severity !== 'info');
   const notices = audit.findings.filter((f) => f.severity === 'info');
   // The worst finding starts open. Until the reader acts on a finding, none of it touches the page.
-  const [selected, setSelected] = useState<Finding['ruleId'] | null>(restore?.ruleId ?? shown[0]?.ruleId ?? null);
+  const [picked, setSelected] = useKept<Finding['ruleId'] | null>('overview-finding', shown[0]?.ruleId ?? null, restore?.ruleId);
+  // One that a new audit no longer reports hands over to the worst there is.
+  const selected = picked === null || audit.findings.some((f) => f.ruleId === picked) ? picked : (shown[0]?.ruleId ?? null);
   const [asked, setAsked] = useState(restore !== undefined);
   const root = useRef<HTMLDivElement>(null);
   // A return is local to this audit. Browser Back and the page's reading position are untouched.

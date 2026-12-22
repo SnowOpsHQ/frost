@@ -3,10 +3,11 @@ import type { PanelStatus } from '@app/specs/seo-sidebar.spec';
 import { RULES } from './rules';
 import type { Finding, PageFacts, PageSnapshot, SeoAudit, SeoRule, SeverityCounts } from './types';
 import { described, robotsWith } from './rules/head';
-import { ruleRan } from './rules/ran';
+import { ruleApplies } from './rules/applies';
 import { aiReadinessReport } from './ai-readiness';
 import { complianceReport } from './compliance';
 import { contentReport } from './content/report';
+import { auditCoverage, ruleRead } from './coverage';
 import { indexabilityReport } from './indexability';
 import { javascriptReport } from './javascript/report';
 import { pageTypeOf } from './page-type';
@@ -79,6 +80,7 @@ export function pageFacts(s: PageSnapshot): PageFacts {
     descriptionTotal: s.metaDescriptionTotal,
     canonical: s.canonicals[0] ? (s.canonicals[0].resolved ?? s.canonicals[0].href) : null,
     canonicalTotal: s.canonicalTotal,
+    robotsTotal: s.metaRobotsTotal ?? (s.partial ? null : s.metaRobots.length),
     robots: s.metaRobots.length > 0 ? s.metaRobots.map((meta) => `${meta.name}: ${meta.content}`).join(' · ') : null,
     noindexFor: [...new Set(robotsWith(s, ['noindex', 'none']).map((meta) => meta.name))],
     ogUrl: s.ogUrl,
@@ -107,13 +109,9 @@ export function pageFacts(s: PageSnapshot): PageFacts {
 /** Shared by Site Crawl and the SEO Sheet. Only the latter needs the panel reports. */
 export function auditSummary(snapshot: PageSnapshot, rules: readonly SeoRule[]) {
   const findings: Finding[] = [];
-  let passed = 0;
   for (const rule of rules) {
     const result = rule.check(snapshot);
-    if (result === null) {
-      if (ruleRan(rule.id, snapshot)) passed += 1;
-      continue;
-    }
+    if (result === null) continue;
     findings.push({ ruleId: rule.id, category: rule.category, severity: rule.severity, title: rule.title, why: rule.why, fix: rule.fix, details: result });
   }
   const ranked = rankFindings(findings);
@@ -129,7 +127,6 @@ export function auditSummary(snapshot: PageSnapshot, rules: readonly SeoRule[]) 
     indexable: indexability.verdict !== 'not-indexable',
     counts: countSeverities(ranked),
     findings: ranked,
-    passed,
     page,
     indexability,
   };
@@ -139,7 +136,7 @@ export function auditSummary(snapshot: PageSnapshot, rules: readonly SeoRule[]) 
 export function runAudit(snapshot: PageSnapshot, rules: readonly SeoRule[] = RULES): SeoAudit {
   const summary = auditSummary(snapshot, rules);
   const compliance = complianceReport(snapshot, new Map(summary.findings.map((finding) => [finding.ruleId, finding.severity])), SECURITY_RULES);
-  return {
+  const audit = {
     ...summary,
     schema: analyseSchema(snapshot),
     performance: snapshot.performance ? speedReport(snapshot.performance) : null,
@@ -149,4 +146,8 @@ export function runAudit(snapshot: PageSnapshot, rules: readonly SeoRule[] = RUL
     aiReadiness: aiReadinessReport(snapshot),
     pageType: pageTypeOf(snapshot),
   };
+  // A rule passed when it applies here, all it reads was read, and it found nothing.
+  const coverage = auditCoverage(audit);
+  const failed = new Set(audit.findings.map((finding) => finding.ruleId));
+  return { ...audit, passed: rules.filter((rule) => !failed.has(rule.id) && ruleApplies(rule.id, snapshot) && ruleRead(rule.id, coverage)).length };
 }

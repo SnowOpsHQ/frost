@@ -59,7 +59,8 @@ export const HEAD_CHECKS = {
     return title ? tooNarrow('Title', title, 'title', TITLE_MIN_CHARS, TITLE_MAX_CHARS) : null;
   },
 
-  'meta-description-missing': (s) => (described(s) ? null : details([fact('Meta description', s.metaDescriptionTotal === 0 ? 'None' : 'Empty')])),
+  // One the page has and frost did not read is not missing (nor empty).
+  'meta-description-missing': (s) => (described(s) || s.metaDescriptions.length < s.metaDescriptionTotal ? null : details([fact('Meta description', s.metaDescriptionTotal === 0 ? 'None' : 'Empty')])),
   'meta-description-too-short': (s) => {
     const description = described(s);
     return description ? tooNarrow('Description', description, 'description', DESCRIPTION_MIN_CHARS, DESCRIPTION_MAX_CHARS) : null;
