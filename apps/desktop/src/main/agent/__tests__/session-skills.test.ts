@@ -184,6 +184,7 @@ describe('skill runs', () => {
       id: 'rewrite-title-meta',
       name: rewriteTitleMetaSkill.name,
       description: rewriteTitleMetaSkill.description,
+      pageNote: 'Sends your AI provider this page’s address, with any query string (after “?”), and its title. It may also send its SEO audit, facts and text.',
       inputs: rewriteTitleMetaSkill.inputs!.map((input) => ({ slot: input.slot, label: input.label, placeholder: input.placeholder ?? null })),
       builtin: true,
       category: 'content',
@@ -198,7 +199,7 @@ describe('skill runs', () => {
       skills: createStaticSkillRegistry([{ id: 'headings', name: 'Headings', description: 'Check headings.', allowedTools: ['page_data'], instructions: 'Check {{pageUrl}}.', version: 1 }]),
       steps: [{ text: ['Fine.'] }],
     });
-    expect(custom.session.getState().skills).toEqual([{ id: 'headings', name: 'Headings', description: 'Check headings.', inputs: [], builtin: false, category: 'yours', enabled: true }]);
+    expect(custom.session.getState().skills).toEqual([{ id: 'headings', name: 'Headings', description: 'Check headings.', pageNote: expect.any(String), inputs: [], builtin: false, category: 'yours', enabled: true }]);
     expect(await custom.session.send(null, { page: custom.page(), skillId: 'audit-this-page' })).toBe('unknown-skill');
     expect(await custom.session.send(null, { page: custom.page(), skillId: 'headings' })).toBe('started');
     await custom.until((state) => !state.running);

@@ -318,7 +318,7 @@ describe('agent panel view model', () => {
   });
 
   test('skill-picker-grouped-by-category', () => {
-    const view = (id: string, category: AgentSkillView['category']): AgentSkillView => ({ id, name: id, description: '', inputs: [], builtin: category !== 'yours', category, enabled: true });
+    const view = (id: string, category: AgentSkillView['category']): AgentSkillView => ({ id, name: id, description: '', pageNote: '', inputs: [], builtin: category !== 'yours', category, enabled: true });
     // Listed in main's order, which is not the picker's: the picker regroups.
     const listed = [view('mine-one', 'yours'), view('find-queries', 'search'), view('check-tags', 'technical'), view('audit', 'page'), view('brief', 'content'), view('check-links', 'technical'), view('mine-two', 'yours')];
     const groups = skillOptionGroups(listed);

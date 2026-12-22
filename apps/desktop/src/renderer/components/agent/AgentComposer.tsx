@@ -469,7 +469,7 @@ export function AgentComposer({
             {skill !== null ? (
               <div className="tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:gap-1.5" data-testid="agent-skill">
                 <p className="tw:m-0 tw:text-sm tw:text-muted-foreground tw:wrap-anywhere" data-testid="agent-skill-description">
-                  {skill.description}
+                  {skill.description} {skill.pageNote}
                 </p>
                 {skill.inputs.map((input) => (
                   <input

@@ -51,11 +51,12 @@ export function state(changes: Partial<AgentState> = {}): AgentState {
 
 /** Skills as main lists them (`AgentState.skills`). */
 export const SKILLS: readonly AgentSkillView[] = [
-  { id: 'audit-this-page', name: 'Audit this page', description: 'Summarise the audit.', inputs: [{ slot: 'userNote', label: 'Focus on (optional)', placeholder: 'For example: mobile' }], builtin: true, category: 'page', enabled: true },
+  { id: 'audit-this-page', name: 'Audit this page', description: 'Summarise the audit.', pageNote: 'Sends the address and title.', inputs: [{ slot: 'userNote', label: 'Focus on (optional)', placeholder: 'For example: mobile' }], builtin: true, category: 'page', enabled: true },
   {
     id: 'rewrite-title-meta',
     name: 'Rewrite title and meta description',
     description: 'Three of each.',
+    pageNote: 'Sends the address, title and text.',
     inputs: [
       { slot: 'targetQuery', label: 'Target query (optional)', placeholder: null },
       { slot: 'userNote', label: 'Note (optional)', placeholder: null },
@@ -64,5 +65,5 @@ export const SKILLS: readonly AgentSkillView[] = [
     category: 'content',
     enabled: true,
   },
-  { id: 'plain-skill', name: 'Plain skill', description: 'No inputs.', inputs: [], builtin: false, category: 'yours', enabled: true },
+  { id: 'plain-skill', name: 'Plain skill', description: 'No inputs.', pageNote: 'Sends nothing.', inputs: [], builtin: false, category: 'yours', enabled: true },
 ];

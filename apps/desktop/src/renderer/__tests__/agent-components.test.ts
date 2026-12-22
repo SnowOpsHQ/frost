@@ -313,7 +313,7 @@ describe('agent panel components', () => {
     // The message field gives way to the skill's description and its inputs; Send to Run.
     expect(byTestId('agent-input')).toBeNull();
     expect(byTestId('agent-send')).toBeNull();
-    expect(byTestId('agent-skill-description')!.textContent).toBe('Three of each.');
+    expect(byTestId('agent-skill-description')!.textContent).toBe('Three of each. Sends the address, title and text.');
     const query = byTestId('agent-skill-input-targetQuery') as HTMLInputElement;
     const note = byTestId('agent-skill-input-userNote') as HTMLInputElement;
     expect(query.getAttribute('aria-label')).toBe('Target query (optional)');

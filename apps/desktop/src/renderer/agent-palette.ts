@@ -36,7 +36,7 @@ const KEYWORDS = ['ai', 'agent', 'assistant', 'chat', 'model'];
 
 /** What the skill actions offer: the skills in the panel's last state, and whether a turn runs. */
 export interface PaletteSkills {
-  readonly skills: readonly Pick<AgentSkillView, 'id' | 'name' | 'description' | 'builtin' | 'enabled'>[];
+  readonly skills: readonly Pick<AgentSkillView, 'id' | 'name' | 'description' | 'pageNote' | 'builtin' | 'enabled'>[];
   readonly running: boolean;
 }
 
@@ -57,7 +57,7 @@ export function skillPaletteActions(current: PaletteSkills, request: (r: AgentPa
     keywords: [...KEYWORDS, 'skill', 'seo'],
     icon: 'sidebar',
     focus: 'handler',
-    description: 'Opens the AI agent panel and runs this skill there, with the model you set up.',
+    description: `Runs in the agent panel. ${skill.pageNote}`,
     detail: () => skill.description,
     available: () => !current.running,
     run: () => request({ kind: 'run-skill', skillId: skill.id }),

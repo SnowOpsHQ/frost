@@ -64,6 +64,8 @@ describe('agent palette actions', () => {
     // The user's own skills are marked "Your skill".
     expect(skillActions().map((a) => [a.id, a.label])).toEqual(SKILLS.map((skill) => [`agent.skill.${skill.id}`, skill.builtin ? `Run skill: ${skill.name}` : `Run skill: ${skill.name} (Your skill)`]));
     expect(skillActions()[0]!.detail?.(ctx)).toBe(SKILLS[0]!.description);
+    // What the run sends is said before it runs, in the preview pane.
+    expect(skillActions().map((a) => a.description)).toEqual(SKILLS.map((skill) => `Runs in the agent panel. ${skill.pageNote}`));
     await skillActions()[1]!.run(ctx);
     expect(request).toHaveBeenLastCalledWith({ kind: 'run-skill', skillId: 'rewrite-title-meta' });
     // Not offered while a turn runs; gone when main lists none.

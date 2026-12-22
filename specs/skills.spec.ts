@@ -208,6 +208,31 @@ export const SKILL_WARNINGS = {
   actingTools: 'This skill may open pages, click, run JavaScript, send a query out or fetch pages as crawlers would. frost still asks you before each of those, but text on a page could try to steer them.',
 } as const;
 
+/** What each reading tool can take from the page, in the words of `skillPageNote`. */
+const SKILL_PAGE_READS: Readonly<Record<string, string>> = {
+  page_audit: 'SEO audit',
+  page_data: 'facts',
+  page_text: 'text',
+  gsc_performance: 'search data',
+  visibility_probes: 'crawler probes',
+};
+
+/**
+ * What a run of a skill sends the AI provider about the page, shown before it runs (the palette's preview, the
+ * composer): the address and title its template uses, and what its tools can read there. The address goes with
+ * its query string (`skillPageUrl` takes off only the user name, password and fragment), so the note says so.
+ */
+export function skillPageNote(skill: { readonly instructions: string; readonly allowedTools: readonly string[] }): string {
+  const slots = templateSlots(skill.instructions) ?? [];
+  const address = slots.includes('pageUrl');
+  const title = slots.includes('pageTitle');
+  const reads = Object.keys(SKILL_PAGE_READS).filter((tool) => skill.allowedTools.includes(tool)).map((tool) => SKILL_PAGE_READS[tool]!);
+  const listed = reads.length < 2 ? reads.join('') : `${reads.slice(0, -1).join(', ')} and ${reads.at(-1)!}`;
+  const start = address ? `this page’s address, with any query string (after “?”)${title ? ', and its title' : ''}` : title ? 'this page’s title' : null;
+  if (start === null) return listed === '' ? 'Sends your AI provider nothing about this page.' : `May send your AI provider this page’s ${listed}.`;
+  return `Sends your AI provider ${start}.${listed === '' ? '' : ` It may also send its ${listed}.`}`;
+}
+
 /** How the picker and the palette mark the user's own skills. */
 export const SKILL_USER_MARK = 'Your skill';
 

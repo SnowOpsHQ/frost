@@ -52,7 +52,7 @@ import { MCP_LIMITS, type AgentMcpView } from '@app/specs/agent-mcp.spec';
 import type { McpToolDefinition } from '@app/specs/agent-mcp.schema';
 import type { ChatgptRoute } from './chatgpt/route';
 import type { ChatgptAuth } from './chatgpt/service';
-import { BUILTIN_SKILL_CATEGORY, BUILTIN_SKILL_IDS, isSkillId, SKILL_INPUT_SLOTS, SKILL_SLOT_MAX_CHARS, skillPageUrl as skillPageUrlOf, type BuiltinSkillId, type SkillInputSlot } from '@app/specs/skills.spec';
+import { BUILTIN_SKILL_CATEGORY, BUILTIN_SKILL_IDS, isSkillId, SKILL_INPUT_SLOTS, SKILL_SLOT_MAX_CHARS, skillPageNote, skillPageUrl as skillPageUrlOf, type BuiltinSkillId, type SkillInputSlot } from '@app/specs/skills.spec';
 import { samePage, type PageRef } from '@app/specs/page-ref.spec';
 import {
   CHAT_SEARCH_SCAN_MAX_CHARS,
@@ -494,6 +494,7 @@ function skillView(skill: Skill, builtin: boolean, enabled: boolean): AgentSkill
     id: skill.id,
     name: skill.name,
     description: skill.description,
+    pageNote: skillPageNote(skill),
     inputs: (skill.inputs ?? []).map((input) => ({ slot: input.slot, label: input.label, placeholder: input.placeholder ?? null })),
     builtin,
     category: builtin && Object.hasOwn(BUILTIN_SKILL_CATEGORY, skill.id) ? BUILTIN_SKILL_CATEGORY[skill.id as BuiltinSkillId] : 'yours',
