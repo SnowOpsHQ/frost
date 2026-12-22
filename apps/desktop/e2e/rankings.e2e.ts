@@ -166,14 +166,14 @@ test('rankings-two-captures-show-change', async () => {
   await waitForReading(QUERY, '2');
   await captureIntoProject('new');
 
-  // Rankings: position 3 → 2, change +1, two trend points, the competitor's column.
+  // Rankings: position 3 → 2, up 1, two trend points, the competitor's column.
   await openProject('rankings');
   await expect(rows()).toHaveCount(1, { timeout: READ_WAIT });
   const row = rowOf(QUERY);
   await expect(row).toHaveAttribute('data-outcome', 'ranked');
   await expect(row.getByTestId('rankings-position-value')).toHaveText('2');
   await expect(row.getByTestId('rankings-source')).toHaveText('Tab capture');
-  await expect(row.locator('.rankings-change')).toHaveText('+1');
+  await expect(row.locator('.rankings-change')).toHaveText('Up 1');
   await expect(row.locator('.rankings-change')).toHaveAttribute('data-direction', 'up');
   const trend = row.getByTestId('rankings-trend');
   // The label the view model builds for a series ranked 3, then 2.
@@ -182,8 +182,13 @@ test('rankings-two-captures-show-change', async () => {
   expect(((await trend.locator('polyline').getAttribute('points')) ?? '').trim().split(/\s+/)).toHaveLength(2);
   await expect(page.locator(`[data-testid="rankings-table"] thead th[data-competitor="${COMPETITOR_HOST}"]`)).toHaveText(COMPETITOR_HOST);
   await expect(row.locator(`[data-competitor="${COMPETITOR_HOST}"]`)).toHaveText('1');
-  // Its series: both readings, newest first.
+  // Opened below its row: both lines named where they end, then both readings, newest first.
   await row.getByTestId('rankings-row-open').click();
+  await expect(page.locator('.rankings-row + .rankings-series-row').getByTestId('rankings-series-view')).toBeVisible({ timeout: READ_WAIT });
+  const line = (host: string) => page.locator(`[data-testid="rankings-chart-line"][data-host="${host}"]`);
+  await expect(line(SITE_HOST)).toContainText(`${RANK_VIEW_TEXT.siteRole}, 2`);
+  await expect(line(COMPETITOR_HOST)).toContainText(`${RANK_VIEW_TEXT.competitorRole}, 1`);
+  await expect(line(SITE_HOST).locator('circle')).toHaveCount(2);
   await expect(page.getByTestId('rankings-series-point')).toHaveCount(2, { timeout: READ_WAIT });
   await expect(page.getByTestId('rankings-series-point').locator('td.rankings-number')).toHaveText(['2', '3']);
   await expect(page.getByTestId('rankings-series-point').first().locator('.rankings-url')).toContainText(`https://${SITE_HOST}/`);
@@ -193,13 +198,12 @@ test('rankings-two-captures-show-change', async () => {
 
 test('rankings-compare-two-dates', async () => {
   await openProject('compare');
-  // It opens on the search, A on its older reading and B on its newer.
+  // It opens on the search, Before on its older reading and After on its newer, already compared.
   await expect(page.getByTestId('compare-search-a').locator('option:checked')).toHaveText(new RegExp(QUERY));
   await expect(page.getByTestId('compare-date-a').locator('option')).toHaveCount(2, { timeout: READ_WAIT });
   await expect(page.getByTestId('compare-date-b').locator('option')).toHaveCount(2);
   expect(await page.getByTestId('compare-date-a').inputValue()).not.toBe(await page.getByTestId('compare-date-b').inputValue());
-  await expect(page.getByTestId('compare-run')).toBeEnabled({ timeout: READ_WAIT });
-  await page.getByTestId('compare-run').click();
+  await expect(page.getByTestId('compare-headline')).toHaveText('Your site moved up 1, from 3 to 2', { timeout: READ_WAIT });
   const domain = (host: string) => page.locator(`[data-testid="compare-row"][data-domain="${host}"]`);
   // The site moved up, the competitor stayed first, a new domain came in, another went down.
   await expect(domain(SITE_HOST)).toHaveAttribute('data-movement', 'up', { timeout: READ_WAIT });
@@ -209,6 +213,11 @@ test('rankings-compare-two-dates', async () => {
   await expect(domain(NEW_HOST)).toHaveAttribute('data-movement', 'new');
   await expect(domain(OTHER_HOST)).toHaveAttribute('data-movement', 'down');
   await expect(page.getByTestId('compare-row')).toHaveCount(4);
+  await expect(page.getByTestId('compare-row').first()).toHaveAttribute('data-domain', SITE_HOST);
+  // The chips count the movements and list one.
+  await page.locator('[data-testid="compare-filter"][data-movement="down"]').click();
+  await expect(page.getByTestId('compare-row')).toHaveCount(1);
+  await expect(domain(OTHER_HOST)).toBeVisible();
   expect(offEngineRequests()).toEqual([]);
 });
 
@@ -221,6 +230,7 @@ test('rankings-copy-csv', async () => {
   await expect(rows()).toHaveCount(2, { timeout: READ_WAIT });
   // Copy CSV: main writes its own clipboard.
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
+  await page.getByTestId('rankings-export').click();
   await expect(page.getByTestId('rankings-export-kind')).toHaveValue('table');
   await page.getByTestId('rankings-copy-csv').click();
   await expect(page.getByTestId('projects-status')).toHaveText(RANK_VIEW_TEXT.copied.replace('{n}', '2'), { timeout: READ_WAIT });

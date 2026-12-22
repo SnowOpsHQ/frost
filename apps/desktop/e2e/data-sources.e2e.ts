@@ -177,7 +177,7 @@ test.describe('as shipped (legal gates closed)', () => {
     await page.getByTestId('projects-view-rankings').click();
     await expect(page.getByTestId('projects-detail')).toHaveAttribute('data-view', 'rankings');
     await expect(rankRows()).toHaveCount(1, { timeout: WAIT });
-    await expect(page.getByTestId('rankings-copy-csv')).toBeEnabled();
+    await expect(page.getByTestId('rankings-export')).toBeEnabled();
     await expect(page.getByTestId('rankings-api-check')).toHaveCount(0);
     await expect(page.getByTestId('rankings-api-check-reason')).toHaveCount(0);
     // The palette offers no "Check searches via …" either.

@@ -2,7 +2,9 @@
 // Spec: specs/rankings.spec.ts (RANK_VIEW_TEXT, RANKINGS_REFUSAL_MESSAGES), specs/projects.spec.ts (PROJECT_VIEWS,
 // PROJECT_REFUSAL_MESSAGES, BULK_ADD_TEXT, PROJECT_SETTINGS_TEXT)
 // Acceptance: specs/rankings.feature.md (The views: compare-keeps-picks-on-refresh,
-// compare-shares-one-dates-read, compare-drops-a-stale-answer, compare-says-refusals,
+// compare-shares-one-dates-read, compare-opens-on-the-newest-pair, compare-filters-by-movement,
+// compare-two-searches-is-not-a-change, compare-drops-a-stale-answer, compare-says-refusals,
+// series-opens-below-its-row,
 // series-close-returns-focus); specs/projects.feature.md (The sheet: projects-run-progress-on-every-view;
 // Phase 10 Task 7's star and sort, Settings, tags and Bulk add; Task 8's Due, Check rankings, cadence and blocked run;
 // the L1 gate: rank-check-hidden-until-cleared), specs/capture-schedule.spec.ts (RANK_CHECK_AVAILABLE);
@@ -125,6 +127,8 @@ async function openSheet(project: ProjectSummary, detail: Record<string, unknown
 beforeEach(() => {
   flags.rankCheck = undefined;
   for (const fake of [...Object.values(fakes.rankings), ...Object.values(fakes.projects), ...Object.values(fakes.workspace), ...Object.values(fakes.dataSources)]) fake.mockReset();
+  // Compare opens by comparing its first pair (an IPC failure unless a test answers).
+  fakes.rankings.compare.mockResolvedValue(null);
   fakes.dataSources.checkPlan.mockResolvedValue({ status: 'refused', reason: 'unavailable' });
   fakes.dataSources.serpProvider.mockResolvedValue({ provider: null, choices: [] });
   host = document.createElement('div');
@@ -146,7 +150,9 @@ describe('rankings components', () => {
     expect(fakes.rankings.readingDates).toHaveBeenCalledTimes(1);
     expect($<HTMLSelectElement>('compare-date-a')!.value).toBe('tea-1');
     expect($<HTMLSelectElement>('compare-date-b')!.value).toBe('tea-2');
-    // Another search on B: its own read.
+    // A different search on the second side: its own read.
+    expect($('compare-search-b')).toBeNull();
+    await click('compare-mode');
     await select('compare-search-b', KEY_B);
     await flush();
     expect(fakes.rankings.readingDates).toHaveBeenCalledTimes(2);
@@ -161,22 +167,112 @@ describe('rankings components', () => {
     fakes.rankings.compare.mockImplementation(async (_project: string, a: string, b: string) => comparison(a, b));
     await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
     await flush();
-    await select('compare-date-a', 'tea-2');
-    await select('compare-date-b', 'tea-1');
+    const later = { status: 'ok', dates: [{ readingId: 'tea-3', at: 3_000, status: 'ready' }, ...dates('tea')] };
+    fakes.rankings.readingDates.mockResolvedValue(later);
+    await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 'more' })));
+    await select('compare-date-a', 'tea-1');
+    await select('compare-date-b', 'tea-2');
     await click('compare-run');
     expect($('compare-result')).not.toBeNull();
     // A run captured: the project is read again. While the dates are read again nothing is lost.
     let answerDates!: (value: unknown) => void;
     fakes.rankings.readingDates.mockReturnValue(new Promise((resolve) => (answerDates = resolve)));
     await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 2 })));
-    expect($<HTMLSelectElement>('compare-date-a')!.value).toBe('tea-2');
-    expect($<HTMLSelectElement>('compare-date-b')!.value).toBe('tea-1');
+    expect($<HTMLSelectElement>('compare-date-a')!.value).toBe('tea-1');
+    expect($<HTMLSelectElement>('compare-date-b')!.value).toBe('tea-2');
     expect($('compare-result')).not.toBeNull();
     // The new dates (a newer reading) keep the picks that are still there.
-    await act(async () => answerDates({ status: 'ok', dates: [{ readingId: 'tea-3', at: 3_000, status: 'ready' }, ...dates('tea')] }));
-    expect($<HTMLSelectElement>('compare-date-a')!.value).toBe('tea-2');
-    expect($<HTMLSelectElement>('compare-date-b')!.value).toBe('tea-1');
+    await act(async () => answerDates({ status: 'ok', dates: [{ readingId: 'tea-4', at: 4_000, status: 'ready' }, ...later.dates] }));
+    expect($<HTMLSelectElement>('compare-date-a')!.value).toBe('tea-1');
+    expect($<HTMLSelectElement>('compare-date-b')!.value).toBe('tea-2');
     expect($('compare-result')).not.toBeNull();
+  });
+
+  // spec: specs/rankings.feature.md — Compare (opens on the first search's newest pair, the earlier reading Before)
+  test('compare-opens-on-the-newest-pair', async () => {
+    fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]));
+    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'coffee') }));
+    fakes.rankings.compare.mockImplementation(async (_project: string, a: string, b: string) => comparison(a, b));
+    await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
+    await flush();
+    expect(fakes.rankings.compare.mock.calls).toEqual([[P1, 'tea-1', 'tea-2']]);
+    expect($('compare-headline')).not.toBeNull();
+    // The result is above the pickers.
+    expect($('compare-result')!.compareDocumentPosition($('compare-pickers')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Another search waits for Compare; the result shown stays under its own search until then.
+    await select('compare-search-a', KEY_B);
+    await flush();
+    expect(fakes.rankings.compare).toHaveBeenCalledTimes(1);
+    expect($('compare-result')).not.toBeNull();
+    // Picked the other way round, the earlier reading is still Before.
+    await select('compare-date-a', 'coffee-2');
+    await select('compare-date-b', 'coffee-1');
+    await click('compare-run');
+    expect(fakes.rankings.compare).toHaveBeenLastCalledWith(P1, 'coffee-1', 'coffee-2');
+    expect($<HTMLSelectElement>('compare-date-a')!.value).toBe('coffee-1');
+    expect($<HTMLSelectElement>('compare-date-b')!.value).toBe('coffee-2');
+  });
+
+  // spec: specs/rankings.feature.md — Compare (chips by movement; the site first; the movement in words)
+  test('compare-filters-by-movement', async () => {
+    fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
+    fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea') });
+    const answer = comparison('tea-1', 'tea-2');
+    const place = (position: number) => ({ position, url: null });
+    fakes.rankings.compare.mockResolvedValue({
+      status: 'ok',
+      comparison: {
+        ...answer.comparison,
+        site: { a: { ...point('tea-1', 1_000), position: 3 }, b: { ...point('tea-2', 2_000), position: 2 } },
+        rows: [
+          { domain: 'rival.com', a: place(1), b: place(1), movement: 'same', change: 0, role: 'competitor' },
+          { domain: 'example.com', a: place(3), b: place(2), movement: 'up', change: 1, role: 'site' },
+          { domain: 'new.net', a: null, b: place(3), movement: 'new', change: null, role: null },
+          { domain: 'old.net', a: place(2), b: place(4), movement: 'down', change: -2, role: null },
+        ],
+      },
+    });
+    await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
+    await flush();
+    expect($('compare-headline')!.textContent).toBe('Your site moved up 1, from 3 to 2');
+    expect([...host.querySelectorAll('.compare-table thead th')].map((cell) => cell.textContent)).toEqual(['Domain', 'Before', 'After', 'Movement']);
+    const domains = () => all('compare-row').map((element) => element.dataset.domain);
+    expect(domains()).toEqual(['example.com', 'rival.com', 'new.net', 'old.net']);
+    expect(all('compare-row').map((element) => element.querySelector('.compare-movement')!.textContent)).toEqual(['Up 1', 'Same', 'New', 'Down 2']);
+    // Gone is not offered: this result has none.
+    expect(all('compare-filter').map((chip) => chip.textContent)).toEqual(['All4', 'Up1', 'Down1', 'Same1', 'New1']);
+    await act(async () => all<HTMLButtonElement>('compare-filter')[2]!.click());
+    expect(domains()).toEqual(['old.net']);
+    expect(all('compare-filter').map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false', 'false']);
+    await act(async () => all<HTMLButtonElement>('compare-filter')[0]!.click());
+    expect(domains()).toHaveLength(4);
+  });
+
+  // spec: specs/rankings.feature.md — Compare (two searches: their settings and times, never a change over time)
+  test('compare-two-searches-is-not-a-change', async () => {
+    const mobile = { ...row(KEY_B, 'tea'), params: { ...params('tea'), device: 'mobile' as const, gl: 'de' } };
+    fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), mobile]));
+    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'mobile') }));
+    const answer = comparison('tea-2', 'mobile-2').comparison;
+    fakes.rankings.compare.mockResolvedValue({ status: 'ok', comparison: { ...answer, b: { ...answer.b, params: mobile.params }, site: { a: { ...point('tea-2', 1_000), position: 3 }, b: { ...point('mobile-2', 2_000), position: 2 } } } });
+    await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
+    await flush();
+    await click('compare-mode');
+    await select('compare-search-b', KEY_B);
+    await flush();
+    await click('compare-run');
+    const result = $('compare-result')!;
+    expect($('compare-headline')!.textContent).toBe('Your site: 3 in the first search, 2 in the second');
+    expect($('compare-different')!.textContent).toBe(RANK_VIEW_TEXT.compareDifferentNote);
+    expect(result.textContent).toContain('“tea” on Google (desktop)');
+    expect(result.textContent).toContain('“tea” on Google (DE, mobile)');
+    expect(result.textContent).not.toMatch(/Before|After|moved/);
+    // Back to one search: the first one's readings on both sides.
+    await click('compare-mode');
+    await flush();
+    expect($('compare-search-b')).toBeNull();
+    expect($<HTMLSelectElement>('compare-date-a')!.value).toBe('tea-1');
+    expect($<HTMLSelectElement>('compare-date-b')!.value).toBe('tea-2');
   });
 
   test('compare-drops-a-stale-answer', async () => {
@@ -212,7 +308,7 @@ describe('rankings components', () => {
   // spec: specs/rankings.feature.md — Series (a capped series carries the capped hint); Scenario: rank-series-says-when-capped
   test('series-shows-when-capped', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]));
-    fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_A, points: [point('tea-2', 2_000)], capped: true });
+    fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_A, points: [point('tea-2', 2_000)], capped: true, competitors: [] });
     await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
     await flush();
     await act(async () => host.querySelectorAll<HTMLButtonElement>('[data-testid="rankings-row-open"]')[0]!.click());
@@ -221,16 +317,49 @@ describe('rankings components', () => {
     expect($('rankings-series-capped')!.getAttribute('title')).toBe(RANK_VIEW_TEXT.capped);
     expect($('rankings-series-capped')!.textContent).toContain(RANK_VIEW_TEXT.capped);
     // Answered whole: no hint.
-    fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_B, points: [point('coffee-2', 2_000)], capped: false });
+    fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_B, points: [point('coffee-2', 2_000)], capped: false, competitors: [] });
     await act(async () => host.querySelectorAll<HTMLButtonElement>('[data-testid="rankings-row-open"]')[1]!.click());
     await flush();
     expect($('rankings-series-view')!.hasAttribute('data-capped')).toBe(false);
     expect($('rankings-series-capped')).toBeNull();
   });
 
+  // spec: specs/rankings.feature.md — Series and The position chart (series-opens-below-its-row)
+  test('series-opens-below-its-row', async () => {
+    fakes.rankings.table.mockResolvedValue({ ...tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]), competitors: ['rival.com'] });
+    fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_A, points: [{ ...point('tea-1', 1_000), position: 5 }, point('tea-2', 2_000)], capped: false, competitors: [{ host: 'rival.com', positions: [1, null] }] });
+    await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
+    await flush();
+    await act(async () => all<HTMLButtonElement>('rankings-row-open')[0]!.click());
+    await flush();
+    // The table row right after the chosen one, across every column.
+    const opened = all('rankings-row')[0]!.nextElementSibling!;
+    expect(opened.contains($('rankings-series-view'))).toBe(true);
+    expect(opened.querySelector('td')!.colSpan).toBe(host.querySelectorAll('[data-testid="rankings-table"] > thead th').length);
+    // Both lines are drawn and named where they end; every reading is listed under the chart.
+    const lines = all('rankings-chart-line');
+    expect(lines.map((line) => [line.dataset.role, line.dataset.host]).sort()).toEqual([['competitor', 'rival.com'], ['site', 'example.com']]);
+    expect($('rankings-chart')!.textContent).toContain('Your site, 3');
+    expect($('rankings-chart')!.textContent).toContain('Competitor, last at 1');
+    expect($('rankings-chart')!.getAttribute('role')).toBe('img');
+    expect(all('rankings-series-point')).toHaveLength(2);
+    expect(host.textContent).toContain(RANK_VIEW_TEXT.lowerIsBetter);
+    // The same row closes it.
+    await act(async () => all<HTMLButtonElement>('rankings-row-open')[0]!.click());
+    expect($('rankings-series-view')).toBeNull();
+    // Export is one button that opens its choices.
+    expect($('rankings-copy-csv')).toBeNull();
+    await click('rankings-export');
+    expect($('rankings-export')!.getAttribute('aria-expanded')).toBe('true');
+    expect($('rankings-export-kind')).not.toBeNull();
+    fakes.rankings.copyCsv.mockResolvedValue(2);
+    await click('rankings-copy-csv');
+    expect(fakes.rankings.copyCsv).toHaveBeenCalledWith(P1, 'table', '30d', null);
+  });
+
   test('series-close-returns-focus', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]));
-    fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_B, points: [point('coffee-2', 2_000)], capped: false });
+    fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_B, points: [point('coffee-2', 2_000)], capped: false, competitors: [] });
     await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
     await flush();
     const opener = host.querySelectorAll<HTMLButtonElement>('[data-testid="rankings-row-open"]')[1]!;
@@ -580,7 +709,7 @@ describe('rankings components', () => {
     const tea = { ...row(KEY_A, 'tea'), latest: api, previous: point('tea-2', 2_000), points: [point('tea-2', 2_000), api] };
     const coffee = row(KEY_B, 'coffee');
     fakes.rankings.table.mockResolvedValue(tableAnswer([tea, coffee]));
-    fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_A, points: [point('tea-2', 2_000), api, { ...point('tea-4', 4_000), source: 'serp-api' }], capped: false });
+    fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_A, points: [point('tea-2', 2_000), api, { ...point('tea-4', 4_000), source: 'serp-api' }], capped: false, competitors: [] });
     await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey: 1, busy: false, onOpenUrl: vi.fn(), say: vi.fn() })));
     await flush();
     expect(all('rankings-source').map((cell) => cell.textContent)).toEqual(['SerpApi API', DATA_CHECK_TEXT.sourceCapture]);

@@ -242,14 +242,19 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   HTML; a URL is a tooltip through `isolatedTooltip`. The trend line is an inline SVG `<polyline>` whose
   `points` are built from numbers only (the `ranked` points' positions and their indices), never from
   a string of the reading.
-- **The table** (`rankings.table` with the view's range and tag): one row per tracked search (saved
-  searches first, as main answers), columns `RANK_TABLE_COLUMNS` (search, engine, locale, device,
-  filters, tags, position, change, best, trend, last checked), then one column per competitor (its
-  domain, its position on the latest reading). Position is `rankLabel(latest)` (`3`, `p2 · 3`, `> 10`,
-  `Unknown`, `Unreadable`, `No site set`, `No reading`); change is `changeLabel`; best is the best
-  position in range (`—` with none); last checked the latest reading's time (`Never`). A row whose
-  latest point is also in SERP features says so ("Also in …"). A row `capped` by main carries
-  `RANK_VIEW_TEXT.capped` as its hint (`data-capped`). `truncated` says `RANK_VIEW_TEXT.truncated`.
+- **The table** (`rankings.table` with the view's range and tag): a card with one row per tracked search
+  (saved searches first, as main answers), columns `RANK_TABLE_COLUMNS` (search, position, change, best,
+  trend, last checked), then one column per competitor (its domain, its position on the latest reading).
+  The search's cell says the query, then its engine, locale, device and page (past the first), its
+  filters and its tags under it. Position is `rankLabel(latest)` (`3`, `p2 · 3`, `> 10`, `Unknown`,
+  `Unreadable`, `No site set`, `No reading`); change is in words (`RANK_CHANGE_LABELS`: "Up 1",
+  "Down 2", "Same", "New", "Lost", with an arrow or sign and a colour beside them, and empty with
+  nothing to compare); best is the best position in range (`—` with none); last checked the latest
+  reading's time (`Never`) and where it came from. Under the table `RANK_VIEW_TEXT.lowerIsBetter` says
+  which way is better. A row whose latest point is also in SERP features says so ("Also in …"). A row
+  `capped` by main carries `RANK_VIEW_TEXT.capped` as its hint (`data-capped`), beside its best.
+  `truncated` says `RANK_VIEW_TEXT.truncated`. A narrow sheet leaves out the Trend column (the chart
+  below a chosen search draws the same positions); past that the table scrolls inside its card.
 - **Filters.** A range (`RANK_RANGES`, `RANK_RANGE_LABELS`, opening on `DEFAULT_RANK_RANGE`) and a tag
   (`All searches`, then the project's tags as main answers them). A tag the project no longer has is
   dropped from the request (all searches); the rows shown keep only searches carrying the tag. With a
@@ -262,42 +267,62 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
 - **History note.** When the project keeps limited history (retention `versions` or `days`) the view
   shows `rankHistoryNote(retention)`; with `forever` only `RANK_HISTORY_NOTE.profile` (positions are as
   the signed-in browser profile sees them), always.
-- **Series.** Activating a row (its search button: click, Enter or Space) opens the series below the
-  table (`rankings.series`, the same range): one line per reading, newest first, with its date, its
-  position (`rankLabel`) and the URL of the site's result (inert text, or `—`), and "Also in …".
-  A series `capped` by main carries `RANK_VIEW_TEXT.capped` as its hint, as a capped row does
+- **Series.** Activating a row (its search button: click, Enter or Space) opens the search straight below
+  its row, inside the table (`rankings.series`, the same range); activating it again, or Close, closes it.
+  It holds the position chart, then one line per reading, newest first, with its date, its position
+  (`rankLabel`), where it came from and the URL of the site's result (inert text, or `—`), and "Also in
+  …". When two readings listed share a minute, every time in the list shows its seconds. A series
+  `capped` by main carries `RANK_VIEW_TEXT.capped` as its hint, as a capped row does
   (`rankings-series-capped`; the view `data-capped`).
   **Open this result page** loads the row's canonical search URL (`params.url`) in the active tab
   through `browser.navigate` (the address bar's path and browse guards), only when it is `http(s)`,
   closing the sheet; it is disabled while a run is under way. Nothing else in the views navigates.
-- **Export.** "Copy CSV" (`rankings.copyCsv`) and "Save CSV…" (`rankings.saveCsv`, main's own dialog)
-  export the view's range and tag, as the table (`table`) or every reading (`history`), chosen in an
-  Export select (`RANK_VIEW_TEXT.exportKinds`); the outcome goes to the sheet's status line
-  (`Copied n rows as CSV.`, `Nothing was copied.`, `Saved n rows as CSV.`, `Nothing was saved.`, or the
-  refusal's `RANKINGS_REFUSAL_MESSAGES`).
-- **Compare.** Two pickers, A (left) and B, each a search (the table's rows) and a date of it
-  (`rankings.readingDates`, newest first; an unreadable reading says so). They open on the first
-  search, A on its second-newest reading and B on its newest. "Compare" (`rankings.compare`) is
-  enabled with two different readings picked. The answer shows each side (search and date), the
-  site's own position on each side, the domains (`compareViewRows`: A's and B's positions, `—` when
-  absent, the movement `COMPARE_MOVEMENT_LABELS`, the site and competitors marked) and the SERP
-  features on each side. `truncated` says `RANK_VIEW_TEXT.compareTruncated`.
+- **The position chart** (`positionChart`, drawn as inline SVG from numbers): the site's positions and
+  each competitor's (the series' `competitors`: their positions in those same readings) by time, 1 at the
+  top. A reading without a position leaves a gap, never a zero and never a line across it. A line needs
+  two readings: with one, points are drawn and `RANK_VIEW_TEXT.oneReading` says so; with no position at
+  all there is no chart (`nothingToDraw`). Each line is named where it ends, with whose it is and its
+  last position ("Your site, 2", "Competitor, 1"; "last at 4" when the newest reading has none), so there
+  is no legend; labels that would overlap are moved apart. The SVG's name says each line's first, last,
+  best and worst position. No site set: the competitors' lines only.
+- **Export.** "Export…" (`rankings-export`) opens a row with the Export select
+  (`RANK_VIEW_TEXT.exportKinds`: the table, `table`, or every reading, `history`), "Copy CSV"
+  (`rankings.copyCsv`) and "Save CSV…" (`rankings.saveCsv`, main's own dialog), for the view's range and
+  tag; the outcome goes to the sheet's status line (`Copied n rows as CSV.`, `Nothing was copied.`,
+  `Saved n rows as CSV.`, `Nothing was saved.`, or the refusal's `RANKINGS_REFUSAL_MESSAGES`).
+- **Compare.** The result first, the pickers under it ("Compare other readings").
+  - The pickers: one search (the table's rows) and two of its readings, Before and After
+    (`rankings.readingDates`, newest first; an unreadable reading says so; seconds as in the series). They
+    open on the first search with a reading, Before on its second-newest reading and After on its newest,
+    and that pair is compared at once (only the view's first pair: any later choice waits for "Compare",
+    `rankings.compare`, enabled with two different readings). The earlier reading is always Before: picked
+    the other way round, they are swapped when compared.
+  - "Compare with a different search" gives each side its own search and reading ("First search", "Second
+    search"); its link goes back to one search. A result of two different searches names both searches with
+    their settings (engine, country, language, device) and times, says `compareDifferentNote`, and never
+    says before, after or that the site moved.
+  - The result: a headline (`compareHeadline`: "Your site moved up 1, from 3 to 2", "Your site stayed at
+    2", or both positions when either is unknown), the search and the two times; chips that filter the
+    domains by movement, each with its count (All, then the movements the result has); the domains
+    (`compareViewRows`: the site's row first, then as main answers; each side's position, `—` when absent;
+    the movement `COMPARE_MOVEMENT_LABELS` with an arrow or sign; the site and competitors marked); and
+    the SERP features on each side. `truncated` says `RANK_VIEW_TEXT.compareTruncated`; no site set says
+    `RANK_VIEW_TEXT.noSite`. The result stays, under its own search and times, until the next one.
 - **Refusals.** A refused read shows `RANKINGS_REFUSAL_MESSAGES[reason]`; an IPC failure shows the
   `store-failed` wording. Nothing throws into the sheet. In Compare a refused table read or dates read
   says its own refusal (never "No readings yet"); a failed dates read clears that side's pick.
 - **Compare keeps its state across a refresh.** When the project is read again (a run captured), the
   dates shown stay while they are read again, the picks stay while they are still among them, and the
-  result stays; picks reset only for a changed search or a failed read. One search on both sides is one
-  dates read. A comparison that answers after the picks changed is dropped.
+  result stays; picks reset only for a changed search or a failed read. One search is one dates read. A comparison that answers after the picks changed is dropped.
 - **Focus.** Closing a search's series gives focus back to the row button it was opened from.
 - **Keyboard.** Every control is a real `<button>`, `<select>` or `<label>`ed input, in reading order;
   the view switch is a tablist; the trend SVG is `role="img"` with an `aria-label` from numbers.
 - **Hooks** (e2e): `data-testid` `rankings-view`, `rankings-range`, `rankings-tag`, `rankings-row`
-  (`data-key`, `data-outcome`, `data-capped`), `rankings-row-open`, `rankings-trend`, `rankings-series`,
-  `rankings-series-point`, `rankings-series-capped`, `rankings-open-result`, `rankings-export-kind`, `rankings-copy-csv`,
+  (`data-key`, `data-outcome`, `data-capped`), `rankings-row-open`, `rankings-trend`, `rankings-chart`,
+  `rankings-chart-line` (`data-role`, `data-host`), `rankings-series`, `rankings-series-point`, `rankings-series-capped`, `rankings-open-result`, `rankings-export`, `rankings-export-kind`, `rankings-copy-csv`,
   `rankings-save-csv`, `rankings-no-site`, `rankings-no-readings`, `rankings-history-note`;
-  `compare-view`, `compare-search-a`, `compare-date-a`, `compare-search-b`, `compare-date-b`,
-  `compare-run`, `compare-row` (`data-domain`, `data-movement`, `data-role`), `compare-feature`.
+  `compare-view`, `compare-headline`, `compare-filter` (`data-movement`), `compare-search-a`,
+  `compare-date-a`, `compare-search-b` (two searches only), `compare-date-b`, `compare-mode`, `compare-run`, `compare-row` (`data-domain`, `data-movement`, `data-role`), `compare-feature`.
 
 ## Scenarios
 - **Scenario: rank-of-ready-reading** — a ready reading with an ad and a featured snippet for the site
@@ -393,14 +418,20 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   `maxRows` rows with `truncated`, keeping the site's and competitors' rows; garbage never throws.
   (`compare.test.ts`)
 - **Scenario: rank-row-view** — a table row as the view shows it: each outcome's position label
-  (`rankLabel`, `> n` when not found), the change text and its direction, best (`—` with none),
-  locale, device, filters and tags, last checked (`Never`), competitors' positions in the project's
-  order, "Also in", the capped hint, and the openable URL (`http(s)` only).
+  (`rankLabel`, `> n` when not found), the change in words and its direction, best (`—` with none), the
+  engine, locale and device line, filters and tags, last checked (`Never`), competitors' positions in the
+  project's order, "Also in", the capped hint, and the openable URL (`http(s)` only).
   (`apps/desktop/src/renderer/__tests__/rankings-view.test.ts`)
 - **Scenario: trend-points-from-numbers** — the trend's `points` come from the `ranked` points'
   positions and indices only (digits, `.`, `,` and spaces, whatever the titles or URLs hold); best at
   the top; a single position is a dot; a series with no position draws nothing; its label is numbers.
   (`rankings-view.test.ts`)
+- **Scenario: position-chart-from-readings** — 1 at the top; x by time; a reading with no position breaks
+  the line; one reading draws no line; a competitor's line is its positions in the same readings; end
+  labels name the line with its last position and never overlap; hostile text never reaches a coordinate.
+  (`rankings-view.test.ts`)
+- **Scenario: seconds-when-two-share-a-minute** — two readings in one minute show seconds in the series
+  and the date options; readings in different minutes do not. (`rankings-view.test.ts`)
 - **Scenario: range-and-tag-filter** — the request carries a known range (else
   `DEFAULT_RANK_RANGE`) and a tag only while the project has it; the options list every range and
   `All searches` then the tags; the rows shown keep only those carrying the tag. (`rankings-view.test.ts`)
@@ -410,11 +441,23 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
 - **Scenario: compare-view-rows** — comparison rows with each side's position (`—` when absent), the
   movement label (`Up 2`, `Down 1`, `Same`, `New`, `Gone`), roles; the feature rows; the side labels;
   the date options and the default picks; the Compare button's readiness. (`rankings-view.test.ts`)
-- **Scenario: compare-shares-one-dates-read** — one search on both pickers reads its dates once (A the
-  second-newest, B the newest); another search on B reads its own.
+- **Scenario: compare-headline-from-two-points** — "moved up", "moved down" and "stayed" only with a
+  position on both sides; in, out, neither and unknown say so; two searches never "move".
+  (`rankings-view.test.ts`)
+- **Scenario: compare-shares-one-dates-read** — one search reads its dates once (Before the second-newest,
+  After the newest); a different search on the second side reads its own.
   (`apps/desktop/src/renderer/__tests__/rankings-components.test.ts`)
 - **Scenario: compare-keeps-picks-on-refresh** — a refresh keeps the dates, picks and result while it
   reads, and keeps the picks still listed after. (`rankings-components.test.ts`)
+- **Scenario: compare-opens-on-the-newest-pair** — the first pair is compared without a click, once; a
+  later choice waits for Compare; readings picked the other way round are swapped.
+  (`rankings-components.test.ts`)
+- **Scenario: compare-filters-by-movement** — the chips count each movement the result has and list its
+  rows; the site's row is first. (`rankings-components.test.ts`)
+- **Scenario: compare-two-searches-is-not-a-change** — two searches show both with their settings and
+  times and the note, with no "before" or "moved". (`rankings-components.test.ts`)
+- **Scenario: series-opens-below-its-row** — the chosen search's chart and readings are the table row after
+  its own; the lines are named where they end. (`rankings-components.test.ts`)
 - **Scenario: compare-drops-a-stale-answer** — a comparison answering after a pick changed is not shown.
   (`rankings-components.test.ts`)
 - **Scenario: compare-says-refusals** — a refused table read shows `RANKINGS_REFUSAL_MESSAGES[reason]`,
@@ -439,10 +482,11 @@ searches use the bundled pack's real engines): the disclosure, pacing and challe
 unit-tested (`projects.feature.md`, Searches in a run).
 - **Scenario: rankings-two-captures-show-change** — a project with the site and the competitor
   (Settings); the synthetic result page captured into it from the Changes panel, reloaded (a new
-  order) and captured again: Rankings shows position `2`, change `+1` (up), a trend of two points
-  (best 2, worst 3), the competitor's column at `1`, and the series lists both readings newest first.
-- **Scenario: rankings-compare-two-dates** — Compare opens on the search with A the older reading and
-  B the newer; the comparison shows the site `up` (role `site`), the competitor `same` (role
+  order) and captured again: Rankings shows position `2`, change `Up 1`, a trend of two points
+  (best 2, worst 3), the competitor's column at `1`, and the search opened below its row draws both lines
+  and lists both readings newest first.
+- **Scenario: rankings-compare-two-dates** — Compare opens on the search with Before the older reading and
+  After the newer, already compared ("Your site moved up 1, from 3 to 2"); it shows the site `up` (role `site`), the competitor `same` (role
   `competitor`), a domain `new` and one `down`.
 - **Scenario: rankings-copy-csv** — a second search whose query starts with `=` is captured; Copy CSV
   writes main's clipboard (read in main): CRLF lines, the header (`RANK_CSV_COLUMNS` then the

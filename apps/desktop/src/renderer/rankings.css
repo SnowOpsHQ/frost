@@ -104,10 +104,18 @@
   color: var(--text-muted);
 }
 
+/* The table's card: --bg-surface at --r-md with --e-ring (the transparent border is the edge forced
+   colours draw). It is the container an opened search measures: that stays the card's width while a
+   table with many competitors scrolls behind it. */
 .rankings-table-wrap {
+  container-type: inline-size;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
 }
 
 /* Separate borders with no spacing draw the same rules as collapsed ones. */
@@ -117,20 +125,26 @@
   font: var(--text-small);
 }
 
-/* Compact cells so the plan's columns and a competitor fit the sheet's main column at a 1400 px
-   window; long search, engine and competitor text ellipsises (its full text is the title). The wrap
-   scrolls only as a fallback (many competitors, a narrow window). */
+/* Long search and competitor text ellipsises (its full text is the title); the card scrolls only as a
+   fallback (many competitors, a narrow window). */
 .rankings-table th,
 .rankings-table td {
-  padding: var(--space-1) calc(var(--space-1) - 1px);
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--divider);
   text-align: start;
   vertical-align: middle;
 }
 
-/* The first column keeps --space-1 in, so a row button's ring is whole inside the scroll box. */
 .rankings-table :is(th, td):first-child {
-  padding-inline-start: var(--space-1);
+  padding-inline-start: var(--space-4);
+}
+
+.rankings-table :is(th, td):last-child {
+  padding-inline-end: var(--space-4);
+}
+
+.rankings-table-wrap > .rankings-table > tbody > tr:last-child > * {
+  border-bottom: 0;
 }
 
 .rankings-table thead th {
@@ -138,24 +152,29 @@
   font: var(--text-micro);
   letter-spacing: 0.01em;
   vertical-align: bottom;
+  white-space: nowrap;
 }
 
 .rankings-table tbody th {
   font-weight: 400;
 }
 
-/* The selected row: --bg-active, its search at 600 (and its series opens under the table). */
+.rankings-table :is(th, td).rankings-number {
+  text-align: end;
+}
+
+/* The selected row: --bg-active, its search at 600 (and it opens straight below). */
 .rankings-row[data-selected='true'] {
   background: var(--bg-active);
 }
 
-.rankings-row[data-selected='true'] .rankings-row-open {
+.rankings-row .rankings-row-open {
   font-weight: 600;
 }
 
 .rankings-row-open {
   display: block;
-  max-width: 6.5em;
+  max-width: 100%;
   padding: 0;
   border: 0;
   border-radius: var(--r-xs);
@@ -164,11 +183,20 @@
   text-align: start;
 }
 
-.rankings-row-open .rankings-text {
+.rankings-search {
+  max-width: 220px;
+}
+
+.rankings-row-open .rankings-text,
+.rankings-competitor .rankings-text {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rankings-competitor .rankings-text {
+  max-width: 10em;
 }
 
 .rankings-row-open:hover .rankings-text {
@@ -181,25 +209,13 @@
   box-shadow: var(--focus-ring);
 }
 
-.rankings-engine .rankings-text,
-.rankings-competitor .rankings-text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rankings-engine .rankings-text {
-  max-width: 5.5em;
-}
-
-.rankings-competitor .rankings-text {
-  max-width: 6em;
-}
-
-.rankings-locale,
-.rankings-device {
-  white-space: nowrap;
+/* Under a row's search: its settings, filters and tags. */
+.rankings-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  color: var(--text-muted);
 }
 
 .rankings-also-in {
@@ -212,10 +228,6 @@
 .rankings-url {
   max-width: 220px;
   overflow-wrap: anywhere;
-}
-
-.rankings-tags {
-  max-width: 160px;
 }
 
 .rankings-tag {
@@ -238,7 +250,56 @@
   font-weight: 600;
 }
 
-/* A change is written ("+3", "−2", "New", "Lost"; Compare's "Up 2", "Gone"), in its -ink. */
+/* A change is written ("Up 3", "Down 2", "New", "Lost"; Compare's "Gone") after an arrow or a sign, in
+   its -ink; the sign is drawn, not read out. */
+.rankings-change:is([data-direction='up'], [data-direction='down'], [data-direction='new'], [data-direction='lost'])::before,
+.compare-movement:not([data-movement='same'])::before {
+  margin-inline-end: 0.35em;
+}
+
+.rankings-change[data-direction='up']::before,
+.compare-movement[data-movement='up']::before {
+  content: '\2191' / '';
+}
+
+.rankings-change[data-direction='down']::before,
+.compare-movement[data-movement='down']::before {
+  content: '\2193' / '';
+}
+
+.rankings-change[data-direction='new']::before,
+.compare-movement[data-movement='new']::before {
+  content: '+' / '';
+}
+
+.rankings-change[data-direction='lost']::before,
+.compare-movement[data-movement='gone']::before {
+  content: '\2212' / '';
+}
+
+/* Compare's movement is a pill: 22px, --bg-active when nothing moved. */
+.compare-movement {
+  display: inline-flex;
+  align-items: center;
+  height: var(--h-badge);
+  padding: 0 var(--space-3);
+  border-radius: var(--r-pill);
+  background: var(--bg-active);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.compare-movement[data-movement='up'],
+.compare-movement[data-movement='new'] {
+  background: var(--ok-soft);
+}
+
+.compare-movement[data-movement='down'],
+.compare-movement[data-movement='gone'] {
+  background: var(--danger-soft);
+}
+
 .rankings-change[data-direction='up'],
 .rankings-change[data-direction='new'],
 .compare-movement[data-movement='up'],
@@ -258,14 +319,15 @@
   white-space: nowrap;
 }
 
-/* The rank table's last checked: the date, then the time under it. */
-.rankings-when-line {
-  display: block;
-  font: var(--text-small);
-}
-
+/* The trend only where the sheet has room for it: the chart below a chosen search draws the same positions. */
 .rankings-trend-cell {
   white-space: nowrap;
+}
+
+@container projects (max-width: 900px) {
+  .rankings-table .rankings-trend-cell {
+    display: none;
+  }
 }
 
 .rankings-trend {
@@ -291,17 +353,83 @@
   cursor: help;
 }
 
-/* A search's series, and Compare's pickers: --bg-surface cards at --r-md with --e-ring (1px less
-   padding: the transparent border is the edge forced colours draw). */
+/* A chosen search, in the row below its own: as wide as the card, whatever the table's width. */
+.rankings-table .rankings-series-row > td {
+  padding: 0;
+}
+
 .rankings-series {
+  position: sticky;
+  inset-inline-start: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
+  width: 100cqi;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+/* The position chart: hairline grid, the site --accent over the competitors' --text-muted, each named
+   where it ends. */
+.rankings-chart-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.rankings-chart {
+  display: block;
+}
+
+.rankings-chart-grid {
+  stroke: var(--divider);
+}
+
+.rankings-chart-text {
+  fill: var(--text-muted);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rankings-chart-line {
+  fill: var(--text-muted);
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.rankings-chart-line[data-role='site'] {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.rankings-chart-line circle {
+  stroke: var(--bg-surface);
+  stroke-width: 1.5;
+}
+
+.rankings-chart-end {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-muted);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+}
+
+.rankings-chart-host {
+  overflow: hidden;
+  color: var(--text);
+  font: var(--text-small);
+  letter-spacing: 0;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rankings-series-head {
@@ -319,23 +447,38 @@
   overflow-wrap: anywhere;
 }
 
+/* Compare's pickers: a card like the table's, one search over two of its readings (two searches: each
+   over its own). */
 .compare-pickers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--space-4);
-}
-
-.compare-picker {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0;
-  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  padding: calc(var(--space-4) - 1px);
   border: 1px solid transparent;
   border-radius: var(--r-md);
   background: var(--bg-surface);
   box-shadow: var(--e-ring);
+}
+
+.compare-pickers > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.compare-pickers > .compare-date {
+  grid-column: auto;
+}
+
+/* Two searches: each beside its own reading. */
+.compare-pickers[data-two='true'] > .compare-search {
+  grid-column: auto;
+}
+
+.compare-pickers-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
 
 .compare-actions {
@@ -363,6 +506,7 @@
 }
 
 .compare-side dt {
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -371,9 +515,28 @@
   overflow-wrap: anywhere;
 }
 
-.compare-site {
+/* The headline: how the site moved, over the search and its two times. */
+.compare-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.compare-headline {
   margin: 0;
-  font-weight: 600;
+  font: var(--text-heading);
+}
+
+.compare-when,
+.compare-sides {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.compare-table th[scope='row'] {
+  overflow-wrap: anywhere;
 }
 
 /* "Your site", "Competitor": an --accent-soft pill in --text-micro. */
@@ -388,6 +551,10 @@
 
 .compare-row[data-role='site'] {
   background: var(--accent-soft);
+}
+
+.compare-row[data-role='site'] th {
+  font-weight: 600;
 }
 
 /* Star and sort, Settings, tags and Bulk add (Phase 10 Task 7) ------------------------------------

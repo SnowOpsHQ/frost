@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { DATA_CHECK_REFUSAL_MESSAGES, DATA_CHECK_TEXT, DATA_PROVIDER_LABELS, DATA_SPEND_NOTE } from '@app/specs/data-sources.spec';
 // Type-only from the Zod schema (its schemas must stay out of this bundle: strict Trusted Types).
 import type { DataCheckPlan, DataCheckProjectAnswer } from '@app/specs/data-sources.schema';
@@ -9,7 +9,9 @@ import {
   RANK_VIEW_TEXT,
   type RankCsvKind,
   type RankRange,
+  type RankPoint,
   type RankSeriesAnswer,
+  type RankSeriesCompetitor,
   type RankTableAnswer,
   type RankTableRow,
 } from '@app/specs/rankings.spec';
@@ -19,10 +21,12 @@ import { rankingsActions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { dataSourcesActions } from '../../settings-data-sources-actions';
 import {
+  CHART_GEOMETRY,
   copyCsvText,
   emptyStates,
   historyNote,
   noReadingsText,
+  positionChart,
   rangeOptions,
   rankRowView,
   rankTableInput,
@@ -42,11 +46,11 @@ import '../../rankings.css';
 import { lastOpenedProject, openProjects } from './projects-sheet';
 
 // A project's Rankings view (Phase 10 Task 6; acceptance `rankings.feature.md`, The views): the rank
-// table of its tracked searches over a range and a tag, the history note, the empty states, Copy CSV
-// and Save CSV… (main writes the clipboard and asks for the file), and one search's series with "Open
-// this result page"; with no site set, a button to the project's Settings (Task 7). Everything from a
-// reading (queries, URLs, domains) is React text in a `<bdi>`; the trend is an SVG polyline drawn from
-// numbers (`trendPoints`); no inline styles (strict CSP).
+// table of its tracked searches over a range and a tag, the history note, the empty states, Export… (main
+// writes the clipboard and asks for the file), and one search opened straight below its row: its position
+// chart, its readings and "Open this result page"; with no site set, a button to the project's Settings
+// (Task 7). Everything from a reading (queries, URLs, domains) is React text in a `<bdi>`; the trend and
+// the chart are SVG drawn from numbers (`trendPoints`, `positionChart`); no inline styles (strict CSP).
 // Phase 12 Task 4 (`projects.feature.md`, Checking searches via a data API): "Check via API", shown only
 // while main's `dataSources.checkPlan` is anything but `unavailable` (the legal gate: as shipped, never),
 // enabled only when it is `ready` (else disabled with the reason), and asking first in the view ("This
@@ -192,6 +196,9 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
   );
 }
 
+/** The columns set from the right, as numbers. */
+const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['Position', 'Change', 'Best']);
+
 /** The trend of a row's points: an inline SVG from numbers only. */
 function Trend({ row }: { readonly row: RankTableRow }) {
   const trend = trendPoints(row.points);
@@ -205,6 +212,60 @@ function Trend({ row }: { readonly row: RankTableRow }) {
         <circle key={index} className="rankings-trend-dot" cx={dot.x} cy={dot.y} r={1.8} />
       ))}
     </svg>
+  );
+}
+
+/** The position chart: the site and its competitors by time, 1 at the top, each line named where it ends. */
+function PositionChart({ points, competitors, siteHost }: { readonly points: readonly RankPoint[]; readonly competitors: readonly RankSeriesCompetitor[]; readonly siteHost: string | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element === null || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setWidth(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const chart = positionChart(points, competitors, siteHost, width);
+  if (chart === null) return <p className="projects-empty">{RANK_VIEW_TEXT.nothingToDraw}</p>;
+  return (
+    <div className="rankings-chart-box" ref={box}>
+      <svg className="rankings-chart" data-testid="rankings-chart" width={chart.width} height={chart.height} role="img" aria-label={chart.label}>
+        {chart.yTicks.map((tick) => (
+          <g key={tick.position}>
+            <line className="rankings-chart-grid" x1={chart.left} x2={chart.right} y1={tick.y} y2={tick.y} />
+            <text className="rankings-chart-text" x={chart.left - 8} y={tick.y} textAnchor="end" dominantBaseline="central">
+              {tick.position}
+            </text>
+          </g>
+        ))}
+        {chart.times.map((time) => (
+          <text key={time.anchor} className="rankings-chart-text" x={time.x} y={chart.timeY} textAnchor={time.anchor}>
+            {time.label}
+          </text>
+        ))}
+        {/* The site last: its line is over a competitor's where they cross. */}
+        {[...chart.lines].reverse().map((line) => (
+          <g key={`${line.role} ${line.host}`} className="rankings-chart-line" data-testid="rankings-chart-line" data-role={line.role} data-host={line.host}>
+            {line.segments.map((segment, index) => (
+              <polyline key={index} points={segment} fill="none" />
+            ))}
+            {line.dots.map((dot, index) => (
+              <circle key={index} cx={dot.x} cy={dot.y} r={4} />
+            ))}
+            <foreignObject x={chart.labelX} y={line.labelY} width={chart.labelWidth} height={CHART_GEOMETRY.labelHeight}>
+              <div className="rankings-chart-end">
+                <Text value={line.host} className="rankings-chart-host" />
+                <span>{line.caption}</span>
+              </div>
+            </foreignObject>
+          </g>
+        ))}
+      </svg>
+      {points.length === 1 ? <p className="projects-note">{RANK_VIEW_TEXT.oneReading}</p> : null}
+    </div>
   );
 }
 
@@ -239,37 +300,25 @@ function RankRowItem({
         >
           <Text value={view.search} />
         </button>
+        <span className="rankings-detail">
+          <Text value={view.detail} />
+          {view.filters !== '' ? <Text value={view.filters} className="rankings-filters" /> : null}
+          {view.tags.map((tag) => (
+            <Text key={tag} value={tag} className="rankings-tag" />
+          ))}
+        </span>
         {view.alsoIn !== '' ? <span className="rankings-also-in">{view.alsoIn}</span> : null}
       </th>
-      <td className="rankings-engine" title={isolatedTooltip(view.engine)}>
-        <Text value={view.engine} />
-      </td>
-      <td className="rankings-locale">
-        <Text value={view.locale} />
-      </td>
-      <td className="rankings-device">{view.device}</td>
-      <td className="rankings-filters">
-        <Text value={view.filters} />
-      </td>
-      <td className="rankings-tags">
-        {view.tags.map((tag) => (
-          <Text key={tag} value={tag} className="rankings-tag" />
-        ))}
-      </td>
       <td className="rankings-number rankings-position" data-testid="rankings-position">
         <span data-testid="rankings-position-value">{view.position}</span>
-        {view.source !== '' ? (
-          <span className="rankings-also-in" data-testid="rankings-source">
-            {view.source}
-          </span>
-        ) : null}
       </td>
-      <td className="rankings-number rankings-change" data-direction={view.direction}>
-        {view.change}
+      <td className="rankings-number">
+        <span className="rankings-change" data-direction={view.direction}>
+          {view.change}
+        </span>
       </td>
-      <td className="rankings-number">{view.best}</td>
-      <td className="rankings-trend-cell">
-        <Trend row={row} />
+      <td className="rankings-number">
+        {view.best}
         {view.capped !== null ? (
           <span className="rankings-capped" data-testid="rankings-capped" title={view.capped}>
             <span aria-hidden="true">*</span>
@@ -277,12 +326,16 @@ function RankRowItem({
           </span>
         ) : null}
       </td>
-      <td className="rankings-when" title={view.lastChecked}>
-        {view.lastCheckedLines.map((line, index) => (
-          <span key={index} className="rankings-when-line">
-            {line}
+      <td className="rankings-trend-cell">
+        <Trend row={row} />
+      </td>
+      <td className="rankings-when">
+        {view.lastChecked}
+        {view.source !== '' ? (
+          <span className="rankings-also-in" data-testid="rankings-source">
+            {view.source}
           </span>
-        ))}
+        ) : null}
       </td>
       {view.competitors.map((competitor) => (
         <td key={competitor.host} className="rankings-number" data-competitor={competitor.host}>
@@ -293,13 +346,14 @@ function RankRowItem({
   );
 }
 
-/** One search's series: date, position and URL per reading, newest first, and "Open this result page". */
+/** One search opened: its position chart, then date, position, source and URL per reading, newest first, and "Open this result page". */
 function Series({
   id,
   projectId,
   row,
   range,
   url,
+  siteHost,
   busy,
   onOpenUrl,
   onClose,
@@ -309,6 +363,7 @@ function Series({
   readonly row: RankTableRow;
   readonly range: RankRange;
   readonly url: string | null;
+  readonly siteHost: string | null;
   readonly busy: boolean;
   readonly onOpenUrl: (url: string) => void;
   readonly onClose: () => void;
@@ -332,7 +387,7 @@ function Series({
     <section className="rankings-series" id={id} data-testid="rankings-series-view" data-capped={capped ? 'true' : undefined} aria-label={`History of ${summary}`}>
       <div className="rankings-series-head">
         <h4 className="rankings-series-title">
-          <Text value={summary} />
+          {RANK_VIEW_TEXT.positionOverTime}
           {capped ? (
             <span className="rankings-capped" data-testid="rankings-series-capped" title={RANK_VIEW_TEXT.capped}>
               <span aria-hidden="true">*</span>
@@ -349,6 +404,9 @@ function Series({
       </div>
       {problem !== null ? <p className="projects-empty">{problem}</p> : null}
       {answer?.status === 'ok' && points.length === 0 ? <p className="projects-empty">{RANK_VIEW_TEXT.seriesEmpty}</p> : null}
+      {points.length > 0 ? (
+        <PositionChart points={answer?.status === 'ok' ? answer.points : []} competitors={answer?.status === 'ok' ? answer.competitors : []} siteHost={siteHost} />
+      ) : null}
       {points.length > 0 ? (
         <table className="rankings-table rankings-series-table">
           <thead>
@@ -408,6 +466,7 @@ export function Rankings({
   const [answer, setAnswer] = useState<RankTableAnswer | null | undefined>(undefined);
   const [selected, setSelected] = useState<string | null>(null);
   const [kind, setKind] = useState<RankCsvKind>('table');
+  const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   /** Each row's open button, so closing the series gives focus back to the row it was opened from. */
   const openButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -444,7 +503,6 @@ export function Rankings({
   const competitors = ok?.competitors ?? [];
   const states = ok ? emptyStates({ site: ok.site, rows }) : [];
   const note = ok ? historyNote(ok.retention) : null;
-  const selectedRow = rows.find((row) => row.searchKey === selected) ?? null;
   const problem = answer === undefined ? null : rankingsRefusalText(answer);
   const seriesId = `${id}-series`;
   const closeSeries = () => {
@@ -477,32 +535,34 @@ export function Rankings({
           </select>
         </label>
         <span className="rankings-toolbar-gap" />
-        <label className="projects-field projects-profile">
-          <span>Export</span>
-          <select className="projects-select" data-testid="rankings-export-kind" value={kind} onChange={(event) => setKind(event.target.value as RankCsvKind)}>
-            {RANK_CSV_KINDS.map((option) => (
-              <option key={option} value={option}>
-                {RANK_VIEW_TEXT.exportKinds[option]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className="projects-small-button" data-testid="rankings-copy-csv" disabled={ok === null || exporting} onClick={() => void exportCsv(false)}>
-          Copy CSV
-        </button>
-        <button type="button" className="projects-small-button" data-testid="rankings-save-csv" disabled={ok === null || exporting} onClick={() => void exportCsv(true)}>
-          Save CSV…
-        </button>
         {apiCheck.button}
+        <button type="button" className="projects-small-button" data-testid="rankings-export" aria-expanded={exportOpen} aria-controls={exportOpen ? `${id}-export` : undefined} disabled={ok === null} onClick={() => setExportOpen((open) => !open)}>
+          {RANK_VIEW_TEXT.exportOpen}
+        </button>
       </div>
+      {exportOpen ? (
+        <div className="rankings-toolbar rankings-export" id={`${id}-export`} role="group" aria-label="Export">
+          <label className="projects-field projects-profile">
+            <span>Export</span>
+            <select className="projects-select" data-testid="rankings-export-kind" value={kind} onChange={(event) => setKind(event.target.value as RankCsvKind)}>
+              {RANK_CSV_KINDS.map((option) => (
+                <option key={option} value={option}>
+                  {RANK_VIEW_TEXT.exportKinds[option]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="projects-small-button" data-testid="rankings-copy-csv" disabled={ok === null || exporting} onClick={() => void exportCsv(false)}>
+            Copy CSV
+          </button>
+          <button type="button" className="projects-small-button" data-testid="rankings-save-csv" disabled={ok === null || exporting} onClick={() => void exportCsv(true)}>
+            Save CSV…
+          </button>
+        </div>
+      ) : null}
       {apiCheck.note}
       {apiCheck.panel}
 
-      {note !== null ? (
-        <p className="projects-note" data-testid="rankings-history-note" data-limited={note.limited ? 'true' : undefined}>
-          {note.text}
-        </p>
-      ) : null}
       {problem !== null ? (
         <p className="projects-empty" data-testid="rankings-refused">
           {problem}
@@ -537,50 +597,54 @@ export function Rankings({
             <thead>
               <tr>
                 {RANK_TABLE_COLUMNS.map((column) => (
-                  <th key={column} scope="col">
+                  <th key={column} scope="col" className={column === 'Trend' ? 'rankings-trend-cell' : NUMBER_COLUMNS.has(column) ? 'rankings-number' : undefined}>
                     {column}
                   </th>
                 ))}
                 {competitors.map((host) => (
-                  <th key={host} scope="col" className="rankings-competitor" data-competitor={host} title={isolatedTooltip(host)}>
+                  <th key={host} scope="col" className="rankings-number rankings-competitor" data-competitor={host} title={isolatedTooltip(host)}>
                     <Text value={host} />
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <RankRowItem
-                  key={row.searchKey}
-                  row={row}
-                  view={rankRowView(row, competitors)}
-                  selected={row.searchKey === selected}
-                  seriesId={seriesId}
-                  buttonRef={(element) => {
-                    if (element) openButtons.current.set(row.searchKey, element);
-                    else openButtons.current.delete(row.searchKey);
-                  }}
-                  onOpen={() => setSelected((current) => (current === row.searchKey ? null : row.searchKey))}
-                />
-              ))}
+              {rows.map((row) => {
+                const view = rankRowView(row, competitors);
+                const open = row.searchKey === selected;
+                return (
+                  <Fragment key={row.searchKey}>
+                    <RankRowItem
+                      row={row}
+                      view={view}
+                      selected={open}
+                      seriesId={seriesId}
+                      buttonRef={(element) => {
+                        if (element) openButtons.current.set(row.searchKey, element);
+                        else openButtons.current.delete(row.searchKey);
+                      }}
+                      onOpen={() => setSelected((current) => (current === row.searchKey ? null : row.searchKey))}
+                    />
+                    {open ? (
+                      <tr className="rankings-series-row">
+                        <td colSpan={RANK_TABLE_COLUMNS.length + competitors.length}>
+                          <Series id={seriesId} projectId={projectId} row={row} range={input.range} url={view.url} siteHost={ok?.site?.domain ?? null} busy={busy} onOpenUrl={onOpenUrl} onClose={closeSeries} />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
       ) : null}
       {ok?.truncated ? <p className="projects-note">{RANK_VIEW_TEXT.truncated}</p> : null}
-
-      {selectedRow !== null ? (
-        <Series
-          key={selectedRow.searchKey}
-          id={seriesId}
-          projectId={projectId}
-          row={selectedRow}
-          range={input.range}
-          url={rankRowView(selectedRow, []).url}
-          busy={busy}
-          onOpenUrl={onOpenUrl}
-          onClose={closeSeries}
-        />
+      {rows.length > 0 ? <p className="projects-note">{RANK_VIEW_TEXT.lowerIsBetter}</p> : null}
+      {note !== null ? (
+        <p className="projects-note" data-testid="rankings-history-note" data-limited={note.limited ? 'true' : undefined}>
+          {note.text}
+        </p>
       ) : null}
     </section>
   );

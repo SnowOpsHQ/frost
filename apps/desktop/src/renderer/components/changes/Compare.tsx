@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { RANK_VIEW_TEXT, rankLabel, type CompareAnswer, type RankTableRow, type ReadingDate } from '@app/specs/rankings.spec';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { RANK_VIEW_TEXT, compareHeadline, type CompareAnswer, type CompareMovement, type RankTableRow, type ReadingDate } from '@app/specs/rankings.spec';
 import { rankingsActions } from '../../ipc';
 import { rankCheckShown } from '../../projects-view';
-import { compareFeatureRows, compareProblem, compareSideLabel, compareViewRows, defaultComparePicks, noReadingsText, rankingsRefusalText, readingDateOptions, searchSummary } from '../../rankings-view';
+import { compareFeatureRows, compareProblem, compareSideLabel, compareViewRows, defaultComparePicks, formatWhenRange, inTimeOrder, movementCounts, noReadingsText, rankingsRefusalText, readingDateOptions, searchSummary } from '../../rankings-view';
+import { Chip, ChipGroup } from '../Chips';
 import '../../rankings.css';
 
-// A project's Compare view (Phase 10 Task 6; acceptance `rankings.feature.md`, The views): two pickers,
-// A and B, each a tracked search and a date of it, and the two readings side by side: the site's
-// position on each, every domain's place and movement (the site and competitors marked) and the SERP
-// features on each page. Everything from a reading is React text in a `<bdi>`; no inline styles.
+// A project's Compare view (Phase 10 Task 6; acceptance `rankings.feature.md`, The views): two readings
+// side by side, the result first (how the site moved in one line, every domain's place and movement
+// filtered by chips, the SERP features on each page) and the pickers under it: one search and two of its
+// readings, or two different searches (then nothing "moved": each side says its own search). Everything
+// from a reading is React text in a `<bdi>`; no inline styles.
 
 function Text({ value, className }: { readonly value: string; readonly className?: string }) {
   return (
@@ -56,152 +58,190 @@ function pickFor(current: string | null, dates: readonly ReadingDate[], first: s
   return current !== null && dates.some((date) => date.readingId === current) ? current : first;
 }
 
-function Picker({
-  side,
-  searches,
-  searchKey,
-  dates,
-  readingId,
-  onSearch,
-  onDate,
-}: {
-  readonly side: Side;
-  readonly searches: readonly RankTableRow[];
-  readonly searchKey: string | null;
-  readonly dates: DatesState;
-  readonly readingId: string | null;
-  readonly onSearch: (key: string) => void;
-  readonly onDate: (readingId: string) => void;
-}) {
-  const name = side.toUpperCase();
+function SearchSelect({ side, label, searches, searchKey, onSearch }: { readonly side: Side; readonly label: string; readonly searches: readonly RankTableRow[]; readonly searchKey: string | null; readonly onSearch: (key: string) => void }) {
   return (
-    <fieldset className="compare-picker" data-testid={`compare-picker-${side}`}>
-      <legend className="retention-legend">{name}</legend>
-      <label className="projects-field">
-        <span>Search</span>
-        <select className="projects-select" data-testid={`compare-search-${side}`} aria-label={`Search ${name}`} value={searchKey ?? ''} disabled={searches.length === 0} onChange={(event) => onSearch(event.target.value)}>
-          {searches.map((row) => (
-            <option key={row.searchKey} value={row.searchKey}>
-              {searchSummary(row.params)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="projects-field">
-        <span>Date</span>
-        <select className="projects-select" data-testid={`compare-date-${side}`} aria-label={`Date ${name}`} value={readingId ?? ''} disabled={!dates.dates || dates.dates.length === 0} onChange={(event) => onDate(event.target.value)}>
-          {(dates.dates ?? []).length === 0 ? <option value="">{dates.dates === undefined ? 'Reading…' : (dates.problem ?? RANK_VIEW_TEXT.compareNoDates)}</option> : null}
-          {readingDateOptions(dates.dates ?? []).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {dates.problem !== null ? (
-        <p className="projects-empty" data-testid={`compare-dates-refused-${side}`}>
-          {dates.problem}
-        </p>
-      ) : null}
-    </fieldset>
+    <label className="projects-field compare-search">
+      <span>{label}</span>
+      <select className="projects-select" data-testid={`compare-search-${side}`} value={searchKey ?? ''} disabled={searches.length === 0} onChange={(event) => onSearch(event.target.value)}>
+        {searches.map((row) => (
+          <option key={row.searchKey} value={row.searchKey}>
+            {searchSummary(row.params)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
-function Result({ answer }: { readonly answer: CompareAnswer | null }) {
+function DateSelect({ side, label, dates, readingId, onDate }: { readonly side: Side; readonly label: string; readonly dates: DatesState; readonly readingId: string | null; readonly onDate: (readingId: string) => void }) {
+  return (
+    <label className="projects-field compare-date">
+      <span>{label}</span>
+      <select className="projects-select" data-testid={`compare-date-${side}`} value={readingId ?? ''} disabled={!dates.dates || dates.dates.length === 0} onChange={(event) => onDate(event.target.value)}>
+        {(dates.dates ?? []).length === 0 ? <option value="">{dates.dates === undefined ? 'Reading…' : (dates.problem ?? RANK_VIEW_TEXT.compareNoDates)}</option> : null}
+        {readingDateOptions(dates.dates ?? []).map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function DatesProblem({ side, dates }: { readonly side: Side; readonly dates: DatesState }) {
+  if (dates.problem === null) return null;
+  return (
+    <p className="projects-empty" data-testid={`compare-dates-refused-${side}`}>
+      {dates.problem}
+    </p>
+  );
+}
+
+/** A comparison, and whether both sides are the same tracked search (only then is it one moment before the other). */
+interface Shown {
+  readonly answer: CompareAnswer | null;
+  readonly sameSearch: boolean;
+}
+
+function Result({ answer, sameSearch }: Shown) {
+  const [movement, setMovement] = useState<CompareMovement | null>(null);
   const problem = rankingsRefusalText(answer);
   if (answer === null || answer.status !== 'ok') return <p className="projects-empty">{problem}</p>;
   const { comparison } = answer;
-  const sides = { a: compareSideLabel(comparison.a), b: compareSideLabel(comparison.b) };
+  const names = RANK_VIEW_TEXT.compareSides;
+  const columns = sameSearch ? { a: names.before, b: names.after } : { a: names.first, b: names.second };
   const rows = compareViewRows(comparison);
+  const movements = movementCounts(rows);
+  // A movement this result does not have (chosen on the one before) filters nothing.
+  const filter = movements.some((item) => item.movement === movement) ? movement : null;
   const features = compareFeatureRows(comparison);
+  const a = compareSideLabel(comparison.a);
+  const b = compareSideLabel(comparison.b);
   return (
     <div className="compare-result" data-testid="compare-result">
-      <dl className="compare-sides">
-        {(['a', 'b'] as const).map((side) => (
-          <div key={side} className="compare-side" data-side={side} data-status={sides[side].status}>
-            <dt>{side.toUpperCase()}</dt>
-            <dd>
-              <Text value={sides[side].search} />
-              <span className="rankings-muted"> · {sides[side].when}</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {comparison.site !== null ? (
-        <p className="compare-site" data-testid="compare-site">
-          {RANK_VIEW_TEXT.siteRole}: A {rankLabel(comparison.site.a)} · B {rankLabel(comparison.site.b)}
-        </p>
-      ) : (
-        <p className="rankings-notice">{RANK_VIEW_TEXT.noSite}</p>
-      )}
-      {rows.length > 0 ? (
-        <div className="rankings-table-wrap">
-          <table className="rankings-table compare-table">
-            <thead>
-              <tr>
-                <th scope="col">Domain</th>
-                <th scope="col">A</th>
-                <th scope="col">B</th>
-                <th scope="col">Movement</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.domain} className="compare-row" data-testid="compare-row" data-domain={row.domain} data-movement={row.movement} data-role={row.role ?? undefined}>
-                  <th scope="row">
-                    <Text value={row.domain} />
-                    {row.roleLabel !== '' ? <span className="compare-role">{row.roleLabel}</span> : null}
-                  </th>
-                  <td className="rankings-number">{row.a}</td>
-                  <td className="rankings-number">{row.b}</td>
-                  <td className="compare-movement" data-movement={row.movement}>
-                    {row.movementLabel}
-                  </td>
-                </tr>
+      <div className="compare-head">
+        <h4 className="compare-headline" data-testid="compare-headline">
+          {compareHeadline(comparison.site, sameSearch)}
+        </h4>
+        {sameSearch ? (
+          <p className="compare-when">
+            <Text value={comparison.b.params === null ? a.search : b.search} />, {formatWhenRange(comparison.a.at, comparison.b.at)}
+          </p>
+        ) : (
+          <>
+            <dl className="compare-sides">
+              {([['a', a], ['b', b]] as const).map(([side, label]) => (
+                <div key={side} className="compare-side" data-side={side} data-status={label.status}>
+                  <dt>{columns[side]}</dt>
+                  <dd>
+                    <Text value={label.search} />, {label.when}
+                  </dd>
+                </div>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </dl>
+            <p className="projects-note" data-testid="compare-different">
+              {RANK_VIEW_TEXT.compareDifferentNote}
+            </p>
+          </>
+        )}
+      </div>
+      {comparison.site === null ? <p className="rankings-notice">{RANK_VIEW_TEXT.noSite}</p> : null}
+      {rows.length > 0 ? (
+        <>
+          <ChipGroup label="Movement">
+            <Chip pressed={filter === null} count={String(rows.length)} data-testid="compare-filter" onClick={() => setMovement(null)}>
+              {RANK_VIEW_TEXT.compareAll}
+            </Chip>
+            {movements.map((item) => (
+              <Chip key={item.movement} pressed={filter === item.movement} count={String(item.count)} data-testid="compare-filter" data-movement={item.movement} onClick={() => setMovement(item.movement)}>
+                {item.label}
+              </Chip>
+            ))}
+          </ChipGroup>
+          <div className="rankings-table-wrap">
+            <table className="rankings-table compare-table">
+              <thead>
+                <tr>
+                  <th scope="col">Domain</th>
+                  <th scope="col" className="rankings-number">
+                    {columns.a}
+                  </th>
+                  <th scope="col" className="rankings-number">
+                    {columns.b}
+                  </th>
+                  <th scope="col">Movement</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows
+                  .filter((row) => filter === null || row.movement === filter)
+                  .map((row) => (
+                    <tr key={row.domain} className="compare-row" data-testid="compare-row" data-domain={row.domain} data-movement={row.movement} data-role={row.role ?? undefined}>
+                      <th scope="row">
+                        <Text value={row.domain} />
+                        {row.roleLabel !== '' ? <span className="compare-role">{row.roleLabel}</span> : null}
+                      </th>
+                      <td className="rankings-number">{row.a}</td>
+                      <td className="rankings-number">{row.b}</td>
+                      <td>
+                        <span className="compare-movement" data-movement={row.movement}>
+                          {row.movementLabel}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : (
         <p className="projects-empty">No organic results on either page.</p>
       )}
       {comparison.truncated ? <p className="projects-note">{RANK_VIEW_TEXT.compareTruncated}</p> : null}
       {features.length > 0 ? (
-        <table className="rankings-table compare-features">
-          <thead>
-            <tr>
-              <th scope="col">SERP feature</th>
-              <th scope="col">A</th>
-              <th scope="col">B</th>
-            </tr>
-          </thead>
-          <tbody>
-            {features.map((feature) => (
-              <tr key={feature.type} data-testid="compare-feature" data-feature={feature.type}>
-                <th scope="row">{feature.label}</th>
-                <td>{feature.a}</td>
-                <td>{feature.b}</td>
+        <div className="rankings-table-wrap">
+          <table className="rankings-table compare-features">
+            <thead>
+              <tr>
+                <th scope="col">SERP feature</th>
+                <th scope="col">{columns.a}</th>
+                <th scope="col">{columns.b}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {features.map((feature) => (
+                <tr key={feature.type} data-testid="compare-feature" data-feature={feature.type}>
+                  <th scope="row">{feature.label}</th>
+                  <td>{feature.a}</td>
+                  <td>{feature.b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </div>
   );
 }
 
 export function Compare({ projectId, refreshKey }: { readonly projectId: string; readonly refreshKey: unknown }) {
+  const id = useId();
   const [searches, setSearches] = useState<readonly RankTableRow[] | undefined>(undefined);
   const [tableProblem, setTableProblem] = useState<string | null>(null);
   const [searchA, setSearchA] = useState<string | null>(null);
   const [searchB, setSearchB] = useState<string | null>(null);
   const [pickA, setPickA] = useState<string | null>(null);
   const [pickB, setPickB] = useState<string | null>(null);
-  const [answer, setAnswer] = useState<CompareAnswer | null | undefined>(undefined);
+  /** Two different searches are being compared (else one search and two of its readings). */
+  const [two, setTwo] = useState(false);
+  const [shown, setShown] = useState<Shown | undefined>(undefined);
   const [comparing, setComparing] = useState(false);
   /** The picks as they are now, for an answer that arrives after they changed. */
   const picks = useRef({ a: pickA, b: pickB });
   picks.current = { a: pickA, b: pickB };
+  /** The view's first pair was compared, or the user chose something: from then on only Compare compares. */
+  const started = useRef(false);
 
   // The tracked searches (the rows do not depend on the range: the shortest is the lightest read). A
   // refresh that fails keeps the list shown and says why.
@@ -240,31 +280,59 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
     if (listB === undefined) return;
     setPickB((current) => (listB === null ? null : pickFor(current, listB, defaultComparePicks(listB).b)));
   }, [listB]);
-  // A new pick: the old result no longer says what is picked.
-  useEffect(() => setAnswer(undefined), [pickA, pickB]);
 
   const problem = compareProblem(pickA, pickB);
   const compare = async () => {
     if (pickA === null || pickB === null || problem !== null) return;
-    const asked = { a: pickA, b: pickB };
+    started.current = true;
+    const asked = shared ? inTimeOrder(pickA, pickB, listA ?? []) : { a: pickA, b: pickB };
+    // Before is the earlier reading, whichever way round they were picked.
+    setPickA(asked.a);
+    setPickB(asked.b);
+    picks.current = asked;
     setComparing(true);
     try {
       const next = await rankingsActions.compare(projectId, asked.a, asked.b);
       // The picks moved on while it was read: that answer is not of what is picked now.
-      if (picks.current.a === asked.a && picks.current.b === asked.b) setAnswer(next);
+      if (picks.current.a === asked.a && picks.current.b === asked.b) setShown({ answer: next, sameSearch: shared });
     } finally {
       setComparing(false);
     }
   };
+  // The view opens on its first pair already compared.
+  const compareFirst = useEffectEvent(() => {
+    if (!started.current) void compare();
+  });
+  useEffect(() => {
+    if (problem === null) compareFirst();
+  }, [problem]);
+
   const choose = (side: Side, key: string) => {
-    if (side === 'a') {
+    started.current = true;
+    if (side === 'a' || !two) {
       setSearchA(key);
       setPickA(null);
-    } else {
+    }
+    if (side === 'b' || !two) {
       setSearchB(key);
       setPickB(null);
     }
   };
+  const chooseDate = (side: Side, readingId: string) => {
+    started.current = true;
+    (side === 'a' ? setPickA : setPickB)(readingId);
+  };
+  const switchMode = () => {
+    started.current = true;
+    setTwo(!two);
+    // Back to one search: the first one's, on both sides.
+    if (two && searchA !== searchB) {
+      setSearchB(searchA);
+      setPickA(null);
+      setPickB(null);
+    }
+  };
+  const names = RANK_VIEW_TEXT.compareSides;
 
   return (
     <section className="compare" data-testid="compare-view" aria-label="Compare searches">
@@ -274,17 +342,29 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
         </p>
       ) : null}
       {tableProblem === null && searches !== undefined && searches.length === 0 ? <p className="rankings-notice">{noReadingsText(rankCheckShown())}</p> : null}
-      <div className="compare-pickers">
-        <Picker side="a" searches={searches ?? []} searchKey={searchA} dates={datesA} readingId={pickA} onSearch={(key) => choose('a', key)} onDate={setPickA} />
-        <Picker side="b" searches={searches ?? []} searchKey={searchB} dates={datesB} readingId={pickB} onSearch={(key) => choose('b', key)} onDate={setPickB} />
-      </div>
-      <div className="compare-actions">
-        <button type="button" className="panel-button panel-button-primary" data-testid="compare-run" disabled={problem !== null || comparing} onClick={() => void compare()}>
-          <span>Compare</span>
-        </button>
-        {problem !== null && searches && searches.length > 0 ? <p className="projects-note">{problem}</p> : null}
-      </div>
-      {answer !== undefined ? <Result answer={answer} /> : null}
+      {shown !== undefined ? <Result answer={shown.answer} sameSearch={shown.sameSearch} /> : null}
+      <section className="compare-pickers" data-testid="compare-pickers" data-two={two ? 'true' : undefined} aria-labelledby={`${id}-other`}>
+        <div className="compare-pickers-head">
+          <h4 className="rankings-series-title" id={`${id}-other`}>
+            {RANK_VIEW_TEXT.compareOther}
+          </h4>
+          <button type="button" className="projects-link-button" data-testid="compare-mode" disabled={(searches ?? []).length < 2} onClick={switchMode}>
+            {two ? RANK_VIEW_TEXT.compareOneSearch : RANK_VIEW_TEXT.compareDifferentSearch}
+          </button>
+        </div>
+        <SearchSelect side="a" label={two ? names.first : 'Search'} searches={searches ?? []} searchKey={searchA} onSearch={(key) => choose('a', key)} />
+        <DateSelect side="a" label={two ? names.firstReading : names.before} dates={datesA} readingId={pickA} onDate={(readingId) => chooseDate('a', readingId)} />
+        {two ? <SearchSelect side="b" label={names.second} searches={searches ?? []} searchKey={searchB} onSearch={(key) => choose('b', key)} /> : null}
+        <DateSelect side="b" label={two ? names.secondReading : names.after} dates={datesB} readingId={pickB} onDate={(readingId) => chooseDate('b', readingId)} />
+        <DatesProblem side="a" dates={datesA} />
+        {shared ? null : <DatesProblem side="b" dates={datesB} />}
+        <div className="compare-actions">
+          <button type="button" className="panel-button panel-button-primary" data-testid="compare-run" disabled={problem !== null || comparing} onClick={() => void compare()}>
+            <span>Compare</span>
+          </button>
+          {problem !== null && searches && searches.length > 0 ? <p className="projects-note">{problem}</p> : null}
+        </div>
+      </section>
     </section>
   );
 }

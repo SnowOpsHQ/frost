@@ -349,6 +349,26 @@ export function changeLabel(change: RankRow['change']): string {
 }
 
 /**
+ * The Compare view's headline: how the site itself moved between two readings of one search (`site` a
+ * before, b after), from the two stored points only. "Up" and "down" need a position on both sides; with
+ * two different searches (`sameSearch` false) nothing moved, so it only says where the site is in each.
+ */
+export function compareHeadline(site: { readonly a: RankPoint; readonly b: RankPoint } | null, sameSearch: boolean): string {
+  if (site === null) return sameSearch ? 'What moved between two readings' : 'Two searches side by side';
+  const [a, b] = [rankLabel(site.a), rankLabel(site.b)];
+  if (!sameSearch) return `Your site: ${a} in the first search, ${b} in the second`;
+  const [before, after] = [site.a.outcome, site.b.outcome];
+  if (before === 'ranked' && after === 'ranked' && site.a.position !== null && site.b.position !== null && site.a.page === site.b.page) {
+    const change = site.a.position - site.b.position;
+    return change === 0 ? `Your site stayed at ${b}` : `Your site moved ${change > 0 ? 'up' : 'down'} ${Math.abs(change)}, from ${a} to ${b}`;
+  }
+  if (before === 'not-found' && after === 'ranked') return `Your site came into the results at ${b}, from ${a}`;
+  if (before === 'ranked' && after === 'not-found') return `Your site dropped out of the results, from ${a} to ${b}`;
+  if (before === 'not-found' && after === 'not-found') return 'Your site is in neither reading';
+  return `Your site: ${a} before, ${b} after`;
+}
+
+/**
  * The rankings view's note on how far back history goes (Decision 15: a reading lives as long as its
  * capture), by the project's retention mode (`{n}` its value), and on whose view a position is.
  */
@@ -543,9 +563,13 @@ export const DEFAULT_RANK_RANGE: RankRange = '30d';
 
 /**
  * The rank table's columns, in order (the view's header; one more per competitor, named by its
- * domain, after them). Not the CSV's (`RANK_CSV_COLUMNS`).
+ * domain, after them). The search's cell also names its engine, locale, device, filters and tags. Not
+ * the CSV's (`RANK_CSV_COLUMNS`).
  */
-export const RANK_TABLE_COLUMNS = ['Search', 'Engine', 'Locale', 'Device', 'Filters', 'Tags', 'Position', 'Change', 'Best', 'Trend', 'Last checked'] as const;
+export const RANK_TABLE_COLUMNS = ['Search', 'Position', 'Change', 'Best', 'Trend', 'Last checked'] as const;
+
+/** How a tracked search's position changed, in words (`{n}`: places; `up` is closer to 1). */
+export const RANK_CHANGE_LABELS = { up: 'Up {n}', down: 'Down {n}', same: 'Same', new: 'New', lost: 'Lost' } as const;
 
 /** How a domain moved, as the Compare view says it (`{n}`: places). */
 export const COMPARE_MOVEMENT_LABELS: Readonly<Record<CompareMovement, string>> = {
@@ -570,13 +594,26 @@ export const RANK_VIEW_TEXT = {
   noReading: 'Never',
   openResultPage: 'Open this result page',
   seriesEmpty: 'No readings of this search in this range.',
+  /** Said under the rank table: which way is better, in words. */
+  lowerIsBetter: 'Position 1 is the top of the results: a lower number is better.',
+  positionOverTime: 'Position over time',
+  oneReading: 'One reading so far: a line needs two.',
+  nothingToDraw: 'None of these readings has a position to draw.',
+  exportOpen: 'Export…',
   alsoIn: 'Also in',
   copied: 'Copied {n} rows as CSV.',
   notCopied: 'Nothing was copied.',
   saved: 'Saved {n} rows as CSV.',
   saveCancelled: 'Nothing was saved.',
   exportKinds: { table: 'The table as shown', history: 'Every reading' },
-  compareNeedsTwo: 'Choose a search and a date on each side.',
+  compareNeedsTwo: 'Choose a search and two of its readings.',
+  compareOther: 'Compare other readings',
+  compareDifferentSearch: 'Compare with a different search',
+  compareOneSearch: 'Compare two readings of one search',
+  /** Two different searches are side by side: nothing between them happened over time. */
+  compareDifferentNote: 'These are two different searches: a difference between them is not a change over time.',
+  compareSides: { before: 'Before', after: 'After', first: 'First search', second: 'Second search', firstReading: 'First reading', secondReading: 'Second reading' },
+  compareAll: 'All',
   compareNoDates: 'This search has no readings yet.',
   compareSame: 'Choose two different readings.',
   compareTruncated: `Showing the first ${RANK_LIMITS.maxRows} domains; your site and competitors are always listed.`,
