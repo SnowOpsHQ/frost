@@ -72,7 +72,11 @@
   font: var(--text-mono);
 }
 
+/* Its label wraps where the sheet is narrow. */
 .panel-button.crawl-options-button {
+  height: auto;
+  min-height: var(--h-control);
+  text-align: start;
   border-radius: var(--r-sm);
   font-weight: 400;
 }

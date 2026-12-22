@@ -151,3 +151,6 @@ After `ai-search.feature.md`'s ai-search-agent-call-approved-end-to-end, in the 
   no approval card; one `POST /v1/responses` with `aiSearchRequestBody` and the user's key; the answer
   shown ("Asked here") and `aiAnswers.list` holds both, newest first. No key is in the log, the page or
   main's answers.
+- **Scenario: ai-answers-narrow-window** — in the smallest window beside a dock each question stands over
+  its engine and position (the sources column is left out), still a table with named columns and rows, and
+  the sheet does not scroll sideways.

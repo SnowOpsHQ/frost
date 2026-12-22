@@ -512,27 +512,78 @@
   }
 }
 
-/* The sheet beside open docks: an answer over its sources; narrower still, the position says the sources. */
+/* The sheet beside open docks: an answer over its sources. */
 @container ai-answers (width < 640px) {
   .ai-answer {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
+/* Narrower still: a row is its question over its engine and position (which says the sources too), so the
+   columns' heads name nothing here; asking is the sheet's last part, not over the answers. It is still a
+   table to a screen reader. */
 @container ai-answers (width < 520px) {
+  .ai-answers-table,
+  .ai-answers-table tbody,
+  .ai-answers-table .ai-answers-row-open,
+  .ai-answers-table .ai-answers-row-open > td {
+    display: block;
+  }
+
+  .ai-answers-table {
+    position: relative;
+  }
+
+  .ai-answers-table thead {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
   .ai-answers-table .ai-answers-sources {
     display: none;
   }
 
-  .ai-answers-table thead > tr > :nth-child(2) {
-    width: 112px;
+  .ai-answers-row-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
   }
 
-  .ai-answers-table thead > tr > :nth-child(4) {
-    width: 92px;
+  .ai-answers-row-main + .ai-answers-row-main,
+  .ai-answers-row-open + .ai-answers-row-main {
+    border-top: 1px solid var(--divider);
+  }
+
+  .ai-answers-table tr.ai-answers-row-main > * {
+    height: auto;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .ai-answers-row-main > th {
+    grid-column: 1 / 3;
+  }
+
+  .ai-answers-table .ai-answers-chevron {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .ai-answers-table .ai-answers-position {
+    grid-column: 2 / 4;
+    text-align: end;
   }
 
   .ai-answers-engine {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ai-answers-foot {
+    position: static;
   }
 }

@@ -404,3 +404,21 @@ test('screenshot-editor-one-sheet-at-a-time', async () => {
     await expect(editor).toHaveCount(0);
   }
 });
+
+test('screenshot-editor-narrow-window', async () => {
+  if ((await gallery().count()) === 0) await shoot('viewport');
+  await gallery().first().getByTestId('screenshot-edit').click();
+  const editor = page.getByTestId('screenshot-editor');
+  await expect(editor).toBeVisible();
+  const size = { width: 664, height: 800 };
+  await app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.setContentSize(s.width, s.height), size);
+  // A tiling window manager keeps its own size, so lay the chrome out at this one (visual.e2e.ts).
+  if (!process.env['CI']) await page.setViewportSize(size);
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(size.width);
+  // The smallest window beside the SEO Sheet: the hint on its own line, nothing past the sheet's edge.
+  const save = (await page.getByTestId('screenshot-editor-save').boundingBox())!;
+  const hint = (await editor.getByText('the original stays as it is').boundingBox())!;
+  expect(hint.y).toBeGreaterThanOrEqual(save.y + save.height);
+  expect(hint.height).toBeLessThan(40);
+  expect(await editor.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});

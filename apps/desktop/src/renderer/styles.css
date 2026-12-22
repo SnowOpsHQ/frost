@@ -11379,7 +11379,9 @@ input {
   flex-direction: column;
   gap: var(--space-3);
   width: min(1200px, 100%);
+  min-width: 0;
   min-height: 0;
+  container: shot-editor / inline-size;
   padding: var(--space-5) var(--space-5) var(--space-6);
 }
 
@@ -11407,6 +11409,23 @@ input {
   flex: none;
 }
 
+/* Beside an open dock in a small window: the line goes under the title, Save and Close. */
+@container shot-editor (width < 480px) {
+  .shot-editor-head {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .shot-editor-title {
+    flex: 1 1 0;
+  }
+
+  .shot-editor-line {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
 .shot-editor-tools {
   display: flex;
   flex-wrap: wrap;
@@ -11415,7 +11434,7 @@ input {
 }
 
 .shot-editor-tool-group {
-  width: 260px;
+  width: min(260px, 100%);
 }
 
 .shot-editor-swatches {

@@ -223,3 +223,24 @@ test('ai-answers-agent-and-view-end-to-end', async () => {
     expect(JSON.stringify(list)).not.toContain(key);
   }
 });
+
+test('ai-answers-narrow-window', async () => {
+  // The smallest window beside a dock: each question over its engine and position, still a table.
+  const size = { width: 664, height: 800 };
+  await app!.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.setContentSize(s.width, s.height), size);
+  // A tiling window manager keeps its own size, so lay the chrome out at this one (visual.e2e.ts).
+  if (!process.env['CI']) await page.setViewportSize(size);
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(size.width);
+  const width = await view().evaluate((el) => el.clientWidth);
+  expect(width).toBeLessThan(520);
+  const row = page.getByTestId('ai-answers-row').first();
+  const pick = (await page.getByTestId('ai-answers-pick').first().boundingBox())!;
+  const position = (await page.getByTestId('ai-answers-position').first().boundingBox())!;
+  expect(pick.width).toBeGreaterThan(width * 0.6);
+  expect(position.y).toBeGreaterThanOrEqual(pick.y + pick.height);
+  await expect(view().getByRole('table')).toHaveCount(1);
+  await expect(row).toHaveRole('row');
+  await expect(row.getByRole('rowheader')).toHaveCount(1);
+  await expect(view().getByRole('columnheader')).toHaveCount(3);
+  expect(await page.locator('.help-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
