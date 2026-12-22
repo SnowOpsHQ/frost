@@ -23,6 +23,9 @@ vi.mock('../agent-actions', () => ({
   agentActions: new Proxy({}, { get: (_target, name: string) => actions[name] ?? vi.fn(async () => true) }),
 }));
 vi.mock('../ipc', () => ({ ipc: {} }));
+// A script's events aren't trusted: a step that presses Allow says its press is a person's.
+const seam = vi.hoisted(() => ({ trusted: false }));
+vi.mock('../trusted-event', () => ({ isTrustedEvent: () => seam.trusted }));
 const { AgentPanel } = await import('../components/agent/AgentPanel');
 const { AgentToggle } = await import('../components/agent/AgentToggle');
 const { useAgentPanel } = await import('../components/agent/useAgentPanel');
@@ -61,6 +64,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const name of Object.keys(actions)) delete actions[name];
+  seam.trusted = false;
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
@@ -630,9 +634,14 @@ test('agent-held-escape-denies-one-request', async () => {
   expect(answers).toEqual([[third, 'deny']]);
   const fourth = next();
   act(() => void vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS));
+  seam.trusted = true;
   click('agent-allow-once');
+  expect(answers).toEqual([[fourth, 'allow-once']]);
   keyDown(card(), { key: 'Escape' });
-  expect(answers.at(-1)).toEqual([fourth, 'deny']);
+  expect(answers).toEqual([
+    [fourth, 'allow-once'],
+    [fourth, 'deny'],
+  ]);
 });
 
 test('agent-held-key-presses-nothing-new', () => {
