@@ -67,13 +67,19 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
   const asked = engineToAsk(view, engine);
   // The options name the engine only (a long label was cut); the caveat its label carries shows beside the select.
   const caveat = engineCaveat(asked);
+  // The engine named can no longer be asked: its question goes for good, and Ask asks afresh.
+  const named = confirming?.engine ?? null;
+  const gone = named !== null && view !== null && !view.engines.some((entry) => entry.engine === named && entry.usable);
+  useEffect(() => {
+    if (gone) setConfirming(null);
+  }, [gone]);
   // After the frame's own focus (its heading): parents' effects run after their children's.
   useEffect(() => {
     if (focusSeq === null || !visible || focused.current === focusSeq) return;
     focused.current = focusSeq;
     queueMicrotask(() => input.current?.focus());
   }, [focusSeq, visible]);
-  const send = async (named: AiSearchEngine | null) => {
+  const send = async (to: AiSearchEngine | null) => {
     setConfirming(null);
     // Send goes with its question: focus waits on Ask (busy, it asks nothing) for what comes back.
     ask.current?.focus();
@@ -81,7 +87,7 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
     const waits = focusWaits();
     setBusy(true);
     say(null);
-    const answer = await aiAnswersActions.run(named === null ? { query } : { query, engine: named });
+    const answer = await aiAnswersActions.run(to === null ? { query } : { query, engine: to });
     setBusy(false);
     if (answer?.status === 'ok') onAnswer(answer.answer, waits());
     else say(runAnswerText(answer), waits());
@@ -140,7 +146,7 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
       <p className="ai-answers-note" id={noteId} data-testid="ai-answers-ask-note">
         {control.note}
       </p>
-      {confirming !== null && !control.disabled ? (
+      {confirming !== null && !gone && !control.disabled ? (
         <div className="ai-answers-confirm ai-answers-confirm-box" role="group" aria-label={TEXT.send} data-testid="ai-answers-confirm">
           <p className="ai-answers-note">
             Send “<bdi dir="auto">{query}</bdi>” to {confirming.engine === null ? TEXT.defaultEngineChoice : engineLabel(confirming.engine)}? {TEXT.costNote}
@@ -338,7 +344,8 @@ function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; 
   );
 }
 
-const NOTHING_UNREAD = { settings: false, list: false, answer: false };
+/** `list`: from its start, so the rows there may be old; `more`: only what comes after them. */
+const NOTHING_UNREAD = { settings: false, list: false, more: false, answer: false };
 
 type SheetProps = HelpSheetProps & { readonly tab: (HelpSheetProps['tab'] & { readonly url?: string }) | undefined };
 
@@ -400,7 +407,7 @@ function OpenAiAnswers({ tab, historySeq, onOpen, request }: SheetProps & Pick<R
     const [nextView, page] = await Promise.all([aiAnswersActions.view(), aiAnswersActions.list({ limit: AI_ANSWERS_LIMITS.defaultPageSize })]);
     // A failed read keeps what was read before, and says so.
     if (nextView !== null) setView(nextView);
-    setUnread((was) => ({ ...was, settings: nextView === null, list: page === null }));
+    setUnread((was) => ({ ...was, settings: nextView === null, list: page === null, more: false }));
     setListRead((was) => ({ ever: was.ever || page !== null, failed: page === null }));
     if (page === null) return;
     setRows(page.rows);
@@ -461,7 +468,7 @@ function OpenAiAnswers({ tab, historySeq, onOpen, request }: SheetProps & Pick<R
     if (last === undefined) return;
     const waits = focusWaits();
     const page = await aiAnswersActions.list({ beforeId: last.id, limit: AI_ANSWERS_LIMITS.defaultPageSize });
-    setUnread((was) => ({ ...was, list: page === null }));
+    setUnread((was) => ({ ...was, more: page === null }));
     if (page === null) return;
     const drawn = answers.current?.querySelectorAll('.ai-answers-pick').length ?? 0;
     const waiting = waits();
@@ -508,7 +515,7 @@ function OpenAiAnswers({ tab, historySeq, onOpen, request }: SheetProps & Pick<R
   // The last answer, while it is not in the list (not kept, or newer than the list), has a row of its own on top.
   const unlisted = latest !== null && (latest.id === null || latest.id > (rows[0]?.id ?? 0)) ? latest : null;
   if (unlisted !== null) table.unshift({ id: unlisted.id, query: unlisted.query, engine: unlisted.engine, createdAt: unlisted.createdAt, hosts: citationRows(unlisted.citations, null).map((row) => row.host) });
-  const said = [status, unread.list && TEXT.listUnread, unread.settings && TEXT.settingsUnread, unread.answer && TEXT.answerUnread].filter(Boolean).join(' ');
+  const said = [status, (unread.list || unread.more) && TEXT.listUnread, unread.settings && TEXT.settingsUnread, unread.answer && TEXT.answerUnread].filter(Boolean).join(' ');
   const toggle = (id: number | null, isOpen: boolean) => {
     if (isOpen) setShown(null);
     else if (unlisted !== null && unlisted.id === id) setShown(unlisted);

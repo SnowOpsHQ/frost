@@ -746,6 +746,23 @@ describe('the AI answers sheet', () => {
     expect(ipcMock.run).toHaveBeenLastCalledWith({ query: 'green tea', engine: 'perplexity' });
   });
 
+  test('ai-answers-question-goes-with-its-engine', async () => {
+    const engines = view(true).engines.map((entry) => (entry.engine === 'chatgpt' ? { ...entry, hasKey: true, usable: true } : entry));
+    await show(view(true, { engines, defaultEngine: 'perplexity' }), 'ask');
+    await act(async () => type(q<HTMLInputElement>('ai-answers-query')!, 'green tea'));
+    await act(async () => q('ai-answers-ask')!.click());
+    // The engine named is switched off while the question waits; another still answers.
+    const off = engines.map((entry) => (entry.engine === 'perplexity' ? { ...entry, via: 'off' as const, usable: false } : entry));
+    ipcMock.view.current = view(true, { engines: off, defaultEngine: 'perplexity' });
+    await act(async () => q('ai-answers-refresh')!.click());
+    expect(q('ai-answers-confirm')).toBeNull();
+    // On again, it does not come back by itself: Ask asks afresh.
+    ipcMock.view.current = view(true, { engines, defaultEngine: 'perplexity' });
+    await act(async () => q('ai-answers-refresh')!.click());
+    expect(q('ai-answers-confirm')).toBeNull();
+    expect(ipcMock.run).not.toHaveBeenCalled();
+  });
+
   test('ai-answers-late-answer-goes-with-the-sheet', async () => {
     let answer: (value: unknown) => void = () => undefined;
     ipcMock.run.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
@@ -783,6 +800,29 @@ describe('the AI answers sheet', () => {
     ipcMock.view.current = view();
     await refresh();
     expect(said()).toBe('');
+    // More read after a failed refresh does not answer for the rows already there; a failed Show more says so, and
+    // marks none of them.
+    const first = { rows: [{ ...SUMMARY, id: 9 }], more: true, total: 3 };
+    ipcMock.list.mockResolvedValue(first);
+    await refresh();
+    ipcMock.list.mockResolvedValue(null);
+    await refresh();
+    ipcMock.list.mockResolvedValue({ rows: [{ ...SUMMARY, id: 8 }], more: true, total: 3 });
+    await act(async () => q('ai-answers-more')!.click());
+    expect(said()).toBe(AI_ANSWERS_VIEW_TEXT.listUnread);
+    expect(q('ai-answers-list-stale')).not.toBeNull();
+    ipcMock.list.mockResolvedValue(first);
+    await refresh();
+    ipcMock.list.mockResolvedValue(null);
+    await act(async () => q('ai-answers-more')!.click());
+    expect(said()).toBe(AI_ANSWERS_VIEW_TEXT.listUnread);
+    expect(q('ai-answers-list-stale')).toBeNull();
+    ipcMock.list.mockResolvedValue({ rows: [SUMMARY], more: false, total: 1 });
+    await act(async () => q('ai-answers-more')!.click());
+    expect(said()).toBe('');
+    await refresh();
+    // The refreshes closed the answer that was open: it was not in their lists.
+    await act(async () => q('ai-answers-pick')!.click());
     // What an action said stays beside a failed read, and after it clears.
     ipcMock.list.mockResolvedValue(null);
     await act(async () => q('ai-answer-delete')!.click());
