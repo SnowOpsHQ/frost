@@ -374,4 +374,6 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   long unbroken words, Japanese and Arabic text, markup and long addresses in every value, its links and
   accessibility checked: Links, Images, Social, Schema, Indexability, Page Speed, Compliance and
   JavaScript, every row open, never scroll sideways and cut no text but a one-line page value (which
-  ends in an ellipsis) at the panel's default, narrowest and widest width.
+  ends in an ellipsis) at the panel's default, narrowest and widest width. A short value
+  (`Not set`, a header's value) is never the one that is cut, and a finding's facts never sit in a
+  column a few letters wide.

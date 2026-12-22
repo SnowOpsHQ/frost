@@ -913,6 +913,10 @@ div:not([hidden]) + div > .social-kind {
   margin: var(--space-3) 0 0;
 }
 
+.seo-schema .seo-node-issues + .seo-raw-error {
+  margin-top: var(--space-3);
+}
+
 /* Name, value: the names' column is as wide as the longest, up to two fifths. */
 .schema-fields {
   display: grid;
@@ -1510,6 +1514,38 @@ summary.step-head:focus-visible {
 
 .security-fix {
   margin-top: var(--space-3);
+}
+
+/* In a narrow panel a host's name takes a line of its own, its party, requests and size the next. */
+@container seo-panel (width < 330px) {
+  .seo-speed-hosts > .seo-speed-host {
+    grid-template-columns: minmax(0, 1fr) 30px 60px;
+    row-gap: var(--space-1);
+  }
+
+  .seo-speed-hosts .seo-page-text {
+    grid-column: 1 / -1;
+  }
+
+  .seo-speed-hosts .seo-speed-flag {
+    justify-self: start;
+  }
+}
+
+/* Under a header's name, note and state: the row's whole width, not its first column. */
+.seo-sec-header > .security-fix {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.security-fix > .security-fix-facts {
+  margin: 0 0 var(--space-2);
+}
+
+/* A label beside its value while both have room, else over it. */
+.security-fix-facts > .seo-fact {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 88px), 1fr));
+  gap: 0 var(--space-3);
 }
 
 .security-fix-title {

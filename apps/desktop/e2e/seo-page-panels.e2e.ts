@@ -57,11 +57,21 @@ async function cut(): Promise<string[]> {
   return (await cutText(body())).filter((line) => !/^\w+\.\S*(seo-page-text|seo-ellipsis|seo-hreflang-code|cut-|visually-hidden)/.test(line));
 }
 
+/** Values with no room: a short one that is cut all the same, or a finding's fact in a column of a few letters. */
+async function squeezed(): Promise<string[]> {
+  return body().evaluate((root) => {
+    const short = [...root.querySelectorAll<HTMLElement>('.seo-page-text')].filter((text) => (text.textContent ?? '').length <= 20 && (text.scrollWidth > text.clientWidth + 1 || text.scrollHeight > text.clientHeight + 1) && text.clientWidth > 0 && getComputedStyle(text).display !== 'inline');
+    const narrow = [...root.querySelectorAll<HTMLElement>('.seo-fact dd')].filter((value) => value.clientWidth > 0 && value.clientWidth < 88);
+    return [...short, ...narrow].map((el) => `${el.className || el.tagName}: ${el.textContent}`);
+  });
+}
+
 /** Runs what each panel only shows on request, and opens a row. */
-async function fill(panel: string): Promise<void> {
+async function fill(panel: string, first: boolean): Promise<void> {
   if (panel === 'links') {
     const checks = page.getByTestId('seo-link-checks');
-    if ((await checks.getAttribute('data-status')) !== 'done') await page.getByTestId('seo-link-checks-start').click();
+    // Checked at the first width; a panel opened again says "idle" until main has answered with that run.
+    if (first) await page.getByTestId('seo-link-checks-start').click();
     await expect(checks).toHaveAttribute('data-status', 'done', { timeout: 30_000 });
     await page.locator('.links-open').first().click();
   }
@@ -129,10 +139,11 @@ test('page-panels-hold-long-text', async () => {
     for (const panel of ['links', 'images', 'social', 'schema', 'indexability', 'speed', 'compliance', 'javascript']) {
       await railItem(panel).click();
       await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', panel);
-      await fill(panel);
+      await fill(panel, key === null);
       await openAll();
       await expect.configure({ soft: true }).poll(() => sidewaysScroll(body()), { message: `${panel} at its ${width}: no sideways scroll` }).toBe(0);
       expect.soft(await cut(), `${panel} at its ${width}: nothing cut`).toEqual([]);
+      expect.soft(await squeezed(), `${panel} at its ${width}: every short value has room`).toEqual([]);
       if (SHOTS) await shoot(`${panel}-${width}`);
     }
   }
