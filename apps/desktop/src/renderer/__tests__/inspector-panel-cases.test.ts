@@ -8,7 +8,7 @@ import { tabAt } from './search-panels-fixtures';
 
 type Asked<I, A> = { readonly input: I; readonly answer: (value: A) => void; readonly fail: (reason: unknown) => void };
 type At = { path: NodePath; tag: string | null; docToken: string | null; offset: number };
-const main = vi.hoisted(() => ({ children: [] as unknown[], node: [] as unknown[], search: [] as unknown[], source: [] as unknown[], pick: [] as unknown[] }));
+const main = vi.hoisted(() => ({ children: [] as unknown[], node: [] as unknown[], search: [] as unknown[], source: [] as unknown[], pick: [] as unknown[], copy: [] as unknown[] }));
 vi.mock('../ipc', () => {
   const kept = (list: unknown[]) => (input: unknown) => {
     const asked = later<unknown>();
@@ -28,7 +28,7 @@ vi.mock('../ipc', () => {
         cancelPick: { mutate: done },
         highlight: { mutate: done },
         clear: { mutate: done },
-        copySource: { mutate: done },
+        copySource: { mutate: kept(main.copy) },
       },
     },
   };
@@ -316,6 +316,27 @@ test('inspector-reveal-leaves-a-moved-focus', async () => {
   await say(nodes.at(-1)!, nodeOf('h1', 'x'));
   expect(row('1.0.0')!.getAttribute('aria-selected')).toBe('true');
   expect(focused()).toBe(elsewhere());
+});
+
+test('inspector-copy-answers-for-its-reading', async () => {
+  const source = (ref: number): InspectorSourceAnswer => ({ status: 'ok', docToken: 'one', kind: 'rendered', ref, text: `<p>${ref}</p>`, truncated: false }) as InspectorSourceAnswer;
+  await opened([rowOf(0, 'p')]);
+  await press(all('[data-testid="inspector-view"]').find((button) => button.dataset.view === 'rendered'));
+  await say(sources.at(-1)!, source(1));
+  await press(one('inspector-copy-source'));
+  // The source is read again before the copy ends: it was the last reading that was copied.
+  await press(one('inspector-read-source'));
+  await say(sources.at(-1)!, source(2));
+  await act(async () => (main.copy.at(-1) as Asked<unknown, unknown>).answer({ status: 'copied' }));
+  expect(one('inspector-source-status')!.textContent).toBe('');
+  await press(one('inspector-copy-source'));
+  await act(async () => (main.copy.at(-1) as Asked<unknown, unknown>).answer({ status: 'copied' }));
+  expect(one('inspector-source-status')!.textContent).toBe(INSPECTOR_LABELS.sourceCopied);
+  // A copy refused because the page changed says so, also over the reading that follows.
+  await press(one('inspector-copy-source'));
+  await act(async () => (main.copy.at(-1) as Asked<unknown, unknown>).answer({ status: 'refused', reason: 'stale' }));
+  await say(sources.at(-1)!, source(3));
+  expect(one('inspector-source-status')!.textContent).toBe(INSPECTOR_LABELS.sourceChanged);
 });
 
 test('inspector-source-of-the-address-shown', async () => {

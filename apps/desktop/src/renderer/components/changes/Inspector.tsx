@@ -979,7 +979,10 @@ function SourceView({ tabId, kind, source, onReadAgain }: { readonly tabId: numb
   }, [listing]);
   const [find, setFind] = useState('');
   const [at, setAt] = useState<number | null>(null);
-  const [copied, setCopied] = useState('');
+  /** What the last Copy answered: of the reading `of`, or (`null`) that the reading is not the page's any more. */
+  const [copied, setCopied] = useState<{ readonly of: number | null; readonly text: string } | null>(null);
+  const shownRef = useRef<number | null>(null);
+  shownRef.current = source?.status === 'ok' ? source.ref : null;
   const listRef = useRef<HTMLOListElement | null>(null);
   const matches = useMemo(() => (listing === null ? [] : findRows(text ?? '', listing.rows, find)), [text, listing, find]);
   const current = at === null || matches.length === 0 ? null : matches[Math.min(at, matches.length - 1)]!;
@@ -1000,10 +1003,14 @@ function SourceView({ tabId, kind, source, onReadAgain }: { readonly tabId: numb
   /** Copy source: main writes the text it answered under this view's `ref`; if the page changed since, the source is read again. */
   const copy = async (): Promise<void> => {
     if (source === null || source.status !== 'ok') return;
-    setCopied('');
-    const answer = await ipc.inspector.copySource.mutate({ tabId, docToken: source.token, kind, ref: source.ref }).catch(() => null);
-    setCopied(answer === null ? sourceMessage(null) : answer.status === 'copied' ? INSPECTOR_LABELS.sourceCopied : sourceMessage(answer));
-    if (answer !== null && answer.status === 'refused' && answer.reason === 'stale') onReadAgain();
+    setCopied(null);
+    const { ref } = source;
+    const answer = await ipc.inspector.copySource.mutate({ tabId, docToken: source.token, kind, ref }).catch(() => null);
+    // Another reading is shown by now: this is not its answer.
+    if (shownRef.current !== ref) return;
+    const stale = answer !== null && answer.status === 'refused' && answer.reason === 'stale';
+    setCopied({ of: stale ? null : ref, text: answer?.status === 'copied' ? INSPECTOR_LABELS.sourceCopied : sourceMessage(answer) });
+    if (stale) onReadAgain();
   };
 
   return (
@@ -1018,7 +1025,7 @@ function SourceView({ tabId, kind, source, onReadAgain }: { readonly tabId: numb
         </button>
       </div>
       <p className="changes-status" role="status" aria-live="polite" data-testid="inspector-source-status">
-        {copied}
+        {copied !== null && (copied.of === null || copied.of === shownRef.current) ? copied.text : ''}
       </p>
       {source === null || source.status === 'loading' ? (
         <p className="changes-note">{INSPECTOR_LABELS.loading}</p>

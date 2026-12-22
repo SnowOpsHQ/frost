@@ -311,6 +311,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `inspector-changed-row-shows-one-reading`: a row read again differently takes its details away until they are read.
 - `inspector-pick-leaves-a-focus-moved-while-picking`: focus moved during a pick stays; else it goes to the row, the
   second time too.
+- `inspector-copy-answers-for-its-reading`: a copy that ends after the source was read again says nothing of the new
+  reading; one refused as stale says why the source is read again.
 - `inspector-source-of-the-address-shown`: a source read for the address before does not replace the one shown;
   "Read again" keeps the focus while it reads.
 

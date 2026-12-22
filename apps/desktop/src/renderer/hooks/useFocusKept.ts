@@ -6,6 +6,18 @@ import { useEffect, useRef, type RefObject } from 'react';
 // this puts it where `to` says. Focus the user has moved stays: only focus that fell is caught.
 
 /**
+ * Where the focus is as an operation starts. The answer, asked when it ends, says whether the operation may take it:
+ * the user has left it there, or its control went away and it fell to the page's body.
+ */
+export function focusFrom(): () => boolean {
+  const from = document.activeElement;
+  return () => {
+    const now = document.activeElement;
+    return now === from || now === null || now === document.body;
+  };
+}
+
+/**
  * `to`: what takes focus from a control that is gone or disabled, given the nearest element around it that is
  * still there (`null`: nothing does).
  */

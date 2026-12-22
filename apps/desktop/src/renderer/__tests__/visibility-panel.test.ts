@@ -125,6 +125,15 @@ panelCases('visibility', {
     expect(text()).not.toContain('could not start');
     await say(run(2, 'running', {}, 'https://tea.example/other'));
     expect(focused()).toBe(one('visibility-stop'));
+    // On one page: a press refused after a later one started says nothing of it.
+    const first = later<boolean>();
+    await say(run(3, 'done', {}, 'https://tea.example/other'));
+    main.run.mockReturnValue(first.promise);
+    await press(one('visibility-run'));
+    main.run.mockResolvedValue(true);
+    await press(one('visibility-run'));
+    await act(async () => first.answer(false));
+    expect(text()).not.toContain('could not start');
   },
   'navigation-while-waiting': async () => {
     await show(tabAt(PAGE));

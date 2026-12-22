@@ -232,6 +232,16 @@ it lands on is filed under that page's own search key).
   such a search is tracked by capturing it into a project.
 - **Keyboard.** Every field is a labelled `<select>`; Escape closes the editor and gives focus back
   to Edit search.
+- **What ends says so of what it was started on** (`focusFrom`): the projects' list, and Edit search after an
+  Apply, take the focus only from where it was at the start; an Apply that ends after its editor closed closes
+  nothing, and one that fails after other settings were chosen says nothing; "saved" names the project it was
+  saved to once another is chosen; a model that finishes downloading classifies the query asked last.
+- Projects that cannot be read are said, with **Retry**: never "Create a project first".
+
+### Tools (`apps/desktop/src/renderer/__tests__/serp-editor.test.ts`, `query-intent.test.ts`)
+- **Scenario: track-takes-the-focus-it-was-opened-with**, **track-says-which-project-it-saved-to**,
+  **track-says-when-projects-cannot-be-read**, **apply-leaves-what-was-done-since**,
+  **query-intent-enabled-asks-the-query-shown**: as above.
 
 ### View model (`apps/desktop/src/renderer/__tests__/serp-editor-view.test.ts`)
 - **Scenario: editor-fields-per-engine** — Google: domain, country, language, time, results per page

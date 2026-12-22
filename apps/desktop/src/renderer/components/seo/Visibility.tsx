@@ -260,6 +260,8 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
   const run = useRef<HTMLButtonElement>(null);
   /** The page whose Run was just pressed here: its result comes into view once there is one. */
   const pressed = useRef<string | null>(null);
+  /** Which press of Run is the last: an earlier one that ends later says nothing. */
+  const presses = useRef(0);
   const refused = refusedPage === page;
   const onWebPage = isWebUrl(tab.url) && tab.error === null && !tab.crashed;
   const running = probes?.status === 'running';
@@ -270,8 +272,9 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
   useEffect(() => {
     if (!shown || !running || pressed.current !== page) return;
     pressed.current = null;
+    if (document.activeElement !== run.current) return;
     summary.current?.closest('section')?.scrollIntoView({ block: 'start' });
-    if (document.activeElement === run.current) stop.current?.focus({ preventScroll: true });
+    stop.current?.focus({ preventScroll: true });
   }, [shown, running, page]);
   const status = !onWebPage ? 'Probes run on web pages (http and https) only.' : refused ? 'The probes could not start on this tab.' : probes ? probeSummary(probes) : 'Looking for a run of this page…';
   return (
@@ -294,10 +297,10 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
               if (running) return;
               setRefusedPage(null);
               pressed.current = page;
+              const press = ++presses.current;
               void serpActions.runProbes(tab.id).then((started) => {
-                if (started) return;
-                // Not another run's, pressed since.
-                if (pressed.current === page) pressed.current = null;
+                if (started || press !== presses.current) return;
+                pressed.current = null;
                 setRefusedPage(page);
               });
             }}
@@ -330,9 +333,7 @@ export function QueryIntent() {
   // Only the latest query's answer is shown: an earlier one that answers late is dropped.
   const seq = useRef(0);
   const chip = intentChip(answer);
-  const classify = () => {
-    const query = classifyQueryInput(value);
-    if (query === null) return;
+  const classify = (query: string) => {
     const mine = ++seq.current;
     setAsked(query);
     // The shown answer always belongs to `asked`: the previous query's never shows beside this one.
@@ -341,13 +342,21 @@ export function QueryIntent() {
       if (mine === seq.current) setAnswer(next ?? { state: 'unavailable' });
     });
   };
+  // What the panel shows as a model that was asked for some queries ago finishes downloading.
+  const shown = useRef({ asked, ready: false });
+  shown.current = { asked, ready: chip.kind === 'ready' };
+  const enabled = () => {
+    refreshIntent();
+    if (shown.current.asked !== null && !shown.current.ready) classify(shown.current.asked);
+  };
   return (
     <Section title="Query intent" testId="visibility-intent">
       <form
         className="visibility-query"
         onSubmit={(event) => {
           event.preventDefault();
-          classify();
+          const query = classifyQueryInput(value);
+          if (query !== null) classify(query);
         }}
       >
         <label className="seo-search">
@@ -383,17 +392,11 @@ export function QueryIntent() {
         <div data-testid="visibility-intent-result" data-state={chip.state}>
           <p className="seo-note">{chip.message}</p>
           {chip.enable ? (
-            <EnableIntent
-              testId="visibility-enable-intent"
-              onDone={() => {
-                refreshIntent();
-                classify();
-              }}
-            />
+            <EnableIntent testId="visibility-enable-intent" onDone={enabled} />
           ) : null}
         </div>
       ) : intentState === 'model-missing' ? (
-        <EnableIntent testId="visibility-enable-intent" onDone={refreshIntent} />
+        <EnableIntent testId="visibility-enable-intent" onDone={enabled} />
       ) : (
         <p className="seo-note">Classified on this device; the query never leaves it.</p>
       )}
