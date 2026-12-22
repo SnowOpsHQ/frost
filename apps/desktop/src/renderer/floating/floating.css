@@ -352,9 +352,12 @@ input {
   .find-case[aria-pressed='true'],
   .find-list button[aria-current='true'] {
     border-color: Highlight;
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
+  }
+
+  /* A second line inside, so it isn't told by the hue of its edge alone. */
+  .find-list button[aria-current='true']:where(:not(:focus-visible)) {
+    outline: 1px solid Highlight;
+    outline-offset: -4px;
   }
 
   .find-bar:has(.find-input:focus-visible) {

@@ -124,12 +124,6 @@ export const MAX_COALESCED_REQUESTS = 16;
  * Block and "Not now" only deny, so they are always live.
  */
 export const PROMPT_ARMING_DELAY_MS = 750;
-/**
- * And the pointer must have been on the card for this long before the press: a page's own popup (an open
- * `<select>`, a picture-in-picture window) can lie over the card where neither the card nor main can see it, and
- * go away between the two clicks of a double click.
- */
-export const PROMPT_POINTER_SETTLE_MS = 500;
 
 /**
  * At most this many distinct prompts wait per tab (duplicates coalesce into one); a request beyond

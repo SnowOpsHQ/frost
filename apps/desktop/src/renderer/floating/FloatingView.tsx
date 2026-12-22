@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 // Type-only (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { FloatingState } from '@app/specs/floating-view.schema';
 import type { FloatingLeave } from '@app/specs/floating-view.spec';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { FindPanel } from './FindPanel';
 import { floatingActions } from './ipc';
 import { PermissionCard } from './PermissionCard';
@@ -91,15 +92,9 @@ export function FloatingView() {
     else card.current?.focus();
   }, [entry?.seq]);
 
-  // A request that had the focus is gone: the next one takes it, or Find's field.
-  const asked = prompt?.id;
-  const before = useRef(asked);
-  useEffect(() => {
-    const last = before.current;
-    before.current = asked;
-    if (last === undefined || last === asked || !document.hasFocus() || document.activeElement !== document.body) return;
-    (asked === undefined ? input.current : card.current)?.focus();
-  }, [asked]);
+  // What had the focus is gone. In Find (a sentence), its field takes it; an answered request's goes to the next
+  // one's card, else to Find's field.
+  useFocusKept(content, (near) => (!document.hasFocus() ? null : near.closest('.find-panel') ? input.current : (card.current ?? input.current)));
 
   return (
     <div className="floating" ref={scroller}>

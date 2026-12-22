@@ -1,6 +1,6 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import { FLOATING_VIEW_URL } from '@app/specs/floating-view.spec';
-import { PROMPT_POINTER_SETTLE_MS, type PermissionDecision } from '@app/specs/permissions.spec';
+import type { PermissionDecision } from '@app/specs/permissions.spec';
 import { pageAt } from './harness';
 
 /** What the view's page reported of its card, at its own clock (ms since the epoch). */
@@ -71,14 +71,11 @@ export function floatingHelpers(getApp: () => ElectronApplication) {
       .toBe(0);
   };
 
-  /** Allow as a person gives it: the pointer rests on the card until it is armed, then presses. */
+  /** Allow, pressed once it is armed. */
   const allow = async (): Promise<void> => {
     const view = await request();
-    const button = view.getByTestId('permission-allow');
-    await button.hover();
-    await view.waitForTimeout(PROMPT_POINTER_SETTLE_MS + 100);
     await expect(view.getByTestId('permission-prompt')).toHaveAttribute('data-armed', 'true');
-    await button.click();
+    await view.getByTestId('permission-allow').click();
   };
   const answer = async (decision: PermissionDecision): Promise<void> => {
     if (decision === 'allow') return allow();

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Specs: specs/floating-view.schema.ts (FloatingState), specs/permissions.spec.ts (PROMPT_ARMING_DELAY_MS,
-// PROMPT_POINTER_SETTLE_MS, PERMISSION_ANSWER_NOTES), specs/browser-polish.spec.ts (FIND_*)
+// PERMISSION_ANSWER_NOTES), specs/browser-polish.spec.ts (FIND_*)
 // Acceptance: specs/permissions.feature.md (The card), specs/browser-polish.feature.md (Matches in their sentences),
 // specs/floating-view.feature.md (the view's page)
 import { readFileSync } from 'node:fs';
@@ -10,9 +10,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FIND_IN_FIELD, FIND_PAGE_MOVED, FIND_QUOTES_UNAVAILABLE } from '@app/specs/browser-polish.spec';
 import type { FloatingFind, FloatingPrompt, FloatingState } from '@app/specs/floating-view.schema';
-import { PROMPT_ARMING_DELAY_MS, PROMPT_POINTER_SETTLE_MS } from '@app/specs/permissions.spec';
+import { PROMPT_ARMING_DELAY_MS } from '@app/specs/permissions.spec';
 
-const main = vi.hoisted(() => ({ push: null as ((state: unknown) => void) | null, taken: true, trusted: true }));
+const main = vi.hoisted(() => ({ push: null as ((state: unknown) => void) | null, taken: true as unknown, trusted: true, wait: null as Promise<unknown> | null }));
 const sent = vi.hoisted(() => ({ calls: [] as [string, ...unknown[]][] }));
 vi.mock('../ipc', () => {
   const said =
@@ -30,11 +30,11 @@ vi.mock('../ipc', () => {
       step: said('step'),
       goTo: said('goTo'),
       closeFind: said('closeFind'),
-      answer: said('answer', () => main.taken),
+      answer: said('answer', () => main.wait ?? main.taken),
     },
   };
 });
-vi.mock('../trusted-event', () => ({ isTrustedEvent: () => main.trusted }));
+vi.mock('../../trusted-event', () => ({ isTrustedEvent: () => main.trusted }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.stubGlobal('ResizeObserver', class {
   observe() {}
@@ -77,20 +77,22 @@ const down = (target: Element = get('permission-allow'), init = {}) => pointer('
 const click = (target: Element = get('permission-allow'), init = {}) => pointer('click', target, { detail: 1, ...init });
 const press = (target: Element = get('permission-allow'), init = {}) => {
   down(target, init);
+  pointer('pointerup', target, init);
   click(target, init);
 };
-const key = (type: 'keydown' | 'keyup', name: string, target: Element, repeat = false) => act(() => void target.dispatchEvent(new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, repeat })));
-/** The pointer rests on the card until Allow is armed and may be pressed. */
-const settle = async () => {
-  pointer('pointerover', get('permission-allow'));
-  await wait(PROMPT_ARMING_DELAY_MS);
+/** Down and up on Allow, its click still to come. */
+const downUp = () => {
+  down();
+  pointer('pointerup', get('permission-allow'));
 };
+const key = (type: 'keydown' | 'keypress' | 'keyup', name: string, target: Element, repeat = false) => act(() => void target.dispatchEvent(new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, repeat })));
+const settle = () => wait(PROMPT_ARMING_DELAY_MS);
 
 beforeEach(async () => {
   vi.useFakeTimers();
   sent.calls = [];
   top = 100;
-  Object.assign(main, { push: null, taken: true, trusted: true });
+  Object.assign(main, { push: null, taken: true, trusted: true, wait: null });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ x: 10, y: top, width: 300, height: 36 }) as DOMRect);
   host = document.createElement('div');
   document.body.append(host);
@@ -126,9 +128,9 @@ describe('the card', () => {
     expect(at('permission-not-secure')).toBeNull();
   });
 
+  // What a deliberate press is: `__tests__/deliberate-press.test.ts`. Here, that the card asks it.
   test('allow-waits-until-it-is-armed', async () => {
     await show({ prompt: prompt(), placement: 4 });
-    pointer('pointerover', get('permission-allow'));
     await wait(PROMPT_ARMING_DELAY_MS - 1);
     expect(get('permission-allow').getAttribute('aria-disabled')).toBe('true');
     press();
@@ -137,7 +139,7 @@ describe('the card', () => {
     await wait(PROMPT_ARMING_DELAY_MS - 1);
     expect(get('permission-prompt').dataset.armed).toBe('false');
     press();
-    await wait(PROMPT_ARMING_DELAY_MS);
+    await settle();
     expect(get('permission-prompt').dataset.armed).toBe('true');
     press();
     expect(answers()).toEqual([{ promptId: ID, decision: 'allow', placement: 4 }]);
@@ -146,17 +148,17 @@ describe('the card', () => {
   test('allow-refused-if-the-card-moved', async () => {
     await show({ prompt: prompt() });
     await settle();
-    down();
+    downUp();
     // Between the press and its click, with no event to tell of it.
     top += 1;
     click();
     expect(answers()).toEqual([]);
-    await wait(PROMPT_ARMING_DELAY_MS);
+    await settle();
     vi.stubGlobal('devicePixelRatio', 1.5);
     press();
     expect(answers()).toEqual([]);
     // Looked for while nothing is pressed, too.
-    await wait(PROMPT_ARMING_DELAY_MS);
+    await settle();
     expect(get('permission-prompt').dataset.armed).toBe('true');
     top += 40;
     await wait(100);
@@ -166,58 +168,24 @@ describe('the card', () => {
 
   test('allow-refused-if-the-press-began-too-early', async () => {
     await show({ prompt: prompt() });
-    pointer('pointerover', get('permission-allow'));
     await wait(PROMPT_ARMING_DELAY_MS - 10);
     down();
     await wait(10);
     expect(get('permission-prompt').dataset.armed).toBe('true');
-    click();
-    expect(answers()).toEqual([]);
-    // Down in one armed stretch, up in the next.
-    await wait(PROMPT_ARMING_DELAY_MS);
-    down();
-    top += 5;
-    await wait(100 + PROMPT_ARMING_DELAY_MS);
-    expect(get('permission-prompt').dataset.armed).toBe('true');
+    pointer('pointerup', get('permission-allow'));
     click();
     expect(answers()).toEqual([]);
     // Enter held since before: its repeats don't answer. A key pressed on purpose does.
-    await wait(PROMPT_ARMING_DELAY_MS);
+    await settle();
+    get('permission-allow').focus();
     key('keydown', 'Enter', get('permission-allow'), true);
+    key('keypress', 'Enter', get('permission-allow'), true);
     click(get('permission-allow'), { detail: 0, pointerType: '' });
     expect(answers()).toEqual([]);
-    await wait(PROMPT_ARMING_DELAY_MS);
+    await settle();
     key('keydown', 'Enter', get('permission-allow'));
+    key('keypress', 'Enter', get('permission-allow'));
     click(get('permission-allow'), { detail: 0, pointerType: '' });
-    expect(answers()).toHaveLength(1);
-  });
-
-  test('allow-refused-if-the-pointer-just-arrived', async () => {
-    await show({ prompt: prompt() });
-    await wait(PROMPT_ARMING_DELAY_MS);
-    pointer('pointerover', get('permission-allow'));
-    await wait(PROMPT_POINTER_SETTLE_MS - 1);
-    press();
-    expect(answers()).toEqual([]);
-    // It left (onto a page's own popup over the card, say) and is back for the press only.
-    await wait(PROMPT_ARMING_DELAY_MS);
-    pointer('pointerout', get('permission-allow'), { relatedTarget: null });
-    pointer('pointerover', get('permission-allow'));
-    press();
-    expect(answers()).toEqual([]);
-    await wait(PROMPT_ARMING_DELAY_MS);
-    press();
-    expect(answers()).toHaveLength(1);
-  });
-
-  test('allow-by-touch-takes-a-second-tap', async () => {
-    await show({ prompt: prompt() });
-    await wait(PROMPT_ARMING_DELAY_MS);
-    const touch = { pointerType: 'touch', pointerId: 5 };
-    press(get('permission-allow'), touch);
-    expect(answers()).toEqual([]);
-    await wait(PROMPT_ARMING_DELAY_MS);
-    press(get('permission-allow'), touch);
     expect(answers()).toHaveLength(1);
   });
 
@@ -231,24 +199,11 @@ describe('the card', () => {
         click(get('permission-allow'), { pointerType: '', detail: 0 });
       },
       () => press(get('permission-allow'), { detail: 2 }),
+      // Let go off the button.
       () => {
         down();
-        pointer('mousedown', get('permission-allow'), { button: 2 });
+        pointer('pointerup', get('permission-block'));
         click();
-      },
-      () => {
-        down();
-        pointer('pointercancel', get('permission-allow'));
-        click();
-      },
-      () => {
-        down();
-        act(() => void window.dispatchEvent(new Event('blur')));
-        click();
-      },
-      () => {
-        down();
-        click(get('permission-allow'), { pointerId: 2 });
       },
     ]) {
       await settle();
@@ -264,14 +219,29 @@ describe('the card', () => {
     expect(answers()).toHaveLength(1);
   });
 
+  test('allow-waits-while-the-view-is-hidden', async () => {
+    const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await show({ prompt: prompt() });
+    await settle();
+    expect(get('permission-prompt').dataset.armed).toBe('false');
+    visible.mockReturnValue('visible');
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await wait(PROMPT_ARMING_DELAY_MS - 1);
+    expect(get('permission-prompt').dataset.armed).toBe('false');
+    await wait(1);
+    expect(get('permission-prompt').dataset.armed).toBe('true');
+  });
+
   test('allow-rearms-on-a-new-placement', async () => {
     await show({ prompt: prompt(), placement: 1 });
     await settle();
-    down();
+    downUp();
     await show({ prompt: prompt(), placement: 2 });
     expect(get('permission-prompt').dataset.armed).toBe('false');
     click();
     expect(answers()).toEqual([]);
+    await wait(PROMPT_ARMING_DELAY_MS - 1);
+    expect(get('permission-prompt').dataset.armed).toBe('false');
     // Another request in the same place.
     await wait(PROMPT_ARMING_DELAY_MS);
     const other = '1f8b2f63-3b7e-4b0e-9d43-7f1f0d6f2a11';
@@ -309,6 +279,48 @@ describe('the card', () => {
       give();
       expect(answers()).toEqual([{ promptId: ID, decision, placement: 1 }]);
     }
+    // While an Allow is on its way to main, too (it takes whichever comes first), and nothing is allowed after it.
+    sent.calls = [];
+    main.wait = new Promise(() => {});
+    await show({});
+    await show({ prompt: prompt() });
+    await settle();
+    press();
+    press(get('permission-block'));
+    press(get('permission-dismiss'));
+    press();
+    expect(answers().map((input) => (input as { decision: string }).decision)).toEqual(['allow', 'block']);
+  });
+
+  test('a-press-that-began-before-answers-nothing', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    await show({ prompt: prompt() });
+    get('permission-block').focus();
+    key('keydown', 'Escape', get('permission-block'));
+    expect(answers()).toHaveLength(1);
+    // The next request takes its place, and the focus: on the card, not on an answer.
+    const next = '1f8b2f63-3b7e-4b0e-9d43-7f1f0d6f2a11';
+    await show({ prompt: prompt({ id: next }), find: find({ focusSeq: 0 }) });
+    expect(document.activeElement).toBe(get('permission-prompt'));
+    // Escape held on, Enter or Space held on: not for this one, wherever the focus is.
+    const native = (target: Element, name: string) => {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, repeat: true });
+      act(() => void target.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    for (const target of ['permission-prompt', 'permission-block', 'permission-dismiss']) {
+      get(target).focus();
+      for (const name of ['Escape', 'Enter', ' ']) expect(native(get(target), name), `${name} on ${target}`).toBe(true);
+    }
+    // The second click of a double click began on the last one's answer.
+    press(get('permission-block'), { detail: 2 });
+    // Nor does it close Find.
+    native(get('find-input'), 'Escape');
+    expect(answers()).toHaveLength(1);
+    expect(sent.calls.filter(([name]) => name === 'closeFind')).toEqual([]);
+    // A fresh one answers at once.
+    key('keydown', 'Escape', get('permission-prompt'));
+    expect(answers().at(-1)).toMatchObject({ promptId: next, decision: 'dismiss' });
   });
 });
 
@@ -384,6 +396,16 @@ describe('the find panel', () => {
     await show({ find: find({ list }) });
     expect(document.activeElement).toBe(get('find-input'));
     expect(at('find-match')).not.toBeNull();
+    // A request takes the list away, with the sentence that had the focus.
+    at('find-match')!.focus();
+    await show({ find: find({ list }), prompt: prompt() });
+    expect(document.activeElement).toBe(get('find-input'));
+  });
+
+  test('keys-of-an-input-method-are-its-own', async () => {
+    await show({ find: find() });
+    for (const name of ['Escape', 'Enter']) act(() => void get('find-input').dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, isComposing: true })));
+    expect(sent.calls.filter(([name]) => name === 'closeFind' || name === 'step')).toEqual([]);
   });
 });
 

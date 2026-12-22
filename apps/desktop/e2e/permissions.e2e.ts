@@ -165,7 +165,7 @@ async function expectPrompt(
   await expect(page.getByTestId('permission-announcement')).toContainText(sentence);
 }
 
-/** Answers the shown prompt: Allow as a person does, once it has armed under a pointer that rests on it. */
+/** Allows the shown prompt, once it has armed. */
 const allow = () => answer('allow');
 const block = () => answer('block');
 const dismiss = () => answer('dismiss');

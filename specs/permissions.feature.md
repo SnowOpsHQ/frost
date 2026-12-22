@@ -3,7 +3,7 @@
 Spec: `specs/permissions.spec.ts` (`PROMPTABLE_PERMISSIONS`, `SILENTLY_ALLOWED_PERMISSIONS`,
 `MEDIA_TYPES`, `SITE_PERMISSIONS`, `MEDIA_TYPE_PERMISSION`, `PERMISSION_DECISIONS`,
 `PERMISSION_PROMPT_TIMEOUT_MS`, `MAX_PROMPT_IGNORES`, `MAX_COALESCED_REQUESTS`,
-`PROMPT_ARMING_DELAY_MS`, `PROMPT_POINTER_SETTLE_MS`, `MAX_PENDING_PROMPTS_PER_TAB`, `PERMISSION_ANSWER_NOTES`,
+`PROMPT_ARMING_DELAY_MS`, `MAX_PENDING_PROMPTS_PER_TAB`, `PERMISSION_ANSWER_NOTES`,
 `PERMISSION_PROMPT_ACTIONS`, `PERMISSION_PROMPT_LABELS`, `PERMISSION_PROMPT_EMBEDDED_IN`,
 `FULLSCREEN_NOTICE_MS`, `FULLSCREEN_BANNER_HEIGHT`, `FULLSCREEN_NOTICE_TEXT`, `FULLSCREEN_EXIT_KEY`;
 Zod-free so the chrome can import it) and `specs/browser.spec.ts` (`PermissionPromptSchema`,
@@ -133,17 +133,21 @@ named test.
   in it is "Not now". The chrome announces the same sentence once per request with how to reach it
   (`FLOATING_PROMPT_HINT`). A tab whose request isn't on screen shows a dot in the strip and says so to assistive
   technology: a background tab, and the active one while the card is away. No `style=` attribute, no `innerHTML`.
-- **When Allow counts** (clickjacking). At the press, not before and not since. In the card, Allow is armed only
-  once the card and the button have been in the same place, at the same scale, on a visible page, for
-  `PROMPT_ARMING_DELAY_MS`; any change of request, `placement`, visibility, size or position starts the
-  wait again. A press counts only if the whole of it, from pointer or key down to the click, falls in one armed
-  stretch; if the pointer had been on the card for `PROMPT_POINTER_SETTLE_MS` before it went down (a page's
-  `<select>` popup or picture-in-picture window can lie over the card unseen; a finger, which is nowhere before it goes
-  down, needs an earlier tap instead); if a held key's repeats didn't make
-  it; and if the button is where it was when it armed, measured again at the click. Main then checks the
-  same from its side (`floating-view.feature.md`), so a move of the view its page never hears of refuses it too.
-  An early or refused Allow does nothing, says "Wait a moment" by its look (`aria-disabled`; focus stays), and
-  starts the wait again. Block, "Not now" and Esc only deny: they always work, armed or not.
+- **When Allow counts** (clickjacking). At the press, not before and not since, by the Agent Panel's rule and its
+  code: "What counts as a deliberate press" in `agent-panel.feature.md` (`deliberate-press.ts`,
+  `hooks/useAnswersArmed.ts`), with `PROMPT_ARMING_DELAY_MS` as the wait. Each press is judged by itself; what else
+  is held down doesn't count. Of its own the card adds what only it knows: another `placement` (main's number for where
+  the view stands) starts the wait again and ends any press going on, like a move, and the wait doesn't run while the
+  view's page is hidden. Main then checks the same from its side (`floating-view.feature.md`), so a move of the view
+  its page never hears of refuses it too. An early or refused Allow does nothing, says so by its look
+  (`aria-disabled`; focus stays), and starts the wait again.
+- **Block, "Not now" and Esc** only deny. They work at once, armed or not, in the middle of a press and while an Allow
+  is on its way (main takes whichever comes first; nothing is allowed after a denial). But only a fresh press counts: a
+  held key's repeats and a double click's second click began before this request came, and answer nothing, in Find's
+  bar too (a held Esc doesn't answer a request and then close Find).
+- **Known limit:** a page's own popup (an open `<select>`, a picture-in-picture window) is a window of the system's. It can
+  lie over the card where neither the card nor main can see it, and go away just before a press. (So it can over the
+  Agent Panel's request; before this card, over the old bar.)
 
 ## Decisions (`apps/desktop/src/main/browser/__tests__/permissions.test.ts`, "decisions")
 - **Scenario: promptable-permissions-prompt** — `classifyPermissionRequest(permission, details)`
@@ -303,17 +307,16 @@ named test.
   after sends `allow` with the state's `placement`.
 - **Scenario: allow-refused-if-the-card-moved** — the button's rectangle or the scale differs at the click from when
   it armed: nothing is sent.
-- **Scenario: allow-refused-if-the-press-began-too-early** — pointer or key down before it armed, in an earlier armed
-  stretch, or repeated by a held key.
-- **Scenario: allow-refused-if-the-pointer-just-arrived** — down less than `PROMPT_POINTER_SETTLE_MS` after the pointer
-  came on the card.
-- **Scenario: allow-by-touch-takes-a-second-tap** — a finger isn't on the card before it goes down: its first tap only
-  shows that it could have been, the next, a whole wait later, answers.
+- **Scenario: allow-refused-if-the-press-began-too-early** — pointer down before it armed, or a held key's repeat.
 - **Scenario: allow-refused-for-a-doubtful-press** — an event the page's script made, a double click's second click, a
-  press with a second button, cancelled, across a blur, or let go by another pointer.
+  pointer let go off the button. An assistive technology's click counts. (Every trace: `deliberate-press.test.ts`.)
+- **Scenario: allow-waits-while-the-view-is-hidden** — the wait starts once the page is visible.
 - **Scenario: allow-refused-by-main-can-be-given-again** — main answers `false`: the card waits again, with its focus.
-- **Scenario: allow-rearms-on-a-new-placement** — a state with another `placement` or request disarms at once.
-- **Scenario: block-not-now-and-esc-always-work** — at once, before arming.
+- **Scenario: allow-rearms-on-a-new-placement** — a state with another `placement` or request disarms at once, ends the
+  press going on, and waits its whole delay.
+- **Scenario: block-not-now-and-esc-always-work** — at once, before arming, and while an Allow is on its way.
+- **Scenario: a-press-that-began-before-answers-nothing** — Esc, Enter and Space held since the last request, and the
+  second click of a double click on its Block: nothing, wherever the focus is; Find stays open. A fresh Esc denies.
 
 ## End to end (`apps/desktop/e2e/permissions.e2e.ts`, real Electron, loopback pages)
 Each scenario uses fresh loopback origins (decisions are remembered for the app session).

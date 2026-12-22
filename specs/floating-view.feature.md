@@ -66,7 +66,9 @@ own clock. Block and "Not now" need the shown request's id and nothing else.
   with the keyboard puts focus on the card itself, not on an answer, and starts the arming wait again. Entered like
   this, it gives focus back to the Address Bar.
 - **Closing gives focus back where it was**, page or chrome, if the view still has it; if the user has moved
-  it, it stays there. If a request is answered while Find is open, focus stays in the view, in Find's field.
+  it, it stays there. So too when Find closes and a request stays: the request doesn't get the user's typing. If a
+  request is answered while Find is open, focus stays in the view, in Find's field, or on the next request's card.
+- **Focus is never lost in it** (`useFocusKept`): a sentence that goes away with the focus gives it to Find's field.
 - **The chrome's shortcuts work in it.** The view's `before-input-event` runs the same matcher as the chrome's.
 
 ## Scenarios: place (`apps/desktop/src/main/browser/__tests__/floating-view.test.ts`, "place")

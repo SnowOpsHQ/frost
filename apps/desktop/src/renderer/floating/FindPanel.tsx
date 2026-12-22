@@ -68,7 +68,7 @@ export function FindPanel({ find, asking, input }: { readonly find: FloatingFind
     if (!none) void floatingActions.step(tabId, forward);
   };
   const onInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter') return;
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     event.preventDefault();
     void floatingActions.step(tabId, !event.shiftKey);
   };
@@ -80,9 +80,10 @@ export function FindPanel({ find, asking, input }: { readonly find: FloatingFind
       role="search"
       aria-label="Find in page"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
+        // (An input method's own Escape, or one held since a request it answered, isn't for the bar.)
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
         event.preventDefault();
-        close();
+        if (!event.repeat) close();
       }}
     >
       <div className="find-bar" data-testid="find-bar">

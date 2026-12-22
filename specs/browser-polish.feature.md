@@ -56,7 +56,7 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   (Chromium counts them, the reader can't see them), a page changing under the search, and very long pages give no list
   rather than a wrong one. (`quotes-need-the-same-count-and-place`, `quotes-settle-or-say-so`)
 - The list has at most `FIND_LIST_MAX` rows, a window that holds the active match, and says which
-  (`findListLabel`). The match is in bold, the active one marked (`aria-current`; filled, under forced colours too). Page text is drawn as text,
+  (`findListLabel`). The match is in bold, the active one marked (`aria-current`; under forced colours by a second line, not by hue alone). Page text is drawn as text,
   bidi-isolated. (`find-panel-lists-sentences`)
 - **Clicking a sentence goes to that match** (`floating.goTo`): main steps Chromium's find the shorter way round to it
   and the count follows. The input names the reading its list came from; if the text, the document or the reading has
@@ -75,7 +75,9 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   **searched-text-is-data** (quotes, line separators and markup in it run nothing).
 - The panel (`renderer/floating/__tests__/floating-page.test.ts`, "the find panel"): **find-panel-lists-sentences**,
   **find-steps-keep-the-focus** (a step that can do nothing is `aria-disabled` and keeps the focus),
-  **request-is-asked-under-the-field** (no list or note while a request is asked; answered, focus is in the field).
+  **request-is-asked-under-the-field** (no list or note while a request is asked; answered, focus is in the field), and
+  so is a focused sentence's when a request takes the list away), **keys-of-an-input-method-are-its-own** (Enter and Esc while
+  composing neither step nor close).
 - End to end (`e2e/browser-polish.e2e.ts`): **find-lists-sentences-and-goes-to-them** (real layout: every kind of place,
   in Chromium's order; clicking scrolls the page there; markup is text; the list goes with the route) and
   **find-says-less-when-it-cannot-see-a-match** (a subframe, a closed shadow root: Chromium's count, no list).

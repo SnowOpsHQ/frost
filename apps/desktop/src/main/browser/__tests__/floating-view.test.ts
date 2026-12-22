@@ -588,6 +588,18 @@ describe('focus', () => {
     draw();
     answer('block');
     expect(floats[0]!.contents.focused).toBe(true);
+    // Find closed over a request: back where it was too. The request doesn't get the user's typing.
+    const other = open('https://b.test/');
+    ask('https://b.test');
+    draw();
+    pressFind();
+    draw();
+    controller.floating.closeFind(activeId());
+    expect(other.contents.focused).toBe(true);
+    draw();
+    expect(controller.getState().floating).toBe('prompt');
+    expect(other.contents.focused).toBe(true);
+    pressFind();
     // A sheet over the page took its place: the sheet's chrome has focus, not the covered page.
     draw();
     controller.setPageBounds({ ...PAGE, covered: true });
