@@ -71,6 +71,8 @@ export const INSPECTOR_LIMITS = {
   maxUrlChars: 2_048,
   /** Longest computed style value or SEO text value kept (characters). */
   maxValueChars: 300,
+  /** Most nodes one answer looks at to count the links inside its landmark rows; a row not finished has no count. */
+  maxLinkScan: 5_000,
   /** The computed styles a node's details show, in this order. */
   computedStyleProps: ['display', 'visibility', 'position', 'font-size', 'font-weight', 'color', 'background-color', 'width', 'height'],
 } as const;
@@ -80,6 +82,10 @@ export type InspectorLimits = { readonly [K in Exclude<keyof typeof INSPECTOR_LI
 
 /** A computed style the details show (`INSPECTOR_LIMITS.computedStyleProps`). */
 export type InspectorStyleProp = (typeof INSPECTOR_LIMITS.computedStyleProps)[number];
+
+/** The `rel` values a tree row says about a link: how the page asks search engines to treat it. */
+export const INSPECTOR_LINK_RELS = ['nofollow', 'sponsored', 'ugc'] as const;
+export type InspectorLinkRel = (typeof INSPECTOR_LINK_RELS)[number];
 
 /** How `inspector.search` matches: an element's own text (its child text nodes, case-insensitive), or a CSS selector (`querySelectorAll`). */
 export const INSPECTOR_SEARCH_MODES = ['text', 'selector'] as const;
@@ -172,7 +178,9 @@ export const INSPECTOR_LABELS = {
   viewRendered: 'Rendered',
   viewServed: 'Served',
   search: 'Search elements',
-  searchQuery: 'Text or selector to find',
+  searchBy: 'Search by',
+  pickNote: 'While you pick, the page can detect it',
+  path: 'Path to the selected element',
   searchModeText: 'Text',
   searchModeSelector: 'CSS selector',
   searchRun: 'Search',
@@ -290,6 +298,20 @@ export interface InspectorTabInput {
 
 export type InspectorRefused = { status: 'refused'; reason: InspectorRefusal };
 
+/** What a tree row says for search (each `null` where it does not apply). */
+export interface InspectorRowFacts {
+  /** `h1`–`h6`: its level. */
+  headingLevel: number | null;
+  /** `a` / `area`: whether it has an address, and which `INSPECTOR_LINK_RELS` its `rel` holds. */
+  link: { address: boolean; rel: InspectorLinkRel[] } | null;
+  /** `img`: its `alt` (`null`: no attribute; capped) and its source's file name (`''`: none, or a `data:` URL; capped). */
+  image: { alt: string | null; file: string } | null;
+  /** Its own `lang`. */
+  lang: string | null;
+  /** `header`, `nav`, `aside`, `footer`: the links with an address inside it (`null` too when `maxLinkScan` ran out first). */
+  links: number | null;
+}
+
 /** A tree row: one element, as its parent's child. */
 export interface InspectorChild {
   /** Its index among its parent's element children (the last step of its path; `0` for `<html>`). */
@@ -306,6 +328,7 @@ export interface InspectorChild {
   textPreview: string;
   /** Whether it hosts an open shadow root (shown, not entered). */
   shadow: boolean;
+  seo: InspectorRowFacts;
 }
 
 export type InspectorChildrenAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorChild; offset: number; children: InspectorChild[]; more: boolean } | InspectorRefused;

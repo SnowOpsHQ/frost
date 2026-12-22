@@ -18,6 +18,9 @@ export const PACK_VERSION = 1000;
  */
 export const LONG_DOMAINS = ['www.seriouseats.com', 'coffee-brewing-guides.example.co.uk', 'brewguide.example', 'leafhouse.example', 'shop.the-very-long-green-tea-company-of-great-britain.co.uk'] as const;
 
+/** The result pages of `?domains=…`: the long domains, or two that leave out the fixture's own. */
+const DOMAIN_SETS: Readonly<Record<string, readonly string[]>> = { long: LONG_DOMAINS, without: ['teashop.example', 'steepnotes.example'] };
+
 /** frost's own minimal result page markup (no real engine's): ads, a snippet, organic results and related questions. */
 export function resultPage(query: string, domains?: readonly string[]): string {
   const q = query.replace(/[<>&"]/g, '');
@@ -88,7 +91,7 @@ export function engineAnswer(url: URL, pack: { readonly bytes: Buffer; readonly 
     return {
       status: 200,
       type: 'text/html; charset=utf-8',
-      body: url.searchParams.get('layout') === 'new' ? UNREADABLE_PAGE : resultPage(url.searchParams.get('q') ?? '', url.searchParams.get('domains') === 'long' ? LONG_DOMAINS : undefined),
+      body: url.searchParams.get('layout') === 'new' ? UNREADABLE_PAGE : resultPage(url.searchParams.get('q') ?? '', DOMAIN_SETS[url.searchParams.get('domains') ?? '']),
     };
   if (url.pathname === '/about') return { status: 200, type: 'text/html; charset=utf-8', body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>About this test search</title></head><body><h1>About</h1><p>Not a result page.</p></body></html>' };
   return null;

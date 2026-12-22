@@ -22,6 +22,7 @@ import {
   GSC_COUNTRY_ALPHA3,
   clampDay,
   gscDateRange,
+  gscRangeDays,
   gscRetentionStart,
   type GscDateRange,
   type GscDevice,
@@ -100,6 +101,23 @@ export function freshnessNote(range: GscDateRange, last: string | null = null): 
     .replace('{start}', formatDay(range.start))
     .replace('{end}', formatDay(range.end))
     .replace('{last}', early ? formatDay(last) : '');
+}
+
+/**
+ * The range button's dates: "Nov 23 – Dec 20" while both ends are in `now`'s year, else with the years
+ * ("Aug 1 – Sep 15, 2025", "Dec 20, 2025 – Jan 16, 2026").
+ */
+export function datesLabel(range: GscDateRange, now: number): string {
+  const year = range.end.slice(0, 4);
+  if (range.start.slice(0, 4) !== year) return `${formatDay(range.start)} – ${formatDay(range.end)}`;
+  return `${shortDay(range.start)} – ${year === String(new Date(now).getUTCFullYear()) ? shortDay(range.end) : formatDay(range.end)}`;
+}
+
+/** "3 of 28 days reported.", then why some aren't when they aren't: the days of `range` with a row in `rows`. */
+export function reportedDays(rows: readonly GscPerformanceRow[], range: GscDateRange): { readonly text: string; readonly why: string | null } {
+  const days = new Set(rows.filter((row) => row.date >= range.start && row.date <= range.end).map((row) => row.date)).size;
+  const total = gscRangeDays(range);
+  return { text: GSC_PANEL_TEXT.reported.replace('{n}', String(days)).replace('{total}', String(total)), why: days < total ? GSC_PANEL_TEXT.reportedWhy : null };
 }
 
 /** The last answered day of `rows` within `range` (`null`: none). */

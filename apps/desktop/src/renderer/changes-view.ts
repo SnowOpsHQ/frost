@@ -1,8 +1,9 @@
+import { inlineDiff } from '@app/change-intel';
 import type { SeoAuditResponse } from '@app/seo-core';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import { SERP_DEVICE_LABELS } from '@app/specs/serp.spec';
-import { DIFF_REGIONS, DIFF_REGION_LABELS, type Change, type ChangeCounts, type ChangeKind, type DiffField, type DiffRegion, type SnapshotDiff } from '@app/specs/capture.spec';
+import { DIFF_REGIONS, DIFF_REGION_LABELS, type Change, type ChangeCounts, type ChangeKind, type DiffField, type DiffRegion, type InlineSegment, type SnapshotDiff } from '@app/specs/capture.spec';
 // Type-only: the schema file holds Zod, which must stay out of the chrome's bundle (strict Trusted Types).
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import { MAX_HISTORY_PAGE, type ScreenshotKind } from '@app/specs/capture-db.spec';
@@ -130,6 +131,13 @@ export function compareFrom(lane: Lane, versionId: string, chosen: string | null
   return older.find((version) => version.versionId === chosen) ?? older[0] ?? null;
 }
 
+/** How many of the lane's versions lie between two of them (none when either is not in it). */
+export function versionsBetween(lane: Lane, fromId: string, toId: string): number {
+  const at = (id: string) => lane.versions.findIndex((version) => version.versionId === id);
+  const [from, to] = [at(fromId), at(toId)];
+  return from < 0 || to < 0 ? 0 : Math.max(0, Math.abs(from - to) - 1);
+}
+
 /**
  * What a history read must cover: at least `want` versions (as many as were listed before a capture,
  * so "Load more" is not undone) and the version `include` (the one just captured, so its lane stays
@@ -196,6 +204,25 @@ export function groupChangesByRegion(changes: readonly Change[]): RegionGroup[] 
 /** The regions the diff found no change in, in `DIFF_REGIONS` order. */
 export function unchangedRegions(diff: Pick<SnapshotDiff, 'summary'>): DiffRegion[] {
   return DIFF_REGIONS.filter((region) => regionCount(diff.summary[region]) === 0);
+}
+
+/** The fields that are prose: an edit reads as one sentence with the old and the new words in it. */
+export const INLINE_FIELDS: readonly DiffField[] = ['title', 'meta-description', 'og-title', 'og-description', 'heading', 'link', 'text'];
+
+/** Over this many changes, the diff links its regions. */
+export const REGION_LINKS_MIN = 8;
+
+/**
+ * What a change's row shows, once: a `sentence` (its segments without the `ins` rebuild the old side,
+ * without the `del` the new), or its `values`, old then new (`null`: that side has none).
+ */
+export type ChangeParts = { readonly as: 'sentence'; readonly segments: readonly InlineSegment[] } | { readonly as: 'values'; readonly before: string | null; readonly after: string | null };
+
+export function changeParts(change: Pick<Change, 'field' | 'before' | 'after' | 'segments'>): ChangeParts {
+  if (change.segments?.length) return { as: 'sentence', segments: change.segments };
+  const { before, after } = change;
+  if (before && after && INLINE_FIELDS.includes(change.field)) return { as: 'sentence', segments: inlineDiff(before, after) };
+  return { as: 'values', before, after };
 }
 
 /** What a change's `context` names (`changes-diff.feature.md`, How each part is compared). */

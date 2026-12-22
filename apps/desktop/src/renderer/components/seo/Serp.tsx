@@ -1,5 +1,5 @@
 import { useSheetStatus } from './sheet-status';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { INTENT_ENABLE_MESSAGES, INTENT_ENABLE_PROMPT, type IntentState } from '@app/specs/intent-classifier.spec';
 import { PACK_UPDATE_MESSAGES, type PackUpdateOutcome } from '@app/specs/serp-selector-pack.spec';
@@ -16,6 +16,7 @@ import {
   compositionSegments,
   compositionSummary,
   domainLabels,
+  domainSwitch,
   forgetSerp,
   intentChip,
   knownIntent,
@@ -25,8 +26,9 @@ import {
   ownershipTitle,
   packStatusText,
   packUpdateLine,
+  readAtText,
   resultRows,
-  searchParamFacts,
+  searchContext,
   serpParams,
   serpStateView,
   type SerpStateView,
@@ -36,12 +38,14 @@ import { Flash, useFlash } from './actions';
 import { PageText, Section } from './parts';
 import { OpenInAi, SearchTools } from './SerpEditor';
 import { OutlineIcon, SerpIcon } from './serp-icons';
+import '../../seo-sheet.css';
+import '../../serp-panel.css';
 
 // The SERP panel (acceptance `serp-panels.feature.md`): the tab's search parameters (with "Edit
 // search" and "Track this search…", `SerpEditor.tsx`), "Open in" an AI engine (Phase 10 Task 10,
-// `OpenInAi`: on the user's click only), the query's intent, what the result page is
-// made of, who owns it and its results, the outlines toggle, and the selector pack with "Check for
-// selector updates"; or the page's state (not a result page, being read, couldn't read this layout,
+// `OpenInAi`: on the user's click only), the query's intent, the result page as one map (who owns
+// it, what it is made of, its results in page order), the outlines toggle, and the selector pack with
+// "Check for selector updates"; or the page's state (not a result page, being read, couldn't read this layout,
 // reading off). It renders from `serp.watch` alone, never
 // waiting for the audit. Page-derived text (queries, titles, domains) is React text (`PageText`).
 
@@ -49,19 +53,41 @@ import { OutlineIcon, SerpIcon } from './serp-icons';
 const unregisterPaletteActions = registerPaletteActions(...serpPaletteSources({ ...serpActions, refreshIntent: serpActions.intentState, openEditor: requestSerpEditor, knownSerp, knownProbes, knownIntent }));
 import.meta.hot?.dispose(unregisterPaletteActions);
 
-/** The search parameters bar: always shown when the tab's page is a result page. */
-function ParamsBar({ params }: { readonly params: SearchParams }) {
+/** The map's head: the query, how and from where it was asked, and when the page was read. */
+function SearchHead({ params, readAt, edit }: { readonly params: SearchParams; readonly readAt: number | null; readonly edit: ReactNode }) {
+  const context = searchContext(params);
   return (
-    <dl className="serp-params" data-testid="serp-params" aria-label="Search parameters">
-      {searchParamFacts(params).map((fact) => (
-        <div key={fact.key} className="serp-param" data-key={fact.key}>
-          <dt className="serp-param-label">{fact.label}</dt>
-          <dd className="serp-param-value" data-testid={`serp-param-${fact.key}`}>
-            <PageText value={fact.value} />
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <header className="serp-head" data-testid="serp-params">
+      <div className="serp-head-text">
+        <h3 className="serp-query">
+          <PageText value={params.query} testId="serp-param-query" />
+        </h3>
+        <p className="serp-context">
+          <span data-testid="serp-param-engine">{context.engine}</span> · <span data-testid="serp-param-device">{context.device}</span> · Page <span data-testid="serp-param-page">{context.page}</span>
+        </p>
+        <p className="serp-context">
+          {context.country === null && context.language === null ? (
+            'Country and language not set'
+          ) : (
+            <>
+              Country <PageText value={context.country ?? 'not set'} testId="serp-param-gl" /> · Language <PageText value={context.language ?? 'not set'} testId="serp-param-hl" />
+            </>
+          )}
+        </p>
+        <p className="serp-context">
+          <PageText value={context.place} testId="serp-place" />
+          {readAt === null ? null : (
+            <>
+              {' · '}
+              <time dateTime={new Date(readAt).toISOString()} data-testid="serp-read-at">
+                {readAtText(readAt, Date.now())}
+              </time>
+            </>
+          )}
+        </p>
+      </div>
+      {edit}
+    </header>
   );
 }
 
@@ -141,118 +167,112 @@ function IntentLine({ state, intentState, onEnabled }: { readonly state: SerpTab
   return null;
 }
 
-/** The composition: a stacked bar (an image with its text equivalent) and a count per type. */
-function Composition({ snapshot }: { readonly snapshot: SerpReady }) {
-  const segments = compositionSegments(snapshot.composition);
-  const summary = compositionSummary(snapshot.composition);
+/** The results of one domain: every place it holds, by a button per organic owner (ads not counted). */
+function DomainSwitch({ snapshot, picked, onPick }: { readonly snapshot: SerpReady; readonly picked: string | null; readonly onPick: (domain: string | null) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const { shown, more } = domainSwitch(ownershipRows(snapshot.ownership), snapshot.results, picked, expanded);
+  if (shown.length === 0) return <p className="seo-note serp-none">No organic results with a link on this page.</p>;
   return (
-    <Section title="Composition" badge={<span className="seo-badge">{formatCount(snapshot.results.length)}</span>} testId="serp-composition">
-      <svg className="serp-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label={summary} data-testid="serp-composition-bar">
-        <title>{summary}</title>
-        {segments.map((segment) => (
-          <rect key={segment.type} className="serp-bar-segment" data-type={segment.type} x={segment.x} y="0" width={segment.width} height="8" fill={segment.color} />
-        ))}
-      </svg>
-      <ul className="serp-counts" aria-label="Results per type">
-        {segments.map((segment) => (
+    <div className="serp-domains" role="group" aria-label={`${ownershipTitle(snapshot.ownership)}, organic results only`} data-testid="serp-ownership">
+      {shown.map((row) => (
+        <button
+          key={row.domain}
+          type="button"
+          className="serp-domain"
+          data-testid="serp-ownership-row"
+          data-domain={row.domain}
+          aria-pressed={row.domain === picked}
+          onClick={(event) => {
+            // A pick with no organic result here loses its button with the pick: focus goes to what follows.
+            if (row.absent !== null) event.currentTarget.closest('.serp-map')!.querySelector<HTMLButtonElement>('.serp-domain[aria-pressed="false"], .serp-foot button')?.focus();
+            onPick(row.domain === picked ? null : row.domain);
+          }}
+        >
+          <PageText value={row.domain} parts={domainLabels(row.domain)} className="serp-domain-name" />
+          {row.absent === null ? (
+            <span className="serp-domain-place">
+              <strong data-testid="serp-ownership-share">{row.share}</strong> organic · <span className="visually-hidden">{row.count === 1 ? 'position ' : 'positions '}</span>
+              <span data-testid="serp-ownership-positions">{row.positions}</span>
+            </span>
+          ) : (
+            <span className="serp-domain-place" data-testid="serp-ownership-absent">
+              {row.absent}
+            </span>
+          )}
+        </button>
+      ))}
+      {more > 0 || expanded ? (
+        <button type="button" className="seo-link-button serp-domains-more" data-testid="serp-ownership-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Fewer domains' : `${formatCount(more)} more ${more === 1 ? 'domain' : 'domains'}`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The result page as one map: who owns it, what it is made of, and every result in page order. */
+function PageMap({ snapshot, picked, onPick }: { readonly snapshot: SerpReady; readonly picked: string | null; readonly onPick: (domain: string | null) => void }) {
+  const note = ownershipNote(snapshot.ownership);
+  const rows = resultRows(snapshot);
+  // A picked domain with no row here lights none, so every row keeps its own.
+  const lit = rows.some((row) => row.domain === picked) ? picked : null;
+  return (
+    <>
+      <DomainSwitch snapshot={snapshot} picked={picked} onPick={onPick} />
+      {note ? (
+        <p className="seo-note serp-none" data-testid="serp-ownership-note">
+          {note}
+        </p>
+      ) : null}
+      <ul className="serp-counts" aria-label={compositionSummary(snapshot.composition)} data-testid="serp-composition">
+        {compositionSegments(snapshot.composition).map((segment) => (
           <li key={segment.type} className="serp-count" data-testid="serp-composition-count" data-type={segment.type} data-count={segment.count}>
             <svg className="serp-swatch" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
               <rect x="0" y="0" width="10" height="10" rx="2.5" fill={segment.color} />
             </svg>
-            <span className="serp-count-label">{segment.label}</span>
+            <span>{segment.label}</span>
             <span className="serp-count-value">{formatCount(segment.count)}</span>
           </li>
         ))}
       </ul>
-      {snapshot.truncated ? <p className="seo-note">This page has more results than frost reads; the first ones are shown.</p> : null}
-    </Section>
-  );
-}
-
-/** Who owns the page's organic results: a table of domains. */
-function Ownership({ snapshot }: { readonly snapshot: SerpReady }) {
-  const rows = ownershipRows(snapshot.ownership);
-  const note = ownershipNote(snapshot.ownership);
-  return (
-    <Section title={ownershipTitle(snapshot.ownership)} badge={<span className="seo-badge">{formatCount(rows.length)}</span>} testId="serp-ownership">
-      <p className="seo-note">Organic share excludes ads.</p>
-      {rows.length === 0 ? (
-        <p className="seo-empty-line">No organic results with a link on this page.</p>
-      ) : (
-        <div className="serp-table-wrap">
-          <table className="serp-table serp-owners" data-testid="serp-ownership-table">
-            <caption className="visually-hidden">Organic results per domain, ads not counted</caption>
-            <thead>
-              <tr>
-                <th scope="col">Domain</th>
-                <th scope="col" className="serp-num">
-                  Results
-                </th>
-                <th scope="col" className="serp-num">
-                  Share
-                </th>
-                <th scope="col">Positions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.domain} data-testid="serp-ownership-row" data-domain={row.domain}>
-                  <th scope="row" className="serp-domain">
-                    <PageText value={row.domain} parts={domainLabels(row.domain)} />
-                  </th>
-                  <td className="serp-num" data-testid="serp-ownership-count">
-                    {formatCount(row.count)}
-                  </td>
-                  <td className="serp-num" data-testid="serp-ownership-share">
-                    {row.share}
-                  </td>
-                  <td data-testid="serp-ownership-positions">{row.positions}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {note ? (
-        <p className="seo-note" data-testid="serp-ownership-note">
-          {note}
-        </p>
-      ) : null}
-    </Section>
-  );
-}
-
-/** The results in page order. */
-function Results({ snapshot }: { readonly snapshot: SerpReady }) {
-  const rows = resultRows(snapshot);
-  return (
-    <Section title="Results" badge={<span className="seo-badge">{formatCount(rows.length)}</span>} testId="serp-results">
-      <p className="seo-note">List position · Result and organic position</p>
-      <ol className="serp-results" aria-label="Results in page order">
+      <ol className="serp-results" aria-label="Results in page order" data-testid="serp-results">
         {rows.map((row) => (
-          <li key={row.rank} className="serp-result" data-testid="serp-result" data-type={row.type} data-rank={row.rank}>
+          <li key={row.rank} className="serp-result" data-testid="serp-result" data-type={row.type} data-rank={row.rank} data-lit={lit === null ? undefined : row.domain === lit}>
+            <svg className="serp-result-bar" viewBox="0 0 4 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <rect width="4" height="10" fill={row.color} />
+            </svg>
             <span className="serp-result-rank">
               <span className="visually-hidden">List position </span>
               {row.rank}
             </span>
             <span className="serp-result-main">
-              <span className="serp-result-type" data-type={row.type}>
-                {row.typeLabel}
-              </span>
-              <PageText value={row.title} className="serp-result-title" />
-              {row.domain === null ? <span className="seo-missing serp-result-domain">No link</span> : <PageText value={row.domain} className="serp-result-domain" testId="serp-result-domain" />}
+              <PageText value={row.title} className="serp-result-title" tooltip={lit === null || row.domain === lit || row.domain === null ? undefined : `${row.title}\n${row.domain}`} />
+              {row.domain === null ? (
+                <span className="seo-missing serp-result-domain">No link</span>
+              ) : (
+                <PageText value={row.domain} className="serp-result-domain" testId="serp-result-domain" />
+              )}
+            </span>
+            <span className="serp-result-type">
+              {row.typeLabel}
+              {row.position === null ? null : (
+                <>
+                  <span className="visually-hidden"> position</span> {row.position}
+                </>
+              )}
             </span>
           </li>
         ))}
       </ol>
-    </Section>
+      {snapshot.truncated ? <p className="seo-note serp-none">This page has more results than frost reads; the first ones are shown.</p> : null}
+    </>
   );
 }
 
 /** "Outline features on the page": draws each result's box in the tab (main's SERP world). */
 function OutlineToggle({ tab, on, onToggle }: { readonly tab: TabState; readonly on: boolean; readonly onToggle: (on: boolean) => void }) {
   return (
-    <div className="seo-panel-tools serp-tools">
+    <div className="serp-foot">
       <button
         type="button"
         className="seo-toggle"
@@ -266,6 +286,7 @@ function OutlineToggle({ tab, on, onToggle }: { readonly tab: TabState; readonly
         <OutlineIcon />
         <span>Outline features on the page</span>
       </button>
+      <span className="seo-note">Share excludes ads</span>
     </div>
   );
 }
@@ -324,6 +345,8 @@ function StateCard({ view }: { readonly view: SerpStateView }) {
 
 export function Serp({ tab }: { readonly tab: TabState }) {
   const state = useSerp(tab.id);
+  /** The picked domain and the search (tab, engine, query) it was picked in. */
+  const [pick, setPick] = useState<{ readonly search: string; readonly domain: string } | null>(null);
   const [intentState, refreshIntent] = useIntentState(state?.version ?? null);
   useSheetStatus(state?.serp.status === 'ready' ? `${state.serp.snapshot.results.length} results on page` : state ? 'No results read' : 'Reading results…');
   // Leaving the panel (another panel, a collapsed sidebar) turns the tab's outlines off, and the
@@ -349,18 +372,10 @@ export function Serp({ tab }: { readonly tab: TabState }) {
   }
   const params = serpParams(state.serp);
   const view = serpStateView(state.serp);
-  const ready = state.serp.status === 'ready' ? state.serp.snapshot : null;
+  const ready = state.serp.status === 'ready' ? state.serp : null;
+  const search = params ? `${tab.id}\n${params.engine}\n${params.query}` : null;
   return (
     <div className="serp" data-testid="serp-panel" data-state={state.serp.status}>
-      {params ? <ParamsBar params={params} /> : null}
-      {ready ? (
-        <>
-          <Composition snapshot={ready} />
-          <Ownership snapshot={ready} />
-        </>
-      ) : (
-        <StateCard view={view} />
-      )}
       <SearchTools
         state={state}
         tools={
@@ -371,16 +386,27 @@ export function Serp({ tab }: { readonly tab: TabState }) {
           </>
         }
       >
-        {ready && (
+        {(edit, editor) => (
           <>
-            <OutlineToggle
-              tab={tab}
-              on={state.outlines}
-              onToggle={(on) => {
-                requested.current = on;
-              }}
-            />
-            <Results snapshot={ready} />
+            {params ? (
+              <section className="sheet-card serp-map" aria-label="Search">
+                <SearchHead params={params} readAt={ready?.readAt ?? null} edit={edit} />
+                {editor}
+                {ready ? (
+                  <>
+                    <PageMap key={search} snapshot={ready.snapshot} picked={pick?.search === search ? pick.domain : null} onPick={(domain) => setPick(domain === null || search === null ? null : { search, domain })} />
+                    <OutlineToggle
+                      tab={tab}
+                      on={state.outlines}
+                      onToggle={(on) => {
+                        requested.current = on;
+                      }}
+                    />
+                  </>
+                ) : null}
+              </section>
+            ) : null}
+            {ready ? null : <StateCard view={view} />}
           </>
         )}
       </SearchTools>

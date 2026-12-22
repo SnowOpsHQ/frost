@@ -1,6 +1,6 @@
 import { useSheetStatus } from './sheet-status';
 import { GscInspectionCard } from './GscInspectionCard';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import type { GscPerformanceRow, GscQueryRow } from '@app/specs/gsc.schema';
 import {
@@ -13,6 +13,7 @@ import {
   GSC_RANGE_MONTHS,
   GSC_RANGE_PRESET_LABELS,
   GSC_SCOPE_LABELS,
+  GSC_SCOPE_SEGMENTS,
   type GscMonthPreset,
   type GscPanelAction,
   type GscPanelMetric,
@@ -21,6 +22,7 @@ import { GSC_DEVICES, GSC_QUERY_SCOPES, GSC_RANGE_DAYS, type GscDateRange, type 
 import { chartModel } from '../../gsc-chart';
 import { gscPaletteSources } from '../../gsc-palette';
 import {
+  datesLabel,
   formatDay,
   formatMetric,
   gscCalendarBounds,
@@ -28,19 +30,20 @@ import {
   gscPrefs,
   gscReadRequest,
   hasFilters,
-  shortDay,
+  reportedDays,
   type GscPanelView,
   type GscPrefs,
   type GscTile,
 } from '../../gsc-view';
 import { useGscData } from '../../hooks/useGscData';
-import { ReloadIcon } from '../../icons';
+import { ChevronIcon, ReloadIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { useGscStatus } from '../../settings-hooks';
 import { requestSettings } from '../../settings-open';
 import { GscCalendar, localeWeekStart } from './GscCalendar';
 import { GscIcon } from './gsc-icons';
-import { PageText, Section } from './parts';
+import { PageText } from './parts';
+import { SheetCard } from './SheetSection';
 import '../../gsc-panel.css';
 
 // The Search Console panel (Phase 4 Task 10; spec `gsc-panel.spec.ts`; acceptance `gsc-panel.feature.md`):
@@ -67,76 +70,42 @@ const MONTH_PRESETS = Object.keys(GSC_RANGE_MONTHS) as GscMonthPreset[];
 const WEEK_START = localeWeekStart();
 const isDevice = (value: string): value is GscDevice => (GSC_DEVICES as readonly string[]).includes(value);
 
-/** "Aug 1 – Sep 15, 2026" (both years when they differ). */
-function datesLabel(range: GscDateRange): string {
-  return range.start.slice(0, 4) === range.end.slice(0, 4) ? `${shortDay(range.start)} – ${formatDay(range.end)}` : `${formatDay(range.start)} – ${formatDay(range.end)}`;
-}
-
-function RangeControls({ prefs, view }: { readonly prefs: GscPrefs; readonly view: GscPanelView }) {
-  const [calendar, setCalendar] = useState(false);
-  // What opened the calendar: focus goes back there when it closes.
-  const opener = useRef<HTMLElement | null>(null);
-  const preset = prefs.range;
-  const custom = preset === 'custom' && prefs.custom !== null;
-  const picker = useRef<HTMLDetailsElement>(null);
+function RangeChoices({ prefs, range, calendar, onRange, onCalendar }: { readonly prefs: GscPrefs; readonly range: GscDateRange; readonly calendar: boolean; readonly onRange: () => void; readonly onCalendar: () => void }) {
+  const custom = prefs.range === 'custom' && prefs.custom !== null;
   return (
-    <div className="gsc-range-wrap">
-      <details className="sheet-details" ref={picker}>
-        <summary data-testid="gsc-range-select">
-          {custom ? 'Custom' : preset === 'custom' ? 'Date range' : GSC_RANGE_PRESET_LABELS[preset]} · {datesLabel(view.range)}
-        </summary>
-        <div className="seo-chips" role="group" aria-label="Date range" data-testid="gsc-ranges">
-          {[...GSC_RANGE_DAYS, ...MONTH_PRESETS].map((range) => (
-            <button
-              key={range}
-              type="button"
-              className="seo-chip-button"
-              data-testid="gsc-range"
-              data-days={range}
-              aria-pressed={preset === range}
-              onClick={() => {
-                gscPrefs.set({ range });
-                if (picker.current) {
-                  picker.current.open = false;
-                  picker.current.querySelector('summary')?.focus();
-                }
-              }}
-            >
-              {GSC_RANGE_PRESET_LABELS[range]}
-            </button>
-          ))}
-        </div>
-        {/* The calendar opens only from this button: "Custom range…", or the picked dates once set. */}
-        <button
-          type="button"
-          className="seo-chip-button gsc-dates"
-          data-testid="gsc-custom-range"
-          aria-haspopup="dialog"
-          aria-expanded={calendar}
-          data-active={custom ? 'true' : undefined}
-          aria-label={custom ? `${GSC_FILTER_TEXT.customButton}: ${formatDay(view.range.start)} – ${formatDay(view.range.end)}` : undefined}
-          onClick={(event) => {
-            opener.current = picker.current?.querySelector('summary') ?? event.currentTarget;
-            if (picker.current) picker.current.open = false;
-            setCalendar((open) => !open);
-          }}
-        >
-          {custom ? datesLabel(view.range) : GSC_FILTER_TEXT.customOption}
-        </button>
-      </details>
-      {calendar ? (
-        <div className="gsc-cal-pop">
-          <GscCalendar
-            bounds={gscCalendarBounds(Date.now())}
-            value={prefs.range === 'custom' ? prefs.custom : null}
-            weekStart={WEEK_START}
-            onPick={(custom) => gscPrefs.set({ range: 'custom', custom })}
-            onClose={() => setCalendar(false)}
-            returnFocus={opener.current}
-          />
-        </div>
-      ) : null}
-    </div>
+    <>
+      <div className="seo-chips" role="group" aria-label={GSC_FILTER_TEXT.rangeLabel} data-testid="gsc-ranges">
+        {[...GSC_RANGE_DAYS, ...MONTH_PRESETS].map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            className="seo-chip-button"
+            data-testid="gsc-range"
+            data-days={preset}
+            aria-pressed={prefs.range === preset}
+            onClick={() => {
+              gscPrefs.set({ range: preset });
+              onRange();
+            }}
+          >
+            {GSC_RANGE_PRESET_LABELS[preset]}
+          </button>
+        ))}
+      </div>
+      {/* The calendar opens only from this button: "Custom range…", or the picked dates once set. */}
+      <button
+        type="button"
+        className="seo-chip-button gsc-dates"
+        data-testid="gsc-custom-range"
+        aria-haspopup="dialog"
+        aria-expanded={calendar}
+        data-active={custom ? 'true' : undefined}
+        aria-label={custom ? `${GSC_FILTER_TEXT.customButton}: ${formatDay(range.start)} – ${formatDay(range.end)}` : undefined}
+        onClick={onCalendar}
+      >
+        {custom ? datesLabel(range, Date.now()) : GSC_FILTER_TEXT.customOption}
+      </button>
+    </>
   );
 }
 
@@ -196,41 +165,107 @@ function FilterControls({ prefs, view }: { readonly prefs: GscPrefs; readonly vi
   );
 }
 
+/** Which choices show under the controls' two lines. */
+type OpenChoices = 'range' | 'filters' | null;
+
 function Controls({ prefs, view }: { readonly prefs: GscPrefs; readonly view: GscPanelView }) {
+  const [open, setOpen] = useState<OpenChoices>(null);
+  const [calendar, setCalendar] = useState(false);
+  const rangeButton = useRef<HTMLButtonElement>(null);
+  const filterButton = useRef<HTMLButtonElement>(null);
   const site = view.property?.siteUrl ?? null;
+  const preset = prefs.range === 'custom' && prefs.custom === null ? GSC_FILTER_TEXT.rangeLabel : GSC_RANGE_PRESET_LABELS[prefs.range];
+  const country = view.countryOptions.find((option) => option.value === prefs.country)?.label ?? prefs.country ?? GSC_FILTER_TEXT.allCountries;
+  const device = prefs.device ? GSC_DEVICE_LABELS[prefs.device] : GSC_FILTER_TEXT.allDevices.toLowerCase();
+  const toggle = (choices: OpenChoices) => {
+    setCalendar(false);
+    setOpen((now) => (now === choices ? null : choices));
+  };
+  // Escape closes the choices the focus is in, and gives it back to their button.
+  const closes = (button: RefObject<HTMLButtonElement | null>) => (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    setOpen(null);
+    button.current?.focus();
+  };
   return (
     <div className="gsc-controls">
-      <div className="seo-segmented" role="group" aria-label="Scope" data-testid="gsc-scopes">
-        {GSC_QUERY_SCOPES.map((scope) => (
-          <button
-            key={scope}
-            type="button"
-            className="seo-segment"
-            data-testid="gsc-scope"
-            data-scope={scope}
-            aria-pressed={prefs.scope === scope}
-            title={scope === 'property' && site ? site : undefined}
-            onClick={() => gscPrefs.set({ scope })}
-          >
-            {GSC_SCOPE_LABELS[scope]}
-          </button>
-        ))}
+      <div className="gsc-top">
+        <div className="seo-segmented" role="group" aria-label="Scope" data-testid="gsc-scopes">
+          {GSC_QUERY_SCOPES.map((scope) => (
+            <button
+              key={scope}
+              type="button"
+              className="seo-segment"
+              data-testid="gsc-scope"
+              data-scope={scope}
+              aria-label={GSC_SCOPE_LABELS[scope]}
+              aria-pressed={prefs.scope === scope}
+              title={scope === 'property' && site ? site : undefined}
+              onClick={() => gscPrefs.set({ scope })}
+            >
+              {GSC_SCOPE_SEGMENTS[scope]}
+            </button>
+          ))}
+        </div>
+        <button ref={rangeButton} type="button" className="panel-button gsc-range-button" data-testid="gsc-range-select" aria-expanded={open === 'range'} aria-controls="gsc-range-choices" onClick={() => toggle('range')}>
+          <span>
+            <span className="visually-hidden">{preset}, </span>
+            {datesLabel(view.range, Date.now())}
+          </span>
+          <ChevronIcon />
+        </button>
+        {calendar ? (
+          <div className="gsc-cal-pop">
+            <GscCalendar
+              bounds={gscCalendarBounds(Date.now())}
+              value={prefs.range === 'custom' ? prefs.custom : null}
+              weekStart={WEEK_START}
+              onPick={(custom) => gscPrefs.set({ range: 'custom', custom })}
+              onClose={() => setCalendar(false)}
+              returnFocus={rangeButton.current}
+            />
+          </div>
+        ) : null}
       </div>
-      <RangeControls prefs={prefs} view={view} />
-      <details className="sheet-details">
-        <summary data-testid="gsc-filter-summary">
-          <bdi>{view.countryOptions.find((option) => option.value === prefs.country)?.label ?? prefs.country ?? GSC_FILTER_TEXT.allCountries}</bdi>
-          {' · '}
-          {prefs.device ? GSC_DEVICE_LABELS[prefs.device] : GSC_FILTER_TEXT.allDevices} · Edit
-        </summary>
+      <div className="gsc-line-two">
+        {site ? (
+          <p className="gsc-property" data-testid="gsc-property" data-kind={view.property!.kind}>
+            <span className="visually-hidden">Property </span>
+            <PageText value={site} testId="gsc-property-site" />
+          </p>
+        ) : null}
+        <button ref={filterButton} type="button" className="gsc-filter-button" data-testid="gsc-filter-summary" aria-expanded={open === 'filters'} aria-controls="gsc-filter-choices" data-active={view.filtered ? 'true' : undefined} onClick={() => toggle('filters')}>
+          <span className="visually-hidden">Filters: </span>
+          <span className="gsc-filter-words">
+            <bdi>{country}</bdi>, {device}
+          </span>
+          <ChevronIcon />
+        </button>
+      </div>
+      <div className="gsc-choices" id="gsc-range-choices" hidden={open !== 'range'} onKeyDown={closes(rangeButton)}>
+        <RangeChoices
+          prefs={prefs}
+          range={view.range}
+          calendar={calendar}
+          onRange={() => {
+            setOpen(null);
+            rangeButton.current?.focus();
+          }}
+          onCalendar={() => {
+            setOpen(null);
+            setCalendar((shown) => !shown);
+          }}
+        />
+      </div>
+      <div className="gsc-choices" id="gsc-filter-choices" hidden={open !== 'filters'} onKeyDown={closes(filterButton)}>
         <FilterControls prefs={prefs} view={view} />
-      </details>
-      {site ? (
-        <p className="gsc-property" data-testid="gsc-property" data-kind={view.property!.kind}>
-          <span className="gsc-property-label">Property</span>
-          <PageText value={site} className="seo-mono" testId="gsc-property-site" />
-        </p>
-      ) : null}
+        {site ? (
+          <p className="gsc-property-whole" data-testid="gsc-property-whole">
+            Property <bdi className="seo-mono">{site}</bdi>
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -274,19 +309,22 @@ function Loading() {
 
 function Tiles({ tiles, through }: { readonly tiles: readonly GscTile[]; readonly through: string | null }) {
   return (
-    <div className="gsc-tiles" role="group" aria-label={through ? `Totals, ${through.toLowerCase()} (choose the chart's metric)` : "Totals (choose the chart's metric)"} data-testid="gsc-tiles">
-      {through ? (
-        <p className="gsc-through" data-testid="gsc-through">
-          {through}
-        </p>
-      ) : null}
+    <div className="gsc-tiles" role="group" aria-label={through ? `Totals, ${through.replace('Through', 'through')} (choose the chart's metric)` : "Totals (choose the chart's metric)"} data-testid="gsc-tiles">
       {tiles.map((tile) => (
-        <button key={tile.metric} type="button" className="gsc-tile" data-testid="gsc-tile" data-metric={tile.metric} aria-pressed={tile.selected} onClick={() => gscPrefs.set({ metric: tile.metric })}>
-          <span className="gsc-tile-label">{tile.label}</span>
+        <button key={tile.metric} type="button" className="gsc-tile" data-testid="gsc-tile" data-metric={tile.metric} aria-pressed={tile.selected} title={tile.hint ? `${tile.label}, ${tile.hint}` : undefined} onClick={() => gscPrefs.set({ metric: tile.metric })}>
+          <span className="gsc-tile-label">
+            {tile.metric === 'position' ? (
+              <>
+                <span className="visually-hidden">Average </span>Position
+              </>
+            ) : (
+              tile.label
+            )}
+          </span>
           <span className="gsc-tile-value" data-testid={`gsc-total-${tile.metric}`}>
             {tile.value}
           </span>
-          {tile.hint ? <span className="gsc-tile-hint">{tile.hint}</span> : null}
+          {tile.hint ? <span className="visually-hidden">{tile.hint}</span> : null}
         </button>
       ))}
     </div>
@@ -295,11 +333,12 @@ function Tiles({ tiles, through }: { readonly tiles: readonly GscTile[]; readonl
 
 function Chart({ rows, metric, range }: { readonly rows: readonly GscPerformanceRow[]; readonly metric: GscPanelMetric; readonly range: GscDateRange }) {
   const model = chartModel(rows, metric, range);
-  const { width, height, padLeft, padRight } = GSC_CHART;
+  const { width, height, padLeft, padRight, padTop, padBottom } = GSC_CHART;
   const last = model.xTicks.length - 1;
   return (
     <figure className="gsc-chart" data-testid="gsc-chart" data-metric={metric} data-inverted={model.inverted}>
       <svg className="gsc-chart-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={model.summary} data-testid="gsc-chart-svg">
+        {model.gap ? <rect className="gsc-gap" data-testid="gsc-gap" x={model.gap.x} y={padTop} width={model.gap.width} height={height - padTop - padBottom} rx="4" /> : null}
         {model.yTicks.map((tick) => (
           <g key={tick.value} className="gsc-y-tick" data-testid="gsc-y-tick" data-value={tick.value}>
             <line className="gsc-grid" x1={padLeft} x2={width - padRight} y1={tick.pos} y2={tick.pos} />
@@ -316,9 +355,19 @@ function Chart({ rows, metric, range }: { readonly rows: readonly GscPerformance
         {model.segments.map((d, i) => (
           <path key={i} className="gsc-line" data-testid="gsc-line" d={d} />
         ))}
-        {model.dots.map((dot) => (
-          <circle key={dot.date} className="gsc-dot" data-testid="gsc-dot" cx={dot.x} cy={dot.y} r="2.6" />
+        {model.marks.map((mark) => (
+          <circle key={mark.date} className="gsc-dot" data-testid="gsc-dot" cx={mark.x} cy={mark.y} r="3.5" />
         ))}
+        {model.gap?.label ? (
+          <text className="gsc-gap-label" data-testid="gsc-gap-label" x={model.gap.x + model.gap.width / 2} y={(padTop + height - padBottom) / 2} textAnchor="middle" dominantBaseline="middle">
+            {model.gap.label}
+          </text>
+        ) : null}
+        {model.last ? (
+          <text className="gsc-last" data-testid="gsc-last" x={model.last.x} y={model.last.y} textAnchor={model.last.anchor}>
+            {model.last.label}
+          </text>
+        ) : null}
       </svg>
       {/* A table never shrinks to the 1px box itself: its wrapper is the hidden one. */}
       <div className="visually-hidden">
@@ -344,83 +393,88 @@ function Chart({ rows, metric, range }: { readonly rows: readonly GscPerformance
   );
 }
 
-function Queries({ view, metric }: { readonly view: GscPanelView; readonly metric: GscPanelMetric }) {
+const QUERY_COLUMNS: readonly { readonly metric: GscPanelMetric; readonly head: string; readonly title?: string; readonly fullOnly?: boolean }[] = [
+  { metric: 'clicks', head: 'Clicks' },
+  { metric: 'impressions', head: 'Impr.', title: GSC_METRIC_LABELS.impressions },
+  { metric: 'ctr', head: 'CTR', fullOnly: true },
+  { metric: 'position', head: 'Pos.', title: GSC_METRIC_LABELS.position },
+];
+
+function QueryTable({ rows, full }: { readonly rows: readonly GscQueryRow[]; readonly full: boolean }) {
+  const columns = QUERY_COLUMNS.filter((column) => full || !column.fullOnly);
+  return (
+    <table className="gsc-queries-table" data-full={full} aria-labelledby="gsc-queries-title">
+      <thead>
+        <tr>
+          <th scope="col">Query</th>
+          {columns.map(({ metric, head, title }) => (
+            <th key={metric} scope="col" className="gsc-num" data-metric={metric}>
+              {title ? <abbr title={title}>{head}</abbr> : head}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, i) => (
+          <tr key={i} data-testid="gsc-query-row">
+            <th scope="row" className="gsc-query">
+              <bdi data-testid="gsc-query-text">{row.query}</bdi>
+            </th>
+            {columns.map(({ metric }) => (
+              <td key={metric} className="gsc-num" data-testid={`gsc-query-${metric}`}>
+                {formatMetric(metric, row[metric])}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Queries({ queries }: { readonly queries: NonNullable<GscPanelView['queries']> }) {
   const [full, setFull] = useState(false);
-  const queries = view.queries!;
   const rows: readonly GscQueryRow[] = queries.status === 'ok' ? queries.rows : [];
   return (
-    <Section title="Top queries" testId="gsc-queries" badge={queries.status === 'ok' ? <span className="seo-pill" data-tone="muted">{rows.length}</span> : undefined}>
+    <section className="sheet-card gsc-queries" data-testid="gsc-queries">
+      <header className="gsc-queries-head">
+        <h3 className="seo-section-title" id="gsc-queries-title">
+          {rows.length > 1 ? `Top ${rows.length} queries` : 'Top queries'}
+        </h3>
+        {rows.length > 0 ? (
+          <button type="button" className="seo-chip-button" aria-pressed={full} onClick={() => setFull(!full)}>
+            Full table
+          </button>
+        ) : null}
+      </header>
       {queries.status === 'unavailable' ? (
         <p className="gsc-muted" data-testid="gsc-queries-unavailable">
           {queries.message}
         </p>
       ) : rows.length === 0 ? (
         <p className="gsc-muted">{GSC_PANEL_TEXT.noQueries}</p>
+      ) : full ? (
+        <div className="query-scroll" tabIndex={0} role="region" aria-label="All query metrics">
+          <QueryTable rows={rows} full />
+        </div>
       ) : (
-        <>
-          <button type="button" className="seo-chip-button" aria-pressed={full} onClick={() => setFull(!full)}>
-            Full table
-          </button>
-          {!full ? (
-            <>
-              <p className="seo-note">Query · {GSC_METRIC_LABELS[metric]}</p>
-              {rows.map((row) => (
-                <details className="sheet-details query-summary" key={row.query} data-testid="gsc-query-row">
-                  <summary>
-                    <bdi data-testid="gsc-query-text">{row.query}</bdi>
-                    <strong data-testid={`gsc-query-${metric}`}>{formatMetric(metric, row[metric])}</strong>
-                  </summary>
-                  {(['clicks', 'impressions', 'ctr', 'position'] as const)
-                    .filter((key) => key !== metric)
-                    .map((key) => (
-                      <p className="seo-note" key={key}>
-                        {GSC_METRIC_LABELS[key]} <strong data-testid={`gsc-query-${key}`}>{formatMetric(key, row[key])}</strong>
-                      </p>
-                    ))}
-                </details>
-              ))}
-            </>
-          ) : (
-            <div className="query-scroll" tabIndex={0} role="region" aria-label="All query metrics">
-              <table className="gsc-queries-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Query</th>
-                    <th scope="col" className="gsc-num">
-                      Clicks
-                    </th>
-                    <th scope="col" className="gsc-num">
-                      <abbr title="Impressions">Impr.</abbr>
-                    </th>
-                    <th scope="col" className="gsc-num">
-                      CTR
-                    </th>
-                    <th scope="col" className="gsc-num">
-                      <abbr title="Average position">Pos.</abbr>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, i) => (
-                    <tr key={i} data-testid="gsc-query-row">
-                      <td className="gsc-query">
-                        <PageText value={row.query} testId="gsc-query-text" />
-                      </td>
-                      <td className="gsc-num" data-testid="gsc-query-clicks">
-                        {formatMetric('clicks', row.clicks)}
-                      </td>
-                      <td className="gsc-num">{formatMetric('impressions', row.impressions)}</td>
-                      <td className="gsc-num">{formatMetric('ctr', row.ctr)}</td>
-                      <td className="gsc-num">{formatMetric('position', row.position)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
+        <QueryTable rows={rows} full={false} />
       )}
-    </Section>
+    </section>
+  );
+}
+
+/** Under the chart: how many days it has, why not more, the dates and what a lower position means. */
+function DataNote({ view, rows }: { readonly view: GscPanelView; readonly rows: readonly GscPerformanceRow[] }) {
+  const reported = reportedDays(rows, view.range);
+  return (
+    <p className="gsc-note">
+      <strong data-testid="gsc-reported">{reported.text}</strong> {reported.why ? `${reported.why} ` : null}
+      <span className="gsc-freshness" data-testid="gsc-freshness">
+        {view.freshness}
+      </span>{' '}
+      {GSC_PANEL_TEXT.positionNote}
+    </p>
   );
 }
 
@@ -456,15 +510,15 @@ export function GscPanel({ tab, inspection, auditCanonical }: { readonly inspect
       {view.state === 'loading' ? <Loading /> : null}
       {view.notice ? <Notice view={view} onAction={act} /> : null}
       {view.state === 'data' && view.tiles && view.rows ? (
-        <>
-          <div className="gsc-data">
+        <div className="gsc-data">
+          <SheetCard>
             <Tiles tiles={view.tiles} through={view.through} />
             <Chart rows={view.rows} metric={prefs.metric} range={view.range} />
-            <Queries metric={prefs.metric} view={view} />
-          </div>
-        </>
-      ) : null}
-      {view.freshness ? (
+            <DataNote view={view} rows={view.rows} />
+          </SheetCard>
+          {view.queries ? <Queries queries={view.queries} /> : null}
+        </div>
+      ) : view.freshness ? (
         <p className="gsc-freshness" data-testid="gsc-freshness">
           {view.freshness}
         </p>

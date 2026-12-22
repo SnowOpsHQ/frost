@@ -393,7 +393,7 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
       // (overlapping kinds were cut that way, inside a body that only just fitted).
       await page.locator('[data-testid="seo-rail-item"][data-panel="changes"]').click();
       await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', 'changes');
-      await page.locator('.changes-shot summary').click();
+      await page.getByTestId('screenshots-toggle').click();
       await expect(page.locator('.changes-shot-kinds .seo-segment')).toHaveCount(3);
       const changes = await page.locator('.seo-body').evaluate((body) => {
         const cut = (el: Element) => el.scrollWidth > el.clientWidth;

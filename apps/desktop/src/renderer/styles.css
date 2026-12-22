@@ -8351,62 +8351,6 @@ input {
   min-width: 0;
 }
 
-/* The search parameters bar: a card (--bg-surface at --r-md with --e-ring; the transparent border is
-   the edge forced colours draw) holding a compact grid of label / value pairs. */
-.serp-params {
-  display: grid;
-  /* Each column at least its label and its value's longest word ("Language" and "Desktop" whole at 300px);
-     Engine and Query, which span two, break anywhere instead. */
-  grid-template-columns: repeat(4, minmax(min-content, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-4) calc(var(--space-2) + var(--space-3));
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
-}
-
-.serp-param {
-  min-width: 0;
-}
-
-.serp-param[data-key='engine'],
-.serp-param[data-key='query'] {
-  grid-column: span 2;
-}
-
-.serp-param-label {
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.serp-param-value {
-  margin: 0;
-  color: var(--text);
-  font: var(--text-small);
-  font-weight: 500;
-  overflow-wrap: break-word;
-}
-
-/* A value wraps between words (page text is otherwise one cut line), so its longest word, "Desktop",
-   sets its column's floor... */
-.serp-param-value .seo-page-text {
-  overflow-wrap: break-word;
-  white-space: normal;
-}
-
-/* ... but the engine and the query, which span two columns, break anywhere: a long or unbroken query
-   wraps inside them rather than widening the grid. */
-.serp-param[data-key='engine'] .serp-param-value,
-.serp-param[data-key='engine'] .serp-param-value .seo-page-text,
-.serp-param[data-key='query'] .serp-param-value,
-.serp-param[data-key='query'] .serp-param-value .seo-page-text {
-  overflow-wrap: anywhere;
-}
-
 /* The query's intent: a chip (the canvas's info badge), its confidence, or the classifier's state. */
 .serp-intent {
   display: flex;
@@ -8458,227 +8402,6 @@ input {
   margin-top: var(--space-3);
 }
 
-.serp-tools {
-  margin-top: 0;
-}
-
-/* The composition bar: SVG segments (geometry and colour are attributes, never styles: the outlines'
-   colours in the page, SERP_OUTLINE_STYLES) on --track. */
-.serp-bar {
-  display: block;
-  width: 100%;
-  height: 10px;
-  overflow: hidden;
-  border-radius: var(--r-pill);
-  background: var(--track);
-}
-
-.serp-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.serp-count {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.serp-swatch {
-  flex: none;
-  width: 10px;
-  height: 10px;
-}
-
-.serp-count-value {
-  color: var(--text);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Tables (ownership, probes): real table markup, scrolling sideways when wider than the panel; rows ruled
-   by --divider (border-spacing, not border-collapse: each cell draws its own rule). The wrap is the
-   tables' container: Who owns page 1 lays itself out by its own width (below). */
-.serp-table-wrap {
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  container: serp-table / inline-size;
-}
-
-.serp-table {
-  width: 100%;
-  border-spacing: 0;
-  font: var(--text-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.serp-table th,
-.serp-table td {
-  padding: var(--space-1) var(--space-2);
-  border-bottom: 1px solid var(--divider);
-  text-align: left;
-  vertical-align: top;
-}
-
-/* Header cells in sentence case at weight 600: caps (--text-caps) would push "Who owns page 1" past
-   the panel's 360px. */
-.serp-table thead th {
-  color: var(--text-muted);
-  font: var(--text-small);
-  font-weight: 600;
-}
-
-.serp-table tbody tr:last-child > * {
-  border-bottom: 0;
-}
-
-.serp-table tbody th {
-  font-weight: 500;
-}
-
-.serp-table .serp-num {
-  text-align: right;
-}
-
-.serp-domain {
-  max-width: 150px;
-}
-
-/* Who owns page 1 has no inline padding at its outer edges (the card has its own): at the default 360px
-   panel the four columns left "brewguide.example" 0.5px short of one line (120.5px of 121px); the 16px goes
-   to the domain. */
-.serp-owners th:first-child,
-.serp-owners td:first-child {
-  padding-inline-start: 0;
-}
-
-.serp-owners th:last-child,
-.serp-owners td:last-child {
-  padding-inline-end: 0;
-}
-
-/* A domain wraps (it was cut with an ellipsis), at its dots (a <wbr> after each, domainLabels) and hyphens,
-   never inside a label: `break-word`, not the page text's `anywhere`, so the column is never narrower than
-   its longest label and the table's auto layout can't squeeze it to break "brewguide.exam|ple". Only a
-   single label wider than the column would scroll. (Stacked, below, it has the row and breaks anywhere.) */
-.serp-owners .serp-domain .seo-page-text {
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-/* Who owns page 1 where its four columns don't fit (under 280px: the 300px panel's 227px, where it
-   scrolled 60px sideways; the default 360px panel's 287px keeps the four columns): each row takes two
-   lines, the domain across the row and its counts under it in three columns under their headers, the
-   head likewise. Still a table: every cell keeps its header. After the rules it overrides. */
-@container serp-table (width < 280px) {
-  .serp-owners,
-  .serp-owners thead,
-  .serp-owners tbody {
-    display: block;
-  }
-
-  .serp-owners tr {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .serp-owners tr > :first-child {
-    grid-column: 1 / -1;
-    max-width: none;
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-
-  .serp-owners .serp-domain .seo-page-text {
-    overflow-wrap: anywhere;
-  }
-}
-
-/* Where three counts can't hold their headers (under 180px: the 588px window's 111px, where "Positions"
-   ran 22px past its column), a row takes three lines: the domain, Results and Share under their headers,
-   then Positions across the row; only the last line draws the row's rule. After the query above. */
-@container serp-table (width < 180px) {
-  .serp-owners tr {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .serp-owners tr > :last-child {
-    grid-column: 1 / -1;
-  }
-
-  .serp-owners tr > :nth-child(2),
-  .serp-owners tr > :nth-child(3) {
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-}
-
-/* The results list. */
-.serp-results {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.serp-result {
-  display: flex;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--divider);
-}
-
-.serp-result:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-
-.serp-result-rank {
-  flex: none;
-  width: 22px;
-  color: var(--text-faint);
-  font: var(--text-small);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.serp-result-main {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.serp-result-type {
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.serp-result-title {
-  color: var(--text);
-  font: var(--text-body);
-}
-
-.serp-result-domain {
-  color: var(--text-faint);
-  font: var(--text-small);
-}
-
-/* "No link" (`.seo-missing`): the font shorthand above resets its italic. */
-.seo-missing.serp-result-domain {
-  font-style: italic;
-}
-
 .serp-pack-status {
   margin: 0;
   color: var(--text);
@@ -8722,115 +8445,6 @@ input {
   font: var(--text-small);
 }
 
-/* The probes compared one crawler at a time (specs/serp-panels.feature.md, Decisions; design-tokens.feature.md,
-   The panels at 300px): the crawlers' chips (the snippet editor's .seo-chip-button), one that differs
-   from the browser carrying a warning glyph and its count, then the table. */
-.visibility-agents {
-  margin-bottom: var(--space-3);
-}
-
-.visibility-agent-differs {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--space-1) / 2);
-  font-variant-numeric: tabular-nums;
-}
-
-/* The glyph is graphics: --warn (3:1), its shape saying it without hue; the count takes the chip's text colour. */
-.visibility-agent-differs .icon {
-  width: 14px;
-  height: 14px;
-  color: var(--warn);
-}
-
-/* Three fixed columns, the panel's width (it was eight at a 560px minimum, scrolling 997px sideways at
-   360px): the fact 30%, the browser's and the chosen crawler's values 35% each. The fact starts at the
-   card's padding edge (the card has its own); the last column keeps its end padding, so a marked
-   cell's tint holds its text. */
-.visibility-table {
-  table-layout: fixed;
-}
-
-.visibility-table thead th:first-child {
-  width: 30%;
-}
-
-.visibility-table thead th + th {
-  width: 35%;
-}
-
-.visibility-table th:first-child,
-.visibility-table td:first-child {
-  padding-inline-start: 0;
-}
-
-/* A value wraps in its column: between words, a word wider than the column inside itself. */
-.visibility-table th {
-  overflow-wrap: break-word;
-}
-
-.visibility-table td {
-  overflow-wrap: break-word;
-}
-
-/* An agent told something the browser was not: --warn-ink with a --warn underline (not hue alone). */
-.visibility-table thead th[data-differs='true'] {
-  color: var(--warn-ink);
-  text-decoration-line: underline;
-  text-decoration-color: var(--warn);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
-}
-
-/* A differing cell: --warn-ink on --warn-soft at weight 600, a 2px --warn edge on its left (a border,
-   which forced colours draw, where an inset box-shadow was dropped); its padding keeps the text in line. */
-.visibility-table td[data-diff='true'] {
-  padding-left: calc(var(--space-2) - 2px);
-  border-left: 2px solid var(--warn);
-  background: var(--warn-soft);
-  color: var(--warn-ink);
-  font-weight: 600;
-}
-
-/* A header needs no end padding (the next column's start padding parts them): "smartphone" holds its
-   line in the 300px panel's 79px column. */
-.visibility-table thead th {
-  padding-inline-end: 0;
-}
-
-/* A canonical URL is whole on its lines (the page text's `anywhere`); it was one line cut by an ellipsis
-   (PageText's .seo-ellipsis). */
-.visibility-table td .seo-page-text {
-  display: block;
-  white-space: normal;
-  text-overflow: clip;
-}
-
-.visibility-disclosure {
-  margin-top: 0;
-}
-
-.visibility-robots-list {
-  margin: var(--space-3) 0 0;
-  padding: 0;
-  list-style: none;
-  font: var(--text-small);
-}
-
-/* A robots.txt file read: its URL whole on its lines (it was cut by an ellipsis at 300px), when it was
-   read after it, on the next line where they don't fit together. */
-.visibility-robots-file {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  min-width: 0;
-}
-
-.visibility-robots-file .seo-page-text {
-  white-space: normal;
-  text-overflow: clip;
-}
-
 .visibility-robots-file .seo-note {
   flex: none;
   margin: 0;
@@ -8854,8 +8468,8 @@ input {
 /* End of SERP and Visibility panels */
 
 /* Changes panel (Phase 6) ------------------------------------------------------------------------
-   Phase 6 Task 4, specs/changes-panel.feature.md: Capture now, the page's versions (by lane) and the
-   diff of two versions, by region. Kinds are a word, a mark and a tone; page text wraps anywhere.
+   Phase 6 Task 4, specs/changes-panel.feature.md: Capture now, the page's versions (by lane). The
+   timeline, the diff and the panel's last card are changes-panel.css's.
    Signal (specs/design-tokens.feature.md, The Changes panel, …): Geist from the --text-* tokens, status
    words on their -ink, every rule --divider. The Inspector's root is a .changes too. */
 .changes {
@@ -8867,13 +8481,6 @@ input {
 
 .changes-hint {
   margin-top: var(--space-4);
-}
-
-.changes-capture-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
 }
 
 /* Capture now is a primary .panel-button: disabled, its colours say so (no fade on top). Busy, its
@@ -9021,220 +8628,6 @@ input {
   margin-top: var(--space-3);
 }
 
-/* ---- Diff ---- */
-.changes-pair {
-  margin: 0;
-  font: var(--text-small);
-}
-
-.changes-pair-label {
-  color: var(--text-faint);
-  font: var(--text-small);
-}
-
-.changes-pair-time {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.changes-compare {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
-}
-
-.changes-compare .seo-select {
-  flex: 1;
-  min-width: 0;
-}
-
-.changes-region {
-  margin-top: var(--space-4);
-}
-
-.changes-region-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-1);
-  color: var(--text);
-  font: var(--text-body);
-  font-weight: 600;
-}
-
-/* A badge in the title's line keeps the line's height (the shared badge is an --h-badge pill). */
-.changes-region-title .seo-badge {
-  height: auto;
-  padding-block: 1px;
-}
-
-.changes-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.changes-change {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--divider);
-  font: var(--text-small);
-}
-
-.changes-change-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.changes-change-field {
-  font-weight: 600;
-}
-
-/* The kind: its word with a mark before it (+ added, − removed, ~ changed), never colour alone; a badge,
-   -ink on its tone's -soft fill (it was the tone on its own 14% tint). */
-.changes-kind {
-  --tone-soft: var(--warn-soft);
-  --tone-ink: var(--warn-ink);
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-1);
-  height: var(--h-badge);
-  padding: 0 var(--space-3);
-  border-radius: var(--r-pill);
-  background: var(--tone-soft);
-  color: var(--tone-ink);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-}
-
-.changes-kind[data-kind='added'] {
-  --tone-soft: var(--ok-soft);
-  --tone-ink: var(--ok-ink);
-}
-
-.changes-kind[data-kind='removed'] {
-  --tone-soft: var(--danger-soft);
-  --tone-ink: var(--danger-ink);
-}
-
-.changes-kind::before {
-  content: '~' / '';
-}
-
-.changes-kind[data-kind='added']::before {
-  content: '+' / '';
-}
-
-.changes-kind[data-kind='removed']::before {
-  content: '−' / '';
-}
-
-.changes-sides {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
-  margin: 0;
-}
-
-.changes-sides dt {
-  color: var(--text-faint);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.changes-sides dd {
-  min-width: 0;
-  margin: 0;
-}
-
-.changes-text {
-  unicode-bidi: isolate;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.changes-segments {
-  margin: 0;
-  font: var(--text-small);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-/* The edits: removed words struck through, added words underlined, each on its -soft fill with -ink
-   text, and said to screen readers (below); so they read without hue, and under forced colours too. */
-.changes-segment[data-op='del'] {
-  border-radius: var(--r-xs);
-  background: var(--danger-soft);
-  color: var(--danger-ink);
-  text-decoration: line-through;
-}
-
-.changes-segment[data-op='ins'] {
-  border-radius: var(--r-xs);
-  background: var(--ok-soft);
-  color: var(--ok-ink);
-  text-decoration: underline;
-}
-
-/* Said to screen readers around each edit (CSS text, so it is not part of the page text). */
-.changes-segment[data-op='del']::before,
-.changes-segment[data-op='ins']::before,
-.changes-segment[data-op='del']::after,
-.changes-segment[data-op='ins']::after {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.changes-segment[data-op='del']::before {
-  content: ' [removed: ';
-}
-
-.changes-segment[data-op='ins']::before {
-  content: ' [added: ';
-}
-
-.changes-segment[data-op='del']::after,
-.changes-segment[data-op='ins']::after {
-  content: '] ';
-}
-
-.changes-context {
-  margin: 0;
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.changes-context-label {
-  color: var(--text-faint);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.changes-unchanged-block {
-  margin-top: var(--space-4);
-}
-
-.changes-unchanged {
-  margin: var(--space-3) 0 0;
-  padding-left: var(--space-5);
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
 .seo-rail-list {
   display: flex;
   flex-direction: column;
@@ -9266,39 +8659,6 @@ input {
 /* ---- Screenshots (Phase 6 Task 5, specs/screenshot.feature.md) ---- */
 .changes-status[data-outcome='saved'] {
   color: var(--ok-ink);
-}
-
-.changes-shot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--divider);
-}
-
-.changes-shot-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.changes-shot-label {
-  flex: none;
-  color: var(--text-muted);
-  font: var(--text-small);
-  font-weight: 600;
-}
-
-.changes-shot-kinds {
-  flex: 1;
-  min-width: 0;
-}
-
-/* The kinds are the shared segments: disabled, --text-faint at half strength (DISABLED_INK), the busy
-   one too (its label says "Saving…"; an area's band says what to do): no pulse, which faded that word. */
-.changes-shot-kind-button:disabled {
-  cursor: default;
 }
 
 .changes-shot-note {
@@ -10138,247 +9498,15 @@ input {
 
 /* End of Projects (Phase 6) */
 
-/* Inspector (Phase 6) ------------------------------------------------------------------------------
-   Phase 6 Task 8, specs/inspector.feature.md: the page's DOM as a tree-view, Pick element and the
-   selected node's details. Page text is inert and wraps anywhere; the tree is monospaced. Signal
-   (specs/design-tokens.feature.md, The Changes panel, …): the tree, matches and sources --text-mono on
-   --bg-surface cards with --e-ring, --space-1 in, so a focused row's ring is whole. */
-.inspector-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.inspector-tree,
-.inspector-group {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.inspector-tree {
-  max-height: 46vh;
-  overflow: auto;
-  padding: var(--space-1);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
-  font: var(--text-mono);
-}
-
-.inspector-group {
-  padding-left: 14px;
-}
-
-.inspector-item {
-  outline: none;
-}
-
-/* A node: an --r-xs row (its transparent border carries the selected node's --text-muted edge,
-   PRESSED_EDGES), --bg-hover under the pointer, the selected one --bg-selected. */
-.inspector-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: 0 var(--space-3) 0 var(--space-1);
-  border: 1px solid transparent;
-  border-radius: var(--r-xs);
-  cursor: default;
-}
-
-.inspector-row:hover {
-  background: var(--bg-hover);
-}
-
-.inspector-row[data-selected='true'] {
-  border-color: var(--text-muted);
-  background: var(--bg-selected);
-}
-
-/* The tree's roving focus is on the item; the ring goes round its row, above its neighbours. */
-.inspector-item:focus-visible > .inspector-row {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-.inspector-twisty {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  color: var(--text-muted);
-}
-
-.inspector-twisty::before {
-  content: '▸';
-  display: block;
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-  font-weight: 400;
-  text-align: center;
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-
-.inspector-twisty[data-open='true']::before {
-  transform: rotate(90deg);
-}
-
-.inspector-twisty[data-leaf='true']::before {
-  content: '';
-}
-
-.inspector-tag {
-  flex: none;
-  color: var(--accent);
-  white-space: nowrap;
-}
-
-/* --text-muted, not --text-faint: a hovered row (--bg-hover over the card) leaves --text-faint at 4.26:1 in dark. */
-.inspector-shadow {
-  flex: none;
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-.inspector-preview {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.inspector-more {
-  padding: calc(var(--space-1) / 2) 0 calc(var(--space-1) / 2) calc(var(--space-5) + 2px);
-}
-
-.inspector-details {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.inspector-facts {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: calc(var(--space-1) / 2) var(--space-3);
-  margin: 0;
-  font: var(--text-small);
-}
-
-.inspector-fact {
-  display: contents;
-}
-
-.inspector-fact dt {
-  color: var(--text-muted);
-}
-
-.inspector-fact dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-/* Separate borders with no spacing draw the same rules as collapsed ones. */
-.inspector-table {
-  width: 100%;
-  border-spacing: 0;
-  table-layout: fixed;
-  font: var(--text-small);
-}
-
-.inspector-table th,
-.inspector-table td {
-  padding: calc(var(--space-1) / 2) var(--space-2) calc(var(--space-1) / 2) 0;
-  border-bottom: 1px solid var(--divider);
-  text-align: left;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-
-.inspector-table thead th {
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.inspector-table tbody th {
-  width: 38%;
-  font: var(--text-mono);
-}
-
-.inspector-cut {
-  margin-left: var(--space-1);
-  color: var(--text-faint);
-}
-
-/* End of Inspector (Phase 6) */
-
 /* Inspector search and sources (Phase 11) ----------------------------------------------------------
-   Phase 11 Task 5, specs/inspector.feature.md (Search and sources): the Tree / Rendered / Served
-   toggle, the element search and its matches, and a source as numbered rows of inert text. */
-.inspector-views {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-/* The chosen view: the shared row action pressed, --text on --bg-selected with a --text-muted edge on
-   its transparent border (PRESSED_EDGES). It sets no box-shadow, so the shared focus ring stays. */
-.inspector-view-button[aria-pressed='true'] {
-  border-color: var(--text-muted);
-  background: var(--bg-selected);
-  color: var(--text);
-}
-
-.inspector-view-button[aria-pressed='true'] .icon {
-  color: currentColor;
-}
-
-.inspector-search,
+   Phase 11 Task 5, specs/inspector.feature.md (Search and sources): a source as numbered rows of inert
+   text. The tree, its search and the details are inspector-panel.css's. */
 .inspector-find,
 .inspector-source-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-}
-
-.inspector-search-mode {
-  flex: 0 1 120px;
-}
-
-.inspector-matches {
-  max-height: 24vh;
-  margin: 0;
-  padding: var(--space-1);
-  overflow: auto;
-  list-style: none;
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
-  font: var(--text-mono);
-}
-
-.inspector-match {
-  width: 100%;
-  background: none;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.inspector-match:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
 }
 
 .inspector-source {
@@ -10441,15 +9569,6 @@ input {
 /* Forced colours replace the fills that say selected, chosen and matched (FORCED_COLOURS_PRESSED): only the
    chosen ones' edges draw, in Highlight, and a matching line's in CanvasText. */
 @media (forced-colors: active) {
-  .inspector-row {
-    border-color: Canvas;
-  }
-
-  .inspector-row[data-selected='true'],
-  .inspector-view-button[aria-pressed='true'] {
-    border-color: Highlight;
-  }
-
   .inspector-source-row {
     border-color: Canvas;
   }
@@ -10787,10 +9906,6 @@ input {
     border-radius: var(--r-md);
   }
 
-  .version-pair .changes-compare {
-    flex-basis: 100%;
-  }
-
   .seo-body {
     padding: var(--space-1);
   }
@@ -10813,10 +9928,9 @@ input {
     white-space: normal;
   }
 
-  /* Changes' capture card: the Screenshot row and the Project picker put their control under their
-     label, and the screenshot kinds run as rows (as three columns their labels overlapped), their
-     group at --r-lg (the shared pill, three rows tall, drew a disc). */
-  .changes-shot-row,
+  /* Changes' last card: the Project picker puts its control under its label, and the screenshot kinds
+     run as rows (as three columns their labels overlapped), their group at --r-lg (the shared pill,
+     three rows tall, drew a disc). */
   .changes-project {
     flex-direction: column;
     align-items: stretch;
@@ -10935,8 +10049,7 @@ input {
   color: var(--accent);
 }
 
-.sheet-details > summary strong,
-.query-summary strong {
+.sheet-details > summary strong {
   float: right;
   font-variant-numeric: tabular-nums;
   font-weight: 500;
@@ -10955,13 +10068,11 @@ input {
   padding-block: var(--space-1);
 }
 
-.evidence-list > details + details,
-.query-summary + .query-summary {
+.evidence-list > details + details {
   border-top: 1px solid var(--divider);
 }
 
-.evidence-list > details > summary,
-.query-summary > summary {
+.evidence-list > details > summary {
   padding-block: var(--space-3);
 }
 
@@ -11146,106 +10257,8 @@ input {
   text-align: left;
 }
 
-.version-pair + nav {
-  margin-top: var(--space-4);
-}
-
-.gsc-controls .sheet-details > summary {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .serp-toolbox > * + * {
   margin-top: var(--space-3);
-}
-
-.ai-check summary .ai-check-head {
-  display: inline-flex;
-  width: calc(100% - var(--space-5));
-  vertical-align: middle;
-}
-
-.ai-checks:has(> .ai-check[data-scored='true']) .ai-check {
-  padding-block: var(--space-1);
-}
-
-.query-summary summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--space-2);
-  align-items: baseline;
-}
-
-.query-summary summary::before {
-  content: '▸';
-}
-
-.query-summary[open] summary::before {
-  content: '▾';
-}
-
-.query-scroll {
-  max-height: 45vh;
-  overflow: auto;
-}
-
-.query-scroll .gsc-queries-table {
-  min-width: 440px;
-}
-
-.query-scroll thead {
-  position: sticky;
-  top: 0;
-  background: var(--bg-surface);
-}
-
-.version-pair {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.version-pair .changes-compare {
-  flex: 1 1 122px;
-  min-width: 0;
-  align-items: stretch;
-  flex-direction: column;
-}
-
-.version-pair .seo-select {
-  flex: none;
-  width: 100%;
-}
-
-.changes-sides > div {
-  display: contents;
-}
-
-.changes-sides dd {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.inspector .inspector-search {
-  display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
-}
-
-.inspector .inspector-search-mode {
-  grid-column: 1 / -1;
-}
-
-.inspector .inspector-row {
-  min-height: var(--h-control);
-  align-items: center;
-}
-
-.inspector .inspector-twisty {
-  display: grid;
-  place-items: center;
-  width: var(--h-chip);
-  height: var(--h-chip);
 }
 
 /* Keep the native Page Card at stable bounds. Only chrome content moves. */

@@ -53,6 +53,28 @@ export function rowLabel(row: Pick<InspectorChild, 'tag' | 'id' | 'classes'>): s
   return `${row.tag}${row.id === '' ? '' : `#${row.id}`}${row.classes.map((name) => `.${name}`).join('')}`;
 }
 
+/** What a row says for search, in words, at its end (`warn`: something to fix), or `null` for nothing to say. */
+export function rowMark({ seo }: Pick<InspectorChild, 'seo'>): { readonly text: string; readonly warn: boolean } | null {
+  const said: string[] = [];
+  if (seo.headingLevel !== null) said.push(`Level ${seo.headingLevel}`);
+  if (seo.image) said.push(seo.image.alt === null ? 'No alt' : seo.image.alt === '' ? 'Empty alt' : 'Has alt');
+  if (seo.link) said.push(!seo.link.address ? 'No address' : seo.link.rel.length > 0 ? seo.link.rel.join(', ') : 'Link');
+  if (seo.links !== null) said.push(seo.links === 0 ? 'No links' : `${seo.links.toLocaleString('en-US')} ${seo.links === 1 ? 'link' : 'links'}`);
+  if (seo.lang) said.push(seo.lang);
+  return said.length === 0 ? null : { text: said.join(' · '), warn: seo.image?.alt === null };
+}
+
+/** The text a row shows after its name: its own, or for an image its `alt`, else its file's name. */
+export const rowPreview = (row: InspectorChild): string => row.textPreview || row.seo.image?.alt || row.seo.image?.file || '';
+
+/** The steps to the node at `path`, from `<body>` or `<head>` (`<html>` only for itself): each `tag#id`, the last its whole label. */
+export function pathSteps(tree: Tree, path: NodePath): string[] {
+  return Array.from({ length: path.length + 1 }, (_, i) => {
+    const row = tree.get(pathKey(path.slice(0, i)))?.row;
+    return !row || (i === 0 && path.length > 0) ? '' : rowLabel(i === path.length ? row : { ...row, classes: [] });
+  }).filter(Boolean);
+}
+
 /** Whether two rows name the same element as far as the tree can tell (its children read for one hold for the other). */
 const sameElement = (a: InspectorChild, b: InspectorChild): boolean =>
   a.tag === b.tag && a.id === b.id && a.childElementCount === b.childElementCount && a.shadow === b.shadow && a.classes.length === b.classes.length && a.classes.every((name, i) => name === b.classes[i]);
@@ -183,6 +205,15 @@ export function treeKeyAction(key: string, rows: readonly VisibleRow[], current:
   }
 }
 
+/** The row that keeps the tree's tab stop: `current`, or its nearest parent still listed. */
+export function tabStop(rows: readonly VisibleRow[], current: string): string {
+  const listed = new Set(rows.map((row) => row.key));
+  let key = current;
+  if (!listed.has(key)) key = key.replace(/:more$/, '');
+  while (!listed.has(key) && key !== ROOT_KEY) key = key.slice(0, Math.max(0, key.lastIndexOf('.')));
+  return key;
+}
+
 /** The paths to open, top down, to show the node at `path` (`[]`, `[a]`, `[a, b]`, … its parent's). */
 export function pathsToReveal(path: NodePath): NodePath[] {
   return Array.from({ length: path.length }, (_, i) => path.slice(0, i));
@@ -204,21 +235,24 @@ export function boxText(box: InspectorBox): string {
   return `${round(box.width)} × ${round(box.height)} at (${round(box.x)}, ${round(box.y)})`;
 }
 
-/** A node's details as label/value rows (box, document offset, region, child count), in the panel's order. */
+/** A node's own facts as label/value rows (box, document offset, region, child count, tag), in the panel's order. */
 export function summaryRows(node: InspectorNode): [string, string][] {
   return [
-    ['Tag', `<${node.tag}>`],
     ['Box', boxText(node.box)],
     ['In the document', `(${round(node.offset.x)}, ${round(node.offset.y)})`],
     ['Region', INSPECTOR_REGION_LABELS[node.region]],
     ['Child elements', String(node.childElementCount)],
+    ['Tag', `<${node.tag}>`],
   ];
 }
 
-/** A node's SEO facts as label/value rows (only the ones that apply). */
-export function seoRows(node: InspectorNode): [string, string][] {
+/** A label and its value; `warn`: something to fix. */
+export type FactRow = [name: string, value: string, tone?: 'warn'];
+
+/** A node's SEO facts as label/value rows (only the ones that apply), what to fix in an image first. */
+export function seoRows(node: InspectorNode): FactRow[] {
   const { seo } = node;
-  const rows: [string, string][] = [];
+  const rows: FactRow[] = [];
   if (seo.headingLevel !== null) rows.push(['Heading level', `H${seo.headingLevel}`]);
   if (seo.link) {
     rows.push(['Link', seo.link.href]);
@@ -226,8 +260,8 @@ export function seoRows(node: InspectorNode): [string, string][] {
     if (seo.link.target !== '') rows.push(['target', seo.link.target]);
   }
   if (seo.image) {
+    rows.push(seo.image.alt === null ? ['alt', 'Missing', 'warn'] : ['alt', seo.image.alt === '' ? '(empty)' : seo.image.alt]);
     rows.push(['Image', seo.image.src ?? '(no source)']);
-    rows.push(['alt', seo.image.alt === null ? '(missing)' : seo.image.alt === '' ? '(empty)' : seo.image.alt]);
     rows.push(['Natural size', `${seo.image.naturalWidth} × ${seo.image.naturalHeight}`]);
   }
   if (seo.meta) rows.push([`meta ${seo.meta.name}`, seo.meta.content]);

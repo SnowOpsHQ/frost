@@ -217,8 +217,11 @@ export const NARROW_PANEL_WRAPS = [
   { stylesheet: 'styles.css', selector: '.seo-section-head', set: { 'flex-wrap': 'wrap' } },
   { stylesheet: 'styles.css', selector: '.seo-toggle', set: { height: 'auto', 'min-height': 'var(--h-chip)', 'white-space': 'normal' } },
   { stylesheet: 'styles.css', selector: '.seo-action', set: { height: 'auto', 'min-height': 'var(--h-chip)', 'white-space': 'normal' } },
-  // Changes' capture card: the Screenshot row and the Project picker stack, the kinds run as rows.
-  { stylesheet: 'styles.css', selector: '.changes-shot-row', set: { 'flex-direction': 'column', 'align-items': 'stretch' } },
+  // Changes: Save version goes under its two versions, a change's name over what changed; the Project picker
+  // stacks and the screenshot kinds run as rows. The Inspector's facts keep a narrower name column.
+  { stylesheet: 'changes-panel.css', selector: '.changes-line', set: { 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' } },
+  { stylesheet: 'changes-panel.css', selector: '.changes-change', set: { 'grid-template-columns': 'minmax(0, 1fr)' } },
+  { stylesheet: 'inspector-panel.css', selector: '.inspector-facts', set: { 'grid-template-columns': '80px minmax(0, 1fr)' } },
   { stylesheet: 'styles.css', selector: '.changes-project', set: { 'flex-direction': 'column', 'align-items': 'stretch' } },
   { stylesheet: 'styles.css', selector: '.changes-shot-kinds', set: { 'grid-auto-flow': 'row', 'border-radius': 'var(--r-lg)' } },
 ] as const;

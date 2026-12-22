@@ -129,7 +129,7 @@ test.beforeAll(async () => {
     await page.locator('[data-testid="seo-rail-item"][data-panel="changes"]').click();
   }
   await expect(page.getByTestId('changes')).toBeVisible();
-  await page.getByTestId('screenshot-controls').locator('summary').click();
+  await page.getByTestId('screenshots-toggle').click();
   await expect(page.getByTestId('screenshots')).toHaveAttribute('data-state', 'ready');
 });
 

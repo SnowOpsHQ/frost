@@ -722,7 +722,7 @@ test('screenshot-refused-with-emulation', async () => {
   await openChanges();
   await expect(chrome.getByTestId('screenshots')).toHaveAttribute('data-state', 'ready');
   await setOverrides({ css: true });
-  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshot-controls').locator('summary').click();
+  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshots-toggle').click();
   await chrome.getByTestId('screenshot-viewport').click();
   const status = chrome.getByTestId('changes-capture-status');
   await expect(status).toHaveAttribute('data-outcome', 'refused');
@@ -731,11 +731,11 @@ test('screenshot-refused-with-emulation', async () => {
   // Turned off again: the page was shown under it, so it is still refused until a reload.
   await setOverrides({ css: false });
   await expect(chrome.getByTestId('status-tab-overrides')).toHaveCount(0);
-  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshot-controls').locator('summary').click();
+  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshots-toggle').click();
   await chrome.getByTestId('screenshot-viewport').click();
   await expect(status).toHaveAttribute('data-outcome', 'refused');
   await reload(id, '/page');
-  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshot-controls').locator('summary').click();
+  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshots-toggle').click();
   await chrome.getByTestId('screenshot-viewport').click();
   await expect(status).toHaveAttribute('data-outcome', 'saved', { timeout: 30_000 });
 });

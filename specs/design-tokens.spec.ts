@@ -528,6 +528,9 @@ export const FORCED_COLOURS_BUSY = [
   { stylesheet: 'styles.css', element: ['.seo-toggle', '.seo-toggle:disabled'], why: 'a panel toggle, disabled (Copy as CSV with no row, Broken only with nothing broken)' },
   { stylesheet: 'styles.css', element: ['.seo-action', '.seo-action:disabled'], why: 'a row action, disabled (Open in new tab for a mailto: link, Copy URL with no URL)' },
   { stylesheet: 'styles.css', element: ['.seo-segment', '.seo-segment:disabled'], why: 'a segment, disabled (Schema\'s Tree view of a block that did not parse)' },
+  { stylesheet: 'changes-panel.css', element: [".changes .seo-action[aria-disabled='true']"], why: 'the Changes panel\'s Save version, with no page or while it saves' },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-search-run', ".inspector-search-run[aria-disabled='true']"], why: 'the Inspector\'s Search with nothing to search for' },
+  { stylesheet: 'changes-panel.css', element: [".changes-shot-kinds .changes-shot-kind-button[aria-disabled='true']"], why: 'its screenshot kinds, with no page or one under way' },
   { stylesheet: 'styles.css', element: ['.seo-chip-button', '.seo-chip-button:disabled'], why: 'a filter chip, disabled' },
   { stylesheet: 'styles.css', element: ['.seo-icon-action', '.seo-icon-action:disabled'], why: 'Schema\'s open-URL icon button, disabled (a value that is not an http(s) URL)' },
   // The rest of the browser chrome: a disabled button is --text-faint on --bg-subtle with no shadow (it faded).
@@ -625,12 +628,7 @@ export const FORCED_COLOURS_PRESSED = [
   // item drawn by its fill and an --accent edge (PRESSED_EDGES), or by an --accent line, which forced colours replace.
   { stylesheet: 'styles.css', element: ['.changes-version', ".changes-version[aria-pressed='true']"], rest: 'canvas', why: 'the Changes panel\'s chosen version (the one the diff shows)' },
   { stylesheet: 'styles.css', element: ['.projects-item', ".projects-item[data-selected='true']"], rest: 'canvas', why: 'the Projects sheet\'s chosen project' },
-  { stylesheet: 'styles.css', element: ['.inspector-row', ".inspector-row[data-selected='true']"], rest: 'canvas', why: 'the Inspector\'s selected node' },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-action', ".inspector-view-button[aria-pressed='true']"],
-    why: 'the Inspector\'s chosen view (Tree, Rendered or Served)',
-  },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-row', ".inspector-row[data-selected='true']"], rest: 'canvas', why: 'the Inspector\'s selected node' },
   {
     stylesheet: 'styles.css',
     element: ['.inspector-source-row', ".inspector-source-row[data-match='true']", ".inspector-source-row[aria-current='true']"],
@@ -641,7 +639,8 @@ export const FORCED_COLOURS_PRESSED = [
   { stylesheet: 'styles.css', element: ['.shot-editor-swatch', ".shot-editor-swatch[aria-pressed='true']"], rest: 'canvas', why: 'the screenshot editor\'s chosen colour (its --accent ring)' },
   { stylesheet: 'rankings.css', element: ['.projects-view-tab', ".projects-view-tab[aria-selected='true']"], rest: 'canvas', why: 'the Projects sheet\'s chosen view (its --accent underline)' },
   // The panel stylesheets (their surface PR): a chosen tile, filter, day, run, answer or view, and a watched domain.
-  { stylesheet: 'gsc-panel.css', element: ['.gsc-tile', ".gsc-tile[aria-pressed='true']"], why: 'Search Console\'s total tile the chart shows (its --accent edge)' },
+  { stylesheet: 'gsc-panel.css', element: ['.gsc-tile', ".gsc-tile[aria-pressed='true']"], why: 'Search Console\'s total the chart shows (the line under it)' },
+  { stylesheet: 'serp-panel.css', element: ['.serp-domain', ".serp-domain[aria-pressed='true']"], why: 'SERP: the domain whose results the page lights' },
   {
     stylesheet: 'gsc-panel.css',
     loadsBefore: ['styles.css'],
@@ -1148,23 +1147,27 @@ export const SIGNAL_SURFACES = [
   // `.seo-pill`), the notes, the compared fields with their served and rendered sides, and the lists
   // of what JavaScript added or removed.
   { name: 'SEO panel: JavaScript', stylesheet: 'styles.css', selectorPrefix: '.seo', classes: ['.seo-js-*'] },
-  // SERP (specs/serp-panels.feature.md): every `.serp-*` rule: the search parameters, the search tools
-  // (Edit search, Track this search…, "Open in"), the intent chip (Visibility's query box and
-  // Overview's Page card draw it too), the composition bar and counts, the tables (Visibility's probe
-  // table is one), the results, the selector pack line and the states that are not a reading.
+  // SERP (specs/serp-panels.feature.md): in styles.css the search tools (the editor, Track this search…,
+  // "Open in"), the intent chip (Visibility's query box and Overview's Page card draw it too), the selector
+  // pack line and the states that are not a reading; in serp-panel.css the map of the page: the search it
+  // answers, the domain switch, the types' counts and the results.
   { name: 'SEO panel: SERP', stylesheet: 'styles.css', selectorPrefix: '.serp' },
-  // Visibility (specs/serp-panels.feature.md, specs/visibility-probes.feature.md): the probe table's
-  // own rules (its sticky fact column, a differing agent and cell), the disclosure, the robots.txt
-  // notes and the query box. Its AI-readiness section is `ai-readiness.css`'s.
-  { name: 'SEO panel: Visibility', stylesheet: 'styles.css', selectorPrefix: '.visibility' },
+  { name: 'SEO panel: SERP, the page', stylesheet: 'serp-panel.css', selectorPrefix: '.serp' },
+  // Visibility (specs/serp-panels.feature.md, specs/visibility-probes.feature.md): the differences, the
+  // agents, the probe table, the disclosure and the robots.txt notes. Its AI-readiness section is `ai-readiness.css`'s.
+  { name: 'SEO panel: Visibility', stylesheet: 'visibility-panel.css', selectorPrefix: '.visibility' },
   // The Changes panel, Projects, Rankings, Inspector and the screenshot editor (what the components in
   // `components/changes/` render): one entry per prefix and stylesheet. The Changes panel
   // (specs/changes-panel.feature.md, changes-capture.feature.md; its screenshots, screenshot.feature.md):
-  // Capture now and its project picker, the history of versions, the diff by region and the
-  // screenshot controls and gallery; `.changes-shot-selecting` is the Inspector's pick hint too.
+  // in changes-panel.css the timeline, the diff by region and the project-and-screenshots card; in styles.css
+  // the list of versions, the statuses and notes (the Inspector's too, with the pick hint
+  // `.changes-shot-selecting`) and the gallery.
   { name: 'Changes panel', stylesheet: 'styles.css', selectorPrefix: '.changes' },
-  // The Inspector (specs/inspector.feature.md): the tree, Pick element, the details, the search and the sources.
-  { name: 'Inspector', stylesheet: 'styles.css', selectorPrefix: '.inspector' },
+  { name: 'Changes panel: the timeline and the diff', stylesheet: 'changes-panel.css', selectorPrefix: '.changes' },
+  // The Inspector (specs/inspector.feature.md): the views, Pick element, the search, the tree and the details;
+  // in styles.css the sources.
+  { name: 'Inspector', stylesheet: 'inspector-panel.css', selectorPrefix: '.inspector' },
+  { name: 'Inspector: sources', stylesheet: 'styles.css', selectorPrefix: '.inspector' },
   // The screenshot editor (specs/screenshot.feature.md, Editing): a sheet over the page column.
   { name: 'screenshot editor', stylesheet: 'styles.css', selectorPrefix: '.shot-editor' },
   // The Projects sheet (specs/projects.feature.md) and a project's retention and disk usage
@@ -1241,10 +1244,7 @@ export interface NarrowPanelFit {
 }
 
 const A11Y_RESULTS = { selector: '.seo-a11y-results', value: 'a11y-results / inline-size' } as const;
-const SERP_TABLE = { selector: '.serp-table-wrap', value: 'serp-table / inline-size' } as const;
-const SERP_TABLE_QUERY = '@container serp-table (width < 280px)';
 const GSC = { selector: '.gsc', value: 'gsc / inline-size' } as const;
-const SERP_TABLE_NARROWEST = '@container serp-table (width < 180px)';
 const SPEED_CARD = { selector: '.seo-speed-card', value: 'speed-card / inline-size' } as const;
 const SPEED_CARD_QUERY = '@container speed-card (width < 270px)';
 
@@ -1258,42 +1258,31 @@ export const NARROW_PANEL_FITS = [
   { stylesheet: 'styles.css', selector: '.seo-a11y-tally', query: '@container a11y-results (width < 280px)', container: A11Y_RESULTS, set: { 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' }, why: 'Compliance\'s tally: two columns, two rows where four tiles can\'t hold "Moderate" (14px short in the 300px panel\'s 227px)' },
   // Content: the result preview's address line, crumb by crumb.
   { stylesheet: 'styles.css', selector: '.seo-serp-crumb', query: null, set: { display: 'inline-block', 'max-width': '100%' }, why: "Content's result preview: a crumb is one box, so the trail breaks between crumbs, never at a hyphen inside one (it did at 348px and 300px)" },
-  // SERP: Who owns page 1.
-  { stylesheet: 'styles.css', selector: '.serp-owners th:first-child', query: null, set: { 'padding-inline-start': '0' }, why: "SERP's ownership table: no inline padding at its outer edges, so at the default width the domain column holds \"brewguide.example\" (it was 0.5px short)" },
-  { stylesheet: 'styles.css', selector: '.serp-owners td:last-child', query: null, set: { 'padding-inline-end': '0' }, why: "SERP's ownership table: no inline padding at its outer edges (the card has its own)" },
-  { stylesheet: 'styles.css', selector: '.serp-owners .serp-domain .seo-page-text', query: null, set: { 'white-space': 'normal', 'overflow-wrap': 'break-word' }, why: "SERP's ownership table: a domain wraps (it was cut by an ellipsis) at its dots (a <wbr> after each) and hyphens, never inside a label: the page text's `anywhere` let the table's auto layout squeeze the column and break \"brewguide.exam|ple\" at the default width" },
-  { stylesheet: 'styles.css', selector: '.serp-owners .serp-domain .seo-page-text', query: SERP_TABLE_QUERY, container: SERP_TABLE, set: { 'overflow-wrap': 'anywhere' }, why: "SERP's ownership table, stacked: the domain has the row, and a label wider than it breaks anywhere" },
-  { stylesheet: 'styles.css', selector: '.serp-owners', query: SERP_TABLE_QUERY, container: SERP_TABLE, set: { display: 'block' }, why: "SERP's ownership table where four columns don't fit (under 280px: it scrolled 60px sideways at 300px; the default 360px's 287px keeps the four columns): its rows lay out as grids" },
-  { stylesheet: 'styles.css', selector: '.serp-owners thead', query: SERP_TABLE_QUERY, container: SERP_TABLE, set: { display: 'block' }, why: "SERP's ownership table, stacked: the head is a block, so its row is the grid's width" },
-  { stylesheet: 'styles.css', selector: '.serp-owners tbody', query: SERP_TABLE_QUERY, container: SERP_TABLE, set: { display: 'block' }, why: "SERP's ownership table, stacked: the body is a block, so each row is the grid's width" },
-  { stylesheet: 'styles.css', selector: '.serp-owners tr', query: SERP_TABLE_QUERY, container: SERP_TABLE, set: { display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))' }, why: "SERP's ownership table, stacked: a row's counts in three columns under their headers" },
-  { stylesheet: 'styles.css', selector: '.serp-owners tr > :first-child', query: SERP_TABLE_QUERY, container: SERP_TABLE, set: { 'grid-column': '1 / -1', 'max-width': 'none', 'border-bottom': '0' }, why: "SERP's ownership table, stacked: the domain (and the Domain header) across the row, above its counts, without the unstacked column's 150px cap" },
-  { stylesheet: 'styles.css', selector: '.serp-owners tr', query: SERP_TABLE_NARROWEST, container: SERP_TABLE, set: { 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' }, why: "SERP's ownership table where three counts can't hold their headers (the 588px window's 111px, where \"Positions\" ran 22px past its column): Results and Share in two columns" },
-  { stylesheet: 'styles.css', selector: '.serp-owners tr > :last-child', query: SERP_TABLE_NARROWEST, container: SERP_TABLE, set: { 'grid-column': '1 / -1' }, why: "SERP's ownership table, narrowest: Positions (and its header) across the row, on a third line" },
-  { stylesheet: 'styles.css', selector: '.serp-owners tr > :nth-child(2)', query: SERP_TABLE_NARROWEST, container: SERP_TABLE, set: { 'border-bottom': '0' }, why: "SERP's ownership table, narrowest: only a row's last line draws its rule" },
-  { stylesheet: 'styles.css', selector: '.serp-owners tr > :nth-child(3)', query: SERP_TABLE_NARROWEST, container: SERP_TABLE, set: { 'border-bottom': '0' }, why: "SERP's ownership table, narrowest: only a row's last line draws its rule" },
+  // SERP: the domain switch.
+  { stylesheet: 'serp-panel.css', selector: '.serp-domain .serp-domain-name', query: null, set: { overflow: 'visible', 'white-space': 'normal', 'overflow-wrap': 'anywhere', 'text-overflow': 'clip' }, why: "SERP's domain switch: a domain wraps after its dots and hyphens (a <wbr> after each), inside a label only when that alone is wider than the button; never cut by PageText's ellipsis" },
   // Search Console's controls.
-  { stylesheet: 'gsc-panel.css', selector: '.gsc-range-row', query: null, set: { 'flex-wrap': 'wrap' }, why: 'Search Console\'s range row: "More ranges…" takes the next line where it doesn\'t fit beside the days (it was cut to "More range…", and the days 1–2px each)' },
+  { stylesheet: 'gsc-panel.css', selector: '.gsc-top', query: null, set: { 'flex-wrap': 'wrap' }, why: 'Search Console\'s first row: the range\'s button takes the next line where its dates (with their years) don\'t fit beside the scope' },
+  { stylesheet: 'gsc-panel.css', selector: '.gsc-tiles', query: '@container gsc (width < 312px)', container: GSC, set: { 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' }, why: 'Search Console\'s totals at 300px: two by two where four figures of six digits ("999,999") can\'t sit side by side' },
+  { stylesheet: 'gsc-panel.css', selector: '.gsc-line-two', query: '@container gsc (width < 312px)', container: GSC, set: { 'grid-template-columns': 'minmax(0, 1fr)' }, why: 'Search Console\'s second line at 300px: the property and the filters in force a line each' },
   { stylesheet: 'gsc-panel.css', selector: '.gsc-filter-row', query: null, set: { display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' }, why: 'Search Console\'s filters: two equal columns fixed by the stylesheet, whatever is chosen and on every OS (with the select\'s own width the row followed the choice and wrapped as it changed; the country was cut to "United…" beside "Clear filters")' },
   { stylesheet: 'gsc-panel.css', selector: '.gsc-filter-row', query: '@container gsc (width < 280px)', container: GSC, set: { 'grid-template-columns': 'minmax(0, 1fr)' }, why: 'Search Console\'s filters at 300px (256px): a line each, "United Kingdom" (125px) whole; two columns hold it from 258px, so 280px keeps 11px in hand' },
   { stylesheet: 'gsc-panel.css', selector: '.gsc-filter-row .gsc-clear', query: null, set: { 'grid-column': '1 / -1', 'justify-self': 'start' }, why: 'Search Console\'s "Clear filters": the line under the selects, so the selects keep their widths when it comes and goes' },
   { stylesheet: 'gsc-panel.css', selector: '.gsc .gsc-select', query: null, set: { 'max-width': '100%', 'text-overflow': 'ellipsis' }, absent: ['min-width'], why: "Search Console's selects: never narrower than the label they show (no `min-width: 0`), never wider than the row, a longer name ending in an ellipsis" },
   { stylesheet: 'gsc-panel.css', selector: '.gsc-filter-row .gsc-select', query: null, set: { 'min-width': '0' }, absent: ['field-sizing', 'flex'], why: 'Search Console\'s filters: a select is its column\'s width, never its longest option\'s ("South Georgia & South Sandwich Islands") or its chosen one\'s' },
-  { stylesheet: 'gsc-panel.css', selector: '.gsc-range-row .gsc-select', query: null, set: { flex: '0 1 auto' }, absent: ['max-width'], why: 'Search Console\'s "More ranges…": its own width, not 45% of the row' },
   // Content's Search Console targets.
   { stylesheet: 'gsc-targets.css', selector: '.gsc-targets-row[data-target]', query: null, set: { 'flex-wrap': 'wrap' }, why: "Content's suggested queries: the clicks and \"Use as target\" go under a query that doesn't fit beside them (the query had about 40px at 300px)" },
   { stylesheet: 'gsc-targets.css', selector: '.gsc-targets-row[data-target] .gsc-targets-text', query: null, set: { 'white-space': 'normal' }, why: "Content's suggested queries: the whole query shows, on as many lines as it needs (it was cut, its tooltip out of the keyboard's reach)" },
   { stylesheet: 'gsc-targets.css', selector: '.gsc-targets-end', query: null, set: { flex: 'none', 'margin-inline-start': 'auto' }, why: "Content's suggested queries: the clicks and the button wrap together, at the row's end" },
   // Visibility: the probe comparison (UI polish round 2), three fixed columns that never scroll sideways.
-  { stylesheet: 'styles.css', selector: '.visibility-table', query: null, set: { 'table-layout': 'fixed' }, absent: ['min-width'], why: "Visibility's probe table: three fixed columns, the panel's width (it was eight columns at a 560px minimum, scrolling 997px sideways at 360px and 1,057px at 300px)" },
-  { stylesheet: 'styles.css', selector: '.visibility-table thead th:first-child', query: null, set: { width: '30%' }, absent: ['position'], why: "Visibility's probe table: the fact column is 30% (no longer sticky: nothing scrolls under it)" },
-  { stylesheet: 'styles.css', selector: '.visibility-table thead th + th', query: null, set: { width: '35%' }, why: "Visibility's probe table: the browser's and the chosen crawler's columns share the rest" },
-  { stylesheet: 'styles.css', selector: '.visibility-table td', query: null, set: { 'overflow-wrap': 'break-word' }, why: "Visibility's probe table: a value wraps between words, a word wider than its column inside itself (\"Googlebot smartphone\", \"Too many redirects\")" },
-  { stylesheet: 'styles.css', selector: '.visibility-table th', query: null, set: { 'overflow-wrap': 'break-word' }, why: "Visibility's probe table: a header wraps between words, never past its column" },
-  { stylesheet: 'styles.css', selector: '.visibility-table td .seo-page-text', query: null, set: { display: 'block', 'white-space': 'normal', 'text-overflow': 'clip' }, absent: ['max-width'], why: "Visibility's probe table: a canonical URL is whole on its lines (the page text's `anywhere`, not PageText's one-line ellipsis); it was cut 134px" },
-  { stylesheet: 'styles.css', selector: '.visibility-table thead th', query: null, set: { 'padding-inline-end': '0' }, why: "Visibility's probe table: a header has no end padding, so \"smartphone\" holds its line in the 300px panel's 79px column (it broke \"smartphon|e\")" },
-  { stylesheet: 'styles.css', selector: '.visibility-robots-file', query: null, set: { 'flex-wrap': 'wrap' }, why: "Visibility's robots.txt as read: when it was read goes under the URL where they don't fit together" },
-  { stylesheet: 'styles.css', selector: '.visibility-robots-file .seo-page-text', query: null, set: { 'white-space': 'normal', 'text-overflow': 'clip' }, why: "Visibility's robots.txt as read: the file's URL is whole on its lines (it was cut by an ellipsis at 300px)" },
+  { stylesheet: 'visibility-panel.css', selector: '.visibility-table', query: null, set: { 'table-layout': 'fixed' }, absent: ['min-width'], why: "Visibility's probe table: three fixed columns, the panel's width (it was eight columns at a 560px minimum, scrolling 997px sideways at 360px and 1,057px at 300px)" },
+  { stylesheet: 'visibility-panel.css', selector: '.visibility-table thead th:first-child', query: null, set: { width: '30%' }, absent: ['position'], why: "Visibility's probe table: the fact column is 30% (no longer sticky: nothing scrolls under it)" },
+  { stylesheet: 'visibility-panel.css', selector: '.visibility-table thead th + th', query: null, set: { width: '35%' }, why: "Visibility's probe table: the browser's and the chosen crawler's columns share the rest" },
+  { stylesheet: 'visibility-panel.css', selector: '.visibility-table td', query: null, set: { 'overflow-wrap': 'break-word' }, why: "Visibility's probe table: a value wraps between words, a word wider than its column inside itself (\"Googlebot smartphone\", \"Too many redirects\")" },
+  { stylesheet: 'visibility-panel.css', selector: '.visibility-table th', query: null, set: { 'overflow-wrap': 'break-word' }, why: "Visibility's probe table: a header wraps between words, never past its column" },
+  { stylesheet: 'visibility-panel.css', selector: '.visibility-table td .seo-page-text', query: null, set: { display: 'block', 'white-space': 'normal', 'text-overflow': 'clip' }, absent: ['max-width'], why: "Visibility's probe table: a canonical URL is whole on its lines (the page text's `anywhere`, not PageText's one-line ellipsis); it was cut 134px" },
+  { stylesheet: 'visibility-panel.css', selector: '.visibility-table thead th', query: null, set: { 'padding-inline-end': '0' }, why: "Visibility's probe table: a header has no end padding, so \"smartphone\" holds its line in the 300px panel's 79px column (it broke \"smartphon|e\")" },
+  { stylesheet: 'visibility-panel.css', selector: '.visibility-robots-file', query: null, set: { 'flex-wrap': 'wrap' }, why: "Visibility's robots.txt as read: when it was read goes under the URL where they don't fit together" },
+  { stylesheet: 'visibility-panel.css', selector: '.visibility-robots-file .seo-page-text', query: null, set: { 'white-space': 'normal', 'text-overflow': 'clip' }, why: "Visibility's robots.txt as read: the file's URL is whole on its lines (it was cut by an ellipsis at 300px)" },
   // The AI answers sheet (found by #55's review): a citation's button beside a long URL.
   { stylesheet: 'ai-answers.css', selector: '.ai-answer-citation .panel-button', query: null, set: { flex: 'none' }, why: 'AI answers: a citation\'s "Open in tab" keeps its one line; the URL beside it (`overflow-wrap: anywhere`) wraps instead (it asked for the whole row and squeezed the button onto two lines)' },
 ] as const satisfies readonly NarrowPanelFit[];
@@ -1925,7 +1914,7 @@ export const TEXT_COLOUR_RULES = [
   },
   // The Changes panel's surface PR put the diff's edits on the -soft fills, so the pair is -ink on -soft (the
   // removed words' entry gained its fill on purpose: it was --danger-ink on a 14% --danger tint).
-  { stylesheet: 'styles.css', element: ['.changes-segment', ".changes-segment[data-op='del']"], color: '--danger-ink', background: '--danger-soft', why: DANGER_TINT },
+  { stylesheet: 'changes-panel.css', element: [".changes-segment[data-op='del']"], color: '--danger-ink', background: '--danger-soft', why: DANGER_TINT },
   // Overview and On-Page (their surface PR): status text on a card takes its -ink; the --ok, --warn and
   // --danger graphics (the meter's fill, the all-clear icon) keep the tone.
   { stylesheet: 'styles.css', element: ['.seo-all-clear'], color: '--ok-ink', why: 'Overview\'s "Every on-page check passed." (13px, was --ok: 3.30:1 on a card in light)' },
@@ -2150,15 +2139,15 @@ export const TEXT_COLOUR_RULES = [
   },
   { stylesheet: 'styles.css', element: ['.seo-js-note', ".seo-js-note[data-tone='warn']"], color: '--warn-ink', why: 'JavaScript: the partial-comparison note (12px, was --caution: 3.65:1 on a card in light)' },
   {
-    stylesheet: 'styles.css',
+    stylesheet: 'visibility-panel.css',
     element: [".visibility-table td[data-diff='true']"],
     color: '--warn-ink',
     background: '--warn-soft',
     why: 'Visibility: a cell that differs from the browser (12px, was --caution on its 13% tint); its --warn edge and weight say it without hue',
   },
   {
-    stylesheet: 'styles.css',
-    element: ['.serp-table thead th', ".visibility-table thead th[data-differs='true']"],
+    stylesheet: 'visibility-panel.css',
+    element: ['.visibility-table thead th', ".visibility-table thead th[data-differs='true']"],
     color: '--warn-ink',
     why: 'Visibility: an agent told something the browser was not (11px caps, was --caution); its --warn underline says it without hue',
   },
@@ -2166,20 +2155,20 @@ export const TEXT_COLOUR_RULES = [
   // and Pick element faded their disabled .panel-button by `opacity` on top of its disabled colours: they are
   // the colours alone now (`:disabled` is listed, so a fade put back on it fails).
   {
-    stylesheet: 'styles.css',
-    element: ['.panel-button', '.panel-button-primary', '.changes-capture', '.panel-button:disabled', '.changes-capture:disabled'],
+    stylesheet: 'changes-panel.css',
+    element: [".changes .seo-action[aria-disabled='true']"],
     color: '--text-faint',
     background: '--bg-subtle',
     unfaded: true,
-    why: 'the Changes panel\'s Capture now, disabled (no page) or busy',
+    why: 'the Changes panel\'s Save version, with no page or while it saves (still focusable)',
   },
   {
     stylesheet: 'styles.css',
-    element: ['.panel-button', '.panel-button-primary', '.inspector-pick', '.panel-button:disabled', '.inspector-pick:disabled'],
+    element: ['.panel-button', '.panel-button-primary', ".panel-button[aria-disabled='true']"],
     color: '--text-faint',
     background: '--bg-subtle',
     unfaded: true,
-    why: 'the Inspector\'s Pick element, disabled (picking, or no tree yet)',
+    why: 'the Inspector\'s Pick element with no tree yet (still focusable)',
   },
   { stylesheet: 'styles.css', element: ['.projects-small-button', '.projects-small-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled Projects sheet button (it faded to half)' },
   // Status text takes its -ink (it drew --ok, --caution, --warn or --danger); each says its state in words.
@@ -2189,22 +2178,14 @@ export const TEXT_COLOUR_RULES = [
   { stylesheet: 'styles.css', element: ['.changes-status', ".changes-status[data-outcome='first']"], color: '--ok-ink', why: 'the first version captured (12px, was --ok: 3.30:1 on a card in light)' },
   { stylesheet: 'styles.css', element: ['.changes-status', ".changes-status[data-outcome='new']"], color: '--ok-ink', why: 'a new version captured (12px, was --ok)' },
   { stylesheet: 'styles.css', element: ['.changes-status', ".changes-status[data-outcome='saved']"], color: '--ok-ink', why: 'a screenshot saved (12px, was --ok)' },
-  // A change's kind: its word and mark (+, −, ~) on its -soft fill, -ink text (it was the tone on its own 14% tint).
-  { stylesheet: 'styles.css', element: ['.changes-kind'], color: '--warn-ink', background: '--warn-soft', why: 'a change\'s kind, "Changed" (11px, was --caution on its 14% tint)' },
-  { stylesheet: 'styles.css', element: ['.changes-kind', ".changes-kind[data-kind='added']"], color: '--ok-ink', background: '--ok-soft', why: `a change's kind, "Added": ${OK_TINT}` },
-  { stylesheet: 'styles.css', element: ['.changes-kind', ".changes-kind[data-kind='removed']"], color: '--danger-ink', background: '--danger-soft', why: `a change's kind, "Removed": ${DANGER_TINT}` },
-  { stylesheet: 'styles.css', element: ['.changes-segment', ".changes-segment[data-op='ins']"], color: '--ok-ink', background: '--ok-soft', why: `the diff's added words, underlined (was --ok on its 14% tint): ${OK_TINT}` },
+  { stylesheet: 'changes-panel.css', element: [".changes-segment[data-op='ins']"], color: '--ok-ink', background: '--ok-soft', why: `the diff's added words, underlined (was --ok on its 14% tint): ${OK_TINT}` },
   // In a row that can be hovered (--bg-hover over a card), --text-faint is 4.26:1 in dark: --text-muted.
   { stylesheet: 'styles.css', element: ['.changes-version-count'], color: '--text-muted', why: 'a version\'s change count, in its row (hovered or chosen)' },
   { stylesheet: 'styles.css', element: ['.changes-version-summary', ".changes-version-summary[data-first='true']"], color: '--text-muted', why: 'a first version\'s "First capture", in its row (hovered or chosen)' },
-  { stylesheet: 'styles.css', element: ['.inspector-shadow'], color: '--text-muted', why: 'the Inspector\'s "#shadow-root" in a tree row (hovered or selected)' },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-action', '.inspector-view-button', ".inspector-view-button[aria-pressed='true']"],
-    color: '--text',
-    background: '--bg-selected',
-    why: 'the Inspector\'s chosen view (Tree, Rendered or Served), with a --text-muted edge (PRESSED_EDGES)',
-  },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-shadow'], color: '--text-muted', why: 'the Inspector\'s "#shadow-root" in a tree row (hovered or selected)' },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-preview'], color: '--text-muted', why: 'an element\'s text in its tree row (hovered or selected)' },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-mark'], color: '--text-muted', why: 'what a tree row says for search, "Level 2" (hovered or selected)' },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-mark', ".inspector-mark[data-warn='true']"], color: '--warn-ink', why: 'a tree row\'s "No alt", beside its warning mark' },
   { stylesheet: 'styles.css', element: ['.projects-small-button', '.projects-danger'], color: '--danger-ink', why: 'Delete project and Purge now (was --danger) on their buttons' },
   { stylesheet: 'styles.css', element: ['.projects-run-outcome', ".projects-run-target[data-outcome='captured'] .projects-run-outcome"], color: '--ok-ink', why: 'a capture run\'s target, "Captured" (12px, was --ok)' },
   { stylesheet: 'styles.css', element: ['.projects-run-outcome', ".projects-run-target[data-outcome='failed'] .projects-run-outcome"], color: '--danger-ink', why: 'a capture run\'s target, "Failed" (12px, was --danger)' },
@@ -2290,7 +2271,7 @@ export const TEXT_COLOUR_RULES = [
  * A raised control whose hover lays `--bg-hover` over it (an inset box-shadow) and which can also be
  * pressed (`aria-pressed`, on an `--accent-soft` fill): the hover must skip a pressed one, since
  * `--accent` text on `--bg-hover` over `--accent-soft` is 3.78:1 in dark (council round 1 on PR #46: the
- * Inspector's Tree, Rendered and Served buttons are `.seo-action`s). Every rule of `stylesheet` with a
+ * Inspector's Tree, Rendered and Served buttons were `.seo-action`s then). Every rule of `stylesheet` with a
  * compound selector holding both `<control>` (on a class boundary) and `:hover`, in any order and after
  * any ancestor (`.seo-action.inspector-view-button:hover`, `.seo-action:not(:disabled):hover`,
  * `.seo-panel-tools .seo-toggle:hover`), that sets `box-shadow` or `background` names
@@ -2304,10 +2285,11 @@ export interface HoverSkipsPressed {
 
 export const HOVER_OVERLAYS_SKIP_PRESSED = [
   { stylesheet: 'styles.css', control: '.seo-toggle', why: 'a panel toggle (Highlight on page, Broken only), pressed' },
-  { stylesheet: 'styles.css', control: '.seo-action', why: 'the Inspector\'s Tree, Rendered and Served buttons (`seo-action inspector-view-button`), the chosen one pressed' },
+  { stylesheet: 'styles.css', control: '.seo-action', why: 'a row action that can be pressed, pressed (no panel has one since the Inspector\'s views became segments)' },
   { stylesheet: 'styles.css', control: '.seo-ngram-highlight', why: 'Content: an n-gram row\'s highlight button, pressed while the page shows that phrase' },
   { stylesheet: 'styles.css', control: '.changes-version', why: 'a version in the Changes panel\'s history, the chosen one pressed (its --accent-soft fill and edge stay under the pointer)' },
-  { stylesheet: 'gsc-panel.css', control: '.gsc-tile', why: 'Search Console\'s total tile the chart shows: its hover would replace the pressed edge\'s inner line' },
+  { stylesheet: 'gsc-panel.css', control: '.gsc-tile', why: 'Search Console\'s total the chart shows: its --bg-subtle fill stays' },
+  { stylesheet: 'serp-panel.css', control: '.serp-domain', why: 'SERP: the chosen domain\'s --bg-selected fill stays' },
   { stylesheet: 'ai-answers.css', control: '.ai-answers-pick', why: 'the AI answer the sheet shows (--accent-soft): the hover would lay --bg-hover over it' },
 ] as const satisfies readonly HoverSkipsPressed[];
 
@@ -2359,9 +2341,10 @@ export const DISABLED_CONTROLS = [
   { stylesheet: 'chrome.css', element: ['.status-group > :where(button, span, output)', ".status-group > button[aria-disabled='true']"], why: 'a status bar button with nothing to do, on its pill' },
   { stylesheet: 'styles.css', element: ['.seo-chip-button', '.seo-chip-button:disabled'], why: 'a filter chip, disabled (Changes\' screenshot kinds with no page, SERP\'s snippet sources, the AI card\'s targets)' },
   { stylesheet: 'styles.css', element: ['.seo-segment', '.seo-segment:disabled'], why: 'a segment, disabled (Schema\'s Tree for a block that did not parse)' },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-search-run', ".inspector-search-run[aria-disabled='true']"], why: 'the Inspector\'s Search with nothing to search for' },
   {
-    stylesheet: 'styles.css',
-    element: ['.seo-segment', '.seo-segment:disabled', '.changes-shot-kind-button:disabled'],
+    stylesheet: 'changes-panel.css',
+    element: [".changes-shot-kinds .changes-shot-kind-button[aria-disabled='true']"],
     why: 'the Changes panel\'s screenshot kinds, disabled (no page, or a screenshot under way; the busy one no longer pulses)',
   },
   // Later states: a checkbox label whose box is disabled (it faded to half; the native box keeps its own look),
@@ -2442,18 +2425,11 @@ export const PRESSED_EDGES = [
     why: 'the Projects sheet\'s chosen project: a --text-muted edge beside its --bg-selected fill (it was the fill alone)',
   },
   {
-    stylesheet: 'styles.css',
+    stylesheet: 'inspector-panel.css',
     element: ['.inspector-row', ".inspector-row[data-selected='true']"],
     edge: '--text-muted',
     fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
     why: 'the Inspector\'s selected node: a --text-muted edge beside its --bg-selected fill (it was the fill alone)',
-  },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-action', ".inspector-view-button[aria-pressed='true']"],
-    edge: '--text-muted',
-    fills: [{ bg: '--bg-selected' }, { bg: '--bg-sheet' }],
-    why: 'the Inspector\'s chosen view: a --text-muted edge beside its --bg-selected fill, on the sheet',
   },
   {
     stylesheet: 'styles.css',
@@ -2467,8 +2443,15 @@ export const PRESSED_EDGES = [
     stylesheet: 'gsc-panel.css',
     element: ['.gsc-tile', ".gsc-tile[aria-pressed='true']"],
     edge: '--text-muted',
-    fills: [{ bg: '--bg-surface' }, { bg: '--bg-sheet' }],
-    why: 'Search Console\'s total tile the chart shows: its fill stays --bg-surface, so the edge (and a line inside it) says it',
+    fills: [{ bg: '--bg-subtle' }, { bg: '--bg-surface' }],
+    why: 'Search Console\'s total the chart shows: a 2px --text-muted line under its --bg-subtle fill',
+  },
+  {
+    stylesheet: 'serp-panel.css',
+    element: ['.serp-domain', ".serp-domain[aria-pressed='true']"],
+    edge: '--text-muted',
+    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
+    why: 'SERP: the domain whose results the page lights: a --text-muted edge beside its --bg-selected fill',
   },
   {
     stylesheet: 'gsc-panel.css',
@@ -2712,6 +2695,7 @@ const PROJECTS_BUTTON_HOVER = '.projects-small-button:hover:where(:not(:disabled
 /** A project's row under the pointer: the chosen one lays no hover over its --accent-soft. */
 const PROJECTS_ITEM_HOVER = ".projects-item:where(:not([data-selected='true'])) .projects-item-open:hover";
 const GSC_TILE_HOVER = ".gsc-tile:hover:where(:not([aria-pressed='true']))";
+const SERP_DOMAIN_HOVER = ".serp-domain:hover:where(:not([aria-pressed='true']))";
 const GSC_CAL_NAV_HOVER = '.gsc-cal-nav:hover:where(:not(:disabled))';
 const GSC_CAL_DAY_HOVER = ".gsc-cal-day:hover:where(:not([aria-disabled='true'], [aria-selected='true']))";
 const AI_ANSWERS_PICK_HOVER = ".ai-answers-pick:hover:where(:not([aria-pressed='true']))";
@@ -2946,6 +2930,7 @@ export const FOCUS_RING_RULES = [
     element: ['.changes-version', ".changes-version[aria-pressed='true']", '.changes-version:focus-visible'],
     why: 'the chosen version, focused: its --accent edge is a border, so the ring stays',
   },
+  { stylesheet: 'changes-panel.css', element: ['.changes-point', '.changes-point:focus-visible'], why: 'Before and After on the Changes panel\'s timeline, focused (each opens its lane\'s list)' },
   { stylesheet: 'styles.css', element: ['.changes-project-select', '.changes-project-select:focus-visible'], why: 'the Changes panel\'s project picker, focused' },
   { stylesheet: 'styles.css', element: ['.projects-close', '.projects-close:hover', '.projects-close:focus-visible'], why: 'the Projects sheet\'s Close, focused and hovered' },
   {
@@ -2966,25 +2951,23 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'rankings.css', element: ['.projects-link-button', '.projects-link-button:hover', '.projects-link-button:focus-visible'], why: 'a page\'s Edit tags link button, focused and hovered' },
   { stylesheet: 'rankings.css', element: ['.rankings-row-open', '.rankings-row-open:focus-visible'], why: 'a search in the rank table, focused (it opens its history; under the pointer only its text turns --accent)' },
   {
-    stylesheet: 'styles.css',
+    stylesheet: 'inspector-panel.css',
     element: ['.inspector-row', '.inspector-row:hover', '.inspector-item:focus-visible > .inspector-row'],
     why: 'a node in the Inspector\'s tree, focused (the tree\'s roving focus is on its item) and hovered',
   },
   {
-    stylesheet: 'styles.css',
+    stylesheet: 'inspector-panel.css',
     element: ['.inspector-row', ".inspector-row[data-selected='true']", '.inspector-item:focus-visible > .inspector-row'],
     why: 'the selected node, focused: its --accent edge is a border, so the ring stays',
   },
   {
-    stylesheet: 'styles.css',
+    stylesheet: 'inspector-panel.css',
     element: ['.inspector-row', '.inspector-match', '.inspector-row:hover', '.inspector-match:focus-visible'],
     why: 'a search match in the Inspector, focused and hovered (it was an inset --accent line)',
   },
-  {
-    stylesheet: 'styles.css',
-    element: ['.seo-action', SEO_ACTION_HOVER, ".inspector-view-button[aria-pressed='true']", '.seo-action:focus-visible'],
-    why: 'the Inspector\'s chosen view, focused: its pressed rule sets no box-shadow, so the shared ring stays',
-  },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-search-query', '.inspector-search-query:focus-visible'], why: 'the Inspector\'s search field, focused' },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-search-mode', '.inspector-search-mode:hover', '.inspector-search-mode:focus-visible'], why: 'its Text or CSS selector select, focused and hovered' },
+  { stylesheet: 'inspector-panel.css', element: ['.inspector-search-run', '.inspector-search-run:hover', '.inspector-search-run:focus-visible'], why: 'its Search button, focused and hovered' },
   {
     stylesheet: 'styles.css',
     element: ['.shot-editor-swatch', ".shot-editor-swatch[aria-pressed='true']", '.shot-editor-swatch:focus-visible'],
@@ -2995,10 +2978,13 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'gsc-panel.css', element: ['.gsc-tile', GSC_TILE_HOVER, '.gsc-tile:focus-visible'], why: 'a Search Console total tile, focused and hovered' },
   {
     stylesheet: 'gsc-panel.css',
-    element: ['.gsc-tile', ".gsc-tile[aria-pressed='true']", '.gsc-tile:focus-visible', ".gsc-tile[aria-pressed='true']:focus-visible"],
-    insetBefore: 'inset 0 0 0 1px var(--text-muted)',
-    why: 'the tile the chart shows, focused: --focus-ring after its pressed inner line, so both its edges stay',
+    element: ['.gsc-tile', '.gsc-tile + .gsc-tile', ".gsc-tile[aria-pressed='true']", '.gsc-tile:focus-visible'],
+    why: 'the total the chart shows, focused: --focus-ring in place of the hairline beside it',
   },
+  { stylesheet: 'gsc-panel.css', element: ['.gsc-filter-button', '.gsc-filter-button:focus-visible'], why: 'Search Console\'s filters in force (it opens them), focused' },
+  { stylesheet: 'gsc-panel.css', element: ['.gsc-queries .query-scroll', '.gsc-queries .query-scroll:focus-visible'], why: 'Search Console\'s full table (it scrolls), focused' },
+  { stylesheet: 'serp-panel.css', element: ['.serp-domain', SERP_DOMAIN_HOVER, '.serp-domain:focus-visible'], why: 'a domain of SERP\'s switch, focused and hovered' },
+  { stylesheet: 'serp-panel.css', element: ['.serp-domain', ".serp-domain[aria-pressed='true']", '.serp-domain:focus-visible'], why: 'the chosen domain, focused' },
   {
     stylesheet: 'gsc-panel.css',
     loadsBefore: ['styles.css'],

@@ -220,11 +220,11 @@ function Track({ model, onClose }: { readonly model: SerpEditorModel; readonly o
 }
 
 /**
- * The search tools under the parameters bar: "Edit search" and "Track this search…" (disabled with
- * the reason when the search cannot be a saved search), and whichever of the two is open. The
- * palette opens either through `requestSerpEditor`.
+ * The search tools: "Edit search" and its editor, which `children` places in the search's own card,
+ * and under it "Track this search…" (disabled with the reason when the search cannot be a saved
+ * search). The palette opens either through `requestSerpEditor`.
  */
-export function SearchTools({ state, children, tools }: { readonly state: SerpTabState; readonly children?: ReactNode; readonly tools?: ReactNode }) {
+export function SearchTools({ state, children, tools }: { readonly state: SerpTabState; readonly children: (edit: ReactNode, editor: ReactNode) => ReactNode; readonly tools?: ReactNode }) {
   const model = useMemo(() => serpEditorModel(state), [state]);
   const [mode, setMode] = useState<SerpEditorMode | null>(null);
   const disclosure = useRef<HTMLDetailsElement>(null);
@@ -253,7 +253,7 @@ export function SearchTools({ state, children, tools }: { readonly state: SerpTa
   if (model === null)
     return (
       <>
-        {children}
+        {children(null, null)}
         {tools}
       </>
     );
@@ -271,21 +271,22 @@ export function SearchTools({ state, children, tools }: { readonly state: SerpTa
   };
   return (
     <div className="serp-search-tools" data-testid="serp-search-tools" onKeyDown={onKeyDown}>
-      <div className="seo-panel-tools">
+      {children(
         <button
           ref={editButton}
           type="button"
-          className="panel-button"
+          className="panel-button serp-edit"
           data-testid="serp-edit-open"
+          title="Edit search"
+          aria-label="Edit search"
           aria-expanded={mode === 'edit'}
           disabled={model.fields.length === 0}
           onClick={() => setMode(mode === 'edit' ? null : 'edit')}
         >
-          Edit search
-        </button>
-      </div>
-      {mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} tabId={tabId} onClose={close} /> : null}
-      {children}
+          Edit
+        </button>,
+        mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} tabId={tabId} onClose={close} /> : null,
+      )}
       <details className="sheet-details serp-toolbox" ref={disclosure}>
         <summary>Tools · Tracking, engines, intent and selectors</summary>
         <div className="seo-panel-tools">

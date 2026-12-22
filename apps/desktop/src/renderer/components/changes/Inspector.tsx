@@ -1,5 +1,5 @@
 import { useSheetStatus } from '../seo/sheet-status';
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   INSPECTOR_LABELS,
@@ -27,19 +27,24 @@ import {
   mergeChildren,
   moreKey,
   pathKey,
+  pathSteps,
   pathsToReveal,
   pickOutcomeText,
   refusalText,
   rowLabel,
+  rowMark,
+  rowPreview,
   seoRows,
   setExpanded,
   extendWindow,
   firstWindow,
   sourceRows,
   summaryRows,
+  tabStop,
   treeKeyAction,
   visibleRows,
   windowAround,
+  type FactRow,
   type RowWindow,
   type SourceRow,
   type Tree,
@@ -47,12 +52,17 @@ import {
 } from '../../inspector-view';
 import { ipc } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
+import { ChevronIcon, SearchIcon } from '../../icons';
+import { SheetCard } from '../seo/SheetSection';
+import { StatusMark } from '../StatusMark';
 import { InspectorIcon, PickGlyph } from './changes-icons';
+import '../../inspector-panel.css';
 
 // The Inspector panel (acceptance `inspector.feature.md`, The panel): the active tab's DOM as a
 // lazily read tree (the ARIA tree-view pattern: arrows, Home/End, roving tabIndex), "Pick element",
 // and the selected node's details. Everything from the page is React text (never markup, never a
-// link), and no inline styles (strict CSP). Hovering or focusing a row outlines its node on the page
+// link), and no inline styles (strict CSP). A row says what its element is for search ("Level 2",
+// "No alt": the facts come with the row, so nothing more is read for them). Hovering or focusing a row outlines its node on the page
 // (`inspector.highlight`); leaving it removes the outline. Every new document or URL in the tab reads
 // the top of the tree again: the same document keeps the tree (rows that changed start afresh), a new
 // one (a `stale` answer) starts over, with a note.
@@ -174,6 +184,11 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   useSheetStatus(isPicking ? 'Picking an element' : status === 'ready' ? 'Connected to page' : status === 'loading' ? 'Reading page…' : 'Page unavailable');
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const pendingFocus = useRef<string | null>(null);
+  /** The row that has the focus (`null`: none). */
+  const focusedRow = useRef<string | null>(null);
+  const pickRef = useRef<HTMLButtonElement | null>(null);
+  /** The details' disclosures, as the reader left them. */
+  const [shown, setShown] = useState<DetailsShown>({ attributes: false, styles: false });
   /** The row whose node the hover outline is on (`null`: none). */
   const hovered = useRef<string | null>(null);
   /** The document the panel shows (`tokenRef`, as state: a source view reads again when it changes). */
@@ -447,7 +462,18 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     [],
   );
 
-  const rows = visibleRows(tree);
+  const rows = useMemo(() => visibleRows(tree), [tree]);
+  const tabKey = tabStop(rows, focusKey);
+
+  // The focused row gone (its element left the page, the tree was read afresh): the focus it had goes to
+  // its nearest parent still listed, or to Pick element with no tree at all.
+  useLayoutEffect(() => {
+    const key = focusedRow.current;
+    if (key === null || rowRefs.current.has(key)) return;
+    focusedRow.current = null;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    (rowRefs.current.get(tabStop(rows, key)) ?? pickRef.current)?.focus();
+  }, [rows, status]);
 
   // The hovered row gone (closed, read again, the tree replaced): its outline goes too.
   useEffect(() => {
@@ -468,7 +494,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const onTreeKey = (event: KeyboardEvent<HTMLUListElement>): void => {
     // Tree keys belong to the rows only.
     if (!(event.target instanceof HTMLElement) || event.target.getAttribute('role') !== 'treeitem') return;
-    const action = treeKeyAction(event.key, rows, focusKey);
+    const action = treeKeyAction(event.key, rows, tabKey);
     if (action === null) return;
     event.preventDefault();
     if (action.type === 'focus') {
@@ -497,6 +523,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     return callback;
   };
 
+  const canPick = isPicking || status === 'ready';
   const selectedPath = details && tree.get(details.key)?.path;
   const renderItem = (key: string, level: number) => {
     const entry = tree.get(key);
@@ -506,6 +533,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     const labelId = `${ids}-row-${key || 'root'}`;
     const label = `<${rowLabel(entry.row)}>`;
     const more = moreKey(key);
+    const mark = rowMark(entry.row);
+    const preview = rowPreview(entry.row);
     return (
       <li
         key={key}
@@ -514,19 +543,22 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         aria-level={level}
         aria-expanded={expandable ? expanded : undefined}
         aria-selected={details?.key === key}
-        aria-labelledby={labelId}
-        tabIndex={focusKey === key ? 0 : -1}
+        aria-labelledby={mark ? `${labelId} ${labelId}-mark` : labelId}
+        tabIndex={tabKey === key ? 0 : -1}
         data-testid="inspector-row"
         data-path={key}
         data-tag={entry.row.tag}
         ref={refFor(key)}
         onFocus={(event) => {
           if (event.target !== event.currentTarget) return;
+          focusedRow.current = key;
           setFocusKey(key);
           outline(key);
         }}
         onBlur={(event) => {
-          if (event.target === event.currentTarget) outline(null);
+          if (event.target !== event.currentTarget) return;
+          focusedRow.current = null;
+          outline(null);
         }}
       >
         <span className="inspector-row" data-selected={details?.key === key} onClick={() => void select(key)} onMouseEnter={() => outline(key)} onMouseLeave={() => outline(null)}>
@@ -540,16 +572,19 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
               event.stopPropagation();
               if (expandable) void (expanded ? collapse(key) : expand(key));
             }}
-          />
+          >
+            {expandable ? <ChevronIcon /> : null}
+          </span>
           <span className="inspector-tag" id={labelId}>
             {label}
           </span>
           {entry.row.shadow ? <span className="inspector-shadow">{INSPECTOR_LABELS.shadow}</span> : null}
-          {entry.row.textPreview !== '' ? (
+          {preview !== '' ? (
             <bdi className="inspector-preview" dir="auto">
-              {entry.row.textPreview}
+              {preview}
             </bdi>
           ) : null}
+          <RowMark mark={mark} id={`${labelId}-mark`} />
         </span>
         {expanded && entry.kids ? (
           <ul role="group" className="inspector-group">
@@ -560,12 +595,17 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
                 role="treeitem"
                 className="inspector-item inspector-more"
                 aria-level={level + 1}
-                tabIndex={focusKey === more ? 0 : -1}
+                tabIndex={tabKey === more ? 0 : -1}
                 data-testid="inspector-show-more"
                 data-path={more}
                 ref={refFor(more)}
                 onFocus={(event) => {
-                  if (event.target === event.currentTarget) setFocusKey(more);
+                  if (event.target !== event.currentTarget) return;
+                  focusedRow.current = more;
+                  setFocusKey(more);
+                }}
+                onBlur={() => {
+                  focusedRow.current = null;
                 }}
                 onClick={() => void showMore(key)}
               >
@@ -580,63 +620,68 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
 
   return (
     <div className="changes inspector" data-testid="inspector" data-state={status}>
-      <div className="inspector-actions">
-        <button
-          type="button"
-          className="panel-button panel-button-primary inspector-pick"
-          data-testid={isPicking ? 'inspector-pick-cancel' : 'inspector-pick'}
-          disabled={!isPicking && status !== 'ready'}
-          aria-describedby={`${ids}-pick-note`}
-          onClick={() => {
-            if (isPicking) void ipc.inspector.cancelPick.mutate({ tabId }).catch(() => false);
-            else void startPick(tabId, tokenRef.current);
-          }}
-        >
-          <PickGlyph />
-          <span>{isPicking ? INSPECTOR_LABELS.cancelPick : INSPECTOR_LABELS.pick}</span>
-        </button>
-        {outlined && !isPicking ? (
+      <div className="inspector-top">
+        <div className="inspector-bar">
+          <div className="seo-segmented sheet-segments" role="group" aria-label={INSPECTOR_LABELS.views}>
+            {VIEWS.map((entry) => (
+              <button key={entry.view} type="button" className="seo-segment" aria-pressed={view === entry.view} data-testid="inspector-view" data-view={entry.view} onClick={() => setView(entry.view)}>
+                {entry.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
-            className="seo-action"
-            data-testid="inspector-clear"
+            className="panel-button panel-button-primary inspector-pick"
+            data-testid={isPicking ? 'inspector-pick-cancel' : 'inspector-pick'}
+            aria-disabled={canPick ? undefined : 'true'}
+            aria-describedby={`${ids}-pick-note`}
+            ref={pickRef}
             onClick={() => {
-              setOutlined(false);
-              hovered.current = null;
-              void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
+              if (!canPick) return;
+              if (isPicking) void ipc.inspector.cancelPick.mutate({ tabId }).catch(() => false);
+              else void startPick(tabId, tokenRef.current);
             }}
           >
-            {INSPECTOR_LABELS.clear}
+            <PickGlyph />
+            <span>{isPicking ? INSPECTOR_LABELS.cancelPick : INSPECTOR_LABELS.pick}</span>
           </button>
-        ) : null}
-      </div>
-      <p className="changes-note" id={`${ids}-pick-note`}>
-        An overlay catches clicks while you pick. The page can detect it and some events.
-      </p>
-      <details className="sheet-details">
-        <summary>What the page can see</summary>
-        {INSPECTOR_PICK_NOTE}
-      </details>
-      {isPicking ? (
-        <div className="changes-shot-selecting" role="status" aria-live="polite" data-testid="inspector-pick-hint">
-          <span>{INSPECTOR_PICK_HINT}</span>
         </div>
-      ) : null}
-      <p className="changes-status" role="status" aria-live="polite" data-testid="inspector-status">
-        {announce}
-      </p>
+        <details className="sheet-details" data-testid="inspector-pick-note">
+          <summary id={`${ids}-pick-note`}>{INSPECTOR_LABELS.pickNote}</summary>
+          {INSPECTOR_PICK_NOTE}
+        </details>
+        {isPicking ? (
+          <div className="changes-shot-selecting" role="status" aria-live="polite" data-testid="inspector-pick-hint">
+            <span>{INSPECTOR_PICK_HINT}</span>
+          </div>
+        ) : null}
+        <div className="inspector-picked">
+          <p className="changes-status" role="status" aria-live="polite" data-testid="inspector-status">
+            {announce}
+          </p>
+          {outlined && !isPicking ? (
+            <button
+              type="button"
+              className="seo-action"
+              data-testid="inspector-clear"
+              onClick={() => {
+                // It goes with the outline: its focus stays with the picker.
+                pickRef.current?.focus();
+                setOutlined(false);
+                hovered.current = null;
+                void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
+              }}
+            >
+              {INSPECTOR_LABELS.clear}
+            </button>
+          ) : null}
+        </div>
+      </div>
       {note !== null ? (
         <p className="changes-note" data-tone="warn" data-testid="inspector-note">
           {note}
         </p>
       ) : null}
-      <div className="inspector-views" role="group" aria-label={INSPECTOR_LABELS.views}>
-        {VIEWS.map((entry) => (
-          <button key={entry.view} type="button" className="seo-action inspector-view-button" aria-pressed={view === entry.view} data-testid="inspector-view" data-view={entry.view} onClick={() => setView(entry.view)}>
-            {entry.label}
-          </button>
-        ))}
-      </div>
       {status === 'refused' ? (
         <p className="changes-note" data-tone="warn" data-testid="inspector-refused">
           {message}
@@ -644,7 +689,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
       ) : status === 'loading' && tree.size === 0 ? (
         <p className="changes-note">{INSPECTOR_LABELS.loading}</p>
       ) : view === 'tree' ? (
-        <>
+        <SheetCard>
           <form
             className="inspector-search"
             role="search"
@@ -655,31 +700,13 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
               void runSearch();
             }}
           >
-            <div className="seo-segmented inspector-search-mode" role="group" aria-label="Search by" data-testid="inspector-search-mode">
-              {(['text', 'selector'] as const).map((mode) => (
-                <button
-                  type="button"
-                  className="seo-segment"
-                  key={mode}
-                  aria-pressed={searchMode === mode}
-                  onClick={() => {
-                    if (mode === searchMode) return;
-                    searchId.current++;
-                    setSearch(null);
-                    setSearchMode(mode);
-                  }}
-                >
-                  {mode === 'text' ? 'Text' : 'CSS selector'}
-                </button>
-              ))}
-            </div>
             <input
-              className="projects-input"
+              className="inspector-search-query"
               type="search"
               spellCheck={false}
               autoComplete="off"
               aria-label={searchMode === 'text' ? 'Search element text' : 'Search by CSS selector'}
-              placeholder={searchMode === 'text' ? 'Text, e.g. Contact us' : 'CSS, e.g. main h2'}
+              placeholder={searchMode === 'text' ? 'Find text, e.g. Contact us' : 'CSS, e.g. main h2'}
               maxLength={INSPECTOR_SEARCH_LIMITS.maxQueryChars}
               data-testid="inspector-search-query"
               value={searchQuery}
@@ -689,29 +716,41 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
                 setSearchQuery(event.target.value);
               }}
             />
-            <button type="submit" className="seo-action" data-testid="inspector-search-run" disabled={status !== 'ready' || searchQuery.trim() === ''}>
-              {INSPECTOR_LABELS.searchRun}
+            <select
+              className="inspector-search-mode"
+              aria-label={INSPECTOR_LABELS.searchBy}
+              data-testid="inspector-search-mode"
+              value={searchMode}
+              onChange={(event) => {
+                searchId.current++;
+                setSearch(null);
+                setSearchMode(event.target.value === 'selector' ? 'selector' : 'text');
+              }}
+            >
+              <option value="text">{INSPECTOR_LABELS.searchModeText}</option>
+              <option value="selector">{INSPECTOR_LABELS.searchModeSelector}</option>
+            </select>
+            <button type="submit" className="inspector-search-run" aria-label={INSPECTOR_LABELS.searchRun} title={INSPECTOR_LABELS.searchRun} data-testid="inspector-search-run" aria-disabled={status !== 'ready' || searchQuery.trim() === '' ? 'true' : undefined}>
+              <SearchIcon />
             </button>
           </form>
           <SearchResults search={search} onChoose={(match) => void reveal(match.path)} />
-          {selectedPath && (
-            <p className="changes-note full-value" data-testid="inspector-path">
-              Selected ·{' '}
-              <bdi>
-                {Array.from({ length: selectedPath.length + 1 }, (_, i) => {
-                  const entry = tree.get(pathKey(selectedPath.slice(0, i)));
-                  return entry ? rowLabel(entry.row) : '';
-                })
-                  .filter(Boolean)
-                  .join(' › ')}
-              </bdi>
-            </p>
-          )}
           <ul className="inspector-tree" role="tree" aria-label={INSPECTOR_LABELS.tree} data-testid="inspector-tree" onKeyDown={onTreeKey}>
             {renderItem(ROOT_KEY, 1)}
           </ul>
-          <NodeDetails details={details} />
-        </>
+          <div className="inspector-selected">
+            {details && selectedPath ? (
+              <ol className="inspector-path" aria-label={INSPECTOR_LABELS.path} data-testid="inspector-path">
+                {pathSteps(tree, selectedPath).map((step, i) => (
+                  <li key={i}>
+                    <bdi>{step}</bdi>
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            <NodeDetails details={details} text={details === null ? '' : (tree.get(details.key)?.row.textPreview ?? '')} shown={shown} onShown={setShown} />
+          </div>
+        </SheetCard>
       ) : (
         <SourceView key={`${view}:${source?.token ?? ''}`} tabId={tabId} kind={view} source={source !== null && source.kind === view ? source : null} onReadAgain={() => void readSource(view)} />
       )}
@@ -719,18 +758,29 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   );
 }
 
+/** What a row says for search, at its end: a warning with its mark. */
+function RowMark({ mark, id }: { readonly mark: ReturnType<typeof rowMark>; readonly id?: string }) {
+  if (mark === null) return null;
+  return (
+    <span className="inspector-mark" id={id} data-testid="inspector-mark" data-warn={mark.warn}>
+      {mark.warn ? <StatusMark status="warning" /> : null}
+      <bdi>{mark.text}</bdi>
+    </span>
+  );
+}
+
 function SearchResults({ search, onChoose }: { readonly search: Search | null; readonly onChoose: (match: InspectorSearchMatch) => void }) {
   if (search === null) return null;
-  if (search.status === 'loading') return <p className="changes-note">{INSPECTOR_LABELS.loading}</p>;
+  if (search.status === 'loading') return <p className="changes-note inspector-search-said">{INSPECTOR_LABELS.loading}</p>;
   if (search.status === 'refused')
     return (
-      <p className="changes-note" data-tone="warn" role="status" data-testid="inspector-search-status">
+      <p className="changes-note inspector-search-said" data-tone="warn" role="status" data-testid="inspector-search-status">
         {search.message}
       </p>
     );
   return (
     <>
-      <p className="changes-note" role="status" data-testid="inspector-search-status">
+      <p className="changes-note inspector-search-said" role="status" data-testid="inspector-search-status">
         {search.matches.length === 0 ? INSPECTOR_LABELS.searchNone : `${search.matches.length} ${search.matches.length === 1 ? 'match' : 'matches'}`}
         {search.more ? ` · ${INSPECTOR_LABELS.searchMore}` : ''}
       </p>
@@ -740,11 +790,12 @@ function SearchResults({ search, onChoose }: { readonly search: Search | null; r
             <li key={pathKey(match.path)}>
               <button type="button" className="inspector-row inspector-match" data-testid="inspector-search-match" data-path={pathKey(match.path)} data-tag={match.node.tag} onClick={() => onChoose(match)}>
                 <span className="inspector-tag">{`<${rowLabel(match.node)}>`}</span>
-                {match.node.textPreview !== '' ? (
+                {rowPreview(match.node) !== '' ? (
                   <bdi className="inspector-preview" dir="auto">
-                    {match.node.textPreview}
+                    {rowPreview(match.node)}
                   </bdi>
                 ) : null}
+                <RowMark mark={rowMark(match.node)} />
               </button>
             </li>
           ))}
@@ -917,8 +968,11 @@ export const SourceLines = memo(function SourceLines({
   );
 });
 
-function NodeDetails({ details }: { readonly details: Details | null }) {
-  if (details === null) return <p className="changes-note inspector-empty-details">{INSPECTOR_LABELS.empty}</p>;
+type DetailsShown = { readonly attributes: boolean; readonly styles: boolean };
+
+function NodeDetails({ details, text, shown, onShown }: { readonly details: Details | null; /** Its own text, as its row was read. */ readonly text: string; readonly shown: DetailsShown; readonly onShown: (shown: DetailsShown) => void }) {
+  const ids = useId();
+  if (details === null) return <p className="changes-note">{INSPECTOR_LABELS.empty}</p>;
   if (details.status === 'loading') return <p className="changes-note">{INSPECTOR_LABELS.loading}</p>;
   if (details.status === 'refused')
     return (
@@ -929,54 +983,71 @@ function NodeDetails({ details }: { readonly details: Details | null }) {
   const { node } = details;
   return (
     <section className="inspector-details" aria-label={INSPECTOR_LABELS.details} data-testid="inspector-details" data-tag={node.tag}>
-      <h3 className="seo-section-title">{INSPECTOR_LABELS.details}</h3>
-      <Facts rows={summaryRows(node)} testId="inspector-summary" />
-      <h3 className="seo-section-title">{INSPECTOR_LABELS.attributes}</h3>
-      {node.attributes.length === 0 ? (
-        <p className="changes-note">{INSPECTOR_LABELS.noAttributes}</p>
-      ) : (
-        <table className="inspector-table" data-testid="inspector-attributes">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {node.attributes.map((attribute, i) => (
-              <tr key={`${i}:${attribute.name}`}>
-                <th scope="row">
-                  <bdi dir="ltr">{attribute.name}</bdi>
-                </th>
-                <td>
-                  <bdi dir="auto">{attribute.value}</bdi>
-                  {attribute.truncated ? <span className="inspector-cut">(cut)</span> : null}
-                </td>
+      <Facts label={INSPECTOR_LABELS.seo} rows={seoRows(node)} testId="inspector-seo" />
+      <Facts label={INSPECTOR_LABELS.details} rows={[...(text === '' ? [] : [['Text', text] as FactRow]), ...summaryRows(node)]} testId="inspector-summary" />
+      <div className="inspector-more-facts">
+        <button type="button" className="seo-action" aria-expanded={shown.attributes} aria-controls={`${ids}-attributes`} data-testid="inspector-attributes-toggle" onClick={() => onShown({ ...shown, attributes: !shown.attributes })}>
+          {`${INSPECTOR_LABELS.attributes} · ${node.attributes.length}${node.attributesMore ? '+' : ''}`}
+        </button>
+        <button type="button" className="seo-action" aria-expanded={shown.styles} aria-controls={`${ids}-styles`} data-testid="inspector-styles-toggle" onClick={() => onShown({ ...shown, styles: !shown.styles })}>
+          {INSPECTOR_LABELS.styles}
+        </button>
+      </div>
+      <div id={`${ids}-attributes`} hidden={!shown.attributes}>
+        {node.attributes.length === 0 ? (
+          <p className="changes-note">{INSPECTOR_LABELS.noAttributes}</p>
+        ) : (
+          <table className="inspector-table" data-testid="inspector-attributes">
+            <caption className="visually-hidden">{INSPECTOR_LABELS.attributes}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Value</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {node.attributesMore ? <p className="changes-note">More attributes are not listed.</p> : null}
-      <h3 className="seo-section-title">{INSPECTOR_LABELS.styles}</h3>
-      <Facts rows={node.styles.map((style) => [style.name, style.value])} testId="inspector-styles" />
-      <h3 className="seo-section-title">{INSPECTOR_LABELS.seo}</h3>
-      <Facts rows={seoRows(node)} testId="inspector-seo" />
+            </thead>
+            <tbody>
+              {node.attributes.map((attribute, i) => (
+                <tr key={`${i}:${attribute.name}`}>
+                  <th scope="row">
+                    <bdi dir="ltr">{attribute.name}</bdi>
+                  </th>
+                  <td>
+                    <bdi dir="auto">{attribute.value}</bdi>
+                    {attribute.truncated ? <span className="inspector-cut">(cut)</span> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {node.attributesMore ? <p className="changes-note">More attributes are not listed.</p> : null}
+      </div>
+      <div id={`${ids}-styles`} hidden={!shown.styles}>
+        <Facts label={INSPECTOR_LABELS.styles} rows={node.styles.map((style) => [style.name, style.value])} testId="inspector-styles" />
+      </div>
     </section>
   );
 }
 
-function Facts({ rows, testId }: { readonly rows: readonly (readonly [string, string])[]; readonly testId: string }) {
+function Facts({ label, rows, testId }: { readonly label: string; readonly rows: readonly FactRow[]; readonly testId: string }) {
   return (
-    <dl className="inspector-facts" data-testid={testId}>
-      {rows.map(([name, value], i) => (
-        <div key={`${i}:${name}`} className="inspector-fact" data-name={name}>
-          <dt>{name}</dt>
-          <dd>
-            <bdi dir="auto">{value}</bdi>
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div role="group" aria-label={label}>
+      <dl className="inspector-facts" data-testid={testId}>
+        {rows.map(([name, value, tone], i) => (
+          <div key={`${i}:${name}`} className="inspector-fact" data-name={name}>
+            <dt>{name}</dt>
+            <dd>
+              {tone === 'warn' ? (
+                <span className="seo-pill" data-tone="warn">
+                  {value}
+                </span>
+              ) : (
+                <bdi dir="auto">{value}</bdi>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

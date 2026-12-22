@@ -34,6 +34,8 @@ export const GSC_METRIC_LABELS: Readonly<Record<GscPanelMetric, string>> = Objec
 export const GSC_LOWER_IS_BETTER: readonly GscPanelMetric[] = Object.freeze(['position']);
 
 export const GSC_SCOPE_LABELS: Readonly<Record<GscQueryScope, string>> = Object.freeze({ page: 'This page', property: 'Whole property' });
+/** What the scope's segments show, beside the range's dates (each is named by `GSC_SCOPE_LABELS`). */
+export const GSC_SCOPE_SEGMENTS: Readonly<Record<GscQueryScope, string>> = Object.freeze({ page: 'This page', property: 'Property' });
 
 // ---- Ranges (Phase 9 Task 3; Decision 5) ---------------------------------------------------------
 
@@ -103,9 +105,8 @@ export const GSC_RANGE_TEXT = Object.freeze({
  * scope or range).
  */
 export const GSC_FILTER_TEXT = Object.freeze({
-  rangeLabel: 'More date ranges',
-  rangeMore: 'More ranges…',
-  /** The button that opens the calendar (never a select option: arrowing through a select must not open a dialog). */
+  rangeLabel: 'Date range',
+  /** The button that opens the calendar. */
   customOption: 'Custom range…',
   /** That button's name once a custom range is set (it then shows the dates). */
   customButton: 'Change dates',
@@ -167,8 +168,9 @@ export const GSC_CALENDAR = Object.freeze({
  */
 export const GSC_CHART = Object.freeze({
   width: 320,
-  height: 150,
-  padTop: 10,
+  height: 166,
+  /** Room above the plot for the last reported day's value. */
+  padTop: 26,
   padRight: 10,
   padBottom: 22,
   /**
@@ -181,6 +183,10 @@ export const GSC_CHART = Object.freeze({
   xTicks: 3,
   /** A range longer than this many days labels its x ticks with the month (`Jul 2025`), not the day. */
   monthTicksAfterDays: 90,
+  /** Up to this many days, each reported day has a mark. */
+  markDays: 31,
+  /** The room the shaded gap's words need ("No data for Nov 26 – Dec 20"). */
+  gapLabelWidth: 170,
 });
 
 /**
@@ -269,11 +275,18 @@ export const GSC_PANEL_TEXT = Object.freeze({
   freshness: 'Search Console data lags about two days; range {start} – {end}.',
   /** When the last answered day is before the range's end. */
   freshnessThrough: 'Search Console data lags about two days; range {start} – {end}, data through {last}.',
-  /** Above the totals, when the last answered day is before the range's end. */
+  /** The totals' group's name, when the last answered day is before the range's end. */
   through: 'Through {last}',
   queriesUnavailable: "Top queries couldn't be read.",
   noQueries: 'No queries in this range.',
   lowerIsBetter: 'lower is better',
+  /** Under the chart: the range's days Search Console answered a row for. */
+  reported: '{n} of {total} days reported.',
+  /** After it, when some are missing (with the freshness note: the two reasons there are). */
+  reportedWhy: 'Days without impressions are left out.',
+  positionNote: 'A lower position is better.',
+  /** The shaded days after the last reported one (`{days}`: "Nov 26 – Dec 20"). */
+  gap: 'No data for {days}',
 } as const);
 
 /** The states that read (or show what was read): only these show the scope, range and filter controls. */

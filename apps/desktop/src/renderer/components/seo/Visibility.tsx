@@ -1,5 +1,5 @@
 import { useSheetStatus } from './sheet-status';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { IntentAnswer } from '@app/specs/intent-classifier.spec';
@@ -10,16 +10,19 @@ import { serpActions, useIntentState, useProbes } from '../../hooks/useSerp';
 import { RobotIcon, SearchIcon, StopIcon, WarningGlyph } from '../../icons';
 import { intentChip } from '../../serp-view';
 import { isolatedTooltip } from '../../seo-view';
-import { CLASSIFY_QUERY_MAX, classifyQueryInput, probeComparison, probeNotes, probeSummary, probeTable, type ProbeCell, type ProbeColumn, type ProbeTable } from '../../visibility-view';
+import { CLASSIFY_QUERY_MAX, classifyQueryInput, probeComparison, probeDifferences, probeNotes, probeSummary, probeTable, type ProbeCell, type ProbeColumn, type ProbeDifferences, type ProbeTable } from '../../visibility-view';
 import { AiReadiness } from './AiReadiness';
 import { PageText, Section } from './parts';
+import { StatusMark } from '../StatusMark';
 import { EnableIntent } from './Serp';
+import '../../seo-sheet.css';
+import '../../visibility-panel.css';
 
 // The Visibility panel (acceptance `serp-panels.feature.md`): "Run visibility probes" for the active
-// tab's page, with the disclosure shown before it; while it runs, Stop; then a chip per crawler (those
-// that differ marked) and a table comparing the chosen one with the browser, one row per fact, each cell
-// marked where it differs from the browser (UI polish round 2: the eight-column table scrolled); the notes on
-// cut content, the AI crawlers' modelled directives and robots.txt as served to frost. A query box
+// tab's page, with the disclosure shown before it; while it runs, Stop; then each crawler that differs with
+// the facts that do, and the ones that match on one line; every fact, one crawler beside the browser at a
+// time (a chip per crawler, a row per fact), with the notes on cut content, the AI crawlers' modelled
+// directives and robots.txt as served to frost, a disclosure away. A query box
 // classifies any typed query on this device. It renders from `serp.watchProbes` alone, never waiting
 // for the audit. Server-derived text (URLs, directives) is React text. Phase 9 Task 8 mounts the
 // AI-readiness section at the top (`ai-readiness.feature.md`, AI readiness views): it reads the tab's
@@ -97,7 +100,7 @@ function ProbeResults({ table }: { readonly table: ProbeTable }) {
       <button type="button" className="seo-chip-button" aria-pressed={diffFirst} onClick={() => setDiffFirst(!diffFirst)}>
         Differences first
       </button>
-      <table className="serp-table visibility-table" id={tableId} data-testid="visibility-table" data-agent={column.agent}>
+      <table className="visibility-table" id={tableId} data-testid="visibility-table" data-agent={column.agent}>
         <caption className="visually-hidden">{`${column.label} compared with the browser`}</caption>
         <thead>
           <tr>
@@ -154,53 +157,170 @@ function Notes({ probes }: { readonly probes: ProbesState }) {
   );
 }
 
+/** Agents by name on one line, `*` where their directives are frost's model. */
+function AgentNames({ label, agents, testId }: { readonly label: string; readonly agents: readonly ProbeColumn[]; readonly testId: string }) {
+  if (agents.length === 0) return null;
+  return (
+    <p className="visibility-names" data-testid={testId}>
+      <strong>{label}</strong>
+      <span>{agents.map((agent) => `${agent.label}${agent.modelled ? '*' : ''}`).join(', ')}</span>
+    </p>
+  );
+}
+
+function Differences({ found }: { readonly found: ProbeDifferences }) {
+  return (
+    <>
+      {found.browser === null ? null : (
+        <p className="visibility-names" data-testid="visibility-browser-problem">
+          <strong>The browser’s own request, which the agents are compared with</strong>
+          <span>{found.browser}</span>
+        </p>
+      )}
+      {found.differ.length === 0 ? null : (
+        <ul className="visibility-differ" aria-label="Agents that differ from the browser">
+          {found.differ.map((agent) => (
+            <li key={agent.agent} data-testid="visibility-differs" data-agent={agent.agent}>
+              <h4 className="visibility-differ-name">
+                <StatusMark status="warning" />
+                <span>
+                  {agent.label}
+                  {agent.modelled ? '*' : ''}
+                </span>
+              </h4>
+              <dl>
+                {agent.facts.map((fact) => (
+                  <div key={fact.fact} data-testid="visibility-difference" data-fact={fact.fact}>
+                    <dt>{fact.label}</dt>
+                    <dd title={fact.title === undefined ? undefined : isolatedTooltip(fact.title)}>
+                      {fact.from === null ? null : (
+                        <>
+                          <span className="visually-hidden">Browser: </span>
+                          {fact.mono ? <PageText value={fact.from} className="seo-mono" /> : fact.from}
+                          <span aria-hidden="true"> → </span>
+                          <span className="visually-hidden">, this agent: </span>
+                        </>
+                      )}
+                      <strong>{fact.mono ? <PageText value={fact.to} className="seo-mono" /> : fact.to}</strong>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+      <AgentNames label="Same as the browser" agents={found.same} testId="visibility-same" />
+      <AgentNames label="Not compared yet" agents={found.waiting} testId="visibility-waiting" />
+      <AgentNames label="Stopped before it could be compared" agents={found.stopped} testId="visibility-stopped" />
+    </>
+  );
+}
+
+/** A run's result: where it stands, the agents that differ and how, and every fact a disclosure away. */
+function Result({ tabId, probes, table, found, summary, stop }: { readonly tabId: number; readonly probes: ProbesState; readonly table: ProbeTable; readonly found: ProbeDifferences; readonly summary: RefObject<HTMLHeadingElement | null>; readonly stop: RefObject<HTMLButtonElement | null> }) {
+  return (
+    <section className="sheet-card visibility-result" data-testid="visibility-result">
+      <header className="visibility-result-head">
+        <h3 ref={summary} tabIndex={-1} className="sheet-section-title" data-testid="visibility-summary" data-status={probes.status} aria-live="polite">
+          {probeSummary(probes)}
+        </h3>
+        {probes.status === 'running' ? (
+          <button ref={stop} type="button" className="seo-toggle" data-testid="visibility-stop" onClick={() => void serpActions.stopProbes(tabId)}>
+            <StopIcon />
+            <span>Stop</span>
+          </button>
+        ) : null}
+      </header>
+      <Differences found={found} />
+      <details className="sheet-details visibility-all" data-testid="visibility-all">
+        <summary>All facts, one agent at a time</summary>
+        <ProbeResults key={tabId} table={table} />
+        <Notes probes={probes} />
+      </details>
+    </section>
+  );
+}
+
 function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: ProbesState | null }) {
   // The tab whose run could not start (so the line resets with the tab).
   const [refusedTab, setRefusedTab] = useState<number | null>(null);
+  const summary = useRef<HTMLHeadingElement>(null);
+  const stop = useRef<HTMLButtonElement>(null);
+  const run = useRef<HTMLButtonElement>(null);
+  /** The tab whose Run was just pressed here: its result comes into view once there is one. */
+  const pressed = useRef<number | null>(null);
   const refused = refusedTab === tab.id;
   const onWebPage = isWebUrl(tab.url) && tab.error === null && !tab.crashed;
   const running = probes?.status === 'running';
   const table = probes ? probeTable(probes) : null;
+  const found = probes ? probeDifferences(probes) : null;
+  const shown = table !== null && found !== null;
+  // A run started here: its result to the top, and focus from Run to Stop, unless it went elsewhere.
+  useEffect(() => {
+    if (!shown || !running || pressed.current !== tab.id) return;
+    pressed.current = null;
+    summary.current?.closest('section')?.scrollIntoView({ block: 'start' });
+    if (document.activeElement === run.current) stop.current?.focus({ preventScroll: true });
+  }, [shown, running, tab.id]);
+  // Stop goes with the run: a focus that was on it (now on nothing) moves to what the run found.
+  const stopHeld = useRef(false);
+  useEffect(() => {
+    if (!running && stopHeld.current && document.activeElement === document.body) summary.current?.focus({ preventScroll: true });
+    stopHeld.current = false;
+    if (!running) return;
+    const track = () => {
+      stopHeld.current = stop.current !== null && document.activeElement === stop.current;
+    };
+    track();
+    document.addEventListener('focusin', track);
+    return () => document.removeEventListener('focusin', track);
+  }, [running]);
+  const status = !onWebPage ? 'Probes run on web pages (http and https) only.' : refused ? 'The probes could not start on this tab.' : probes ? probeSummary(probes) : 'Not run';
   return (
-    <Section title="Visibility probes" testId="visibility-probes">
-      <p className="seo-note visibility-disclosure" tabIndex={-1} data-testid="visibility-disclosure">
-        {PROBE_DISCLOSURE}
-      </p>
-      <div className="seo-panel-tools">
-        {running ? (
-          <button type="button" className="seo-toggle" data-testid="visibility-stop" onClick={() => void serpActions.stopProbes(tab.id)}>
-            <StopIcon />
-            <span>Stop</span>
-          </button>
-        ) : (
+    <>
+      {shown && probes ? <Result tabId={tab.id} probes={probes} table={table} found={found} summary={summary} stop={stop} /> : null}
+      <Section title="Visibility probes" testId="visibility-probes">
+        {/* Above the button that starts a run, whole, before the first run and after it. */}
+        <p className="seo-note visibility-disclosure" tabIndex={-1} data-testid="visibility-disclosure">
+          {PROBE_DISCLOSURE}
+        </p>
+        <div className="seo-panel-tools">
           <button
+            ref={run}
             type="button"
             className="seo-toggle"
             data-testid="visibility-run"
             disabled={!onWebPage}
+            aria-disabled={running || undefined}
             onClick={() => {
+              if (running) return;
               const tabId = tab.id;
               setRefusedTab(null);
+              pressed.current = tabId;
               void serpActions.runProbes(tabId).then((started) => {
-                if (!started) setRefusedTab(tabId);
+                if (started) return;
+                pressed.current = null;
+                setRefusedTab(tabId);
               });
             }}
           >
             <RobotIcon />
-            <span>Run visibility probes</span>
+            <span>{running ? 'Probing…' : shown ? 'Run again' : 'Run visibility probes'}</span>
           </button>
+        </div>
+        {shown ? (
+          // The result says where the run stands; here only what keeps another from starting.
+          <p className="seo-checks-summary" role="status" data-testid="visibility-refused" hidden={onWebPage && !refused}>
+            {onWebPage && !refused ? '' : status}
+          </p>
+        ) : (
+          <p className="seo-checks-summary" data-testid="visibility-summary" data-status={probes?.status ?? 'idle'} aria-live="polite">
+            {status}
+          </p>
         )}
-      </div>
-      <p className="seo-checks-summary" data-testid="visibility-summary" data-status={probes?.status ?? 'idle'} aria-live="polite">
-        {!onWebPage ? 'Probes run on web pages (http and https) only.' : refused ? 'The probes could not start on this tab.' : probes ? probeSummary(probes) : 'Not run'}
-      </p>
-      {table && probes ? (
-        <>
-          <ProbeResults key={tab.id} table={table} />
-          <Notes probes={probes} />
-        </>
-      ) : null}
-    </Section>
+      </Section>
+    </>
   );
 }
 

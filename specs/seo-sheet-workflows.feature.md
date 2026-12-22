@@ -86,26 +86,26 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 ## Visibility
 
-- **Scenario: 13A — Lead with the number of completed checks** — Lead with “3 of 4 checked” and mark 100 as partial. Name the pending check and keep this score separate from page health.
+- **Scenario: 13A — Lead with the number of completed checks** — Lead with “Based on 3 of 4 checks” and mark the score as partial. Name the pending check and keep this score separate from page health.
 - **Scenario: 13B — Move the probe entry up** — Link directly to the full request review from the unchecked row. Require an explicit Run after the disclosure. Never probe automatically.
-- **Scenario: 13C — Separate evidence from explanation** — Show a short status row for each check. Expand methodology, unscored agents and query intent independently. Offer differences first after a run.
+- **Scenario: 13C — Separate evidence from explanation** — Show a short status row for each check. Expand the evidence behind the score (methodology, unscored checks, assistants) and query intent independently. List the differences first after a run.
 
 ## Search Console
 
-- **Scenario: 14B — Consolidate date and filter controls** — Use one range picker with presets and custom dates. Summarize country and device in an editable row, keeping scope and active filters explicit.
-- **Scenario: 14C — Make queries readable at 360 px** — Keep the query and selected metric in view. Expand a row for the other values and retain a full-table view with persistent headers.
+- **Scenario: 14B — Consolidate date and filter controls** — Use one range picker with presets and custom dates, on the scope's row. Summarize country and device beside the property, keeping scope and active filters explicit.
+- **Scenario: 14C — Make queries readable at 360 px** — Show each query with its clicks, impressions and position without opening a row, and retain a full-table view, with CTR, with persistent headers.
 
 ## Changes
 
-- **Scenario: 15A — Separate the two capture types** — Make Save version the primary action and give Screenshots its own menu. Keep the project destination visible and disclose scrolling before full-page capture.
-- **Scenario: 15B — Show the comparison once** — Pair Before and After selectors with complete times and the shared date. Fold history behind its count while comparing.
-- **Scenario: 15C — Make edits easy to scan** — Use region links and line-by-line Before and After values. Highlight changed words without running deleted and added words together.
+- **Scenario: 15A — Separate the two capture types** — Make Save version the primary action, the timeline's next point, and give Screenshots its own disclosure beside the project destination. Disclose scrolling before full-page capture.
+- **Scenario: 15B — Show the comparison once** — Show the two compared versions as points on one timeline, each with its complete time and date, and open the other versions from either point.
+- **Scenario: 15C — Make edits easy to scan** — Show each change once, the old and new words in the same sentence or as old → new, struck through and underlined. Link the regions of a long list.
 
 ## Inspector
 
-- **Scenario: 16A — Give search its own line** — Put Text and CSS selector above a full-width query field. Adapt the example and accessible label to the chosen mode.
-- **Scenario: 16B — Shorten the picker briefing** — Explain the overlay in two lines and keep the full event details available before picking. Make Cancel occupy the same location while active.
-- **Scenario: 16C — Make the tree easier to navigate** — Use taller disclosure rows and more generous targets. Add a visible path to the selected node and retain arrow-key behavior.
+- **Scenario: 16A — Give search its own line** — Make the search the first row over the tree: the query field, then Text or CSS selector, then Search. Adapt the example and accessible label to the chosen mode.
+- **Scenario: 16B — Shorten the picker briefing** — Say in one line, always in view, that the page can detect a pick, and keep the full event details available under it before picking. Make Cancel occupy the same location while active.
+- **Scenario: 16C — Make the tree easier to navigate** — Use taller disclosure rows and more generous targets. Say on each heading, link and image what it means for search ("Level 2", "No alt"). Under the tree, show the path to the selected node, then its SEO facts first. Retain arrow-key behavior.
 
 ## SEO Rail
 

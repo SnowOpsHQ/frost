@@ -2,7 +2,7 @@
 
 Spec: `specs/inspector.spec.ts` (`INSPECTOR_WORLD_ID`, `INSPECTOR_LIMITS`, `DOC_TOKEN_PATTERN`,
 `INSPECTOR_REFUSALS`, `INSPECTOR_REFUSAL_MESSAGES`, `INSPECTOR_PICK_HINT`, `INSPECTOR_PICK_NOTE`,
-`INSPECTOR_LABELS`, `INSPECTOR_REGION_LABELS`, the input and answer types) and
+`INSPECTOR_LABELS`, `INSPECTOR_LINK_RELS`, `INSPECTOR_REGION_LABELS`, the input and answer types) and
 `specs/inspector.schema.ts` (their Zod schemas). Phase 6 Task 8. Implemented by
 `apps/desktop/src/main/inspector/` (`page-script.ts`, `service.ts`), the `inspector` router in
 `packages/ipc-contract/src/inspector-router.ts` (`InspectorService` there too), and the Inspector
@@ -23,8 +23,17 @@ state lives on the isolated world's own global.
 - **Children** (`children(path, token, offset)`): the node's own row and up to `maxChildren` of its
   element children from `offset`, with `more` past them. A row is the index, the lowercased
   `localName`, the `id`, the first `maxClassNames` class names, the element-child count, its own
-  direct text (child text nodes only, whitespace collapsed, at most `maxTextPreviewChars`) and
-  whether it hosts an open shadow root (shown, not entered). Names are cut at `maxNameChars`.
+  direct text (child text nodes only, whitespace collapsed, at most `maxTextPreviewChars`),
+  whether it hosts an open shadow root (shown, not entered) and its **SEO facts**
+  (`InspectorRowFacts`). Names are cut at `maxNameChars`.
+- **A row's SEO facts**, read with the row, so one answer covers every row it lists: a heading's
+  level; for an `a` or `area`, whether it has an address (`href`, or an SVG link's `xlink:href`) and
+  which of `INSPECTOR_LINK_RELS` its `rel` holds; an image's `alt` (`null` when it has no such
+  attribute, cut at `maxTextPreviewChars`) and its source's file name (`''` for none or a `data:`
+  URL, cut at `maxNameChars`); its own `lang`; and, for `header`, `nav`, `aside` and `footer`, how
+  many links with an address are inside. That count walks the nodes under it, at most `maxLinkScan`
+  in one answer over all its rows; a row the walk doesn't finish has no count (`null`), never a part
+  of one. Nothing is fetched and no layout is asked for.
 - **Details** (`node(path, token)`): the tag; the first `maxAttributes` attributes in attribute
   order (names cut at `maxAttributeNameChars`, values at `maxAttributeValueChars`, each marked
   `truncated`), `attributesMore`; `getBoundingClientRect()` and the document offset (plus the
@@ -132,20 +141,35 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   `tabIndex`. Tree keys are taken only from a row.
 - A row read again keeps what was read under it only while it is the same element's row (tag, id,
   classes, child count); otherwise it, and everything under it, start afresh.
-- A row shows `<tag#id.class>` and its text preview, as inert text. Hovering or focusing it outlines
+- The panel starts with one row: the views, and Pick element at its end (its place is Cancel's while
+  picking), with the note on what the page can detect under it. Then, in one card, the search, the tree, and the selected element's details.
+- A row shows `<tag#id.class>` and its text preview (an image's `alt`, else its file name), as inert
+  text, and at its end what its SEO facts say, in words (`rowMark`): "Level 2", "Has alt", "Empty
+  alt", "No alt" (a warning: its mark beside it), "Link", "No address", "nofollow", "2 links", a
+  language. They are the page's as its parent was read; the details are read when it is selected.
+  The words are part of the row's name for a screen reader. A long name is cut in the row; selecting
+  it shows all of it in the path. Hovering or focusing it outlines
   its node on the page; leaving it, the row going away, or a read of the tree's top take the outline
   off (always sent, whatever the panel is doing).
 - "Pick element" shows `INSPECTOR_PICK_HINT` with Cancel in a polite live region; a pick opens the
   tree down to the element (at most 100 pages of children in all; a new pick or read of the tree
-  stops it), selects it and shows its details; "Clear outline" takes the selection outline off.
-- **Details**: tag, box, document offset, region, child count; the attributes as a name/value table;
-  the computed styles; the SEO facts. All inert text.
+  stops it), selects it and shows its details; "Clear outline" takes the selection outline off, and
+  the focus it had goes to Pick element. That the page can detect a pick
+  (`INSPECTOR_LABELS.pickNote`) is said right under Pick element, however long the tree and the details
+  are, and is its description; it opens to `INSPECTOR_PICK_NOTE`.
+- **Details**, under the tree in the same card: the path to the element from `<body>` (or `<head>`),
+  each step its `tag#id`, the last its whole name; its SEO facts first ("Missing" marked for an
+  absent `alt`), then box, document offset, region, child count and tag; "Attributes · N" (`N+` when
+  more are not listed) and "Computed styles" open the name/value table and the styles, and stay open
+  from one element to the next. All inert text.
+- A row that goes away while it has the focus (the page changed) leaves the focus on its nearest
+  parent still listed, and one row is always the tree's tab stop.
 - A new document (`documentSeq`) or a new URL in the same one (`did-navigate-in-page`) reads the
   top of the tree again with the panel's token, without waiting for the page to finish loading: the
   same document answering keeps the tree and its outlines; a `stale` answer clears the tab and reads
   the tree afresh, with a note. Another tab starts afresh.
 - **Views**: Tree, Rendered and Served (a toggle of pressed buttons). The Tree view has a search
-  form (mode Text or CSS selector, the query, Search); its matches are a list of rows
+  form (the query, mode Text or CSS selector, Search); its matches are a list of rows
   (`<tag#id.class>` and the text preview, inert text); choosing one opens the tree down to it and
   selects it, as a pick does. A source view reads its source for the panel's document when shown
   (and again on "Read again" or a new document), says what it is (`INSPECTOR_SOURCE_NOTES`), and
@@ -178,6 +202,11 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   path naming nothing, or another tag than expected, is `not-found`.
 - `inspector-answers-are-capped`: children page at `maxChildren` with `more` and `offset`; classes,
   text previews, attribute counts, names and values are capped; a path past `maxPathDepth` names nothing.
+- `inspector-rows-carry-seo-facts`: one children answer has the facts of every row it lists: a
+  heading's level, a link's address and `rel`, an image's `alt` and file name, `lang`, a landmark's
+  links; a search's matches have them too.
+- `inspector-row-facts-are-bounded`: a long `alt` or file name is cut, a `data:` source has no name;
+  the link walk stops at `maxLinkScan` over the whole answer, and a row it doesn't finish has no count.
 - `inspector-stale-token`: another document's token answers `stale` for children, node, highlight and pick.
 - `inspector-node-details`: an H1's tag, attributes, styles, region and SEO facts; a link's, an
   image's, a meta's, a `link[rel]`'s; `lang` inherited; `<head>`'s region; a missing `src` / `href`
@@ -241,7 +270,9 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   `inspector-inputs-are-validated`, `inspector-procedures-call-service`.
 
 ### Panel helpers (`apps/desktop/src/renderer/__tests__/inspector-view.test.ts`)
-- `inspector-row-labels`, `inspector-tree-model`, `inspector-tree-keys`, `inspector-details-text`,
+- `inspector-row-marks` (what a row's facts say, one phrase for each), `inspector-path-steps`,
+  `inspector-tab-stop` (the row that keeps the tree's tab stop when its own goes away),
+  `inspector-row-labels`, `inspector-tree-model`, `inspector-tree-keys`, `inspector-details-text`,
   `inspector-palette-actions`, `source-lines-are-text` (a source's rows are plain strings, numbered
   and wrapped, capped, found case-insensitively; the line list renders markup as text, only its
   window), `source-window-bounded` (the first window, a far match's window, and showing more lines
@@ -257,6 +288,13 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `inspector-ignores-synthetic-click`: the page's own click picks nothing; Esc then cancels.
 - `inspector-leaves-page-dom-unchanged`: after a pick and Clear outline, the page's `outerHTML` is as
   it was.
+- `inspector-marks-headings-links-and-images`: opening `<main>` once shows each heading's level, each
+  link's and image's reading; an image without `alt` says "No alt" with a warning mark, and its details
+  put the missing `alt` first. The note on what the page can detect is in view before a pick.
+- `inspector-keeps-focus`: Clear outline hands the focus to Pick element; a focused row whose element
+  the page removed hands it to a parent.
+- `inspector-fits-the-narrowest-sheet`: at the sheet's minimum width nothing overflows it, and a row's
+  mark is in view.
 - `inspector-stale-after-navigation`: after the tab moves to another page, the tree is read again
   from the top with the note, and shows the new page.
 - `inspector-search-selects-node`: a CSS-selector search lists the H1; choosing it opens the tree to it

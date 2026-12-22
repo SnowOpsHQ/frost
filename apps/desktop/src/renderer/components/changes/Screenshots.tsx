@@ -3,9 +3,11 @@ import type { TabState } from '@app/specs/browser.spec';
 import { MAX_HISTORY_PAGE, type ScreenshotKind } from '@app/specs/capture-db.spec';
 import { AREA_SELECT_HINT, FULL_PAGE_SCROLL_NOTE, type ScreenshotEntry, type ScreenshotsCursor, type TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
 import { SCREENSHOTS_PAGE_SIZE, canScreenshot, countBadge, formatBytes, laneLabel, pixelSizeText, screenshotAlt, screenshotInput, screenshotKindLabel } from '../../changes-view';
-import { ReloadIcon } from '../../icons';
+import { ChevronIcon, ReloadIcon } from '../../icons';
 import { ipc } from '../../ipc';
 import { openScreenshotEditor, useScreenshotEdits } from '../../screenshot-editor';
+import { useFocusNext } from './focus-next';
+import { ProjectPicker } from './ProjectPicker';
 import { useProjectsGeneration } from './projects-sheet';
 import { onScreenshotFinished, runScreenshot, useScreenshotRun } from './screenshot-runs';
 
@@ -30,21 +32,29 @@ export const startScreenshot = (tabId: number, kind: ScreenshotKind, projectId?:
   runScreenshot((id, which) => takeScreenshot(id, which, projectId), tabId, kind);
 
 /**
- * The Screenshot group. `announce` gets each outcome (`undefined` as one starts here) for the panel's
- * live region; `saved` is called after a screenshot was saved (the gallery reads again). What runs
- * is the tab's (`useScreenshotRun`), wherever it was started, so a remounted panel still shows the
- * area's Cancel and announces the outcome.
+ * The panel's last card: where a version and a screenshot are filed (the project picker) and, behind
+ * "Screenshots · N", the Screenshot group and the page's gallery. `announce` gets each outcome (`undefined`
+ * as one starts here) for the panel's live region; `saved` is called after a screenshot was saved (the
+ * gallery reads again: `generation`). What runs is the tab's (`useScreenshotRun`), wherever it was started,
+ * so a remounted panel still shows the area's Cancel, open or not, and announces the outcome.
  */
-export function ScreenshotControls({ tab, projectId, announce, saved }: {
+export function PageScreenshots({ tab, url, projectId, generation, announce, saved }: {
   readonly tab: TabState;
+  readonly url: string;
   readonly projectId: string | undefined;
+  readonly generation: number;
   readonly announce: (answer: TakeScreenshotAnswer | null | undefined) => void;
   readonly saved: () => void;
 }) {
   const tabId = tab.id;
   const running = useScreenshotRun(tabId);
-  const labelId = useId();
+  const panelId = useId();
   const noteId = useId();
+  const [open, setOpen] = useState(false);
+  /** The gallery's count badge (`null`: not read). */
+  const [count, setCount] = useState<string | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const area = useRef<HTMLButtonElement>(null);
   // The latest callbacks, so the listener is set up once per tab.
   const latest = useRef({ announce, saved });
   latest.current = { announce, saved };
@@ -58,49 +68,70 @@ export function ScreenshotControls({ tab, projectId, announce, saved }: {
     [tabId],
   );
 
+  const enabled = canScreenshot(tab) && running === null;
   const take = (kind: ScreenshotKind) => {
+    if (!enabled) return;
     announce(undefined);
     void startScreenshot(tabId, kind, projectId);
   };
-  const enabled = canScreenshot(tab) && running === null;
+  // The band's Cancel goes with the selection: back to the button that started it, or to what opens it.
+  const keepFocus = useFocusNext(running, () => (open ? area.current : toggle.current));
 
   return (
-    <div className="changes-shot" data-testid="screenshot-controls" data-running={running ?? ''}>
-      <details className="sheet-details">
-        <summary id={labelId}>Screenshots{running && ' · In progress'}</summary>
-        <p className="changes-note changes-shot-note" id={noteId} data-testid="screenshot-full-note">
-          {FULL_PAGE_SCROLL_NOTE}
-        </p>
-        <div className="changes-shot-row" role="group" aria-labelledby={labelId}>
-          <div className="seo-segmented changes-shot-kinds">
-            {KINDS.map(({ kind, label }) => (
-              <button
-                key={kind}
-                type="button"
-                className="seo-segment changes-shot-kind-button"
-                data-testid={`screenshot-${kind}`}
-                data-busy={running === kind}
-                disabled={!enabled}
-                // Explain scrolling before capture.
-                title={kind === 'full' ? FULL_PAGE_SCROLL_NOTE : undefined}
-                aria-describedby={kind === 'full' ? noteId : undefined}
-                onClick={() => take(kind)}
-              >
-                {running === kind && kind !== 'area' ? 'Saving…' : label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </details>
+    <section className="sheet-card changes-shot" aria-label="Project and screenshots" data-testid="screenshot-controls" data-running={running ?? ''}>
+      <div className="changes-foot-row">
+        <ProjectPicker url={url} />
+        <button ref={toggle} type="button" className="panel-button changes-shots-toggle" data-testid="screenshots-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+          <span>
+            Screenshots
+            {running !== null ? ' · In progress' : count === null ? '' : ` · ${count}`}
+          </span>
+          <ChevronIcon />
+        </button>
+      </div>
       {running === 'area' ? (
         <div className="changes-shot-selecting" role="status" aria-live="polite" data-testid="screenshot-area-hint">
           <span>{AREA_SELECT_HINT}</span>
-          <button type="button" className="seo-action" data-testid="screenshot-area-cancel" onClick={() => void ipc.screenshots.cancelArea.mutate({ tabId }).catch(() => false)}>
+          <button
+            type="button"
+            className="seo-action"
+            data-testid="screenshot-area-cancel"
+            onClick={() => {
+              keepFocus();
+              void ipc.screenshots.cancelArea.mutate({ tabId }).catch(() => false);
+            }}
+          >
             Cancel
           </button>
         </div>
       ) : null}
-    </div>
+      <div id={panelId} className="changes-shot-panel" hidden={!open}>
+        <p className="changes-note changes-shot-note" id={noteId} data-testid="screenshot-full-note">
+          {FULL_PAGE_SCROLL_NOTE}
+        </p>
+        <div className="seo-segmented changes-shot-kinds" role="group" aria-label="Take a screenshot">
+          {KINDS.map(({ kind, label }) => (
+            <button
+              key={kind}
+              ref={kind === 'area' ? area : undefined}
+              type="button"
+              className="seo-segment changes-shot-kind-button"
+              data-testid={`screenshot-${kind}`}
+              data-busy={running === kind}
+              // Under way it keeps the focus it was pressed with (aria-disabled, and `take` answers nothing).
+              aria-disabled={!enabled}
+              // Explain scrolling before capture.
+              title={kind === 'full' ? FULL_PAGE_SCROLL_NOTE : undefined}
+              aria-describedby={kind === 'full' ? noteId : undefined}
+              onClick={() => take(kind)}
+            >
+              {running === kind && kind !== 'area' ? 'Saving…' : label}
+            </button>
+          ))}
+        </div>
+        <ScreenshotGallery url={url} generation={generation} onCount={setCount} />
+      </div>
+    </section>
   );
 }
 
@@ -196,7 +227,7 @@ type GalleryState =
   | { readonly status: 'ready'; readonly screenshots: readonly ScreenshotEntry[]; readonly next: ScreenshotsCursor | null; readonly loadingMore: boolean; readonly moreFailed: boolean };
 
 /** The page's screenshots, newest first: read on mount and whenever `generation` changes (after a screenshot, as many as were listed and one more). */
-export function ScreenshotGallery({ url, generation }: { readonly url: string; readonly generation: number }) {
+function ScreenshotGallery({ url, generation, onCount }: { readonly url: string; readonly generation: number; readonly onCount: (count: string | null) => void }) {
   const [state, setState] = useState<GalleryState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const listed = useRef(0);
@@ -216,6 +247,10 @@ export function ScreenshotGallery({ url, generation }: { readonly url: string; r
       live = false;
     };
   }, [url, generation, attempt, projects, edits]);
+  const badge = state.status === 'ready' ? countBadge(state.screenshots.length, state.next !== null) : null;
+  useEffect(() => onCount(badge), [badge, onCount]);
+  const section = useRef<HTMLElement>(null);
+  const keepFocus = useFocusNext(state, () => section.current);
   const loadMore = () => {
     if (state.status !== 'ready' || state.next === null || state.loadingMore) return;
     const { next } = state;
@@ -233,16 +268,19 @@ export function ScreenshotGallery({ url, generation }: { readonly url: string; r
   };
 
   return (
-    <section className="seo-section changes-shots" data-testid="screenshots" data-state={state.status}>
-      <header className="seo-section-head">
-        <h3 className="seo-section-title">Screenshots</h3>
-        {state.status === 'ready' ? <span className="seo-badge">{countBadge(state.screenshots.length, state.next !== null)}</span> : null}
-      </header>
+    <section ref={section} tabIndex={-1} className="changes-shots" aria-label="Screenshots of this page" data-testid="screenshots" data-state={state.status}>
       {state.status === 'loading' ? <p className="seo-empty-line">Reading this page’s screenshots…</p> : null}
       {state.status === 'error' ? (
         <div className="changes-error">
           <p className="seo-empty-line">The screenshots of this page could not be read.</p>
-          <button type="button" className="panel-button" onClick={() => setAttempt((n) => n + 1)}>
+          <button
+            type="button"
+            className="panel-button"
+            onClick={() => {
+              keepFocus();
+              setAttempt((n) => n + 1);
+            }}
+          >
             <ReloadIcon />
             <span>Retry</span>
           </button>
@@ -261,7 +299,7 @@ export function ScreenshotGallery({ url, generation }: { readonly url: string; r
         </ul>
       ) : null}
       {state.status === 'ready' && state.next !== null ? (
-        <button type="button" className="seo-action changes-load-more" data-testid="screenshots-load-more" data-busy={state.loadingMore} disabled={state.loadingMore} onClick={loadMore}>
+        <button type="button" className="seo-action changes-load-more" data-testid="screenshots-load-more" data-busy={state.loadingMore} aria-disabled={state.loadingMore} onClick={() => { keepFocus(); loadMore(); }}>
           {state.loadingMore ? 'Loading…' : 'Load more'}
         </button>
       ) : null}

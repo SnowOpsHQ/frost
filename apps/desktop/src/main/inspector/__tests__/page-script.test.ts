@@ -93,7 +93,7 @@ describe('tree and token', () => {
     const body = InspectorChildrenAnswerSchema.parse(p.children([1]));
     if (body.status !== 'ok') throw new Error('not ok');
     expect(body.children.map((c) => c.tag)).toEqual(['header', 'main', 'footer']);
-    expect(body.children[0]).toEqual({ index: 0, tag: 'header', id: 'top', classes: ['site', 'bar'], childElementCount: 1, textPreview: '', shadow: false });
+    expect(body.children[0]).toEqual({ index: 0, tag: 'header', id: 'top', classes: ['site', 'bar'], childElementCount: 1, textPreview: '', shadow: false, seo: { headingLevel: null, link: null, image: null, lang: null, links: 1 } });
     // The open shadow root is shown, not entered.
     (p.document.getElementById('host') as HTMLElement).attachShadow({ mode: 'open' }).innerHTML = '<p>inside</p>';
     const main = InspectorChildrenAnswerSchema.parse(p.children([1, 1]));
@@ -146,6 +146,58 @@ describe('tree and token', () => {
     const deep = page(`${'<div>'.repeat(L.maxPathDepth + 10)}<span id="deep">x</span>${'</div>'.repeat(L.maxPathDepth + 10)}`);
     expect(deep.children(new Array(L.maxPathDepth + 1).fill(0))).toEqual({ status: 'not-found' });
     expect(InspectorChildrenAnswerSchema.parse(deep.children([1, ...new Array(L.maxPathDepth - 1).fill(0)])).status).toBe('ok');
+  });
+
+  test('inspector-rows-carry-seo-facts', () => {
+    const p = page(`<header><nav><a href="/a">A</a><a name="x">B</a></nav></header>
+<main lang="fr"><h2>Two</h2><h7>No</h7><a href="/x" rel="NoFollow noopener ugc">X</a><a id="top">Top</a><a href="">Here</a><svg><a xlink:href="/v"><text>v</text></a></svg>
+<img src="/img/jar.png?w=2#x" alt=" A  jar "><img src="/img/steps%20two.png"><img src="d.gif" alt=""><img></main><footer><p>none</p></footer><div><a href="/y">Y</a></div>`);
+    const none = { headingLevel: null, link: null, image: null, lang: null, links: null };
+    const facts = (path: NodePath) => {
+      const answer = InspectorChildrenAnswerSchema.parse(p.children(path));
+      if (answer.status !== 'ok') throw new Error('not ok');
+      return answer.children.map((child) => child.seo);
+    };
+    const before = p.html();
+    const root = InspectorChildrenAnswerSchema.parse(p.children([]));
+    expect(root).toMatchObject({ node: { seo: { ...none, lang: 'en' } } });
+    // One read of `<body>` and one of `<main>` hold every row's facts.
+    expect(facts([1])).toEqual([{ ...none, links: 1 }, { ...none, lang: 'fr' }, { ...none, links: 0 }, none]);
+    expect(facts([1, 1])).toEqual([
+      { ...none, headingLevel: 2 },
+      none,
+      { ...none, link: { address: true, rel: ['nofollow', 'ugc'] } },
+      { ...none, link: { address: false, rel: [] } },
+      { ...none, link: { address: true, rel: [] } },
+      none,
+      { ...none, image: { alt: 'A jar', file: 'jar.png' } },
+      { ...none, image: { alt: null, file: 'steps two.png' } },
+      { ...none, image: { alt: '', file: 'd.gif' } },
+      { ...none, image: { alt: null, file: '' } },
+    ]);
+    // An SVG's link keeps its address in `xlink:href`.
+    expect(facts([1, 1, 5])).toEqual([{ ...none, link: { address: true, rel: [] } }]);
+    // A search's matches are rows too.
+    const found = InspectorSearchAnswerSchema.parse(p.call({ op: 'search', token: p.token(), mode: 'selector', query: 'h2' }));
+    expect(found).toMatchObject({ matches: [{ node: { seo: { headingLevel: 2 } } }] });
+    expect(p.html()).toBe(before);
+  });
+
+  test('inspector-row-facts-are-bounded', () => {
+    const L = INSPECTOR_LIMITS;
+    const p = page(`<img alt="${'a'.repeat(900)}" src="/${'f'.repeat(900)}.png"><img src="data:image/png;base64,${'A'.repeat(5_000)}/B"><img src="/%E0%A4%A.png">`);
+    const answer = InspectorChildrenAnswerSchema.parse(p.children([1]));
+    if (answer.status !== 'ok') throw new Error('not ok');
+    expect(answer.children[0]!.seo.image!.alt).toHaveLength(L.maxTextPreviewChars);
+    expect(answer.children[0]!.seo.image!.file).toHaveLength(L.maxNameChars);
+    expect(answer.children[1]!.seo.image).toEqual({ alt: null, file: '' });
+    // A name that does not decode is shown as written.
+    expect(answer.children[2]!.seo.image!.file).toBe('%E0%A4%A.png');
+    // The walk's budget is the answer's: the first landmark is counted, the one it runs out in has no count.
+    const links = page(`<nav>${'<a href="/x">x</a>'.repeat(4)}</nav><nav>${'<a href="/x">x</a>'.repeat(40)}</nav><nav><a href="/x">x</a></nav>`, { limits: { maxLinkScan: 20 } as Partial<InspectorScriptLimits> });
+    const rows = InspectorChildrenAnswerSchema.parse(links.children([1]));
+    if (rows.status !== 'ok') throw new Error('not ok');
+    expect(rows.children.map((child) => child.seo.links)).toEqual([4, null, null]);
   });
 
   test('inspector-stale-token', () => {

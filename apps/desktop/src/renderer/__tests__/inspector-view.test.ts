@@ -9,7 +9,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { FEATURE_PANEL_JUMPS } from '@app/specs/command-palette.spec';
-import { INSPECTOR_REFUSAL_MESSAGES, INSPECTOR_SOURCE_MAX_CHARS, INSPECTOR_SOURCE_VIEW, type InspectorChild, type InspectorChildrenAnswer, type InspectorNode, type InspectorPickAnswer } from '@app/specs/inspector.spec';
+import { INSPECTOR_REFUSAL_MESSAGES, INSPECTOR_SOURCE_MAX_CHARS, INSPECTOR_SOURCE_VIEW, type InspectorChild, type InspectorChildrenAnswer, type InspectorNode, type InspectorPickAnswer, type InspectorRowFacts } from '@app/specs/inspector.spec';
 import { SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { inspectorPaletteSources } from '../inspector-palette';
 import {
@@ -22,13 +22,17 @@ import {
   mergeChildren,
   moreKey,
   pathKey,
+  pathSteps,
   pathsToReveal,
   pickOutcomeText,
   rowLabel,
+  rowMark,
+  rowPreview,
   seoRows,
   setExpanded,
   sourceRows,
   summaryRows,
+  tabStop,
   treeKeyAction,
   visibleRows,
   windowAround,
@@ -42,7 +46,8 @@ vi.mock('../ipc', () => ({ ipc: {} }));
 
 const TOKEN = 'a'.repeat(32);
 const URL_A = 'https://www.example.com/a';
-const row = (index: number, tag: string, childElementCount = 0, extra: Partial<InspectorChild> = {}): InspectorChild => ({ index, tag, id: '', classes: [], childElementCount, textPreview: '', shadow: false, ...extra });
+const NO_FACTS: InspectorRowFacts = { headingLevel: null, link: null, image: null, lang: null, links: null };
+const row = (index: number, tag: string, childElementCount = 0, extra: Partial<InspectorChild> = {}): InspectorChild => ({ index, tag, id: '', classes: [], childElementCount, textPreview: '', shadow: false, seo: NO_FACTS, ...extra });
 type Ok = Extract<InspectorChildrenAnswer, { status: 'ok' }>;
 const answer = (path: number[], node: InspectorChild, children: InspectorChild[], more = false, offset = 0): Ok => ({ status: 'ok', docToken: TOKEN, path, node, offset, children, more });
 
@@ -67,6 +72,43 @@ describe('inspector view', () => {
     expect(canInspect(tab({ url: 'about:blank' }))).toBe(false);
     expect(canInspect(tab({ crashed: true }))).toBe(false);
     expect(canInspect(undefined)).toBe(false);
+  });
+
+  test('inspector-row-marks', () => {
+    const mark = (facts: Partial<InspectorRowFacts>) => rowMark(row(0, 'x', 0, { seo: { ...NO_FACTS, ...facts } }));
+    expect(mark({})).toBeNull();
+    expect(mark({ headingLevel: 2 })).toEqual({ text: 'Level 2', warn: false });
+    expect(mark({ image: { alt: 'A jar', file: 'jar.png' } })).toEqual({ text: 'Has alt', warn: false });
+    // No attribute is a missing alt; an empty one says the image is decorative.
+    expect(mark({ image: { alt: null, file: '' } })).toEqual({ text: 'No alt', warn: true });
+    expect(mark({ image: { alt: '', file: '' } })).toEqual({ text: 'Empty alt', warn: false });
+    expect(mark({ link: { address: true, rel: [] } })).toEqual({ text: 'Link', warn: false });
+    expect(mark({ link: { address: true, rel: ['nofollow', 'ugc'] } })).toEqual({ text: 'nofollow, ugc', warn: false });
+    expect(mark({ link: { address: false, rel: ['nofollow'] } })).toEqual({ text: 'No address', warn: false });
+    expect([0, 1, 1200].map((links) => mark({ links })!.text)).toEqual(['No links', '1 link', '1,200 links']);
+    expect(mark({ lang: 'en' })).toEqual({ text: 'en', warn: false });
+    expect(mark({ lang: '' })).toBeNull();
+    expect(mark({ lang: 'fr', links: 2 })!.text).toBe('2 links · fr');
+    // An image has no text of its own: its alt stands for it, or its file.
+    const image = (alt: string | null) => row(0, 'img', 0, { seo: { ...NO_FACTS, image: { alt, file: 'jar.png' } } });
+    expect([image('A jar'), image(''), image(null), row(0, 'p', 0, { textPreview: 'Text' }), row(0, 'p')].map(rowPreview)).toEqual(['A jar', 'jar.png', 'jar.png', 'Text', '']);
+  });
+
+  test('inspector-path-steps', () => {
+    const tree = mergeChildren(sampleTree(), answer([1, 1], row(1, 'main', 1, { id: 'm', classes: ['wide'] }), [row(0, 'h1', 0, { id: 't', classes: ['hero'] })]));
+    expect(pathSteps(tree, [1, 1, 0])).toEqual(['body', 'main#m', 'h1#t.hero']);
+    expect(pathSteps(tree, [0])).toEqual(['head']);
+    expect(pathSteps(tree, [])).toEqual(['html']);
+  });
+
+  test('inspector-tab-stop', () => {
+    const tree = sampleTree();
+    expect(tabStop(visibleRows(tree), '1.1.0')).toBe('1.1.0');
+    // Closed over it, or gone from the page: its nearest parent still listed.
+    expect(tabStop(visibleRows(setExpanded(tree, '1', false)), '1.1.0')).toBe('1');
+    expect(tabStop(visibleRows(tree), '1.1.7.3')).toBe('1.1');
+    expect(tabStop(visibleRows(tree), moreKey('1.1'))).toBe('1.1');
+    expect(tabStop(visibleRows(tree), '9')).toBe(ROOT_KEY);
   });
 
   test('inspector-tree-model', () => {
@@ -156,11 +198,11 @@ describe('inspector view', () => {
     };
     expect(boxText(node.box)).toBe('120 × 18.5 at (10.12, -4)');
     expect(summaryRows(node)).toEqual([
-      ['Tag', '<a>'],
       ['Box', '120 × 18.5 at (10.12, -4)'],
       ['In the document', '(10.12, 996)'],
       ['Region', 'Navigation'],
       ['Child elements', '1'],
+      ['Tag', '<a>'],
     ]);
     expect(seoRows(node)).toEqual([
       ['Link', 'https://example.com/x'],
@@ -175,8 +217,8 @@ describe('inspector view', () => {
     ]);
     const image = { ...node, seo: { ...node.seo, link: null, image: { src: 'https://example.com/i.png', alt: null, naturalWidth: 4, naturalHeight: 3 }, meta: { name: 'robots', content: 'noindex' }, linkRel: { rel: 'canonical', href: 'https://example.com/c' } } };
     expect(seoRows(image)).toEqual([
+      ['alt', 'Missing', 'warn'],
       ['Image', 'https://example.com/i.png'],
-      ['alt', '(missing)'],
       ['Natural size', '4 × 3'],
       ['meta robots', 'noindex'],
       ['link rel=canonical', 'https://example.com/c'],

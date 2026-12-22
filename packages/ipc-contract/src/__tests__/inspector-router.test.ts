@@ -26,7 +26,7 @@ import { appRouter, createSenderPolicy, type InspectorService, type IpcContext }
 
 const WINDOW_ID = 7;
 const TOKEN = '0123456789abcdef0123456789abcdef';
-const ROW = { index: 0, tag: 'html', id: '', classes: [], childElementCount: 2, textPreview: '', shadow: false };
+const ROW = { index: 0, tag: 'html', id: '', classes: [], childElementCount: 2, textPreview: '', shadow: false, seo: { headingLevel: null, link: null, image: null, lang: null, links: null } };
 const CHILDREN: InspectorChildrenAnswer = { status: 'ok', docToken: TOKEN, path: [], node: ROW, offset: 0, children: [{ ...ROW, tag: 'body', index: 1 }], more: false };
 const NODE: InspectorNodeAnswer = {
   status: 'ok',

@@ -10,6 +10,7 @@ import { SERVED_UNAVAILABLE_REASONS } from './seo-javascript.spec';
 import {
   DOC_TOKEN_PATTERN,
   INSPECTOR_LIMITS,
+  INSPECTOR_LINK_RELS,
   INSPECTOR_REFUSALS,
   INSPECTOR_REGIONS,
   INSPECTOR_SEARCH_LIMITS,
@@ -91,6 +92,13 @@ export const InspectorChildSchema = z.strictObject({
   childElementCount: count,
   textPreview: text(L.maxTextPreviewChars),
   shadow: z.boolean(),
+  seo: z.strictObject({
+    headingLevel: z.int().min(1).max(6).nullable(),
+    link: z.strictObject({ address: z.boolean(), rel: z.array(z.enum(INSPECTOR_LINK_RELS)).max(INSPECTOR_LINK_RELS.length) }).nullable(),
+    image: z.strictObject({ alt: text(L.maxTextPreviewChars).nullable(), file: text(L.maxNameChars) }).nullable(),
+    lang: text(L.maxNameChars).nullable(),
+    links: count.max(L.maxLinkScan).nullable(),
+  }),
 }) satisfies z.ZodType<InspectorChild>;
 
 export const InspectorChildrenAnswerSchema = z.discriminatedUnion('status', [

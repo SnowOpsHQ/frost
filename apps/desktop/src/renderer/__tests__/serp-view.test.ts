@@ -13,10 +13,10 @@ import type { SerpComposition, SerpReady } from '@app/specs/serp-snapshot.schema
 import { SERP_TRUNCATED_NOTE, SERP_UNREADABLE_MESSAGES } from '@app/specs/serp.spec';
 import {
   NO_TITLE,
-  PARAM_NOT_SET,
   UNREADABLE_TITLE,
   compositionSegments,
   compositionSummary,
+  domainSwitch,
   forgetSerp,
   intentChip,
   knownSerp,
@@ -28,8 +28,9 @@ import {
   packUpdateLine,
   percent,
   rememberSerp,
+  readAtText,
   resultRows,
-  searchParamFacts,
+  searchContext,
   serpParams,
   serpStateView,
 } from '../serp-view';
@@ -78,14 +79,18 @@ const SNAPSHOT: SerpReady = {
 const PACK: PackStatus = { state: 'ready', version: 3, source: 'remote', published: '2026-10-28', lastUpdate: null, checking: false };
 
 describe('SERP panel view model', () => {
+  test('serp-search-context', () => {
+    expect(searchContext(PARAMS)).toEqual({ engine: 'Google', device: 'Mobile', page: '2', country: 'uk', language: 'en', place: 'From your own connection' });
+    expect(searchContext({ ...PARAMS, gl: null, hl: null, device: 'desktop', page: 1 })).toMatchObject({ device: 'Desktop', page: '1', country: null, language: null });
+    // A location tab's place, as the user named it.
+    expect(searchContext({ ...PARAMS, location: { via: 'proxy', label: 'Berlin' } }).place).toBe('From Berlin');
+    const noon = new Date(2026, 10, 24, 12, 5).getTime();
+    expect(readAtText(noon, noon + 60_000, 'en-GB')).toBe('read 12:05');
+    expect(readAtText(noon, noon + 86_400_000, 'en-GB')).toBe('read 24 Nov, 12:05');
+    expect(readAtText(noon, new Date(2027, 0, 2).getTime(), 'en-GB')).toBe('read 24 Nov 2026, 12:05');
+  });
+
   test('serp-params-labels', () => {
-    const facts = searchParamFacts(PARAMS);
-    expect(facts.map((fact) => fact.key)).toEqual(['engine', 'query', 'gl', 'hl', 'device', 'page']);
-    expect(Object.fromEntries(facts.map((fact) => [fact.label, fact.value]))).toEqual({ Engine: 'Google', Query: 'green tea', Country: 'uk', Language: 'en', Device: 'Mobile', Page: '2' });
-    const bare = searchParamFacts({ ...PARAMS, gl: null, hl: null, device: 'desktop', page: 1 });
-    expect(bare.find((fact) => fact.key === 'gl')!.value).toBe(PARAM_NOT_SET);
-    expect(bare.find((fact) => fact.key === 'hl')!.value).toBe(PARAM_NOT_SET);
-    expect(bare.find((fact) => fact.key === 'device')!.value).toBe('Desktop');
     // Which states carry parameters.
     expect(serpParams({ status: 'pending', tabId: 1, documentSeq: 1, url: PARAMS.url, params: PARAMS })).toBe(PARAMS);
     expect(serpParams({ status: 'ready', tabId: 1, documentSeq: 1, url: PARAMS.url, readAt: 1, snapshot: SNAPSHOT })).toBe(SNAPSHOT.params);
@@ -101,11 +106,6 @@ describe('SERP panel view model', () => {
     expect(segments.map((segment) => segment.type)).toEqual(['organic', 'ad', 'featured-snippet', 'people-also-ask']);
     expect(segments.map((segment) => segment.count)).toEqual([3, 1, 1, 1]);
     expect(segments.map((segment) => segment.color)).toEqual(segments.map((segment) => SERP_OUTLINE_STYLES[segment.type].color));
-    expect(segments[0]).toMatchObject({ x: 0, width: 50 });
-    expect(segments[1]!.x).toBe(50);
-    // Contiguous, and the widths fill the bar.
-    for (let i = 1; i < segments.length; i++) expect(segments[i]!.x).toBeCloseTo(segments[i - 1]!.x + segments[i - 1]!.width, 6);
-    expect(segments.reduce((sum, segment) => sum + segment.width, 0)).toBeCloseTo(100, 6);
     expect(compositionSummary(SNAPSHOT.composition)).toBe('6 results: Organic result 3, Ad 1, Featured snippet 1, Related questions 1');
     const empty: SerpComposition = { counts: counts({}), features: [] };
     expect(compositionSegments(empty)).toEqual([]);
@@ -124,6 +124,26 @@ describe('SERP panel view model', () => {
     expect(ownershipNote({ ...SNAPSHOT.ownership, complete: false })).toBe(SERP_TRUNCATED_NOTE);
   });
 
+  test('serp-domain-switch', () => {
+    const rows = ['a', 'b', 'c', 'd', 'e', 'f'].map((name, i) => ({ domain: `${name}.example`, count: 1, share: '17%', positions: String(i + 1) }));
+    const names = (view: ReturnType<typeof domainSwitch>) => view.shown.map((row) => row.domain[0]).join('');
+    const short = domainSwitch(rows, SNAPSHOT.results, null, false);
+    expect([names(short), short.more]).toEqual(['abcd', 2]);
+    expect(names(domainSwitch(rows, SNAPSHOT.results, null, true))).toBe('abcdef');
+    // Four or fewer: nothing to fold.
+    expect(domainSwitch(rows.slice(0, 4), SNAPSHOT.results, null, false).more).toBe(0);
+    // The picked one shows even when it is past the fourth.
+    const past = domainSwitch(rows, SNAPSHOT.results, 'f.example', false);
+    expect([names(past), past.more]).toEqual(['abcdf', 1]);
+    expect(past.shown.at(-1)!.absent).toBeNull();
+    // Picked on another page of the search, and not in what was read here: said so, nothing more.
+    const gone = domainSwitch(rows, SNAPSHOT.results, 'gone.example', false);
+    expect([gone.shown.at(-1)!.domain, gone.shown.at(-1)!.absent, gone.more]).toEqual(['gone.example', 'Not found in the 6 results read', 2]);
+    expect(domainSwitch([], SNAPSHOT.results.slice(0, 1), 'gone.example', false).shown[0]!.absent).toBe('Not found in the 1 result read');
+    // On the page, but in no organic result.
+    expect(domainSwitch(rows, SNAPSHOT.results, 'google.com', false).shown.at(-1)!.absent).toBe('No organic result');
+  });
+
   test('domain-labels', () => {
     // A break opportunity goes after each dot; joined, the labels are the domain.
     expect(domainLabels('www.seriouseats.com')).toEqual(['www.', 'seriouseats.', 'com']);
@@ -136,10 +156,11 @@ describe('SERP panel view model', () => {
   test('serp-result-rows', () => {
     const rows = resultRows(SNAPSHOT);
     expect(rows.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(rows.map((row) => row.typeLabel)).toEqual(['Ad 1', 'Featured snippet', 'Organic position 1', 'Related questions', 'Organic position 2', 'Organic position 3']);
+    expect(rows.map((row) => [row.typeLabel, row.position])).toEqual([['Ad', 1], ['Featured snippet', null], ['Organic', 1], ['Related questions', null], ['Organic', 2], ['Organic', 3]]);
+    expect(rows.map((row) => row.color)).toEqual(SNAPSHOT.results.map((result) => SERP_OUTLINE_STYLES[result.type].color));
     expect(rows[4]!.title).toBe(NO_TITLE);
     expect(rows[3]!.domain).toBeNull();
-    expect(rows[2]).toEqual({ rank: 3, type: 'organic', typeLabel: 'Organic position 1', title: 'Green tea guide', domain: 'tea.example' });
+    expect(rows[2]).toMatchObject({ rank: 3, type: 'organic', title: 'Green tea guide', domain: 'tea.example' });
   });
 
   test('serp-intent-chip', () => {

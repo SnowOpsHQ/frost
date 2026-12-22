@@ -25,6 +25,7 @@ import {
   countryName,
   countryOptions,
   createGscPrefsStore,
+  datesLabel,
   formatCount,
   formatDay,
   formatMetric,
@@ -35,6 +36,7 @@ import {
   gscQuery,
   gscReadRequest,
   orderedRange,
+  reportedDays,
   requestKey,
   shownAnswers,
   type GscAnswers,
@@ -94,6 +96,21 @@ describe('Search Console panel view model', () => {
     expect(freshnessNote(range)).toBe('Search Console data lags about two days; range Sep 29, 2026 – Oct 26, 2026.');
     expect(freshnessNote(range, range.end)).toBe('Search Console data lags about two days; range Sep 29, 2026 – Oct 26, 2026.');
     expect(freshnessNote(range, '2026-10-24')).toBe('Search Console data lags about two days; range Sep 29, 2026 – Oct 26, 2026, data through Oct 24, 2026.');
+  });
+
+  test('days-reported', () => {
+    const range = gscDateRange(28, NOW);
+    const day = (date: string) => ({ date, clicks: 1, impressions: 10, ctr: 0.1, position: 2 });
+    const some = reportedDays([day('2026-09-29'), day('2026-10-02'), day('2026-10-26'), day('2026-10-27')], range);
+    expect(some).toEqual({ text: '3 of 28 days reported.', why: 'Days without impressions are left out.' });
+    const week = gscDateRange(7, NOW);
+    expect(reportedDays(['20', '21', '22', '23', '24', '25', '26'].map((d) => day(`2026-10-${d}`)), week)).toEqual({ text: '7 of 7 days reported.', why: null });
+  });
+
+  test('range-button-dates', () => {
+    expect(datesLabel(gscDateRange(28, NOW), NOW)).toBe('Sep 29 – Oct 26');
+    expect(datesLabel({ start: '2025-08-01', end: '2025-09-15' }, NOW)).toBe('Aug 1 – Sep 15, 2025');
+    expect(datesLabel({ start: '2025-12-20', end: '2026-01-16' }, NOW)).toBe('Dec 20, 2025 – Jan 16, 2026');
   });
 
   test('gate-before-reading', () => {

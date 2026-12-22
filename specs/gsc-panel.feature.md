@@ -30,11 +30,25 @@ Phase 4 Task 10; ranges, filters and the calendar Phase 9 Task 3 (SL-040). Each 
   at once, with the country and device filters. Totals are main's (CTR clicks / impressions, position
   impression-weighted). Scope, range, custom dates, metric and filters hold while the chrome runs
   (`GSC_PANEL_DEFAULTS` at start: no filters) and are shared by every tab.
-- **Ranges (Phase 9).** The day presets (7, 28, 90) stay buttons and read as `days`, as before. "More
-  ranges…" (a select) offers "Last 3 months", "Last 6 months", "Last 12 months" and "Last 16 months"
-  only, and a "Custom range…" button (`aria-haspopup="dialog"`, `aria-expanded`; it shows the dates once
-  a custom range is set) opens the calendar. No select option opens a dialog: moving through a closed
-  select with the arrow keys fires `change` in Chromium on Windows and Linux (WCAG 3.2.2). A month preset reads as a `range` from `gscPresetRange`: it ends on the lag day and starts
+- **Two lines of controls.** The scope's segments ("This page", "Property": named "Whole property") and the
+  range's button share the first row; the button shows the dates the panel is about (with the year when
+  they are not all of this year; its name says the preset too). Under it one line holds the matched
+  property and the filters' button, which says both filters ("All countries, all devices"). Each button
+  (`aria-expanded`) opens its own choices under the lines; the filters' also show the property's whole
+  `siteUrl`, which the line may cut. One set of choices is open at a time.
+- **One strip, one chart, one note.** Clicks, Impressions, CTR and Position (named "Average position")
+  are one strip on top of the chart they switch, in one card. The chart marks each reported day (ranges up
+  to `GSC_CHART.markDays` days), names the last reported day's value above it ("30 on Nov 25") and shades
+  the days after it, with "No data for Nov 26 – Dec 20" where that fits. The note under it says how many
+  days of the range Search Console reported ("3 of 28 days reported."), why some are missing (days
+  without impressions are left out; data lags), the range and last day (Freshness), and "A lower position
+  is better.". It never says a missing day is late rather than empty: the answer doesn't tell which.
+- **Queries as a table.** The top queries are always a table: query, clicks, impressions and position, the
+  query whole on as many lines as it needs. "Full table" adds CTR, in a scrolling region with its headers
+  in view.
+- **Ranges (Phase 9).** The day presets (7, 28, 90) read as `days`, as before; beside them "Last 3
+  months", "Last 6 months", "Last 12 months" and "Last 16 months", and a "Custom range…" button (`aria-haspopup="dialog"`, `aria-expanded`; it shows the dates once
+  a custom range is set) opens the calendar. A month preset reads as a `range` from `gscPresetRange`: it ends on the lag day and starts
   that many calendar months before it; "Last 16 months" starts at `gscRetentionStart`, so it always
   fits `GSC_MAX_RANGE_DAYS`. The custom range applies only once both days
   are picked (Cancel or Escape keep the last range). A custom range is clamped to the calendar's days
@@ -76,7 +90,7 @@ Phase 4 Task 10; ranges, filters and the calendar Phase 9 Task 3 (SL-040). Each 
   a short caption (no duplicate SVG `<title>`).
 - **Freshness.** Every data state says "Search Console data lags about two days; range <start> – <end>"
   from `gscDateRange(days, now)` (the answer's own range once it is there), adding ", data through
-  <last>" when the answered days end before the range does; the totals then say "Through <last>". CTR
+  <last>" when the answered days end before the range does; the totals' group is then named "through <last>". CTR
   below 1% shows two decimals.
 - **Motion.** The panel's entrance and the dimming honour `prefers-reduced-motion`.
 - **Renderer constraints.** Strict CSP and Trusted Types: no `style=`, no Zod (types only from
@@ -93,12 +107,15 @@ Phase 4 Task 10; ranges, filters and the calendar Phase 9 Task 3 (SL-040). Each 
 - `chart-ctr-percent-ticks` — CTR ticks are percentages, with two decimals below 1%.
 - `chart-x-ticks` — the first, middle and last dates of the range, as short UTC dates.
 - `chart-long-range-ticks` — a 490-day range keeps every point and tick inside the plot, its x ticks are still the first, middle and last days, and over 90 days they are labelled by month (`Jul 2025`); at 90 days, by day.
+- `chart-reported-days` — a mark per reported day up to `GSC_CHART.markDays` days (a filled day has none); the last reported value is named with its day (its year over `monthTicksAfterDays`), on the side where it fits; the days after it are one shaded gap, named by its dates where they fit; a range answered to its end has no gap.
 - `chart-summary` — the label names the metric, the range, the total (counts) or average (CTR, position), the last answered day when it ends early, and the best day (CTR and position: only a day with enough impressions; else none).
 
 ## View model (`apps/desktop/src/renderer/__tests__/gsc-view.test.ts`)
 - `format-metrics` — counts with separators (compact from a million), CTR as a percentage with one decimal (two below 1%), position with one decimal, no position as "—".
 - `format-freshness` — the freshness note from `gscDateRange` (dates as "Sep 29, 2026"), with "data through <last>" when the rows end early.
 - `gate-before-reading` — each `gsc.watch` value (not answered, unconfigured, not connected, connecting, a connection ended with `auth-expired` …) gives its state, words and button, and a read only when configured, connected and on a web page, whatever `entitled` says; no state, word or button is about an account or a plan.
+- `days-reported` — "3 of 28 days reported." counts the answered days inside the range, with why days are missing only when some are.
+- `range-button-dates` — the range button's dates: without a year when both are this year's, else with it.
 - `answer-states` — each unavailable reason gives its state, words and button (`not-entitled` the unconfigured words; `no-property` names the host); `ok` without impressions is `no-data`; with data, the four tiles.
 - `controls-only-when-reading` — the scope and range controls show in the reading states only (loading, data, no data, quota, network, invalid).
 - `property-scope-names-site` — the whole-property choice names the answered property's `siteUrl`.
@@ -122,7 +139,8 @@ Phase 4 Task 10; ranges, filters and the calendar Phase 9 Task 3 (SL-040). Each 
 
 ## Panel (`apps/desktop/src/renderer/__tests__/gsc-panel.test.ts`, jsdom, IPC faked)
 - `gsc-panel-reads-only-when-connected` — not connected, the panel shows its notice and never calls `gsc.performance`, `gsc.topQueries` or `gsc.countries` (nor `account.watch`); connected, signed out of frost, it reads once (and its countries once).
-- `custom-range-only-from-its-button` — the range select lists the month presets only, and a `change` to any of them applies it without opening the calendar; the "Custom range…" button (a dialog popup, `aria-expanded`) opens it with focus inside, and Escape closes it with focus back on the button.
+- `custom-range-only-from-its-button` — the range button's choices are the seven presets, and choosing any of them applies it, closes them and gives focus back to the button without opening the calendar; the "Custom range…" button (a dialog popup, `aria-expanded`) opens it with focus inside, and Escape closes it with focus back on the range button.
+- `gsc-one-set-of-choices` — the range's and the filters' buttons say whether their choices show; opening one closes the other; Escape in them closes them, focus back on their button.
 
 ## Palette (`apps/desktop/src/renderer/__tests__/gsc-palette.test.ts`)
 - `gsc-palette-actions` — "Open Search Console panel" (the panel's jump, in `FEATURE_PANEL_JUMPS`: the built-ins leave it out) opens the panel and focuses its rail item; "Search Console: whole property" and "Search Console: this page" set the scope and open the panel, each offered on a web page while the other scope is chosen.
@@ -139,7 +157,7 @@ scope, range, metric and fake rows it needs itself.
 - `gsc-panel-page-totals-and-chart` — connected (through Settings' Connect), the page on the loopback site matched to its URL-prefix property: the totals and the chart's table are the fake rows, the line ends at the last answered day, the totals and the freshness note say "through" it, and the read was the page filter.
 - `gsc-panel-property-scope` — Whole property names the property's `siteUrl`, shows the property's totals and reads without a page filter.
 - `gsc-panel-range-change` — 7 days sends one new read over the 7-day range, keeping the last data shown (dimmed: `data-pending`) until it answers (the fake holds the read until the test releases it, `holdQueries`, so the check never races a fast answer).
-- `gsc-panel-top-queries` — the top queries table lists the fake queries, most clicks first.
+- `gsc-panel-top-queries` — the top queries table lists the fake queries, most clicks first, each with its clicks, impressions and position without opening anything; "Full table" adds CTR and keeps the headers in view; nothing is cut at the default or the narrowest panel.
 - `gsc-panel-position-inverted` — the position metric draws the inverted axis.
 - `gsc-panel-no-property-and-not-web` — a host no property covers says so with the host; a non-web tab says only web pages have data.
 - `gsc-panel-palette-whole-property` — the palette's "Search Console: whole property" opens the panel on the property scope.

@@ -135,7 +135,10 @@ The AI-readiness section sits at the top of the Visibility panel (`components/se
 view model `ai-readiness-view.ts`); the Overview shows its score as a row of its summary card. Both call
 `aiReadinessOf(audit, probes)` with the tab's ready audit and its `ProbesState`. The words are
 `AI_READINESS_COPY`. "Open AI readiness" in the command palette opens the Visibility panel
-(`ai-readiness-palette.ts`).
+(`ai-readiness-palette.ts`). The section is one compact card: the ring beside the section's name,
+"Based on k of n checks" and how many pass (and what is pending), then a line per scored check with its
+status at the right, each opening its evidence; how the score works, the unscored checks and the
+assistants share one disclosure at the end.
 - `assistants-rows-and-roles` — one list item per `AI_ASSISTANTS` entry, in order, each listing its
   tokens with their role (AI search, live fetch, training; Search for Googlebot and Bingbot) and
   robots.txt verdict; Googlebot and Bingbot are read from the Indexability verdicts; Applebot judged

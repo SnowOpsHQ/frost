@@ -231,6 +231,60 @@ export function probeComparison(table: ProbeTable, agent: ProbeAgentId | null): 
   };
 }
 
+export interface ProbeDifference {
+  readonly fact: ProbeTableFact;
+  readonly label: string;
+  /** The browser's value; `null` where the fact is itself a comparison ("4% alike"). */
+  readonly from: string | null;
+  readonly to: string;
+  readonly title?: string;
+  readonly mono?: boolean;
+}
+
+export interface ProbeDifferences {
+  /** Each crawler that differs, with the facts that do. */
+  readonly differ: readonly (ProbeColumn & { readonly facts: readonly ProbeDifference[] })[];
+  /** Compared, with nothing that differs. */
+  readonly same: readonly ProbeColumn[];
+  readonly waiting: readonly ProbeColumn[];
+  /** Stopped before it could be compared. */
+  readonly stopped: readonly ProbeColumn[];
+  /** Why the browser's own request got no page (`null`: it did, or is still asked). */
+  readonly browser: string | null;
+}
+
+/** The run told by its differences (`serp-panels.feature.md`, Decisions: The differences spelled out). */
+export function probeDifferences(state: ProbesState): ProbeDifferences | null {
+  const table = probeTable(state);
+  const at = table?.columns.findIndex((column) => column.baseline) ?? -1;
+  if (table === null || at < 0) return null;
+  const rowOf = (agent: ProbeAgentId) => state.rows.find((row) => row.agent === agent)!;
+  const browser = rowOf(PROBE_BASELINE);
+  const compared = new Set(state.diffs.map((diff) => diff.agent));
+  const crawlers = table.columns.map((column, index) => ({ column, index })).filter(({ column }) => !column.baseline);
+  const only = (keep: (column: ProbeColumn) => boolean) => crawlers.filter(({ column }) => keep(column)).map(({ column }) => column);
+  const factsOf = (column: ProbeColumn, index: number): ProbeDifference[] =>
+    table.rows
+      .filter((row) => row.cells[index]!.diff)
+      .map((row) => {
+        const [base, cell] = [row.cells[at]!, row.cells[index]!];
+        const fact = { fact: row.fact, label: row.label, title: cell.title, mono: cell.mono };
+        if (row.fact === 'text') return { ...fact, from: null, to: cell.text };
+        if (base.text !== cell.text) return { ...fact, from: base.text, to: cell.text };
+        // Redirects that read alike ("None", "1 (301)"): where they ended tells them apart, or how they got there.
+        const [here, there] = [browser.finalUrl, rowOf(column.agent).finalUrl];
+        if (here !== null && there !== null && here !== there) return { ...fact, from: here, to: there, mono: true };
+        return { ...fact, from: base.text, to: `${cell.text}, through other addresses` };
+      });
+  return {
+    differ: crawlers.filter(({ column }) => column.differs).map(({ column, index }) => ({ ...column, facts: factsOf(column, index) })),
+    same: only((column) => compared.has(column.agent) && !column.differs),
+    waiting: only((column) => !compared.has(column.agent) && rowOf(column.agent).outcome !== 'stopped' && state.status === 'running'),
+    stopped: only((column) => !compared.has(column.agent) && (rowOf(column.agent).outcome === 'stopped' || state.status !== 'running')),
+    browser: browser.outcome === 'ok' || browser.outcome === 'pending' ? null : PROBE_OUTCOME_MESSAGES[browser.outcome],
+  };
+}
+
 /** One line on where the run stands. */
 export function probeSummary(state: ProbesState): string {
   if (state.status === 'idle') return PROBE_STATUS_LABELS.idle;

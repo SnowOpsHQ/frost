@@ -1,0 +1,234 @@
+/* The Visibility panel's probes (specs/serp-panels.feature.md, Decisions: The differences spelled out),
+   in the SEO Sheet's card (.sheet-card). Loads before styles.css, which holds the query box. */
+
+.visibility-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.visibility-result-head .sheet-section-title:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+  box-shadow: var(--focus-ring);
+}
+
+.visibility-differ {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visibility-differ > li,
+.visibility-names,
+.visibility-all {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+.visibility-differ-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--text);
+  font: var(--text-body);
+  font-weight: 600;
+}
+
+/* Each fact under the name, past its mark: the fact, then the browser's value and the agent's. */
+.visibility-differ dl {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 0 calc(8px + var(--space-3));
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.visibility-differ dl > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.visibility-differ dt {
+  color: var(--text-muted);
+}
+
+.visibility-differ dd {
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.visibility-differ dd strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* An address is whole on its lines. */
+.visibility-differ .seo-page-text {
+  display: inline;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.visibility-names {
+  display: grid;
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.visibility-names strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Every fact, one agent beside the browser at a time: a chip per crawler, then the comparison. */
+.visibility-agents {
+  margin-bottom: var(--space-3);
+}
+
+.visibility-agent-differs {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-1) / 2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The glyph is graphics: --warn (3:1), its shape saying it without hue; the count takes the chip's text colour. */
+.visibility-agent-differs .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--warn);
+}
+
+/* Three fixed columns, the panel's width: the fact 30%, the browser's and the chosen crawler's values
+   35% each, rows ruled by --divider (each cell draws its own rule). The fact starts at the card's padding
+   edge; the last column keeps its end padding, so a marked cell's tint holds its text. */
+.visibility-table {
+  width: 100%;
+  margin-top: var(--space-3);
+  border-spacing: 0;
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+}
+
+.visibility-table th,
+.visibility-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--divider);
+  text-align: start;
+  vertical-align: top;
+}
+
+.visibility-table thead th {
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-weight: 600;
+}
+
+.visibility-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.visibility-table tbody th {
+  font-weight: 500;
+}
+
+.visibility-table thead th:first-child {
+  width: 30%;
+}
+
+.visibility-table thead th + th {
+  width: 35%;
+}
+
+.visibility-table th:first-child,
+.visibility-table td:first-child {
+  padding-inline-start: 0;
+}
+
+/* A value wraps in its column: between words, a word wider than the column inside itself. */
+.visibility-table th {
+  overflow-wrap: break-word;
+}
+
+.visibility-table td {
+  overflow-wrap: break-word;
+}
+
+/* An agent told something the browser was not: --warn-ink with a --warn underline (not hue alone). */
+.visibility-table thead th[data-differs='true'] {
+  color: var(--warn-ink);
+  text-decoration-line: underline;
+  text-decoration-color: var(--warn);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* A differing cell: --warn-ink on --warn-soft at weight 600, a 2px --warn edge on its left (a border,
+   which forced colours draw, where an inset box-shadow was dropped); its padding keeps the text in line. */
+.visibility-table td[data-diff='true'] {
+  padding-left: calc(var(--space-2) - 2px);
+  border-left: 2px solid var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font-weight: 600;
+}
+
+/* A header needs no end padding (the next column's start padding parts them): "smartphone" holds its
+   line in the 300px panel's 79px column. */
+.visibility-table thead th {
+  padding-inline-end: 0;
+}
+
+/* A canonical URL is whole on its lines (the page text's `anywhere`); it was one line cut by an ellipsis
+   (PageText's .seo-ellipsis). */
+.visibility-table td .seo-page-text {
+  display: block;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.visibility-disclosure {
+  margin-top: 0;
+}
+
+.visibility-robots-list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font: var(--text-small);
+}
+
+/* A robots.txt file read: its URL whole on its lines (it was cut by an ellipsis at 300px), when it was
+   read after it, on the next line where they don't fit together. */
+.visibility-robots-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.visibility-robots-file .seo-page-text {
+  white-space: normal;
+  text-overflow: clip;
+}
+
+/* Under the panel's minimum a fact's values go under its name. */
+@container seo-panel (width < 298px) {
+  .visibility-result-head {
+    flex-wrap: wrap;
+  }
+
+  .visibility-differ dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

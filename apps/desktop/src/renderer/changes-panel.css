@@ -1,0 +1,373 @@
+/* The Changes panel (specs/changes-panel.feature.md): the timeline of the two versions compared with Save
+   version as its next point, the diff, and the card that holds the project and the screenshots. The
+   versions, statuses and notes it shares with the Inspector, and a screenshot's own rules, are in styles.css,
+   which loads after this sheet: a rule that changes a shared control names its class too. */
+
+.changes-capture-card {
+  padding: var(--space-4);
+}
+
+.changes-capture-card:focus,
+.changes-diff:focus,
+.changes-shots:focus {
+  outline: none;
+}
+
+.changes-capture-card:focus-visible,
+.changes-diff:focus-visible,
+.changes-shots:focus-visible,
+.changes-region:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.changes-capture-card .changes-lanes {
+  margin-bottom: var(--space-4);
+}
+
+/* ---- The timeline ---- */
+
+/* Before, After, then Save version on the line that joins them. The line runs behind the dots' row: under
+   a point's label (a line of --text-small), --space-1 and half a dot. */
+.changes-line {
+  --dot: 12px;
+  --line-at: calc(18px + var(--space-1) + var(--dot) / 2);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: start;
+}
+
+.changes-line[data-alone='true'] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.changes-line[data-alone='none'] {
+  display: block;
+}
+
+.changes-line:not([data-alone='none'])::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--line-at) - 1px);
+  inset-inline: var(--space-1) var(--space-6);
+  border-top: 2px solid var(--divider);
+}
+
+.changes-point {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.changes-point-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  color: var(--text-muted);
+}
+
+.changes-point-side .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.changes-point[aria-expanded='true'] .icon,
+.changes-shots-toggle[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
+.changes-point:hover .changes-point-side,
+.changes-point[aria-expanded='true'] .changes-point-side {
+  color: var(--text);
+}
+
+/* The card shows round a dot, so the line doesn't touch it. */
+.changes-point-dot {
+  box-sizing: border-box;
+  width: var(--dot);
+  height: var(--dot);
+  margin: var(--space-1) 0 var(--space-2);
+  border: 2px solid var(--text);
+  border-radius: var(--r-pill);
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--bg-surface);
+}
+
+.changes-point[data-side='before'] .changes-point-dot {
+  background: var(--bg-surface);
+}
+
+.changes-point-time {
+  font-weight: 600;
+}
+
+.changes-point-day,
+.changes-point-first {
+  color: var(--text-muted);
+}
+
+.changes-point:focus-visible {
+  z-index: 1;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* Centred on the line. */
+.changes-line .changes-capture {
+  position: relative;
+  margin-top: calc(var(--line-at) - var(--h-control) / 2);
+}
+
+.changes-line[data-alone='none'] .changes-capture {
+  margin-top: 0;
+}
+
+.changes-line-versions {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--divider);
+}
+
+/* The captured outcome, under the line. */
+.changes-capture-card .changes-status:not(:empty) {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--divider);
+}
+
+/* Waiting for the next page: still focusable. */
+.changes .seo-action[aria-disabled='true'] {
+  background: var(--bg-subtle);
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* ---- The diff ---- */
+
+.changes-diff {
+  padding: var(--space-4);
+}
+
+.changes-diff > .seo-empty-line,
+.changes-diff > .changes-error > .seo-empty-line {
+  margin-top: 0;
+}
+
+.changes-diff-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.changes-diff-title {
+  margin: 0;
+  font: var(--text-heading);
+}
+
+.changes-region-links {
+  margin-block: var(--space-3);
+}
+
+.changes-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A change: its field and region beside what changed. */
+.changes-change {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--divider);
+  font: var(--text-small);
+}
+
+.changes-region:last-child .changes-change:last-child {
+  padding-bottom: 0;
+}
+
+.changes-change-head {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.changes-change-field {
+  font-weight: 600;
+}
+
+.changes-change-region,
+.changes-change-kind {
+  color: var(--text-muted);
+}
+
+.changes-change-value {
+  min-width: 0;
+}
+
+.changes-text {
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The edits: removed words struck through, added words underlined, each on its -soft fill with -ink
+   text, and said to screen readers (below); so they read without hue, and under forced colours too. */
+.changes-segment[data-op='del'],
+.changes-segment[data-op='ins'] {
+  padding-inline: 2px;
+  border-radius: var(--r-xs);
+  box-decoration-break: clone;
+}
+
+.changes-segment[data-op='del'] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+  text-decoration: line-through;
+}
+
+.changes-segment[data-op='ins'] {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+  text-decoration: underline;
+}
+
+/* A word put in another's place: a gap between the two. */
+.changes-segment[data-op='del'] + .changes-segment[data-op='ins'] {
+  margin-inline-start: var(--space-1);
+}
+
+/* Said to screen readers around each edit (CSS text, so it is not part of the page text). */
+.changes-segment[data-op='del']::before,
+.changes-segment[data-op='ins']::before,
+.changes-segment[data-op='del']::after,
+.changes-segment[data-op='ins']::after {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.changes-segment[data-op='del']::before {
+  content: ' [removed: ';
+}
+
+.changes-segment[data-op='ins']::before {
+  content: ' [added: ';
+}
+
+.changes-segment[data-op='del']::after,
+.changes-segment[data-op='ins']::after {
+  content: '] ';
+}
+
+.changes-context {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+}
+
+.changes-unchanged {
+  margin-block: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.changes-unchanged p,
+.changes-unchanged ul {
+  margin: 0;
+}
+
+.changes-unchanged ul {
+  padding-inline-start: var(--space-5);
+}
+
+/* ---- The project and the screenshots ---- */
+
+.changes-shot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.changes-foot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.changes-shot-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--divider);
+}
+
+.changes-shot-panel[hidden] {
+  display: none;
+}
+
+.changes-shot-panel .changes-shot-note {
+  margin: 0;
+}
+
+/* The kinds are the shared segments: disabled (no page, or one under way), --text-faint at half strength
+   (DISABLED_INK), the busy one too (its label says "Saving…"; an area's band says what to do). */
+.changes-shot-kinds .changes-shot-kind-button[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  cursor: default;
+}
+
+/* Forced colours replace the colours that say disabled (FORCED_COLOURS_BUSY). */
+@media (forced-colors: active) {
+  .changes .seo-action[aria-disabled='true'],
+  .changes-shot-kinds .changes-shot-kind-button[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
+
+/* Under the sheet's minimum: Save version takes the row under the points, a change's name the one over it. */
+@container seo-panel (width < 298px) {
+  .changes-line,
+  .changes-line[data-alone='true'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .changes-line .changes-capture {
+    grid-column: 1 / -1;
+    justify-content: center;
+    margin-top: var(--space-3);
+  }
+
+  .changes-change {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}

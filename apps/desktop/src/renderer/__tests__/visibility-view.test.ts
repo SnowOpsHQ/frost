@@ -7,7 +7,7 @@ import { INTENT_LIMITS } from '@app/specs/intent-classifier.spec';
 import { SERP_PARAM_LIMITS } from '@app/specs/serp.spec';
 import { PROBE_AGENT_IDS, PROBE_AGENTS, PROBE_MODELLED_DIRECTIVES_NOTE, PROBE_OUTCOME_MESSAGES, PROBE_ROBOTS_SERVED_NOTE, PROBE_ROBOTS_VERDICT_LABELS, PROBE_STATUS_LABELS, PROBE_TRUNCATED_NOTE, type ProbeAgentId } from '@app/specs/visibility-probes.spec';
 import type { ProbeDiff, ProbeRow, ProbesState } from '@app/specs/visibility-probes.schema';
-import { CLASSIFY_QUERY_MAX, PROBE_TABLE_FACTS, classifyQueryInput, forgetProbes, formatBytes, knownProbes, probeComparison, probeNotes, probeSummary, probeTable, rememberProbes } from '../visibility-view';
+import { CLASSIFY_QUERY_MAX, PROBE_TABLE_FACTS, classifyQueryInput, forgetProbes, formatBytes, knownProbes, probeComparison, probeDifferences, probeNotes, probeSummary, probeTable, rememberProbes } from '../visibility-view';
 
 const URL_A = 'https://tea.example/guide';
 
@@ -155,6 +155,46 @@ describe('Visibility panel view model', () => {
     expect(probeSummary(IDLE)).toBe(PROBE_STATUS_LABELS.idle);
     expect(probeSummary(state({ status: 'running', rows: [row('browser'), row('googlebot', { outcome: 'pending' }), row('bingbot', { outcome: 'pending' })] }))).toBe('Probing… 1 of 3 answered');
     expect(probeSummary(state({ status: 'stopped', diffs: [] }))).toBe('Stopped');
+  });
+
+  test('probe-differences', () => {
+    expect(probeDifferences(IDLE)).toBeNull();
+    const found = probeDifferences(
+      state({
+        status: 'running',
+        rows: PROBE_AGENT_IDS.map((agent) =>
+          row(
+            agent,
+            agent === 'googlebot' ? { noindex: true }
+            : agent === 'bingbot' ? { finalUrl: 'https://tea.example/bing' }
+            : agent === 'gptbot' ? { robots: { url: 'https://tea.example/robots.txt', verdict: 'disallowed', rule: { raw: 'Disallow: /', line: 2 }, groupAgents: ['gptbot'], groupLine: 1, fallback: false } as ProbeRow['robots'] }
+            : agent === 'perplexitybot' ? { outcome: 'pending', status: null }
+            : agent === 'oai-searchbot' ? { outcome: 'stopped', status: null }
+            : {},
+          ),
+        ),
+        diffs: [diff('googlebot', ['noindex']), diff('bingbot', ['finalUrl']), diff('gptbot', ['robots', 'text'], { textSimilarity: 0.04 }), diff('claudebot', []), diff('chatgpt-user', [])],
+      }),
+    )!;
+    expect(found.differ.map((agent) => [agent.agent, agent.facts.map((fact) => [fact.label, fact.from, fact.to])])).toEqual([
+      ['googlebot', [['noindex', 'No', 'Yes']]],
+      // Neither was redirected in a way that reads differently: the addresses they ended at do.
+      ['bingbot', [['Redirects', URL_A, 'https://tea.example/bing']]],
+      ['gptbot', [['robots.txt', 'Allowed', 'Disallowed'], ['Visible text', null, '4% alike']]],
+    ]);
+    // The rule that decides it is the value's tooltip.
+    expect(found.differ[2]!.facts[0]!.title).toContain('Disallow: / (line 2)');
+    // Only a crawler that was compared is the same; the others say where they stand.
+    const names = (agents: readonly { readonly agent: string }[]) => agents.map((agent) => agent.agent);
+    expect([names(found.same), names(found.waiting), names(found.stopped)]).toEqual([['claudebot', 'chatgpt-user'], ['perplexitybot'], ['oai-searchbot']]);
+    expect(found.browser).toBeNull();
+    // Hops that differ with the same statuses and the same end.
+    const hops = (url: string) => [{ url, status: 301 }] as ProbeRow['hops'];
+    const other = probeDifferences(state({ rows: [row('browser', { hops: hops('https://tea.example/a') }), row('googlebot', { hops: hops('https://tea.example/b') })], diffs: [diff('googlebot', ['redirects'])] }))!;
+    expect(other.differ[0]!.facts[0]).toMatchObject({ from: '1 (301)', to: '1 (301), through other addresses' });
+    // The browser's own request got no page: what the others are compared with.
+    expect(probeDifferences(state({ rows: [row('browser', { outcome: 'timeout', status: null }), row('googlebot')], diffs: [diff('googlebot', ['status'])] }))!.browser).toBe(PROBE_OUTCOME_MESSAGES.timeout);
+    expect(probeDifferences(state({ rows: [row('browser', { outcome: 'pending', status: null }), row('googlebot', { outcome: 'pending', status: null })], diffs: [] }))!.browser).toBeNull();
   });
 
   test('probe-comparison', () => {

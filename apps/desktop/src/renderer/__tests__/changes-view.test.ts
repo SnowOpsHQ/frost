@@ -16,6 +16,7 @@ import {
   captureCountText,
   captureInput,
   captureOutcomeText,
+  changeParts,
   compareFrom,
   contextLabel,
   countBadge,
@@ -30,6 +31,7 @@ import {
   shownLane,
   unchangedRegions,
   versionSummaryText,
+  versionsBetween,
   canScreenshot,
   formatBytes,
   pixelSizeText,
@@ -139,6 +141,36 @@ describe('changes-view', () => {
     // The project seam (Task 6): Unfiled by default.
     expect(captureInput(4)).toEqual({ tabId: 4 });
     expect(captureInput(4, id)).toEqual({ tabId: 4, projectId: id });
+  });
+
+  test('change-in-one-line', () => {
+    const edit = (field: Change['field'], before: string | null, after: string | null) => changeParts({ field, before, after });
+    const sides = (parts: ReturnType<typeof changeParts>) => {
+      if (parts.as !== 'sentence') throw new Error('not a sentence');
+      const without = (op: string) => parts.segments.filter((segment) => segment.op !== op).map((segment) => segment.text).join('');
+      return [without('ins'), without('del')];
+    };
+    // An edited title is one sentence: its segments rebuild both sides, the shared words once.
+    const title = edit('title', 'Cold brew at home: a guide', 'Cold brew at home: the complete guide');
+    expect(sides(title)).toEqual(['Cold brew at home: a guide', 'Cold brew at home: the complete guide']);
+    expect(title.as === 'sentence' && title.segments.filter((segment) => segment.op === 'same').length).toBeGreaterThan(0);
+    expect(sides(edit('link', 'Pricing', 'Plans and pricing'))).toEqual(['Pricing', 'Plans and pricing']);
+    // The diff's own segments are shown as they are.
+    const segments = [{ op: 'del' as const, text: 'twelve' }, { op: 'ins' as const, text: 'sixteen' }];
+    expect(changeParts({ field: 'text', before: 'twelve', after: 'sixteen', segments })).toEqual({ as: 'sentence', segments });
+    // A value is old then new; a side that has none stays none.
+    expect(edit('words', '2', '4')).toEqual({ as: 'values', before: '2', after: '4' });
+    expect(edit('title', null, 'New')).toEqual({ as: 'values', before: null, after: 'New' });
+    expect(edit('link', 'Old', null)).toEqual({ as: 'values', before: 'Old', after: null });
+  });
+
+  test('versions-between-are-counted', () => {
+    const [v1, v2, v3, v4] = [version(), version(), version(), version()];
+    const [lane] = groupByLane([v1!, v2!, v3!, v4!]);
+    expect(versionsBetween(lane!, v2!.versionId, v1!.versionId)).toBe(0);
+    expect(versionsBetween(lane!, v4!.versionId, v1!.versionId)).toBe(2);
+    expect(versionsBetween(lane!, v1!.versionId, v1!.versionId)).toBe(0);
+    expect(versionsBetween(lane!, 'missing', v1!.versionId)).toBe(0);
   });
 
   test('compare-candidates', () => {

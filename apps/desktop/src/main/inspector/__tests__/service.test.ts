@@ -10,7 +10,7 @@ import { createInspectorService, inspectorTabs, type InspectorContents, type Ins
 
 const TOKEN = 'a'.repeat(32);
 const OTHER = 'b'.repeat(32);
-const ROW = { index: 0, tag: 'html', id: '', classes: [], childElementCount: 2, textPreview: '', shadow: false };
+const ROW = { index: 0, tag: 'html', id: '', classes: [], childElementCount: 2, textPreview: '', shadow: false, seo: { headingLevel: null, link: null, image: null, lang: null, links: null } };
 const CHILDREN = { status: 'ok', docToken: TOKEN, path: [], node: ROW, offset: 0, children: [{ ...ROW, tag: 'head' }], more: false };
 const NODE = {
   status: 'ok',

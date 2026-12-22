@@ -1,0 +1,426 @@
+/* The Inspector panel (specs/inspector.feature.md, The panel): the views and Pick element, and the card that
+   holds the search, the tree and the selected element's details. The source views, and the notes, statuses and
+   pick hint it shares with Changes, are in styles.css, which loads after this sheet: a rule that changes a
+   shared control names two classes. Page text is inert; names and paths are monospaced. */
+
+.inspector-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.inspector-bar .inspector-pick {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* What the page can see of a pick, said before one starts: a quiet line that opens to all of it. */
+.inspector-top > .sheet-details {
+  margin-top: var(--space-1);
+}
+
+.inspector-top > .sheet-details > summary {
+  width: fit-content;
+  padding-block: var(--space-1);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.inspector-top > .sheet-details > summary:hover {
+  color: var(--accent);
+}
+
+.inspector-top > .changes-shot-selecting {
+  margin-top: var(--space-3);
+}
+
+/* What came of a pick, and the way out of its outline: no room taken while there is nothing to say. */
+.inspector-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.inspector-picked > :not(:empty) {
+  margin-top: var(--space-3);
+}
+
+/* ---- The search: the card's first row ---- */
+
+.inspector-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--divider);
+}
+
+.inspector-search-query,
+.inspector-search-mode,
+.inspector-search-run {
+  height: var(--h-control);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: var(--text-small);
+}
+
+.inspector-search-query {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  user-select: text;
+}
+
+.inspector-search-query::placeholder {
+  color: var(--text-muted);
+}
+
+.inspector-search-mode {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.inspector-search-run {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--h-control);
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.inspector-search-run .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.inspector-search-mode:hover,
+.inspector-search-run:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* Nothing to search for yet: still focusable. */
+.inspector-search-run[aria-disabled='true'] {
+  background: transparent;
+  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  cursor: default;
+}
+
+.inspector-search-query:focus-visible,
+.inspector-search-mode:focus-visible,
+.inspector-search-run:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.inspector-search + .inspector-search-said {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.inspector-search-said:not(:last-child) {
+  border-bottom: 1px solid var(--divider);
+}
+
+.inspector-matches {
+  max-height: 24vh;
+  margin: 0;
+  padding: var(--space-2);
+  overflow: auto;
+  border-bottom: 1px solid var(--divider);
+  list-style: none;
+  font: var(--text-mono);
+}
+
+/* ---- The tree ---- */
+
+.inspector-tree,
+.inspector-group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Its own scroll box, so the selected element's facts stay in view under a long one. */
+.inspector-tree {
+  max-height: 46vh;
+  padding: var(--space-2);
+  overflow: auto;
+  font: var(--text-mono);
+}
+
+.inspector-group {
+  padding-inline-start: 14px;
+}
+
+.inspector-item {
+  outline: none;
+}
+
+/* A node: an --r-xs row (its transparent border carries the selected node's --text-muted edge,
+   PRESSED_EDGES), --bg-hover under the pointer, the selected one --bg-selected. Deep in the tree it keeps
+   room for its name and mark, and the tree scrolls sideways. */
+.inspector-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 190px;
+  min-height: var(--h-control);
+  padding: 0 var(--space-2) 0 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  cursor: default;
+}
+
+.inspector-row:hover {
+  background: var(--bg-hover);
+}
+
+.inspector-row[data-selected='true'] {
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+}
+
+/* The tree's roving focus is on the item; the ring goes round its row, above its neighbours. */
+.inspector-item:focus-visible > .inspector-row,
+.inspector-match:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.inspector-twisty {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--h-chip);
+  height: var(--h-chip);
+  margin-inline-end: calc(-1 * var(--space-2));
+  color: var(--text-muted);
+}
+
+.inspector-twisty .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  transform: rotate(-90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.inspector-twisty[data-open='true'] .icon {
+  transform: none;
+}
+
+/* A long name gives way first: selecting the row shows all of it in the path. */
+.inspector-tag {
+  flex: 0 1 auto;
+  min-width: 48px;
+  overflow: hidden;
+  color: var(--accent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --text-muted, not --text-faint: a hovered row (--bg-hover over the card) leaves --text-faint at 4.26:1 in dark. */
+.inspector-shadow {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the row says for search, in one column at its end. */
+.inspector-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  max-width: 50%;
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font: var(--text-small);
+  white-space: nowrap;
+}
+
+.inspector-mark > bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inspector-mark[data-warn='true'] {
+  color: var(--warn-ink);
+  font-weight: 600;
+}
+
+.inspector-more-row {
+  padding-inline-start: calc(var(--h-chip) - 1px);
+}
+
+.inspector-match {
+  width: 100%;
+  padding-inline-start: var(--space-2);
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* ---- The selected element ---- */
+
+.inspector-selected {
+  padding: var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+.inspector-selected > .changes-note {
+  margin: 0;
+}
+
+.inspector-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  color: var(--text-muted);
+  font: var(--text-mono);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.inspector-path > li {
+  min-width: 0;
+}
+
+.inspector-path > li + li::before {
+  content: '›';
+  margin-inline-end: var(--space-2);
+}
+
+.inspector-path > li:last-child {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.inspector-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.inspector-facts {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font: var(--text-small);
+}
+
+.inspector-fact {
+  display: contents;
+}
+
+.inspector-fact dt {
+  min-width: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.inspector-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inspector-more-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-3) var(--space-1);
+}
+
+.inspector-more-facts .seo-action {
+  padding-inline: var(--space-4);
+}
+
+.inspector-more-facts .seo-action[aria-expanded='true'] {
+  border-color: var(--text-muted);
+}
+
+/* Separate borders with no spacing draw the same rules as collapsed ones. */
+.inspector-table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  font: var(--text-small);
+}
+
+.inspector-table th,
+.inspector-table td {
+  padding: calc(var(--space-1) / 2) var(--space-2) calc(var(--space-1) / 2) 0;
+  border-bottom: 1px solid var(--divider);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.inspector-table thead th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.inspector-table tbody th {
+  width: 38%;
+  font: var(--text-mono);
+}
+
+.inspector-cut {
+  margin-inline-start: var(--space-1);
+  color: var(--text-faint);
+}
+
+/* Forced colours replace the fill that says selected (FORCED_COLOURS_PRESSED): only the selected node's
+   edge draws, in Highlight; and the colours that say disabled (FORCED_COLOURS_BUSY). */
+@media (forced-colors: active) {
+  .inspector-row {
+    border-color: Canvas;
+  }
+
+  .inspector-row[data-selected='true'] {
+    border-color: Highlight;
+  }
+
+  .inspector-search-run[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
+
+/* Under the sheet's minimum: a name over its value. */
+@container seo-panel (width < 298px) {
+  .inspector-facts {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+}

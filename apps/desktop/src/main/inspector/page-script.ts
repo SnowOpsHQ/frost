@@ -1,5 +1,5 @@
 import { REGION_EXTRACT_LIMITS } from '@app/specs/changes.spec';
-import { INSPECTOR_LIMITS, INSPECTOR_SEARCH_LIMITS, INSPECTOR_SOURCE_MAX_CHARS, INSPECTOR_WORLD_ID, type InspectorLimits, type InspectorSearchMode, type NodePath } from '@app/specs/inspector.spec';
+import { INSPECTOR_LIMITS, INSPECTOR_LINK_RELS, INSPECTOR_SEARCH_LIMITS, INSPECTOR_SOURCE_MAX_CHARS, INSPECTOR_WORLD_ID, type InspectorLimits, type InspectorSearchMode, type NodePath } from '@app/specs/inspector.spec';
 
 // The inspector's page scripts (Phase 6 Task 8; spec `inspector.spec.ts`; acceptance
 // `inspector.feature.md`, Page scripts). `inspectPage` is one self-contained function: it is
@@ -9,7 +9,8 @@ import { INSPECTOR_LIMITS, INSPECTOR_SEARCH_LIMITS, INSPECTOR_SOURCE_MAX_CHARS, 
 // world's own global, which page scripts cannot reach.
 //
 // - `token`: the document's token (made once per document: a new document has a new world).
-// - `children`: the node at a path and a capped page of its element children.
+// - `children`: the node at a path and a capped page of its element children, each with its SEO facts
+//   (attributes, and the links inside a landmark, counted within `maxLinkScan` nodes per answer).
 // - `node`: a node's details: tag, capped attributes, box, a few computed styles, its landmark region
 //   (the rules of `changes/regions.ts`, inlined: a function cannot be shared across serialisation;
 //   a test checks the two agree) and its SEO facts.
@@ -143,7 +144,7 @@ export type InspectorRequest =
  * The limits the script takes: the spec's, the search's (`INSPECTOR_SEARCH_LIMITS`), the source's cap
  * (`INSPECTOR_SOURCE_MAX_CHARS`), plus the landmark scan's cap (`REGION_EXTRACT_LIMITS.maxMainScan`).
  */
-export type InspectorScriptLimits = InspectorLimits & { readonly maxMainScan: number; readonly maxResults: number; readonly maxNodesVisited: number; readonly maxSourceChars: number };
+export type InspectorScriptLimits = InspectorLimits & { readonly maxMainScan: number; readonly maxResults: number; readonly maxNodesVisited: number; readonly maxSourceChars: number; readonly linkRels: readonly string[] };
 
 export const INSPECTOR_SCRIPT_LIMITS: InspectorScriptLimits = {
   ...INSPECTOR_LIMITS,
@@ -151,6 +152,7 @@ export const INSPECTOR_SCRIPT_LIMITS: InspectorScriptLimits = {
   maxResults: INSPECTOR_SEARCH_LIMITS.maxResults,
   maxNodesVisited: INSPECTOR_SEARCH_LIMITS.maxNodesVisited,
   maxSourceChars: INSPECTOR_SOURCE_MAX_CHARS,
+  linkRels: INSPECTOR_LINK_RELS,
 };
 
 /** The isolated world's global property holding the inspector's state. */
@@ -292,6 +294,53 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     }
     return squash(text, L.maxTextPreviewChars);
   };
+  /** Whether `el`, a link, has an address (an SVG's may be in `xlink:href`). */
+  const hasAddress = (el: PageElement): boolean => attr(el, 'href') !== null || attr(el, 'xlink:href') !== null;
+  const isLink = (el: PageElement): boolean => el.localName === 'a' || el.localName === 'area';
+  /** The nodes this answer may still look at to count links. */
+  let linkScan = L.maxLinkScan;
+  /** The links with an address inside `top`, `null` once `linkScan` runs out: never a part of the count. */
+  const linksIn = (top: PageElement): number | null => {
+    const stack: PageElement[] = [top];
+    let links = 0;
+    while (stack.length > 0) {
+      for (let node = stack.pop()!.firstChild; node !== null; node = node.nextSibling) {
+        if (--linkScan < 0) return null;
+        if (node.nodeType !== ELEMENT_NODE) continue;
+        const el = node as PageElement;
+        if (isLink(el) && hasAddress(el)) links += 1;
+        stack.push(el);
+      }
+    }
+    return links;
+  };
+  /** The file name an image's address ends in (`''`: none, or a `data:` URL). */
+  const fileName = (el: PageElement): string => {
+    const address = String(el.currentSrc || (attr(el, 'src') ?? '')).trim();
+    if (/^data:/i.test(address)) return '';
+    const file = cut(address, L.maxUrlChars).replace(/[?#].*$/s, '').split('/').pop() ?? '';
+    let name = file;
+    try {
+      name = decodeURIComponent(file);
+    } catch {
+      // Not a name that decodes: shown as written.
+    }
+    return squash(name, L.maxNameChars);
+  };
+  /** What a row says for search: its own attributes, and a landmark's links. */
+  const rowFacts = (el: PageElement) => {
+    const tag = String(el.localName).toLowerCase();
+    const alt = attr(el, 'alt');
+    const lang = attr(el, 'lang');
+    const rel = cut(attr(el, 'rel') ?? '', L.maxValueChars).toLowerCase().split(/\s+/);
+    return {
+      headingLevel: /^h[1-6]$/.test(tag) ? Number(tag.slice(1)) : null,
+      link: isLink(el) ? { address: hasAddress(el), rel: L.linkRels.filter((name) => rel.includes(name)) } : null,
+      image: tag === 'img' ? { alt: alt === null ? null : squash(alt, L.maxTextPreviewChars), file: fileName(el) } : null,
+      lang: lang === null ? null : squash(lang, L.maxNameChars),
+      links: tag === 'header' || tag === 'nav' || tag === 'aside' || tag === 'footer' ? linksIn(el) : null,
+    };
+  };
   const row = (el: PageElement, index: number) => {
     const classes: string[] = [];
     const list = el.classList;
@@ -309,6 +358,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       childElementCount: childCount(el),
       textPreview: ownText(el),
       shadow: el.shadowRoot !== null && el.shadowRoot !== undefined,
+      seo: rowFacts(el),
     };
   };
 

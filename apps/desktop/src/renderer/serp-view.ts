@@ -5,37 +5,46 @@ import type { PackStatus, SerpState, SerpTabState } from '@app/specs/serp-servic
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import type { SerpComposition, SerpOwnership, SerpReady } from '@app/specs/serp-snapshot.schema';
 import { SERP_NOT_SERP_MESSAGE, SERP_OUTLINE_STYLES } from '@app/specs/serp-service.spec';
+import { formatCount } from './seo-view';
 import { SERP_DEVICE_LABELS, SERP_TRUNCATED_NOTE, SERP_UNREADABLE_MESSAGES, type SerpUnreadableReason } from '@app/specs/serp.spec';
 
 // The SERP panel's view model (acceptance `serp-panels.feature.md`, SERP panel view model): pure
 // functions from main's `SerpTabState` to what the panel shows. Page-derived strings pass through
 // untouched (the panel renders them as inert text); every label is frost's own or a spec constant.
 
-/** What a parameter the URL does not set shows. */
-export const PARAM_NOT_SET = 'Not set';
 /** What a result without a title shows. */
 export const NO_TITLE = 'No title';
 /** The heading of an unreadable result page. */
 export const UNREADABLE_TITLE = 'Couldn’t read this layout';
 
-export type SearchParamKey = 'engine' | 'query' | 'gl' | 'hl' | 'device' | 'page';
-
-export interface SearchParamFact {
-  readonly key: SearchParamKey;
-  readonly label: string;
-  readonly value: string;
+/** What the map's head says of the search: how, where from and in which words it was asked. */
+export interface SearchContext {
+  readonly engine: string;
+  readonly device: string;
+  readonly page: string;
+  /** `null`: the URL does not set it. */
+  readonly country: string | null;
+  readonly language: string | null;
+  readonly place: string;
 }
 
-/** The search parameters bar: engine, query, country, language, device and page. */
-export function searchParamFacts(params: SearchParams): SearchParamFact[] {
-  return [
-    { key: 'engine', label: 'Engine', value: params.engineLabel },
-    { key: 'query', label: 'Query', value: params.query },
-    { key: 'gl', label: 'Country', value: params.gl ?? PARAM_NOT_SET },
-    { key: 'hl', label: 'Language', value: params.hl ?? PARAM_NOT_SET },
-    { key: 'device', label: 'Device', value: SERP_DEVICE_LABELS[params.device] },
-    { key: 'page', label: 'Page', value: String(params.page) },
-  ];
+export function searchContext(params: SearchParams): SearchContext {
+  return {
+    engine: params.engineLabel,
+    device: SERP_DEVICE_LABELS[params.device],
+    page: String(params.page),
+    country: params.gl,
+    language: params.hl,
+    // Absent: the user's own connection (`serp-search-params.schema.ts`).
+    place: `From ${params.location?.label ?? 'your own connection'}`,
+  };
+}
+
+/** When the result page was read: the time, with its date on another day. */
+export function readAtText(at: number, now: number, locale?: string): string {
+  const [date, today] = [new Date(at), new Date(now)];
+  const day = date.toDateString() === today.toDateString() ? {} : ({ month: 'short', day: 'numeric', ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) } as const);
+  return `read ${new Intl.DateTimeFormat(locale, { ...day, hour: 'numeric', minute: '2-digit' }).format(date)}`;
 }
 
 /** The search parameters a state knows (`null` for a page that is no result page, or none validated). */
@@ -61,28 +70,21 @@ export interface CompositionSegment {
   readonly type: SerpResultType;
   readonly label: string;
   readonly count: number;
-  /** The type's outline colour (`SERP_OUTLINE_STYLES`), so the bar and the page's outlines agree. */
+  /** The type's outline colour (`SERP_OUTLINE_STYLES`), so the map and the page's outlines agree. */
   readonly color: string;
-  /** Where the segment starts and how wide it is, on a 0–100 bar. */
-  readonly x: number;
-  readonly width: number;
 }
 
-/** One segment per type with results, in `SERP_RESULT_TYPES` order, filling a 0–100 bar. */
+/** One entry per type with results, in `SERP_RESULT_TYPES` order. */
 export function compositionSegments(composition: SerpComposition): CompositionSegment[] {
-  const present = SERP_RESULT_TYPES.filter((type) => composition.counts[type] > 0);
-  const total = present.reduce((sum, type) => sum + composition.counts[type], 0);
-  let x = 0;
-  return present.map((type) => {
-    const count = composition.counts[type];
-    const width = (count / total) * 100;
-    const segment = { type, label: SERP_RESULT_TYPE_LABELS[type], count, color: SERP_OUTLINE_STYLES[type].color, x, width };
-    x += width;
-    return segment;
-  });
+  return SERP_RESULT_TYPES.filter((type) => composition.counts[type] > 0).map((type) => ({
+    type,
+    label: SERP_RESULT_TYPE_LABELS[type],
+    count: composition.counts[type],
+    color: SERP_OUTLINE_STYLES[type].color,
+  }));
 }
 
-/** The composition bar's text equivalent: the total, then each type's count. */
+/** The counts' list by name: the total, then each type's count. */
 export function compositionSummary(composition: SerpComposition): string {
   const segments = compositionSegments(composition);
   const total = segments.reduce((sum, segment) => sum + segment.count, 0);
@@ -97,13 +99,13 @@ export interface OwnershipRow {
   readonly positions: string;
 }
 
-/** The ownership table's rows, in main's order (most results first). */
+/** The organic owners, in main's order (most results first). */
 export function ownershipRows(ownership: SerpOwnership): OwnershipRow[] {
   return ownership.domains.map((domain) => ({ domain: domain.domain, count: domain.count, share: percent(domain.share), positions: domain.positions.join(', ') }));
 }
 
 /**
- * A domain as its labels, each but the last with its dot (`shop.`, `example.`, `uk`): the ownership table
+ * A domain as its labels, each but the last with its dot (`shop.`, `example.`, `uk`): the domain switch
  * puts a break opportunity (`<wbr>`) between them, so a long domain wraps at its dots (and its hyphens),
  * never inside a label. Joined, they are the domain.
  */
@@ -120,11 +122,36 @@ export function ownershipNote(ownership: SerpOwnership): string | null {
   return ownership.complete ? null : SERP_TRUNCATED_NOTE;
 }
 
+/** How many domains the switch shows before "N more domains". */
+export const DOMAIN_SWITCH_SHORT = 4;
+
+export interface DomainSwitchRow extends OwnershipRow {
+  /** A picked domain without an organic result in this reading: what is said in its share's place. */
+  readonly absent: string | null;
+}
+
+/**
+ * The domain switch: the first `DOMAIN_SWITCH_SHORT` owners (all when `expanded`) and how many more. The
+ * picked domain always has its button, so it can be unpicked, in a reading that does not have it too.
+ */
+export function domainSwitch(rows: readonly OwnershipRow[], results: SerpReady['results'], picked: string | null, expanded: boolean): { readonly shown: readonly DomainSwitchRow[]; readonly more: number } {
+  const shown: DomainSwitchRow[] = rows.filter((row, i) => expanded || i < DOMAIN_SWITCH_SHORT || row.domain === picked).map((row) => ({ ...row, absent: null }));
+  const more = rows.length - shown.length;
+  if (picked !== null && !shown.some((row) => row.domain === picked)) {
+    const absent = results.some((result) => result.domain === picked) ? 'No organic result' : `Not found in the ${formatCount(results.length)} ${results.length === 1 ? 'result' : 'results'} read`;
+    shown.push({ domain: picked, count: 0, share: '', positions: '', absent });
+  }
+  return { shown, more };
+}
+
 export interface ResultRow {
   readonly rank: number;
   readonly type: SerpResultType;
-  /** Organic results and ads numbered by their own count (`Organic position 3`, `Ad 1`); a feature its type. */
   readonly typeLabel: string;
+  /** The type's outline colour. */
+  readonly color: string;
+  /** Its place in its own count (an organic result, an ad); `null` for a feature. */
+  readonly position: number | null;
   readonly title: string;
   readonly domain: string | null;
 }
@@ -133,7 +160,9 @@ export function resultRows(snapshot: SerpReady): ResultRow[] {
   return snapshot.results.map((result) => ({
     rank: result.rank,
     type: result.type,
-    typeLabel: result.position === null ? SERP_OUTLINE_STYLES[result.type].label : `${result.type === 'organic' ? 'Organic position' : SERP_OUTLINE_STYLES[result.type].label} ${result.position}`,
+    typeLabel: SERP_OUTLINE_STYLES[result.type].label,
+    color: SERP_OUTLINE_STYLES[result.type].color,
+    position: result.position,
     title: result.title.trim() === '' ? NO_TITLE : result.title,
     domain: result.domain,
   }));

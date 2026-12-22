@@ -21,6 +21,8 @@ export interface ChartGeometry {
   readonly maxYTicks: number;
   readonly xTicks: number;
   readonly monthTicksAfterDays: number;
+  readonly markDays: number;
+  readonly gapLabelWidth: number;
 }
 
 export interface ChartPoint {
@@ -52,6 +54,12 @@ export interface ChartModel {
   readonly segments: readonly string[];
   /** Values with no neighbour on either side (drawn as dots). */
   readonly dots: readonly { readonly date: string; readonly value: number; readonly x: number; readonly y: number }[];
+  /** What to mark: every reported day up to `markDays` days, else `dots`. */
+  readonly marks: readonly { readonly date: string; readonly x: number; readonly y: number }[];
+  /** The last reported day's value ("30 on Nov 25") above the plot, on the side of its day where it fits. */
+  readonly last: { readonly label: string; readonly x: number; readonly y: number; readonly anchor: 'start' | 'end' } | null;
+  /** The days after the last reported one; `label` `null` where the words don't fit. */
+  readonly gap: { readonly x: number; readonly width: number; readonly label: string | null } | null;
   readonly yTicks: readonly ChartTick[];
   readonly xTicks: readonly ChartTick[];
   /** The `aria-label`: metric, range, total or average, best day. */
@@ -242,5 +250,26 @@ export function chartModel(rows: readonly GscPerformanceRow[], metric: GscPanelM
   const xLabel = days.length > geometry.monthTicksAfterDays ? monthOf : shortDay;
   const xTicks = days.length === 0 ? [] : xIndexes.map((i) => ({ value: i, label: xLabel(days[i]!), pos: x(i) }));
 
-  return { metric, inverted, empty, lastDate, points, segments, dots, yTicks, xTicks, summary: summaryOf(metric, range, rows, lastDate) };
+  const reported = new Set(rows.map((row) => row.date));
+  const marks =
+    days.length <= geometry.markDays ? points.filter((p) => p.y !== null && reported.has(p.date)).map((p) => ({ date: p.date, x: p.x, y: p.y! })) : dots.map(({ date, x: dotX, y: dotY }) => ({ date, x: dotX, y: dotY }));
+  const lastIndex = lastDate === null ? -1 : days.indexOf(lastDate);
+  const lastPoint = points[lastIndex];
+  const onDay = days.length > geometry.monthTicksAfterDays ? formatDay : shortDay;
+  const last =
+    lastPoint && lastPoint.value !== null
+      ? { label: `${formatMetric(metric, lastPoint.value)} on ${onDay(lastPoint.date)}`, x: lastPoint.x, y: top - 12, anchor: lastPoint.x > (left + right) / 2 ? ('end' as const) : ('start' as const) }
+      : null;
+  let gap: ChartModel['gap'] = null;
+  if (lastIndex >= 0 && lastIndex < days.length - 1) {
+    // From halfway to the first day without a value, so the last mark stays clear of it.
+    const from = (x(lastIndex) + x(lastIndex + 1)) / 2;
+    const first = days[lastIndex + 1]!;
+    const end = days.at(-1)!;
+    const words = first === end ? onDay(first) : `${onDay(first)} – ${onDay(end)}`;
+    const room = onDay === formatDay ? geometry.gapLabelWidth * 1.3 : geometry.gapLabelWidth;
+    gap = { x: from, width: right - from, label: right - from >= room ? GSC_PANEL_TEXT.gap.replace('{days}', words) : null };
+  }
+
+  return { metric, inverted, empty, lastDate, points, segments, dots, marks, last, gap, yTicks, xTicks, summary: summaryOf(metric, range, rows, lastDate) };
 }

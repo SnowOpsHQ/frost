@@ -24,6 +24,24 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
 - Without a web page (an empty tab, a non-`http(s)` page, an error or crash panel) the panel shows a
   hint and nothing else.
 
+## The timeline (surface polish, PR 8)
+- The panel starts with one card: the lane's **timeline**, its two compared versions as points on a
+  line, **Before** (an open dot) and **After** (a filled one), and **Save version** (Capture now's words)
+  as the line's next point. A point shows its version's time to the second, its day, and "First capture"
+  when it is one. A version with nothing to compare it with stands alone, as "Version".
+- Each point is a button (`aria-expanded`) that opens the lane's versions under the line (History, below)
+  to choose that side: After any listed version, Before any listed version older than After. The same
+  button, or Escape in the list, closes it and gives focus back to the point.
+- Versions between the two are not compared: when there are some, a line says how many ("2 versions
+  between these two are not compared.", `versionsBetween`).
+- The capture's outcome is announced in the same card, under the line.
+- Save version stays focusable while it can't be used (`aria-disabled`), and keeps the focus it had when
+  the line is drawn again: the first capture, or another lane. A Retry or Load more that goes with what it
+  asked for leaves the focus on the card that now shows it.
+- The project a version is saved to and the page's screenshots share the panel's last card, on one row:
+  the project picker, "Projects", and "Screenshots · N" (`aria-expanded`), which opens the screenshot
+  buttons, the full page's note and the gallery. An area selection's band shows whether it is open or not.
+
 ## Capture now
 - **Capture now** is enabled only when main would take the capture (`canCapture`): the tab shows a
   web page that has finished loading, its audit is **ready** and settled (robots.txt no longer
@@ -74,25 +92,28 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
 ## Diff
 - Selecting a version shows its diff against the previous version **of its lane**
   (`changes.diff({ fromVersionId, toVersionId })`). At first the lane's newest version is selected,
-  so the latest pair is shown. **Compare with…** (a select) chooses any older version of the lane
-  that is listed; each option reads its time to the second and its capture count.
+  so the latest pair is shown. The Before point chooses any older version of the lane that is listed;
+  each reads its time to the second, its capture count and its summary.
 - With no older version listed: "First capture: there is nothing to compare it with yet." when the
   version has no parent; "Earlier versions removed" when it has one but it is gone (or Load more, when
   the history has more pages).
-- The diff is grouped by region, in `DIFF_REGIONS` order, each group a heading with the region's
-  `DIFF_REGION_LABELS` text and its count (`groupChangesByRegion`). Each change shows:
-  - its field (`DIFF_FIELD_LABELS`);
-  - its kind as text and colour, never colour alone (`CHANGE_KIND_LABELS`: Added, Removed, Changed);
-  - before and after, as text (an `added` change has no before, a `removed` one no after);
-  - for an edited text block, its inline segments **in place of** before and after: they rebuild
-    both sides (before = the shared and removed segments, after = the shared and added ones), with
-    removed words struck through and added words underlined, all as text, and "removed" / "added"
-    said to screen readers;
+- The diff's heading is its number of changes ("5 changes"), all of them, also when not all are listed.
+- The diff is one list, by region in `DIFF_REGIONS` order (`groupChangesByRegion`; each region has a
+  heading with its count, for screen readers). Each change is one row:
+  - its field (`DIFF_FIELD_LABELS`) over its region (`DIFF_REGION_LABELS`);
+  - its kind as text, never colour alone (`CHANGE_KIND_LABELS`: "Added" and "Removed" beside the region;
+    "Changed", which both words in the row show, for screen readers);
+  - what changed, once (`changeParts`): prose (`INLINE_FIELDS`: titles, descriptions, headings, link text)
+    and an edited text block as one sentence that holds the old and the new words; any other value as
+    `old → new`; an `added` change only its new value, a `removed` one only its old;
+  - removed words are struck through and added words underlined, all as text, and "removed" / "added"
+    said to screen readers. Without the added words the row reads the old text, without the removed ones the new;
   - its context line, when it has one, labelled by what it names (`contextLabel`: a text change's
     is the unchanged block it **follows**, a link's its URL, a heading's its tag).
 - `truncated`: "Showing the first N of M changes." `partial`: "One of these captures was cut short
   (a cap or the deadline), so some changes may be missing and removals are not reported."
-- **Show unchanged regions** (a toggle button) lists the regions with no change (`unchangedRegions`).
+- Over `REGION_LINKS_MIN` changes, links above the list go to each region (its name and count).
+- **Show unchanged** (a toggle button beside the heading) lists the regions with no change (`unchangedRegions`).
 - No change at all: "These versions read the same."
 - A diff answered `null`: "These versions cannot be compared."
 - A diff that could not be read: a line and **Retry**.
@@ -130,6 +151,10 @@ text. No inline `style` attribute anywhere (strict CSP).
 - **Scenario: history-reads-cover-their-goal** — `pageUrlOf` drops the fragment; a re-read asks for as
   many versions as were listed (in pages of at most `MAX_HISTORY_PAGE`) and runs until the captured
   version is listed or the history ends; a text change's context "Follows".
+- **Scenario: change-in-one-line** — an edited title is one sentence whose segments rebuild both sides; a
+  link's text too; a word count is `old → new`; an added value has no old one, a removed one no new.
+- **Scenario: versions-between-are-counted** — the versions between the two compared, none for neighbours
+  or when a side is not in the lane.
 - **Scenario: compare-candidates** — the older versions of a lane, the default pair, and merging a
   further history page without repeats.
 
@@ -149,8 +174,9 @@ first result during capture.
 - **Scenario: changes-capture-no-change** — capture again with nothing changed: still one version,
   its capture count 2, "No change since the last capture" announced.
 - **Scenario: changes-diff-by-region** — switch the page to v2, reload, wait for the new ready
-  audit, capture: two versions; the diff shows a Head title change and a Main content text change
-  with inline segments, and a Navigation link change, each under its region heading.
+  audit, capture: two versions, the two points of the timeline; the diff shows a Head title change and a
+  Main content text change, each one sentence with the old and new words, and a Navigation link change,
+  each naming its region. The points open the versions; nothing is cut at the default or narrowest panel.
 - **Scenario: changes-history-shows-while-pending** — a captured page, left and then loaded again by a
   load that never finishes (its audit pending: a reload of the same URL keeps its ready audit on
   screen instead), still lists its history while the tab is loading, and Capture now is disabled

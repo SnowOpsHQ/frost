@@ -19,45 +19,101 @@
   gap: var(--space-2);
 }
 
-.gsc-property {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0;
-  padding: 0 var(--space-1);
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.gsc-property-label {
-  flex: none;
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.gsc-property .seo-page-text {
-  min-width: 0;
-}
-
-/* Ranges and filters (Phase 9): the day presets, "More ranges…", the custom dates and the calendar. */
-.gsc-range-wrap {
+/* The first line: the scope's segments, and the range's button at the right (under them where both don't
+   fit). The calendar hangs from it. */
+.gsc-top {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.gsc-range-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  width: 100%;
   min-width: 0;
+}
+
+.gsc-top .seo-segmented {
+  flex: none;
+}
+
+.gsc-top .gsc-range-button {
+  margin-inline-start: auto;
+  padding-inline: var(--space-4) var(--space-3);
+  font: var(--text-small);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gsc-controls .icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.gsc-controls [aria-expanded='true'] > .icon {
+  transform: rotate(180deg);
+}
+
+/* The second line: the matched property, then the filters in force. The filters' button never takes more
+   than its share, so choosing one doesn't move the selects under it; both are whole in its choices. */
+.gsc-line-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(62%);
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-1);
+}
+
+.gsc-property {
+  min-width: 0;
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.gsc-filter-button {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: var(--h-chip);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--accent);
+  font: var(--text-small);
+  font-weight: 500;
+  text-align: end;
+}
+
+.gsc-filter-words {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gsc-filter-button:hover .gsc-filter-words {
+  text-decoration: underline;
+}
+
+/* What a button of the two lines opens. */
+.gsc-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.gsc-choices[hidden] {
+  display: none;
+}
+
+.gsc-property-whole {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  overflow-wrap: anywhere;
 }
 
 /* The filters: the country and device selects in two equal columns, fixed by the stylesheet whatever is
@@ -72,24 +128,12 @@
   min-width: 0;
 }
 
-.gsc-range-days {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* The panels' select (--h-control at --r-sm), at --text-small so "More ranges…" fits beside the days. A
-   select is never narrower than the label it shows, so that label is whole: where the controls don't fit
-   on one line (the 300px panel cut "More ranges…" and "United Kingdom") the row wraps and a control takes
-   the next line. Never wider than the row: a name longer than the row ends in an ellipsis. */
+/* The panels' select (--h-control at --r-sm), at --text-small. Never wider than its column: a name longer
+   than that ends in an ellipsis. */
 .gsc .gsc-select {
   max-width: 100%;
   font: var(--text-small);
   text-overflow: ellipsis;
-}
-
-/* "More ranges…": its own width, its longest preset's (they are few and short). */
-.gsc-range-row .gsc-select {
-  flex: 0 1 auto;
 }
 
 /* A filter's select is its column's width: a name too long for it ends in an ellipsis. */
@@ -320,58 +364,60 @@
   margin-top: var(--space-2);
 }
 
-/* Totals: four tiles, each the chart's metric switch. */
+/* Totals: one strip on top of the chart, each figure its metric's switch; a hairline between them. Two by
+   two where four don't fit side by side. */
 .gsc-tiles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(4, minmax(min-content, 1fr));
+  border-bottom: 1px solid var(--divider);
 }
 
-/* A tile is a card button; hover lays --bg-hover over it (not over the pressed one: its line would go).
-   The tile the chart shows keeps its fill and draws a 2px --text-muted edge: its border and a line inside it. */
+/* Hover lays --bg-hover over a figure (not over the pressed one: its line would go). The one the chart shows
+   has the strip's selected fill and a 2px --text-muted line under it. */
 .gsc-tile {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: calc(var(--space-1) / 2);
   min-width: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
+  margin-bottom: -1px;
+  padding: var(--space-3) var(--space-2) var(--space-2) var(--space-3);
+  border: 2px solid transparent;
+  border-inline-width: 0;
+  border-block-start-width: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
-  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.gsc-tile + .gsc-tile {
+  box-shadow: -1px 0 0 var(--divider);
+}
+
+.gsc-tile:first-child {
+  border-start-start-radius: var(--r-md);
+}
+
+.gsc-tile:last-child {
+  border-start-end-radius: var(--r-md);
 }
 
 .gsc-tile:hover:where(:not([aria-pressed='true'])) {
-  box-shadow:
-    inset 0 0 0 100vmax var(--bg-hover),
-    var(--e-ring);
+  background: var(--bg-hover);
 }
 
 .gsc-tile[aria-pressed='true'] {
   border-color: var(--text-muted);
-  box-shadow:
-    inset 0 0 0 1px var(--text-muted),
-    var(--e-ring);
+  background: var(--bg-subtle);
 }
 
 .gsc-tile:focus-visible {
+  position: relative;
+  z-index: 1;
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
-}
-
-/* Focused and pressed: the ring outside, the pressed inner line kept inside. */
-.gsc-tile[aria-pressed='true']:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow:
-    inset 0 0 0 1px var(--text-muted),
-    var(--focus-ring);
 }
 
 .gsc-tile-label {
@@ -380,28 +426,22 @@
   font-weight: 500;
 }
 
+.gsc-tile[aria-pressed='true'] .gsc-tile-label {
+  color: var(--text);
+}
+
 .gsc-tile-value {
   font: var(--text-title);
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
-/* "lower is better": --text-muted, since --text-faint on a hovered tile is 4.26:1 in dark. */
-.gsc-tile-hint {
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-/* The chart: a card. One series, its line and dots --accent (4.5:1 or more on the card), its grid
-   --divider, its axis labels --text-faint; the values are in the hidden table and the summary. */
+/* The chart, in the strip's card. One series, its line and marks --accent (4.5:1 or more on the card), its
+   grid --divider, its axis labels --text-faint; the values are in the hidden table and the summary. */
 .gsc-chart {
   position: relative;
   margin: 0;
-  padding: var(--space-3) var(--space-2) var(--space-1);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
+  padding: var(--space-2) var(--space-2) 0;
 }
 
 .gsc-chart-svg {
@@ -434,79 +474,114 @@
 
 .gsc-dot {
   fill: var(--accent);
+  stroke: var(--bg-surface);
+  stroke-width: 1.5;
 }
 
-/* Top queries. */
-.gsc-queries-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
+/* The days after the last reported one. */
+.gsc-gap {
+  fill: var(--bg-subtle);
+}
+
+.gsc-gap-label {
+  fill: var(--text-muted);
   font: var(--text-small);
 }
 
-.gsc-queries-table th {
-  padding: 0 0 var(--space-2);
-  color: var(--text-muted);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-  text-align: left;
+.gsc-last {
+  fill: var(--text);
+  font: var(--text-small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.gsc-queries-table th:first-child {
-  width: 38%;
+.gsc-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.gsc-note strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* Top queries: a table, each query whole on as many lines as it needs. */
+.gsc-queries {
+  padding: var(--space-4);
+}
+
+.gsc-queries-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.gsc-queries-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.gsc-queries-table th {
+  padding: 0;
+  font-weight: 400;
+  text-align: start;
+}
+
+.gsc-queries-table thead th {
+  padding-bottom: var(--space-2);
+  color: var(--text-muted);
 }
 
 .gsc-queries-table abbr {
   text-decoration: none;
 }
 
-.gsc-queries-table td {
-  padding: var(--space-1) 0;
+.gsc-queries-table tbody :is(th, td) {
+  padding-block: calc(var(--space-2) - 1px);
   border-top: 1px solid var(--divider);
-  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
 }
 
-.gsc-query {
-  overflow: hidden;
-  padding-right: var(--space-2);
+.gsc-queries-table .gsc-query {
+  width: 100%;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
-.gsc-query .seo-page-text {
-  display: block;
-}
-
+/* A figure's column is as wide as its widest figure. */
 .gsc-queries-table .gsc-num {
-  text-align: right;
+  padding-inline-start: var(--space-3);
+  text-align: end;
   white-space: nowrap;
 }
 
-/* The numbers in --text-micro at 400: six-digit counts ("123,456") fit their columns. */
-.gsc-queries-table td.gsc-num {
-  font: var(--text-micro);
-  font-weight: 400;
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
+.gsc-queries-table td[data-testid='gsc-query-clicks'] {
+  font-weight: 600;
 }
 
-/* Below a 360px panel (where .gsc is 325px wide beside the body's scrollbar) the query gives the
-   numbers room: clicks and impressions widest. */
-@container gsc (max-width: 324px) {
-  .gsc-queries-table th:first-child {
-    width: 28%;
-  }
+/* "Full table": its own scrolling region, the headers in view. */
+.gsc-queries .query-scroll {
+  max-height: 45vh;
+  overflow: auto;
+}
 
-  .gsc-queries-table th:nth-child(2),
-  .gsc-queries-table th:nth-child(3) {
-    width: 21%;
-  }
+.gsc-queries .query-scroll thead {
+  position: sticky;
+  top: 0;
+  background: var(--bg-surface);
+}
 
-  .gsc-queries-table th:nth-child(4) {
-    width: 17%;
-  }
-
-  .gsc-queries-table th:nth-child(5) {
-    width: 13%;
-  }
+.gsc-queries .query-scroll:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 
 .gsc-muted,
@@ -516,8 +591,12 @@
   font: var(--text-small);
 }
 
-.gsc-freshness {
+.gsc > .gsc-freshness {
   padding: 0 var(--space-1);
+}
+
+.gsc-note .gsc-freshness {
+  color: inherit;
 }
 
 /* Loading. */
@@ -550,16 +629,9 @@
   opacity: 0.55;
 }
 
-.gsc-through {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0 var(--space-1);
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
 /* Focus: the ring, after every hover and pressed rule. A day is raised above its neighbours so its
    ring is whole. */
+.gsc-filter-button:focus-visible,
 .gsc-cal-nav:focus-visible,
 .gsc-cal-day:focus-visible {
   position: relative;
@@ -601,5 +673,36 @@
 @container gsc (width < 280px) {
   .gsc-filter-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Four figures of up to six digits need 310px. */
+@container gsc (width < 312px) {
+  .gsc-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gsc-tile:nth-child(3):where(:not(:focus-visible)) {
+    box-shadow: none;
+  }
+
+  .gsc-tile:nth-child(n + 3) {
+    border-start-end-radius: 0;
+  }
+
+  .gsc-tile:nth-child(2) {
+    border-start-end-radius: var(--r-md);
+  }
+
+  /* The two lines' property and filters: a line each. */
+  .gsc-line-two {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .gsc-filter-button {
+    grid-column: 1;
+    justify-self: start;
+    max-width: 100%;
   }
 }

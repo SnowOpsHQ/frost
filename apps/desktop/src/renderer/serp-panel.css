@@ -1,0 +1,280 @@
+/* The SERP panel's map (specs/serp-panels.feature.md, Decisions: The result page is one map), in the
+   SEO Sheet's card (.sheet-card). Loads before styles.css, which holds the panel's editor, tools and
+   states. */
+
+.serp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.serp-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The query whole: it wraps, inside a word where it must. */
+.serp-query {
+  margin: 0;
+  color: var(--text);
+  font: var(--text-heading);
+}
+
+.serp-query .seo-page-text {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.serp-context {
+  margin: 1px 0 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.serp-context .seo-page-text {
+  display: inline;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.serp-edit {
+  flex: none;
+}
+
+/* The editor under the head, a part of the same card. */
+.serp-map > .serp-editor {
+  border: 0;
+  border-top: 1px solid var(--divider);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Who owns the page: two domains a line where their longest label fits, else one. */
+.serp-domains {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.serp-editor + .serp-domains {
+  padding-top: var(--space-4);
+}
+
+.serp-domain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--divider);
+  color: var(--text);
+  font: var(--text-small);
+  text-align: start;
+}
+
+.serp-domain:hover:where(:not([aria-pressed='true'])) {
+  background: var(--bg-hover);
+}
+
+.serp-domain[aria-pressed='true'] {
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  box-shadow: none;
+}
+
+.serp-domain:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* A domain wraps after its dots and hyphens (domainLabels), inside a label only when that alone is too long.
+   Two classes: .seo-ellipsis (styles.css, loaded after) would cut it. */
+.serp-domain .serp-domain-name {
+  max-width: 100%;
+  overflow: visible;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.serp-domain-place {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.serp-domain-place strong {
+  color: var(--text);
+  font: var(--text-title);
+  letter-spacing: -0.01em;
+}
+
+.serp-domains .serp-domains-more {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-1);
+  border: 0;
+  font: var(--text-small);
+}
+
+.serp .serp-none {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* The colours' key: what the page is made of, a count per type. */
+.serp-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--divider);
+  list-style: none;
+}
+
+.serp-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.serp-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+}
+
+.serp-count-value {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Every result, top to bottom: its type's colour, its place in the list, what it is. */
+.serp-results {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  list-style: none;
+}
+
+.serp-result {
+  display: grid;
+  grid-template-columns: 4px 22px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  min-height: 48px;
+  padding-inline-end: var(--space-3);
+  border-radius: var(--r-xs);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.serp-result-bar {
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+}
+
+.serp-result-rank {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.serp-result-main {
+  display: grid;
+  min-width: 0;
+}
+
+.serp-result-title {
+  color: var(--text);
+}
+
+.serp-result-type {
+  max-width: 110px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* The picked domain's places stand out by weight as well as fill; the others fold to one line, their
+   domain in the title's tooltip and for a screen reader. */
+.serp-result[data-lit='true'] {
+  background: var(--bg-selected);
+}
+
+.serp-result[data-lit='true'] :is(.serp-result-title, .serp-result-rank) {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.serp-result[data-lit='false'] {
+  min-height: 34px;
+}
+
+.serp-result[data-lit='false'] .serp-result-domain {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.serp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+@media (forced-colors: active) {
+  .serp-domain[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+
+  .serp-result[data-lit='true'] {
+    outline: 1px solid Highlight;
+  }
+}
+
+/* Under the panel's minimum the type goes under the title. */
+@container seo-panel (width < 298px) {
+  .serp-head,
+  .serp-foot,
+  .serp-counts {
+    padding: var(--space-3);
+  }
+
+  .serp-domains,
+  .serp .serp-none {
+    padding: 0 var(--space-3) var(--space-3);
+  }
+
+  .serp-result {
+    grid-template-columns: 4px 22px minmax(0, 1fr);
+    padding-block: var(--space-1);
+  }
+
+  .serp-result-type {
+    grid-column: 3;
+    max-width: none;
+    text-align: start;
+  }
+
+  .serp-result-bar {
+    grid-row: span 2;
+  }
+}

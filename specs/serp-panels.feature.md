@@ -32,9 +32,29 @@ named test.
   the same questions as an inline confirmation.
 - **Outlines follow the panel.** "Outline features on the page" is a toggle; leaving the SERP panel
   (another panel, a collapsed sidebar) turns the tab's outlines off, as the Phase 2 highlight does.
-- **Accessible.** Every control has an accessible name; the ownership and probe tables are real
-  `<table>` markup with header cells; the composition bar is an image with a text label, and its
-  counts are listed as text beside it.
+- **Accessible.** Every control has an accessible name; the probes' comparison is real `<table>`
+  markup with header cells; the results are one ordered list whose colours only repeat each row's type
+  in words, and the counts per type are listed as text above it.
+- **The result page is one map** (surface polish, SERP C). Composition, Who owns page N and Results were
+  three cards; now one card reads top to bottom: the query with the engine, device and page under it,
+  the country and language ("Country and language not set" when the URL sets neither), and where and when
+  the page was read ("From your own connection", or the location the tab asks from; `readAt`); the
+  domains; the counts per type (the colours' key); every result in page order, a bar in its type's
+  outline colour (`SERP_OUTLINE_STYLES`), its list position, title, domain and type, an organic result
+  and an ad with their own position. Everything in it is the captured page's.
+  - **The domain switch** (a group, "Who owns page N, organic results only") is a toggle button per
+    organic domain with its share and organic positions. Picking one lights every place the domain holds
+    on the page, features included; the others keep one line each: title and type, their domain in
+    the title's tooltip and for a screen reader. Nothing is picked at first, so every row shows its
+    domain. Pressing it again clears the pick. More than four domains fold behind "N more domains";
+    the picked one always shows. "Share excludes ads" stays in the card's foot.
+  - **A pick holds for its search.** It stays while the tab shows the same query (another page or
+    country of it); a picked domain without an organic result there keeps its button, which says
+    "No organic result", or "Not found in the N results read" when no row is its (what frost read, never
+    a claim that it does not rank); pressing it clears it and moves focus to the next control. Another
+    query or tab starts without a pick.
+  - "Edit" sits in the card's head and opens the editor under it; "Outline features on the page" is in
+    its foot. Tools stay in their own row under the card.
 - **The probes compare one agent with the browser at a time** (UI polish round 2; it closes the
   Visibility table's Left-for-later item in `design-tokens.feature.md`). The run's table was eight
   columns (Fact, the browser, seven crawlers) in a panel whose card is about 286px wide (226px at the
@@ -47,7 +67,8 @@ named test.
   choice; the table opens on the first crawler that differs (the first crawler when none does), and
   a differing cell stays marked as before (`--warn-ink` on `--warn-soft`, its `--warn` edge, "(differs
   from the browser)" for a screen reader). Every fact for every agent is a chip away; the summary
-  line still counts the agents that differ. The table is three fixed columns (the fact 30%, each value
+  line still counts the agents that differ. (Since Visibility B this comparison is behind "All facts,
+  one agent at a time": below.) The table is three fixed columns (the fact 30%, each value
   35%): a value wraps inside its column (a URL anywhere, other text between words, a word wider than
   the column inside itself), so nothing scrolls sideways and nothing is cut, at 300px, 360px and wider.
   Its header cells keep their scopes, its caption names the crawler ("Googlebot smartphone compared
@@ -62,22 +83,42 @@ named test.
   inside its closed list. The view model is unchanged (`probeTable`); the comparison is a view of it
   (`probeComparison`).
 
+- **The differences spelled out** (surface polish, Visibility B). A finished run opens on its answer:
+  the summary ("Done: 3 of 7 agents differ from the browser"), then every crawler that differs with only
+  the facts that differ, each as the browser's value, an arrow and the crawler's, so nothing has to be
+  picked; the crawlers that match share one line ("Same as the browser"). A crawler not compared yet, or
+  stopped before its answer, is on its own line, never counted as the same. When the browser's own
+  request got no page, that is said first. The comparison above (chips and table: every fact of every
+  crawler) and the notes under it stay whole in "All facts, one agent at a time", closed.
+  - **The disclosure keeps every word, in the open, and never sits below the button that starts a run.**
+    Before a run it is the probes' card with Run under it. After one it follows the differences, and "Run
+    again" is under it; the result's own head holds no button that starts anything, only Stop while a
+    run goes on.
+  - **Focus follows the button.** Pressing Run brings the result into view and moves focus to Stop;
+    when the run ends and Stop goes, a focus that was on it moves to the summary.
+
 ## SERP panel view model (`apps/desktop/src/renderer/__tests__/serp-view.test.ts`)
 - **Scenario: serp-params-labels** — the search parameters bar from `SearchParams`: engine label,
   query, country (`gl`), language (`hl`), device (`SERP_DEVICE_LABELS`) and page, a missing `gl` / `hl`
   "Not set"; the parameters of a `pending`, `ready` or `unreadable` state, none for `not-serp` or
   `disabled`.
-- **Scenario: serp-composition-segments** — one segment per type with results, in
-  `SERP_RESULT_TYPES` order, each with its count, its `SERP_OUTLINE_STYLES` colour and its place on a
-  0–100 bar (widths sum to 100); a summary sentence is the bar's text equivalent.
+- **Scenario: serp-search-context** — the head's lines: engine, device and page; the country and the
+  language, each "not set" in words when the URL has none, and one phrase when neither is set; the
+  location's label, or the user's own connection; the time of the reading, with its date on another day.
+- **Scenario: serp-composition-segments** — one entry per type with results, in `SERP_RESULT_TYPES`
+  order, each with its count and its `SERP_OUTLINE_STYLES` colour; a summary sentence names the list.
+- **Scenario: serp-domain-switch** — the first four domains and how many more; all of them once
+  expanded; a picked domain past the fourth stays in the short list; a pick is only for its tab and
+  query, and one without an organic result in the reading keeps a button that says so.
 - **Scenario: domain-labels** — a domain as its labels, each but the last with its dot, joined the domain:
-  the ownership table puts a `<wbr>` between them, so it wraps at dots and hyphens, never inside a label
+  the domain switch puts a `<wbr>` between them, so it wraps at dots and hyphens, never inside a label
   (`design-tokens.feature.md`, The panels at 300px).
 - **Scenario: serp-ownership-rows** — one row per domain in main's order, with its count, its share as
   a whole percent and its positions; the title names the page; `SERP_TRUNCATED_NOTE` when
   `ownership.complete` is false.
-- **Scenario: serp-result-rows** — every result with its rank, its type label (organic results and ads
-  numbered by position), its title ("No title" when empty) and its domain (`null` without a link).
+- **Scenario: serp-result-rows** — every result with its rank, its type's name and colour, its own
+  position (organic results and ads; `null` for a feature), its title ("No title" when empty) and its
+  domain (`null` without a link).
 - **Scenario: serp-intent-chip** — a `ready` answer is its label (`INTENT_LABEL_NAMES`), its definition
   and its confidence as a whole percent; `model-missing`, `downloading` and `unavailable` are their
   `INTENT_STATE_MESSAGES` (the first offers "Enable on-device intent"); `no-query` and `null` show no
@@ -105,6 +146,11 @@ named test.
   marks it), and per crawler the number of rows marked (`differences`, 0 for one that matches); with no
   agent chosen, or one the run doesn't hold (or the browser), it is the first crawler that differs, else
   the first crawler; a run without crawler rows has none.
+- **Scenario: probe-differences** — a finished run's crawlers in table order: those that differ with
+  their marked facts only, each the browser's text and the crawler's (the text fact is "4% alike", with
+  no browser value; redirects that read alike name the final addresses, else say they went through other
+  addresses); those that match; those still waited for; those stopped before their answer. A browser
+  request without a page says so; a run without crawlers has none.
 - **Scenario: probe-table-cells** — a row's status, redirect hops, robots.txt verdict, noindex /
   nofollow, canonical, word count, size (with "cut") and text similarity as short text, the longer
   wording (`PROBE_OUTCOME_MESSAGES`, `PROBE_ROBOTS_VERDICT_LABELS`) as the cell's title; a row still
@@ -268,8 +314,13 @@ keypair, signs a pack for that host (version above the bundled one) and serves i
   neither the pack nor any probe; the pack is requested only by "Check for selector updates".
 - **Scenario: serp-pack-update-installs** — "Check for selector updates" installs the test pack (its
   version and source shown, the outcome message); a result page on the test host is then read.
-- **Scenario: serp-composition-and-ownership** — the composition bar and its counts, the ownership
-  table (domains, counts, shares, positions) and the results list for a synthetic page.
+- **Scenario: serp-composition-and-ownership** — the counts per type, the domain switch (domains,
+  counts, shares, positions) and the results in page order for a synthetic page. No domain is picked at
+  first; picking one lights its rows, its featured snippet too, and leaves the others one line each;
+  picking again clears it. At the default width, 300px, the window's minimum and a 544px chrome nothing
+  scrolls sideways and no domain, type or position is cut; long domains wrap at dots and hyphens.
+- **Scenario: serp-pick-not-found** — a domain picked on one page of a search is said to be not found in
+  the results read on a later page without it, with no row lit; another query starts without a pick.
 - **Scenario: serp-params-per-tab** — two tabs with different `gl` / `hl`; switching tabs updates the
   parameters bar.
 - **Scenario: serp-outlines-isolated** — the toggle draws the outlines in the SERP world; the page's
@@ -292,7 +343,9 @@ keypair, signs a pack for that host (version above the bundled one) and serves i
   only by the two checks of `serp-pack-update-installs`.
 - **Scenario: visibility-probes-per-agent** — on a loopback site whose robots.txt disallows GPTBot and
   which sends `X-Robots-Tag: googlebot: noindex` and a smaller page to one crawler, the disclosure is
-  shown before the run; "Run visibility probes" gives a chip per crawler in `PROBE_AGENTS` order, the
+  shown before the run; "Run visibility probes" lists the three that differ, each with its own facts (GPTBot's
+  robots.txt, Googlebot's noindex, ClaudeBot's size and words) and the four that match on one line, with the
+  whole disclosure above "Run again"; "All facts, one agent at a time" holds a chip per crawler in `PROBE_AGENTS` order, the
   three that differ (Googlebot, GPTBot, ClaudeBot) marked with their counts and the others not, and the
   table opens on Googlebot (the first that differs) beside the browser; choosing each chip shows its
   column, with GPTBot's robots.txt and Googlebot's noindex marked as differences, and the notes shown;
@@ -305,4 +358,5 @@ keypair, signs a pack for that host (version above the bundled one) and serves i
   chip, Space chooses it (`aria-pressed`, the caption and the column follow), and Chromium's
   accessibility tree holds a table of 3 column headers, 9 row headers and 18 cells.
 - **Scenario: visibility-probes-stop** — a run against slow answers shows Stop; Stop ends it
-  (`stopped`), keeping what was found (the chosen crawler's status says "Stopped").
+  (`stopped`), keeping what was found (the chosen crawler's status says "Stopped", and it is listed as
+  stopped, not as the same). Focus goes from Run to Stop and from Stop to the summary.

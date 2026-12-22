@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { INSPECTOR_LABELS, INSPECTOR_PICK_HINT, INSPECTOR_REFUSAL_MESSAGES, INSPECTOR_REGION_LABELS, INSPECTOR_SOURCE_NOTES } from '@app/specs/inspector.spec';
 import { closeApp, launchApp, pageAt } from './harness';
-import { chromeHelpers } from './helpers';
+import { atNarrowestPanel, chromeHelpers } from './helpers';
 
 /**
  * A page with landmarks, an H1, a link and a frame holding a link of its own. Its own capture
@@ -20,12 +20,15 @@ const PAGE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
 <script>window.__heard = []; window.__menus = []; document.addEventListener('click', (event) => window.__heard.push(event.isTrusted), true);
 document.addEventListener('contextmenu', (event) => window.__menus.push(event.isTrusted), true);
 const added = document.createElement('div'); added.id = 'added'; added.textContent = 'Built by ' + 'the page'; document.body.append(added);</script></body></html>`;
+/** Headings, links and images, each with something to say for search. */
+const MARKS_HTML = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Marks</title></head><body><header><nav><a href="/a">A</a> <a href="/b">B</a></nav></header>
+<main><h1>Title</h1><h2>Part</h2><a href="/paid" rel="sponsored noopener">Paid</a><a href="/plain">Plain</a><a id="anchor">Anchor</a><img src="/jar.png" alt="A jar"><img src="/steps.png?v=2"><img src="/line.gif" alt=""><p>Text</p></main><footer><h3>Foot</h3></footer></body></html>`;
 const OTHER_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Other</title></head><body><main><h2>Another page</h2></main></body></html>';
 
 async function startSite() {
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? '/', 'http://x').pathname;
-    const body = pathname === '/inspect' ? PAGE_HTML : pathname === '/other' ? OTHER_HTML : null;
+    const body = pathname === '/inspect' ? PAGE_HTML : pathname === '/other' ? OTHER_HTML : pathname === '/marks' ? MARKS_HTML : null;
     if (body === null) response.writeHead(404, { 'Content-Type': 'text/plain' }).end('not here');
     else response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(body);
   });
@@ -154,6 +157,7 @@ test('inspector-tree-expands-to-h1', async () => {
   await expect(details()).toHaveAttribute('data-tag', 'h1');
   await expect(row('1.1.0')).toHaveAttribute('aria-selected', 'true');
   await expect(fact('inspector-seo', 'Heading level')).toHaveText('H1');
+  await expect(page.getByTestId('inspector-path').getByRole('listitem')).toHaveText(['body', 'main', 'h1#title.hero']);
   // ← goes back up to main, and closes it.
   await page.keyboard.press('ArrowLeft');
   await expect(row('1.1')).toBeFocused();
@@ -177,8 +181,13 @@ test('inspector-pick-by-mouse', async () => {
   await expect(fact('inspector-summary', 'Region')).toHaveText(INSPECTOR_REGION_LABELS.main);
   await expect(fact('inspector-seo', 'Heading level')).toHaveText('H1');
   await expect(fact('inspector-seo', 'Language')).toHaveText('en');
+  await expect(page.getByTestId('inspector-styles')).toBeHidden();
+  await page.getByTestId('inspector-styles-toggle').click();
   await expect(fact('inspector-styles', 'display')).toHaveText('block');
   await expect(fact('inspector-styles', 'font-size')).toHaveText('40px');
+  await expect(page.getByTestId('inspector-attributes-toggle')).toHaveText('Attributes · 2');
+  await page.getByTestId('inspector-attributes-toggle').click();
+  await expect(page.getByTestId('inspector-attributes')).toBeVisible();
   await expect(page.getByTestId('inspector-attributes').locator('tbody tr')).toHaveCount(2);
   // The page's own capture listener on `document` never heard the click; the selection outline stays.
   expect(await tabPage.evaluate(() => (window as unknown as { __heard: boolean[] }).__heard)).toEqual([]);
@@ -261,7 +270,7 @@ const sourceText = () => page.getByTestId('inspector-source-row').evaluateAll((r
 test('inspector-search-selects-node', async () => {
   await showView('tree');
   // A CSS selector: the H1, chosen from the matches, opens the tree to it and shows its details.
-  await page.getByTestId('inspector-search-mode').getByRole('button', { name: 'CSS selector' }).click();
+  await page.getByTestId('inspector-search-mode').selectOption({ label: 'CSS selector' });
   await page.getByTestId('inspector-search-query').fill('main h1.hero');
   await page.getByTestId('inspector-search-run').click();
   await expect(page.getByTestId('inspector-search-status')).toHaveText('1 match');
@@ -274,7 +283,7 @@ test('inspector-search-selects-node', async () => {
   await expect(details()).toHaveAttribute('data-tag', 'h1');
   await expect(fact('inspector-seo', 'Heading level')).toHaveText('H1');
   // Own text, case-insensitive: the link inside the paragraph.
-  await page.getByTestId('inspector-search-mode').getByRole('button', { name: 'Text' }).click();
+  await page.getByTestId('inspector-search-mode').selectOption({ label: 'Text' });
   await page.getByTestId('inspector-search-query').fill('A LINK');
   await page.getByTestId('inspector-search-query').press('Enter');
   await expect(page.getByTestId('inspector-search-match')).toHaveCount(1);
@@ -283,7 +292,7 @@ test('inspector-search-selects-node', async () => {
   await expect(details()).toHaveAttribute('data-tag', 'a');
   await expect(row('1.1.1.0')).toHaveAttribute('aria-selected', 'true');
   // A selector the page's browser does not understand.
-  await page.getByTestId('inspector-search-mode').getByRole('button', { name: 'CSS selector' }).click();
+  await page.getByTestId('inspector-search-mode').selectOption({ label: 'CSS selector' });
   await page.getByTestId('inspector-search-query').fill('h1[');
   await page.getByTestId('inspector-search-run').click();
   await expect(page.getByTestId('inspector-search-status')).toHaveText(INSPECTOR_REFUSAL_MESSAGES['invalid-selector']);
@@ -354,4 +363,73 @@ test('inspector-stale-after-navigation', async () => {
   await row('1.0').locator('[data-testid="inspector-twisty"]').click();
   await expect(row('1.0.0')).toHaveAttribute('data-tag', 'h2');
   await expect(details()).toHaveCount(0);
+});
+
+/** Opens the row at `path` with its twisty. */
+const open = async (path: string) => {
+  if ((await row(path).getAttribute('aria-expanded')) !== 'true') await row(path).getByTestId('inspector-twisty').first().click();
+  await expect(row(path)).toHaveAttribute('aria-expanded', 'true');
+};
+const mark = (path: string) => row(path).getByTestId('inspector-mark').first();
+
+test('inspector-marks-headings-links-and-images', async () => {
+  // The note is in view beside Pick element with a row's details open too, and is its description.
+  await expect(page.getByTestId('inspector-pick-note').locator('summary')).toBeInViewport();
+  await expect(page.getByTestId('inspector-pick')).toHaveAccessibleDescription(INSPECTOR_LABELS.pickNote);
+  await go(`${site.origin}/marks`);
+  await expect(page.getByTestId('inspector')).toHaveAttribute('data-state', 'ready');
+  await expect(row('1')).toHaveAttribute('aria-expanded', 'false');
+  await expect(mark('')).toHaveText('de');
+  await open('1');
+  await expect(mark('1.0')).toHaveText('2 links');
+  await open('1.1');
+  const said = await row('1.1').locator('[role="group"] > li').evaluateAll((items) => items.map((item) => `${item.querySelector('.inspector-preview')?.textContent ?? ''} | ${item.querySelector('[data-testid="inspector-mark"]')?.textContent ?? ''}`));
+  expect(said).toEqual(['Title | Level 1', 'Part | Level 2', 'Paid | sponsored', 'Plain | Link', 'Anchor | No address', 'A jar | Has alt', 'steps.png | No alt', 'line.gif | Empty alt', 'Text | ']);
+  // A missing alt is a warning: its mark beside the words, which are part of the row's name.
+  await expect(mark('1.1.6')).toHaveAttribute('data-warn', 'true');
+  await expect(mark('1.1.6').locator('.status-mark')).toBeVisible();
+  await expect(row('1.1.6')).toHaveAccessibleName('<img> No alt');
+  await row('1.1.6').click();
+  await expect(details()).toHaveAttribute('data-tag', 'img');
+  await expect(page.getByTestId('inspector-seo').locator('dt').first()).toHaveText('alt');
+  await expect(fact('inspector-seo', 'alt')).toHaveText('Missing');
+  await expect(fact('inspector-seo', 'Image')).toHaveText(`${site.origin}/steps.png?v=2`);
+  await expect(page.getByTestId('inspector-pick-note').locator('summary')).toBeInViewport({ ratio: 1 });
+});
+
+test('inspector-keeps-focus', async () => {
+  // The focused row's element leaves the page: opening its parent again hands the focus to a parent.
+  await row('1.1.8').focus();
+  await tabPage.evaluate(() => {
+    document.querySelector('main')!.remove();
+    history.replaceState({}, '', '/marks?gone');
+  });
+  // The URL's change reads the top again; the row for `<body>` changed, so what was under it goes.
+  await expect(row('1.1.8')).toHaveCount(0);
+  await expect(row('1')).toBeFocused();
+  await expect(row('1')).toHaveAttribute('tabindex', '0');
+  // Clear outline goes with the outline: Pick element keeps the focus.
+  await startPick();
+  await clickOnPage('h3');
+  await expect(details()).toHaveAttribute('data-tag', 'h3');
+  await page.getByTestId('inspector-clear').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('inspector-clear')).toHaveCount(0);
+  await expect(page.getByTestId('inspector-pick')).toBeFocused();
+});
+
+test('inspector-fits-the-narrowest-sheet', async () => {
+  await go(`${site.origin}/marks`);
+  await expect(row('1')).toHaveAttribute('aria-expanded', 'false');
+  await open('1');
+  await open('1.1');
+  await row('1.1.6').click();
+  await expect(details()).toHaveAttribute('data-tag', 'img');
+  await atNarrowestPanel(page, async () => {
+    expect(await page.getByTestId('inspector').evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(0);
+    const tree = page.getByTestId('inspector-tree');
+    expect(await tree.evaluate((list) => list.scrollWidth - list.clientWidth)).toBeLessThanOrEqual(0);
+    await expect(mark('1.1.6')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('inspector-pick')).toBeInViewport({ ratio: 1 });
+  });
 });
