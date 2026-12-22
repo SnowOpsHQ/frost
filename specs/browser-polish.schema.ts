@@ -109,6 +109,7 @@ const JumpBackInVisitSchema = z.strictObject({
 export const HistoryPageAnswerSchema = z.strictObject({
   visits: z.array(JumpBackInVisitSchema.extend({ changeCount: z.int().nonnegative().optional(), versionCount: z.int().nonnegative().optional() })).max(HISTORY_PAGE_SIZE).readonly(),
   next: z.strictObject({ lastVisitAt: z.int().nonnegative(), url: z.string() }).nullable(),
+  unread: z.literal(true).optional(),
 });
 
 /** `history.jumpBackIn`'s answer: the new-tab page's tiles. */

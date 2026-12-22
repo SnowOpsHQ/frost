@@ -3,7 +3,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { ProjectSummary } from '@app/specs/projects.spec';
+import type { ProjectSummary, ProjectsAnswer } from '@app/specs/projects.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -16,8 +16,8 @@ const deferred = <T>(): Deferred<T> => {
   const promise = new Promise<T>((r) => (resolve = r));
   return { promise, resolve };
 };
-const lists: Deferred<{ projects: ProjectSummary[] }>[] = [];
-const forPages: Deferred<{ projects: ProjectSummary[] }>[] = [];
+const lists: Deferred<ProjectsAnswer>[] = [];
+const forPages: Deferred<ProjectsAnswer>[] = [];
 vi.mock('../ipc', () => ({
   ipc: {
     projects: {
@@ -61,4 +61,21 @@ test('picker-refresh-never-outlives-the-picker', async () => {
   });
   // Its answer never sets the capture destination the picker gave back.
   expect(captureProject()).toBeUndefined();
+});
+
+test('picker-keeps-its-choice-when-the-projects-were-not-read', async () => {
+  act(() => root.render(createElement(ProjectPicker, { url: 'https://example.com/a' })));
+  await act(async () => {
+    lists[0]!.resolve({ projects: [project(P)] });
+    forPages[0]!.resolve({ projects: [project(P)] });
+  });
+  expect(captureProject()).toBe(P);
+  // A read that failed is not "no projects": captures still go where they went.
+  act(() => notifyProjectsChanged());
+  await act(async () => {
+    lists[1]!.resolve({ projects: [], unread: true });
+    forPages[1]!.resolve({ projects: [], unread: true });
+  });
+  expect(captureProject()).toBe(P);
+  act(() => root.unmount());
 });

@@ -47,6 +47,8 @@ export interface HistoryPageAnswer {
   readonly visits: readonly HistoryVisitAnswer[];
   /** Pass back as `after` for the next page; `null` on the last one. */
   readonly next: HistoryCursorAnswer | null;
+  /** The store could not be read: no visits here does not mean there are none. */
+  readonly unread?: true | undefined;
 }
 
 export interface JumpBackInAnswer {
@@ -58,7 +60,7 @@ export interface HistoryService {
   /**
    * One page of visits, newest first (pending visit writes are flushed first), each with its
    * `changeCount` and `versionCount`; with `projectId`, only visits to that live project's live pages. Never rejects: an
-   * empty page on failure.
+   * empty page that says `unread` on failure.
    */
   list(query: string, after: HistoryCursorAnswer | null, limit?: number, projectId?: string): Promise<HistoryPageAnswer>;
   /** The new-tab page's tiles. Never rejects. */

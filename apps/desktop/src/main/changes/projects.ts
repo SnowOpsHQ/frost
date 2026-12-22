@@ -17,6 +17,7 @@ import {
   type ProjectRefusal,
   type ProjectSite,
   type ProjectSummary,
+  type ProjectsAnswer,
   type RunRefusal,
   type RunScope,
   type StartRunAnswer,
@@ -411,7 +412,7 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
     );
 
   return {
-    list: () => guarded('list', async () => ({ projects: await summaries(await store.projects()) }), { projects: [] }),
+    list: () => guarded<ProjectsAnswer>('list', async () => ({ projects: await summaries(await store.projects()) }), { projects: [], unread: true }),
 
     get: (projectId) =>
       guarded(
@@ -532,7 +533,7 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
     removeQuery: (projectId, queryId) =>
       guarded('remove query', async () => ((await store.removeQuery(projectId, queryId, now())) ? { status: 'ok' as const } : refused<ProjectRefusal>('not-found')), storeFailed),
 
-    forPage: (url) => guarded('projects of a page', async () => ({ projects: await summaries(await store.projectsForPage(url)) }), { projects: [] }),
+    forPage: (url) => guarded<ProjectsAnswer>('projects of a page', async () => ({ projects: await summaries(await store.projectsForPage(url)) }), { projects: [], unread: true }),
 
     startRun: (projectId, screenshot, scope = 'all') => startRun(projectId, screenshot, scope, true),
 

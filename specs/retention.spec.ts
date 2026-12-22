@@ -128,8 +128,10 @@ export interface PurgeLogEntry {
   createdAt: number;
 }
 
+/** `unread`: the log could not be read (not: nothing was purged). */
 export interface PurgeLogAnswer {
   entries: PurgeLogEntry[];
+  unread?: true;
 }
 
 /** `compact`: the database file (with its `-wal`) before and after `VACUUM`. */

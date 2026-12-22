@@ -301,6 +301,9 @@ describe('projects router', () => {
     expect(projects.removeQuery).toHaveBeenCalledWith(PROJECT, ITEM);
     await call('forPage');
     expect(projects.forPage).toHaveBeenCalledWith(PAGE);
+    // Not read is said, on the wire too.
+    projects.forPage.mockResolvedValueOnce({ projects: [], unread: true });
+    await expect(call('forPage')).resolves.toEqual({ projects: [], unread: true });
     await expect(call('startRun')).resolves.toEqual({ status: 'started', runId: ITEM });
     // No scope: `all` (Phase 10, `RUN_SCOPES`).
     expect(projects.startRun).toHaveBeenCalledWith(PROJECT, true, 'all');

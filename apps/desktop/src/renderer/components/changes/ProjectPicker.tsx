@@ -41,7 +41,8 @@ export function ProjectPicker({ url }: { readonly url: string }) {
     (isLive: () => boolean) =>
       Promise.all([ipc.projects.list.query(), ipc.projects.forPage.query({ url })])
         .then(([all, listing]) => {
-          if (!isLive()) return;
+          // Not read (as a failed call): the choice stays as it is.
+          if (!isLive() || all.unread || listing.unread) return;
           fallback.current = defaultCaptureProject(listing.projects);
           if (!chosen.current) setCaptureProject(fallback.current);
           listed(all.projects);

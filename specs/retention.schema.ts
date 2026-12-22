@@ -89,6 +89,7 @@ export const PurgeLogAnswerSchema = z.strictObject({
       }),
     )
     .max(PURGE_LOG_LIMIT),
+  unread: z.literal(true).optional(),
 }) satisfies z.ZodType<PurgeLogAnswer>;
 
 export const CompactAnswerSchema = z.discriminatedUnion('status', [z.strictObject({ status: z.literal('compacted'), before: count, after: count }), refused]) satisfies z.ZodType<CompactAnswer>;

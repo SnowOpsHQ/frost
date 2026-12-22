@@ -109,7 +109,7 @@ export interface RetentionService {
  * (`PROJECT_REFUSALS`, `RUN_REFUSALS`, `RETENTION_REFUSALS`).
  */
 export interface ProjectsService extends RetentionService {
-  /** Live projects, Unfiled first. */
+  /** Live projects, Unfiled first. `list`, `forPage` and `purgeLog` say `unread` when the store could not be read. */
   list(): Promise<ProjectsAnswer>;
   /** A project with its pages and queries, each with its last capture here and its latest version's change count. */
   get(projectId: string): Promise<ProjectDetail>;

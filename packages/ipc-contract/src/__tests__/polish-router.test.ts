@@ -203,6 +203,9 @@ describe('browser polish router', () => {
     const listed = { ...audited, changeCount: 2, versionCount: 3 };
     all.history.list.mockResolvedValueOnce({ visits: [listed], next: { lastVisitAt: 5, url: PAGE } });
     await expect(call('history.list', { query: '', after: null })).resolves.toEqual({ visits: [listed], next: { lastVisitAt: 5, url: PAGE } });
+    // Not read is said, on the wire too.
+    all.history.list.mockResolvedValueOnce({ visits: [], next: null, unread: true });
+    await expect(call('history.list', { query: '', after: null })).resolves.toEqual({ visits: [], next: null, unread: true });
     for (const bad of [{ ...audited.auditSummary, title: 'Tea' }, { ...audited.auditSummary, counts: { error: -1, warning: 2, info: 4 } }]) {
       all.history.list.mockResolvedValueOnce({ visits: [{ ...listed, auditSummary: bad }], next: null });
       await expect(call('history.list', { query: '', after: null })).rejects.toThrow();

@@ -663,14 +663,15 @@ describe('projects service', () => {
     });
     const { service, log } = setup({ store: broken });
     const id = uuidv7(tick());
-    expect(await service.list()).toEqual({ projects: [] });
+    // Not read is said, never answered as "none".
+    expect(await service.list()).toEqual({ projects: [], unread: true });
     expect(await service.get(id)).toBeNull();
     expect(await service.create('Name')).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.rename(id, 'Name')).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.remove(id)).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.addPage(id, A)).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.addQuery(id, SEARCH)).toEqual({ status: 'refused', reason: 'store-failed' });
-    expect(await service.forPage(A)).toEqual({ projects: [] });
+    expect(await service.forPage(A)).toEqual({ projects: [], unread: true });
     expect(await service.startRun(id, false)).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.setCadence(id, 'daily')).toEqual({ status: 'refused', reason: 'store-failed' });
     // The log says what failed, never the error's message.

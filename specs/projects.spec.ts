@@ -569,12 +569,14 @@ export interface ProjectCompetitor {
 
 /**
  * `projects.get`: the project with its pages and queries, and (Phase 10) its competitors, oldest
- * first (`null`: no such live project).
+ * first (`null`: no such live project, or it could not be read: only the list says which).
  */
 export type ProjectDetail = { project: ProjectSummary; pages: ProjectPageEntry[]; queries: ProjectQueryEntry[]; competitors: ProjectCompetitor[] } | null;
 
+/** `unread`: the store could not be read, so an empty list says nothing about the projects. */
 export interface ProjectsAnswer {
   projects: ProjectSummary[];
+  unread?: true;
 }
 
 export type CreateProjectAnswer = { status: 'created'; project: ProjectSummary } | ProjectRefused;
@@ -673,6 +675,8 @@ export const PROJECT_OVERVIEW_TEXT = {
   lastCapture: 'Last capture',
   never: 'Never',
   notYet: 'Not yet',
+  /** Versions are stored, but not when the last one was captured. */
+  notKnown: 'Not known',
   empty: 'No pages or saved searches yet.',
   addPage: 'Add page…',
   addCurrentPage: 'Add the current page',
@@ -683,6 +687,16 @@ export const PROJECT_OVERVIEW_TEXT = {
   screenshots: 'Viewport screenshots',
   /** Unfiled's line in the project list. */
   unfiled: 'Not in a project',
+} as const;
+
+/** What the Projects sheet says when a read failed: not read is never shown as none, or as gone. */
+export const PROJECTS_UNREAD_TEXT = {
+  list: 'The projects could not be read. Close this sheet and open it again.',
+  /** The list shown is an earlier read's. */
+  listOld: 'The projects could not be read again: this list may be out of date.',
+  project: 'This project could not be read. Choose it again.',
+  projectOld: 'This project could not be read again: what is shown may be out of date.',
+  gone: 'That project no longer exists.',
 } as const;
 
 /** The tag editor of a page or saved search (Phase 10 Task 7; plan Decision 8). */
