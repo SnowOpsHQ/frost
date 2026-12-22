@@ -73,6 +73,8 @@ describe('settings data sources view', () => {
     const opened = dataSourcesSection(view('os', { serper: { available: true } }), usage(), NO_SERP);
     const rows = opened.groups.flatMap((g) => g.rows);
     expect(rows.filter((r) => !r.disabled).map((r) => r.provider)).toEqual(['serper']);
+    // It leads its group; the gated ones follow in their order.
+    expect(opened.groups[0]!.rows.map((r) => r.provider)).toEqual(['serper', 'serpapi', 'dataforseo']);
     expect(rows.find((r) => r.provider === 'serper')).toMatchObject({ available: true, reason: null, keyState: TEXT.noKey, usage: TEXT.usage(0, 0) });
     expect(rows.find((r) => r.provider === 'serper')!.fields.map((f) => f.id)).toEqual(['key']);
   });

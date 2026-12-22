@@ -142,7 +142,7 @@ function LocationRow({ row, onEdit, onChanged }: { readonly row: LocationRowView
     });
   };
   return (
-    <li className="settings-toggle" data-testid="location-row" data-profile={row.id}>
+    <li className="row-card-row" data-testid="location-row" data-profile={row.id}>
       <div className="settings-toggle-text">
         <div className="settings-location-head">
           <span className="settings-toggle-label">{row.label}</span>
@@ -224,10 +224,10 @@ export function LocationsSettings() {
       </p>
       {view === null ? null : rows.length === 0 ? <p className="settings-muted">{TEXT.empty}</p> : null}
       {rows.length > 0 ? (
-        <ul className="settings-toggles">
+        <ul className="row-card">
           {rows.map((row) =>
             editing?.mode === 'edit' && editing.profile.id === row.id ? (
-              <li key={row.id} className="settings-toggle">
+              <li key={row.id} className="row-card-row">
                 <LocationForm editing={editing} protection={view!.protection} onDone={changed} onCancel={() => setEditing(null)} />
               </li>
             ) : (

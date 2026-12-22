@@ -8,14 +8,19 @@ import { SCRUB_RULE_WORDS, SPAN_ATTRIBUTE_WORDS, TELEMETRY_SETTINGS_TEXT, wordLi
 // switch is on exactly when main's `consent` says so; until main answered there are no switches. The
 // copy is built from what can leave: every allowlisted span attribute, every scrub rule.
 
+export interface TelemetryFact {
+  readonly term: string;
+  readonly text: string;
+}
+
 export interface TelemetryToggleView {
   readonly channel: TelemetryChannel;
   readonly label: string;
-  /** What is sent and what is done to it, in plain words. */
-  readonly description: string;
+  /** What is sent, and what never is or is done to it first, in plain words. */
+  readonly facts: readonly TelemetryFact[];
   /** Main's consent now. */
   readonly on: boolean;
-  /** "This build has no endpoint …" when the build cannot send this channel, else `null`. */
+  /** "This build has no endpoint …" when the build cannot send this channel but can send the other, else `null`. */
   readonly note: string | null;
 }
 
@@ -26,40 +31,52 @@ export type TelemetrySection =
       readonly kind: 'ready';
       readonly intro: string;
       readonly toggles: readonly TelemetryToggleView[];
+      /** What holds for both channels, said once under them. */
+      readonly foot: readonly string[];
       /** "Saved for this run only" when main could not save the choice, else `null`. */
       readonly runOnly: string | null;
     };
 
+const FACTS = TELEMETRY_SETTINGS_TEXT.facts;
+
 /** The usage copy: every `SPAN_ATTRIBUTE_ALLOWLIST` key's words. */
-export function usageDescription(): string {
+function usageFacts(): TelemetryFact[] {
   const carried = wordList((Object.keys(SPAN_ATTRIBUTE_WORDS) as SpanAttributeKey[]).map((key) => SPAN_ATTRIBUTE_WORDS[key]));
-  return `Records frost's own operations, such as starting up and the commands and SEO panels you use. Each report carries only ${carried}. Never URLs, page content, search terms or account details. ${TELEMETRY_SETTINGS_TEXT.ipAddress}`;
+  return [
+    { term: FACTS.sent, text: `Records frost's own operations, such as starting up and the commands and SEO panels you use. Each report carries only ${carried}.` },
+    { term: FACTS.never, text: 'URLs, page content, search terms or account details.' },
+  ];
 }
 
 /** The errors copy: what every `SCRUB_RULES` rule removes. */
-export function errorsDescription(): string {
+function errorsFacts(): TelemetryFact[] {
   const removed = wordList((Object.keys(SCRUB_RULE_WORDS) as ScrubRuleId[]).map((id) => SCRUB_RULE_WORDS[id]));
-  return `When something in frost fails unexpectedly: the error's type, its message and where in frost's code it happened, with frost's version and your operating system. Messages and stack traces are scrubbed of ${removed} before they are sent. ${TELEMETRY_SETTINGS_TEXT.ipAddress}`;
+  return [
+    { term: FACTS.sent, text: "When something in frost fails unexpectedly: the error's type, its message and where in frost's code it happened, with frost's version and your operating system." },
+    { term: FACTS.scrubbed, text: `Messages and stack traces are scrubbed of ${removed} before they are sent.` },
+  ];
 }
 
 /** The channels in order. */
-export const TELEMETRY_CHANNEL_TEXT: readonly { readonly channel: TelemetryChannel; readonly label: string; readonly description: string }[] = Object.freeze([
-  { channel: 'usage', label: 'Usage and performance', description: usageDescription() },
-  { channel: 'errors', label: 'Crash and error reports', description: errorsDescription() },
+const CHANNELS: readonly { readonly channel: TelemetryChannel; readonly label: string; readonly facts: readonly TelemetryFact[] }[] = Object.freeze([
+  { channel: 'usage', label: 'Usage and performance', facts: usageFacts() },
+  { channel: 'errors', label: 'Crash and error reports', facts: errorsFacts() },
 ]);
 
 /** The Telemetry section for main's answer (`state` `null`: not yet; `failed`: the last read failed). */
 export function telemetrySection(read: { readonly state: TelemetryState | null; readonly failed: boolean }): TelemetrySection {
   const { state } = read;
   if (state === null) return read.failed ? { kind: 'failed', message: TELEMETRY_SETTINGS_TEXT.failed } : { kind: 'loading', message: TELEMETRY_SETTINGS_TEXT.loading };
+  const neither = !CHANNELS.some(({ channel }) => state.configured[channel]);
   return {
     kind: 'ready',
     intro: TELEMETRY_SETTINGS_TEXT.intro,
-    toggles: TELEMETRY_CHANNEL_TEXT.map((text) => ({
+    toggles: CHANNELS.map((text) => ({
       ...text,
       on: state.consent[text.channel],
-      note: state.configured[text.channel] ? null : TELEMETRY_SETTINGS_TEXT.notConfigured,
+      note: neither || state.configured[text.channel] ? null : TELEMETRY_SETTINGS_TEXT.notConfigured,
     })),
+    foot: [TELEMETRY_SETTINGS_TEXT.ipAddress, ...(neither ? [TELEMETRY_SETTINGS_TEXT.neitherConfigured] : [])],
     runOnly: state.persisted ? null : TELEMETRY_SETTINGS_TEXT.runOnly,
   };
 }

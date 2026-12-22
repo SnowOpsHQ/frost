@@ -1,5 +1,5 @@
 /* Settings › Data sources (Phase 12 Task 2; specs/data-sources.feature.md, Settings › Data sources): a
-   card per provider on the Telemetry section's row style (`settings.css`), with password fields and a
+   row per provider in its group's row card (`surfaces.css`), with password fields and a
    select drawn from the existing field tokens. Bundled and served from app:// (CSP style-src 'self'):
    no inline styles, no new tokens or colours. */
 

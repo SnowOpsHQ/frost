@@ -178,6 +178,7 @@ Scenario: settings-data-sources-gated
   Given a provider whose legal gate is closed (`available: false`, as shipped)
   Then its row is one compact line: its name and `LEGAL_GATE_NOTE`, with no key field, Save or field note
   And it shows no key state, no Clear and no counts while it has no key and no requests
+  And it comes after its group's available providers
   And "Key set" and an enabled Clear show if a key is somehow set, and its counts if it has any
 
 Scenario: settings-data-sources-partial-dataforseo

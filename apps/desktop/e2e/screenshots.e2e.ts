@@ -312,7 +312,13 @@ test('annotate-crop-and-save-a-copy', async () => {
   const canvas = page.getByTestId('screenshot-editor-canvas');
   await expect(canvas).toBeVisible();
   await expect.poll(async () => (await page.getByTestId('page-area').boundingBox())?.height ?? 0).toBeLessThan(1);
+  // The whole screenshot is in view, in its own shape, and the sheet does not scroll.
   const box = (await canvas.boundingBox())!;
+  const sheet = (await editor.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(sheet.y);
+  expect(box.y + box.height).toBeLessThanOrEqual(sheet.y + sheet.height);
+  expect(Math.abs(box.width / box.height - source.width / source.height)).toBeLessThan(0.02);
+  expect(await editor.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
   const at = (fx: number, fy: number) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
   const dragOnCanvas = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
     await page.mouse.move(from.x, from.y);

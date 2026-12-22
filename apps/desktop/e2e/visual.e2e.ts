@@ -757,11 +757,11 @@ test.describe('page surfaces', () => {
     // (settings-data-sources.tsx, settings-ai-checks.tsx): every one has answered.
     await expect(page.getByTestId('settings-content')).not.toContainText('Loading…');
     // This build has no account service or Search Console client: both are left out, so the sheet
-    // opens at its top, Data sources (account-settings.feature.md, "Unconfigured sections are left out").
+    // opens at its top, Appearance (account-settings.feature.md, "Unconfigured sections are left out").
     await expect(page.locator('#settings-section-account, #settings-section-search-console')).toHaveCount(0);
-    await expect(page.locator('.settings-nav-item[aria-current="true"]')).toHaveAttribute('data-testid', 'settings-nav-data-sources');
+    await expect(page.locator('.settings-nav-item[aria-current="true"]')).toHaveAttribute('data-testid', 'settings-nav-appearance');
     await capture('settings');
-    // Lower down: the rest of the sections (Telemetry, History).
+    // Lower down: the rest of the sections (AI checks, Data sources, Locations).
     await capture('settings-lower', { scroll: { selector: '.settings-content', to: 'end' } });
     await page.getByTestId('settings-close').click();
     await expect(page.getByTestId('settings-view')).toHaveCount(0);

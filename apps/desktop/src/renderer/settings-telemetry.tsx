@@ -29,41 +29,44 @@ export function TelemetrySettings() {
   return (
     <div className="settings-telemetry" data-testid="telemetry-section" data-kind="ready">
       <p className="settings-text">{section.intro}</p>
-      <ul className="settings-toggles">
-        {section.toggles.map((item) => {
-          const ids = `telemetry-${item.channel}-description${item.note ? ` telemetry-${item.channel}-note` : ''}`;
-          return (
-            <li key={item.channel} className="settings-toggle">
-              <div className="settings-toggle-text">
-                <span className="settings-toggle-label" id={`telemetry-${item.channel}-label`}>
-                  {item.label}
-                </span>
-                <span className="settings-muted" id={`telemetry-${item.channel}-description`}>
-                  {item.description}
-                </span>
-                {/* Information, not a warning (nothing is sent): muted, as the description it extends. */}
-                {item.note ? (
-                  <span className="settings-muted" id={`telemetry-${item.channel}-note`}>
-                    {item.note}
-                  </span>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                role="switch"
-                className="settings-switch"
-                data-testid={`telemetry-toggle-${item.channel}`}
-                aria-checked={item.on}
-                aria-labelledby={`telemetry-${item.channel}-label`}
-                aria-describedby={ids}
-                aria-disabled={busy !== null ? 'true' : undefined}
-                onClick={() => toggle(item.channel, !item.on)}
-              >
-                <span className="settings-switch-knob" aria-hidden="true" />
-              </button>
-            </li>
-          );
-        })}
+      <ul className="row-card">
+        {section.toggles.map((item) => (
+          <li key={item.channel} className="row-card-row settings-telemetry-row">
+            <span className="row-card-label" id={`telemetry-${item.channel}-label`}>
+              {item.label}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              className="settings-switch"
+              data-testid={`telemetry-toggle-${item.channel}`}
+              aria-checked={item.on}
+              aria-labelledby={`telemetry-${item.channel}-label`}
+              aria-describedby={`telemetry-${item.channel}-facts${item.note ? ` telemetry-${item.channel}-note` : ''} telemetry-foot`}
+              aria-disabled={busy !== null ? 'true' : undefined}
+              onClick={() => toggle(item.channel, !item.on)}
+            >
+              <span className="settings-switch-knob" aria-hidden="true" />
+            </button>
+            <dl className="settings-facts" id={`telemetry-${item.channel}-facts`}>
+              {item.facts.map((fact) => (
+                <div key={fact.term} className="settings-fact">
+                  <dt>{fact.term}</dt>
+                  <dd>{fact.text}</dd>
+                </div>
+              ))}
+            </dl>
+            {/* Information, not a warning (nothing is sent): muted, as the terms above it. */}
+            {item.note ? (
+              <span className="row-card-help" id={`telemetry-${item.channel}-note`}>
+                {item.note}
+              </span>
+            ) : null}
+          </li>
+        ))}
+        <li className="row-card-row row-card-help settings-telemetry-foot" id="telemetry-foot" data-testid="telemetry-foot">
+          {section.foot.join(' ')}
+        </li>
       </ul>
       {section.runOnly ? (
         <p className="settings-notice" role="status" data-testid="telemetry-run-only">

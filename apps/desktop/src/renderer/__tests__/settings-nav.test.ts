@@ -10,6 +10,7 @@ import type { AccountState } from '@app/specs/account-state.schema';
 import type { GscStatus } from '@app/specs/gsc.spec';
 import {
   SETTINGS_BUTTON,
+  SETTINGS_GROUPS,
   SETTINGS_OPTIONAL_SECTIONS,
   SETTINGS_SCROLL_SPY,
   SETTINGS_SECTIONS,
@@ -30,16 +31,16 @@ describe('the sections shown', () => {
     // Each left out on its own, the rest in order.
     expect(settingsSectionsShown({ account: true })).toEqual(ALL.filter((id) => id !== 'account'));
     expect(settingsSectionsShown({ 'search-console': true })).toEqual(ALL.filter((id) => id !== 'search-console'));
-    expect(settingsSectionsShown({ account: true, 'search-console': true })).toEqual(['data-sources', 'locations', 'ai-checks', 'telemetry', 'history']);
+    expect(settingsSectionsShown({ account: true, 'search-console': true })).toEqual(['appearance', 'history', 'telemetry', 'ai-checks', 'data-sources', 'locations']);
   });
 
   test('settings-request-lands-on-a-shown-section', () => {
     const shown = settingsSectionsShown({ account: true, 'search-console': true });
     for (const id of shown) expect(settingsLanding(id, shown)).toBe(id);
-    expect(settingsLanding('account', shown)).toBe('data-sources');
-    expect(settingsLanding('search-console', shown)).toBe('data-sources');
-    // Only Account left out: the top is Search Console.
-    expect(settingsLanding(SETTINGS_BUTTON.section, settingsSectionsShown({ account: true }))).toBe('search-console');
+    expect(settingsLanding('account', shown)).toBe('appearance');
+    expect(settingsLanding('search-console', shown)).toBe('appearance');
+    // Only Account left out: the top is Appearance.
+    expect(settingsLanding(SETTINGS_BUTTON.section, settingsSectionsShown({ account: true }))).toBe('appearance');
     expect(settingsLanding(SETTINGS_BUTTON.section, ALL)).toBe('account');
   });
 
@@ -120,11 +121,11 @@ describe('the sheet', () => {
   const sectionIds = () => [...host.querySelectorAll<HTMLElement>('.settings-section')].map((section) => section.dataset['testid']!.replace('settings-', ''));
   const current = () => [...host.querySelectorAll<HTMLElement>('.settings-nav-item[aria-current]')].map((item) => [item.dataset['testid'], item.getAttribute('aria-current')]);
   const focusedId = () => (document.activeElement as HTMLElement | null)?.id;
-  /** Lays the content out: seven headings 400px apart in a 600px view of 2800px (`view` changes it; a heading's
+  /** Lays the content out: eight headings 400px apart in a 600px view of 3200px (`view` changes it; a heading's
    * place follows the headings still shown). */
   const layOutContent = () => {
     const box = host.querySelector<HTMLElement>('[data-testid="settings-content"]')!;
-    const view = { scrollTop: 0, clientHeight: 600, scrollHeight: 2800 };
+    const view = { scrollTop: 0, clientHeight: 600, scrollHeight: 3200 };
     Object.defineProperties(box, {
       scrollTop: { get: () => view.scrollTop, configurable: true },
       clientHeight: { get: () => view.clientHeight, configurable: true },
@@ -170,23 +171,62 @@ describe('the sheet', () => {
     act(() => root.unmount());
     root = createRoot(host);
 
-    // A build with neither: both left out; the gear's request lands on the top (Data sources).
+    // A build with neither: both left out; the gear's request lands on the top (Appearance).
     store.account = account('unconfigured');
     store.gsc = gsc(false);
     render();
     await act(async () => void requestSettings(SETTINGS_BUTTON.section));
-    const shown: SettingsSectionId[] = ['data-sources', 'locations', 'ai-checks', 'telemetry', 'history'];
+    const shown: SettingsSectionId[] = ['appearance', 'history', 'telemetry', 'ai-checks', 'data-sources', 'locations'];
     expect(navIds()).toEqual(shown);
     expect(sectionIds()).toEqual(shown);
     expect(host.querySelector('#settings-section-account, #settings-section-search-console, [data-testid="account-section"], [data-testid="gsc-section"]')).toBeNull();
-    expect(current()).toEqual([['settings-nav-data-sources', 'true']]);
-    expect(focusedId()).toBe('settings-section-data-sources');
+    expect(current()).toEqual([['settings-nav-appearance', 'true']]);
+    expect(focusedId()).toBe('settings-section-appearance');
     // A request for Search Console lands there too; one for a shown section lands on it.
     await act(async () => void requestSettings('telemetry'));
     expect(focusedId()).toBe('settings-section-telemetry');
     await act(async () => void requestSettings('search-console'));
-    expect(focusedId()).toBe('settings-section-data-sources');
-    expect(current()).toEqual([['settings-nav-data-sources', 'true']]);
+    expect(focusedId()).toBe('settings-section-appearance');
+    expect(current()).toEqual([['settings-nav-appearance', 'true']]);
+  });
+
+  test('settings-sections-are-grouped', async () => {
+    const groups = () => [...host.querySelectorAll<HTMLElement>('.settings-nav [role="group"]')].map((group) => [document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent, [...group.querySelectorAll<HTMLElement>('button')].map((item) => item.textContent)]);
+    render();
+    await act(async () => void requestSettings('account'));
+    expect(groups()).toEqual([
+      ['General', ['Account', 'Appearance', 'History']],
+      ['Privacy', ['Telemetry', 'AI checks']],
+      ['Search data', ['Search Console', 'Data sources', 'Locations']],
+    ]);
+    // The list and the sheet are in one order, so the scroll walks down the list.
+    expect(SETTINGS_SECTIONS.map((entry) => SETTINGS_GROUPS.findIndex((group) => group.id === entry.group))).toEqual([0, 0, 0, 1, 1, 2, 2, 2]);
+    expect(navIds()).toEqual(sectionIds());
+    store.account = account('unconfigured');
+    store.gsc = gsc(false);
+    render();
+    expect(groups()).toEqual([
+      ['General', ['Appearance', 'History']],
+      ['Privacy', ['Telemetry', 'AI checks']],
+      ['Search data', ['Data sources', 'Locations']],
+    ]);
+  });
+
+  test('settings-theme-is-a-choice', async () => {
+    store.account = account('unconfigured');
+    render();
+    await act(async () => void requestSettings('appearance'));
+    const group = host.querySelector<HTMLElement>('[data-testid="settings-appearance"] [role="radiogroup"]')!;
+    expect(document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent).toBe('Theme');
+    const themes = () => [...group.querySelectorAll<HTMLElement>('[role="radio"]')].map((item) => [item.textContent, item.getAttribute('aria-checked')]);
+    expect(themes()).toEqual([['System', 'true'], ['Light', 'false'], ['Dark', 'false']]);
+    act(() => group.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click());
+    expect(themes()).toEqual([['System', 'false'], ['Light', 'false'], ['Dark', 'true']]);
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    act(() => group.querySelector<HTMLButtonElement>('[data-theme-choice="system"]')!.click());
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    // The header keeps the title and Close alone.
+    expect(host.querySelectorAll('.settings-header select, .settings-header [role="radio"]')).toHaveLength(0);
   });
 
   test('settings-nav-follows-the-request', async () => {
@@ -210,20 +250,20 @@ describe('the sheet', () => {
     store.account = account('signed-out');
     render();
     await act(async () => void requestSettings('account'));
-    // Lay the content out: headings 400px apart in a 600px view of 2800px.
+    // Lay the content out: headings 400px apart in a 600px view of 3200px.
     const box = host.querySelector<HTMLElement>('[data-testid="settings-content"]')!;
     let scrollTop = 0;
     Object.defineProperties(box, {
       scrollTop: { get: () => scrollTop, configurable: true },
       clientHeight: { value: 600, configurable: true },
-      scrollHeight: { value: 2800, configurable: true },
+      scrollHeight: { value: 3200, configurable: true },
     });
     box.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
     host.querySelectorAll<HTMLElement>('.settings-section-title').forEach((heading, index) => {
       heading.getBoundingClientRect = () => ({ top: index * 400 - scrollTop }) as DOMRect;
     });
     // The user scrolls Search Console's heading to the top.
-    scrollTop = 400;
+    scrollTop = 2000;
     await act(async () => void box.dispatchEvent(new Event('scroll')));
     expect(current()).toEqual([['settings-nav-search-console', 'true']]);
     // Main answers late: no Search Console client. Nothing scrolls; one shown section is still current.
@@ -239,22 +279,22 @@ describe('the sheet', () => {
     render();
     await act(async () => void requestSettings('account'));
     const { view, scrolled } = layOutContent();
-    // Telemetry (sixth) asked for: its heading scrolled as far as the content goes.
-    view.scrollTop = 2000;
-    await act(async () => void requestSettings('telemetry'));
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    // Locations (eighth) asked for: its heading scrolled as far as the content goes.
+    view.scrollTop = 2600;
+    await act(async () => void requestSettings('locations'));
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     // Main leaves Search Console out: the content is 400px shorter and its scroll clamped.
     store.gsc = gsc(false);
     render();
-    view.scrollHeight = 2400;
-    view.scrollTop = 1800;
+    view.scrollHeight = 2800;
+    view.scrollTop = 2200;
     await scrolled();
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     // The sheet resized taller: clamped again, still the request's.
     view.clientHeight = 700;
-    view.scrollTop = 1700;
+    view.scrollTop = 2100;
     await scrolled();
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     // The user scrolls to the top: the list follows the scroll again.
     view.scrollTop = 0;
     await scrolled();
@@ -284,25 +324,25 @@ describe('the sheet', () => {
     render();
     await act(async () => void requestSettings('account'));
     const { view, scrolled } = layOutContent();
-    view.scrollTop = 2000;
-    await act(async () => void requestSettings('telemetry'));
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    view.scrollTop = 2600;
+    await act(async () => void requestSettings('locations'));
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     // Main leaves Search Console out, and the content is already 400px shorter and its scroll clamped
     // when the sheet works out the list again; the clamp's scroll event comes after.
-    view.scrollHeight = 2400;
-    view.scrollTop = 1800;
+    view.scrollHeight = 2800;
+    view.scrollTop = 2200;
     store.gsc = gsc(false);
     render();
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     await scrolled();
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     // The sheet resized taller and its scroll clamped: the resize is seen before the scroll event.
     view.clientHeight = 700;
-    view.scrollTop = 1700;
+    view.scrollTop = 2100;
     await resized();
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     await scrolled();
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     // The user scrolls to the top: the list follows the scroll again.
     view.scrollTop = 0;
     await scrolled();
@@ -315,17 +355,17 @@ describe('the sheet', () => {
     render();
     await act(async () => void requestSettings('account'));
     const { view, scrolled } = layOutContent();
-    // Telemetry asked for, scrolled to the end of the content.
-    view.scrollTop = 2200;
-    await act(async () => void requestSettings('telemetry'));
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    // Locations asked for, scrolled to the end of the content.
+    view.scrollTop = 2600;
+    await act(async () => void requestSettings('locations'));
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     // The sheet resized taller and its scroll clamped: the scroll event comes before the resize is seen.
     view.clientHeight = 700;
-    view.scrollTop = 2100;
+    view.scrollTop = 2500;
     await scrolled();
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     await resized();
-    expect(current()).toEqual([['settings-nav-telemetry', 'true']]);
+    expect(current()).toEqual([['settings-nav-locations', 'true']]);
     // The user scrolls to the top: the list follows the scroll again.
     view.scrollTop = 0;
     await scrolled();

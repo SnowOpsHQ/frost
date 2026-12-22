@@ -120,12 +120,12 @@ function serpChoice(serp: DataSerpProviderView): SerpChoiceView {
   return { options, value, disabled: false, placeholder: value === '' ? TEXT.serpProviderPlaceholder : null, note: null };
 }
 
-/** The section for main's views. */
+/** The section for main's views. In a group, what this build has no legal gate open for goes last. */
 export function dataSourcesSection(status: DataSourcesView, usage: DataUsageView, serp: DataSerpProviderView): DataSourcesSectionView {
   return {
     intro: TEXT.intro,
     spendNote: DATA_SPEND_NOTE,
-    groups: GROUPS.map(({ purpose, providers }) => ({ purpose, label: TEXT.groups[purpose], rows: providers.map((provider) => row(provider, status, usage)) })),
+    groups: GROUPS.map(({ purpose, providers }) => ({ purpose, label: TEXT.groups[purpose], rows: providers.map((provider) => row(provider, status, usage)).sort((a, b) => Number(b.available) - Number(a.available)) })),
     serp: serpChoice(serp),
   };
 }

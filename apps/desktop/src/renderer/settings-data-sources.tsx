@@ -6,7 +6,7 @@ import { dataSourcesSection, saveMessage, setKeyInput, setSerpProviderMessage, t
 import './settings-data-sources.css';
 
 // The Settings view's Data sources section (Phase 12 Task 2; acceptance `data-sources.feature.md`,
-// Settings › Data sources): one card per provider, grouped "Search results" and "AI search", each a
+// Settings › Data sources): one row per provider, a card per group, "Search results" and "AI search", each a
 // text label only, with whether a key is set, a password field (DataForSEO: login and password) and
 // Save, Clear (asked first), and this month's and last month's request counts; the cost note; and
 // which vendor "Check via API" uses. Everything comes from main's views (`dataSources.status`,
@@ -127,7 +127,7 @@ function DataSourceRow({ row, onChanged }: { readonly row: DataSourceRowView; re
 
   return (
     <li
-      className={row.available ? 'settings-toggle' : 'settings-toggle settings-data-source-unavailable'}
+      className={row.available ? 'row-card-row' : 'row-card-row settings-data-source-unavailable'}
       data-testid="data-source"
       data-provider={row.provider}
       data-has-key={row.hasKey}
@@ -293,7 +293,7 @@ export function DataSourcesSettings() {
           <h3 className="settings-data-sources-group" id={`data-sources-group-${group.purpose}`}>
             {group.label}
           </h3>
-          <ul className="settings-toggles" aria-labelledby={`data-sources-group-${group.purpose}`}>
+          <ul className="row-card" aria-labelledby={`data-sources-group-${group.purpose}`}>
             {group.rows.map((row) => (
               <DataSourceRow key={row.provider} row={row} onChanged={read} />
             ))}
