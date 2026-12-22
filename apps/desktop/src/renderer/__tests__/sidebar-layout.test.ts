@@ -23,11 +23,12 @@ import {
   unpinnedToStorage,
   widthFromStorage,
   worstStatus,
+  usePageStart,
   usePaneLayout,
   type LayoutInput,
   type SeparatorProps,
 } from '../sidebar-layout';
-import { NARROW_WINDOW, railNamesFit, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
+import { NARROW_WINDOW, pageStart, railNamesFit, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,6 +43,34 @@ const layout = (workspace: number, sidebar: [boolean, number], agent: [boolean, 
   workspace,
   sidebar: { open: sidebar[0], preferred: sidebar[1] },
   agent: { open: agent[0], preferred: agent[1] },
+});
+
+// specs/tabs.feature.md (The chrome row, Width: the address bar starts where the page starts)
+test('page-start-follows-the-seo-sheet', () => {
+  expect(pageStart(SIDEBAR_PANEL_WIDTH)).toBe(3 * WORKSPACE_GAP.px + SIDEBAR_RAIL_WIDTH + SIDEBAR_PANEL_WIDTH);
+  expect(pageStart(300, WORKSPACE_GAP_TIGHT.px)).toBe(3 * WORKSPACE_GAP_TIGHT.px + SIDEBAR_RAIL_WIDTH + 300);
+  expect(pageStart(300, WORKSPACE_GAP.px, SIDEBAR_RAIL_NAMED_WIDTH)).toBe(3 * WORKSPACE_GAP.px + SIDEBAR_RAIL_NAMED_WIDTH + 300);
+  const layout = createWorkspaceLayout(() => null, () => undefined);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  function Row() {
+    const row = useRef<HTMLDivElement>(null);
+    usePageStart(row, layout);
+    return createElement('div', { ref: row });
+  }
+  act(() => root.render(createElement(Row)));
+  const start = () => (host.firstElementChild as HTMLElement).style.getPropertyValue('--page-start');
+  expect(start()).toBe('');
+  act(() => layout.setOpen('sidebar', true));
+  expect(start()).toBe(`${pageStart(SIDEBAR_PANEL_WIDTH, WORKSPACE_GAP.px, SIDEBAR_RAIL_NAMED_WIDTH)}px`);
+  // The rail folds to its icons: the page starts further left.
+  act(() => layout.toggleNames());
+  expect(start()).toBe(`${pageStart(SIDEBAR_PANEL_WIDTH)}px`);
+  act(() => void layout.resize('sidebar', S.min, false));
+  expect(start()).toBe(`${pageStart(S.min)}px`);
+  act(() => layout.setOpen('sidebar', false));
+  expect(start()).toBe('');
+  act(() => root.unmount());
 });
 
 describe('resizable panes', () => {

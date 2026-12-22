@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { HELP_LINK_NOTES, WHATS_NEW_TEXT } from '@app/specs/help.spec';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
-import type { ReleaseHighlight, ReleaseNote, WhatsNewAnswer } from '@app/specs/whats-new.schema';
-import { ChevronIcon, ComplianceIcon, ImagesIcon, OverviewIcon, ThemeIcon } from '../icons';
+import type { ReleaseNote, WhatsNewAnswer } from '@app/specs/whats-new.schema';
+import { ChevronIcon } from '../icons';
 import { HelpSheetFrame, helpActions, useHelpSheet, type HelpSheetProps } from './ShortcutsView';
 
 // What's New (Phase 11 Task 11, SL-117; acceptance `help.feature.md`): the release notes bundled with
@@ -23,43 +23,49 @@ let toShow: 'unknown' | 'yes' | 'shown' = 'unknown';
 
 // The bundle holds calendar dates. Formatting midnight UTC in local time can move them back a day.
 const monthDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const highlightIcons = { overview: OverviewIcon, images: ImagesIcon, theme: ThemeIcon, verified: ComplianceIcon } satisfies Record<ReleaseHighlight['icon'], typeof ThemeIcon>;
+export const releaseDay = (release: ReleaseNote) => monthDay.format(new Date(release.date));
+export const releaseYear = (release: ReleaseNote) => release.date.slice(0, 4);
+/** A highlight for some readers only (`note`), apart from what the release changed. */
+export const isReaderNote = (item: ReleaseNote['items'][number]) => typeof item !== 'string' && item.note === true;
 
-function ReleaseMeta({ release, latest = false }: { release: ReleaseNote; latest?: boolean }) {
+/** `year`: shown with the date (the first release, and wherever the year changes). */
+function ReleaseMeta({ release, year, latest = false }: { release: ReleaseNote; year: boolean; latest?: boolean }) {
   return (
     <span className="whats-new-meta">
       <bdi className="whats-new-number" data-testid={latest ? 'whats-new-version' : undefined}>v{release.version}</bdi>
       {latest ? <span className="whats-new-latest">{WHATS_NEW_TEXT.latest}</span> : null}
       <time dateTime={release.date}>
-        {monthDay.format(new Date(release.date))}<span className="whats-new-comma">,</span>{' '}
-        <span className="whats-new-year">{release.date.slice(0, 4)}</span>
+        {releaseDay(release)}
+        {year ? (
+          <>
+            <span className="whats-new-comma">,</span> <span className="whats-new-year">{releaseYear(release)}</span>
+          </>
+        ) : null}
       </time>
     </span>
   );
 }
 
-function ReleaseNotes({ release, latest = false }: { release: ReleaseNote; latest?: boolean }) {
+/** A sentence, or a highlight with its lead emphasized. */
+export function ReleaseItem({ item }: { item: ReleaseNote['items'][number] }) {
+  return <bdi dir="auto">{typeof item === 'string' ? item : <><strong>{item.lead}</strong> {item.text}</>}</bdi>;
+}
+
+function ReleaseNotes({ release }: { release: ReleaseNote }) {
   const [note, setNote] = useState<string | null>(null);
   const openRelease = async () => {
     const result = await helpActions.openLink({ link: 'release', version: release.version });
     setNote(result === 'opened' ? null : HELP_LINK_NOTES[result]);
   };
+  const changes = release.items.filter((item) => !isReaderNote(item));
   return (
     <>
-      <ul className="whats-new-items">
-        {release.items.map((item, i) => {
-          if (typeof item === 'string' || !latest) {
-            return <li key={i}><bdi dir="auto">{typeof item === 'string' ? item : `${item.lead} ${item.text}`}</bdi></li>;
-          }
-          const Icon = highlightIcons[item.icon];
-          return (
-            <li key={i} className="whats-new-highlight">
-              <Icon />
-              <bdi dir="auto"><strong>{item.lead}</strong> {item.text}</bdi>
-            </li>
-          );
-        })}
-      </ul>
+      {changes.length > 0 ? (
+        <ul className="whats-new-items">
+          {changes.map((item, i) => <li key={i}><ReleaseItem item={item} /></li>)}
+        </ul>
+      ) : null}
+      {release.items.filter(isReaderNote).map((item, i) => <p key={i} className="whats-new-note"><ReleaseItem item={item} /></p>)}
       {release.url ? (
         <button type="button" className="help-link whats-new-link" data-testid="whats-new-link" aria-label={`${WHATS_NEW_TEXT.releaseLink} (v${release.version})`} onClick={openRelease}>
           {WHATS_NEW_TEXT.releaseLink} <span aria-hidden="true">↗</span>
@@ -120,21 +126,21 @@ export function WhatsNewSheet(props: HelpSheetProps) {
       {latest ? (
         <div className="whats-new-timeline">
           <article className="whats-new-release" data-testid="whats-new-release" data-version={latest.version} aria-labelledby="whats-new-title">
-            <ReleaseMeta release={latest} latest />
+            <ReleaseMeta release={latest} year latest />
             <h2 className="whats-new-title" id="whats-new-title">
               <bdi dir="auto">{latest.title}</bdi>
             </h2>
-            <ReleaseNotes release={latest} latest />
+            <ReleaseNotes release={latest} />
           </article>
           {earlier.length > 0 ? (
             <section className="whats-new-changelog" aria-labelledby="whats-new-changelog">
               <h2 id="whats-new-changelog">{WHATS_NEW_TEXT.changelog}</h2>
-              {earlier.map((release) => (
+              {earlier.map((release, i) => (
                 <div className="whats-new-release" key={release.version}>
                   <details className="whats-new-entry" data-testid="whats-new-release" data-version={release.version}>
                     <summary>
                       <span>
-                        <ReleaseMeta release={release} />
+                        <ReleaseMeta release={release} year={releaseYear(release) !== releaseYear(earlier[i - 1] ?? latest)} />
                         <bdi dir="auto">{release.title}</bdi>
                       </span>
                       <ChevronIcon />

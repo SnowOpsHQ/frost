@@ -271,7 +271,7 @@ function pageActions(api: PaletteApi): PaletteAction[] {
   const pageCommand = (command: PageCommand) => async () => {
     await api.pageCommand(command);
   };
-  const zoomDetail = (ctx: PaletteContext) => (ctx.tab ? `Now ${zoomLabel(ctx.tab.zoom) ?? '100%'}` : null);
+  const zoomDetail = (ctx: PaletteContext) => (ctx.tab ? `Now ${zoomLabel(ctx.tab.zoom)}` : null);
   return [
     {
       id: 'page.reload',

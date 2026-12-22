@@ -16,7 +16,7 @@ import {
   type PanelStatus,
   type SeoPanelId,
 } from '@app/specs/seo-sidebar.spec';
-import { railNamesFit, WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
+import { pageStart, railNamesFit, WORKSPACE_GAP, workspaceGap, workspaceRowChrome } from '@app/specs/workspace-layout.spec';
 
 // The workspace row's resizable panes and the SEO rail's pins (Phase 11 Task 10, Decision 12; specs
 // `seo-sidebar.spec.ts`, `agent-panel.spec.ts`; acceptance `seo-sidebar.feature.md`, Resize and pins).
@@ -299,6 +299,19 @@ export type WorkspaceLayout = ReturnType<typeof createWorkspaceLayout>;
 
 /** The one layout of this window's row. */
 const workspaceLayout = createWorkspaceLayout();
+
+/**
+ * Sets where the page starts beside the open SEO Sheet on `element` as `--page-start` (`tabs.feature.md`, The
+ * chrome row: Width); unset while the sheet is closed. `layout` is for tests.
+ */
+export function usePageStart(element: RefObject<HTMLElement | null>, layout: WorkspaceLayout = workspaceLayout): void {
+  const { input, widths, rail } = useSyncExternalStore(layout.subscribe, layout.snapshot);
+  const start = input.sidebar.open ? pageStart(widths.sidebar, input.gap, rail.named ? SIDEBAR_RAIL_NAMED_WIDTH : SIDEBAR_RAIL_WIDTH) : null;
+  useLayoutEffect(() => {
+    if (start === null) element.current?.style.removeProperty('--page-start');
+    else element.current?.style.setProperty('--page-start', `${start}px`);
+  }, [element, start]);
+}
 
 /** What a pane's separator element takes (`role="separator"`, its value and its handlers). */
 export interface SeparatorProps {

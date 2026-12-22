@@ -38,6 +38,15 @@ export const WORKSPACE_GAP_TIGHT = { token: '--space-1', px: 4 } as const;
  */
 export const TIGHT_WORKSPACE_BELOW = 2 * WORKSPACE_GAP.px + SIDEBAR_RAIL_WIDTH + 2 * WORKSPACE_GAP.px + SIDEBAR_PANEL_WIDTH_RANGE.min + PAGE_MIN_WIDTH;
 
+/**
+ * Where the page sheet starts, from the window's edge (CSS px), beside an open SEO Sheet `sheet` wide: the
+ * workspace's inset, the SEO Rail (`rail`: its icons, or its names), the SEO Sheet and the two gaps. The Address Bar starts there too
+ * (`tabs.feature.md`, The chrome row: Width).
+ */
+export function pageStart(sheet: number, gap: number = WORKSPACE_GAP.px, rail: number = SIDEBAR_RAIL_WIDTH): number {
+  return gap + rail + gap + sheet + gap;
+}
+
 /** The gap and inset (CSS px) in a workspace `width` wide. */
 export function workspaceGap(width: number): number {
   return width < TIGHT_WORKSPACE_BELOW ? WORKSPACE_GAP_TIGHT.px : WORKSPACE_GAP.px;
@@ -163,7 +172,7 @@ export const WORKSPACE_SHEETS = [
   { name: 'page frame', selector: '.page-frame', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'page-edge', edge: 'outline' },
   { name: 'page card', selector: '.page-area', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'agent panel', selector: '.agent-main', stylesheet: 'components/agent/agent.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
-  { name: 'DevTools drawer', selector: '.devtools', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
+  { name: 'DevTools drawer', selector: '.devtools', stylesheet: 'devtools.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
   { name: 'History', selector: '.history-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'Projects', selector: '.projects-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'screenshot editor', selector: '.shot-editor-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },

@@ -1,11 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ABOUT_TEXT } from '@app/specs/help.spec';
 import { UPDATE_BAR_LABELS, UPDATE_PALETTE_LABELS, UPDATE_PALETTE_MESSAGES, type UpdateState } from '@app/specs/update-client.spec';
+// Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
+import type { ReleaseNote } from '@app/specs/whats-new.schema';
+import { requestHelpSheet } from '../help-palette';
 import { updateActions, useUpdateSnapshot } from '../hooks/useUpdate';
-import { FrostAppIcon } from '../icons';
+import { CopyIcon, FrostAppIcon } from '../icons';
+import { ipc } from '../ipc';
 import { updateBarView } from '../update-view';
-import { HelpSheetFrame, useHelpSheet, type HelpSheetProps } from './ShortcutsView';
+import { HelpSheetFrame, helpActions, useHelpSheet, type HelpSheetProps } from './ShortcutsView';
+import { isReaderNote, ReleaseItem, releaseDay, releaseYear } from './WhatsNewView';
 
-// specs/engine-updates.feature.md. Reuse the Update Notice's verified state and actions.
+// specs/engine-updates.feature.md, specs/help.feature.md (About frost). Reuse the Update Notice's
+// verified state and actions, and What's New's bundled notes.
 export function AboutSheet(props: HelpSheetProps) {
   const { open, focusSeq, close } = useHelpSheet('about', props);
   if (!open) return null;
@@ -16,12 +23,70 @@ export function AboutSheet(props: HelpSheetProps) {
   );
 }
 
+/** The version, engine versions and a way to copy them, as one card. */
+function VersionCard({ versions }: { readonly versions: { readonly frost: string; readonly Chromium: string; readonly Electron: string } }) {
+  const [note, setNote] = useState('');
+  // Main writes the clipboard, on this click: exactly the lines shown here (help.feature.md, Decisions).
+  const copy = async () => {
+    setNote('');
+    const body = Object.entries(versions).map((line) => line.join(' ')).join('\n');
+    const result = await ipc.help.feedback.mutate({ action: 'copy-body', body }).catch(() => 'failed' as const);
+    setNote(result === 'copied' ? ABOUT_TEXT.copied : ABOUT_TEXT.copyFailed);
+  };
+  return (
+    <section className="about-card" aria-labelledby="about-name">
+      <FrostAppIcon className="about-mark" />
+      <h2 className="about-name" id="about-name">frost</h2>
+      <p>Version {versions.frost}</p>
+      <dl className="about-versions">
+        <div><dt>Chromium</dt><dd>{versions.Chromium}</dd></div>
+        <div><dt>Electron</dt><dd>{versions.Electron}</dd></div>
+      </dl>
+      <button type="button" className="panel-button" onClick={() => void copy()}>
+        <CopyIcon />{ABOUT_TEXT.copy}
+      </button>
+      <p className="about-copied" role="status" data-testid="about-copy-status">{note}</p>
+    </section>
+  );
+}
+
+/** An item's first sentence: What's New has the rest. */
+function firstSentence(item: ReleaseNote['items'][number]): ReleaseNote['items'][number] {
+  const cut = (text: string) => text.split(/(?<=[.!?])\s/)[0]!;
+  return typeof item === 'string' ? cut(item) : { ...item, text: cut(item.text) };
+}
+
+function InThisVersion({ release }: { readonly release: ReleaseNote }) {
+  return (
+    <section className="about-changes" data-testid="about-changes" aria-labelledby="about-changes-title">
+      <p className="about-eyebrow">{ABOUT_TEXT.inThisVersion} · <time dateTime={release.date}>{releaseDay(release)}, {releaseYear(release)}</time></p>
+      <h2 className="about-heading" id="about-changes-title"><bdi dir="auto">{release.title}</bdi></h2>
+      <ul>
+        {release.items.filter((item) => !isReaderNote(item)).slice(0, 3).map((item, i) => <li key={i}><ReleaseItem item={firstSentence(item)} /></li>)}
+      </ul>
+      <button type="button" className="help-link" onClick={() => requestHelpSheet('whats-new')}>{ABOUT_TEXT.everything}</button>
+    </section>
+  );
+}
+
 export function AboutContent() {
   const state = useUpdateSnapshot();
+  // `undefined` until main answers; `null`: no bundled notes.
+  const [releases, setReleases] = useState<readonly ReleaseNote[] | null>();
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  if (!state) return <p className="help-note" role="status">Loading version information…</p>;
+  useEffect(() => {
+    let live = true;
+    void helpActions.whatsNew().then((answer) => {
+      if (live) setReleases(answer?.releases ?? null);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!state || releases === undefined) return <p className="help-note" role="status">Loading version information…</p>;
+  const release = releases?.find(({ version }) => version === state.currentVersion);
   const view = updateBarView(state);
   const status = state.status.kind;
   const disabled = status === 'disabled';
@@ -45,53 +110,59 @@ export function AboutContent() {
       : { label: UPDATE_PALETTE_LABELS.check, run: updateActions.check };
   return (
     <div className="about-content">
-      <div className="about-product">
-        <FrostAppIcon className="about-mark" />
-        <div>
-          <h2 className="start-wordmark">frost</h2>
-          <span>Version {state.currentVersion}</span>
+      <div className="about-columns">
+        <VersionCard versions={{ frost: state.currentVersion, Chromium: state.chromiumVersion, Electron: state.electronVersion }} />
+        <div className="about-details">
+          {release ? <InThisVersion release={release} /> : null}
+          <section className="about-updates" aria-labelledby="about-updates-title">
+            <div className="about-updates-row">
+              <div>
+                <h2 className="about-heading" id="about-updates-title">Updates</h2>
+                <p role="status">{failure ?? message}</p>
+              </div>
+              <div className="update-actions">
+                <button type="button" className="update-button update-primary" disabled={disabled}
+                  aria-disabled={busy || status === 'checking' || status === 'downloading'}
+                  onClick={() => {
+                    if (status !== 'checking' && status !== 'downloading') void act(primary.run, 'Couldn’t complete the update action.');
+                  }}>
+                  {primary.label}
+                </button>
+                {view.kind === 'available' && view.canSkip && (
+                  <button type="button" className="update-button" data-testid="update-skip" disabled={busy}
+                    onClick={() => void act(updateActions.skip, 'Couldn’t skip this version.')}>
+                    {UPDATE_BAR_LABELS.skip}
+                  </button>
+                )}
+                {view.kind === 'available' && view.notes && (
+                  <button type="button" className="update-button update-quiet" data-testid="update-notes-toggle"
+                    aria-expanded={notesFor === view.version} aria-controls="update-notes"
+                    onClick={() => setNotesFor(notesFor === view.version ? null : view.version)}>
+                    {notesFor === view.version ? UPDATE_BAR_LABELS.hideReleaseNotes : UPDATE_BAR_LABELS.releaseNotes}
+                  </button>
+                )}
+              </div>
+            </div>
+            {view.kind === 'available' && view.requiredText && <p>{view.requiredText}</p>}
+            {state.lastCheckedAt && <p>Last checked {new Date(state.lastCheckedAt).toLocaleString()}</p>}
+            {view.kind === 'available' && view.notes && notesFor === view.version && (
+              <pre className="update-notes" id="update-notes" data-testid="update-notes">{view.notes}</pre>
+            )}
+            {!disabled && (
+              <label className="about-automatic">
+                <input type="checkbox" checked={state.checks === 'on'} disabled={busy}
+                  onChange={() => void act(() => updateActions.setChecks(state.checks === 'on' ? 'off' : 'on'), UPDATE_PALETTE_MESSAGES.settingFailed)} />
+                {state.canStage ? 'Automatically check for updates and prepare them for the next restart' : 'Automatically check for updates'}
+              </label>
+            )}
+          </section>
         </div>
       </div>
-      <dl className="about-versions">
-        <dt>Chromium</dt><dd>{state.chromiumVersion}</dd>
-        <dt>Electron</dt><dd>{state.electronVersion}</dd>
-      </dl>
-      <h2 className="about-heading">Updates</h2>
-      <p className="help-note" role="status">{failure ?? message}</p>
-      {view.kind === 'available' && view.requiredText && <p className="help-note">{view.requiredText}</p>}
-      {state.lastCheckedAt && <p className="help-note">Last checked {new Date(state.lastCheckedAt).toLocaleString()}</p>}
-      <div className="update-actions">
-        <button type="button" className="update-button update-primary" disabled={disabled}
-          aria-disabled={busy || status === 'checking' || status === 'downloading'}
-          onClick={() => {
-            if (status !== 'checking' && status !== 'downloading') void act(primary.run, 'Couldn’t complete the update action.');
-          }}>
-          {primary.label}
-        </button>
-        {view.kind === 'available' && view.canSkip && (
-          <button type="button" className="update-button" data-testid="update-skip" disabled={busy}
-            onClick={() => void act(updateActions.skip, 'Couldn’t skip this version.')}>
-            {UPDATE_BAR_LABELS.skip}
-          </button>
-        )}
-        {view.kind === 'available' && view.notes && (
-          <button type="button" className="update-button update-quiet" data-testid="update-notes-toggle"
-            aria-expanded={notesFor === view.version} aria-controls="update-notes"
-            onClick={() => setNotesFor(notesFor === view.version ? null : view.version)}>
-            {notesFor === view.version ? UPDATE_BAR_LABELS.hideReleaseNotes : UPDATE_BAR_LABELS.releaseNotes}
-          </button>
-        )}
-      </div>
-      {view.kind === 'available' && view.notes && notesFor === view.version && (
-        <pre className="update-notes" id="update-notes" data-testid="update-notes">{view.notes}</pre>
-      )}
-      {!disabled && (
-        <label className="about-automatic">
-          <input type="checkbox" checked={state.checks === 'on'} disabled={busy}
-            onChange={() => void act(() => updateActions.setChecks(state.checks === 'on' ? 'off' : 'on'), UPDATE_PALETTE_MESSAGES.settingFailed)} />
-          {state.canStage ? 'Automatically check for updates and prepare them for the next restart' : 'Automatically check for updates'}
-        </label>
-      )}
+      <footer className="about-help">
+        <p>{ABOUT_TEXT.help}</p>
+        <button type="button" className="panel-button" onClick={() => requestHelpSheet('diagnostics')}>Export diagnostics…</button>
+        <button type="button" className="panel-button" onClick={() => requestHelpSheet('feedback')}>Send feedback</button>
+      </footer>
     </div>
   );
 }

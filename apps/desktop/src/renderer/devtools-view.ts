@@ -7,12 +7,17 @@ import {
   DEVTOOLS_WATCH_BACKOFF_MS,
   ISSUE_FALLBACK_PANEL,
   NETWORK_SEARCH_MAX_CHARS,
+  NETWORK_RESOURCE_TYPES,
+  type ConsoleEntry,
+  type ConsoleLevel,
+  type CookieView,
   type DevtoolsTabId,
   type IssueSortKey,
   type NetworkEntry,
   type NetworkLogAnswer,
   type NetworkTypeFilter,
   type RobotsVerdict,
+  type StorageAnswer,
 } from '@app/specs/devtools.spec';
 import { formatBytes as seoFormatBytes } from '@app/seo-core';
 import { SEO_CATEGORY_LABELS, type SeoCategory } from '@app/specs/seo-rules.spec';
@@ -139,6 +144,13 @@ export function filterNetwork<T extends Pick<NetworkEntry, 'type' | 'thirdParty'
   );
 }
 
+/** All, then each type in the log with its count over the whole log, in the spec's order; `chosen` stays though none is left. */
+export function networkTypes(entries: readonly Pick<NetworkEntry, 'type'>[], chosen: NetworkTypeFilter): readonly { readonly type: NetworkTypeFilter; readonly count: number }[] {
+  const counts = new Map<NetworkTypeFilter, number>();
+  for (const entry of entries) counts.set(entry.type, (counts.get(entry.type) ?? 0) + 1);
+  return [{ type: 'all', count: entries.length }, ...NETWORK_RESOURCE_TYPES.filter((type) => counts.has(type) || type === chosen).map((type) => ({ type, count: counts.get(type) ?? 0 }))];
+}
+
 /** The waterfall's SVG user space: `0 … WATERFALL_WIDTH` across. */
 export const WATERFALL_WIDTH = 1_000;
 /** The narrowest bar drawn (a request that took no time is still seen). */
@@ -187,6 +199,14 @@ export function statusLabel(entry: Pick<NetworkEntry, 'state' | 'status' | 'erro
   return String(entry.status);
 }
 
+/** A request's status mark: a redirect is a warning (it costs a hop), a request still pending is not checked, whatever its status. */
+export function requestMark(entry: Pick<NetworkEntry, 'state' | 'status'>): 'pass' | 'warning' | 'error' | 'unchecked' {
+  if (entry.state === 'pending') return 'unchecked';
+  if (isFailed(entry)) return 'error';
+  if (entry.state === 'redirected') return 'warning';
+  return entry.status === null ? 'unchecked' : 'pass';
+}
+
 export const ROBOTS_VERDICT_LABELS: Readonly<Record<RobotsVerdict, string>> = {
   allowed: 'Allowed',
   blocked: 'Blocked',
@@ -195,7 +215,35 @@ export const ROBOTS_VERDICT_LABELS: Readonly<Record<RobotsVerdict, string>> = {
   'not-checked': '—',
 };
 
-/** The last path segment (or host) of a URL, for the Name column; the whole text when it does not parse. */
+/** A page's host, to compare a request's with; `''` when the address does not parse. */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * A request's name in the Network list: its host when that is not `pageHost`, the folder its path is
+ * in, and the path's last part (its trailing slash included) with the query. What is not a web address
+ * is its own name.
+ */
+export function requestName(url: string, pageHost: string): { readonly host: string; readonly folder: string; readonly name: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { host: '', folder: '', name: url };
+  }
+  if (parsed.host === '') return { host: '', folder: '', name: url };
+  const path = parsed.pathname;
+  // The slash before the last part; the root path has none before it.
+  const cut = path === '/' ? 0 : path.lastIndexOf('/', path.length - 2) + 1;
+  return { host: parsed.host === pageHost ? '' : parsed.host, folder: path.slice(0, cut), name: `${path.slice(cut)}${parsed.search}` };
+}
+
+/** The last path segment (or host) of a URL, for the Console's Source column; the whole text when it does not parse. */
 export function shortName(url: string): string {
   try {
     const parsed = new URL(url);
@@ -207,7 +255,35 @@ export function shortName(url: string): string {
   }
 }
 
+// ---- Console -----------------------------------------------------------------------------------
+
+/** The Console's levels as it lists them: the worst first. */
+export const CONSOLE_LEVELS_WORST_FIRST = ['error', 'warning', 'info', 'debug'] as const satisfies readonly ConsoleLevel[];
+
+/** The messages by level, the worst first; within a level the page's order. */
+export function worstFirst<T extends Pick<ConsoleEntry, 'level'>>(entries: readonly T[]): T[] {
+  return CONSOLE_LEVELS_WORST_FIRST.flatMap((level) => entries.filter((entry) => entry.level === level));
+}
+
 // ---- Storage -----------------------------------------------------------------------------------
+
+type ReadyStorage = Extract<StorageAnswer, { status: 'ready' }>;
+
+/** The Storage tab's answer in a few words: what is known to be stored; nothing only when all three kinds were read and are empty. */
+export function storageSummary({ cookieTotal, webStorage }: Pick<ReadyStorage, 'cookieTotal' | 'webStorage'>): string {
+  const areas = webStorage === null ? [] : [webStorage.local, webStorage.session];
+  const read = areas.flatMap((area) => (area.status === 'ready' ? [area.total] : []));
+  const keys = read.reduce((sum, total) => sum + total, 0);
+  if (cookieTotal === 0 && keys === 0 && read.length === 2) return 'Nothing stored';
+  const cookies = cookieTotal === 0 ? 'No cookies' : cookieTotal === 1 ? '1 cookie' : `${cookieTotal} cookies`;
+  return read.length === 0 ? cookies : `${cookies}, ${keys === 1 ? '1 key' : `${keys} keys`}`;
+}
+
+/** A cookie's flags in one text; an unset SameSite is not named. */
+export function cookieFlags(cookie: Pick<CookieView, 'httpOnly' | 'secure' | 'sameSite'>): string {
+  const sameSite = { unspecified: null, no_restriction: 'SameSite None', lax: 'SameSite Lax', strict: 'SameSite Strict' }[cookie.sameSite];
+  return [cookie.httpOnly ? 'HttpOnly' : null, cookie.secure ? 'Secure' : null, sameSite].filter((flag) => flag !== null).join(', ') || '—';
+}
 
 /** A cookie's expiry as text: `Session`, or the date and time in ISO form (UTC). */
 export function formatExpiry(expires: number | null): string {

@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import {
   ACTIVE_TAB_MIN_WIDTH_PX,
+  ADDRESS_AUDIT,
   ADDRESS_MAX_WIDTH_PX,
   ADDRESS_MIN_WIDTH_PX,
   CHROME_MIN_CONTENT_WIDTH_PX,
@@ -502,8 +503,7 @@ test('chrome-row-holds-address-and-tools', async () => {
       // inside the address bar.
       tabsInRow: el.querySelectorAll('[role="tablist"], [role="tab"], [data-testid="new-tab"]').length,
       controlInAddress: el.querySelector('.address > [data-testid="render-control"]') !== null,
-      // The address bar centred in the room between the two groups (its auto margins), and those groups'
-      // fixed --space-6 margins plus the row's gap on either side of it.
+      // The address bar right after the navigation, and the toggles' fixed --space-6 margin plus the row's gap after it.
       address: { width: address.width, before: address.left - el.querySelector('.nav-buttons')!.getBoundingClientRect().right, after: el.querySelector('.chrome-tools')!.getBoundingClientRect().left - address.right },
       bands: ['.prompt-slot', '.find-slot', '.page-sheet'].map(below),
       bottom: box.bottom,
@@ -517,16 +517,15 @@ test('chrome-row-holds-address-and-tools', async () => {
   expect(facts.tabsInRow).toBe(0);
   expect(facts.controlInAddress).toBe(true);
   expect(facts.address.width).toBeLessThanOrEqual(ADDRESS_MAX_WIDTH_PX + 0.5);
-  expect(facts.address.before).toBeGreaterThanOrEqual(24 + 4 - 0.5);
+  expect(facts.address.before).toBeCloseTo(4, 0);
   expect(facts.address.after).toBeGreaterThanOrEqual(24 + 4 - 0.5);
-  expect(Math.abs(facts.address.before - facts.address.after)).toBeLessThanOrEqual(1);
   for (const top of facts.bands) expect(top).toBeGreaterThanOrEqual(facts.bottom);
 });
 
 test('page-header-heads-the-page-sheet', async () => {
   await go(`${site.origin}/a`);
   await expect(activeTab()).toHaveAttribute('title', 'Page A');
-  const facts = await header().evaluate((el, [ids, lip]) => {
+  const facts = await header().evaluate((el, ids) => {
     const box = el.getBoundingClientRect();
     const sheet = el.closest('.page-sheet')!.getBoundingClientRect();
     const controls = ids.map((id) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`));
@@ -539,10 +538,10 @@ test('page-header-heads-the-page-sheet', async () => {
       height: box.height,
       found: controls.map((c) => c !== null),
       inOrder: controls.every((c, i) => i === 0 || (controls[i - 1]!.compareDocumentPosition(c!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
-      // New tab centred in the header; the tablist from the header's top down over the frame's lip under it.
-      offCentre: controls.map((c, i) => {
-        const r = c!.getBoundingClientRect();
-        return Math.abs(r.top + r.height / 2 - (box.top + (box.height + (i === 0 ? lip : 0)) / 2));
+      // The tabs and New tab centred in the header; the tablist from the header's top down over the frame's lip under it.
+      offCentre: [el.querySelector('.tab')!, controls[1]!].map((c) => {
+        const r = c.getBoundingClientRect();
+        return Math.abs(r.top + r.height / 2 - (box.top + box.height / 2));
       }),
       list: [list.getBoundingClientRect().top - box.top, list.getBoundingClientRect().bottom - box.bottom],
       // New tab right after the tablist, not inside it, and the header's last child: nothing else is in the header.
@@ -555,7 +554,7 @@ test('page-header-heads-the-page-sheet', async () => {
       area: { top: area.top - box.bottom, left: area.left - sheet.left, right: sheet.right - area.right, bottom: sheet.bottom - area.bottom },
       areaTop: area.top,
     };
-  }, [[...PAGE_HEADER], PAGE_FRAME.lip.px] as const);
+  }, [...PAGE_HEADER]);
   expect(facts.first).toBe(true);
   expect(facts.atTop).toEqual([0, 0, 0]);
   expect(facts.height).toBe(PAGE_HEADER_HEIGHT_PX);
@@ -573,6 +572,72 @@ test('page-header-heads-the-page-sheet', async () => {
   await expect
     .poll(() => app.evaluate(({ BrowserWindow }) => (BrowserWindow.getAllWindows()[0]!.contentView.children[0] as Electron.WebContentsView).getBounds().y))
     .toBe(Math.round(facts.areaTop));
+});
+
+test('address-bar-starts-with-the-page', async () => {
+  const sidebar = page.getByTestId('seo-sidebar');
+  const wasOpen = (await sidebar.getAttribute('data-open')) === 'true';
+  /** The address bar's start against the page sheet's. */
+  const starts = () =>
+    page.evaluate(() => {
+      const left = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().left;
+      return Math.round(left('.address') - left('.page-sheet'));
+    });
+  try {
+    if (!wasOpen) await page.getByTestId('seo-toggle').click();
+    await expect(sidebar).toHaveAttribute('data-open', 'true');
+    await expect.poll(starts).toBe(0);
+    // It follows the sheet's separator.
+    const separator = page.getByTestId('seo-resize');
+    const before = await page.evaluate(() => document.querySelector('.page-sheet')!.getBoundingClientRect().left);
+    await separator.focus();
+    await separator.press('ArrowRight');
+    await expect.poll(() => page.evaluate(() => document.querySelector('.page-sheet')!.getBoundingClientRect().left)).toBeGreaterThan(before);
+    await expect.poll(starts).toBe(0);
+    await separator.press('ArrowLeft');
+    // And the SEO Rail, to its icons and back to its names (a window too narrow for them shows icons already).
+    if ((await sidebar.getAttribute('data-rail')) === 'names') {
+      for (const shown of ['icons', 'names']) {
+        await page.getByTestId('seo-rail-names').click();
+        await expect(sidebar).toHaveAttribute('data-rail', shown);
+        await expect.poll(starts).toBe(0);
+      }
+    }
+    // Closed, the address bar comes right after the tools.
+    await page.getByTestId('seo-toggle').click();
+    await expect(sidebar).toHaveAttribute('data-open', 'false');
+    await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('.address')!.getBoundingClientRect().left - document.querySelector('[data-testid="reload"]')!.getBoundingClientRect().right))).toBe(12);
+  } finally {
+    if (((await sidebar.getAttribute('data-open')) === 'true') !== wasOpen) await page.getByTestId('seo-toggle').click();
+  }
+});
+
+test('audit-result-follows-the-page', async () => {
+  await go(`${site.origin}/a`);
+  const pill = page.getByTestId(ADDRESS_AUDIT);
+  await expect(pill).toBeVisible();
+  // The same number in the address bar, on the tab and in the status bar.
+  const count = Number.parseInt((await pill.textContent()) ?? '', 10);
+  expect(count).toBeGreaterThan(0);
+  await expect(page.locator(".tab[data-active='true'] .tab-audit")).toHaveText(String(count));
+  // (The status bar shows the page's groups once it has loaded.)
+  await expect.poll(() => page.getByTestId('status-finding').evaluateAll((items) => items.reduce((sum, item) => sum + Number.parseInt(item.textContent ?? '', 10), 0))).toBe(count);
+  // It opens the SEO Sheet on Overview.
+  const sidebar = page.getByTestId('seo-sidebar');
+  if ((await sidebar.getAttribute('data-open')) === 'true') await page.getByTestId('seo-toggle').click();
+  await expect(sidebar).toHaveAttribute('data-open', 'false');
+  await pill.click();
+  await expect(sidebar).toHaveAttribute('data-open', 'true');
+  await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', 'overview');
+  await page.getByTestId('seo-toggle').click();
+  // The next page has none until its own audit; an empty tab has none at all, and the first keeps its own.
+  await page.getByTestId('new-tab').click();
+  await expect(pill).toHaveCount(0);
+  await expect(page.getByTestId('status-audit')).toHaveCount(0);
+  await expect(page.locator(".tab:not([data-active='true']) .tab-audit")).toHaveText(String(count));
+  // Its × takes the result's place under the pointer.
+  await page.locator(".tab:not([data-active='true'])").hover();
+  await expect(page.locator(".tab:not([data-active='true']) .tab-audit")).toBeHidden();
 });
 
 test('minimal-tabs', async () => {
@@ -611,13 +676,15 @@ test('chrome-row-tab-order', async () => {
   await expect(page.getByTestId('forward')).toBeEnabled();
   await expect(page.getByTestId('reload')).toBeEnabled();
 
-  // The chrome row: Tab from the SEO Sheet toggle walks CHROME_ROW, Shift+Tab walks it back.
+  // The chrome row: Tab from the SEO Sheet toggle walks CHROME_ROW, with the page's audit result after the address, Shift+Tab walks it back.
+  await expect(page.getByTestId(ADDRESS_AUDIT)).toBeVisible();
+  const stops = CHROME_ROW.flatMap((id) => (id === 'address' ? [id, ADDRESS_AUDIT] : [id]));
   await page.getByTestId(CHROME_ROW[0]).focus();
-  for (const id of CHROME_ROW.slice(1)) {
+  for (const id of stops.slice(1)) {
     await page.keyboard.press('Tab');
     await expect(page.getByTestId(id), `Tab to ${id}`).toBeFocused();
   }
-  for (const id of CHROME_ROW.slice(0, -1).reverse()) {
+  for (const id of stops.slice(0, -1).reverse()) {
     await page.keyboard.press('Shift+Tab');
     await expect(page.getByTestId(id), `Shift+Tab to ${id}`).toBeFocused();
   }
@@ -1193,7 +1260,7 @@ test('narrow-row-keeps-the-address-readable', async () => {
     expect(row.inside).toBe(true);
     for (const tool of row.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
   });
-  // At the window's minimum it has more; at the default width it is at its most, centred between the groups.
+  // At the window's minimum it has more; at the default width it is at its most.
   await withRowWidth(CHROME_MIN_CONTENT_WIDTH_PX, async () => {
     expect((await addressFacts()).address).toBeGreaterThan(ADDRESS_MIN_WIDTH_PX);
   });
@@ -1209,9 +1276,9 @@ test('below-the-minimum-the-address-bar-gives-way', async () => {
     for (const tool of facts.tools) expect([tool.width, tool.height], tool.id).toEqual([34, 34]);
     expect(facts.address).toBeLessThan(ADDRESS_MIN_WIDTH_PX);
   });
-  // The address bar down to 24px (more than its padding and border, 17px): the tools stay whole down to the row's fixed part and that.
+  // The address bar down to 24px (more than its padding and border, 10px): the tools stay whole down to the row's fixed part and that.
   const narrowest = CHROME_ROW_FIXED_PX + 24;
-  expect(narrowest).toBe(324);
+  expect(narrowest).toBe(328);
   await withRowWidth(narrowest, async () => {
     const facts = await rowFacts();
     for (const tool of facts.tools) expect(tool.inside, tool.id).toBe(true);
