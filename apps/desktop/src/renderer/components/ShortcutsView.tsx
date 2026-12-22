@@ -126,8 +126,7 @@ export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, c
     (initial ?? sheet.current?.querySelector<HTMLElement>(`#${titleId}`))?.focus();
   }, [focusSeq, titleId]);
   // Closed with focus inside: the sheet's nodes are gone, so focus fell to the body. Checked once this
-  // commit's effects ran: a sheet that replaced this one has focused itself by then (React runs this
-  // cleanup before the new sheet's mount effect), and keeps focus.
+  // commit's effects ran: a sheet that replaced this one has focused itself by then, and keeps focus.
   useEffect(
     () => () => {
       queueMicrotask(() => {
