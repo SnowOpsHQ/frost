@@ -425,6 +425,8 @@ export const UPDATE_PALETTE_MESSAGES = {
   upToDate: 'frost is up to date',
   checking: 'Checking for updates…',
   busy: 'An update is already downloading or downloaded',
+  /** `UPDATE_SCHEDULE.manualMinIntervalMs`: nothing was asked, and the last check left nothing to report. */
+  recent: 'Not checked: frost asked less than a minute ago',
   failed: 'The update check could not run',
   checksOff: 'Automatic update checks are off',
   checksOn: 'Automatic update checks are on',
