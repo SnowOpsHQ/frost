@@ -64,7 +64,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   its own rule.
 - **Cut mark** (`CutText`, `.cut-lost`). A text whose end a search result drops: the words that show, then
   the dropped ones marked on `--warn-soft`, with a rule where the cut falls (On-Page) or struck through
-  (`struck`, Content's preview), and "Not shown:" before them for assistive technology. `cutWords` splits the
+  (`struck`, Content's preview), and "Not shown:" before them for assistive technology alone: it cannot be
+  selected (`.cut-said`), so a copy holds the page's own words and nothing else. `cutWords` splits the
   text where frost's own measure cut it.
 - **Verdict** (`.sheet-verdict`, `data-tone` `ok`, `warning` or `error`): a pill of one or two words at the right
   of a field's name.
@@ -97,6 +98,15 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
 - **Scenario: result-strip** — one tab stop; the arrows, Home and End move along it; each mark names its
   check and result; a click picks it; without `onPick` it is one named image.
 - **Scenario: result-marks-differ-without-colour** — in both strips and the legend, no two statuses share a
+- **Scenario: sections-stay-as-the-reader-left-them** (`seo-sheet-state.test.ts`) — On-Page's rows keep their
+  state over a visit to another panel, whose button is in view and focused on return, and over an audit; another
+  page starts anew.
+- **Scenario: an-audit-keeps-the-focus** (`seo-sheet-state.test.ts`) — the Audit button keeps the focus while it
+  is busy and runs nothing more; a panel's focused control, or Retry, hands it over; focus elsewhere stays.
+- **Scenario: show-on-page-keeps-the-focus-when-the-image-is-gone** (`seo-sheet-state.test.ts`) — Overview's
+  "Show on page" becomes "Check the page again" in place.
+- **Scenario: cut-text-copies-as-the-page-wrote-it** (e2e `seo-content.e2e.ts`) — the title and description
+  copied from Content's previews and from On-Page are the page's text, without "Not shown:".
   height and a fill; a pass is a bar 4px high.
 
 The row card is covered where it is used (`settings-history`, e2e `settings-fits-default-and-narrow`).

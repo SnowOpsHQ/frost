@@ -59,7 +59,8 @@ export function CutText({ kept, lost, struck }: { readonly kept: string; readonl
     <>
       {kept}
       {gap}
-      <span className="visually-hidden">Not shown: </span>
+      {/* Not the page's: `.cut-said` keeps it out of what the reader selects and copies. */}
+      <span className="visually-hidden cut-said">Not shown: </span>
       {struck ? <s className="cut-lost">{words}</s> : <mark className="cut-lost">{words}</mark>}
     </>
   );

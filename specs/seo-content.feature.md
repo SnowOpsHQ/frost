@@ -209,7 +209,7 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
   opens on Preview; On-Page's "Open Content" opens it on Phrases, and "Set target query…" on Query. The AI
   checks' row and "Local notes and drafts" stay under every view.
 - **The words a result drops stay in the preview**, struck through on `--warn-soft` and said to assistive
-  technology ("Not shown:"), under a line saying on which device they do not show. One device shows at a
+  technology ("Not shown:", which no copy holds), under a line saying on which device they do not show. One device shows at a
   time (the one that cuts the description first), or both.
 - **One ruler per text.** The description's shows its width against the mobile and the desktop limit, the
   title's against its one limit, on the same scale. Limits are approximate, and the panel says so.

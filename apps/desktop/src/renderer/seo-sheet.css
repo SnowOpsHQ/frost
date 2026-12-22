@@ -322,6 +322,11 @@
   color: var(--warn-ink);
 }
 
+/* frost's own words in the page's text: said, never selected or copied. */
+.cut-said {
+  user-select: none;
+}
+
 s.cut-lost {
   border-inline-start: 0;
   border-radius: var(--r-xs);
