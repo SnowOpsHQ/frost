@@ -74,21 +74,22 @@ describe('main window', () => {
   test('window-has-a-minimum-content-width', () => {
     const tokens = readFileSync(fileURLToPath(new URL('../../renderer/tokens.css', import.meta.url)), 'utf8');
     const px = (name: string) => Number(tokens.match(new RegExp(`${name}:\\s*(\\d+)px;`))![1]);
-    const [space1, space4, space6, control, chip] = [px('--space-1'), px('--space-4'), px('--space-6'), px('--h-control'), px('--h-chip')];
-    expect([space1, space4, space6, control, chip]).toEqual([4, 12, 24, 34, 28]);
+    const [space1, space3, space4, space6, control, chip] = [px('--space-1'), px('--space-3'), px('--space-4'), px('--space-6'), px('--h-control'), px('--h-chip')];
+    expect([space1, space3, space4, space6, control, chip]).toEqual([4, 8, 12, 24, 34, 28]);
     // The chrome row's fixed part, its tools counted from CHROME_ROW (all but the address bar and the render
     // control inside it, which ADDRESS_MIN_WIDTH_PX counts): its padding,
-    // the tools, a gap between each two of them but across the address bar, where it is one on either side
-    // (so as many gaps as tools), and the two groups' --space-6 margins. A new tool raises it, or this goes red.
+    // the tools, a gap between each two of a group and one on either side of the address bar (one less than the
+    // tools), a --space-6 between the navigation's two groups and one before the Agent Panel toggle, and the
+    // navigation's --space-3 end. A new tool raises it, or this goes red.
     const tools = CHROME_ROW.filter((id) => id !== 'address' && id !== 'render-control').length;
     expect(tools).toBe(6);
-    const fixed = 2 * space4 + tools * control + tools * space1 + 2 * space6;
+    const fixed = 2 * space4 + tools * control + (tools - 1) * space1 + 2 * space6 + space3;
     expect(fixed).toBe(CHROME_ROW_FIXED_PX);
     expect(CHROME_ROW_MIN_FIT_PX).toBe(CHROME_ROW_FIXED_PX + ADDRESS_MIN_WIDTH_PX);
-    expect([CHROME_ROW_FIXED_PX, CHROME_ROW_MIN_FIT_PX]).toEqual([300, 552]);
+    expect([CHROME_ROW_FIXED_PX, CHROME_ROW_MIN_FIT_PX]).toEqual([304, 599]);
     // The row with the address bar at its minimum fits the window's minimum, which keeps the narrow window's layout.
     expect(CHROME_ROW_MIN_FIT_PX).toBeLessThanOrEqual(CHROME_MIN_CONTENT_WIDTH_PX);
-    expect(CHROME_MIN_CONTENT_WIDTH_PX - CHROME_ROW_FIXED_PX).toBe(364);
+    expect(CHROME_MIN_CONTENT_WIDTH_PX - CHROME_ROW_FIXED_PX).toBe(360);
     expect(CHROME_MIN_CONTENT_WIDTH_PX).toBe(664);
     // The page header's minimum fits the page sheet's (PAGE_MIN_WIDTH): its padding,
     // the active tab at its readable minimum with its focus ring's room, a gap,
@@ -96,7 +97,7 @@ describe('main window', () => {
     expect(PAGE_HEADER).toEqual(['tab-strip', 'new-tab']);
     const header = TAB_LAYOUT.listStart + space1 + (ACTIVE_TAB_MIN_WIDTH_PX + 2 * TAB_LAYOUT.listPadding.px) + space1 + chip;
     expect(header).toBe(PAGE_HEADER_LEAST_WIDTH_PX);
-    expect(header).toBe(186);
+    expect(header).toBe(170);
     expect(header).toBeLessThanOrEqual(PAGE_MIN_WIDTH);
     // The minimum counts the frame (the fake's is 16px wide): the content's minimum plus it; the height is kept.
     // On macOS and Windows the row also gives the window's controls their room (title-bar.spec.ts).

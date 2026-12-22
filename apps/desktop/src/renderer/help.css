@@ -119,10 +119,66 @@
 
 /* ---- Keyboard shortcuts ---- */
 
+/* Beside a field the title takes its own width; the field gives way first. */
+.help-title:has(+ .shortcuts-find) {
+  flex-basis: auto;
+}
+
+.shortcuts-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 0 1000 236px;
+  min-width: 140px;
+  height: var(--h-control);
+  padding: 0 calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-subtle);
+  color: var(--text-faint);
+  cursor: text;
+}
+
+.shortcuts-find:focus-within {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.shortcuts-find .icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.shortcuts-find input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  text-overflow: ellipsis;
+  background: transparent;
+  color: var(--text);
+  font: var(--text-body);
+  user-select: text;
+}
+
+.shortcuts-find input::placeholder {
+  color: var(--text-faint);
+}
+
+/* Columns, not a grid: a short group leaves no gap beside a long one. Reading order runs down each. */
 .shortcuts-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: var(--space-5) var(--space-7);
+  columns: 2 300px;
+  column-gap: var(--space-6);
+  font: var(--text-body);
+}
+
+.shortcuts-group {
+  break-inside: avoid;
+  padding-bottom: var(--space-5);
 }
 
 .shortcuts-group-title {
@@ -133,44 +189,34 @@
   text-transform: uppercase;
 }
 
-.shortcuts-list {
-  margin: 0;
+.shortcuts-row.row-card-row {
+  gap: var(--space-1) var(--space-4);
+  padding: 3px var(--space-4);
 }
 
-.shortcuts-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: 5px 0;
-  border-bottom: 1px solid var(--divider);
-}
-
-/* A label stays on one line; the key hints beside it (wider in --text-mono) wrap instead. */
 .shortcuts-label {
   color: var(--text);
-  font: var(--text-body);
-  white-space: nowrap;
 }
 
-/* The type of the hints' "or", so its line box is theirs, not the body's (TEXT_TYPE_RULES). */
+.shortcuts-label .row-card-help {
+  display: block;
+}
+
+/* The type of the hints' "to", so its line box is theirs, not the body's (TEXT_TYPE_RULES). */
 .shortcuts-keys {
-  margin: 0;
+  margin: 0 0 0 auto;
   font: var(--text-small);
-  text-align: end;
+}
+
+.shortcuts-note {
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+  font: var(--text-small);
 }
 
 .help-keys {
   display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: baseline;
-  gap: var(--space-1);
-}
-
-.help-key {
-  display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-1);
 }
 
@@ -179,12 +225,16 @@
   font: var(--text-small);
 }
 
-/* Key hints: as the command palette's, --bg-surface with --e-ring in --text-mono. */
+/* One key's cap, at least as wide as it is high. */
 .help-kbd {
+  display: inline-grid;
+  place-content: center;
+  min-width: var(--h-badge);
+  min-height: 20px;
   padding: 0 calc(var(--space-2) - 1px);
   border: 1px solid transparent;
   border-radius: var(--r-xs);
-  background: var(--bg-surface);
+  background: var(--bg-subtle);
   box-shadow: var(--e-ring);
   color: var(--text);
   font: var(--text-mono);
@@ -325,29 +375,22 @@
   margin-top: var(--space-3);
 }
 
-.whats-new-highlight {
-  display: flex;
-  gap: 10px;
-  margin-inline-start: calc(-1 * var(--space-5));
-}
-
-.whats-new-items li + .whats-new-highlight {
-  margin-top: var(--space-4);
-}
-
-.whats-new-highlight strong {
+.whats-new-items strong,
+.whats-new-note strong {
   color: var(--text);
   font-weight: 500;
 }
 
-.whats-new-highlight .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  margin-top: 2px;
+/* For some readers only, so apart from the list of changes. */
+.whats-new-note {
+  margin: var(--space-4) 0 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  user-select: text;
 }
 
 .whats-new-link {
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
   min-height: var(--h-badge);
   font: var(--text-small);
   font-weight: 500;
@@ -358,7 +401,7 @@
   align-items: center;
   gap: var(--space-4);
   margin: 0;
-  padding-block: 30px 20px;
+  padding-block: var(--space-6) var(--space-3);
   color: var(--text-faint);
   font: var(--text-caps);
   letter-spacing: 0.06em;
@@ -372,8 +415,21 @@
   background: var(--divider);
 }
 
-.whats-new-changelog .whats-new-release:not(:last-child) {
-  padding-bottom: 30px;
+/* An earlier release is one 38px line (its --row) until it is opened. */
+.whats-new-changelog .whats-new-release {
+  --row: 38px;
+}
+
+.whats-new-changelog .whats-new-release::after {
+  top: calc(var(--row) / 2);
+}
+
+.whats-new-changelog .whats-new-release:last-child::before {
+  height: calc(var(--row) / 2);
+}
+
+.whats-new-release:has(> details[open]) {
+  padding-bottom: var(--space-5);
 }
 
 .whats-new-entry summary {
@@ -381,12 +437,35 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  min-height: var(--row);
   margin-inline-start: calc(-1 * var(--indent));
   padding-inline-start: var(--indent);
   border-radius: var(--r-sm);
   cursor: pointer;
-  font: var(--text-heading);
+  font: var(--text-body);
   font-weight: 500;
+}
+
+.whats-new-entry summary > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.whats-new-entry .whats-new-number {
+  min-width: 108px;
+}
+
+/* Centred on the row with its year, when it shows one. */
+.whats-new-entry .whats-new-meta time {
+  top: calc(var(--row) / 2);
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.whats-new-entry .whats-new-items {
+  margin-top: var(--space-2);
 }
 
 .whats-new-entry summary:hover {
@@ -395,11 +474,7 @@
 
 .whats-new-entry summary:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 5px;
-}
-
-.whats-new-entry .whats-new-meta {
-  margin-bottom: var(--space-1);
+  outline-offset: 0;
 }
 
 .whats-new-entry .icon {
@@ -430,21 +505,22 @@
     display: inline;
   }
 
+  /* The title goes under the version and date, which the mark lines up with. */
   .whats-new-entry summary {
-    font: var(--text-body);
-    font-weight: 500;
+    padding-block: var(--space-3);
   }
 
-  .whats-new-highlight {
-    gap: var(--space-2);
+  .whats-new-entry summary > span {
+    display: block;
   }
 
-  .whats-new-changelog h2 {
-    padding-block: var(--space-6) var(--space-5);
+  .whats-new-entry .whats-new-number {
+    min-width: 0;
   }
 
-  .whats-new-changelog .whats-new-release:not(:last-child) {
-    padding-bottom: var(--space-6);
+  .whats-new-entry .whats-new-meta time {
+    transform: none;
+    color: var(--text-faint);
   }
 }
 
@@ -506,55 +582,55 @@
   background: var(--bg-hover);
 }
 
-.explore-link[aria-pressed='true'] {
-  background: var(--accent-soft);
-}
-
 .explore-dismiss {
   color: var(--text-muted);
   font: var(--text-small);
 }
 
 .explore-button:focus-visible,
-.explore-link:focus-visible,
-.explore-tools summary:focus-visible {
+.explore-link:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 
-.explore-preview {
-  border-radius: var(--r-md);
-  background: var(--bg-subtle);
+/* The finding beside the page it is on, as the SEO Sheet and a page: two cards in a tray. */
+.explore {
+  container: explore / inline-size;
+  font: var(--text-body);
 }
 
-.explore-bar,
-.explore-actions,
+.explore-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 284px) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--r-lg);
+  background: var(--bg-window);
+}
+
+.explore-check,
+.explore-page {
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+}
+
 .explore-check {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.explore-bar {
-  font: var(--text-small);
-  color: var(--text-muted);
-}
-
-.explore-preview .explore-bar {
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
-  border-bottom: 1px solid var(--divider);
-}
-
-.explore-article {
-  display: grid;
+  flex-direction: column;
   gap: var(--space-5);
-  padding: var(--space-6);
+  padding: var(--space-5);
 }
 
-.explore-heading,
+.explore-result {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
 .explore-result h2 {
   display: flex;
   align-items: center;
@@ -563,200 +639,338 @@
   font: var(--text-heading);
 }
 
-.explore-article h3 {
-  font: var(--text-body);
-  font-weight: 600;
-}
-
-.explore-article h1 {
-  font: var(--text-display);
-  letter-spacing: -0.02em;
-}
-
-.explore-heading[data-highlighted='true'] {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--r-xs);
-}
-
-.explore-heading span {
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--r-xs);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-  color: var(--on-accent);
-  background: var(--accent);
-}
-
-.explore-article p,
-.explore-result p {
-  margin: var(--space-2) 0 0;
-  color: var(--text-muted);
-  font: var(--text-body);
-}
-
-.explore-check {
-  gap: var(--space-5);
-  padding: var(--space-6) 0;
-  border-bottom: 1px solid var(--divider);
-  margin-bottom: var(--space-4);
-}
-
-.explore-result {
-  flex: 1 1 300px;
-}
-
-.explore-result svg {
+.explore-result h2 .icon {
   flex: none;
-  color: var(--accent);
-}
-
-.explore-result .explore-success {
   color: var(--ok-ink);
 }
 
-.explore-tools summary {
-  cursor: pointer;
-  padding: var(--space-2);
-  border-radius: var(--r-sm);
-}
-
-.explore-footer {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+.explore-result p {
+  margin: auto 0 0;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--divider);
   color: var(--text-muted);
-  font: var(--text-small);
 }
 
-.explore-tools {
-  flex: 1 1 104px;
-}
-
-.explore-tools summary {
-  width: fit-content;
-  margin-left: auto;
-}
-
-.explore-actions {
-  justify-content: flex-end;
-}
-
-/* ---- Export Diagnostics (Phase 11 Task 12, specs/diagnostics.feature.md) ---- */
-
-.diagnostics-actions {
-  display: flex;
-  align-items: center;
+.explore-outline {
+  display: grid;
   gap: var(--space-4);
-  margin: 0 0 var(--space-4);
-}
-
-.diagnostics-actions .help-note {
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* Save…: a button as Settings' (an --h-control pill on --bg-surface with --e-raised). */
-.diagnostics-save {
-  height: var(--h-control);
-  padding: 0 15px;
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
-  font: var(--text-body);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-/* The state checks sit in :where(), so the hover adds no weight over the focus rule below. */
-.diagnostics-save:hover:where(:not(:disabled, [aria-disabled='true'])) {
-  box-shadow:
-    inset 0 0 0 var(--h-control) var(--bg-hover),
-    var(--e-raised);
-}
-
-/* Saving (aria-disabled, still focusable): shown by colour, not by fading, which would dim the ring. */
-.diagnostics-save:disabled,
-.diagnostics-save[aria-disabled='true'] {
-  color: var(--text-faint);
-  cursor: default;
-}
-
-/* Forced colours replace the colours that show it: GrayText marks it there (FORCED_COLOURS_BUSY). */
-@media (forced-colors: active) {
-  .diagnostics-save:disabled,
-  .diagnostics-save[aria-disabled='true'] {
-    border-color: GrayText;
-    color: GrayText;
-  }
-}
-
-/* After the hover: focused, it keeps its ring hovered and while it saves (aria-disabled stays focusable). */
-.diagnostics-save:focus-visible {
-  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-/* The report: code on --bg-subtle at --r-sm, in --text-mono; a transparent border forced colours draw. */
-.diagnostics-text {
-  margin: 0;
-  padding: var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: var(--bg-subtle);
-  color: var(--text);
-  font: var(--text-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-/* About frost shares the Help sheet frame and the Update Notice's action style. */
-.about-content {
-  max-width: 480px;
-  margin: var(--space-6) auto;
-  font: var(--text-body);
-}
-
-.about-product,
-.about-automatic {
+.explore-outline li {
   display: flex;
   align-items: center;
   gap: var(--space-3);
 }
 
-.about-product span,
-.about-versions dt {
+.explore-outline [data-level='2'] {
+  margin-inline-start: 18px;
+}
+
+.explore-outline [data-level='3'] {
+  margin-inline-start: 36px;
+}
+
+.explore-level {
+  flex: none;
+  padding: 2px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: var(--bg-active);
+  color: var(--text);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+}
+
+.explore-outline [data-missing] {
+  color: var(--warn-ink);
+}
+
+.explore-outline [data-missing] .explore-level {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+}
+
+.explore-page {
+  padding: var(--space-4);
+}
+
+.explore-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding-inline-start: var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+/* The transparent border holds the room the skipped heading's outline takes. */
+.explore-part {
+  padding: var(--space-3) calc(var(--space-4) - 2px);
+  border: 2px solid transparent;
+  border-radius: var(--r-sm);
+}
+
+.explore-part + .explore-part {
+  margin-top: var(--space-2);
+}
+
+.explore-part[data-skipped='true'] {
+  border-color: var(--warn);
+}
+
+.explore-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.explore-heading :is(h1, h2, h3) {
+  margin: 0;
+  font: var(--text-heading);
+}
+
+.explore-heading h1 {
+  font: var(--text-display);
+  letter-spacing: -0.02em;
+}
+
+.explore-mark {
+  margin-inline-start: auto;
+  padding: 2px var(--space-3);
+  border-radius: var(--r-pill);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+}
+
+.explore-part p {
+  margin: var(--space-1) 0 0;
   color: var(--text-muted);
 }
 
+.explore-footer,
+.explore-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.explore-footer {
+  justify-content: space-between;
+  margin-top: var(--space-5);
+}
+
+.explore-footer .panel-button {
+  padding-inline: calc(var(--space-5) - 1px);
+}
+
+.explore-tools .explore-link {
+  color: var(--text-muted);
+}
+
+@container explore (width < 580px) {
+  .explore-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Export Diagnostics (Phase 11 Task 12, specs/diagnostics.feature.md) ---- */
+
+/* The report scrolls in its own frame, so the bar under it never leaves; in a very low window the
+   report keeps 120px and the sheet scrolls. */
+.help-body:has(> .diagnostics-bar) {
+  display: flex;
+  flex-direction: column;
+}
+
+.diagnostics-text {
+  flex: 1 1 0;
+  min-height: 120px;
+  margin: 0;
+  padding: var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  box-shadow: var(--e-ring);
+  color: var(--text);
+  font: var(--text-mono);
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* A box that scrolls takes keyboard focus. */
+.diagnostics-text:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.diagnostics-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: auto;
+  padding-top: var(--space-5);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.diagnostics-bar > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.diagnostics-bar p {
+  margin: 0;
+}
+
+.diagnostics-bar .panel-button {
+  flex: none;
+  padding-inline: calc(var(--space-5) - 1px);
+}
+
+/* ---- About frost: the version card beside what's new and updates ---- */
+
+.about-content {
+  container: about / inline-size;
+  font: var(--text-body);
+}
+
+.about-columns {
+  display: grid;
+  grid-template-columns: 274px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-7);
+}
+
+.about-content p {
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.about-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-7) var(--space-5) var(--space-5);
+  border-radius: var(--r-md);
+  background: var(--bg-subtle);
+}
+
 .about-mark {
-  width: 48px;
-  height: 48px;
+  width: 88px;
+  height: 88px;
+}
+
+.about-name {
+  margin: var(--space-4) 0 var(--space-1);
+  font: var(--text-display);
+  letter-spacing: -0.02em;
 }
 
 .about-versions {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-3) var(--space-6);
-  margin: var(--space-5) 0;
-  padding-block: var(--space-5);
-  border-block: 1px solid var(--divider);
+  gap: var(--space-3);
+  width: 100%;
+  margin: var(--space-6) 0 var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+.about-versions div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.about-versions dt {
+  color: var(--text-muted);
 }
 
 .about-versions dd {
   margin: 0;
   font: var(--text-mono);
   overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.about-card .about-copied {
+  min-height: 1lh;
+  margin-top: var(--space-2);
+  font: var(--text-small);
+  text-align: center;
+}
+
+.about-eyebrow {
+  font: var(--text-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .about-heading {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   font: var(--text-heading);
+}
+
+.about-changes {
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--divider);
+  overflow-wrap: anywhere;
+}
+
+.about-changes .about-heading {
+  margin-top: var(--space-2);
+}
+
+.about-changes ul {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-4);
+  padding: 0;
+  color: var(--text-muted);
+  list-style: none;
+}
+
+.about-changes strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.about-changes .help-link {
+  font-weight: 500;
+  text-align: start;
+}
+
+.about-updates {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.about-updates-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+}
+
+.about-updates-row > :first-child {
+  flex: 1 1 200px;
 }
 
 .about-content .update-button {
@@ -764,11 +978,39 @@
 }
 
 .about-automatic {
-  margin-top: var(--space-5);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   cursor: pointer;
 }
 
 .about-automatic input {
   accent-color: var(--accent);
   margin: 0;
+}
+
+.about-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--divider);
+}
+
+.about-help p {
+  flex: 1 1 260px;
+  font: var(--text-small);
+}
+
+.about-help .panel-button {
+  padding-inline: calc(var(--space-5) - 1px);
+}
+
+@container about (width < 580px) {
+  .about-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
 }

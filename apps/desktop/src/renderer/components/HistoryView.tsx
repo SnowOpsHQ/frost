@@ -11,13 +11,13 @@ import {
   HISTORY_QUERY_MAX_CHARS,
   HISTORY_TITLE,
   HISTORY_VIEW_TEXT,
-  historyAuditLabel,
   historyChangeLabel,
   historyVersionsLabel,
   type HistoryClearRange,
 } from '@app/specs/browser-polish.spec';
 import type { PageAuditSummary } from '@app/specs/audit-summary.spec';
 import type { ProjectSummary } from '@app/specs/projects.spec';
+import { auditMark, auditTime, auditWords } from '../audit-summary-view';
 import { browserPolishPaletteSources } from '../browser-polish-palette';
 import { dayLabel, groupByDay, monogram, visitAddress, visitLabel, visitTime } from '../history-view';
 import { useHistoryListing } from '../hooks/useHistoryView';
@@ -50,8 +50,8 @@ const SOURCE = { list: actions.historyList };
 function AuditNote({ summary }: { readonly summary: PageAuditSummary }) {
   return (
     <span className="history-audit" data-testid="history-audit">
-      <StatusMark status={summary.toFix > 0 && summary.worst !== null ? summary.worst : 'pass'} />
-      {historyAuditLabel(summary.toFix)}
+      <StatusMark status={auditMark(summary)} />
+      {auditWords(summary)}
     </span>
   );
 }
@@ -156,7 +156,9 @@ function VisitDetails({ visit, now, onOpen, onRemove }: { readonly visit: Histor
             <dt>{HISTORY_VIEW_TEXT.audit}</dt>
             <dd className="history-details-audit" data-testid="history-details-audit">
               <AuditNote summary={audit} />
-              <span className="history-time">{when(audit.auditedAt)}</span>
+              <time className="history-time" dateTime={new Date(audit.auditedAt).toISOString()}>
+                {auditTime(audit.auditedAt, now)}
+              </time>
             </dd>
           </div>
         ) : null}

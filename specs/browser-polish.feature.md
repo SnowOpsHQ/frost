@@ -66,7 +66,7 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   click opens it here; Mod+Enter, Mod+click or a middle click opens it in a new background tab. The newest
   listed visit is chosen until another is, and again when the chosen one is no longer listed. A row shows
   the title, the address, the change count, the time, and the page's last audit in a mark with words
-  ("3 to fix", "Nothing to fix"); a page never audited shows nothing there.
+  ("3 to fix", "Nothing to fix", as every surface says it: `audit-summary.feature.md`); a page never audited shows nothing there.
 - The details (`history-details`) show the full address, the last visit (day and time), the projects that
   hold the page (`projects.forPage`, asked for the chosen visit; "Not in a project"; a failed read says so),
   the saved versions with the changes between them (`versionCount`, `changeCount`; "None yet") and, only
@@ -145,10 +145,19 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
 ## New-tab page
 - An empty tab's start view shows "Jump back in": up to `JUMP_BACK_IN_MOST_VISITED` most-visited
   pages, then up to `JUMP_BACK_IN_RECENT` other recent ones, from `recent_visits` only. Each tile is
-  a frost-drawn monogram of the host, the title and the host (no favicon, nothing remote) and opens
-  its page in the tab. (`jump-back-in-dedupes`, e2e `new-tab-page-jump-back-in`) Each visit also
-  carries the page's audit summary when frost has one (`audit-summary.feature.md`); no tile shows it yet.
-- **The start view, top to bottom:** the glossy app icon (`brand.feature.md`), the `frost` wordmark, a search field, "Jump back in"
+  the page's title and where it is, as text (no favicon, nothing remote), and opens its page in the tab.
+  (`jump-back-in-dedupes`, e2e `new-tab-page-jump-back-in`)
+  - **The pages of one site share one heading** (surface polish, row 3): a host with two or more of the
+    pages is a group under its name, in the order first listed, and its tiles say the path and query. The
+    first group's name stands beside "Jump back in". The sites with one page each follow in one group,
+    their tiles saying the host; it is headed `JUMP_OTHER_SITES_TITLE` only after another group.
+    (`jump-groups-by-site`)
+  - **A tile ends with the page's last audit result** when frost has one (`audit-summary.feature.md`):
+    the mark, "3 to fix" or "Nothing to fix", and when it was audited. Without one the tile ends at its
+    second line. (`jump-tile-audit-result`)
+- **The start view, top to bottom:** the glossy app icon (`brand.feature.md`), the `frost` wordmark, a search field,
+  the frost tools (Projects, Site Crawl, AI Answers, History: a button each that opens its sheet,
+  `start-view-tools`), "Jump back in"
   (when there are visits) or the optional first audit invitation (`help.feature.md`). The field,
   "Jump back in" and the invitation share one width (`min(640px, 92%)`), so their edges line up.
 - **One way to say it (Decision, UI polish round 2).** `ADDRESS_PROMPT` ("Search or enter address") is
@@ -182,7 +191,7 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
 - **Scenario: start-view-column** (e2e `browser-polish.e2e.ts`) — at the default window, in the window's
   minimum (`NARROW_WINDOW`) with the SEO sidebar open and with it closed: the search field, "Jump back in"
   and the first audit invitation have the same left and right edges, nothing in the start view scrolls sideways, and
-  no text in it is cut (`cutText`), but a "Jump back in" tile's title and host, which ellipsise by design
+  no text in it is cut (`cutText`), but a "Jump back in" site name and a tile's title and second line, which ellipsise by design
   (the tile's tooltip is its full URL).
 
 ## Search engines

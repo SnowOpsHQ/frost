@@ -119,6 +119,55 @@ export function PencilIcon(props: IconProps) {
   );
 }
 
+export function MinusIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5.5 12h13" />
+    </Icon>
+  );
+}
+
+/** The SEO Devtools switch: a window with its drawer along the foot. */
+export function DrawerIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3.5" y="5" width="17" height="14" rx="2.6" />
+      <path d="M3.5 14h17" />
+    </Icon>
+  );
+}
+
+/** Site Crawl: a page and the two it leads to. */
+export function CrawlIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="5.5" r="2.2" />
+      <circle cx="6" cy="18" r="2.2" />
+      <circle cx="18" cy="18" r="2.2" />
+      <path d="M12 7.7v3.8M6 15.8v-1.5a2.8 2.8 0 0 1 2.8-2.8h6.4a2.8 2.8 0 0 1 2.8 2.8v1.5" />
+    </Icon>
+  );
+}
+
+/** AI Answers: a speech bubble. */
+export function AnswersIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5Z" />
+    </Icon>
+  );
+}
+
+/** History: a clock. */
+export function HistoryIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 7.5V12l3 2" />
+    </Icon>
+  );
+}
+
 /** The tab close button's ×: shorter arms than `StopIcon`, for a small hit target. */
 export function CloseIcon(props: IconProps) {
   return (
@@ -339,14 +388,14 @@ export function ClipboardIcon(props: IconProps) {
 
 // ---- SEO sidebar ------------------------------------------------------------------------------
 
-/** The toolbar's sidebar toggle: a window with a docked right-hand panel. */
+/** The toolbar's sidebar toggle: a window with its panel docked on the left, as the SEO Sheet is. */
 export function SidebarIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <rect x="3.5" y="5" width="17" height="14" rx="2.6" />
-      <path d="M14.5 5v14" />
-      <path d="M16.8 9h1.4" />
-      <path d="M16.8 12h1.4" />
+      <path d="M9.5 5v14" />
+      <path d="M5.8 9h1.4" />
+      <path d="M5.8 12h1.4" />
     </Icon>
   );
 }
@@ -413,16 +462,6 @@ export function ComplianceIcon(props: IconProps) {
     <Icon {...props}>
       <path d="M12 3.6l7 2.6v5.3c0 4.6-2.9 8.3-7 10.2-4.1-1.9-7-5.6-7-10.2V6.2z" />
       <path d="M8.8 12.2l2.2 2.2 4.2-4.4" />
-    </Icon>
-  );
-}
-
-export function ThemeIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 3.5v17" />
-      <path d="M12 6a6 6 0 0 1 0 12Z" fill="currentColor" />
     </Icon>
   );
 }
@@ -728,23 +767,6 @@ export function FeedbackIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="M12 4C6.8 4 3 7.2 3 11.5c0 2.1 1 4.1 3 5.5l-1 4 5-2.3 2 .2c5.2 0 9-3.2 9-7.4S17.2 4 12 4Z" />
-    </Icon>
-  );
-}
-
-export function BugIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect x="6" y="7" width="12" height="14" rx="6" />
-      <path d="M8 8V7a4 4 0 0 1 8 0v1M6.5 11H4L2.5 8M6 14H2m5 3H4l-1.5 3M17.5 11H20l1.5-3M18 14h4m-5 3h3l1.5 3" />
-    </Icon>
-  );
-}
-
-export function IdeaIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M9 17c0-4-4-4-4-8a7 7 0 1 1 14 0c0 4-4 4-4 8ZM10 21h4" />
     </Icon>
   );
 }

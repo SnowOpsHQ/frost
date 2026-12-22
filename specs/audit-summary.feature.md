@@ -3,8 +3,9 @@
 Spec: `specs/audit-summary.spec.ts` (`PageAuditSummary`, `findingsToFix`, `worstSeverity`,
 `pageAuditSummary`, `AUDIT_SUMMARY_MIGRATION_ID`), `specs/audit-summary.schema.ts`
 (`PageAuditSummarySchema`). Surface polish, row 2 (`docs/plans/surface-polish.md`). Builds on
-`seo-sidebar.feature.md` (Auditor) and `browser-session-db.feature.md` (Visits, Batched writes). No
-surface shows it yet: the Tab Strip, the Chrome Row and the Start View will.
+`seo-sidebar.feature.md` (Auditor) and `browser-session-db.feature.md` (Visits, Batched writes). Shown by
+the Tab Strip and the Chrome Row (`tabs.feature.md`), the Status Bar (`browser-chrome.feature.md`), the
+Start View and History (`browser-polish.feature.md`).
 
 ## Behaviour
 - **What it is.** For a page frost audited: how many findings there are to fix, the count of each
@@ -12,6 +13,10 @@ surface shows it yet: the Tab Strip, the Chrome Row and the Start View will.
   own, no title, no rule, no finding, nothing the page said.
 - **One rule.** "To fix" is errors plus warnings; a notice (`info`) is neither to fix nor a mark on
   the SEO Rail. `findingsToFix` is that rule, and the Overview's "N to fix" uses it too.
+- **One wording** (`renderer/audit-summary-view.ts`). The mark is the worst severity while there is
+  something to fix, else a pass, as the SEO Rail's. The words are "3 to fix" and "Nothing to fix"; the
+  counts "1 error, 2 warnings" leave out a zero and never count notices. The time is the time of day for
+  today, else the date. Without a summary a surface draws nothing. (`audit-summary-words`)
 - **On an open tab, in memory.** A tab keeps the summary of the last ready audit of the page it shows,
   also while it is in the background: background tabs are still never audited
   (`audit-active-tab-only`). It stays while the same URL is audited again, reloads, or its next audit

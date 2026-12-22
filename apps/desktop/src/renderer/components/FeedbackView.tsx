@@ -2,13 +2,12 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { FEEDBACK_LIMITS, FEEDBACK_TYPES, feedbackHandoff, type FeedbackType } from '@app/specs/feedback.spec';
 import type { FeedbackInput } from '@app/specs/feedback.schema';
 import { feedbackBody, feedbackTitle, screenshotPreview } from '../feedback';
-import { BugIcon, ChevronIcon, CopyIcon, FeedbackIcon, GlobeIcon, IdeaIcon, ImagesIcon, OpenTabIcon } from '../icons';
+import { ChevronIcon, CopyIcon, GlobeIcon, OpenTabIcon } from '../icons';
 import { ipc } from '../ipc';
 import { HelpSheetFrame, useHelpSheet, type HelpSheetProps } from './ShortcutsView';
 import '../feedback.css';
 
 const MAC = /\bMac/.test(navigator.userAgent);
-const ICONS = { general: FeedbackIcon, bug: BugIcon, feature: IdeaIcon };
 const TYPES = Object.keys(FEEDBACK_TYPES) as FeedbackType[];
 
 interface Draft {
@@ -63,19 +62,6 @@ export function FeedbackSheet(props: HelpSheetProps) {
   return (
     <HelpSheetFrame testId="feedback-view" title="Send feedback" closeLabel="Close feedback" focusSeq={focusSeq} onClose={close}>
       <div className="feedback">
-        <div className="feedback-types" role="group" aria-label="Feedback type">
-          {TYPES.map((choice) => {
-            const Icon = ICONS[choice];
-            return (
-              <button type="button" key={choice} aria-pressed={type === choice} disabled={busy} onClick={() => {
-                if (choice !== type) patch({ type: choice });
-                setReview(false);
-              }}>
-                <Icon />{FEEDBACK_TYPES[choice].label}
-              </button>
-            );
-          })}
-        </div>
         {review ? (
           <Review
             title={draft.title ?? feedbackTitle(type, draft.message)}
@@ -88,7 +74,6 @@ export function FeedbackSheet(props: HelpSheetProps) {
           />
         ) : (
           <Composer
-            key={type}
             draft={draft}
             patch={patch}
             info={info}
@@ -118,11 +103,21 @@ function Composer({ draft, patch, info, loadingImage, imageError, addImage, remo
 }) {
   const message = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [confirm, setConfirm] = useState(false);
+  const chooser = useRef<HTMLButtonElement>(null);
+  // Whether discarding is being confirmed; `null` until it is asked. The button that takes the other's
+  // place takes its focus, so Esc still reaches the sheet.
+  const [confirm, setConfirm] = useState<boolean | null>(null);
+  // An empty draft has nothing to discard. Kept, the answer would focus its button as writing starts again.
+  if (confirm !== null && !hasContent(draft)) setConfirm(null);
   const { type, detail, image } = draft;
   const prompt = FEEDBACK_TYPES[type];
-  const [expanded, setExpanded] = useState(Boolean(detail[type]));
-  const ready = draft.message.trim() !== '' && !loadingImage;
+  // The type whose empty detail field is open: one with text is always shown.
+  const [opened, setOpened] = useState<FeedbackType | null>(null);
+  const written = draft.message.trim() !== '';
+  const ready = written && !loadingImage;
+  // While an image is read, buttons stay focusable (`aria-disabled`; their clicks do nothing): a focused
+  // button that turned `disabled` would drop focus out of the sheet, and Esc with it.
+  const reading = loadingImage || undefined;
   useEffect(() => { message.current?.focus(); }, []);
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || !(MAC ? event.metaKey : event.ctrlKey) || event.nativeEvent.isComposing) return;
@@ -137,67 +132,102 @@ function Composer({ draft, patch, info, loadingImage, imageError, addImage, remo
       event.preventDefault();
       void addImage(file);
     }}>
-      <label className="feedback-question" htmlFor="feedback-message">{prompt.question}</label>
-      <div className="feedback-field">
-        <textarea
-          id="feedback-message" ref={message} data-help-focus="" rows={5} placeholder={prompt.hint}
-          value={draft.message} maxLength={FEEDBACK_LIMITS.message}
-          onChange={(event) => patch({ message: event.target.value })}
-          onKeyDown={onKeyDown}
-        />
-        {image && <img className="feedback-image" src={image} alt="Screenshot preview" />}
-        <div className="feedback-tools">
+      <p className="feedback-public" id="feedback-public">
+        <GlobeIcon />
+        <span><strong>This becomes a public issue on GitHub.</strong> You review the draft first, and nothing is posted from frost.</span>
+      </p>
+      <div className="feedback-types" role="radiogroup" aria-label="Feedback type">
+        {TYPES.map((choice) => (
+          <label key={choice} className="feedback-type">
+            <input type="radio" name="feedback-type" value={choice} checked={type === choice} onChange={() => { setOpened(null); patch({ type: choice }); }} />
+            <span>{FEEDBACK_TYPES[choice].label}</span>
+            <small>{FEEDBACK_TYPES[choice].when}</small>
+          </label>
+        ))}
+      </div>
+      <div className="feedback-question">
+        <label htmlFor="feedback-message">{prompt.question}</label>
+        <span className="feedback-count">{draft.message.length} / {FEEDBACK_LIMITS.message}</span>
+      </div>
+      <textarea
+        id="feedback-message" ref={message} data-help-focus="" aria-describedby="feedback-public" rows={5} placeholder={prompt.hint}
+        value={draft.message} maxLength={FEEDBACK_LIMITS.message}
+        onChange={(event) => patch({ message: event.target.value })}
+        onKeyDown={onKeyDown}
+      />
+      <h2 className="feedback-optional" id="feedback-optional">Add to it (optional)</h2>
+      <ul className="row-card feedback-additions" aria-labelledby="feedback-optional">
+        <li className="row-card-row">
+          <span className="row-card-text">
+            <span className="row-card-label">Screenshot</span>
+            <span className="row-card-help">Choose a file or paste an image</span>
+          </span>
           <input type="file" hidden ref={picker} accept="image/png,image/jpeg,image/webp" onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = '';
             if (file) void addImage(file);
           }} />
-          <button className="feedback-action" type="button" disabled={loadingImage} onClick={() => picker.current?.click()}>
-            <ImagesIcon />{loadingImage ? 'Reading image…' : image ? 'Replace screenshot' : 'Add screenshot'}
+          {image && <button className="panel-button" type="button" aria-disabled={reading} onClick={() => {
+            if (reading) return;
+            chooser.current?.focus();
+            removeImage();
+          }}>Remove</button>}
+          <button className="panel-button" type="button" ref={chooser} aria-disabled={reading} onClick={() => { if (!reading) picker.current?.click(); }}>
+            {loadingImage ? 'Reading image…' : image ? 'Replace screenshot' : 'Add screenshot'}
           </button>
-          {image ? (
-            <button className="feedback-action" type="button" disabled={loadingImage} onClick={removeImage}>Remove</button>
-          ) : <span className="feedback-paste">or paste an image</span>}
-          <span className="feedback-count">{draft.message.length} / {FEEDBACK_LIMITS.message}</span>
-        </div>
-      </div>
-      {imageError && <p role="alert">Couldn’t read that image. Try a smaller PNG, JPEG or WebP up to 8 MB.</p>}
-      <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
-        <summary><ChevronIcon />{prompt.detail}<span>{detail[type] ? 'Included' : 'Optional'}</span></summary>
-        <textarea
-          aria-label={prompt.detail} rows={3} placeholder={prompt.detailHint}
-          value={detail[type]} maxLength={FEEDBACK_LIMITS.detail} onKeyDown={onKeyDown}
-          onChange={(event) => patch({ detail: { ...detail, [type]: event.target.value } })}
-        />
-      </details>
-      {info && (
-        <label className="feedback-info">
-          <input type="checkbox" checked={draft.includeInfo} onChange={(event) => patch({ includeInfo: event.target.checked })} />
-          Include app details <span>{info}</span>
-        </label>
-      )}
+          {image && <div className="feedback-preview"><img className="feedback-image" src={image} alt="Screenshot preview" /></div>}
+          {imageError && <p role="alert">Couldn’t read that image. Try a smaller PNG, JPEG or WebP up to 8 MB.</p>}
+        </li>
+        <li className="row-card-row">
+          <span className="row-card-text">
+            <span className="row-card-label">{prompt.detail}</span>
+            <span className="row-card-help" id="feedback-detail-hint">{prompt.detailHint}</span>
+          </span>
+          {opened === type || detail[type] ? (
+            <textarea
+              id="feedback-detail" aria-label={prompt.detail} aria-describedby="feedback-detail-hint" rows={3}
+              // Opened by its button, which is gone then: focus goes on to the field.
+              autoFocus={opened === type}
+              value={detail[type]} maxLength={FEEDBACK_LIMITS.detail} onKeyDown={onKeyDown}
+              onChange={(event) => { setOpened(type); patch({ detail: { ...detail, [type]: event.target.value } }); }}
+            />
+          ) : <button className="panel-button" type="button" onClick={() => setOpened(type)}>{prompt.addDetail}</button>}
+        </li>
+        {info && (
+          <li className="row-card-row">
+            <span className="row-card-text">
+              <span className="row-card-label">App details</span>
+              <span className="row-card-help" id="feedback-info">{info}</span>
+            </span>
+            <button className="settings-switch" type="button" role="switch" aria-checked={draft.includeInfo} aria-label="Include app details" aria-describedby="feedback-info" onClick={() => patch({ includeInfo: !draft.includeInfo })}>
+              <span className="settings-switch-knob" aria-hidden="true" />
+            </button>
+          </li>
+        )}
+      </ul>
       <div className="feedback-footer">
-        <span className="feedback-public"><GlobeIcon />Posted issues are public on GitHub.</span>
-        <button className="feedback-primary" type="button" disabled={!ready} onClick={review}>
+        {hasContent(draft) && (
+          <div className="feedback-discard">
+            {confirm ? (
+              <>
+                Discard this draft?
+                <button className="feedback-action" type="button" autoFocus onClick={() => setConfirm(false)}>Keep editing</button>
+                <button className="feedback-action" type="button" aria-disabled={reading} onClick={() => {
+                  if (reading) return;
+                  setConfirm(null);
+                  setOpened(null);
+                  discard();
+                  message.current?.focus();
+                }}>Discard</button>
+              </>
+            ) : <button className="feedback-action" type="button" autoFocus={confirm === false} onClick={() => setConfirm(true)}>Discard draft</button>}
+          </div>
+        )}
+        {!ready && <span className="feedback-waiting">{loadingImage ? 'Reading image…' : 'Write a message to review it'}</span>}
+        <button className="panel-button panel-button-primary" type="button" disabled={!written} aria-disabled={reading} onClick={() => { if (ready) review(); }}>
           Review draft <kbd aria-hidden="true">{MAC ? '⌘' : 'Ctrl'} ↵</kbd>
         </button>
       </div>
-      {hasContent(draft) && (
-        <div className="feedback-discard">
-          {confirm ? (
-            <>
-              Discard this draft?
-              <button className="feedback-action" type="button" onClick={() => setConfirm(false)}>Keep editing</button>
-              <button className="feedback-action" type="button" disabled={loadingImage} onClick={() => {
-                setConfirm(false);
-                setExpanded(false);
-                discard();
-                message.current?.focus();
-              }}>Discard</button>
-            </>
-          ) : <button className="feedback-action" type="button" onClick={() => setConfirm(true)}>Discard draft</button>}
-        </div>
-      )}
     </div>
   );
 }
@@ -260,7 +290,7 @@ function Review({ title, onTitle, body, image, busy, setBusy, edit }: {
       {image && <p>{copyBody ? 'After pasting the body, return here to copy the screenshot.' : 'Frost will copy the screenshot for you to paste on GitHub.'}</p>}
       <div className="feedback-footer">
         <button className="feedback-action" type="button" disabled={busy} onClick={edit}><ChevronIcon />Edit feedback</button>
-        <button className="feedback-primary" type="button" disabled={!title.trim()} aria-disabled={busy} onClick={() => void run({
+        <button className="panel-button panel-button-primary" type="button" disabled={!title.trim()} aria-disabled={busy} onClick={() => void run({
           action: 'open', title, body, ...(image && !copyBody ? { image } : {}),
         })}>
           Open in GitHub <OpenTabIcon />

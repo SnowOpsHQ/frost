@@ -16,6 +16,8 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 - **One shortcuts table.** `KEYBOARD_SHORTCUTS` is built from the features' own shortcut constants;
   only Close Window and Quit, which no feature names, are new (`WINDOW_SHORTCUTS`). The menu test
   checks it both ways, per platform.
+- **Copying goes through main.** The chrome never writes the clipboard: Copy version details hands main
+  the text on screen with `help.feedback`'s `copy-body`, on a live gesture. Nothing else is copied.
 - **Mod+/ is an accelerator only** (like `HISTORY_SHORTCUT`): not reserved in `before-input-event`,
   so a focused page's own Mod+/ (an editor's comment toggle) keeps it. No other frost shortcut,
   reserved key or chrome key handler uses it.
@@ -35,6 +37,14 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 ## About frost
 - **Scenario: about-engine** — see `engine-updates.feature.md`. About frost uses the existing
   update service and displays runtime versions, including when there is no feed.
+- **Scenario: about-version-card** (`renderer/__tests__/about-view.test.ts`) — a card holds the app icon,
+  the version, the Chromium and Electron versions and Copy version details, which copies exactly those
+  three lines and says so (or that it couldn't). Beside it, In this version shows the running version's
+  date, title and first three changes, each cut to its first sentence, and opens What's New for the
+  rest. Notes for some readers (`note`) are not changes. With no bundled notes for the running version
+  that part is left out. Then Updates: its status and actions, as before.
+- **Scenario: about-help-actions** (`about-view.test.ts`) — the sheet ends with Export diagnostics… and
+  Send feedback, which open those sheets, beside the line that diagnostics are never sent.
 
 ## Menu (`apps/desktop/src/main/__tests__/menu.test.ts`)
 - **Scenario: help-menu-items** — on every platform the last top-level menu is Help (`role: 'help'`)
@@ -59,9 +69,10 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   `ReleaseNotesSchema` and list `apps/desktop/package.json`'s version; the schema refuses a link off
   frost's repository, a query string, an item over 200 characters, more than 10 items, 51 releases and
   a repeated version.
-- **Scenario: release-note-highlights** — an item can be plain text or a highlight with an icon
-  name from the fixed set, a short lead and supporting text. The joined sentence has the same
-  200-character limit as a plain item. Older entries need no conversion.
+- **Scenario: release-note-highlights** — an item can be plain text or a highlight with a short lead
+  and supporting text. The joined sentence has the same 200-character limit as a plain item. Older
+  entries need no conversion. A highlight marked `note: true` speaks to some readers only ("On alpha.3
+  or earlier?"): What's New shows it apart from the changes.
 - **Scenario: release-notes-match-current-tag** — the first entry in What's New matches the
   desktop package version and links to its exact `v<version>` GitHub release. Changelog keeps
   prior published releases in order with their original links. Omit tags that never shipped.
@@ -83,6 +94,16 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   `openLink`; answers are schema-checked (a service answer outside the schema is refused).
 
 ## Chrome
+- **Scenario: shortcuts-groups** (`renderer/__tests__/shortcuts-view.test.ts`) — six groups in cards, in
+  the table's order: frost, Tabs, Window, Page, Zoom, Find in page; two columns, one when the sheet is
+  narrow. Each key has its own cap, as this platform names it. A shortcut's first keys stand on the
+  right, its other ones under its label ("Also F5"). The note about focus stands under Page, the group
+  it is about.
+- **Scenario: shortcuts-filter** (`shortcuts-view.test.ts`) — Find a shortcut, in the sheet's header,
+  keeps the shortcuts whose label, group or keys hold every word typed, and drops empty groups. A status
+  line says how many are left (heard, not shown) or, in words on screen, that none match. The sheet still
+  opens with focus on its title, and Esc closes it from the field too, giving focus back to the page.
+  Opened again, the field is empty.
 - **Scenario: whats-new-highlights-and-changelog** (`renderer/__tests__/whats-new-view.test.ts`) —
   What’s New features the first bundled release once, with a Latest label, version, date, title and
   highlights visible on open. Changelog lists the remaining releases in order. Each starts collapsed
@@ -90,9 +111,12 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   its GitHub action. Opening a row never opens a link. Link failures appear by the action.
   Dates keep their calendar day in every time zone.
 - **Scenario: whats-new-timeline** (`whats-new-view.test.ts`) — the latest release starts a dated
-  timeline with an accented marker. Its highlights pair a decorative icon with an emphasized lead.
-  Earlier releases keep their complete text in expandable Changelog rows, with quieter markers.
+  timeline with an accented marker. Each highlight's lead is emphasized, with no icon. Notes for some
+  readers follow the list of changes, in a smaller paragraph each.
+  Earlier releases keep their complete text in expandable Changelog rows, with quieter markers. Closed,
+  a row is one line: date, version, title. It wraps when the title is long or the Page Column narrow.
   Dates sit left of the line and move beside the version or below it when the Page Column is narrow.
+  The year stands with the first date, and again only where it changes.
 - **Scenario: whats-new-short-history** (`whats-new-view.test.ts`) — omit Changelog with fewer than
   two releases. Show the running version separately if it differs from the latest. Empty notes and
   an unavailable answer each have a short message.
@@ -131,20 +155,23 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   dismissal. Use a clearly labeled, bundled sample article. No navigation, web view, network contact,
   capture, model use, added history or Jump Back In entry. It never edits the open page.
   A single heading order check uses the same detector as `heading-level-skipped` in `seo-rules.feature.md`.
-  Show the skipped level, explain why it matters and offer a fix. Users can toggle visible H1/H3/H2
-  labels and outlines and try changing the H3 to H2. Recheck the actual heading sequence, announce
-  the result, allow undo and reset on close. Trying the fix directly reveals the labels for comparison
-  unless the user explicitly hid them. On a blank tab with Overview visible, show the matching
+  Lay it out as frost is: beside the page, a card holds the result, the heading outline, why it matters
+  and the fix (above the page when the sheet is narrow). The outline shows the gap where the H2 should be
+  ("Missing level"), and the page marks the heading that skips it ("H3, expected H2"). The page shows its
+  H1/H3/H2 labels and that mark from the start; Show headings (a toggle) hides and shows them. Users can
+  try changing the H3 to H2. Recheck the actual heading sequence, announce
+  the result, allow undo and reset on close. On a blank tab with Overview visible, show the matching
   outline there too. Label the SEO Sheet “Sample audit” and its footer “Practice only”. Omit the
-  live audit action. The practice page works independently with the SEO Sheet collapsed. Keep optional
-  tools behind a disclosure, with Search Console only when configured.
+  live audit action. The practice page works independently with the SEO Sheet collapsed. Enter a web
+  address comes first under the page, then the optional tools as quiet links, with Search Console only
+  when configured.
 - **Scenario: explore-return** (e2e `browser-polish.e2e.ts`) — exit to the Address Bar, navigate normally,
   and see Jump Back In on the next new tab. Reopen from Help or the palette. A new tab closes the sample.
   The sheet and its controls reflow at the minimum window width.
 
 ## End to end (`apps/desktop/e2e/browser-polish.e2e.ts`)
-- **Scenario: help-shortcuts-sheet** — Help › Keyboard Shortcuts opens the sheet listing every group;
-  Esc closes it; the palette's "Keyboard shortcuts" opens it too; History, Settings and a page load
+- **Scenario: help-shortcuts-sheet** — Help › Keyboard Shortcuts opens the sheet listing every group,
+  with nothing cut at the narrowest window; Esc closes it, from the filter too; the palette's "Keyboard shortcuts" opens it too; History, Settings and a page load
   close it, and it closes History and Settings; Help › frost Help hands exactly
   `HELP_URLS.help` to a stubbed `shell.openExternal`.
 - **Scenario: whats-new-after-version-change** — a first launch shows no What's New; after the

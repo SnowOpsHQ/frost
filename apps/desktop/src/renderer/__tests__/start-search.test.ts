@@ -52,7 +52,7 @@ afterEach(() => {
 
 /** The chrome on an empty tab: the address bar in its row, the start view in the page area. */
 async function showEmptyTab(): Promise<void> {
-  await act(async () => root.render(createElement('div', null, createElement(AddressBar, { tab: emptyTab, focusSeq: undefined }), createElement(StartView, { tabId: emptyTab.id }))));
+  await act(async () => root.render(createElement('div', null, createElement(AddressBar, { tab: emptyTab, focusSeq: undefined, onOpenOverview: () => undefined }), createElement(StartView, { tabId: emptyTab.id }))));
   await act(async () => undefined);
 }
 
@@ -134,7 +134,7 @@ test('start-search-is-the-address-bar-path', async () => {
 test('address-field-same-url-commit', async () => {
   const url = 'http://127.0.0.1:3000/a';
   const show = (documentSeq: number) => act(async () =>
-    root.render(createElement(AddressBar, { tab: { ...emptyTab, url, documentSeq }, focusSeq: undefined })),
+    root.render(createElement(AddressBar, { tab: { ...emptyTab, url, documentSeq }, focusSeq: undefined, onOpenOverview: () => undefined })),
   );
   await show(1);
   typeInto(addressInput(), '127.0.0.1:3000/a');

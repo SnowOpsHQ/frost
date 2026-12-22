@@ -42,6 +42,17 @@
   color: transparent !important;
 }
 
+/* The status bar: how long ago the page was audited, at one width. A Jump back in tile's own (the last item of its line). */
+.status-audited {
+  width: 96px;
+  overflow: hidden !important;
+  color: transparent !important;
+}
+
+.jump-audit > time {
+  color: transparent !important;
+}
+
 /* Search Console: the freshness line names three dates, so it could wrap to a different number of
    lines from one day to the next: one clipped line instead. */
 [data-testid='gsc-freshness'] {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Spec: specs/browser-polish.spec.ts (HISTORY_VIEW_TEXT, HISTORY_PROJECT_CHIPS_MAX, historyVersionsLabel,
-// historyAuditLabel), specs/audit-summary.spec.ts (PageAuditSummary)
-// Acceptance: specs/browser-polish.feature.md (History view: List and details)
+// Spec: specs/browser-polish.spec.ts (HISTORY_VIEW_TEXT, HISTORY_PROJECT_CHIPS_MAX, historyVersionsLabel),
+// specs/audit-summary.spec.ts (PageAuditSummary)
+// Acceptance: specs/browser-polish.feature.md (History view: List and details), specs/audit-summary.feature.md (One wording)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -26,6 +26,7 @@ vi.mock('../ipc', () => ({ actions: fakes, ipc: {} }));
 const openProjects = vi.hoisted(() => vi.fn());
 vi.mock('../components/changes/projects-sheet', () => ({ openProjects }));
 
+const { auditTime, auditWords } = await import('../audit-summary-view');
 const { HistoryView } = await import('../components/HistoryView');
 
 const NOW = new Date(2026, 4, 6, 12).getTime();
@@ -74,7 +75,8 @@ test('history-view-chooses-and-acts', async () => {
   expect($('history-details-project')!.textContent).toBe('Project 1, Project 2');
   expect($('history-details-versions')!.textContent).toBe('3 versions, 2 changes');
   // The audit in words beside its mark, only where there is one.
-  expect(rows().map((row) => row.querySelector('[data-testid="history-audit"]')?.textContent ?? null)).toEqual(['3 to fix', 'Nothing to fix', null]);
+  expect(rows().map((row) => row.querySelector('[data-testid="history-audit"]')?.textContent ?? null)).toEqual([auditWords(AUDITED.auditSummary!), auditWords(CLEAN.auditSummary!), null]);
+  expect($('history-details-audit')!.textContent).toBe(`3 to fix${auditTime(NOW, NOW)}`);
   expect(rows()[0]!.querySelector('.status-mark')!.getAttribute('data-status')).toBe('error');
   expect(rows()[1]!.querySelector('.status-mark')!.getAttribute('data-status')).toBe('pass');
 

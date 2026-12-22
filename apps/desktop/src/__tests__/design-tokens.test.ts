@@ -63,6 +63,7 @@ import {
   type SignalTokenGroup,
 } from '@app/specs/design-tokens.spec';
 import { SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { TAB_TRACK } from '@app/specs/tabs.spec';
 import { PAGE_FRAME } from '@app/specs/workspace-layout.spec';
 
 const RENDERER = fileURLToPath(new URL('../renderer/', import.meta.url));
@@ -613,6 +614,9 @@ test('tab-strip-sets-tabs-off-the-strip', () => {
     expect(contrastRatio(edge, strip), `the edge on the strip (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minEdgeOnStrip);
     expect(contrastRatio(edge, frame), `the edge on the frame (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minEdgeOnFrame);
     expect(contrastRatio(hover, strip), `hovered tab on the strip (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minHoverOnStrip);
+    // The tabs lie on their track (chrome.css), a tint over the strip: a hovered tab is set off from that too.
+    const track = composite(colourIn(theme, TAB_TRACK.fill), strip);
+    expect(contrastRatio(composite(colourIn(theme, TAB_STRIP.hover), track), track), `hovered tab on the track (${theme})`).toBeGreaterThanOrEqual(TAB_STRIP.minHoverOnStrip);
     expect(contrastRatio(colourIn(theme, '--text'), colourIn(theme, TAB_STRIP.active))).toBeGreaterThanOrEqual(4.5);
     const css = read('styles.css');
     // The stylesheet draws those fills: the strip, the frame, a hovered and the active tab, and nothing on
@@ -700,6 +704,8 @@ interface ResolveOptions extends Partial<CascadeContext> {
 
 /** An upper-bound width condition: `(max-width: 760px)`, `(width < 298px)`, `(width <= 300px)`. */
 const UPPER_WIDTH = /^\(\s*(?:max-width\s*:|width\s*<=?)\s*\d+(?:\.\d+)?px\s*\)$/;
+/** An upper-bound height condition on a container: `(height < 200px)`. */
+const UPPER_HEIGHT = /^\(\s*(?:max-height\s*:|height\s*<=?)\s*\d+(?:\.\d+)?px\s*\)$/;
 const narrowIn = (options: ResolveOptions, name: string) => (options.narrow ?? []).includes(name) || (options.narrow ?? []).includes('*');
 
 /** Whether one `@media` feature (or media type) holds in `theme` and `options`; throws on one the checks can't apply. */
@@ -716,7 +722,8 @@ function mediaFeatureApplies(feature: string, prelude: string, theme: 'light' | 
 /**
  * Whether the block of the at-rule `prelude` (as the parser writes it) applies in `theme` and `options`
  * (`CascadeContext`): the dark, forced-colours and reduced-motion blocks by the state; an upper-bound width
- * when its container (or the viewport) is narrow; `@supports` unless `not`; `@keyframes` never. Anything
+ * when its container (or the viewport) is narrow, an upper-bound container height when it is short
+ * (`devtools:short`); `@supports` unless `not`; `@keyframes` never. Anything
  * else throws, so no rule is skipped unread.
  */
 function atRuleApplies(prelude: string, theme: 'light' | 'dark', options: ResolveOptions): boolean {
@@ -736,7 +743,10 @@ function atRuleApplies(prelude: string, theme: 'light' | 'dark', options: Resolv
   }
   const [, container, condition] = /^@container\s+([a-z][\w-]*)\s+(\(.+\))$/i.exec(prelude) ?? [];
   // `not`, `and`, `or` and `none` are never a container's name: `@container not (…)` is a condition.
-  if (container !== undefined && !CONTAINER_KEYWORDS.has(container.toLowerCase()) && UPPER_WIDTH.test(condition!)) return narrowIn(options, container);
+  if (container !== undefined && !CONTAINER_KEYWORDS.has(container.toLowerCase())) {
+    if (UPPER_WIDTH.test(condition!)) return narrowIn(options, container);
+    if (UPPER_HEIGHT.test(condition!)) return narrowIn(options, `${container}:short`);
+  }
   throw new Error(`the cascade check can't apply ${prelude}`);
 }
 
@@ -890,6 +900,12 @@ test('cascade-checks-read-every-at-rule', () => {
   expect(at(contained, ['.a'], 'color', { narrow: ['seo-panel'] })).toBe('var(--tight)');
   expect(at(contained, ['.a'], 'color', { narrow: ['*'] })).toBe('var(--tight)');
   expect(at(`${base} @container gsc (max-width: 324px) { .a { color: var(--tight); } }`, ['.a'], 'color', { narrow: ['gsc'] })).toBe('var(--tight)');
+  // A container's height: its own state, not its width's.
+  const shortOne = `${base} @container devtools (height < 200px) { .a { color: var(--short); } }`;
+  expect(at(shortOne, ['.a'], 'color')).toBe('var(--base)');
+  expect(at(shortOne, ['.a'], 'color', { narrow: ['devtools'] })).toBe('var(--base)');
+  expect(at(shortOne, ['.a'], 'color', { narrow: ['devtools:short'] })).toBe('var(--short)');
+  expect(at(shortOne, ['.a'], 'color', { narrow: ['*'] })).toBe('var(--short)');
   // Feature queries: a positive one always, `not` never.
   expect(at(`${base} @supports (display: grid) { .a { color: var(--grid); } }`, ['.a'], 'color')).toBe('var(--grid)');
   expect(at(`${base} @supports not (display: grid) { .a { color: var(--old); } }`, ['.a'], 'color')).toBe('var(--base)');
@@ -921,6 +937,7 @@ test('cascade-checks-read-every-at-rule', () => {
     '@layer': `${base} @layer x { .a { color: var(--l); } }`,
     'a lower-bound width': `${base} @media (min-width: 600px) { .a { color: var(--l); } }`,
     'a lower-bound container width': `${base} @container chrome (width > 748px) { .a { color: var(--l); } }`,
+    'a lower-bound container height': `${base} @container devtools (height > 200px) { .a { color: var(--l); } }`,
     'a comma list': `${base} @media print, (max-width: 600px) { .a { color: var(--l); } }`,
     'not in a media query': `${base} @media not (forced-colors: active) { .a { color: var(--l); } }`,
     'or in a media query': `${base} @media (forced-colors: active) or (prefers-reduced-motion: reduce) { .a { color: var(--l); } }`,
