@@ -1,0 +1,994 @@
+/* Devtools drawer ------------------------------------------------------------------------------
+   The SEO devtools drawer (specs/devtools.feature.md): a band under the workspace (the page column
+   and the SEO sidebar), so the page area above it shrinks (the tab's view is laid out above it
+   through setPageBounds). Its height is the strut's SVG height attribute (DEVTOOLS_HEIGHT in
+   specs/devtools.spec.ts); max-height keeps at least --devtools-page-min of the workspace in view.
+   Waterfall bars are SVG rects sized by attributes.
+   Signal (specs/design-tokens.feature.md, The rest of the browser chrome): its text --text-small
+   (Geist), status text in its -ink. A floating sheet (specs/workspace-layout.feature.md) --space-3
+   under the workspace row: --bg-sheet at --r-lg with --e-sheet and a transparent border forced
+   colours draw; the gap counts in the page's minimum. */
+
+.devtools {
+  --devtools-page-min: 164px;
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  min-height: 0;
+  max-height: calc(100% - var(--devtools-page-min) - var(--space-3));
+  margin-top: var(--space-3);
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--r-lg);
+  box-shadow: var(--e-sheet);
+  background: var(--bg-sheet);
+  color: var(--text);
+  font: var(--text-small);
+  user-select: text;
+}
+
+.devtools-strut {
+  display: block;
+  flex: none;
+  width: 0;
+}
+
+/* The resize edge: --accent-soft under the pointer, --text-muted focused. The drawer clips anything drawn
+   outside it, so the outline forced colours draw sits inside the edge. */
+.devtools-resize {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 6px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.devtools-resize:hover {
+  background: var(--accent-soft);
+}
+
+.devtools-resize:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  background: var(--text-muted);
+}
+
+.devtools-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.devtools-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--h-control);
+  padding: 0 var(--space-2) 0 var(--space-5);
+  border-bottom: 1px solid var(--divider);
+}
+
+.devtools-tabs {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Tabs: --h-chip pills; the selected one the canvas's segmented control's pressed item. The
+   transparent border is the edge forced colours draw. */
+.devtools-tab {
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text-muted);
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.devtools-tab:hover:where(:not([aria-selected='true'])) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.devtools-tab[aria-selected='true'] {
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  color: var(--text);
+}
+
+.devtools-note {
+  margin-left: auto;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+/* Two classes: .tool (styles.css, loaded later) sets a size too. */
+.tool.devtools-close {
+  width: var(--h-chip);
+  height: var(--h-chip);
+}
+
+.devtools-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  /* Network's type chips and Storage's columns follow the drawer's width (DEVTOOLS_NARROW_BELOW), Storage's
+     scrolling its height. */
+  container: devtools / size;
+}
+
+.devtools-network,
+.devtools-console,
+.devtools-storage,
+.devtools-redirects,
+.devtools-issues {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Every tab's one toolbar: the same height with chips, buttons or a sentence in it. What the tab says or
+   filters by on the left, .devtools-count takes the spare width, the actions at the right edge. */
+.devtools-toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+  min-height: 41px;
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--divider);
+}
+
+/* Fields: --h-chip pills on --bg-surface with --e-raised, as tall as the chips beside them. */
+.devtools-toolbar select,
+.devtools-search {
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  color: var(--text);
+  font: var(--text-small);
+}
+
+.devtools-search {
+  flex: 1 1 100px;
+  min-width: 100px;
+  max-width: 200px;
+}
+
+/* Network's toolbar is one row whatever the log holds: only the types give way, to a select. The count
+   keeps its place while it is empty, so narrowing the list never swaps the chips. */
+.devtools-network .devtools-toolbar {
+  flex-wrap: nowrap;
+}
+
+.devtools-network .devtools-toolbar > * {
+  flex: none;
+}
+
+.devtools-network .devtools-toolbar .seo-chips {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.devtools-network .devtools-toolbar > .devtools-types {
+  display: flex;
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.devtools-network .devtools-toolbar > .devtools-search {
+  flex: 1 0 100px;
+}
+
+.devtools-network .devtools-toolbar > .devtools-count {
+  flex: 1 0 150px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.devtools-count > [data-testid='devtools-network-count'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.devtools-types select,
+.devtools-types[data-select] .seo-chips {
+  display: none;
+}
+
+.devtools-types[data-select] select {
+  display: block;
+}
+
+.devtools-network .devtools-toolbar > .devtools-types[data-select]:not([data-measure]) {
+  flex-shrink: 0;
+}
+
+/* Measuring (NetworkPanel.tsx): the chips alone, as if they were shown. */
+.devtools-types[data-measure] .seo-chips {
+  display: flex;
+}
+
+.devtools-types[data-measure] select {
+  position: absolute;
+  width: 0;
+}
+
+.devtools-rule {
+  width: 1px;
+  height: var(--space-5);
+  background: var(--divider);
+}
+
+.devtools-count {
+  display: flex;
+  gap: var(--space-3);
+  margin-left: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.devtools-answer {
+  font-weight: 500;
+}
+
+/* A short answer or a severity as a pill: -ink on its -soft fill, the word says it too. */
+.devtools-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-pill);
+  background: var(--bg-active);
+  color: var(--text-muted);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.devtools-tag[data-tone='pass'] {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+
+.devtools-tag[data-tone='warning'] {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.devtools-tag[data-tone='error'] {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.devtools-notice {
+  flex: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-5);
+  border-bottom: 1px solid var(--divider);
+  color: var(--warn-ink);
+}
+
+.devtools-split {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.devtools-table-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+  /* A row brought into view stops under the sticky head. */
+  scroll-padding-top: var(--h-chip);
+}
+
+/* Fixed columns: each table names its widths and the width under which it scrolls sideways. */
+.devtools-table {
+  table-layout: fixed;
+  width: 100%;
+  /* Rows are ruled by their cells' bottom edges only, so separate borders with no spacing draw as collapsed ones. */
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.devtools-table th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--divider);
+  background: var(--bg-sheet);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* The block padding: room for a focused row button's 4px ring inside the clipping cell. */
+.devtools-table td {
+  padding: calc(var(--space-2) - 1px) var(--space-3);
+  overflow: hidden;
+  border-bottom: 1px solid var(--divider);
+  text-overflow: ellipsis;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.devtools-table :is(th, td):first-child {
+  padding-left: var(--space-5);
+}
+
+.devtools-network-table {
+  min-width: 840px;
+}
+
+.devtools-network-table th:nth-child(1) {
+  width: 92px;
+}
+
+.devtools-network-table th:nth-child(3) {
+  width: 92px;
+}
+
+.devtools-network-table th:is(:nth-child(4), :nth-child(5)) {
+  width: 72px;
+}
+
+.devtools-network-table :is(th, td):is(:nth-child(4), :nth-child(5)) {
+  text-align: right;
+}
+
+.devtools-network-table th:nth-child(6) {
+  width: 92px;
+}
+
+.devtools-network-table th:nth-child(7) {
+  width: 22%;
+}
+
+.devtools-redirect-table {
+  min-width: 760px;
+}
+
+.devtools-redirect-table th:nth-child(1) {
+  width: 92px;
+}
+
+.devtools-redirect-table th:nth-child(3) {
+  width: 100px;
+}
+
+.devtools-redirect-table th:nth-child(n + 4) {
+  width: 160px;
+}
+
+.devtools-console-table {
+  min-width: 560px;
+}
+
+.devtools-console-table th:nth-child(1) {
+  width: 104px;
+}
+
+.devtools-console-table th:nth-child(2) {
+  width: 56px;
+}
+
+.devtools-console-table :is(th, td):nth-child(2) {
+  text-align: right;
+}
+
+.devtools-console-table th:nth-child(4) {
+  width: 200px;
+}
+
+.devtools-console-table :is(th, td):nth-child(n + 3) {
+  padding-left: var(--space-6);
+}
+
+.devtools-issue-table {
+  min-width: 720px;
+}
+
+.devtools-issue-table th:nth-child(1) {
+  width: 112px;
+}
+
+.devtools-issue-table th:nth-child(3) {
+  width: 124px;
+}
+
+.devtools-issue-table th:nth-child(4) {
+  width: 226px;
+}
+
+.devtools-issue-table td:nth-child(n + 3) {
+  color: var(--text-muted);
+}
+
+.devtools-cookie-table {
+  min-width: 560px;
+}
+
+.devtools-cookie-table th:nth-child(4) {
+  width: 12%;
+}
+
+.devtools-cookie-table th:nth-child(5) {
+  width: 146px;
+}
+
+.devtools-web-storage-table th:nth-child(3) {
+  width: 104px;
+}
+
+.devtools-row:hover {
+  background: var(--bg-hover);
+}
+
+.devtools-row-selected,
+.devtools-row-selected:hover {
+  background: var(--accent-soft);
+}
+
+.devtools-row-failed td {
+  color: var(--danger-ink);
+}
+
+.devtools-row-button,
+.devtools-link,
+.devtools-sort {
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* A row's name: the button ellipsizes it within the cell, so the cell's clip never cuts its focus ring. */
+.devtools-row-button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.devtools-redirect-table .devtools-row-button,
+.devtools-issue-table .devtools-row-button {
+  font-weight: 500;
+}
+
+/* A status: its mark, on the code's baseline. */
+.devtools-status > .status-mark {
+  display: inline-block;
+  margin-right: var(--space-2);
+}
+
+/* A request's name with notes after it. (Without any, the row has no such box: 2,000 rows are drawn at once.) */
+.devtools-name {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.devtools-name .devtools-row-button {
+  min-width: 0;
+}
+
+/* The folder is cut first, so the last part stays readable. */
+.devtools-path {
+  display: flex;
+  min-width: 0;
+}
+
+.devtools-path-folder,
+.devtools-path-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.devtools-path-folder {
+  flex-shrink: 1000;
+  color: var(--text-muted);
+}
+
+/* Room for its first letter and the ellipsis. */
+.devtools-path-folder[data-long='true'] {
+  min-width: 2em;
+}
+
+.devtools-path-name {
+  font-weight: 500;
+}
+
+.devtools-name-note {
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* What the page or a rule sent, word for word; a mono line as tall as the text beside it. */
+.devtools code,
+.devtools-mono,
+.devtools-table td.devtools-mono {
+  font: var(--text-mono);
+}
+
+.devtools-table td.devtools-missing {
+  color: var(--text-muted);
+}
+
+.devtools-link {
+  color: var(--accent);
+}
+
+.devtools-link:hover {
+  text-decoration: underline;
+}
+
+.devtools-sort {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.devtools-robots-blocked {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+
+.devtools-robots-allowed {
+  color: var(--ok-ink);
+}
+
+.devtools-waterfall {
+  display: block;
+  width: 100%;
+  height: 10px;
+  /* Centred on a line of text (17px). */
+  margin-block: calc(var(--space-1) - 1px);
+}
+
+.devtools-bar {
+  fill: var(--accent);
+}
+
+.devtools-bar-pending {
+  fill: var(--text-faint);
+}
+
+.devtools-bar-redirected {
+  fill: var(--warn);
+}
+
+.devtools-bar-failed {
+  fill: var(--danger);
+}
+
+.devtools-details {
+  flex: 0 0 clamp(260px, 38%, 400px);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-5) var(--space-3);
+  overflow: auto;
+  border-left: 1px solid var(--divider);
+}
+
+.devtools-details-url {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.devtools-details-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  /* The last step's glyph, not its circle, ends on the pane's right edge. */
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.devtools-position {
+  margin-right: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Two classes, as Close. */
+.tool.devtools-step {
+  width: var(--h-chip);
+  height: var(--h-chip);
+}
+
+.devtools-step .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.devtools-step-previous .icon {
+  transform: rotate(180deg);
+}
+
+/* At an end of the list (aria-disabled, still focusable): shown by colour, as .tool:disabled. */
+.tool.devtools-step[aria-disabled='true'] {
+  background: transparent;
+  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  cursor: default;
+}
+
+.devtools-details-title {
+  margin: var(--space-2) 0 var(--space-3);
+  font: var(--text-heading);
+  overflow-wrap: anywhere;
+}
+
+.devtools-details .devtools-button {
+  margin-top: var(--space-4);
+}
+
+.devtools-method {
+  font-weight: 600;
+}
+
+.devtools-subhead {
+  margin: var(--space-4) 0 var(--space-1);
+  color: var(--text-muted);
+  font: var(--text-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.devtools-header-list {
+  margin: 0;
+}
+
+.devtools-header {
+  display: grid;
+  grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 2px 0;
+}
+
+.devtools-header dt {
+  color: var(--text-muted);
+}
+
+.devtools-header dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.devtools-header[data-masked='true'] dd {
+  color: var(--text-faint);
+}
+
+.devtools-muted {
+  margin: var(--space-1) 0;
+  color: var(--text-faint);
+}
+
+.devtools-error-text {
+  margin: var(--space-1) 0;
+  color: var(--danger-ink);
+}
+
+.devtools-empty {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  color: var(--text-muted);
+}
+
+/* A console level or an issue's severity: the glyph and the word on one line, in its -ink. */
+.devtools-level {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+}
+
+.devtools-level svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.devtools-level[data-level='warning'] {
+  color: var(--warn-ink);
+  font-weight: 500;
+}
+
+.devtools-level[data-level='error'] {
+  color: var(--danger-ink);
+  font-weight: 500;
+}
+
+.devtools-console-row[data-level='warning'] {
+  background: var(--warn-soft);
+}
+
+.devtools-console-row[data-level='error'] {
+  background: var(--danger-soft);
+}
+
+.devtools-table td.devtools-console-message {
+  font: var(--text-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* --text-muted: --text-faint is 4.45:1 on an error row's --danger-soft (light). */
+.devtools-table td.devtools-console-source {
+  color: var(--text-muted);
+  font: var(--text-mono);
+}
+
+/* Buttons: --h-chip pills on --bg-surface with --e-raised; hover lays --bg-hover over them. */
+.devtools-button {
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+  color: var(--text);
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.devtools-button:hover:where(:not(:disabled)) {
+  box-shadow:
+    inset 0 0 0 var(--h-chip) var(--bg-hover),
+    var(--e-raised);
+}
+
+.devtools-danger {
+  color: var(--danger-ink);
+}
+
+.devtools-button:disabled {
+  background: var(--bg-subtle);
+  box-shadow: none;
+  color: var(--text-faint);
+}
+
+/* After the hovers and the selected tab, at their weight. */
+.devtools-tab:focus-visible,
+.devtools-button:focus-visible,
+.devtools-link:focus-visible,
+.devtools-sort:focus-visible,
+.devtools-row-button:focus-visible,
+.devtools-search:focus-visible,
+.devtools-toolbar select:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* Forced colours replace the colours that say selected and disabled. */
+@media (forced-colors: active) {
+  .devtools-tab[aria-selected='true'] {
+    border-color: Highlight;
+  }
+
+  .devtools-button:disabled,
+  .tool.devtools-step[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  .devtools-row-selected {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}
+
+.devtools-notice-inline {
+  margin: var(--space-2) 0;
+  color: var(--warn-ink);
+}
+
+.devtools-export-menu {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--divider);
+}
+
+/* Storage's rows over its footnote. */
+.devtools-storage-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Storage: its three kinds side by side, each under its own heading and scrolling by itself. */
+.devtools-kinds {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.devtools-kind {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.devtools-kind + .devtools-kind {
+  border-left: 1px solid var(--divider);
+}
+
+/* Not read yet: local and session storage are one block over both columns. */
+.devtools-kind:nth-child(2):last-child {
+  grid-column: span 2;
+}
+
+.devtools-kind-title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--h-control);
+  margin: 0;
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--divider);
+  font: var(--text-small);
+  font-weight: 600;
+}
+
+.devtools-kind-count {
+  color: var(--text-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A revealed value and a cookie's flags wrap: the columns are too narrow to show them on one line. */
+.devtools-table td:is(.devtools-revealed, .devtools-flags) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.devtools-footnote {
+  flex: none;
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--divider);
+  color: var(--text-muted);
+}
+
+/* A narrow drawer (DEVTOOLS_NARROW_BELOW): one select for the type chips, Storage's kinds stacked. */
+@container devtools (width < 1100px) {
+  .devtools-types .seo-chips,
+  .devtools-types[data-measure] .seo-chips {
+    display: none;
+  }
+
+  .devtools-types select {
+    display: block;
+  }
+
+  .devtools-network .devtools-toolbar > .devtools-types {
+    flex-shrink: 0;
+  }
+
+  .devtools-network .devtools-toolbar > .devtools-count {
+    flex-basis: 0;
+  }
+
+  .devtools-console-table th:nth-child(4) {
+    width: 136px;
+  }
+
+  .devtools-kinds {
+    display: block;
+    overflow: auto;
+  }
+
+  .devtools-kind + .devtools-kind {
+    border-left: 0;
+  }
+
+  .devtools-kind .devtools-table-wrap {
+    overflow: visible;
+  }
+}
+
+/* Near the narrowest window: the count goes without its noun and the search gives up width, so a narrowed
+   list still takes one row. Only the export's result, longer than what is left, takes a second one. */
+@container devtools (width < 800px) {
+  .devtools-network .devtools-toolbar {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .devtools-network .devtools-toolbar > .devtools-search {
+    box-sizing: border-box;
+    flex-basis: 64px;
+    min-width: 64px;
+  }
+
+  /* No gap for an empty result. */
+  .devtools-network .devtools-toolbar > .devtools-count {
+    flex: 1 0 auto;
+    gap: 0;
+  }
+
+  .devtools-count > span + span:not(:empty) {
+    margin-left: var(--space-3);
+  }
+
+  /* Bounded: a select's own width differs by platform. */
+  .devtools-types select {
+    max-width: 130px;
+  }
+
+  .devtools-network .devtools-rule,
+  .devtools-count-noun {
+    display: none;
+  }
+}
+
+/* A short drawer (down to DEVTOOLS_HEIGHT.min): the headings and the footnote would leave Storage's tables
+   no height, so all of it under the toolbar scrolls as one. */
+@container devtools (height < 200px) {
+  .devtools-storage-body {
+    display: block;
+    overflow: auto;
+  }
+
+  /* Network's: one line of the notice, and the export's note, each read by scrolling it. */
+  .devtools-notice {
+    max-height: 25px;
+    overflow: auto;
+  }
+
+  .devtools-export-menu {
+    box-sizing: border-box;
+    max-height: calc(100cqh - 41px);
+    overflow: auto;
+  }
+}
+
+/* The drawer's gap under the row in a narrow workspace (specs/workspace-layout.feature.md, A narrow
+   window: the chrome's query). */
+@container chrome (width < 700px) {
+  .devtools {
+    max-height: calc(100% - var(--devtools-page-min) - var(--space-1));
+    margin-top: var(--space-1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .devtools {
+    --exit-y: var(--space-3);
+  }
+
+  .devtools-body {
+    animation: sheet-in var(--dur-base) var(--ease-out) backwards;
+  }
+}

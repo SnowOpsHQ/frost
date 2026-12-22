@@ -17,6 +17,7 @@ import { IssuesPanel } from './IssuesPanel';
 import { NetworkPanel } from './NetworkPanel';
 import { RedirectsPanel } from './RedirectsPanel';
 import { StoragePanel } from './StoragePanel';
+import '../../devtools.css';
 
 // The SEO devtools drawer (spec `devtools.feature.md`): a band under the workspace (the page column
 // and the SEO sidebar), so the page area above it shrinks and main lays the tab's view out above it
@@ -161,7 +162,7 @@ export function DevtoolsDrawer({
         </div>
         <div className="devtools-panel" id="devtools-panel" role="tabpanel" aria-labelledby={`devtools-tab-${shown}`} data-testid="devtools-panel" data-tab={shown}>
           {shown === 'issues' ? (
-            <IssuesPanel audit={audit} onOpenPanel={onOpenPanel} />
+            <IssuesPanel tab={tab} audit={audit} onOpenPanel={onOpenPanel} />
           ) : !tab || !page ? (
             <p className="devtools-empty" data-testid="devtools-empty">
               Open a web page to inspect it.

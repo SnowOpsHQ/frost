@@ -159,7 +159,7 @@ export const WORKSPACE_SHEETS = [
   { name: 'page frame', selector: '.page-frame', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'page-edge', edge: 'outline' },
   { name: 'page card', selector: '.page-area', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'agent panel', selector: '.agent-main', stylesheet: 'components/agent/agent.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
-  { name: 'DevTools drawer', selector: '.devtools', stylesheet: 'styles.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
+  { name: 'DevTools drawer', selector: '.devtools', stylesheet: 'devtools.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
   { name: 'History', selector: '.history-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'Projects', selector: '.projects-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'screenshot editor', selector: '.shot-editor-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },

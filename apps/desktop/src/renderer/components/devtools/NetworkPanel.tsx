@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   EXPORT_REDACTION_HINT,
   EXPORT_URLS_REDACTED_NOTE,
@@ -6,7 +6,6 @@ import {
   NETWORK_EXPORT_LABELS,
   NETWORK_LIMITS,
   NETWORK_SEARCH_MAX_CHARS,
-  NETWORK_TYPE_FILTERS,
   NETWORK_TYPE_LABELS,
   type NetworkEntry,
   type NetworkExportResult,
@@ -15,7 +14,11 @@ import {
   type NetworkLogAnswer,
   type NetworkTypeFilter,
 } from '@app/specs/devtools.spec';
-import { filterNetwork, formatBytes, formatDuration, isFailed, mergeRows, NO_NETWORK_FILTER, ROBOTS_VERDICT_LABELS, shortName, statusLabel, waterfall, WATERFALL_WIDTH, type NetworkFilter } from '../../devtools-view';
+import { filterNetwork, formatBytes, formatDuration, hostOf, isFailed, mergeRows, networkTypes, NO_NETWORK_FILTER, requestMark, requestName, ROBOTS_VERDICT_LABELS, statusLabel, waterfall, WATERFALL_WIDTH, type NetworkFilter } from '../../devtools-view';
+import { useDocumentMessage, useOneLoad } from '../../hooks/useDevtools';
+import { formatCount } from '../../seo-view';
+import { Chip, ChipGroup } from '../Chips';
+import { StatusMark } from '../StatusMark';
 import { devtoolsApi } from './api';
 import type { DevtoolsPanelProps } from './DevtoolsDrawer';
 
@@ -60,27 +63,21 @@ function ExportMenu({ tabId, onDone }: { readonly tabId: number; readonly onDone
 type ReadyLog = Extract<NetworkLogAnswer, { status: 'ready' }>;
 
 /** The tab's rows, merged from incremental answers whenever `version` changes; the last answer's counts beside them. */
-function useNetworkRows(tabId: number, version: number): { readonly rows: readonly NetworkEntry[]; readonly meta: ReadyLog | null } {
+function useNetworkRows(tabId: number, documentSeq: number, version: number): { readonly rows: readonly NetworkEntry[]; readonly meta: ReadyLog | null } {
   const [state, setState] = useState<{ readonly tabId: number; readonly rows: readonly NetworkEntry[]; readonly meta: ReadyLog | null }>({ tabId, rows: [], meta: null });
   const cursor = useRef({ tabId, rev: 0, rows: [] as readonly NetworkEntry[] });
-  useEffect(() => {
-    let live = true;
+  useOneLoad(`${tabId}:${documentSeq}`, String(version), async (live) => {
     if (cursor.current.tabId !== tabId) cursor.current = { tabId, rev: 0, rows: [] };
-    void (async () => {
-      // Pages until main has nothing more (`more`), each merged into what the chrome holds.
-      for (let page = 0; page < 20 && live; page++) {
-        const answer = await devtoolsApi.network(tabId, cursor.current.rev);
-        if (!live || answer === null || answer.status !== 'ready') return;
-        const rows = mergeRows(cursor.current.rows, answer);
-        cursor.current = { tabId, rev: answer.rev, rows };
-        setState({ tabId, rows, meta: answer });
-        if (!answer.more) return;
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [tabId, version]);
+    // Pages until main has nothing more (`more`), each merged into what the chrome holds.
+    for (let page = 0; page < 20 && live(); page++) {
+      const answer = await devtoolsApi.network(tabId, cursor.current.rev);
+      if (!live() || answer === null || answer.status !== 'ready') return;
+      const rows = mergeRows(cursor.current.rows, answer);
+      cursor.current = { tabId, rev: answer.rev, rows };
+      setState({ tabId, rows, meta: answer });
+      if (!answer.more) return;
+    }
+  });
   return state.tabId === tabId ? state : { rows: [], meta: null };
 }
 
@@ -150,31 +147,151 @@ function Details({ tabId, entry }: { readonly tabId: number; readonly entry: Net
   );
 }
 
+/**
+ * Shows the type chips while they fit beside the rest of the toolbar, else the select (`data-select`,
+ * `devtools.css`), whatever types the log holds. Measured on the chips themselves (`data-measure`), with
+ * the select still drawn, so its open list and its focus stay.
+ */
+function useChipsOrSelect(box: RefObject<HTMLDivElement | null>, types: unknown): void {
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => {
+      el.setAttribute('data-measure', '');
+      const select = el.scrollWidth > el.clientWidth;
+      el.removeAttribute('data-measure');
+      if (select === el.hasAttribute('data-select')) return;
+      const focused = el.contains(document.activeElement);
+      el.toggleAttribute('data-select', select);
+      if (focused) el.querySelector<HTMLElement>(select ? 'select' : '[aria-pressed="true"]')?.focus();
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el.parentElement!);
+    return () => observer.disconnect();
+  }, [box, types]);
+}
+
+const typeLabel = (type: NetworkTypeFilter, all: string) => (type === 'all' ? all : NETWORK_TYPE_LABELS[type]);
+
+/** One request. Memoised: a log holds up to 2,000 rows, and most stay as they are when it changes. */
+const NetworkRow = memo(function NetworkRow({
+  entry,
+  pageHost,
+  selected,
+  barX,
+  barWidth,
+  onSelect,
+}: {
+  readonly entry: NetworkEntry;
+  readonly pageHost: string;
+  readonly selected: boolean;
+  readonly barX: number;
+  readonly barWidth: number;
+  readonly onSelect: (key: number) => void;
+}) {
+  const failed = isFailed(entry);
+  const { host, folder, name } = requestName(entry.url, pageHost);
+  // The row's click (bubbled): selects it, shows its headers.
+  const button = (
+    <button type="button" className="devtools-row-button" data-testid="devtools-network-name" aria-expanded={selected}>
+      <bdi className="devtools-path">
+        <span className="devtools-path-folder" data-long={host.length + folder.length > 4}>
+          {entry.method === 'GET' ? '' : `${entry.method} `}
+          {host}
+          {folder}
+        </span>
+        <span className="devtools-path-name">{name}</span>
+      </bdi>
+    </button>
+  );
+  return (
+    <tr
+      className={selected ? 'devtools-row devtools-row-selected' : failed ? 'devtools-row devtools-row-failed' : 'devtools-row'}
+      data-testid="devtools-network-row"
+      data-type={entry.type}
+      data-status={entry.status ?? ''}
+      data-third-party={entry.thirdParty}
+      data-failed={failed}
+      data-robots={entry.robots}
+      aria-selected={selected}
+      onClick={() => onSelect(entry.key)}
+    >
+      <td className="devtools-status" data-testid="devtools-network-status">
+        <StatusMark status={requestMark(entry)} />
+        {statusLabel(entry)}
+      </td>
+      <td title={entry.url}>
+        {entry.thirdParty || entry.fromCache ? (
+          <span className="devtools-name">
+            {button}
+            {entry.thirdParty ? <span className="devtools-name-note">Third-party</span> : null}
+            {entry.fromCache ? <span className="devtools-name-note">Cached</span> : null}
+          </span>
+        ) : (
+          button
+        )}
+      </td>
+      <td data-testid="devtools-network-type-cell">{NETWORK_TYPE_LABELS[entry.type]}</td>
+      <td>{formatBytes(entry.size)}</td>
+      <td>{formatDuration(entry.durationMs)}</td>
+      <td className={`devtools-robots-${entry.robots}`}>{ROBOTS_VERDICT_LABELS[entry.robots]}</td>
+      <td>
+        <svg className="devtools-waterfall" viewBox={`0 0 ${WATERFALL_WIDTH} 10`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <rect className={`devtools-bar devtools-bar-${entry.state}`} x={barX} y={2} width={barWidth} height={6} />
+        </svg>
+      </td>
+    </tr>
+  );
+});
+
 export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
-  const { rows: entries, meta: log } = useNetworkRows(tab.id, version);
+  const { rows: entries, meta: log } = useNetworkRows(tab.id, tab.documentSeq, version);
   const [filter, setFilter] = useState<NetworkFilter>(NO_NETWORK_FILTER);
   const [selected, setSelected] = useState<number | null>(null);
   const shown = useMemo(() => filterNetwork(entries, filter), [entries, filter]);
   const bars = useMemo(() => waterfall(shown), [shown]);
+  const types = useMemo(() => networkTypes(entries, filter.type), [entries, filter.type]);
+  const typesBox = useRef<HTMLDivElement>(null);
+  useChipsOrSelect(typesBox, types);
+  const pageHost = hostOf(log?.pageUrl ?? '');
+  const onSelect = useCallback((key: number) => setSelected((was) => (was === key ? null : key)), []);
   const chosen = selected === null ? undefined : entries.find((e) => e.key === selected);
   const set = (change: Partial<NetworkFilter>) => setFilter((was) => ({ ...was, ...change }));
   const preserve = log?.preserve === true;
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportStatus, setExportStatus] = useState('');
+  const [exportStatus, setExportStatus] = useDocumentMessage(tab);
 
   return (
     <div className="devtools-network" data-testid="devtools-network">
       <div className="devtools-toolbar">
-        <label className="devtools-field">
-          <span className="visually-hidden">Type</span>
-          <select data-testid="devtools-network-type" value={filter.type} onChange={(e) => set({ type: e.currentTarget.value as NetworkTypeFilter })}>
-            {NETWORK_TYPE_FILTERS.map((type) => (
+        <div className="devtools-types" ref={typesBox}>
+          <ChipGroup label="Type">
+            {types.map(({ type, count }) => (
+              <Chip key={type} data-testid="devtools-network-type" data-type={type} pressed={type === filter.type} count={formatCount(count)} onClick={() => set({ type })}>
+                {typeLabel(type, 'All')}
+              </Chip>
+            ))}
+          </ChipGroup>
+          {/* The chips' place where they don't fit, and in a narrow drawer (DEVTOOLS_NARROW_BELOW): devtools.css shows one of the two. */}
+          <select data-testid="devtools-network-type-select" aria-label="Type" value={filter.type} onChange={(e) => set({ type: e.currentTarget.value as NetworkTypeFilter })}>
+            {types.map(({ type, count }) => (
               <option key={type} value={type}>
-                {type === 'all' ? 'All types' : NETWORK_TYPE_LABELS[type]}
+                {typeLabel(type, 'All types')} ({formatCount(count)})
               </option>
             ))}
           </select>
-        </label>
+        </div>
+        <span className="devtools-rule" aria-hidden="true" />
+        <ChipGroup label="Show only">
+          <Chip data-testid="devtools-network-failed" pressed={filter.failed} onClick={() => set({ failed: !filter.failed })}>
+            Failed
+          </Chip>
+          <Chip data-testid="devtools-network-third-party" pressed={filter.thirdParty} onClick={() => set({ thirdParty: !filter.thirdParty })}>
+            Third-party
+          </Chip>
+        </ChipGroup>
         <input
           type="search"
           className="devtools-search"
@@ -185,18 +302,22 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
           value={filter.search}
           onChange={(e) => set({ search: e.currentTarget.value })}
         />
-        <label className="devtools-check">
-          <input type="checkbox" data-testid="devtools-network-third-party" checked={filter.thirdParty} onChange={(e) => set({ thirdParty: e.currentTarget.checked })} />
-          Third-party
-        </label>
-        <label className="devtools-check">
-          <input type="checkbox" data-testid="devtools-network-failed" checked={filter.failed} onChange={(e) => set({ failed: e.currentTarget.checked })} />
-          Failed
-        </label>
-        <label className="devtools-check">
-          <input type="checkbox" data-testid="devtools-network-preserve" checked={preserve} onChange={(e) => void devtoolsApi.setPreserveLog(tab.id, e.currentTarget.checked)} />
+        <span className="devtools-count">
+          <span data-testid="devtools-network-count" aria-live="polite">
+            {shown.length === entries.length ? null : (
+              <>
+                {shown.length} of {entries.length}
+                <span className="devtools-count-noun"> requests</span>
+              </>
+            )}
+          </span>
+          <span data-testid="devtools-network-export-status" aria-live="polite">
+            {exportStatus}
+          </span>
+        </span>
+        <Chip data-testid="devtools-network-preserve" pressed={preserve} onClick={() => void devtoolsApi.setPreserveLog(tab.id, !preserve)}>
           Preserve log
-        </label>
+        </Chip>
         <button
           type="button"
           className="devtools-button"
@@ -209,12 +330,6 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
         >
           Export…
         </button>
-        <span className="devtools-muted" data-testid="devtools-network-export-status" aria-live="polite">
-          {exportStatus}
-        </span>
-        <span className="devtools-count" data-testid="devtools-network-count" aria-live="polite">
-          {shown.length === entries.length ? `${entries.length} requests` : `${shown.length} of ${entries.length} requests`}
-        </span>
       </div>
       {exportOpen ? (
         <ExportMenu
@@ -239,58 +354,19 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
           <table className="devtools-table devtools-network-table">
             <thead>
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Method</th>
                 <th scope="col">Status</th>
+                <th scope="col">Name</th>
                 <th scope="col">Type</th>
                 <th scope="col">Size</th>
                 <th scope="col">Time</th>
-                <th scope="col">Cache</th>
-                <th scope="col">3rd</th>
                 <th scope="col">robots.txt</th>
-                <th scope="col" className="devtools-waterfall-head">
-                  Waterfall
-                </th>
+                <th scope="col">Waterfall</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((entry) => {
-                const bar = bars.get(entry.key);
-                const failed = isFailed(entry);
-                return (
-                  <tr
-                    key={entry.key}
-                    className={entry.key === selected ? 'devtools-row devtools-row-selected' : failed ? 'devtools-row devtools-row-failed' : 'devtools-row'}
-                    data-testid="devtools-network-row"
-                    data-type={entry.type}
-                    data-status={entry.status ?? ''}
-                    data-third-party={entry.thirdParty}
-                    data-failed={failed}
-                    data-robots={entry.robots}
-                    aria-selected={entry.key === selected}
-                    onClick={() => setSelected(entry.key === selected ? null : entry.key)}
-                  >
-                    <td className="devtools-name" title={entry.url}>
-                      {/* The row's click (bubbled): selects it, shows its headers. */}
-                      <button type="button" className="devtools-row-button" data-testid="devtools-network-name" aria-expanded={entry.key === selected}>
-                        <bdi>{shortName(entry.url)}</bdi>
-                      </button>
-                    </td>
-                    <td>{entry.method}</td>
-                    <td data-testid="devtools-network-status">{statusLabel(entry)}</td>
-                    <td data-testid="devtools-network-type-cell">{NETWORK_TYPE_LABELS[entry.type]}</td>
-                    <td>{formatBytes(entry.size)}</td>
-                    <td>{formatDuration(entry.durationMs)}</td>
-                    <td>{entry.fromCache ? 'Cache' : ''}</td>
-                    <td>{entry.thirdParty ? '3rd' : ''}</td>
-                    <td className={`devtools-robots devtools-robots-${entry.robots}`}>{ROBOTS_VERDICT_LABELS[entry.robots]}</td>
-                    <td className="devtools-waterfall-cell">
-                      <svg className="devtools-waterfall" viewBox={`0 0 ${WATERFALL_WIDTH} 10`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                        {bar ? <rect className={`devtools-bar devtools-bar-${entry.state}`} x={bar.x} y={2} width={bar.width} height={6} /> : null}
-                      </svg>
-                    </td>
-                  </tr>
-                );
+                const bar = bars.get(entry.key)!;
+                return <NetworkRow key={entry.key} entry={entry} pageHost={pageHost} selected={entry.key === selected} barX={bar.x} barWidth={bar.width} onSelect={onSelect} />;
               })}
             </tbody>
           </table>

@@ -8,11 +8,12 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { CLEAR_SITE_DATA, DEVTOOLS_HEIGHT, DEVTOOLS_MENU_ID, DEVTOOLS_STORAGE_KEYS, EXPORT_REDACTION_HINT, EXPORT_URLS_REDACTED_NOTE, HAR_NO_BODY_COMMENT, MASKED_VALUE, REDACTED_VALUE } from '@app/specs/devtools.spec';
+import { CLEAR_SITE_DATA, DEVTOOLS_HEIGHT, DEVTOOLS_MENU_ID, DEVTOOLS_STORAGE_KEYS, EXPORT_REDACTION_HINT, EXPORT_URLS_REDACTED_NOTE, HAR_NO_BODY_COMMENT, MASKED_VALUE, NETWORK_TYPE_FILTERS, REDACTED_VALUE } from '@app/specs/devtools.spec';
 import { PAGE_SHEET_INSET, WORKSPACE_GAP } from '@app/specs/workspace-layout.spec';
 import { HarLogSchema } from '@app/specs/devtools.schema';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
+import { CHROME_MIN_CONTENT_WIDTH_PX } from '@app/specs/tabs.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 
@@ -67,6 +68,14 @@ async function startSiteServer() {
       </script></html>`);
     if (path === '/cookies')
       return html('<html lang="en"><title>Cookies</title><h1>Cookies</h1></html>', { 'Set-Cookie': [`session_id=${COOKIE_SECRET}; Path=/; HttpOnly`, 'theme=dark; Path=/; SameSite=Lax; Max-Age=3600'] });
+    // One request of every type the log can hold (`NETWORK_RESOURCE_TYPES`; main observes http(s) only, so no WebSocket).
+    if (path === '/every-type')
+      return html(`<html lang="en"><head><title>Every type</title><link rel="stylesheet" href="/site.css"><script src="/app.js"></script>
+        <style>@font-face { font-family: probe; src: url(/probe.woff2) } h1 { font-family: probe }</style></head>
+        <body><h1>Every type</h1><img src="/logo.png" alt=""><iframe src="/final" title="Frame"></iframe><video src="/clip.mp4" preload="auto"></video><script>
+          fetch('/api');
+          navigator.sendBeacon('/beacon', 'x');
+        </script></body></html>`);
     if (path === '/greedy')
       return html(`<html lang="en"><title>Greedy</title><input id="field" autofocus><script>
         window.seen = [];
@@ -112,6 +121,7 @@ const AUDIT_WAIT = AUDIT_DEBOUNCE_MS + EXTRACT_TIMEOUT_MS + 5_000;
 const drawer = () => page.getByTestId('devtools');
 const tabButton = (id: string) => page.locator(`[data-testid="devtools-tab"][data-tab="${id}"]`);
 const rows = () => page.getByTestId('devtools-network-row');
+const typeChip = (type: string) => page.locator(`[data-testid="devtools-network-type"][data-type="${type}"]`);
 const rowFor = (suffix: string) => page.locator('[data-testid="devtools-network-row"]').filter({ has: page.locator(`[title$="${suffix}"]`) });
 /** The attached tab view's bounds, as main laid it out. */
 const viewBounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children.map((child) => child.getBounds())[0] ?? null);
@@ -244,18 +254,30 @@ test('network-lists-requests-and-filters', async () => {
   await expect(rowFor('/api')).toHaveAttribute('data-robots', 'not-checked');
 
   const all = await rows().count();
-  await page.getByTestId('devtools-network-type').selectOption('script');
-  await expect(rows()).toHaveCount(3);
-  for (const type of await rows().evaluateAll((els) => els.map((el) => el.getAttribute('data-type')))) expect(type).toBe('script');
-  await page.getByTestId('devtools-network-type').selectOption('all');
-  await page.getByTestId('devtools-network-third-party').check();
+  // Wide enough for the type chips, whatever the runner's screen (network-toolbar-one-row-with-every-type has the select).
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  try {
+    await typeChip('script').click();
+    await expect(rows()).toHaveCount(3);
+    for (const type of await rows().evaluateAll((els) => els.map((el) => el.getAttribute('data-type')))) expect(type).toBe('script');
+    await expect(typeChip('script')).toContainText('3');
+    await expect(page.getByTestId('devtools-network-count')).toHaveText(`3 of ${all} requests`);
+    await typeChip('all').click();
+  } finally {
+    await page.setViewportSize(before);
+  }
+  await page.getByTestId('devtools-network-third-party').click();
+  await expect(page.getByTestId('devtools-network-third-party')).toHaveAttribute('aria-pressed', 'true');
   await expect(rows()).toHaveCount(1);
   await expect(rowFor('/lib.js')).toHaveCount(1);
-  await page.getByTestId('devtools-network-third-party').uncheck();
-  await page.getByTestId('devtools-network-failed').check();
+  // Not the page's host: its name says whose it is.
+  await expect(rowFor('/lib.js').getByTestId('devtools-network-name')).toHaveText(`${THIRD_HOST}:${site.port}/lib.js`);
+  await page.getByTestId('devtools-network-third-party').click();
+  await page.getByTestId('devtools-network-failed').click();
   await expect(rows()).toHaveCount(1);
   await expect(rowFor('/missing.png')).toHaveCount(1);
-  await page.getByTestId('devtools-network-failed').uncheck();
+  await page.getByTestId('devtools-network-failed').click();
   await page.getByTestId('devtools-network-search').fill('LOGO');
   await expect(rows()).toHaveCount(1);
   await page.getByTestId('devtools-network-search').fill('');
@@ -306,11 +328,20 @@ test('redirects-show-the-chain', async () => {
   await expect(hops).toHaveCount(2);
   await expect(hops.nth(0)).toHaveAttribute('data-status', '301');
   await expect(hops.nth(1)).toHaveAttribute('data-status', '302');
-  await expect(hops.nth(0)).toContainText(`${site.origin}/r302`);
+  await expect(hops.nth(1)).toContainText(`${site.origin}/r302`);
   await expect(hops.nth(0).locator('[data-testid="devtools-header"][data-name="cache-control"]')).toContainText('max-age=60');
   await expect(hops.nth(1).locator('[data-testid="devtools-header"][data-name="x-robots-tag"]')).toContainText('noarchive');
   await expect(page.getByTestId('devtools-redirect-final')).toHaveAttribute('data-status', '200');
   await expect(page.getByTestId('devtools-redirect-final')).toContainText(`${site.origin}/final`);
+  // An opened hop says where it redirected.
+  await hops.nth(0).getByTestId('devtools-redirect-open').click();
+  await expect(page.getByTestId('devtools-redirect-details')).toContainText(`Redirected to ${site.origin}/r302`);
+  // A route change in place, which logs nothing: its own row, and no claim of an answer.
+  await run(await contentsIdAt(`${site.origin}/final`), `history.pushState({}, '', '/route')`);
+  await expect(page.getByTestId('devtools-redirect-final')).toContainText(`${site.origin}/route`);
+  await expect(page.getByTestId('devtools-redirect-final')).toContainText('Not recorded');
+  await expect(hops).toHaveCount(0);
+  await expect(page.getByTestId('devtools-redirects-answer')).toHaveCount(0);
 });
 
 test('console-dedupes-messages', async () => {
@@ -320,10 +351,12 @@ test('console-dedupes-messages', async () => {
   await contentsIdAt(`${site.origin}/page`);
   const repeated = page.getByTestId('devtools-console-row').filter({ hasText: 'repeat me' });
   await expect(repeated).toHaveCount(1);
-  await expect(repeated.getByTestId('devtools-console-count')).toHaveText('×3');
+  await expect(repeated.getByTestId('devtools-console-count')).toHaveText('3');
   const once = page.getByTestId('devtools-console-row').filter({ hasText: 'only once' });
   await expect(once).toHaveAttribute('data-level', 'warning');
-  await expect(once.getByTestId('devtools-console-count')).toHaveCount(0);
+  await expect(once.getByTestId('devtools-console-count')).toHaveText('1');
+  // The warning, logged last, stands first.
+  await expect(page.getByTestId('devtools-console-row').first()).toHaveAttribute('data-level', 'warning');
 });
 
 test('cookies-masked-reveal-resets', async () => {
@@ -390,9 +423,139 @@ test('issues-jump-to-panel', async () => {
   const target = issues.filter({ has: page.locator('[data-panel]:not([data-panel="on-page"])') }).first();
   const row = (await target.count()) > 0 ? target : issues.first();
   const panel = (await row.getAttribute('data-panel'))!;
-  await row.getByTestId('devtools-issue-open').click();
+  await row.getByTestId('devtools-issue-select').click();
+  await expect(page.getByTestId('devtools-issue-details')).toContainText((await row.getByTestId('devtools-issue-select').textContent())!);
+  await page.getByTestId('devtools-issue-open').click();
   await expect(page.getByTestId('seo-sidebar')).toHaveAttribute('data-open', 'true');
   await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', panel);
+});
+
+test('devtools-fits-narrow-and-default', async () => {
+  await setDrawer(true);
+  await go(`${site.origin}/cookies`);
+  await contentsIdAt(`${site.origin}/cookies`);
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    for (const [width, narrow] of [[1280, false], [CHROME_MIN_CONTENT_WIDTH_PX, true]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      const toolbars: number[] = [];
+      for (const [id, ready] of [['network', 'devtools-network-row'], ['redirects', 'devtools-redirect-final'], ['console', 'devtools-console-row'], ['storage', 'devtools-cookie'], ['issues', 'devtools-issue-details']] as const) {
+        await showTab(id);
+        await expect(page.getByTestId(ready).first()).toBeVisible({ timeout: AUDIT_WAIT });
+        // Nothing is wider than the drawer but a table inside its own scrolling frame.
+        await expect
+          .poll(() => page.getByTestId('devtools-panel').evaluate((panel) => [panel, ...panel.querySelectorAll('.devtools-toolbar, .devtools-split, .devtools-details, .devtools-kinds')].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.className)), { message: `${id} ${narrow}` })
+          .toEqual([]);
+        toolbars.push((await page.locator('.devtools-toolbar').boundingBox())!.height);
+        if (id !== 'network') continue;
+        await expect(typeChip('all')).toBeVisible({ visible: !narrow });
+        await expect(page.getByTestId('devtools-network-type-select')).toBeVisible({ visible: narrow });
+      }
+      // One row of one height, so changing tab never moves the content.
+      expect(new Set(toolbars), `${width}: ${toolbars.join(', ')}`).toEqual(new Set([41]));
+    }
+  } finally {
+    await page.setViewportSize(before);
+  }
+});
+
+test('network-toolbar-one-row-with-every-type', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/every-type`);
+  await contentsIdAt(`${site.origin}/every-type`);
+  await expect(page.getByTestId('devtools-network-type')).toHaveCount(NETWORK_TYPE_FILTERS.length - 1);
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const select = page.getByTestId('devtools-network-type-select');
+  const toolbar = async () => (await page.locator('.devtools-toolbar').boundingBox())!.height;
+  try {
+    for (const [width, chips] of [[1280, false], [1800, true], [CHROME_MIN_CONTENT_WIDTH_PX, false], [1800, true], [1280, false]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(typeChip('all'), String(width)).toBeVisible({ visible: chips });
+      await expect(select, String(width)).toBeVisible({ visible: !chips });
+      expect(await toolbar(), String(width)).toBe(41);
+      // Narrowing the list says its count in the same row, without swapping the chips under the pointer.
+      await page.getByTestId('devtools-network-failed').click();
+      await expect(page.getByTestId('devtools-network-count')).toContainText(' of ');
+      expect(await toolbar(), `${width}, narrowed`).toBe(41);
+      await expect(select, `${width}, narrowed`).toBeVisible({ visible: !chips });
+      for (const id of ['devtools-network-count', 'devtools-network-export']) {
+        const [inner, outer] = [(await page.getByTestId(id).boundingBox())!, (await page.locator('.devtools-toolbar').boundingBox())!];
+        expect(inner.x + inner.width, `${width} ${id}`).toBeLessThanOrEqual(outer.x + outer.width);
+        expect(await page.getByTestId(id).evaluate((el) => el.scrollWidth - el.clientWidth), `${width} ${id} whole`).toBeLessThanOrEqual(0);
+      }
+      if (width === CHROME_MIN_CONTENT_WIDTH_PX) {
+        // A full log's numbers (`NETWORK_LIMITS.maxPerDocument`), written in: the widest the row gets.
+        await page.getByTestId('devtools-network').evaluate((root) => {
+          root.querySelector('option')!.textContent = 'All types (2,000)';
+          const [some, , all] = root.querySelector('[data-testid="devtools-network-count"]')!.childNodes;
+          some!.textContent = '1999';
+          all!.textContent = '2000';
+        });
+        expect(await toolbar(), 'a full log').toBe(41);
+      }
+      await page.getByTestId('devtools-network-failed').click();
+    }
+  } finally {
+    await page.setViewportSize(before);
+  }
+});
+
+test('devtools-usable-at-its-shortest', async () => {
+  await setDrawer(true);
+  await go(`${site.origin}/cookies`);
+  await contentsIdAt(`${site.origin}/cookies`);
+  await go(`${site.origin}/storage`);
+  await contentsIdAt(`${site.origin}/storage`);
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const grip = page.getByTestId('devtools-resize');
+  try {
+    await grip.focus();
+    for (let i = 0; i < 40 && (await grip.getAttribute('aria-valuenow')) !== String(DEVTOOLS_HEIGHT.min); i++) await page.keyboard.press('ArrowDown');
+    await expect(grip).toHaveAttribute('aria-valuenow', String(DEVTOOLS_HEIGHT.min));
+    for (const width of [1280, CHROME_MIN_CONTENT_WIDTH_PX]) {
+      await page.setViewportSize({ width, height: 800 });
+      // Each table keeps its head and a whole row in view.
+      for (const [id, row] of [['network', 'devtools-network-row'], ['redirects', 'devtools-redirect-final'], ['issues', 'devtools-issue']] as const) {
+        await showTab(id);
+        await expect(page.getByTestId(row).first()).toBeVisible({ timeout: AUDIT_WAIT });
+        const [first, frame] = [(await page.getByTestId(row).first().boundingBox())!, (await page.locator('.devtools-table-wrap').boundingBox())!];
+        expect(first.y + first.height, `${width} ${id}`).toBeLessThanOrEqual(frame.y + frame.height);
+      }
+      // The export menu's note is read to its end.
+      await showTab('network');
+      await page.getByTestId('devtools-network-export').click();
+      const note = page.getByTestId('devtools-network-export-note');
+      await note.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      const [end, panel] = [(await note.boundingBox())!, (await page.getByTestId('devtools-panel').boundingBox())!];
+      expect(end.y + end.height, String(width)).toBeLessThanOrEqual(panel.y + panel.height);
+      expect(await page.getByTestId('devtools-network').evaluate((el) => el.scrollTop + el.parentElement!.scrollTop), 'only the menu scrolled').toBe(0);
+      await page.getByTestId('devtools-network-export').click();
+      // Storage scrolls as one, its footnote included; nothing inside it scrolls down by itself.
+      await showTab('storage');
+      await expect(page.getByTestId('devtools-web-storage-item').first()).toBeAttached();
+      const scrollers = () =>
+        page.getByTestId('devtools-storage').evaluate((root) => [...root.querySelectorAll('*')].filter((el) => el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY)).map((el) => el.className));
+      await expect.poll(scrollers, { message: String(width) }).toEqual(['devtools-storage-body']);
+      const frame = (await page.locator('.devtools-storage-body').boundingBox())!;
+      expect(frame.height, String(width)).toBeGreaterThan(50);
+      for (const target of [page.getByTestId('devtools-cookie').first(), page.getByTestId('devtools-web-storage-item').last(), page.getByTestId('devtools-storage-usage')]) {
+        await target.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+        const box = (await target.boundingBox())!;
+        expect(box.height).toBeGreaterThan(0);
+        expect(box.y + box.height, String(width)).toBeLessThanOrEqual(frame.y + frame.height + 1);
+        expect(box.y + box.height, String(width)).toBeGreaterThan(frame.y);
+      }
+    }
+  } finally {
+    await page.setViewportSize(before);
+    // The other tests' height.
+    await grip.focus();
+    for (let i = 0; i < 40 && Number(await grip.getAttribute('aria-valuenow')) < DEVTOOLS_HEIGHT.default; i++) await page.keyboard.press('ArrowUp');
+  }
 });
 
 test('devtools-shortcut-not-swallowed', async () => {

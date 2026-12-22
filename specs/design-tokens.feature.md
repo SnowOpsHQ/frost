@@ -667,15 +667,14 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   clips anything outside); tabs `--h-chip` pills in `--text-muted` at weight 500, `--bg-hover` hovered,
   the selected one the segmented control's pressed item (`--bg-surface`, `--e-raised`, `--text`; it was
   `--accent-soft`), `Highlight` under forced colours (`FORCED_COLOURS_PRESSED`); the toolbar's search
-  and selects and its buttons `--h-badge` pills on `--bg-surface` with `--e-raised`; table heads
+  and select and its buttons `--h-chip` pills, as tall as the filter chips beside them, on `--bg-surface` with `--e-raised`; table heads
   `--text-muted` at weight 500 on `--bg-sheet`, rows ruled `--divider` (they were `--bg-hover`), hovered
   `--bg-hover`, selected `--accent-soft`; status text takes its -ink (a failed request, a blocked or
   allowed robots line, a 2xx/3xx/4xx/5xx code: `--ok-ink`, `--warn-ink`, `--danger-ink`, where they drew
-  `--ok`, `--caution`, `--danger`), the codes `--text-micro` on `--bg-subtle` pills (the code says the
-  class, not the hue alone); the waterfall's SVG bars keep graphics colours (`--accent`, `--text-faint`
+  `--ok`, `--caution`, `--danger`), a code beside its status mark; an answer or a severity a `--text-micro`
+  pill, its -ink on its -soft fill (the word says it too); the waterfall's SVG bars keep graphics colours (`--accent`, `--text-faint`
   pending, `--warn` redirected, `--danger` failed); console rows `--text-mono`, a warning on `--warn-soft`
-  and an error on `--danger-soft` (they were literal 8% tints), the repeat count an `--accent-soft` pill,
-  the source `--text-muted` (`--text-faint` is 4.45:1 on `--danger-soft`); headings `--text-caps` in
+  and an error on `--danger-soft` (they were literal 8% tints), the level in its -ink, the source `--text-muted` (`--text-faint` is 4.45:1 on `--danger-soft`); headings `--text-caps` in
   `--text-muted`; a masked header value `--text-faint` with no letter-spacing of its own. **History:**
   a `--bg-surface` sheet; its title `--text-title` (20px), day labels `--text-caps` in `--text-muted`,
   sticky on the sheet; the search an `--h-control` pill on `--bg-surface` with `--e-raised`, `--focus-ring`
@@ -1328,7 +1327,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   inside any at-rule, and applies its block by the state it resolves in (`CASCADE_CONTEXTS`, `CascadeContext`):
   the dark and forced-colours blocks as before; a `prefers-reduced-motion: reduce` block only in reduced motion;
   an upper-bound width `@media` (`max-width: 760px`) only with the viewport narrow; a `@container` block only
-  with that container narrow (`seo-panel`, not `chrome`; `*` names every container); `@supports (display: grid)`
+  with that container narrow (`seo-panel`, not `chrome`; `*` names every container), or, for an upper-bound
+  height, with it short (`devtools:short`); `@supports (display: grid)`
   always and `@supports not (display: grid)` never; `@keyframes` never; features joined by `and` all must hold,
   and an at-rule inside another applies when both do. Native nesting under one parent selector is read:
   `.a { &:hover { … } }` is `.a:hover`, `.a { .b { … } }` is `.a .b`, `.a { & + & { … } }` is `.a + .a`, and

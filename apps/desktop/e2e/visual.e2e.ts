@@ -713,7 +713,7 @@ test.describe('page surfaces', () => {
     await page.locator('[data-testid="devtools-tab"][data-tab="console"]').click();
     await expect(page.getByTestId('devtools-panel')).toHaveAttribute('data-tab', 'console');
     await expect(page.getByTestId('devtools-console-row')).toHaveCount(2);
-    await expect(page.getByTestId('devtools-console-count')).toHaveText('×2');
+    await expect(page.getByTestId('devtools-console-count')).toHaveText(['1', '2']);
     // specs/visual-baseline.feature.md — Order independence
     await expect(page.locator('.seo-rail-list')).toHaveJSProperty('scrollTop', 0);
     await capture('devtools-drawer');
