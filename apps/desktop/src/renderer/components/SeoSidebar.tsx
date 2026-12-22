@@ -509,6 +509,9 @@ function Hint({ title, message, testId, reason, retry }: { readonly title: strin
   );
 }
 
+/** Findings about the title and the description: Content's Preview, where they are written, is where they lead. */
+const SNIPPET_FINDINGS = /^(title|meta-description)-/;
+
 type Shortcut = (to: 'content' | 'images' | 'links' | 'search-console', source: HTMLElement, destination: string) => void;
 
 function PanelBody({
@@ -558,7 +561,7 @@ function PanelBody({
     case 'on-page':
       return <OnPage shortcut={shortcut} audit={response.audit} tab={tab} />;
     case 'content':
-      return <Content audit={response.audit} tab={tab} destination={destination} notesGeneration={notesGeneration} />;
+      return <Content audit={response.audit} tab={tab} destination={destination ?? (position && SNIPPET_FINDINGS.test(position.ruleId) ? 'seo-content-snippet' : undefined)} notesGeneration={notesGeneration} />;
     case 'links':
       return <Links audit={response.audit} tab={tab} />;
     case 'images':
@@ -594,6 +597,9 @@ function PanelBody({
   }
 }
 
+/** The control that has the focus; `null` when nothing has. */
+const focused = () => (document.activeElement === document.body ? null : document.activeElement);
+
 export function SeoSidebar({
   sampleOutline,
   folded = false,
@@ -627,49 +633,55 @@ export function SeoSidebar({
   // What the reader opened in the sheet stays while this document shows, whatever takes the panel away.
   const kept = useMemo(() => new Map<string, unknown>(), [documentKey]);
   const body = useRef<HTMLDivElement>(null);
-  // Whether the focus is in the panel, and the header's Audit button, which takes it when an audit takes the panel away.
-  const focusInBody = useRef(false);
-  const auditButton = useRef<HTMLButtonElement>(null);
-  const auditing = response?.status === 'pending';
-  useLayoutEffect(() => {
-    if (!auditing || !focusInBody.current || (document.activeElement !== null && document.activeElement !== document.body)) return;
-    focusInBody.current = false;
-    auditButton.current?.focus();
-  }, [auditing]);
   const [expanded, setExpanded] = useState(false);
   const addressButton = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState('');
   const [toolStatus, setToolStatus] = useState<string | null>(null);
   const [requested, setRequested] = useState(false);
+  // Whether the focus is in the sheet, and the header's or the message's button that holds it for a control that went away.
+  const focusInSheet = useRef(false);
+  const standIn = useRef<Element | null>(null);
+  // The panel's scroll position (another panel or document starts anew), and whether an audit's skeleton or message stands in its place.
+  const scrolled = useRef(0);
+  const away = SEO_PANELS.find((p) => p.id === panel)!.categories.length > 0 && response !== null && response.status !== 'ready';
+  useLayoutEffect(() => {
+    if (!away && body.current && scrolled.current > 0) body.current.scrollTop = scrolled.current;
+  }, [away]);
   useLayoutEffect(() => {
     setExpanded(false);
+    scrolled.current = 0;
     const el = body.current;
     if (route && route.key !== documentKey) {
       // Leave the dedicated inspection view without mounting Search Console performance.
       if (route.origin === 'indexability' && panel === 'search-console') setPanel('indexability');
       setRoute(null);
     }
-    if (!el) return;
+    // Overview restores the exact evidence position in its own layout effect.
+    if (el && (panel !== 'overview' || inspection?.key !== auditKey)) el.scrollTop = 0;
+  }, [panel, documentKey]);
+  // Where a button led, or stood: once it is there, for an audit may stand in the panel's place first.
+  const waited = useRef(false);
+  useLayoutEffect(() => {
+    const el = body.current;
     const returning = route?.origin === panel;
-    if (!route || route.key !== documentKey) {
-      // Overview restores the exact evidence position in its own layout effect.
-      if (panel !== 'overview' || inspection?.key !== auditKey) el.scrollTop = 0;
-      return;
-    }
+    if (!el || !route || route.key !== documentKey || (route.landed && !returning)) return;
+    const late = waited.current;
+    waited.current = away;
+    if (away) return;
     const target = el.querySelector<HTMLElement>(`[data-testid="${returning ? route.source : route.destination}"]`);
     // A closed section row holds the target: open it first, so it can be scrolled to and focused.
     for (let row = target?.closest('details'); row; row = row.parentElement?.closest('details')) row.open = true;
     el.scrollTop = returning ? route.scroll : 0;
     if (target) {
       if (target.tabIndex < 0) target.tabIndex = -1;
-      target.focus({ preventScroll: true });
+      // After a wait, not from where the reader went meanwhile.
+      if (!late || !focused() || focused() === standIn.current) target.focus({ preventScroll: true });
       // On return too: the panel may be laid out differently than when it was left.
       target.scrollIntoView({ block: 'nearest' });
     }
-    if (returning) setRoute(null);
     // It led there once: what the reader picks next is theirs.
-    else if (target) setRoute({ ...route, landed: true });
-  }, [panel, documentKey]);
+    setRoute(returning ? null : { ...route, landed: true });
+  }, [panel, documentKey, away, route]);
   useEffect(() => setCopied(''), [tab?.url, panel]);
   const shortcut: Shortcut = (to, source, destination) => {
     if (!documentKey) return;
@@ -721,6 +733,7 @@ export function SeoSidebar({
       const active = document.activeElement;
       if (active === null || active === document.body || !document.contains(active)) (railItems.get(panel) ?? moreButton.current)?.focus();
     }
+    if (!open) focusInSheet.current = false;
     wasOpen.current = open;
   }, [open, panel, railItems]);
   // The page overlay never outlives its toggle: collapsing the sidebar or leaving the panel that owns
@@ -747,6 +760,16 @@ export function SeoSidebar({
           void actions.rerunAudit(tab.id).finally(() => setRequested(false));
         }
       : undefined;
+  // A control of the sheet that goes away while it has the focus (an audit takes the panel's, the Audit
+  // button goes when the audit fails, Retry with its message) hands it to what runs an audit now, or else
+  // to the button that is always there. Focus anywhere else stays.
+  useLayoutEffect(() => {
+    const at = focused();
+    if (at ? at !== standIn.current : !focusInSheet.current) return;
+    const next = ['seo-retry', 'seo-rerun', 'seo-collapse'].map((id) => sheet.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? null;
+    if (next !== at) next?.focus();
+    standIn.current = next;
+  }, [panel, documentKey, response?.status, ready?.audit.takenAt, !rerun, !position]);
   // A jump from inside a panel (the Overview's AI-readiness tile), as the palette's and the DevTools
   // drawer's jumps do: that panel, with focus on its rail item (the button that asked goes with the old panel).
   const openFromPanel = (id: SeoPanelId, from?: FindingPosition) => {
@@ -788,7 +811,22 @@ export function SeoSidebar({
         moreRef={moreButton}
       />
       {present || folded ? (
-        <div ref={sheet} hidden={folded} inert={!open} data-exiting={!open && !folded ? true : undefined} className="seo-panel" data-testid="seo-panel" data-panel={panel}>
+        <div
+          ref={sheet}
+          hidden={folded}
+          inert={!open}
+          data-exiting={!open && !folded ? true : undefined}
+          className="seo-panel"
+          data-testid="seo-panel"
+          data-panel={panel}
+          onFocus={() => {
+            focusInSheet.current = true;
+          }}
+          onBlur={() => {
+            focusInSheet.current = false;
+            standIn.current = null;
+          }}
+        >
           <header className="seo-head">
             <div className="seo-head-text">
               <h2 className="seo-head-title">{current.label}</h2>
@@ -832,7 +870,7 @@ export function SeoSidebar({
               </button>
             )}
             {audited && response?.status !== 'unavailable' ? (
-              <button ref={auditButton} type="button" className="tool seo-head-tool sheet-audit" data-testid="seo-rerun" aria-label="Run the audit again" title="Run the audit again" aria-disabled={!rerun} onClick={rerun}>
+              <button type="button" className="tool seo-head-tool sheet-audit" data-testid="seo-rerun" aria-label="Run the audit again" title="Run the audit again" aria-disabled={!rerun} onClick={rerun}>
                 <ReloadIcon />
                 <span>{pending ? 'Auditing…' : 'Audit'}</span>
               </button>
@@ -890,11 +928,8 @@ export function SeoSidebar({
             key={panel}
             ref={body}
             className="seo-body"
-            onFocus={() => {
-              focusInBody.current = true;
-            }}
-            onBlur={() => {
-              focusInBody.current = false;
+            onScroll={(event) => {
+              if (!away) scrolled.current = event.currentTarget.scrollTop;
             }}
           >
             {sample ?? (

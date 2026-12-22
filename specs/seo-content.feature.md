@@ -206,9 +206,10 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
 - **Four views (surface polish).** The panel's tools are Preview, Query, Phrases and Readability: one shows
   at a time, picked in a segmented control at the top (group "Writing tools"), so each opens without
   scrolling. All four stay mounted, so a draft, a device or a phrase length outlives a switch. The panel
-  opens on Preview; On-Page's "Open Content" opens it on Phrases, and "Set target query…" on Query. The view
-  the reader picked stays while the page shows, also after an audit or a visit to another panel. The AI
-  checks' row and "Local notes and drafts" stay under every view.
+  opens on Preview; On-Page's "Open Content" opens it on Phrases, "Set target query…" on Query, and
+  "Open in Content" on a finding about the title or the description on Preview. The view
+  the reader picked stays while the page shows, also after an audit or a visit to another panel, and the rail
+  opens it again. The AI checks' row and "Local notes and drafts" stay under every view.
 - **The words a result drops stay in the preview**, struck through on `--warn-soft` and said to assistive
   technology ("Not shown:", which no copy holds), under a line saying on which device they do not show. One device shows at a
   time (the one that cuts the description first), or both.
@@ -229,6 +230,8 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
   with it; the route's destination and a target query request pick theirs, the request focusing the field.
 - **Scenario: content-view-outlives-an-audit** (`seo-sheet-state.test.ts`) — the picked view shows after an
   audit; On-Page's "Open Content" still leads to Phrases.
+- **Scenario: a-title-finding-opens-the-preview** (`seo-sheet-sequences.test.ts`) — with Readability picked last,
+  the rail opens Readability and a title finding's "Open in Content" opens Preview.
 - **Scenario: drafts-keep-the-focus** (`content-panel.test.ts`) — to the last free slot and back to none.
 - **Scenario: clearing-the-query-keeps-the-focus** (`content-panel.test.ts`) — the field has it, empty.
 - **Scenario: preview-options** (`content-panel.test.ts`) — the closed row names the format; a format

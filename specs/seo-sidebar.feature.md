@@ -205,7 +205,9 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   `seo-panels.feature.md`). Long values are cut with CSS, the full value in `title`,
   wrapped in U+2068 … U+2069 so a bidi override in it cannot reorder the tooltip.
 - A noindexed page's score card says `NOT_INDEXABLE_LABEL` in place of the band and names the tags.
-- Collapsing the panel from inside it moves focus to the open panel's rail item.
+- Collapsing the panel from inside it moves focus to the open panel's rail item. What the reader opened, the
+  scroll position and the focus over an audit, a reload and a visit to another panel: `surface-parts.feature.md`,
+  The SEO Sheet's frame.
 
 ## End to end (`apps/desktop/e2e/seo-sidebar.e2e.ts`, loopback pages)
 - **Scenario: good-page-scores-high** — a well-formed page scores at least 90 (band `good`) with no
