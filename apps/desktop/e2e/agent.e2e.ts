@@ -712,6 +712,8 @@ test('agent-approval-answers-only-a-deliberate-press', async () => {
       await armed('false');
       await armed();
       await allow.focus();
+      // (Its repeat on Allow is what makes Chromium click when it comes up.)
+      await page.keyboard.down(' ');
       await page.keyboard.up(' ');
     });
     for (const way of ways) {
