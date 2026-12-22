@@ -216,12 +216,15 @@ export function AgentChatList({
   const [query, setQuery] = useState('');
   /** Main's answer for the query now (`null`: no query, or not answered yet). */
   const [results, setResults] = useState<readonly AgentChatSummary[] | null>(null);
-  const [exporting, setExporting] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  // Another search or filter takes rows away: what one had open doesn't open again, and take focus, when it is back.
-  const closeEditors = () => {
-    setExporting(null);
-    setRenaming(null);
+  /** The chats whose export formats and rename field are open, as they were listed then. */
+  const [exporting, setExporting] = useState<AgentChatSummary | null>(null);
+  const [renaming, setRenaming] = useState<AgentChatSummary | null>(null);
+  // Another search or filter takes rows away (archiving, its own): what one had open doesn't open again, and take focus,
+  // when it is back.
+  const closeEditors = (id?: string) => {
+    const others = (open: AgentChatSummary | null) => (id === undefined || open?.id === id ? null : open);
+    setExporting(others);
+    setRenaming(others);
   };
   const searching = chatSearchMatcher(query) !== null;
   // Search again when the chats change (one added, renamed, archived, deleted), not on every streamed word.
@@ -263,20 +266,32 @@ export function AgentChatList({
       </>
     );
   }
-  const shown = searching ? (results ?? []) : chatsInView(chats, filter);
+  // A refresh never takes away, or moves, a row the user has something open in: what is typed there would go with it.
+  const shown = [renaming, exporting].reduce<readonly AgentChatSummary[]>(
+    (list, open) => {
+      const now = open === null ? undefined : chats.find((chat) => chat.id === open.id);
+      if (open === null || now === undefined) return list;
+      return [...list.filter((chat) => chat.id !== open.id), { ...open, ...now, updatedAt: open.updatedAt }].sort((a, b) => b.updatedAt - a.updatedAt);
+    },
+    searching ? (results ?? []) : chatsInView(chats, filter),
+  );
   const items = chatListItems(shown, activeId);
   const empty = searching ? (results !== null ? CHAT_HISTORY_WORDS.noMatch : null) : filter === 'archived' ? CHAT_HISTORY_WORDS.noArchived : CHAT_HISTORY_WORDS.noActive;
   const now = Date.now();
+  const listed = (id: string) => shown.find((chat) => chat.id === id) ?? null;
   const row = (item: ChatListItem) => {
     const actions: RowActions = {
-      rename: () => setRenaming(item.id),
-      archive: () => void agentActions.archiveChat(item.id, !item.archived),
-      exportChat: () => setExporting(exporting === item.id ? null : item.id),
+      rename: () => setRenaming(listed(item.id)),
+      archive: () => {
+        closeEditors(item.id);
+        void agentActions.archiveChat(item.id, !item.archived);
+      },
+      exportChat: () => setExporting(exporting?.id === item.id ? null : listed(item.id)),
       remove: () => void agentActions.deleteChat(item.id),
     };
     return (
       <li key={item.id} className="agent-chat-item" data-testid="agent-chat-item" data-selected={item.selected} data-running={item.running} data-archived={item.archived}>
-        {renaming === item.id ? (
+        {renaming?.id === item.id ? (
           <RenameField chatId={item.id} title={item.title} onDone={() => setRenaming(null)} />
         ) : (
           <button
@@ -304,8 +319,8 @@ export function AgentChatList({
             )}
           </button>
         )}
-        {item.selected ? <OpenChatActions item={item} exporting={exporting === item.id} actions={actions} /> : <ChatMenu item={item} exporting={exporting === item.id} actions={actions} />}
-        {exporting === item.id ? <ExportButtons chatId={item.id} title={item.title} /> : null}
+        {item.selected ? <OpenChatActions item={item} exporting={exporting?.id === item.id} actions={actions} /> : <ChatMenu item={item} exporting={exporting?.id === item.id} actions={actions} />}
+        {exporting?.id === item.id ? <ExportButtons chatId={item.id} title={item.title} /> : null}
       </li>
     );
   };

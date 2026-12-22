@@ -333,7 +333,8 @@ Decisions:
 - The panel: a search box (debounced; main answers), an Active / Archived switch, rename inline
   (Enter saves, Escape cancels; main's answer closes only the field whose title it is about, not another chat's, nor
   one opened again or typed in since), archive / unarchive per chat. A search or the other filter closes a row's
-  rename field and export formats, so a row that comes back takes no focus. Titles and snippets are React text in
+  rename field and export formats, so a row that comes back takes no focus. Main's own changes don't: until they are
+  closed, or the chat is archived from its row or deleted, the row stays in the list and in its place. Titles and snippets are React text in
   `<bdi dir="auto">` (the match in a `<mark>`), never markup.
 
 Scenarios:
@@ -363,6 +364,8 @@ Scenarios:
   search call, rename (Enter / Escape), archive.
 - **Scenario: chat-list-late-rename-answer** (`agent-data-components.test.ts`) — one chat's answer while another is
   renamed, while the same one is renamed again, and after more was typed: the field and its text stay.
+- **Scenario: chat-list-refresh-keeps-an-open-row** (`agent-data-components.test.ts`) — a chat renamed to what the search
+  doesn't find, typed on, opened again, or with its export formats open: the row and what is typed stay until closed.
 - **Scenario: chat-list-editors-return-focus** (`agent-data-components.test.ts`) — Export picked again and a rename left
   or saved put focus on the row's button; focus moved elsewhere stays; a row back after a search takes none.
 - **Scenario: chat-rename-archive-search** (`apps/desktop/e2e/agent.e2e.ts`, scripted model) — two

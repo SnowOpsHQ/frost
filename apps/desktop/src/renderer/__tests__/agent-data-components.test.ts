@@ -456,6 +456,69 @@ describe('agent data components', () => {
     }
   });
 
+  test('chat-list-refresh-keeps-an-open-row', async () => {
+    const DAY = 86_400_000;
+    const base = { tabId: 1, running: false, archived: false };
+    const A = { ...base, id: 'A', title: 'Green tea', updatedAt: Date.now() - 5 * DAY };
+    const B = { ...base, id: 'B', title: 'Oolong tea', updatedAt: Date.now() - 6 * DAY };
+    const show = (chats: readonly (typeof A)[]) => render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    const field = () => byTestId('agent-chat-rename-input') as HTMLInputElement | null;
+    const titles = () => allByTestId('agent-chat-title').map((el) => el.textContent);
+    const searched = async (answer: readonly (typeof A)[], run: () => void) => {
+      calls.listChats.mockClear();
+      calls.listChats.mockResolvedValueOnce([...answer]);
+      run();
+      await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled());
+      await flush();
+    };
+    const enter = () => act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    let answer: (ok: boolean) => void = () => undefined;
+    calls.renameChat.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+
+    show([A, B]);
+    await searched([A, B], () => type(byTestId('agent-chats-search'), 'tea'));
+    // Renamed to what the search doesn't find, and typed on: main's state comes first, and the search runs again without it.
+    await chatMenu('agent-chat-rename');
+    const open = field()!;
+    type(open, 'Matcha');
+    enter();
+    type(open, 'Matcha notes');
+    const renamed = { ...A, title: 'Matcha', updatedAt: Date.now() };
+    await searched([B], () => show([renamed, B]));
+    expect(field()).toBe(open);
+    expect(open.value).toBe('Matcha notes');
+    expect(document.activeElement).toBe(open);
+    await act(async () => answer(true));
+    expect(field()).toBe(open);
+    // Done with it, the row goes, as the search says.
+    await act(async () => void open.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(titles()).toEqual(['Oolong tea']);
+
+    // The same for a rename opened again before the refresh, for export formats, and for a new day's group.
+    await searched([A, B], () => type(byTestId('agent-chats-search'), 'tea '));
+    await chatMenu('agent-chat-rename');
+    const again = field()!;
+    await searched([B], () => show([{ ...renamed, title: 'Sencha' }, B]));
+    expect(field()).toBe(again);
+    await searched([A, B], () => type(byTestId('agent-chats-search'), 'tea'));
+    expect(field()).toBeNull();
+    await chatMenu('agent-chat-export-toggle');
+    const formats = byTestId('agent-chat-export')!;
+    await searched([B], () => show([{ ...renamed, title: 'Hojicha' }, B]));
+    expect(byTestId('agent-chat-export')).toBe(formats);
+    expect(titles()).toEqual(['Hojicha', 'Oolong tea']);
+    // Archived from its own row, it goes at once.
+    await chatMenu('agent-chat-archive');
+    expect(byTestId('agent-chat-export')).toBeNull();
+    // Nor does a deleted chat stay.
+    type(byTestId('agent-chats-search'), '');
+    show([A, B]);
+    await chatMenu('agent-chat-rename');
+    show([B]);
+    expect(field()).toBeNull();
+    calls.renameChat.mockImplementation(async () => true);
+  });
+
   test('skills-list-marks-builtins', async () => {
     calls.skillDetail.mockResolvedValue(DETAIL);
     render(createElement(AgentSkills, { skills: SKILLS }));
