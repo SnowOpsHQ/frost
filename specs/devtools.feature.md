@@ -139,8 +139,14 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   Issues C was drawn without a toolbar; it takes the shared one, with Console's counted chips.
 - **One document at a time.** What Storage shows is stamped with the document (`documentSeq`) it was asked
   for and never drawn for another: after a navigation the tab says "Loading…" until the new document
-  answers, and that its storage couldn't be read (with Try again) when that call fails. The other tabs keep
-  their rows until the next answer, so they never blink (Network may keep them anyway, Preserve log).
+  answers, and that its storage couldn't be read (with Try again) when that call fails. Redirects is stamped
+  with the URL shown (its fragment left out), so a route change in place (`pushState`) asks again and never
+  shows the old URL's answer. The other tabs, and Redirects at the same URL, keep their rows until the next
+  answer, so they never blink (Network may keep them anyway, Preserve log). A result said in passing ("Saved.",
+  "This site's data was cleared.") is said only while the tab and document it was asked for are shown.
+- **One load at a time.** A tab has one load in flight per document. Updates meanwhile neither drop it nor
+  start another: they become one more load after it, so a busy page never starves a slow answer and the last
+  update is always followed by a load. Another document (or tab) drops the load in flight and starts its own.
 - **One table.** Text starts on one left edge. The first column says the status or severity in words
   beside its mark (`StatusMark`, or the level's glyph), never by colour alone. Columns have fixed
   widths; in a drawer too narrow for them the table scrolls sideways inside its own frame.
@@ -435,6 +441,14 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   failed refetch keeps what was shown.
 - **Scenario: other-tabs-keep-their-content-while-the-next-document-answers** — Network, Console and Redirects
   keep their rows until the new answer.
+- **Scenario: devtools-loads-are-never-starved** — in Network, Console, Storage and Redirects, updates while a
+  load runs start no other and keep its answer; one more load follows them, and nothing after that.
+- **Scenario: storage-load-dropped-with-its-document** — a new document's load starts at once and the old one's
+  late answer is not shown.
+- **Scenario: results-are-said-of-their-document** — a clear's and an export's result go with the document or tab
+  they were asked for, also when they come after it is gone.
+- **Scenario: redirects-follow-the-url** — a new URL in the same document asks again and shows nothing of the old
+  one, the opened row included; a new fragment asks nothing; a failed answer says so.
 - **Scenario: storage-kinds-side-by-side** — three headed, counted kinds; empty, unread and refused
   storage each say so, and the answer claims "Nothing stored" for the first only.
 - **Scenario: redirect-rows-and-headers** — status, URL, step and the two headers per response, "Not sent"
@@ -453,7 +467,7 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
 - **Scenario: network-log-survives-uncommitted-navigation** (e2e) — navigating to a `204` keeps the
   page, its network log and its console.
 - **Scenario: redirects-show-the-chain** — a 301 → 302 → 200 chain lists both hops with their
-  status and `Location`, then the final 200.
+  status and `Location`, then the final 200; a `pushState` after it shows the new URL, not recorded.
 - **Scenario: console-dedupes-messages** — the same message logged three times is one row, 3 times; the
   warning stands above it.
 - **Scenario: cookies-masked-reveal-resets** — cookies are listed with masked values; Reveal shows

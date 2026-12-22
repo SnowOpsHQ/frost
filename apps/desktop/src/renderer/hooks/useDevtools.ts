@@ -108,41 +108,56 @@ export function useDevtoolsVersion(tabId: number | undefined, active: boolean): 
 }
 
 /**
- * As `useDevtoolsData`, for what belongs to one document: an answer is stamped with the document it was
- * asked for and never returned for another (`null` until the new one answers). A failed call is `'failed'`,
- * unless this document answered before: that answer stays.
+ * Runs `load` when `scope` or `wake` changes, one at a time per `scope`: a `wake` during a load is not
+ * lost and does not drop it, all of them become one more load after it. So a busy page's updates never
+ * starve a slow load, and the last one always gets a load that starts after it. A new `scope` (or the
+ * tab closing) ends the old one's `live` and starts its own load at once.
  */
-export function useDocumentData<T>(load: (tabId: number) => Promise<T | null>, tab: Pick<TabState, 'id' | 'documentSeq'>, version: number, key = ''): T | 'failed' | null {
-  const document = `${tab.id}:${tab.documentSeq}`;
-  const [data, setData] = useState<{ readonly document: string; readonly value: T | 'failed' } | null>(null);
-  const loader = useRef(load);
-  loader.current = load;
+export function useOneLoad(scope: string, wake: string, load: (live: () => boolean) => Promise<void>): void {
+  const latest = useRef(load);
+  latest.current = load;
+  const lane = useRef({ live: false, busy: false, again: false });
   useEffect(() => {
-    let live = true;
-    void loader.current(tab.id).then((value) => {
-      if (live) setData((was) => (value === null && was?.document === document ? was : { document, value: value ?? 'failed' }));
-    });
+    const own = { live: true, busy: false, again: false };
+    lane.current = own;
     return () => {
-      live = false;
+      own.live = false;
     };
-  }, [document, version, key]);
-  return data?.document === document ? data.value : null;
+  }, [scope]);
+  useEffect(() => {
+    const own = lane.current;
+    own.again = true;
+    if (own.busy) return;
+    own.busy = true;
+    void (async () => {
+      while (own.live && own.again) {
+        own.again = false;
+        await latest.current(() => own.live);
+      }
+      own.busy = false;
+    })();
+  }, [scope, wake]);
 }
 
-/** What `load` answers for the tab, fetched again whenever `version` or `key` changes; `null` until it answers (and after a tab change). */
-export function useDevtoolsData<T>(load: (tabId: number) => Promise<T | null>, tabId: number | undefined, version: number, key = ''): T | null {
-  const [data, setData] = useState<{ readonly tabId: number; readonly value: T } | null>(null);
-  const loader = useRef(load);
-  loader.current = load;
-  useEffect(() => {
-    if (tabId === undefined) return;
-    let live = true;
-    void loader.current(tabId).then((value) => {
-      if (live && value !== null) setData({ tabId, value });
-    });
-    return () => {
-      live = false;
-    };
-  }, [tabId, version, key]);
-  return data && data.tabId === tabId ? data.value : null;
+/**
+ * What `load` answers for the tab (`useOneLoad`), fetched again when `wake` or `document` changes. An
+ * answer is stamped with the tab and `of`, what it belongs to, and never returned for another (`null`
+ * until the new one answers); a new `document` alone drops the load in flight and keeps the last answer.
+ * A failed call is `'failed'`, unless there is an answer with this stamp already: that one stays.
+ */
+export function useDevtoolsData<T>(load: (tabId: number) => Promise<T | null>, tabId: number, wake: string, of = '', document = ''): T | 'failed' | null {
+  const stamp = `${tabId} ${of}`;
+  const [data, setData] = useState<{ readonly stamp: string; readonly value: T | 'failed' } | null>(null);
+  useOneLoad(`${stamp} ${document}`, wake, async (live) => {
+    const value = await load(tabId);
+    if (live()) setData((was) => (value === null && was?.stamp === stamp ? was : { stamp, value: value ?? 'failed' }));
+  });
+  return data?.stamp === stamp ? data.value : null;
+}
+
+/** A result said in passing ("Saved."), and how to say one: only while the tab and document it was asked for are shown. */
+export function useDocumentMessage(tab: Pick<TabState, 'id' | 'documentSeq'>): readonly [string, (message: string) => void] {
+  const stamp = `${tab.id}:${tab.documentSeq}`;
+  const [said, setSaid] = useState({ stamp, message: '' });
+  return [said.stamp === stamp ? said.message : '', (message) => setSaid({ stamp, message })];
 }

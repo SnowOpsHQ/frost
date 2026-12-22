@@ -6,27 +6,37 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
-import { MASKED_VALUE, type ConsoleLogAnswer, type NetworkEntry, type NetworkLogAnswer, type RedirectTraceAnswer, type StorageAnswer } from '@app/specs/devtools.spec';
+import { MASKED_VALUE, type ClearSiteDataResult, type ConsoleLogAnswer, type NetworkEntry, type NetworkExportResult, type NetworkLogAnswer, type RedirectTraceAnswer, type StorageAnswer } from '@app/specs/devtools.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Ready<T> = Extract<T, { status: 'ready' }>;
 /** What main answers. */
 const main = {
-  network: null as unknown as Ready<NetworkLogAnswer>,
-  console: null as unknown as Ready<ConsoleLogAnswer>,
+  network: null as unknown as Ready<NetworkLogAnswer> | Promise<NetworkLogAnswer>,
+  console: null as unknown as Ready<ConsoleLogAnswer> | Promise<ConsoleLogAnswer>,
   /** `null`: the call failed. */
-  storage: null as unknown as Ready<StorageAnswer> | null | Promise<null>,
-  redirects: null as unknown as Ready<RedirectTraceAnswer>,
+  storage: null as unknown as Ready<StorageAnswer> | null | Promise<StorageAnswer | null>,
+  redirects: null as unknown as Ready<RedirectTraceAnswer> | null | Promise<RedirectTraceAnswer | null>,
+  clear: 'cleared' as ClearSiteDataResult | Promise<ClearSiteDataResult>,
+  exported: 'saved' as NetworkExportResult | Promise<NetworkExportResult>,
+};
+/** The calls that ask main for a tab's data. */
+const asked: string[] = [];
+const answer = async <K extends 'network' | 'console' | 'storage' | 'redirects'>(name: K) => {
+  asked.push(name);
+  return main[name];
 };
 vi.mock('../components/devtools/api', () => ({
   devtoolsApi: {
-    network: async () => main.network,
+    network: () => answer('network'),
     requestHeaders: async () => ({ status: 'ready', requestHeaders: [], omittedRequestHeaders: 0, responseHeaders: [], omittedResponseHeaders: 0, headersDropped: false }),
-    console: async () => main.console,
-    storage: async () => main.storage,
-    redirects: async () => main.redirects,
+    console: () => answer('console'),
+    storage: () => answer('storage'),
+    redirects: () => answer('redirects'),
     setPreserveLog: async () => true,
+    clearSiteData: async () => main.clear,
+    exportNetwork: async () => main.exported,
   },
 }));
 /** How often each status was drawn: once per drawn Network row. */
@@ -46,7 +56,7 @@ const { IssuesPanel } = await import('../components/devtools/IssuesPanel');
 
 let host: HTMLElement;
 let root: Root;
-const tab = { id: 7, documentSeq: 1 } as TabState;
+const tab = { id: 7, documentSeq: 1, url: 'https://site.example/' } as TabState;
 
 const request = (key: number, over: Partial<NetworkEntry> = {}): NetworkEntry =>
   ({ key, rev: key, document: 1, method: 'GET', url: `https://site.example/a/${key}.js`, urlTruncated: false, type: 'script', state: 'done', status: 200, error: null, redirectTo: null, size: 10, startedAt: 1_000, durationMs: 5, fromCache: false, thirdParty: false, robots: 'allowed', requestHeaderCount: 0, responseHeaderCount: 0, headersDropped: false, ...over }) as NetworkEntry;
@@ -65,7 +75,10 @@ beforeEach(() => {
   main.console = { status: 'ready', total: 1, dropped: 0, entries: [message(1, 'info', 'hello')] };
   main.storage = { status: 'ready', origin: 'https://site.example', cookies: [], cookieTotal: 0, usage: null, quota: null, webStorage: { local: area([]), session: area([]) } };
   main.redirects = { status: 'ready', url: 'https://site.example/', source: 'network', hops: [], hopTotal: 0, finalStatus: 200, finalHeaders: [] };
+  main.clear = 'cleared';
+  main.exported = 'saved';
   drawn.length = 0;
+  asked.length = 0;
   Element.prototype.scrollIntoView = () => {};
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -261,6 +274,132 @@ test('other-tabs-keep-their-content-while-the-next-document-answers', async () =
   }
 });
 
+/** An answer main gives when told to. */
+function later<T>(): { readonly promise: Promise<T>; readonly give: (value: T) => Promise<void> } {
+  let resolve = (_: T) => {};
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, give: (value) => act(async () => resolve(value)) };
+}
+
+test('devtools-loads-are-never-starved', async () => {
+  const panels = { network: NetworkPanel, console: ConsolePanel, storage: StoragePanel, redirects: RedirectsPanel } as const;
+  // What each tab draws of its `n`th answer.
+  const nth = {
+    network: (n: number) => log([request(n)], { rev: n }),
+    console: (n: number): ConsoleLogAnswer => ({ status: 'ready', total: 1, dropped: 0, entries: [message(n, 'info', `answer /${n}.js`)] }),
+    storage: (n: number): StorageAnswer => ({ status: 'ready', origin: `https://site.example/${n}.js`, cookies: [], cookieTotal: 0, usage: null, quota: null, webStorage: null }),
+    redirects: (n: number): RedirectTraceAnswer => ({ status: 'ready', url: `https://site.example/${n}.js`, source: 'network', hops: [], hopTotal: 0, finalStatus: 200, finalHeaders: [] }),
+  } as const;
+  for (const name of ['network', 'console', 'storage', 'redirects'] as const) {
+    asked.length = 0;
+    const slow = () => {
+      const call = later<never>();
+      main[name] = call.promise;
+      return (n: number) => call.give(nth[name](n) as never);
+    };
+    const at = (version: number, documentSeq = 1) => show(createElement(panels[name], { tab: { ...tab, documentSeq }, version }));
+    const first = slow();
+    await at(1);
+    const second = slow();
+    // Updates while the first load runs start no other and never drop it.
+    for (const version of [2, 3, 4]) await at(version);
+    expect(asked, name).toEqual([name]);
+    await first(1);
+    expect(host.textContent, name).toContain('/1.js');
+    // They become one more load, asked after the last of them.
+    expect(asked, name).toEqual([name, name]);
+    const third = slow();
+    await at(5);
+    await second(2);
+    expect(host.textContent, name).toContain('/2.js');
+    expect(asked, name).toHaveLength(3);
+    await third(3);
+    expect(host.textContent, name).toContain('/3.js');
+    expect(asked, name).toHaveLength(3);
+    await act(async () => root.render(null));
+  }
+});
+
+test('storage-load-dropped-with-its-document', async () => {
+  const ready = main.storage as Ready<StorageAnswer>;
+  const storage = (documentSeq: number) => show(createElement(StoragePanel, { tab: { ...tab, documentSeq }, version: 1 }));
+  const old = later<StorageAnswer>();
+  main.storage = old.promise;
+  await storage(1);
+  // The next document's load doesn't wait for the old one's, which is dropped when it comes.
+  const next = later<StorageAnswer>();
+  main.storage = next.promise;
+  await storage(2);
+  expect(asked).toHaveLength(2);
+  await old.give({ ...ready, origin: 'https://old.example' });
+  expect(host.textContent).toBe('Loading…');
+  await next.give({ ...ready, origin: 'https://new.example' });
+  expect(host.textContent).toContain('https://new.example');
+  expect(asked).toHaveLength(2);
+});
+
+test('results-are-said-of-their-document', async () => {
+  const cases = [
+    { panel: StoragePanel, result: 'devtools-storage-status', said: 'This site’s data was cleared.', slow: () => (main.clear = clear.promise), ask: () => click(one('devtools-clear-site-data')), give: () => clear.give('cleared') },
+    {
+      panel: NetworkPanel,
+      result: 'devtools-network-export-status',
+      said: 'Saved.',
+      slow: () => (main.exported = saved.promise),
+      ask: async () => {
+        await click(one('devtools-network-export'));
+        await click(all('devtools-network-export-format')[0]!);
+      },
+      give: () => saved.give('saved'),
+    },
+  ];
+  const clear = later<ClearSiteDataResult>();
+  const saved = later<NetworkExportResult>();
+  for (const { panel, result, said, slow, ask, give } of cases) {
+    const at = (over: Partial<TabState>) => show(createElement(panel, { tab: { ...tab, ...over }, version: 1 }));
+    await at({});
+    await ask();
+    expect(one(result).textContent).toBe(said);
+    await at({ documentSeq: 2 });
+    expect(one(result).textContent, 'another document').toBe('');
+    await ask();
+    expect(one(result).textContent).toBe(said);
+    await at({ id: 8, documentSeq: 2 });
+    expect(one(result).textContent, 'another tab').toBe('');
+    // Answered after the navigation: about the document it was asked for, so not said here.
+    slow();
+    await ask();
+    await at({ id: 8, documentSeq: 3 });
+    await give();
+    expect(one(result).textContent, 'answered late').toBe('');
+    await act(async () => root.render(null));
+  }
+});
+
+test('redirects-follow-the-url', async () => {
+  const at = (url: string) => show(createElement(RedirectsPanel, { tab: { ...tab, url }, version: 1 }));
+  await at('https://site.example/a');
+  expect(one('devtools-redirects-answer').textContent).toBe('Direct');
+  await click(one('devtools-redirect-open'));
+  // A route change in place: no new document and no devtools version, only the URL.
+  const moved = later<RedirectTraceAnswer | null>();
+  main.redirects = moved.promise;
+  await at('https://site.example/b');
+  expect(host.textContent).toBe('Loading…');
+  const inPage: Ready<RedirectTraceAnswer> = { status: 'ready', url: 'https://site.example/b', source: 'in-page', hops: [], hopTotal: 0, finalStatus: null, finalHeaders: [] };
+  await moved.give(inPage);
+  expect(cells(one('devtools-redirect-final'))).toEqual(['—', 'https://site.example/b', 'Final page', 'Not recorded', 'Not recorded']);
+  expect(all('devtools-redirects-answer')).toHaveLength(0);
+  expect(all('devtools-redirect-details')).toHaveLength(0);
+  // A fragment is no other URL to main: nothing is asked and nothing blinks.
+  const before = asked.length;
+  await at('https://site.example/b#part');
+  expect([asked.length, all('devtools-redirect-final').length]).toEqual([before, 1]);
+  main.redirects = null;
+  await at('https://site.example/c');
+  expect(one('devtools-redirects-failed').textContent).toBe('This page’s redirects couldn’t be read.');
+});
+
 test('storage-kinds-side-by-side', async () => {
   const empty = main.storage as Ready<StorageAnswer>;
   const storage = () => show(createElement(StoragePanel, { tab, version: Math.random() }));
@@ -286,6 +425,7 @@ test('storage-kinds-side-by-side', async () => {
 });
 
 test('redirect-rows-and-headers', async () => {
+  const direct = main.redirects as Ready<RedirectTraceAnswer>;
   const header = (name: string, value: string) => ({ name, value, masked: false, truncated: false });
   const redirects = () => show(createElement(RedirectsPanel, { tab, version: Math.random() }));
   await redirects();
@@ -293,7 +433,7 @@ test('redirect-rows-and-headers', async () => {
   expect(heads()).toEqual(['Status', 'URL', 'Step', 'cache-control', 'x-robots-tag']);
   expect(cells(one('devtools-redirect-final'))).toEqual(['200', 'https://site.example/', 'Final page', 'Not sent', 'Not sent']);
   main.redirects = {
-    ...main.redirects,
+    ...direct,
     hops: [
       { url: 'http://site.example/', status: 301, location: 'https://site.example/', internal: false, headers: [header('cache-control', 'max-age=60'), header('age', '12')], headersRecorded: true },
       { url: 'http://site.example/b', status: 307, location: 'https://site.example/b', internal: true, headers: [], headersRecorded: false },
@@ -314,7 +454,7 @@ test('redirect-rows-and-headers', async () => {
   expect(one('devtools-redirect-details').textContent).toContain('a redirect Chromium made itself');
   // Nothing recorded (back/forward cache, or an in-page move): no claim about redirects or headers; a known status stays.
   for (const [source, finalStatus, shown] of [['navigation', 200, '200'], ['navigation', null, '—'], ['in-page', null, '—']] as const) {
-    main.redirects = { ...main.redirects, hops: [], hopTotal: 0, source, finalStatus };
+    main.redirects = { ...direct, source, finalStatus };
     await redirects();
     expect(all('devtools-redirects-answer')).toHaveLength(0);
     expect(one('devtools-redirects-summary').textContent).toBe('Not recorded: any redirects before this page aren’t known.');

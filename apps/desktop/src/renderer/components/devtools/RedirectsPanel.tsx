@@ -72,10 +72,13 @@ function ResponseDetails({ row }: { readonly row: ResponseRow }) {
 }
 
 export function RedirectsPanel({ tab, version }: DevtoolsPanelProps) {
-  const trace = useDevtoolsData(devtoolsApi.redirects, tab.id, version, String(tab.documentSeq));
-  // The opened row, of the document it was opened in.
-  const [opened, setOpened] = useState<{ readonly tabId: number; readonly documentSeq: number; readonly index: number } | null>(null);
+  // Of the URL shown (main's trace knows no fragment): a route change in place moves neither the document nor `version`.
+  const url = tab.url.split('#')[0]!;
+  const trace = useDevtoolsData(devtoolsApi.redirects, tab.id, String(version), url, String(tab.documentSeq));
+  // The opened row, of the document and URL it was opened in.
+  const [opened, setOpened] = useState<{ readonly tabId: number; readonly documentSeq: number; readonly url: string; readonly index: number } | null>(null);
   if (trace === null) return <p className="devtools-empty">Loading…</p>;
+  if (trace === 'failed') return <p className="devtools-empty" data-testid="devtools-redirects-failed">This page’s redirects couldn’t be read.</p>;
   if (trace.status !== 'ready') return <p className="devtools-empty" data-testid="devtools-redirects-none">No main-frame response was recorded for this page.</p>;
   const note = SOURCE_NOTES[trace.source] ?? '';
   // Without a recorded response only the status may be known: nothing is said about redirects or headers.
@@ -85,7 +88,7 @@ export function RedirectsPanel({ tab, version }: DevtoolsPanelProps) {
     { url: trace.url, status: trace.finalStatus, location: null, internal: false, headers: recorded ? trace.finalHeaders : null },
   ];
   const responses = recorded ? trace.hopTotal + 1 : 0;
-  const at = opened?.tabId === tab.id && opened.documentSeq === tab.documentSeq ? opened.index : -1;
+  const at = opened?.tabId === tab.id && opened.documentSeq === tab.documentSeq && opened.url === url ? opened.index : -1;
   const open = rows[at];
   return (
     <div className="devtools-redirects" data-testid="devtools-redirects">
@@ -124,7 +127,7 @@ export function RedirectsPanel({ tab, version }: DevtoolsPanelProps) {
                   className={index === at ? 'devtools-row devtools-row-selected' : 'devtools-row'}
                   data-testid={row.location === null ? 'devtools-redirect-final' : 'devtools-redirect-hop'}
                   data-status={row.status ?? ''}
-                  onClick={() => setOpened(index === at ? null : { tabId: tab.id, documentSeq: tab.documentSeq, index })}
+                  onClick={() => setOpened(index === at ? null : { tabId: tab.id, documentSeq: tab.documentSeq, url, index })}
                 >
                   <td className="devtools-status">
                     <StatusMark status={requestMark({ state: row.location === null ? 'done' : 'redirected', status: row.status })} />

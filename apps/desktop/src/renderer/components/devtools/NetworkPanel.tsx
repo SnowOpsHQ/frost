@@ -15,6 +15,7 @@ import {
   type NetworkTypeFilter,
 } from '@app/specs/devtools.spec';
 import { filterNetwork, formatBytes, formatDuration, hostOf, isFailed, mergeRows, networkTypes, NO_NETWORK_FILTER, requestMark, requestName, ROBOTS_VERDICT_LABELS, statusLabel, waterfall, WATERFALL_WIDTH, type NetworkFilter } from '../../devtools-view';
+import { useDocumentMessage, useOneLoad } from '../../hooks/useDevtools';
 import { formatCount } from '../../seo-view';
 import { Chip, ChipGroup } from '../Chips';
 import { StatusMark } from '../StatusMark';
@@ -65,24 +66,18 @@ type ReadyLog = Extract<NetworkLogAnswer, { status: 'ready' }>;
 function useNetworkRows(tabId: number, version: number): { readonly rows: readonly NetworkEntry[]; readonly meta: ReadyLog | null } {
   const [state, setState] = useState<{ readonly tabId: number; readonly rows: readonly NetworkEntry[]; readonly meta: ReadyLog | null }>({ tabId, rows: [], meta: null });
   const cursor = useRef({ tabId, rev: 0, rows: [] as readonly NetworkEntry[] });
-  useEffect(() => {
-    let live = true;
+  useOneLoad(String(tabId), String(version), async (live) => {
     if (cursor.current.tabId !== tabId) cursor.current = { tabId, rev: 0, rows: [] };
-    void (async () => {
-      // Pages until main has nothing more (`more`), each merged into what the chrome holds.
-      for (let page = 0; page < 20 && live; page++) {
-        const answer = await devtoolsApi.network(tabId, cursor.current.rev);
-        if (!live || answer === null || answer.status !== 'ready') return;
-        const rows = mergeRows(cursor.current.rows, answer);
-        cursor.current = { tabId, rev: answer.rev, rows };
-        setState({ tabId, rows, meta: answer });
-        if (!answer.more) return;
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [tabId, version]);
+    // Pages until main has nothing more (`more`), each merged into what the chrome holds.
+    for (let page = 0; page < 20 && live(); page++) {
+      const answer = await devtoolsApi.network(tabId, cursor.current.rev);
+      if (!live() || answer === null || answer.status !== 'ready') return;
+      const rows = mergeRows(cursor.current.rows, answer);
+      cursor.current = { tabId, rev: answer.rev, rows };
+      setState({ tabId, rows, meta: answer });
+      if (!answer.more) return;
+    }
+  });
   return state.tabId === tabId ? state : { rows: [], meta: null };
 }
 
@@ -266,7 +261,7 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
   const set = (change: Partial<NetworkFilter>) => setFilter((was) => ({ ...was, ...change }));
   const preserve = log?.preserve === true;
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportStatus, setExportStatus] = useState('');
+  const [exportStatus, setExportStatus] = useDocumentMessage(tab);
 
   return (
     <div className="devtools-network" data-testid="devtools-network">

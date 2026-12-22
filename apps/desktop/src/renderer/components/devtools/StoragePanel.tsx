@@ -10,7 +10,7 @@ import {
   type WebStorageUnavailableReason,
 } from '@app/specs/devtools.spec';
 import { cookieFlags, formatBytes, formatExpiry, storageSummary } from '../../devtools-view';
-import { useDocumentData } from '../../hooks/useDevtools';
+import { useDevtoolsData, useDocumentMessage } from '../../hooks/useDevtools';
 import { formatCount } from '../../seo-view';
 import { devtoolsApi } from './api';
 import type { DevtoolsPanelProps } from './DevtoolsDrawer';
@@ -149,8 +149,8 @@ export function StoragePanel({ tab, version }: DevtoolsPanelProps) {
     if (read && answer !== null && answer.status !== 'ready' && readSent.current === key) readSent.current = null;
     return answer;
   };
-  const storage = useDocumentData(load, tab, version, String(refreshSeq));
-  const [status, setStatus] = useState('');
+  const storage = useDevtoolsData(load, tab.id, `${version}:${refreshSeq}`, String(tab.documentSeq));
+  const [status, setStatus] = useDocumentMessage(tab);
   if (storage === null) return <p className="devtools-empty">Loading…</p>;
   const refresh = () => setRefreshSeq((seq) => seq + 1);
   if (storage === 'failed') {

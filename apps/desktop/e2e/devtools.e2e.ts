@@ -329,6 +329,12 @@ test('redirects-show-the-chain', async () => {
   // An opened hop says where it redirected.
   await hops.nth(0).getByTestId('devtools-redirect-open').click();
   await expect(page.getByTestId('devtools-redirect-details')).toContainText(`Redirected to ${site.origin}/r302`);
+  // A route change in place, which logs nothing: its own row, and no claim of an answer.
+  await run(await contentsIdAt(`${site.origin}/final`), `history.pushState({}, '', '/route')`);
+  await expect(page.getByTestId('devtools-redirect-final')).toContainText(`${site.origin}/route`);
+  await expect(page.getByTestId('devtools-redirect-final')).toContainText('Not recorded');
+  await expect(hops).toHaveCount(0);
+  await expect(page.getByTestId('devtools-redirects-answer')).toHaveCount(0);
 });
 
 test('console-dedupes-messages', async () => {
