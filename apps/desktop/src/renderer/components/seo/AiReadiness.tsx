@@ -6,6 +6,7 @@ import { aiReadinessView, type AiAssistantView, type AiCheckView, type AiRingVie
 import { CheckCircleIcon, ErrorGlyph, InfoGlyph, WarningGlyph } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { PageText, Section } from './parts';
+import { KeptDetails } from './SheetSection';
 import '../../ai-readiness.css';
 
 // The AI-readiness section, at the top of the Visibility panel (acceptance `ai-readiness.feature.md`,
@@ -74,7 +75,7 @@ function Status({ status, label }: { readonly status: AiCheckStatus; readonly la
 function Check({ check }: { readonly check: AiCheckView }) {
   return (
     <li className="ai-check" data-testid="ai-check" data-check={check.id} data-status={check.status} data-scored={check.scored}>
-      <details className="sheet-details">
+      <KeptDetails id={`ai-check:${check.id}`} className="sheet-details">
         <summary>
           <span className="ai-check-head">
             <span className="ai-check-label">{check.label}</span>
@@ -121,7 +122,7 @@ function Check({ check }: { readonly check: AiCheckView }) {
             {note}
           </p>
         ))}
-      </details>
+      </KeptDetails>
       {check.id === 'agent-reachability' && check.status === 'not-checked' && (
         <button
           type="button"
@@ -196,12 +197,12 @@ export function AiReadiness({ audit, probes }: { readonly audit: AiReadinessAudi
       {pending.length > 0 && <p className="seo-note">Pending · {pending.map((check) => check.label).join(', ')}</p>}
       <AiScoreSummary ring={view.ring} eyebrow={view.ring.state === 'partial' ? 'Partial score' : COPY.scoreLabel} />
       <p className="seo-note">Separate from page health.</p>
-      <details className="sheet-details">
+      <KeptDetails id="ai-score" className="sheet-details">
         <summary>How the score works</summary>
         <p className="seo-note" data-testid="ai-readiness-about">
           {COPY.about}
         </p>
-      </details>
+      </KeptDetails>
       {view.checks.length > 0 ? (
         <ul className="ai-checks" aria-label={COPY.checksLabel} data-testid="ai-checks">
           {scored.map((check) => (
@@ -210,7 +211,7 @@ export function AiReadiness({ audit, probes }: { readonly audit: AiReadinessAudi
         </ul>
       ) : null}
       {view.checks.some((check) => !check.scored) && (
-        <details className="sheet-details">
+        <KeptDetails id="ai-unscored" className="sheet-details">
           <summary>Unscored checks</summary>
           <ul className="ai-checks">
             {view.checks
@@ -219,10 +220,10 @@ export function AiReadiness({ audit, probes }: { readonly audit: AiReadinessAudi
                 <Check key={check.id} check={check} />
               ))}
           </ul>
-        </details>
+        </KeptDetails>
       )}
       {view.assistants.length > 0 ? (
-        <details className="sheet-details ai-assistants" data-testid="ai-assistants">
+        <KeptDetails id="ai-assistants" className="sheet-details ai-assistants" data-testid="ai-assistants">
           <summary>{COPY.assistantsLabel}</summary>
 
           <p className="seo-note">{COPY.assistantsNote}</p>
@@ -231,7 +232,7 @@ export function AiReadiness({ audit, probes }: { readonly audit: AiReadinessAudi
               <Assistant key={assistant.id} assistant={assistant} />
             ))}
           </ul>
-        </details>
+        </KeptDetails>
       ) : null}
     </Section>
   );

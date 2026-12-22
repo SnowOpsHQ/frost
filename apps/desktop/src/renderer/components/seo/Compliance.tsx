@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { auditCoverage, type A11yImpactGroup, type AccessibilityReport, type SecurityReport, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
@@ -23,6 +23,7 @@ import { Issue } from './Overview';
 import { Flash, useFlash } from './actions';
 import { A11yArt, AccessibilityIcon, ElementIcon, HeadersIcon, LocalHostIcon, MixedContentIcon, PlayIcon, ShieldCheckIcon, ShieldOffIcon, ShieldWarnIcon, StopwatchIcon } from './compliance-icons';
 import { PageText } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Compliance (acceptance `seo-compliance.feature.md`, Panel): the page's security (a verdict card,
 // the ranked security issues, the security headers as text, the mixed content list) and its
@@ -131,10 +132,10 @@ function SecurityFindings({ audit, security, whole }: { readonly whole: boolean;
       <h3 className="seo-section-title">{fixes.length ? `${fixes.length} to fix` : whole ? 'No security errors or warnings' : 'No security errors or warnings in what frost read'}</h3>
       {rows(fixes)}
       {advisory.length > 0 && (
-        <details className="sheet-details">
+        <KeptDetails id="security-advisory" className="sheet-details">
           <summary>Advisory items · {advisory.length}</summary>
           {rows(advisory)}
-        </details>
+        </KeptDetails>
       )}
     </section>
   );
@@ -259,7 +260,7 @@ function RunProgress({ startedAt }: { readonly startedAt: number }) {
 }
 
 function NodeList({ rule }: { readonly rule: A11yViolation }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKept(`a11y-nodes:${rule.id}`, false);
   const { shown, hidden, beyond } = nodesShown(rule.nodes.length, rule.nodeTotal, all);
   return (
     <>
@@ -289,7 +290,7 @@ function NodeList({ rule }: { readonly rule: A11yViolation }) {
 }
 
 function RuleRow({ rule, flash }: { readonly rule: A11yViolation; readonly flash: (message: string) => void }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`a11y-rule:${rule.id}`, false);
   const bodyId = `seo-a11y-rule-${rule.id}`;
   const openable = rule.helpUrl !== '' && openableUrl(rule.helpUrl);
   return (
@@ -454,10 +455,10 @@ export function Compliance({ audit, tab, run }: { readonly audit: SeoAudit; read
       <SecurityVerdictCard security={security} status={a11yView(run, accessibility)} whole={whole} />
       <SecurityFindings audit={audit} security={security} whole={whole} />
       <AccessibilityCard tab={tab} run={run} report={accessibility} flash={flash} />
-      <details className="sheet-details">
+      <KeptDetails id="security-headers" className="sheet-details">
         <summary>Raw security headers · {security.headers.length}</summary>
         <HeadersCard security={security} />
-      </details>
+      </KeptDetails>
       <MixedCard security={security} />
       <Flash message={message} testId="seo-compliance-flash" />
     </div>

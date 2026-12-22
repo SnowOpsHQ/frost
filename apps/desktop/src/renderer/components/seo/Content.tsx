@@ -26,7 +26,7 @@ import { AiChecksQuality } from './AiChecksCard';
 import { ContentGscTargets } from './ContentGscTargets';
 import { AbsentGlyph, BarsIcon, BookIcon, PartialGlyph, PresentGlyph, TargetIcon, TrashIcon } from './content-icons';
 import { PageText, Section } from './parts';
-import { useKept } from './SheetSection';
+import { KeptDetails, useKept } from './SheetSection';
 import { SnippetEditor } from './SnippetEditor';
 
 // Content (spec `seo-content.spec.ts`; acceptance `seo-content.feature.md`, Panel), in four views: the snippet
@@ -219,7 +219,7 @@ function NgramTable({ rows, size, tab, unread }: { /** The page has words and fr
 }
 
 function Ngrams({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
-  const [size, setSize] = useState<NgramSize>(1);
+  const [size, setSize] = useKept<NgramSize>('phrase-length', 1);
   const { content } = audit;
   const language = content.language;
   const languageLine =
@@ -403,7 +403,7 @@ export function Content({ audit, tab, notesGeneration, destination }: { readonly
       </Section>
       {/* The AI's quality judgment and suggested target (Phase 9 Task 11): one line while AI checks are off. */}
       <AiChecksQuality url={audit.url} tab={tab} notes={notes} />
-      <details className="sheet-details" data-testid="seo-content-notes">
+      <KeptDetails id="content-notes" className="sheet-details" data-testid="seo-content-notes">
         <summary>
           Local notes and drafts <strong>On this computer</strong>
         </summary>
@@ -419,7 +419,7 @@ export function Content({ audit, tab, notesGeneration, destination }: { readonly
             <span>Delete all notes…</span>
           </button>
         </div>
-      </details>
+      </KeptDetails>
       <Flash message={message} testId="seo-content-flash" />
     </div>
   );

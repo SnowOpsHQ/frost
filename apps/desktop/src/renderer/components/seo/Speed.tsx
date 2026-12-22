@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { auditCoverage, formatBytes, formatMs, formatVital, type Finding, type LargeResource, type NavigationReport, type SeoAudit, type SpeedReport, type VitalReading } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { profileLabDataNote, type AuditRenderProfile } from '@app/specs/render-profile.spec';
@@ -30,6 +30,7 @@ import type { SpeedPollState } from '../../speed-poller';
 import { auditRef, Flash, useFlash } from './actions';
 import { Issue } from './Overview';
 import { PageText } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Page Speed (acceptance `seo-speed.feature.md`, Panel): the lab verdict and the live line, a card
 // per metric (value, band, a threshold bar), the ranked `performance` issues, the navigation
@@ -253,7 +254,7 @@ function MetricCard({ reading, report }: { readonly reading: VitalReading; reado
   const missing = missingVitalText(reading, report);
   return (
     <li className="seo-speed-metric" data-testid="seo-speed-metric" data-metric={reading.metric} data-band={reading.band ?? 'none'} data-value={reading.value ?? ''} title={`${label.name}: good ≤ ${formatVital(reading.metric, good)}, poor > ${formatVital(reading.metric, poor)}`}>
-      <details>
+      <KeptDetails id={`vital-${reading.metric}`}>
         <summary className="seo-speed-metric-head">
           <span className="seo-speed-metric-short">{label.short}</span>
           {reading.value !== null ? (
@@ -277,7 +278,7 @@ function MetricCard({ reading, report }: { readonly reading: VitalReading; reado
           <rect className="seo-speed-zone" data-zone="poor" x={geometry.poor} y="2" width={100 - geometry.poor} height="4" />
           {geometry.marker !== null ? <rect className="seo-speed-marker" data-testid="seo-speed-marker" x={Math.max(0, Math.min(98.6, geometry.marker - 0.7))} y="0" width="1.4" height="8" /> : null}
         </svg>
-      </details>
+      </KeptDetails>
     </li>
   );
 }
@@ -501,7 +502,7 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
   const { state, resume, restart } = useSpeed(tab);
   const [message, flash] = useFlash();
   const live = shownSpeed(tab.url, state.response, audit);
-  const [atAudit, setAtAudit] = useState(false);
+  const [atAudit, setAtAudit] = useKept('speed-at-audit', false);
   const { report, source } = atAudit && audit.performance ? shownSpeed(tab.url, null, audit) : live;
   const core = ['lcp', 'cls', 'inp'];
   const remeasure = () => {
@@ -551,36 +552,36 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
           </ul>
           <Issues findings={speedIssues(report, audit)} source={source} whole={auditCoverage({ ...audit, performance: report }).areas.performance.read === 'full'} />
           <section className="seo-section evidence-list">
-            <details className="sheet-details">
+            <KeptDetails id="speed-navigation" className="sheet-details">
               <summary>
                 Navigation <strong className="speed-load-time">{report.navigation?.load == null ? 'Pending' : formatMs(report.navigation.load)}</strong>
               </summary>
               <NavigationCard nav={report.navigation} />
-            </details>
-            <details className="sheet-details">
+            </KeptDetails>
+            <KeptDetails id="speed-requests" className="sheet-details">
               <summary>
                 {formatCount(report.requests.total)} requests <strong>{formatBytes(report.requests.weight)}</strong>
               </summary>
               <ResourcesCard report={report} />
-            </details>
-            <details className="sheet-details">
+            </KeptDetails>
+            <KeptDetails id="speed-largest" className="sheet-details">
               <summary>
                 Largest files <strong>{report.largest.length}</strong>
               </summary>
               <LargestCard report={report} flash={flash} />
-            </details>
-            <details className="sheet-details">
+            </KeptDetails>
+            <KeptDetails id="speed-hosts" className="sheet-details">
               <summary>
                 Hosts <strong>{formatCount(report.thirdParty.hostTotal)}</strong>
               </summary>
               <ThirdPartyCard report={report} />
-            </details>
-            <details className="sheet-details">
+            </KeptDetails>
+            <KeptDetails id="speed-dom" className="sheet-details">
               <summary>
                 DOM elements <strong>{formatCount(report.dom.elements)}</strong>
               </summary>
               <DomCard report={report} />
-            </details>
+            </KeptDetails>
           </section>
         </>
       ) : (

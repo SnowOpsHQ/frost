@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import type { JavascriptComparison, JsFieldDiff, JsListDiff, JsListItem, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { FETCH_DISCLOSURE } from '@app/specs/fetcher.spec';
@@ -19,6 +19,7 @@ import { formatCount, openableUrl } from '../../seo-view';
 import { Flash, PanelIssues, useFlash } from './actions';
 import { JavascriptIcon } from './javascript-icons';
 import { FactRow, PageText, Section } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 
 // The JavaScript panel (acceptance `seo-javascript.feature.md`, Panel): the served HTML compared
 // with the rendered page. Its state (pending, unavailable with the reason, identical, ready), the
@@ -215,7 +216,7 @@ function ItemRow({ item, flash }: { readonly item: JsListItem; readonly flash: (
 }
 
 function ItemList({ title, items, total, testId, flash }: { readonly title: string; readonly items: readonly JsListItem[]; readonly total: number; readonly testId: string; readonly flash: (message: string) => void }) {
-  const [shown, setShown] = useState(FIRST_ROWS);
+  const [shown, setShown] = useKept(`rows:${testId}`, FIRST_ROWS);
   if (total === 0) return null;
   return (
     <div className="seo-js-list" data-testid={testId} data-total={total}>
@@ -266,7 +267,7 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
                 ))}
             </ul>
             {comparison.fields.some((field) => field.status === 'same') && (
-              <details className="sheet-details">
+              <KeptDetails id="js-matching" className="sheet-details">
                 <summary>Matching fields · {comparison.fields.filter((field) => field.status === 'same').length}</summary>
                 <ul className="seo-js-fields">
                   {comparison.fields
@@ -275,7 +276,7 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
                       <FieldRow key={field.id} field={field} />
                     ))}
                 </ul>
-              </details>
+              </KeptDetails>
             )}
           </Section>
           <ListCard title="Links" diff={comparison.links} testId="seo-js-links" flash={flash} />

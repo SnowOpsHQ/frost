@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { auditCoverage, type CanonicalReport, type HreflangReport, type HttpReport, type IndexabilityReport, type RobotsReport, type SeoAudit } from '@app/seo-core';
 import { HREFLANG_RECIPROCITY_CHECKED, INDEXABILITY_VERDICT_LABELS, ROBOTS_ALLOW_ALL_OUTCOMES, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { BlockedIcon, CanonicalIcon, CheckCircleIcon, CodeIcon, ExchangeIcon, GlobeIcon, HopIcon, OpenTabIcon, RobotIcon } from '../../icons';
@@ -15,6 +15,7 @@ import { useChecks } from '../../hooks/useChecks';
 import { HreflangChecks, SitemapChecks } from './SitemapChecks';
 // Phase 9 Task 4 (`gsc-inspection.feature.md`, Card): Google's view, read only on a click.
 import { GscInspectionCard } from './GscInspectionCard';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Indexability (acceptance `seo-indexability.feature.md`, Panel): the verdict with its reasons and
 // signals, the ranked indexability / hreflang / robots meta issues, then the evidence: the HTTP
@@ -237,7 +238,7 @@ function CanonicalCard({ canonical, unread }: { readonly canonical: CanonicalRep
 }
 
 function RobotsCard({ robots, flash }: { readonly robots: RobotsReport | null; readonly flash: (message: string) => void }) {
-  const [view, setView] = useState(false);
+  const [view, setView] = useKept('robots-text', false);
   if (!robots) {
     return (
       <Card title="robots.txt" icon={<RobotIcon />} testId="seo-index-robots">
@@ -311,7 +312,7 @@ function RobotsCard({ robots, flash }: { readonly robots: RobotsReport | null; r
 }
 
 function HreflangCard({ hreflang, whole, children }: { readonly hreflang: HreflangReport; /** Every annotation was read: only then is one missing. */ readonly whole: boolean; readonly children?: ReactNode }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKept('hreflang-all', false);
   const shown = all ? hreflang.entries : hreflang.entries.slice(0, HREFLANG_FIRST_ROWS);
   const aside = hreflang.entries.length > 0 ? <span className="seo-badge">{formatCount(hreflang.total)}</span> : null;
   return (
@@ -407,7 +408,7 @@ export function Indexability({
       )}
       <section className="seo-section evidence-list">
         {verdictSignals(report, inputs).map((signal) => (
-          <details className="sheet-details" key={signal.id} data-signal={signal.id} data-tone={signal.tone} data-testid={`seo-index-signal-${signal.id}`}>
+          <KeptDetails id={`index-${signal.id}`} className="sheet-details" key={signal.id} data-signal={signal.id} data-tone={signal.tone} data-testid={`seo-index-signal-${signal.id}`}>
             <summary>
               {signal.label} <strong className="seo-signal-value">{signal.value}</strong>
             </summary>
@@ -420,14 +421,14 @@ export function Indexability({
             ) : (
               <DirectivesCard report={report} meta={signal.id === 'meta'} unread={inputs.robotsMeta.read === 'none'} />
             )}
-          </details>
+          </KeptDetails>
         ))}
-        <details className="sheet-details">
+        <KeptDetails id="hreflang" className="sheet-details">
           <summary>
             Language alternatives <strong>{report.hreflang.total}</strong>
           </summary>
           <HreflangCard hreflang={report.hreflang} whole={areas.hreflang.read === 'full'}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</HreflangCard>
-        </details>
+        </KeptDetails>
       </section>
       <Flash message={message} testId="seo-index-flash" />
     </div>

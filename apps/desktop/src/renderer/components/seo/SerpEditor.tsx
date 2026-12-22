@@ -8,6 +8,7 @@ import { actions, ipc } from '../../ipc';
 import { onSerpEditorRequest, serpEditorModel, takeSerpEditorRequest, editorApply, editorFieldRows, trackAnswerText, trackProjectChoices, trackView, unsupportedNote, type SerpEditorMode, type SerpEditorModel } from '../../serp-editor-view';
 import { notifyProjectsChanged, openProjects } from '../changes/projects-sheet';
 import { Flash, useFlash } from './actions';
+import { KeptDetails } from './SheetSection';
 
 // The SERP panel's "Edit search" and "Track this search…" (acceptance `serp-panels.feature.md`, Edit
 // search; spec `serp-param-editor.spec.ts`). The editor offers closed menus only and builds the URL
@@ -286,7 +287,7 @@ export function SearchTools({ state, children, tools }: { readonly state: SerpTa
       </div>
       {mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} tabId={tabId} onClose={close} /> : null}
       {children}
-      <details className="sheet-details serp-toolbox" ref={disclosure}>
+      <KeptDetails id="serp-tools" className="sheet-details serp-toolbox" ref={disclosure}>
         <summary>Tools · Tracking, engines, intent and selectors</summary>
         <div className="seo-panel-tools">
           <button
@@ -310,7 +311,7 @@ export function SearchTools({ state, children, tools }: { readonly state: SerpTa
 
         {mode === 'track' && track.search !== null ? <Track key={pageKey} model={model} onClose={close} /> : null}
         {tools}
-      </details>
+      </KeptDetails>
     </div>
   );
 }

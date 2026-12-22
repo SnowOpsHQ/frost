@@ -48,6 +48,7 @@ import {
 import { ipc } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { InspectorIcon, PickGlyph } from './changes-icons';
+import { KeptDetails } from '../seo/SheetSection';
 
 // The Inspector panel (acceptance `inspector.feature.md`, The panel): the active tab's DOM as a
 // lazily read tree (the ARIA tree-view pattern: arrows, Home/End, roving tabIndex), "Pick element",
@@ -613,10 +614,10 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
       <p className="changes-note" id={`${ids}-pick-note`}>
         An overlay catches clicks while you pick. The page can detect it and some events.
       </p>
-      <details className="sheet-details">
+      <KeptDetails id="inspector-pick" className="sheet-details">
         <summary>What the page can see</summary>
         {INSPECTOR_PICK_NOTE}
-      </details>
+      </KeptDetails>
       {isPicking ? (
         <div className="changes-shot-selecting" role="status" aria-live="polite" data-testid="inspector-pick-hint">
           <span>{INSPECTOR_PICK_HINT}</span>

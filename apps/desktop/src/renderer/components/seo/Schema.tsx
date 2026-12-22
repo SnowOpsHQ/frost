@@ -9,6 +9,7 @@ import { entityIndex, errorExcerpt, firstShown, formatCount, moreShown, openable
 import { auditRef, Flash, PanelIssues, useFlash } from './actions';
 import { GscInspectionCard } from './GscInspectionCard';
 import { PageText, RawText, SEVERITY_LABEL, SeverityGlyph } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Schema (acceptance `seo-schema.feature.md`, Panel): the page's structured data as main read it
 // (`audit.schema`): a summary, the ranked `schema` issues, then one card per JSON-LD block and one per
@@ -49,8 +50,8 @@ function nameOf(entity: SchemaEntity): string | null {
 }
 
 /** The first rows of a long list, and "Show more" for the next `step` (`SCHEMA_PANEL_LIMITS`). */
-function useShown(total: number, step: number): [number, () => void] {
-  const [shown, setShown] = useState(() => firstShown(total, step));
+function useShown(id: string, total: number, step: number): [number, () => void] {
+  const [shown, setShown] = useKept(`schema-rows:${id}`, firstShown(total, step));
   return [Math.min(shown, total), () => setShown(moreShown(shown, total, step))];
 }
 
@@ -124,9 +125,9 @@ function TextValue({ property, value }: { readonly property: string; readonly va
 }
 
 /** A reference by `@id`: its target's type and name; opening it shows the target here, unless it is already open above. */
-function RefValue({ value, path }: { readonly value: Extract<SchemaValue, { kind: 'ref' }>; readonly path: readonly number[] }) {
+function RefValue({ id, value, path }: { readonly id: string; readonly value: Extract<SchemaValue, { kind: 'ref' }>; readonly path: readonly number[] }) {
   const { index } = useTree();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`schema-ref:${id}`, false);
   const target = value.target === null ? undefined : index.get(value.target);
   const above = target !== undefined && path.includes(target.key);
   const label = target ? [target.types.join(', ') || UNTYPED_LABEL, nameOf(target)].filter(Boolean).join(' · ') : 'Not on this page';
@@ -147,15 +148,15 @@ function RefValue({ value, path }: { readonly value: Extract<SchemaValue, { kind
 }
 
 /** A property's values (`valuesShown` at first): text, references, and nested entities (closed). */
-function PropValues({ name, values, path }: { readonly name: string; readonly values: readonly SchemaValue[]; readonly path: readonly number[] }) {
-  const [shown, more] = useShown(values.length, SCHEMA_PANEL_LIMITS.valuesShown);
+function PropValues({ id, name, values, path }: { readonly id: string; readonly name: string; readonly values: readonly SchemaValue[]; readonly path: readonly number[] }) {
+  const [shown, more] = useShown(id, values.length, SCHEMA_PANEL_LIMITS.valuesShown);
   return (
     <dd className="seo-prop-values">
       {values.slice(0, shown).map((value, j) =>
         value.kind === 'text' ? (
           <TextValue key={j} property={name} value={value} />
         ) : value.kind === 'ref' ? (
-          <RefValue key={j} value={value} path={path} />
+          <RefValue key={j} id={`${id}.${j}`} value={value} path={path} />
         ) : (
           <ul key={j} className="seo-entity-list seo-entity-nested">
             <EntityNode entity={value.entity} path={path} defaultOpen={false} />
@@ -169,7 +170,8 @@ function PropValues({ name, values, path }: { readonly name: string; readonly va
 
 function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEntity; readonly path: readonly number[]; readonly defaultOpen: boolean }) {
   const { issues: byNode, index, target } = useTree();
-  const [open, setOpen] = useState(defaultOpen);
+  const inner = [...path, entity.key];
+  const [open, setOpen] = useKept(`schema-node:${inner.join('.')}:${entity.types.join(' ')}`, defaultOpen);
   const heading = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (target?.key !== entity.key || !entity.topLevel) return;
@@ -182,8 +184,7 @@ function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEnti
   // A node describing part of a typed one (the same @id) is shown as adding to it.
   const extended = entity.extends === null ? undefined : index.get(entity.extends);
   const name = nameOf(entity) ?? (extended ? nameOf(extended) : null);
-  const [rows, moreRows] = useShown(entity.properties.length, SCHEMA_PANEL_LIMITS.rowsShown);
-  const inner = [...path, entity.key];
+  const [rows, moreRows] = useShown(inner.join('.'), entity.properties.length, SCHEMA_PANEL_LIMITS.rowsShown);
   return (
     <li className="seo-entity" data-testid="seo-entity" data-key={entity.key} data-types={entity.types.join(' ')} data-extends={entity.extends ?? undefined} data-syntax={entity.syntax} data-top={entity.topLevel} data-open={open} data-status={worst ?? 'pass'}>
       <button type="button" ref={heading} className="seo-entity-head" data-testid="seo-entity-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -226,7 +227,7 @@ function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEnti
                   <PageText value={property.name} />
                   {property.values.length > 1 ? <span className="seo-prop-count">{formatCount(property.values.length)}</span> : null}
                 </dt>
-                <PropValues name={property.name} values={property.values} path={inner} />
+                <PropValues id={`${inner.join('.')}:${i}`} name={property.name} values={property.values} path={inner} />
               </div>
             ))}
           </dl>
@@ -241,7 +242,7 @@ function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEnti
 /** A card's top-level nodes: the first `entitiesShown` (the first `openTopLevel` of them open), then "Show more". */
 function EntityList({ entities, testId }: { readonly entities: readonly SchemaEntity[]; readonly testId?: string }) {
   const { target } = useTree();
-  const [limit, setLimit] = useState<number>(SCHEMA_PANEL_LIMITS.entitiesShown);
+  const [limit, setLimit] = useKept<number>(`schema-nodes:${testId}:${entities[0]?.key}`, SCHEMA_PANEL_LIMITS.entitiesShown);
   const shown = Math.max(limit, entities.findIndex((e) => e.key === target?.key) + 1);
   const more = () => setLimit(moreShown(shown, entities.length, SCHEMA_PANEL_LIMITS.entitiesShown));
   if (entities.length === 0) return <p className="seo-empty-line">No nodes in it.</p>;
@@ -313,7 +314,8 @@ function RawView({ block }: { readonly block: SchemaBlock }) {
 function BlockCard({ block, entities, issues, tab, audit }: { readonly block: SchemaBlock; readonly entities: readonly SchemaEntity[]; readonly issues: readonly SchemaIssue[]; readonly tab: TabState; readonly audit: SeoAudit }) {
   const tree = useTree();
   const { flash, target, index } = tree;
-  const [view, setView] = useState<SchemaView>(block.status === 'valid' ? 'tree' : 'raw');
+  const [chosen, setView] = useKept<SchemaView>(`schema-view:${block.index}`, 'tree');
+  const view = block.status === 'valid' ? chosen : 'raw';
   // Deliver each suggestion alongside the switch to Tree. Manual view changes leave
   // this request untouched so they preserve the user's focus and node expansion.
   const request = target && index.get(target.key)?.block === block.index ? target : null;
@@ -413,7 +415,7 @@ function Summary({ audit }: { readonly audit: SeoAudit }) {
       <p className="seo-note">
         {formatCount(report.entities.length)} top-level · {formatCount(report.entityCount - report.entities.length)} nested
       </p>
-      <details className="sheet-details">
+      <KeptDetails id="schema-types" className="sheet-details">
         <summary>{read || status !== 'pass' ? STATUS_LABEL[status] : 'Read in part, no issues found'} · Types and formats</summary>
         <ul className="seo-type-list" aria-label="Top-level nodes by type">
           {types.map((t) => (
@@ -437,7 +439,7 @@ function Summary({ audit }: { readonly audit: SeoAudit }) {
             ))}
           </span>
         </div>
-      </details>
+      </KeptDetails>
     </section>
   );
 }
@@ -455,7 +457,10 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
     }
     return { index: entityIndex(report.entities), issues };
   }, [report]);
-  const [selected, setSelected] = useState<number | 'microdata' | 'rdfa'>(report.blocks[0]?.index ?? (report.markup.microdata.total ? 'microdata' : 'rdfa'));
+  const first = report.blocks[0]?.index ?? (report.markup.microdata.total ? 'microdata' : 'rdfa');
+  const [chosen, setSelected] = useKept<number | 'microdata' | 'rdfa'>('schema-block', first);
+  // A new audit may no longer have it.
+  const selected = (typeof chosen === 'number' ? report.blocks.some((block) => block.index === chosen) : report.markup[chosen].total > 0) ? chosen : first;
   const [target, setTarget] = useState<{ key: number } | null>(null);
   const context: TreeContext = { ...tree, flash, target };
   const byBlock = (index: number) => report.entities.filter((entity) => entity.syntax === 'json-ld' && entity.block === index);

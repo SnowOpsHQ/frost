@@ -22,6 +22,7 @@ import { sourceName, auditRef, HighlightToggle, useFlash } from './actions';
 import { AiChecksCard } from './AiChecksCard';
 import { PageText, Section, SEVERITY_LABEL, SeverityGlyph } from './parts';
 import { ResultStrip } from './ResultStrip';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Overview (spec `seo-sidebar.feature.md`, Sidebar): the health score with its band, the check areas
 // as one strip (`overview-view.ts`), and the ranked issues, the first one open, each expandable to how
@@ -102,7 +103,7 @@ export function Issue({
   readonly onToggle?: () => void;
   readonly children?: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useKept(`issue:${finding.ruleId}`, false);
   const open = selected ?? expanded;
   const detailsId = `seo-issue-${finding.ruleId}`;
   const lead = finding.details.facts[0];
@@ -234,10 +235,10 @@ function FindingActions({ finding, audit, tab, asked, onReveal, onInspect }: {
             {lost ? 'Check the page again' : 'Show on page'}
           </button>
         )}
-        <details className="finding-evidence">
+        <KeptDetails id={`evidence:${finding.ruleId}`} className="finding-evidence">
           <summary>Why and evidence</summary>
           <Evidence finding={finding} />
-        </details>
+        </KeptDetails>
       </div>
     </>
   );
@@ -381,11 +382,13 @@ export function Overview({
   /** Main's content notes generation (`BrowserState.contentNotesGeneration`), for the target query. */
   readonly notesGeneration?: number;
 }) {
-  const [all, setAll] = useState(restore?.all ?? false);
+  const [all, setAll] = useKept('overview-notices', false, restore?.all);
   const shown = audit.findings.filter((f) => f.severity !== 'info');
   const notices = audit.findings.filter((f) => f.severity === 'info');
   // The worst finding starts open. Until the reader acts on a finding, none of it touches the page.
-  const [selected, setSelected] = useState<Finding['ruleId'] | null>(restore?.ruleId ?? shown[0]?.ruleId ?? null);
+  const [picked, setSelected] = useKept<Finding['ruleId'] | null>('overview-finding', shown[0]?.ruleId ?? null, restore?.ruleId);
+  // One that a new audit no longer reports hands over to the worst there is.
+  const selected = picked === null || audit.findings.some((f) => f.ruleId === picked) ? picked : (shown[0]?.ruleId ?? null);
   const [asked, setAsked] = useState(restore !== undefined);
   const root = useRef<HTMLDivElement>(null);
   // A return is local to this audit. Browser Back and the page's reading position are untouched.

@@ -1,4 +1,4 @@
-import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { auditCoverage, measureSnippet, serpPreview, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
@@ -21,7 +21,7 @@ import { auditRef } from './actions';
 import { DesktopIcon, MobileIcon, PencilIcon, TagsIcon, TrashIcon } from './content-icons';
 import { Section } from './parts';
 import { Monogram, SerpPreviewVariants } from './SerpPreviewVariants';
-import { CutText, SheetSection } from './SheetSection';
+import { CutText, SheetSection, useKept } from './SheetSection';
 
 // The snippet editor (spec `seo-content.spec.ts`, Pixel widths and Snippet drafts; acceptance
 // `seo-content.feature.md`): desktop and mobile result previews drawn by frost as text (no favicon,
@@ -158,11 +158,11 @@ function Preview({ device, view, title, description, unread, named }: { /** Of t
 
 export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly hidden: boolean; readonly audit: SeoAudit; readonly tab: TabState; readonly notes: ContentNotesApi; readonly flash: (message: string) => void }) {
   // `null`: the page's own title and description; a number: that draft's slot.
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useKept<number | null>('snippet-source', null);
   const draft = selected === null ? undefined : notes.drafts.find((d) => d.slot === selected);
   const current = draft ?? null;
   const measured: SnippetWidths = current ? measureDraft(current.title, current.description) : audit.content.snippet;
-  const [device, setDevice] = useState<Device | 'both'>();
+  const [device, setDevice] = useKept<Device | 'both' | undefined>('snippet-device', undefined);
   // The device that drops words first.
   const first: Device = measured.descriptionMobile?.truncated ? 'mobile' : 'desktop';
   const display = device ?? first;
@@ -172,9 +172,9 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
   const unread = { title: current === null && inputs.title.read === 'none', description: current === null && inputs.description.read === 'none' };
   const full = notes.drafts.length >= MAX_SNIPPET_VARIANTS;
   // Session-only (never stored): the variant shown, the toggles and the site-name override.
-  const [variant, setVariant] = useState<SerpPreviewVariant>('standard');
-  const [toggles, setToggles] = useState<SerpToggles>(SERP_TOGGLES_ON);
-  const [siteNameInput, setSiteNameInput] = useState('');
+  const [variant, setVariant] = useKept<SerpPreviewVariant>('snippet-format', 'standard');
+  const [toggles, setToggles] = useKept<SerpToggles>('snippet-parts', SERP_TOGGLES_ON);
+  const [siteNameInput, setSiteNameInput] = useKept('snippet-site-name', '');
   const override = siteNameOverride(siteNameInput);
   const ownFacts = useMemo(() => serpPreview(audit), [audit]);
   const facts = useMemo(() => (override === undefined ? ownFacts : serpPreview(audit, { siteName: override })), [audit, ownFacts, override]);
