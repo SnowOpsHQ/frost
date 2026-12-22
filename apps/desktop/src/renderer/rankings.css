@@ -283,7 +283,7 @@
 /* A change is written ("Up 3", "Down 2", "New", "Lost"; Compare's "Gone") after an arrow or a sign, in
    its -ink; the sign is drawn, not read out. */
 .rankings-change:is([data-direction='up'], [data-direction='down'], [data-direction='new'], [data-direction='lost'])::before,
-.compare-movement:not([data-movement='same'])::before {
+.compare-movement:not([data-movement='same'], [data-movement='unknown'])::before {
   margin-inline-end: 0.35em;
 }
 

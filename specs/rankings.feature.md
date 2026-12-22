@@ -128,8 +128,10 @@ or `compare.test.ts`.
 - Two readings, A (the left pick) and B: two dates of one search or two searches. Per **owner domain**
   (`domain` of organic results, as Phase 3's ownership groups them) its best organic place on each side;
   movement (`COMPARE_MOVEMENTS`): on both, `up` (better on B), `down`, `same`, with `change` = A − B;
-  only on B `new`; only on A `gone`. An unreadable side has no organic results.
-- Rows sorted by B's position, then the `gone` rows by A's position, then by domain.
+  only on B `new`; only on A `gone`. `new` and `gone` need the other side read whole: a domain missing
+  from an unreadable side, or from one whose organic results a reader cap cut (`complete` false), is
+  `unknown`, never new or gone. (`compare-claims-only-what-was-read`)
+- Rows sorted by B's position, then the rows without one by A's position, then by domain.
 - `role`: `site` for the site's owner domain, `competitor` for a competitor's (the site wins a tie).
   The site's own points (`site.a`, `site.b`) use the full Decision 7 rule, `null` with no site.
 - `features`: each SERP feature type on either page, each once, in order of first appearance (A's
@@ -245,7 +247,8 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
 - **The table** (`rankings.table` with the view's range and tag): a card with one row per tracked search
   (saved searches first, as main answers), columns `RANK_TABLE_COLUMNS` (search, position, change, best,
   trend, last checked), then one column per competitor (its domain, its position on the latest reading).
-  The search's cell says the query, then its engine, locale, device and page (past the first), its
+  The search's cell says the query, then its engine, its engine's host when it is not the engine's usual
+  one (`www.google.de`), locale, device, page (past the first) and location ("from Berlin via API"), its
   filters and its tags under it. Position is `rankLabel(latest)` (`3`, `p2 · 3`, `> 10`, `Unknown`,
   `Unreadable`, `No site set`, `No reading`); change is in words (`RANK_CHANGE_LABELS`: "Up 1",
   "Down 2", "Same", "New", "Lost", with an arrow or sign and a colour beside them, and empty with
@@ -291,7 +294,10 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   two readings: with one, points are drawn and `RANK_VIEW_TEXT.oneReading` says so; with no position at
   all there is no chart (`nothingToDraw`). Each line is named where it ends, with whose it is and its
   last position ("Your site, 2", "Competitor, 1"; "last at 4" when the newest reading has none), so there
-  is no legend; labels that would overlap are moved apart. The SVG's name says each line's first, last,
+  is no legend; labels that would overlap are moved apart. The first and last readings' times are under the
+  plot's ends; where the two do not fit side by side (a narrow sheet), the last one's is on a line of its
+  own under the first's, never over it. (`position-chart-dates-never-overlap`, e2e
+  `rankings-series-in-the-narrowest-sheet`) The SVG's name says each line's first, last,
   best and worst position. No site set: the competitors' lines only.
 - **Export.** "Export…" (`rankings-export`) opens a row with the Export select
   (`RANK_VIEW_TEXT.exportKinds`: the table, `table`, or every reading, `history`), "Copy CSV"
@@ -299,6 +305,11 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   tag; the outcome goes to the sheet's status line (`Copied n rows as CSV.`, `Nothing was copied.`,
   `Saved n rows as CSV.`, `Nothing was saved.`, or the refusal's `RANKINGS_REFUSAL_MESSAGES`).
 - **Compare.** The result first, the pickers under it ("Compare other readings").
+  - A search is named by everything that makes it a tracked search of its own (`searchSummary`): its query
+    and engine, then in brackets the engine's host when it is not the usual one, country, language, device,
+    page (past the first), location and filters ("“green tea” on Google (DE, en, desktop, page 2, from
+    Berlin via API, tbs=qdr:w)"), the same in the pickers and in the result, so no two look alike.
+    (`search-summary-tells-searches-apart`)
   - The pickers: one search (the table's rows) and two of its readings, Before and After
     (`rankings.readingDates`, newest first; an unreadable reading says so; seconds as in the series). They
     open on the first search with a reading, Before on its second-newest reading and After on its newest,
@@ -314,8 +325,18 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
     domains by movement, each with its count (All, then the movements the result has); the domains
     (`compareViewRows`: the site's row first, then as main answers; each side's position, `—` when absent;
     the movement `COMPARE_MOVEMENT_LABELS` with an arrow or sign; the site and competitors marked); and
-    the SERP features on each side. `truncated` says `RANK_VIEW_TEXT.compareTruncated`; no site set says
-    `RANK_VIEW_TEXT.noSite`. The result stays, under its own search and times, until the next one.
+    the SERP features on each side.
+  - The rows are owner domains, the headline the site as it is set. With subdomains not counted the two can
+    differ (`example.com` fell while `shop.example.com` rose): then the site's row says
+    `RANK_VIEW_TEXT.siteDomainRole` ("Your domain with its subdomains") instead of "Your site".
+    (`compare-owner-row-is-not-the-exact-site`)
+  - A page frost could not read, or read only the first results of, is said first
+    (`compareGaps`, `compare-gap`: which side, and what that leaves unknown). A domain missing there reads
+    "Unreadable" or "Unknown" on that side, its movement "Not known" (no New or Gone), and so does a SERP
+    feature; "No organic results on either page" is said only of two pages read whole.
+    (`compare-says-what-was-not-read`)
+  - `truncated` says `RANK_VIEW_TEXT.compareTruncated`; no site set says `RANK_VIEW_TEXT.noSite`.
+    The result stays, under its own search and times, until the next one.
 - **Refusals.** A refused read shows `RANKINGS_REFUSAL_MESSAGES[reason]`; an IPC failure shows the
   `store-failed` wording. Nothing throws into the sheet. In Compare a refused table read or dates read
   says its own refusal (never "No readings yet"); a failed dates read clears that side's pick.
@@ -330,7 +351,7 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   `rankings-chart-line` (`data-role`, `data-host`), `rankings-series`, `rankings-series-point`, `rankings-series-capped`, `rankings-open-result`, `rankings-export`, `rankings-export-kind`, `rankings-copy-csv`,
   `rankings-save-csv`, `rankings-no-site`, `rankings-no-readings`, `rankings-history-note`;
   `compare-view`, `compare-headline`, `compare-filter` (`data-movement`), `compare-search-a`,
-  `compare-date-a`, `compare-search-b` (two searches only), `compare-date-b`, `compare-mode`, `compare-run`, `compare-row` (`data-domain`, `data-movement`, `data-role`), `compare-feature`.
+  `compare-date-a`, `compare-search-b` (two searches only), `compare-date-b`, `compare-mode`, `compare-run`, `compare-row` (`data-domain`, `data-movement`, `data-role`), `compare-gap` (`data-side`), `compare-feature`.
 
 ## Scenarios
 - **Scenario: rank-of-ready-reading** — a ready reading with an ad and a featured snippet for the site
@@ -449,6 +470,16 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
 - **Scenario: compare-view-rows** — comparison rows with each side's position (`—` when absent), the
   movement label (`Up 2`, `Down 1`, `Same`, `New`, `Gone`), roles; the feature rows; the side labels;
   the date options and the default picks; the Compare button's readiness. (`rankings-view.test.ts`)
+- **Scenario: search-summary-tells-searches-apart** — searches that differ only by page, filters, location,
+  how it was asked for, or the engine's host read differently in the pickers and in the result.
+  (`rankings-view.test.ts`, `rankings-components.test.ts`)
+- **Scenario: compare-owner-row-is-not-the-exact-site** — the owner domain's row is qualified when its
+  positions are not the exact site's, and says "Your site" when they are. (`rankings-view.test.ts`)
+- **Scenario: compare-says-what-was-not-read** — one page unreadable, both, or one cut: the side is named,
+  nothing is New or Gone for want of it, and the empty message claims nothing. (`rankings-view.test.ts`,
+  `rankings-components.test.ts`)
+- **Scenario: position-chart-dates-never-overlap** — at every width from the chart's least, with and without
+  seconds, the two dates neither overlap nor leave the drawing. (`rankings-view.test.ts`)
 - **Scenario: compare-headline-from-two-points** — "moved up", "moved down" and "stayed" only with a
   position on both sides; in, out, neither and unknown say so; two searches never "move".
   (`rankings-view.test.ts`)

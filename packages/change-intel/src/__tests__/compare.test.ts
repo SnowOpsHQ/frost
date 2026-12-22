@@ -73,7 +73,24 @@ test('compare-two-readings', () => {
   const half = compareSerps(observe(UNREADABLE, NOW - DAY), b, { site: null });
   expect(half.site).toBeNull();
   expect(half.a).toMatchObject({ status: 'unreadable', organicRead: 0, features: [] });
-  expect(half.rows.every((row) => row.movement === 'new')).toBe(true);
+  expect(half.rows).not.toHaveLength(0);
+  expect(half.rows.every((row) => row.movement === 'unknown')).toBe(true);
+});
+
+test('compare-claims-only-what-was-read', () => {
+  // spec: rankings.feature.md — Comparison: new and gone need the other side read whole
+  const whole = observe(ready([organic('https://both.org/1'), organic('https://only.org/2')]), NOW);
+  const movements = (a: SerpObservation, b: SerpObservation) => Object.fromEntries(compareSerps(a, b, { site: null }).rows.map((row) => [row.domain, row.movement]));
+  const unreadable = observe(UNREADABLE, NOW - DAY);
+  expect(movements(whole, unreadable)).toEqual({ 'both.org': 'unknown', 'only.org': 'unknown' });
+  expect(movements(unreadable, whole)).toEqual({ 'both.org': 'unknown', 'only.org': 'unknown' });
+  // A reader cap cut the organic results: what is read is compared, what is missing may be further down.
+  const snapshot = ready([organic('https://x.org/1'), organic('https://both.org/2')]);
+  const cut = observe({ ...snapshot, ownership: { ...snapshot.ownership, complete: false } }, NOW - DAY);
+  expect(movements(cut, whole)).toEqual({ 'both.org': 'up', 'only.org': 'unknown', 'x.org': 'gone' });
+  expect(movements(whole, cut)).toEqual({ 'both.org': 'down', 'only.org': 'unknown', 'x.org': 'new' });
+  // Both read whole: new and gone, as before.
+  expect(movements(observe(ready([organic('https://both.org/1')]), NOW - DAY), whole)).toEqual({ 'both.org': 'same', 'only.org': 'new' });
 });
 
 test('compare-is-bounded', () => {

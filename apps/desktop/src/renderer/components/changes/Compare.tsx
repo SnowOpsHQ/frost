@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { RANK_VIEW_TEXT, compareHeadline, type CompareAnswer, type CompareMovement, type RankTableRow, type ReadingDate } from '@app/specs/rankings.spec';
 import { rankingsActions } from '../../ipc';
 import { rankCheckShown } from '../../projects-view';
-import { compareFeatureRows, compareProblem, compareSideLabel, compareViewRows, defaultComparePicks, formatWhenRange, inTimeOrder, movementCounts, noReadingsText, rankingsRefusalText, readingDateOptions, searchSummary } from '../../rankings-view';
+import { compareFeatureRows, compareGaps, compareProblem, compareSideLabel, compareViewRows, defaultComparePicks, formatWhenRange, inTimeOrder, movementCounts, noReadingsText, rankingsRefusalText, readingDateOptions, searchSummary } from '../../rankings-view';
 import { Chip, ChipGroup } from '../Chips';
 import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
@@ -66,7 +66,7 @@ function SearchSelect({ side, label, searches, searchKey, onSearch }: { readonly
       <select className="projects-select" data-testid={`compare-search-${side}`} value={searchKey ?? ''} aria-disabled={searches.length === 0 || undefined} onChange={(event) => onSearch(event.target.value)}>
         {searches.map((row) => (
           <option key={row.searchKey} value={row.searchKey}>
-            {searchSummary(row.params)}
+            {searchSummary(row.params, row.filters)}
           </option>
         ))}
       </select>
@@ -117,6 +117,7 @@ function Result({ answer, sameSearch }: Shown) {
   // A movement this result does not have (chosen on the one before) filters nothing.
   const filter = movements.some((item) => item.movement === movement) ? movement : null;
   const features = compareFeatureRows(comparison);
+  const gaps = compareGaps(comparison, columns);
   const a = compareSideLabel(comparison.a);
   const b = compareSideLabel(comparison.b);
   return (
@@ -147,6 +148,11 @@ function Result({ answer, sameSearch }: Shown) {
           </>
         )}
       </div>
+      {gaps.map((gap) => (
+        <p key={gap.side} className="rankings-notice" data-testid="compare-gap" data-side={gap.side}>
+          {gap.text}
+        </p>
+      ))}
       {comparison.site === null ? <p className="rankings-notice">{RANK_VIEW_TEXT.noSite}</p> : null}
       {rows.length > 0 ? (
         <>
@@ -196,9 +202,9 @@ function Result({ answer, sameSearch }: Shown) {
             </table>
           </div>
         </>
-      ) : (
-        <p className="projects-empty">No organic results on either page.</p>
-      )}
+      ) : gaps.length === 0 ? (
+        <p className="projects-empty">{RANK_VIEW_TEXT.compareNoResults}</p>
+      ) : null}
       {comparison.truncated ? <p className="projects-note">{RANK_VIEW_TEXT.compareTruncated}</p> : null}
       {features.length > 0 ? (
         <div className="rankings-table-wrap">

@@ -64,13 +64,14 @@ function sideOf(observation: unknown): Side {
   };
 }
 
-function movementOf(a: SerpComparisonPlace | null, b: SerpComparisonPlace | null): CompareMovement {
-  if (a === null) return 'new';
-  if (b === null) return 'gone';
+/** `whole`: each side was read whole, so a domain missing from it was not there. */
+function movementOf(a: SerpComparisonPlace | null, b: SerpComparisonPlace | null, whole: { readonly a: boolean; readonly b: boolean }): CompareMovement {
+  if (a === null) return whole.a ? 'new' : 'unknown';
+  if (b === null) return whole.b ? 'gone' : 'unknown';
   return b.position < a.position ? 'up' : b.position > a.position ? 'down' : 'same';
 }
 
-/** Orders rows by B's position, then the `gone` rows by A's, then by domain. */
+/** Orders rows by B's position, then the rows without one by A's, then by domain. */
 function byPlace(x: SerpComparisonRow, y: SerpComparisonRow): number {
   const rank = (row: SerpComparisonRow): [number, number] => (row.b !== null ? [0, row.b.position] : [1, row.a?.position ?? 0]);
   const [gx, px] = rank(x);
@@ -98,7 +99,7 @@ export function compareSerps(a: SerpObservation, b: SerpObservation, options: Co
       domain,
       a: placeA,
       b: placeB,
-      movement: movementOf(placeA, placeB),
+      movement: movementOf(placeA, placeB, { a: left.side.complete, b: right.side.complete }),
       change: placeA !== null && placeB !== null ? placeA.position - placeB.position : null,
       role: domain === siteOwner ? 'site' : competitorOwners.has(domain) ? 'competitor' : null,
     };

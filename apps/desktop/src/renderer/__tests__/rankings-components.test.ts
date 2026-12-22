@@ -275,6 +275,54 @@ describe('rankings components', () => {
     expect($<HTMLSelectElement>('compare-date-b')!.value).toBe('tea-2');
   });
 
+  // spec: specs/rankings.feature.md — Compare: which side was not read, and nothing claimed for want of it
+  test('compare-says-what-was-not-read', async () => {
+    fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
+    fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: dates('tea') });
+    const answer = comparison('tea-1', 'tea-2').comparison;
+    const unread = { status: 'unreadable' as const, complete: false, organicRead: 0 };
+    const missing = { domain: 'old.net', a: { position: 2, url: null }, b: null, movement: 'unknown' as const, change: null, role: null };
+    const show = async (changes: Record<string, unknown>, key: number) => {
+      fakes.rankings.compare.mockResolvedValue({ status: 'ok', comparison: { ...answer, ...changes } });
+      await act(async () => root.render(createElement(Compare, { key, projectId: P1, refreshKey: 1 })));
+      await flush();
+    };
+    await show({ b: { ...answer.b, ...unread }, rows: [missing] }, 1);
+    expect(all('compare-gap').map((gap) => [gap.dataset.side, gap.textContent])).toEqual([['b', RANK_VIEW_TEXT.compareUnreadable.replace('{side}', 'After')]]);
+    expect($('compare-row')!.textContent).toContain(RANK_VIEW_TEXT.unreadable);
+    expect(all('compare-filter').map((chip) => chip.textContent)).toEqual(['All1', 'Not known1']);
+    expect($('compare-result')!.textContent).not.toMatch(/Gone|New/);
+    // Neither was read: both are named, and no page is said to have no results.
+    await show({ a: { ...answer.a, ...unread }, b: { ...answer.b, ...unread }, rows: [] }, 2);
+    expect(all('compare-gap').map((gap) => gap.dataset.side)).toEqual(['a', 'b']);
+    expect($('compare-result')!.textContent).not.toContain(RANK_VIEW_TEXT.compareNoResults);
+    // One of them was, and has none: that one only.
+    await show({ a: { ...answer.a, organicRead: 0 }, b: { ...answer.b, ...unread }, rows: [] }, 3);
+    expect($('compare-result')!.textContent).not.toContain(RANK_VIEW_TEXT.compareNoResults);
+    // Both read whole: the plain statement.
+    await show({ rows: [] }, 4);
+    expect(all('compare-gap')).toHaveLength(0);
+    expect($('compare-result')!.textContent).toContain(RANK_VIEW_TEXT.compareNoResults);
+  });
+
+  // spec: specs/rankings.feature.md — Compare: no two searches look alike in the picker, and the result says the same
+  test('compare-names-each-search-in-full', async () => {
+    const filtered = { ...row(KEY_B, 'tea'), filters: { tbs: 'qdr:w' } };
+    fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), filtered]));
+    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'week') }));
+    const answer = comparison('tea-2', 'week-2').comparison;
+    fakes.rankings.compare.mockResolvedValue({ status: 'ok', comparison: { ...answer, b: { ...answer.b, filters: { tbs: 'qdr:w' } } } });
+    await act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey: 1 })));
+    await flush();
+    const options = [...$<HTMLSelectElement>('compare-search-a')!.options].map((option) => option.textContent);
+    expect(options).toEqual(['“tea” on Google (desktop)', '“tea” on Google (desktop, tbs=qdr:w)']);
+    await click('compare-mode');
+    await select('compare-search-b', KEY_B);
+    await flush();
+    await click('compare-run');
+    expect([...host.querySelectorAll('.compare-side bdi')].map((side) => side.textContent)).toEqual(options);
+  });
+
   test('compare-drops-a-stale-answer', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
     fakes.rankings.readingDates.mockResolvedValue({ status: 'ok', dates: [{ readingId: 'tea-3', at: 3_000, status: 'ready' }, ...dates('tea')] });

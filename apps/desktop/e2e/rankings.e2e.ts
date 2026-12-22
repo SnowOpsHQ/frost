@@ -197,6 +197,40 @@ test('rankings-two-captures-show-change', async () => {
   expect(offEngineRequests()).toEqual([]);
 });
 
+// specs/rankings.feature.md — The position chart: its two dates neither overlap nor leave the drawing.
+test('rankings-series-in-the-narrowest-sheet', async () => {
+  const agentWasOpen = (await page.getByTestId('agent-toggle').getAttribute('aria-pressed')) === 'true';
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    if (!agentWasOpen) await page.getByTestId('agent-toggle').click();
+    for (const width of [NARROW_WINDOW.width, 1280]) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await openProject('overview');
+      await openProject('rankings');
+      await rowOf(QUERY).getByTestId('rankings-row-open').click();
+      const chart = page.getByTestId('rankings-chart');
+      await expect(chart).toBeVisible({ timeout: READ_WAIT });
+      // The two captures were seconds or minutes apart: two dates, of whatever length this locale writes.
+      const times = chart.locator(':scope > .rankings-chart-text');
+      await expect(times).toHaveCount(2);
+      const [first, last] = [(await times.first().boundingBox())!, (await times.last().boundingBox())!];
+      const box = (await chart.boundingBox())!;
+      const at = `${width}px, chart ${box.width}px`;
+      expect(first.x + first.width <= last.x || first.y + first.height <= last.y + 1, at).toBe(true);
+      for (const time of [first, last]) {
+        expect(time.x, at).toBeGreaterThanOrEqual(box.x);
+        expect(time.x + time.width, at).toBeLessThanOrEqual(box.x + box.width + 1);
+        expect(time.y + time.height, at).toBeLessThanOrEqual(box.y + box.height + 1);
+      }
+      expect(await sidewaysScroll(page.locator('.projects-main')), at).toBe(0);
+    }
+  } finally {
+    await page.setViewportSize(before);
+    if (!agentWasOpen) await page.getByTestId('agent-toggle').click();
+  }
+});
+
 test('rankings-ten-competitors', async () => {
   const long = (n: number) => `very-long-competitor-name-number-${n}-for-coffee-kettles.net`;
   const added = Array.from({ length: 9 }, (_, n) => (n < 3 ? long(n) : `rival-${n}-frost-e2e.net`));

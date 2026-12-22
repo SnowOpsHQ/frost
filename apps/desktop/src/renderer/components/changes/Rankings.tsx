@@ -259,7 +259,7 @@ function PositionChart({ points, competitors, siteHost }: { readonly points: rea
           </g>
         ))}
         {chart.times.map((time) => (
-          <text key={time.anchor} className="rankings-chart-text" x={time.x} y={chart.timeY} textAnchor={time.anchor}>
+          <text key={time.anchor} className="rankings-chart-text" x={time.x} y={time.y} textAnchor={time.anchor}>
             {time.label}
           </text>
         ))}
@@ -341,7 +341,7 @@ function RankRowItem({
           data-testid="rankings-row-open"
           aria-expanded={selected}
           aria-controls={selected ? seriesId : undefined}
-          aria-label={`History of ${searchSummary(row.params)}`}
+          aria-label={`History of ${searchSummary(row.params, row.filters)}`}
           title={isolatedTooltip(view.search)}
           onClick={onOpen}
         >
@@ -429,7 +429,7 @@ function Series({
   const problem = answer === undefined ? null : rankingsRefusalText(answer);
   const points = answer?.status === 'ok' ? seriesRows(answer.points) : [];
   const capped = answer?.status === 'ok' && answer.capped === true;
-  const summary = searchSummary(row.params);
+  const summary = searchSummary(row.params, row.filters);
   return (
     <section className="rankings-series" id={id} data-testid="rankings-series-view" data-capped={capped ? 'true' : undefined} aria-label={`History of ${summary}`}>
       <div className="rankings-series-head">

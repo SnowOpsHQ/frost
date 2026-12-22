@@ -25,6 +25,7 @@ import { SERP_RESULT_TYPE_LABELS } from '@app/specs/serp-selector-pack.spec';
 import {
   CHART_GEOMETRY,
   compareFeatureRows,
+  compareGaps,
   compareProblem,
   compareSideLabel,
   compareViewRows,
@@ -47,6 +48,7 @@ import {
   rowsForTag,
   saveCsvText,
   rankSourceLabel,
+  searchSummary,
   seriesRows,
   tagOptions,
   trendPoints,
@@ -246,6 +248,32 @@ describe('rankings view', () => {
     expect(hostile.lines.map((line) => line.dots.length)).toEqual([2, 1]);
   });
 
+  // spec: specs/rankings.feature.md — The position chart: the two dates neither overlap nor leave the drawing
+  test('position-chart-dates-never-overlap', () => {
+    const start = Date.UTC(2026, 11, 28, 22, 58, 58);
+    // A little more than the widest digit of --text-micro (11px), for every character.
+    const spans = (width: number, gap: number) => {
+      const chart = positionChart([point({ readingId: 'r1', at: start }), point({ readingId: 'r2', at: start + gap })], [], 'example.com', width)!;
+      return { chart, spans: chart.times.map((time) => ({ y: time.y, from: time.anchor === 'end' ? time.x - time.label.length * 6.2 : time.x, to: time.anchor === 'end' ? time.x : time.x + time.label.length * 6.2 })) };
+    };
+    for (const gap of [1_000, 86_400_000]) {
+      for (let width = CHART_GEOMETRY.minWidth; width <= 700; width += 20) {
+        const { chart, spans: [first, last] } = spans(width, gap);
+        expect(first!.from, `${width}`).toBeGreaterThanOrEqual(0);
+        expect(last!.from, `${width}`).toBeGreaterThanOrEqual(0);
+        expect(Math.max(first!.to, last!.to), `${width}`).toBeLessThanOrEqual(chart.width);
+        // Side by side with room between them, or on two lines.
+        expect(last!.y - first!.y >= 14 || last!.from - first!.to >= 8, `${width}`).toBe(true);
+        expect(last!.y).toBeLessThan(chart.height);
+      }
+    }
+    // Wide enough, they share a line, each at its end of the plot.
+    const wide = spans(600, 86_400_000).chart;
+    expect(wide.times.map((time) => [time.x, time.anchor])).toEqual([[wide.left, 'start'], [wide.right, 'end']]);
+    expect(wide.times[0]!.y).toBe(wide.times[1]!.y);
+    expect(spans(CHART_GEOMETRY.minWidth, 86_400_000).chart.height).toBeGreaterThan(wide.height);
+  });
+
   test('seconds-when-two-share-a-minute', () => {
     const base = Date.UTC(2026, 9, 1, 12);
     const plain = seriesRows([point({ at: base }), point({ at: base + 60_000 })]);
@@ -389,6 +417,67 @@ describe('rankings view', () => {
     expect(compareProblem('r1', 'r2')).toBeNull();
     expect(compareProblem(null, 'r2')).toBe(RANK_VIEW_TEXT.compareNeedsTwo);
     expect(compareProblem('r2', 'r2')).toBe(RANK_VIEW_TEXT.compareSame);
+  });
+
+  const sideOf = (changes: Partial<SerpComparisonSide> = {}): SerpComparisonSide => ({ readingId: P1, at: 1_000, params: params(), filters: {}, status: 'ready', organicRead: 10, complete: true, features: [], ...changes });
+  const compared = (changes: Partial<SerpComparison>): SerpComparison => ({ a: sideOf(), b: sideOf({ readingId: 'b', at: 2_000 }), rows: [], features: [], site: null, truncated: false, ...changes });
+
+  // spec: specs/rankings.feature.md — Compare: a search is named by everything that makes it one of its own
+  test('search-summary-tells-searches-apart', () => {
+    const at = (label: string, via: string) => params({ location: { label, via } });
+    const filters = { tbs: 'qdr:w', num: '20' };
+    const all: [SearchParamsShape, Record<string, string>][] = [
+      [params(), {}],
+      [params({ page: 2 }), {}],
+      [params(), { tbs: 'qdr:w' }],
+      [params(), filters],
+      [at('Berlin', 'api'), {}],
+      [at('Berlin', 'proxy'), {}],
+      [at('Munich', 'api'), {}],
+      [params({ url: 'https://www.google.de/search?q=green+tea&gl=de&hl=en' }), {}],
+    ];
+    const picker = all.map(([search, set]) => searchSummary(search, set));
+    expect(new Set(picker).size).toBe(all.length);
+    // The result says the same words.
+    expect(all.map(([search, set]) => compareSideLabel(sideOf({ params: search, filters: set })).search)).toEqual(picker);
+    expect(searchSummary(params(), {})).toBe('“green tea” on Google (DE, en, desktop)');
+    expect(searchSummary(params({ page: 2, location: { label: 'Berlin', via: 'api' }, url: 'https://www.google.de/search?q=green+tea' }), filters)).toBe('“green tea” on Google (www.google.de, DE, en, desktop, page 2, from Berlin via API, num=20, tbs=qdr:w)');
+    // A row's detail says them too (its filters have a line of their own).
+    expect(rankRowView(row({ params: at('Berlin', 'api') }), []).detail).toBe('Google, DE, en, desktop, from Berlin via API');
+    expect(new Set(all.map(([search, set]) => rankRowView(row({ params: search, filters: set }), [])).map((view) => `${view.detail}|${view.filters}`)).size).toBe(all.length);
+    // Anything else in their place is left out.
+    expect(searchSummary(params({ location: 'Berlin' as unknown as undefined, url: 'nonsense' }), null as never)).toBe('“green tea” on Google (DE, en, desktop)');
+  });
+
+  // spec: specs/rankings.feature.md — Compare: the rows are owner domains, the headline the site as set
+  test('compare-owner-row-is-not-the-exact-site', () => {
+    const owner = { domain: 'example.com', a: { position: 2, url: null }, b: { position: 1, url: null }, movement: 'up' as const, change: 1, role: 'site' as const };
+    const label = (a: Partial<RankPoint>, b: Partial<RankPoint>) => compareViewRows(compared({ rows: [owner], site: { a: point(a), b: point(b) } }))[0]!.roleLabel;
+    // example.com fell from 2 to 5 while shop.example.com rose to 1: the row is not the site's own.
+    expect(label({ position: 2 }, { position: 5 })).toBe(RANK_VIEW_TEXT.siteDomainRole);
+    expect(label({ position: 2 }, { outcome: 'not-found', position: null })).toBe(RANK_VIEW_TEXT.siteDomainRole);
+    expect(label({ position: 2 }, { position: 1 })).toBe(RANK_VIEW_TEXT.siteRole);
+    // The comparison itself is still the owner domain's.
+    expect(compareViewRows(compared({ rows: [owner], site: { a: point({ position: 2 }), b: point({ position: 5 }) } }))[0]).toMatchObject({ role: 'site', a: '2', b: '1', movementLabel: 'Up 1' });
+  });
+
+  // spec: specs/rankings.feature.md — Compare: a page frost could not read, or read only part of
+  test('compare-says-what-was-not-read', () => {
+    const names = { a: 'Before', b: 'After' };
+    const unread = sideOf({ status: 'unreadable', complete: false, organicRead: 0 });
+    const cut = sideOf({ complete: false, organicRead: 40 });
+    expect(compareGaps(compared({}), names)).toEqual([]);
+    expect(compareGaps(compared({ b: unread }), names)).toEqual([{ side: 'b', text: RANK_VIEW_TEXT.compareUnreadable.replace('{side}', 'After') }]);
+    expect(compareGaps(compared({ a: cut }), names)).toEqual([{ side: 'a', text: RANK_VIEW_TEXT.compareCut.replace('{side}', 'Before').replace('{n}', '40') }]);
+    expect(compareGaps(compared({ a: unread, b: unread }), names)).toHaveLength(2);
+    // What is missing on that side is unreadable or unknown, never absent.
+    const only = { domain: 'old.org', a: { position: 7, url: null }, b: null, movement: 'unknown' as const, change: null, role: null };
+    const feature = { type: 'video' as const, a: true, b: false };
+    expect(compareViewRows(compared({ b: unread, rows: [only] }))[0]).toMatchObject({ a: '7', b: RANK_VIEW_TEXT.unreadable, movementLabel: COMPARE_MOVEMENT_LABELS.unknown });
+    expect(compareViewRows(compared({ b: cut, rows: [only] }))[0]).toMatchObject({ a: '7', b: RANK_VIEW_TEXT.unknown, movementLabel: COMPARE_MOVEMENT_LABELS.unknown });
+    expect(compareFeatureRows(compared({ b: unread, features: [feature] }))[0]).toMatchObject({ a: RANK_VIEW_TEXT.present, b: RANK_VIEW_TEXT.unreadable });
+    expect(compareFeatureRows(compared({ b: cut, features: [feature] }))[0]).toMatchObject({ a: RANK_VIEW_TEXT.present, b: RANK_VIEW_TEXT.unknown });
+    expect(compareFeatureRows(compared({ features: [feature] }))[0]).toMatchObject({ a: RANK_VIEW_TEXT.present, b: RANK_VIEW_TEXT.absent });
   });
 
   test('compare-headline-from-two-points', () => {

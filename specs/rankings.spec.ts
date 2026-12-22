@@ -387,8 +387,11 @@ export function rankHistoryNote(policy: { readonly mode: RetentionMode; readonly
 
 // ---- Comparing two readings ---------------------------------------------------------------------
 
-/** How a domain moved from reading A (the earlier pick) to reading B. */
-export const COMPARE_MOVEMENTS = ['up', 'down', 'same', 'new', 'gone'] as const;
+/**
+ * How a domain moved from reading A (the earlier pick) to reading B; `unknown`: it is missing from a side
+ * that was not read whole (unreadable, or a reader cap cut its organic results), so it may be there.
+ */
+export const COMPARE_MOVEMENTS = ['up', 'down', 'same', 'new', 'gone', 'unknown'] as const;
 export type CompareMovement = (typeof COMPARE_MOVEMENTS)[number];
 
 /** One side of a comparison. `features` lists the SERP feature types on its page (in page order, each once). */
@@ -578,6 +581,7 @@ export const COMPARE_MOVEMENT_LABELS: Readonly<Record<CompareMovement, string>> 
   same: 'Same',
   new: 'New',
   gone: 'Gone',
+  unknown: 'Not known',
 };
 
 /** The Rankings and Compare views' own wording. */
@@ -623,7 +627,16 @@ export const RANK_VIEW_TEXT = {
   compareSame: 'Choose two different readings.',
   compareTruncated: `Showing the first ${RANK_LIMITS.maxRows} domains; your site and competitors are always listed.`,
   unreadableDate: 'unreadable',
+  /** A side of a comparison frost could not read, and one it read only the first organic results of (`{side}`, `{n}`). */
+  compareUnreadable: '{side}: this result page could not be read, so what was on it is not known.',
+  compareCut: '{side}: only the first {n} organic results were read, so a domain missing here may still be on the page.',
+  compareNoResults: 'No organic results on either page.',
+  /** What a side says of a domain or feature it cannot be asked about: it was not read, or not read whole. */
+  unreadable: 'Unreadable',
+  unknown: 'Unknown',
   siteRole: 'Your site',
+  /** The site's owner domain in Compare, where its positions are not the exact site's (subdomains not counted). */
+  siteDomainRole: 'Your domain with its subdomains',
   competitorRole: 'Competitor',
   present: 'Yes',
   absent: 'No',

@@ -111,7 +111,9 @@ describe('projects spec', () => {
     expect(QUERY_DEVICE_PROFILES).toEqual({ mobile: MOBILE_QUERY_PROFILE, tablet: TABLET_QUERY_PROFILE });
     // Labels name the query, its engine and its settings.
     expect(queryLabel({ ...PARAMS, gl: 'de', hl: 'de', device: 'mobile' })).toBe('“green tea” on Google (DE, de, mobile)');
-    expect(queryLabel({ ...PARAMS, engine: 'duckduckgo', engineLabel: 'DuckDuckGo', gl: 'de-de' })).toBe('“green tea” on DuckDuckGo (DE-DE, desktop)');
+    expect(queryLabel({ ...PARAMS, engine: 'duckduckgo', engineLabel: 'DuckDuckGo', gl: 'de-de', url: 'https://duckduckgo.com/?q=green+tea&kl=de-de' })).toBe('“green tea” on DuckDuckGo (DE-DE, desktop)');
+    // An engine's other host is another search (its own captures and readings): the label says which.
+    expect(queryLabel({ ...PARAMS, url: 'https://www.google.de/search?q=green+tea' })).toBe(queryLabel(PARAMS).replace('(', '(www.google.de, '));
     // The delete confirmation: Cancel is the default; the name quoted and isolated.
     // A replacement pattern in the name is text, not a pattern.
     expect(deleteProjectDialog("Tea $' $& $` $$").detail).toContain("“⁨Tea $' $& $` $$⁩”");

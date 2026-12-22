@@ -1,5 +1,6 @@
 import type { RetentionMode } from '@app/specs/capture-db.spec';
 import { DATA_CHECK_TEXT, DATA_PROVIDER_LABELS } from '@app/specs/data-sources.spec';
+import { otherEngineHost } from '@app/specs/rankings-url.spec';
 import {
   COMPARE_MOVEMENTS,
   COMPARE_MOVEMENT_LABELS,
@@ -26,6 +27,7 @@ import {
   type SerpComparison,
   type SerpComparisonSide,
   type SerpFeatureType,
+  type SerpFilters,
 } from '@app/specs/rankings.spec';
 import { SERP_RESULT_TYPE_LABELS, type SerpResultType } from '@app/specs/serp-selector-pack.spec';
 import { SERP_DEVICE_LABELS, type SerpDevice } from '@app/specs/serp.spec';
@@ -85,12 +87,37 @@ export function resultPageUrl(params: Pick<SearchParamsShape, 'url'> | null | un
 
 const deviceText = (device: unknown): string => (typeof device === 'string' && Object.hasOwn(SERP_DEVICE_LABELS, device) ? SERP_DEVICE_LABELS[device as SerpDevice] : text(device));
 
-/** A search's settings, short: country, language, device ("DE", "en", "desktop"). */
-const searchSettings = (params: SearchParamsShape): string[] => [typeof params.gl === 'string' ? params.gl.toUpperCase() : '', text(params.hl), deviceText(params.device).toLowerCase()].filter((part) => part !== '');
+/** How a reading's place was asked for (`location.via`), as a search's label says it. */
+const LOCATION_VIA: Readonly<Record<string, string>> = { proxy: 'proxy', uule: 'the search address', api: 'API' };
 
-/** A search in a line, as the Projects sheet says a query (`“green tea” on Google (DE, en, desktop)`). */
-export function searchSummary(params: SearchParamsShape): string {
-  const settings = searchSettings(params);
+/** Where a search was made from, when it says ("from Berlin via API"). */
+function locationText(location: unknown): string {
+  if (!isObject(location) || text(location.label) === '') return '';
+  const via = text(location.via);
+  return `from ${text(location.label)}${Object.hasOwn(LOCATION_VIA, via) ? ` via ${LOCATION_VIA[via]}` : ''}`;
+}
+
+/** A search's settings, short: the engine's host when it is not the usual one, country, language, device, page (past the first) and place ("DE", "en", "desktop", "page 2"). */
+const searchSettings = (params: SearchParamsShape): string[] =>
+  [
+    otherEngineHost({ engine: text(params.engine), url: text(params.url) }) ?? '',
+    typeof params.gl === 'string' ? params.gl.toUpperCase() : '',
+    text(params.hl),
+    deviceText(params.device).toLowerCase(),
+    typeof params.page === 'number' && params.page > 1 ? `page ${params.page}` : '',
+    locationText(params.location),
+  ].filter((part) => part !== '');
+
+/** A search's filters as they are in its address, by name ("num=20", "tbs=qdr:w"). */
+const filterTexts = (filters: unknown): string[] =>
+  Object.entries(isObject(filters) ? filters : {})
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([name, value]) => `${name}=${value}`);
+
+/** A search in a line, with everything that makes it one of its own (`“green tea” on Google (DE, en, desktop, tbs=qdr:w)`). */
+export function searchSummary(params: SearchParamsShape, filters: SerpFilters): string {
+  const settings = [...searchSettings(params), ...filterTexts(filters)];
   return `“${text(params.query)}” on ${text(params.engineLabel)}${settings.length > 0 ? ` (${settings.join(', ')})` : ''}`;
 }
 
@@ -115,7 +142,7 @@ function changeText(change: RankRow['change']): string {
 export interface RankRowView {
   readonly key: string;
   readonly search: string;
-  /** The engine, country, language, device and page (past the first): "Google, DE, en, desktop". */
+  /** The engine and the search's settings: "Google, DE, en, desktop", then its page (past the first) and place. */
   readonly detail: string;
   readonly filters: string;
   readonly tags: readonly string[];
@@ -151,16 +178,11 @@ export function rankSourceLabel(point: Pick<RankPoint, 'source' | 'provider'> | 
 /** A rank table row as the view shows it; `competitors` are the project's competitor domains, in its order. */
 export function rankRowView(row: RankTableRow, competitors: readonly string[]): RankRowView {
   const { params, latest } = row;
-  const filters = Object.entries(isObject(row.filters) ? row.filters : {})
-    .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([name, value]) => `${name}=${value}`)
-    .join(' ');
   return {
     key: row.searchKey,
     search: text(params.query),
-    detail: [text(params.engineLabel), ...searchSettings(params), typeof params.page === 'number' && params.page > 1 ? `page ${params.page}` : ''].filter((part) => part !== '').join(', '),
-    filters,
+    detail: [text(params.engineLabel), ...searchSettings(params)].filter((part) => part !== '').join(', '),
+    filters: filterTexts(row.filters).join(' '),
     tags: row.saved?.tags ?? [],
     position: rankLabel(latest),
     outcome: latest?.outcome ?? 'none',
@@ -292,7 +314,10 @@ export function trendPoints(points: readonly RankPoint[], geometry: { readonly w
 // ---- The position chart ------------------------------------------------------------------------
 
 /** The chart's fixed sizes, in SVG user units (its width is the box it is drawn in). */
-export const CHART_GEOMETRY = { minWidth: 240, axis: 28, pad: 12, plot: 104, foot: 24, label: 160, labelShare: 0.36, labelHeight: 34, maxYTicks: 5, maxMarks: 60 } as const;
+export const CHART_GEOMETRY = { minWidth: 240, axis: 28, pad: 12, plot: 104, foot: 24, label: 160, labelShare: 0.36, labelHeight: 34, maxYTicks: 5, maxMarks: 60, timeLine: 16, timeGap: 12, timeChar: 6.5 } as const;
+
+/** A time label's width at most, in SVG user units: its text cannot be measured before it is drawn (a CJK sign is about twice a digit). */
+const textWidth = (label: string): number => [...label].reduce((sum, sign) => sum + (sign.codePointAt(0)! >= 0x2e80 ? 2 : 1) * CHART_GEOMETRY.timeChar, 0);
 
 export interface ChartLine {
   readonly role: 'site' | 'competitor';
@@ -316,9 +341,8 @@ export interface PositionChartModel {
   readonly labelX: number;
   readonly labelWidth: number;
   readonly yTicks: readonly { readonly position: number; readonly y: number }[];
-  /** The first and the last reading's time (one when they are the same). */
-  readonly times: readonly { readonly x: number; readonly label: string; readonly anchor: 'start' | 'middle' | 'end' }[];
-  readonly timeY: number;
+  /** The first and the last reading's time (one when they are the same), on two lines where one does not hold both. */
+  readonly times: readonly { readonly x: number; readonly y: number; readonly label: string; readonly anchor: 'start' | 'middle' | 'end' }[];
   readonly lines: readonly ChartLine[];
   /** The SVG's accessible name: every line in words. */
   readonly label: string;
@@ -343,14 +367,19 @@ export function positionChart(points: readonly RankPoint[], competitors: readonl
   const width = Math.max(g.minWidth, Math.round(Number.isFinite(boxWidth) ? boxWidth : 0));
   const labelWidth = Math.min(g.label, Math.round(width * g.labelShare));
   const [left, right] = [g.axis, width - labelWidth - g.pad];
-  const height = Math.max(g.plot + 2 * g.pad, series.length * g.labelHeight) + g.foot;
-  const bottom = height - g.foot - g.pad;
+  const times = readings.map((point) => point.at);
+  const [first, last] = [Math.min(...times), Math.max(...times)];
+  const seconds = sharesMinute([first, last]);
+  const [firstLabel, lastLabel] = [formatWhen(first, seconds), formatWhen(last, seconds)];
+  // Both under the plot only where both fit; else the last one's line is under the first's.
+  const stacked = first !== last && textWidth(firstLabel) + textWidth(lastLabel) + g.timeGap > right - left;
+  const foot = stacked ? g.foot + g.timeLine : g.foot;
+  const height = Math.max(g.plot + 2 * g.pad, series.length * g.labelHeight) + foot;
+  const bottom = height - foot - g.pad;
 
   const worst = Math.max(2, ...series.flatMap((line) => line.positions.filter((position) => position !== null)));
   const ticks = [...new Set(niceTicks(0, worst, g.maxYTicks, 1).map((tick) => Math.max(1, tick)))];
   const yOf = linearScale(1, Math.max(worst, ticks.at(-1)!), g.pad, bottom);
-  const times = readings.map((point) => point.at);
-  const [first, last] = [Math.min(...times), Math.max(...times)];
   // Marks keep clear of the plot's edges.
   const xOf = linearScale(first, last, left + g.pad, right - g.pad);
 
@@ -379,13 +408,13 @@ export function positionChart(points: readonly RankPoint[], competitors: readonl
     labelY.set(line, Math.max(floor, line.wanted));
     floor = labelY.get(line)! + g.labelHeight;
   }
-  let ceiling = height - g.foot;
+  let ceiling = height - foot;
   for (const line of order.reverse()) {
     labelY.set(line, Math.min(ceiling - g.labelHeight, labelY.get(line)!));
     ceiling = labelY.get(line)!;
   }
 
-  const seconds = sharesMinute([first, last]);
+  const timeY = height - g.foot / 3;
   return {
     width,
     height,
@@ -394,8 +423,14 @@ export function positionChart(points: readonly RankPoint[], competitors: readonl
     labelX: right + g.pad,
     labelWidth,
     yTicks: ticks.map((position) => ({ position, y: round(yOf(position)) })),
-    times: first === last ? [{ x: round(xOf(first)), label: formatWhen(first), anchor: 'middle' }] : [{ x: left, label: formatWhen(first, seconds), anchor: 'start' }, { x: right, label: formatWhen(last, seconds), anchor: 'end' }],
-    timeY: height - g.foot / 3,
+    times:
+      first === last
+        ? [{ x: round(xOf(first)), y: timeY, label: formatWhen(first), anchor: 'middle' }]
+        : [
+            { x: left, y: stacked ? timeY - g.timeLine : timeY, label: firstLabel, anchor: 'start' },
+            // At the plot's end, or further right when it would start before the drawing does.
+            { x: Math.max(right, Math.min(width, Math.ceil(textWidth(lastLabel)))), y: timeY, label: lastLabel, anchor: 'end' },
+          ],
     lines: drawn.map(({ wanted: _wanted, words: _words, ...line }, index) => ({ ...line, labelY: round(labelY.get(drawn[index]!)!) })),
     label: `${RANK_VIEW_TEXT.positionOverTime}, 1 at the top, over ${times.length} ${times.length === 1 ? 'reading' : 'readings'}. ${drawn.map((line) => line.words).join('. ')}.`,
   };
@@ -463,18 +498,37 @@ function movementLabel(movement: CompareMovement, change: number | null): string
   return label.includes('{n}') ? (typeof change === 'number' && Number.isFinite(change) ? label.replace('{n}', String(Math.abs(change))) : label.replace(' {n}', '')) : label;
 }
 
+/** What a comparison leaves unknown, by side: a page frost could not read, or read only the first organic results of. `names`: how the view names the sides. */
+export function compareGaps(comparison: SerpComparison, names: { readonly a: string; readonly b: string }): { readonly side: 'a' | 'b'; readonly text: string }[] {
+  return (['a', 'b'] as const).flatMap((side) => {
+    const { status, complete, organicRead } = comparison[side];
+    if (status === 'ready' && complete) return [];
+    const said = status === 'unreadable' ? RANK_VIEW_TEXT.compareUnreadable : RANK_VIEW_TEXT.compareCut.replace('{n}', String(organicRead));
+    return [{ side, text: said.replace('{side}', names[side]) }];
+  });
+}
+
+/** What a side says of something it does not have: absent (`absent`) only when its page was read whole. */
+const missingFrom = (side: SerpComparisonSide, absent: string): string => (side.status === 'unreadable' ? RANK_VIEW_TEXT.unreadable : side.complete ? absent : RANK_VIEW_TEXT.unknown);
+
+/** Whose the site's row is: the exact site's, unless its positions are another host's of the same domain. */
+function siteRoleLabel(row: SerpComparison['rows'][number], site: SerpComparison['site']): string {
+  const same = (place: SerpComparison['rows'][number]['a'], point: RankPoint | undefined) => (place?.position ?? null) === (point?.position ?? null);
+  return site === null || (same(row.a, site.a) && same(row.b, site.b)) ? RANK_VIEW_TEXT.siteRole : RANK_VIEW_TEXT.siteDomainRole;
+}
+
 /** The comparison's domains as the Compare view lists them: the site's first, the rest as main answers them. */
 export function compareViewRows(comparison: SerpComparison): CompareRowView[] {
   const rows = Array.isArray(comparison.rows) ? comparison.rows : [];
   const listed = rows.filter(present);
   return [...listed.filter((row) => row.role === 'site'), ...listed.filter((row) => row.role !== 'site')].map((row) => ({
     domain: row.domain,
-    a: row.a ? String(row.a.position) : RANK_VIEW_TEXT.none,
-    b: row.b ? String(row.b.position) : RANK_VIEW_TEXT.none,
+    a: row.a ? String(row.a.position) : missingFrom(comparison.a, RANK_VIEW_TEXT.none),
+    b: row.b ? String(row.b.position) : missingFrom(comparison.b, RANK_VIEW_TEXT.none),
     movement: row.movement,
     movementLabel: movementLabel(row.movement, row.change),
     role: row.role,
-    roleLabel: row.role === 'site' ? RANK_VIEW_TEXT.siteRole : row.role === 'competitor' ? RANK_VIEW_TEXT.competitorRole : '',
+    roleLabel: row.role === 'site' ? siteRoleLabel(row, comparison.site) : row.role === 'competitor' ? RANK_VIEW_TEXT.competitorRole : '',
   }));
 }
 
@@ -486,12 +540,12 @@ export function movementCounts(rows: readonly Pick<CompareRowView, 'movement'>[]
 /** The SERP features on either side, with whether each side has it. */
 export function compareFeatureRows(comparison: SerpComparison): { readonly type: SerpFeatureType; readonly label: string; readonly a: string; readonly b: string }[] {
   const features = Array.isArray(comparison.features) ? comparison.features : [];
-  return features.filter(present).map((feature) => ({ type: feature.type, label: featureLabel(feature.type), a: feature.a ? RANK_VIEW_TEXT.present : RANK_VIEW_TEXT.absent, b: feature.b ? RANK_VIEW_TEXT.present : RANK_VIEW_TEXT.absent }));
+  return features.filter(present).map((feature) => ({ type: feature.type, label: featureLabel(feature.type), a: feature.a ? RANK_VIEW_TEXT.present : missingFrom(comparison.a, RANK_VIEW_TEXT.absent), b: feature.b ? RANK_VIEW_TEXT.present : missingFrom(comparison.b, RANK_VIEW_TEXT.absent) }));
 }
 
 /** One side's heading: its search, its date and whether it was read. */
 export function compareSideLabel(side: SerpComparisonSide): { readonly search: string; readonly when: string; readonly status: 'ready' | 'unreadable' } {
-  return { search: side.params ? searchSummary(side.params) : 'Unreadable', when: formatWhen(side.at), status: side.status };
+  return { search: side.params ? searchSummary(side.params, side.filters) : RANK_VIEW_TEXT.unreadable, when: formatWhen(side.at), status: side.status };
 }
 
 /** A search's readings as the date picker lists them (newest first, as main answers; seconds when two share a minute). */

@@ -18,6 +18,7 @@ import { searchEngine, searchEngineUrl, wellFormed, type SearchEngineId } from '
 import type { CaptureRefusal } from './changes.spec';
 import { MAX_PROJECT_QUERIES, PROJECT_QUERY_MAX_CHARS, type RetentionMode, type ScreenshotKind } from './capture-db.spec';
 import { isIpLiteral, isPublicHost } from './private-address.spec';
+import { otherEngineHost } from './rankings-url.spec';
 import { DEFAULT_RENDER_PROFILE, type RenderProfile } from './render-profile.spec';
 import type { SearchParams } from './serp-search-params.schema';
 import { SERP_DEVICE_LABELS, SERP_PARAM_LIMITS, type SerpDevice } from './serp.spec';
@@ -255,7 +256,7 @@ export function searchUrlFor(search: SavedSearchInput): string {
 
 /** How a query reads in the project view and the run's list: `“query” on Engine` and its country, language and device. */
 export function queryLabel(params: SearchParams): string {
-  const settings = [params.gl?.toUpperCase(), params.hl, SERP_DEVICE_LABELS[params.device]?.toLowerCase()].filter((part): part is string => typeof part === 'string' && part !== '');
+  const settings = [otherEngineHost(params), params.gl?.toUpperCase(), params.hl, SERP_DEVICE_LABELS[params.device]?.toLowerCase()].filter((part): part is string => typeof part === 'string' && part !== '');
   return `“${params.query}” on ${params.engineLabel}${settings.length > 0 ? ` (${settings.join(', ')})` : ''}`;
 }
 
