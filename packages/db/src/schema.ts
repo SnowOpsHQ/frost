@@ -28,6 +28,11 @@ export const recentVisits = sqliteTable(
     title: text('title').notNull().default(''),
     visitCount: integer('visit_count').notNull().default(1),
     lastVisitAt: integer('last_visit_at').notNull(),
+    // The page's audit summary (`audit-summary.feature.md`): all four or none.
+    auditErrors: integer('audit_errors'),
+    auditWarnings: integer('audit_warnings'),
+    auditInfos: integer('audit_infos'),
+    auditedAt: integer('audited_at'),
   },
   (table) => [index('recent_visits_last_visit_at').on(table.lastVisitAt)],
 );

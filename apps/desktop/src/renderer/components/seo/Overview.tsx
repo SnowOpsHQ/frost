@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { missingAltSource, type Finding, type SeoAudit } from '@app/seo-core';
 import { AI_READINESS_COPY } from '@app/specs/ai-readiness.spec';
+import { findingsToFix } from '@app/specs/audit-summary.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { PAGE_TYPE_COPY } from '@app/specs/page-type.spec';
 import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORIES, SEO_CATEGORY_LABELS, SEO_SEVERITIES, type SeoCategory } from '@app/specs/seo-rules.spec';
@@ -390,7 +391,7 @@ export function Overview({
   const band = SCORE_BANDS.find((b) => b.id === audit.band)!;
   const imageHeading = audit.page.headings.find((heading) => heading.level === 1 && heading.imageOnly);
   const passed = audit.passed;
-  const blocking = audit.counts.error + audit.counts.warning;
+  const blocking = findingsToFix(audit.counts);
   const shown = audit.findings.filter((f) => f.severity !== 'info');
   const notices = audit.findings.filter((f) => f.severity === 'info');
   const renderIssues = (rows: readonly Finding[]) => (

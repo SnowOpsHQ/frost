@@ -26,7 +26,8 @@ Spec: `specs/browser-session-db.spec.ts` (`DB_FILE_NAME`, `CORRUPT_FILE_INFIX`,
   `updated_at` ms), plus `MIGRATIONS_TABLE` (`id` primary key, `applied_at` ms). The Drizzle schema
   in `packages/db/src/schema.ts` and the migration SQL agree column for column. Migration `0002`
   changes no table: it deletes every stored decision that is not a Block (the Allows earlier builds
-  persisted), since only Blocks persist now.
+  persisted), since only Blocks persist now. A later migration adds the page's audit summary to
+  `recent_visits` as four nullable columns (`audit-summary.feature.md`).
 - **Migrations** are numbered SQL strings compiled into the main bundle (nothing is read from disk
   or `node_modules` at runtime). At startup the runner applies, in id order, each migration whose id
   `MIGRATIONS_TABLE` lacks, each in its own transaction together with its id row. Forward-only:
@@ -83,7 +84,8 @@ Spec: `specs/browser-session-db.spec.ts` (`DB_FILE_NAME`, `CORRUPT_FILE_INFIX`,
   main-frame `did-navigate-in-page`) records a visit: `visit_count` + 1 and `last_visit_at` = now
   for its URL (userinfo stripped; over-long URLs not recorded). Error pages record nothing
   (Electron emits no `did-navigate` for them). A later title of that page updates the visit's
-  title (capped); a title never creates a visit. After each batch the table is pruned to the
+  title (capped); a title never creates a visit, and neither does the page's audit summary, which is
+  stored in the visit's row (`audit-summary.feature.md`). After each batch the table is pruned to the
   `MAX_RECENT_VISITS` most recent rows.
 - **Permission decisions.** Only **Block** decisions persist (`PERSISTED_DECISIONS`), keyed as
   `permissions.feature.md` keys them (requesting origin, top-level origin, `SitePermission`): they
@@ -114,8 +116,8 @@ Spec: `specs/browser-session-db.spec.ts` (`DB_FILE_NAME`, `CORRUPT_FILE_INFIX`,
   permission is remembered Allowed when it is answered (`permissions.feature.md`, Remembered
   decisions).
 - **Batched writes.** Tab and visit writes are batched by `SESSION_WRITE_BATCH_MS`: a navigation
-  storm writes at most once per batch window (the latest tab list, all its visits, in one
-  transaction). Pending writes are flushed on quit: the first `will-quit` is held until the flush
+  storm writes at most once per batch window (the latest tab list, all its visits and their latest
+  audit summaries, in one transaction). Pending writes are flushed on quit: the first `will-quit` is held until the flush
   is done and the database closed, then the app quits again (from a task of its own: Electron
   ignores a quit made while it is still dispatching `will-quit`). A failed write never throws into
   the app; each kind of failure (SQLite primary result code, else message) is logged once.

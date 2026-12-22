@@ -1,3 +1,4 @@
+import type { PageAuditSummary } from '@app/specs/audit-summary.spec';
 import { MAX_RECENT_VISITS, SESSION_WRITE_BATCH_MS } from '@app/specs/browser-session-db.spec';
 import type { RenderProfile } from '@app/specs/render-profile.spec';
 import type { SavedSession, SessionRepository, StoredDecision, VisitUpdate } from './repository';
@@ -14,6 +15,11 @@ export interface SessionWriter {
   recordVisit(url: string): void;
   /** The latest title of `url`'s page (updates its visit only; never creates one). */
   updateVisitTitle(url: string, title: string): void;
+  /**
+   * The latest audit of `url`'s page (`audit-summary.feature.md`): updates its visit only, never creates
+   * one. Written with the batch, the last one per URL, so repeated audits cost one write.
+   */
+  updateVisitAudit(url: string, summary: PageAuditSummary): void;
   /** Remembers a Block (written at once). */
   savePermissionDecision(decision: StoredDecision): void;
   /** Pins a render profile to `origin` (written at once; `render-profile.feature.md`). */
@@ -50,6 +56,7 @@ interface PendingVisit {
   visits: number;
   lastVisitAt: number;
   title: string;
+  auditSummary?: PageAuditSummary;
 }
 
 /**
@@ -142,6 +149,13 @@ export function createSessionWriter(repository: SessionRepository, options: Writ
       const pending = visits.get(url);
       if (pending) pending.title = title;
       else addVisit(url, { visits: 0, lastVisitAt: 0, title });
+      schedule();
+    },
+
+    updateVisitAudit(url, auditSummary) {
+      const pending = visits.get(url);
+      if (pending) pending.auditSummary = auditSummary;
+      else addVisit(url, { visits: 0, lastVisitAt: 0, title: '', auditSummary });
       schedule();
     },
 

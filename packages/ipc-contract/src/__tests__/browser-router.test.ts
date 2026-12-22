@@ -126,6 +126,20 @@ describe('browser router', () => {
     vi.useRealTimers();
   });
 
+  // specs/audit-summary.feature.md (IPC)
+  test('audit-summary-on-the-wire', async () => {
+    const auditSummary = { toFix: 3, counts: { error: 1, warning: 2, info: 4 }, worst: 'error' as const, auditedAt: 5 };
+    const fake = fakeService();
+    const watch = () => procedure(ctxFor(fake.service), 'watch')({ sinceVersion: 0 });
+    const withSummary = (summary: unknown) => fake.setState({ ...stateAt(4), tabs: [{ ...stateAt(4).tabs[0]!, auditSummary: summary as typeof auditSummary }] });
+    withSummary(auditSummary);
+    await expect(watch()).resolves.toMatchObject({ tabs: [{ auditSummary }] });
+    for (const bad of [{ ...auditSummary, title: 'Page text' }, { ...auditSummary, toFix: -1 }, { ...auditSummary, worst: 'awful' }]) {
+      withSummary(bad);
+      await errorOf(watch());
+    }
+  });
+
   test('browser-procedures-reject-foreign-sender-first', async () => {
     const paths = Object.keys(appRouter._def.procedures).filter((p) => p.startsWith('browser.'));
     expect(paths.sort()).toEqual(BROWSER_PROCEDURES.map((n) => `browser.${n}`).sort());

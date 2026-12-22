@@ -326,9 +326,13 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
   let everAttached = false;
   const platform = options.platform ?? process.platform;
 
+  const summaryOf = (tab: Tab): Pick<BrowserState['tabs'][number], 'auditSummary'> => {
+    const auditSummary = audits.summary(tab);
+    return auditSummary ? { auditSummary } : {};
+  };
   const snapshot = (): BrowserState => ({
     version: stateWatch.version(),
-    tabs: strip.tabs.map((tab) => ({ ...tab.state, ...(tab.favicon ? { faviconRevision: tab.favicon.revision } : {}), error: tab.state.error && { ...tab.state.error }, permissionPrompt: prompts.promptFor(tab.id), auditVersion: audits.version(tab.id) + a11y.version(tab.id), highlight: tab.highlight, highlightPhrase: tab.highlightPhrase, renderProfile: renderProfiles.state(tab), ...tabOverrides.state(tab), overridesStatus: tabOverrides.cookiesFailed(tab) ? 'failed' : renderProfiles.overridesStatus(tab), ...(tab.location ? { location: { ...tab.location } } : {}) })),
+    tabs: strip.tabs.map((tab) => ({ ...tab.state, ...(tab.favicon ? { faviconRevision: tab.favicon.revision } : {}), error: tab.state.error && { ...tab.state.error }, permissionPrompt: prompts.promptFor(tab.id), auditVersion: audits.version(tab.id) + a11y.version(tab.id), ...summaryOf(tab), highlight: tab.highlight, highlightPhrase: tab.highlightPhrase, renderProfile: renderProfiles.state(tab), ...tabOverrides.state(tab), overridesStatus: tabOverrides.cookiesFailed(tab) ? 'failed' : renderProfiles.overridesStatus(tab), ...(tab.location ? { location: { ...tab.location } } : {}) })),
     activeTabId: strip.activeTabId,
     focusAddressBarSeq,
     toggleSidebarSeq,
@@ -426,6 +430,10 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     isActive: (tab) => hasWindow() && tab.id === strip.activeTabId,
     isOpen: (tab) => strip.tabs.includes(tab),
     changed,
+    // Stored beside the page's visit; a location tab has none (Phase 12 Task 10b).
+    summarised: (tab, url, summary) => {
+      if (!tab.location) options.session?.updateVisitAudit(url, summary);
+    },
   });
 
   // Live page-speed measurements, of the active tab only (dropped with each new document).

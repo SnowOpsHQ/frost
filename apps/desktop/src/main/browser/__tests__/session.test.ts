@@ -10,12 +10,12 @@ import { createBrowserController, type BrowserController, type HostWindow, type 
 let views: FakeTabView[];
 let win: FakeHostWindow;
 let controller: BrowserController;
-let sink: { saveSession: ReturnType<typeof vi.fn<SessionSink['saveSession']>>; recordVisit: ReturnType<typeof vi.fn<SessionSink['recordVisit']>>; updateVisitTitle: ReturnType<typeof vi.fn<SessionSink['updateVisitTitle']>> };
+let sink: { saveSession: ReturnType<typeof vi.fn<SessionSink['saveSession']>>; recordVisit: ReturnType<typeof vi.fn<SessionSink['recordVisit']>>; updateVisitTitle: ReturnType<typeof vi.fn<SessionSink['updateVisitTitle']>>; updateVisitAudit: ReturnType<typeof vi.fn<SessionSink['updateVisitAudit']>> };
 
 beforeEach(() => {
   views = [];
   win = new FakeHostWindow();
-  sink = { saveSession: vi.fn(), recordVisit: vi.fn(), updateVisitTitle: vi.fn() };
+  sink = { saveSession: vi.fn(), recordVisit: vi.fn(), updateVisitTitle: vi.fn(), updateVisitAudit: vi.fn() };
   controller = createBrowserController({
     createView: () => {
       const created = new FakeTabView();

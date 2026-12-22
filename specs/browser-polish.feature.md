@@ -128,7 +128,8 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
 - An empty tab's start view shows "Jump back in": up to `JUMP_BACK_IN_MOST_VISITED` most-visited
   pages, then up to `JUMP_BACK_IN_RECENT` other recent ones, from `recent_visits` only. Each tile is
   a frost-drawn monogram of the host, the title and the host (no favicon, nothing remote) and opens
-  its page in the tab. (`jump-back-in-dedupes`, e2e `new-tab-page-jump-back-in`)
+  its page in the tab. (`jump-back-in-dedupes`, e2e `new-tab-page-jump-back-in`) Each visit also
+  carries the page's audit summary when frost has one (`audit-summary.feature.md`); no tile shows it yet.
 - **The start view, top to bottom:** the glossy app icon (`brand.feature.md`), the `frost` wordmark, a search field, "Jump back in"
   (when there are visits) or the optional first audit invitation (`help.feature.md`). The field,
   "Jump back in" and the invitation share one width (`min(640px, 92%)`), so their edges line up.

@@ -72,7 +72,8 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - **Scenario: audit-active-tab-only** — Events in a background tab extract nothing. On activation,
   a missing or stale audit waits `AUDIT_DEBOUNCE_MS`, including after a background route change.
   A current audit does not rerun. A tab whose debounce is pending when another tab is activated does not extract
-  when its timer fires; it is audited when it is shown again.
+  when its timer fires; it is audited when it is shown again. What a background tab keeps of its last
+  audit is its summary (`audit-summary.feature.md`).
 - **Scenario: audit-matches-current-url** — a result that settles after the tab moved to another
   URL (`pushState`, or a new page) is dropped; `getAudit` never answers it for the new URL (it is
   `pending` until the new URL's own audit is ready), and a superseded run's late result never
