@@ -16,19 +16,19 @@ export const FEEDBACK_IMAGE_CHARS = FEEDBACK_PNG.length + 4 * Math.ceil(FEEDBACK
 
 export const FEEDBACK_TYPES = {
   general: {
-    label: 'General', prefix: 'Feedback',
+    label: 'General', when: 'A thought or a question', prefix: 'Feedback',
     question: 'What’s on your mind?', hint: 'Tell us what’s working well or what could be better.',
-    detail: 'Example', detailHint: 'Describe a time you noticed this.',
+    detail: 'Example', addDetail: 'Add example', detailHint: 'Describe a time you noticed this.',
   },
   bug: {
-    label: 'Bug report', prefix: 'Bug',
+    label: 'Bug report', when: 'Something is broken', prefix: 'Bug',
     question: 'What went wrong?', hint: 'Tell us what happened and what you expected.',
-    detail: 'Steps to reproduce', detailHint: 'Walk us through what you did, one step per line.',
+    detail: 'Steps to reproduce', addDetail: 'Add steps', detailHint: 'Walk us through what you did, one step per line.',
   },
   feature: {
-    label: 'Feature request', prefix: 'Feature',
+    label: 'Feature request', when: 'Something is missing', prefix: 'Feature',
     question: 'What would you like to do?', hint: 'Describe the feature or improvement you’d like to see.',
-    detail: 'Use case', detailHint: 'What would this help you do in Frost?',
+    detail: 'Use case', addDetail: 'Add use case', detailHint: 'What would this help you do in Frost?',
   },
 } as const;
 export type FeedbackType = keyof typeof FEEDBACK_TYPES;

@@ -46,9 +46,10 @@ const OneLine = (max: number) =>
 
 const HighlightSchema = z
   .strictObject({
-    icon: z.enum(['overview', 'images', 'theme', 'verified']),
     lead: OneLine(RELEASE_NOTES_LIMITS.maxItemChars),
     text: OneLine(RELEASE_NOTES_LIMITS.maxItemChars),
+    /** For some readers only ("On alpha.3 or earlier?"): shown apart from the changes. */
+    note: z.literal(true).optional(),
   })
   .refine(({ lead, text }) => lead.length + 1 + text.length <= RELEASE_NOTES_LIMITS.maxItemChars, { message: 'highlight is too long' });
 export type ReleaseHighlight = z.infer<typeof HighlightSchema>;

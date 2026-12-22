@@ -6,7 +6,6 @@
 }
 
 .help-sheet:has(.feedback) .help {
-  width: min(680px, 100%);
   container: feedback / inline-size;
 }
 
@@ -15,113 +14,179 @@
   font: var(--text-body);
 }
 
-.feedback button,
-.feedback summary,
-.feedback-info {
+.feedback .feedback-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  min-height: var(--h-chip);
+  padding: 0 var(--space-2);
   border: 1px solid transparent;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-xs);
   background: transparent;
   font: var(--text-body);
   font-weight: 500;
 }
 
-.feedback .feedback-action:hover,
-.feedback summary:hover {
+.feedback .feedback-action:hover {
   color: var(--text);
   background: var(--bg-hover);
+}
+
+/* What sending does, before anything to fill in. */
+.feedback .feedback-public {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+  color: var(--text-muted);
+}
+
+.feedback-public strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.feedback-public .icon {
+  margin-top: 1px;
 }
 
 .feedback-types {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: var(--space-1);
-  border-radius: var(--r-md);
-  background: var(--bg-subtle);
+  gap: var(--space-3);
   margin-block-end: var(--space-5);
 }
 
-.feedback-types button {
-  min-height: var(--h-control);
-  padding: var(--space-1);
-  font-weight: 600;
+/* The whole card is the radio's label; its two lines sit beside the button. */
+.feedback-type {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: calc(var(--space-3) + 1px) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+  font-weight: 500;
+  cursor: pointer;
 }
 
-.feedback-types .icon {
-  width: var(--icon-size);
-  height: var(--icon-size);
+.feedback-type small {
+  grid-column: 2;
+  color: var(--text-muted);
+  font: var(--text-small);
 }
 
-.feedback-types button:hover {
+.feedback-type input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  outline: none;
+  accent-color: var(--text);
+}
+
+.feedback-type:hover {
   background: var(--bg-hover);
 }
 
-.feedback-types [aria-pressed='true'],
-.feedback-types [aria-pressed='true']:hover {
-  color: var(--accent);
-  background: var(--bg-selected);
-  box-shadow: var(--e-selected);
+.feedback-type:has(:checked) {
+  border-color: var(--text);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--text);
+}
+
+.feedback-type:has(:focus-visible) {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 
 .feedback-question,
 .feedback h2 {
-  display: block;
   margin: 0;
   font: var(--text-heading);
 }
 
-.feedback-field,
-.feedback details textarea,
+.feedback-question {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.feedback-count {
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.feedback textarea,
 .feedback-review input {
   width: 100%;
-  margin-top: var(--space-3);
-  padding: var(--space-4);
   border: 1px solid var(--track);
   border-radius: var(--r-sm);
   background: var(--bg-surface);
   color: var(--text);
-}
-
-.feedback-field {
-  padding-bottom: var(--space-2);
+  font: var(--text-body);
+  user-select: text;
 }
 
 .feedback textarea {
   display: block;
-  width: 100%;
-  padding: 0;
-  border: none;
-  resize: vertical;
+  field-sizing: content;
   min-height: 4lh;
-  font: var(--text-body);
-  color: var(--text);
-  background: transparent;
-  user-select: text;
+  max-height: 12lh;
+  padding: var(--space-4);
+  resize: none;
+}
+
+.feedback .feedback-question + textarea {
+  min-height: 140px;
+  margin-top: var(--space-3);
 }
 
 .feedback textarea::placeholder {
   color: var(--text-faint);
 }
 
-.feedback-field textarea {
-  field-sizing: content;
-  min-height: 5lh;
-  max-height: 12lh;
-  resize: none;
-}
-
-.feedback-field textarea:focus {
-  outline: none;
-}
-
 .feedback-review input:focus,
-.feedback-field:has(textarea:focus) {
+.feedback textarea:focus {
   outline: 2px solid transparent;
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.feedback .feedback-optional {
+  margin: var(--space-5) 0 var(--space-3);
+  color: var(--text-muted);
+  font: var(--text-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* A label column, then what it adds. A preview or a field opened in a row takes the line under it. */
+.feedback-additions .row-card-text {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 0 var(--space-4);
+}
+
+.feedback-additions .row-card-label {
+  flex: 0 0 160px;
+}
+
+.feedback-additions .row-card-help {
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+
+.feedback-additions :is(textarea, .feedback-preview, p) {
+  flex: 1 0 100%;
+}
+
+.feedback-additions .panel-button {
+  padding-inline: calc(var(--space-4) - 1px);
 }
 
 .feedback-tools,
@@ -131,24 +196,22 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-3);
+}
+
+.feedback-tools {
   margin-top: var(--space-3);
 }
 
 .feedback-tools,
 .feedback-discard,
-.feedback p,
-.feedback-public,
-.feedback-info span,
-.feedback summary span {
+.feedback-waiting,
+.feedback p {
   color: var(--text-muted);
   font: var(--text-small);
 }
 
-.feedback .feedback-action,
-.feedback summary {
-  min-height: var(--h-chip);
-  padding: 0 var(--space-2);
-  border-radius: var(--r-xs);
+.feedback .feedback-public {
+  font: var(--text-body);
 }
 
 .feedback-tools .feedback-action,
@@ -157,20 +220,9 @@
   font-weight: 500;
 }
 
-.feedback-compose .feedback-action:first-child,
-.feedback-field .feedback-action,
-.feedback summary,
-.feedback-footer .feedback-action {
+.feedback-discard > .feedback-action:first-child,
+.feedback-review .feedback-footer .feedback-action {
   margin-inline-start: calc(-1 * var(--space-2));
-}
-
-.feedback-field .feedback-action {
-  color: var(--text);
-}
-
-.feedback-count {
-  margin-inline-start: auto;
-  font-variant-numeric: tabular-nums;
 }
 
 .feedback-image {
@@ -183,66 +235,29 @@
   object-fit: contain;
 }
 
-.feedback details {
-  margin-block: var(--space-4);
-}
-
-.feedback summary {
-  list-style: none;
-  font-weight: 600;
-}
-
-.feedback details:not([open]) .icon {
-  transform: rotate(-90deg);
-}
-
-.feedback-info {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  padding: 0;
-}
-
-.feedback-info input {
-  margin: 0;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  accent-color: var(--accent);
-}
-
-.feedback-public {
-  display: inline-flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-
 .feedback-footer {
+  justify-content: flex-end;
   margin-top: var(--space-5);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--track);
-  justify-content: space-between;
 }
 
-.feedback .feedback-primary {
-  min-height: var(--h-field);
-  padding: 0 var(--space-5);
-  color: var(--on-accent);
-  background: var(--accent);
-  font-weight: 600;
+.feedback-discard,
+.feedback-review .feedback-footer .feedback-action {
+  margin-inline-end: auto;
 }
 
-.feedback .feedback-primary:hover:where(:not(:disabled, [aria-disabled='true'])) {
-  background: var(--accent-hover);
+.feedback-footer .panel-button {
+  padding-inline: calc(var(--space-5) - 1px);
 }
 
-.feedback-primary kbd {
+.feedback-footer kbd {
   font: var(--text-small);
   color: inherit;
 }
 
-.feedback button:disabled,
-.feedback button[aria-disabled='true'] {
-  color: var(--text-muted);
-  background: var(--bg-subtle);
+.feedback .feedback-action:disabled,
+.feedback .feedback-action[aria-disabled='true'] {
+  color: var(--text-faint);
+  background: transparent;
   cursor: default;
 }
 
@@ -274,7 +289,7 @@
 .feedback-review input {
   height: var(--h-control);
   margin-top: var(--space-1);
-  padding-block: 0;
+  padding: 0 var(--space-4);
 }
 
 .feedback-review .feedback-tools {
@@ -299,25 +314,25 @@
   transform: rotate(90deg);
 }
 
-.feedback :is(button, summary, input:not([type='text']), pre, details textarea):focus-visible {
+.feedback :is(.feedback-action, pre):focus-visible {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 
 @container feedback (width < 480px) {
-  .feedback-types button {
-    flex-direction: column;
-    font: var(--text-small);
-    font-weight: 500;
+  .feedback-types {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
   }
 
-  .feedback-paste {
-    display: none;
+  .feedback-additions .row-card-label {
+    flex-basis: 100%;
   }
 
-  .feedback-compose .feedback-primary {
-    width: 100%;
+  /* Remove and Replace go under the label, which they would squeeze. */
+  .feedback-additions :has(> .feedback-preview) > .row-card-text {
+    flex-basis: 100%;
   }
 
   .help-header {
@@ -329,27 +344,14 @@
     padding-inline: var(--space-5);
   }
 
-  .feedback-footer {
-    margin-top: var(--space-4);
-    padding-top: var(--space-4);
-  }
-
-  .feedback-review .feedback-primary {
-    padding-inline: var(--space-3);
-  }
-
   .feedback-review pre {
     max-height: 8lh;
-  }
-
-  .feedback-info span {
-    flex-basis: 100%;
   }
 }
 
 @media (forced-colors: active) {
-  .feedback-types [aria-pressed='true'],
-  .feedback-field:has(textarea:focus) {
+  .feedback-type:has(:checked),
+  .feedback textarea:focus {
     border-color: Highlight;
   }
 }

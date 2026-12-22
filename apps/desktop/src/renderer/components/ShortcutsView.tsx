@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import { KEYBOARD_SHORTCUTS, shortcutKeysFor, SHORTCUTS_TEXT, type HelpOpenResult, type HelpSheet, type KeyboardShortcut } from '@app/specs/help.spec';
 // Type-only from the Zod specs (their schemas must stay out of this bundle: strict Trusted Types).
 import type { HelpOpenLinkInput, HelpViewState } from '@app/specs/whats-new.schema';
 import { helpPaletteSources, onHelpSheetRequest, requestHelpSheet } from '../help-palette';
-import { CloseIcon } from '../icons';
+import { CloseIcon, SearchIcon } from '../icons';
 import { actions, ipc } from '../ipc';
-import { shortcutLabel } from '../palette/keys';
+import { shortcutLabel, shortcutParts } from '../palette/keys';
 import { registerPaletteActions } from '../palette/registry';
 import { askSettingsToClose, onSettingsOpened } from '../settings-open';
 import { useSeqChange } from '../hooks/useSeqChange';
@@ -23,7 +23,7 @@ import '../help.css';
 // zero-high by `help.css`, so the tab's view never covers it). It opens from Help › Keyboard Shortcuts
 // (Mod+/; main's `help.watch` counter), the palette and Explore frost; it closes on Close, Esc,
 // a page change, and another sheet opening (Help, Settings, History, Projects, the screenshot editor: one at a time). The table is `KEYBOARD_SHORTCUTS` as
-// this platform shows it (⌘ on macOS, Ctrl elsewhere). Every string is frost's own.
+// this platform shows it (⌘ on macOS, Ctrl elsewhere), with a filter in the header. Every string is frost's own.
 
 const MAC = /\bMac/.test(navigator.userAgent);
 
@@ -158,55 +158,94 @@ export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, a
   );
 }
 
-/** One shortcut's keys as this platform shows them. */
-function Keys({ shortcut }: { readonly shortcut: KeyboardShortcut }) {
-  const keys = shortcutKeysFor(shortcut.keys, MAC).map((key) => shortcutLabel(key, MAC));
-  if (shortcut.display === 'range' && keys.length > 1) {
-    return (
-      <span className="help-keys">
-        <kbd className="help-kbd">{keys[0]}</kbd>
-        <span className="help-or">–</span>
-        <kbd className="help-kbd">{keys[keys.length - 1]}</kbd>
-      </span>
-    );
-  }
+/** One key combination as this platform shows it, a cap for each key; `to`: a range's last key after it. */
+export function ShortcutKeys({ combo, to, mac = MAC }: { readonly combo: string; readonly to?: string; readonly mac?: boolean }) {
   return (
     <span className="help-keys">
-      {keys.map((key, i) => (
-        <span key={key} className="help-key">
-          {i > 0 ? <span className="help-or">{SHORTCUTS_TEXT.or}</span> : null}
+      {shortcutParts(combo, mac).map((key, i) => (
+        <Fragment key={key}>
+          {i > 0 && !mac ? <span className="visually-hidden">+</span> : null}
           <kbd className="help-kbd">{key}</kbd>
-        </span>
+        </Fragment>
       ))}
+      {to === undefined ? null : (
+        <>
+          <span className="help-or">{SHORTCUTS_TEXT.to}</span>
+          <kbd className="help-kbd">{shortcutParts(to, mac).at(-1)}</kbd>
+        </>
+      )}
     </span>
   );
+}
+
+function ShortcutRow({ shortcut }: { readonly shortcut: KeyboardShortcut }) {
+  const [first, ...others] = shortcutKeysFor(shortcut.keys, MAC);
+  const range = shortcut.display === 'range';
+  return (
+    <div className="row-card-row shortcuts-row" data-testid="shortcut" data-shortcut={shortcut.id}>
+      <dt className="shortcuts-label">
+        {shortcut.label}
+        {others.length > 0 && !range ? <span className="row-card-help">{`${SHORTCUTS_TEXT.also} ${others.map((key) => shortcutLabel(key, MAC)).join(` ${SHORTCUTS_TEXT.or} `)}`}</span> : null}
+      </dt>
+      <dd className="shortcuts-keys">
+        <ShortcutKeys combo={first!} {...(range ? { to: others.at(-1) } : {})} />
+      </dd>
+    </div>
+  );
+}
+
+/** What the filter reads: the label, its group and the keys, as shown (`⌘K`, `Alt+←`) and spelled out (`Cmd+K`, `Alt+Left`). */
+function searchText(group: string, shortcut: KeyboardShortcut): string {
+  const keys = shortcutKeysFor(shortcut.keys, MAC).flatMap((key) => [shortcutLabel(key, MAC), key.replace('Mod', MAC ? 'Cmd' : 'Ctrl')]);
+  return [shortcut.label, group, ...keys].join(' ').toLowerCase();
 }
 
 /** The App slot: the keyboard shortcuts sheet while it is open. */
 export function ShortcutsSheet(props: HelpSheetProps) {
   const { open, focusSeq, close } = useHelpSheet('shortcuts', props);
-  if (!open) return null;
+  return open ? <Shortcuts focusSeq={focusSeq} close={close} /> : null;
+}
+
+function Shortcuts({ focusSeq, close }: { readonly focusSeq: number; readonly close: () => void }) {
+  const [query, setQuery] = useState('');
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const groups = KEYBOARD_SHORTCUTS.map((group) => ({
+    ...group,
+    shortcuts: group.shortcuts.filter((shortcut) => {
+      const text = searchText(group.label, shortcut);
+      return shortcutKeysFor(shortcut.keys, MAC).length > 0 && words.every((word) => text.includes(word));
+    }),
+  })).filter((group) => group.shortcuts.length > 0);
+  const count = groups.reduce((sum, group) => sum + group.shortcuts.length, 0);
   return (
-    <HelpSheetFrame testId="shortcuts-view" title={SHORTCUTS_TEXT.title} closeLabel={SHORTCUTS_TEXT.close} focusSeq={focusSeq} onClose={close}>
-      <p className="help-note">{SHORTCUTS_TEXT.note}</p>
+    <HelpSheetFrame
+      testId="shortcuts-view"
+      title={SHORTCUTS_TEXT.title}
+      closeLabel={SHORTCUTS_TEXT.close}
+      focusSeq={focusSeq}
+      onClose={close}
+      actions={
+        <label className="shortcuts-find">
+          <SearchIcon />
+          <input type="search" data-testid="shortcuts-find" aria-label={SHORTCUTS_TEXT.find} placeholder={SHORTCUTS_TEXT.find} value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+      }
+    >
+      <p className={count > 0 ? 'visually-hidden' : 'help-note'} role="status" data-testid="shortcuts-status">
+        {words.length === 0 ? '' : count === 0 ? SHORTCUTS_TEXT.none : `${count} ${count === 1 ? 'shortcut' : 'shortcuts'}`}
+      </p>
       <div className="shortcuts-groups">
-        {KEYBOARD_SHORTCUTS.map((group) => (
+        {groups.map((group) => (
           <section key={group.id} className="shortcuts-group" data-testid="shortcuts-group" data-group={group.id} aria-labelledby={`shortcuts-${group.id}`}>
             <h2 className="shortcuts-group-title" id={`shortcuts-${group.id}`}>
               {group.label}
             </h2>
-            <dl className="shortcuts-list">
-              {group.shortcuts
-                .filter((shortcut) => shortcutKeysFor(shortcut.keys, MAC).length > 0)
-                .map((shortcut) => (
-                  <div key={shortcut.id} className="shortcuts-row" data-testid="shortcut" data-shortcut={shortcut.id}>
-                    <dt className="shortcuts-label">{shortcut.label}</dt>
-                    <dd className="shortcuts-keys">
-                      <Keys shortcut={shortcut} />
-                    </dd>
-                  </div>
-                ))}
+            <dl className="row-card">
+              {group.shortcuts.map((shortcut) => (
+                <ShortcutRow key={shortcut.id} shortcut={shortcut} />
+              ))}
             </dl>
+            {group.note ? <p className="shortcuts-note">{group.note}</p> : null}
           </section>
         ))}
       </div>

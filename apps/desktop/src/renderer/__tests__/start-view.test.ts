@@ -174,10 +174,15 @@ test('explore-sample-audit', async () => {
   expect(find('explore-view')!.querySelector('img, iframe, a[href]')).toBeNull();
   expect(find('sample-article')!.querySelector('h3')).not.toBeNull();
   expect(find('explore-gsc')).toBeNull();
-  act(() => find('sample-highlight')!.click());
+  // The skipped level shows from the start, in the page and as a gap in the outline beside it.
+  const outline = () => [...find('sample-result')!.querySelectorAll('li')].map((item) => item.textContent);
   expect(find('sample-highlight')!.getAttribute('aria-pressed')).toBe('true');
   expect(find('sample-article')!.textContent).toContain('H1');
+  expect(find('sample-article')!.querySelector('[data-skipped="true"]')!.textContent).toContain('H3, expected H2');
+  expect(outline()).toEqual(['H1Cold brew at home', 'H2Missing level', 'H3Choose the grind', 'H2Steep overnight']);
   act(() => find('sample-fix')!.click());
+  expect(outline()).toEqual(['H1Cold brew at home', 'H2Choose the grind', 'H2Steep overnight']);
+  expect(find('sample-article')!.querySelector('[data-skipped="true"]')).toBeNull();
   expect(find('sample-article')!.querySelectorAll('h2')).toHaveLength(2);
   act(() => find('sample-fix')!.click());
   expect(find('sample-article')!.querySelector('h3')).not.toBeNull();
@@ -186,13 +191,12 @@ test('explore-sample-audit', async () => {
   configured = true;
   open();
   expect(find('explore-gsc')).not.toBeNull();
-  expect(find('sample-highlight')!.getAttribute('aria-pressed')).toBe('false');
-  // The shortcut to the fix is visible even without the SEO Sheet or a separate highlight click.
-  act(() => find('sample-fix')!.click());
-  expect(find('sample-article')!.textContent).toContain('H2');
+  // Hidden by choice, the page's labels and mark stay hidden through a fix and its undo.
   act(() => find('sample-highlight')!.click());
+  expect(find('sample-highlight')!.getAttribute('aria-pressed')).toBe('false');
   act(() => find('sample-fix')!.click());
-  expect(find('sample-article')!.textContent).not.toContain('H3');
+  act(() => find('sample-fix')!.click());
+  expect(find('sample-article')!.textContent).not.toMatch(/H[1-3]/);
   expect(navigate).not.toHaveBeenCalled();
   expect(window.localStorage.length).toBe(0);
 });
