@@ -108,13 +108,19 @@ test; unless named otherwise it is in `packages/db/src/change-intel/__tests__/wo
   `DOMAIN_MAX_CHARS`, or `null`, and the subdomains switch; never on Unfiled), `setProjectCadence`
   (`CAPTURE_CADENCES`), `setProjectAutoCapture`; `projectWorkspace(id)` and `projectWorkspaces()` read
   them for live projects. `lastProjectRunAt(projectId)` answers the newest `source = 'project'`
-  capture's time (or `null`), for "due". `projectsLastCapturedAt()` answers, in one grouped read
-  (`max(created_at)` of `ci_captures` by `project_id`), every live project's newest capture time of
-  any source (a project without captures is absent), for the project list's `last-captured` sort
+  capture's time (or `null`), for "due". `projectsLastCapturedAt()` answers, in one statement
+  (the end of each live project's `(project_id, created_at)` index: never a read of all its captures),
+  every live project's newest capture time of any source (a project without captures is absent), for the project list's `last-captured` sort
   (Test: `last-captured-at-per-project`). `projectEntryCounts()` answers, in one grouped read, how many
-  live pages and saved-search rows each live project holds (a project with neither is absent), and
-  `entryVersionCounts(projectId)` how many different versions the project's captures hold per page URL
-  and search parameters (Test: `entry-and-version-counts`).
+  live pages and saved-search rows each live project holds (a project with neither is absent;
+  Test: `entry-counts`). `entryCaptures({ projectId, pageUrls, searchParamsJson })` answers, for the pages and saved searches
+  asked for and nothing else (a removed entry's captures and other pages' are not read), what the
+  project's captures of each hold: how many different versions, the last capture's time and the newest
+  version's stored change count (`null`: a first version), all three from the same captures; one never
+  captured is absent. A page's captures are those at its URL and the others of their lanes; a saved
+  search's are those of its canonical search parameters, whatever URL each landed at (an engine adds
+  tracking parameters). Two statements, whatever the number of entries up to `IN_LIST_MAX`
+  (Tests: `entry-captures-by-key`, `entry-captures-follow-the-search`).
 - **The `updated_at` rule (Decision 9).** The flag setters change their own column only and **never
   `updated_at`**: `ci_projects` merges last-writer-wins on `updated_at`, so a device-local star on one
   device must never beat a real rename on another. Renames, render profiles, retention and deletes

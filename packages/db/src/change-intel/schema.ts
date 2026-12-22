@@ -109,6 +109,8 @@ export const ciCaptures = sqliteTable(
     index('ci_captures_project_id_created_at').on(table.projectId, table.createdAt),
     index('ci_captures_version_id').on(table.versionId),
     index('ci_captures_page_url_created_at').on(table.pageUrl, table.createdAt),
+    // `0249` (`migrations.ts`, `CAPTURES_BY_SEARCH_INDEX_MIGRATIONS`): a saved search's captures.
+    index('ci_captures_project_id_search_params').on(table.projectId, table.searchParams).where(sql`search_params IS NOT NULL`),
   ],
 );
 

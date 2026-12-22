@@ -284,6 +284,19 @@ describe('history retention and projects', () => {
     expect(urls((await history.list({ query: '', after: null, projectId: UNFILED_PROJECT_ID })).visits)).toEqual(['https://site.example/b1']);
   });
 
+  test('change-count-follows-the-lane', async () => {
+    // One search visited at two URLs: its versions are stored at the first, its captures at both.
+    const [first, tracked] = ['https://search.example/?q=tea', 'https://search.example/?q=tea&ei=tracking'];
+    insert(first, 'Tea', 1, 20);
+    insert(tracked, 'Tea', 1, 10);
+    for (const at of [1, 2, 3]) version(first, 'lane-search', at);
+    raw.prepare("INSERT INTO ci_captures (id, project_id, version_id, lane_key, page_url, render_profile_partial, source, audit_taken_at, created_at) SELECT ?, ?, id, lane_key, ?, 0, 'manual', 3, 3 FROM ci_versions ORDER BY created_at DESC LIMIT 1").run(newId(), UNFILED_PROJECT_ID, tracked);
+    expect((await history.list({ query: '', after: null })).visits.map((v) => [v.url, v.changeCount, v.versionCount])).toEqual([
+      [first, 2, 3],
+      [tracked, 2, 3],
+    ]);
+  });
+
   test('change-count-from-versions', async () => {
     insert('https://site.example/changed#frag', 'Changed', 1, 30);
     insert('https://site.example/once', 'Once', 1, 20);

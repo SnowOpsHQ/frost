@@ -1,5 +1,4 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
-import { MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
 import { MAX_PROJECT_PAGES, MAX_PROJECT_QUERIES, MAX_PROJECTS, MAX_SEARCH_PARAMS_JSON_BYTES, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import {
   CAPTURE_CADENCES,
@@ -13,7 +12,7 @@ import {
   type EntryKind,
 } from '@app/specs/workspace-db.spec';
 import type { SessionDatabase } from '../client';
-import { batch, capped, insertWhere, isCount, isId, isStoredUrl, isOneOf, isTime, liveProject, trimmedText } from './checks';
+import { batch, capped, chunks, insertWhere, isCount, isId, isJson, isOneOf, isStoredUrl, isTime, liveProject, rowsOf, trimmedText } from './checks';
 import { uuidv7 } from './ids';
 import { ciCaptures, ciProjects } from './schema';
 import { ciEntryTags, ciProjectCompetitors } from './workspace-schema';
@@ -71,10 +70,20 @@ export interface ProjectEntryCounts {
   readonly searches: number;
 }
 
-export interface EntryVersionCount {
-  readonly pageUrl: string;
-  readonly searchParamsJson: string | null;
+/** What a project's captures of one page or saved search hold. */
+export interface EntryCaptures {
+  /** How many different versions. */
   readonly versions: number;
+  readonly lastCapturedAt: number;
+  /** The newest version's stored change count against the one before it; `null` for a lane's first version. */
+  readonly changeCount: number | null;
+}
+
+/** The pages (by URL, as stored) and saved searches (by their canonical parameters' JSON) asked for. */
+export interface EntryCapturesFilter {
+  readonly projectId: string;
+  readonly pageUrls: readonly string[];
+  readonly searchParamsJson: readonly string[];
 }
 
 export interface WorkspaceOperations {
@@ -112,14 +121,18 @@ export interface WorkspaceOperations {
   /** The newest `source = 'project'` capture's time of the project (for "due"), or `null`. */
   lastProjectRunAt(projectId: string): Promise<number | null>;
   /**
-   * Every live project's newest capture time, of any source (manual, project run, …), in one grouped
-   * read: a project with no capture is absent. For the project list's `last-captured` sort.
+   * Every live project's newest capture time, of any source (manual, project run, …), in one
+   * statement: a project with no capture is absent. For the project list's `last-captured` sort.
    */
   projectsLastCapturedAt(): Promise<Map<string, number>>;
   /** How many live pages and saved searches each live project holds, in one grouped read: a project with neither is absent. */
   projectEntryCounts(): Promise<Map<string, ProjectEntryCounts>>;
-  /** How many different versions the project's captures hold, per page URL and search parameters (`null`: a page). */
-  entryVersionCounts(projectId: string): Promise<EntryVersionCount[]>;
+  /**
+   * What the project's captures of each page and saved search asked for hold; one never captured is
+   * absent. A page's captures are those at its URL and the others of their lanes (one search lands at
+   * many URLs); a saved search's are those of its parameters, wherever each landed.
+   */
+  entryCaptures(filter: EntryCapturesFilter): Promise<{ readonly pages: ReadonlyMap<string, EntryCaptures>; readonly searches: ReadonlyMap<string, EntryCaptures> }>;
 }
 
 /** A stored host: lowercase letters, digits, `-`, `_` in dot-separated labels (punycode for IDN), or a bracketed IPv6 literal. */
@@ -221,6 +234,35 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
       .where(and(isNull(ciProjects.deletedAt), where))
       .orderBy(desc(sql`${ciProjects.id} = ${UNFILED_PROJECT_ID}`), asc(ciProjects.createdAt), asc(ciProjects.id))
       .limit(MAX_PROJECTS);
+
+  /**
+   * `entryCaptures` of `entries`, whose captures `seen` finds: per lane, how many versions, the last
+   * capture and the newest version the project captured (the lane's order, `(created_at, id)`, read from
+   * its index), then each entry's lanes together. No snapshot is read.
+   */
+  const capturesBy = async (projectId: string, entries: readonly string[], seen: SQL): Promise<Map<string, EntryCaptures>> => {
+    const out = new Map<string, EntryCaptures & { readonly newestAt: number }>();
+    const newest = (column: SQL) => sql`(SELECT ${column} FROM ci_versions v WHERE v.lane_key = held.lane_key AND EXISTS (SELECT 1 FROM ci_captures c WHERE c.version_id = v.id AND +c.project_id = ${projectId}) ORDER BY v.created_at DESC, v.id DESC LIMIT 1)`;
+    for (const part of chunks([...new Set(entries)])) {
+      const found = await db.all(sql`
+          WITH keys(entry) AS (VALUES ${sql.join(
+            part.map((entry) => sql`(${entry})`),
+            sql`, `,
+          )}),${seen},
+          held AS (SELECT entry, lane_key, count(DISTINCT version_id) AS versions, max(at) AS last_at FROM seen GROUP BY entry, lane_key)
+          SELECT held.entry AS "entry", held.versions AS "versions", held.last_at AS "lastAt", ${newest(sql`v.created_at`)} AS "newestAt",
+            (SELECT d.change_count FROM ci_diffs d WHERE d.to_version_id = ${newest(sql`v.id`)} LIMIT 1) AS "changes"
+          FROM held`);
+      for (const { entry, versions, lastAt, newestAt, changes } of rowsOf<Record<'entry' | 'versions' | 'lastAt' | 'newestAt' | 'changes', unknown>>(found, ['entry', 'versions', 'lastAt', 'newestAt', 'changes'])) {
+        if (typeof entry !== 'string' || !isCount(versions, 1) || !isTime(lastAt) || !isTime(newestAt)) continue;
+        const changeCount = isCount(changes) ? changes : null;
+        const other = out.get(entry);
+        const latest = other === undefined || newestAt > other.newestAt ? { newestAt, changeCount } : { newestAt: other.newestAt, changeCount: other.changeCount };
+        out.set(entry, { ...latest, versions: versions + (other?.versions ?? 0), lastCapturedAt: Math.max(lastAt, other?.lastCapturedAt ?? 0) });
+      }
+    }
+    return new Map([...out].map(([entry, { versions, lastCapturedAt, changeCount }]) => [entry, { versions, lastCapturedAt, changeCount }]));
+  };
 
   const operations: WorkspaceOperations = {
     // ---- Competitors ----
@@ -387,11 +429,11 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
     },
 
     async projectsLastCapturedAt() {
+      // Each project's is the end of its `(project_id, created_at)` index: a grouped `max` would read every capture.
       const rows = await db
-        .select({ projectId: capped(ciCaptures.projectId, 36), at: sql<unknown>`max(${ciCaptures.createdAt})` })
-        .from(ciCaptures)
-        .where(sql`${ciCaptures.projectId} IN (SELECT p.id FROM ci_projects p WHERE p.deleted_at IS NULL)`)
-        .groupBy(ciCaptures.projectId)
+        .select({ projectId: capped(ciProjects.id, 36), at: sql<unknown>`(SELECT max(c.created_at) FROM ci_captures c WHERE c.project_id = ci_projects.id)` })
+        .from(ciProjects)
+        .where(isNull(ciProjects.deletedAt))
         .limit(MAX_PROJECTS + 1);
       const out = new Map<string, number>();
       for (const { projectId, at } of rows) if (isId(projectId) && isTime(at)) out.set(projectId, at);
@@ -410,14 +452,25 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
       return out;
     },
 
-    async entryVersionCounts(projectId) {
-      if (!isId(projectId)) return [];
-      const rows = await db
-        .select({ pageUrl: capped(ciCaptures.pageUrl, MAX_STORED_URL_LENGTH), searchParamsJson: capped(ciCaptures.searchParams, MAX_SEARCH_PARAMS_JSON_BYTES), versions: sql<unknown>`count(DISTINCT ${ciCaptures.versionId})` })
-        .from(ciCaptures)
-        .where(eq(ciCaptures.projectId, projectId))
-        .groupBy(ciCaptures.pageUrl, ciCaptures.searchParams);
-      return rows.flatMap(({ pageUrl, searchParamsJson, versions }) => (isStoredUrl(pageUrl) && (searchParamsJson === null || typeof searchParamsJson === 'string') && isCount(versions) ? [{ pageUrl, searchParamsJson, versions }] : []));
+    async entryCaptures({ projectId, pageUrls, searchParamsJson }) {
+      if (!isId(projectId)) return { pages: new Map(), searches: new Map() };
+      // `CROSS JOIN` keeps SQLite's join order (the few keys first) and `+c.project_id` keeps it off the
+      // index by project alone, so each step is an index search by what was asked for.
+      const byUrl = sql`
+          lanes(entry, lane_key) AS (SELECT DISTINCT keys.entry, c.lane_key FROM keys CROSS JOIN ci_captures c ON c.page_url = keys.entry AND +c.project_id = ${projectId}),
+          seen(entry, lane_key, version_id, at) AS (
+            SELECT lanes.entry, lanes.lane_key, c.version_id, c.created_at
+            FROM lanes CROSS JOIN ci_versions v ON v.lane_key = lanes.lane_key CROSS JOIN ci_captures c ON c.version_id = v.id AND +c.project_id = ${projectId}
+          )`;
+      const bySearch = sql`
+          seen(entry, lane_key, version_id, at) AS (
+            SELECT keys.entry, c.lane_key, c.version_id, c.created_at
+            FROM keys CROSS JOIN ci_captures c ON c.project_id = ${projectId} AND c.search_params = keys.entry AND c.search_params IS NOT NULL
+          )`;
+      return {
+        pages: await capturesBy(projectId, pageUrls.filter(isStoredUrl), byUrl),
+        searches: await capturesBy(projectId, searchParamsJson.filter((params) => isJson(params, MAX_SEARCH_PARAMS_JSON_BYTES)), bySearch),
+      };
     },
   };
   return operations;

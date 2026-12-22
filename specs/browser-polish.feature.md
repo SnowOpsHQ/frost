@@ -104,7 +104,9 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
 - **Scenario: project-filter** — `projectId` lists only visits to that project's live pages (Unfiled
   included; fragment ignored), keeping the newest-first keyset; an unknown project lists nothing.
 - **Scenario: change-count-from-versions** — each listed visit's `changeCount` is its page's versions
-  less one per capture lane (`0` when never captured) and its `versionCount` those versions, both beside
+  less one per capture lane (`0` when never captured) and its `versionCount` those versions (the ones
+  the Changes panel lists for it: every version of a lane one of its captures went into, so a search
+  captured at two URLs counts the same at both; Test: `change-count-follows-the-lane`), both beside
   the page's audit summary when it has one; the settings read back as stored, tampered
   values as their defaults.
 - **Scenario: retention-applied-at-start-and-daily** (`main/browser/__tests__/browser-polish.test.ts`)

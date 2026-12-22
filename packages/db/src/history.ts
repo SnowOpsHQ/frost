@@ -125,9 +125,12 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
   // A value out of range is read as none: `node:sqlite` throws on an integer a number cannot hold.
   const inRange = (column: SQLWrapper) => sql<unknown>`CASE WHEN typeof(${column}) = 'integer' AND ${column} BETWEEN 0 AND ${MAX_AUDIT_SUMMARY_TIME} THEN ${column} END`;
   const summary = { auditErrors: inRange(recentVisits.auditErrors), auditWarnings: inRange(recentVisits.auditWarnings), auditInfos: inRange(recentVisits.auditInfos), auditedAt: inRange(recentVisits.auditedAt) };
-  // The page's versions less one per lane: each lane's first version is not a change.
-  const changeCount = sql<unknown>`(SELECT count(*) - count(DISTINCT v.lane_key) FROM ci_versions v WHERE v.page_url = ${pageUrlOf})`;
-  const versionCount = sql<unknown>`(SELECT count(*) FROM ci_versions v WHERE v.page_url = ${pageUrlOf})`;
+  // The page's versions as the Changes panel lists them (`history`): those stored at its URL, and every
+  // one of a lane one of its captures went into (a search lands at many URLs, its lane is one).
+  const versionsOf = sql`FROM ci_versions v WHERE v.page_url = ${pageUrlOf} OR v.lane_key IN (SELECT c.lane_key FROM ci_captures c WHERE c.page_url = ${pageUrlOf})`;
+  // Less one per lane: each lane's first version is not a change.
+  const changeCount = sql<unknown>`(SELECT count(*) - count(DISTINCT v.lane_key) ${versionsOf})`;
+  const versionCount = sql<unknown>`(SELECT count(*) ${versionsOf})`;
   const newestFirst = [desc(recentVisits.lastVisitAt), desc(recentVisits.url)];
   const rows = (where: SQL | undefined, order: SQL[], limit: number, withChanges = false): Promise<Row[]> =>
     db

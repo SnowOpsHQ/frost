@@ -104,9 +104,9 @@ async function created(service: ReturnType<typeof setup>['service'], name: strin
 }
 
 /** A capture of `url` straight into the repository (with a diff when the lane had a version). */
-async function capture(repo: ChangeIntelRepository, projectId: string, url: string, snapshot: string, options: { searchParams?: SearchParams | null; changeCount?: number } = {}) {
+async function capture(repo: ChangeIntelRepository, projectId: string, url: string, snapshot: string, options: { searchParams?: SearchParams | null; changeCount?: number; lane?: string } = {}) {
   const searchParamsJson = options.searchParams ? canonicalJson(options.searchParams) : null;
-  const laneKey = sha(`${url} ${searchParamsJson}`);
+  const laneKey = options.lane ?? sha(`${url} ${searchParamsJson}`);
   const head = await repo.latestVersion(laneKey);
   const at = tick();
   const versionId = uuidv7(at);
@@ -261,10 +261,32 @@ describe('projects service', () => {
     ]);
   });
 
+  test('saved-search-follows-its-landed-urls', async () => {
+    const { service, repo } = setup();
+    const id = await created(service, 'Guides');
+    await service.addQuery(id, SEARCH);
+    await service.addQuery(id, { ...SEARCH, device: 'desktop' });
+    await service.addPage(id, PARAMS.url);
+    const lane = sha('green tea on a phone');
+    // Captured at its canonical URL, then again where the engine added tracking parameters.
+    await capture(repo, id, PARAMS.url, 'serp 1', { searchParams: PARAMS, lane });
+    await capture(repo, id, `${PARAMS.url}&form=QBLH&sp=-1`, 'serp 2', { searchParams: PARAMS, lane, changeCount: 7 });
+    // The desktop one only ever landed at a tracking URL.
+    await capture(repo, id, `${PARAMS.url}&cvid=1`, 'serp 3', { searchParams: { ...PARAMS, device: 'desktop' } });
+    const at = clock;
+    const detail = (await service.get(id))!;
+    expect(detail.queries.map(({ params, versionCount, changeCount, lastCapturedAt }) => [params.device, versionCount, changeCount, lastCapturedAt])).toEqual([
+      ['mobile', 2, 7, at - 1_000],
+      ['desktop', 1, null, at],
+    ]);
+    // The same result page saved as a page has that lane's captures too.
+    expect(detail.pages).toMatchObject([{ versionCount: 2, changeCount: 7, lastCapturedAt: at - 1_000 }]);
+  });
+
   test('project-detail-reads-history-once', async () => {
     // `projects.feature.md` (The service: `get`; `project-detail-shows-last-capture`): the same answer
-    // whatever the number of pages and saved searches, from the same repository reads: one batched
-    // history read for all of them, never one per page or saved search (issue #25, Efficiency).
+    // whatever the number of pages and saved searches, from the same repository reads: one
+    // `entryCaptures` read for all of them, never one per page or saved search (issue #25, Efficiency).
     const { service, repo, calls } = setup();
     const small = await created(service, 'Small');
     const large = await created(service, 'Large');

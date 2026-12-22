@@ -40,7 +40,7 @@ Phase 10's project workspace tables, the new `ci_projects` columns and the SERP 
   `CHANGE_INTEL_TABLES` table exists with exactly the Drizzle schema's columns (name, type,
   not-null, primary key); every index of the Drizzle schema exists (`ci_versions (lane_key,
   created_at)` and `(page_url, created_at)`; `ci_captures (project_id, created_at)`, `(version_id)`,
-  `(page_url, created_at)`; `ci_diffs (to_version_id)` and `(from_version_id)`; `ci_screenshots (project_id, created_at)`,
+  `(page_url, created_at)` and (`0249`) `(project_id, search_params) WHERE search_params IS NOT NULL`; `ci_diffs (to_version_id)` and `(from_version_id)`; `ci_screenshots (project_id, created_at)`,
   `(page_url, created_at)`, `(sha256)`; `ci_project_pages (project_id)`, the unique live
   `(project_id, url) WHERE deleted_at IS NULL` and (`0247`) the live `(url, project_id) WHERE deleted_at
   IS NULL`; `ci_project_queries (project_id)` and the unique live
@@ -55,7 +55,13 @@ Phase 10's project workspace tables, the new `ci_projects` columns and the SERP 
   (url=?…)`) instead of reading every project page: a page's projects (`projectsForPage`) and the
   browsing history's `prune` that keeps project pages. The history's list "in a project" (project and
   URL) still searches the unique live `(project_id, url)`; no lookup reads every project page.
-- **Scenario: change-intel-sql-is-portable** — no `CHANGE_INTEL_MIGRATIONS` (or `0247`) SQL contains `PRAGMA`,
+- **Scenario: captures-by-search-index** — `0249_ci_captures_by_search`
+  (`CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS`, after `0248` in `MIGRATIONS`) adds
+  `ci_captures_project_id_search_params` on `ci_captures (project_id, search_params) WHERE search_params
+  IS NOT NULL` to a database that has every earlier migration. `entryCaptures` finds its captures by
+  what it was asked for (`EXPLAIN QUERY PLAN`): a page's by `(page_url, created_at)`, a saved search's by
+  this index; no statement of it searches `ci_captures` by project alone, or scans it.
+- **Scenario: change-intel-sql-is-portable** — no `CHANGE_INTEL_MIGRATIONS` (or `0247`, `0249`) SQL contains `PRAGMA`,
   `ATTACH`, `VIRTUAL`, a `json…(` function, `->`, `GENERATED`, `STRICT`, `WITHOUT ROWID` or
   `AUTOINCREMENT`.
 

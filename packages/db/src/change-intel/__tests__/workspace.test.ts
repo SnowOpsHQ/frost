@@ -657,8 +657,8 @@ describe('workspace storage', () => {
     expect(last.has(gone.id)).toBe(false);
   });
 
-  // spec: specs/workspace-db.feature.md — Repository: `projectEntryCounts`, `entryVersionCounts`.
-  test('entry-and-version-counts', async () => {
+  // spec: specs/workspace-db.feature.md — Repository: `projectEntryCounts`.
+  test('entry-counts', async () => {
     const site = (await t.repo.createProject('Tea', 500))!;
     const other = (await t.repo.createProject('Other', 500))!;
     const gone = (await t.repo.createProject('Gone', 500))!;
@@ -671,13 +671,64 @@ describe('workspace storage', () => {
     expect(await t.repo.removePage(site.id, page.id, 700)).toBe(true);
     expect(await t.repo.tombstoneProject(gone.id, 800)).toBe(true);
     expect(await t.repo.projectEntryCounts()).toEqual(new Map([[site.id, { pages: 1, searches: 1 }], [other.id, { pages: 0, searches: 1 }]]));
+  });
 
-    // Versions: different ones only, of this project's captures, a saved search apart from its URL's page captures.
-    const at = (snapshot: string, time: number, projectId = site.id) => capture(t.repo, { url: 'https://example.com/b', snapshot, at: time, projectId });
-    for (const [index, snapshot] of ['{"p":1}', '{"p":1}', '{"p":2}'].entries()) appended(await at(snapshot, 1_000 + index * 1_000));
-    appended(await at('{"p":3}', 9_000, other.id));
-    expect(await t.repo.entryVersionCounts(site.id)).toEqual([{ pageUrl: 'https://example.com/b', searchParamsJson: null, versions: 2 }]);
-    expect(await t.repo.entryVersionCounts('nope')).toEqual([]);
+  // spec: specs/workspace-db.feature.md — Repository: `entryCaptures`.
+  test('entry-captures-by-key', async () => {
+    const site = (await t.repo.createProject('Tea', 500))!;
+    const other = (await t.repo.createProject('Other', 500))!;
+    const [B, C, NEVER] = ['https://example.com/b', 'https://example.com/c', 'https://example.com/never'];
+    const at = async (url: string, snapshot: string, time: number, projectId = site.id, profile: string | null = null) => appended(await capture(t.repo, { url, snapshot, at: time, projectId, profile }));
+    for (const [index, snapshot] of ['{"p":1}', '{"p":1}', '{"p":2}'].entries()) await at(B, snapshot, 1_000 + index * 1_000);
+    await at(C, '{"c":1}', 4_000);
+    await at('https://example.com/removed', '{"r":1}', 5_000);
+    const asked = { projectId: site.id, pageUrls: [B, C, NEVER], searchParamsJson: [] };
+    // Different versions only, the last capture and the newest version's changes; only what was asked for.
+    expect(await t.repo.entryCaptures(asked)).toEqual({ pages: new Map([[B, { versions: 2, lastCapturedAt: 3_000, changeCount: 1 }], [C, { versions: 1, lastCapturedAt: 4_000, changeCount: null }]]), searches: new Map() });
+    // Another project's captures are its own.
+    await at(B, '{"p":3}', 9_000, other.id);
+    expect((await t.repo.entryCaptures(asked)).pages.get(B)).toEqual({ versions: 2, lastCapturedAt: 3_000, changeCount: 1 });
+    expect((await t.repo.entryCaptures({ ...asked, projectId: other.id })).pages).toEqual(new Map([[B, { versions: 1, lastCapturedAt: 9_000, changeCount: 1 }]]));
+    // Another profile's lane is the page's too: a first version there is the newest, with nothing before it;
+    // an unchanged capture of the older lane afterwards moves the time only.
+    await at(B, '{"p":1}', 10_000, site.id, '{"device":"phone"}');
+    expect((await t.repo.entryCaptures(asked)).pages.get(B)).toEqual({ versions: 3, lastCapturedAt: 10_000, changeCount: null });
+    await at(C, '{"c":2}', 11_000);
+    await at(C, '{"c":1}', 12_000, site.id, '{"device":"phone"}');
+    await at(C, '{"c":2}', 13_000);
+    expect((await t.repo.entryCaptures(asked)).pages.get(C)).toEqual({ versions: 3, lastCapturedAt: 13_000, changeCount: null });
+    // Nothing asked, an unknown project, values that are no page and no parameters.
+    const none = { pages: new Map(), searches: new Map() };
+    expect(await t.repo.entryCaptures({ projectId: site.id, pageUrls: [], searchParamsJson: [] })).toEqual(none);
+    expect(await t.repo.entryCaptures({ ...asked, projectId: 'nope' })).toEqual(none);
+    expect(await t.repo.entryCaptures({ projectId: site.id, pageUrls: ['javascript:alert(1)'], searchParamsJson: [''] })).toEqual(none);
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: `entryCaptures` (a saved search by its parameters, wherever it landed).
+  test('entry-captures-follow-the-search', async () => {
+    const site = (await t.repo.createProject('Tea', 500))!;
+    const canonical = 'https://www.google.com/search?q=tea';
+    const tracked = `${canonical}&ei=tracking`;
+    const params = (device: string) => `{"device":"${device}","query":"tea","url":"${canonical}"}`;
+    // Main gives every landing of one search the same lane.
+    const land = async (url: string, device: string, snapshot: string, at: number, profile: string | null = null) => {
+      const laneKey = laneOf('tea', profile, params(device));
+      const latest = await t.repo.latestVersion(laneKey);
+      const diff = latest && latest.snapshotHash !== sha256(snapshot) ? { id: uuidv7(at), fromVersionId: latest.id, engineVersion: 1, diffJson: '{}', summaryJson: '{}', changeCount: 6 } : undefined;
+      return appended(await t.repo.appendCapture(captureInput({ url, snapshot, at, laneKey, params: params(device), profile, projectId: site.id, ...(diff ? { diff } : {}) })));
+    };
+    await land(canonical, 'desktop', '{"s":1}', 1_000);
+    await land(tracked, 'desktop', '{"s":2}', 2_000);
+    // Captured at a tracking URL only.
+    await land(`${canonical}&ei=other`, 'mobile', '{"m":1}', 3_000);
+    const read = (pageUrls: string[], ...devices: string[]) => t.repo.entryCaptures({ projectId: site.id, pageUrls, searchParamsJson: devices.map(params) });
+    const desktop = { versions: 2, lastCapturedAt: 2_000, changeCount: 6 };
+    expect((await read([], 'desktop', 'mobile', 'tablet')).searches).toEqual(new Map<string, unknown>([[params('desktop'), desktop], [params('mobile'), { versions: 1, lastCapturedAt: 3_000, changeCount: null }]]));
+    // The result page saved as a page: its lane's captures, wherever they landed.
+    expect((await read([canonical])).pages).toEqual(new Map([[canonical, desktop]]));
+    // Two render profiles are two lanes of one search.
+    await land(tracked, 'desktop', '{"s":1}', 4_000, '{"device":"phone"}');
+    expect((await read([], 'desktop')).searches.get(params('desktop'))).toEqual({ versions: 3, lastCapturedAt: 4_000, changeCount: null });
   });
 });
 

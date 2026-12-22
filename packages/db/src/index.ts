@@ -28,6 +28,7 @@ export {
   type Competitor,
   type EntryTag,
   type ProjectWorkspace,
+  type EntryCaptures,
   type ProjectEntryCounts,
   type ReadingDateRow,
   type ReadingOperations,

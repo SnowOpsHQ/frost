@@ -137,6 +137,14 @@ export const MAX_HISTORY_PAGE = 100;
  */
 export const PROJECT_PAGES_URL_INDEX_MIGRATION_IDS = ['0247_ci_project_pages_live_by_url'] as const;
 
+/**
+ * Migration `0249_ci_captures_by_search`: the index `ci_captures_project_id_search_params` on
+ * `ci_captures (project_id, search_params) WHERE search_params IS NOT NULL`, which a project's saved
+ * searches find their captures by, whatever URL each landed at (`entryCaptures`), instead of reading
+ * every capture of the project. Its own migration after `0248`: `0040` is never edited.
+ */
+export const CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS = ['0249_ci_captures_by_search'] as const;
+
 // ---- Edited screenshots (Phase 11 Task 7, Decision 9; `screenshot.spec.ts`, Editing) -------------
 
 /**

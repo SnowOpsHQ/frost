@@ -64,6 +64,12 @@ export function chunks<T>(list: readonly T[], size = IN_LIST_MAX): T[][] {
   return out;
 }
 
+/** Rows of a raw `db.all` as objects (the driver may answer each row as an array of columns, in select order). */
+export function rowsOf<T extends Record<string, unknown>>(result: unknown, names: readonly (keyof T & string)[]): T[] {
+  if (!Array.isArray(result)) return [];
+  return result.map((row) => (Array.isArray(row) ? (Object.fromEntries(names.map((name, i) => [name, row[i]])) as T) : (row as T)));
+}
+
 // ---- Writes the repository's modules share (`repository.ts`, `readings.ts`, `workspace.ts`) ------
 
 type Value = string | number | null;

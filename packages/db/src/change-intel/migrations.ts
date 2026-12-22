@@ -225,3 +225,12 @@ export const CHANGE_INTEL_MIGRATIONS: readonly Migration[] = [
 export const PROJECT_PAGES_URL_INDEX_MIGRATIONS: readonly Migration[] = [
   { id: '0247_ci_project_pages_live_by_url', sql: 'CREATE INDEX ci_project_pages_live_by_url ON ci_project_pages (url, project_id) WHERE deleted_at IS NULL' },
 ];
+
+/**
+ * Migration `0249_ci_captures_by_search` (`CAPTURES_BY_SEARCH_INDEX_MIGRATION_IDS`): a project's captures
+ * by their search parameters, which `entryCaptures` finds a saved search's captures by. Its own
+ * migration, spread last in `MIGRATIONS` after `0248`: `0040` is never edited.
+ */
+export const CAPTURES_BY_SEARCH_INDEX_MIGRATIONS: readonly Migration[] = [
+  { id: '0249_ci_captures_by_search', sql: 'CREATE INDEX ci_captures_project_id_search_params ON ci_captures (project_id, search_params) WHERE search_params IS NOT NULL' },
+];

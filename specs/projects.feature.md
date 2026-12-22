@@ -116,7 +116,7 @@ path of `specs/capture-db.spec.ts` (caps `MAX_PROJECTS`, `MAX_PROJECT_PAGES`, `M
 
 ## Favorites and sort
 - `projects.setFavorite` stars a project (Unfiled too); `ProjectSummary.favorite`. The summary also has
-  `site`, `createdAt` and `lastCapturedAt` (the newest capture filed in it, of any source: one grouped
+  `site`, `createdAt` and `lastCapturedAt` (the newest capture filed in it, of any source: one
   read for the whole list, `projectsLastCapturedAt`), and `pageCount` and `searchCount` (its live pages
   and saved searches: one grouped read, `projectEntryCounts`).
 - The list sorts in the chrome (view state, not persisted): `sortProjects(projects, sort)` with
@@ -275,10 +275,12 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 ## The service
 - Every method answers; none rejects. A refusal is typed (`PROJECT_REFUSALS`, `RUN_REFUSALS`); a
   database failure is `store-failed` and one log line with its code, never its message.
-- `get` answers the pages and saved searches, each with its last capture **in this project** and the change
-  count of its lane's latest version (a page's lane has no search parameters, or those the SERP
-  service read when the page is a result page; a query's has its own, so a desktop and a mobile query
-  of one URL are told apart): `null` for a first version.
+- `get` answers the pages and saved searches, each with its last capture **in this project**, how many
+  versions of it are stored and the change count of its newest version (`null` for a first version), all
+  from the same captures (`entryCaptures`). A page's are those at its URL (a result page's too) and the
+  others of their lanes; a saved search's are those of its canonical search parameters, wherever each
+  landed: engines add tracking parameters, and a desktop and a mobile query of one URL are told apart.
+  Only what the project holds now is read, never every capture of it.
 - `forPage(url)` lists the live projects holding the page.
 - `list` and `forPage` answer `unread` beside their empty list when the store could not be read, so nobody
   takes it for "no projects" (`purgeLog` and `history.list` likewise). `get` answers `null` for both; the
@@ -573,6 +575,10 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   `projects.test.ts` `project-pages-and-queries`; caps: `project-page-cap`.
 - **Scenario: project-detail-shows-last-capture** — last capture in the project and the latest
   version's change count, per lane. Test: `projects.test.ts` `project-detail-shows-last-capture`.
+- **Scenario: saved-search-follows-its-landed-urls** — a search captured at its canonical URL, then again
+  after the engine added tracking parameters, has both versions, the second's changes and its time; one
+  captured only at a tracking URL is not "Not yet"; a page that is a result page has its captures too.
+  Test: `projects.test.ts` `saved-search-follows-its-landed-urls`.
 - **Scenario: delete-project-purges-and-unlinks** — tombstone, one `project-deleted` purge, shared
   versions kept, only unreferenced files unlinked. Tests: `projects.test.ts`
   `delete-project-purges-and-unlinks`, `delete-project-unlinks-only-unreferenced`,
