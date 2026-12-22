@@ -14,6 +14,7 @@ import {
   OPEN_IN_QUERY_NOTE,
   OPEN_IN_TEMPLATES,
   OPEN_TOOL_REFUSAL_MESSAGES,
+  PALETTE_CONFIRM_STALE_MESSAGE,
   PALETTE_SHEET_MIN_HEIGHT,
   PALETTE_TOO_SHORT_MESSAGE,
   PALETTE_RELATED_FILL,
@@ -381,6 +382,21 @@ test('palette-open-in-asks-first-and-opens', async () => {
     await expect(activeOption()).toHaveAttribute('data-action', 'open-in.rich-results');
     expect(await tools.seen()).toEqual([]);
     await expect(strip()).toHaveCount(1);
+
+    // The page moves (no new document) while the question is open: the question was about the old address,
+    // so it closes, says why, and nothing is sent or remembered.
+    const inPage = (script: string) => app.evaluate(({ webContents }, [host, code]) => webContents.getAllWebContents().find((contents) => contents.getURL().includes(host!))!.executeJavaScript(code!), [PUBLIC_HOST, script] as const);
+    await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-accept')).toBeFocused();
+    await inPage("history.pushState(null, '', '/article?private=value'); 0");
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-status')).toHaveText(PALETTE_CONFIRM_STALE_MESSAGE);
+    await expect(input()).toBeFocused();
+    expect(await tools.seen()).toEqual([]);
+    expect(await page.evaluate((key) => localStorage.getItem(key), OPEN_IN_CONSENT_STORAGE_KEY)).toBeNull();
+    await inPage("history.replaceState(null, '', '/article?topic=tea'); 0");
+    await expect(page.getByTestId('command-palette-preview-detail')).toContainText('query string');
+    await contentsIdAt(pageUrl);
 
     // Confirmed: one background tab, the page's tab still active, its request exactly the template's URL.
     await input().press('Enter');
