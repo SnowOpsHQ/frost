@@ -120,16 +120,23 @@ test('whats-new-highlights-and-changelog', async () => {
 });
 
 test('whats-new-timeline', async () => {
-  const highlight = { icon: 'theme', lead: 'Themes', text: 'follow your system.' } as const;
+  const highlight = { lead: 'Themes', text: 'follow your system.' } as const;
+  const note = { lead: 'On 1.0?', text: 'Install it by hand.', note: true } as const;
   const previous = { ...latest, version: '1.1.0', date: '2026-10-01', items: [highlight] };
-  whatsNew.mockResolvedValueOnce({ currentVersion: latest.version, releases: [{ ...latest, items: [highlight, 'Plain text'] }, previous] });
+  const lastYear = { ...latest, version: '1.0.0', date: '2025-12-30' };
+  whatsNew.mockResolvedValueOnce({ currentVersion: latest.version, releases: [{ ...latest, items: [highlight, note, 'Plain text'] }, previous, lastYear] });
   mount(undefined);
   await act(async () => void requestHelpSheet('whats-new'));
   const feature = sheet()!.querySelector('article')!;
   expect(feature.querySelector('li strong')!.textContent).toBe('Themes');
-  expect(feature.querySelector('li svg')!.getAttribute('aria-hidden')).toBe('true');
+  expect(feature.querySelector('svg')).toBeNull();
   expect([...feature.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Themes follow your system.', 'Plain text']);
   expect(sheet()!.querySelector('details li')!.textContent).toBe('Themes follow your system.');
+  // A note for some readers follows the changes, out of their list.
+  const apart = feature.querySelector('ul ~ p')!;
+  expect(apart.textContent).toBe('On 1.0? Install it by hand.');
+  // The year once, and again where it changes.
+  expect([...sheet()!.querySelectorAll('time')].map((time) => time.textContent)).toEqual(['Nov 1, 2026', 'Oct 1', 'Dec 30, 2025']);
 });
 
 test('whats-new-short-history', async () => {

@@ -395,7 +395,9 @@ export function diagnosticsFileName(now: Date): string {
 export const DIAGNOSTICS_TEXT = {
   title: 'Export diagnostics',
   close: 'Close diagnostics',
-  intro: 'Review the report below before you save it. frost made it on this computer and never sends it anywhere; attach the saved file to a bug report if you want to.',
+  intro: 'Review the report before you save it. You can attach the saved file to a bug report.',
+  /** Beside Save…, always in view. */
+  neverSent: 'frost made this on this computer and never sends it anywhere.',
   loading: 'Making the report…',
   unavailable: 'The report couldn’t be made.',
   save: 'Save…',

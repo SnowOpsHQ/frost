@@ -152,8 +152,8 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 | **Site Crawl Sheet** | Start form, live-polled runs list, **Site Pages**, and **Site Structure** (uses `HelpSheetFrame`; gated behind legal review). | `crawl/CrawlSheet.tsx`, `SitePages.tsx`, `SiteStructure.tsx` |
 | **AI Answers Sheet** | Ask form, saved answers & citations, watched domain highlighting, engine/retention settings (uses `HelpSheetFrame`; gated behind legal review). | `ai-answers/AiAnswers.tsx`, `AiAnswer.tsx` |
 | **Help: Explore frost** | Interactive local sample audit, also available from the Start View. | `Explore.tsx` |
-| **Help: Keyboard Shortcuts** | Categorized shortcut reference (`HelpSheetFrame`). | `ShortcutsView.tsx` |
-| **Help: About frost** | Runtime versions, update status, automatic checks and actions for the current release. | `AboutView.tsx` |
+| **Help: Keyboard Shortcuts** | Categorized shortcut reference with a filter in its header (`HelpSheetFrame`). | `ShortcutsView.tsx` |
+| **Help: About frost** | Runtime versions (and a way to copy them), what is in this version, update status, automatic checks and actions for the current release, and the ways to Export Diagnostics and Feedback. | `AboutView.tsx` |
 | **Help: What’s New** | Release timeline with the latest highlights and expandable Changelog entries (`HelpSheetFrame`). | `WhatsNewView.tsx` |
 | **Help: Feedback** | Draft general feedback, a bug report or a feature request and review it before opening a public GitHub issue form (`HelpSheetFrame`). | `FeedbackView.tsx` · `feedback.feature.md` |
 | **Help: Export Diagnostics** | Scrubbed local diagnostics preview & manual save (`HelpSheetFrame`). | `DiagnosticsView.tsx` |

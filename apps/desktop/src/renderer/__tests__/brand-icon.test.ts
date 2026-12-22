@@ -7,7 +7,10 @@ import appIcon from '../../../assets/icons/icon.png';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('../ipc', () => ({ actions: { jumpBackIn: async () => ({ mostVisited: [], recent: [] }) } }));
+vi.mock('../ipc', () => ({
+  ipc: { help: { whatsNew: { query: async () => null } } },
+  actions: { jumpBackIn: async () => ({ mostVisited: [], recent: [] }) },
+}));
 vi.mock('../hooks/useUpdate', () => ({
   updateActions: {},
   useUpdateSnapshot: () => ({

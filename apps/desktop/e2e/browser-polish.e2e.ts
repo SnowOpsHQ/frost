@@ -179,9 +179,18 @@ test('explore-sample-audit', async () => {
   const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   try {
     await page.setViewportSize({ width: NARROW_WINDOW.width, height: 800 });
+    // The skipped level shows in the outline and on the page, until "Show headings" is off.
+    const article = page.getByTestId('sample-article');
+    await expect(page.getByTestId('sample-result')).toContainText('Missing level');
+    await expect(article).toContainText('H3, expected H2');
     await page.getByTestId('sample-highlight').click();
-    await expect(page.getByTestId('sample-article')).toContainText('H3');
+    await expect(article).not.toContainText('H3');
+    await page.getByTestId('sample-highlight').click();
+    await expect(article).toContainText('H3, expected H2');
+    expect(await sidewaysScroll(sheet)).toBe(0);
+    expect(await cutText(sheet)).toEqual([]);
     await page.getByTestId('sample-fix').click();
+    await expect(article).not.toContainText('H3');
     await expect(page.getByTestId('sample-outline')).not.toContainText('H3');
     await expect(page.getByTestId('sample-result')).toContainText('in order');
     expect(await sidewaysScroll(sheet)).toBe(0);
@@ -585,7 +594,6 @@ test('explore-return', async () => {
   await palette.fill(EXPLORE_FROST.title);
   await palette.press('Enter');
   await expect(sheet).toBeVisible();
-  await sheet.locator('summary').click();
   await page.getByTestId('explore-privacy').click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId('settings-content')).not.toContainText('Loading…');
@@ -607,13 +615,32 @@ test('help-shortcuts-sheet', async () => {
   const mac = process.platform === 'darwin';
   await expect(sheet.locator('[data-shortcut="command-palette"]')).toContainText(mac ? '⌘K' : 'Ctrl+K');
   await expect(sheet.locator('[data-shortcut="shortcuts"]')).toContainText(mac ? '⌘/' : 'Ctrl+/');
-  await expect(sheet.locator('[data-shortcut="select-tab"]')).toContainText(mac ? '⌘1' : 'Ctrl+1');
-  await expect(sheet.locator('[data-shortcut="select-tab"]')).toContainText(mac ? '⌘8' : 'Ctrl+8');
+  await expect(sheet.locator('[data-shortcut="select-tab"]')).toContainText(mac ? '⌘1to8' : 'Ctrl+1to8');
   // The page area is laid out zero-high while the sheet shows (the tab's view never covers it).
   expect(await page.locator('.page-area').evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
   // Esc closes it.
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
+
+  // The filter, in the narrowest window too; Esc in the field closes the sheet, and it opens unfiltered.
+  await menu('help-shortcuts');
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    await page.setViewportSize({ width: NARROW_WINDOW.width, height: 700 });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(NARROW_WINDOW.width);
+    expect(await sidewaysScroll(sheet)).toBe(0);
+    expect(await cutText(sheet)).toEqual([]);
+    const find = page.getByTestId('shortcuts-find');
+    await find.fill('zoom');
+    await expect(page.getByTestId('shortcuts-group')).toHaveCount(1);
+    await expect(page.getByTestId('shortcut')).toHaveCount(3);
+    await find.fill('no such shortcut');
+    await expect(page.getByTestId('shortcuts-status')).toHaveText(SHORTCUTS_TEXT.none);
+    await find.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  } finally {
+    await page.setViewportSize(before);
+  }
 
   // The palette's "Keyboard shortcuts".
   await chromeCaughtUp();
@@ -682,6 +709,8 @@ test('feedback-entry-and-draft', async () => {
     expect(await sidewaysScroll(sheet)).toBe(0);
     expect(await cutText(sheet)).toEqual([]);
     await sheet.getByText('Edit feedback').click();
+    // Where it goes is stated before the first field, in view.
+    await expect(sheet.getByText('This becomes a public issue on GitHub.')).toBeInViewport();
     expect(await sidewaysScroll(sheet)).toBe(0);
     expect(await cutText(sheet)).toEqual([]);
   } finally {
@@ -702,13 +731,13 @@ test('feedback-review-before-open', async () => {
     const message = sheet.getByRole('textbox', { name: 'What went wrong?' });
     await expect(message).toBeFocused();
     await message.fill('Links disappear after reload');
-    await sheet.locator('summary').click();
+    await sheet.getByRole('button', { name: 'Add steps' }).click();
     const steps = sheet.getByRole('textbox', { name: 'Steps to reproduce' });
     await steps.fill('Start over');
     await steps.clear();
     await expect(steps).toBeFocused({ timeout: 1500 });
     await steps.fill('Open Links, then reload the page.');
-    await sheet.getByLabel('Include app details').check();
+    await sheet.getByRole('switch', { name: 'Include app details' }).click();
     await message.press('ControlOrMeta+Enter');
     const title = sheet.getByLabel('Issue title');
     await expect(title).toHaveValue('[Bug] Links disappear after reload');

@@ -66,16 +66,18 @@ const MAC_ORDER = ['Ctrl', 'Alt', 'Shift', 'Mod'];
 // Phase 11 Task 11 (the keyboard shortcuts screen): the keypad keys in short words.
 const KEY_NAMES: Readonly<Record<string, string>> = { Left: '←', Right: '→', Up: '↑', Down: '↓', NumpadAdd: 'Num +', NumpadSubtract: 'Num −', Numpad0: 'Num 0' };
 
-/** `shortcut` (`Mod+Shift+R`) as this platform shows it: `⇧⌘R` on macOS, `Ctrl+Shift+R` elsewhere. */
-export function shortcutLabel(shortcut: PaletteShortcut, mac: boolean): string {
+/** `shortcut`'s keys as this platform names them, in its order: `⇧`, `⌘`, `R` on macOS, `Ctrl`, `Shift`, `R` elsewhere. */
+export function shortcutParts(shortcut: PaletteShortcut, mac: boolean): string[] {
   const combo = typeof shortcut === 'string' ? shortcut : mac ? shortcut.mac : shortcut.other;
   const parts = combo.split('+');
   // `Mod++` would split into an empty key: the key is whatever follows the last modifier.
   const key = parts.pop() || '+';
   const name = KEY_NAMES[key] ?? key;
-  if (mac) {
-    const mods = MAC_ORDER.filter((m) => parts.includes(m)).map((m) => MAC_MODIFIERS[m]);
-    return `${mods.join('')}${name}`;
-  }
-  return [...parts.map((m) => (m === 'Mod' ? 'Ctrl' : m)), name].join('+');
+  if (mac) return [...MAC_ORDER.filter((m) => parts.includes(m)).map((m) => MAC_MODIFIERS[m]!), name];
+  return [...parts.map((m) => (m === 'Mod' ? 'Ctrl' : m)), name];
+}
+
+/** The same as one label: `⇧⌘R` on macOS, `Ctrl+Shift+R` elsewhere. */
+export function shortcutLabel(shortcut: PaletteShortcut, mac: boolean): string {
+  return shortcutParts(shortcut, mac).join(mac ? '' : '+');
 }
