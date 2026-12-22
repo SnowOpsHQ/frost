@@ -12,6 +12,8 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { SETTINGS_BUTTON } from '@app/specs/account-settings.spec';
 import { BROWSER_MENU_IDS } from '@app/specs/browser-menu.spec';
 import type { TabOverrides } from '@app/specs/render-profile.spec';
+import { BROWSE_PARTITION } from '@app/specs/browser.spec';
+import { STATUS_BAR_FOLD_PX, TAB_AUDIT_MIN_LABEL_PX } from '@app/specs/tabs.spec';
 import { PALETTE_TOO_SHORT_MESSAGE } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { PAGE_MIN_WIDTH } from '@app/specs/seo-sidebar.spec';
@@ -24,6 +26,7 @@ import {
   NOT_THE_REAL_CRAWLER_LABEL,
   PROFILE_FAILED_NOTE,
   RELOAD_TO_APPLY_LABEL,
+  RENDER_CHANGES_PARTLY_APPLIED,
   RENDER_CONTROL_TEXT,
   RENDER_CUSTOM_FIELD_LABELS,
   RENDER_LABEL_MIN_ADDRESS_WIDTH_PX,
@@ -192,7 +195,7 @@ test('render-label-drops-in-a-narrow-address-bar', async () => {
   await windowWidth(1280 + INSET);
   await expect.poll(async () => (await facts()).address).toBeGreaterThanOrEqual(RENDER_LABEL_MIN_ADDRESS_WIDTH_PX);
   await expect(label).toBeVisible();
-  // The window's minimum: the bar is 364px, the label drops (icon and chevron stay), the name is unchanged,
+  // The window's minimum: the bar is 360px, the label drops (icon and chevron stay), the name is unchanged,
   // and the input keeps a usable width. The minimum counts the room the row gives the window's controls
   // (macOS's traffic lights, Windows's caption buttons: title-bar.spec.ts), so the window is resized for real
   // (the overlay follows the window, not an emulated viewport), as tabs.e2e.ts narrowest-window-keeps-the-row-whole.
@@ -202,8 +205,8 @@ test('render-label-drops-in-a-narrow-address-bar', async () => {
   await expect(r.control()).toBeVisible();
   await expect(r.control()).toHaveAccessibleName('Render profile');
   const narrow = await facts();
-  expect(narrow.address).toBe(364);
-  expect(narrow.input).toBeGreaterThanOrEqual(260);
+  expect(narrow.address).toBe(360);
+  expect(narrow.input).toBeGreaterThanOrEqual(220);
   // The control still opens the menu there.
   await r.spyOnPopups();
   await r.control().click();
@@ -421,23 +424,137 @@ test('status-bar-fits-the-narrowest-window', async () => {
   }
   expect(facts.reloadMark?.width).toBeGreaterThan(0);
   expect(facts.reloadMark?.inside).toBe(true);
-  // specs/feedback.feature.md: share the status text's room, keeping the chip in place.
+  // specs/browser-chrome.feature.md, The status bar: the groups fold, whole and apart, and only the chip's text is cut.
   const feedback = page.getByRole('button', { name: 'Send feedback' });
   await expect(feedback).toBeVisible();
-  const layout = await feedback.evaluate((button) => {
-    const text = document.querySelector('.status-text')!.getBoundingClientRect();
-    const gap = button.getBoundingClientRect().left - text.right;
-    const chip = document.querySelector('[data-testid="status-render-profile"]')!;
-    const width = chip.getBoundingClientRect().width;
-    const parent = button.parentNode!;
-    const after = button.nextSibling;
-    button.remove();
-    const without = chip.getBoundingClientRect().width;
-    parent.insertBefore(button, after);
-    return { gap, width, without };
+  await expect(page.getByTestId('status-audit')).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const parts = [...document.querySelectorAll<HTMLElement>('.status-bar .status-group, .status-bar .status-render-profile')].map((el) => ({ el, box: el.getBoundingClientRect() }));
+    return {
+      groups: parts.filter(({ el }) => el.matches('.status-group')).length,
+      gaps: parts.slice(1).map(({ box }, i) => box.left - parts[i]!.box.right),
+      whole: parts.filter(({ el }) => el.matches('.status-group')).every(({ el }) => el.scrollWidth <= el.clientWidth + 0.5),
+    };
   });
-  expect(layout.gap).toBeGreaterThan(0);
-  expect(layout.width).toBeCloseTo(layout.without, 0);
+  // Audit, security, SEO Devtools, zoom, Feedback with the connection.
+  expect(layout.groups).toBe(5);
+  for (const gap of layout.gaps) expect(gap).toBeGreaterThan(0);
+  expect(layout.whole).toBe(true);
+});
+
+/** An https page answered inside the app (nothing reaches the network), with errors and warnings to fix. */
+async function openSecurePage(): Promise<void> {
+  await app.evaluate(({ session }, partition) => {
+    session.fromPartition(partition).protocol.handle('https', () => new Response('<!doctype html><html><head><meta name="robots" content="noindex"></head><body><h2>x</h2></body></html>', { headers: { 'Content-Type': 'text/html' } }));
+  }, BROWSE_PARTITION);
+  await h.go('https://render.frost-e2e.net/a');
+  await expect.poll(async () => (await r.activeTabState()).loading).toBe(false);
+}
+
+test('status-bar-keeps-the-crawler-tag-and-the-connection', async () => {
+  await openSecurePage();
+  await expect(page.getByTestId('status-finding')).toHaveCount(2);
+  const chip = r.chip();
+  const crawler = (name: string) => `${name} · ${NOT_THE_REAL_CRAWLER_LABEL}`;
+  const widths = [NARROW_WINDOW.width, 700, STATUS_BAR_FOLD_PX.words - 1, STATUS_BAR_FOLD_PX.words, STATUS_BAR_FOLD_PX.labels - 1, STATUS_BAR_FOLD_PX.labels];
+  const check = async (width: number, what: string) => {
+    await viewportWidth(width);
+    const facts = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const parts = [...document.querySelectorAll('.status-bar .status-group, .status-bar .status-render-profile')].map((el) => el.getBoundingClientRect());
+      const chip = box('.status-render-profile');
+      return {
+        // How far each part starts after the one before it, and how far the last ends inside the window.
+        gaps: parts.slice(1).map((part, i) => part.left - parts[i]!.right),
+        connection: innerWidth - box('.connection').right,
+        // The chip clips what is inside it: what is still to do, a failure and the pin.
+        marks: [...document.querySelectorAll('.status-render-profile-mark')].map((mark) => chip.right - mark.getBoundingClientRect().right),
+        words: getComputedStyle(document.querySelector('.status-audited')!).display !== 'none',
+        labels: getComputedStyle(document.querySelector('.status-label')!).display !== 'none',
+        text: box('.status-render-profile-text').width,
+      };
+    });
+    const at = `${what} at ${width}`;
+    expect(Math.min(...facts.gaps), `the parts apart, ${at}`).toBeGreaterThan(0);
+    expect(facts.connection, `the connection on screen, ${at}`).toBeGreaterThanOrEqual(0);
+    expect(Math.min(...facts.marks), `the marks whole, ${at}`).toBeGreaterThan(0);
+    // The chip keeps some of its text.
+    expect(facts.text, `the text, ${at}`).toBeGreaterThan(20);
+    expect([facts.words, facts.labels], `the words and the labels, ${at}`).toEqual([width >= STATUS_BAR_FOLD_PX.words, width >= STATUS_BAR_FOLD_PX.labels]);
+  };
+  // Three changes are counted: the crawler and its tag are in the chip's name and its tooltip.
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone', pin: true });
+  await r.setOverrides({ cookies: true });
+  await expect(chip).toContainText('3 render changes');
+  await expect(page.getByTestId('render-reload-mark')).toBeVisible();
+  for (const width of widths) {
+    await check(width, 'three changes');
+    await expect(chip).toHaveAccessibleName(new RegExp(crawler('Googlebot smartphone')));
+    await expect(chip).toHaveAttribute('title', new RegExp(`Googlebot smartphone[\\s\\S]*${NOT_THE_REAL_CRAWLER_LABEL}`));
+  }
+  // The longest marks a chip can have: a part that was not applied, a reload to do, and the pin.
+  await page.evaluate((label) => {
+    const mark = document.createElement('span');
+    mark.className = 'status-render-profile-mark';
+    mark.id = 'e2e-mark';
+    mark.textContent = `· ${label}`;
+    document.querySelector('.status-render-profile-text')!.after(mark);
+  }, RENDER_CHANGES_PARTLY_APPLIED);
+  for (const width of widths) await check(width, 'the longest marks');
+  await page.evaluate(() => document.getElementById('e2e-mark')!.remove());
+  // A lone crawler is named with its tag, which its text says itself.
+  await r.setOverrides({ cookies: false });
+  await r.applyProfile({ device: 'none' });
+  await expect(chip.locator('.status-render-profile-text')).toHaveText(crawler('Googlebot smartphone'));
+  for (const width of widths) {
+    await check(width, 'a lone crawler');
+    await expect(chip).toHaveAccessibleName(new RegExp(crawler('Googlebot smartphone')));
+  }
+});
+
+test('tab-audit-result-gives-way-to-the-badges', async () => {
+  await openPage('/a');
+  await r.applyProfile({ device: 'none', userAgent: 'googlebot-smartphone' });
+  await expect(h.activeTab().getByTestId('tab-render-profile')).toBeVisible();
+  await expect(h.activeTab().locator('.tab-audit-count')).toBeVisible();
+  // Every badge set, from the active tab's minimum to its preferred width. (The location badge as
+  // TabStrip draws it: a real one needs a proxy, location.e2e.ts.)
+  const seen = await h.activeTab().evaluate((main) => {
+    const tab = main.closest<HTMLElement>('.tab')!;
+    const audit = main.querySelector<HTMLElement>('.tab-audit')!;
+    const count = main.querySelector<HTMLElement>('.tab-audit-count')!;
+    const profile = main.querySelector<HTMLElement>('.tab-profile')!;
+    const location = document.createElement('span');
+    location.className = 'tab-location';
+    location.textContent = 'Los Angeles';
+    count.textContent = '12';
+    const out: { badges: string; width: number; shown: string[]; over: number; label: number }[] = [];
+    for (const badges of ['none', 'profile', 'location', 'both']) {
+      profile.style.setProperty('display', badges === 'profile' || badges === 'both' ? 'grid' : 'none');
+      if (badges === 'location' || badges === 'both') profile.before(location);
+      for (let width = 122; width <= 224; width += 1) {
+        tab.style.setProperty('flex', `0 0 ${width}px`);
+        const clip = audit.getBoundingClientRect();
+        // What of the result is drawn: a part inside the result's own box, which clips the rest.
+        const drawn = [audit.querySelector('.status-mark')!, count].map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0 && (getComputedStyle(audit).overflowY === 'visible' || box.top < clip.bottom));
+        out.push({
+          badges,
+          width,
+          shown: ['mark', 'number'].slice(0, drawn.length),
+          over: Math.max(-1, ...drawn.map((box) => Math.max(box.right - tab.querySelector('.tab-close')!.getBoundingClientRect().left, getComputedStyle(audit).overflowY === 'visible' ? -1 : box.right - clip.right - 0.5))),
+          label: main.querySelector('.tab-label')!.getBoundingClientRect().width,
+        });
+      }
+    }
+    return out;
+  });
+  // Never over the close button, never cut, and never at the cost of the tab's name.
+  expect(seen.filter((at) => at.over > 0)).toEqual([]);
+  expect(seen.filter((at) => at.shown.length > 0 && at.label < TAB_AUDIT_MIN_LABEL_PX - 0.5)).toEqual([]);
+  // At its preferred width a tab with either badge still shows the whole result; the number goes before the mark.
+  const at = (badges: string, width: number) => seen.find((one) => one.badges === badges && one.width === width)!.shown;
+  for (const badges of ['none', 'profile', 'location']) expect(at(badges, 224), badges).toEqual(['mark', 'number']);
+  expect(at('location', 165)).toEqual([]);
 });
 
 test('notes-open-rule-across-a-tab-switch', async () => {

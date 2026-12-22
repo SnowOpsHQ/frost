@@ -675,10 +675,11 @@ export const RENDER_CONTROL_TEXT = 'Render' as const;
 
 /**
  * The address bar's width (CSS px) below which the control's visible label drops and only its icon and
- * chevron stay (a container query on the address bar). With the label the input keeps at least 336px
+ * chevron stay (a container query on the address bar). With the label the input keeps at least 335px
  * there, a typical origin and a path as long; below it the label's room is the URL's. At the window's
- * minimum (`CHROME_MIN_CONTENT_WIDTH_PX`) the address bar is 364px, so the label is dropped and the input
- * keeps 268px; from a 780px window up (the chrome row's fixed 300 plus this) the label shows.
+ * minimum (`CHROME_MIN_CONTENT_WIDTH_PX`) the address bar is 360px, so the label is dropped and the input
+ * keeps 221px beside the page's audit result; from a 784px window up (the chrome row's fixed 304 plus
+ * this) the label shows.
  */
 export const RENDER_LABEL_MIN_ADDRESS_WIDTH_PX = 480;
 

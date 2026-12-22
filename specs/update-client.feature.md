@@ -248,7 +248,8 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   Failed (`UPDATE_ERROR_STEPS`) and the ones after it stay to do; any other error has no track. Every
   state is said in words, never by colour alone.
 - **Scenario: update-notice-release-notes** — with signed notes, Release notes opens About frost with
-  them unfolded (plain text there, as before). No notes, no button.
+  them unfolded (plain text there, as before) and in view, also where Updates is below the version card in a
+  narrow window (e2e `update-available-download-verify-show`). No notes, no button.
 - **Scenario: update-notice-live-page** — keep controls clear of the native Page Card. If a live
   page leaves no room beside the SEO Rail, show the labelled Update button there. Activating it
   opens the SEO Sheet to make room, like More Panels. If the open SEO Sheet is still too narrow,

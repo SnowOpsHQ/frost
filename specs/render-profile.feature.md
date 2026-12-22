@@ -105,7 +105,7 @@ the procedures' inputs, `TabRenderProfileSchema`). Phase 2.5 Task 1. Each line m
 - The overridden state is always visible: the tab shows a badge (with the profile in its tooltip and
   accessible name, then " · Reload to apply" while the tab needs a reload or " · not applied" when the
   profile failed, failed first, as its edge says: dashed or solid, `design-tokens.feature.md`), the
-  status bar a chip with the profile and "Reload to apply" (and the crawler tag), and the address
+  status bar a chip that names or counts the changes, with "Reload to apply" (below), and the address
   bar's render control is "on" (below). Main lays the tab's view out in the page area (`fitRenderViewport`): with no device it fills
   the area as an unprofiled view does, with a device preset it keeps `DEVICE_FIT_INSET` round it, and
   main sends the device's emulated viewport again when the area changes size. With a device preset the
@@ -144,8 +144,9 @@ for the control to sit where the reference's "Location ▾" does.
   `pin-and-name-follow-pinned`, `control-dom-states`)
 - **The label drops in a narrow bar.** Below `RENDER_LABEL_MIN_ADDRESS_WIDTH_PX` of address bar (a
   container query on `.address`) the label is hidden and the icon and chevron stay; the name is
-  unchanged. So at the window's minimum (664px, the bar 364px) the input keeps 268px, and with the
-  label dropped the address bar's fixed part is 96px (`ADDRESS_MIN_WIDTH_PX` counts it).
+  unchanged. The audit result and "Not secure" fold at the same width (`tabs.feature.md`, The audit
+  result). So at the window's minimum (664px, the bar 360px) the text keeps 221px, and with all three
+  folded the address bar's fixed part is 139px (`ADDRESS_MIN_WIDTH_PX` counts it).
   (`render-control-sizes-are-the-stylesheets`, `address-minimum-counts-the-control`, e2e
   `render-label-drops-in-a-narrow-address-bar`)
 - **Announced apart.** Crawler and failure text is said by a visually hidden `role="status"` span
@@ -165,18 +166,19 @@ for the control to sit where the reference's "Location ▾" does.
   "· some not applied" when only the profile or only the overrides did (drawn danger), "· Reload to
   apply" while the page on screen predates the profile. Its title is the whole of it: the render
   control's name (every change, "(pinned to this site)", "Reload to apply", "not applied"), then, on lines
-  of their own, the crawler tag and the overrides' failure. (`status-chip-names-one-and-counts-more`)
+  of their own, the crawler tag and the overrides' failure. Behind a count, a crawler and its tag are still in
+  the chip's accessible name ("3 render changes, Googlebot smartphone · Not the real crawler …").
+  (`status-chip-names-one-and-counts-more`, e2e `status-bar-keeps-the-crawler-tag-and-the-connection`)
 - **What is still to do never truncates** (`render-reload-mark` for "· Reload to apply"), so a narrow
   window still shows that a reload is needed; nor does the pin mark (`render-pin-mark`, text ", Pinned to
   this site") while `pinned`.
 - **It toggles the notes row**: a button with `aria-expanded` and `aria-controls="render-notes"`. In HTML
   fullscreen, where the row is not rendered, it is plain text, which has no hover.
   (`status-chip-toggles-the-notes-row`, e2e `crawler-tag-is-in-the-notes-row`)
-- **Never wider than the window.** The status bar's chips shrink with an ellipsis (their text, never
-  the suffix or the pin mark; a chip squeezed under those clips them at its own edge, never over its
-  neighbour) and nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at
-  the window's minimum, before a reload, "3 render changes · Reload to apply" fits whole, and the workspace
-  ends at the window's edge. (`status-chips-shrink-and-never-widen-the-chrome`,
+- **Never wider than the window.** The status bar's chip shrinks with an ellipsis (its text, never the
+  suffix or the pin mark: the bar's groups fold to leave room for those, `STATUS_BAR_FOLD_PX`) and
+  nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at the window's minimum, before a reload, "3 render changes · Reload to apply" is whole beside the folded
+  groups, and the workspace ends at the window's edge. (`status-chips-shrink-and-never-widen-the-chrome`,
   e2e `status-bar-fits-the-narrowest-window`)
 
 ## The notes row

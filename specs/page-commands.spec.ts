@@ -51,27 +51,27 @@ export const UNRESERVED_PAGE_SHORTCUTS = {
  * Chromium's host zoom map (which Electron's `setZoomFactor` uses) applies a tab's zoom to every
  * tab on the same host, now and on later visits, like Chrome (Electron persists it in the browse
  * partition's preferences: a known limit, `page-commands.feature.md`). The status bar shows the
- * active tab's zoom as a percentage while it is not 100 % (`TabState.zoom`).
+ * active tab's zoom as a percentage, between a button for each direction (`TabState.zoom`).
  */
 export const ZOOM_FACTORS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5] as const;
 export const DEFAULT_ZOOM = 1;
+/** Within this of a factor counts as that factor, for a step and at either end (Chromium hands back a float: 4.999999999999999). */
+export const ZOOM_TOLERANCE = 1e-3;
 
 export type ZoomDirection = 'in' | 'out' | 'reset';
-
-/** Within this of a factor counts as that factor (Chromium hands back a float). */
-export const ZOOM_EPSILON = 1e-3;
 
 /**
  * The zoom factor after one step from `factor`: the next `ZOOM_FACTORS` entry above (`in`) or
  * below (`out`) it, clamped to the first and last entries; `reset` (or a factor that is not a
- * finite number) is `DEFAULT_ZOOM`. Main zooms by it and the command palette previews it.
+ * finite number) is `DEFAULT_ZOOM`. Main zooms by it, the command
+ * palette previews it, and a direction it does not move in is unavailable in the status bar.
  */
 export function stepZoom(factor: number, direction: ZoomDirection): number {
   if (direction === 'reset' || !Number.isFinite(factor)) return DEFAULT_ZOOM;
   const first = ZOOM_FACTORS[0];
   const last = ZOOM_FACTORS[ZOOM_FACTORS.length - 1]!;
-  if (direction === 'in') return ZOOM_FACTORS.find((step) => step > factor + ZOOM_EPSILON) ?? Math.max(first, Math.min(last, factor));
-  return [...ZOOM_FACTORS].reverse().find((step) => step < factor - ZOOM_EPSILON) ?? Math.max(first, Math.min(last, factor));
+  if (direction === 'in') return ZOOM_FACTORS.find((step) => step > factor + ZOOM_TOLERANCE) ?? Math.max(first, Math.min(last, factor));
+  return [...ZOOM_FACTORS].reverse().find((step) => step < factor - ZOOM_TOLERANCE) ?? Math.max(first, Math.min(last, factor));
 }
 
 /** Fixed labels of the page context menu (frost's own strings, never page text). */

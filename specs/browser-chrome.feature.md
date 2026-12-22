@@ -12,11 +12,39 @@ toolbar's toggles), the bands under it, the page sheet (`workspace-layout.featur
 the page header with the tab strip and new tab, `tabs.feature.md`, The page header, and the render
 notes row while open, over the
 **page area**), and a slim
-Status Bar with a Feedback button (`feedback.feature.md`, icon only below 700px) and the IPC connection indicator
-(`data-testid="ping"`, Phase 0). The active tab's `WebContentsView` is attached to the window's
+Status Bar (below). The active tab's `WebContentsView` is attached to the window's
 `contentView` exactly over the page area. An empty tab has no visible view: the page area shows
 frost's start view (the wordmark and a search field, `browser-polish.feature.md`, New-tab page) and the
 address bar is focused.
+
+## The status bar
+Surface polish, row 3. One `--h-status` bar of `--h-badge` pills on `--bg-sheet`, a hairline between the
+items of one pill. In DOM, Tab and visual order (`renderer/__tests__/status-bar.test.ts`):
+- **The page.** While the active tab has an audit summary: its errors and its warnings to fix, each a button
+  with the SEO Rail's mark that opens Overview (a zero is left out; "Nothing to fix" with a pass mark when
+  both are zero), then "Audited 9:53 AM" with a turning arrow: a button that runs the audit again,
+  unavailable (`aria-disabled`) until main has taken the request. Then "Not secure" or "Secure connection"
+  for a web page. The host is no longer repeated here: the Address Bar holds it.
+- **A message in its place.** A notice, "This page isn’t responding", loading, a crash or a failed load
+  replace the page's pills with text while they last; an empty tab says "Ready".
+- **The render chip** (`render-profile.feature.md`), the only shrinking item, takes what is left.
+- **SEO Devtools**: pressed while the SEO Devtools Drawer is open (`devtools.feature.md`); it opens and
+  closes it, as the palette's action does.
+- **Zoom** (`page-commands.feature.md`), for a page only.
+- **Feedback** (`feedback.feature.md`) and the IPC connection indicator (`data-testid="ping"`, Phase 0)
+  share the last pill, in the corner.
+- **Narrow** (`STATUS_BAR_FOLD_PX`). Under 1200px of chrome the labels of SEO Devtools, Feedback and "Connected" drop to their
+  icons ("Connecting…" and "Disconnected" stay in words); under 1000px a finding keeps its mark and number,
+  the audit its arrow and the connection's security its icon. Names and tooltips never change. So whatever
+  the Render Chip says, its "Reload to apply", its failure and its pin are whole, a crawler and its tag are in
+  its accessible name and tooltip, and the connection indicator is on screen from `NARROW_WINDOW` up (e2e `status-bar-keeps-the-crawler-tag-and-the-connection`, `render-control.e2e.ts`).
+- **Scenario: status-bar-page-group** — the counts and marks, the pass, no pill without a summary; a click
+  on a finding asks for Overview; the arrow runs the audit once until main answers.
+- **Scenario: status-bar-messages** — each message replaces the page's pills; an empty tab says "Ready" and
+  has no zoom.
+- **Scenario: status-bar-devtools-switch** — `aria-pressed` follows the drawer; a click asks it to toggle.
+- **Scenario: status-bar-zoom-steps** — the value, the two commands, each unavailable at its end (where `stepZoom` moves
+  no further, within `ZOOM_TOLERANCE`).
 
 ## Tab view factory — `createTabView()` (`apps/desktop/src/main/browser/__tests__/tab-view.test.ts`)
 `window.ts` is on the Semgrep `webcontents-factory` allowlist; prefs are literals there so

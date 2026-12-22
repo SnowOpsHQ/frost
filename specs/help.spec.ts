@@ -135,48 +135,18 @@ export interface KeyboardShortcut {
 export interface KeyboardShortcutGroup {
   readonly id: string;
   readonly label: string;
+  /** Said under the group. */
+  readonly note?: string;
   readonly shortcuts: readonly KeyboardShortcut[];
 }
 
 /**
- * Every shortcut frost's application menu sets, in groups, in the order the screen shows them. Hidden
- * alternates (F5, the keypad's +, Ctrl+Tab on macOS) are listed with their item. The standard editing
- * keys (undo, copy, paste …) and the operating system's own window keys are not frost's and are left out.
+ * Every shortcut frost's application menu sets, grouped by the job they do, in the order the screen
+ * shows them (frost's own first). Hidden alternates (F5, the keypad's +, Ctrl+Tab on macOS) are listed
+ * with their item. The standard editing keys (undo, copy, paste …) and the operating system's own
+ * window keys are not frost's and are left out.
  */
 export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcutGroup[] = [
-  {
-    id: 'tabs',
-    label: 'Tabs and windows',
-    shortcuts: [
-      { id: 'new-tab', label: 'New tab', keys: RESERVED_TAB_SHORTCUTS['new-tab'] },
-      { id: 'reopen-closed-tab', label: 'Reopen the last closed tab', keys: [REOPEN_TAB_SHORTCUT] },
-      { id: 'close-tab', label: 'Close tab', keys: RESERVED_TAB_SHORTCUTS['close-tab'] },
-      { id: 'next-tab', label: 'Next tab', keys: RESERVED_TAB_SHORTCUTS['next-tab'] },
-      { id: 'previous-tab', label: 'Previous tab', keys: RESERVED_TAB_SHORTCUTS['previous-tab'] },
-      { id: 'select-tab', label: 'Go to tab 1 to 8', keys: RESERVED_TAB_SHORTCUTS['select-tab'], display: 'range' },
-      { id: 'select-last-tab', label: 'Go to the last tab', keys: RESERVED_TAB_SHORTCUTS['select-last-tab'] },
-      { id: 'close-window', label: 'Close window', keys: WINDOW_SHORTCUTS['close-window'] },
-      { id: 'quit', label: 'Quit frost', keys: WINDOW_SHORTCUTS.quit },
-    ],
-  },
-  {
-    id: 'page',
-    label: 'Page',
-    shortcuts: [
-      { id: 'focus-address-bar', label: 'Go to the address bar', keys: RESERVED_TAB_SHORTCUTS['focus-address-bar'] },
-      { id: 'reload', label: 'Reload', keys: RESERVED_PAGE_SHORTCUTS.reload },
-      { id: 'hard-reload', label: 'Reload without the cache', keys: RESERVED_PAGE_SHORTCUTS['hard-reload'] },
-      { id: 'stop', label: 'Stop loading', keys: UNRESERVED_PAGE_SHORTCUTS.stop },
-      { id: 'back', label: 'Back', keys: [...RESERVED_PAGE_SHORTCUTS.back, ...UNRESERVED_PAGE_SHORTCUTS.back] },
-      { id: 'forward', label: 'Forward', keys: [...RESERVED_PAGE_SHORTCUTS.forward, ...UNRESERVED_PAGE_SHORTCUTS.forward] },
-      { id: 'zoom-in', label: 'Zoom in', keys: RESERVED_PAGE_SHORTCUTS['zoom-in'] },
-      { id: 'zoom-out', label: 'Zoom out', keys: RESERVED_PAGE_SHORTCUTS['zoom-out'] },
-      { id: 'zoom-reset', label: 'Actual size', keys: RESERVED_PAGE_SHORTCUTS['zoom-reset'] },
-      { id: 'find', label: 'Find in page', keys: [FIND_SHORTCUT] },
-      { id: 'find-next', label: 'Next match', keys: [FIND_STEP_SHORTCUTS.next] },
-      { id: 'find-previous', label: 'Previous match', keys: [FIND_STEP_SHORTCUTS.previous] },
-    ],
-  },
   {
     id: 'frost',
     label: 'frost',
@@ -189,15 +159,72 @@ export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcutGroup[] = [
       { id: 'shortcuts', label: 'Keyboard shortcuts', keys: [SHORTCUTS_SHORTCUT] },
     ],
   },
+  {
+    id: 'tabs',
+    label: 'Tabs',
+    shortcuts: [
+      { id: 'new-tab', label: 'New tab', keys: RESERVED_TAB_SHORTCUTS['new-tab'] },
+      { id: 'reopen-closed-tab', label: 'Reopen the last closed tab', keys: [REOPEN_TAB_SHORTCUT] },
+      { id: 'close-tab', label: 'Close tab', keys: RESERVED_TAB_SHORTCUTS['close-tab'] },
+      { id: 'next-tab', label: 'Next tab', keys: RESERVED_TAB_SHORTCUTS['next-tab'] },
+      { id: 'previous-tab', label: 'Previous tab', keys: RESERVED_TAB_SHORTCUTS['previous-tab'] },
+      { id: 'select-tab', label: 'Go to tab 1 to 8', keys: RESERVED_TAB_SHORTCUTS['select-tab'], display: 'range' },
+      { id: 'select-last-tab', label: 'Go to the last tab', keys: RESERVED_TAB_SHORTCUTS['select-last-tab'] },
+    ],
+  },
+  {
+    id: 'window',
+    label: 'Window',
+    shortcuts: [
+      { id: 'close-window', label: 'Close window', keys: WINDOW_SHORTCUTS['close-window'] },
+      { id: 'quit', label: 'Quit frost', keys: WINDOW_SHORTCUTS.quit },
+    ],
+  },
+  {
+    id: 'page',
+    label: 'Page',
+    note: 'Shortcuts that act on the page work while the page or the address bar has focus.',
+    shortcuts: [
+      { id: 'focus-address-bar', label: 'Go to the address bar', keys: RESERVED_TAB_SHORTCUTS['focus-address-bar'] },
+      { id: 'reload', label: 'Reload', keys: RESERVED_PAGE_SHORTCUTS.reload },
+      { id: 'hard-reload', label: 'Reload without the cache', keys: RESERVED_PAGE_SHORTCUTS['hard-reload'] },
+      { id: 'stop', label: 'Stop loading', keys: UNRESERVED_PAGE_SHORTCUTS.stop },
+      { id: 'back', label: 'Back', keys: [...RESERVED_PAGE_SHORTCUTS.back, ...UNRESERVED_PAGE_SHORTCUTS.back] },
+      { id: 'forward', label: 'Forward', keys: [...RESERVED_PAGE_SHORTCUTS.forward, ...UNRESERVED_PAGE_SHORTCUTS.forward] },
+    ],
+  },
+  {
+    id: 'zoom',
+    label: 'Zoom',
+    shortcuts: [
+      { id: 'zoom-in', label: 'Zoom in', keys: RESERVED_PAGE_SHORTCUTS['zoom-in'] },
+      { id: 'zoom-out', label: 'Zoom out', keys: RESERVED_PAGE_SHORTCUTS['zoom-out'] },
+      { id: 'zoom-reset', label: 'Actual size', keys: RESERVED_PAGE_SHORTCUTS['zoom-reset'] },
+    ],
+  },
+  {
+    id: 'find',
+    label: 'Find in page',
+    shortcuts: [
+      { id: 'find', label: 'Find in page', keys: [FIND_SHORTCUT] },
+      { id: 'find-next', label: 'Next match', keys: [FIND_STEP_SHORTCUTS.next] },
+      { id: 'find-previous', label: 'Previous match', keys: [FIND_STEP_SHORTCUTS.previous] },
+    ],
+  },
 ];
 
 /** The screen's heading and its fixed words. */
 export const SHORTCUTS_TEXT = {
   title: 'Keyboard shortcuts',
   close: 'Close keyboard shortcuts',
-  /** Between two keys of one shortcut. */
+  /** Before a shortcut's other keys, under its label. */
+  also: 'Also',
+  /** Between two of those keys. */
   or: 'or',
-  note: 'Shortcuts that act on the page work while the page or the address bar has focus.',
+  /** Between a range's first and last key. */
+  to: 'to',
+  find: 'Find a shortcut',
+  none: 'No shortcuts match.',
 } as const;
 
 // ---- The Help menu --------------------------------------------------------------------------------
@@ -313,6 +340,16 @@ export const WHATS_NEW_TEXT = {
   releaseLink: 'View on GitHub',
   empty: 'No release notes are bundled with this build.',
   unavailable: 'Couldn’t load release notes. Reopen What’s New to try again.',
+} as const;
+
+/** About frost: the version card and what the running version changed (help.feature.md). */
+export const ABOUT_TEXT = {
+  copy: 'Copy version details',
+  copied: 'Copied.',
+  copyFailed: 'Couldn’t copy. Try again.',
+  inThisVersion: 'In this version',
+  everything: 'Everything new in this version',
+  help: 'Something not working? Diagnostics are made on this computer and never sent.',
 } as const;
 
 /** The optional first audit invitation and the local practice page (help.feature.md). */

@@ -6,12 +6,12 @@
       "title": "Chromium security update and faster audits",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.11",
       "items": [
-        { "icon": "verified", "lead": "Electron 45.8.2", "text": "updates frost to Chromium 156.0.8078.159 with critical security fixes. Check for updates in Help → About frost and restart to apply the update." },
-        { "icon": "overview", "lead": "Your first SEO score", "text": "appears sooner after a page loads. If the page adds content later, select Audit to check it again." },
-        { "icon": "images", "lead": "Links and Images", "text": "open faster on large pages. You can expand a link without waiting for the rest of the list to refresh." },
-        { "icon": "overview", "lead": "Site Crawl", "text": "spends less time checking pages that share the same robots.txt rules." },
-        { "icon": "verified", "lead": "The Update Notice", "text": "now opens beside the SEO Rail, above App Settings. You can dismiss it and reopen it from the Update button." },
-        { "icon": "verified", "lead": "On alpha.3 or earlier?", "text": "Install alpha.11 manually to get automatic update checks." }
+        { "lead": "Electron 45.8.2", "text": "updates frost to Chromium 156.0.8078.159 with critical security fixes. Check for updates in Help → About frost and restart to apply the update." },
+        { "lead": "Your first SEO score", "text": "appears sooner after a page loads. If the page adds content later, select Audit to check it again." },
+        { "lead": "Links and Images", "text": "open faster on large pages. You can expand a link without waiting for the rest of the list to refresh." },
+        { "lead": "Site Crawl", "text": "spends less time checking pages that share the same robots.txt rules." },
+        { "lead": "The Update Notice", "text": "now opens beside the SEO Rail, above App Settings. You can dismiss it and reopen it from the Update button." },
+        { "lead": "On alpha.3 or earlier?", "text": "Install alpha.11 manually to get automatic update checks.", "note": true }
       ]
     },
     {
@@ -20,9 +20,9 @@
       "title": "Chromium security update",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.9",
       "items": [
-        { "icon": "verified", "lead": "Electron 45.8.1", "text": "updates frost to Chromium 156.0.8078.157 with security fixes for browsing the web. It also includes Node.js 24.24.0." },
-        { "icon": "overview", "lead": "Open Help → About frost", "text": "to check your version. If you’re on an older alpha, install this security update and restart frost as soon as you can." },
-        { "icon": "verified", "lead": "On alpha.3 or earlier?", "text": "Install alpha.9 manually to get automatic update checks." }
+        { "lead": "Electron 45.8.1", "text": "updates frost to Chromium 156.0.8078.157 with security fixes for browsing the web. It also includes Node.js 24.24.0." },
+        { "lead": "Open Help → About frost", "text": "to check your version. If you’re on an older alpha, install this security update and restart frost as soon as you can." },
+        { "lead": "On alpha.3 or earlier?", "text": "Install alpha.9 manually to get automatic update checks.", "note": true }
       ]
     },
     {
@@ -31,12 +31,12 @@
       "title": "Image previews and a simpler Workspace",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.8",
       "items": [
-        { "icon": "images", "lead": "Select a thumbnail in Images", "text": "to see a larger preview without leaving the page. Press Escape to return to the list." },
-        { "icon": "images", "lead": "Social", "text": "now shows the page’s Open Graph and Twitter images when available. Tabs show site icons, too." },
-        { "icon": "overview", "lead": "Image-only H1s", "text": "now count as headings. Overview and On-Page identify the image and show its alt text when available." },
-        { "icon": "theme", "lead": "The SEO Sheet and Agent Panel", "text": "start closed, even when frost restores your tabs. The simpler Tab Strip and smoother transitions respect your reduced motion preference." },
-        { "icon": "overview", "lead": "Find the SEO Sheet toggle and Projects", "text": "to the left of Back in the Chrome Row. App Settings is at the bottom of the SEO Rail." },
-        { "icon": "verified", "lead": "On alpha.3 or earlier?", "text": "Install alpha.8 manually to get automatic update checks." }
+        { "lead": "Select a thumbnail in Images", "text": "to see a larger preview without leaving the page. Press Escape to return to the list." },
+        { "lead": "Social", "text": "now shows the page’s Open Graph and Twitter images when available. Tabs show site icons, too." },
+        { "lead": "Image-only H1s", "text": "now count as headings. Overview and On-Page identify the image and show its alt text when available." },
+        { "lead": "The SEO Sheet and Agent Panel", "text": "start closed, even when frost restores your tabs. The simpler Tab Strip and smoother transitions respect your reduced motion preference." },
+        { "lead": "Find the SEO Sheet toggle and Projects", "text": "to the left of Back in the Chrome Row. App Settings is at the bottom of the SEO Rail." },
+        { "lead": "On alpha.3 or earlier?", "text": "Install alpha.8 manually to get automatic update checks.", "note": true }
       ]
     },
     {
@@ -45,9 +45,9 @@
       "title": "Mac icon and Linux startup fixes",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.7",
       "items": [
-        { "icon": "images", "lead": "On Mac,", "text": "the frost icon now appears clearly at small sizes in Finder, where it could look like colorful static." },
-        { "icon": "overview", "lead": "On Linux,", "text": "starting frost no longer prints a warning about too many quit listeners. Your tabs still reopen after you quit." },
-        { "icon": "verified", "lead": "On alpha.3 or earlier?", "text": "Install alpha.7 manually to get automatic update checks." }
+        { "lead": "On Mac,", "text": "the frost icon now appears clearly at small sizes in Finder, where it could look like colorful static." },
+        { "lead": "On Linux,", "text": "starting frost no longer prints a warning about too many quit listeners. Your tabs still reopen after you quit." },
+        { "lead": "On alpha.3 or earlier?", "text": "Install alpha.7 manually to get automatic update checks.", "note": true }
       ]
     },
     {
@@ -56,9 +56,9 @@
       "title": "Find the Windows installer in File Explorer",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.6",
       "items": [
-        { "icon": "verified", "lead": "Show file", "text": "highlights the verified installer in File Explorer when you update from the portable Windows ZIP build of alpha.6 or later. You decide when to run it." },
-        { "icon": "overview", "lead": "Updating from alpha.4 or alpha.5 on Windows?", "text": "If Show file opens the folder without highlighting the installer, look for frost-0.1.0-alpha.6-win32-x64.exe." },
-        { "icon": "verified", "lead": "On alpha.3 or earlier?", "text": "Install alpha.6 manually to get automatic update checks." }
+        { "lead": "Show file", "text": "highlights the verified installer in File Explorer when you update from the portable Windows ZIP build of alpha.6 or later. You decide when to run it." },
+        { "lead": "Updating from alpha.4 or alpha.5 on Windows?", "text": "If Show file opens the folder without highlighting the installer, look for frost-0.1.0-alpha.6-win32-x64.exe.", "note": true },
+        { "lead": "On alpha.3 or earlier?", "text": "Install alpha.6 manually to get automatic update checks.", "note": true }
       ]
     },
     {
@@ -67,9 +67,9 @@
       "title": "Linux AppImage restart fix",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.5",
       "items": [
-        { "icon": "verified", "lead": "Restart to update", "text": "now reopens the updated Linux AppImage and restores your tabs when you update from alpha.5 or later." },
-        { "icon": "overview", "lead": "Updating from alpha.4 on Linux?", "text": "If frost closes without reopening, launch the same AppImage once. Check the installed version in Help → About frost." },
-        { "icon": "verified", "lead": "On alpha.3 or earlier?", "text": "Install alpha.5 manually to get automatic update checks." }
+        { "lead": "Restart to update", "text": "now reopens the updated Linux AppImage and restores your tabs when you update from alpha.5 or later." },
+        { "lead": "Updating from alpha.4 on Linux?", "text": "If frost closes without reopening, launch the same AppImage once. Check the installed version in Help → About frost.", "note": true },
+        { "lead": "On alpha.3 or earlier?", "text": "Install alpha.5 manually to get automatic update checks.", "note": true }
       ]
     },
     {
@@ -78,10 +78,10 @@
       "title": "Automatic update checks and a newer Chromium",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.4",
       "items": [
-        { "icon": "verified", "lead": "Upgrading from alpha.3 or earlier?", "text": "Install alpha.4 manually. From this version onward, frost checks for updates automatically and verifies each download." },
-        { "icon": "overview", "lead": "Help → About frost", "text": "shows your browser and engine versions. Check for updates here or turn automatic checks off." },
-        { "icon": "verified", "lead": "Restart when you’re ready.", "text": "Installed Mac and Windows apps and writable Linux AppImages can prepare updates in the background. Debian and portable Windows users install updates by hand." },
-        { "icon": "theme", "lead": "Chromium 156.0.8078.129", "text": "ships with frost through Electron 45.7.0." }
+        { "lead": "Upgrading from alpha.3 or earlier?", "text": "Install alpha.4 manually. From this version onward, frost checks for updates automatically and verifies each download." },
+        { "lead": "Help → About frost", "text": "shows your browser and engine versions. Check for updates here or turn automatic checks off." },
+        { "lead": "Restart when you’re ready.", "text": "Installed Mac and Windows apps and writable Linux AppImages can prepare updates in the background. Debian and portable Windows users install updates by hand." },
+        { "lead": "Chromium 156.0.8078.129", "text": "ships with frost through Electron 45.7.0." }
       ]
     },
     {
@@ -90,11 +90,11 @@
       "title": "A clearer SEO Sheet and a hands-on sample audit",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.3",
       "items": [
-        { "icon": "overview", "lead": "Overview", "text": "keeps fixes in view and groups optional notices below them. Jump straight to the affected image from a finding." },
-        { "icon": "images", "lead": "Images and Links", "text": "let you filter by selecting a count. Copy an image URL from its row or export just the links in view." },
-        { "icon": "verified", "lead": "Explore frost", "text": "includes a sample article. Fix a skipped heading level and check the result without changing your page." },
-        { "icon": "theme", "lead": "Agent Chat", "text": "can use Claude Code, Antigravity or Pi installed on your computer. Choose a program in Agent Settings." },
-        { "icon": "overview", "lead": "Feedback", "text": "shows you the exact bug report or feature request before you open it on GitHub." }
+        { "lead": "Overview", "text": "keeps fixes in view and groups optional notices below them. Jump straight to the affected image from a finding." },
+        { "lead": "Images and Links", "text": "let you filter by selecting a count. Copy an image URL from its row or export just the links in view." },
+        { "lead": "Explore frost", "text": "includes a sample article. Fix a skipped heading level and check the result without changing your page." },
+        { "lead": "Agent Chat", "text": "can use Claude Code, Antigravity or Pi installed on your computer. Choose a program in Agent Settings." },
+        { "lead": "Feedback", "text": "shows you the exact bug report or feature request before you open it on GitHub." }
       ]
     },
     {
@@ -103,10 +103,10 @@
       "title": "Prioritized SEO findings, themes and signed Mac downloads",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.2",
       "items": [
-        { "icon": "overview", "lead": "Overview", "text": "ranks findings by impact. Expand one for evidence and a suggested fix." },
-        { "icon": "images", "lead": "Back to findings", "text": "returns you to your spot after you inspect an image." },
-        { "icon": "theme", "lead": "Themes", "text": "let you choose System, Light or Dark in App Settings." },
-        { "icon": "verified", "lead": "Mac downloads", "text": "include the signed, notarized app for Apple Silicon." }
+        { "lead": "Overview", "text": "ranks findings by impact. Expand one for evidence and a suggested fix." },
+        { "lead": "Back to findings", "text": "returns you to your spot after you inspect an image." },
+        { "lead": "Themes", "text": "let you choose System, Light or Dark in App Settings." },
+        { "lead": "Mac downloads", "text": "include the signed, notarized app for Apple Silicon." }
       ]
     },
     {

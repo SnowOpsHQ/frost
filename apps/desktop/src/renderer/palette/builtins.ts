@@ -16,7 +16,7 @@ import {
   type OpenInTemplateId,
   type OpenToolResult,
 } from '@app/specs/command-palette.spec';
-import { DEFAULT_ZOOM, stepZoom, ZOOM_EPSILON, ZOOM_FACTORS, type PageCommand, type ZoomDirection } from '@app/specs/page-commands.spec';
+import { DEFAULT_ZOOM, stepZoom, ZOOM_TOLERANCE, ZOOM_FACTORS, type PageCommand, type ZoomDirection } from '@app/specs/page-commands.spec';
 import { HIGHLIGHT_PANELS, SEO_PANELS, SEO_RERUNNABLE_REASONS, type HighlightMode, type SeoPanelId, type SeoUnavailableReason } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { zoomLabel } from '../zoom-label';
@@ -304,13 +304,12 @@ function pageActions(api: PaletteApi): PaletteAction[] {
   const pageCommand = (command: PageCommand) => async () => {
     await api.pageCommand(command);
   };
-  const percent = (factor: number) => zoomLabel(factor) ?? '100%';
-  const zoomDetail = (ctx: PaletteContext) => (ctx.tab ? `Now ${percent(ctx.tab.zoom)}` : null);
-  const place = (factor: number) => ZOOM_FACTORS.findIndex((step) => Math.abs(step - factor) <= ZOOM_EPSILON);
+  const zoomDetail = (ctx: PaletteContext) => (ctx.tab ? `Now ${zoomLabel(ctx.tab.zoom)}` : null);
+  const place = (factor: number) => ZOOM_FACTORS.findIndex((step) => Math.abs(step - factor) <= ZOOM_TOLERANCE);
   const zoomPreview = (direction: ZoomDirection) => (ctx: PaletteContext): PalettePreview | null => {
     if (!ctx.tab) return null;
     const next = stepZoom(ctx.tab.zoom, direction);
-    return { kind: 'change', before: percent(ctx.tab.zoom), after: percent(next), scale: ZOOM_FACTORS.map(percent), now: place(ctx.tab.zoom), next: place(next) };
+    return { kind: 'change', before: zoomLabel(ctx.tab.zoom), after: zoomLabel(next), scale: ZOOM_FACTORS.map(zoomLabel), now: place(ctx.tab.zoom), next: place(next) };
   };
   // Zoom is Chromium's, per host: every tab on the host follows, and the level is kept with the browsing
   // profile while it is not 100 %. A location tab has a session of its own, gone when frost quits.

@@ -130,12 +130,13 @@ describe('render changes', () => {
     expect(renderChip(undefined)).toBeNull();
     expect(renderChip(tab())).toBeNull();
     // One change is named; a crawler never without its qualifier.
-    expect(renderChip(tab({ tabOverrides: cookiesOff }))).toEqual({ text: 'Cookies off', problem: null, todo: null, pinned: false, title: 'Render profile: Cookies off' });
-    expect(renderChip(tab({ renderProfile: profile({ profile: { ...DEFAULT_RENDER_PROFILE, userAgent: 'bingbot' } }) }))).toMatchObject({ text: 'Bingbot · Not the real crawler' });
+    expect(renderChip(tab({ tabOverrides: cookiesOff }))).toEqual({ text: 'Cookies off', crawler: null, problem: null, todo: null, pinned: false, title: 'Render profile: Cookies off' });
+    expect(renderChip(tab({ renderProfile: profile({ profile: { ...DEFAULT_RENDER_PROFILE, userAgent: 'bingbot' } }) }))).toMatchObject({ text: 'Bingbot · Not the real crawler', crawler: null });
     // More are counted, profile and overrides together; the title is the whole of it.
     const three = tab({ renderProfile: profile({ profile: googlebot, needsReload: true, pinned: true }), tabOverrides: cookiesOff });
     expect(renderChip(three)).toEqual({
       text: '3 render changes',
+      crawler: 'Googlebot smartphone · Not the real crawler',
       problem: null,
       todo: 'Reload to apply',
       pinned: true,

@@ -73,6 +73,13 @@ export const CHROME_ROW = ['seo-toggle', 'projects-open', 'back', 'forward', 're
 export type ChromeRowControl = (typeof CHROME_ROW)[number];
 
 /**
+ * The page's audit result at the address bar's end, between `address` and `agent-toggle` in DOM and Tab
+ * order (`tabs.feature.md`, The audit result). Not in `CHROME_ROW`: it is there only while the active tab
+ * has an audit summary.
+ */
+export const ADDRESS_AUDIT = 'address-audit' as const;
+
+/**
  * The page header (`tabs.feature.md`, The page header; the Browser-menu plan, D1–D2, as lane L5 revised
  * it): the `PAGE_HEADER_HEIGHT_PX` header at the top of the page's own sheet, holding, in this DOM order
  * (also the Tab order), the tablist (it contributes only its active tab to the Tab order: roving
@@ -96,17 +103,44 @@ export const TAB_LAYOUT = {
   radius: { token: '--r-sm', px: 8 },
   focusRoom: 4,
   listStart: 4,
-  listPadding: { token: '--space-4', px: 12 },
-  firstTabInset: 16,
+  listPadding: { token: '--space-1', px: 4 },
+  firstTabInset: 8,
 } as const;
+
+/**
+ * The track the tabs share: drawn on the page header, `inset` in from its top, foot and start, up to New
+ * tab. Its fill lies between the header and a tab without a fill of its own.
+ */
+export const TAB_TRACK = { selector: ".page-header:not([data-mode='custom'])::before", inset: { token: '--space-1', px: 4 }, height: 32, fill: '--bg-hover', edge: '--divider' } as const;
+
+/**
+ * A tab's audit result folds with the tab (CSS px of `.tab-main`, the `tab` container): the number goes
+ * under `number`, the mark under `mark`, so a narrow tab keeps its label. Main's minimum is 68 in a
+ * background tab and 80 in the active one.
+ */
+export const TAB_AUDIT_MIN_WIDTH = { mark: 100, number: 120 } as const;
+
+/**
+ * The name's room (CSS px) a tab's audit result leaves whatever stands beside it: a location badge is as wide
+ * as its label, so there the result gives way by the room left, the number first, then the mark.
+ */
+export const TAB_AUDIT_MIN_LABEL_PX = 32;
+
+/**
+ * The status bar's folds (CSS px of the chrome): under `labels` the SEO Devtools, Feedback and "Connected" labels
+ * drop to their icons, under `words` the findings', the audit time's and the security's words. Each is what the
+ * groups need unfolded (about 930 and 725px, a two-digit count and a dated audit included) plus 270px for the
+ * Render Chip, which keeps what is still to do, a failure and the pin whole.
+ */
+export const STATUS_BAR_FOLD_PX = { labels: 1200, words: 1000 } as const;
 
 /**
  * The page header's least width (CSS px): its padding (`TAB_LAYOUT.listStart` and `--space-1`), the
  * tablist at its least (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `TAB_LAYOUT.listPadding`), the `--space-1` gap and
- * New tab (`--h-chip`): 186.
+ * New tab (`--h-chip`): 170.
  * At most `PAGE_MIN_WIDTH`.
  */
-export const PAGE_HEADER_LEAST_WIDTH_PX = 186;
+export const PAGE_HEADER_LEAST_WIDTH_PX = 170;
 
 /**
  * Narrowest a background (inactive) tab gets before the tablist scrolls sideways (CSS px). At 84px a
@@ -127,16 +161,19 @@ export const ACTIVE_TAB_MIN_WIDTH_PX = 122;
 
 /**
  * The address bar's width at the window's minimum and above (CSS px): room for 156px of text, the scheme
- * and host of a typical URL (`TYPICAL_ORIGIN`), beside the rest of the bar, which takes 96: its border
+ * and host of a typical URL (`TYPICAL_ORIGIN`), beside the rest of the bar, which takes 139: its border
  * and start padding (5), the render control at its leading end with its label dropped (44,
  * `RENDER_CONTROL_SIZE` in `render-profile.spec.ts`), the hairline divider after it (1) with a gap on
- * either side (12), the security badge (16) with its gap (6), and its end padding and border (12). It was
- * 202 (46 beside the text) while the render control was in the page header. The chrome row's fixed part
- * and this make `CHROME_ROW_MIN_FIT_PX`; the row has more at the window's minimum
+ * either side (12), the security badge (16) with its gap (6), the audit result folded to its mark and
+ * number (`ADDRESS_AUDIT_FOLDED_PX`) with its gap (6), and its end padding and border (5). The chrome row's
+ * fixed part and this make `CHROME_ROW_MIN_FIT_PX`; the row has more at the window's minimum
  * (`CHROME_MIN_CONTENT_WIDTH_PX`). Below `CHROME_ROW_MIN_FIT_PX` (a tiled window) the address bar gives
  * way, on down to its own padding and border, before the tools.
  */
-export const ADDRESS_MIN_WIDTH_PX = 252;
+export const ADDRESS_MIN_WIDTH_PX = 295;
+
+/** Room for the folded audit result (CSS px): its padding, the 8px mark, a gap and two digits. */
+export const ADDRESS_AUDIT_FOLDED_PX = 44;
 
 /**
  * The yardstick for "a typical URL's scheme and host" (`ADDRESS_MIN_WIDTH_PX`): 24 characters, 140px of
@@ -146,21 +183,21 @@ export const ADDRESS_MIN_WIDTH_PX = 252;
 export const TYPICAL_ORIGIN = 'https://en.wikipedia.org' as const;
 
 /**
- * The address bar's widest (CSS px): it is the row's only item that shrinks, centred in the room
- * between the navigation tools and the toggles (auto inline margins). The cap is kept on purpose: with
- * the tabs gone from the row, it is what leaves a wide window free row to drag by on macOS.
+ * The address bar's widest (CSS px). It starts where the page starts and takes the row's room up to this.
+ * The cap is kept on purpose: with the tabs gone from the row, it is what leaves a wide window free row to
+ * drag by on macOS.
  */
-export const ADDRESS_MAX_WIDTH_PX = 720;
+export const ADDRESS_MAX_WIDTH_PX = 880;
 
 /**
  * The chrome row's fixed part (CSS px), from the tokens: its padding (2 × `--space-4` = 24), six
- * `--h-control` tools (Back, Forward, Reload, the SEO sidebar and AI agent toggles, Settings: 204), six
- * `--space-1` gaps (two inside the navigation group, two inside the toggle group and one on either side
- * of the address bar: 24) and the `--space-6` margins that end the navigation group and start the toggle
- * group (48), the row's own draggable room however narrow it gets. With `ADDRESS_MIN_WIDTH_PX` it is
- * `CHROME_ROW_MIN_FIT_PX`.
+ * `--h-control` tools (the SEO Sheet toggle, Projects, Back, Forward, Reload and the Agent Panel toggle:
+ * 204), five `--space-1` gaps (one inside the panel buttons, two inside the page navigation and one on
+ * either side of the address bar: 20), the `--space-6` between those two groups (24) and the one before the
+ * Agent Panel toggle (24), which are the row's own draggable room however narrow it gets, and the
+ * `--space-3` that ends the navigation (8). With `ADDRESS_MIN_WIDTH_PX` it is `CHROME_ROW_MIN_FIT_PX`.
  */
-export const CHROME_ROW_FIXED_PX = 300;
+export const CHROME_ROW_FIXED_PX = 304;
 
 /** The row's width at which the address bar is down to `ADDRESS_MIN_WIDTH_PX` (CSS px): below it, it gives way. */
 export const CHROME_ROW_MIN_FIT_PX = CHROME_ROW_FIXED_PX + ADDRESS_MIN_WIDTH_PX;
@@ -169,8 +206,8 @@ export const CHROME_ROW_MIN_FIT_PX = CHROME_ROW_FIXED_PX + ADDRESS_MIN_WIDTH_PX;
  * The window's minimum content width (CSS px; the window's minimum size adds its frame, and tiling
  * window managers may ignore it). It guards the narrow window's layout (the narrow window's SEO sheet,
  * `NARROW_WINDOW` in `workspace-layout.spec.ts`, is derived from it), which the move of the tabs to the
- * page header kept: the chrome row needs `CHROME_ROW_MIN_FIT_PX` (552) to give the address bar
- * `ADDRESS_MIN_WIDTH_PX`, and has 364px for it here. It was 626 before the Settings button joined the
+ * page header kept: the chrome row needs `CHROME_ROW_MIN_FIT_PX` (599) to give the address bar
+ * `ADDRESS_MIN_WIDTH_PX`, and has 360px for it here. It was 626 before the Settings button joined the
  * row, and 588 before the AI agent's toggle did; until the tabs moved it was exactly the row with the
  * active tab at its minimum beside the address bar's.
  */

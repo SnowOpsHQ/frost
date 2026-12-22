@@ -23,6 +23,7 @@ import {
 } from '@app/specs/update-client.spec';
 import { artifactFileName, updatePlatformKey } from '@app/specs/update-manifest.spec';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
+import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { artifactBytes, manifestFor, sha256Hex, signEnvelope, startFakeFeed, testSigningKey, type FakeFeed } from '../src/main/update/__tests__/fake-feed';
 import { closeApp, launchApp, startLoopbackServer } from './harness';
@@ -244,10 +245,15 @@ test('update-available-download-verify-show', async () => {
   await stubShell();
   await checkAndSeeOffer();
   await expect(notice().getByRole('button')).toHaveText(['', UPDATE_BAR_LABELS.download, UPDATE_BAR_LABELS.releaseNotes]);
-  // Release notes: About frost, with the signed notes unfolded.
+  // Release notes: About frost, with the signed notes unfolded; in a narrow window, where they are below the
+  // version card, scrolled into view.
+  const wide = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await page.setViewportSize({ width: NARROW_WINDOW.width, height: 800 });
   await page.getByTestId('update-release-notes').click();
   await expect(page.getByTestId('about-view').getByTestId('update-notes')).toHaveText(NOTES);
+  await expect(page.getByTestId('update-notes')).toBeInViewport({ ratio: 1 });
   await page.getByTestId('about-view-close').click();
+  await page.setViewportSize(wide);
   // Existing secondary actions are still available in About frost after dismissal.
   await page.getByTestId('update-dismiss').click();
   await menu('help-about');

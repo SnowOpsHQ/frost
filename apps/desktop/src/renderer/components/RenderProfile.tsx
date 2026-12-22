@@ -77,6 +77,7 @@ export function StatusRenderChip({ tab, notes }: { readonly tab: TabState; reado
     <>
       <RenderProfileIcon className="status-render-profile-icon" />
       <span className="status-render-profile-text">{view.text}</span>
+      {view.crawler === null ? null : <span className="visually-hidden">, {view.crawler}</span>}
       {view.problem === null ? null : <span className="status-render-profile-mark">· {view.problem}</span>}
       {view.todo === null ? null : (
         <span className="status-render-profile-mark" data-testid={IDS.reload}>

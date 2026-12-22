@@ -128,6 +128,8 @@ export function renderNeedsReload(tab: RenderControlTab | undefined): boolean {
 export interface RenderChipView {
   /** One change's name, or how many; it truncates. */
   readonly text: string;
+  /** Behind a count, the crawler and its tag for the accessible name: who the tab says it is is never only counted. */
+  readonly crawler: string | null;
   /** "not applied" or "some not applied"; it never truncates. */
   readonly problem: string | null;
   /** "Reload to apply"; it never truncates. */
@@ -142,11 +144,12 @@ export function renderChip(tab: RenderControlTab | undefined): RenderChipView | 
   const [only] = changes;
   if (!tab || !only) return null;
   const failed = changes.filter((change) => change.failed).length;
-  const crawler = changes.some((change) => change.crawler);
-  const one = only.crawler ? `${only.title} · ${NOT_THE_REAL_CRAWLER_LABEL}` : only.title;
+  const crawler = changes.find((change) => change.crawler);
+  const named = crawler ? `${crawler.title} · ${NOT_THE_REAL_CRAWLER_LABEL}` : null;
   const lines = [renderControlView(tab).title, crawler ? NOT_THE_REAL_CRAWLER_LABEL : null, overridesFailedNote(tab.tabOverrides, tab.overridesStatus)];
   return {
-    text: changes.length === 1 ? one : RENDER_CHANGES_COUNT.replace('{count}', String(changes.length)),
+    text: changes.length === 1 ? (named ?? only.title) : RENDER_CHANGES_COUNT.replace('{count}', String(changes.length)),
+    crawler: changes.length === 1 ? null : named,
     problem: failed === 0 ? null : failed === changes.length ? TAB_OVERRIDES_NOT_APPLIED : RENDER_CHANGES_PARTLY_APPLIED,
     todo: renderNeedsReload(tab) ? RELOAD_TO_APPLY_LABEL : null,
     pinned: tab.renderProfile?.pinned === true,

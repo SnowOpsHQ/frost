@@ -248,7 +248,7 @@ describe('status bar render chip', () => {
 
   test('status-chip-toggles-the-notes-row', () => {
     const toggle = vi.fn();
-    const bar = (t: TabState, open: boolean) => act(() => root.render(createElement(StatusBar, { tab: t, notes: { open, toggle }, notice: null, ping: '', connection: 'connected' as const })));
+    const bar = (t: TabState, open: boolean) => act(() => root.render(createElement(StatusBar, { tab: t, notes: { open, toggle }, notice: null, ping: '', connection: 'connected' as const, devtoolsOpen: false, onOpenOverview: () => undefined })));
     const phone = tab({ renderProfile: profile({ profile: { ...DEFAULT_RENDER_PROFILE, device: 'phone' } }) });
     const state = () => {
       const el = byId('status-render-profile')!;
@@ -321,7 +321,7 @@ describe('status bar render chip', () => {
           Fragment,
           null,
           createElement(RenderNotes, { tab: crawler, notes: { open: true, toggle } }),
-          createElement(StatusBar, { tab: crawler, notes: { open: true, toggle }, notice: null, ping: '', connection: 'connected' as const }),
+          createElement(StatusBar, { tab: crawler, notes: { open: true, toggle }, notice: null, ping: '', connection: 'connected' as const, devtoolsOpen: false, onOpenOverview: () => undefined }),
         ),
       ),
     );

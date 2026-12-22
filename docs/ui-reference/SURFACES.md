@@ -30,7 +30,7 @@ Canonical working vocabulary for every user-facing surface in **frost**. Use the
 ├─────┴─────────────┴──────────────────────────────────────────┴─────────────┤
 │ SEO Devtools Drawer (resizable bottom band under the workspace stack)      │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ Status Bar  [Status / Notice] [Feedback] [Render Chip]  [Zoom] [Connection] │
+│ Status Bar  [Page audit][Security] [Render Chip]   [Devtools][Zoom][Help]   │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -65,7 +65,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Page-Column Band** | A surface that shares vertical height *above* the Page Card (shrinking the native view rather than overlaying it): **Command Palette**, **Render Notes Row**, **Projects Capture Run Band**. | Inside Page Frame | `CommandPalette.tsx`, `RenderControl.tsx`, `Projects.tsx` |
 | **Page-Column Sheet** | A full-height view that replaces the Page Card inside the Page Column (one open at a time): History, Projects, Screenshot Editor, App Settings, Site Crawl, AI Answers, and the Help sheets. | `--r-md`, no ring | `apps/desktop/src/renderer/App.tsx` |
 | **Drawer** | The resizable horizontal band docked beneath the entire Workspace stack (**SEO Devtools Drawer**). | `--r-lg`, `--e-sheet` | `apps/desktop/src/renderer/components/devtools/DevtoolsDrawer.tsx` |
-| **Status Bar** | The bottom footer row: status/notice text, **Feedback**, a clickable **Render Chip**, page zoom, and main-process connection state. | Flat on `--bg-window` | `apps/desktop/src/renderer/components/StatusBar.tsx` |
+| **Status Bar** | The bottom footer row of grouped pills: the page's audit result and security (or a status/notice text in their place), a clickable **Render Chip**, the SEO Devtools switch, page zoom, **Feedback** and main-process connection state. | Flat on `--bg-window`, `--bg-sheet` pills | `apps/desktop/src/renderer/components/StatusBar.tsx` |
 
 ---
 
@@ -75,14 +75,14 @@ Page Sheet (--r-lg, --bg-sheet)
 
 | Surface | Role & Contents | File(s) / Spec |
 |---|---|---|
-| **Navigation Group** | SEO Sheet toggle, Projects, Back, Forward and Reload / Stop at the leading end of the Chrome Row. | `ChromeRow.tsx` · `tabs.feature.md` |
-| **Address Bar** | Leading **Render Control**, security badge (lock / not-secure / search), and URL/search input. | `AddressBar.tsx` · `browser-chrome.feature.md` |
+| **Navigation Group** | SEO Sheet toggle and Projects, then Back, Forward and Reload / Stop: two groups at the leading end of the Chrome Row, reaching to where the page starts. | `ChromeRow.tsx` · `tabs.feature.md` |
+| **Address Bar** | Leading **Render Control**, security badge (lock / "Not secure" / search), URL/search input, and the page's audit result (opens Overview). | `AddressBar.tsx` · `browser-chrome.feature.md` |
 | **Render Control** | Leading button inside the Address Bar that opens the native **Render Popup Menu** for per-tab profiles and overrides. | `RenderControl.tsx` · `render-profile.feature.md` |
 | **Toggle Group** | Right-end Chrome Row controls (`.chrome-tools`): Agent Panel toggle with status/approval badge. | `ChromeRow.tsx`, `AgentToggle.tsx` |
 | **Loading Line** | Indeterminate/active progress bar along the bottom edge of the Chrome Row. | `ChromeRow.tsx` |
 | **Permission Prompt Bar** | Chrome Band asking per-origin Allow / Block for notifications, geolocation, camera/mic, or clipboard-read. | `PermissionBar.tsx` · `permissions.feature.md` |
 | **Find Bar** | Chrome Band for active-tab in-page search (`Mod+F`, next/prev, match count). | `FindBar.tsx` · `browser-polish.feature.md` |
-| **Status Bar** | Status / ephemeral notice, **Feedback**, the **Render Chip** (what the tab changes, named or counted; toggles the Render Notes Row), Zoom label, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
+| **Status Bar** | Page audit result (opens Overview, runs the audit again) and security, or a status / ephemeral notice; the **Render Chip** (what the tab changes, named or counted; toggles the Render Notes Row), SEO Devtools switch, zoom steps, **Feedback**, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
 | **Fullscreen Notice** | Floating Esc hint rendered over HTML fullscreen pages. | `FullscreenNotice.tsx` · `permissions.feature.md` |
 
 ---
@@ -133,7 +133,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 ### Layer 3 — Center: Page Sheet, Bands, Page-Column Sheets & Page Fallbacks
 
 #### Page Header & Frame Controls
-- **Tab Strip** (`TabStrip.tsx`): Rounded tabs with favicon, loading spinner, profile indicator, **Location Badge** (`location.css`), and close button, followed by the **New Tab** (`+`) button.
+- **Tab Strip** (`TabStrip.tsx`): Rounded tabs with favicon, loading spinner, profile indicator, **Location Badge** (`location.css`), last audit result, and close button, on one shared track, followed by the **New Tab** (`+`) button.
 - **Custom Render Field** (`RenderControl.tsx` inside `PageHeader.tsx`): Temporarily replaces the Tab Strip inside the Page Header while entering a custom User Agent or geolocation (the latter with a position grid and city chips).
 - **Render Notes Row** (`RenderControl.tsx` inside `.page-frame`): Contextual band under the frame lip with a cell per active render change, its full notes under **Limits and exceptions**, and Reload to apply.
 
@@ -152,8 +152,8 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 | **Site Crawl Sheet** | Start form, live-polled runs list, **Site Pages**, and **Site Structure** (uses `HelpSheetFrame`; gated behind legal review). | `crawl/CrawlSheet.tsx`, `SitePages.tsx`, `SiteStructure.tsx` |
 | **AI Answers Sheet** | Ask form, saved answers & citations, watched domain highlighting, engine/retention settings (uses `HelpSheetFrame`; gated behind legal review). | `ai-answers/AiAnswers.tsx`, `AiAnswer.tsx` |
 | **Help: Explore frost** | Interactive local sample audit, also available from the Start View. | `Explore.tsx` |
-| **Help: Keyboard Shortcuts** | Categorized shortcut reference (`HelpSheetFrame`). | `ShortcutsView.tsx` |
-| **Help: About frost** | Runtime versions, update status, automatic checks and actions for the current release. | `AboutView.tsx` |
+| **Help: Keyboard Shortcuts** | Categorized shortcut reference with a filter in its header (`HelpSheetFrame`). | `ShortcutsView.tsx` |
+| **Help: About frost** | Runtime versions (and a way to copy them), what is in this version, update status, automatic checks and actions for the current release, and the ways to Export Diagnostics and Feedback. | `AboutView.tsx` |
 | **Help: What’s New** | Release timeline with the latest highlights and expandable Changelog entries (`HelpSheetFrame`). | `WhatsNewView.tsx` |
 | **Help: Feedback** | Draft general feedback, a bug report or a feature request and review it before opening a public GitHub issue form (`HelpSheetFrame`). | `FeedbackView.tsx` · `feedback.feature.md` |
 | **Help: Export Diagnostics** | Scrubbed local diagnostics preview & manual save (`HelpSheetFrame`). | `DiagnosticsView.tsx` |
@@ -161,7 +161,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 #### Page Card Contents (`.page-area` · `PagePanels.tsx`)
 - **Live Web View**: Main-process `WebContentsView` matching `.page-area` bounds, with optional **Render Device Outline** (`RenderProfile.tsx`) when a device preset scales the viewport.
 - **Page Fallbacks** *(shown instead of a live web view)*:
-  - **Start View** (New-Tab view): frost mark/wordmark, **Start Search**, and either **Jump Back In** tiles or an optional invitation to **Explore frost** (`StartView.tsx`).
+  - **Start View** (New-Tab view): frost mark/wordmark, **Start Search**, shortcuts to Projects, Site Crawl, AI Answers and History, and either **Jump Back In** tiles by site or an optional invitation to **Explore frost** (`StartView.tsx`).
   - **Error View** (`ErrorPanel` in `PagePanels.tsx`): Load failures with a three-step path (address, connection, page) marking where the request stopped when the error code proves it, a text for that code, and Try Again / Edit Address / Go Back (a certificate error offers no Edit Address).
   - **Crash View** (`CrashPanel` in `PagePanels.tsx`): Crashed tab renderer recovery on the same path, with Reload.
 

@@ -7,12 +7,13 @@ feature request need only a message. The prompt changes with the choice. A bug r
 can add steps to reproduce without filling out a questionnaire. Esc leaves a draft in
 the window so the user can return to the page, reproduce a bug and pick up where they left off.
 
-Use the Help sheet's white or dark surface and Geist type. Set a compact single column
-with a three-way segmented choice, a roomy message field, optional context, and one primary
-action. Use existing focus, indigo accent, text and elevation tokens. Let controls wrap or
-stack at the Page Column minimum. Show the destination and the specific information that
-will be shared. Do not collect a URL, logs, a screenshot or an account identity on open.
-The separate Export Diagnostics workflow stays local.
+Use the Help sheet's white or dark surface and Geist type. Set a single column that opens
+with where the message goes (a public GitHub issue), then three radio choices, a roomy
+message field, a list of optional additions, and one primary action. Use existing focus,
+accent, text and elevation tokens. Let controls wrap or stack at the Page Column minimum.
+Show the destination and the specific information that will be shared. Do not collect a
+URL, logs, a screenshot or an account identity on open. The separate Export Diagnostics
+workflow stays local.
 
 ## GitHub draft
 

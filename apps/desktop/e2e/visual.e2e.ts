@@ -713,7 +713,7 @@ test.describe('page surfaces', () => {
     await page.locator('[data-testid="devtools-tab"][data-tab="console"]').click();
     await expect(page.getByTestId('devtools-panel')).toHaveAttribute('data-tab', 'console');
     await expect(page.getByTestId('devtools-console-row')).toHaveCount(2);
-    await expect(page.getByTestId('devtools-console-count')).toHaveText('×2');
+    await expect(page.getByTestId('devtools-console-count')).toHaveText(['1', '2']);
     // specs/visual-baseline.feature.md — Order independence
     await expect(page.locator('.seo-rail-list')).toHaveJSProperty('scrollTop', 0);
     await capture('devtools-drawer');
@@ -832,9 +832,9 @@ test.describe('page surfaces', () => {
   test('render-on-notes', async () => {
     // render-control.e2e.ts (crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch): the phone
     // preset with Googlebot smartphone, then cookies off for this tab, set through the Browser menu and not
-    // reloaded; the cookies note opens the notes row by itself (it lists the crawler note too). The address
-    // bar's render control is "on" with its label; the status bar's chips write the summary, "Reload to apply"
-    // and the crawler tag; the device outline sits in the page area.
+    // reloaded; the cookies note opens the notes row by itself (it has the crawler's cell and tag too). The address
+    // bar's render control is "on" with its label; the status bar's chip counts the changes and says "Reload to
+    // apply"; the device outline sits in the page area.
     await audit('/guide');
     await renders.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
     await renders.setOverrides({ cookies: true });

@@ -1,0 +1,311 @@
+/* The browser chrome's parts that carry the page's audit result, and the status bar's groups
+   (specs/tabs.feature.md, browser-chrome.feature.md: The status bar). The rows themselves are styles.css's. */
+
+/* ---- Address bar ---- */
+
+/* The URL at rest is drawn over the field, its site in full weight, and gives way to the field's own text
+   once that has focus. The field is see-through rather than transparent text, which forced colours paint. */
+.address-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+/* Clear of the pill's round end where no audit result ends the bar. */
+.address-field:last-child {
+  margin-inline-end: var(--space-2);
+}
+
+.address-input:not(:focus):has(+ .address-url) {
+  opacity: 0;
+}
+
+.address-input:focus + .address-url {
+  display: none;
+}
+
+.address-url {
+  position: absolute;
+  inset: 50% 0 auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  font: var(--text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.address-url > b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.address-security {
+  color: var(--warn-ink);
+  font: var(--text-small);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.address-audit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--h-chip);
+  padding: 0 calc(var(--space-4) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-active);
+  color: var(--text);
+  font: var(--text-small);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.address-audit:hover {
+  box-shadow: inset 0 0 0 var(--h-chip) var(--bg-hover);
+}
+
+.address-audit:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* On these tints --ok is under 3:1 in light. */
+.address-audit .seo-pass-check,
+.tab-audit .seo-pass-check {
+  stroke: var(--ok-ink);
+}
+
+/* With the render control's label (styles.css): the words go, the marks and the number stay. */
+@container address (width < 470px) {
+  .address-words {
+    display: none;
+  }
+
+  .address-audit {
+    padding: 0 calc(var(--space-3) - 1px);
+  }
+}
+
+/* ---- Tab strip ---- */
+
+/* The track (TAB_TRACK), behind the tabs and up to New tab. It is the header's, not the tablist's: the
+   tablist is taller, for its focus rings, and scrolls. */
+.page-header:not([data-mode='custom'])::before {
+  position: absolute;
+  z-index: -1;
+  inset: var(--space-1) calc(var(--h-chip) + 2 * var(--space-1)) auto var(--space-1);
+  box-sizing: border-box;
+  height: 32px;
+  border: 1px solid var(--divider);
+  border-radius: calc(var(--r-sm) + 2px);
+  background: var(--bg-hover);
+  content: '';
+}
+
+/* A short line in the gap between two background tabs; the active tab has its own edge. */
+.tab:not([data-active='true']) + .tab:not([data-active='true'])::before {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: -3px;
+  border-inline-start: 1px solid var(--track);
+  content: '';
+}
+
+/* It gives way before the label's TAB_AUDIT_MIN_LABEL_PX (styles.css), however wide a badge before it is:
+   what does not fit wraps under its one line, the number first, then the mark, and is clipped there. The
+   strut is the gap before the mark, inside the box so that it goes too. */
+.tab-audit {
+  display: flex;
+  flex: 0 9999 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  row-gap: var(--space-1);
+  min-width: 0;
+  height: var(--space-5);
+  margin-inline-start: calc(-1 * var(--space-3));
+  overflow: clip;
+  overflow-clip-margin: 1px;
+  color: var(--text-muted);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-audit::before {
+  width: var(--space-3);
+  height: 100%;
+  content: '';
+}
+
+.tab-audit-count {
+  margin-inline-start: var(--space-1);
+}
+
+/* The × takes its place. */
+.tab:not([data-active='true']):hover .tab-audit {
+  display: none;
+}
+
+/* TAB_AUDIT_MIN_WIDTH: the label needs the room more. */
+@container tab (width < 120px) {
+  .tab-audit-count {
+    display: none;
+  }
+}
+
+@container tab (width < 100px) {
+  .tab-audit {
+    display: none;
+  }
+}
+
+/* ---- Status bar ---- */
+
+/* A pill of items, --h-badge high, a hairline between them. The transparent borders are the edges forced
+   colours draw. Its ends are rounded on the items, not clipped, so a focus ring shows whole. */
+.status-group {
+  display: inline-flex;
+  flex: none;
+  height: var(--h-badge);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-sheet);
+  box-shadow: var(--e-ring);
+}
+
+.status-group > :where(button, span, output) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--h-badge);
+  justify-content: center;
+  padding: 0 calc(var(--space-3) - 1px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--text-small);
+  white-space: nowrap;
+}
+
+.status-group > * + * {
+  border-inline-start-color: var(--divider);
+}
+
+.status-group > :first-child {
+  border-start-start-radius: var(--r-pill);
+  border-end-start-radius: var(--r-pill);
+}
+
+.status-group > :last-child {
+  border-start-end-radius: var(--r-pill);
+  border-end-end-radius: var(--r-pill);
+}
+
+.status-group .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.status-group > button:hover:where(:not([aria-disabled='true'])) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.status-group > button:active:where(:not([aria-disabled='true'])) {
+  background: var(--bg-active);
+}
+
+.status-group > button[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+}
+
+.status-group > button[aria-pressed='true'] {
+  border-color: var(--text-muted);
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.status-group > button:focus-visible {
+  z-index: 1;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+@media (forced-colors: active) {
+  .status-group > button[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  .status-group > button[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+
+  /* A narrow bar has the dot alone. */
+  .status-group > .connection[data-state] .connection-dot {
+    background: CanvasText;
+  }
+}
+
+.status-group > .status-finding {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.status-group > .status-security {
+  gap: var(--space-1);
+}
+
+.status-group > .status-security[data-security='insecure'] {
+  color: var(--warn-ink);
+  font-weight: 500;
+}
+
+.status-zoom > * + * {
+  border-inline-start-color: transparent;
+}
+
+.status-group > .status-zoom-value {
+  min-width: 38px;
+  padding: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-end {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  margin-inline-start: auto;
+}
+
+/* The render chip takes the free room before them. */
+.status-render-profile + .status-end {
+  margin-inline-start: 0;
+}
+
+/* STATUS_BAR_FOLD_PX: what the groups need beside the Render Chip. */
+@container chrome (width < 1200px) {
+  .status-label {
+    display: none;
+  }
+}
+
+@container chrome (width < 1000px) {
+  .status-finding-word,
+  .status-audited,
+  .status-security-word {
+    display: none;
+  }
+}
