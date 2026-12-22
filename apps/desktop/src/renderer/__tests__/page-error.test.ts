@@ -4,7 +4,6 @@ import { describe, expect, test } from 'vitest';
 import {
   CERT_ERROR_CODE_RANGE,
   CERT_ERROR_WARNING,
-  CRASH_STEP_NOTE,
   CRASH_TITLE,
   INSECURE_RESPONSE_ERROR_CODE,
   LOAD_ERROR_STOPS,
@@ -16,7 +15,7 @@ import {
 } from '@app/specs/browse-guard.spec';
 import { crashView, loadErrorClass, loadErrorView } from '../page-error';
 
-const error = (code: number, url = 'https://shop.example.test:8443/cart', description = 'ERR_X') => ({ code, description, url });
+const error = (code: number, url = 'https://shop.example.test:8443/cart', description = 'ERR_X') => ({ code, description, url, offlinePreset: false });
 
 describe('page panels', () => {
   test('load-error-copy-by-class', () => {
@@ -47,10 +46,8 @@ describe('page panels', () => {
     expect(loadErrorView(error(-20, ''), false).message).toContain('this site');
 
     const crash = crashView('https://a.test/x');
-    expect(crash).toMatchObject({ title: CRASH_TITLE, message: expect.stringContaining('a.test') as string });
-    // The page had an address and a connection; its renderer is what failed.
-    expect(crash.path.map((step) => [step.step, step.state])).toEqual([['address', 'passed'], ['connection', 'passed'], ['page', 'failed']]);
-    expect(crash.path[2]!.note).toBe(CRASH_STEP_NOTE);
+    // `render-process-gone` says nothing about how far the request got: no path, and no word about it.
+    expect(crash).toEqual({ title: CRASH_TITLE, message: 'Something went wrong while showing a.test. Reload to try again.' });
   });
 
   test('load-error-names-the-failed-step', () => {
@@ -85,11 +82,14 @@ describe('page panels', () => {
     expect(view.message).toContain('shop.example.test:8443');
     expect(`${view.title} ${view.message}`).not.toMatch(/you’re offline|isn’t connected|not connected/i);
     // frost's own Offline preset gives the same code on a connected device: the panel names the setting.
-    const preset = loadErrorView(error(-106), true, true);
+    const preset = loadErrorView({ ...error(-106), offlinePreset: true }, true);
     expect(preset).toMatchObject({ errorClass: 'offline', path: null, title: OFFLINE_PRESET_ERROR.title, actions: ['retry', 'back'] });
     expect(preset.message).toContain('Render menu');
+    // It was so for that load; the setting can be another one by now, so nothing says how it is set.
+    expect(`${preset.title} ${preset.message}`).toMatch(/was set to Offline/);
+    expect(`${preset.title} ${preset.message}`).not.toMatch(/is set to|stops /);
     // Only that code: the preset explains no other failure.
-    expect(loadErrorView(error(-102), false, true)).toEqual(loadErrorView(error(-102), false));
+    expect(loadErrorView({ ...error(-102), offlinePreset: true }, false)).toEqual(loadErrorView(error(-102), false));
   });
 
   test('load-error-copy-stays-within-the-code', () => {

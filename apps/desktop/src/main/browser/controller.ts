@@ -782,6 +782,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
         finds.navigated(t);
       },
       pageLost: (t) => audits.lost(t),
+      loadWasOffline: (t) => renderProfiles.loadWasOffline(t),
     });
     const unlistenEvents = tab.unlisten;
     const unlistenProfile = renderProfiles.wire(tab, view);

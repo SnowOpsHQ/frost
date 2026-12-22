@@ -80,6 +80,8 @@ export interface TabRenderProfiles {
   beforeLoad(tab: Tab, url: string): void;
   /** `to` was opened from `from`: it starts with `from`'s own profile (never its pin). */
   inherit(from: Tab, to: Tab): void;
+  /** Whether the network preset Offline was in effect at any time while the tab's last main-frame load ran (`LoadError.offlinePreset`). */
+  loadWasOffline(tab: Tab): boolean;
   /** The bounds of the tab's view inside the page area `area`: the area itself, or a device preset's fit. */
   viewBounds(tab: Tab, area: PageBounds): PageBounds;
   /**
@@ -129,6 +131,8 @@ interface Entry {
   status: RenderProfileStatus;
   nav: Mark | null;
   doc: Mark | null;
+  /** Offline was in effect during the load under way, or the last one (`loadWasOffline`). */
+  loadOffline: boolean;
   contents: TabContents | null;
   dbg: ProfileDebugger | null;
   /** The viewport last sent (`null`: none). */
@@ -168,7 +172,7 @@ export function createTabRenderProfiles(options: RenderProfileOptions | undefine
   const entryOf = (tab: Tab): Entry => {
     let entry = entries.get(tab);
     if (!entry) {
-      entry = { own: null, origin: null, effective: null, seq: 0, dispatchedSeq: 0, appliedSeq: 0, status: 'active', nav: null, doc: null, contents: null, dbg: null, emulation: null, reattached: false, tabOverrides: DEFAULT_TAB_OVERRIDES, overridesSent: false, overridesStatus: 'active', sends: 0 };
+      entry = { own: null, origin: null, effective: null, seq: 0, dispatchedSeq: 0, appliedSeq: 0, status: 'active', nav: null, doc: null, loadOffline: false, contents: null, dbg: null, emulation: null, reattached: false, tabOverrides: DEFAULT_TAB_OVERRIDES, overridesSent: false, overridesStatus: 'active', sends: 0 };
       entries.set(tab, entry);
     }
     return entry;
@@ -186,6 +190,11 @@ export function createTabRenderProfiles(options: RenderProfileOptions | undefine
   const needsDebugger = (entry: Entry): boolean => entry.effective !== null || cdpOverridesOn(entry.tabOverrides);
 
   const mark = (entry: Entry): Mark => ({ seq: entry.seq, applied: entry.dispatchedSeq === entry.seq && entry.status !== 'failed', profiled: entry.effective !== null });
+
+  /** Offline fails requests that are already under way too, so having been on for a moment of the load is enough. */
+  const noteOffline = (entry: Entry): void => {
+    if (entry.nav && entry.effective?.profile.network === 'offline' && entry.dispatchedSeq === entry.seq && entry.status !== 'failed') entry.loadOffline = true;
+  };
 
   const debuggerOf = (tab: Tab, entry: Entry, contents: TabContents): ProfileDebugger => {
     entry.dbg ??= options!.debuggerFor(contents, () => {
@@ -245,6 +254,7 @@ export function createTabRenderProfiles(options: RenderProfileOptions | undefine
       entry.overridesSent = overridesOn;
       entry.emulation = emulation ?? null;
       entry.dispatchedSeq = seq;
+      noteOffline(entry);
     } catch (error) {
       answered = Promise.reject(error);
     }
@@ -378,6 +388,8 @@ export function createTabRenderProfiles(options: RenderProfileOptions | undefine
             if (!owns() || details.isMainFrame !== true || details.isSameDocument === true || typeof details.url !== 'string') return;
             moveTo(tab, entry, details.url);
             entry.nav = mark(entry);
+            entry.loadOffline = false;
+            noteOffline(entry);
           },
         ],
         [
@@ -437,6 +449,8 @@ export function createTabRenderProfiles(options: RenderProfileOptions | undefine
     beforeLoad(tab, url) {
       if (options) moveTo(tab, entryOf(tab), url);
     },
+
+    loadWasOffline: (tab) => entries.get(tab)?.loadOffline === true,
 
     inherit(from, to) {
       const own = entries.get(from)?.own ?? null;

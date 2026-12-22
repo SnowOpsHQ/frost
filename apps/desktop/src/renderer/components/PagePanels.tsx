@@ -2,8 +2,10 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { LOAD_PATH_LABEL, LOAD_STEP_LABELS, LOAD_STEP_STATE_LABELS, type LoadStep } from '@app/specs/browse-guard.spec';
 import { BackIcon, CheckIcon, CloseIcon, ForwardIcon, PageIcon, ReloadIcon, SearchIcon } from '../icons';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { actions } from '../ipc';
 import { crashView, loadErrorView, type PanelAction, type PathStep } from '../page-error';
+import { pageFocus } from '../page-focus';
 import '../page-fallback.css';
 import { RenderDeviceOutline } from './RenderProfile';
 import { StartView } from './StartView';
@@ -22,24 +24,6 @@ function editAddress(): void {
 }
 
 const STEP_ICONS: Record<LoadStep, Icon> = { address: SearchIcon, connection: ForwardIcon, page: PageIcon };
-
-/**
- * A panel's button goes with it when the page is back (or another panel takes its place): focus that was
- * in the panel goes to the page, else to the new panel's main button. Focus elsewhere is left alone.
- */
-function usePanelFocus() {
-  const panel = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const el = panel.current;
-    return () => {
-      if (!document.hasFocus() || !el?.contains(document.activeElement)) return;
-      void actions.focusPage().then((onPage) => {
-        if (!onPage && document.activeElement === document.body) document.querySelector<HTMLElement>('.page-fallback .panel-button-primary')?.focus();
-      });
-    };
-  }, []);
-  return panel;
-}
 
 /** How far the request got: three steps in order, each one's state in its mark, its line and in words. */
 function LoadPath({ path }: { readonly path: readonly PathStep[] }) {
@@ -86,8 +70,7 @@ function PanelButton({ testId, icon: ButtonIcon, primary, label, busy, onClick }
  * fills the page area. A refused certificate offers no way to proceed.
  */
 function ErrorPanel({ tab }: { readonly tab: TabState & { readonly error: NonNullable<TabState['error']> } }) {
-  const panel = usePanelFocus();
-  const view = loadErrorView(tab.error, tab.canGoBack, tab.renderProfile?.profile.network === 'offline');
+  const view = loadErrorView(tab.error, tab.canGoBack);
   const button = (action: PanelAction, primary: boolean) => {
     switch (action) {
       case 'edit':
@@ -99,7 +82,7 @@ function ErrorPanel({ tab }: { readonly tab: TabState & { readonly error: NonNul
     }
   };
   return (
-    <section ref={panel} className="page-fallback" data-testid="page-error" data-error-class={view.errorClass} aria-labelledby="page-error-title">
+    <section className="page-fallback" data-testid="page-error" data-error-class={view.errorClass} aria-labelledby="page-error-title">
       <div className="page-fallback-body">
         {view.path && <LoadPath path={view.path} />}
         <h1 className="page-fallback-title" id="page-error-title" data-testid="page-error-title">
@@ -121,12 +104,10 @@ function ErrorPanel({ tab }: { readonly tab: TabState & { readonly error: NonNul
 
 /** The tab's renderer is gone: main has hidden its view; Reload restarts it. */
 function CrashPanel({ tab }: { readonly tab: TabState }) {
-  const panel = usePanelFocus();
   const view = crashView(tab.url);
   return (
-    <section ref={panel} className="page-fallback" data-testid="page-crashed" data-error-class="crashed" aria-labelledby="page-crashed-title">
+    <section className="page-fallback" data-testid="page-crashed" data-error-class="crashed" aria-labelledby="page-crashed-title">
       <div className="page-fallback-body">
-        <LoadPath path={view.path} />
         <h1 className="page-fallback-title" id="page-crashed-title" data-testid="page-crashed-title">
           {view.title}
         </h1>
@@ -141,14 +122,18 @@ function CrashPanel({ tab }: { readonly tab: TabState }) {
 
 /** What fills the page area instead of the view: the crash or error panel, the start view, or nothing. */
 function PageContent({ tab, empty }: { readonly tab: TabState | undefined; readonly empty: boolean }) {
-  if (tab?.crashed) return <CrashPanel tab={tab} />;
-  if (tab?.error) return <ErrorPanel tab={{ ...tab, error: tab.error }} />;
+  // One panel per tab and failure: another failure's panel never takes over this one's buttons.
+  if (tab?.crashed) return <CrashPanel key={`${tab.id} crashed`} tab={tab} />;
+  if (tab?.error) return <ErrorPanel key={`${tab.id} ${tab.error.code} ${tab.error.url}`} tab={{ ...tab, error: tab.error }} />;
   return empty ? <StartView tabId={tab?.id} /> : null;
 }
 
 /** The area the tab's page view covers; its rectangle is reported to main on every resize. */
 export function PageArea({ tab, empty }: { readonly tab: TabState | undefined; readonly empty: boolean }) {
   const area = useRef<HTMLElement>(null);
+  // A panel's button goes with the panel, or on its own: focus that was on it goes to the page, else to
+  // what is there now. Focus elsewhere is left alone.
+  useFocusKept(area, pageFocus);
   const report = useCallback(() => {
     const el = area.current;
     if (!el) return;

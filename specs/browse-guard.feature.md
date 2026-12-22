@@ -110,13 +110,14 @@ Phase 0 external-open policy in `specs/security-policy.spec.ts` (`ALLOWED_EXTERN
   The address bar keeps the failed URL. A certificate error shows the not-secure badge, never the
   lock, and offers no Edit address: nothing suggests a way past it.
 - **Crashes.** `render-process-gone` sets `crashed`; the view is detached and the page area shows
-  the **crash panel** (the same path with Address and Connection passed and Page `CRASH_STEP_NOTE`,
-  `CRASH_TITLE`, Reload). Reload reloads the same WebContents (Chromium
+  the **crash panel** (`CRASH_TITLE`, Reload, and no path: the event doesn't show how far a request got). Reload reloads the same WebContents (Chromium
   restarts its renderer); if that WebContents is gone, a fresh view from `createTabView()` loads
   the tab's URL. The next load start clears `crashed` and shows the view again.
-- **Focus after a panel.** The buttons go with their panel, so keyboard focus that was in it goes to the
-  page once it is back (`browser.focusPage`), or to the main button of the panel that replaced it. Focus
-  that is elsewhere, or a window that is not in front, is left alone. (`page-panel-hands-focus-on`)
+- **Focus after a panel.** There is one panel per tab and failure. A panel's button can go with its panel or on
+  its own (Go back), for any reason: focus that was on it goes to the page once it is back (`browser.focusPage`),
+  else to the main button of the panel now there, else to the address bar (`renderer/page-focus.ts`, noticed by
+  `hooks/useFocusKept.ts`; the palette and the update notice use the same). Focus that is elsewhere is left alone,
+  and while the window isn't in front the page is never focused. (`page-panel-hands-focus-on`)
 - **Unresponsive pages.** `unresponsive` sets the tab's `unresponsive` flag; `responsive`, a
   renderer crash or a new view clears it. While the **active** tab is unresponsive the status bar
   shows `UNRESPONSIVE_STATUS` (a background tab's hang says nothing until it is shown).
@@ -236,9 +237,14 @@ Phase 0 external-open policy in `specs/security-policy.spec.ts` (`ALLOWED_EXTERN
   says so) and those after it not reached; `ERR_UNSAFE_PORT` names the port and says nothing was sent. No
   text keeps a `{placeholder}`.
 - **Scenario: offline-is-said-of-the-load-or-of-the-preset** — `ERR_INTERNET_DISCONNECTED` says that this load had
-  no connection: nothing about the device being offline, and no path (a lookup may have been tried). While the
-  tab's render profile has the network preset Offline, which gives the same code on a connected device, the
-  panel names that setting and the Render menu instead (`OFFLINE_PRESET_ERROR`); no other code is explained by it.
+  no connection: nothing about the device being offline, and no path (a lookup may have been tried). A load
+  that ran with the network preset Offline in effect (`LoadError.offlinePreset`), which gives the same code on a
+  connected device, names that setting and the Render menu instead (`OFFLINE_PRESET_ERROR`), as it was for that
+  load; no other code is explained by it.
+- **Scenario: load-error-keeps-the-offline-preset-it-failed-under** (`main/browser/__tests__/render-profile.test.ts`) —
+  main records it with the failure: turning the preset off, or on, afterwards changes nothing; on for a moment of
+  the load counts, since it fails requests under way too; a preset that could not be applied doesn't, nor does the pin
+  of the site the tab falls back to.
 - **Scenario: load-error-copy-stays-within-the-code** — each entry says no more than Chromium's
   `net_error_list.h` does: no route is only the usual cause of `ERR_ADDRESS_UNREACHABLE`, a protocol error in
   HTTP/2 names no step and no answer, an HTTP error status says nothing about its body, an empty response is no data

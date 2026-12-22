@@ -82,7 +82,7 @@ describe('seo view helpers', () => {
     const pending = { status: 'pending', url: tab.url };
     expect(currentResponse(tab, fetched)).toBe(answer);
     // Audited again, crashed or failed since: never the last answer.
-    for (const over of [{ auditVersion: 6 }, { crashed: true }, { error: { code: -105, description: '', url: tab.url } }]) expect(currentResponse({ ...tab, ...over }, fetched)).toEqual(pending);
+    for (const over of [{ auditVersion: 6 }, { crashed: true }, { error: { code: -105, description: '', url: tab.url, offlinePreset: false } }]) expect(currentResponse({ ...tab, ...over }, fetched)).toEqual(pending);
     // Reloaded: main's answer, even read just now, is the last document's until the new one is audited.
     expect(currentResponse({ ...tab, documentSeq: 3 }, fetched)).toEqual(pending);
     // No audit: the reason is told as it is.

@@ -60,6 +60,8 @@ export interface TabEventContext {
   pageCommitted(tab: Tab): void;
   /** The page is gone with nothing in its place: a failed main-frame load, or a crash. */
   pageLost(tab: Tab): void;
+  /** Whether the tab's network preset Offline was in effect while its last main-frame load ran. */
+  loadWasOffline(tab: Tab): boolean;
 }
 
 /** Whether no modifier key is held. */
@@ -134,7 +136,7 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
   // a download) and subframe failures do not.
   listen('did-fail-load', (_event: unknown, code: number, description: string, validatedUrl: string, isMainFrame: boolean) => {
     if (isMainFrame && Number.isInteger(code) && code < 0 && !(IGNORED_LOAD_ERROR_CODES as readonly number[]).includes(code)) {
-      tab.error = { code, description: String(description), url: displayUrl(String(validatedUrl)) };
+      tab.error = { code, description: String(description), url: displayUrl(String(validatedUrl)), offlinePreset: ctx.loadWasOffline(tab) };
       tab.restored = null;
       ctx.pageLost(tab);
       // An error page replaces the document that asked.

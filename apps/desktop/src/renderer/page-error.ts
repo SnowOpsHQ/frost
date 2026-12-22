@@ -5,7 +5,6 @@ import {
   CERT_ERROR_FALLBACK,
   CERT_ERROR_REASONS,
   CERT_ERROR_WARNING,
-  CRASH_STEP_NOTE,
   CRASH_TITLE,
   INSECURE_RESPONSE_ERROR_CODE,
   LOAD_ERROR_STOPS,
@@ -81,7 +80,7 @@ function pathTo(failed: { readonly step: LoadStep; readonly note: string }, note
 }
 
 /** What the code says about this error: its own entry, a certificate's reason, or only general wording. */
-function stopOf(errorClass: LoadErrorClass, code: number, offlinePreset: boolean): LoadErrorStop {
+function stopOf(errorClass: LoadErrorClass, { code, offlinePreset }: LoadError): LoadErrorStop {
   if (errorClass === 'offline' && offlinePreset) return OFFLINE_PRESET_ERROR;
   if (errorClass === 'certificate') {
     const { note, reason } = CERT_ERROR_REASONS[code] ?? CERT_ERROR_FALLBACK;
@@ -101,12 +100,12 @@ function filled(text: string, url: string): string {
 }
 
 /**
- * What the error panel shows for `error` (`canGoBack`: whether the tab has a page to go back to;
- * `offlinePreset`: the tab's render profile has the network preset Offline).
+ * What the error panel shows for `error` (`canGoBack`: whether the tab has a page to go back to). Everything
+ * else is what main recorded when the load failed: no setting is read now, it can have changed since.
  */
-export function loadErrorView(error: LoadError, canGoBack: boolean, offlinePreset = false): LoadErrorView {
+export function loadErrorView(error: LoadError, canGoBack: boolean): LoadErrorView {
   const errorClass = loadErrorClass(error.code);
-  const stop = stopOf(errorClass, error.code, offlinePreset);
+  const stop = stopOf(errorClass, error);
   const main: PanelAction[] = stop.editFirst ? ['edit', 'retry'] : stop.editSecond ? ['retry', 'edit'] : ['retry'];
   return {
     errorClass,
@@ -118,7 +117,7 @@ export function loadErrorView(error: LoadError, canGoBack: boolean, offlinePrese
   };
 }
 
-/** What the crash panel shows for a tab whose renderer is gone. */
-export function crashView(url: string): { readonly path: readonly PathStep[]; readonly title: string; readonly message: string } {
-  return { path: pathTo({ step: 'page', note: CRASH_STEP_NOTE }), title: CRASH_TITLE, message: `Something went wrong while showing ${panelHost(url)}. Reload to try again.` };
+/** What the crash panel shows for a tab whose renderer is gone: no path, since that says nothing about how far a request got. */
+export function crashView(url: string): { readonly title: string; readonly message: string } {
+  return { title: CRASH_TITLE, message: `Something went wrong while showing ${panelHost(url)}. Reload to try again.` };
 }

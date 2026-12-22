@@ -73,16 +73,17 @@ export const LOAD_ERROR_TITLES = {
 export type LoadErrorClass = keyof typeof LOAD_ERROR_TITLES;
 
 /**
- * `ERR_INTERNET_DISCONNECTED` in a tab whose render profile has the network preset Offline: that alone gives
- * the code, on a connected device too, so the panel names the setting. Without the preset the code says only
- * that this load had no connection.
+ * `ERR_INTERNET_DISCONNECTED` of a load that ran with the tab's network preset Offline in effect
+ * (`LoadError.offlinePreset`): that alone gives the code, on a connected device too, so the panel names the
+ * setting. Without it the code says only that this load had no connection. It speaks of that load, not of how
+ * the tab is set now.
  */
 export const OFFLINE_PRESET_ERROR = {
-  title: 'This tab is set to Offline',
-  message: 'This tab’s network is set to Offline in the Render menu, which stops {host} from loading. Choose another network there, then try again.',
+  title: 'This tab was set to Offline',
+  message: 'This tab’s network was set to Offline in the Render menu, which stopped {host} from loading. If it still is, choose another network there. Then try again.',
 } as const;
 
-/** How far a request can get, in order: the error and crash panels draw these three steps. */
+/** How far a request can get, in order: the error panel draws these three steps. */
 export const LOAD_STEPS = ['address', 'connection', 'page'] as const;
 export type LoadStep = (typeof LOAD_STEPS)[number];
 export const LOAD_STEP_LABELS = { address: 'Address', connection: 'Connection', page: 'Page' } as const satisfies Record<LoadStep, string>;
@@ -223,9 +224,8 @@ export const CERT_ERROR_REASONS: Readonly<Record<number, { readonly note: string
 /** Any other certificate error. */
 export const CERT_ERROR_FALLBACK = { note: 'Certificate refused', reason: 'frost couldn’t verify the certificate of {host}.' } as const;
 
-/** Crash-panel headline (`render-process-gone`), and the failed page step's line. */
+/** Crash-panel headline (`render-process-gone`). The panel draws no path: the event says nothing about the request. */
 export const CRASH_TITLE = 'This page crashed' as const;
-export const CRASH_STEP_NOTE = 'Crashed' as const;
 
 /**
  * Tab placement of a gesture-backed popup (`window.open` / `target=_blank`): a new **background**
