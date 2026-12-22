@@ -111,6 +111,12 @@ describe('changes-view', () => {
       `${DIFF_REGION_LABELS.head} 1 · ${DIFF_REGION_LABELS.main} 2 · ${DIFF_REGION_LABELS.nav} 1`,
     );
     expect(versionSummaryText(version({ parentVersionId: '0190a000-0000-7000-8000-000000000001', summary: summaryOf({}), changeCount: 0 }))).toBe('No visible changes');
+    // Of captures read only in part: only what was seen.
+    expect(versionSummaryText(version({ parentVersionId: 'p', summary, changeCount: 4, partial: true }))).toMatch(/ in what was read$/);
+    expect(versionSummaryText(version({ parentVersionId: 'p', summary: summaryOf({}), changeCount: 0, partial: true }))).toBe('No change found in what was read');
+    // A diff that does not read back, or is missing beside its parent, is no removed version.
+    expect(versionSummaryText(version({ parentVersionId: 'p', summaryUnreadable: true }))).toBe('What changed could not be read');
+    expect(versionSummaryText(version({ parentVersionId: 'p' }), true)).toBe('What changed could not be read');
   });
 
   test('regions-group-in-order', () => {
@@ -247,17 +253,20 @@ describe('changes-view', () => {
     // The first read is one page.
     expect(historyReadLimit(0, FIRST_HISTORY_GOAL)).toBe(HISTORY_PAGE_SIZE);
     // After a capture: as many as were listed, a page at most MAX_HISTORY_PAGE long.
-    expect(historyReadLimit(0, { want: 45, include: null })).toBe(45);
-    expect(historyReadLimit(0, { want: 250, include: null })).toBe(MAX_HISTORY_PAGE);
-    expect(historyReadLimit(100, { want: 250, include: null })).toBe(MAX_HISTORY_PAGE);
-    expect(historyReadLimit(240, { want: 250, include: null })).toBe(HISTORY_PAGE_SIZE);
+    expect(historyReadLimit(0, { want: 45, include: [] })).toBe(45);
+    expect(historyReadLimit(0, { want: 250, include: [] })).toBe(MAX_HISTORY_PAGE);
+    expect(historyReadLimit(100, { want: 250, include: [] })).toBe(MAX_HISTORY_PAGE);
+    expect(historyReadLimit(240, { want: 250, include: [] })).toBe(HISTORY_PAGE_SIZE);
     const [a, b] = [version(), version()];
-    expect(historyGoalMet([a!], true, { want: 1, include: null })).toBe(true);
-    expect(historyGoalMet([a!], true, { want: 2, include: null })).toBe(false);
+    expect(historyGoalMet([a!], true, { want: 1, include: [] })).toBe(true);
+    expect(historyGoalMet([a!], true, { want: 2, include: [] })).toBe(false);
     // The captured version must be listed (its lane stays shown), unless the history ends first.
-    expect(historyGoalMet([a!], true, { want: 1, include: b!.versionId })).toBe(false);
-    expect(historyGoalMet([a!, b!], true, { want: 1, include: b!.versionId })).toBe(true);
-    expect(historyGoalMet([a!], false, { want: 5, include: b!.versionId })).toBe(true);
+    expect(historyGoalMet([a!], true, { want: 1, include: [b!.versionId] })).toBe(false);
+    expect(historyGoalMet([a!, b!], true, { want: 1, include: [b!.versionId] })).toBe(true);
+    expect(historyGoalMet([a!], false, { want: 5, include: [b!.versionId] })).toBe(true);
+    expect(historyGoalMet([b!], true, { want: 1, include: [b!.versionId, a!.versionId] })).toBe(false);
+    // With enough listed and one of them still missing, the pages are as long as they may be.
+    expect(historyReadLimit(45, { want: 45, include: [b!.versionId] })).toBe(MAX_HISTORY_PAGE);
     // A text change's context is the block it follows.
     expect(contextLabel('text')).toBe('Follows');
     expect(contextLabel('link')).toBe('URL');

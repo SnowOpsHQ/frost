@@ -1,3 +1,4 @@
+import type { TabState } from '@app/specs/browser.spec';
 import type { ScreenshotKind } from '@app/specs/capture-db.spec';
 import type { CaptureAnswer } from '@app/specs/changes.spec';
 import type { TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
@@ -16,7 +17,7 @@ export interface ChangesPaletteApi {
   /** `changes.capture` of the tab, into the panel's chosen project (one seam: `components/changes/capture-project.ts`); resolves its answer, `null` on an IPC failure. */
   capture(tabId: number): Promise<CaptureAnswer | null>;
   /** `screenshots.take` of the tab, into the same project, as the tab's run (the panel shows it); resolves its answer, `null` on an IPC failure. */
-  screenshot(tabId: number, kind: ScreenshotKind): Promise<TakeScreenshotAnswer | null>;
+  screenshot(tab: Pick<TabState, 'id' | 'url'>, kind: ScreenshotKind): Promise<TakeScreenshotAnswer | null>;
 }
 
 /** A capture that ended: of which page, and when it was started (`performance.now()`), so a panel can tell what came since. */
@@ -86,7 +87,7 @@ export function changesPaletteSources(api: ChangesPaletteApi): PaletteSource[] {
         // A web page in the tab (main still decides: only the active tab).
         available: (ctx) => canScreenshot(ctx.tab),
         // Through the tab's run (`components/changes/screenshot-runs.ts`), so an open panel shows it.
-        run: async (ctx) => screenshotOutcomeText(await api.screenshot(ctx.tab!.id, kind)),
+        run: async (ctx) => screenshotOutcomeText(await api.screenshot(ctx.tab!, kind)),
       }),
     ),
   ];

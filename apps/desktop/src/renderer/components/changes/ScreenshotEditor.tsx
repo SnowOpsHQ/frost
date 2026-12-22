@@ -310,7 +310,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
               }}
             />
           ) : (
-            <p className="seo-empty-line">{preview.status === 'loading' ? 'Loading the screenshot…' : 'The image is no longer available.'}</p>
+            <p className="seo-empty-line">{preview.status === 'loading' ? 'Loading the screenshot…' : 'The image could not be read.'}</p>
           )}
         </div>
       </div>

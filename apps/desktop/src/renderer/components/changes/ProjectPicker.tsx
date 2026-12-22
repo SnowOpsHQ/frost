@@ -25,6 +25,8 @@ export function ProjectPicker({ url }: { readonly url: string }) {
   const fallback = useRef<string | undefined>(undefined);
   /** Which mount a read belongs to: a read that answers after the picker left (or moved to another page) changes nothing. */
   const lifetime = useRef(0);
+  /** Whether the last read failed: what is listed is then from before it, or Unfiled alone. */
+  const [failed, setFailed] = useState(false);
 
   /** The list, and the choice kept only while its project is in it. */
   const listed = useCallback((list: readonly ProjectSummary[]) => {
@@ -42,11 +44,15 @@ export function ProjectPicker({ url }: { readonly url: string }) {
       Promise.all([ipc.projects.list.query(), ipc.projects.forPage.query({ url })])
         .then(([all, listing]) => {
           if (!isLive()) return;
+          setFailed(all.failed === true || listing.failed === true);
+          if (all.failed || listing.failed) return;
           fallback.current = defaultCaptureProject(listing.projects);
           if (!chosen.current) setCaptureProject(fallback.current);
           listed(all.projects);
         })
-        .catch(() => undefined),
+        .catch(() => {
+          if (isLive()) setFailed(true);
+        }),
     [url, listed],
   );
   const refresh = useCallback(() => {
@@ -95,6 +101,14 @@ export function ProjectPicker({ url }: { readonly url: string }) {
       <button type="button" className="panel-button changes-open-projects" data-testid="changes-open-projects" onClick={() => openProjects({ projectId: value })}>
         Projects
       </button>
+      {failed ? (
+        <p className="changes-note changes-projects-failed" data-testid="changes-projects-failed">
+          Projects could not be read. Saves go to {projects.find((project) => project.id === value)?.name ?? 'the project chosen'}.{' '}
+          <button type="button" className="seo-action" onClick={refresh}>
+            Retry
+          </button>
+        </p>
+      ) : null}
     </div>
   );
 }

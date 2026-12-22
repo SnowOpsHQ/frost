@@ -155,29 +155,30 @@ export function versionsBetween(lane: Lane, fromId: string, toId: string): numbe
 
 /**
  * What a history read must cover: at least `want` versions (as many as were listed before a capture,
- * so "Load more" is not undone) and the version `include` (the one just captured, so its lane stays
- * shown even when its head is past the first page), or the end of the history.
+ * so "Load more" is not undone) and every version of `include` (the one just captured, so its lane stays
+ * shown even when its head is past the first page, and both sides of the choice), or the end of the history.
  */
 export interface HistoryGoal {
   readonly want: number;
-  readonly include: string | null;
+  readonly include: readonly string[];
 }
 
 /** The first read of a page's history. */
-export const FIRST_HISTORY_GOAL: HistoryGoal = { want: HISTORY_PAGE_SIZE, include: null };
+export const FIRST_HISTORY_GOAL: HistoryGoal = { want: HISTORY_PAGE_SIZE, include: [] };
 
 /** Pages one history read follows at most, whatever its goal. */
 export const MAX_HISTORY_READS = 10;
 
-/** The `limit` of the next page of a read that has `have` versions so far. */
+/** The `limit` of the next page of a read that has `have` versions so far (enough of them: it looks for one of `include`). */
 export function historyReadLimit(have: number, goal: HistoryGoal): number {
+  if (have > 0 && have >= goal.want) return MAX_HISTORY_PAGE;
   return Math.min(MAX_HISTORY_PAGE, Math.max(HISTORY_PAGE_SIZE, goal.want - have));
 }
 
 /** Whether a read that has `versions` (and `more` to follow) has met its goal. */
 export function historyGoalMet(versions: readonly HistoryVersion[], more: boolean, goal: HistoryGoal): boolean {
   if (!more) return true;
-  return versions.length >= goal.want && (goal.include === null || versions.some((version) => version.versionId === goal.include));
+  return versions.length >= goal.want && goal.include.every((id) => versions.some((version) => version.versionId === id));
 }
 
 /** `existing` followed by the versions of `more` it does not list yet. */
@@ -199,10 +200,14 @@ export function summaryText(summary: DiffSummary): string {
   return parts.length === 0 ? 'No visible changes' : parts.join(' · ');
 }
 
-/** A version's summary against its parent. */
-export function versionSummaryText(version: Pick<HistoryVersion, 'parentVersionId' | 'summary'>): string {
-  if (version.summary !== null) return summaryText(version.summary);
-  return version.parentVersionId === null ? 'First capture' : 'Earlier versions removed';
+/** A version's summary against its parent (`parentListed`: that version is in the list, so it was not removed). */
+export function versionSummaryText(version: Pick<HistoryVersion, 'parentVersionId' | 'summary' | 'partial' | 'summaryUnreadable'>, parentListed = false): string {
+  if (version.summary !== null) {
+    if (!version.partial) return summaryText(version.summary);
+    return DIFF_REGIONS.some((region) => regionCount(version.summary![region]) > 0) ? `${summaryText(version.summary)} in what was read` : 'No change found in what was read';
+  }
+  if (version.parentVersionId === null) return 'First capture';
+  return version.summaryUnreadable || parentListed ? 'What changed could not be read' : 'Earlier versions removed';
 }
 
 export interface RegionGroup {

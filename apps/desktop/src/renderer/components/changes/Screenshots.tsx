@@ -5,11 +5,12 @@ import { AREA_SELECT_HINT, FULL_PAGE_SCROLL_NOTE, type ScreenshotEntry, type Scr
 import { SCREENSHOTS_PAGE_SIZE, canScreenshot, countBadge, formatBytes, laneLabel, pixelSizeText, screenshotAlt, screenshotInput, screenshotKindLabel } from '../../changes-view';
 import { ChevronIcon, ReloadIcon } from '../../icons';
 import { ipc } from '../../ipc';
+import { samePage } from '../../page-identity';
 import { openScreenshotEditor, useScreenshotEdits } from '../../screenshot-editor';
 import { ProjectPicker } from './ProjectPicker';
 import { useProjectsGeneration } from './projects-sheet';
 import { useKept } from '../seo/SheetSection';
-import { onScreenshotFinished, runScreenshot, useScreenshotRun } from './screenshot-runs';
+import { onScreenshotFinished, runScreenshot, useScreenshotRun, type ScreenshotTab } from './screenshot-runs';
 
 // Screenshots in the Changes panel (acceptance `screenshot.feature.md`, The Changes panel): the
 // Screenshot group (Viewport, Full page, Select area, with the full page's scrolling note and the
@@ -28,15 +29,15 @@ const KINDS: readonly { readonly kind: ScreenshotKind; readonly label: string }[
 ];
 
 /** Takes a screenshot through the tab's run (`screenshot-runs.ts`): the panel and the palette both start them here. */
-export const startScreenshot = (tabId: number, kind: ScreenshotKind, projectId?: string): Promise<TakeScreenshotAnswer | null> =>
-  runScreenshot((id, which) => takeScreenshot(id, which, projectId), tabId, kind);
+export const startScreenshot = (tab: ScreenshotTab, kind: ScreenshotKind, projectId?: string): Promise<TakeScreenshotAnswer | null> =>
+  runScreenshot((id, which) => takeScreenshot(id, which, projectId), tab, kind);
 
 /**
  * The panel's last card: where a version and a screenshot are filed (the project picker) and, behind
  * "Screenshots · N", the Screenshot group and the page's gallery. `announce` gets each outcome (`undefined`
  * as one starts here) for the panel's live region; `saved` is called after a screenshot was saved (the
  * gallery reads again: `generation`). What runs is the tab's (`useScreenshotRun`), wherever it was started,
- * so a remounted panel still shows the area's Cancel, open or not, and announces the outcome.
+ * so a remounted panel still shows the area's Cancel, open or not, and announces the outcome of a run of its own page.
  */
 export function PageScreenshots({ tab, url, projectId, generation, announce, saved }: {
   readonly tab: TabState;
@@ -58,19 +59,20 @@ export function PageScreenshots({ tab, url, projectId, generation, announce, sav
   latest.current = { announce, saved };
   useEffect(
     () =>
-      onScreenshotFinished((finishedTab, answer) => {
-        if (finishedTab !== tabId) return;
+      onScreenshotFinished((of, answer) => {
+        // The tab can have gone to another page while the file was written: what ended is not this page's.
+        if (of.id !== tabId || !samePage(of.url, url)) return;
         latest.current.announce(answer);
         if (answer?.status === 'saved') latest.current.saved();
       }),
-    [tabId],
+    [tabId, url],
   );
 
   const enabled = canScreenshot(tab) && running === null;
   const take = (kind: ScreenshotKind) => {
     if (!enabled) return;
     announce(undefined);
-    void startScreenshot(tabId, kind, projectId);
+    void startScreenshot(tab, kind, projectId);
   };
 
   return (
@@ -157,8 +159,16 @@ function ScreenshotItem({ entry }: { readonly entry: ScreenshotEntry }) {
   const preview = useImage(entry.id, 'preview', previewing);
   const [note, setNote] = useState<string | null>(null);
   const alt = screenshotAlt(entry);
-  const reveal = async () => setNote((await ipc.screenshots.reveal.mutate({ id: entry.id }).catch(() => false)) ? null : 'The file is no longer there.');
-  const copy = async () => setNote((await ipc.screenshots.copy.mutate({ id: entry.id }).catch(() => false)) ? 'Image copied.' : 'The image could not be copied.');
+  /** Which press the note is of: an earlier one that ends later says nothing. */
+  const pressed = useRef(0);
+  const tell = async (run: () => Promise<boolean>, done: string | null, failed: string) => {
+    const press = ++pressed.current;
+    setNote(null);
+    const ok = await run().catch(() => false);
+    if (pressed.current === press) setNote(ok ? done : failed);
+  };
+  const reveal = () => tell(() => ipc.screenshots.reveal.mutate({ id: entry.id }), null, 'The file could not be shown.');
+  const copy = () => tell(() => ipc.screenshots.copy.mutate({ id: entry.id }), 'Image copied.', 'The image could not be copied.');
   return (
     <li className="changes-shot-item" data-testid="screenshot" data-id={entry.id} data-kind={entry.kind}>
       <div className="changes-shot-thumb" data-state={thumb.status}>
@@ -204,7 +214,7 @@ function ScreenshotItem({ entry }: { readonly entry: ScreenshotEntry }) {
       </div>
       {previewing ? (
         <figure className="changes-shot-preview" data-testid="screenshot-preview" data-state={preview.status}>
-          {preview.status === 'ready' ? <img src={preview.src} alt={alt} data-testid="screenshot-preview-image" /> : <p className="seo-empty-line">{preview.status === 'loading' ? 'Loading the preview…' : 'The image is no longer available.'}</p>}
+          {preview.status === 'ready' ? <img src={preview.src} alt={alt} data-testid="screenshot-preview-image" /> : <p className="seo-empty-line">{preview.status === 'loading' ? 'Loading the preview…' : 'The image could not be read.'}</p>}
           <button type="button" className="panel-button changes-shot-close" data-testid="screenshot-preview-close" onClick={() => setPreviewing(false)}>
             Close preview
           </button>
@@ -217,7 +227,7 @@ function ScreenshotItem({ entry }: { readonly entry: ScreenshotEntry }) {
 type GalleryState =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
-  | { readonly status: 'ready'; readonly screenshots: readonly ScreenshotEntry[]; readonly next: ScreenshotsCursor | null; readonly loadingMore: boolean; readonly moreFailed: boolean };
+  | { readonly status: 'ready'; readonly screenshots: readonly ScreenshotEntry[]; readonly next: ScreenshotsCursor | null; readonly skipped: boolean; readonly loadingMore: boolean; readonly moreFailed: boolean };
 
 /** The page's screenshots, newest first: read on mount and whenever `generation` changes (after a screenshot, as many as were listed and one more). */
 function ScreenshotGallery({ url, generation, onCount }: { readonly url: string; readonly generation: number; readonly onCount: (count: string | null) => void }) {
@@ -234,7 +244,7 @@ function ScreenshotGallery({ url, generation, onCount }: { readonly url: string;
     const limit = Math.min(MAX_HISTORY_PAGE, Math.max(SCREENSHOTS_PAGE_SIZE, listed.current + 1));
     ipc.screenshots.list
       .query({ url, limit })
-      .then((answer) => live && setState({ status: 'ready', screenshots: answer.screenshots, next: answer.next, loadingMore: false, moreFailed: false }))
+      .then((answer) => live && setState(answer.failed ? { status: 'error' } : { status: 'ready', screenshots: answer.screenshots, next: answer.next, skipped: answer.skipped === true, loadingMore: false, moreFailed: false }))
       .catch(() => live && setState({ status: 'error' }));
     return () => {
       live = false;
@@ -251,8 +261,9 @@ function ScreenshotGallery({ url, generation, onCount }: { readonly url: string;
       .query({ url, cursor: next, limit: SCREENSHOTS_PAGE_SIZE })
       .then((answer) =>
         settle((current) => {
+          if (answer.failed) return { ...current, loadingMore: false, moreFailed: true };
           const seen = new Set(current.screenshots.map((shot) => shot.id));
-          return { ...current, screenshots: [...current.screenshots, ...answer.screenshots.filter((shot) => !seen.has(shot.id))], next: answer.next, loadingMore: false };
+          return { ...current, screenshots: [...current.screenshots, ...answer.screenshots.filter((shot) => !seen.has(shot.id))], next: answer.next, skipped: current.skipped || answer.skipped === true, loadingMore: false };
         }),
       )
       .catch(() => settle((current) => ({ ...current, loadingMore: false, moreFailed: true })));
@@ -274,7 +285,7 @@ function ScreenshotGallery({ url, generation, onCount }: { readonly url: string;
           </button>
         </div>
       ) : null}
-      {state.status === 'ready' && state.screenshots.length === 0 ? (
+      {state.status === 'ready' && state.screenshots.length === 0 && !state.skipped ? (
         <p className="seo-empty-line" data-testid="screenshots-empty">
           No screenshots of this page yet. They are kept on this computer, in frost’s profile folder.
         </p>
@@ -291,6 +302,7 @@ function ScreenshotGallery({ url, generation, onCount }: { readonly url: string;
           {state.loadingMore ? 'Loading…' : 'Load more'}
         </button>
       ) : null}
+      {state.status === 'ready' && state.skipped ? <p className="seo-empty-line">Some screenshots of this page could not be read back.</p> : null}
       {state.status === 'ready' && state.moreFailed ? <p className="seo-empty-line">More screenshots could not be read.</p> : null}
     </section>
   );

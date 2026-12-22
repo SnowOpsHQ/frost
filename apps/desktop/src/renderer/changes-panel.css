@@ -371,3 +371,7 @@
     gap: var(--space-1);
   }
 }
+
+.changes-projects-failed {
+  flex-basis: 100%;
+}

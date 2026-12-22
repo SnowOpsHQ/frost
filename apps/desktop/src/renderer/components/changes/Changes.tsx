@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { DIFF_FIELD_LABELS, DIFF_REGION_LABELS, type Change, type SnapshotDiff } from '@app/specs/capture.spec';
-import { CAPTURE_REFUSAL_MESSAGES, type CaptureAnswer, type HistoryCursor, type HistoryVersion } from '@app/specs/changes.spec';
+import { CAPTURE_REFUSAL_MESSAGES, type CaptureAnswer, type HistoryAnswer, type HistoryCursor, type HistoryInput, type HistoryVersion } from '@app/specs/changes.spec';
 import type { TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { capturePageAt, changesPaletteSources, onPageCaptured } from '../../changes-palette';
@@ -68,7 +68,7 @@ const capturePage = (tabId: number, projectId?: string): Promise<CaptureAnswer |
 // and take screenshots into the same project as the panel (`capture-project.ts`, the one seam Task 6's
 // picker sets).
 const unregisterPaletteActions = registerPaletteActions(
-  ...changesPaletteSources({ capture: (tabId) => capturePage(tabId, captureProject()), screenshot: (tabId, kind) => startScreenshot(tabId, kind, captureProject()) }),
+  ...changesPaletteSources({ capture: (tabId) => capturePage(tabId, captureProject()), screenshot: (tab, kind) => startScreenshot(tab, kind, captureProject()) }),
 );
 import.meta.hot?.dispose(unregisterPaletteActions);
 
@@ -106,38 +106,54 @@ function Hint({ testId, title, message }: { readonly testId: string; readonly ti
 type HistoryState =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
-  | { readonly status: 'ready'; readonly versions: readonly HistoryVersion[]; readonly next: HistoryCursor | null; readonly loadingMore: boolean; readonly moreFailed: boolean };
+  | { readonly status: 'ready'; readonly versions: readonly HistoryVersion[]; readonly next: HistoryCursor | null; readonly skipped: boolean; readonly loadingMore: boolean; readonly moreFailed: boolean };
+
+/** One page of `url`'s history. Rejects when main could not read it (its answer is then empty, and says nothing of the page). */
+async function historyPage(input: HistoryInput): Promise<HistoryAnswer> {
+  const answer = await ipc.changes.history.query(input);
+  if (answer.failed) throw new Error('the history could not be read');
+  return answer;
+}
 
 /** Reads `url`'s history, newest first, following the cursor until `goal` is met (at most `MAX_HISTORY_READS` pages). */
-async function readHistory(url: string, goal: HistoryGoal): Promise<{ versions: HistoryVersion[]; next: HistoryCursor | null }> {
+async function readHistory(url: string, goal: HistoryGoal): Promise<{ versions: HistoryVersion[]; next: HistoryCursor | null; skipped: boolean }> {
+  let skipped = false;
   let versions: HistoryVersion[] = [];
   let next: HistoryCursor | null = null;
   for (let read = 0; read < MAX_HISTORY_READS; read++) {
     const limit = historyReadLimit(versions.length, goal);
-    const answer = await ipc.changes.history.query(next === null ? { url, limit } : { url, cursor: next, limit });
+    const answer = await historyPage(next === null ? { url, limit } : { url, cursor: next, limit });
+    skipped ||= answer.skipped === true;
     versions = mergeHistory(versions, answer.versions);
     next = answer.next;
     if (historyGoalMet(versions, next !== null, goal)) break;
   }
-  return { versions, next };
+  return { versions, next, skipped };
 }
 
 /**
- * The page's history: read on mount, and again on `reload(goal)` (after a capture: as many versions
- * as were listed, and the captured one, so neither "Load more" nor the captured lane is lost);
- * `loadMore()` follows the cursor.
+ * The page's history: read on mount, and again on `reload()` (after a capture, or a failure). Every read
+ * goes as far as what was listed and as each version of `keep()` (the captured one, and both sides of the
+ * choice), so none of them is lost to a newer version; `loadMore()` follows the cursor.
  */
-function useHistory(url: string) {
+function useHistory(url: string, keep: () => readonly string[]) {
   const [state, setState] = useState<HistoryState>({ status: 'loading' });
   const [generation, setGeneration] = useState(0);
   // Read again when projects change: a delete or a purge (`Retention.tsx`) may have removed versions.
   const projects = useProjectsGeneration();
-  const goal = useRef<HistoryGoal>(FIRST_HISTORY_GOAL);
+  const listed = useRef(FIRST_HISTORY_GOAL.want);
+  if (state.status === 'ready') listed.current = state.versions.length;
+  const kept = useRef(keep);
+  kept.current = keep;
   useEffect(() => {
     let live = true;
-    readHistory(url, goal.current)
+    const want = listed.current;
+    readHistory(url, { want, include: kept.current() })
       .then((answer) => {
-        if (live) setState({ status: 'ready', versions: answer.versions, next: answer.next, loadingMore: false, moreFailed: false });
+        if (!live) return;
+        // More was loaded while this was read: it is read as far as that.
+        if (listed.current > want && answer.next !== null) setGeneration((n) => n + 1);
+        else setState({ status: 'ready', ...answer, loadingMore: false, moreFailed: false });
       })
       .catch(() => {
         if (live) setState({ status: 'error' });
@@ -146,24 +162,18 @@ function useHistory(url: string) {
       live = false;
     };
   }, [url, generation, projects]);
-  const reload = useCallback((next: HistoryGoal = FIRST_HISTORY_GOAL) => {
-    goal.current = next;
-    setGeneration((n) => n + 1);
-  }, []);
-  /** Asks again for what could not be read. */
-  const retry = () => setGeneration((n) => n + 1);
+  const reload = useCallback(() => setGeneration((n) => n + 1), []);
   const loadMore = () => {
     if (state.status !== 'ready' || state.next === null || state.loadingMore) return;
     const { next } = state;
     setState({ ...state, loadingMore: true, moreFailed: false });
     // Only the read this cursor started may settle it (a reload in between replaced the list).
     const settle = (change: (current: Extract<HistoryState, { status: 'ready' }>) => HistoryState) => setState((current) => (current.status === 'ready' && current.next === next ? change(current) : current));
-    ipc.changes.history
-      .query({ url, cursor: next, limit: FIRST_HISTORY_GOAL.want })
-      .then((answer) => settle((current) => ({ ...current, versions: mergeHistory(current.versions, answer.versions), next: answer.next, loadingMore: false })))
+    historyPage({ url, cursor: next, limit: FIRST_HISTORY_GOAL.want })
+      .then((answer) => settle((current) => ({ ...current, versions: mergeHistory(current.versions, answer.versions), next: answer.next, skipped: current.skipped || answer.skipped === true, loadingMore: false })))
       .catch(() => settle((current) => ({ ...current, loadingMore: false, moreFailed: true })));
   };
-  return { state, reload, retry, loadMore };
+  return { state, reload, loadMore };
 }
 
 /** The listed versions, at most `VERSIONS_SHOWN` of them drawn; `children` follow the last one listed. */
@@ -175,6 +185,7 @@ function VersionList({ versions, label, selected, onSelect, children }: { readon
   const start = windowStart(versions.length, wanted, wanted);
   const shown = versions.slice(start, start + VERSIONS_SHOWN);
   const older = versions.length - start - shown.length;
+  const listedIds = useMemo(() => new Set(versions.map((version) => version.versionId)), [versions]);
   // Tab reaches the list once: on the selected version, or the first one drawn.
   const tabStop = shown.some((version) => version.versionId === selected) ? selected : shown[0]?.versionId;
   /** The version the keys go to, focused once it is drawn. */
@@ -231,7 +242,7 @@ function VersionList({ versions, label, selected, onSelect, children }: { readon
                   </span>
                 </span>
                 <span className="changes-version-summary" data-testid="changes-version-summary" data-first={version.parentVersionId === null}>
-                  {versionSummaryText(version)}
+                  {versionSummaryText(version, listedIds.has(version.parentVersionId ?? ''))}
                 </span>
               </button>
             </li>
@@ -384,7 +395,7 @@ function useDiff(fromId: string | null, toId: string | null): { readonly state: 
     setState({ key, status: 'loading' });
     ipc.changes.diff
       .query({ fromVersionId: fromId, toVersionId: toId })
-      .then((diff) => live && setState({ key, status: 'ready', diff }))
+      .then((diff) => live && setState(diff !== null && 'failed' in diff ? { key, status: 'error' } : { key, status: 'ready', diff }))
       .catch(() => live && setState({ key, status: 'error' }));
     return () => {
       live = false;
@@ -484,7 +495,7 @@ const DiffBody = memo(function DiffBody({ diff }: { readonly diff: SnapshotDiff 
       ) : null}
       {diff.partial ? (
         <p className="changes-note" data-tone="warn" data-testid="changes-partial">
-          One of these captures was cut short (a cap or the deadline), so some changes may be missing and removals are not reported.
+          One of these captures was read only in part, so some changes and removals may be missing.
         </p>
       ) : null}
       {groups.length === 0 ? <p className="seo-empty-line" data-testid="changes-diff-same">{diff.partial ? 'What was read of both versions is the same. The rest was not compared.' : 'These versions read the same.'}</p> : null}
@@ -522,20 +533,22 @@ const DiffBody = memo(function DiffBody({ diff }: { readonly diff: SnapshotDiff 
   );
 });
 
-function DiffView({ from, to, hasMore, loadingMore, onLoadMore }: { readonly from: HistoryVersion | null; readonly to: HistoryVersion; readonly hasMore: boolean; readonly loadingMore: boolean; readonly onLoadMore: () => void }) {
-  const { state, retry } = useDiff(from?.versionId ?? null, to.versionId);
-  const shown = from === null ? (to.parentVersionId === null ? 'first' : hasMore ? 'more' : 'removed') : state === null || state.status === 'loading' ? 'loading' : state.status === 'error' ? 'error' : state.diff === null ? 'none' : 'ready';
+/** `further`: a version the user chose is not listed, though there is more to list: nothing else is compared in its place. */
+function DiffView({ from, to, further, history, onLoadMore }: { readonly from: HistoryVersion | null; readonly to: HistoryVersion; readonly further: boolean; readonly history: Extract<HistoryState, { status: 'ready' }>; readonly onLoadMore: () => void }) {
+  const { state, retry } = useDiff(further ? null : (from?.versionId ?? null), to.versionId);
+  const shown = further ? 'further' : from === null ? (to.parentVersionId === null ? 'first' : history.next !== null ? 'more' : 'removed') : state === null || state.status === 'loading' ? 'loading' : state.status === 'error' ? 'error' : state.diff === null ? 'none' : 'ready';
   const diff = state?.status === 'ready' ? state.diff : null;
   return (
     <section tabIndex={-1} className="sheet-card changes-diff" aria-label="What changed" data-testid="changes-diff" data-state={shown} aria-busy={shown === 'loading'}>
       {shown === 'first' ? <p className="seo-empty-line">First capture: there is nothing to compare it with yet.</p> : null}
-      {shown === 'removed' ? <p className="seo-empty-line">Earlier versions removed: the version before this one is no longer kept.</p> : null}
-      {shown === 'more' ? (
+      {shown === 'removed' ? <p className="seo-empty-line">{history.skipped ? 'The version before this one is no longer kept, or could not be read back.' : 'Earlier versions removed: the version before this one is no longer kept.'}</p> : null}
+      {shown === 'more' || shown === 'further' ? (
         <p className="seo-empty-line">
-          The version before this one is further back.{' '}
-          <button type="button" className="seo-action" aria-disabled={loadingMore} onClick={onLoadMore}>
+          {shown === 'more' ? 'The version before this one is further back.' : 'A version you chose is further back.'}{' '}
+          <button type="button" className="seo-action" aria-disabled={history.loadingMore} onClick={onLoadMore}>
             Load more
           </button>
+          {history.moreFailed ? ' More versions could not be read.' : null}
         </p>
       ) : null}
       {shown === 'loading' ? <p className="seo-empty-line">Comparing…</p> : null}
@@ -575,17 +588,20 @@ const NO_CHOICE: Choice = { lane: null, to: null, from: null, at: Number.NEGATIV
 function PageChanges({ tab, response: latest }: { readonly tab: TabState; readonly response: SeoAuditResponse | null }) {
   // The last page's audit says nothing of this one.
   const response = latest !== null && samePage(latest.url, tab.url) ? latest : null;
-  const history = useHistory(pageUrlOf(tab.url));
-  const { reload } = history;
+  const url = pageUrlOf(tab.url);
   // The project captures go to (`capture-project.ts`: the project picker sets it).
   const projectId = useCaptureProject();
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ readonly text: string; readonly kind: string } | null>(null);
-  const [choice, setChoice] = useKept<Choice>('changes-choice', NO_CHOICE);
+  const [choice, setChoice] = useKept<Choice>(`changes-choice:${url}`, NO_CHOICE);
   const chosen = useRef(choice);
   chosen.current = choice;
   const choose = (next: Omit<Choice, 'at'>) => setChoice({ ...next, at: performance.now() });
   const [captured, setCaptured] = useState<string | null>(null);
+  /** The version of the last capture: listed, whatever is shown. */
+  const lastCaptured = useRef<string | null>(null);
+  const history = useHistory(url, () => [chosen.current.to, chosen.current.from, lastCaptured.current].filter((id) => id !== null));
+  const { reload } = history;
   // Bumped after each saved screenshot: the gallery reads again.
   const [shots, setShots] = useState(0);
   const announceShot = useCallback((answer: TakeScreenshotAnswer | null | undefined) => setOutcome(answer === undefined ? null : { text: screenshotOutcomeText(answer), kind: screenshotOutcomeKind(answer) }), []);
@@ -597,9 +613,6 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
 
   // After a capture of this page, from here or the palette: the history is read again as far as it was listed, and the
   // capture's lane shown, newest first; but what was chosen since the capture was started stays.
-  const listed = useRef(0);
-  listed.current = versions.length;
-  const url = pageUrlOf(tab.url);
   useEffect(
     () =>
       onPageCaptured((capture) => {
@@ -608,8 +621,10 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
         if (chosen.current.at < capture.startedAt) {
           setCaptured(versionId);
           setChoice(NO_CHOICE);
+          chosen.current = NO_CHOICE;
         }
-        reload({ want: listed.current, include: versionId });
+        lastCaptured.current = versionId;
+        reload();
       }),
     [reload, url],
   );
@@ -636,6 +651,7 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
   );
   const to = lane ? (lane.versions.find((version) => version.versionId === choice.to) ?? lane.versions[0]!) : null;
   const from = lane && to ? compareFrom(lane, to.versionId, choice.from) : null;
+  const further = state.status === 'ready' && state.next !== null && [choice.to, choice.from].some((id) => id !== null && !versions.some((version) => version.versionId === id));
   // A choice says all of what is compared, so a version saved later moves none of it.
   const select = (versionId: string) => choose({ lane: lane!.key, to: versionId, from: null });
   const compare = (versionId: string) => choose({ lane: lane!.key, to: to!.versionId, from: versionId });
@@ -663,10 +679,10 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
             lanes={lanes}
             shown={lane.key}
             more={state.status === 'ready' && state.next !== null}
-            onChoose={(key) => choose({ lane: key, to: null, from: null })}
+            onChoose={(key) => choose({ lane: key, to: lanes.find((other) => other.key === key)!.versions[0]!.versionId, from: null })}
           />
         ) : null}
-        <Timeline lane={lane} from={from} to={to} onSelect={select} onCompare={compare} more={{ state, load: history.loadMore }} save={save} />
+        <Timeline lane={lane} from={further ? null : from} to={to} onSelect={select} onCompare={compare} more={{ state, load: history.loadMore }} save={save} />
         {!capturable ? (
           <p className="changes-note" id="changes-capture-hint" data-testid="changes-capture-hint">
             {captureHint(audit, tab.loading)}
@@ -684,20 +700,25 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
       {state.status === 'error' ? (
         <div className="changes-error" data-testid="changes-error" role="alert">
           <p className="seo-empty-line">The history of this page could not be read.</p>
-          <button type="button" className="panel-button" data-testid="changes-retry" onClick={history.retry}>
+          <button type="button" className="panel-button" data-testid="changes-retry" onClick={reload}>
             <ReloadIcon />
             <span>Retry</span>
           </button>
         </div>
       ) : null}
-      {state.status === 'ready' && lane === null ? (
+      {state.status === 'ready' && state.skipped ? (
+        <p className="changes-note" data-tone="warn" data-testid="changes-skipped">
+          Some versions of this page could not be read back.
+        </p>
+      ) : null}
+      {state.status === 'ready' && lane === null && !state.skipped ? (
         <Hint
           testId="changes-empty"
           title="No captures of this page yet"
           message="Save version keeps what this page tells search engines, so later captures can show what changed, region by region."
         />
       ) : null}
-      {state.status === 'ready' && to !== null ? <DiffView from={from} to={to} hasMore={state.next !== null} loadingMore={state.loadingMore} onLoadMore={history.loadMore} /> : null}
+      {state.status === 'ready' && to !== null ? <DiffView from={from} to={to} further={further} history={state} onLoadMore={history.loadMore} /> : null}
       <PageScreenshots tab={tab} url={pageUrlOf(tab.url)} projectId={projectId} announce={announceShot} saved={shotSaved} generation={shots} />
     </>
   );
@@ -712,6 +733,7 @@ function focusAfter(near: Element, panel: HTMLElement | null): HTMLElement | nul
     near.closest<HTMLElement>('.changes-shots, .changes-diff') ??
     // An area selection's Cancel: what starts one, or what shows it.
     find('.changes-shot-panel:not([hidden]) [data-shot="area"]', '.changes-shot') ??
+    find('.changes-project-select', '.changes-project-row') ??
     find('.changes-shots-toggle', '.changes-shot') ??
     find('.changes-version[tabindex="0"]', '#changes-versions') ??
     panel?.querySelector<HTMLElement>('.changes-capture-card, .changes-hint')

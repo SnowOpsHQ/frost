@@ -5,13 +5,15 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { DIFF_REGIONS, DIFF_REGION_LABELS, type Change, type DiffRegion, type SnapshotDiff } from '@app/specs/capture.spec';
-import type { CaptureAnswer, HistoryAnswer, HistoryVersion } from '@app/specs/changes.spec';
+import type { CaptureAnswer, DiffAnswer, HistoryAnswer, HistoryVersion } from '@app/specs/changes.spec';
+import type { ProjectsAnswer } from '@app/specs/projects.spec';
+import type { ScreenshotsAnswer, TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
 import { VERSIONS_SHOWN } from '../changes-view';
 import { later, panelCases, panelHost } from './panel-cases';
 import { tabAt } from './search-panels-fixtures';
 
 type Asked<I, A> = { readonly input: I; readonly answer: (value: A) => void; readonly fail: (reason: unknown) => void };
-const main = vi.hoisted(() => ({ history: [] as unknown[], diff: [] as unknown[], capture: [] as unknown[] }));
+const main = vi.hoisted(() => ({ history: [] as unknown[], diff: [] as unknown[], capture: [] as unknown[], projects: [] as unknown[], pages: [] as unknown[], shots: [] as unknown[], take: [] as unknown[] }));
 vi.mock('../ipc', () => {
   const never = () => new Promise<never>(() => undefined);
   const kept = (list: unknown[]) => (input: unknown) => {
@@ -23,8 +25,8 @@ vi.mock('../ipc', () => {
     actions: {},
     ipc: {
       changes: { history: { query: kept(main.history) }, diff: { query: kept(main.diff) }, capture: { mutate: kept(main.capture) } },
-      projects: { list: { query: never }, forPage: { query: never } },
-      screenshots: { list: { query: never }, image: { query: never }, take: { mutate: never }, cancelArea: { mutate: never } },
+      projects: { list: { query: kept(main.projects) }, forPage: { query: kept(main.pages) } },
+      screenshots: { list: { query: kept(main.shots) }, image: { query: never }, take: { mutate: kept(main.take) }, cancelArea: { mutate: never } },
     },
   };
 });
@@ -32,8 +34,12 @@ vi.mock('../ipc', () => {
 const PAGE = 'https://www.example.com/a';
 const OTHER = 'https://www.example.com/b';
 const { draw, settle, all, find, one, text, press, goElsewhere, focused, elsewhere } = panelHost();
-const histories = main.history as Asked<{ url: string }, HistoryAnswer>[];
-const diffs = main.diff as Asked<{ fromVersionId: string; toVersionId: string }, SnapshotDiff | null>[];
+const histories = main.history as Asked<{ url: string; limit: number; cursor?: unknown }, HistoryAnswer>[];
+const diffs = main.diff as Asked<{ fromVersionId: string; toVersionId: string }, DiffAnswer>[];
+const projectReads = main.projects as Asked<undefined, ProjectsAnswer>[];
+const pageReads = main.pages as Asked<{ url: string }, ProjectsAnswer>[];
+const shotReads = main.shots as Asked<{ url: string }, ScreenshotsAnswer>[];
+const takes = main.take as Asked<{ tabId: number }, TakeScreenshotAnswer>[];
 const captures = main.capture as Asked<{ tabId: number }, CaptureAnswer>[];
 
 /** `n` versions of a lane, newest first: `v<n>` … `v1`. */
@@ -58,9 +64,7 @@ const state = () => one('changes-diff')?.dataset.state;
 const saved: CaptureAnswer = { status: 'captured', captureId: 'c', versionId: 'v4', newVersion: true, changeCount: 1 };
 
 beforeEach(async () => {
-  histories.length = 0;
-  diffs.length = 0;
-  captures.length = 0;
+  for (const list of Object.values(main)) list.length = 0;
   vi.resetModules();
   const { Changes } = await import('../components/changes/Changes');
   ({ capturePageAt: paletteCapture } = await import('../changes-palette'));
@@ -200,6 +204,126 @@ panelCases('changes', {
     await compared(diffOf());
     expect(focused()).toBe(elsewhere());
   },
+});
+
+const NEXT = { createdAt: 1, id: 'c' };
+
+test('changes-load-more-during-a-reload', async () => {
+  await show(PAGE);
+  await listed(versions(45).slice(0, 20), NEXT);
+  await press(point('after'));
+  await press(one('changes-load-more'));
+  const more = histories.at(-1)!;
+  await act(async () => void paletteCapture(PAGE, async () => ({ ...saved, versionId: 'v46' })));
+  await act(async () => more.answer({ versions: versions(45).slice(20, 40), next: { createdAt: 2, id: 'd' } }));
+  // The read after the capture asked for the 20 that were listed then: it is asked again for the 40.
+  await listed(versions(46).slice(0, 20), NEXT);
+  expect(histories.at(-1)!.input.limit).toBe(40);
+  await listed(versions(46).slice(0, 40), { createdAt: 3, id: 'e' });
+  expect(all('[data-testid="changes-version"]')).toHaveLength(40);
+});
+
+test('changes-chosen-versions-stay', async () => {
+  const { SheetKept } = await import('../components/seo/SheetSection');
+  const { Changes } = await import('../components/changes/Changes');
+  const kept = { chosen: new Map<string, unknown>(), led: new Map<string, unknown>() };
+  const panel = (url: string) => draw(createElement(SheetKept, { value: kept }, createElement(Changes, { tab: tabAt(url), response: auditOf(url) })));
+  await panel(PAGE);
+  // 25 versions, 20 of them listed: v25 … v6.
+  await listed(versions(25).slice(0, 20), NEXT);
+  await press(one('changes-capture'));
+  await press(point('before'));
+  await press(version('v6'));
+  expect(pair()).toEqual(['v6', 'v25']);
+  const asked = diffs.length;
+  await act(async () => captures[0]!.answer({ ...saved, versionId: 'v26' }));
+  // The page that was enough ends before the version chosen: the read goes on to it.
+  await listed(versions(26).slice(0, 20), NEXT);
+  expect(histories.at(-1)!.input.cursor).toEqual(NEXT);
+  await listed(versions(26).slice(20), null);
+  expect(diffs).toHaveLength(asked);
+  expect(version('v6')!.getAttribute('aria-pressed')).toBe('true');
+  // Another panel and back: the first read already goes as far as the choice.
+  await draw(createElement('p'));
+  await panel(PAGE);
+  await listed(versions(26).slice(0, 20), NEXT);
+  expect(state()).toBeUndefined();
+  await listed(versions(26).slice(20, 22), NEXT);
+  expect(pair()).toEqual(['v6', 'v25']);
+  // Out of reach: said, and nothing else is compared in its place.
+  await draw(createElement('p'));
+  await panel(PAGE);
+  const before = diffs.length;
+  for (let read = 0; read < 10; read++) await listed(versions(26).slice(0, 20), NEXT);
+  expect(state()).toBe('further');
+  expect(one('changes-diff')!.textContent).toContain('further back');
+  expect(diffs).toHaveLength(before);
+  // Load more finds it.
+  await press(find('.changes-diff button'));
+  await listed(versions(26).slice(20), null);
+  expect(pair()).toEqual(['v6', 'v25']);
+  // What was chosen on this page is not looked for on another page of the same document.
+  await panel(OTHER);
+  await listed(versions(3));
+  expect(pair()).toEqual(['v2', 'v3']);
+});
+
+test('changes-failures-are-said', async () => {
+  await show(PAGE);
+  // Main reads empty and says it failed: not "no captures yet".
+  await act(async () => histories[0]!.answer({ versions: [], next: null, failed: true }));
+  expect(one('changes-empty')).toBeNull();
+  await press(one('changes-retry'));
+  await act(async () => histories.at(-1)!.answer({ versions: [], next: null, skipped: true }));
+  expect(one('changes-empty')).toBeNull();
+  expect(one('changes-skipped')!.textContent).toContain('could not be read back');
+  await show(OTHER);
+  await listed(versions(22).slice(0, 20), NEXT);
+  await press(point('after'));
+  await press(version('v3'));
+  // The version before is further back; a failed Load more is said beside this button.
+  expect(state()).toBe('more');
+  await press(find('.changes-diff button'));
+  await act(async () => histories.at(-1)!.answer({ versions: [], next: null, failed: true }));
+  expect(one('changes-diff')!.textContent).toContain('More versions could not be read.');
+  await press(find('.changes-diff button'));
+  await listed(versions(22).slice(20));
+  await act(async () => diffs.at(-1)!.answer({ failed: true }));
+  expect(state()).toBe('error');
+  await press(one('changes-diff-retry'));
+  await compared(null);
+  expect(state()).toBe('none');
+  // The screenshots and the projects.
+  expect(one('screenshots')!.dataset.state).toBe('loading');
+  await act(async () => shotReads.at(-1)!.answer({ screenshots: [], next: null, failed: true }));
+  expect(one('screenshots')!.dataset.state).toBe('error');
+  expect(one('screenshots-empty')).toBeNull();
+  await act(async () => (projectReads.at(-1)!.answer({ projects: [], failed: true }), pageReads.at(-1)!.answer({ projects: [], failed: true })));
+  expect(one('changes-projects-failed')!.textContent).toContain('Projects could not be read');
+  await press(find('[data-testid="changes-projects-failed"] button'));
+  await act(async () => (projectReads.at(-1)!.answer({ projects: [] }), pageReads.at(-1)!.answer({ projects: [] })));
+  expect(one('changes-projects-failed')).toBeNull();
+  expect(focused()).toBe(one('changes-project'));
+});
+
+test('changes-screenshot-of-another-page', async () => {
+  const shot: TakeScreenshotAnswer = { status: 'saved', id: 's', kind: 'viewport', width: 10, height: 10, bytes: 5, truncated: false };
+  await show(PAGE);
+  await listed(versions(2));
+  await press(one('screenshot-viewport'));
+  // Its file is being written as the tab goes to another page.
+  await show(OTHER);
+  await listed(versions(2));
+  const reads = shotReads.length;
+  await act(async () => takes[0]!.answer(shot));
+  expect(one('changes-capture-status')!.textContent).toBe('');
+  expect(shotReads).toHaveLength(reads);
+  // A reload or an in-page link on the way is still this page.
+  await press(one('screenshot-viewport'));
+  await show(`${OTHER}#part`, { documentSeq: 9 });
+  await act(async () => takes[1]!.answer(shot));
+  expect(one('changes-capture-status')!.textContent).not.toBe('');
+  expect(shotReads.length).toBeGreaterThan(reads);
 });
 
 test('changes-list-built-when-opened', async () => {
