@@ -479,6 +479,9 @@ export const AGENT_APPROVAL_WORDS = {
   noData: 'None',
   youAreOn: 'You are on',
   askedBy: 'Asked by',
+  /** What the card's two scrolling parts are called. */
+  addressArea: 'The whole address',
+  detailsArea: 'Details',
   sameSite: 'Same as this page',
   otherSite: 'Another site',
   notSecure: 'Not secure',
@@ -511,6 +514,7 @@ export const AGENT_SETTINGS_WORDS = {
   ready: 'Ready',
   addKey: 'Add key',
   signIn: 'Sign in',
+  chooseModel: 'Choose a model',
   setUp: 'Set up',
   change: 'Change',
   reasoning: 'Reasoning',

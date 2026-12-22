@@ -60,6 +60,8 @@ const flush = () => act(async () => undefined);
 const CHAT_ID = '00000000-0000-4000-8000-000000000001';
 const user = (id: string, text: string, skill?: { id: string; name: string }): AgentMessageView => ({ kind: 'user', id, text, ...(skill ? { skill } : {}) });
 const reply = (id: string, text: string, tools: AgentToolCardView[] = [], streaming = false): AgentMessageView => ({ kind: 'assistant', id, text, tools, streaming });
+/** The same messages once main says the turn finished: its last reply carries it. */
+const finished = (messages: readonly AgentMessageView[]): AgentMessageView[] => messages.map((message, index) => (message.kind === 'assistant' && index === messages.length - 1 ? { ...message, finished: true } : message));
 const chat = (messages: readonly AgentMessageView[]): AgentActiveChatView => ({
   id: CHAT_ID,
   title: 'Chat',
@@ -201,8 +203,12 @@ describe('agent chat on AI Elements', () => {
     // The last words are written but the turn still runs: still nothing.
     await draw({ ...chat(turn(false)), running: true }, true);
     expect(texts()).toEqual(['I will read the audit.', 'Fix the title first.']);
-    // Complete: the closing sentence leads; the rest keeps its order.
+    // Stopped or failed part-way: main clears `streaming`, but the cut-off words are no heading.
     await draw(chat(turn(false)));
+    expect(texts()).toEqual(['I will read the audit.', 'Fix the title first.']);
+    expect(all('agent-message').filter((el) => el.dataset['lead'] === 'true')).toHaveLength(0);
+    // Finished: the closing sentence leads; the rest keeps its order.
+    await draw(chat(finished(turn(false))));
     expect(texts()).toEqual(['Fix the title first.', 'I will read the audit.']);
     expect(all('agent-message').filter((el) => el.dataset['lead'] === 'true')).toHaveLength(1);
     // The last line opens the steps and the reply in the order it was written.

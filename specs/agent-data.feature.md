@@ -117,6 +117,8 @@ Spec: `specs/agent-data.spec.ts` (grants page words, `CHAT_RETENTIONS`, `DEFAULT
 - **Scenario: stored-chat-tampered-rows-dropped** — rows validated with the protocol's schemas;
   an in-progress card reads back expired; a future time reads as now; results stay paired with
   their own call.
+- **Scenario: stored-reply-keeps-whether-it-finished** (`chat-record.test.ts`) — a finished reply's mark is stored
+  and read back; without one, none is made up.
 
 ## Grants page (`apps/desktop/src/main/agent/__tests__/session-data.test.ts`)
 - **Scenario: grants-page-lists-and-revokes** — an "Always allow" is listed (label, origin, time),

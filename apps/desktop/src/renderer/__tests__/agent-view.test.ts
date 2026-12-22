@@ -27,6 +27,7 @@ import {
   AGENT_TRACE_TITLES,
   AGENT_TOOL_STATUS_LABELS,
 } from '@app/specs/agent-panel.spec';
+import { CHATGPT_UI } from '@app/specs/agent-chatgpt.spec';
 import { MODEL_REASONING_SUPPORT, REASONING_EFFORTS, type ReasoningEffort } from '@app/specs/agent-reasoning.spec';
 import { CHAT_ENTRIES_MAX_CHARS, EXECUTE_JS_APPROVAL_NOTE, MODEL_CONTEXT_WINDOWS, type AgentSkillView } from '@app/specs/agent-session.spec';
 import { ALLOWED_MODEL_IDS, byProvider, GATEWAY_ONLY_PROVIDERS, MODEL_PROVIDERS, routeModelId } from '@app/specs/agent-tools.spec';
@@ -123,6 +124,16 @@ describe('agent panel view model', () => {
     expect(read.title).toBe(`Allow "Read this page's visible text" on https://www.example.com/a?`);
   });
 
+  test('approval-names-the-site-of-every-page-tool', () => {
+    const site = (changes: Parameters<typeof approval>[0]) => approvalCardModel({ request: approval(changes), queued: 0 }).site;
+    expect(site({})).toEqual({ name: 'next.example.com', sameSite: null, secure: true });
+    expect(site({ toolName: 'click', label: 'Click', input: '{}', origin: 'http://www.example.com:8080', pageUrl: 'http://www.example.com:8080/a' })).toEqual({ name: 'www.example.com:8080', sameSite: null, secure: false });
+    expect(site({ toolName: 'click', label: 'Click', input: '{}', origin: 'https://www.example.com', pageUrl: null })).toEqual({ name: 'www.example.com', sameSite: null, secure: true });
+    // No page, or an address that can't be read: no site is claimed.
+    expect(site({ toolName: 'mcp__docs__search', risk: 'external', origin: null, pageUrl: null, input: '{}' })).toBeNull();
+    expect(site({ input: '{"url":"not an address"}' })).toBeNull();
+  });
+
   test('approval-card-shows-whole-input-and-code', () => {
     const nav = approvalCardModel({ request: approval(), queued: 2 });
     expect(nav.input).toBe('{"url":"https://next.example.com/b"}');
@@ -179,10 +190,16 @@ describe('agent panel view model', () => {
     expect(approvalAddress('https://www.example.com:8443/', page)).toMatchObject({ site: 'www.example.com:8443', sameSite: false });
     // An international host reads as the browser reads it, never as a look-alike.
     expect(approvalAddress('https://ехample.com/', page)).toMatchObject({ host: '', site: expect.stringMatching(/^xn--ample-\w+\.com$/), sameSite: false });
-    expect(approvalAddress('http://www.example.com/', page)).toMatchObject({ secure: false });
+    // One host over another scheme is another site, whichever way round.
+    expect(approvalAddress('http://www.example.com/', page)).toMatchObject({ secure: false, site: 'www.example.com', sameSite: false });
+    expect(approvalAddress('https://www.example.com/', 'http://www.example.com/a')).toMatchObject({ secure: true, sameSite: false });
+    // A default port written out is the same site; an international spelling of it still names it in punycode.
+    expect(approvalAddress('https://www.example.com:443/', page)).toMatchObject({ site: 'www.example.com', sameSite: true });
+    expect(approvalAddress('https://例え.jp/b', 'https://例え.jp/a')).toMatchObject({ host: '', site: 'xn--r8jz45g.jp', sameSite: true });
     // No page, or one that can't be read: nothing is claimed about it.
     expect(approvalAddress('https://a.example/', null)?.sameSite).toBeNull();
     expect(approvalAddress('https://a.example/', 'about:blank')?.sameSite).toBeNull();
+    expect(approvalAddress('https://a.example/', 'file:///tmp/a.html')?.sameSite).toBeNull();
     expect(approvalAddress('nonsense', page)).toBeNull();
     expect(approvalAddress(null, page)).toBeNull();
     // The card compares it with the page on screen (main's request names none), only when the asking chat works there.
@@ -396,7 +413,7 @@ describe('agent panel view model', () => {
     type Message = Parameters<typeof chatRows>[0][number];
     type Reply = Extract<Message, { kind: 'assistant' }>;
     const user = (id: string): Message => ({ kind: 'user', id, text: 'Q' });
-    const reply = (id: string, text: string, changes: Partial<Reply> = {}): Reply => ({ kind: 'assistant', id, text, tools: [], streaming: false, ...changes });
+    const reply = (id: string, text: string, changes: Partial<Reply> = {}): Reply => ({ kind: 'assistant', id, text, tools: [], streaming: false, finished: true, ...changes });
     const drew = reply('a1', 'Reading the audit.', { tools: [card({ callId: 's', toolName: 'show_surface', surface: { surfaceId: 's', items: [] } })] });
     const rows = chatRows([user('u1'), drew, reply('a2', 'Fix the title first.'), user('u2'), reply('a3', 'Yes.')]);
     expect(rows.map((row) => (row.kind === 'user' ? row.message.id : row.messages.map((message) => message.id)))).toEqual(['u1', ['a1', 'a2'], 'u2', ['a3']]);
@@ -404,6 +421,9 @@ describe('agent panel view model', () => {
 
     const last = reply('a2', 'Fix the title first.');
     expect(closingLead([drew, last])).toBe(last);
+    // Not when nothing says the turn finished: stopped, failed, cut off, or a chat stored before that was kept.
+    const { finished: _finished, ...cutOff } = last;
+    expect(closingLead([drew, cutOff])).toBeNull();
     // Never while it is still being written, nor when it is not the reply's last word.
     expect(closingLead([drew, { ...last, streaming: true }])).toBeNull();
     expect(closingLead([drew, last, reply('a4', 'More.', { tools: [card()] })])).toBeNull();
@@ -467,6 +487,16 @@ describe('agent panel view model', () => {
     expect(routeStep(setup({ keys: { anthropic: true, openai: false, gateway: false } }))).toMatchObject({ ok: false });
     expect(routeStep(setup({ protection: 'weak' })).keychain).toBe(protectionMessage({ protection: 'weak' }));
     expect(routeStep(setup({ route: 'chatgpt' }))).toMatchObject({ ok: false, action: { page: 'route', label: AGENT_SETTINGS_WORDS.signIn } });
+    // A ChatGPT plan that isn't ready says what it needs: only an account that is out is asked to sign in.
+    const base = setup().chatgpt;
+    const plan = (account: Partial<typeof base.account>, models: typeof base.models = []) => routeStep(setup({ route: 'chatgpt', chatgpt: { account: { ...base.account, ...account }, models } }));
+    const listed = [{ id: 'chatgpt/gpt-x', label: 'GPT X' }] as unknown as typeof base.models;
+    expect(plan({ state: 'signed-out' }).action?.label).toBe(AGENT_SETTINGS_WORDS.signIn);
+    expect(plan({ state: 'expired' }).action?.label).toBe(CHATGPT_UI.signInAgain);
+    expect(plan({ state: 'pending' })).toMatchObject({ ok: false, state: CHATGPT_UI.checklist.pending, action: null });
+    expect(plan({ state: 'signed-in', planUsage: 'declined' } as never, listed)).toMatchObject({ ok: false, state: CHATGPT_UI.checklist.planUsageOff, action: { page: 'route', label: CHATGPT_UI.reconsentButton } });
+    expect(plan({ state: 'signed-in', planUsage: 'on' })).toMatchObject({ ok: false, state: CHATGPT_UI.noModels, action: null });
+    expect(plan({ state: 'signed-in', planUsage: 'on' }, listed)).toMatchObject({ ok: false, action: { page: 'route', label: AGENT_SETTINGS_WORDS.chooseModel } });
     // A local program holds its own account: no keychain line, whatever this computer has.
     expect(routeStep(setup({ route: 'pi', modelId: 'pi/default', protection: 'weak' }))).toMatchObject({ ok: false, state: `pi ${AGENT_CLI_WORDS.missing}`, action: { page: 'route', label: AGENT_SETTINGS_WORDS.setUp }, keychain: null });
     expect(modelStepText(setup())).toBe('Anthropic · Reasoning: Auto');

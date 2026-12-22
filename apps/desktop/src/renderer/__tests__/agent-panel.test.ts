@@ -230,6 +230,13 @@ test('agent-header-titles-and-back', () => {
   expect(title().textContent).toBe('<b>Shop</b> audit');
   expect(title().querySelector('b')).toBeNull();
   expect(back()).toBeNull();
+  // An unnamed chat's title is not a second "New chat": it says what it does, its words kept in its name.
+  show(makeState());
+  const named = [...host.querySelectorAll('.agent-head button')].map((button) => button.getAttribute('aria-label') ?? button.textContent);
+  expect(named).toContain('Switch chat, New chat');
+  expect(named.filter((name) => name === 'New chat')).toHaveLength(1);
+  show(makeState({ active: chat }));
+  expect(byTestId(AGENT_POLISH_TEST_IDS.switchChat)!.getAttribute('aria-label')).toBe('Switch chat, <b>Shop</b> audit');
   // Something typed stays in the box while it steps aside.
   const input = byTestId('agent-input') as HTMLTextAreaElement;
   act(() => {

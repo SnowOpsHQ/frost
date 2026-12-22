@@ -313,6 +313,11 @@ export type AgentMessageView =
       readonly tools: readonly AgentToolCardView[];
       /** Still streaming (the step hasn't ended). */
       readonly streaming: boolean;
+      /**
+       * The last message of a turn the model ended itself (`chat.finish` with `stop`). Absent on every
+       * other message, and on all of a turn that was stopped, failed or cut off.
+       */
+      readonly finished?: boolean;
     };
 
 export interface AgentUsageView {

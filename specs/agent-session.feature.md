@@ -52,6 +52,9 @@ Each line maps to one named test.
   step or turn ends get an end status. After Stop, a turn that hasn't ended within
   `STOP_DEADLINE_MS` is ended by main (`STOP_DEADLINE_MESSAGE`) and the runtime restarted
   (`host.restart()`, failure `unresponsive`).
+- **Finished.** A turn the model ended itself (`chat.finish` with `stop`) marks its last message `finished`, stored
+  with the chat. A stopped, failed, cut-off (`length`, `step-limit`, …) or crashed turn marks nothing, though
+  `streaming` is cleared on all of them; so does a chat stored before this was kept.
 - **A refused send changes no chat**: its message, error, model, selection and time are put back,
   and a chat it created is removed.
 - **Watch.** Every change raises `version`; streaming text is published at most every
@@ -121,6 +124,8 @@ Each line maps to one named test.
 - **Scenario: stop-has-a-deadline** — a runtime that ignores Stop: after `STOP_DEADLINE_MS` the turn
   ends with `STOP_DEADLINE_MESSAGE`, the host restarts the runtime and the next send starts; a turn
   that stops in time cancels the deadline.
+- **Scenario: only-a-finished-turn-is-marked** — stopped, cut off, out of steps or failed: no message is marked;
+  finished: its last message alone; finished without a word: nothing, not even the turn before.
 - **Scenario: refused-send-changes-no-chat** — a refused send leaves the chat's messages, error,
   model and the selection as they were.
 - **Scenario: cards-left-requested-get-an-end-status** — at their step or the turn's end.

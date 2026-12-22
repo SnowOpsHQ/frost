@@ -20,9 +20,12 @@ import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDesc
 // the exact code in a scrollable, wrapping monospace block (nothing hides past its right edge; a
 // hint says when more lies below) and its note. Drawn as a Confirmation (plan `docs/plans/agent-ai-elements.md`,
 // Decision 8), as docs/plans/surface-polish.md's PR 11 picked it: an icon and the title; for `navigate` the whole
-// address, its site emphasised, then Site, Page and Data in address (`approvalAddress`: read from the address by
-// the URL parser, never from how it looks) with the exact input one press away; for every other tool the code or
-// the exact input in the open; then two equal answers, Deny first, and Always allow on this site under them.
+// address, its site emphasised, then Page and Data in address (`approvalAddress`: read from the address by the URL
+// parser, never from how it looks) with the exact input one press away; for every other tool the code or the exact
+// input in the open; then two equal answers, Deny first, and Always allow on this site under them. The question and
+// the site as the browser reads it stay in view at the top and the answers at the bottom; between them the address
+// and the page's details each scroll in a part of their own (agent.css), and everything the page or the model can
+// change stands above the answers, so nothing moves a button that has armed.
 
 function CodeIcon() {
   return (
@@ -92,12 +95,12 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
   return (
     <Confirmation
       ref={card}
-      className="tw:mx-4 tw:mb-4 tw:flex-none tw:overflow-y-auto tw:select-text tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-primary"
+      className="tw:mx-4 tw:mb-4 tw:overflow-y-auto tw:select-text tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-primary"
       role="dialog"
       aria-modal="false"
       aria-labelledby="agent-approval-title"
       // Focus lands here, so the address and what it is are read with the question.
-      aria-describedby={model.address !== null ? 'agent-approval-address agent-approval-facts' : undefined}
+      aria-describedby={model.address !== null ? 'agent-approval-site agent-approval-address agent-approval-facts' : undefined}
       tabIndex={-1}
       data-testid="agent-approval"
       data-approval-id={model.id}
@@ -112,65 +115,93 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
         }
       }}
     >
-      <ConfirmationHeader icon={model.code !== null ? <CodeIcon /> : <ShieldIcon />}>
-        <ConfirmationTitle id="agent-approval-title" data-testid="agent-approval-title">
-          {model.title}
-        </ConfirmationTitle>
-        <ConfirmationDescription>{model.address === null ? `${model.label}. ${AGENT_APPROVAL_WORDS.waiting}` : AGENT_APPROVAL_WORDS.waiting}</ConfirmationDescription>
-      </ConfirmationHeader>
-      {model.destination !== null ? (
-        <p id="agent-approval-address" className="agent-approval-address">
-          <bdi data-testid="agent-approval-destination">
-            {model.address === null ? (
-              model.destination
-            ) : (
+      <div className="agent-approval-head">
+        <ConfirmationHeader icon={model.code !== null ? <CodeIcon /> : <ShieldIcon />}>
+          <ConfirmationTitle id="agent-approval-title" data-testid="agent-approval-title">
+            {model.title}
+          </ConfirmationTitle>
+          <ConfirmationDescription>
+            {model.address === null ? `${model.label}. ${AGENT_APPROVAL_WORDS.waiting}` : AGENT_APPROVAL_WORDS.waiting}
+            {model.queuedText !== null ? (
               <>
-                {model.address.before}
-                <strong>{model.address.host}</strong>
-                {model.address.after}
+                {' · '}
+                <span data-testid="agent-approval-queued">{model.queuedText}</span>
               </>
-            )}
-          </bdi>
-        </p>
+            ) : null}
+          </ConfirmationDescription>
+        </ConfirmationHeader>
+        {model.site !== null ? (
+          <ConfirmationFacts id="agent-approval-site">
+            <ConfirmationFact term={AGENT_APPROVAL_WORDS.site} data-testid={AGENT_POLISH_TEST_IDS.site} data-same={model.site.sameSite ?? undefined} data-secure={model.site.secure}>
+              <span className="agent-approval-value">
+                <bdi>{model.site.name}</bdi>
+                {model.site.sameSite === true ? <span className="agent-approval-same">{AGENT_APPROVAL_WORDS.sameSite}</span> : null}
+                {model.site.sameSite === false ? <Badge variant="warning">{AGENT_APPROVAL_WORDS.otherSite}</Badge> : null}
+                {model.site.secure ? null : <Badge variant="warning">{AGENT_APPROVAL_WORDS.notSecure}</Badge>}
+              </span>
+            </ConfirmationFact>
+          </ConfirmationFacts>
+        ) : null}
+      </div>
+      {model.destination !== null ? (
+        <div className="agent-approval-address" role="group" aria-label={AGENT_APPROVAL_WORDS.addressArea} tabIndex={0}>
+          <p id="agent-approval-address">
+            <bdi data-testid="agent-approval-destination">
+              {model.address === null ? (
+                model.destination
+              ) : (
+                <>
+                  {model.address.before}
+                  <strong>{model.address.host}</strong>
+                  {model.address.after}
+                </>
+              )}
+            </bdi>
+          </p>
+        </div>
       ) : null}
       {model.address !== null || model.pageUrl !== null || model.askingChat !== null ? (
-        <ConfirmationFacts id="agent-approval-facts">
-          {model.address !== null ? (
-            <>
-              <ConfirmationFact term={AGENT_APPROVAL_WORDS.site} data-testid={AGENT_POLISH_TEST_IDS.site} data-same={model.address.sameSite ?? undefined} data-secure={model.address.secure}>
-                <span className="agent-approval-value">
-                  {model.address.sameSite === true ? AGENT_APPROVAL_WORDS.sameSite : <bdi>{model.address.site}</bdi>}
-                  {model.address.sameSite === false ? <Badge variant="warning">{AGENT_APPROVAL_WORDS.otherSite}</Badge> : null}
-                  {model.address.secure ? null : <Badge variant="warning">{AGENT_APPROVAL_WORDS.notSecure}</Badge>}
-                </span>
-              </ConfirmationFact>
-              <ConfirmationFact term={AGENT_APPROVAL_WORDS.page}>
-                <bdi className="agent-approval-mono" data-testid={AGENT_POLISH_TEST_IDS.path}>
-                  {model.address.path}
-                </bdi>
-              </ConfirmationFact>
-              <ConfirmationFact term={AGENT_APPROVAL_WORDS.data}>
-                {model.address.data === null ? (
-                  <span data-testid={AGENT_POLISH_TEST_IDS.data}>{AGENT_APPROVAL_WORDS.noData}</span>
-                ) : (
-                  <bdi className="agent-approval-mono" data-testid={AGENT_POLISH_TEST_IDS.data}>
-                    {model.address.data}
+        <div className="agent-approval-details" role="group" aria-label={AGENT_APPROVAL_WORDS.detailsArea} tabIndex={0}>
+          <ConfirmationFacts id="agent-approval-facts">
+            {model.address !== null ? (
+              <>
+                <ConfirmationFact term={AGENT_APPROVAL_WORDS.page}>
+                  <bdi className="agent-approval-mono" data-testid={AGENT_POLISH_TEST_IDS.path}>
+                    {model.address.path}
                   </bdi>
-                )}
+                </ConfirmationFact>
+                <ConfirmationFact term={AGENT_APPROVAL_WORDS.data}>
+                  {model.address.data === null ? (
+                    <span data-testid={AGENT_POLISH_TEST_IDS.data}>{AGENT_APPROVAL_WORDS.noData}</span>
+                  ) : (
+                    <bdi className="agent-approval-mono" data-testid={AGENT_POLISH_TEST_IDS.data}>
+                      {model.address.data}
+                    </bdi>
+                  )}
+                </ConfirmationFact>
+              </>
+            ) : null}
+            {model.pageUrl !== null ? (
+              <ConfirmationFact term={model.address !== null ? AGENT_APPROVAL_WORDS.youAreOn : AGENT_APPROVAL_WORDS.page}>
+                <bdi data-testid="agent-approval-page">{model.pageUrl}</bdi>
               </ConfirmationFact>
-            </>
+            ) : null}
+            {model.askingChat !== null ? (
+              <ConfirmationFact term={AGENT_APPROVAL_WORDS.askedBy}>
+                <bdi data-testid="agent-approval-chat">{model.askingChat}</bdi>
+              </ConfirmationFact>
+            ) : null}
+          </ConfirmationFacts>
+          {model.input !== null && model.inputFolds ? (
+            <details className="agent-approval-exact" data-testid={AGENT_POLISH_TEST_IDS.exactInput}>
+              <summary>
+                {AGENT_APPROVAL_WORDS.exactInput}
+                <ChevronIcon />
+              </summary>
+              {input}
+            </details>
           ) : null}
-          {model.pageUrl !== null ? (
-            <ConfirmationFact term={model.address !== null ? AGENT_APPROVAL_WORDS.youAreOn : AGENT_APPROVAL_WORDS.page}>
-              <bdi data-testid="agent-approval-page">{model.pageUrl}</bdi>
-            </ConfirmationFact>
-          ) : null}
-          {model.askingChat !== null ? (
-            <ConfirmationFact term={AGENT_APPROVAL_WORDS.askedBy}>
-              <bdi data-testid="agent-approval-chat">{model.askingChat}</bdi>
-            </ConfirmationFact>
-          ) : null}
-        </ConfirmationFacts>
+        </div>
       ) : null}
       {model.code !== null ? (
         <CodeBlock caption="JavaScript" code={model.code} preProps={{ ref: codeBlock, 'data-testid': 'agent-approval-code', tabIndex: 0, 'aria-label': 'The JavaScript to run', onScroll: measureCode }} />
@@ -180,17 +211,7 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
           More code below: scroll to read all of it
         </p>
       ) : null}
-      {model.input === null ? null : model.inputFolds ? (
-        <details className="agent-approval-exact" data-testid={AGENT_POLISH_TEST_IDS.exactInput}>
-          <summary>
-            {AGENT_APPROVAL_WORDS.exactInput}
-            <ChevronIcon />
-          </summary>
-          {input}
-        </details>
-      ) : (
-        input
-      )}
+      {model.inputFolds ? null : input}
       {model.note !== null ? (
         <p className="tw:m-0 tw:text-xs tw:text-warn-ink" data-testid="agent-approval-note">
           {model.note}
@@ -215,11 +236,6 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
         ) : null}
         <p className="agent-approval-esc">{AGENT_APPROVAL_WORDS.note}</p>
       </ConfirmationActions>
-      {model.queuedText !== null ? (
-        <p className="tw:m-0 tw:text-xs tw:text-faint" data-testid="agent-approval-queued">
-          {model.queuedText}
-        </p>
-      ) : null}
     </Confirmation>
   );
 }

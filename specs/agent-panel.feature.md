@@ -89,16 +89,20 @@ to one named test.
 - **Scenario: approval-names-destination-and-asking-chat** — navigate's URL; another chat by title.
 - **Scenario: approval-address-is-parsed** — the site, path and data the URL parser reads: a sign-in name before
   the real host, an international host in punycode, a port, a scheme that isn't `https:`, a page on another
-  site or none; the site is emphasised only where the text plainly shows it; the exact input folds only when it
+  origin (`http:` against `https:` on one host counts) or none; the site is emphasised only where the text plainly shows it; the exact input folds only when it
   is that address and nothing else.
+- **Scenario: approval-names-the-site-of-every-page-tool** — `navigate`'s destination, else the page the call acts
+  on; none where no page is named.
 - **Scenario: reply-rows-and-lead** — replies grouped between the user's messages; the closing sentence leads
-  only after a drawn card, when it is the last message, one short line, not a Markdown block and not still
-  being written.
+  only of a turn that finished, after a drawn card, when it is the last message, one short line, not a Markdown
+  block and not still being written.
 - **Scenario: steps-line** — the steps counted and named; attention for a step that failed, was denied, expired
   or is an MCP server's.
 - **Scenario: empty-audit-model** — the ready audit's score, band and worst findings, never a notice.
 - **Scenario: chat-days-and-times** — Today, Yesterday and Earlier by local day; the hour, then the date.
-- **Scenario: route-step** — the drawn route's middle step per route, what is missing and which page fixes it.
+- **Scenario: route-step** — the drawn route's middle step per route, what is missing and which page fixes it; a
+  ChatGPT plan's reason (`chatgptSetupReason`) names the button: Sign in, Sign in again, Turn on plan usage, Choose
+  a model, and none while the browser or ChatGPT's model list is awaited.
 - **Scenario: always-allow-only-when-grantable**, **answer-messages**, **set-key-messages**.
 - **Scenario: context-meter** — tokens against the window with a percentage; tokens only without one.
 - **Scenario: setup-checklist-and-protection-wording**, **isolation-wording-is-honest**.
@@ -127,7 +131,8 @@ to one named test.
 - **Scenario: tool-output-renders-as-text** — markup in the output stays text; no element is made.
 - **Scenario: approval-buttons-arm-after-delay**, **approval-covered-stays-disarmed**.
 - **Scenario: approval-escape-denies-and-no-always-unless-grantable**.
-- **Scenario: approval-code-hint-and-destination** — the hint while code overflows; the whole address and its
+- **Scenario: approval-code-hint-and-destination** — the hint while code overflows; the title and Site outside the
+  parts that scroll, the same site named beside its comparison, the answers last; the whole address and its
   parts for `navigate`, the exact input one press away; Deny before Allow once, focus on neither.
 - **Scenario: agent-panel-swapped-approval-starts-disarmed** (`agent-panel.test.ts`) — the next
   request's card is disarmed for a whole delay.
@@ -173,14 +178,20 @@ to one named test.
   `agent-tool-output`, `agent-tool-untrusted`, `data-tool` and `data-status`.
 - **Approval** (Decision 8, redrawn by PR 11). The approval card is a Confirmation: an icon and the title, the
   facts as a list, the code or the exact input in a code block. For `navigate` the title is "Open this address
-  in this tab?" ("in the chat's tab?" unless that is the tab on screen), then the whole address in monospace with its site emphasised, then one row each for Site,
-  Page, Data in address, You are on and Asked by. Site compares with the tab on screen, only when the asking chat works
-  in it: "Same as this page", or the site and "Another site" with You are on under it; otherwise it names the site alone. "Not secure" stands beside it unless the scheme is `https:`. Data is a sign-in name, the query and the fragment, or "None". All of it comes from the
+  in this tab?" ("in the chat's tab?" unless that is the tab on screen), then Site, then the whole address in monospace with its site emphasised, then one row each for
+  Page, Data in address, You are on and Asked by. Site always names the site as the browser reads it (punycode, a port
+  that isn't the default). Beside it stands how its origin (scheme, host and port) compares with the tab on screen's, only when the asking chat works
+  in it: "Same as this page", or "Another site" with You are on among the rows; otherwise the site stands alone. "Not secure" stands beside it unless the scheme is `https:`. A tool that acts on a page names that page's site the same way, with nothing to compare. Data is a sign-in name, the query and the fragment, or "None". All of it comes from the
   URL parser (`approvalAddress`), never from how the text reads. Then Deny and Allow once, equal in size and
   look, Deny first; Always allow on this site under them; and "Esc denies. Once means it asks again next time."
   Focus lands on the card, never on a button. When approval is asked, arming, the queued count, the code-more
   hint and every test id stay. While a request waits, the message box is one line with Stop
   (`agent-waiting`), its typed text kept.
+  The title and Site stay in view at the card's top and the answers at its bottom, whatever the length of the address:
+  between them the address, the details (the rows and the exact input) and the code each scroll in a part of their own,
+  focusable and named, the whole of each readable. The card stands on the panel's lower edge and all that the page or
+  the model can change (You are on, the site's comparison, the queued count, the thread) stands above the answers, the
+  details at a fixed height for `navigate`, so nothing they do moves Deny or Allow once.
 - **Message box** (Decision 9). One box: the attachment chips, the skill form while a skill is picked,
   the message field, then a toolbar: Attach, the Skill menu (its search field inside; its icon alone at the
   panel's narrowest), the Model menu (the route's models grouped by provider; `agentActions.setModel`), the
@@ -202,9 +213,10 @@ to one named test.
   made-up score. Then `AGENT_STARTER_PROMPTS` as suggestions, and at the foot what the agent reads, when it
   asks, and the attach hint.
 - **A finished reply** (PR 11). A reply is every message the agent wrote between two of the user's
-  (`chatRows`). While its turn runs it is drawn as it is written, trace and all, and nothing moves. Complete,
+  (`chatRows`). While its turn runs it is drawn as it is written, trace and all, and nothing moves. Ended,
   it ends in one line: the steps it took (`stepsLine`), which fold open to the trace, then Copy and Retry. The
-  line starts open when a step failed, was denied, expired or was an MCP server's. When the reply's last message is one short
+  line starts open when a step failed, was denied, expired or was an MCP server's. When the turn finished (`finished`,
+  main's word: not stopped, failed or cut off) and the reply's last message is one short
   line (`AGENT_LEAD_MAX_CHARS`) of plain sentence written after the reply drew a card, that sentence leads the
   reply as its heading (`closingLead`); every other reply keeps its order. With a leading sentence the steps
   line also opens the reply's words in the order they were written. Copy writes the whole reply, in that order.
@@ -241,7 +253,7 @@ to one named test.
 - **Scenario: trace-rows-title-and-fold** — a row's title per status and tool, the MCP chip, the
   status in words, input and output folded under their captions, the output as text.
 - **Scenario: complete-reply-leads-with-its-closing-sentence** — while the turn runs the messages keep their
-  order and show their traces; once it ends the sentence written after the card comes first, the steps line
+  order and show their traces; stopped or failed, a cut-off last sentence keeps its place; once it finishes the sentence written after the card comes first, the steps line
   opens the trace and the reply as it was written, and Copy names the reply.
 - **Scenario: empty-chat-offers-the-audit** — the score, the worst findings and what a press sends; without a
   finished audit the logo and the title, and no score.
@@ -295,6 +307,10 @@ to one named test.
 - **Scenario: agent-approval-flow** — a scripted navigate shows the card with the whole address,
   its site (the same as this page) and, one click away, the exact input; Allow once is disabled for the delay; allowed, the tab navigates and the scripted text
   streams in; the context meter shows the step's tokens.
+- **Scenario: agent-approval-stays-put** — an address of 1,600 characters on another site, at the default panel, at
+  320 px and in the 664 px window: title, Site and both answers in view inside the card, the address scrolling to its
+  last character; the page rewriting its own address to 1,500 characters while the card waits, armed, moves none of
+  them.
 - **Scenario: agent-panel-keeps-the-page-view-clear** — open, the tab's view ends at the panel's left
   edge; collapsed, it widens again, the page card reaching the workspace's right inset (no rail, no
   gap) and the view with it.

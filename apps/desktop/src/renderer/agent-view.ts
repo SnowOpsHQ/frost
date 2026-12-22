@@ -38,12 +38,14 @@ import {
   CHATGPT_SIGN_IN_ERROR_MESSAGES,
   CHATGPT_UI,
   chatgptFailureMessage,
+  chatgptSetupReason,
   isChatgptModelId,
   type ChatgptAccountView,
   type ChatgptAuthState,
   type ChatgptFailure,
   type ChatgptModelView,
   type ChatgptPlanUsage,
+  type ChatgptSetupReason,
   type ChatgptSignInResult,
   type ChatgptSignOutResult,
 } from '@app/specs/agent-chatgpt.spec';
@@ -236,10 +238,18 @@ export interface ApprovalCardModel {
   readonly destination: string | null;
   /** The destination taken apart (`approvalAddress`); `null` for other tools and an address that can't be read. */
   readonly address: ApprovalAddress | null;
+  /** The site the call acts on, as the browser reads it, always in view; `null` when it names none. */
+  readonly site: ApprovalSite | null;
   /** Whether the lines above already say everything the input holds, so it can fold (`Exact input`). */
   readonly inputFolds: boolean;
   /** The chat asking, named when it isn't the one on screen (`null`: it is, or unknown). */
   readonly askingChat: string | null;
+}
+
+export interface ApprovalSite {
+  readonly name: string;
+  readonly sameSite: boolean | null;
+  readonly secure: boolean;
 }
 
 /** `navigate`'s destination, taken apart by the URL parser that will load it, never by how it reads. */
@@ -250,12 +260,22 @@ export interface ApprovalAddress {
   readonly after: string;
   /** The site as the browser reads it (punycode, with a port that isn't the default). */
   readonly site: string;
-  /** Whether that is the site of the page the tab shows; `null` when there is no page to compare. */
+  /** Whether that is the site of the page the tab shows (one origin: scheme, host and port); `null` when there is no page to compare. */
   readonly sameSite: boolean | null;
   readonly secure: boolean;
   readonly path: string;
   /** A sign-in name, the query and the fragment, as written; `null` when the address carries none. */
   readonly data: string | null;
+}
+
+/** A page's origin (scheme, host and port), or `null` for one with none to compare (`about:blank`, a file). */
+function originOf(url: string | null): string | null {
+  try {
+    const origin = url === null ? 'null' : new URL(url).origin;
+    return origin === 'null' ? null : origin;
+  } catch {
+    return null;
+  }
 }
 
 export function approvalAddress(destination: string | null, pageUrl: string | null): ApprovalAddress | null {
@@ -272,12 +292,7 @@ export function approvalAddress(destination: string | null, pageUrl: string | nu
   const start = `${url.protocol}//`;
   const plain = destination.toLowerCase().startsWith(`${start}${url.host}`) && /^(?:$|[/?#:])/.test(destination.slice(start.length + url.host.length));
   const end = plain ? start.length + url.host.length : 0;
-  let page: string | null = null;
-  try {
-    page = pageUrl === null ? null : new URL(pageUrl).host;
-  } catch {
-    page = null;
-  }
+  const page = originOf(pageUrl);
   const signIn = url.username !== '' || url.password !== '' ? `${url.username}${url.password !== '' ? `:${url.password}` : ''}@` : '';
   const data = [signIn, url.search, url.hash].filter((part) => part !== '').join(' ');
   return {
@@ -285,7 +300,7 @@ export function approvalAddress(destination: string | null, pageUrl: string | nu
     host: destination.slice(plain ? start.length : 0, end),
     after: plain ? destination.slice(end) : '',
     site: url.host,
-    sameSite: page === null || page === '' ? null : page === url.host,
+    sameSite: page === null ? null : page === url.origin,
     secure: url.protocol === 'https:',
     path: url.pathname,
     data: data === '' ? null : data,
@@ -383,6 +398,8 @@ export function approvalCardModel(approval: { readonly request: AgentApprovalVie
   const destination = destinationOf(request);
   const shown = shownTabOf(request, context);
   const address = approvalAddress(destination, shown?.url ?? null);
+  // Every other tool acts on the page main names: its site too stands apart from an address of any length.
+  const acting = address ?? (destination === null ? approvalAddress(request.pageUrl ?? request.origin, null) : null);
   return {
     id: request.id,
     toolName: request.toolName,
@@ -398,6 +415,7 @@ export function approvalCardModel(approval: { readonly request: AgentApprovalVie
     queuedText: queued > 0 ? `${queued} more waiting` : null,
     destination,
     address,
+    site: acting === null ? null : { name: acting.site, sameSite: acting.sameSite, secure: acting.secure },
     inputFolds: address !== null && inputIsOnlyUrl(request.input),
     askingChat: askingChatOf(request, context),
   };
@@ -993,12 +1011,13 @@ export function chatRows(messages: readonly AgentMessageView[]): readonly ChatRo
 const BLOCK_START = /^(?:#|>|[-*+]\s|\d+[.)]\s|\||`{3}|~{3}|<|\[\^)/;
 
 /**
- * The closing sentence that leads a finished reply: its last message, when that is one short line written after
+ * The closing sentence that leads a reply whose turn finished (`finished`, main's word: never one that was stopped,
+ * failed or was cut off): its last message, when that is one short line written after
  * the reply drew a card (what the card means). Any other reply keeps its words where they were written.
  */
 export function closingLead(messages: readonly AssistantMessage[]): AssistantMessage | null {
   const last = messages.at(-1);
-  if (last === undefined || last.streaming || last.tools.length > 0) return null;
+  if (last === undefined || last.streaming || last.finished !== true || last.tools.length > 0) return null;
   if (!messages.slice(0, -1).some((message) => message.tools.some((card) => card.surface !== undefined && card.status === 'done'))) return null;
   const text = last.text.trim();
   return text !== '' && text.length <= AGENT_LEAD_MAX_CHARS && !/[\r\n]/.test(text) && !BLOCK_START.test(text) ? last : null;
@@ -1026,6 +1045,16 @@ export interface RouteStepModel {
   readonly keychain: string | null;
 }
 
+/** What the button says for each reason a ChatGPT plan isn't ready; `null` when only waiting helps. */
+const CHATGPT_STEP_ACTIONS: Readonly<Record<ChatgptSetupReason, string | null>> = {
+  'signed-out': AGENT_SETTINGS_WORDS.signIn,
+  pending: null,
+  expired: CHATGPT_UI.signInAgain,
+  'plan-usage-off': CHATGPT_UI.reconsentButton,
+  'no-models': null,
+  'choose-model': AGENT_SETTINGS_WORDS.chooseModel,
+};
+
 export function routeStep(setup: AgentSetupView): RouteStepModel {
   const label = AGENT_ROUTE_SHORT_LABELS[setup.route] ?? routeLabel(setup.route);
   if (isCliRoute(setup.route)) {
@@ -1034,7 +1063,9 @@ export function routeStep(setup: AgentSetupView): RouteStepModel {
   const keychain = setup.protection === 'os' ? null : protectionMessage(setup);
   const slot = slotForRoute(setup.route);
   if (slot === null) {
-    return { label, state: chatgptChecklistValue(setup.chatgpt.account), ok: setup.ready, action: setup.ready ? null : { page: 'route', label: AGENT_SETTINGS_WORDS.signIn }, keychain };
+    const reason = setup.ready ? null : chatgptSetupReason(setup.chatgpt.account, setup.chatgpt.models);
+    const action = reason === null ? null : CHATGPT_STEP_ACTIONS[reason];
+    return { label, state: reason === 'no-models' ? CHATGPT_UI.noModels : chatgptChecklistValue(setup.chatgpt.account), ok: setup.ready, action: action === null ? null : { page: 'route', label: action }, keychain };
   }
   const saved = setup.keys[slot] === true;
   // A key can also come from outside the stored slots: `ready` is main's word that the route works.

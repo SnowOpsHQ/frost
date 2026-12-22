@@ -349,6 +349,38 @@ describe('session review fixes (Task 6a)', () => {
     expect(f.deps.host.strike).toHaveBeenCalledTimes(7);
   });
 
+  test('only-a-finished-turn-is-marked', async () => {
+    const f = fakeDeps();
+    const session = createAgentSession(f.deps);
+    await session.send(null, 'Go');
+    const chatId = startOf(f.sent).chatId;
+    const marks = () => session.getState().active!.messages.flatMap((message) => (message.kind === 'assistant' ? [message.finished === true] : []));
+    const ends = [
+      { ...finish(chatId), finishReason: 'aborted' as const },
+      { ...finish(chatId), finishReason: 'length' as const },
+      { ...finish(chatId), finishReason: 'step-limit' as const },
+      { type: 'chat.error' as const, chatId, message: 'The model failed.' },
+    ];
+    for (const end of ends) {
+      f.emit({ type: 'chat.step', chatId, step: 1, text: 'Whole.', toolCalls: [] });
+      f.emit({ type: 'chat.delta', chatId, text: 'The page is' });
+      f.emit(end);
+      expect(session.getState().running).toBe(false);
+      expect(marks()).not.toContain(true);
+      await session.send(chatId, 'Again');
+    }
+    // The model said its last word: the turn's last message carries it, and no other.
+    f.emit({ type: 'chat.step', chatId, step: 1, text: 'One.', toolCalls: [] });
+    f.emit({ type: 'chat.step', chatId, step: 2, text: 'Two.', toolCalls: [] });
+    f.emit(finish(chatId));
+    expect(marks().filter(Boolean)).toHaveLength(1);
+    expect(marks().at(-1)).toBe(true);
+    // A turn that finished without a word marks nothing of the one before it.
+    await session.send(chatId, 'And?');
+    f.emit(finish(chatId));
+    expect(marks().filter(Boolean)).toHaveLength(1);
+  });
+
   test('stop-has-a-deadline', async () => {
     const f = fakeDeps();
     const session = createAgentSession(f.deps);

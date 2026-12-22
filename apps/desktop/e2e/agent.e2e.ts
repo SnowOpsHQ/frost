@@ -283,6 +283,108 @@ test('agent-approval-flow', async () => {
   await expect(page.getByTestId('agent-context-meter-text')).toHaveText('1.2k of 1M tokens (0%)');
 });
 
+/** Where the approval card's parts are, in window pixels, and what each scrolling part holds. */
+const approvalLayout = () =>
+  page.evaluate(
+    ({ site }) => {
+      const box = (el: Element | null | undefined) => {
+        if (!el) return null;
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      const card = document.querySelector('[data-testid="agent-approval"]')!;
+      const find = (id: string) => card.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      const area = (id: string) => find(id)!.closest<HTMLElement>('[role="group"]')!;
+      return {
+        card: box(card)!,
+        panel: box(document.querySelector('[data-testid="agent-panel"]'))!,
+        title: box(find('agent-approval-title'))!,
+        site: box(find(site))!,
+        deny: box(find('agent-deny'))!,
+        allow: box(find('agent-allow-once'))!,
+        answers: box(card.lastElementChild)!,
+        thread: box(document.querySelector('.agent-body'))!,
+        threadClips: getComputedStyle(document.querySelector('.agent-body')!).overflowY === 'hidden',
+        address: { ...box(area('agent-approval-destination'))!, holds: area('agent-approval-destination').scrollHeight },
+        details: { ...box(area('agent-approval-page'))!, holds: area('agent-approval-page').scrollHeight },
+        sideways: card.scrollWidth - card.clientWidth,
+      };
+    },
+    { site: AGENT_POLISH_TEST_IDS.site },
+  );
+
+test('agent-approval-stays-put', async () => {
+  // Another site than the page's, a sign-in name dressed as it, and an address far longer than the card.
+  const long = `https://other.example/${'a-very-long-path/'.repeat(60)}?next=${'x'.repeat(600)}#end-of-address`;
+  const id = await launchWith([{ text: ['I will open it.'], toolCalls: [{ toolName: 'navigate', input: { url: long } }] }, { text: ['Fine.'] }]);
+  const setHash = (hash: string) =>
+    app!.evaluate(({ webContents }, { id, hash }) => webContents.fromId(id)!.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`), { id: id!, hash });
+  await page.setViewportSize({ width: 1_280, height: 800 });
+  try {
+    await send('Open the other site');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    const separator = page.getByTestId('agent-resize');
+    const sizes = [
+      { name: 'default', width: 1_280, height: 800, narrow: false },
+      { name: '320 px', width: 1_280, height: 800, narrow: true },
+      { name: '664 px window', width: 664, height: 560, narrow: true },
+    ];
+    for (const size of sizes) {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      if (size.narrow) {
+        // Dragged as narrow as it goes.
+        const box = (await separator.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + 200);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 300, box.y + 200, { steps: 4 });
+        await page.mouse.up();
+        await expect(separator).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
+      }
+      await setHash('');
+      await expect(page.getByTestId('agent-approval-page')).not.toContainText('grown');
+      const before = await approvalLayout();
+      // The question, the site as the browser reads it and both answers are in view, inside the card, with nothing sideways.
+      const bottom = before.card.y + before.card.height;
+      for (const part of [before.title, before.site, before.deny, before.allow]) {
+        expect(part.y, size.name).toBeGreaterThanOrEqual(before.card.y);
+        expect(part.y + part.height, size.name).toBeLessThanOrEqual(bottom);
+      }
+      expect(bottom, size.name).toBeLessThanOrEqual(size.height);
+      expect(before.sideways, size.name).toBe(0);
+      // Nothing shows under the answers, and a thread with no room left stays out of the card's way.
+      expect(Math.abs(before.answers.y + before.answers.height - bottom), size.name).toBeLessThanOrEqual(2);
+      expect(before.threadClips && before.thread.y + before.thread.height <= before.card.y + 1, size.name).toBe(true);
+      expect(before.site.y + before.site.height, size.name).toBeLessThanOrEqual(before.address.y + 1);
+      // The address is bounded, and scrolls to its last character.
+      expect(before.address.holds, size.name).toBeGreaterThan(before.address.height);
+      await page.getByTestId('agent-approval-destination').evaluate((el) => {
+        const area = el.closest('[role="group"]')!;
+        area.scrollTop = area.scrollHeight;
+      });
+      const end = await page.getByTestId('agent-approval-destination').evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const last = [...range.getClientRects()].at(-1)!;
+        const area = el.closest('[role="group"]')!.getBoundingClientRect();
+        return { last: last.bottom, area: area.bottom };
+      });
+      expect(end.last, size.name).toBeLessThanOrEqual(end.area + 1);
+      expect(await page.getByTestId('agent-approval-destination').textContent()).toBe(long);
+      // The page rewrites its own address while the card waits: "You are on" follows it, and nothing else moves.
+      await setHash(`grown-${'y'.repeat(1_500)}`);
+      await expect(page.getByTestId('agent-approval-page')).toContainText('grown');
+      const after = await approvalLayout();
+      expect(after.details.holds, size.name).toBeGreaterThan(before.details.holds);
+      for (const part of ['card', 'title', 'site', 'deny', 'allow'] as const) expect(after[part], `${size.name}: ${part}`).toEqual(before[part]);
+      await expect(approvalCard(), size.name).toHaveAttribute('data-armed', 'true');
+    }
+    await page.getByTestId('agent-deny').click();
+    await expect(approvalCard()).toHaveCount(0);
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
 test('agent-panel-keeps-the-page-view-clear', async () => {
   await launchWith([{ text: ['unused'] }]);
   // Open: the tab's view ends at or before the panel's left edge.

@@ -154,7 +154,7 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
           ) : null}
           <h2 className="agent-head-title" data-testid={AGENT_POLISH_TEST_IDS.headTitle}>
             {view === 'chat' ? (
-              <button type="button" className="agent-head-switch" data-testid={AGENT_POLISH_TEST_IDS.switchChat} title={AGENT_HEADER_WORDS.switchChat} onClick={() => go('chats')}>
+              <button type="button" className="agent-head-switch" data-testid={AGENT_POLISH_TEST_IDS.switchChat} aria-label={`${AGENT_HEADER_WORDS.switchChat}, ${chatHeading(active)}`} title={AGENT_HEADER_WORDS.switchChat} onClick={() => go('chats')}>
                 <bdi dir="auto" className="agent-head-name" data-testid="agent-chat-heading">
                   {chatHeading(active)}
                 </bdi>
@@ -213,8 +213,8 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
                 </div>
               )}
             </div>
-            {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. In the chat it follows
-                the thread's last line (agent.css, data-waiting) and stays in view while the thread scrolls. */}
+            {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. It stands
+                on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} approval={state.approval} covered={covered} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
             <footer className="agent-foot" hidden={!agentViewHasComposer(view)}>
               <ChatgptComposerBar setup={state.setup} />

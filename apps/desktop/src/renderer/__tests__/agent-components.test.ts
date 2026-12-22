@@ -137,6 +137,16 @@ describe('agent panel components', () => {
     expect(byTestId('agent-approval-destination')!.querySelector('strong')!.textContent).toBe('next.example.com');
     expect(byTestId(AGENT_POLISH_TEST_IDS.site)!.textContent).toBe(`${AGENT_APPROVAL_WORDS.site}next.example.com${AGENT_APPROVAL_WORDS.otherSite}`);
     expect(byTestId(AGENT_POLISH_TEST_IDS.path)!.textContent).toBe('/b');
+    // The question and the site stand in the part that never scrolls away; the address and the page's details scroll on their own.
+    const head = byTestId('agent-approval')!.querySelector('.agent-approval-head')!;
+    expect(head.contains(byTestId('agent-approval-title'))).toBe(true);
+    expect(head.contains(byTestId(AGENT_POLISH_TEST_IDS.site))).toBe(true);
+    for (const id of ['agent-approval-destination', 'agent-approval-page']) {
+      const area = byTestId(id)!.closest<HTMLElement>('[role="group"]')!;
+      expect(head.contains(area)).toBe(false);
+      expect(area.tabIndex).toBe(0);
+      expect(area.getAttribute('aria-label')).toBeTruthy();
+    }
     expect(byTestId(AGENT_POLISH_TEST_IDS.data)!.textContent).toBe(AGENT_APPROVAL_WORDS.noData);
     expect(byTestId('agent-approval-page')!.textContent).toBe('https://www.example.com/a');
     // The exact input is one press away, whole.
@@ -149,6 +159,12 @@ describe('agent panel components', () => {
     expect(buttons).toEqual(['agent-deny', 'agent-allow-once', 'agent-allow-always']);
     expect(byTestId('agent-allow-once')!.className).toBe(byTestId('agent-deny')!.className);
     expect(document.activeElement).toBe(byTestId('agent-approval'));
+    // What the page or the model can change stands above the answers: nothing under them can push them.
+    render(createElement(AgentApprovalCard, { key: 'same', approval: { request: approval({ input: '{"url":"https://例え.jp/b"}' }), queued: 2 }, covered: false, context: { activeChatId: null, chats: [{ id: approval().chatId, title: 'Shop', tabId: 1 }], tab: { id: 1, url: 'https://例え.jp/a' } } }));
+    expect(byTestId('agent-approval')!.lastElementChild!.contains(byTestId('agent-allow-once'))).toBe(true);
+    expect(byTestId('agent-approval-queued')!.textContent).toBe('2 more waiting');
+    // The same site is still named, as the browser reads it.
+    expect(byTestId(AGENT_POLISH_TEST_IDS.site)!.textContent).toBe(`${AGENT_APPROVAL_WORDS.site}xn--r8jz45g.jp${AGENT_APPROVAL_WORDS.sameSite}`);
     // An input with more than the address stays in the open.
     render(createElement(AgentApprovalCard, { key: 'more', approval: { request: approval({ input: '{"url":"https://next.example.com/b","wait":true}' }), queued: 0 }, covered: false }));
     expect(byTestId(AGENT_POLISH_TEST_IDS.exactInput)).toBeNull();
