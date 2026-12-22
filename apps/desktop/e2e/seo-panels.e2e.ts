@@ -382,6 +382,10 @@ test('images-table', async () => {
     await expect(page.getByTestId('seo-images-lead')).toHaveAttribute('data-rule-id', rule);
     await expect(page.getByTestId('seo-images-shown'), filter).toHaveAttribute('data-count', String(count));
     await expect(page.getByTestId('seo-images-shown')).toBeFocused();
+    // As many rows as it says, once each group shows all of its own.
+    const showAll = page.getByTestId('seo-images-show-all');
+    while ((await showAll.count()) > 0) await showAll.first().click();
+    await expect(page.getByTestId('seo-image-row'), filter).toHaveCount(count);
     // The chosen check's rule, its why and its fix.
     await expect(page.getByTestId('seo-images-fix')).not.toHaveText('');
   }

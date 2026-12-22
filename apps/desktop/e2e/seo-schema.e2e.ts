@@ -349,6 +349,29 @@ test('schema-hostile-page-is-bounded', async () => {
   await page.getByTestId('seo-schema-summary').getByTestId('seo-schema-show-more').click();
   await expect(lines).toHaveCount(2 * SCHEMA_PANEL_LIMITS.outlineShown);
   await expect(page.getByTestId('seo-schema-microdata-capped')).toContainText(`${(DEEP + 400).toLocaleString('en-US')} Microdata items`);
+  // Every value the audit kept of the markup, node by node: bounded together, the later ones left empty.
+  const kept = await page.getByTestId('seo-schema').evaluate(async (panel) => {
+    const at = (id: string) => panel.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const drawn = () => new Promise((resolve) => setTimeout(resolve));
+    for (let more = at('seo-schema-summary')!.querySelector<HTMLElement>('[data-testid="seo-schema-show-more"]'); more; more = at('seo-schema-summary')!.querySelector<HTMLElement>('[data-testid="seo-schema-show-more"]')) {
+      more.click();
+      await drawn();
+    }
+    const found = { items: 0, chars: 0, empty: 0 };
+    for (const line of panel.querySelectorAll<HTMLElement>('[data-testid="seo-entity"][data-syntax="microdata"] > [data-testid="seo-entity-choose"]')) {
+      line.click();
+      await drawn();
+      const values = [...at('seo-schema-node')!.querySelectorAll('[data-testid="seo-prop-value"]')].map((value) => (value.textContent ?? '').length);
+      if (values.length > 0) found.items += 1;
+      found.chars += values.reduce((sum, length) => sum + length, 0);
+      found.empty += values.filter((length) => length === 0).length;
+    }
+    return found;
+  });
+  expect(kept.items).toBeGreaterThan(SCHEMA_PANEL_LIMITS.outlineShown);
+  expect(kept.empty).toBeGreaterThan(0);
+  expect(kept.chars).toBeGreaterThan(0);
+  expect(kept.chars).toBeLessThanOrEqual(SNAPSHOT_LIMITS.maxMarkupTotalChars);
   // Copy JSON on the cut block copies what was kept, and says so.
   await block(0).getByTestId('seo-schema-choose-block').click();
   await expect(node().getByTestId('seo-schema-block-status')).toContainText('Too large to read');

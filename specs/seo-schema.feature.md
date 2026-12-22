@@ -216,7 +216,8 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
 ## Panel (renderer)
 - The rail's Schema item is a panel like the others, with its status dot.
 - First card: the verdict with its mark, one line of counts (blocks, nodes, optional properties to
-  consider), then the outline (surface polish 7): every node of the page as a button, its type and name,
+  consider), then the outline (surface polish 7): every node of the page as a button, its type and name
+  ("No name" for a top-level one that has none),
   under the node that holds it with the nesting drawn as lines; one group per JSON-LD block, then
   microdata and RDFa. A node with issues is marked there in words ("1 error", "1 optional"); a block
   that did not parse, or has no node, is a line too. The outline scrolls in its own box, so the chosen

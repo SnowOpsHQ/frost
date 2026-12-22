@@ -284,6 +284,18 @@ test('checks-findings-from-the-run-before: return links and sitemaps', async () 
   expect(one('seo-index-languages-answer').textContent).not.toMatch(/link back|return/i);
 });
 
+test('open-sitemap-is-known-by-its-address', async () => {
+  const at = (...names: string[]) => {
+    const audit = audited();
+    const robots = { ...audit.indexability.robots!, sitemaps: names.map((name, i) => ({ raw: `https://example.com/${name}.xml`, url: `https://example.com/${name}.xml`, line: i + 1 })), sitemapTotal: names.length };
+    return createElement(Indexability, { audit: { ...audit, indexability: { ...audit.indexability, robots } }, tab: TAB });
+  };
+  await show(at('a', 'b'));
+  all<HTMLButtonElement>('seo-index-open-sitemap')[1]!.focus();
+  await show(at('new', 'a', 'b'));
+  expect(document.activeElement!.closest('li')!.textContent).toContain('/b.xml');
+});
+
 // ---- Social ----
 
 const social = (changes: Partial<PageSnapshot['social']>) => audited({ social: { ...collectedSnapshot().social, ...changes } });
@@ -332,6 +344,11 @@ test('schema-words-for-a-part', async () => {
   expect(host.textContent).toContain('Not in the part that was read');
   expect(host.textContent).toContain('1 node read');
   one('seo-schema-types-part');
+});
+
+test('schema-node-without-a-name', async () => {
+  await show(schema([{ ...THING, image: { '@type': 'ImageObject' } }]));
+  expect(all('seo-entity-name').map((name) => name.textContent)).toEqual(['No name', '']);
 });
 
 test('cut-address-is-not-opened-or-copied: schema', async () => {

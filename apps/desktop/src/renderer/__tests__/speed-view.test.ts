@@ -226,11 +226,12 @@ describe('speed view helpers', () => {
     expect(of({}, false)).toMatchObject({ count: '10+', weight: '1.0 kB+', hosts: '4+' });
 
     // 100 third-party bytes of the 100 itemised ones; 900 more whose host nobody knows.
-    const share = (changes: Partial<typeof requests>, itemised: number, third: number) => thirdPartyShare({ requests: { ...requests, ...changes }, byType: [{ weight: itemised }] as never, thirdParty: { requests: 5, weight: third } as never });
+    const share = (changes: Partial<typeof requests>, itemised: number, third: number, counted = true) => thirdPartyShare({ requests: { ...requests, ...changes }, byType: [{ weight: itemised }] as never, thirdParty: { requests: 5, weight: third } as never }, counted);
     expect(share({}, 1_000, 100)).toEqual({ requests: '50%', ofRequests: 'of requests', bytes: '10%', ofBytes: 'of bytes' });
     expect(share({ total: 900, notItemised: 890 }, 100, 100)).toEqual({ requests: '50%', ofRequests: 'of the first 10 requests', bytes: '100%', ofBytes: 'of their bytes' });
     expect(share({ unavailable: 2 }, 1_000, 100)).toMatchObject({ bytes: '10%', ofBytes: 'of the bytes known for them' });
     expect(share({ unavailable: 10 }, 0, 0).bytes).toBeNull();
+    expect(share({}, 1_000, 100, false)).toMatchObject({ ofRequests: 'of the requests seen', ofBytes: 'of their bytes' });
   });
 
   test('shown-speed-prefers-live-for-this-url', () => {

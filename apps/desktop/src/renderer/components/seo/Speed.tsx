@@ -367,9 +367,9 @@ function LargestCard({ report, flash }: { readonly report: SpeedReport; readonly
   );
 }
 
-function ThirdPartyCard({ report }: { readonly report: SpeedReport }) {
+function ThirdPartyCard({ report, counted }: { readonly report: SpeedReport; readonly counted: boolean }) {
   const { thirdParty } = report;
-  const share = thirdPartyShare(report);
+  const share = thirdPartyShare(report, counted);
   return (
     <div className="speed-evidence" data-testid="seo-speed-third-party">
       <p className="seo-speed-share" data-testid="seo-speed-third-share">
@@ -420,7 +420,8 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
   const [atAudit, setAtAudit] = useKept('speed-at-audit', false);
   const { report, source } = atAudit && audit.performance ? shownSpeed(tab.url, null, audit) : live;
   const read = auditCoverage({ ...audit, performance: report });
-  const words = report ? requestWords(report, read.inputs.requests.read === 'full') : null;
+  const counted = read.inputs.requests.read === 'full';
+  const words = report ? requestWords(report, counted) : null;
   // Resume goes when it is pressed, and what a poll no longer has goes with it.
   const panel = useRef<HTMLDivElement>(null);
   useFocusFallback(panel);
@@ -516,7 +517,7 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
               <LargestCard report={report} flash={flash} />
             </SheetSection>
             <SheetSection title="Hosts" answer={{ text: words.hosts, status: null }} inline testId="seo-speed-hosts-row">
-              <ThirdPartyCard report={report} />
+              <ThirdPartyCard report={report} counted={counted} />
             </SheetSection>
             <SheetSection title="DOM elements" answer={{ text: formatCount(report.dom.elements), status: null }} inline>
               <DomCard report={report} />

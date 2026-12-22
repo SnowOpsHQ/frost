@@ -116,6 +116,7 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   3. index: the robots directives (meta and X-Robots-Tag);
   4. canonical (HTML and header);
   5. the sitemaps robots.txt names and the check, with its notice above its button
+     (a declared sitemap is known by its address: `open-sitemap-is-known-by-its-address`, `page-panels.test.ts`)
      (`seo-checks.feature.md`): "Not checked" until it ran;
   6. Google's index: "Not known", since only Google can confirm it; once the user asked for a URL
      Inspection, Google's verdict, named as Google's.

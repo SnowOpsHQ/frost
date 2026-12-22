@@ -162,6 +162,7 @@ describe('what was read, on every surface', () => {
       element: (audit) => createElement(Images, { audit, tab: TAB }),
       claims: [
         { reads: ['images'], words: /This page has no images/, on: { images: [], imageTotal: 0 } },
+        { reads: ['images'], words: /None(?! in)/ },
         { reads: 'images', words: /No problems found in \d+ images?(?!,| read)/ },
       ],
     },
@@ -180,6 +181,10 @@ describe('what was read, on every surface', () => {
       claims: [
         { reads: 'performance', words: /No speed issues on this visit/ },
         { reads: 'performance', words: /IssuesNone(?! in)/ },
+        { reads: ['requests'], words: /Requests\d+ · / },
+        { reads: ['sizes'], words: /Page weight[\d.,]+ (?:B|kB|MB)(?!\+)/ },
+        { reads: ['itemised'], words: /% of requests, \d+% of bytes/ },
+        { reads: ['itemised'], words: /Largest files\d+(?! with)/ },
       ],
     },
     {

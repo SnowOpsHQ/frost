@@ -225,14 +225,14 @@ export function requestWords({ requests, largest, thirdParty }: Pick<SpeedSummar
 }
 
 /** The third parties' share of the itemised requests and of their bytes, and what each is a share of. `bytes`: `null` with no size known. */
-export function thirdPartyShare({ requests, byType, thirdParty }: Pick<SpeedSummary, 'requests' | 'byType' | 'thirdParty'>): { readonly requests: string; readonly ofRequests: string; readonly bytes: string | null; readonly ofBytes: string } {
+export function thirdPartyShare({ requests, byType, thirdParty }: Pick<SpeedSummary, 'requests' | 'byType' | 'thirdParty'>, counted: boolean): { readonly requests: string; readonly ofRequests: string; readonly bytes: string | null; readonly ofBytes: string } {
   const itemised = byType.reduce((sum, type) => sum + type.weight, 0);
-  const some = requests.notItemised > 0 ? ` the first ${formatCount(requests.itemised)}` : '';
+  const some = requests.notItemised > 0 ? `of the first ${formatCount(requests.itemised)} requests` : counted ? null : 'of the requests seen';
   return {
     requests: shareText(thirdParty.requests, requests.itemised),
-    ofRequests: some === '' ? 'of requests' : `of${some} requests`,
+    ofRequests: some ?? 'of requests',
     bytes: requests.unavailable >= requests.itemised || itemised === 0 ? null : shareText(thirdParty.weight, itemised),
-    ofBytes: requests.unavailable > 0 ? 'of the bytes known for them' : some === '' ? 'of bytes' : 'of their bytes',
+    ofBytes: requests.unavailable > 0 ? 'of the bytes known for them' : some === null ? 'of bytes' : 'of their bytes',
   };
 }
 

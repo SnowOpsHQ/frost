@@ -305,7 +305,7 @@ function Branch({ nodes, depth, ...outline }: OutlineProps & { readonly nodes: r
         const mine = outline.issues.get(entity.key) ?? [];
         // A node describing part of a typed one (the same @id) is shown as adding to it.
         const extended = entity.extends === null ? undefined : outline.index.get(entity.extends);
-        const label = labelOf(entity) || (extended ? labelOf(extended) : '');
+        const label = labelOf(entity) || (extended ? labelOf(extended) : entity.topLevel ? 'No name' : '');
         return (
           <li key={entity.key} data-testid="seo-entity" data-key={entity.key} data-types={entity.types.join(' ')} data-extends={entity.extends ?? undefined} data-syntax={entity.syntax} data-top={entity.topLevel} data-status={SEO_SEVERITIES.find((severity) => mine.some((issue) => issue.severity === severity)) ?? 'pass'}>
             <button type="button" className="schema-line" data-testid="seo-entity-choose" aria-current={outline.chosen === entity.key || undefined} onClick={() => outline.choose(entity.key)}>
