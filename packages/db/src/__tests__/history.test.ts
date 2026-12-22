@@ -20,7 +20,10 @@ import {
   JUMP_BACK_IN_RECENT,
   SEARCH_ENGINE_SETTING_KEY,
 } from '@app/specs/browser-polish.spec';
+import { HistoryCursorSchema } from '@app/specs/browser-polish.schema';
 import { UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
+import { MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
+import { MAX_DATE_TIME } from '@app/specs/date-range.spec';
 import { RANK_RUN_DISCLOSURE_SETTING_KEY } from '@app/specs/projects.spec';
 import { createDrizzle } from '../client';
 import { createHistoryRepository, likePattern, type HistoryRepository, type HistoryVisit } from '../history';
@@ -121,6 +124,23 @@ describe('history repository', () => {
     } while (after !== null && seen.length < 10);
     // Two pages with nothing to list, each with a next one; the last holds the visit.
     expect(seen).toEqual([[], [], ['https://ok.example/']]);
+  });
+
+  // spec: specs/browser-polish.feature.md — History view (a row that can't be a cursor never takes a visit's place)
+  test('history-times-out-of-range', async () => {
+    const tampered = raw.prepare('INSERT INTO recent_visits (url, title, visit_count, last_visit_at) VALUES (?, ?, 9, ?)');
+    for (let i = 0; i < HISTORY_PAGE_SIZE; i++) tampered.run(`https://fraction.example/${i}`, 'Fraction', 5_000.5 + i);
+    tampered.run('https://far.example/', 'Past every date', MAX_DATE_TIME + 1);
+    tampered.run(`https://long.example/${'x'.repeat(MAX_STORED_URL_LENGTH)}`, 'Longer than can be stored', 6_000);
+    insert('https://last.example/', 'The last time there is', 1, MAX_DATE_TIME);
+    insert('https://ok.example/', 'Fine', 1, 10);
+    expect(await history.list({ query: '', after: null })).toMatchObject({ visits: [{ url: 'https://last.example/' }, { url: 'https://ok.example/' }], next: null });
+    // Every next page starts where the IPC takes it.
+    const page = await history.list({ query: '', after: null, limit: 1 });
+    expect(HistoryCursorSchema.safeParse(page.next).success).toBe(true);
+    expect(urls((await history.list({ query: '', after: page.next, limit: 1 })).visits)).toEqual(['https://ok.example/']);
+    const { mostVisited, recent } = await history.jumpBackIn();
+    expect(urls([...mostVisited, ...recent])).toEqual(['https://last.example/', 'https://ok.example/']);
   });
 
   test('jump-back-in-dedupes', async () => {

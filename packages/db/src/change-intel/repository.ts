@@ -290,8 +290,10 @@ export interface ChangeIntelRepository extends PurgeOperations, ReadingOperation
   setRetention(id: string, mode: RetentionMode, value: number | null, now: number): Promise<boolean>;
   /** Tombstones the project with its live pages and queries, and (Phase 10) its competitors and tags (never Unfiled). */
   tombstoneProject(id: string, now: number): Promise<boolean>;
-  /** Live projects, Unfiled first, then by creation. */
+  /** Live projects, Unfiled first, then by creation; `MAX_PROJECTS` at most (a sync can bring more: `projectCount`). */
   projects(): Promise<Project[]>;
+  /** How many live projects there are, listed by `projects()` or not. */
+  projectCount(): Promise<number>;
   /** Tombstoned projects that still have captures, screenshots or (Phase 12) crawl runs or SERP API readings (a delete that did not finish), oldest deletion first. */
   deletedProjectsWithRows(): Promise<string[]>;
   /** A live project. */
@@ -830,6 +832,11 @@ export function createChangeIntelRepository(db: SessionDatabase): ChangeIntelRep
 
     async projects() {
       return (await liveProjects(undefined)).map(projectOf).filter(present);
+    },
+
+    async projectCount() {
+      const [row] = await db.select({ n: count() }).from(ciProjects).where(isNull(ciProjects.deletedAt));
+      return isCount(row?.n) ? row.n : 0;
     },
 
     async deletedProjectsWithRows() {

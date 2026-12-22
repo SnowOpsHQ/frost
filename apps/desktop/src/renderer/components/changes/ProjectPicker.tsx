@@ -26,11 +26,11 @@ export function ProjectPicker({ url }: { readonly url: string }) {
   /** Which mount a read belongs to: a read that answers after the picker left (or moved to another page) changes nothing. */
   const lifetime = useRef(0);
 
-  /** The list, and the choice kept only while its project is in it. */
-  const listed = useCallback((list: readonly ProjectSummary[]) => {
+  /** The list, and the choice kept only while its project is in it (or it is cut: `ProjectsAnswer.truncated`). */
+  const listed = useCallback((list: readonly ProjectSummary[], cut: boolean) => {
     const shown = list.length > 0 ? pickerProjects(list) : UNFILED_ONLY;
     setProjects(shown);
-    const kept = pickedProject(shown, captureProject(), fallback.current);
+    const kept = pickedProject(shown, captureProject(), fallback.current, cut);
     if (kept !== captureProject()) {
       chosen.current = false;
       setCaptureProject(kept);
@@ -45,7 +45,8 @@ export function ProjectPicker({ url }: { readonly url: string }) {
           if (!isLive() || all.unread || listing.unread) return;
           fallback.current = defaultCaptureProject(listing.projects);
           if (!chosen.current) setCaptureProject(fallback.current);
-          listed(all.projects);
+          // The page's own projects are there, also when a cut list does not have them.
+          listed([...all.projects, ...listing.projects], all.truncated === true);
         })
         .catch(() => undefined),
     [url, listed],

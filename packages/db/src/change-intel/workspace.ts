@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
-import { MAX_PROJECT_PAGES, MAX_PROJECT_QUERIES, MAX_PROJECTS, MAX_SEARCH_PARAMS_JSON_BYTES, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
+import { MAX_PROJECT_PAGES, MAX_PROJECT_QUERIES, MAX_SEARCH_PARAMS_JSON_BYTES, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
+import { isDateTime } from '@app/specs/date-range.spec';
 import {
   CAPTURE_CADENCES,
   DOMAIN_MAX_CHARS,
@@ -13,7 +14,7 @@ import {
 } from '@app/specs/workspace-db.spec';
 import type { SessionDatabase } from '../client';
 import { captureFiltersSql, captureQuerySql, pageLanesSql } from './capture-lookups';
-import { batch, capped, insertWhere, isCount, isHash, isId, isJson, isOneOf, isStoredUrl, isTime, liveProject, rowsOf, trimmedText } from './checks';
+import { batch, capped, dated, insertWhere, isCount, isHash, isId, isJson, isOneOf, isStoredUrl, isTime, liveProject, rowsOf, trimmedText } from './checks';
 import { uuidv7 } from './ids';
 import { ciCaptures, ciProjects } from './schema';
 import { ciEntryTags, ciProjectCompetitors } from './workspace-schema';
@@ -75,7 +76,8 @@ export interface ProjectEntryCounts {
 export interface EntryCaptures {
   /** How many different versions. */
   readonly versions: number;
-  readonly lastCapturedAt: number;
+  /** The newest usable time (`isDateTime`); `null`: captured, but none has one. */
+  readonly lastCapturedAt: number | null;
   /** The newest version's stored change count against the one before it; `null` for a lane's first version. */
   readonly changeCount: number | null;
 }
@@ -126,17 +128,18 @@ export interface WorkspaceOperations {
   setProjectAutoCapture(id: string, on: boolean): Promise<boolean>;
   /** A live project's flags. */
   projectWorkspace(id: string): Promise<ProjectWorkspace | null>;
-  /** Every live project's flags, Unfiled first, then by creation (as `projects()`). */
-  projectWorkspaces(): Promise<ProjectWorkspace[]>;
+  /** The flags of the live projects of `ids`, Unfiled first, then by creation (as `projects()`). */
+  projectWorkspaces(ids: readonly string[]): Promise<ProjectWorkspace[]>;
   /** The newest `source = 'project'` capture's time of the project (for "due"), or `null`. */
   lastProjectRunAt(projectId: string): Promise<number | null>;
   /**
-   * Every live project's newest capture time, of any source (manual, project run, …), in one
-   * statement: a project with no capture is absent. For the project list's `last-captured` sort.
+   * The newest capture time, of any source (manual, project run, …), of each live project of `ids`, in
+   * one statement: a project with no capture is absent, one whose captures have no usable time is
+   * `null`. For the project list's `last-captured` sort.
    */
-  projectsLastCapturedAt(): Promise<Map<string, number>>;
-  /** How many live pages and saved searches each live project holds, in one grouped read: a project with neither is absent. */
-  projectEntryCounts(): Promise<Map<string, ProjectEntryCounts>>;
+  projectsLastCapturedAt(ids: readonly string[]): Promise<Map<string, number | null>>;
+  /** How many live pages and saved searches each live project of `ids` holds, in one grouped read: a project with neither is absent. */
+  projectEntryCounts(ids: readonly string[]): Promise<Map<string, ProjectEntryCounts>>;
   /** Where the project's captures of result pages for `queries` (exact text) landed, each landing once. */
   searchLandings(projectId: string, queries: readonly string[]): Promise<SearchLanding[]>;
   /**
@@ -244,13 +247,14 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
     )
       .map(tagOf)
       .filter(present);
-  const liveWorkspaces = (where: SQL | undefined) =>
+  /** The live projects of `ids`: exactly those, so what is read of a (cut) list is of the projects in it. */
+  const liveAmong = (ids: readonly string[]) => and(isNull(ciProjects.deletedAt), sql`${ciProjects.id} IN (SELECT value FROM json_each(${JSON.stringify(ids.filter(isId))}))`);
+  const liveWorkspaces = (ids: readonly string[]) =>
     db
       .select(workspaceColumns)
       .from(ciProjects)
-      .where(and(isNull(ciProjects.deletedAt), where))
-      .orderBy(desc(sql`${ciProjects.id} = ${UNFILED_PROJECT_ID}`), asc(ciProjects.createdAt), asc(ciProjects.id))
-      .limit(MAX_PROJECTS);
+      .where(liveAmong(ids))
+      .orderBy(desc(sql`${ciProjects.id} = ${UNFILED_PROJECT_ID}`), asc(ciProjects.createdAt), asc(ciProjects.id));
 
   /** Captures of one lane read together: those of the project in lane `laneKey` that landed with one of `landings`. */
   type Group = readonly [name: string, laneKey: string, landings: readonly (string | null)[]];
@@ -301,7 +305,7 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
     const found = await db.all(sql`
           WITH held(entry, lane_key, landings) AS MATERIALIZED (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(${JSON.stringify(groups)})),
           newest(entry, counts, id) AS MATERIALIZED (
-            SELECT held.entry, (SELECT json_array(count(DISTINCT c.version_id), max(c.created_at)) FROM ${own}),
+            SELECT held.entry, (SELECT json_array(count(DISTINCT c.version_id), max(CASE WHEN ${dated(sql.raw('c.created_at'))} THEN c.created_at END)) FROM ${own}),
               coalesce(
                 CASE WHEN ${fewLandings} THEN (SELECT last.id FROM (SELECT v.id, v.created_at FROM ci_versions v WHERE v.lane_key = held.lane_key ORDER BY v.created_at DESC, v.id DESC LIMIT ${LAST_VERSIONS}) last WHERE ${isOwn(last)} ${newestFirst(last)}) END,
                 CASE WHEN NOT ${fewLandings} OR (SELECT count(*) FROM (SELECT 1 FROM ${own} LIMIT ${FEW_CAPTURES + 1})) <= ${FEW_CAPTURES}
@@ -310,12 +314,13 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
               )
             FROM held
           )
-          SELECT newest.entry AS "entry", json_extract(newest.counts, '$[0]') AS "versions", json_extract(newest.counts, '$[1]') AS "lastAt", v.created_at AS "newestAt",
+          SELECT newest.entry AS "entry", json_extract(newest.counts, '$[0]') AS "versions", json_extract(newest.counts, '$[1]') AS "lastAt", CASE WHEN ${dated(sql.raw('v.created_at'))} THEN v.created_at END AS "newestAt",
             (SELECT d.change_count FROM ci_diffs d WHERE d.to_version_id = v.id LIMIT 1) AS "changes"
           FROM newest CROSS JOIN ci_versions v ON v.id = newest.id`);
     for (const { entry, versions, lastAt, newestAt, changes } of rowsOf<Record<'entry' | 'versions' | 'lastAt' | 'newestAt' | 'changes', unknown>>(found, ['entry', 'versions', 'lastAt', 'newestAt', 'changes'])) {
-      if (typeof entry !== 'string' || !isCount(versions, 1) || !isTime(lastAt) || !isTime(newestAt)) continue;
-      out.set(entry, { versions, lastCapturedAt: lastAt, changeCount: isCount(changes) ? changes : null, newestAt });
+      // What is known stays known: a time that cannot be used takes no count with it.
+      if (typeof entry !== 'string' || !isCount(versions, 1)) continue;
+      out.set(entry, { versions, lastCapturedAt: isDateTime(lastAt) ? lastAt : null, changeCount: isCount(changes) ? changes : null, newestAt: typeof newestAt === 'number' ? newestAt : 0 });
     }
     return out;
   };
@@ -327,7 +332,7 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
       const parts = names.flatMap((name) => held.get(name) ?? []);
       if (parts.length === 0) continue;
       const newest = parts.reduce((best, part) => (part.newestAt > best.newestAt ? part : best));
-      out.set(entry, { versions: parts.reduce((sum, part) => sum + part.versions, 0), lastCapturedAt: Math.max(...parts.map((part) => part.lastCapturedAt)), changeCount: newest.changeCount });
+      out.set(entry, { versions: parts.reduce((sum, part) => sum + part.versions, 0), lastCapturedAt: parts.reduce<number | null>((last, { lastCapturedAt: at }) => (at === null ? last : Math.max(at, last ?? 0)), null), changeCount: newest.changeCount });
     }
     return out;
   };
@@ -479,12 +484,12 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
 
     async projectWorkspace(id) {
       if (!isId(id)) return null;
-      const [row] = await liveWorkspaces(eq(ciProjects.id, id));
+      const [row] = await liveWorkspaces([id]);
       return row ? workspaceOf(row) : null;
     },
 
-    async projectWorkspaces() {
-      return (await liveWorkspaces(undefined)).map(workspaceOf).filter(present);
+    async projectWorkspaces(ids) {
+      return (await liveWorkspaces(ids)).map(workspaceOf).filter(present);
     },
 
     async lastProjectRunAt(projectId) {
@@ -492,29 +497,31 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
       const [row] = await db
         .select({ at: sql<unknown>`max(${ciCaptures.createdAt})` })
         .from(ciCaptures)
-        .where(and(eq(ciCaptures.projectId, projectId), eq(ciCaptures.source, 'project')));
-      return row && isTime(row.at) ? row.at : null;
+        .where(and(eq(ciCaptures.projectId, projectId), eq(ciCaptures.source, 'project'), dated(ciCaptures.createdAt)));
+      return row && isDateTime(row.at) ? row.at : null;
     },
 
-    async projectsLastCapturedAt() {
+    async projectsLastCapturedAt(ids) {
       // Each project's is the end of its `(project_id, created_at)` index: a grouped `max` would read every capture.
       const rows = await db
-        .select({ projectId: capped(ciProjects.id, 36), at: sql<unknown>`(SELECT max(c.created_at) FROM ci_captures c WHERE c.project_id = ci_projects.id)` })
+        .select({
+          projectId: capped(ciProjects.id, 36),
+          at: sql<unknown>`(SELECT max(c.created_at) FROM ci_captures c WHERE c.project_id = ci_projects.id AND ${dated(sql.raw('c.created_at'))})`,
+          captured: sql<unknown>`EXISTS (SELECT 1 FROM ci_captures c WHERE c.project_id = ci_projects.id)`,
+        })
         .from(ciProjects)
-        .where(isNull(ciProjects.deletedAt))
-        .limit(MAX_PROJECTS + 1);
-      const out = new Map<string, number>();
-      for (const { projectId, at } of rows) if (isId(projectId) && isTime(at)) out.set(projectId, at);
+        .where(liveAmong(ids));
+      const out = new Map<string, number | null>();
+      for (const { projectId, at, captured } of rows) if (isId(projectId) && captured === 1) out.set(projectId, isDateTime(at) ? at : null);
       return out;
     },
 
-    async projectEntryCounts() {
+    async projectEntryCounts(ids) {
       const live = (table: SQL) => sql`(SELECT count(*) FROM ${table} e WHERE e.project_id = ci_projects.id AND e.deleted_at IS NULL)`;
       const rows = await db
         .select({ projectId: capped(ciProjects.id, 36), pages: sql<unknown>`${live(sql`ci_project_pages`)}`, searches: sql<unknown>`${live(sql`ci_project_queries`)}` })
         .from(ciProjects)
-        .where(isNull(ciProjects.deletedAt))
-        .limit(MAX_PROJECTS + 1);
+        .where(liveAmong(ids));
       const out = new Map<string, ProjectEntryCounts>();
       for (const { projectId, pages, searches } of rows) if (isId(projectId) && isCount(pages) && isCount(searches) && pages + searches > 0) out.set(projectId, { pages, searches });
       return out;

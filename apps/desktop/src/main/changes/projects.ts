@@ -161,7 +161,7 @@ function cadenceOf(project: Project, workspace: ProjectWorkspace | null): Captur
   return project.id === UNFILED_PROJECT_ID || cadence === undefined || !(CAPTURE_CADENCES as readonly string[]).includes(cadence) ? 'off' : cadence;
 }
 
-const summaryOf = (project: Project, workspace: ProjectWorkspace | null, lastCapturedAt: number | null, due: boolean, holds: ProjectEntryCounts | undefined): ProjectSummary => ({
+const summaryOf = (project: Project, workspace: ProjectWorkspace | null, lastCapturedAt: number | null | undefined, due: boolean, holds: ProjectEntryCounts | undefined): ProjectSummary => ({
   id: project.id,
   name: project.name,
   unfiled: project.id === UNFILED_PROJECT_ID,
@@ -170,7 +170,9 @@ const summaryOf = (project: Project, workspace: ProjectWorkspace | null, lastCap
   favorite: workspace?.favorite ?? false,
   site: siteOf(project, workspace),
   createdAt: project.createdAt,
-  lastCapturedAt,
+  lastCapturedAt: lastCapturedAt ?? null,
+  // Captured, but at no usable time (`undefined`: never captured).
+  ...(lastCapturedAt === null ? { lastCaptureUnknown: true as const } : {}),
   cadence: cadenceOf(project, workspace),
   autoCapture: project.id !== UNFILED_PROJECT_ID && workspace?.autoCapture === true,
   due,
@@ -322,22 +324,23 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
   const storeFailed = refused<ProjectRefusal>('store-failed');
 
   /**
-   * Summaries of `projects`, with their workspace flags and last capture (two reads, whatever the
-   * count), and whether each with a cadence is due (one more read per such project: its last run;
-   * none, and never due, while the Due notice is not offered: `RANK_CHECK_AVAILABLE`).
+   * Summaries of `projects`, with their workspace flags, last capture and entry counts (a read each of
+   * exactly these projects, whatever the count), and whether each with a cadence is due (one more read
+   * per such project: its last run; none, and never due, while the Due notice is not offered: `RANK_CHECK_AVAILABLE`).
    */
   const summaries = async (projects: readonly Project[]): Promise<ProjectSummary[]> => {
     if (projects.length === 0) return [];
-    const flags = new Map((await store.projectWorkspaces()).map((workspace) => [workspace.projectId, workspace]));
-    const captured = await store.projectsLastCapturedAt();
-    const holds = await store.projectEntryCounts();
+    const ids = projects.map((project) => project.id);
+    const flags = new Map((await store.projectWorkspaces(ids)).map((workspace) => [workspace.projectId, workspace]));
+    const captured = await store.projectsLastCapturedAt(ids);
+    const holds = await store.projectEntryCounts(ids);
     const at = now();
     const out: ProjectSummary[] = [];
     for (const project of projects) {
       const workspace = flags.get(project.id) ?? null;
       const cadence = cadenceOf(project, workspace);
       const due = rankCheckAvailable && cadence !== 'off' && isDue(await store.lastProjectRunAt(project.id), cadence, at);
-      out.push(summaryOf(project, workspace, captured.get(project.id) ?? null, due, holds.get(project.id)));
+      out.push(summaryOf(project, workspace, captured.get(project.id), due, holds.get(project.id)));
     }
     return out;
   };
@@ -438,7 +441,15 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
     );
 
   return {
-    list: () => guarded<ProjectsAnswer>('list', async () => ({ projects: await summaries(await store.projects()) }), { projects: [], unread: true }),
+    list: () =>
+      guarded<ProjectsAnswer>(
+        'list',
+        async () => {
+          const projects = await summaries(await store.projects());
+          return { projects, ...((await store.projectCount()) > projects.length ? { truncated: true as const } : {}) };
+        },
+        { projects: [], unread: true },
+      ),
 
     get: (projectId) =>
       guarded(

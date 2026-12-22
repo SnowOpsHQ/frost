@@ -266,9 +266,9 @@ describe('change-intelligence migrations', () => {
       expect(plan).not.toMatch(/ci_captures_project_id_created_at/);
     }
     // Every project's last capture: the end of its index, not a read of all its captures.
-    const [last] = await plansOf(() => repo.projectsLastCapturedAt());
+    const [last] = await plansOf(() => repo.projectsLastCapturedAt([UNFILED_PROJECT_ID]));
     expect(last).toMatch(/CORRELATED SCALAR SUBQUERY/);
-    expect(last).toMatch(/SEARCH c USING COVERING INDEX ci_captures_project_id_created_at \(project_id=\?\)/);
+    expect(last).toMatch(/SEARCH c USING COVERING INDEX ci_captures_project_id_created_at \(project_id=\? AND created_at>\? AND created_at<\?\)/);
 
     // The migration: its own, after every earlier one, adding just the index to a database that has them.
     expect(CAPTURE_LOOKUP_INDEX_MIGRATIONS.map((m) => m.id)).toEqual([...CAPTURE_LOOKUP_INDEX_MIGRATION_IDS]);

@@ -1,5 +1,6 @@
 import { SEARCH_ENGINES } from '@app/specs/browser-polish.spec';
 import { MAX_PROJECT_QUERIES, UNFILED_PROJECT_ID, type RetentionMode } from '@app/specs/capture-db.spec';
+import { isDateTime } from '@app/specs/date-range.spec';
 import { AUTO_CAPTURE_AVAILABLE, CADENCE_TEXT, CAPTURE_CADENCE_LABELS, RANK_CHECK_AVAILABLE } from '@app/specs/capture-schedule.spec';
 import {
   BULK_ADD_TEXT,
@@ -162,6 +163,7 @@ export function pageUrlFromInput(text: string): string | null {
 /** When a page or saved search was last captured into the project ("Last captured" heads the column). */
 export function lastCaptureText(lastCapturedAt: number | null, versionCount = 0): string {
   if (lastCapturedAt === null) return versionCount > 0 ? PROJECT_OVERVIEW_TEXT.notKnown : PROJECT_OVERVIEW_TEXT.notYet;
+  if (!isDateTime(lastCapturedAt)) return PROJECT_OVERVIEW_TEXT.notKnown;
   return new Date(lastCapturedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
@@ -295,11 +297,11 @@ export function defaultCaptureProject(forPage: readonly Pick<ProjectSummary, 'id
 }
 
 /**
- * The project the picker keeps: the current choice while it is listed, else the page's default (if
- * listed), else Unfiled (`undefined`).
+ * The project the picker keeps: the current choice while it is listed (or the list is `cut`: it may
+ * still exist), else the page's default (if listed), else Unfiled (`undefined`).
  */
-export function pickedProject(list: readonly Pick<ProjectSummary, 'id'>[], current: string | undefined, fallback: string | undefined): string | undefined {
-  if (current === undefined || list.some((project) => project.id === current)) return current;
+export function pickedProject(list: readonly Pick<ProjectSummary, 'id'>[], current: string | undefined, fallback: string | undefined, cut = false): string | undefined {
+  if (current === undefined || cut || list.some((project) => project.id === current)) return current;
   return fallback !== undefined && list.some((project) => project.id === fallback) ? fallback : undefined;
 }
 
@@ -643,7 +645,7 @@ export function usageRows(usage: RetentionUsage): { readonly id: string; readonl
 /** A purge log row's parts: when, why, and what went. */
 export function purgeLogText(entry: PurgeLogEntry): { readonly when: string; readonly reason: string; readonly what: string } {
   return {
-    when: new Date(entry.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+    when: isDateTime(entry.createdAt) ? new Date(entry.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : PROJECT_OVERVIEW_TEXT.notKnown,
     reason: PURGE_REASON_LABELS[entry.reason],
     what: `${purgeCountsText(entry.counts)} · ${formatBytes(entry.bytes)}`,
   };

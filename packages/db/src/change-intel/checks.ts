@@ -1,7 +1,8 @@
-import { getTableColumns, sql, type SQL } from 'drizzle-orm';
+import { getTableColumns, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { MAX_HISTORY_PAGE, MAX_RETENTION_DAYS, MAX_RETENTION_VERSIONS, RETENTION_MODES, SHA256_HEX_PATTERN, type RetentionMode } from '@app/specs/capture-db.spec';
+import { MAX_DATE_TIME } from '@app/specs/date-range.spec';
 import type { SessionDatabase } from '../client';
 import { noteUrl } from '../content-notes';
 import { isUuidv7 } from './ids';
@@ -14,6 +15,8 @@ export const isId = isUuidv7;
 export const isHash = (value: unknown): value is string => typeof value === 'string' && SHA256_HEX_PATTERN.test(value);
 /** Unix milliseconds: a non-negative safe integer. */
 export const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+/** Whether a stored time is one that can be shown, ordered or paged by (`isDateTime`): said to SQL, before any `LIMIT`. */
+export const dated = (column: SQLWrapper): SQL => sql`(typeof(${column}) = 'integer' AND ${column} BETWEEN 0 AND ${MAX_DATE_TIME})`;
 export const isCount = (value: unknown, min = 0): value is number => Number.isSafeInteger(value) && (value as number) >= min;
 export const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T => typeof value === 'string' && (list as readonly string[]).includes(value);
 

@@ -13,7 +13,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { canonicalJson } from '@app/change-intel';
 import { openSessionStore, uuidv7, type ChangeIntelRepository } from '@app/db';
-import { MAX_PROJECT_PAGES, PROJECT_NAME_MAX_CHARS, UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME } from '@app/specs/capture-db.spec';
+import { MAX_DATE_TIME } from '@app/specs/date-range.spec';
+import { MAX_PROJECTS, MAX_PROJECT_PAGES, PROJECT_NAME_MAX_CHARS, UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME } from '@app/specs/capture-db.spec';
 import { RANK_CHECK_AVAILABLE } from '@app/specs/capture-schedule.spec';
 import { CAPTURE_CADENCES } from '@app/specs/workspace-db.spec';
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
@@ -105,7 +106,7 @@ async function created(service: ReturnType<typeof setup>['service'], name: strin
 }
 
 /** A capture of `url` straight into the repository (with a diff when the lane had a version). */
-async function capture(repo: ChangeIntelRepository, projectId: string, url: string, snapshot: string, options: { searchParams?: SearchParams | null; changeCount?: number; lane?: string } = {}) {
+async function capture(repo: ChangeIntelRepository, projectId: string, url: string, snapshot: string, options: { searchParams?: SearchParams | null; changeCount?: number; lane?: string; createdAt?: number } = {}) {
   const searchParamsJson = options.searchParams ? canonicalJson(options.searchParams) : null;
   const laneKey = options.lane ?? sha(`${url} ${searchParamsJson}`);
   const head = await repo.latestVersion(laneKey);
@@ -125,7 +126,7 @@ async function capture(repo: ChangeIntelRepository, projectId: string, url: stri
     snapshotJson: JSON.stringify({ snapshot }),
     snapshotHash: sha(snapshot),
     schemaVersion: 1,
-    createdAt: at,
+    createdAt: options.createdAt ?? at,
     ...(head && head.snapshotHash !== sha(snapshot) ? { diff: { id: uuidv7(at), fromVersionId: head.id, engineVersion: 1, diffJson: '{}', summaryJson: '{}', changeCount: options.changeCount ?? 1 } } : {}),
   });
   if (result?.status !== 'appended') throw new Error('not appended');
@@ -690,7 +691,7 @@ describe('projects service', () => {
     expect(await service.setCadence(UNFILED_PROJECT_ID, 'daily')).toEqual({ status: 'refused', reason: 'unavailable' });
     expect(confirmRankRun).not.toHaveBeenCalled();
     expect(settings.setRankRunDisclosureAccepted).not.toHaveBeenCalled();
-    expect((await repo.projectWorkspaces()).find((workspace) => workspace.projectId === id)?.cadence ?? 'off').toBe('off');
+    expect((await repo.projectWorkspaces([id])).find((workspace) => workspace.projectId === id)?.cadence ?? 'off').toBe('off');
     expect(await service.setAutoCapture(id, true)).toEqual({ status: 'refused', reason: 'unavailable' });
     // A cadence stored earlier (another build, sync) is never due: the Due notice is not offered.
     expect(await repo.setProjectCadence(id, 'daily')).toBe(true);
@@ -706,6 +707,32 @@ describe('projects service', () => {
     expect(await service.startRun(id, false)).toMatchObject({ status: 'started' });
     expect(confirmRankRun).toHaveBeenCalledOnce();
     expect(runs.start).toHaveBeenCalledOnce();
+  });
+
+  // spec: specs/projects.feature.md — A list may be cut; a last capture whose time cannot be used
+  test('list-is-cut-not-deleted', async () => {
+    const { service, repo, raw } = setup();
+    expect(ProjectsAnswerSchema.parse(await service.list()).truncated).toBeUndefined();
+    const db = new DatabaseSync(raw.location()!);
+    try {
+      const insert = db.prepare("INSERT INTO ci_projects (id, name, retention_mode, created_at, updated_at, favorite) VALUES (?, ?, 'forever', ?, ?, 0)");
+      for (let i = 0; i < MAX_PROJECTS + 1; i++) insert.run(uuidv7(10_000 + i), `P${i}`, 10_000 + i, 10_000 + i);
+      const old = uuidv7(1_000);
+      insert.run(old, 'Old', 1_000, 1_000);
+      expect(await service.addPage(old, A)).toMatchObject({ status: 'added' });
+      const answer = ProjectsAnswerSchema.parse(await service.list());
+      expect(answer.truncated).toBe(true);
+      expect(answer.projects).toHaveLength(MAX_PROJECTS);
+      expect(answer.projects.find((project) => project.id === old)).toMatchObject({ pageCount: 1, lastCapturedAt: null });
+      expect(answer.projects.find((project) => project.id === old)?.lastCaptureUnknown).toBeUndefined();
+      // Captured, at no time there is: never "Never", and what else is known stays.
+      await capture(repo, old, A, 'one', { createdAt: MAX_DATE_TIME + 1 });
+      const detail = ProjectDetailSchema.parse(await service.get(old));
+      expect(detail?.project).toMatchObject({ pageCount: 1, lastCapturedAt: null, lastCaptureUnknown: true });
+      expect(detail?.pages).toMatchObject([{ url: A, versionCount: 1, lastCapturedAt: null }]);
+    } finally {
+      db.close();
+    }
   });
 
   test('projects-never-reject', async () => {

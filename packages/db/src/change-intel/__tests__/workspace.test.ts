@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
+import { MAX_PROJECTS, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
+import { MAX_DATE_TIME } from '@app/specs/date-range.spec';
 import {
   CAPTURE_CADENCES,
   DOMAIN_MAX_CHARS,
@@ -503,7 +504,7 @@ describe('workspace storage', () => {
     const defaults = { favorite: false, siteDomain: null, siteSubdomains: true, cadence: 'off', autoCapture: false };
     expect(await repo.projectWorkspace(id)).toEqual({ projectId: id, ...defaults });
     expect(await repo.projectWorkspace(UNFILED_PROJECT_ID)).toEqual({ projectId: UNFILED_PROJECT_ID, ...defaults });
-    expect(await repo.projectWorkspaces()).toEqual([
+    expect(await repo.projectWorkspaces([id, UNFILED_PROJECT_ID])).toEqual([
       { projectId: UNFILED_PROJECT_ID, ...defaults },
       { projectId: id, ...defaults },
     ]);
@@ -643,7 +644,8 @@ describe('workspace storage', () => {
     const other = (await t.repo.createProject('Other', 500))!;
     const empty = (await t.repo.createProject('Empty', 500))!;
     const gone = (await t.repo.createProject('Gone', 500))!;
-    expect(await t.repo.projectsLastCapturedAt()).toEqual(new Map());
+    const asked = [site.id, other.id, empty.id, gone.id];
+    expect(await t.repo.projectsLastCapturedAt(asked)).toEqual(new Map());
     await captureWithReading(1_000, '{"v":1}', { projectId: site.id, source: 'project' });
     // A manual capture counts as much as a run's.
     await captureWithReading(3_000, '{"v":2}', { projectId: site.id, source: 'manual' });
@@ -651,10 +653,13 @@ describe('workspace storage', () => {
     appended(await t.repo.appendCapture(captureInput({ url: 'https://example.com/o', snapshot: '{"p":2}', at: 4_000, projectId: other.id, source: 'project' })));
     appended(await t.repo.appendCapture(captureInput({ url: 'https://example.com/g', snapshot: '{"p":3}', at: 5_000, projectId: gone.id, source: 'manual' })));
     expect(await t.repo.tombstoneProject(gone.id, 6_000)).toBe(true);
-    const last = await t.repo.projectsLastCapturedAt();
+    const last = await t.repo.projectsLastCapturedAt(asked);
     expect(last).toEqual(new Map([[site.id, 3_000], [other.id, 4_000]]));
     expect(last.has(empty.id)).toBe(false);
     expect(last.has(gone.id)).toBe(false);
+    // Only those asked for.
+    expect(await t.repo.projectsLastCapturedAt([other.id])).toEqual(new Map([[other.id, 4_000]]));
+    expect(await t.repo.projectsLastCapturedAt([])).toEqual(new Map());
   });
 
   // spec: specs/workspace-db.feature.md — Repository: `projectEntryCounts`.
@@ -662,7 +667,8 @@ describe('workspace storage', () => {
     const site = (await t.repo.createProject('Tea', 500))!;
     const other = (await t.repo.createProject('Other', 500))!;
     const gone = (await t.repo.createProject('Gone', 500))!;
-    expect(await t.repo.projectEntryCounts()).toEqual(new Map());
+    const asked = [site.id, other.id, gone.id];
+    expect(await t.repo.projectEntryCounts(asked)).toEqual(new Map());
     const page = (await t.repo.addPage(site.id, 'https://example.com/', 600))!;
     await t.repo.addPage(site.id, 'https://example.com/b', 600);
     await t.repo.addPage(gone.id, 'https://example.com/', 600);
@@ -670,7 +676,62 @@ describe('workspace storage', () => {
     await t.repo.addQuery(other.id, 'tea', '{"q":"tea"}', 600);
     expect(await t.repo.removePage(site.id, page.id, 700)).toBe(true);
     expect(await t.repo.tombstoneProject(gone.id, 800)).toBe(true);
-    expect(await t.repo.projectEntryCounts()).toEqual(new Map([[site.id, { pages: 1, searches: 1 }], [other.id, { pages: 0, searches: 1 }]]));
+    expect(await t.repo.projectEntryCounts(asked)).toEqual(new Map([[site.id, { pages: 1, searches: 1 }], [other.id, { pages: 0, searches: 1 }]]));
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: the figures of a cut list are of the projects in it.
+  test('figures-are-of-the-projects-asked-for', async () => {
+    // As a sync does: more projects than frost makes, the oldest one inserted last.
+    const insert = t.raw.prepare("INSERT INTO ci_projects (id, name, retention_mode, created_at, updated_at, favorite) VALUES (?, ?, 'forever', ?, ?, ?)");
+    for (let i = 0; i < MAX_PROJECTS + 1; i++) insert.run(uuidv7(10_000 + i), `P${i}`, 10_000 + i, 10_000 + i, 0);
+    const old = uuidv7(1_000);
+    insert.run(old, 'Old', 1_000, 1_000, 1);
+    await t.repo.addPage(old, 'https://example.com/', 20_000);
+    appended(await t.repo.appendCapture(captureInput({ url: 'https://example.com/', snapshot: '{"p":1}', at: 20_000, projectId: old })));
+    const ids = (await t.repo.projects()).map((project) => project.id);
+    expect(ids).toHaveLength(MAX_PROJECTS);
+    expect(ids[1]).toBe(old);
+    expect((await t.repo.projectsLastCapturedAt(ids)).get(old)).toBe(20_000);
+    expect((await t.repo.projectEntryCounts(ids)).get(old)).toEqual({ pages: 1, searches: 0 });
+    expect((await t.repo.projectWorkspaces(ids)).find((workspace) => workspace.projectId === old)?.favorite).toBe(true);
+    // Unfiled too: the count is how one knows the list is not all of them.
+    expect(await t.repo.projectCount()).toBe(MAX_PROJECTS + 3);
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: Times.
+  test('times-out-of-range', async () => {
+    const [site, only] = [(await t.repo.createProject('Tea', 500))!, (await t.repo.createProject('Only', 500))!];
+    const [A, B] = ['https://example.com/a', 'https://example.com/b'];
+    const at = async (url: string, snapshot: string, time: number, projectId = site.id) => appended(await capture(t.repo, { url, snapshot, at: time, projectId }));
+    await at(A, '{"a":1}', 1_000);
+    await at(A, '{"a":2}', 2_000);
+    await at(B, '{"b":1}', 1_500, only.id);
+    t.raw.exec('DROP TRIGGER IF EXISTS ci_captures_no_update');
+    const retime = t.raw.prepare('UPDATE ci_captures SET created_at = ? WHERE project_id = ? AND created_at = ?');
+    retime.run(MAX_DATE_TIME + 1, site.id, 2_000);
+    retime.run(1_500.5, only.id, 1_500);
+    // The last time there is to say; none, but captured; the versions counted all the same.
+    expect(await t.repo.projectsLastCapturedAt([site.id, only.id])).toEqual(new Map([[site.id, 1_000], [only.id, null]]));
+    const held = async (projectId: string, url: string) => (await t.repo.entryCaptures({ projectId, pageUrls: [url], searches: [] })).pages.get(url);
+    expect(await held(site.id, A)).toEqual({ versions: 2, lastCapturedAt: 1_000, changeCount: 1 });
+    expect(await held(only.id, B)).toEqual({ versions: 1, lastCapturedAt: null, changeCount: null });
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: Times (a reading without one never takes another's place).
+  test('reading-times-out-of-range', async () => {
+    const site = (await t.repo.createProject('Tea', 500))!;
+    await captureWithReading(1_000, '{"v":1}', { projectId: site.id });
+    await captureWithReading(2_000, '{"v":2}', { projectId: site.id });
+    await captureWithReading(3_000, '{"v":3}', { projectId: site.id });
+    t.raw.exec('DROP TRIGGER IF EXISTS ci_serp_readings_no_update');
+    const retime = t.raw.prepare('UPDATE ci_serp_readings SET observed_at = ? WHERE observed_at = ?');
+    retime.run(MAX_DATE_TIME + 1, 3_000);
+    retime.run(2_000.5, 2_000);
+    const of = { projectId: site.id, searchKey: KEY };
+    expect((await t.repo.readings({ ...of, limit: 1 })).map((reading) => reading.observedAt)).toEqual([1_000]);
+    expect((await t.repo.readingDates({ ...of, limit: 1 })).map((date) => date.observedAt)).toEqual([1_000]);
+    expect(await t.repo.countReadings(of)).toBe(1);
+    expect(await t.repo.readingSearches(site.id)).toMatchObject([{ searchKey: KEY, readings: 1, lastObservedAt: 1_000 }]);
   });
 
   // spec: specs/workspace-db.feature.md — Repository: `entryCaptures`.

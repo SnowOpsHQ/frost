@@ -430,6 +430,8 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   const [selected, setSelected] = useState<string | null>(request?.projectId ?? lastOpenedProject() ?? null);
   /** The list's last read failed: `projects` is an earlier read's, or none. */
   const [listUnread, setListUnread] = useState(false);
+  /** There are more projects than the list holds: one it does not have may still exist. */
+  const [listCut, setListCut] = useState(false);
   const [detail, setDetail] = useState<NonNullable<ProjectDetail> | undefined>(undefined);
   /** The project whose last read answered none: it is gone, or could not be read (the list says which). */
   const [missingId, setMissingId] = useState<string | null>(null);
@@ -457,7 +459,9 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
         const unread = answer === null || answer.unread === true;
         setListUnread(unread);
         // Not read is not "no projects": the ones shown stay.
-        if (!unread) setProjects(answer.projects);
+        if (unread) return;
+        setProjects(answer.projects);
+        setListCut(answer.truncated === true);
       });
   }, []);
   const [generation, setGeneration] = useState(0);
@@ -603,8 +607,8 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   // Only the chosen project's: until it is read, nothing of the one before it, whose controls would change that one.
   const current = detail?.project.id === selected ? detail : undefined;
   const missing = missingId !== null && missingId === selected;
-  /** The chosen project is not in a list that was read: it is gone. */
-  const gone = missing && !listUnread && projects !== null && !projects.some((project) => project.id === selected);
+  /** The chosen project is not in a list that was read, and is whole: it is gone. */
+  const gone = missing && !listUnread && !listCut && projects !== null && !projects.some((project) => project.id === selected);
   const detailNote = !missing || (projects === null && !listUnread) ? null : gone ? PROJECTS_UNREAD_TEXT.gone : current ? PROJECTS_UNREAD_TEXT.projectOld : PROJECTS_UNREAD_TEXT.project;
   return (
     <section ref={sheet} tabIndex={-1} className="projects-sheet" data-testid="projects-view" data-running={running ? 'true' : undefined} aria-labelledby="projects-title" onKeyDown={onKeyDown}>
@@ -659,6 +663,11 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
                 />
               ))}
             </ul>
+            {listCut ? (
+              <p className="projects-note" data-testid="projects-list-cut">
+                {PROJECTS_UNREAD_TEXT.cut}
+              </p>
+            ) : null}
             <form className="projects-create" onSubmit={(event) => void create(event)}>
               <input className="projects-input" data-testid="projects-create-name" type="text" autoComplete="off" placeholder="New project" aria-label="New project name" maxLength={PROJECT_NAME_MAX_CHARS} value={newName} onChange={(event) => setNewName(event.target.value)} />
               <button type="submit" className="projects-small-button" data-testid="projects-create">

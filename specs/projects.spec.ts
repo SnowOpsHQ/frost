@@ -521,6 +521,8 @@ export interface ProjectSummary {
   createdAt: number;
   /** The newest capture filed in it, of any source (a manual capture or a run's), or `null` (`last-captured` sort). */
   lastCapturedAt: number | null;
+  /** It holds captures, but none with a usable time (`isDateTime`): `lastCapturedAt` is `null`, which then is not "never". */
+  lastCaptureUnknown?: true;
   /** Its capture cadence (Phase 10 Task 8; device-local; a due notice only): Unfiled is always `off`. */
   cadence: CaptureCadence;
   /** Whether its due runs start by themselves: stored, but never acted on while `AUTO_CAPTURE_AVAILABLE` is `false`. */
@@ -537,7 +539,7 @@ export interface ProjectSummary {
 
 /** What a page or query of a project shows: its last capture in the project and its latest version's change count. */
 export interface ProjectEntryCaptures {
-  /** The last capture in this project; `null`: never captured here. */
+  /** The last capture in this project; `null`: never captured here, or (with versions) not known. */
   lastCapturedAt: number | null;
   /** Changes of the latest version against the one before it; `null`: a first version, or none. */
   changeCount: number | null;
@@ -574,10 +576,14 @@ export interface ProjectCompetitor {
  */
 export type ProjectDetail = { project: ProjectSummary; pages: ProjectPageEntry[]; queries: ProjectQueryEntry[]; competitors: ProjectCompetitor[] } | null;
 
-/** `unread`: the store could not be read, so an empty list says nothing about the projects. */
+/**
+ * `unread`: the store could not be read, so an empty list says nothing about the projects. `truncated`
+ * (`list`): there are more live projects than these, so one that is not here may still exist.
+ */
 export interface ProjectsAnswer {
   projects: ProjectSummary[];
   unread?: true;
+  truncated?: true;
 }
 
 export type CreateProjectAnswer = { status: 'created'; project: ProjectSummary } | ProjectRefused;
@@ -700,6 +706,8 @@ export const PROJECTS_UNREAD_TEXT = {
   project: 'This project could not be read. Choose it again.',
   projectOld: 'This project could not be read again: what is shown may be out of date.',
   gone: 'That project no longer exists.',
+  /** The list is cut (`ProjectsAnswer.truncated`). */
+  cut: 'Some projects are not in this list.',
   /** The chosen project's first read is under way: nothing of the one before is shown. */
   reading: 'Reading the project…',
 } as const;

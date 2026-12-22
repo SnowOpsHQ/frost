@@ -1,10 +1,11 @@
-import { and, between, desc, eq, gte, inArray, lt, notInArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, notInArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { MAX_AUDIT_SUMMARY_TIME, pageAuditSummary, type PageAuditSummary } from '@app/specs/audit-summary.spec';
+import { pageAuditSummary, type PageAuditSummary } from '@app/specs/audit-summary.spec';
+import { isDateTime } from '@app/specs/date-range.spec';
 import { MAX_STORED_TITLE_LENGTH, MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
 import { HISTORY_PAGE_SIZE, HISTORY_QUERY_MAX_CHARS, JUMP_BACK_IN_MOST_VISITED, JUMP_BACK_IN_RECENT } from '@app/specs/browser-polish.spec';
 import { pageLanesSql } from './change-intel/capture-lookups';
-import { rowsOf } from './change-intel/checks';
+import { dated, rowsOf } from './change-intel/checks';
 import type { SessionDatabase } from './client';
 import { recentVisits } from './schema';
 import { storableTitle, storableUrl } from './values';
@@ -105,14 +106,13 @@ function isProjectPage(projectId?: string): SQL {
   const inProject = projectId === undefined ? sql`` : sql` AND p.project_id = ${projectId}`;
   return sql`EXISTS (SELECT 1 FROM ci_project_pages p JOIN ci_projects j ON j.id = p.project_id AND j.deleted_at IS NULL WHERE p.deleted_at IS NULL AND p.url = ${pageUrlOf}${inProject})`;
 }
-const isTime = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
 type Row = { url: unknown; title: unknown; visitCount: unknown; lastVisitAt: unknown; auditErrors?: unknown; auditWarnings?: unknown; auditInfos?: unknown; auditedAt?: unknown };
 
 /** `row` as a visit, if every value is one frost could have stored; else `null`. */
 function visitOf(row: Row): HistoryVisit | null {
   const url = storableUrl(row.url);
-  if (url === null || url !== row.url || !isCount(row.visitCount) || !isTime(row.lastVisitAt)) return null;
+  if (url === null || url !== row.url || !isCount(row.visitCount) || !isDateTime(row.lastVisitAt)) return null;
   const visit = { url, title: storableTitle(row.title), visitCount: row.visitCount, lastVisitAt: row.lastVisitAt };
   const auditSummary = pageAuditSummary({ error: row.auditErrors, warning: row.auditWarnings, info: row.auditInfos }, row.auditedAt);
   return { ...visit, ...(auditSummary === null ? {} : { auditSummary }) };
@@ -127,7 +127,7 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
     lastVisitAt: recentVisits.lastVisitAt,
   };
   // A value out of range is read as none: `node:sqlite` throws on an integer a number cannot hold.
-  const inRange = (column: SQLWrapper) => sql<unknown>`CASE WHEN typeof(${column}) = 'integer' AND ${column} BETWEEN 0 AND ${MAX_AUDIT_SUMMARY_TIME} THEN ${column} END`;
+  const inRange = (column: SQLWrapper) => sql<unknown>`CASE WHEN ${dated(column)} THEN ${column} END`;
   const summary = { auditErrors: inRange(recentVisits.auditErrors), auditWarnings: inRange(recentVisits.auditWarnings), auditInfos: inRange(recentVisits.auditInfos), auditedAt: inRange(recentVisits.auditedAt) };
   /**
    * How many versions of each page of `urls` (no fragments) are stored, and the changes between them, as
@@ -154,12 +154,14 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
     }
     return out;
   };
+  // A tampered row that can't be a cursor (a text, fractional or far time sorts at either end) is not read: it takes no visit's place.
+  const pageable = and(dated(recentVisits.lastVisitAt), sql`typeof(${recentVisits.url}) = 'text' AND length(${recentVisits.url}) <= ${MAX_STORED_URL_LENGTH}`);
   const newestFirst = [desc(recentVisits.lastVisitAt), desc(recentVisits.url)];
   const rows = (where: SQL | undefined, order: SQL[], limit: number): Promise<Row[]> =>
     db
       .select({ ...columns, ...summary })
       .from(recentVisits)
-      .where(where)
+      .where(and(pageable, where))
       .orderBy(...order)
       .limit(limit);
 
@@ -171,16 +173,14 @@ export function createHistoryRepository(db: SessionDatabase): HistoryRepository 
       const matches = text === '' ? undefined : sql`(${recentVisits.title} LIKE ${pattern} ESCAPE '\\' OR ${recentVisits.url} LIKE ${pattern} ESCAPE '\\')`;
       const older = after === null ? undefined : or(lt(recentVisits.lastVisitAt, after.lastVisitAt), and(eq(recentVisits.lastVisitAt, after.lastVisitAt), lt(recentVisits.url, after.url)));
       const inProject = projectId === undefined ? undefined : isProjectPage(projectId);
-      // A tampered time (text, negative) sorts at either end and can't be a cursor: such a row is not read.
-      const timed = between(recentVisits.lastVisitAt, 0, Number.MAX_SAFE_INTEGER);
       // One more than a page: whether another page follows.
-      const found = await rows(and(timed, matches, older, inProject), newestFirst, size + 1);
+      const found = await rows(and(matches, older, inProject), newestFirst, size + 1);
       const page = found.slice(0, size);
       const read = page.flatMap((row) => visitOf(row) ?? []);
       const versions = await versionsOf([...new Set(read.map((visit) => withoutFragment(visit.url)))]);
       const visits = read.map((visit) => ({ ...visit, ...(versions.get(withoutFragment(visit.url)) ?? { versionCount: 0, changeCount: 0 }) }));
       // The cursor is the last row read that can be one (a skipped tampered row still moves it on).
-      const last = page.findLast((row) => isTime(row.lastVisitAt) && typeof row.url === 'string');
+      const last = page.findLast((row) => isDateTime(row.lastVisitAt) && typeof row.url === 'string' && row.url.length <= MAX_STORED_URL_LENGTH);
       const next = found.length > size && last ? { lastVisitAt: last.lastVisitAt as number, url: last.url as string } : null;
       return { visits, next };
     },

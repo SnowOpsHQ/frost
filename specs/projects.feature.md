@@ -514,6 +514,12 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   failed again, though it is the chosen one, reads it and the list again. An entry with versions and no
   known time says `PROJECT_OVERVIEW_TEXT.notKnown`, and a newest version with nothing before it to compare
   with "No earlier version" ("Changes not known" when there are others).
+- **A list may be cut.** It holds `MAX_PROJECTS` projects at most, and a sync can bring more; with any left
+  out the answer says so (`truncated`), and so does the sheet (`PROJECTS_UNREAD_TEXT.cut`,
+  `projects-list-cut`). A project that is not in a cut list may still exist: the sheet never says it is gone,
+  and the picker keeps it. Each listed project's figures are its own, whatever else there is.
+- **A last capture whose time cannot be used** (out of a date's range, or no whole number) reads
+  `PROJECT_OVERVIEW_TEXT.notKnown`, not "Never" (`lastCaptureUnknown`); the counts stay.
 - **Late answers.** An answer about a project that is not the one shown (a star, a rename, Add here, or a
   change made before another was chosen) is said with its project's name in front. It never changes which
   project is shown once another was chosen or focus was moved, takes no focus the user moved, and leaves
@@ -530,6 +536,10 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   of the project or the list begun before the answer changes nothing. A rename or a tag editor opened before
   the answer, and not edited, shows it too.
 
+- **Scenario: list-is-cut-not-deleted** — 102 live projects, the oldest inserted last: it is listed with its
+  own pages and last capture, the answer is `truncated`, and an unlisted project is not called gone, in the
+  sheet or the picker. (`main/changes/__tests__/projects.test.ts`, `projects-sheet-focus.test.ts`,
+  `project-picker.test.ts`)
 - **Scenario: projects-saved-is-saved** — with the refresh still under way: a site saved, then its
   subdomains switched, keeps the new site; a retention put back to the one before can be saved; and the same
   for each of the others. (`projects-sheet-focus.test.ts`)

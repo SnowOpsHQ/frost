@@ -79,3 +79,39 @@ test('picker-keeps-its-choice-when-the-projects-were-not-read', async () => {
   expect(captureProject()).toBe(P);
   act(() => root.unmount());
 });
+
+// spec: specs/projects.feature.md — A list may be cut (absence from it is not a deleted project)
+test('picker-keeps-a-project-a-cut-list-does-not-have', async () => {
+  const other = '01890a5d-ac96-774b-bcce-b302099a8058';
+  const host = document.createElement('div');
+  root = createRoot(host);
+  const names = () => [...host.querySelectorAll('option')].map((option) => option.textContent);
+  act(() => root.render(createElement(ProjectPicker, { url: 'https://example.com/a' })));
+  // The page's own project is not among the ones listed: it is offered, and the default.
+  await act(async () => {
+    lists[0]!.resolve({ projects: [project(other)], truncated: true });
+    forPages[0]!.resolve({ projects: [project(P)] });
+  });
+  expect(captureProject()).toBe(P);
+  expect(names()).toEqual([other, P]);
+  // One chosen in the sheet, listed nowhere: it stays while the list is cut, and goes once it is whole.
+  const chosen = '01890a5d-ac96-774b-bcce-b302099a8059';
+  const select = host.querySelector('select')!;
+  const read = async (index: number, answer: ProjectsAnswer) => {
+    act(() => notifyProjectsChanged());
+    await act(async () => {
+      lists[index]!.resolve(answer);
+      forPages[index]!.resolve({ projects: [project(P)] });
+    });
+  };
+  await read(1, { projects: [project(other), project(chosen)], truncated: true });
+  await act(async () => {
+    select.value = chosen;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await read(2, { projects: [project(other)], truncated: true });
+  expect(captureProject()).toBe(chosen);
+  await read(3, { projects: [project(other)] });
+  expect(captureProject()).toBe(P);
+  act(() => root.unmount());
+});

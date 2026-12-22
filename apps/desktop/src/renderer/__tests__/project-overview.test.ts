@@ -7,6 +7,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { MAX_DATE_TIME } from '@app/specs/date-range.spec';
 import { UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import { CAPTURE_RUN_NOTE, PROJECT_OVERVIEW_TEXT, PROJECT_SETTINGS_TEXT, SAVED_SEARCH_TEXT, type ProjectSummary } from '@app/specs/projects.spec';
 
@@ -120,6 +121,19 @@ test('overview-says-what-it-leaves-out', async () => {
   expect($('projects-figure-pages')!.textContent).toBe(`${PROJECT_OVERVIEW_TEXT.pages}250`);
   expect($('projects-figure-searches')!.textContent).toBe(`${SAVED_SEARCH_TEXT.heading}1`);
   expect($('projects-entries-truncated')!.textContent).toBe(PROJECT_OVERVIEW_TEXT.listed.replace('{pages}', '1 of 250 pages').replace('{searches}', '0 of 1 saved search'));
+});
+
+// spec: specs/projects.feature.md — A last capture whose time cannot be used
+test('overview-last-capture-not-known', async () => {
+  const captured = () => $('projects-figure-captured')!.querySelector('dd')!.textContent;
+  await openSheet(summary({ pageCount: 1, lastCaptureUnknown: true }), { pages: [{ id: 'p', url: 'https://example.com/a', tags: [], lastCapturedAt: null, changeCount: 2, versionCount: 3 }] });
+  expect(captured()).toBe(PROJECT_OVERVIEW_TEXT.notKnown);
+  expect([$('projects-page-last')!.textContent, $('projects-page-versions')!.textContent]).toEqual([PROJECT_OVERVIEW_TEXT.notKnown, '3 versions']);
+  // Past the last time a date can hold, were one to arrive: said, not thrown.
+  act(() => root.unmount());
+  root = createRoot(host);
+  await openSheet(summary({ lastCapturedAt: MAX_DATE_TIME + 1 }));
+  expect(captured()).toBe(PROJECT_OVERVIEW_TEXT.notKnown);
 });
 
 test('overview-of-an-empty-project', async () => {

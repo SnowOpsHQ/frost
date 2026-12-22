@@ -309,6 +309,13 @@ describe('projects-unread-is-not-none', () => {
     expect($('projects-detail-unread')!.textContent).toBe(PROJECTS_UNREAD_TEXT.gone);
   });
 
+  test('a project a cut list does not have may still exist', async () => {
+    fakes.list.mockImplementation(async () => ({ projects: [...stored.projects], truncated: true }));
+    await openSheet('overview', '01920000-0000-7000-8000-0000000000ff');
+    expect($('projects-detail-unread')!.textContent).toBe(PROJECTS_UNREAD_TEXT.project);
+    expect($('projects-list-cut')!.textContent).toBe(PROJECTS_UNREAD_TEXT.cut);
+  });
+
   test('the purge preview is of the saved policy, or being read', async () => {
     fakes.setRetention.mockImplementation(async ({ policy }: { policy: ProjectSummary['retention'] }) => {
       stored.projects = stored.projects.map((project) => ({ ...project, retention: policy }));

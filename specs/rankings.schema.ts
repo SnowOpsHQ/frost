@@ -19,6 +19,7 @@
  *   comparison rows, `MAX_PROJECT_COMPETITORS` competitors, `MAX_READING_DATES` dates.
  */
 import { z } from 'zod';
+import { MAX_DATE_TIME } from './date-range.spec';
 import { MAX_STORED_URL_LENGTH } from './browser-session-db.spec';
 import { RETENTION_MODES, UUIDV7_PATTERN } from './capture-db.spec';
 import { DATA_SERP_PROVIDERS, type DataSerpProvider } from './data-sources.spec';
@@ -120,6 +121,8 @@ export const RankCsvInputSchema = z.strictObject({ projectId: id, kind: z.enum(R
 
 const refused = z.strictObject({ status: z.literal('refused'), reason: z.enum(RANKINGS_REFUSALS) });
 const count = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+/** A time shown, ordered or paged by (`date-range.spec.ts`): past it every date formatter throws. */
+const time = z.int().nonnegative().max(MAX_DATE_TIME);
 const position = z.int().min(1).max(SERP_READ_LIMITS.maxResults);
 /** A result's link as Phase 3 stored it (`http(s)`, at most `maxUrlChars`). */
 const resultUrl = z
@@ -133,7 +136,7 @@ const resultDomain = z.string().min(1).max(253);
 
 export const RankPointSchema = z.strictObject({
   readingId: id,
-  at: count,
+  at: time,
   outcome: z.enum(RANK_OUTCOMES),
   position: position.nullable(),
   url: resultUrl.nullable(),
@@ -191,14 +194,14 @@ export const RankSeriesSchema = z.discriminatedUnion('status', [
 
 /** `rankings.readingDates`'s answer (`ReadingDatesAnswer`). */
 export const ReadingDatesSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('ok'), dates: z.array(z.strictObject({ readingId: id, at: count, status: z.enum(SERP_READING_STATUSES) })).max(MAX_READING_DATES).readonly(), truncated: z.boolean() }),
+  z.strictObject({ status: z.literal('ok'), dates: z.array(z.strictObject({ readingId: id, at: time, status: z.enum(SERP_READING_STATUSES) })).max(MAX_READING_DATES).readonly(), truncated: z.boolean() }),
   refused,
 ]) satisfies z.ZodType<ReadingDatesAnswer>;
 
 const place = z.strictObject({ position, url: resultUrl.nullable() });
 const side = z.strictObject({
   readingId: id,
-  at: count,
+  at: time,
   params: SearchParamsSchema.nullable(),
   filters: SerpFiltersSchema,
   status: z.enum(SERP_READING_STATUSES),

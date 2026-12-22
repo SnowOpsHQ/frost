@@ -6,6 +6,7 @@
  * an over-long value or a non-`http(s)` URL is refused before a service is called.
  */
 import { z } from 'zod';
+import { MAX_DATE_TIME } from './date-range.spec';
 import { PageAuditSummarySchema } from './audit-summary.schema';
 import { MAX_STORED_URL_LENGTH } from './browser-session-db.spec';
 import { CLOSED_TABS_MAX, FIND_TEXT_MAX_CHARS, HISTORY_CLEAR_RANGE_IDS, HISTORY_PAGE_SIZE, HISTORY_QUERY_MAX_CHARS, HISTORY_RETENTION_IDS, HISTORY_RETENTION_RESULTS, SEARCH_ENGINE_IDS } from './browser-polish.spec';
@@ -58,7 +59,7 @@ export const FindCloseInputSchema = z.strictObject({ tabId });
 export type FindCloseInput = z.infer<typeof FindCloseInputSchema>;
 
 /** Where a History page starts: after this visit (newest first: older, or as old with a smaller URL). */
-export const HistoryCursorSchema = z.strictObject({ lastVisitAt: z.int().nonnegative(), url: z.string().min(1).max(MAX_STORED_URL_LENGTH) });
+export const HistoryCursorSchema = z.strictObject({ lastVisitAt: z.int().nonnegative().max(MAX_DATE_TIME), url: z.string().min(1).max(MAX_STORED_URL_LENGTH) });
 export type HistoryCursor = z.infer<typeof HistoryCursorSchema>;
 
 /**
@@ -101,14 +102,14 @@ const JumpBackInVisitSchema = z.strictObject({
   url: z.string(),
   title: z.string(),
   visitCount: z.int().positive(),
-  lastVisitAt: z.int().nonnegative(),
+  lastVisitAt: z.int().nonnegative().max(MAX_DATE_TIME),
   auditSummary: PageAuditSummarySchema.optional(),
 });
 
 /** `history.list`'s answer: one page of visits, each with what frost stored about its page. */
 export const HistoryPageAnswerSchema = z.strictObject({
   visits: z.array(JumpBackInVisitSchema.extend({ changeCount: z.int().nonnegative().optional(), versionCount: z.int().nonnegative().optional() })).max(HISTORY_PAGE_SIZE).readonly(),
-  next: z.strictObject({ lastVisitAt: z.int().nonnegative(), url: z.string() }).nullable(),
+  next: z.strictObject({ lastVisitAt: z.int().nonnegative().max(MAX_DATE_TIME), url: z.string() }).nullable(),
   unread: z.literal(true).optional(),
 });
 

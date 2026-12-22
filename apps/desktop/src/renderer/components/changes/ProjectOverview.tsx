@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { isDateTime } from '@app/specs/date-range.spec';
 import { PROJECT_QUERY_MAX_CHARS } from '@app/specs/capture-db.spec';
 import {
   CAPTURE_RUN_NOTE,
@@ -353,9 +354,9 @@ export function ProjectOverview({
           <dt>{SAVED_SEARCH_TEXT.heading}</dt>
           <dd>{Math.max(project.searchCount, queries.length)}</dd>
         </div>
-        <div data-testid="projects-figure-captured" title={lastCapturedAt === null ? undefined : FULL.format(lastCapturedAt)}>
+        <div data-testid="projects-figure-captured" title={isDateTime(lastCapturedAt) ? FULL.format(lastCapturedAt) : undefined}>
           <dt>{PROJECT_OVERVIEW_TEXT.lastCapture}</dt>
-          <dd>{lastCapturedAt === null ? PROJECT_OVERVIEW_TEXT.never : DAY.format(lastCapturedAt)}</dd>
+          <dd>{isDateTime(lastCapturedAt) ? DAY.format(lastCapturedAt) : lastCapturedAt === null && !project.lastCaptureUnknown ? PROJECT_OVERVIEW_TEXT.never : PROJECT_OVERVIEW_TEXT.notKnown}</dd>
         </div>
       </dl>
 

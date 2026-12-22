@@ -106,14 +106,22 @@ test; unless named otherwise it is in `packages/db/src/change-intel/__tests__/wo
   more than `MAX_PROJECT_TAGS` distinct tags; `projectTags(projectId)` lists the project's live tags.
   Project flags: `setProjectFavorite`, `setProjectSite` (a lowercase host of at most
   `DOMAIN_MAX_CHARS`, or `null`, and the subdomains switch; never on Unfiled), `setProjectCadence`
-  (`CAPTURE_CADENCES`), `setProjectAutoCapture`; `projectWorkspace(id)` and `projectWorkspaces()` read
+  (`CAPTURE_CADENCES`), `setProjectAutoCapture`; `projectWorkspace(id)` and `projectWorkspaces(ids)` read
   them for live projects. `lastProjectRunAt(projectId)` answers the newest `source = 'project'`
-  capture's time (or `null`), for "due". `projectsLastCapturedAt()` answers, in one statement
+  capture's time (or `null`), for "due". `projectsLastCapturedAt(ids)` answers, in one statement
   (the end of each live project's `(project_id, created_at)` index: never a read of all its captures),
-  every live project's newest capture time of any source (a project without captures is absent), for the project list's `last-captured` sort
-  (Test: `last-captured-at-per-project`). `projectEntryCounts()` answers, in one grouped read, how many
-  live pages and saved-search rows each live project holds (a project with neither is absent;
-  Test: `entry-counts`). `entryCaptures({ projectId, pageUrls, searches })` answers, for the pages and saved searches
+  the newest capture time of any source of each live project of `ids` (a project without captures is absent, one
+  whose captures have no usable time is `null`), for the project list's `last-captured` sort
+  (Test: `last-captured-at-per-project`). `projectEntryCounts(ids)` answers, in one grouped read, how many
+  live pages and saved-search rows each of them holds (a project with neither is absent;
+  Test: `entry-counts`). These three read exactly the projects asked for, with no limit of their own: a list
+  cut at `MAX_PROJECTS` in its own order and a figure read cut in another one would give a project 0 pages it
+  does not have (Test: `figures-are-of-the-projects-asked-for`). `projectCount()` counts the live projects, so
+  `projects()`, which holds `MAX_PROJECTS` of them at most, can be told from all of them.
+  **Times.** Only a whole number of ms in a JavaScript date's range (`date-range.spec.ts`) is a time to show,
+  order or page by. The reads filter by it before any `LIMIT`, so rows without one never take the place of
+  others; captures without one still count (versions, changes), with no last capture (`null`)
+  (Test: `times-out-of-range`). `entryCaptures({ projectId, pageUrls, searches })` answers, for the pages and saved searches
   asked for and nothing else (a removed entry's captures and other pages' are not read), what the
   project's captures of each hold: how many different versions, the last capture's time and the newest
   version's stored change count (`null`: a first version), all three from the same captures; one never
