@@ -17,7 +17,8 @@ to one named test.
   settings page to Agent settings (`agentViewBack`). New chat, Chats, Agent settings and Collapse keep their
   places in all of them. A move inside the panel puts focus on the new view's back arrow, or on the message box
   in the chat. The message box steps aside in Agent settings and its pages (`agentViewHasComposer`) and stays
-  mounted, so what was typed is there on the way back. Opened from the row's toggle, the panel shows the chat
+  mounted, so what was typed is there on the way back. While a request waits, the line with Stop that stands in the
+  message box's place is there in every view, so the card's answers stay where they are from one to another. Opened from the row's toggle, the panel shows the chat
   when it was left on a view without the message box, because that is where focus goes.
 - **Layout.** The workspace row is the SEO sidebar (its rail at the window's edge, then its
   panel) | page | agent, floating sheets `WORKSPACE_GAP` apart (`workspace-layout.feature.md`).
@@ -43,7 +44,15 @@ to one named test.
   restores none): "AI agent settings" to the head's settings button, "New AI agent chat" and "Run
   skill: {name}" to the composer. The composer's focus is its message field, or its skill picker
   while a picked skill replaces that field. While a request waits there is no message box: focus goes to the
-  approval card itself, where Escape denies, never to a button. A new approval opening the panel moves no focus.
+  approval card itself, where Escape denies, never to a button. While a turn runs the message box is disabled: focus
+  goes to Stop (an Enter still held from the button that led there doesn't press it), and to the message box when the
+  turn ends. A new approval opening the panel moves no focus.
+- **Focus is never lost** (`hooks/useHeldFocus.ts`). A focused control in the panel that is removed, disabled or hidden
+  leaves focus on the nearest box around it that is still there: Tab goes on from the same place, and Escape is heard.
+  Never on another control, which a key still down could press. A control that was only disabled (a button while it
+  works, the message box during a turn) has focus again when it can take it, unless the user moved on. A better place
+  is named where there is one: the row's button when its rename field closes or its menu takes the export formats
+  away, the message box after a turn, the first action of the ChatGPT plan's next state.
 - **State.** The panel renders main's `AgentState` only, long-polled over `agent.watch` with backoff
   on error and a short pause after an answer that didn't advance the version (never a tight loop).
   Every `useAgentState` caller reads one shared poll (issue #25, Efficiency: never one each against
@@ -71,7 +80,9 @@ to one named test.
   while the tab's fullscreen page covers the chrome: the permission bar's arming, with this delay).
   Allowing is decided at the click, from what is true then and never from what was last drawn, and only for a
   deliberate press (below). Otherwise nothing is answered and the delay starts again.
-  Deny and Escape always work. "Always allow on this site" only when `grantable`. The card shows the
+  Deny and Escape always work, and so does Stop, in every view of the panel. Escape denies from anywhere in the panel,
+  unless something there used it: a menu, a native select, a rename field or an input method that it closes, a search
+  field with words to clear. Held on after that, it still denies nothing. "Always allow on this site" only when `grantable`. The card shows the
   page, `navigate`'s full destination (bidi-isolated, right under the title), the chat asking when it isn't the
   one on screen, and the whole input (one press away under "Exact input" when it is only the address already
   shown whole; in the open for everything else); `execute_javascript` its exact code in a scrollable monospace
@@ -201,6 +212,14 @@ to one named test.
   follows; the message box is hidden in Agent settings and its pages and keeps its text.
 - **Scenario: agent-waiting-replaces-the-message-box** (`agent-panel.test.ts`) — while a request waits the box is
   one line with a Stop that works, and the text typed before is back once the request is answered.
+- **Scenario: agent-request-answered-from-every-view** (`agent-panel.test.ts`) — in the chat, the list, Agent settings and
+  each of its pages: Stop is there and enabled, and Escape on Back or on Stop denies, once.
+- **Scenario: agent-escape-used-inside-never-denies** (`agent-panel.test.ts`) — a row's menu (focus in it, on its button or
+  elsewhere), the rename field, an Escape held on, an input method, a search with words; an empty search denies.
+- **Scenario: agent-back-during-a-turn-focuses-stop** (`agent-panel.test.ts`) — Back from Agent settings, and the panel
+  opened, during a turn; the held Enter doesn't stop it; the message box when the turn ends.
+- **Scenario: agent-focus-held-when-its-control-goes** (`agent-panel.test.ts`) — a message sent, Stop pressed, an export
+  under way, the focused chat's row deleted and the list with it; focus the user moved or let go of is left alone.
 - **Scenario: agent-reopened-with-a-request-focuses-the-card** (`agent-panel.test.ts`) — opened by the request, focus
   stays; collapsed and opened again by the user, from any view, the card has it and arms afresh.
 - **Scenario: agent-panel-palette-requests-move-focus** (`agent-panel.test.ts`; issue #25) — from the
@@ -257,7 +276,7 @@ to one named test.
   `agent-approval-no-room`); when there is room again the delay starts from there.
   A move the card can't prevent (a window moved on the screen, which is looked for every 100ms as no event tells of it;
   a window, a drawer or the panel resized or zoomed; a permission bar the page opens;
-  another view opened, the notice dismissed) disables the Allow buttons for the delay again, in the frame that draws
+  the notice dismissed) disables the Allow buttons for the delay again, in the frame that draws
   the move. Focus on an Allow button that is disabled goes to the card, never to a button, so Escape still denies;
   focus anywhere else stays. A page that keeps moving the panel can keep Allow disabled, and nothing else.
 - **Message box** (Decision 9). One box: the attachment chips, the skill form while a skill is picked,
@@ -393,8 +412,12 @@ to one named test.
   held, Space with another key in it, and Numpad Enter with Enter held each answer one too.
 - **Scenario: agent-approval-disarms-when-the-window-moves** — moved on the screen (skipped where the window manager
   places windows itself).
-- **Scenario: agent-approval-disarms-however-it-moves** — in a tall panel with a short request: Agent settings opened
-  and closed, the panel dragged wider, the window's page made smaller and larger as a zoom does.
+- **Scenario: agent-approval-disarms-however-it-moves** — in a tall panel with a short request: the panel dragged
+  wider, the window's page made smaller and larger as a zoom does.
+- **Scenario: agent-request-answered-from-settings** — in Agent settings and back the answers stay armed and where they
+  were, with Stop in view; Escape on Back denies; Stop there ends the turn.
+- **Scenario: agent-focus-stays-in-the-panel** — real focus: Back during a turn is on Stop, a sent message's field has it
+  again after the turn, and a deleted chat's row leaves it in the list, where Tab goes on.
 - **Scenario: agent-approval-needs-room-to-read** — the drawer as tall as it goes, at 1280×680 and 664×560: the message
   box gives way, at least 56px to read in, every line of the address readable. In a window too low even so: the
   reason and Deny in view and no Allow; made taller, the whole delay.

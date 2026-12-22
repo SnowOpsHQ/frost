@@ -757,8 +757,6 @@ test('agent-approval-disarms-however-it-moves', async () => {
     await send('Open the other site');
     await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
     const moves: [string, () => Promise<unknown>][] = [
-      ['Agent Settings opens', () => page.getByTestId('agent-settings-toggle').click()],
-      ['and closes', () => page.getByTestId(AGENT_POLISH_TEST_IDS.back).click()],
       [
         'the panel is dragged wider',
         async () => {
@@ -783,6 +781,100 @@ test('agent-approval-disarms-however-it-moves', async () => {
   } finally {
     await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
   }
+});
+
+test('agent-request-answered-from-settings', async () => {
+  const navigate = { toolCalls: [{ toolName: 'navigate', input: { url: 'https://other.example/' } }] };
+  await launchWith([navigate, { text: ['Not opened.'] }, navigate, { text: ['This step is never reached.'] }]);
+  await page.setViewportSize({ width: 1_280, height: 800 });
+  try {
+    await send('Open the other site');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    // Into Agent settings, a page of it, and back to the chat: the answers don't move, so they stay armed.
+    await watchAllow();
+    const back = page.getByTestId(AGENT_POLISH_TEST_IDS.back);
+    const stop = page.getByTestId('agent-stop');
+    await page.getByTestId('agent-settings-toggle').click();
+    await expect(back).toBeFocused();
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await page.getByTestId(AGENT_POLISH_TEST_IDS.openPage + 'history').click();
+    await expect(panel()).toHaveAttribute('data-view', 'history');
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    expect(await allowSeen()).toMatchObject({ moves: 0, early: [] });
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    // Escape from there denies.
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(approvalCard()).toHaveCount(0);
+    await expect(stop).toBeHidden();
+    await expect(panel()).toHaveAttribute('data-view', 'history');
+    await page.getByTestId('agent-chats-toggle').click();
+    await back.click();
+    await expect(assistantTexts().last()).toHaveText('Not opened.');
+    await expect(toolCards().last()).toHaveAttribute('data-status', 'denied');
+    // Stop from there ends the turn.
+    await send('Open it again');
+    await expect(approvalCard()).toBeVisible();
+    await page.getByTestId('agent-settings-toggle').click();
+    await stop.click();
+    await expect(approvalCard()).toHaveCount(0);
+    await back.click();
+    await expect(toolCards().last()).toHaveAttribute('data-status', 'expired');
+    await expect(page.getByTestId('agent-input')).toBeFocused();
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('agent-focus-stays-in-the-panel', async () => {
+  // A turn that runs until the test lets it end.
+  const code = "new Promise((done) => { const look = () => (document.documentElement.dataset.go ? done('ok') : setTimeout(look, 50)); look(); })";
+  const id = (await launchWith([{ toolCalls: [{ toolName: 'execute_javascript', input: { code } }] }, { text: ['It ended.'] }, { text: ['Another chat.'] }]))!;
+  const input = page.getByTestId('agent-input');
+  /** Focus is in the panel, on the box that held a control which went. */
+  const expectHeld = () => expect.poll(() => page.evaluate(() => document.activeElement?.matches('[data-testid="agent-panel"] [data-focus-held]') === true)).toBe(true);
+  await send('Wait for the page');
+  await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+  await page.getByTestId('agent-allow-once').click();
+  await expect(approvalCard()).toHaveCount(0);
+  await expectHeld();
+  // Agent settings and Back while it runs, by keyboard: focus is on Stop, and the turn goes on.
+  await page.getByTestId('agent-settings-toggle').press('Enter');
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.back)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('agent-stop')).toBeFocused();
+  await expect(input).toBeDisabled();
+  await app!.evaluate(({ webContents }, id) => webContents.fromId(id)!.executeJavaScript("document.documentElement.dataset.go = '1'"), id);
+  await expect(assistantTexts().last()).toHaveText('It ended.');
+  await expect(input).toBeFocused();
+  // A second chat: the field has focus again after its turn.
+  await page.getByTestId('agent-new-chat').click();
+  await send('And another');
+  await expect(assistantTexts().last()).toHaveText('Another chat.');
+  await expect(input).toBeFocused();
+  // It is deleted from the list by keyboard: focus stays in the list, and Tab goes on in it.
+  await page.getByTestId('agent-chats-toggle').click();
+  await expect(page.getByTestId('agent-chat-item')).toHaveCount(2);
+  await page.getByTestId('agent-chat-delete').press('Enter');
+  await expect(page.getByTestId('agent-chat-item')).toHaveCount(1);
+  await expectHeld();
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.closest('[data-testid="agent-chat-item"]') !== null)).toBe(true);
+  // Its row's menu: Rename left with Escape, and Export picked twice, are back on the menu's button.
+  const more = page.getByTestId(AGENT_POLISH_TEST_IDS.chatMore);
+  const pick = async (action: string) => {
+    await more.press('Enter');
+    await page.locator('[role="menu"]').getByTestId(action).press('Enter');
+  };
+  await pick('agent-chat-rename');
+  await expect(page.getByTestId('agent-chat-rename-input')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await pick('agent-chat-export-toggle');
+  await expect(page.getByTestId('agent-export-markdown')).toBeFocused();
+  await pick('agent-chat-export-toggle');
+  await expect(page.getByTestId('agent-chat-export')).toHaveCount(0);
+  await expect(more).toBeFocused();
 });
 
 test('agent-approval-needs-room-to-read', async () => {
