@@ -10,7 +10,8 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../../lib/cn';
 
-/** The ring's box (its `viewBox` and the arc's rotation centre are written for it). */
+/** The ring's box (its `viewBox` and the arc's rotation centre are written for it), and the size it is drawn at. */
+const DRAWN = 14;
 const SIZE = 20;
 const STROKE = 2;
 const RADIUS = (SIZE - STROKE) / 2;
@@ -21,7 +22,7 @@ export const ContextIcon = ({ percent, className }: { readonly percent: number |
   const circumference = 2 * Math.PI * RADIUS;
   const used = percent === null ? 0 : Math.min(100, Math.max(0, percent)) / 100;
   return (
-    <svg data-slot="context-icon" className={cn('tw:shrink-0', className)} width={SIZE} height={SIZE} viewBox="0 0 20 20" aria-hidden="true">
+    <svg data-slot="context-icon" className={cn('tw:shrink-0', className)} width={DRAWN} height={DRAWN} viewBox="0 0 20 20" aria-hidden="true">
       <circle className="tw:text-border" cx={CENTER} cy={CENTER} r={RADIUS} fill="none" stroke="currentColor" strokeWidth={STROKE} />
       <circle
         cx={CENTER}
@@ -41,5 +42,5 @@ export const ContextIcon = ({ percent, className }: { readonly percent: number |
 
 /** The ring and its short words, side by side. */
 export const Context = ({ className, ...props }: Omit<ComponentProps<'div'>, 'style' | 'dangerouslySetInnerHTML'>) => (
-  <div data-slot="context" className={cn('tw:inline-flex tw:min-w-0 tw:items-center tw:gap-1.5 tw:px-1 tw:text-xs tw:font-medium tw:text-muted-foreground', className)} {...props} />
+  <div data-slot="context" className={cn('tw:inline-flex tw:min-w-0 tw:items-center tw:gap-1.5 tw:px-1 tw:text-xs tw:text-muted-foreground', className)} {...props} />
 );

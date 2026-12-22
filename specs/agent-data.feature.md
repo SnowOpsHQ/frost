@@ -18,7 +18,10 @@ Spec: `specs/agent-data.spec.ts` (grants page words, `CHAT_RETENTIONS`, `DEFAULT
 ## Decisions
 - **Grants are the user's to see and take back.** The grants page lists every standing grant (the
   tool's label, the origin, when it was given), revokes one or all (all asks first, in the panel),
-  and holds the read tools' switch. It says plainly: "A grant lets the agent use this tool on this
+  and holds the read tools' switch. One table, "Will it ask me?" (`AGENT_ASK_TABLE`), says it for every kind of
+  tool: reading (the switch), opening pages and clicking (asks first), JavaScript and MCP tools (asks every
+  time, no site can be exempt). Under it each exempt site stands once with its permissions, the time said once
+  when they share it. It says plainly, right above them: "A grant lets the agent use this tool on this
   site without asking. Text on that site can steer what it does there — for example, which element
   it clicks." Revoking takes effect at once (`AgentGrants.revoke` empties the cache before it writes).
 - **Chats are stored locally, within a retention the user picks.** `off` (never written; chats live
@@ -114,6 +117,8 @@ Spec: `specs/agent-data.spec.ts` (grants page words, `CHAT_RETENTIONS`, `DEFAULT
 - **Scenario: stored-chat-tampered-rows-dropped** — rows validated with the protocol's schemas;
   an in-progress card reads back expired; a future time reads as now; results stay paired with
   their own call.
+- **Scenario: stored-reply-keeps-whether-it-finished** (`chat-record.test.ts`) — a finished reply's mark is stored
+  and read back; without one, none is made up.
 
 ## Grants page (`apps/desktop/src/main/agent/__tests__/session-data.test.ts`)
 - **Scenario: grants-page-lists-and-revokes** — an "Always allow" is listed (label, origin, time),
@@ -270,11 +275,18 @@ Scenarios (`apps/desktop/src/main/agent/__tests__/skill-files.test.ts` unless no
   **skill-editor-draft-helpers** · **skill-save-answers** — the view model.
 - **Scenario: grants-page-lists-revokes-and-confirms** — revoke one; revoke all asks in the panel; the
   read tools' switch; a new grants version reads the list again.
+- **Scenario: grants-page-answers-will-it-ask** — a row per kind of tool with its answer; a site with two
+  permissions shows its address once.
 - **Scenario: grants-page-origin-is-text** — origins and labels are React text only.
 - **Scenario: settings-retention-and-delete-all** — the retention select (main's answer: kept or
-  failed), "Delete all chats", the ways to the grants page and the skills editor.
+  failed), "Delete all chats"; the first page's rows open the grants page and the skills editor.
+- **Scenario: chat-list-days-and-menus** — the rows under Today, Yesterday and Earlier with their times; a row's
+  menu holds Rename, Archive, Export and Delete, the open chat's row the same four in words; the footer says how
+  long chats are kept and opens Chat history.
 - **Scenario: chat-list-exports** — Markdown / JSON export per chat and main's answer; the retention hint.
-- **Scenario: skills-list-marks-builtins** — built-ins read-only with "Duplicate to edit", "Your skill".
+- **Scenario: skills-list-marks-builtins** — grouped by job (`AGENT_SKILL_JOBS`, every built-in once, "Your
+  skills" last); a row shows name, description and switch, and its name opens the badge, the full text and the
+  actions: built-ins read-only with "Duplicate to edit", "Your skill".
 - **Scenario: skill-editor-duplicates-edits-and-shows-errors** — duplicate, edit, inline errors, save.
 - **Scenario: skill-editor-new-and-delete** — a new skill's answer; delete asks first.
 
@@ -319,7 +331,10 @@ Decisions:
 - The procedures are behind `enforceSender`, their inputs strict and bounded; `listChats`' answer is
   rebuilt field by field (ids, bounded titles and snippets, match offsets inside the snippet).
 - The panel: a search box (debounced; main answers), an Active / Archived switch, rename inline
-  (Enter saves, Escape cancels), archive / unarchive per chat. Titles and snippets are React text in
+  (Enter saves, Escape cancels; main's answer closes only the field whose title it is about, not another chat's, nor
+  one opened again or typed in since), archive / unarchive per chat. A search or the other filter closes a row's
+  rename field and export formats, so a row that comes back takes no focus. Main's own changes don't: until they are
+  closed, or the chat is archived from its row or deleted, the row stays in the list and in its place. Titles and snippets are React text in
   `<bdi dir="auto">` (the match in a `<mark>`), never markup.
 
 Scenarios:
@@ -347,6 +362,12 @@ Scenarios:
   snippet, the list's filter and the snippet's parts.
 - **Scenario: chat-list-search-rename-archive** (`agent-data-components.test.ts`) — the switch, the
   search call, rename (Enter / Escape), archive.
+- **Scenario: chat-list-late-rename-answer** (`agent-data-components.test.ts`) — one chat's answer while another is
+  renamed, while the same one is renamed again, and after more was typed: the field and its text stay.
+- **Scenario: chat-list-refresh-keeps-an-open-row** (`agent-data-components.test.ts`) — a chat renamed to what the search
+  doesn't find, typed on, opened again, or with its export formats open: the row and what is typed stay until closed.
+- **Scenario: chat-list-editors-return-focus** (`agent-data-components.test.ts`) — Export picked again and a rename left
+  or saved put focus on the row's button; focus moved elsewhere stays; a row back after a search takes none.
 - **Scenario: chat-rename-archive-search** (`apps/desktop/e2e/agent.e2e.ts`, scripted model) — two
   chats; one renamed and archived; it leaves the Active list and shows under Archived; a search finds
   it by its assistant text with a snippet, and a word only a tool read finds nothing.

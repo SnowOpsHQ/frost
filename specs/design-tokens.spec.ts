@@ -3343,7 +3343,7 @@ const AI_ELEMENTS = { repository: 'github.com/vercel/ai-elements', commit: 'ca8b
 
 /**
  * The shadcn components copied into the renderer (plan `docs/plans/agent-surfaces.md`, Decision 11), as shadcn
- * intends: AI Elements' `Suggestion` and `Queue` item family, and the shadcn/ui primitives they and the surface
+ * intends: AI Elements' `Suggestion`, and the shadcn/ui primitives they and the surface
  * need. Each `file` (relative to the renderer) opens with a header naming its `repository`, upstream `path`,
  * `commit` and `licence`, and saying what frost changed; every file in `TAILWIND_FENCE.vendored` is listed here.
  * A `control` draws an element the user operates (a button), so its class strings hold `VENDORED_CONTROL_STATES`.
@@ -3369,7 +3369,6 @@ export const VENDORED_COMPONENTS = [
   { file: 'components/ui/dropdown-menu.tsx', ...SHADCN_UI, path: 'apps/v4/registry/bases/base/ui/dropdown-menu.tsx', control: true },
   { file: 'components/ui/popover.tsx', ...SHADCN_UI, path: 'apps/v4/registry/bases/base/ui/popover.tsx', control: false },
   { file: 'components/ai-elements/suggestion.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/suggestion.tsx', control: false },
-  { file: 'components/ai-elements/queue.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/queue.tsx', control: false },
   { file: 'components/ai-elements/code-block.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/code-block.tsx', control: false },
   // Lane A (the message flow): the turn and its bubble, the trace rows (each row's button is a control) and the
   // approval's Confirmation.

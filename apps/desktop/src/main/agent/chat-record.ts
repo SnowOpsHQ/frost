@@ -34,6 +34,8 @@ export interface EntrySnapshot {
   readonly text: string;
   readonly tools: readonly ToolCardSnapshot[];
   readonly skill?: { readonly id: string; readonly name: string };
+  /** The last message of a turn that finished (`AgentMessageView`). */
+  readonly finished?: boolean;
 }
 
 export interface ChatSnapshot {
@@ -114,6 +116,7 @@ const EntryRowSchema = z.strictObject({
   text: z.string().max(AGENT_PROTOCOL_LIMITS.maxMessageChars),
   tools: z.array(ToolCardRowSchema).max(MAX_TOOL_CARDS_PER_TURN),
   skill: z.strictObject({ id: SkillIdSchema, name: z.string().min(1).max(SKILL_LIMITS.maxNameChars) }).optional(),
+  finished: z.literal(true).optional(),
 });
 
 const count = (value: number | null | undefined): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null);
@@ -164,6 +167,7 @@ export function encodeEntries(entries: readonly EntrySnapshot[]): string[] {
         ...(card.surface !== undefined ? { surface: card.surface } : {}),
       })),
       ...(entry.skill !== undefined ? { skill: { id: entry.skill.id, name: entry.skill.name } } : {}),
+      ...(entry.finished === true ? { finished: true } : {}),
     }),
   );
 }
@@ -241,6 +245,7 @@ export function decodeRows(rows: ChatRowsRow): { history: ChatMessage[]; entries
       text: entry.text,
       tools: entry.kind === 'user' ? [] : entry.tools.map(toCard),
       ...(entry.kind === 'user' && entry.skill !== undefined ? { skill: entry.skill } : {}),
+      ...(entry.kind === 'assistant' && entry.finished === true ? { finished: true } : {}),
     });
   }
   return { history, entries, exact: !surfaceDropped && history.length === rows.messages.length && entries.length === rows.entries.length };
