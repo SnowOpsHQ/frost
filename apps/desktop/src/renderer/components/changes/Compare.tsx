@@ -56,10 +56,17 @@ function useReadingDates(projectId: string, searchKey: string | null, refreshKey
   return state.key === searchKey ? state : { key: searchKey, dates: undefined, problem: null };
 }
 
-/** A side's pick once its dates are known: kept while it is still one of them, else the side's first choice. */
-function pickFor(current: string | null, dates: readonly ReadingDate[], first: string | null): string | null {
-  return current !== null && dates.some((date) => date.readingId === current) ? current : first;
+/** A reading picked, and the search it was picked for. */
+interface Pick {
+  readonly search: string;
+  readonly readingId: string;
 }
+
+/** The pick as it stands: `null` once its search is not the one selected, or its reading not in that one's dates. */
+const standing = (pick: Pick | null, search: string | null, { dates }: DatesState): Pick | null => (pick !== null && pick.search === search && dates?.some((date) => date.readingId === pick.readingId) ? pick : null);
+
+/** A side's pick once its dates are known: kept while it still stands, else the side's first choice. */
+const pickFor = (current: Pick | null, search: string, dates: DatesState, first: string | null): Pick | null => standing(current, search, dates) ?? (first === null ? null : { search, readingId: first });
 
 function SearchSelect({ side, label, searches, searchKey, onSearch }: { readonly side: Side; readonly label: string; readonly searches: readonly RankTableRow[]; readonly searchKey: string | null; readonly onSearch: (key: string) => void }) {
   return (
@@ -254,15 +261,12 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
   const [tableProblem, setTableProblem] = useState<string | null>(null);
   const [searchA, setSearchA] = useState<string | null>(null);
   const [searchB, setSearchB] = useState<string | null>(null);
-  const [pickA, setPickA] = useState<string | null>(null);
-  const [pickB, setPickB] = useState<string | null>(null);
+  const [pickedA, setPickA] = useState<Pick | null>(null);
+  const [pickedB, setPickB] = useState<Pick | null>(null);
   /** Two different searches are being compared (else one search and two of its readings). */
   const [two, setTwo] = useState(false);
   const [shown, setShown] = useState<Shown | undefined>(undefined);
   const [comparing, setComparing] = useState(false);
-  /** The picks as they are now, for an answer that arrives after they changed. */
-  const picks = useRef({ a: pickA, b: pickB });
-  picks.current = { a: pickA, b: pickB };
   /** The view's first pair was compared, or the user chose something: from then on only Compare compares. */
   const started = useRef(false);
 
@@ -293,32 +297,38 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
   const ownDatesB = useReadingDates(projectId, shared ? null : searchB, refreshKey);
   const datesB = shared ? datesA : ownDatesB;
   // Each side's pick once its dates are known (one search: A the second-newest, B the newest). While
-  // dates are read again the picks stay; a failed read clears them.
-  const listA = datesA.dates;
-  const listB = datesB.dates;
+  // dates are read again the picks stay; a failed read clears them, and so does another search.
   useEffect(() => {
-    if (listA === undefined) return;
-    setPickA((current) => (listA === null ? null : pickFor(current, listA, shared ? defaultComparePicks(listA).a : (listA[0]?.readingId ?? null))));
-  }, [listA, shared]);
+    const list = datesA.dates;
+    if (searchA === null || list === undefined) return;
+    setPickA((current) => (list === null ? null : pickFor(current, searchA, datesA, shared ? defaultComparePicks(list).a : (list[0]?.readingId ?? null))));
+  }, [searchA, datesA, shared]);
   useEffect(() => {
-    if (listB === undefined) return;
-    setPickB((current) => (listB === null ? null : pickFor(current, listB, defaultComparePicks(listB).b)));
-  }, [listB]);
+    const list = datesB.dates;
+    if (searchB === null || list === undefined) return;
+    setPickB((current) => (list === null ? null : pickFor(current, searchB, datesB, defaultComparePicks(list).b)));
+  }, [searchB, datesB]);
+  const pickA = standing(pickedA, searchA, datesA);
+  const pickB = standing(pickedB, searchB, datesB);
+  /** The picks as they are now, for an answer that arrives after they changed. */
+  const picks = useRef({ a: pickA?.readingId, b: pickB?.readingId });
+  picks.current = { a: pickA?.readingId, b: pickB?.readingId };
 
-  const problem = compareProblem(pickA, pickB);
+  const problem = compareProblem(pickA?.readingId ?? null, pickB?.readingId ?? null);
   const compare = async () => {
     if (pickA === null || pickB === null || problem !== null) return;
     started.current = true;
-    const asked = shared ? inTimeOrder(pickA, pickB, listA ?? []) : { a: pickA, b: pickB };
+    const sameSearch = pickA.search === pickB.search;
+    const asked = sameSearch ? inTimeOrder(pickA.readingId, pickB.readingId, datesA.dates ?? []) : { a: pickA.readingId, b: pickB.readingId };
     // Before is the earlier reading, whichever way round they were picked.
-    setPickA(asked.a);
-    setPickB(asked.b);
+    setPickA({ search: pickA.search, readingId: asked.a });
+    setPickB({ search: pickB.search, readingId: asked.b });
     picks.current = asked;
     setComparing(true);
     try {
       const next = await rankingsActions.compare(projectId, asked.a, asked.b);
       // The picks moved on while it was read: that answer is not of what is picked now.
-      if (picks.current.a === asked.a && picks.current.b === asked.b) setShown({ answer: next, sameSearch: shared });
+      if (picks.current.a === asked.a && picks.current.b === asked.b) setShown({ answer: next, sameSearch });
     } finally {
       setComparing(false);
     }
@@ -333,18 +343,13 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
 
   const choose = (side: Side, key: string) => {
     started.current = true;
-    if (side === 'a' || !two) {
-      setSearchA(key);
-      setPickA(null);
-    }
-    if (side === 'b' || !two) {
-      setSearchB(key);
-      setPickB(null);
-    }
+    if (side === 'a' || !two) setSearchA(key);
+    if (side === 'b' || !two) setSearchB(key);
   };
   const chooseDate = (side: Side, readingId: string) => {
     started.current = true;
-    (side === 'a' ? setPickA : setPickB)(readingId);
+    const search = side === 'a' ? searchA : searchB;
+    if (search !== null) (side === 'a' ? setPickA : setPickB)({ search, readingId });
   };
   const switchMode = () => {
     started.current = true;
@@ -377,9 +382,9 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
           </WaitButton>
         </div>
         <SearchSelect side="a" label={two ? names.first : 'Search'} searches={searches ?? []} searchKey={searchA} onSearch={(key) => choose('a', key)} />
-        <DateSelect side="a" label={two ? names.firstReading : names.before} dates={datesA} readingId={pickA} onDate={(readingId) => chooseDate('a', readingId)} />
+        <DateSelect side="a" label={two ? names.firstReading : names.before} dates={datesA} readingId={pickA?.readingId ?? null} onDate={(readingId) => chooseDate('a', readingId)} />
         {two ? <SearchSelect side="b" label={names.second} searches={searches ?? []} searchKey={searchB} onSearch={(key) => choose('b', key)} /> : null}
-        <DateSelect side="b" label={two ? names.secondReading : names.after} dates={datesB} readingId={pickB} onDate={(readingId) => chooseDate('b', readingId)} />
+        <DateSelect side="b" label={two ? names.secondReading : names.after} dates={datesB} readingId={pickB?.readingId ?? null} onDate={(readingId) => chooseDate('b', readingId)} />
         {searchesTruncated ? (
           <p className="projects-note" data-testid="compare-searches-truncated">
             {RANK_VIEW_TEXT.compareSearchesTruncated}

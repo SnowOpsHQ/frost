@@ -3,7 +3,7 @@
 // PROJECT_REFUSAL_MESSAGES, BULK_ADD_TEXT, PROJECT_SETTINGS_TEXT)
 // Acceptance: specs/rankings.feature.md (The views: compare-keeps-picks-on-refresh,
 // compare-shares-one-dates-read, compare-opens-on-the-newest-pair, compare-filters-by-movement,
-// compare-two-searches-is-not-a-change, compare-drops-a-stale-answer, compare-says-refusals,
+// compare-two-searches-is-not-a-change, compare-pick-belongs-to-its-search, compare-drops-a-stale-answer, compare-says-refusals,
 // series-opens-below-its-row,
 // series-close-returns-focus); specs/projects.feature.md (The sheet: projects-run-progress-on-every-view;
 // Phase 10 Task 7's star and sort, Settings, tags and Bulk add; Task 8's Due, Check rankings, cadence and blocked run;
@@ -273,6 +273,47 @@ describe('rankings components', () => {
     expect($('compare-search-b')).toBeNull();
     expect($<HTMLSelectElement>('compare-date-a')!.value).toBe('tea-1');
     expect($<HTMLSelectElement>('compare-date-b')!.value).toBe('tea-2');
+  });
+
+  // spec: specs/rankings.feature.md — Compare (a pick is of its search)
+  test('compare-pick-belongs-to-its-search', async () => {
+    const site = { a: { ...point('tea-2', 2_000), position: 4 }, b: { ...point('coffee-2', 2_000), position: 2 } };
+    const both = (a: string, b: string) => ({ ...comparison(a, b), comparison: { ...comparison(a, b).comparison, site } });
+    fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]));
+    fakes.rankings.readingDates.mockImplementation(async (_project: string, key: string) => ({ status: 'ok', dates: dates(key === KEY_A ? 'tea' : 'coffee'), truncated: false }));
+    fakes.rankings.compare.mockImplementation(async (_project: string, a: string, b: string) => both(a, b));
+    const show = (refreshKey: number) => act(async () => root.render(createElement(Compare, { projectId: P1, refreshKey })));
+    await show(1);
+    await flush();
+    await click('compare-mode');
+    await select('compare-search-b', KEY_B);
+    await flush();
+    const headline = "Your site's organic position: 4 in the first search, 2 in the second";
+    await click('compare-run');
+    expect($('compare-headline')!.textContent).toBe(headline);
+    // A comparison of the two is under way when the list is read again without the first one.
+    let answerPair!: (value: unknown) => void;
+    fakes.rankings.compare.mockReturnValueOnce(new Promise((resolve) => (answerPair = resolve)));
+    await click('compare-run');
+    let answerDates!: (value: unknown) => void;
+    fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_B, 'coffee')]));
+    fakes.rankings.readingDates.mockReturnValue(new Promise((resolve) => (answerDates = resolve)));
+    await show(2);
+    await flush();
+    expect([$<HTMLSelectElement>('compare-search-a')!.value, $<HTMLSelectElement>('compare-search-b')!.value]).toEqual([KEY_B, KEY_B]);
+    await act(async () => answerPair(both('tea-2', 'coffee-2')));
+    // Nothing of the first search is left to compare, and nothing "moved" between the two.
+    expect($('compare-run')!.getAttribute('aria-disabled')).toBe('true');
+    fakes.rankings.compare.mockClear();
+    await click('compare-run');
+    expect(fakes.rankings.compare).not.toHaveBeenCalled();
+    expect($('compare-headline')!.textContent).toBe(headline);
+    // Its own dates are read: its newest two.
+    await act(async () => answerDates({ status: 'ok', dates: dates('coffee'), truncated: false }));
+    await flush();
+    await click('compare-run');
+    expect(fakes.rankings.compare.mock.calls).toEqual([[P1, 'coffee-1', 'coffee-2']]);
+    expect($('compare-headline')!.textContent).toBe('Your site moved up 2, from 4 to 2');
   });
 
   // spec: specs/rankings.feature.md — Compare: which side was not read, and nothing claimed for want of it

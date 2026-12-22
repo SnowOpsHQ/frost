@@ -366,6 +366,10 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
 - **Compare keeps its state across a refresh.** When the project is read again (a run captured), the
   dates shown stay while they are read again, the picks stay while they are still among them, and the
   result stays; picks reset only for a changed search or a failed read. One search is one dates read. A comparison that answers after the picks changed is dropped.
+  A pick is of the search it was made for: when a side's search changes, also because the list was read
+  again without it, its pick goes with it. Compare is offered only for two readings that are both in the
+  dates read for the searches selected now, and whether a result is one search's is said by the pair that
+  was sent.
 - **Focus.** Closing a search's series gives focus back to the row button it was opened from.
 - **Keyboard.** Every control is a real `<button>`, `<select>` or `<label>`ed input, in reading order;
   the view switch is a tablist; the trend SVG is `role="img"` with an `aria-label` from numbers.
@@ -532,6 +536,9 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   times and the note, with no "before" or "moved". (`rankings-components.test.ts`)
 - **Scenario: series-opens-below-its-row** — the chosen search's chart and readings are the table row after
   its own; the lines are named where they end. (`rankings-components.test.ts`)
+- **Scenario: compare-pick-belongs-to-its-search** — two searches picked, and the list read again without the
+  first: the other one is on both sides, Compare waits until its dates are read, then compares two of its
+  own readings; an answer of the pair before is dropped. (`rankings-components.test.ts`)
 - **Scenario: compare-drops-a-stale-answer** — a comparison answering after a pick changed is not shown.
   (`rankings-components.test.ts`)
 - **Scenario: compare-says-refusals** — a refused table read shows `RANKINGS_REFUSAL_MESSAGES[reason]`,
