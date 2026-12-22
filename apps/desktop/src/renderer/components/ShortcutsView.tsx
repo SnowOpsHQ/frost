@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import { KEYBOARD_SHORTCUTS, shortcutKeysFor, SHORTCUTS_TEXT, type HelpOpenResult, type HelpSheet, type KeyboardShortcut } from '@app/specs/help.spec';
@@ -120,7 +120,8 @@ export function useHelpSheet(sheet: HelpSheet, { tab, historySeq, onOpen }: Help
 export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, children }: { readonly testId: string; readonly title: string; readonly closeLabel: string; readonly focusSeq: number; readonly onClose: () => void; readonly children: ReactNode }) {
   const sheet = useRef<HTMLElement>(null);
   const titleId = `${testId}-title`;
-  useEffect(() => {
+  // Before paint, so a key pressed as soon as the sheet shows (Esc) reaches it, not the field that had focus.
+  useLayoutEffect(() => {
     const initial = sheet.current?.querySelector<HTMLElement>('[data-help-focus]');
     (initial ?? sheet.current?.querySelector<HTMLElement>(`#${titleId}`))?.focus();
   }, [focusSeq, titleId]);
