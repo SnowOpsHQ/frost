@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useState } from 'react';
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { measureSnippet, serpPreview, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
@@ -185,6 +185,18 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
   const order: readonly Device[] = first === 'mobile' ? ['mobile', 'desktop'] : ['desktop', 'mobile'];
   const cutOn = order.filter((d) => (display === 'both' || display === d) && (title?.words || descriptions[d]?.words));
 
+  // New draft may be the last there is room for, and Delete draft goes with its draft: the focus moves on.
+  const root = useRef<HTMLDivElement>(null);
+  const focusNext = useRef<'title' | 'source' | null>(null);
+  useLayoutEffect(() => {
+    const next = focusNext.current;
+    if (next === null) return;
+    focusNext.current = null;
+    const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
+    if (next === 'title') find('[data-testid="seo-draft-title"]')?.focus();
+    else (find('[data-testid="seo-snippet-source"][aria-pressed="true"]') ?? find('[data-testid="seo-snippet-add"]'))?.focus();
+  });
+
   const copy = async () => {
     await notes.flush();
     const ok = await copySnippetHtml(tab.id, auditRef(audit), current ? current.slot : null);
@@ -212,7 +224,7 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
 
   return (
     <Section title="Search preview" badge={shownVariant === 'standard' ? devices : undefined} testId="seo-content-snippet" hidden={hidden}>
-      <div className="seo-snippet" data-testid="seo-snippet">
+      <div ref={root} className="seo-snippet" data-testid="seo-snippet">
         {notes.drafts.length > 0 ? (
           <ChipGroup label="Snippet to preview">
             <Chip pressed={current === null} data-testid="seo-snippet-source" data-source="page" onClick={() => setSelected(null)}>
@@ -291,7 +303,9 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
             title={full ? `At most ${MAX_SNIPPET_VARIANTS} drafts per page` : 'Start a draft from the current title and description'}
             onClick={() => {
               const slot = notes.addDraft(capTitle(text.title), capDescription(text.description));
-              if (slot !== null) setSelected(slot);
+              if (slot === null) return;
+              setSelected(slot);
+              focusNext.current = 'title';
             }}
           >
             <PlusIcon />
@@ -328,6 +342,7 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
               onClick={() => {
                 notes.deleteDraft(current.slot);
                 setSelected(null);
+                focusNext.current = 'source';
                 flash('Draft deleted');
               }}
             >

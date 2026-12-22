@@ -2,7 +2,7 @@ import { UpdateNotice } from './UpdateNotice';
 import { SETTINGS_BUTTON } from '@app/specs/account-settings.spec';
 import { requestSettings } from '../settings-open';
 import { useExitPresence } from '../hooks/useExitPresence';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_A11Y_RUN } from '@app/specs/seo-compliance.spec';
@@ -47,6 +47,7 @@ import { hostOf } from '../security';
 import { isAlwaysPinned, morePanels, railGroupStarts, railPanels, usePaneLayout, useRailNames, useSidebarPins, worstStatus } from '../sidebar-layout';
 import { a11yView } from '../compliance-view';
 import { auditRef } from './seo/actions';
+import { SheetKept } from './seo/SheetSection';
 import { SheetStatus } from './seo/sheet-status';
 import { Compliance } from './seo/Compliance';
 import { Content } from './seo/Content';
@@ -621,8 +622,19 @@ export function SeoSidebar({
   const auditKey = (open || folded) && tab && response?.status === 'ready' ? `${tab.id}:${tab.documentSeq}:${response.audit.takenAt}:${response.audit.url}` : null;
   // Shortcuts follow a document across rescoring. Only a finding needs an exact audit timestamp.
   const documentKey = tab ? `${tab.id}:${tab.documentSeq}:${tab.url.split('#')[0]}` : null;
-  const [route, setRoute] = useState<{ key: string; origin: SeoPanelId; source: string; scroll: number; destination: string } | null>(null);
+  const [route, setRoute] = useState<{ key: string; origin: SeoPanelId; source: string; scroll: number; destination: string; landed?: boolean } | null>(null);
+  // What the reader opened in the sheet stays while this document shows, whatever takes the panel away.
+  const kept = useMemo(() => new Map<string, unknown>(), [documentKey]);
   const body = useRef<HTMLDivElement>(null);
+  // Whether the focus is in the panel, and the header's Audit button, which takes it when an audit takes the panel away.
+  const focusInBody = useRef(false);
+  const auditButton = useRef<HTMLButtonElement>(null);
+  const auditing = response?.status === 'pending';
+  useLayoutEffect(() => {
+    if (!auditing || !focusInBody.current || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    focusInBody.current = false;
+    auditButton.current?.focus();
+  }, [auditing]);
   const [expanded, setExpanded] = useState(false);
   const addressButton = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState('');
@@ -650,9 +662,12 @@ export function SeoSidebar({
     if (target) {
       if (target.tabIndex < 0) target.tabIndex = -1;
       target.focus({ preventScroll: true });
-      if (!returning) target.scrollIntoView({ block: 'nearest' });
+      // On return too: the panel may be laid out differently than when it was left.
+      target.scrollIntoView({ block: 'nearest' });
     }
     if (returning) setRoute(null);
+    // It led there once: what the reader picks next is theirs.
+    else if (target) setRoute({ ...route, landed: true });
   }, [panel, documentKey]);
   useEffect(() => setCopied(''), [tab?.url, panel]);
   const shortcut: Shortcut = (to, source, destination) => {
@@ -816,7 +831,7 @@ export function SeoSidebar({
               </button>
             )}
             {audited && response?.status !== 'unavailable' ? (
-              <button type="button" className="tool seo-head-tool sheet-audit" data-testid="seo-rerun" aria-label="Run the audit again" title="Run the audit again" disabled={!rerun} onClick={rerun}>
+              <button ref={auditButton} type="button" className="tool seo-head-tool sheet-audit" data-testid="seo-rerun" aria-label="Run the audit again" title="Run the audit again" aria-disabled={!rerun} onClick={rerun}>
                 <ReloadIcon />
                 <span>{pending ? 'Auditing…' : 'Audit'}</span>
               </button>
@@ -870,22 +885,34 @@ export function SeoSidebar({
               <ChevronIcon /> Back to findings
             </button>
           ) : null}
-          <div key={panel} ref={body} className="seo-body">
+          <div
+            key={panel}
+            ref={body}
+            className="seo-body"
+            onFocus={() => {
+              focusInBody.current = true;
+            }}
+            onBlur={() => {
+              focusInBody.current = false;
+            }}
+          >
             {sample ?? (
               <SheetStatus.Provider value={setToolStatus}>
-                <PanelBody
-                  retry={rerun}
-                  inspection={route?.origin === 'indexability'}
-                  shortcut={shortcut}
-                  tab={tab}
-                  panel={panel}
-                  response={response}
-                  notesGeneration={notesGeneration}
-                  onOpenPanel={openFromPanel}
-                  visible={open}
-                  position={position}
-                  destination={route && route.key === documentKey ? route.destination : undefined}
-                />
+                <SheetKept.Provider value={kept}>
+                  <PanelBody
+                    retry={rerun}
+                    inspection={route?.origin === 'indexability'}
+                    shortcut={shortcut}
+                    tab={tab}
+                    panel={panel}
+                    response={response}
+                    notesGeneration={notesGeneration}
+                    onOpenPanel={openFromPanel}
+                    visible={open}
+                    position={position}
+                    destination={route && route.key === documentKey && !route.landed ? route.destination : undefined}
+                  />
+                </SheetKept.Provider>
               </SheetStatus.Provider>
             )}
           </div>

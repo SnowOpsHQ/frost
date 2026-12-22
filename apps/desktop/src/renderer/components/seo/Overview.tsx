@@ -227,13 +227,11 @@ function FindingActions({ finding, audit, tab, asked, onReveal, onInspect }: {
         <button type="button" className={panel === 'images' ? 'panel-button panel-button-primary' : 'panel-button'} onClick={() => onInspect(panel)}>
           {panel === 'images' ? (finding.details.count === 1 ? 'Inspect image' : 'Inspect images') : `Open in ${label}`}
         </button>
-        {src && !lost && (
-          <button type="button" className="seo-link-button" onClick={onReveal}>
-            Show on page
+        {/* One button, so the reader's focus stays on it when the image turns out to be gone. */}
+        {src && (
+          <button type="button" className="seo-link-button" onClick={lost ? () => void actions.rerunAudit(tab.id) : onReveal}>
+            {lost ? 'Check the page again' : 'Show on page'}
           </button>
-        )}
-        {lost && (
-          <button className="seo-link-button" type="button" onClick={() => void actions.rerunAudit(tab.id)}>Check the page again</button>
         )}
         <details className="finding-evidence">
           <summary>Why and evidence</summary>

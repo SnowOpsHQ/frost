@@ -25,6 +25,7 @@ import { AiChecksQuality } from './AiChecksCard';
 import { ContentGscTargets } from './ContentGscTargets';
 import { AbsentGlyph, BarsIcon, BookIcon, PartialGlyph, PresentGlyph, TargetIcon, TrashIcon } from './content-icons';
 import { PageText, Section } from './parts';
+import { useKept } from './SheetSection';
 import { SnippetEditor } from './SnippetEditor';
 
 // Content (spec `seo-content.spec.ts`; acceptance `seo-content.feature.md`, Panel), in four views: the snippet
@@ -126,7 +127,17 @@ function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { 
           onChange={(event) => onChange(capQuery(event.target.value))}
         />
         {query !== '' ? (
-          <button type="button" className="seo-query-clear" data-testid="seo-query-clear" aria-label="Clear the target query" onClick={() => onChange('')}>
+          <button
+            type="button"
+            className="seo-query-clear"
+            data-testid="seo-query-clear"
+            aria-label="Clear the target query"
+            onClick={() => {
+              onChange('');
+              // The button goes with the text.
+              field.current?.focus();
+            }}
+          >
             <CloseIcon />
           </button>
         ) : null}
@@ -356,7 +367,7 @@ type ContentView = (typeof VIEWS)[number]['id'];
 export function Content({ audit, tab, notesGeneration, destination }: { readonly audit: SeoAudit; readonly tab: TabState; readonly notesGeneration?: number; readonly destination?: string }) {
   const [message, flash] = useFlash();
   const notes = useContentNotes(audit.url, notesGeneration);
-  const [view, setView] = useState<ContentView>(() => VIEWS.find(({ id }) => destination === `seo-content-${id}`)?.id ?? 'snippet');
+  const [view, setView] = useKept<ContentView>('content-view', 'snippet', VIEWS.find(({ id }) => destination === `seo-content-${id}`)?.id);
   return (
     <div className="seo-content" data-testid="seo-content">
       {/* Every view stays mounted: a draft, a device or a phrase length outlives a switch. */}

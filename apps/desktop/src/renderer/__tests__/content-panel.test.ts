@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { measureSnippet, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
-import { SERP_PREVIEW_NOTE, SERP_PREVIEW_VARIANT_MISSING } from '@app/specs/seo-content.spec';
+import { MAX_SNIPPET_VARIANTS, SERP_PREVIEW_NOTE, SERP_PREVIEW_VARIANT_MISSING } from '@app/specs/seo-content.spec';
 
 vi.mock('../ipc', () => {
   const never = { query: () => new Promise<never>(() => undefined) };
@@ -46,7 +46,7 @@ const audit = (description = DESCRIPTION): SeoAudit =>
       truncated: false,
       words: 3,
       language: { code: 'en', source: 'declared', stopWords: true },
-      fields: { title: [], h1: [], description: [], url: [], firstWords: [], headings: [], social: {} },
+      fields: { title: [], h1: [], url: [], 'first-words': [], headings: [] },
       ngrams: { 1: [], 2: [], 3: [] },
       readability: { status: 'not-available', reason: 'too-short' },
       sentences: { status: 'not-available' },
@@ -132,4 +132,43 @@ test('preview-options', async () => {
   expect(all('[data-testid="seo-snippet-source"]')).toEqual([]);
   await click('[data-testid="seo-snippet-add"]');
   expect(all('[data-testid="seo-snippet-source"]').map((source) => [source.textContent, source.getAttribute('aria-pressed')])).toEqual([['This page', 'false'], ['Draft 1', 'true']]);
+});
+
+test('drafts-keep-the-focus', async () => {
+  await render({ audit: audit() });
+  const add = () => one('seo-snippet-add') as HTMLButtonElement;
+  const press = async (id: string) => {
+    one(id)!.focus();
+    await click(`[data-testid="${id}"]`);
+  };
+  // A new draft is there to be written: its title takes the focus, also when no slot is left for another.
+  for (let draft = 1; draft <= MAX_SNIPPET_VARIANTS; draft++) {
+    await press('seo-snippet-add');
+    expect(document.activeElement, `draft ${draft}`).toBe(one('seo-draft-title'));
+  }
+  expect(add().disabled).toBe(true);
+  // Delete draft goes with its draft: the page's own snippet shows next, and with no draft left, New draft.
+  for (let left = MAX_SNIPPET_VARIANTS - 1; left > 0; left--) {
+    await press('seo-draft-delete');
+    expect(document.activeElement, `${left} left`).toBe(all('[data-testid="seo-snippet-source"][aria-pressed="true"]')[0]);
+    expect(document.activeElement!.textContent).toBe('This page');
+    await click('[data-testid="seo-snippet-source"][data-source="draft"]');
+  }
+  await press('seo-draft-delete');
+  expect(all('[data-testid="seo-snippet-source"]')).toEqual([]);
+  expect(document.activeElement).toBe(add());
+});
+
+test('clearing-the-query-keeps-the-focus', async () => {
+  await render({ audit: audit(), destination: 'seo-content-query' });
+  const field = one('seo-query-input') as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'cold brew');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  one('seo-query-clear')!.focus();
+  await click('[data-testid="seo-query-clear"]');
+  expect(field.value).toBe('');
+  expect(one('seo-query-clear')).toBeNull();
+  expect(document.activeElement).toBe(field);
 });

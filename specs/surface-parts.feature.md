@@ -43,8 +43,9 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   hairline between them, in place of a card each.
 - **Section row** (`SheetSection`, `.sheet-section`). A native disclosure: the row (`.sheet-section-head`) has the
   section's name (`h3.sheet-section-title`), its answer (`.sheet-section-answer`) and one chevron; the evidence
-  is under it (`.sheet-section-body`). `open` is where it starts; it is the reader's after that, and a new
-  audit of the page does not close it. `inline` puts a short answer at the row's right instead of under the
+  is under it (`.sheet-section-body`). `open` is where it starts; it is the reader's after that, while the
+  document shows: a new audit of the page (whose skeleton takes the panel's place meanwhile) and a visit to
+  another panel leave it as it was (`SheetKept`, `useKept`). Another document starts anew. `inline` puts a short answer at the row's right instead of under the
   name, for a row of options ("Preview options", "Standard format").
 - **One-line answer** (`SectionAnswer`, `sectionAnswer`). What the section says while closed, from the ready
   audit alone. With an error or a warning in the section's categories it is the worst finding's title, "and N
@@ -75,6 +76,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   the legend, so no status is told by its colour alone. With `onPick` it is a toolbar with one tab
   stop, arrow keys, Home and End, and each mark names its check and result; without, it is one image
   whose name lists them.
+- **Focus outlives its control.** The Audit button is `aria-disabled` while an audit runs, never disabled. A
+  control of the panel that an audit takes away (Retry, a row the reader stood on) hands the focus to it.
 - **Panels before their own row.** A panel that still has its own cards (`Section`, `.sheet-details`) keeps
   them unchanged in the frame.
 
@@ -95,9 +98,6 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
 - **Scenario: sheet-section-row** — the row names the section and its answer; only an answer with
   something to fix has a mark, and it names its severity; `open` is where it starts, and a new render
   with another answer leaves it as the reader left it.
-- **Scenario: result-strip** — one tab stop; the arrows, Home and End move along it; each mark names its
-  check and result; a click picks it; without `onPick` it is one named image.
-- **Scenario: result-marks-differ-without-colour** — in both strips and the legend, no two statuses share a
 - **Scenario: sections-stay-as-the-reader-left-them** (`seo-sheet-state.test.ts`) — On-Page's rows keep their
   state over a visit to another panel, whose button is in view and focused on return, and over an audit; another
   page starts anew.
@@ -107,6 +107,9 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   "Show on page" becomes "Check the page again" in place.
 - **Scenario: cut-text-copies-as-the-page-wrote-it** (e2e `seo-content.e2e.ts`) — the title and description
   copied from Content's previews and from On-Page are the page's text, without "Not shown:".
+- **Scenario: result-strip** — one tab stop; the arrows, Home and End move along it; each mark names its
+  check and result; a click picks it; without `onPick` it is one named image.
+- **Scenario: result-marks-differ-without-colour** — in both strips and the legend, no two statuses share a
   height and a fill; a pass is a bar 4px high.
 
 The row card is covered where it is used (`settings-history`, e2e `settings-fits-default-and-narrow`).

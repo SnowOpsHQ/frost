@@ -578,6 +578,20 @@ s.cut-lost {
   }
 }
 
+/* The Audit button while an audit runs (aria-disabled, still focusable): shown by colour, as .tool:disabled. */
+.tool.sheet-audit[aria-disabled='true'] {
+  background: transparent;
+  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  .tool.sheet-audit[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sheet-section-chevron {
     transition: none;
