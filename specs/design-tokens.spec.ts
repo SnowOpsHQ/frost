@@ -517,8 +517,6 @@ export const FORCED_COLOURS_BUSY = [
     element: ['.settings-button', '.settings-button-primary', '.settings-button:disabled', '.settings-button-primary:disabled'],
     why: 'a disabled primary Settings button',
   },
-  { stylesheet: 'help.css', element: ['.diagnostics-save', ".diagnostics-save[aria-disabled='true']"], why: 'Export Diagnostics\' Save… while it saves' },
-  { stylesheet: 'help.css', element: ['.diagnostics-save', '.diagnostics-save:disabled'], why: 'Export Diagnostics\' Save…, disabled' },
   // The browser chrome: a disabled tool (Back, Forward, Reload with no page) is --text-faint at half strength, where it faded.
   { stylesheet: 'styles.css', element: ['.tool', '.tool:disabled'], why: 'a disabled toolbar tool (Back or Forward with nowhere to go)' },
   { stylesheet: 'styles.css', element: ['.prompt-button', '.prompt-button:disabled'], why: 'the permission prompt\'s Allow and Block before they arm, and once answered' },
@@ -1419,7 +1417,7 @@ export const CONTRAST_PAIRS = [
   // on --bg-hover over the sheet), buttons hovered (over --bg-surface), a checked choice (--text and
   // --text-muted on --accent-soft over a card), the avatar (--accent on --accent-soft over a card), the
   // plan chip (--text-muted on --bg-subtle), notices (--warn-ink on --warn-soft over the sheet and a
-  // card), errors (--danger-ink on the sheet and a card) and the diagnostics report (--text on
+  // card), errors (--danger-ink on the sheet and a card) and a shortcut's key caps (--text on
   // --bg-subtle). New with it: what drew --ok as text now draws --ok-ink.
   { fg: '--ok-ink', bg: '--bg-surface', min: 4.5, why: 'Settings\' key and plan status, the account\'s feature marks and the sample confirmation (12–13px, was --ok) on a card (4.5:1)' },
   { fg: '--ok-ink', bg: '--bg-sheet', min: 4.5, why: 'Settings\' Search Console headline when connected (15px, was --ok) on the Settings sheet (4.5:1)' },
@@ -2674,7 +2672,6 @@ export interface FocusRingRule extends LoadsBefore {
 
 const SETTINGS_BUTTON_HOVER = ".settings-button:hover:where(:not([aria-disabled='true'], :disabled))";
 const SETTINGS_PRIMARY_HOVER = ".settings-button-primary:hover:where(:not([aria-disabled='true'], :disabled))";
-const DIAGNOSTICS_SAVE_HOVER = ".diagnostics-save:hover:where(:not(:disabled, [aria-disabled='true']))";
 const TOOL_HOVER = '.tool:hover:where(:not(:disabled))';
 const TOOL_PRESSED = '.tool:active:where(:not(:disabled))';
 const TAB_HOVER = ".tab:hover:where(:not([data-active='true']))";
@@ -2728,16 +2725,6 @@ export const FOCUS_RING_RULES = [
     stylesheet: 'settings.css',
     element: ['.settings-button', '.settings-button-primary', ".settings-button[aria-disabled='true']", ".settings-button-primary[aria-disabled='true']", '.settings-button:focus-visible'],
     why: 'a primary Settings button while busy, or a confirmation not yet armed (aria-disabled)',
-  },
-  {
-    stylesheet: 'help.css',
-    element: ['.diagnostics-save', DIAGNOSTICS_SAVE_HOVER, '.diagnostics-save:focus-visible'],
-    why: 'Export Diagnostics\' Save…, focused and hovered',
-  },
-  {
-    stylesheet: 'help.css',
-    element: ['.diagnostics-save', ".diagnostics-save[aria-disabled='true']", '.diagnostics-save:focus-visible'],
-    why: 'Export Diagnostics\' Save… while it saves (aria-disabled, still focusable)',
   },
   {
     stylesheet: 'settings.css',
@@ -3203,7 +3190,7 @@ export const TEXT_TYPE_RULES = [
   // Blocks whose line box was the body's: each takes the type of the text it holds.
   { stylesheet: 'styles.css', element: ['.seo-speed-since'], font: '--text-caps', why: 'Page Speed\'s "Since the page loaded" header: its eyebrow\'s type' },
   { stylesheet: 'styles.css', element: ['.seo-serp-description-row'], font: '--text-small', why: "Content's result preview: the description row, its date's and description's type" },
-  { stylesheet: 'help.css', element: ['.shortcuts-keys'], font: '--text-small', why: 'Help\'s keyboard shortcuts: a shortcut\'s key hints, the type of their "or"' },
+  { stylesheet: 'help.css', element: ['.shortcuts-keys'], font: '--text-small', why: 'Help\'s keyboard shortcuts: a shortcut\'s key hints, the type of their "to"' },
   { stylesheet: 'styles.css', element: ['.seo-eyebrow', '.seo-js-state > .seo-eyebrow'], font: '--text-micro', display: 'block', why: 'JavaScript\'s "Served HTML unavailable" card: its eyebrow, the card\'s first line, on a line of its own' },
   // JavaScript's "Not set": a field's missing value, the type of the value beside it (.seo-js-value), italic.
   { stylesheet: 'styles.css', element: ['.seo-missing', '.seo-js-field .seo-missing'], font: '--text-small', style: 'italic', why: `JavaScript's "Not set" (system text before), where a field's value is --text-small` },

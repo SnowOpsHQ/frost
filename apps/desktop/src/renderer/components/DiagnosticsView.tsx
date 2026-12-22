@@ -50,23 +50,6 @@ export function DiagnosticsSheet(props: HelpSheetProps) {
   return (
     <HelpSheetFrame testId="diagnostics-view" title={DIAGNOSTICS_TEXT.title} closeLabel={DIAGNOSTICS_TEXT.close} focusSeq={focusSeq} onClose={close}>
       <p className="help-note">{DIAGNOSTICS_TEXT.intro}</p>
-      <div className="diagnostics-actions">
-        {/* While saving, Save stays focusable (`aria-disabled`; `save` ignores it): a focused button that
-            turns `disabled` loses focus to the body, where Esc no longer reaches the sheet. */}
-        <button
-          type="button"
-          className="diagnostics-save"
-          data-testid="diagnostics-save"
-          disabled={loaded.state !== 'ready'}
-          aria-disabled={saving || undefined}
-          onClick={save}
-        >
-          {saving ? DIAGNOSTICS_TEXT.saving : DIAGNOSTICS_TEXT.save}
-        </button>
-        <p className="help-note diagnostics-note" role="status" data-testid="diagnostics-note">
-          {note}
-        </p>
-      </div>
       {loaded.state === 'loading' ? <p className="help-note">{DIAGNOSTICS_TEXT.loading}</p> : null}
       {loaded.state === 'unavailable' ? <p className="help-note">{DIAGNOSTICS_TEXT.unavailable}</p> : null}
       {loaded.state === 'ready' ? (
@@ -75,6 +58,24 @@ export function DiagnosticsSheet(props: HelpSheetProps) {
           {loaded.report.text}
         </pre>
       ) : null}
+      <div className="diagnostics-bar">
+        <div>
+          <p>{DIAGNOSTICS_TEXT.neverSent}</p>
+          <p role="status" data-testid="diagnostics-note">{note}</p>
+        </div>
+        {/* While saving, Save stays focusable (`aria-disabled`; `save` ignores it): a focused button that
+            turns `disabled` loses focus to the body, where Esc no longer reaches the sheet. */}
+        <button
+          type="button"
+          className="panel-button panel-button-primary"
+          data-testid="diagnostics-save"
+          disabled={loaded.state !== 'ready'}
+          aria-disabled={saving || undefined}
+          onClick={save}
+        >
+          {saving ? DIAGNOSTICS_TEXT.saving : DIAGNOSTICS_TEXT.save}
+        </button>
+      </div>
     </HelpSheetFrame>
   );
 }

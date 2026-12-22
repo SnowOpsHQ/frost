@@ -8,9 +8,19 @@ Design: `docs/design/feedback.md`. Contract: `feedback.spec.ts`, `feedback.schem
   Help sheets' exclusion and Esc rules and focuses the message on open. Closing the sheet
   or navigating away keeps the draft in this window's memory only. A confirmed discard
   clears text, screenshot and app details. The controls fit a 320px Page Column.
+- **feedback-public-notice-first** (renderer `feedback-view.test.ts`) — The form opens with where the
+  message goes: a public GitHub issue, reviewed first, never posted by frost. The message field, which
+  takes focus, is described by that line. Then the type, three radio choices each with a line on when to
+  use it; the arrow keys move between them without leaving the group. Then the message, then one list of
+  optional additions: screenshot, the type's detail, and app details with exactly the text that would be
+  included beside its switch. Review draft closes the form, and says what it waits for while it can't be
+  pressed. The type is chosen in the form, not in the review.
 - **status-bar-fits-the-narrowest-window** — In a narrow window the icon-only Feedback
   action shares space with the status text. Keep both Render Chips at their existing widths
   and leave space between the status text and the button.
+- **feedback-focus-stays** — Discard draft and Keep editing take each other's place and focus;
+  removing the screenshot moves focus to Add screenshot. While an image is read, buttons stay
+  focusable but do nothing. Focus never falls out of the sheet, and writing never moves it.
 - **feedback-review-before-open** — General, Bug report and Feature request have specific
   prompts and optional detail fields. Clearing a detail leaves it open for editing.
   Only a nonblank message is required. Switching type

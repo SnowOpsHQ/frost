@@ -42,6 +42,26 @@ afterEach(() => {
 const sheet = () => host.querySelector('[data-testid="diagnostics-view"]');
 const saveButton = () => host.querySelector<HTMLButtonElement>('[data-testid="diagnostics-save"]')!;
 
+test('diagnostics-save-stays-in-view', async () => {
+  const root = createRoot(host);
+  roots.push(root);
+  act(() => root.render(createElement(DiagnosticsSheet, { tab: { id: 1, documentSeq: 1 } as never, historySeq: undefined, onOpen: () => undefined })));
+  act(() => void requestHelpSheet('diagnostics'));
+  // Before the report is made too: what is asked, and that nothing is sent.
+  expect(sheet()!.textContent).toContain(DIAGNOSTICS_TEXT.intro);
+  expect(sheet()!.textContent).toContain(DIAGNOSTICS_TEXT.neverSent);
+  expect(saveButton().disabled).toBe(true);
+  await act(async () => undefined);
+  const report = host.querySelector('[data-testid="diagnostics-text"]')!;
+  expect(report.compareDocumentPosition(saveButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(report.contains(saveButton())).toBe(false);
+  act(() => saveButton().click());
+  await act(async () => answerSave('failed'));
+  expect(host.querySelector('[data-testid="diagnostics-note"]')!.textContent).toBe(DIAGNOSTICS_TEXT.notes.failed);
+  expect(sheet()!.textContent).toContain(DIAGNOSTICS_TEXT.neverSent);
+  saveDiagnostics.mockClear();
+});
+
 test('diagnostics-save-keeps-focus-while-saving', async () => {
   const root = createRoot(host);
   roots.push(root);
