@@ -9,6 +9,7 @@ import {
   HistoryRemoveInputSchema,
   HistoryRetentionResultSchema,
   HistoryRetentionSettingsSchema,
+  JumpBackInAnswerSchema,
   SetSearchEngineInputSchema,
   SetWindowThemeInputSchema,
 } from '@app/specs/browser-polish.schema';
@@ -79,6 +80,7 @@ export const historyRouter = router({
   jumpBackIn: publicProcedure
     .use(enforceSender)
     .use(requireHistory)
+    .output(JumpBackInAnswerSchema)
     .query(({ ctx }) => ctx.history.jumpBackIn()),
   remove: publicProcedure
     .use(enforceSender)

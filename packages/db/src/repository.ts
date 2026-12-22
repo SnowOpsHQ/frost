@@ -36,6 +36,8 @@ export interface VisitUpdate {
   readonly lastVisitAt: number;
   readonly title: string;
   readonly auditSummary?: PageAuditSummary;
+  /** The summary is older than the first of `visits`: only a row that exists takes it. */
+  readonly auditFirst?: true;
 }
 
 export interface Visit {
@@ -161,7 +163,7 @@ export function createSessionRepository(db: SessionDatabase): SessionRepository 
         items.push(
           db
             .insert(recentVisits)
-            .values({ url, title, visitCount: visit.visits, lastVisitAt: visit.lastVisitAt, ...summary })
+            .values({ url, title, visitCount: visit.visits, lastVisitAt: visit.lastVisitAt, ...(visit.auditFirst ? {} : summary) })
             .onConflictDoUpdate({
               target: recentVisits.url,
               set: {

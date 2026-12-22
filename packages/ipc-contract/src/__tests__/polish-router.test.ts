@@ -199,6 +199,11 @@ describe('browser polish router', () => {
     const audited = { ...VISIT, auditSummary: { toFix: 3, counts: { error: 1, warning: 2, info: 4 }, worst: 'error' as const, auditedAt: 5 } };
     all.history.jumpBackIn.mockResolvedValueOnce({ mostVisited: [audited], recent: [] });
     await expect(call('history.jumpBackIn')).resolves.toEqual({ mostVisited: [audited], recent: [] });
+    for (const bad of [{ ...audited.auditSummary, title: 'Tea' }, { ...audited.auditSummary, counts: { error: -1, warning: 2, info: 4 } }]) {
+      const visit = { ...VISIT, auditSummary: bad };
+      all.history.jumpBackIn.mockResolvedValueOnce({ mostVisited: [visit], recent: [] });
+      await expect(call('history.jumpBackIn')).rejects.toThrow();
+    }
     await expect(call('history.remove', { url: PAGE })).resolves.toBe(true);
     expect(all.history.remove).toHaveBeenCalledWith(PAGE);
     await expect(call('history.clearAll')).resolves.toBe(true);

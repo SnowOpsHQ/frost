@@ -141,6 +141,29 @@ describe('audit summary', () => {
     }
   });
 
+  test('audit-summary-older-than-the-visit', async () => {
+    vi.useFakeTimers();
+    const writer = createSessionWriter(repo, { now: () => 10 });
+    // The page is still open after its visit was deleted, and its last audit comes in; then it is visited again.
+    await visit(PAGE, 5, FIRST);
+    await writer.clearBrowsingData();
+    writer.updateVisitAudit(PAGE, FIRST);
+    writer.recordVisit(PAGE);
+    await writer.flush();
+    expect(await read()).toEqual({ url: PAGE, title: '', visitCount: 1, lastVisitAt: 10 });
+    // The stored visit takes it, and so does a new one audited since.
+    writer.updateVisitAudit(PAGE, FIRST);
+    writer.recordVisit(PAGE);
+    await writer.flush();
+    expect(await read()).toMatchObject({ visitCount: 2, auditSummary: FIRST });
+    await writer.clearBrowsingData();
+    writer.updateVisitAudit(PAGE, FIRST);
+    writer.recordVisit(PAGE);
+    writer.updateVisitAudit(PAGE, SECOND);
+    await writer.flush();
+    expect(await read()).toMatchObject({ visitCount: 1, auditSummary: SECOND });
+  });
+
   test('audit-summary-not-synced', () => {
     expect(SYNC_TABLES.map((table) => table.name as string)).not.toContain('recent_visits');
   });

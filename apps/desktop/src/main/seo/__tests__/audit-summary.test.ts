@@ -14,9 +14,13 @@ const A = 'https://example.com/a';
 const B = 'https://example.com/b';
 const BERLIN = { profileId: '01920000-0000-7000-8000-0000000000c1', label: 'Berlin' };
 
+const analysed = async (raw: unknown) => analyseSnapshot(raw);
+
 let views: FakeTabView[];
 let controller: BrowserController;
 let extract: ReturnType<typeof vi.fn<(contents: FakeTabContents) => Promise<unknown>>>;
+/** Replaces the analysis when set. */
+let analyse: ((raw: unknown) => ReturnType<typeof analysed>) | undefined;
 let updateVisitAudit: ReturnType<typeof vi.fn<SessionSink['updateVisitAudit']>>;
 
 beforeEach(() => {
@@ -25,6 +29,7 @@ beforeEach(() => {
   // Each page misses its description and its main heading, so there is something to fix.
   extract = vi.fn(async (contents: FakeTabContents) => rawSnapshot(contents.url.split('#')[0]!, { metaDescriptions: [], metaDescriptionTotal: 0, headings: [], headingTotal: 0 }));
   updateVisitAudit = vi.fn();
+  analyse = undefined;
   controller = createBrowserController({
     createView: () => {
       const view = new FakeTabView();
@@ -33,7 +38,7 @@ beforeEach(() => {
     },
     platform: 'linux',
     session: { saveSession: vi.fn(), recordVisit: vi.fn(), updateVisitTitle: vi.fn(), updateVisitAudit },
-    seo: { extract: (contents) => extract(contents as unknown as FakeTabContents), analyse: async (raw) => analyseSnapshot(raw) },
+    seo: { extract: (contents) => extract(contents as unknown as FakeTabContents), analyse: (raw) => (analyse ?? analysed)(raw) },
   });
   controller.attach(new FakeHostWindow() as unknown as HostWindow);
 });
@@ -131,6 +136,52 @@ describe('audit summary on a tab', () => {
       controller.closeTab(other);
       await settle();
     }
+  });
+
+  test('tab-summary-late-run-dropped', async () => {
+    const id = activeId();
+    for (const background of [false, true]) {
+      const contents = await audit(A);
+      // A's next audit is still being analysed when the page goes to B and back.
+      let answer = () => {};
+      analyse = (raw) => new Promise((resolve) => (answer = () => resolve(analyseSnapshot(raw))));
+      controller.seo.rerun(id);
+      await settle();
+      analyse = undefined;
+      const other = background ? controller.newTab()! : null;
+      pushState(contents, B);
+      pushState(contents, A);
+      updateVisitAudit.mockClear();
+      answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(summaryOf(id), `background: ${background}`).toBeUndefined();
+      expect(updateVisitAudit).not.toHaveBeenCalled();
+      if (other !== null) controller.closeTab(other);
+      await settle();
+      expect(summaryOf(id)).toBeDefined();
+    }
+  });
+
+  test('tab-summary-cleared-by-a-lost-page', async () => {
+    const id = activeId();
+    const lost: Readonly<Record<string, (contents: FakeTabContents) => void>> = {
+      'failed load': (contents) => contents.emit('did-fail-load', fakeEvent(), -105, 'ERR_NAME_NOT_RESOLVED', B, true, 1, 1),
+      crash: (contents) => contents.emit('render-process-gone', fakeEvent(), { reason: 'crashed', exitCode: 1 }),
+    };
+    for (const [name, lose] of Object.entries(lost)) {
+      const contents = await audit(A);
+      expect(summaryOf(id), name).toBeDefined();
+      lose(contents);
+      expect(summaryOf(id), name).toBeUndefined();
+      contents.emit('did-start-loading');
+      finish(contents, A);
+      expect(summaryOf(id), name).toBeUndefined();
+      await settle();
+      expect(summaryOf(id), name).toBeDefined();
+    }
+    // A dropped navigation (a download, a stop) leaves the page, and its summary, in place.
+    views[0]!.contents.emit('did-fail-load', fakeEvent(), -3, 'ERR_ABORTED', B, true, 1, 1);
+    expect(summaryOf(id)).toBeDefined();
   });
 
   test('tab-summary-kept-for-a-fragment', async () => {

@@ -57,6 +57,7 @@ interface PendingVisit {
   lastVisitAt: number;
   title: string;
   auditSummary?: PageAuditSummary;
+  auditFirst?: true;
 }
 
 /**
@@ -137,6 +138,7 @@ export function createSessionWriter(repository: SessionRepository, options: Writ
       const at = now();
       const pending = visits.get(url);
       if (pending) {
+        if (pending.visits === 0 && pending.auditSummary) pending.auditFirst = true;
         pending.visits += 1;
         pending.lastVisitAt = at;
       } else {
@@ -154,8 +156,10 @@ export function createSessionWriter(repository: SessionRepository, options: Writ
 
     updateVisitAudit(url, auditSummary) {
       const pending = visits.get(url);
-      if (pending) pending.auditSummary = auditSummary;
-      else addVisit(url, { visits: 0, lastVisitAt: 0, title: '', auditSummary });
+      if (pending) {
+        pending.auditSummary = auditSummary;
+        delete pending.auditFirst;
+      } else addVisit(url, { visits: 0, lastVisitAt: 0, title: '', auditSummary });
       schedule();
     },
 

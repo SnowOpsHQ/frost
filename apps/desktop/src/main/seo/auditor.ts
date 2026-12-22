@@ -87,6 +87,8 @@ export interface TabAudits {
   rerun(tab: Tab, keepShown?: boolean): boolean;
   /** Forgets `tab` (closed or its page gone): its timers are cleared, late results ignored. */
   forget(tab: Tab): void;
+  /** `tab`'s page is gone (a failed load, a crash): no audit of it is shown or finished. */
+  lost(tab: Tab): void;
   /** What `seo.getAudit` answers for `tab` (`undefined`: no such tab). */
   response(tab: Tab | undefined): SeoAuditResponse;
   /** The last audit of the page `tab` shows, in numbers; `null` when there is none. */
@@ -202,10 +204,22 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     return now.ok && now.key === key && entry.key === key;
   };
 
-  /** Forgets the summary of a page `tab` no longer shows (its audit may only be due when the tab is shown). */
-  const dropMovedSummary = (tab: Tab, entry: Entry): void => {
+  /**
+   * The page `entry` describes is gone: its summary is forgotten and a run still under way is void, so
+   * neither comes back with the same URL. It is audited again when next shown.
+   */
+  const left = (entry: Entry): void => {
+    entry.summary = null;
+    entry.run += 1;
+    entry.stale = true;
+    clearTimeout(entry.deadline);
+    entry.deadline = undefined;
+  };
+
+  /** `left`, if `tab` shows another URL now (whose audit may only be due when the tab is shown). */
+  const leftIfMoved = (tab: Tab, entry: Entry): void => {
     const now = auditable(tab);
-    if (now.ok && now.key !== entry.key) entry.summary = null;
+    if (now.ok && now.key !== entry.key) left(entry);
   };
 
   /** The outcome of the run that was for `key` (it is the latest run and has not timed out). */
@@ -379,7 +393,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       return;
     }
     if (existing) {
-      dropMovedSummary(tab, existing);
+      leftIfMoved(tab, existing);
       // Another fragment of the same page, with a visit of its own.
       if (kind === 'in-page' && existing.summary) ctx.summarised(tab, target.url, existing.summary);
     }
@@ -417,12 +431,17 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     navigated(tab) {
       const entry = entries.get(tab.id);
       if (!entry) return;
-      dropMovedSummary(tab, entry);
+      leftIfMoved(tab, entry);
       // The old document's extraction (and anything waiting on it) is moot.
       entry.inflight = null;
       entry.queued = false;
       clearTimeout(entry.deadline);
       entry.deadline = undefined;
+    },
+
+    lost(tab) {
+      const entry = entries.get(tab.id);
+      if (entry) left(entry);
     },
 
     activated(tab) {

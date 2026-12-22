@@ -6,6 +6,7 @@
  * an over-long value or a non-`http(s)` URL is refused before a service is called.
  */
 import { z } from 'zod';
+import { PageAuditSummarySchema } from './audit-summary.schema';
 import { MAX_STORED_URL_LENGTH } from './browser-session-db.spec';
 import { CLOSED_TABS_MAX, FIND_TEXT_MAX_CHARS, HISTORY_CLEAR_RANGE_IDS, HISTORY_PAGE_SIZE, HISTORY_QUERY_MAX_CHARS, HISTORY_RETENTION_IDS, HISTORY_RETENTION_RESULTS, SEARCH_ENGINE_IDS } from './browser-polish.spec';
 import { UUIDV7_PATTERN } from './capture-db.spec';
@@ -95,6 +96,17 @@ export type HistoryRetentionSettings = z.infer<typeof HistoryRetentionSettingsSc
 
 /** `history.setRetention`'s answer (`HISTORY_RETENTION_RESULTS`; `cancelled`: main asked and the user said no). */
 export const HistoryRetentionResultSchema = z.enum(HISTORY_RETENTION_RESULTS);
+
+const JumpBackInVisitSchema = z.strictObject({
+  url: z.string(),
+  title: z.string(),
+  visitCount: z.int().positive(),
+  lastVisitAt: z.int().nonnegative(),
+  auditSummary: PageAuditSummarySchema.optional(),
+});
+
+/** `history.jumpBackIn`'s answer: the new-tab page's tiles. */
+export const JumpBackInAnswerSchema = z.strictObject({ mostVisited: z.array(JumpBackInVisitSchema).readonly(), recent: z.array(JumpBackInVisitSchema).readonly() });
 
 /** `history.clearRange`: clears the visits last seen within the range (main asks first). */
 export const HistoryClearRangeInputSchema = z.strictObject({ range: z.enum(HISTORY_CLEAR_RANGE_IDS) });
