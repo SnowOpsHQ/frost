@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
-import { MAX_PROJECT_PAGES, MAX_PROJECT_QUERIES, MAX_PROJECTS, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
+import { MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
+import { MAX_PROJECT_PAGES, MAX_PROJECT_QUERIES, MAX_PROJECTS, MAX_SEARCH_PARAMS_JSON_BYTES, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import {
   CAPTURE_CADENCES,
   DOMAIN_MAX_CHARS,
@@ -12,7 +13,7 @@ import {
   type EntryKind,
 } from '@app/specs/workspace-db.spec';
 import type { SessionDatabase } from '../client';
-import { batch, capped, insertWhere, isId, isOneOf, isTime, liveProject, trimmedText } from './checks';
+import { batch, capped, insertWhere, isCount, isId, isStoredUrl, isOneOf, isTime, liveProject, trimmedText } from './checks';
 import { uuidv7 } from './ids';
 import { ciCaptures, ciProjects } from './schema';
 import { ciEntryTags, ciProjectCompetitors } from './workspace-schema';
@@ -65,6 +66,17 @@ export interface SetEntryTagsInput {
   readonly now: number;
 }
 
+export interface ProjectEntryCounts {
+  readonly pages: number;
+  readonly searches: number;
+}
+
+export interface EntryVersionCount {
+  readonly pageUrl: string;
+  readonly searchParamsJson: string | null;
+  readonly versions: number;
+}
+
 export interface WorkspaceOperations {
   /** Adds a competitor (its live row if it has one already); `null` if invalid, on Unfiled, past the cap or for a project that is not live. */
   addCompetitor(projectId: string, domain: string, now: number): Promise<Competitor | null>;
@@ -104,6 +116,10 @@ export interface WorkspaceOperations {
    * read: a project with no capture is absent. For the project list's `last-captured` sort.
    */
   projectsLastCapturedAt(): Promise<Map<string, number>>;
+  /** How many live pages and saved searches each live project holds, in one grouped read: a project with neither is absent. */
+  projectEntryCounts(): Promise<Map<string, ProjectEntryCounts>>;
+  /** How many different versions the project's captures hold, per page URL and search parameters (`null`: a page). */
+  entryVersionCounts(projectId: string): Promise<EntryVersionCount[]>;
 }
 
 /** A stored host: lowercase letters, digits, `-`, `_` in dot-separated labels (punycode for IDN), or a bracketed IPv6 literal. */
@@ -380,6 +396,28 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
       const out = new Map<string, number>();
       for (const { projectId, at } of rows) if (isId(projectId) && isTime(at)) out.set(projectId, at);
       return out;
+    },
+
+    async projectEntryCounts() {
+      const live = (table: SQL) => sql`(SELECT count(*) FROM ${table} e WHERE e.project_id = ci_projects.id AND e.deleted_at IS NULL)`;
+      const rows = await db
+        .select({ projectId: capped(ciProjects.id, 36), pages: sql<unknown>`${live(sql`ci_project_pages`)}`, searches: sql<unknown>`${live(sql`ci_project_queries`)}` })
+        .from(ciProjects)
+        .where(isNull(ciProjects.deletedAt))
+        .limit(MAX_PROJECTS + 1);
+      const out = new Map<string, ProjectEntryCounts>();
+      for (const { projectId, pages, searches } of rows) if (isId(projectId) && isCount(pages) && isCount(searches) && pages + searches > 0) out.set(projectId, { pages, searches });
+      return out;
+    },
+
+    async entryVersionCounts(projectId) {
+      if (!isId(projectId)) return [];
+      const rows = await db
+        .select({ pageUrl: capped(ciCaptures.pageUrl, MAX_STORED_URL_LENGTH), searchParamsJson: capped(ciCaptures.searchParams, MAX_SEARCH_PARAMS_JSON_BYTES), versions: sql<unknown>`count(DISTINCT ${ciCaptures.versionId})` })
+        .from(ciCaptures)
+        .where(eq(ciCaptures.projectId, projectId))
+        .groupBy(ciCaptures.pageUrl, ciCaptures.searchParams);
+      return rows.flatMap(({ pageUrl, searchParamsJson, versions }) => (isStoredUrl(pageUrl) && (searchParamsJson === null || typeof searchParamsJson === 'string') && isCount(versions) ? [{ pageUrl, searchParamsJson, versions }] : []));
     },
   };
   return operations;

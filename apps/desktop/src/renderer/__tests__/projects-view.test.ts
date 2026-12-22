@@ -324,7 +324,7 @@ describe('projects view', () => {
 
   // spec: specs/projects.feature.md — The sheet (Star and sort); projects.spec.ts sortProjects, PROJECT_SORTS
   test('projects-view-favorites-and-sort', () => {
-    const summary = (id: string, name: string, more: Partial<ProjectSummary> = {}): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, ...more });
+    const summary = (id: string, name: string, more: Partial<ProjectSummary> = {}): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0, ...more });
     const P3 = '01920000-0000-7000-8000-0000000000a3';
     const unfiled = summary(UNFILED_PROJECT_ID, 'Unfiled', { unfiled: true, createdAt: 0 });
     const beta = summary(P1, 'beta', { createdAt: 30, lastCapturedAt: 100 });

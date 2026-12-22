@@ -179,7 +179,13 @@ export const RankTableSchema = z.discriminatedUnion('status', [
 
 /** `rankings.series`'s answer (`RankSeriesAnswer`). */
 export const RankSeriesSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('ok'), searchKey, points: z.array(RankPointSchema).max(RANK_LIMITS.maxPointsPerSeries).readonly(), capped: z.boolean() }),
+  z.strictObject({
+    status: z.literal('ok'),
+    searchKey,
+    points: z.array(RankPointSchema).max(RANK_LIMITS.maxPointsPerSeries).readonly(),
+    capped: z.boolean(),
+    competitors: z.array(z.strictObject({ host: domain, positions: z.array(z.int().positive().nullable()).max(RANK_LIMITS.maxPointsPerSeries).readonly() })).max(MAX_PROJECT_COMPETITORS).readonly(),
+  }),
   refused,
 ]) satisfies z.ZodType<RankSeriesAnswer>;
 

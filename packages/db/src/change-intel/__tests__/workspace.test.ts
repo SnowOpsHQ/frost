@@ -656,6 +656,29 @@ describe('workspace storage', () => {
     expect(last.has(empty.id)).toBe(false);
     expect(last.has(gone.id)).toBe(false);
   });
+
+  // spec: specs/workspace-db.feature.md — Repository: `projectEntryCounts`, `entryVersionCounts`.
+  test('entry-and-version-counts', async () => {
+    const site = (await t.repo.createProject('Tea', 500))!;
+    const other = (await t.repo.createProject('Other', 500))!;
+    const gone = (await t.repo.createProject('Gone', 500))!;
+    expect(await t.repo.projectEntryCounts()).toEqual(new Map());
+    const page = (await t.repo.addPage(site.id, 'https://example.com/', 600))!;
+    await t.repo.addPage(site.id, 'https://example.com/b', 600);
+    await t.repo.addPage(gone.id, 'https://example.com/', 600);
+    await t.repo.addQuery(site.id, 'tea', '{"q":"tea"}', 600);
+    await t.repo.addQuery(other.id, 'tea', '{"q":"tea"}', 600);
+    expect(await t.repo.removePage(site.id, page.id, 700)).toBe(true);
+    expect(await t.repo.tombstoneProject(gone.id, 800)).toBe(true);
+    expect(await t.repo.projectEntryCounts()).toEqual(new Map([[site.id, { pages: 1, searches: 1 }], [other.id, { pages: 0, searches: 1 }]]));
+
+    // Versions: different ones only, of this project's captures, a saved search apart from its URL's page captures.
+    const at = (snapshot: string, time: number, projectId = site.id) => capture(t.repo, { url: 'https://example.com/b', snapshot, at: time, projectId });
+    for (const [index, snapshot] of ['{"p":1}', '{"p":1}', '{"p":2}'].entries()) appended(await at(snapshot, 1_000 + index * 1_000));
+    appended(await at('{"p":3}', 9_000, other.id));
+    expect(await t.repo.entryVersionCounts(site.id)).toEqual([{ pageUrl: 'https://example.com/b', searchParamsJson: null, versions: 2 }]);
+    expect(await t.repo.entryVersionCounts('nope')).toEqual([]);
+  });
 });
 
 // ---- On both drivers ---------------------------------------------------------------------------

@@ -36,8 +36,8 @@ surface shows it yet: the Tab Strip, the Chrome Row and the Start View will.
   - **Read back with distrust.** A count or time that is not a whole number in range, or a set with one
     missing, is no summary; the visit is still listed. "To fix" and the worst severity are worked out
     from the counts, never stored, so they cannot disagree with them.
-  - It reaches the chrome as `auditSummary` on each visit `history.jumpBackIn` answers, absent when
-    there is none. `history.list` does not carry it.
+  - It reaches the chrome as `auditSummary` on each visit `history.jumpBackIn` and `history.list`
+    answer, absent when there is none (the page was never audited).
 - **Writes are coalesced, with no timer of their own (Decision).** A summary joins the session
   writer's pending entry for its URL and is written in that batch: at most one transaction per
   `SESSION_WRITE_BATCH_MS`, one update per URL, the last summary winning. A page re-audited many times
@@ -60,7 +60,8 @@ surface shows it yet: the Tab Strip, the Chrome Row and the Start View will.
 - **Scenario: audit-summary-migration** — a database from before the migration keeps its visits, which
   have no summary; the migration follows every earlier one and runs once.
 - **Scenario: audit-summary-round-trip** — a visit written with a summary answers it from
-  `jumpBackIn`; a later summary replaces it; a later visit without one keeps it; `list` does not carry it.
+  `jumpBackIn`; a later summary replaces it; a later visit without one keeps it; `list`
+  carries the same summary, and leaves it out for a visit that has none.
 - **Scenario: audit-summary-never-creates-a-visit** — a summary for a URL without a row stores nothing;
   one for a known URL changes neither its count nor its time.
 - **Scenario: audit-summary-goes-with-the-visit** — after deleting the entry, clearing history,

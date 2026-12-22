@@ -111,7 +111,10 @@ test; unless named otherwise it is in `packages/db/src/change-intel/__tests__/wo
   capture's time (or `null`), for "due". `projectsLastCapturedAt()` answers, in one grouped read
   (`max(created_at)` of `ci_captures` by `project_id`), every live project's newest capture time of
   any source (a project without captures is absent), for the project list's `last-captured` sort
-  (Test: `last-captured-at-per-project`).
+  (Test: `last-captured-at-per-project`). `projectEntryCounts()` answers, in one grouped read, how many
+  live pages and saved-search rows each live project holds (a project with neither is absent), and
+  `entryVersionCounts(projectId)` how many different versions the project's captures hold per page URL
+  and search parameters (Test: `entry-and-version-counts`).
 - **The `updated_at` rule (Decision 9).** The flag setters change their own column only and **never
   `updated_at`**: `ci_projects` merges last-writer-wins on `updated_at`, so a device-local star on one
   device must never beat a real rename on another. Renames, render profiles, retention and deletes

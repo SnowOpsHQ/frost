@@ -109,7 +109,7 @@ const all = <T extends Element = HTMLElement>(testId: string) => [...host.queryS
 const P2 = '01920000-0000-7000-8000-0000000000a2';
 const PAGE = '01920000-0000-7000-8000-0000000000b1';
 const COMPETITOR = '01920000-0000-7000-8000-0000000000c1';
-const summary = (id: string, name: string, more: Partial<ProjectSummary> = {}): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, ...more });
+const summary = (id: string, name: string, more: Partial<ProjectSummary> = {}): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0, ...more });
 
 /** Renders the sheet on `project` (no run under way). */
 async function openSheet(project: ProjectSummary, detail: Record<string, unknown> = {}, list: ProjectSummary[] = [project]) {
@@ -377,7 +377,7 @@ describe('rankings components', () => {
     const unfiled = summary(UNFILED_PROJECT_ID, 'Unfiled', { unfiled: true });
     const shop = summary(P1, 'Shop', { createdAt: 10 });
     const blog = summary(P2, 'Blog', { createdAt: 20, favorite: true });
-    await openSheet(shop, { pages: [{ id: PAGE, url: 'https://shop.com/', tags: ['sale'], lastCapturedAt: null, changeCount: null }] }, [unfiled, shop, blog]);
+    await openSheet(shop, { pages: [{ id: PAGE, url: 'https://shop.com/', tags: ['sale'], lastCapturedAt: null, changeCount: null, versionCount: 0 }] }, [unfiled, shop, blog]);
     const names = () => all('projects-item').map((item) => item.querySelector('.projects-item-name')!.textContent);
     // Unfiled, then favorites, then the rest; the sort is view state.
     expect(names()).toEqual(['Unfiled', 'Blog', 'Shop']);
@@ -465,7 +465,7 @@ describe('rankings components', () => {
     flags.rankCheck = true;
     const SEARCH_ID = '01920000-0000-7000-8000-0000000000d1';
     const project = summary(P1, 'Shop', { cadence: 'daily', due: true });
-    await openSheet(project, { queries: [{ id: SEARCH_ID, params: params('tea'), url: params('tea').url, lastCapturedAt: null, changeCount: null, tags: [] }] }, [project, summary(P2, 'Other')]);
+    await openSheet(project, { queries: [{ id: SEARCH_ID, params: params('tea'), url: params('tea').url, lastCapturedAt: null, changeCount: null, versionCount: 0, tags: [] }] }, [project, summary(P2, 'Other')]);
     // "Due" beside the due project only, described by its note.
     const due = Object.fromEntries(all('projects-item').map((item) => [item.dataset.project, item.querySelector('[data-testid="projects-due"]')]));
     expect(due[P1]!.textContent).toBe(DUE_TEXT.label);
@@ -500,7 +500,7 @@ describe('rankings components', () => {
     const SEARCH_ID = '01920000-0000-7000-8000-0000000000d1';
     // Even a summary that says due (main never sends one while the flag is off) shows no "Due".
     const project = summary(P1, 'Shop', { cadence: 'daily', due: true });
-    await openSheet(project, { queries: [{ id: SEARCH_ID, params: params('tea'), url: params('tea').url, lastCapturedAt: null, changeCount: null, tags: [] }] }, [project, summary(P2, 'Other', { due: true })]);
+    await openSheet(project, { queries: [{ id: SEARCH_ID, params: params('tea'), url: params('tea').url, lastCapturedAt: null, changeCount: null, versionCount: 0, tags: [] }] }, [project, summary(P2, 'Other', { due: true })]);
     expect(all('projects-item')).toHaveLength(2);
     expect(all('projects-due')).toEqual([]);
     // Overview: Capture now, no Check rankings.

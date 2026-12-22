@@ -104,6 +104,20 @@ describe('rankings service', () => {
     expect(unfiled.site).toBeNull();
   });
 
+  test('rank-series-carries-competitors', async () => {
+    const t = setup();
+    const a = await project(t, 'Tea');
+    const key = searchKeyOf(SEARCH, {})!;
+    for (const domains of [['other.com', 'rival.com', 'example.com'], ['rival.com'], ['example.com']]) await captured(t, a, SEARCH, readingOf(SEARCH, domains));
+    const series = ok(await t.rankings.series(a, key, 'all'));
+    expect(RankSeriesSchema.parse(series)).toEqual(series);
+    // The same readings, one position per point; a reading without the competitor has none.
+    expect(series.points.map((point) => point.position)).toEqual([3, null, 1]);
+    expect(series.competitors).toEqual([{ host: 'rival.com', positions: [2, 1, null] }]);
+    expect(await t.repo.removeCompetitor(a, (await t.repo.competitors(a))[0]!.id, tick())).toBe(true);
+    expect(ok(await t.rankings.series(a, key, 'all')).competitors).toEqual([]);
+  });
+
   test('tampered-reading-skipped', async () => {
     const t = setup();
     const a = await project(t, 'Tea');

@@ -529,6 +529,9 @@ export interface ProjectSummary {
    * (`isDue`). Always `false` while `RANK_CHECK_AVAILABLE` is `false` (L1: the Due notice is not offered).
    */
   due: boolean;
+  /** How many live pages and saved searches it holds (the project list's line). */
+  pageCount: number;
+  searchCount: number;
 }
 
 /** What a page or query of a project shows: its last capture in the project and its latest version's change count. */
@@ -537,6 +540,8 @@ export interface ProjectEntryCaptures {
   lastCapturedAt: number | null;
   /** Changes of the latest version against the one before it; `null`: a first version, or none. */
   changeCount: number | null;
+  /** How many different versions its captures in this project hold (`0`: never captured here). */
+  versionCount: number;
 }
 
 export interface ProjectPageEntry extends ProjectEntryCaptures {

@@ -370,7 +370,10 @@ export function createRankingsService(deps: RankingsServiceDeps): RankingsServic
           const at = now();
           const from = rangeStart(range, at);
           const read = await searchObservations(projectId, searchKey, { limit: RANK_LIMITS.maxPointsPerSeries, ...(from > 0 ? { from } : {}) });
-          return { status: 'ok' as const, searchKey, points: rankSeries(read.observations, searchKey, { site: view.siteMatch, keyOf: searchKeyOf, range, now: at }), capped: read.capped };
+          const pointsOf = (site: SiteMatch | null) => rankSeries(read.observations, searchKey, { site, keyOf: searchKeyOf, range, now: at });
+          // The same readings for each competitor, so its positions line up with the site's points.
+          const competitors = view.competitorMatches.map((match) => ({ host: match.host, positions: pointsOf(match).map((point) => (point.outcome === 'ranked' ? point.position : null)) }));
+          return { status: 'ok' as const, searchKey, points: pointsOf(view.siteMatch), capped: read.capped, competitors };
         },
         refused('store-failed'),
       ),

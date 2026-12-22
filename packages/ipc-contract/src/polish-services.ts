@@ -26,7 +26,9 @@ export interface HistoryVisitAnswer {
   readonly lastVisitAt: number;
   /** `list` only (Phase 11 Task 10): how many times frost recorded the page changing (`browser-polish.spec.ts`). */
   readonly changeCount?: number;
-  /** `jumpBackIn` only: the page's last audit in numbers (`audit-summary.spec.ts`); absent when there is none. */
+  /** `list` only: how many versions of the page are stored (`0`: never captured). */
+  readonly versionCount?: number;
+  /** The page's last audit in numbers (`audit-summary.spec.ts`); absent when there is none. */
   readonly auditSummary?: PageAuditSummary;
 }
 
@@ -55,7 +57,7 @@ export interface JumpBackInAnswer {
 export interface HistoryService {
   /**
    * One page of visits, newest first (pending visit writes are flushed first), each with its
-   * `changeCount`; with `projectId`, only visits to that live project's live pages. Never rejects: an
+   * `changeCount` and `versionCount`; with `projectId`, only visits to that live project's live pages. Never rejects: an
    * empty page on failure.
    */
   list(query: string, after: HistoryCursorAnswer | null, limit?: number, projectId?: string): Promise<HistoryPageAnswer>;

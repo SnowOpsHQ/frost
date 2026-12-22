@@ -21,7 +21,7 @@ const PAGE = 'https://example.com/guides/tea';
 const PROJECT = '01920000-0000-7000-8000-0000000000aa';
 const ITEM = '01920000-0000-7000-8000-000000000001';
 const PARAMS: SavedSearchInput = { engine: 'google', query: 'green tea', country: 'de', language: 'de', device: 'tablet' };
-const LIST: ProjectsAnswer = { projects: [{ id: UNFILED_PROJECT_ID, name: 'Unfiled', unfiled: true, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 0, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false }] };
+const LIST: ProjectsAnswer = { projects: [{ id: UNFILED_PROJECT_ID, name: 'Unfiled', unfiled: true, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 0, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0 }] };
 const BULK: BulkSearchesInput = { text: 'green tea\nblack tea', engine: 'google', locales: [{ country: 'de', language: 'de' }, { country: null, language: null }], devices: ['desktop', 'mobile'], tags: ['Brand'] };
 const STATE: RunState = { version: 3, runId: ITEM, projectId: PROJECT, state: 'running', current: 1, total: 1, omitted: 0, screenshot: false, targets: [{ kind: 'page', label: PAGE, outcome: 'running', changeCount: null, screenshot: null }], blockedReason: null };
 
@@ -370,7 +370,7 @@ describe('projects router', () => {
       ['list', 'list', { projects: [{ ...LIST.projects[0]!, favorite: 'yes' }] }],
       ['list', 'list', { projects: [{ ...LIST.projects[0]!, site: { domain: 'Tea-Shop.com', subdomains: true } }] }],
       ['list', 'list', { projects: [{ ...LIST.projects[0]!, lastCapturedAt: -1 }] }],
-      ['get', 'get', { project: LIST.projects[0]!, pages: [{ id: ITEM, url: PAGE, lastCapturedAt: null, changeCount: null, tags: ['ok', 'x'.repeat(40)] }], queries: [], competitors: [] }],
+      ['get', 'get', { project: LIST.projects[0]!, pages: [{ id: ITEM, url: PAGE, lastCapturedAt: null, changeCount: null, versionCount: 0, tags: ['ok', 'x'.repeat(40)] }], queries: [], competitors: [] }],
       ['get', 'get', { project: LIST.projects[0]!, pages: [], queries: [], competitors: Array.from({ length: MAX_PROJECT_COMPETITORS + 1 }, () => ({ id: ITEM, domain: 'rival-tea.com' })) }],
       ['get', 'get', { project: LIST.projects[0]!, pages: [], queries: [] }],
       ['setFavorite', 'setFavorite', { status: 'ok', favorite: true }],

@@ -56,7 +56,7 @@ const flush = async () => {
 };
 const $ = <T extends Element = HTMLElement>(testId: string) => host.querySelector<T>(`[data-testid="${testId}"]`);
 
-const summary = (id: string, name: string): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false });
+const summary = (id: string, name: string): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0 });
 const PROJECTS = [summary(P1, 'One'), summary(P2, 'Two')];
 /** P1's run, ended with one target captured. */
 const endedRun: RunState = { version: 4, runId: 'run-1', projectId: P1, state: 'done', current: 1, total: 1, omitted: 0, screenshot: false, targets: [{ kind: 'page', label: 'https://example.com/', outcome: 'captured', changeCount: 0, screenshot: null }], blockedReason: null };

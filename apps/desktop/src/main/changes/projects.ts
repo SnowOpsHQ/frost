@@ -1,5 +1,5 @@
 import { canonicalJson } from '@app/change-intel';
-import type { ChangeIntelRepository, EntryTag, HistoryEntry, Project, ProjectWorkspace, SettingsRepository } from '@app/db';
+import type { ChangeIntelRepository, EntryTag, HistoryEntry, Project, ProjectEntryCounts, ProjectWorkspace, SettingsRepository } from '@app/db';
 import type { ProjectsService, RetentionService } from '@app/ipc-contract';
 import { PROJECT_NAME_MAX_CHARS, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import { AUTO_CAPTURE_AVAILABLE, RANK_CHECK_AVAILABLE, isDue } from '@app/specs/capture-schedule.spec';
@@ -152,7 +152,7 @@ function cadenceOf(project: Project, workspace: ProjectWorkspace | null): Captur
   return project.id === UNFILED_PROJECT_ID || cadence === undefined || !(CAPTURE_CADENCES as readonly string[]).includes(cadence) ? 'off' : cadence;
 }
 
-const summaryOf = (project: Project, workspace: ProjectWorkspace | null, lastCapturedAt: number | null, due: boolean): ProjectSummary => ({
+const summaryOf = (project: Project, workspace: ProjectWorkspace | null, lastCapturedAt: number | null, due: boolean, holds: ProjectEntryCounts | undefined): ProjectSummary => ({
   id: project.id,
   name: project.name,
   unfiled: project.id === UNFILED_PROJECT_ID,
@@ -165,6 +165,8 @@ const summaryOf = (project: Project, workspace: ProjectWorkspace | null, lastCap
   cadence: cadenceOf(project, workspace),
   autoCapture: project.id !== UNFILED_PROJECT_ID && workspace?.autoCapture === true,
   due,
+  pageCount: holds?.pages ?? 0,
+  searchCount: holds?.searches ?? 0,
 });
 
 /** An entry's tags as answered: in `normalizeTag`'s form only, sorted, at most `MAX_TAGS_PER_ENTRY` (a tampered surplus is dropped). */
@@ -319,26 +321,28 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
     if (projects.length === 0) return [];
     const flags = new Map((await store.projectWorkspaces()).map((workspace) => [workspace.projectId, workspace]));
     const captured = await store.projectsLastCapturedAt();
+    const holds = await store.projectEntryCounts();
     const at = now();
     const out: ProjectSummary[] = [];
     for (const project of projects) {
       const workspace = flags.get(project.id) ?? null;
       const cadence = cadenceOf(project, workspace);
       const due = rankCheckAvailable && cadence !== 'off' && isDue(await store.lastProjectRunAt(project.id), cadence, at);
-      out.push(summaryOf(project, workspace, captured.get(project.id) ?? null, due));
+      out.push(summaryOf(project, workspace, captured.get(project.id) ?? null, due, holds.get(project.id)));
     }
     return out;
   };
 
   /**
    * A page's (or query's) last capture in the project, and the change count of its lane's latest version,
-   * from the project's history of its URL (`entries`, the newest `LANE_LOOKUP` versions).
+   * from the project's history of its URL (`entries`, the newest `LANE_LOOKUP` versions); `versionCount`
+   * comes from its own count, which that limit does not cut.
    */
-  const capturesOf = (entries: readonly HistoryEntry[], searchParamsJson: string | null): ProjectEntryCaptures => {
+  const capturesOf = (entries: readonly HistoryEntry[], searchParamsJson: string | null, versionCount: number): ProjectEntryCaptures => {
     const lane = entries.filter((entry) => entry.searchParamsJson === searchParamsJson);
     const latest = lane[0];
     const lastCapturedAt = lane.reduce<number | null>((last, entry) => (entry.lastCapturedAt !== null && (last === null || entry.lastCapturedAt > last) ? entry.lastCapturedAt : last), null);
-    return { lastCapturedAt, changeCount: latest?.diff ? latest.diff.changeCount : null };
+    return { lastCapturedAt, changeCount: latest?.diff ? latest.diff.changeCount : null, versionCount };
   };
 
   /** Adds `url` (checked first) to the live project. */
@@ -424,8 +428,10 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
           // Every page's and saved search's history in one read, not one each.
           const histories = await store.histories({ pageUrls: [...pages.map((page) => page.url), ...searches.map((search) => search.params.url)], projectId, limit: LANE_LOOKUP });
           const historyOf = (url: string) => histories.get(url) ?? [];
-          const pageEntries = pages.map((page) => ({ id: page.id, url: page.url, ...capturesOf(historyOf(page.url), null), tags: tagsOf(tags, 'page', page.id) }));
-          const queryEntries = searches.map(({ id, params }) => ({ id, params, url: params.url, ...capturesOf(historyOf(params.url), canonicalJson(params)), tags: tagsOf(tags, 'search', id) }));
+          const counted = await store.entryVersionCounts(projectId);
+          const versionsOf = (url: string, search: string | null) => counted.find((entry) => entry.pageUrl === url && entry.searchParamsJson === search)?.versions ?? 0;
+          const pageEntries = pages.map((page) => ({ id: page.id, url: page.url, ...capturesOf(historyOf(page.url), null, versionsOf(page.url, null)), tags: tagsOf(tags, 'page', page.id) }));
+          const queryEntries = searches.map(({ id, params }) => ({ id, params, url: params.url, ...capturesOf(historyOf(params.url), canonicalJson(params), versionsOf(params.url, canonicalJson(params))), tags: tagsOf(tags, 'search', id) }));
           const competitors: ProjectCompetitor[] = [];
           for (const competitor of await store.competitors(projectId)) if (storedDomain(competitor.domain) !== null) competitors.push({ id: competitor.id, domain: competitor.domain });
           const [summary] = await summaries([project]);

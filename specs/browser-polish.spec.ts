@@ -281,7 +281,8 @@ export function clearHistoryRangeMessage(range: HistoryClearRange): string {
  * The History view's project filter: every visit, or only visits whose URL (without its fragment) is
  * a live page of that live project (Unfiled included: it can hold pages) (`history.list`'s `projectId`). Each listed visit carries
  * `changeCount`: how many times frost recorded the page changing, summed over its capture lanes
- * (`ci_versions` stored at that URL, less one per lane); `0` when never captured or never changed.
+ * (`ci_versions` stored at that URL, less one per lane); `0` when never captured or never changed; and
+ * `versionCount`: how many versions of the page are stored (`0`: never captured).
  */
 export const HISTORY_ALL_PAGES_LABEL = 'All pages' as const;
 export const HISTORY_PROJECT_FILTER_LABEL = 'Show pages from' as const;

@@ -141,7 +141,7 @@ describe('projects service', () => {
     const { service } = setup();
     // Unfiled is there from the start, first.
     const first = ProjectsAnswerSchema.parse(await service.list());
-    expect(first.projects).toEqual([{ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 0, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false }]);
+    expect(first.projects).toEqual([{ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 0, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0 }]);
     const made = CreateProjectAnswerSchema.parse(await service.create('  Coffee guides  '));
     expect(made).toMatchObject({ status: 'created', project: { name: 'Coffee guides', unfiled: false, renderProfile: null } });
     const id = made.status === 'created' ? made.project.id : '';
@@ -185,7 +185,10 @@ describe('projects service', () => {
     expect(await service.addQuery(id, { ...SEARCH, query: '  padded  ' })).toEqual({ status: 'refused', reason: 'invalid-query' });
     const detail = ProjectDetailSchema.parse(await service.get(id))!;
     expect(detail.pages.map((p) => p.url)).toEqual([A, B, 'https://example.com/c?x=1']);
-    expect(detail.queries).toEqual([{ id: query.status === 'added' ? query.query.id : '', params: PARAMS, url: PARAMS.url, lastCapturedAt: null, changeCount: null, tags: [] }]);
+    expect(detail.queries).toEqual([{ id: query.status === 'added' ? query.query.id : '', params: PARAMS, url: PARAMS.url, lastCapturedAt: null, changeCount: null, versionCount: 0, tags: [] }]);
+    // What the project list says it holds.
+    expect(detail.project).toMatchObject({ pageCount: 3, searchCount: 1 });
+    expect((await service.list()).projects.map((p) => [p.pageCount, p.searchCount])).toEqual([[0, 0], [3, 1]]);
     // Remove.
     expect(await service.removePage(id, detail.pages[0]!.id)).toEqual({ status: 'ok' });
     expect(await service.removePage(id, detail.pages[0]!.id)).toEqual({ status: 'refused', reason: 'not-found' });

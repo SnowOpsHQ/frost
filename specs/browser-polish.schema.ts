@@ -105,6 +105,12 @@ const JumpBackInVisitSchema = z.strictObject({
   auditSummary: PageAuditSummarySchema.optional(),
 });
 
+/** `history.list`'s answer: one page of visits, each with what frost stored about its page. */
+export const HistoryPageAnswerSchema = z.strictObject({
+  visits: z.array(JumpBackInVisitSchema.extend({ changeCount: z.int().nonnegative().optional(), versionCount: z.int().nonnegative().optional() })).max(HISTORY_PAGE_SIZE).readonly(),
+  next: z.strictObject({ lastVisitAt: z.int().nonnegative(), url: z.string() }).nullable(),
+});
+
 /** `history.jumpBackIn`'s answer: the new-tab page's tiles. */
 export const JumpBackInAnswerSchema = z.strictObject({ mostVisited: z.array(JumpBackInVisitSchema).readonly(), recent: z.array(JumpBackInVisitSchema).readonly() });
 

@@ -464,8 +464,16 @@ export type RankTableAnswer =
  * `rankings.series`: one search's points in the range (oldest first, at most
  * `RANK_LIMITS.maxPointsPerSeries`), `capped` as a table row's is: the store held more of its readings in
  * the range than it answered (past `maxPointsPerSeries`, or cut by the read's byte budget).
+ * `competitors`: the project's competitors, each with its position in the very readings of `points`
+ * (one per point, in their order; `null`: no position known in that reading).
  */
-export type RankSeriesAnswer = { readonly status: 'ok'; readonly searchKey: string; readonly points: readonly RankPoint[]; readonly capped: boolean } | RankingsRefused;
+export interface RankSeriesCompetitor {
+  readonly host: string;
+  readonly positions: readonly (number | null)[];
+}
+export type RankSeriesAnswer =
+  | { readonly status: 'ok'; readonly searchKey: string; readonly points: readonly RankPoint[]; readonly capped: boolean; readonly competitors: readonly RankSeriesCompetitor[] }
+  | RankingsRefused;
 
 /** One reading of a search, as the Compare view's date picker lists it. */
 export interface ReadingDate {

@@ -180,11 +180,13 @@ export const ProjectSummarySchema = z.strictObject({
   cadence: z.enum(CAPTURE_CADENCES),
   autoCapture: z.boolean(),
   due: z.boolean(),
+  pageCount: count,
+  searchCount: count,
 }) satisfies z.ZodType<ProjectSummary>;
 
 export const ProjectsAnswerSchema = z.strictObject({ projects: z.array(ProjectSummarySchema).max(MAX_PROJECTS + 1) }) satisfies z.ZodType<ProjectsAnswer>;
 
-const captures = { lastCapturedAt: count.nullable(), changeCount: count.nullable() };
+const captures = { lastCapturedAt: count.nullable(), changeCount: count.nullable(), versionCount: count };
 export const ProjectDetailSchema = z
   .strictObject({
     project: ProjectSummarySchema,

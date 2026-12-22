@@ -370,8 +370,8 @@ describe('project workspace', () => {
     expect(list.projects.find((p) => p.id === tea)?.createdAt).toBe((await t.repo.project(tea))?.createdAt);
     // The forPage and get summaries say the same.
     await pageOf(t, coffee, 'https://tea-shop.com/b');
-    expect((await t.projects.forPage('https://tea-shop.com/b')).projects).toEqual([list.projects.find((p) => p.id === coffee)]);
-    expect((await t.projects.get(coffee))?.project).toEqual(list.projects.find((p) => p.id === coffee));
+    expect((await t.projects.forPage('https://tea-shop.com/b')).projects).toEqual([{ ...list.projects.find((p) => p.id === coffee), pageCount: 1 }]);
+    expect((await t.projects.get(coffee))?.project).toEqual({ ...list.projects.find((p) => p.id === coffee), pageCount: 1 });
     // Unfiled first, favorites next, then each sort.
     expect(sortProjects(list.projects, 'name').map((p) => p.name)).toEqual(['Unfiled', 'Coffee', 'herbs', 'tea']);
     expect(sortProjects(list.projects, 'last-captured').map((p) => p.name)).toEqual(['Unfiled', 'Coffee', 'herbs', 'tea']);

@@ -196,7 +196,9 @@ Spec: `rankings.spec.ts` (`RANKINGS_REFUSALS`, `RankTableAnswer`, `RankSeriesAns
   Copy CSV and Save CSV… take the table from the same read. `series` reads at most
   `maxPointsPerSeries` readings of its search in the range, and is `capped` as a row is: the store
   held more of them in the range (`countReadings`) than it answered (past `maxPointsPerSeries`, or cut
-  by the read's byte budget, `MAX_READING_BYTES_PER_READ`). `readingDates` reads ids, times and
+  by the read's byte budget, `MAX_READING_BYTES_PER_READ`). It also answers each competitor's position
+  in those same readings (`competitors`, one position per point; `null` when the reading does not say
+  one): the readings Compare uses, read once, no other source. `readingDates` reads ids, times and
   statuses only (the repository's `readingDates`; no reading JSON), at most `MAX_READING_DATES`, so it
   may list a reading whose JSON is tampered: `compare` refuses that one.
 - **Older key versions.** Every read takes a search's stored keys from `readingSearches`: its own,
@@ -371,6 +373,8 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
 - **Scenario: rank-series-says-when-capped** — `series` of a search with more readings in the range than
   it answered (past `maxPointsPerSeries`, or a read cut by its byte budget) is `capped`; one answered
   whole is not; the series view shows the capped hint. (`rankings.test.ts`, `rankings-components.test.ts`)
+- **Scenario: rank-series-carries-competitors** — each competitor's positions line up with the points,
+  `null` where a reading has none for it; a project without competitors answers none. (`rankings.test.ts`)
 - **Scenario: rank-table-read-is-bounded** — the points reads ask for no more than what is left of the
   byte budget and load no more than it; once it is spent the later rows keep their latest, get no
   points beyond their newest readings and are `capped`. (`rankings.test.ts`)

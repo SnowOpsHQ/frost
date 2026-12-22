@@ -117,7 +117,8 @@ path of `specs/capture-db.spec.ts` (caps `MAX_PROJECTS`, `MAX_PROJECT_PAGES`, `M
 ## Favorites and sort
 - `projects.setFavorite` stars a project (Unfiled too); `ProjectSummary.favorite`. The summary also has
   `site`, `createdAt` and `lastCapturedAt` (the newest capture filed in it, of any source: one grouped
-  read for the whole list, `projectsLastCapturedAt`).
+  read for the whole list, `projectsLastCapturedAt`), and `pageCount` and `searchCount` (its live pages
+  and saved searches: one grouped read, `projectEntryCounts`).
 - The list sorts in the chrome (view state, not persisted): `sortProjects(projects, sort)` with
   `PROJECT_SORTS` (`name` A–Z; `last-captured` newest `lastCapturedAt` first, never captured last; `created`
   newest first): Unfiled first, then favorites, then the rest, each part by the sort, ties by name.

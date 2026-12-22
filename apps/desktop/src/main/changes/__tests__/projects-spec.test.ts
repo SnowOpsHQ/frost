@@ -172,6 +172,8 @@ describe('projects spec', () => {
       cadence: 'off',
       autoCapture: false,
       due: false,
+      pageCount: 0,
+      searchCount: 0,
       ...changes,
     });
     const list = [

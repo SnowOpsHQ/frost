@@ -71,7 +71,7 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
 Spec: `HISTORY_RETENTIONS`, `DEFAULT_HISTORY_RETENTION`, `HISTORY_RETENTION_SETTING_KEY`,
 `HISTORY_KEEP_PROJECT_PAGES_KEY`, `HISTORY_CLEAR_RANGES`, `CLEAR_HISTORY_RANGE`,
 `HistoryRetentionSettingsSchema`, `HistoryClearRangeInputSchema`, `history.list`'s `projectId` and each
-visit's `changeCount`. No migration: `app_settings` holds the two settings; project pages and versions
+visit's `changeCount` and `versionCount`. No migration: `app_settings` holds the two settings; project pages and versions
 are read from `ci_project_pages` / `ci_versions` in the same database file.
 - **Scenario: prune-keeps-project-pages** (`packages/db/src/__tests__/history.test.ts`) — pruning
   before a cut-off removes older visit rows only; with "Keep visits to project pages" a visit to a
@@ -81,7 +81,8 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
 - **Scenario: project-filter** — `projectId` lists only visits to that project's live pages (Unfiled
   included; fragment ignored), keeping the newest-first keyset; an unknown project lists nothing.
 - **Scenario: change-count-from-versions** — each listed visit's `changeCount` is its page's versions
-  less one per capture lane (`0` when never captured); the settings read back as stored, tampered
+  less one per capture lane (`0` when never captured) and its `versionCount` those versions, both beside
+  the page's audit summary when it has one; the settings read back as stored, tampered
   values as their defaults.
 - **Scenario: retention-applied-at-start-and-daily** (`main/browser/__tests__/browser-polish.test.ts`)
   — main prunes at start with the stored retention and keep-project-pages choice, then once a day

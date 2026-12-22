@@ -154,6 +154,7 @@ describe('cadence: a due notice only', () => {
       // Unfiled's row says daily (tampered): Unfiled is never due.
       projectWorkspaces: async () => [workspace(UNFILED_PROJECT_ID, 'daily'), workspace(P1, 'daily')],
       projectsLastCapturedAt: async () => new Map<string, number>(),
+      projectEntryCounts: async () => new Map(),
       lastProjectRunAt: async (id: string) => (id === P1 ? T0 - DAY * 3 : null),
       setProjectAutoCapture,
     } as unknown as ChangeIntelRepository;

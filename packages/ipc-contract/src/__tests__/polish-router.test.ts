@@ -9,11 +9,12 @@ import { FIND_TEXT_MAX_CHARS, HISTORY_PAGE_SIZE, HISTORY_QUERY_MAX_CHARS } from 
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { APP_ORIGIN } from '@app/specs/security-policy.spec';
-import { appRouter, createSenderPolicy, type FindService, type HistoryService, type IpcContext, type SettingsService } from '../index';
+import { appRouter, createSenderPolicy, type FindService, type HistoryPageAnswer, type HistoryService, type IpcContext, type SettingsService } from '../index';
 
 const WINDOW_ID = 7;
 const PAGE = 'https://example.com/a';
 const VISIT = { url: PAGE, title: 'A', visitCount: 2, lastVisitAt: 5 };
+const LISTED = { ...VISIT, changeCount: 0, versionCount: 0 };
 const PROJECT = '0190ab12-3456-7abc-8def-0123456789ab';
 
 function fakes() {
@@ -24,7 +25,7 @@ function fakes() {
     close: vi.fn((tabId: number) => tabId === 1),
   } satisfies FindService;
   const history = {
-    list: vi.fn(async (_query: string, _after: unknown, _limit?: number) => ({ visits: [VISIT], next: null })),
+    list: vi.fn(async (_query: string, _after: unknown, _limit?: number): Promise<HistoryPageAnswer> => ({ visits: [LISTED], next: null })),
     jumpBackIn: vi.fn(async () => ({ mostVisited: [VISIT], recent: [] })),
     remove: vi.fn(async (_url: string) => true),
     clearAll: vi.fn(async () => true),
@@ -192,14 +193,19 @@ describe('browser polish router', () => {
     await expect(call('find.step', { tabId: 1, forward: false })).resolves.toBe(true);
     expect(all.find.step).toHaveBeenCalledWith(1, false);
     await expect(call('find.close', { tabId: 1 })).resolves.toBe(true);
-    await expect(call('history.list', { query: 'tea', after: { lastVisitAt: 3, url: PAGE }, limit: 5 })).resolves.toEqual({ visits: [VISIT], next: null });
+    await expect(call('history.list', { query: 'tea', after: { lastVisitAt: 3, url: PAGE }, limit: 5 })).resolves.toEqual({ visits: [LISTED], next: null });
     expect(all.history.list).toHaveBeenCalledWith('tea', { lastVisitAt: 3, url: PAGE }, 5);
     await expect(call('history.jumpBackIn')).resolves.toEqual({ mostVisited: [VISIT], recent: [] });
     // audit-summary-on-the-wire
     const audited = { ...VISIT, auditSummary: { toFix: 3, counts: { error: 1, warning: 2, info: 4 }, worst: 'error' as const, auditedAt: 5 } };
     all.history.jumpBackIn.mockResolvedValueOnce({ mostVisited: [audited], recent: [] });
     await expect(call('history.jumpBackIn')).resolves.toEqual({ mostVisited: [audited], recent: [] });
+    const listed = { ...audited, changeCount: 2, versionCount: 3 };
+    all.history.list.mockResolvedValueOnce({ visits: [listed], next: { lastVisitAt: 5, url: PAGE } });
+    await expect(call('history.list', { query: '', after: null })).resolves.toEqual({ visits: [listed], next: { lastVisitAt: 5, url: PAGE } });
     for (const bad of [{ ...audited.auditSummary, title: 'Tea' }, { ...audited.auditSummary, counts: { error: -1, warning: 2, info: 4 } }]) {
+      all.history.list.mockResolvedValueOnce({ visits: [{ ...listed, auditSummary: bad }], next: null });
+      await expect(call('history.list', { query: '', after: null })).rejects.toThrow();
       const visit = { ...VISIT, auditSummary: bad };
       all.history.jumpBackIn.mockResolvedValueOnce({ mostVisited: [visit], recent: [] });
       await expect(call('history.jumpBackIn')).rejects.toThrow();
@@ -220,7 +226,7 @@ describe('browser polish router', () => {
     const all = fakes();
     const call = (path: string, input?: unknown) => procedure(ctxFor(all), path)(input);
     // The project filter reaches the service; without one, the call is as before.
-    await expect(call('history.list', { query: '', after: null, projectId: PROJECT })).resolves.toEqual({ visits: [VISIT], next: null });
+    await expect(call('history.list', { query: '', after: null, projectId: PROJECT })).resolves.toEqual({ visits: [LISTED], next: null });
     expect(all.history.list).toHaveBeenLastCalledWith('', null, undefined, PROJECT);
     await call('history.list', { query: '', after: null });
     expect(all.history.list).toHaveBeenLastCalledWith('', null, undefined);

@@ -293,13 +293,13 @@ describe('history retention and projects', () => {
     for (const at of [4, 5]) version('https://site.example/changed', 'lane-b', at);
     version('https://site.example/once', 'lane-c', 1);
     const { visits } = await history.list({ query: '', after: null });
-    expect(visits.map((v) => [v.url, v.changeCount])).toEqual([
-      ['https://site.example/changed#frag', 3],
-      ['https://site.example/once', 0],
-      ['https://site.example/never', 0],
+    expect(visits.map((v) => [v.url, v.changeCount, v.versionCount])).toEqual([
+      ['https://site.example/changed#frag', 3, 5],
+      ['https://site.example/once', 0, 1],
+      ['https://site.example/never', 0, 0],
     ]);
     // The new-tab page's tiles carry none.
-    expect((await history.jumpBackIn()).mostVisited.every((v) => v.changeCount === undefined)).toBe(true);
+    expect((await history.jumpBackIn()).mostVisited.every((v) => v.changeCount === undefined && v.versionCount === undefined)).toBe(true);
 
     // The two settings: defaults, a round trip, refusals, tampered rows as the defaults.
     const settings = createSettingsRepository(createDrizzle(raw));
