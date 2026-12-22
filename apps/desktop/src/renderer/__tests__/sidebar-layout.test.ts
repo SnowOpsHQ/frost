@@ -68,6 +68,13 @@ test('page-start-follows-the-seo-sheet', () => {
   expect(start()).toBe(`${pageStart(SIDEBAR_PANEL_WIDTH)}px`);
   act(() => void layout.resize('sidebar', S.min, false));
   expect(start()).toBe(`${pageStart(S.min)}px`);
+  // Drawn narrower than its minimum, the page starts where the sheet ends; drawn at its width, or late, as given.
+  act(() => layout.setDrawn(SIDEBAR_RAIL_WIDTH + WORKSPACE_GAP.px + 233.5));
+  expect(start()).toBe(`${pageStart(233.5)}px`);
+  act(() => layout.setDrawn(SIDEBAR_RAIL_WIDTH + WORKSPACE_GAP.px + S.min + 40));
+  expect(start()).toBe(`${pageStart(S.min)}px`);
+  act(() => layout.setDrawn(0));
+  expect(start()).toBe(`${pageStart(S.min)}px`);
   act(() => layout.setOpen('sidebar', false));
   expect(start()).toBe('');
   act(() => root.unmount());
