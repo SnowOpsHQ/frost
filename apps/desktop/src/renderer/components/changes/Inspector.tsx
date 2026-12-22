@@ -8,6 +8,7 @@ import {
   INSPECTOR_SEARCH_LIMITS,
   INSPECTOR_SOURCE_NOTES,
   INSPECTOR_SOURCE_VIEW,
+  type InspectorChild,
   type InspectorChildrenAnswer,
   type InspectorCopySourceAnswer,
   type InspectorNode,
@@ -34,6 +35,8 @@ import {
   rowLabel,
   rowMark,
   rowPreview,
+  sameElement,
+  sameRow,
   seoRows,
   setExpanded,
   extendWindow,
@@ -50,6 +53,7 @@ import {
   type Tree,
   type TreeEntry,
 } from '../../inspector-view';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { ipc } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { ChevronIcon, SearchIcon } from '../../icons';
@@ -143,11 +147,12 @@ function sourceMessage(answer: Exclude<InspectorSourceAnswer | InspectorCopySour
   if (answer.status === 'unavailable') return SERVED_UNAVAILABLE_MESSAGES[answer.reason].replace('{status}', answer.httpStatus === null ? '' : String(answer.httpStatus));
   return refusalText(answer.reason);
 }
-type Details = { readonly key: string } & ({ readonly status: 'loading' } | { readonly status: 'ready'; readonly node: InspectorNode } | { readonly status: 'refused'; readonly message: string });
+/** What is known of the row `key`: its element as it was read when the tree had `row` for it. */
+type Details = { readonly key: string; readonly row: InspectorChild } & ({ readonly status: 'loading' } | { readonly status: 'ready'; readonly node: InspectorNode } | { readonly status: 'refused'; readonly message: string });
 
 function Hint({ title, message, testId }: { readonly title: string; readonly message: string; readonly testId: string }) {
   return (
-    <div className="seo-hint changes-hint" data-testid={testId}>
+    <div className="seo-hint changes-hint" data-testid={testId} tabIndex={-1}>
       <span className="seo-hint-art" aria-hidden="true">
         <InspectorIcon className="panel-art" />
       </span>
@@ -157,10 +162,33 @@ function Hint({ title, message, testId }: { readonly title: string; readonly mes
   );
 }
 
+/** Where the focus of a control that went away goes, from what is left around it (`useFocusKept`). */
+function focusAfter(near: Element, panel: HTMLElement | null): HTMLElement | null | undefined {
+  const row = '[role="treeitem"][tabindex="0"]';
+  return (
+    // A row's: its nearest parent still listed, else the tree's tab stop; the details': the row they are of.
+    near.closest<HTMLElement>('[role="treeitem"]') ??
+    (near.closest('.inspector-tree, .inspector-selected') ? panel?.querySelector<HTMLElement>(row) : null) ??
+    near.closest<HTMLElement>('.inspector-source') ??
+    // A match's: the search it came from.
+    near.closest('.inspector')?.querySelector<HTMLElement>('.inspector-search-query') ??
+    panel?.querySelector<HTMLElement>('.inspector-pick, .changes-hint')
+  );
+}
+
 export function Inspector({ tab }: { readonly tab: TabState | undefined }) {
-  if (!canInspect(tab)) return <Hint testId="inspector-empty" title="No page yet" message={refusalText('no-page')} />;
-  // One panel per tab: another tab starts afresh (and the one left has its outlines cleared).
-  return <InspectorTab key={tab.id} tab={tab} />;
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusKept(panel, (near) => focusAfter(near, panel.current));
+  return (
+    <div ref={panel} className="inspector-panel">
+      {canInspect(tab) ? (
+        // One panel per tab: another tab starts afresh (and the one left has its outlines cleared).
+        <InspectorTab key={tab.id} tab={tab} />
+      ) : (
+        <Hint testId="inspector-empty" title="No page yet" message={refusalText('no-page')} />
+      )}
+    </div>
+  );
 }
 
 function InspectorTab({ tab }: { readonly tab: TabState }) {
@@ -171,21 +199,21 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const tokenRef = useRef<string | null>(null);
   /** Bumped by each read of the tree's top: an older read's answers are dropped. */
   const generation = useRef(0);
-  /** Bumped by each reveal, pick and read of the tree's top: a reveal under way stops. */
+  /** Bumped by each reveal, pick, read of the tree's top and choice in the tree or the search: a reveal under way stops. */
   const revealRun = useRef(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'refused'>('loading');
   const [message, setMessage] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState(ROOT_KEY);
   const [details, setDetails] = useState<Details | null>(null);
+  /** Bumped by each read of an element's details: only the last one is shown. */
+  const detailsRun = useRef(0);
   const [announce, setAnnounce] = useState('');
   const [outlined, setOutlined] = useState(false);
   const isPicking = usePicking(tabId);
   useSheetStatus(isPicking ? 'Picking an element' : status === 'ready' ? 'Connected to page' : status === 'loading' ? 'Reading page…' : 'Page unavailable');
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const pendingFocus = useRef<string | null>(null);
-  /** The row that has the focus (`null`: none). */
-  const focusedRow = useRef<string | null>(null);
   const pickRef = useRef<HTMLButtonElement | null>(null);
   /** The details' disclosures, as the reader left them. */
   const [shown, setShown] = useState<DetailsShown>({ attributes: false, styles: false });
@@ -197,6 +225,11 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const [searchMode, setSearchMode] = useState<InspectorSearchMode>('text');
   const [searchQuery, setSearchQuery] = useState('');
   const searchId = useRef(0);
+  /** Forgets the search's matches, and one under way. */
+  const dropSearch = useCallback(() => {
+    searchId.current += 1;
+    setSearch(null);
+  }, []);
   const [search, setSearch] = useState<Search | null>(null);
   const [source, setSourceState] = useState<Source | null>(null);
   const sourceRef = useRef<Source | null>(null);
@@ -204,6 +237,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     sourceRef.current = next;
     setSourceState(next);
   }, []);
+  /** Bumped by each read of a source: an older one's answer is dropped. */
+  const sourceRun = useRef(0);
   /** The source view a pending read is for (`null`: none): a read again is dropped once another view shows. */
   const pendingRead = useRef<InspectorSourceKind | null>(null);
 
@@ -259,11 +294,12 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         // The same document: the tree stays as it is, with the top read again.
         commit(mergeChildren(treeRef.current, answer));
         setStatus('ready');
+        setReadAgain((n) => n + 1);
         return;
       }
       tokenRef.current = answer.docToken;
       setToken(answer.docToken);
-      setSearch(null);
+      dropSearch();
       commit(mergeChildren(new Map(), answer));
       setFocusKey(ROOT_KEY);
       setDetails(null);
@@ -271,14 +307,15 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
       setNote(staleNote);
       setStatus('ready');
     },
-    [tabId, commit, outline],
+    [tabId, commit, outline, dropSearch],
   );
 
   // A new document, or a new URL in the same one, reads the top of the tree again. Loading is not
-  // waited for: a page that never stops loading still shows its tree.
+  // waited for: a page that never stops loading still shows its tree. The last one's matches go at once.
   useEffect(() => {
+    dropSearch();
     void load(tokenRef.current !== null);
-  }, [tab.documentSeq, tab.url, load]);
+  }, [tab.documentSeq, tab.url, load, dropSearch]);
 
   // Leaving the tab (or closing the panel) ends a pick and takes every outline off its page.
   useEffect(
@@ -320,6 +357,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const collapse = (key: string): void => commit(setExpanded(treeRef.current, key, false));
   /** Reads the node's next children; focus moves to the first of them (from the keyboard, or when "Show more" goes). */
   const showMore = async (key: string): Promise<void> => {
+    revealRun.current += 1;
     const entry = treeRef.current.get(key);
     if (!entry || !entry.more) return;
     const from = entry.kids?.length ?? 0;
@@ -328,38 +366,54 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     const next = mergeChildren(treeRef.current, answer);
     commit(next);
     const first = next.get(key)?.kids?.[from];
-    if (first !== undefined && (focusKey === moreKey(key) || document.activeElement === rowRefs.current.get(moreKey(key)))) {
+    const more = rowRefs.current.get(moreKey(key));
+    if (first !== undefined && more !== undefined && document.activeElement === more) {
       pendingFocus.current = first;
       setFocusKey(first);
     }
   };
 
-  const select = async (key: string): Promise<void> => {
+  /** Reads the details of the row `key`; `keep`: they are of the element shown, so what is known of it stays until they arrive. */
+  const readDetails = async (key: string, keep: boolean): Promise<void> => {
     const entry = treeRef.current.get(key);
     const token = tokenRef.current;
     if (!entry || token === null) return;
-    setFocusKey(key);
-    setDetails({ key, status: 'loading' });
-    const run = generation.current;
-    const answer = await ipc.inspector.node.query({ tabId, path: entry.path, tag: entry.row.tag, docToken: token }).catch(() => null);
-    if (run !== generation.current) return;
+    const { path, row } = entry;
+    const run = ++detailsRun.current;
+    setDetails((current) => (keep && current?.key === key ? { ...current, row } : { key, row, status: 'loading' }));
+    const answer = await ipc.inspector.node.query({ tabId, path, tag: row.tag, docToken: token }).catch(() => null);
+    if (run !== detailsRun.current || token !== tokenRef.current) return;
     if (answer !== null && answer.status === 'refused' && answer.reason === 'stale') {
       void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
       return void load(false, refusalText('stale'));
     }
-    setDetails((current) => (current?.key !== key ? current : answer === null || answer.status === 'refused' ? { key, status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) } : { key, status: 'ready', node: answer.node }));
+    setDetails(answer === null || answer.status === 'refused' ? { key, row, status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) } : { key, row, status: 'ready', node: answer.node });
+  };
+  const select = (key: string): Promise<void> => {
+    setFocusKey(key);
+    return readDetails(key, false);
+  };
+  /** The user's own choice of a row: a reveal still on its way to another one stops. */
+  const choose = (key: string): void => {
+    revealRun.current += 1;
+    void select(key);
   };
 
-  /** Opens the tree down to `path` (at most `MAX_REVEAL_PAGES` pages of children in all), then selects it; a new pick or read stops it. */
+  /**
+   * Opens the tree down to `path` (at most `MAX_REVEAL_PAGES` pages of children in all), then selects it; a new
+   * pick, read or choice stops it. The focus goes with it unless the user has moved it meanwhile.
+   */
   const reveal = async (path: NodePath): Promise<void> => {
     const run = ++revealRun.current;
+    const from = document.activeElement;
     let pages = 0;
     for (const prefix of pathsToReveal(path)) {
       const key = pathKey(prefix);
       const target = pathKey(path.slice(0, prefix.length + 1));
       while (!treeRef.current.get(key)?.kidSet?.has(target)) {
         const entry = treeRef.current.get(key);
-        if (!entry || (entry.kids !== null && !entry.more) || pages >= MAX_REVEAL_PAGES) return;
+        if (!entry || (entry.kids !== null && !entry.more)) return setAnnounce(refusalText('not-found'));
+        if (pages >= MAX_REVEAL_PAGES) return;
         pages += 1;
         const answer = await readChildren(entry, entry.kids?.length ?? 0);
         if (!answer || run !== revealRun.current) return;
@@ -369,7 +423,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     }
     if (run !== revealRun.current) return;
     const key = pathKey(path);
-    pendingFocus.current = key;
+    const now = document.activeElement;
+    if (now === from || now === null || now === document.body) pendingFocus.current = key;
     await select(key);
   };
 
@@ -378,11 +433,12 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   onPicked.current = (answer) => {
     setAnnounce(pickOutcomeText(answer));
     if (answer === null || answer.status === 'refused') {
-      if (answer?.status === 'refused' && answer.reason === 'stale') void load(false, refusalText('stale'));
+      // The document it was for may be gone already, and the one shown now read: then that one stays.
+      if (answer?.status === 'refused' && answer.reason === 'stale') void load(true);
       return;
     }
     void (async () => {
-      if (answer.docToken !== tokenRef.current) await load(false, tokenRef.current === null ? null : refusalText('stale'));
+      if (answer.docToken !== tokenRef.current) await load(true);
       if (answer.docToken !== tokenRef.current) return;
       setOutlined(true);
       await reveal(answer.path);
@@ -411,6 +467,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     const docToken = tokenRef.current;
     const query = searchQuery.replace(CONTROL, ' ');
     if (docToken === null || query.trim() === '') return;
+    revealRun.current += 1;
     const id = ++searchId.current;
     setSearch({ status: 'loading' });
     const answer = await ipc.inspector.search.query({ tabId, docToken, mode: searchMode, query }).catch(() => null);
@@ -428,8 +485,9 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
       const docToken = tokenRef.current;
       if (docToken === null) return;
       if (tries === 0) setSource({ kind, token: docToken, status: 'loading' });
+      const run = ++sourceRun.current;
       const answer = await ipc.inspector.source.query({ tabId, docToken, kind }).catch(() => null);
-      if (tokenRef.current !== docToken) return;
+      if (tokenRef.current !== docToken || run !== sourceRun.current) return;
       if (answer?.status === 'refused' && answer.reason === 'stale') {
         void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
         return void load(false, refusalText('stale'));
@@ -444,7 +502,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
       setSource(next);
       if (next.status === 'pending' && tries < PENDING_RETRIES)
         setTimeout(() => {
-          if (pendingRead.current === kind && tokenRef.current === docToken && sourceRef.current?.status === 'pending') void readSource(kind, tries + 1);
+          if (run === sourceRun.current && pendingRead.current === kind && tokenRef.current === docToken && sourceRef.current?.status === 'pending') void readSource(kind, tries + 1);
         }, PENDING_RETRY_MS);
     },
     [tabId, load, setSource],
@@ -465,15 +523,20 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const rows = useMemo(() => visibleRows(tree), [tree]);
   const tabKey = tabStop(rows, focusKey);
 
-  // The focused row gone (its element left the page, the tree was read afresh): the focus it had goes to
-  // its nearest parent still listed, or to Pick element with no tree at all.
+  // The details are of the element its row names now: a row that went takes them with it, one read differently has
+  // them read again, and so has the top read again (`readAgain`: the page has moved on).
+  const [readAgain, setReadAgain] = useState(0);
+  const readFor = useRef(readAgain);
   useLayoutEffect(() => {
-    const key = focusedRow.current;
-    if (key === null || rowRefs.current.has(key)) return;
-    focusedRow.current = null;
-    if (document.activeElement !== null && document.activeElement !== document.body) return;
-    (rowRefs.current.get(tabStop(rows, key)) ?? pickRef.current)?.focus();
-  }, [rows, status]);
+    const again = readFor.current !== readAgain;
+    readFor.current = readAgain;
+    if (details === null) return;
+    const row = tree.get(details.key)?.row;
+    if (row === undefined) {
+      detailsRun.current += 1;
+      setDetails(null);
+    } else if (again || (row !== details.row && !sameRow(row, details.row))) void readDetails(details.key, sameElement(row, details.row));
+  }, [tree, details, readAgain]);
 
   // The hovered row gone (closed, read again, the tree replaced): its outline goes too.
   useEffect(() => {
@@ -497,13 +560,14 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     const action = treeKeyAction(event.key, rows, tabKey);
     if (action === null) return;
     event.preventDefault();
+    revealRun.current += 1;
     if (action.type === 'focus') {
       setFocusKey(action.key);
       rowRefs.current.get(action.key)?.focus();
     } else if (action.type === 'expand') void expand(action.key);
     else if (action.type === 'collapse') collapse(action.key);
     else if (action.type === 'more') void showMore(action.key);
-    else void select(action.key);
+    else choose(action.key);
   };
 
   /** One ref callback per row key (stable, so React calls it only when the row mounts or unmounts). */
@@ -551,17 +615,15 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         ref={refFor(key)}
         onFocus={(event) => {
           if (event.target !== event.currentTarget) return;
-          focusedRow.current = key;
           setFocusKey(key);
           outline(key);
         }}
         onBlur={(event) => {
           if (event.target !== event.currentTarget) return;
-          focusedRow.current = null;
           outline(null);
         }}
       >
-        <span className="inspector-row" data-selected={details?.key === key} onClick={() => void select(key)} onMouseEnter={() => outline(key)} onMouseLeave={() => outline(null)}>
+        <span className="inspector-row" data-selected={details?.key === key} onClick={() => choose(key)} onMouseEnter={() => outline(key)} onMouseLeave={() => outline(null)}>
           <span
             className="inspector-twisty"
             data-open={expanded}
@@ -570,6 +632,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
             data-testid="inspector-twisty"
             onClick={(event) => {
               event.stopPropagation();
+              revealRun.current += 1;
               if (expandable) void (expanded ? collapse(key) : expand(key));
             }}
           >
@@ -601,11 +664,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
                 ref={refFor(more)}
                 onFocus={(event) => {
                   if (event.target !== event.currentTarget) return;
-                  focusedRow.current = more;
                   setFocusKey(more);
-                }}
-                onBlur={() => {
-                  focusedRow.current = null;
                 }}
                 onClick={() => void showMore(key)}
               >
@@ -711,8 +770,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
               data-testid="inspector-search-query"
               value={searchQuery}
               onChange={(event) => {
-                searchId.current++;
-                setSearch(null);
+                revealRun.current += 1;
+                dropSearch();
                 setSearchQuery(event.target.value);
               }}
             />
@@ -722,8 +781,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
               data-testid="inspector-search-mode"
               value={searchMode}
               onChange={(event) => {
-                searchId.current++;
-                setSearch(null);
+                revealRun.current += 1;
+                dropSearch();
                 setSearchMode(event.target.value === 'selector' ? 'selector' : 'text');
               }}
             >
@@ -781,8 +840,8 @@ function SearchResults({ search, onChoose }: { readonly search: Search | null; r
   return (
     <>
       <p className="changes-note inspector-search-said" role="status" data-testid="inspector-search-status">
-        {search.matches.length === 0 ? INSPECTOR_LABELS.searchNone : `${search.matches.length} ${search.matches.length === 1 ? 'match' : 'matches'}`}
-        {search.more ? ` · ${INSPECTOR_LABELS.searchMore}` : ''}
+        {search.matches.length === 0 ? (search.more ? INSPECTOR_LABELS.searchNoneInPart : INSPECTOR_LABELS.searchNone) : `${search.matches.length} ${search.matches.length === 1 ? 'match' : 'matches'}`}
+        {search.more && search.matches.length > 0 ? ` · ${INSPECTOR_LABELS.searchMore}` : ''}
       </p>
       {search.matches.length > 0 ? (
         <ul className="inspector-matches" aria-label={INSPECTOR_LABELS.searchResults} data-testid="inspector-search-results">
@@ -846,13 +905,13 @@ function SourceView({ tabId, kind, source, onReadAgain }: { readonly tabId: numb
   };
 
   return (
-    <section className="inspector-source" aria-label={kind === 'rendered' ? INSPECTOR_LABELS.viewRendered : INSPECTOR_LABELS.viewServed} data-testid="inspector-source" data-kind={kind} data-state={source?.status ?? 'loading'}>
+    <section className="inspector-source" aria-label={kind === 'rendered' ? INSPECTOR_LABELS.viewRendered : INSPECTOR_LABELS.viewServed} data-testid="inspector-source" tabIndex={-1} data-kind={kind} data-state={source?.status ?? 'loading'}>
       <p className="changes-note">{INSPECTOR_SOURCE_NOTES[kind]}</p>
       <div className="inspector-source-actions">
-        <button type="button" className="seo-action" data-testid="inspector-copy-source" disabled={source?.status !== 'ok'} onClick={() => void copy()}>
+        <button type="button" className="seo-action" data-testid="inspector-copy-source" aria-disabled={source?.status !== 'ok'} onClick={() => void copy()}>
           {INSPECTOR_LABELS.copySource}
         </button>
-        <button type="button" className="seo-action" data-testid="inspector-read-source" disabled={source?.status === 'loading'} onClick={onReadAgain}>
+        <button type="button" className="seo-action" data-testid="inspector-read-source" aria-disabled={source?.status === 'loading'} onClick={() => source?.status !== 'loading' && onReadAgain()}>
           {INSPECTOR_LABELS.readSource}
         </button>
       </div>
@@ -903,7 +962,7 @@ function SourceView({ tabId, kind, source, onReadAgain }: { readonly tabId: numb
               ↓
             </button>
             <span className="inspector-find-count" id={`${ids}-find-count`} data-testid="inspector-find-count">
-              {find.trim() === '' ? '' : matches.length === 0 ? INSPECTOR_LABELS.findNone : `${at === null ? 0 : Math.min(at, matches.length - 1) + 1} / ${matches.length}`}
+              {find.trim() === '' ? '' : matches.length === 0 ? (source.truncated || listing.cut ? INSPECTOR_LABELS.findNoneInPart : INSPECTOR_LABELS.findNone) : `${at === null ? 0 : Math.min(at, matches.length - 1) + 1} / ${matches.length}`}
             </span>
           </form>
           {source.truncated ? (

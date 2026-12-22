@@ -186,6 +186,8 @@ export const INSPECTOR_LABELS = {
   searchRun: 'Search',
   searchResults: 'Matching elements',
   searchNone: 'No element matches.',
+  /** The search stopped before it had read the whole page, with nothing found. */
+  searchNoneInPart: 'No element matches in the part of the page searched.',
   searchMore: 'Only the first matches are listed. Narrow the search to see the rest.',
   copySource: 'Copy source',
   sourceCopied: 'Source copied.',
@@ -194,6 +196,8 @@ export const INSPECTOR_LABELS = {
   findPrevious: 'Previous match',
   findNext: 'Next match',
   findNone: 'Not in this source.',
+  /** Of a source cut short. */
+  findNoneInPart: 'Not in the part shown here.',
   showMoreLines: 'Show more lines',
   showEarlierLines: 'Show earlier lines',
   sourceLines: 'Source lines',

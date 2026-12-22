@@ -75,7 +75,7 @@ test('inline-diffs-share-one-budget', () => {
   expect(cut.at(-1)).toBeNull();
   expect(segments.length).toBeLessThanOrEqual(D.maxInlineSegments);
   // The work is one budget too, and reading a text spends it.
-  const poor = inlineDiffs({ work: 30 });
+  const poor = inlineDiffs({ work: 20 });
   expect(poor.diff('one two', 'one six')).toEqual(inlineDiff('one two', 'one six'));
   expect(poor.diff('one two', 'one six')).toBeNull();
   // Sentences cut before count as well, and one that does not fit spends nothing.

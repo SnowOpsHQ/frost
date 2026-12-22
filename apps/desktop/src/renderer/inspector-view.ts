@@ -76,8 +76,11 @@ export function pathSteps(tree: Tree, path: NodePath): string[] {
 }
 
 /** Whether two rows name the same element as far as the tree can tell (its children read for one hold for the other). */
-const sameElement = (a: InspectorChild, b: InspectorChild): boolean =>
+export const sameElement = (a: InspectorChild, b: InspectorChild): boolean =>
   a.tag === b.tag && a.id === b.id && a.childElementCount === b.childElementCount && a.shadow === b.shadow && a.classes.length === b.classes.length && a.classes.every((name, i) => name === b.classes[i]);
+
+/** Whether two readings of a row say the same of it: its element, its text and what it says for search. */
+export const sameRow = (a: InspectorChild, b: InspectorChild): boolean => sameElement(a, b) && a.textPreview === b.textPreview && JSON.stringify(a.seo) === JSON.stringify(b.seo);
 
 /** `tree` without the entries under the `dropped` keys (their descendants: an entry's key is under each of its ancestors'). */
 function dropUnder(tree: Map<string, TreeEntry>, dropped: ReadonlySet<string>): void {

@@ -200,6 +200,39 @@ describe('tree and token', () => {
     expect(rows.children.map((child) => child.seo.links)).toEqual([4, null, null]);
   });
 
+  test('inspector-facts-come-from-whole-values', () => {
+    const L = INSPECTOR_LIMITS;
+    const space = (n: number) => ' '.repeat(n);
+    const p = page(`<main><a href="/x" rel="${space(292)}nofollowx">a</a><a href="/x" rel="${space(5_000)}NoFollow">b</a><a href="/x" rel="x-ugc ugc&#160;y sponsored-by">c</a>
+<img alt="${space(800)}logo" src="/${'d'.repeat(3_000)}/logo.png?${'q'.repeat(3_000)}"><img alt="${space(9_000)}"><p lang="${space(900)}de">${space(2_000)}Words</p><a href="/x" rel="${'noopener '.repeat(40)}nofollow">d</a></main>`);
+    const rows = InspectorChildrenAnswerSchema.parse(p.children([1, 0]));
+    if (rows.status !== 'ok') throw new Error('not ok');
+    const seo = rows.children.map((child) => child.seo);
+    // A word is in `rel` or it is not, wherever it stands: never one made by the cut, never one lost to it.
+    expect(seo.slice(0, 3).map((facts) => facts.link!.rel)).toEqual([[], ['nofollow'], []]);
+    expect(seo[6]!.link!.rel).toEqual(['nofollow']);
+    // Empty only when nothing is written, however far in it starts.
+    expect(seo[3]!.image).toEqual({ alt: 'logo', file: 'logo.png' });
+    expect(seo[4]!.image!.alt).toBe('');
+    expect(seo[5]!.lang).toBe('de');
+    expect(rows.children[5]!.textPreview).toBe('Words');
+    // The details say the same, and mark what is cut.
+    const of = (i: number) => {
+      const answer = InspectorNodeAnswerSchema.parse(p.node([1, 0, i]));
+      if (answer.status !== 'ok') throw new Error('not ok');
+      return answer.node.seo;
+    };
+    expect(of(0).link!.rel).toBe('nofollowx');
+    expect(of(1).link!.rel).toBe('NoFollow');
+    expect(of(3).image!.alt).toBe('logo');
+    expect(of(4).image!.alt).toBe('');
+    expect(of(6).link!.rel).toMatch(/^(noopener )+…$/);
+    const long = page(`<img alt="${'a'.repeat(900)}"><a href="/x" rel="${'r'.repeat(900)}">x</a>`);
+    const details = (i: number) => (InspectorNodeAnswerSchema.parse(long.node([1, i])) as { node: { seo: { image: { alt: string }; link: { rel: string } } } }).node.seo;
+    expect(details(0).image.alt).toBe(`${'a'.repeat(L.maxValueChars - 1)}…`);
+    expect(details(1).link.rel).toBe(`${'r'.repeat(L.maxValueChars - 1)}…`);
+  });
+
   test('inspector-stale-token', () => {
     const p = page();
     const other = 'f'.repeat(32);
@@ -564,6 +597,15 @@ describe('search and source', () => {
     // Another document's token.
     expect(search(p, 'text', 'hit', 'f'.repeat(32))).toEqual({ status: 'stale' });
     expect(source(p, 'f'.repeat(32))).toEqual({ status: 'stale' });
+  });
+
+  test('search-says-what-it-did-not-read', () => {
+    const p = page(`<p>${'x'.repeat(9_000)} needle</p><p>pin</p>`);
+    const search = (query: string) => InspectorSearchAnswerSchema.parse(p.call({ op: 'search', token: p.token(), mode: 'text', query }));
+    // The end of a long text was not read: nothing found is not "nowhere on the page".
+    expect(search('needle')).toMatchObject({ status: 'ok', matches: [], more: true });
+    const short = page('<p>pin</p>');
+    expect(InspectorSearchAnswerSchema.parse(short.call({ op: 'search', token: short.token(), mode: 'text', query: 'needle' }))).toMatchObject({ matches: [], more: false });
   });
 
   test('serialize-capped-and-truncated-flag', () => {

@@ -208,8 +208,13 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   };
   const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
   const clean = (s: string): string => s.replace(LONE, '�');
-  /** Whitespace runs collapsed to one space, trimmed, cut. */
-  const squash = (s: string, max: number): string => cut(clean(cut(s, max * 4)).replace(/\s+/g, ' ').trim(), max);
+  /** `s` from its first character that is not whitespace (`''`: it has none), so that what is cut from it is never only the space before it. */
+  const fromText = (s: string): string => {
+    const at = s.search(/\S/);
+    return at < 0 ? '' : at === 0 ? s : s.slice(at);
+  };
+  /** Whitespace runs collapsed to one space, trimmed, cut (`''` only of a text with nothing in it). */
+  const squash = (s: string, max: number): string => cut(clean(cut(fromText(s), max * 4)).replace(/\s+/g, ' ').trim(), max);
   const attr = (el: PageElement, name: string): string | null => {
     const value = el.getAttribute(name);
     return value === null ? null : String(value);
@@ -287,10 +292,15 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     let text = '';
     let seen = 0;
     const budget = L.maxTextPreviewChars * 4;
+    /** Pieces of `budget` characters still read for one that is not blank. */
+    let blank = 64;
     for (let node = el.firstChild; node !== null && seen < 256 && text.length < budget; node = node.nextSibling, seen++) {
       if (node.nodeType !== TEXT_NODE) continue;
       const data = node as PageText;
-      text += `${data.substringData(0, Math.min(data.length, budget - text.length))} `;
+      let at = 0;
+      let piece = fromText(data.substringData(0, budget));
+      while (text === '' && piece === '' && at + budget < data.length && --blank > 0) piece = fromText(data.substringData((at += budget), budget));
+      if (piece !== '' || text !== '') text += `${cut(piece, budget - text.length)} `;
     }
     return squash(text, L.maxTextPreviewChars);
   };
@@ -318,7 +328,9 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   const fileName = (el: PageElement): string => {
     const address = String(el.currentSrc || (attr(el, 'src') ?? '')).trim();
     if (/^data:/i.test(address)) return '';
-    const file = cut(address, L.maxUrlChars).replace(/[?#].*$/s, '').split('/').pop() ?? '';
+    const end = address.search(/[?#]/);
+    const path = end < 0 ? address : address.slice(0, end);
+    const file = cut(path.slice(path.lastIndexOf('/') + 1), L.maxUrlChars);
     let name = file;
     try {
       name = decodeURIComponent(file);
@@ -327,15 +339,17 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     }
     return squash(name, L.maxNameChars);
   };
+  /** Whether the space-separated list `s` holds the word `token` (a plain word), wherever in it: read whole, never from a cut copy. */
+  const hasToken = (s: string, token: string): boolean => new RegExp(`(?:^|[\\t\\n\\f\\r ])${token}(?![^\\t\\n\\f\\r ])`, 'i').test(s);
   /** What a row says for search: its own attributes, and a landmark's links. */
   const rowFacts = (el: PageElement) => {
     const tag = String(el.localName).toLowerCase();
     const alt = attr(el, 'alt');
     const lang = attr(el, 'lang');
-    const rel = cut(attr(el, 'rel') ?? '', L.maxValueChars).toLowerCase().split(/\s+/);
+    const rel = attr(el, 'rel') ?? '';
     return {
       headingLevel: /^h[1-6]$/.test(tag) ? Number(tag.slice(1)) : null,
-      link: isLink(el) ? { address: hasAddress(el), rel: L.linkRels.filter((name) => rel.includes(name)) } : null,
+      link: isLink(el) ? { address: hasAddress(el), rel: L.linkRels.filter((name) => hasToken(rel, name)) } : null,
       image: tag === 'img' ? { alt: alt === null ? null : squash(alt, L.maxTextPreviewChars), file: fileName(el) } : null,
       lang: lang === null ? null : squash(lang, L.maxNameChars),
       links: tag === 'header' || tag === 'nav' || tag === 'aside' || tag === 'footer' ? linksIn(el) : null,
@@ -413,7 +427,21 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     const computed = view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : null;
     const styles = L.computedStyleProps.map((name) => ({ name, value: cut(clean(computed ? String(computed.getPropertyValue(name)) : ''), L.maxValueChars) }));
     const tag = String(el.localName).toLowerCase();
-    const value = (s: string | null): string => cut(clean(s ?? ''), L.maxValueChars);
+    /** `s` as a value shown: from its first character on, and marked where it is cut. */
+    const value = (s: string | null): string => {
+      const text = clean(fromText(s ?? ''));
+      return text.length > L.maxValueChars ? `${cut(text, L.maxValueChars - 1)}…` : text;
+    };
+    /** `s`'s words with one space between them: a word that does not fit is left out whole, and the cut marked. */
+    const words = (s: string): string => {
+      let text = '';
+      for (const [word] of s.matchAll(/[^\t\n\f\r ]+/g)) {
+        const more = text === '' ? word : `${text} ${word}`;
+        if (more.length > L.maxValueChars - 2) return clean(text === '' ? `${cut(word, L.maxValueChars - 1)}…` : `${text} …`);
+        text = more;
+      }
+      return clean(text);
+    };
     const href = attr(el, 'href');
     const name = attr(el, 'name') ?? attr(el, 'property');
     const rel = attr(el, 'rel');
@@ -421,7 +449,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     for (let at: PageElement | null = el; at !== null && lang === null; at = at.parentElement) lang = attr(at, 'lang');
     const seo = {
       headingLevel: /^h[1-6]$/.test(tag) ? Number(tag.slice(1)) : null,
-      link: (tag === 'a' || tag === 'area') && href !== null ? { href: resolveUrl(href), rel: value(rel), target: value(attr(el, 'target')) } : null,
+      link: (tag === 'a' || tag === 'area') && href !== null ? { href: resolveUrl(href), rel: words(rel ?? ''), target: value(attr(el, 'target')) } : null,
       image:
         tag === 'img'
           ? {
@@ -432,7 +460,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
             }
           : null,
       meta: tag === 'meta' && name !== null ? { name: value(name), content: value(attr(el, 'content')) } : null,
-      linkRel: tag === 'link' && rel !== null ? { rel: value(rel), href: resolveUrl(href ?? '') } : null,
+      linkRel: tag === 'link' && rel !== null ? { rel: words(rel), href: resolveUrl(href ?? '') } : null,
       lang: lang === null ? null : value(lang),
     };
     return {
@@ -660,6 +688,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     walk: while (stack.length > 0) {
       const el = stack.pop()!;
       let own = '';
+      let short = false;
       const kids: PageElement[] = [];
       for (let node = el.firstChild; node !== null; node = node.nextSibling) {
         if (++visited > L.maxNodesVisited) {
@@ -669,12 +698,16 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
         }
         if (node.nodeType === ELEMENT_NODE) {
           if (node !== host) kids.push(node as PageElement);
-        } else if (node.nodeType === TEXT_NODE && own.length < textBudget) {
+        } else if (node.nodeType === TEXT_NODE) {
           const data = node as PageText;
-          own += data.substringData(0, Math.min(data.length, textBudget - own.length));
+          if (data.length > textBudget - own.length) short = true;
+          if (own.length < textBudget) own += data.substringData(0, Math.min(data.length, textBudget - own.length));
         }
       }
-      if (own !== '' && fold(own).includes(needle) && !add(el)) break;
+      const found = own !== '' && fold(own).includes(needle);
+      // A text read only in part may hold it further on.
+      if (short && !found) more = true;
+      if (found && !add(el)) break;
       for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]!);
     }
     return { status: 'ok', docToken: S.token, matches, more };

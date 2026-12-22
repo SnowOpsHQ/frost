@@ -3,6 +3,11 @@
    pick hint it shares with Changes, are in styles.css, which loads after this sheet: a rule that changes a
    shared control names two classes. Page text is inert; names and paths are monospaced. */
 
+/* Holds the panel whatever tab or page it shows, so focus lost inside it has somewhere to go. */
+.inspector-panel {
+  display: contents;
+}
+
 .inspector-bar {
   display: flex;
   flex-wrap: wrap;
