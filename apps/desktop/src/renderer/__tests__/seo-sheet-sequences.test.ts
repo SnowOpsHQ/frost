@@ -355,4 +355,26 @@ test('a-title-finding-opens-the-preview', async () => {
   expect(one('seo-panel').dataset.panel).toBe('content');
   expect(pressed()).toBe('Preview');
   expect(one('seo-content-snippet').hidden).toBe(false);
+  // For this visit, also over an audit; the reader's own choice is back the next time.
+  await show(PENDING);
+  await show(audited(2));
+  expect(pressed()).toBe('Preview');
+  await show(audited(2), 'overview');
+  await click(find('[data-testid="seo-rail-item"][data-panel="content"]'));
+  expect(pressed()).toBe('Readability');
+});
+
+test('a-finding-filters-images-for-that-visit', async () => {
+  const pressed = () => find('[data-testid="seo-images-filter"][aria-pressed="true"]').dataset.filter;
+  await show(audited(), 'overview');
+  const issue = find('[data-testid="seo-issue"][data-rule-id="images-missing-alt"]');
+  if (issue.dataset.open !== 'true') await click(issue.querySelector<HTMLElement>('[data-testid="seo-issue-toggle"]')!);
+  await click([...issue.querySelectorAll('button')].find((button) => button.textContent === 'Inspect images')!);
+  expect(pressed()).toBe('missing-alt');
+  await show(PENDING);
+  await show(audited(2));
+  expect(pressed()).toBe('missing-alt');
+  await show(audited(2), 'overview');
+  await show(audited(2), 'images');
+  expect(pressed()).toBe('all');
 });

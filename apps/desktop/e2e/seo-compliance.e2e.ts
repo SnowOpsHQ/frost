@@ -121,8 +121,8 @@ test('secure-page-is-clean-e2e', async () => {
   await expect(page.getByTestId('seo-security-signal-mixed')).toContainText('None: every subresource is https.');
   await expect(page.getByTestId('seo-mixed')).toHaveCount(0);
   await expect(page.getByTestId('seo-security-signal-https')).toHaveAttribute('data-tone', 'ok');
-  await expect(railItem('compliance')).toHaveAttribute('data-status', 'pass');
-  // Nothing ran the accessibility check on its own.
+  // Nothing ran the accessibility check on its own, so the panel's mark is no pass.
+  await expect(railItem('compliance')).toHaveAttribute('data-status', 'unchecked');
   await expect(a11yState()).toHaveAttribute('data-state', 'idle');
 });
 
@@ -192,7 +192,8 @@ test('mixed-content-upgraded-by-csp-e2e', async () => {
   ]);
   await expect(page.getByTestId('seo-mixed-note')).toContainText('upgrade-insecure-requests');
   await expect(page.getByTestId('seo-security-signal-mixed')).toHaveAttribute('data-tone', 'ok');
-  await expect(railItem('compliance')).toHaveAttribute('data-status', 'pass');
+  // Nothing to fix, and the accessibility check has not run.
+  await expect(railItem('compliance')).toHaveAttribute('data-status', 'unchecked');
 });
 
 test('accessibility-check-reports-violations-e2e', async () => {

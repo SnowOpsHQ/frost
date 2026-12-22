@@ -631,7 +631,8 @@ export function SeoSidebar({
   const documentKey = tab ? `${tab.id}:${tab.documentSeq}:${tab.url.split('#')[0]}` : null;
   const [route, setRoute] = useState<{ key: string; origin: SeoPanelId; source: string; scroll: number; destination: string; landed?: boolean } | null>(null);
   // What the reader opened in the sheet stays while this document shows, whatever takes the panel away.
-  const kept = useMemo(() => new Map<string, unknown>(), [documentKey]);
+  const chosen = useMemo(() => new Map<string, unknown>(), [documentKey]);
+  const kept = useMemo(() => ({ chosen, led: new Map<string, unknown>() }), [chosen, panel]);
   const body = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const addressButton = useRef<HTMLButtonElement>(null);

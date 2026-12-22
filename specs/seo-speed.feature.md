@@ -279,7 +279,7 @@ many visits on many devices), which can be very different. The panel says so und
   `pageshow`, a `visibilitychange` and a `pagehide` from its main world: LCP and FCP stay as they were.
 - **Scenario: background-tab-has-no-false-paint-metrics-e2e** — `/lcp` opened by a link in a
   background tab, shown seconds later: FCP, LCP and CLS say `LOADED_HIDDEN_HINT`, no paint finding
-  (live or in the audit: the rail dot stays green), TTFB measured.
+  (live or in the audit: no speed issue, and the rail's mark is "Not fully checked"), TTFB measured.
 - **Scenario: cls-flagged-e2e** — content pushed down after load: CLS above 0.1, flagged.
 - **Scenario: heavy-page-flagged-e2e** — over `REQUEST_COUNT_WARN` requests and
   `PAGE_WEIGHT_WARN_BYTES`, a blocking head script and uncompressed JavaScript are flagged; the rail

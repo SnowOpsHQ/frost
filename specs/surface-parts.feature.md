@@ -51,7 +51,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   of what it shows (a filter, a view, a device, a row, "Show all") stays as the reader left it while the document
   shows: over a new audit, whether its skeleton takes the panel away or not, over an audit that fails, and over a
   visit to another panel, also one that ends while an audit is on. Another document starts anew, also when it is
-  the same address loaded again and the panel never went away. A choice a new audit no longer has (a finding that
+  the same address loaded again and the panel never went away. Where a finding or another panel's button leads (a
+  filter, a view) shows for that visit, also over an audit, and does not replace the reader's own choice. A choice a new audit no longer has (a finding that
   is fixed, a block that is gone, "Broken only" without results) gives way to where the panel starts. Kept
   nowhere: menus (Search Console's dates), forms that take the focus as they open ("Edit search", "Track this
   search"), text typed to ask something, and the Inspector's tree and view, which read the live page afresh.
@@ -125,6 +126,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   every disclosure turned, every group's last choice taken and the filters typed in: the same after an audit, a
   rescoring without a skeleton, an audit that failed first, another panel and back, and back during an audit;
   as at the start after a reload, with a skeleton or without.
+- **Scenario: a-finding-filters-images-for-that-visit** (`seo-sheet-sequences.test.ts`) — "Inspect images" shows the
+  images without alt text, also after an audit; the next visit shows them all.
 - **Scenario: every-disclosure-is-kept** (`seo-sheet-sequences.test.ts`) — no plain `<details>` in the sheet's
   components but the listed menu.
 - **Scenario: scroll-outlives-an-audit** (`seo-sheet-sequences.test.ts`; e2e `seo-sidebar.e2e.ts`
