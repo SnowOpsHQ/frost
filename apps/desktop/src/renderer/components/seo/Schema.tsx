@@ -5,6 +5,7 @@ import { SCHEMA_PANEL_LIMITS, SCHEMA_PARSE_LIMITS, SCHEMA_SYNTAX_LABELS, SCHEMA_
 import { SEO_RULE_SPECS, SEO_SEVERITIES, type SeoSeverity } from '@app/specs/seo-rules.spec';
 import { ChevronIcon, CopyIcon, OpenTabIcon, RefIcon, SchemaArt } from '../../icons';
 import { actions } from '../../ipc';
+import { useFocusFallback } from '../../hooks/usePanelParts';
 import { choiceId, choiceOf, nodeIds, optionalProperties, outlineLimit, schemaOutline, schemaVerdict, worstLine, type OutlineNode, type SchemaChoice } from '../../schema-view';
 import { entityIndex, errorExcerpt, firstShown, formatCount, moreShown, openProblem, schemaTypeSummary, UNTYPED_LABEL } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
@@ -321,6 +322,8 @@ function Branch({ nodes, depth, ...outline }: OutlineProps & { readonly nodes: r
 }
 
 export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusFallback(panel);
   const [message, flash] = useFlash();
   const report = audit.schema;
   const { index, issues } = useMemo(() => {
@@ -382,7 +385,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const used = bySyntax.filter(([syntax, n]) => n > 0 || (syntax === 'json-ld' ? report.blockTotal : report.markup[syntax].total) > 0).map(([syntax]) => SCHEMA_SYNTAX_LABELS[syntax]);
   if (report.blockTotal === 0 && report.markup.microdata.total === 0 && report.markup.rdfa.total === 0) {
     return (
-      <div className="seo-schema" data-testid="seo-schema">
+      <div ref={panel} className="seo-schema" data-testid="seo-schema">
         <div className="seo-hint seo-schema-empty" data-testid="seo-schema-none">
           <span className="seo-hint-art" aria-hidden="true">
             <SchemaArt />
@@ -396,7 +399,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   }
   return (
     <NodesContext.Provider value={nodes}>
-      <div className="seo-schema" data-testid="seo-schema">
+      <div ref={panel} className="seo-schema" data-testid="seo-schema">
         <section className="seo-section" data-testid="seo-schema-summary" data-status={status}>
           <div className="schema-lead" data-testid="seo-schema-status" data-status={status}>
             <StatusMark status={STATUS_MARKS[status]} />

@@ -1,8 +1,9 @@
-import { type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { auditCoverage, type AuditCoverage, type CanonicalReport, type HreflangReport, type HttpReport, type IndexabilityReport, type RobotsReport, type SeoAudit } from '@app/seo-core';
 import { HREFLANG_RECIPROCITY_CHECKED, INDEXABILITY_VERDICT_LABELS, ROBOTS_ALLOW_ALL_OUTCOMES, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { BlockedIcon, CanonicalIcon, CheckCircleIcon, ChevronIcon, CodeIcon, HopIcon, OpenTabIcon, PassCheck, RobotIcon } from '../../icons';
 import { actions } from '../../ipc';
+import { useFocusFallback } from '../../hooks/usePanelParts';
 import { canonicalState, hreflangFlags, indexPath, languagesAnswer, passedSteps, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSummary, type CanonicalState, type PathStep, type Tone } from '../../indexability-view';
 import { formatCount, openableUrl } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
@@ -412,6 +413,8 @@ export function Indexability({
 }) {
   const [message, flash] = useFlash();
   const report = audit.indexability;
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusFallback(panel);
   const robots = report.robots;
   const checks = checksFor(useChecks(tab?.id), tab?.id ?? 0);
   const run = checks?.sitemaps ?? IDLE_SITEMAP_RUN;
@@ -424,7 +427,7 @@ export function Indexability({
   const steps = indexPath(report, inputs, run, google?.known ? google.label : null, inspected?.pending);
   const whole = [inputs.status, inputs.robotsMeta, inputs.xRobots, inputs.robotsTxt, inputs.effectiveCanonical].every((input) => input.read === 'full');
   return (
-    <div className="seo-index" data-testid="seo-indexability">
+    <div ref={panel} className="seo-index" data-testid="seo-indexability">
       <PathCard
         report={report}
         whole={whole}

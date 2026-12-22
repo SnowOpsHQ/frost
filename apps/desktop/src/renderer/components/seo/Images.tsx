@@ -5,6 +5,7 @@ import type { TabState } from '@app/specs/browser.spec';
 import type { ImageFilter } from '@app/specs/seo-sidebar.spec';
 import { exportStatus } from '../../export-palette';
 import { CopyIcon, ImagesIcon } from '../../icons';
+import { useFocusFallback } from '../../hooks/usePanelParts';
 import { IMAGE_CHECKS, IMAGES_SHOWN, imageCheckResult, imageCheckRule, imageCheckStatus, imageCheckWords, imageRestTitle, imagesHeading, imagesLeadStatus, otherImageFindings, worstImageCheck, type ImageCheck } from '../../images-view';
 import { actions } from '../../ipc';
 import { declaredSize, formatCount, formatSize, occurrences, oversizeRatio } from '../../seo-view';
@@ -173,6 +174,8 @@ function ImageGroup({ id, entries, testId, row }: { /** Unique in the sheet. */ 
 }
 
 export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonly tab: TabState; readonly rule?: SeoRuleId }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusFallback(panel);
   const asked = rule && IMAGE_FINDING_FILTERS[rule];
   const [filter, setFilter] = useKept<ImageFilter>('images-filter', 'all', asked);
   const page = audit.page;
@@ -217,7 +220,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
     <ImageRow key={`${tab.id}:${audit.takenAt}:${entry.index}`} {...entry} audit={audit} lead={lead} open={openRow === entry.id} onToggle={setOpenRow} tabId={tab.id} flash={flash} />
   );
   return (
-    <div className="seo-images" data-testid="seo-images">
+    <div ref={panel} className="seo-images" data-testid="seo-images">
       <section ref={leadCard} className="seo-section" data-testid="seo-images-lead" data-check={check ?? undefined} data-rule-id={fix?.id}>
         <div className="images-lead">
           <StatusMark status={check === null ? imagesLeadStatus(list, others, reading) : imageCheckStatus(list, check, reading)} />

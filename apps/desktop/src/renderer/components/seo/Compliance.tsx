@@ -15,6 +15,7 @@ import type { A11yViolation, InsecureResource } from '@app/specs/seo-snapshot.sp
 import { ChevronIcon, OpenTabIcon, PassCheck } from '../../icons';
 import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
+import { useFocusFallback } from '../../hooks/usePanelParts';
 import { a11yLiveText, a11yNote, a11ySummary, a11yView, countLabel, elapsedSeconds, HEADER_OF_FINDING, headersToAdd, headersUnknownNote, headerTone, impactCounts, mixedNote, nodesShown, runButtonLabel, runProgress, securityLabel, securitySteps, securitySummary, STEP_FINDINGS, type A11yView } from '../../compliance-view';
 import type { Tone } from '../../indexability-view';
 import { formatCount, openProblem } from '../../seo-view';
@@ -475,12 +476,14 @@ export function AccessibilityCard({ tab, run, report, flash }: { readonly tab: T
 }
 
 export function Compliance({ audit, tab, run }: { readonly audit: SeoAudit; readonly tab: TabState; readonly run: AccessibilityRunState }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusFallback(panel);
   const [message, flash] = useFlash();
   const { security, accessibility } = audit.compliance;
   const findings = audit.findings.filter((finding) => finding.category === 'security');
   const coverage = auditCoverage(audit);
   return (
-    <div className="seo-index seo-compliance" data-testid="seo-compliance">
+    <div ref={panel} className="seo-index seo-compliance" data-testid="seo-compliance">
       <div className="security-cards" data-testid="seo-security-issues">
         <SecurityCard security={security} findings={findings} coverage={coverage} />
         <HeadersCard security={security} findings={findings} coverage={coverage} />

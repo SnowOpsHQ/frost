@@ -423,7 +423,7 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
   const words = report ? requestWords(report, read.inputs.requests.read === 'full') : null;
   // Resume goes when it is pressed, and what a poll no longer has goes with it.
   const panel = useRef<HTMLDivElement>(null);
-  useFocusFallback(panel, () => panel.current?.querySelector<HTMLElement>('.speed-reading .seo-segment[aria-pressed="true"]') ?? panel.current?.querySelector<HTMLElement>('.speed-reading .seo-segment'));
+  useFocusFallback(panel);
   const band = report?.verdict ?? null;
   const vitals = vitalsMeasured(report?.vitals ?? []);
   const metrics = (core: boolean) => (report?.vitals ?? []).filter((reading) => (CORE_WEB_VITALS as readonly string[]).includes(reading.metric) === core);

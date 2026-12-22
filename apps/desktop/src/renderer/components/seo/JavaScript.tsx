@@ -14,6 +14,7 @@ import {
 } from '@app/specs/seo-javascript.spec';
 import { OpenTabIcon, PassCheck, ReloadIcon } from '../../icons';
 import { actions, ipc } from '../../ipc';
+import { useFocusFallback } from '../../hooks/usePanelParts';
 import { javascriptPaletteSources } from '../../javascript-palette';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount, openProblem } from '../../seo-view';
@@ -341,6 +342,7 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
     asked.current = false;
     if (document.activeElement === null || document.activeElement === document.body) root.current?.querySelector<HTMLElement>('.seo-js-state')?.focus();
   }, [report.status]);
+  useFocusFallback(root);
   const comparison = report.status === 'ready' || report.status === 'identical' ? report : null;
   return (
     <div ref={root} className="seo-js" data-testid="seo-javascript">

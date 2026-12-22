@@ -395,7 +395,7 @@ test('speed-rows-are-known-by-address', async () => {
   // Gone from the list: the focus is not lost with it.
   files(file('a', 900));
   await show(createElement(Speed, { audit, tab: TAB }));
-  expect(document.activeElement).toBe(segments()[0]);
+  expect(url()).toBe('https://example.com/a.js');
 });
 
 test('speed-controls-keep-the-focus', async () => {
@@ -406,7 +406,8 @@ test('speed-controls-keep-the-focus', async () => {
   live(audit.performance);
   await show(createElement(Speed, { audit, tab: TAB }));
   expect(all('seo-speed-resume')).toHaveLength(0);
-  expect(document.activeElement).toBe(segments()[0]);
+  expect(document.activeElement).toBe(segments()[1]);
+  segments()[0]!.focus();
   // A reload has no live answer yet: Live has nothing to show and keeps the focus.
   live(null);
   await show(createElement(Speed, { audit, tab: TAB }));

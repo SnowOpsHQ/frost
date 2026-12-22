@@ -263,6 +263,10 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
 - **Scenario: images-total-of-a-cut-list** (`page-panels.test.ts`) — "All images 500 of 900".
 - **Scenario: open-image-is-known-by-its-address** (`page-panels.test.ts`) — the open row stays the image that was
   opened when a later audit has another image before it; two images with one address are two rows.
+- **Scenario: panel-controls-never-lose-the-focus** (`page-panels-focus.test.ts`; each page panel in the SEO Sheet, every
+  control in turn with every row open) — the whole audit runs again, a rescoring, a page with nothing left to
+  list, an accessibility check that begins and ends, and using the control itself: when the control goes or is
+  disabled, the control before it that is still there has the focus, else the panel's first, else the sheet's Audit.
 - **Scenario: thumbnail-off-screen-keeps-the-focus** (`page-panels.test.ts`) — a thumbnail whose picture is let go
   keeps the focus and opens nothing until it is back.
 

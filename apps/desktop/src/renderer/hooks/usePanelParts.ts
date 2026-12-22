@@ -15,11 +15,26 @@ export function useSaid(key: string, text: string): string {
   return text;
 }
 
-/** When the control in `area` that has the focus goes with a render of the caller, `next` takes it. */
-export function useFocusFallback(area: RefObject<HTMLElement | null>, next: () => HTMLElement | null | undefined): void {
+const CONTROLS = 'button, summary, input, select, textarea, [tabindex]';
+const gone = (el: Element) => !el.isConnected || el.matches(':disabled');
+
+/**
+ * When the control in `area` that has the focus goes, or is disabled, with a render of the caller, `next`
+ * takes it, else the control before it that is still there, else the panel's first, else the sheet's Audit.
+ */
+export function useFocusFallback(area: RefObject<HTMLElement | null>, next?: () => HTMLElement | null | undefined): void {
+  const root = area.current;
   const at = document.activeElement;
-  const held = area.current?.contains(at) ? at : null;
+  const held = at && root?.contains(at) ? at : null;
+  const before = held ? [...root!.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => held.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING).reverse() : [];
+  const sheet = held ? root!.closest('.seo') : null;
   useLayoutEffect(() => {
-    if (held && !held.isConnected && document.activeElement === document.body) next()?.focus();
+    if (!held || !gone(held) || (document.activeElement !== document.body && document.activeElement !== held)) return;
+    const instead = [next?.(), ...before, ...(area.current?.querySelectorAll<HTMLElement>(CONTROLS) ?? []), ...(sheet?.querySelectorAll<HTMLElement>('[data-testid="seo-rerun"], [data-testid="seo-collapse"]') ?? [])];
+    for (const el of instead) {
+      if (!el || gone(el)) continue;
+      el.focus();
+      if (document.activeElement === el) return; // One in a closed row takes none.
+    }
   });
 }

@@ -162,7 +162,7 @@ many visits on many devices), which can be very different. The panel says so und
 - **Rows and controls outlive a poll** (`speed-rows-are-known-by-address`, `speed-controls-keep-the-focus`,
   `page-panels.test.ts`): a largest file is known by its address, wherever the next poll lists it. Live and At audit
   time stay in the tab order when there is nothing to choose; when Resume, or a row, goes while it has the
-  focus, the focus goes to the chosen reading, never to nothing.
+  focus, the focus goes to the control before it, never to nothing.
 - **The panel is inert.** URLs are React text (`PageText`); "Open in new tab" asks main
   (`browser.openBackgroundTab`, http(s) only, never for a cut URL). Bars and markers are SVG `<rect>`
   elements sized by their attributes (React sets attributes, not styles): no `style=` anywhere, so the

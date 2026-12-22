@@ -1,7 +1,9 @@
+import { useRef } from 'react';
 import { socialPreview, urlMayBeCut, type SeoAudit, type SocialCard, type SocialImage, type SocialSource } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SOCIAL_TAGS, type SocialTag } from '@app/specs/seo-limits.spec';
 import { ImagePlaceholderArt } from '../../icons';
+import { useFocusFallback } from '../../hooks/usePanelParts';
 import { borrowedLine, imageWarning, tagsSet } from '../../social-view';
 import { PreviewImage } from '../PreviewImage';
 import { StatusMark } from '../StatusMark';
@@ -96,6 +98,8 @@ function ImageWarning({ raw, image, tab, audit, flash }: { readonly raw: string;
 }
 
 export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusFallback(panel);
   const [message, flash] = useFlash();
   const preview = socialPreview(audit.page);
   const { large, summary } = preview;
@@ -110,7 +114,7 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const summaryWarned = warning !== null && summary.image?.source === 'og';
   const lines = [borrowedLine('Open Graph', large, 'og'), borrowedLine('Twitter', summary, 'twitter'), sameImage ? 'Both cards share the same image.' : null].filter((line) => line !== null);
   return (
-    <div className="seo-social" data-testid="seo-social">
+    <div ref={panel} className="seo-social" data-testid="seo-social">
       <section className="seo-section" data-testid="seo-social-preview" aria-label="Share preview">
         <div className="seo-segmented sheet-segments" role="group" aria-label="Preview">
           {MODES.map((label) => (
