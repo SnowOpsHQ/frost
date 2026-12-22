@@ -307,7 +307,8 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   `rankings-series-in-the-narrowest-sheet`) The SVG's name says each line's first, last,
   best and worst position. No site set: the competitors' lines only.
 - **Export.** "Export…" (`rankings-export`) opens a row with the Export select
-  (`RANK_VIEW_TEXT.exportKinds`: the table, `table`, or every reading, `history`), "Copy CSV"
+  (`RANK_VIEW_TEXT.exportKinds`: the table, `table`, or its readings, `history`: those of the range that were read, so when a
+  row is `capped` it says `RANK_VIEW_TEXT.exportCapped`, `exportNote`), "Copy CSV"
   (`rankings.copyCsv`) and "Save CSV…" (`rankings.saveCsv`, main's own dialog), for the view's range and
   tag; the outcome goes to the sheet's status line (`Copied n rows as CSV.`, `Nothing was copied.`,
   `Saved n rows as CSV.`, `Nothing was saved.`, or the refusal's `RANKINGS_REFUSAL_MESSAGES`).
@@ -328,7 +329,8 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
     their settings (engine, country, language, device) and times, says `compareDifferentNote`, and never
     says before, after or that the site moved.
   - The result: a headline (`compareHeadline`: "Your site moved up 1, from 3 to 2", "Your site stayed at
-    2", or both positions when either is unknown), the search and the two times; chips that filter the
+    2", "Your site dropped out of this page of results, from 4 to > 10": only one page was read; or both
+    positions when either is unknown), the search and the two times; chips that filter the
     domains by movement, each with its count (All, then the movements the result has); the domains
     (`compareViewRows`: the site's row first, then as main answers; each side's position, `—` when absent;
     the movement `COMPARE_MOVEMENT_LABELS` with an arrow or sign; the site and competitors marked); and
@@ -460,6 +462,8 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
 - **Scenario: compare-is-bounded** — readings with hundreds of organic domains answer at most
   `maxRows` rows with `truncated`, keeping the site's and competitors' rows; garbage never throws.
   (`compare.test.ts`)
+- **Scenario: rankings-claim-only-the-range** — one point in the range, and the export of the readings,
+  never say that these are all there are. (`rankings-view.test.ts`)
 - **Scenario: rank-row-view** — a table row as the view shows it: each outcome's position label
   (`rankLabel`, `> n` when not found), the change in words and its direction, best (`—` with none), the
   engine, locale and device line, filters and tags, last checked (`Never`), competitors' positions in the

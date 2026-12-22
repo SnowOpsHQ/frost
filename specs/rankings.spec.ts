@@ -362,8 +362,8 @@ export function compareHeadline(site: { readonly a: RankPoint; readonly b: RankP
     const change = site.a.position - site.b.position;
     return change === 0 ? `Your site stayed at ${b}` : `Your site moved ${change > 0 ? 'up' : 'down'} ${Math.abs(change)}, from ${a} to ${b}`;
   }
-  if (before === 'not-found' && after === 'ranked') return `Your site came into the results at ${b}, from ${a}`;
-  if (before === 'ranked' && after === 'not-found') return `Your site dropped out of the results, from ${a} to ${b}`;
+  if (before === 'not-found' && after === 'ranked') return `Your site came into this page of results at ${b}, from ${a}`;
+  if (before === 'ranked' && after === 'not-found') return `Your site dropped out of this page of results, from ${a} to ${b}`;
   if (before === 'not-found' && after === 'not-found') return 'Your site is in neither reading';
   return `Your site: ${a} before, ${b} after`;
 }
@@ -612,7 +612,7 @@ export const RANK_VIEW_TEXT = {
   moreColumns: 'There are more columns: scroll the table sideways to see them.',
   tableRegion: 'Rank table',
   positionOverTime: 'Position over time',
-  oneReading: 'One reading so far: a line needs two.',
+  oneReading: 'One reading in this range: a line needs two.',
   nothingToDraw: 'None of these readings has a position to draw.',
   exportOpen: 'Export…',
   alsoIn: 'Also in',
@@ -620,7 +620,9 @@ export const RANK_VIEW_TEXT = {
   notCopied: 'Nothing was copied.',
   saved: 'Saved {n} rows as CSV.',
   saveCancelled: 'Nothing was saved.',
-  exportKinds: { table: 'The table as shown', history: 'Every reading' },
+  exportKinds: { table: 'The table as shown', history: 'Its readings, one per line' },
+  /** Said with that choice when a search has more readings in the range than were read (`RankTableRow.capped`). */
+  exportCapped: 'Some searches have more readings in this range: only the newest ones read are exported.',
   compareNeedsTwo: 'Choose a search and two of its readings.',
   compareOther: 'Compare other readings',
   compareDifferentSearch: 'Compare with a different search',

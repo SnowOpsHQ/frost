@@ -177,6 +177,8 @@ test('settings-hold-retention-and-delete', async () => {
   expect($('retention-open')!.getAttribute('aria-expanded')).toBe('true');
   expect($('retention-purge')).not.toBeNull();
   expect($('retention-compact')).not.toBeNull();
+  // Everything the purge of a deleted project takes (`planPurge`, mode `all`).
+  for (const gone of ['capture', 'screenshot', 'API reading']) expect(PROJECT_SETTINGS_TEXT.deleteNote).toContain(gone);
   expect($('projects-settings')!.textContent).toContain(PROJECT_SETTINGS_TEXT.deleteNote.replace('{name}', 'Shop'));
   await click('projects-delete');
   expect(fakes.deleteProject).toHaveBeenCalledWith({ projectId: P1 });

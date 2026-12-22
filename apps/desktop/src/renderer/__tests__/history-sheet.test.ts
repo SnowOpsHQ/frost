@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { HistoryVisitAnswer } from '@app/ipc-contract';
 import { pageAuditSummary } from '@app/specs/audit-summary.spec';
-import { HISTORY_ALL_PAGES_LABEL, HISTORY_NO_MATCHES, HISTORY_PROJECT_CHIPS_MAX, HISTORY_VIEW_TEXT } from '@app/specs/browser-polish.spec';
+import { HISTORY_ALL_PAGES_LABEL, HISTORY_NO_MATCHES, HISTORY_PROJECT_CHIPS_MAX, HISTORY_VIEW_TEXT, historyVersionsLabel } from '@app/specs/browser-polish.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -124,6 +124,8 @@ test('history-esc-hides-the-ways-to-clear-first', async () => {
 });
 
 test('history-details-say-what-is-known', async () => {
+  // A count main did not give is not none.
+  expect([historyVersionsLabel(undefined, undefined), historyVersionsLabel(0, 0)]).toEqual([HISTORY_VIEW_TEXT.versionsNotKnown, HISTORY_VIEW_TEXT.noVersions]);
   // No project, then a read that failed: never the one for the other.
   fakes.projectsForPage.mockResolvedValueOnce([]).mockResolvedValueOnce(null);
   await render();

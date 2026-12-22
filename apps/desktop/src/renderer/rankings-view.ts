@@ -20,6 +20,7 @@ import {
   type RankRange,
   type RankRow,
   type RankSeriesCompetitor,
+  type RankCsvKind,
   type RankTableRow,
   type RankingsRefusal,
   type ReadingDate,
@@ -477,6 +478,11 @@ export function rankingsRefusalText(answer: { readonly status: string; readonly 
   if (answer.status !== 'refused') return null;
   const { reason } = answer;
   return typeof reason === 'string' && Object.hasOwn(RANKINGS_REFUSAL_MESSAGES, reason) ? RANKINGS_REFUSAL_MESSAGES[reason as RankingsRefusal] : RANKINGS_REFUSAL_MESSAGES['store-failed'];
+}
+
+/** What an export leaves out, said before it is made: readings of the range past what was read. */
+export function exportNote(kind: RankCsvKind, rows: readonly Pick<RankTableRow, 'capped'>[]): string | null {
+  return kind === 'history' && rows.some((row) => row.capped) ? RANK_VIEW_TEXT.exportCapped : null;
 }
 
 /** What Copy CSV did. */

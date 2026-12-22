@@ -298,7 +298,8 @@ export function historyChangeLabel(count: number | undefined): string | null {
 
 /** The page's stored versions and the changes between them, as a visit's details say them. */
 export function historyVersionsLabel(versions: number | undefined, changes: number | undefined): string {
-  if (versions === undefined || versions <= 0) return HISTORY_VIEW_TEXT.noVersions;
+  if (versions === undefined) return HISTORY_VIEW_TEXT.versionsNotKnown;
+  if (versions <= 0) return HISTORY_VIEW_TEXT.noVersions;
   const saved = versions === 1 ? '1 version' : `${versions.toLocaleString('en-US')} versions`;
   const changed = historyChangeLabel(changes);
   return changed === null ? saved : `${saved}, ${changed}`;
@@ -316,6 +317,7 @@ export const HISTORY_VIEW_TEXT = {
   moreUnread: 'The next visits could not be read. Try again.',
   versions: 'Saved versions',
   noVersions: 'None',
+  versionsNotKnown: 'Not known',
   audit: 'Last audit',
   openNewTab: 'Open in a new tab',
   openHere: 'Open here',

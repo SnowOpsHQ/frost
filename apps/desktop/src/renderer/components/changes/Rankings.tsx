@@ -26,6 +26,7 @@ import {
   CHART_GEOMETRY,
   copyCsvText,
   emptyStates,
+  exportNote,
   historyNote,
   noReadingsText,
   positionChart,
@@ -613,6 +614,11 @@ export function Rankings({
           <WaitButton type="button" className="projects-small-button" data-testid="rankings-save-csv" waiting={ok === null || exporting} onClick={() => void exportCsv(true)}>
             Save CSV…
           </WaitButton>
+          {exportNote(kind, rows) !== null ? (
+            <p className="projects-note" data-testid="rankings-export-note">
+              {exportNote(kind, rows)}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {apiCheck.note}

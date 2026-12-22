@@ -649,7 +649,7 @@ export const PROJECT_SETTINGS_TEXT = {
   usageOpen: 'Purge and compact…',
   deleteLabel: 'Delete project',
   /** What Delete project removes (main's confirmation says the rest: `DELETE_PROJECT`). */
-  deleteNote: 'Removes {name}, its pages and saved searches, and every capture and screenshot filed in it.',
+  deleteNote: 'Removes {name}, its pages and saved searches, and every capture, screenshot and API reading filed in it.',
   unfiled: 'Unfiled is where captures land when no project was chosen: it has no site, competitors or cadence.',
 } as const;
 

@@ -32,6 +32,7 @@ import {
   compareViewRows,
   copyCsvText,
   defaultComparePicks,
+  exportNote,
   featureNotReported,
   emptyStates,
   formatWhen,
@@ -501,6 +502,14 @@ describe('rankings view', () => {
     expect([compared({ features: [unknown] }), compared({ features: [feature] }), compared({ b: cut, features: [unknown] }), compared({ b: unread, features: [unknown] })].map(featureNotReported)).toEqual([true, false, false, false]);
   });
 
+  test('rankings-claim-only-the-range', () => {
+    // One point of the chosen range, and what its CSV holds: neither says there is no other reading.
+    expect(RANK_VIEW_TEXT.oneReading).toBe('One reading in this range: a line needs two.');
+    expect(RANK_VIEW_TEXT.exportKinds.history).not.toMatch(/every/i);
+    expect(exportNote('history', [{ capped: false }, { capped: true }])).toBe(RANK_VIEW_TEXT.exportCapped);
+    expect([exportNote('history', [{ capped: false }]), exportNote('table', [{ capped: true }]), exportNote('history', [])]).toEqual([null, null, null]);
+  });
+
   test('compare-headline-from-two-points', () => {
     const at = (position: number, page = 1) => point({ position, page });
     const missing = point({ outcome: 'not-found', position: null, organicRead: 10 });
@@ -508,8 +517,8 @@ describe('rankings view', () => {
     expect(compareHeadline({ a: at(3), b: at(2) }, true)).toBe('Your site moved up 1, from 3 to 2');
     expect(compareHeadline({ a: at(2), b: at(5) }, true)).toBe('Your site moved down 3, from 2 to 5');
     expect(compareHeadline({ a: at(2), b: at(2) }, true)).toBe('Your site stayed at 2');
-    expect(compareHeadline({ a: missing, b: at(4) }, true)).toBe('Your site came into the results at 4, from > 10');
-    expect(compareHeadline({ a: at(4), b: missing }, true)).toBe('Your site dropped out of the results, from 4 to > 10');
+    expect(compareHeadline({ a: missing, b: at(4) }, true)).toBe('Your site came into this page of results at 4, from > 10');
+    expect(compareHeadline({ a: at(4), b: missing }, true)).toBe('Your site dropped out of this page of results, from 4 to > 10');
     expect(compareHeadline({ a: missing, b: missing }, true)).toBe('Your site is in neither reading');
     // An unknown side is no movement: both are said as they are.
     expect(compareHeadline({ a: unknown, b: at(2) }, true)).toBe('Your site: Unknown before, 2 after');
