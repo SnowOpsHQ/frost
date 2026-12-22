@@ -115,7 +115,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `checks-need-active-ready-tab` — no run without the active tab's ready audit of its URL.
 - `checks-need-the-audit-of-this-document` — after a reload of the same address the last document's audit starts no
   check (its links, sitemap canonical and alternates may differ); nor does an audit that names no document.
-- `checks-tab-as-main-reads-it` — `checksTabOf`: no tab for an empty, crashed or closed one.
+- `checks-tab-as-main-reads-it` — `checksTabOf`: no tab for an empty or closed one; a loading page's audit is
+  pending and a crashed one's unavailable, so neither starts a check.
 - `link-run-streams-results` — results arrive in link order; the state's version wakes `watch`.
 - `link-run-robots-blocked` — disallowed same-origin links are `blocked` and not fetched.
 - `link-run-cached` — a later document's run reuses definite answers, per URL and user agent;

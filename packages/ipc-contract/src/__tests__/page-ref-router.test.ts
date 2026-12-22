@@ -85,6 +85,16 @@ describe('page refs', () => {
     }
   });
 
+  test('skill-from-an-empty-tab-reaches-the-session', async () => {
+    // A new tab as main has it (sequence 0, no address), and no tab at all (`null`): the session decides.
+    const empty: PageRef = { tabId: 1, documentSeq: 0, url: '' };
+    for (const page of [empty, null]) {
+      const { send, answer } = run('agent.send', browserShowing(empty), page);
+      await expect(answer).resolves.toBe('started');
+      expect(send).toHaveBeenCalledExactlyOnceWith(null, { skillId: 'audit-this-page', page });
+    }
+  });
+
   test('page-send-waits-then-compares-again: the AI check gets a way to ask', async () => {
     const browser = browserShowing();
     const { send, answer } = run('aiChecks.checkNow', browser, PAGE);

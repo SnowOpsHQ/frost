@@ -98,11 +98,17 @@ describe('runs', () => {
     const state = { activeTabId: 2, tabs: [{ id: 1, documentSeq: 0 }, { id: 2, documentSeq: 5 }, { id: 3, documentSeq: 1 }] };
     const live = { contentsId: 11, url: PAGE, userAgent: null };
     const pending: SeoAuditResponse = { status: 'pending', url: PAGE };
-    // An empty tab and a crashed or closed one have no live contents; a tab that is not there has none either.
+    // An empty tab has no live contents; a closed one is not there.
     expect(checksTabOf(1, state, null, pending)).toBeNull();
     expect(checksTabOf(9, state, live, pending)).toBeNull();
     expect(checksTabOf(2, state, live, pending)).toEqual({ ...live, active: true, documentSeq: 5, audit: pending });
     expect(checksTabOf(3, state, live, pending)).toMatchObject({ active: false, documentSeq: 1 });
+    // A loading page's audit is pending and a crashed one's unavailable, their contents still live: no check starts.
+    for (const answer of [pending, { status: 'unavailable', url: PAGE, reason: 'crashed' } satisfies SeoAuditResponse]) {
+      const { checks, tab } = setup(answer);
+      tab.current = checksTabOf(2, state, live, answer);
+      expect(checks.checkLinks(2), answer.status).toBe(false);
+    }
   });
 
   test('link-run-streams-results', async () => {
