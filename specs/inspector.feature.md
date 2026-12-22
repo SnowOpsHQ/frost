@@ -145,8 +145,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   Enter/Space selects (on "Show more": reads more, and focus moves to the first new row if it is still on "Show
   more" then); roving
   `tabIndex`. Tree keys are taken only from a row.
-- A row read again keeps what was read under it only while it is the same element's row (tag, id,
-  classes, child count); otherwise it, and everything under it, start afresh.
+- A row read again on the same page keeps what was read under it only while it is the same element's row (tag, id,
+  classes, child count); otherwise it, and everything under it, start afresh. On another page nothing is kept.
 - The panel starts with one row: the views, and Pick element at its end (its place is Cancel's while
   picking), with the note on what the page can detect under it. Then, in one card, the search, the tree, and the selected element's details.
 - A row shows `<tag#id.class>` and its text preview (an image's `alt`, else its file name), as inert
@@ -160,7 +160,7 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - "Pick element" shows `INSPECTOR_PICK_HINT` with Cancel in a polite live region; a pick opens the
   tree down to the element (at most 100 pages of children in all; a new pick, a read of the tree, or anything
   the user does in the tree or the search stops it), selects it (the focus goes with it unless the user has moved
-  it since; an element that is gone is said to be) and shows its details; "Clear outline" takes the selection outline off, and
+  it since the pick or the choice began; an element that is gone is said to be) and shows its details; "Clear outline" takes the selection outline off, and
   the focus it had goes to Pick element. That the page can detect a pick
   (`INSPECTOR_LABELS.pickNote`) is said right under Pick element, however long the tree and the details
   are, and is its description; it opens to `INSPECTOR_PICK_NOTE`.
@@ -169,18 +169,21 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   absent `alt`), then box, document offset, region, child count and tag; "Attributes · N" (`N+` when
   more are not listed) and "Computed styles" open the name/value table and the styles, and stay open
   from one element to the next. All inert text.
-- The details are of the element their row names now. When the row is read again and says something else, they
-  are read again (a new element at that path does not show the last one's); when it goes, they go; and of two
-  elements chosen one after the other, the last one's are shown.
+- The details are of the element their row names now, all of them from one reading: when the row is read again
+  and says something else, they go at once and are read again (a new element at that path does not show the last
+  one's); when it goes, they go; and of two elements chosen one after the other, the last one's are shown.
 - A row that goes away while it has the focus (the page changed) leaves the focus on its nearest
   parent still listed, and one row is always the tree's tab stop. Any other control that goes away with the focus
   leaves it to what is still there (`useFocusKept`): a match to the search field, the details' to the tree's row, a
   source's to the source view, anything else to Pick element, or to the hint without a page.
 - A new document (`documentSeq`) or a new URL in the same one (`did-navigate-in-page`) reads the
-  top of the tree again with the panel's token, without waiting for the page to finish loading: the
-  same document answering keeps the tree and its outlines, and reads the selected element's details again; the
-  search's matches go at once; a `stale` answer clears the tab and reads
-  the tree afresh, with a note. Another tab starts afresh.
+  top of the tree again, without waiting for the page to finish loading. The rows, the details, the matches and a
+  source are of the page before, so they go at once (the search field and what is typed in it stay). In the same
+  document the panel then opens again what was open, reading each open row's children anew (as many as were
+  listed, at most 100 pages in all), and last the row that was chosen, whose details are read again; a row whose
+  element is another one (tag or id) stays closed. Whatever the user does in the tree meanwhile stops it. A focus
+  that was in the tree waits on it and goes back to its row. Another document starts afresh, with a note; so does
+  one that answers `stale`. Another tab starts afresh.
 - **Views**: Tree, Rendered and Served (a toggle of pressed buttons). The Tree view has a search
   form (the query, mode Text or CSS selector, Search); its matches are a list of rows
   (`<tag#id.class>` and the text preview, inert text); choosing one opens the tree down to it and
@@ -302,6 +305,12 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   chosen, and two rows chosen in turn; navigation while details and children are awaited; and each control that
   goes away.
 - `inspector-reveal-leaves-a-moved-focus`: a match opened while the user goes elsewhere is selected without the focus.
+- `inspector-another-page-is-read-anew`: at another address in the same document no row, text or detail of the last
+  page stays; what was open and the chosen row are read again in order, once more after a second move, and stop at
+  the user's own choice; the focus comes back to its row; another document's rows never stand beside the last one's.
+- `inspector-changed-row-shows-one-reading`: a row read again differently takes its details away until they are read.
+- `inspector-pick-leaves-a-focus-moved-while-picking`: focus moved during a pick stays; else it goes to the row, the
+  second time too.
 - `inspector-source-of-the-address-shown`: a source read for the address before does not replace the one shown;
   "Read again" keeps the focus while it reads.
 

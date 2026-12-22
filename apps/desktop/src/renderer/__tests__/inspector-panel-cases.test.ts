@@ -172,15 +172,17 @@ panelCases('inspector', {
     const [waiting, more] = [nodes.at(-1)!, children.length];
     await press(one('inspector-show-more'));
     const page = children[more]!;
-    // Another document: what was asked of the last one is dropped, and its details are not left loading.
+    // Another document: its rows and details go at once, and what was asked of the last one is dropped.
     await show('https://www.example.com/b', 2);
-    await say(children.at(-1)!, refused('stale'));
+    expect(all('[data-testid="inspector-row"]')).toHaveLength(0);
+    expect(children.at(-1)!.input).toMatchObject({ path: [], docToken: null });
     await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY], false, 0, 'two'));
     await say(waiting, nodeOf('p', 'before'));
     await say(page, kids([1], BODY, [rowOf(1, 'p')], false, 1));
     expect(details()).toBeNull();
     expect(row('1.1')).toBeNull();
     expect(text()).toContain(INSPECTOR_LABELS.empty);
+    expect(one('inspector-note')!.textContent).toBe(INSPECTOR_REFUSAL_MESSAGES.stale);
     // The same document at another address, while details are awaited: they are asked for again.
     await pressRow('1');
     await show('https://www.example.com/b/2', 2);
@@ -212,6 +214,7 @@ panelCases('inspector', {
     expect(focused()).toBe(one('inspector-search-query'));
     // The details' own control goes with them: to the row the tree stops at.
     await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
+    await say(children.at(-1)!, kids([1], BODY, [rowOf(0, 'p'), rowOf(1, 'h1'), rowOf(2, 'p'), rowOf(3, 'p')]));
     await say(nodes.at(-1)!, nodeOf('h1', 'x'));
     one('inspector-attributes-toggle')!.focus();
     await show(`${PAGE}/last`);
@@ -224,6 +227,84 @@ panelCases('inspector', {
     await show('about:blank');
     expect(focused()).toBe(one('inspector-empty'));
   },
+});
+
+test('inspector-another-page-is-read-anew', async () => {
+  const [old, now] = [rowOf(0, 'p', { textPreview: 'old words' }), rowOf(0, 'p', { textPreview: 'new words' })];
+  await opened([old, rowOf(1, 'main', { childElementCount: 1 })]);
+  await twist('1.1');
+  await say(children.at(-1)!, kids([1, 1], rowOf(1, 'main', { childElementCount: 1 }), [rowOf(0, 'h1', { textPreview: 'old title' })]));
+  await pressRow('1.0');
+  await say(nodes.at(-1)!, nodeOf('p', 'old'));
+  expect(text()).toContain('old words');
+  // The same document at another address: nothing of the last page is shown while it is read.
+  const [asks, reads] = [children.length, nodes.length];
+  await show(`${PAGE}/next`);
+  expect(all('[data-testid="inspector-row"]')).toHaveLength(0);
+  expect(details()).toBeNull();
+  expect(text()).not.toContain('old');
+  expect(one('inspector-tree')!.getAttribute('aria-busy')).toBe('true');
+  expect(focused()).toBe(one('inspector-tree'));
+  // What was open is read anew, row by row, and the details only once their row is.
+  await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
+  expect(children.at(-1)!.input).toMatchObject({ path: [1], docToken: 'one', offset: 0 });
+  await say(children.at(-1)!, kids([1], BODY, [now, rowOf(1, 'main', { childElementCount: 3 })]));
+  expect(children.at(-1)!.input).toMatchObject({ path: [1, 1] });
+  expect(nodes).toHaveLength(reads);
+  await say(children.at(-1)!, kids([1, 1], rowOf(1, 'main', { childElementCount: 3 }), [rowOf(0, 'h1', { textPreview: 'new title' })]));
+  expect(children).toHaveLength(asks + 3);
+  expect(nodes).toHaveLength(reads + 1);
+  await say(nodes.at(-1)!, nodeOf('p', 'new'));
+  expect(row('1.1.0')!.textContent).toContain('new title');
+  expect(details()!.textContent).toContain('new words');
+  expect(text()).not.toContain('old');
+  expect(row('1.0')!.getAttribute('aria-selected')).toBe('true');
+  expect(focused()).toBe(row('1.0'));
+  expect(one('inspector-tree')!.getAttribute('aria-busy')).toBeNull();
+  // Moved on once more before it is all read: the rest is still opened. What the user closes or chooses meanwhile stays.
+  await show(`${PAGE}/again`);
+  await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
+  await show(`${PAGE}/last`);
+  await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
+  const waiting = children.at(-1)!;
+  expect(waiting.input).toMatchObject({ path: [1] });
+  await pressRow('0');
+  await say(waiting, kids([1], BODY, [now]));
+  expect(row('0')!.getAttribute('aria-selected')).toBe('true');
+  expect(row('1.0')).toBeNull();
+  // Another document: at once too, whatever it answers.
+  await show('https://www.example.com/b', 2);
+  expect(all('[data-testid="inspector-row"]')).toHaveLength(0);
+  await act(async () => children.at(-1)!.fail(new Error('gone')));
+  expect(all('[data-testid="inspector-row"]')).toHaveLength(0);
+});
+
+test('inspector-changed-row-shows-one-reading', async () => {
+  // A row whose element changed on the same page: never the new row's text beside the last node's attributes.
+  await opened([rowOf(0, 'main', { childElementCount: 9, textPreview: 'before' })]);
+  await pressRow('1.0');
+  await say(nodes.at(-1)!, nodeOf('main', 'old'));
+  await twist('1.0');
+  await say(children.at(-1)!, kids([1, 0], rowOf(0, 'main', { childElementCount: 9, textPreview: 'after' }), [rowOf(0, 'p')]));
+  expect(details()).toBeNull();
+  await say(nodes.at(-1)!, nodeOf('main', 'new'));
+  expect(details()!.textContent).toContain('after');
+  expect(details()!.textContent).toContain('new');
+});
+
+test('inspector-pick-leaves-a-focus-moved-while-picking', async () => {
+  await opened([rowOf(0, 'h1')]);
+  const picked = (path: NodePath) => ({ status: 'picked', docToken: 'one', path }) as never;
+  const pick = () => (main.pick as Asked<unknown, never>[]).at(-1)!;
+  await press(one('inspector-pick'));
+  await goElsewhere();
+  await say(pick(), picked([1, 0]));
+  expect(row('1.0')!.getAttribute('aria-selected')).toBe('true');
+  expect(focused()).toBe(elsewhere());
+  // Left where it was, it goes with the pick.
+  await press(one('inspector-pick'));
+  await say(pick(), picked([1, 0]));
+  expect(focused()).toBe(row('1.0'));
 });
 
 test('inspector-reveal-leaves-a-moved-focus', async () => {

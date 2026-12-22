@@ -137,6 +137,27 @@ export function mergeChildren(tree: Tree, answer: Extract<InspectorChildrenAnswe
   return next;
 }
 
+/** What to open again once the page has changed: the rows whose children are read (parents first), and the row chosen. */
+export interface TreePlan {
+  readonly open: readonly { readonly key: string; readonly row: InspectorChild; readonly kids: number; readonly expanded: boolean }[];
+  readonly chosen: string | null;
+}
+
+/** What `tree` has open, with what leads to the row `chosen`. */
+export function treePlan(tree: Tree, chosen: string | null): TreePlan {
+  const open: TreePlan['open'][number][] = [];
+  const walk = (key: string, shown: boolean): void => {
+    const entry = tree.get(key);
+    if (!entry?.kids) return;
+    const expanded = shown && entry.expanded;
+    if (!expanded && !(chosen !== null && chosen !== key && (key === ROOT_KEY || chosen.startsWith(`${key}.`)))) return;
+    open.push({ key, row: entry.row, kids: entry.kids.length, expanded: entry.expanded });
+    for (const kid of entry.kids) walk(kid, expanded);
+  };
+  walk(ROOT_KEY, true);
+  return { open, chosen };
+}
+
 /** `tree` with the node at `key` opened or closed (its loaded children kept). */
 export function setExpanded(tree: Tree, key: string, expanded: boolean): Map<string, TreeEntry> {
   const next = new Map(tree);
