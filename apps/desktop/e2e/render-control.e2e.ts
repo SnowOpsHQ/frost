@@ -31,6 +31,7 @@ import {
   RENDER_CUSTOM_FIELD_LABELS,
   RENDER_LABEL_MIN_ADDRESS_WIDTH_PX,
   RENDER_NOTES_CLOSE_LABEL,
+  RENDER_NOTES_FOOT_STAYS_FROM,
   RENDER_STATUS_TEXT,
   TAB_OVERRIDES_FAILED_NOTE,
 } from '@app/specs/render-profile.spec';
@@ -512,6 +513,47 @@ test('status-bar-keeps-the-crawler-tag-and-the-connection', async () => {
   }
 });
 
+test('a-long-hostname-leaves-the-chips-marks-whole', async () => {
+  // A blocked port fails at once, with nothing sent: the message in the bar names the whole host.
+  const host = 'a-very-long-subdomain-of-a-shop.with-many-labels.example-organisation.test:9';
+  await h.go(`http://${host}/`);
+  const message = page.locator('.status-bar .status-text');
+  await expect(message).toContainText(host);
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
+  await r.setOverrides({ cookies: true });
+  await expect(r.chip()).toContainText('3 render changes');
+  // The longest marks a chip can have: something unconfirmed, a reload to do, and the pin.
+  await page.evaluate((labels) => {
+    for (const label of labels) {
+      const mark = document.createElement('span');
+      mark.className = 'status-render-profile-mark';
+      mark.textContent = label;
+      document.querySelector('.status-render-profile')!.append(mark);
+    }
+  }, [`· ${RENDER_PARTLY_UNCONFIRMED}`, `· ${RELOAD_TO_APPLY_LABEL}`, 'P']);
+  const check = async (what: string) => {
+    for (const width of [NARROW_WINDOW.width, 700, STATUS_BAR_FOLD_PX.words]) {
+      await viewportWidth(width);
+      const facts = await page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+        const chip = box('.status-render-profile');
+        const marks = [...document.querySelectorAll('.status-render-profile-mark')].map((mark) => mark.getBoundingClientRect());
+        return { marks: Math.min(...marks.map((mark) => chip.right - mark.right)), count: marks.length, message: box('.status-bar .status-text').width, apart: box('.status-end').left - chip.right, over: box('.connection').right - innerWidth };
+      });
+      const at = `${what} at ${width}`;
+      expect(facts.count, at).toBeGreaterThanOrEqual(3);
+      expect(facts.marks, `the marks whole, ${at}`).toBeGreaterThan(0);
+      expect(facts.message, `some of the message, ${at}`).toBeGreaterThan(40);
+      expect(facts.apart, `the groups apart, ${at}`).toBeGreaterThan(0);
+      expect(facts.over, `the connection on screen, ${at}`).toBeLessThanOrEqual(0);
+    }
+  };
+  await check('a failed load');
+  // Loading says the host too.
+  await message.evaluate((el, text) => void (el.textContent = text), `Loading ${host}…`);
+  await check('loading');
+});
+
 test('tab-audit-result-gives-way-to-the-badges', async () => {
   await openPage('/a');
   await r.applyProfile({ device: 'none', userAgent: 'googlebot-smartphone' });
@@ -617,6 +659,46 @@ test('notes-palette-and-drawer-together', async () => {
     await expect(page.getByTestId('command-palette-status')).toHaveText(PALETTE_TOO_SHORT_MESSAGE);
   }
   await expect(notes()).toBeVisible();
+});
+
+test('notes-row-reads-under-the-tallest-drawer', async () => {
+  await openPage('/a');
+  await refuse(await contentsOf('/a'), 'Emulation.setGeolocationOverride');
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone', pin: true });
+  await r.setOverrides({ cookies: true, location: 'berlin' });
+  const failure = page.getByTestId('render-note-overrides-failed');
+  await expect(failure).toBeVisible();
+  await h.menu(DEVTOOLS_MENU_ID);
+  await expect(page.getByTestId('devtools')).toBeVisible();
+  if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+  await viewportWidth(NARROW_WINDOW.width);
+  await page.getByTestId('devtools-resize').evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })));
+  await expect.poll(async () => (await notes().boundingBox())!.height).toBeLessThan(RENDER_NOTES_FOOT_STAYS_FROM);
+  const facts = () =>
+    notes().evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      const inside = (el: Element) => {
+        const rect = el.getBoundingClientRect();
+        return Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top);
+      };
+      const close = row.querySelector('[data-testid="render-notes-close"]')!;
+      return { scrolls: row.scrollHeight > row.clientHeight, failure: inside(row.querySelector('[data-testid="render-note-profile-failed"], [data-testid="render-note-overrides-failed"]')!), foot: inside(row.querySelector('.render-notes-foot')!), close: inside(close), closeHeight: close.getBoundingClientRect().height };
+    });
+  // What failed is what shows, at least two lines of it, and the foot doesn't cover it.
+  await notes().evaluate((row) => void (row.scrollTop = 0));
+  const top = await facts();
+  expect(top.scrolls).toBe(true);
+  expect(top.failure).toBeGreaterThan(32);
+  expect(top.foot).toBeLessThanOrEqual(0);
+  // The row scrolls from the keyboard, and its controls come into view with focus.
+  await notes().focus();
+  await page.keyboard.press('End');
+  await expect.poll(async () => (await facts()).close).toBeGreaterThan(20);
+  await notes().evaluate((row) => void (row.scrollTop = 0));
+  await page.getByTestId(RC.notesClose).focus();
+  const focused = await facts();
+  expect(focused.close).toBeCloseTo(focused.closeHeight, 0);
+  await expect(failure).toHaveText(TAB_OVERRIDES_FAILED_NOTE);
 });
 
 test('a-note-opening-after-the-palette-leaves-it-whole-or-closes-it', async () => {

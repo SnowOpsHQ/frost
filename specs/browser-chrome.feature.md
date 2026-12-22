@@ -27,7 +27,8 @@ items of one pill. In DOM, Tab and visual order (`renderer/__tests__/status-bar.
   for a web page. The host is no longer repeated here: the Address Bar holds it.
 - **A message in its place.** A notice, "This page isn’t responding", loading, a crash or a failed load
   replace the page's pills with text while they last; an empty tab says "Ready".
-- **The render chip** (`render-profile.feature.md`), the only shrinking item, takes what is left.
+- **The render chip** (`render-profile.feature.md`) and that message are the only shrinking items. The message, whose
+  hostname can be long, gives way first, down to a few characters; the chip never under its marks.
 - **SEO Devtools**: pressed while the SEO Devtools Drawer is open (`devtools.feature.md`); it opens and
   closes it, as the palette's action does.
 - **Zoom** (`page-commands.feature.md`), for a page only.

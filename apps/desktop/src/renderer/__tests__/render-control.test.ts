@@ -325,10 +325,10 @@ describe('status bar render chip', () => {
         ),
       ),
     );
-    // The row: shown while open, its cells scrollable by keyboard, its close button last.
+    // The row: shown while open, scrollable by keyboard, its close button last.
     const row = byId(IDS.notes)!;
     expect([row.id, row.hidden, row.getAttribute('aria-label')]).toEqual([RENDER_NOTES_ID, false, 'Render notes']);
-    expect(row.querySelector<HTMLElement>('.render-notes-body')!.tabIndex).toBe(0);
+    expect(row.tabIndex).toBe(0);
     const close = byId(IDS.notesClose)!;
     expect([close.tagName, close.getAttribute('aria-label'), [...row.querySelectorAll('button')].at(-1)]).toEqual(['BUTTON', RENDER_NOTES_CLOSE_LABEL, close]);
     act(() => close.click());

@@ -751,8 +751,15 @@ export type RenderNoteKey = (typeof RENDER_NOTE_KEYS)[number];
  */
 export const RENDER_NOTES_THAT_OPEN = ['profile-failed', 'cookies-off', 'overrides-failed'] as const satisfies readonly RenderNoteKey[];
 
-/** The notes row's tallest: `min(40%, 240px)` of the page frame (the box it is in); its cells and notes scroll inside, reachable by keyboard, above its foot. */
+/** The notes row's tallest: `min(40%, 240px)` of the page frame (the box it is in); it scrolls inside, reachable by keyboard. */
 export const RENDER_NOTES_MAX_HEIGHT = { percent: 40, px: 240 } as const;
+
+/**
+ * The row's height (CSS px) from which its foot stays in view over what scrolls: the foot (37, or 69 on two lines
+ * in a narrow sheet) and at least three lines of notes. A shorter row (46 under a devtools drawer at its tallest,
+ * `DEVTOOLS_HEIGHT.pageMinVisible`) starts with the notes, and its foot scrolls with them.
+ */
+export const RENDER_NOTES_FOOT_STAYS_FROM = 120;
 
 /**
  * The custom field's group name, by the Custom… item that asked for it (`BrowserState.renderCustomRequest`'s

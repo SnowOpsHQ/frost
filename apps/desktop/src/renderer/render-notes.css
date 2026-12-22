@@ -6,13 +6,15 @@
    --space-1 in from the frame's sides (room for its ring); at most RENDER_NOTES_MAX_HEIGHT of the frame. The
    frame colours its border as its own edge (styles.css). Its inline size is contained: the notes wrap to the
    sheet's width and add nothing to it, so an open row never widens the page sheet (its flex basis) and
-   squeezes the SEO sheet in a narrow window. */
+   squeezes the SEO sheet in a narrow window. The whole row is what scrolls, over a foot that stays in view
+   while the row has room for it (below), and it takes keyboard focus to be scrolled. */
 .render-notes {
   flex: none;
   contain: inline-size;
   max-height: min(40%, 240px);
   margin: 0 var(--space-1) var(--space-1);
-  overflow: hidden;
+  overflow: hidden auto;
+  scroll-padding-bottom: calc(var(--h-chip) + var(--space-3));
   border: 1px solid transparent;
   border-radius: var(--r-md);
   background: var(--bg-surface);
@@ -20,24 +22,7 @@
   font: var(--text-small);
 }
 
-/* Open (not `hidden`): the cells and the notes, which scroll, over the foot, which stays. */
-.render-notes:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-}
-
-.render-notes-body {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow: hidden auto;
-}
-
-/* It scrolls inside the row's clip, so the row draws its ring while it has focus. */
-.render-notes-body:focus-visible {
-  outline: none;
-}
-
-.render-notes:has(> .render-notes-body:focus-visible) {
+.render-notes:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
@@ -144,14 +129,19 @@
   font-weight: 600;
 }
 
+/* It stays at the row's foot while the row is RENDER_NOTES_FOOT_STAYS_FROM high or more (a percentage here is
+   the row's height). In a shorter one (the devtools drawer at its tallest) it would leave no room to read in, so
+   it comes after the notes and scrolls with them. */
 .render-notes-foot {
+  position: sticky;
+  bottom: min(0px, (100% - 120px) * 100);
   display: flex;
-  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-4);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
   border-top: 1px solid var(--divider);
+  background: var(--bg-surface);
 }
 
 .render-notes-limits {

@@ -199,9 +199,9 @@ function NotesRow({ tab, notes }: { readonly tab: RenderControlTab; readonly not
     closeButton.current?.focus();
   };
   return (
-    <section id={RENDER_NOTES_ID} className="render-notes" data-testid={IDS.notes} aria-label={RENDER_NOTES_LABEL} hidden={!notes.open}>
-      {/* A scrolling region, so it takes keyboard focus (tabIndex 0) to be scrolled. */}
-      <div className="render-notes-body" role="group" aria-label={RENDER_CHANGES_LABEL} tabIndex={0}>
+    <section id={RENDER_NOTES_ID} className="render-notes" data-testid={IDS.notes} aria-label={RENDER_NOTES_LABEL} hidden={!notes.open} tabIndex={0}>
+      {/* The section is a scrolling region, so it takes keyboard focus (tabIndex 0) to be scrolled. */}
+      <div role="group" aria-label={RENDER_CHANGES_LABEL}>
         {failures.map((note) => (
           <p key={note.key} className="render-note" data-tone={note.tone} data-testid={`render-note-${note.key}`}>
             {note.text}

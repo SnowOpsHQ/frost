@@ -176,10 +176,11 @@ for the control to sit where the reference's "Location ▾" does.
   fullscreen, where the row is not rendered, it is plain text, which has no hover.
   (`status-chip-toggles-the-notes-row`, e2e `crawler-tag-is-in-the-notes-row`)
 - **Never wider than the window.** The status bar's chip shrinks with an ellipsis (its text, never the
-  suffix or the pin mark: the bar's groups fold to leave room for those, `STATUS_BAR_FOLD_PX`) and
+  suffix or the pin mark: they are in its least width, and the bar's groups fold to leave room for them,
+  `STATUS_BAR_FOLD_PX`; a message beside it, a long hostname in it, gives way before the chip does) and
   nothing in the bar widens the chrome's one grid column (`minmax(0, 1fr)`): at the window's minimum, before a reload, "3 render changes · Reload to apply" is whole beside the folded
   groups, and the workspace ends at the window's edge. (`status-chips-shrink-and-never-widen-the-chrome`,
-  e2e `status-bar-fits-the-narrowest-window`)
+  e2e `status-bar-fits-the-narrowest-window`, `a-long-hostname-leaves-the-chips-marks-whole`)
 
 ## The notes row
 - **Where.** A row in the page frame (`.page-frame`, `workspace-layout.feature.md`, The page frame),
@@ -187,10 +188,13 @@ for the control to sit where the reference's "Location ▾" does.
   pushes the page down and never covers it, sits outside the region the palette measures, shows over
   whatever the column holds (History, Settings), and is inside the frame's outline, between the tabs
   and the page, as a browser's infobar. Its height is `min(40%, 240px)` of the frame at most
-  (`RENDER_NOTES_MAX_HEIGHT`); what is above its foot scrolls inside and takes keyboard focus so it can be
-  scrolled; the foot is always in view. It is not rendered in HTML fullscreen. The page's native bounds
+  (`RENDER_NOTES_MAX_HEIGHT`); the row scrolls inside that and takes keyboard focus so it can be scrolled.
+  While it is `RENDER_NOTES_FOOT_STAYS_FROM` high its foot stays in view. In a shorter one (the SEO Devtools Drawer
+  at its tallest) the foot, which would cover the notes, comes after them and scrolls too: a failure's text is what
+  shows first, and Tab brings each control into view. It is not rendered in HTML fullscreen. The page's native bounds
   follow every height it takes (opening it, its disclosure, a cell more).
-  (e2e `notes-row-height-moves-the-page`)
+  (`notes-row-is-bounded-and-scrolls`, e2e `notes-row-height-moves-the-page`,
+  `notes-row-reads-under-the-tallest-drawer`)
 - **What this tab pretends.** One cell per change in force (`renderChanges`, `RENDER_CHANGE_KEYS` order:
   device, user agent, network, JavaScript, cache, CSS, cookies, location), side by side while they fit:
   the change's own value ("Phone 412×915", "Googlebot smartphone", "Location 52.52000, 13.40500") and one

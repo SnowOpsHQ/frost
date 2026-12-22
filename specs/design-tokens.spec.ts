@@ -1843,7 +1843,7 @@ const RENDER_CONTROL_HOVER = '.render-control:hover';
 const RENDER_CONTROL_FOCUS = '.render-control:focus-visible';
 const RENDER_CONTROL_FOCUS_HOVER = '.render-control:focus-visible:hover';
 const ADDRESS_INPUT_FOCUSED = '.address:has(.address-input:focus)';
-const NOTES_BODY_FOCUSED = '.render-notes:has(> .render-notes-body:focus-visible)';
+const NOTES_FOCUSED = '.render-notes:focus-visible';
 
 /** A shared control's hover in `styles.css` (TEXT_COLOUR_RULES, FOCUS_RING_RULES and DISABLED_CONTROLS of the panel stylesheets). */
 const CHIP_HOVER = ".seo-chip-button:hover:where(:not(:disabled, [aria-pressed='true']))";
@@ -2907,7 +2907,7 @@ export const FOCUS_RING_RULES = [
     element: ['.status-render-profile', ".status-render-profile[data-status='failed']", '.status-render-profile:focus-visible'],
     why: 'the status bar\'s render chip when a change is unconfirmed, focused',
   },
-  { stylesheet: 'render-notes.css', element: ['.render-notes', NOTES_BODY_FOCUSED], why: 'the render notes row, its cells focused to scroll them (the row draws the ring: they are inside its clip)' },
+  { stylesheet: 'render-notes.css', element: ['.render-notes', NOTES_FOCUSED], why: 'the render notes row, focused to scroll it' },
   { stylesheet: 'render-notes.css', element: ['.render-notes-limits', '.render-notes-limits:focus-visible'], why: 'the notes row\'s Limits and exceptions, focused' },
   { stylesheet: 'render-notes.css', element: ['.render-custom-input', '.render-custom-ua', '.render-custom-input:focus-visible'], why: 'the custom field\'s user agent, focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'render-notes.css', element: ['.render-custom-input', '.render-custom-labelled', '.render-custom-input:has(> .render-custom-number:focus)'], why: 'the custom field\'s latitude, longitude and accuracy, focused: the pill draws the ring around the label too' },
