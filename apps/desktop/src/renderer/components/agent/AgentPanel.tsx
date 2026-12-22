@@ -179,10 +179,10 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
           >
             <PlusIcon />
           </button>
-          <button type="button" className="tool agent-head-tool" data-testid="agent-chats-toggle" aria-label="Chats" title="Chats" aria-pressed={view === 'chats'} onClick={() => setView(view === 'chats' ? 'chat' : 'chats')}>
+          <button type="button" className="tool agent-head-tool" data-testid="agent-chats-toggle" aria-label="Chats" title="Chats" aria-pressed={view === 'chats'} onClick={() => go(view === 'chats' ? 'chat' : 'chats')}>
             <ChatsIcon />
           </button>
-          <button ref={settingsToggle} type="button" className="tool agent-head-tool" data-testid="agent-settings-toggle" aria-label="Agent settings" title="Agent settings" aria-pressed={backTo !== null && view !== 'chats'} onClick={() => setView(view === 'settings' ? 'chat' : 'settings')}>
+          <button ref={settingsToggle} type="button" className="tool agent-head-tool" data-testid="agent-settings-toggle" aria-label="Agent settings" title="Agent settings" aria-pressed={backTo !== null && view !== 'chats'} onClick={() => go(view === 'settings' ? 'chat' : 'settings')}>
             <SlidersIcon />
           </button>
           <button type="button" className="tool agent-head-tool" data-testid="agent-collapse" aria-label="Collapse the AI agent" title="Collapse the AI agent" onClick={() => show(false)}>

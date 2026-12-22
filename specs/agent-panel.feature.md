@@ -181,6 +181,8 @@ to one named test.
   carries the badge (`running`, then `approval` over it) and none while open; opening from the
   toggle focuses the composer (also when the panel kept another view, such as Agent settings), and collapsing from the header's Collapse, the toggle or the palette's
   toggle focuses the toggle.
+- **Scenario: agent-header-toggles-move-focus** (`agent-panel.test.ts`) — Chats and Agent settings in the header put
+  focus on the back arrow going in, and on the message box coming back.
 - **Scenario: agent-header-titles-and-back** (`agent-panel.test.ts`) — the chat's title is its name and opens
   the list; every other view has its own title and a back arrow to the view `agentViewBack` names, and focus
   follows; the message box is hidden in Agent settings and its pages and keeps its text.

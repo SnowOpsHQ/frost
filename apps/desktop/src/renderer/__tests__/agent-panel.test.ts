@@ -240,6 +240,28 @@ test('agent-reopened-with-a-request-focuses-the-card', () => {
   expect(document.activeElement).toBe(byTestId('agent-approval'));
 });
 
+test('agent-header-toggles-move-focus', () => {
+  show(makeState());
+  click('agent-toggle');
+  const view = () => byTestId('agent-panel')!.dataset['view'];
+  for (const [toggle, to] of [['agent-chats-toggle', 'chats'], ['agent-settings-toggle', 'settings']] as const) {
+    // By keyboard: focus is on the toggle when it is pressed.
+    act(() => byTestId(toggle)!.focus());
+    click(toggle);
+    expect(view()).toBe(to);
+    expect(document.activeElement, `${toggle}, in`).toBe(byTestId(AGENT_POLISH_TEST_IDS.back));
+    act(() => byTestId(toggle)!.focus());
+    click(toggle);
+    expect(view()).toBe('chat');
+    expect(document.activeElement, `${toggle}, back`).toBe(byTestId('agent-input'));
+  }
+  // From one straight to the other.
+  click('agent-chats-toggle');
+  act(() => byTestId('agent-settings-toggle')!.focus());
+  click('agent-settings-toggle');
+  expect(document.activeElement).toBe(byTestId(AGENT_POLISH_TEST_IDS.back));
+});
+
 test('agent-header-titles-and-back', () => {
   const chat = { id: '00000000-0000-4000-8000-000000000001', title: '<b>Shop</b> audit', tabId: 1, messages: [], truncated: false, running: false, error: null, chatgptError: null, usage: null, contextTokens: null, contextWindow: null, modelId: null, attachments: [] };
   show(makeState());
