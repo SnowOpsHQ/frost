@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type MouseEvent, type Ref, type RefObject } from 'react';
 import type { ApprovalDecision } from '@app/specs/agent-approvals.spec';
 import { AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
 import { APPROVAL_ENABLE_DELAY_MS, type AgentState } from '@app/specs/agent-session.spec';
@@ -116,7 +116,7 @@ function useMoreBelow<T extends HTMLElement>(): [RefObject<T | null>, boolean, (
 
 type Approval = NonNullable<AgentState['approval']>;
 
-export function AgentApprovalCard({ approval, covered, context }: { readonly approval: Approval; readonly covered: boolean; readonly context?: ApprovalContext }) {
+export function AgentApprovalCard({ approval, covered, context, denyRef }: { readonly approval: Approval; readonly covered: boolean; readonly context?: ApprovalContext; /** Set to what Deny does, for an Escape elsewhere in the panel. */ readonly denyRef?: Ref<() => void> }) {
   const model = approvalCardModel(approval, context);
   const [codeBlock, moreCode, measureCode] = useMoreBelow<HTMLPreElement>();
   const answers = useRef<HTMLDivElement>(null);
@@ -170,6 +170,7 @@ export function AgentApprovalCard({ approval, covered, context }: { readonly app
     denied();
     send('deny');
   };
+  useImperativeHandle(denyRef, () => deny);
 
   const note = <p className="agent-approval-esc">{AGENT_APPROVAL_WORDS.note}</p>;
   const input =

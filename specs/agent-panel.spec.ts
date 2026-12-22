@@ -436,7 +436,7 @@ export function agentViewBack(view: AgentView): 'chat' | 'settings' | null {
   return view === 'chats' || view === 'settings' ? 'chat' : 'settings';
 }
 
-/** The views with the message box: it steps aside in Agent settings and its pages. */
+/** The views with the message box: it steps aside in Agent settings and its pages (while a request waits, the line with Stop is in every view). */
 export const agentViewHasComposer = (view: AgentView): boolean => view === 'chat' || view === 'chats';
 
 export const AGENT_HEADER_WORDS = {

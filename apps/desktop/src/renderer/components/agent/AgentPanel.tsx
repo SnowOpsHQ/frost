@@ -1,5 +1,5 @@
 import { useExitPresence } from '../../hooks/useExitPresence';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoAuditResponse } from '@app/seo-core';
@@ -42,7 +42,14 @@ import.meta.hot?.dispose(unregisterPaletteActions);
 
 // One header for every view (docs/plans/surface-polish.md, PR 11): the chat's name as the title in the chat (it
 // opens the list), the view's own with a way back in the others. The message box steps aside in Agent settings
-// and its pages, and stays mounted there, so what was typed is still in it on the way back.
+// and its pages, and stays mounted there, so what was typed is still in it on the way back. While a request waits its
+// place has Stop in it, in every view.
+
+/** An Escape that something in the panel takes for itself: an open menu, a native select or an input method's to close, words in a search field to clear, or one still held after that. */
+function escapeIsUsed(event: KeyboardEvent<HTMLElement>): boolean {
+  const target = event.target as HTMLElement;
+  return event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || (target instanceof HTMLInputElement && target.type === 'search' && target.value !== '') || event.currentTarget.querySelector('select:open, [aria-haspopup][aria-expanded="true"]') !== null;
+}
 
 export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | undefined; readonly agent: AgentPanelControl; /** The SEO Sheet's audit of `tab`, for the empty chat. */ readonly audit?: SeoAuditResponse | null }) {
   const { state, open, setOpen, show, focusAfter, toggleRef: toggle } = agent;
@@ -50,6 +57,8 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
   const aside = useRef<HTMLElement>(null);
   const present = useExitPresence(open, aside);
   const { separator } = usePaneLayout('agent', present, aside);
+  /** The waiting request's Deny. */
+  const deny = useRef<(() => void) | null>(null);
   const settingsToggle = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement | null>(null);
@@ -145,7 +154,15 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
   // The new chat works on the active tab, so the active page's audit is about it; an empty chat on another tab gets none.
   const chatAudit = audit?.status === 'ready' && (active === null || active.tabId === null || active.tabId === tab?.id) ? audit.audit : null;
   return (
-    <aside ref={aside} inert={!open} data-exiting={!open ? true : undefined} className="agent" data-testid="agent-panel" data-open="true" data-view={view} aria-label={AGENT_PANEL_TITLE}>
+    <aside ref={aside} inert={!open} data-exiting={!open ? true : undefined} className="agent" data-testid="agent-panel" data-open="true" data-view={view} aria-label={AGENT_PANEL_TITLE}
+      // The request's card is in every view: an Escape nothing in the panel used denies it from anywhere in it.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || deny.current === null || escapeIsUsed(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        deny.current();
+      }}
+    >
       <div className="pane-separator agent-separator" data-testid="agent-resize" {...separator} />
       <div className="agent-main" data-waiting={waiting && view === 'chat' ? true : undefined}>
         <header className="agent-head">
@@ -217,8 +234,8 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
             </div>
             {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. It stands
                 on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
-            {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} approval={state.approval} covered={covered} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
-            <footer className="agent-foot" hidden={!agentViewHasComposer(view)}>
+            {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
+            <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
               <ChatgptComposerBar setup={state.setup} />
               <AgentComposer
                 chatId={active?.id ?? null}

@@ -3,7 +3,9 @@
 // APPROVAL_ENABLE_DELAY_MS)
 // Acceptance: specs/agent-panel.feature.md (agent-panel-swapped-approval-starts-disarmed,
 // agent-panel-approval-opens-without-changing-the-preference, agent-panel-palette-requests-move-focus,
-// agent-toggle-badge-and-focus, agent-header-titles-and-back, agent-waiting-replaces-the-message-box)
+// agent-toggle-badge-and-focus, agent-header-titles-and-back, agent-waiting-replaces-the-message-box,
+// agent-request-answered-from-every-view, agent-escape-used-inside-never-denies, agent-back-during-a-turn-focuses-stop,
+// agent-focus-held-when-its-control-goes)
 import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -14,8 +16,10 @@ import { SKILLS, approval, state as makeState } from './agent-fixtures';
 // The panel's state comes from a stand-in for `useAgentState` that the test sets.
 const current = vi.hoisted(() => ({ state: null as AgentState | null }));
 vi.mock('../hooks/useAgentState', () => ({ useAgentState: () => current.state }));
+/** An action the test answers itself; every other one answers `true` at once. */
+const actions = vi.hoisted(() => ({}) as Record<string, (...args: unknown[]) => Promise<unknown>>);
 vi.mock('../agent-actions', () => ({
-  agentActions: new Proxy({}, { get: () => vi.fn(async () => true) }),
+  agentActions: new Proxy({}, { get: (_target, name: string) => actions[name] ?? vi.fn(async () => true) }),
 }));
 vi.mock('../ipc', () => ({ ipc: {} }));
 const { AgentPanel } = await import('../components/agent/AgentPanel');
@@ -55,6 +59,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  for (const name of Object.keys(actions)) delete actions[name];
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
@@ -346,4 +351,106 @@ test('agent-waiting-replaces-the-message-box', () => {
   show(makeState());
   expect(byTestId(AGENT_POLISH_TEST_IDS.waiting)).toBeNull();
   expect((byTestId('agent-input') as HTMLTextAreaElement).value).toBe('next question');
+});
+
+const CHAT_A = { id: approval().chatId, title: 'Asking', running: true, archived: false, tabId: 1, updatedAt: 2 };
+const CHAT_B = { id: '00000000-0000-4000-8000-00000000000b', title: 'Other', running: false, archived: false, tabId: 1, updatedAt: 1 };
+const keyDown = (el: Element, init: KeyboardEventInit) => {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+  act(() => void el.dispatchEvent(event));
+  return event;
+};
+/** Shows a request that waits, and what the panel answers main with. */
+const showRequest = () => {
+  const answers: unknown[][] = [];
+  actions['answerApproval'] = (...args) => {
+    answers.push(args);
+    return new Promise(() => undefined);
+  };
+  let count = 0;
+  const next = () => {
+    count += 1;
+    answers.length = 0;
+    show(makeState({ running: true, chats: [CHAT_A, CHAT_B], skills: [...SKILLS], approval: { request: approval({ id: `r${count}` }), queued: 0 } }));
+    return `r${count}`;
+  };
+  return { answers, next };
+};
+
+test('agent-request-answered-from-every-view', () => {
+  const { answers, next } = showRequest();
+  next();
+  // Each view by its own way in, from the chat.
+  const ways: Partial<Record<AgentView, readonly string[]>> = { chat: [], chats: ['agent-chats-toggle'], settings: ['agent-settings-toggle'] };
+  for (const view of AGENT_VIEWS) {
+    const id = next();
+    for (const step of ways[view] ?? ['agent-settings-toggle', view === 'route' ? AGENT_POLISH_TEST_IDS.modelAction : AGENT_POLISH_TEST_IDS.openPage + view]) click(step);
+    expect(byTestId('agent-panel')!.dataset['view']).toBe(view);
+    // Stop is there and works.
+    expect(host.querySelector<HTMLElement>('.agent-foot')!.hidden, view).toBe(false);
+    expect((byTestId('agent-stop') as HTMLButtonElement).disabled, view).toBe(false);
+    // Focus is on the view's Back (on the card in the chat): Escape answers from there, and from Stop, once.
+    expect(document.activeElement).toBe(view === 'chat' ? byTestId('agent-approval') : byTestId(AGENT_POLISH_TEST_IDS.back));
+    expect(keyDown(document.activeElement!, { key: 'Escape' }).defaultPrevented, view).toBe(true);
+    expect(answers, view).toEqual([[id, 'deny']]);
+    keyDown(byTestId('agent-stop')!, { key: 'Escape' });
+    expect(answers, view).toHaveLength(1);
+    if (view !== 'chat') click('agent-chats-toggle');
+    if (view !== 'chat' && byTestId('agent-panel')!.dataset['view'] === 'chats') click('agent-chats-toggle');
+  }
+  // No request: Escape is nobody's.
+  show(makeState());
+  click('agent-settings-toggle');
+  expect(host.querySelector<HTMLElement>('.agent-foot')!.hidden).toBe(true);
+  expect(keyDown(byTestId(AGENT_POLISH_TEST_IDS.back)!, { key: 'Escape' }).defaultPrevented).toBe(false);
+});
+
+test('agent-escape-used-inside-never-denies', async () => {
+  const { answers, next } = showRequest();
+  const id = next();
+  click('agent-chats-toggle');
+  const more = () => host.querySelector<HTMLElement>(`[data-testid="${AGENT_POLISH_TEST_IDS.chatMore}"]`)!;
+  const popup = () => document.querySelector<HTMLElement>('[role="menu"]');
+  const openMenu = async () => {
+    act(() => more().focus());
+    click(AGENT_POLISH_TEST_IDS.chatMore);
+    await act(async () => vi.advanceTimersByTime(50));
+    expect(popup()).not.toBeNull();
+  };
+  // A row's menu, with focus in it, on its button, and elsewhere in the panel.
+  for (const from of [() => popup()!, more, () => byTestId(AGENT_POLISH_TEST_IDS.back)!]) {
+    await openMenu();
+    keyDown(from(), { key: 'Escape' });
+    await act(async () => vi.advanceTimersByTime(50));
+    expect(popup()).toBeNull();
+    expect(answers).toEqual([]);
+  }
+  // The rename field.
+  await openMenu();
+  act(() => void popup()!.querySelector('[data-testid="agent-chat-rename"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await act(async () => vi.advanceTimersByTime(50));
+  keyDown(byTestId('agent-chat-rename-input')!, { key: 'Escape' });
+  expect(byTestId('agent-chat-rename-input')).toBeNull();
+  // Anything else that says it used it.
+  const back = byTestId(AGENT_POLISH_TEST_IDS.back)!;
+  back.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+  keyDown(back, { key: 'Escape' });
+  // The same Escape held on after it closed something, and one an input method takes.
+  keyDown(byTestId(AGENT_POLISH_TEST_IDS.back)!, { key: 'Escape', repeat: true });
+  const search = byTestId('agent-chats-search') as HTMLInputElement;
+  keyDown(search, { key: 'Escape', isComposing: true });
+  // A search with words in it: the browser clears them.
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'tea');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(keyDown(search, { key: 'Escape' }).defaultPrevented).toBe(false);
+  expect(answers).toEqual([]);
+  // Nothing left in it to clear: it denies.
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  keyDown(search, { key: 'Escape' });
+  expect(answers).toEqual([[id, 'deny']]);
 });
