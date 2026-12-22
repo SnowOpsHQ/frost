@@ -7,19 +7,30 @@ import '../../seo-sheet.css';
 // The SEO Sheet's frame parts every panel shares (specs/surface-parts.feature.md, The SEO Sheet's
 // frame): one card of section rows, each a native disclosure with the section's name and its answer.
 
-/** What the reader opened or chose in the sheet, kept by `SeoSidebar` while its document shows: another panel and a new audit both take the panel away for a while. */
-export const SheetKept = createContext<Map<string, unknown> | null>(null);
+/**
+ * What the reader opened or chose in the sheet (`chosen`), kept by `SeoSidebar` while its document shows:
+ * another panel and a new audit both take the panel away for a while. `led`: where a button elsewhere
+ * led instead, for this visit to the panel.
+ */
+export interface Kept {
+  readonly chosen: Map<string, unknown>;
+  readonly led: Map<string, unknown>;
+}
+export const SheetKept = createContext<Kept | null>(null);
 
 /**
  * State that outlives its panel (`SheetKept`; without one, plain state). `id` is unique in the sheet;
- * `lead`: where a button elsewhere leads, over what was kept. Another document's map, or another `id`,
- * has its own value, even while the component stays mounted.
+ * `lead`: where a button elsewhere leads, over what was kept, until the reader chooses or leaves the
+ * panel. Another document, or another `id`, has its own value, even while the component stays mounted.
  */
 export function useKept<T>(id: string, start: T, lead?: T): [T, (value: T) => void] {
   const kept = useContext(SheetKept);
-  const read = () => (kept?.has(id) ? (kept.get(id) as T) : start);
+  const read = () => {
+    const from = [kept?.led, kept?.chosen].find((map) => map?.has(id));
+    return from ? (from.get(id) as T) : start;
+  };
   const [held, setHeld] = useState(() => {
-    if (lead !== undefined) kept?.set(id, lead);
+    if (lead !== undefined) kept?.led.set(id, lead);
     return { kept, id, value: lead ?? read() };
   });
   let { value } = held;
@@ -30,7 +41,8 @@ export function useKept<T>(id: string, start: T, lead?: T): [T, (value: T) => vo
   const at = useRef({ kept, id });
   at.current = { kept, id };
   const keep = useCallback((next: T) => {
-    at.current.kept?.set(at.current.id, next);
+    at.current.kept?.led.delete(at.current.id);
+    at.current.kept?.chosen.set(at.current.id, next);
     setHeld({ ...at.current, value: next });
   }, []);
   return [value, keep];

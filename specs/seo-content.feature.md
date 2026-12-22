@@ -231,7 +231,8 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
 - **Scenario: content-view-outlives-an-audit** (`seo-sheet-state.test.ts`) — the picked view shows after an
   audit; On-Page's "Open Content" still leads to Phrases.
 - **Scenario: a-title-finding-opens-the-preview** (`seo-sheet-sequences.test.ts`) — with Readability picked last,
-  the rail opens Readability and a title finding's "Open in Content" opens Preview.
+  the rail opens Readability and a title finding's "Open in Content" opens Preview, also after an audit; the
+  next visit by the rail has Readability again.
 - **Scenario: drafts-keep-the-focus** (`content-panel.test.ts`) — to the last free slot and back to none.
 - **Scenario: clearing-the-query-keeps-the-focus** (`content-panel.test.ts`) — the field has it, empty.
 - **Scenario: preview-options** (`content-panel.test.ts`) — the closed row names the format; a format
