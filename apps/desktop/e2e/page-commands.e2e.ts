@@ -140,7 +140,7 @@ test('page-shortcuts-e2e', async () => {
   await expect.poll(() => pageSaw(id)).toEqual(['q']);
 
   // Zoom in twice, out once, then back to 100 %: the factor and the status bar follow.
-  await expect(page.getByTestId('status-zoom')).toHaveCount(0);
+  await expect(page.getByTestId('status-zoom')).toHaveText('100%');
   await press(id, '=', ['mod']);
   await expect.poll(() => zoomOf(id)).toBeCloseTo(1.1);
   await expect(page.getByTestId('status-zoom')).toHaveText('110%');
@@ -150,7 +150,7 @@ test('page-shortcuts-e2e', async () => {
   await expect(page.getByTestId('status-zoom')).toHaveText('110%');
   await press(id, '0', ['mod']);
   await expect.poll(() => zoomOf(id)).toBeCloseTo(1);
-  await expect(page.getByTestId('status-zoom')).toHaveCount(0);
+  await expect(page.getByTestId('status-zoom')).toHaveText('100%');
   // The page never saw a zoom key.
   expect(await pageSaw(id)).toEqual(['q']);
 

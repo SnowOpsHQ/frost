@@ -2,7 +2,7 @@
 
 Spec: `specs/tabs.spec.ts` (`MAX_TABS`, `NEW_TAB_LABEL`, `NOTICE_MESSAGES`, `NOTICE_DISPLAY_MS`,
 `TAB_SHORTCUT_COUNT`, `RESERVED_TAB_SHORTCUTS`, `CHROME_ROW`, `PAGE_HEADER`, `CHROME_ROW_HEIGHT_PX`,
-`PAGE_HEADER_HEIGHT_PX`, `TAB_MIN_WIDTH_PX`, `ACTIVE_TAB_MIN_WIDTH_PX`, `ADDRESS_MIN_WIDTH_PX`, `TYPICAL_ORIGIN`,
+`PAGE_HEADER_HEIGHT_PX`, `TAB_TRACK`, `TAB_AUDIT_MIN_WIDTH`, `TAB_AUDIT_MIN_LABEL_PX`, `STATUS_BAR_FOLD_PX`, `ADDRESS_AUDIT`, `TAB_MIN_WIDTH_PX`, `ACTIVE_TAB_MIN_WIDTH_PX`, `ADDRESS_MIN_WIDTH_PX`, `TYPICAL_ORIGIN`,
 `ADDRESS_MAX_WIDTH_PX`, `CHROME_ROW_FIXED_PX`, `CHROME_ROW_MIN_FIT_PX`, `CHROME_MIN_CONTENT_WIDTH_PX`; Zod-free so the chrome can import it),
 `specs/title-bar.spec.ts` (`TRAFFIC_LIGHT_POSITION`, `TRAFFIC_LIGHTS_ZONE_PX`, `CAPTION_BUTTONS_WIDTH_PX`,
 `WINDOW_DRAG_STRIP_PX`, `TITLE_BAR_OVERLAY_HEIGHT_PX`, `TITLE_BAR_OVERLAY_COLOURS`, `chromeRowInset`,
@@ -13,7 +13,8 @@ Phase 1 Task 2. Each scenario maps to one named test.
 
 ## Behaviour
 - The **tab strip** is the tablist in the page header (below): one tab per open tab, in order. Each
-  tab shows a glyph or the loading indicator, its label and a × (close) button. The "+" (new tab)
+  tab shows a glyph or the loading indicator, its label, its last audit result (below) and a × (close)
+  button. The "+" (new tab)
   button sits at the page header's far end, whatever the number of tabs: the tablist takes all the
   header's width New tab does not.
   - **Decision (second polish round): "+" is the tablist's next sibling, not inside its scroller.**
@@ -40,31 +41,52 @@ Phase 1 Task 2. Each scenario maps to one named test.
   Left/Right move focus to the previous/next tab (wrapping), Home/End to the first/last; Enter or
   Space activates the focused tab.
 - **Middle-click** on a tab closes it.
+- **A tab's last audit result** (surface polish, row 3; `audit-summary.feature.md`): after its label, the
+  SEO Rail's mark (`StatusMark`: the worst severity while there is something to fix, else a pass) and the
+  number to fix (none for a pass). Its words (", 3 to fix", ", nothing to fix") end the tab's accessible
+  name at every width; the tooltip stays the label. A tab without a summary shows nothing: a background tab
+  is never audited for this. Hovering a background tab gives its place to the ×. It folds with the tab
+  (`TAB_AUDIT_MIN_WIDTH`): the number first, then the mark, so the minimum widths keep their label. Beside a
+  location or profile badge it folds sooner, in the same order, by the room left: it never takes the label
+  under `TAB_AUDIT_MIN_LABEL_PX` or reaches the × (e2e `tab-audit-result-gives-way-to-the-badges`,
+  `render-control.e2e.ts`).
+  (`tab-shows-its-audit-result`, e2e `audit-result-follows-the-page`)
 - **The chrome row** (`CHROME_ROW`): the toolbar is one row, `CHROME_ROW_HEIGHT_PX` (Signal's
   `--h-chrome`) high, on `--bg-window`, that never wraps or grows. The Navigation Group begins after the native controls inset
-  with the SEO Sheet toggle, Projects, Back, Forward and Reload / Stop. The Address Bar follows, then the
+  with two groups: the panel buttons (the SEO Sheet toggle, whose icon shows its panel on the left as the
+  sheet is, and Projects) and the page navigation (Back, Forward and Reload / Stop). The Address Bar follows, then the
   Agent Panel toggle at the right edge. App Settings is at the foot of the SEO Rail. Here the loading line runs along the row's foot. No tab, tablist or New tab is in it: they
   are the page header's. The permission prompt, the find bar and the update
   notice stay bands under the row (the render-profile editor bar that was one is gone: the render
   control's menu and notes row replace it, `render-profile.feature.md`).
   - **Width** (measured on the row's own width, so a window narrower than it asked for gets the same
-    order): the tools never shrink (each stays an `--h-control` circle). The address bar is the one item
-    that does: at most `ADDRESS_MAX_WIDTH_PX` (720px), centred in the room between the two groups by its
-    auto margins (not in the window), which are the row's free space; there are no spacer elements. The
-    navigation group ends and the toggle group starts with a fixed `--space-6` (24px) margin, the row's
-    own room to drag by however narrow it gets. The row's fixed part is `CHROME_ROW_FIXED_PX` (300px: its
-    `--space-4` padding, six 34px tools, six `--space-1` gaps and the two `--space-6` margins).
-    1. With room to spare the address bar is 720px wide and the rest is its margins (the 720px cap is
-       kept on purpose: it leaves a wide window something to drag on macOS);
-    2. as the row narrows the margins go first, then the address bar shrinks, down to
-       `ADDRESS_MIN_WIDTH_PX` at `CHROME_ROW_MIN_FIT_PX` (552px). At the window's minimum
-       (`CHROME_MIN_CONTENT_WIDTH_PX`) it has 364px. At its minimum it shows 156px of text, the scheme
-       and host of a typical URL (`TYPICAL_ORIGIN`);
-    3. below 552px, which a tiling window manager may impose (see Minimum window width), the address bar
-       gives way under `ADDRESS_MIN_WIDTH_PX`, on down to its own padding and border (24px), its badge
-       and input contained (`overflow: hidden`) so they never spill; the tools stay whole down to 324px
-       (the fixed 300 plus that 24; 448px when the tabs were in the row). Narrower still, the row clips
+    order): the tools never shrink (each stays an `--h-control` circle).
+    - **The address bar starts where the page starts.** With the SEO Sheet open its left edge is the page
+      sheet's (`pageStart`, `workspace-layout.spec.ts`), following a resize of the SEO Sheet; the panel
+      buttons keep the row's start and the page navigation ends beside the address bar. Closed, the address
+      bar follows the page navigation, `--space-6` after the panel buttons. (Was centred between the groups.)
+    - The row's fixed part is `CHROME_ROW_FIXED_PX` (304px). The room between the two groups, the one before
+      the Agent Panel toggle and what the address bar leaves are the row's own room to drag by; there are
+      no spacer elements.
+    1. With room to spare the address bar is `ADDRESS_MAX_WIDTH_PX` (880px) wide and the rest is free (the
+       cap is kept on purpose: it leaves a wide window something to drag on macOS);
+    2. as the row narrows the free room goes first, then the address bar shrinks, down to
+       `ADDRESS_MIN_WIDTH_PX` (295px), then the alignment gives way (the address bar moves left of the page's
+       edge) down to `CHROME_ROW_MIN_FIT_PX` (599px). At the window's minimum
+       (`CHROME_MIN_CONTENT_WIDTH_PX`) it has 360px with the SEO Sheet closed. At its minimum it shows 156px
+       of text, the scheme and host of a typical URL (`TYPICAL_ORIGIN`);
+    3. below 599px, which a tiling window manager may impose (see Minimum window width), the address bar
+       gives way under `ADDRESS_MIN_WIDTH_PX`, on down to its own padding and border, its parts contained
+       (`overflow: hidden`) so they never spill; the tools stay whole down to 328px. Narrower still, the row clips
        from its right end (the Agent Panel toggle first).
+  - **The audit result** (`ADDRESS_AUDIT`): while the active tab has an audit summary, a button at the
+    address bar's end, inside its box: the SEO Rail's mark and "3 to fix", or a pass mark and "Nothing to
+    fix". Its name and tooltip add the counts ("1 error, 2 warnings. Open Overview"); it opens the SEO Sheet
+    on Overview, focused on its rail item. In a narrow bar (`render-profile.feature.md`, the label's
+    threshold) it folds to its mark and number, the name unchanged. Without a summary there is none.
+    (`address-audit-opens-overview`, e2e `audit-result-follows-the-page`)
+  - **The address at rest** (`address-bar.feature.md`): "Not secure" is written beside its icon (it drops in
+    a narrow bar, as the render label), and the site's name stands out from the rest of the URL.
   - **Never scrolled itself:** the row clips what does not fit (`overflow: clip`), so focusing a
     control cannot scroll the row and move the SEO Sheet toggle off the window's edge.
   - **Minimum window width:** the window asks for content at least `CHROME_MIN_CONTENT_WIDTH_PX` wide,
@@ -106,10 +128,10 @@ Phase 1 Task 2. Each scenario maps to one named test.
       macOS fullscreen, and are absent on Linux, where the row keeps `--space-4` at both ends. The width
       rules above hold on the row's content box, so the order is the same with the insets in place.
     - **Dragging:** the row is the window's drag area (`app-region: drag`): its free space above and
-      below the 34px controls, the traffic lights' zone, the gaps, the two groups' `--space-6` margins,
-      the address bar's auto margins, and the strip beside the caption buttons. Every control in it is
-      `no-drag`: each child of the row but the loading line (the navigation group, the address bar, the
-      toggle group and any tool added later). The page header never drags, nor anything in the
+      below the 34px controls, the traffic lights' zone, the gaps, the room between the panel buttons and
+      the page navigation, the room the address bar leaves, and the strip beside the caption buttons. Every
+      control in it is `no-drag`: each child of the row but the loading line and the navigation, and each of
+      the navigation's two groups (any tool added later is in one of them). The page header never drags, nor anything in the
       workspace: no rule outside the chrome row's sets `app-region`. On Linux, with its native frame,
       the drag area does nothing.
     - **Only the chrome drags, never a page:** without a native title bar Electron takes drag regions
@@ -134,16 +156,20 @@ Phase 1 Task 2. Each scenario maps to one named test.
   is at the header's end, `--space-1` in from the sheet's side and centred in the header. Tabs are
   independent rounded buttons (`TAB_LAYOUT`) sharing width equally up to 224px.
   - **Minimal tabs.** Center 28px tabs with 6px above and below. Use a contained selection with a medium-weight title, rounded corners and a
-    subtle border. No top stripe, shared edge or flares. The close button appears on hover and selection.
+    subtle border. No top stripe, shared edge or flares.
+  - **One shared track** (`TAB_TRACK`; surface polish, row 3): a rounded `--bg-hover` strip with a
+    `--divider` edge behind the tabs, 32px high, from the header's start to New tab. Two background tabs side
+    by side have a short `--track` line between them, so each has an edge; the active tab has its own. It is
+    not drawn while the custom render field has the header. The close button appears on hover and selection.
   - **Width, in this order** (measured on the header's own width: it is its own size container, so the
     SEO sheet or the agent panel narrowing the page gets the same order): New tab never shrinks and
     never scrolls. As tabs are added or the page narrows:
     1. the tabs shrink, the background ones down to `TAB_MIN_WIDTH_PX` and the active one down to
        `ACTIVE_TAB_MIN_WIDTH_PX`;
     2. then the tablist scrolls sideways (no scrollbar). It always holds the active tab whole with its
-       focus ring room (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `--space-4`), where the tab keeps a readable label
+       focus ring room (`ACTIVE_TAB_MIN_WIDTH_PX` + 2 × `--space-1`), where the tab keeps a readable label
        (56px: `NEW_TAB_LABEL` whole, or about eight characters of a title).
-    The header's least width is `PAGE_HEADER_LEAST_WIDTH_PX` (186px: its padding, that tablist and New tab), under the
+    The header's least width is `PAGE_HEADER_LEAST_WIDTH_PX` (170px: its padding, that tablist and New tab), under the
     page's minimum (`PAGE_MIN_WIDTH`, the sheet's outer width), where one tab at its preferred 224px
     still fits. Narrower (only a test can make it so) it clips from its end. No tab is squeezed under
     its minimum: the tablist's ends clip the tabs scrolled past them.
@@ -359,7 +385,17 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
 - **Scenario: chrome-row-dom-order** (`chrome-row.test.ts`) — with one tab and with three, the row
   holds every `CHROME_ROW` control in that DOM order and no `PAGE_HEADER` control; its children are
   exactly the navigation group, the address bar, the toggle group (`.chrome-tools`) and the loading line;
-  the render control is the address bar's first child, before its divider, badge and input.
+  the render control is the address bar's first child, before its divider, badge and input. The navigation
+  holds two groups, the panel buttons and the page navigation, and every tool is in one of them.
+- **Scenario: address-audit-opens-overview** (`chrome-row.test.ts`) — with a summary the audit result is
+  the address bar's last child: its mark, "3 to fix", its name with the counts; a click asks for Overview;
+  with nothing to fix a pass mark and "Nothing to fix"; without a summary there is no button.
+- **Scenario: address-names-the-site** (`chrome-row.test.ts`) — a loaded page's address, not focused, is
+  drawn again over the field with its host apart, hidden from assistive technology, its text the field's
+  value; a draft, a submitted text or an empty tab draws none. "Not secure" is written for an `http:` page.
+- **Scenario: tab-shows-its-audit-result** (`chrome-row.test.ts`) — a tab with a summary shows the mark
+  and the number, its accessible name ends ", 3 to fix", its tooltip is the label; a pass shows the mark
+  and ", nothing to fix"; a tab without a summary shows neither.
 - **Scenario: page-header-dom-order** (`chrome-row.test.ts`) — with one tab and with three, the page
   header holds every `PAGE_HEADER` control in that DOM order; New tab is the tablist's next sibling and
   the header's last control, a direct child of the header (never inside the tablist); no render control
@@ -374,11 +410,12 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   (its size less its content size; the minimum height is kept), on macOS, Linux and Windows. From
   `tokens.css` and `CHROME_ROW`, the row's fixed part `CHROME_ROW_FIXED_PX` is `2 × --space-4` (the row's
   padding) + one `--h-control` per tool (`CHROME_ROW` but the address bar and the render control inside
-  it: 6) + one `--space-1` per gap (6) + `2 × --space-6` (the groups' margins): 300;
-  `CHROME_ROW_MIN_FIT_PX` is that plus `ADDRESS_MIN_WIDTH_PX` (552) and at most
-  `CHROME_MIN_CONTENT_WIDTH_PX` (664, which leaves the address bar 364); and the page header's least
-  width, `PAGE_HEADER_LEAST_WIDTH_PX`: `TAB_LAYOUT.listStart` (`--space-1` + `--r-md`) + `--space-1` +
-  `ACTIVE_TAB_MIN_WIDTH_PX + 2 × --space-4` + `--space-1` + New tab (`--h-chip`), 198, is at most
+  it: 6) + one `--space-1` per gap (5) + `2 × --space-6` (between the groups and before the Agent Panel
+  toggle) + `--space-3` (the navigation's end): 304;
+  `CHROME_ROW_MIN_FIT_PX` is that plus `ADDRESS_MIN_WIDTH_PX` (599) and at most
+  `CHROME_MIN_CONTENT_WIDTH_PX` (664, which leaves the address bar 360); and the page header's least
+  width, `PAGE_HEADER_LEAST_WIDTH_PX`: `TAB_LAYOUT.listStart` (`--space-1`) + `--space-1` +
+  `ACTIVE_TAB_MIN_WIDTH_PX + 2 × --space-1` + `--space-1` + New tab (`--h-chip`), 170, is at most
   `PAGE_MIN_WIDTH`.
 - **Scenario: window-row-is-the-title-bar** — on macOS `createMainWindow()` sets `titleBarStyle:
   'hidden'`, `trafficLightPosition: TRAFFIC_LIGHT_POSITION` and `titleBarOverlay: true`; on Windows
@@ -399,21 +436,24 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
 ## Chrome row styles (`apps/desktop/src/__tests__/chrome-grid-styles.test.ts`)
 - **Scenario: chrome-row-is-one-fixed-track** — the chrome grid's first track is `var(--h-chrome)`
   and its first slot (`App.tsx`) is the chrome row; the row is a flex row that does not wrap and clips
-  (`overflow: clip`, never a scroll container); its navigation group, its toggle group, the tools and New
-  tab are `flex: none`; the address bar is `flex: 0 1 var(--address-max)` (`ADDRESS_MAX_WIDTH_PX`) with
-  `margin-inline: auto`, `min-width: 0` and `overflow: hidden`, its text `--space-2` from its badge; the
-  navigation group ends with `margin-inline-end: var(--space-6)` and the toggle group starts with
-  `margin-inline-start: var(--space-6)`; `--address-basis`, `--row-free` and `--active-tab-room` are in
+  (`overflow: clip`, never a scroll container); its toggle group, the tools and New tab are `flex: none`;
+  the navigation is as wide as reaches `--page-start`, shrinks before the address bar and never under its
+  own tools (`min-width: max-content`); the address bar grows from `--address-min`
+  (`ADDRESS_MIN_WIDTH_PX`) to `--address-max` (`ADDRESS_MAX_WIDTH_PX`) with `min-width: 0` and
+  `overflow: hidden`, its text `--space-2` from its badge; the navigation's two groups are `--space-6`
+  apart and the toggle group starts with `margin-inline-start: var(--space-6)`; `--address-basis`, `--row-free` and `--active-tab-room` are in
   no rule, and the tab-width variables are not the row's; no rule of the chrome names the retired
   `.tabstrip` or `.toolbar`.
 - **Scenario: page-header-holds-the-tabs** — `.page-header` is `PAGE_HEADER_HEIGHT_PX` high, `flex:
   none`, an inline-size container and clips, `PAGE_FRAME.lip` below its box too (`overflow-clip-margin`);
-  its start padding is `--space-1 + --r-md` (`TAB_LAYOUT.listStart`); it holds `--tab-min`
+  its start padding is `--space-1` (`TAB_LAYOUT.listStart`); it holds `--tab-min`
   (`TAB_MIN_WIDTH_PX`), `--active-tab-min` (`ACTIVE_TAB_MIN_WIDTH_PX`) and `--one-tab` (the active tab
-  and `2 × --space-4`); `.tab` is `--h-control` (`TAB_LAYOUT.height`) high with `--r-sm` corners, keeps `--tab-min` and its label `--space-1` from its ×; the active tab keeps
+  and `2 × --space-1`); `.tab` is `--h-chip` (`TAB_LAYOUT.height`) high with `--r-sm` corners, keeps `--tab-min` and its label `--space-1` from its ×; the active tab keeps
   `--active-tab-min`; the tablist scrolls sideways, is at least `--one-tab` wide, is the header's height
-  plus `--space-1`, padded `--space-1 --space-4 --space-2` with `--space-4` of scroll padding, sets its
-  tabs centrally (`align-items: center`), and `--h-control + --space-2` is `PAGE_HEADER_HEIGHT_PX`;
+  plus `--space-1`, padded `--space-1 --space-1 --space-3` with `--space-1` of scroll padding, sets its
+  tabs centrally (`align-items: center`), and `--h-chip + 2 × --space-2` is `PAGE_HEADER_HEIGHT_PX`; the
+  track is `TAB_TRACK`, and a tab's audit result folds at `TAB_AUDIT_MIN_WIDTH` and, clipped, shrinks before its
+  label's `TAB_AUDIT_MIN_LABEL_PX`; the status bar folds at `STATUS_BAR_FOLD_PX`;
   New tab is `--h-chip` high; the tablist grows into the header's free room (`flex: 1 1 0`) and each tab
   is `flex: 0 1 224px`, so tabs share it equally up to 224px; `TAB_LAYOUT` and
   `PAGE_HEADER_LEAST_WIDTH_PX` are those tokens' sums.
@@ -432,8 +472,8 @@ acceptance: `browser-menu.feature.md`, spec `browser-menu.spec.ts`.
   `WINDOW_DRAG_STRIP_PX − --space-4` once that end inset is not 0; with the variables absent (Linux) both
   come to `--space-4`.
 - **Scenario: only-the-chrome-row-sets-app-region** — `app-region` (or `-webkit-app-region`) appears in
-  no stylesheet rule but the chrome row's: `.chrome-row` is `drag` and `.chrome-row > :not(.progress)` is
-  `no-drag`; nothing else names it (the page header and the tabs included).
+  no stylesheet rule but the chrome row's: `.chrome-row` is `drag`, and its children but the loading line
+  and the navigation, and the navigation's groups, are `no-drag`; nothing else names it (the page header and the tabs included).
 
 ## End to end (`apps/desktop/e2e/tabs.e2e.ts`, real Electron, loopback pages)
 Row widths below are the row's without the window controls' room: on macOS and Windows a window width
@@ -476,17 +516,21 @@ width, as a narrower or wider page sheet would lay it out).
   any `role="tab"` element.
 - **Scenario: chrome-row-holds-address-and-tools** — one `CHROME_ROW_HEIGHT_PX` row at the window's top
   holds every `CHROME_ROW` control in that DOM order, each centred in it, the render control inside the
-  address bar's box, and no tab, tablist or New tab; the address bar is at most `ADDRESS_MAX_WIDTH_PX`, at least `--space-6` plus
-  the gap from either group and centred between them (within a pixel); the bands and the page sheet
-  come after the row.
+  address bar's box, and no tab, tablist or New tab; the address bar is at most `ADDRESS_MAX_WIDTH_PX` and
+  at least `--space-6` plus the gap from the Agent Panel toggle; the bands and the page sheet come after
+  the row.
+- **Scenario: address-bar-starts-with-the-page** — with the SEO Sheet open the address bar's left edge is
+  the page sheet's (within a pixel), also after the SEO Sheet is resized; closed, it follows Reload.
+- **Scenario: audit-result-follows-the-page** — a page with findings to fix shows the same number in the
+  address bar and on its tab; the address bar's opens the SEO Sheet on Overview; in the background the tab
+  keeps its result, which the × replaces on hover; an empty tab shows none.
 - **Scenario: page-header-heads-the-page-sheet** — the page header is the page sheet's first child, at
   its top and as wide as it, `PAGE_HEADER_HEIGHT_PX` high; it holds every `PAGE_HEADER` control in that
   DOM order, each centred in it; New tab is the tablist's next sibling and the header's last child but
   the hidden render status, no render control is in it, and the tablist holds only tabs; the page frame
   starts right under the header and the page area `PAGE_FRAME.lip` under that (the lip), `--space-1`
   (`PAGE_SHEET_INSET`) in from the sheet's sides and foot; the tab's view starts at the page area's top.
-  The tablist is centred in the header with its lip room counted (its top the header's, its foot the
-  lip's), New tab in the header.
+  The tabs and New tab are centred in the header.
 - **Scenario: minimal-tabs** — selected tabs have four rounded corners and no stripe or flares in either theme.
 - **Scenario: chrome-row-tab-order** — with a page loaded in a background tab and the active one
   (Back and Forward enabled), Tab from the SEO Sheet toggle walks Projects, Back, Forward,
@@ -507,11 +551,11 @@ width, as a narrower or wider page sheet would lay it out).
 - **Scenario: narrowest-window-keeps-the-row-whole** — the window's minimum width less its frame's is
   `CHROME_MIN_CONTENT_WIDTH_PX + chromeRowInset(platform)` (a pixel more at a fractional display scale);
   with its content exactly that wide and several tabs, the row holds every `CHROME_ROW` control inside
-  its box, the address bar is `CHROME_MIN_CONTENT_WIDTH_PX − CHROME_ROW_FIXED_PX` (364px, over
+  its box, the address bar is `CHROME_MIN_CONTENT_WIDTH_PX − CHROME_ROW_FIXED_PX` (360px, over
   `ADDRESS_MIN_WIDTH_PX`) wide and every tool 34×34; the page header is whole and its focused active tab
   whole in the tablist.
 - **Scenario: narrowest-page-keeps-the-header-whole** — with the header at `PAGE_MIN_WIDTH` and at its
-  least width (`PAGE_HEADER_LEAST_WIDTH_PX`, 186px) and four tabs: everything in it is inside its box,
+  least width (`PAGE_HEADER_LEAST_WIDTH_PX`, 170px) and four tabs: everything in it is inside its box,
   the tablist scrolls and is at least the active tab and its focus ring room
   (2 × `TAB_LAYOUT.listPadding`) wide, the active tab at least `ACTIVE_TAB_MIN_WIDTH_PX` and,
   focused, whole in the tablist; New tab 28×28.

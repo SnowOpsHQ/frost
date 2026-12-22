@@ -311,10 +311,12 @@ export const HISTORY_SETTINGS_TEXT = {
 /**
  * "Jump back in" on an empty tab's start view: up to `JUMP_BACK_IN_MOST_VISITED` most-visited pages,
  * then up to `JUMP_BACK_IN_RECENT` other recent ones, from `recent_visits` only (local, no remote
- * content, no favicons: each tile shows a frost-drawn monogram of its host). A tile opens its page in
- * the tab.
+ * content, no favicons). The pages of one site share a heading; a tile ends with its page's last audit
+ * result. A tile opens its page in the tab.
  */
 export const JUMP_BACK_IN_TITLE = 'Jump back in' as const;
+/** The heading of the sites with one page each, after a site with several. */
+export const JUMP_OTHER_SITES_TITLE = 'Other sites' as const;
 
 /**
  * What to type into an address field, in one wording (browser-polish.feature.md, New-tab page): the address

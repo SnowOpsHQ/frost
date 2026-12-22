@@ -15,9 +15,9 @@ Design: `docs/design/feedback.md`. Contract: `feedback.spec.ts`, `feedback.schem
   optional additions: screenshot, the type's detail, and app details with exactly the text that would be
   included beside its switch. Review draft closes the form, and says what it waits for while it can't be
   pressed. The type is chosen in the form, not in the review.
-- **status-bar-fits-the-narrowest-window** — In a narrow window the icon-only Feedback
-  action shares space with the status text. Keep both Render Chips at their existing widths
-  and leave space between the status text and the button.
+- **status-bar-fits-the-narrowest-window** — In a narrow window the Status Bar's groups fold to
+  icons and values (`browser-chrome.feature.md`, The status bar), Feedback too. Every group stays whole
+  inside the window, none over another, and the Render Chips take what is left.
 - **feedback-focus-stays** — Discard draft and Keep editing take each other's place and focus;
   removing the screenshot moves focus to Add screenshot. While an image is read, buttons stay
   focusable but do nothing. Focus never falls out of the sheet, and writing never moves it.

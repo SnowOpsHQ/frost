@@ -69,6 +69,9 @@ export function App() {
   }, [audit?.status]);
   // The command palette's panel jumps (`command-palette.feature.md`): the sidebar opens on that panel.
   const [panelJump, setPanelJump] = useState<PanelJump | null>(null);
+  const openPanel = useCallback((panel: PanelJump['panel']) => setPanelJump((last) => ({ panel, focus: true, seq: (last?.seq ?? 0) + 1 })), []);
+  const openOverview = useCallback(() => openPanel('overview'), [openPanel]);
+  const [devtoolsOpen, setDevtoolsOpen] = useState(false);
   // The render notes row (`render-profile.feature.md`, The notes row): open or not per tab, kept here; the
   // status bar's render chips toggle it.
   const notes = useRenderNotes(state);
@@ -84,6 +87,7 @@ export function App() {
         tab={tab}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={toggleSidebar}
+        onOpenOverview={openOverview}
         agent={agent}
       />
       {/* Always present (empty without a prompt), so the grid rows stay put; polite, not focus-taking. */}
@@ -123,9 +127,9 @@ export function App() {
           <AgentPanel tab={tab} agent={agent} />
         </div>
         {/* The SEO devtools drawer (`devtools.feature.md`): a band under the workspace, which shrinks above it. */}
-        <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={(panel) => setPanelJump((last) => ({ panel, focus: true, seq: (last?.seq ?? 0) + 1 }))} />
+        <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={openPanel} onOpenChange={setDevtoolsOpen} />
       </div>
-      <StatusBar tab={tab} notes={notes} notice={notice} ping={ping} connection={connection} />
+      <StatusBar tab={tab} notes={notes} notice={notice} ping={ping} connection={connection} devtoolsOpen={devtoolsOpen} onOpenOverview={openOverview} />
       {tab?.fullscreen === 'notice' ? <FullscreenNotice tab={tab} /> : null}
     </div>
   );
