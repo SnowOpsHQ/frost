@@ -92,6 +92,8 @@ one named test.
   contents (a new tab, a restored one, one whose page went) is there with its own sequence and no URL or title; only
   a closed tab is `null`; a page's live address counts, not the tab strip's copy.
 - **Scenario: service-skill-runs-from-an-empty-tab** (`service.test.ts`) — from a fresh Start View a skill runs, its page slots empty.
+- **Scenario: skill-refused-before-main-asked-says-so** — a run the router refuses (the page had already changed) shows
+  the same `page-changed` notice as one refused after a wait.
 - **Scenario: skill-run-cleans-invisible-characters** — an emoji sequence and a soft hyphen in a
   note run (cleaned), as the chat shows and the model reads.
 - **Scenario: skill-run-refusals** — an unknown skill, an input the skill doesn't declare, the

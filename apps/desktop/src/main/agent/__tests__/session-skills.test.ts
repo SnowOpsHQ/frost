@@ -165,6 +165,18 @@ describe('skill runs', () => {
     expect(userContent(s.starts()[0]!.messages)[0]).toContain('pageUrl: "https://shop.example.com/account?token=1"');
   });
 
+  test('skill-refused-before-main-asked-says-so', async () => {
+    const s = await setup({ steps: [{ text: ['Ok.'] }] });
+    s.session.pageChanged();
+    const first = s.session.getState().notice;
+    expect(first).toMatchObject({ kind: 'page-changed', message: AGENT_NOTICE_MESSAGES['page-changed'] });
+    // Refused again: a new notice, so it is read out again. The next message clears it.
+    s.session.pageChanged();
+    expect(s.session.getState().notice!.seq).toBeGreaterThan(first!.seq);
+    expect(await s.session.send(null, { page: s.page(), skillId: 'audit-this-page' })).toBe('started');
+    expect(s.session.getState().notice).toBeNull();
+  });
+
   test('skill-run-state-lists-skills', async () => {
     const s = await setup();
     expect(s.session.getState().skills.map((skill) => skill.id)).toEqual([...BUILTIN_SKILL_IDS]);

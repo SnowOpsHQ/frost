@@ -1616,6 +1616,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
       });
     },
     send,
+    pageChanged: () => raise('page-changed'),
     stop,
     newChat() {
       if (selected === null) return;

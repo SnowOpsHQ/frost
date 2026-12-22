@@ -124,6 +124,7 @@ function fakeAgent(version = 3) {
         }),
     ),
     send: vi.fn(async (_chatId: string | null, _message: unknown) => 'started' as const),
+    pageChanged: vi.fn(() => undefined),
     stop: vi.fn((chatId: string) => chatId === CHAT),
     newChat: vi.fn(() => undefined),
     selectChat: vi.fn((chatId: string) => chatId === CHAT),

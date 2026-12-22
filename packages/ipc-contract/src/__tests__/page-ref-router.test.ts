@@ -23,7 +23,8 @@ const SENDS: Readonly<Record<PageSendProcedure, { readonly service: string; read
 function run(path: PageSendProcedure, shown: ReturnType<typeof browserShowing> | undefined, page: unknown) {
   const { service, call, input, sent } = SENDS[path];
   const send = vi.fn(() => sent);
-  const services = { ...(shown ? { browser: shown } : {}), [service]: { ...(service === 'browser' ? shown : {}), [call]: send } } as unknown as IpcContext['services'];
+  const pageChanged = vi.fn();
+  const services = { ...(shown ? { browser: shown } : {}), [service]: { ...(service === 'browser' ? shown : {}), [call]: send, ...(service === 'agent' ? { pageChanged } : {}) } } as unknown as IpcContext['services'];
   const ctx: IpcContext = {
     sender: { origin: APP_ORIGIN, live: true, windowId: 7, isWindowContents: true, isMainFrame: true },
     policy: createSenderPolicy({ knownWindowIds: new Set([7]) }),
@@ -31,7 +32,7 @@ function run(path: PageSendProcedure, shown: ReturnType<typeof browserShowing> |
   };
   const [space, name] = path.split('.') as [string, string];
   const caller = appRouter.createCaller(ctx) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
-  return { send, answer: caller[space]![name]!({ ...input, ...(path === 'serp.openDestination' ? (page as object) : page === undefined ? {} : { page }) }) };
+  return { send, pageChanged, answer: caller[space]![name]!({ ...input, ...(path === 'serp.openDestination' ? (page as object) : page === undefined ? {} : { page }) }) };
 }
 
 describe('page refs', () => {
@@ -52,6 +53,7 @@ describe('page refs', () => {
       const same = run(path, browserShowing(), PAGE);
       await expect(same.answer, path).resolves.toEqual(sent);
       expect(same.send, path).toHaveBeenCalledTimes(1);
+      expect(same.pageChanged, path).not.toHaveBeenCalled();
       const now: [string, PageRef][] = [
         ['a query was added', { ...PAGE, url: `${PAGE.url}?private=value` }],
         ['another address', { ...PAGE, url: 'https://www.example.com/account' }],
@@ -62,6 +64,8 @@ describe('page refs', () => {
         const other = run(path, browserShowing(page), PAGE);
         await expect(other.answer, `${path}: ${what}`).resolves.toEqual(refused);
         expect(other.send, `${path}: ${what}`).not.toHaveBeenCalled();
+        // A skill run has no answer of its own on screen: the panel's notice says it.
+        expect(other.pageChanged, `${path}: ${what}`).toHaveBeenCalledTimes(path === 'agent.send' ? 1 : 0);
       }
       // Another tab is on screen. A skill is the exception: it works on its chat's tab, wherever that is.
       const behind = run(path, browserShowing(PAGE, { activeTabId: 9 }), PAGE);

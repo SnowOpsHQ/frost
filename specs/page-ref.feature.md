@@ -31,6 +31,7 @@ over `samePage`), compared in the same turn as the call that sends:
   sends them all. The last two may be left out only until the SERP panel change still being merged sends them
   too (without them only the active tab is compared); then they become required.
 - `aiChecks.checkNow` and `agent.send` wait before they read the page, so they compare again after the wait.
+- A refused `agent.send` shows the Agent panel's `page-changed` notice, whether the router or the session refused.
 - A skill works on its chat's tab, which need not be the active one; every other row is about the active tab.
 
 Not in the table, because main cannot put another page in its place:
@@ -49,4 +50,5 @@ Not in the table, because main cannot put another page in its place:
   document or has another address (a query added), and when main has no browser state; it runs for the page shown.
   An input without `page`, or with a malformed one, is `BAD_REQUEST` (`serp.openDestination`: a malformed part).
 - **Scenario: page-send-waits-then-compares-again** — `aiChecks.checkNow` (service test) and a skill run (session test)
-  send nothing when the page changes while they wait for the store, the runtime or a dialog.
+  send nothing when the page changes while they wait for the store, the runtime, the served HTML, a chat, another
+  check or a dialog.
