@@ -93,6 +93,22 @@ panelCases('visibility', {
     expect(one('visibility-result')).toBeNull();
     await say(run(3, 'idle'));
     expect(one('visibility-summary')!.dataset.status).toBe('idle');
+    // Main names a very long address by its first part only: two pages that share it are two pages.
+    const long = (end: string) => `https://tea.example/?q=${'x'.repeat(3_000)}${end}`;
+    const cut = long('').slice(0, 2_048);
+    await show(tabAt(long('a'), 2));
+    await say(run(4, 'done', {}, cut));
+    expect(one('visibility-result')).not.toBeNull();
+    const asks = asked.length;
+    await show(tabAt(long('b'), 2));
+    expect(one('visibility-result')).toBeNull();
+    expect(asked.slice(asks).map((call) => call.input.sinceVersion)).toEqual([-1]);
+    await say(run(5, 'done', {}, cut));
+    expect(one('visibility-result')).not.toBeNull();
+    // An answer that names no page is of the one it was asked for.
+    await say(run(6, 'done', {}, ''));
+    await show(tabAt('https://tea.example/short', 2));
+    expect(one('visibility-result')).toBeNull();
   },
   'answer-after-another-choice': async () => {
     // Stopped, then an answer of the run that was still going: main's word is the last one, whichever it is.

@@ -122,6 +122,10 @@ panelCases('changes', {
     const reads = histories.length;
     await act(async () => paletteCapture(PAGE, async () => saved));
     expect(histories).toHaveLength(reads);
+    // An audit of a page that differs at the end of a long address only is another page's.
+    const long = `${PAGE}?q=${'x'.repeat(3_000)}`;
+    await show(`${long}b`, {}, auditOf(`${long}a`));
+    expect(one('changes-capture')!.getAttribute('aria-disabled')).toBe('true');
   },
   'answer-after-another-choice': async () => {
     await show(PAGE);

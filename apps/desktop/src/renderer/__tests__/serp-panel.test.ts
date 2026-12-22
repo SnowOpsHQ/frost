@@ -97,6 +97,23 @@ panelCases('serp', {
     // A place in the page is no other page.
     await show(tabAt(`${searchUrl('coffee')}#more`, 2));
     expect(domains()).not.toHaveLength(0);
+    // Two long searches that differ only at their end, in one document.
+    const long = (end: string) => `${searchUrl('milk')}&oq=${'x'.repeat(3_000)}${end}`;
+    await show(tabAt(long('a'), 3));
+    await say(readingOf(snapshotOf('milk', FIVE), 4, 3, long('a')));
+    expect(domains()).not.toHaveLength(0);
+    await show(tabAt(long('b'), 3));
+    expect(domains()).toHaveLength(0);
+    // An address too long for main to name: that answer is of the page it was asked for, and of no other.
+    const unnamed = { ...readingOf(snapshotOf('milk', FIVE), 5), serp: { status: 'not-serp', tabId: 1, url: '' } } as const;
+    await say(unnamed);
+    expect(one('serp-panel')!.dataset.state).toBe('not-serp');
+    const before = asked.length;
+    await show(tabAt(long('c'), 3));
+    expect(one('serp-state-title')!.textContent).toBe('Reading this tab…');
+    expect(asked.slice(before).map((call) => call.input.sinceVersion)).toEqual([-1]);
+    await act(async () => asked[before - 1]!.answer({ ...unnamed, version: 6 }));
+    expect(one('serp-state-title')!.textContent).toBe('Reading this tab…');
   },
   'answer-after-another-choice': async () => {
     const opened = later<unknown>();

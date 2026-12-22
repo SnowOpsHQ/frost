@@ -4,7 +4,8 @@ import type { IntentState } from '@app/specs/intent-classifier.spec';
 import type { SerpTabState } from '@app/specs/serp-service.schema';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { ipc } from '../ipc';
-import { samePage, type ShownPage } from '../page-identity';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
+import { answersFor, shownKey, type ShownPage } from '../page-identity';
 import { rememberIntent, rememberSerp } from '../serp-view';
 import { forgetProbes, rememberProbes } from '../visibility-view';
 
@@ -47,11 +48,13 @@ export const serpActions = {
 };
 
 /**
- * A long-poll loop over `watch` for `tabId`, keeping the latest answer for that tab. `document`: asks anew when it
- * changes, for an answer that does not name the document it is of (the tab's `documentSeq`).
+ * A long-poll loop over `watch` for `tab`, keeping the latest answer to a question asked for the page it shows: main
+ * is asked anew for another document or address, since its answer need not say which one it is of (`answersFor`).
  */
-function useWatch<T extends { readonly tabId: number; readonly version: number }>(tabId: number | undefined, watch: (tabId: number, since: number) => Promise<T>, remember: (state: T) => void, document?: number): T | null {
-  const [held, setHeld] = useState<{ readonly state: T; readonly document: number | undefined } | null>(null);
+function useWatch<T extends { readonly tabId: number; readonly version: number }>(tab: ShownPage | undefined, watch: (tabId: number, since: number) => Promise<T>, remember: (state: T) => void): T | null {
+  const tabId = tab?.id;
+  const page = tab === undefined ? null : shownKey(tab);
+  const [held, setHeld] = useState<{ readonly state: T; readonly page: string | null } | null>(null);
   useEffect(() => {
     if (tabId === undefined) return;
     let live = true;
@@ -67,7 +70,7 @@ function useWatch<T extends { readonly tabId: number; readonly version: number }
           const advanced = next.version > since;
           since = next.version;
           remember(next);
-          setHeld({ state: next, document });
+          setHeld({ state: next, page });
           const elapsed = Date.now() - started;
           if (!advanced && elapsed < MIN_IDLE_POLL_MS) await wait(MIN_IDLE_POLL_MS - elapsed);
         } catch {
@@ -80,16 +83,16 @@ function useWatch<T extends { readonly tabId: number; readonly version: number }
     return () => {
       live = false;
     };
-  }, [tabId, document]);
-  return held !== null && held.state.tabId === tabId && held.document === document ? held.state : null;
+  }, [tabId, page]);
+  return held !== null && held.state.tabId === tabId && held.page === page ? held.state : null;
 }
 
 const watchSerp = (tabId: number, sinceVersion: number) => ipc.serp.watch.query({ tabId, sinceVersion });
 const watchProbes = (tabId: number, sinceVersion: number) => ipc.serp.watchProbes.query({ tabId, sinceVersion });
 
-/** The tab's SERP state (`null` until the first answer, or without a tab). It can be of the page before (`serpIsCurrent`). */
-export function useSerp(tabId: number | undefined): SerpTabState | null {
-  return useWatch(tabId, watchSerp, rememberSerp);
+/** The tab's SERP state (`null` until the first answer for the page it shows, or without a tab). An answer can still name another page (`serpIsCurrent`). */
+export function useSerp(tab: ShownPage | undefined): SerpTabState | null {
+  return useWatch(tab, watchSerp, rememberSerp);
 }
 
 /**
@@ -101,15 +104,14 @@ export function useSerp(tabId: number | undefined): SerpTabState | null {
  */
 export function useProbes(tab: ShownPage | undefined): ProbesState | null {
   const tabId = tab?.id;
-  const state = useWatch(tabId, watchProbes, rememberProbes, tab?.documentSeq);
+  const state = useWatch(tab, watchProbes, rememberProbes);
   useEffect(
     () => () => {
       if (tabId !== undefined) forgetProbes(tabId);
     },
     [tabId],
   );
-  // No address: the tab shows no web page.
-  return state !== null && tab !== undefined && (state.url === '' || samePage(state.url, tab.url)) ? state : null;
+  return state !== null && tab !== undefined && answersFor(state.url, tab.url, SNAPSHOT_LIMITS.maxUrlChars) ? state : null;
 }
 
 /**

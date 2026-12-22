@@ -107,6 +107,9 @@ describe('SERP panel view model', () => {
   });
 
   test('serp-reading-of-the-shown-page', () => {
+    // Addresses are compared whole.
+    const long = `${PARAMS.url}&oq=${'x'.repeat(3_000)}`;
+    expect(serpIsCurrent({ status: 'pending', tabId: 1, documentSeq: 4, url: `${long}a`, params: PARAMS }, { id: 1, url: `${long}b`, documentSeq: 4 })).toBe(false);
     const tab = { id: 1, url: PARAMS.url, documentSeq: 4 };
     const pending: SerpState = { status: 'pending', tabId: 1, documentSeq: 4, url: PARAMS.url, params: PARAMS };
     expect(serpIsCurrent(pending, tab)).toBe(true);
@@ -117,7 +120,7 @@ describe('SERP panel view model', () => {
     expect(serpIsCurrent(pending, { ...tab, documentSeq: 5 })).toBe(false);
     expect(serpIsCurrent(pending, { ...tab, url: 'https://www.google.com/search?q=coffee' })).toBe(false);
     expect(serpIsCurrent({ status: 'not-serp', tabId: 1, url: 'https://tea.example/' }, tab)).toBe(false);
-    // Not repeated (too long), and the same for every page.
+    // Not repeated (too long; the watch asks for each page, serp-answer-for-the-page-before), and the same for every page.
     expect(serpIsCurrent({ status: 'not-serp', tabId: 1, url: '' }, tab)).toBe(true);
     expect(serpIsCurrent({ status: 'disabled', tabId: 1, reason: 'pack-invalid' }, tab)).toBe(true);
     // What "Open in" stands for.

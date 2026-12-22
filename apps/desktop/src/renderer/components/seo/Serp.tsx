@@ -378,7 +378,7 @@ function useKeptOverPages<T>(id: string, start: T): [T, (value: T) => void] {
 }
 
 export function Serp({ tab }: { readonly tab: TabState }) {
-  const answer = useSerp(tab.id);
+  const answer = useSerp(tab);
   // Only a reading of the page the tab shows now: the last page's goes the moment the tab moves on.
   const state = answer !== null && serpIsCurrent(answer.serp, tab) ? answer : null;
   const panel = useRef<HTMLDivElement>(null);

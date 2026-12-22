@@ -108,7 +108,9 @@ while the tab, the reader's choices and the panel itself go on. Three rules hold
   its counts, "none" and "the same" are of what was read, in the panel's visible words, not only in a note.
 - **The page shown and the last choice win.** An answer is shown only while it is of the tab's present document
   and address (`page-identity.ts`; a fragment is no other page) and of what is chosen now. A late one changes
-  neither what is shown nor what the reader chose since.
+  neither what is shown nor what the reader chose since. Addresses are compared whole. Main cuts a very long one
+  in an answer, or leaves it out: such an answer cannot say which page it is of, so main is asked anew for every
+  address, and it counts only for the address it was asked for.
 - **Focus outlives its control** (`hooks/useFocusKept.ts`). When the control that has the focus goes or is
   disabled, focus goes to what stands in its place, else to words that stay; never to a button that sends a
   request. Focus the reader has moved is left alone. A button that is only busy keeps its focus

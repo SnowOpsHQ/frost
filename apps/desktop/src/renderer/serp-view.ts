@@ -5,7 +5,7 @@ import type { PackStatus, SerpState, SerpTabState } from '@app/specs/serp-servic
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import type { SerpComposition, SerpOwnership, SerpReady } from '@app/specs/serp-snapshot.schema';
 import { SERP_NOT_SERP_MESSAGE, SERP_OUTLINE_STYLES } from '@app/specs/serp-service.spec';
-import { samePage, type ShownPage } from './page-identity';
+import { answersFor, samePage, type ShownPage } from './page-identity';
 import { formatCount } from './seo-view';
 import { SERP_DEVICE_LABELS, SERP_TRUNCATED_NOTE, SERP_UNREADABLE_MESSAGES, type SerpUnreadableReason } from '@app/specs/serp.spec';
 
@@ -64,12 +64,12 @@ export function serpParams(state: SerpState): SearchParams | null {
 
 /**
  * Whether a state is of the page the tab shows now: a reading of the page before it is not
- * (`not-serp` knows only its address, `disabled` holds for every page).
+ * (`not-serp` knows only its address, or none for one too long to name, so it must answer a question asked for this
+ * page, as `useSerp`'s does; `disabled` holds for every page).
  */
 export function serpIsCurrent(state: SerpState, tab: ShownPage): boolean {
   if (state.status === 'disabled') return true;
-  // No address: main does not repeat one that is too long.
-  if (state.status === 'not-serp') return state.url === '' || samePage(state.url, tab.url);
+  if (state.status === 'not-serp') return answersFor(state.url, tab.url);
   return state.documentSeq === tab.documentSeq && samePage(state.url, tab.url);
 }
 
