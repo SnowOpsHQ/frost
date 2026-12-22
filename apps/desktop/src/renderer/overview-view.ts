@@ -1,4 +1,5 @@
 import type { SeoAudit } from '@app/seo-core';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { SEO_CATEGORIES, SEO_CATEGORY_LABELS, SEO_SEVERITIES, type SeoCategory, type SeoSeverity } from '@app/specs/seo-rules.spec';
 import { a11ySummary, type A11yView } from './compliance-view';
 import type { StripMark } from './components/seo/ResultStrip';
@@ -20,19 +21,57 @@ export interface CheckArea extends StripMark<SeoCategory> {
   readonly notRun: string | null;
 }
 
+/** Whether frost read only a part of what `category` is checked on: a list cut at its limit, or a page past its time limit. */
+function readInPart(category: SeoCategory, { page, schema }: SeoAudit): boolean {
+  switch (category) {
+    case 'images':
+    case 'links':
+      return page[category].analysed < page[category].total;
+    case 'headings':
+      // Hidden headings are in the total and never in the list.
+      return page.partial || (page.headings.length >= SNAPSHOT_LIMITS.maxHeadings && page.headings.length < page.headingTotal);
+    case 'schema':
+      return page.partial || schema.partial;
+    case 'content':
+    case 'hreflang':
+      return page.partial;
+    // The head is read first: only a tag missing from it was not read.
+    case 'title':
+      return tagNotRead(page, page.title, page.titleTotal);
+    case 'meta-description':
+      return tagNotRead(page, page.description, page.descriptionTotal);
+    case 'canonical':
+      return tagNotRead(page, page.canonical, page.canonicalTotal);
+    case 'indexing':
+      return page.partial && page.robots === null;
+    default:
+      return false;
+  }
+}
+
+/** Whether the page has the tag and frost did not read it: a page in part, its time limit reached before. */
+export function tagNotRead(page: Pick<SeoAudit['page'], 'partial'>, value: unknown, total: number): boolean {
+  return page.partial && value === null && total > 0;
+}
+
 /** Why `category`'s check did not run on this page, as far as the audit says; `null`: it ran. */
 function notRun(category: SeoCategory, audit: SeoAudit, accessibility: A11yView): string | null {
   switch (category) {
     case 'accessibility':
       return accessibility.kind === 'results' && !accessibility.report.partial ? null : a11ySummary(accessibility);
     case 'javascript':
-      return audit.javascript.status === 'pending' ? 'Checking…' : audit.javascript.status === 'unavailable' ? 'Not available' : null;
+      return audit.javascript.status === 'pending' ? 'Checking…' : audit.javascript.status === 'unavailable' ? 'Not available' : audit.javascript.partial ? 'Partial' : null;
     case 'performance':
       return audit.performance === null ? 'Not measured' : null;
     case 'security':
       return audit.compliance.security.headersKnown ? null : 'Headers not read';
+    case 'indexability': {
+      const { robots } = audit.indexability;
+      if (robots === null) return 'robots.txt not read';
+      return robots.outcome === 'pending' ? 'Checking…' : audit.compliance.security.headersKnown ? null : 'Headers not read';
+    }
     default:
-      return null;
+      return readInPart(category, audit) ? 'Partial' : null;
   }
 }
 

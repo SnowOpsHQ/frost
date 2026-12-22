@@ -8,7 +8,7 @@ import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORY_LABELS, type SeoCategory
 import { SEO_PANELS, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import type { A11yView } from '../../compliance-view';
 import { aiTileView } from '../../ai-readiness-view';
-import { checkAreas, checkLegend, type CheckArea } from '../../overview-view';
+import { checkAreas, checkLegend, tagNotRead, type CheckArea } from '../../overview-view';
 import { usePageIntent } from '../../hooks/usePageIntent';
 import { useProbes } from '../../hooks/useSerp';
 import { panelForCategory } from '../../devtools-view';
@@ -44,7 +44,7 @@ function SearchPreview({ audit }: { readonly audit: SeoAudit }) {
   } catch {
     // Shown as is.
   }
-  const title = page.title?.text || '(no title)';
+  const title = page.title?.text || (tagNotRead(page, page.title, page.titleTotal) ? '(title not read)' : '(no title)');
   return (
     <section className="seo-section seo-preview" data-testid="seo-preview" aria-label="Search result preview">
       <header className="seo-section-head">
@@ -55,7 +55,9 @@ function SearchPreview({ audit }: { readonly audit: SeoAudit }) {
       {page.description?.text ? (
         <PageText value={page.description.text} className="seo-preview-description" lines={2} />
       ) : (
-        <span className="seo-preview-description seo-missing">No meta description: search engines will pick text from the page.</span>
+        <span className="seo-preview-description seo-missing">
+          {tagNotRead(page, page.description, page.descriptionTotal) ? 'Meta description not read.' : 'No meta description: search engines will pick text from the page.'}
+        </span>
       )}
     </section>
   );
@@ -494,7 +496,7 @@ export function Overview({
         {blocking === 0 ? (
           <div className="seo-all-clear" data-testid="seo-all-clear">
             <CheckCircleIcon />
-            <span>{notices.length ? 'No errors or warnings.' : 'Every on-page check passed.'}</span>
+            <span>{areas.every((area) => area.status === 'pass') ? 'Every on-page check passed.' : 'No errors or warnings.'}</span>
           </div>
         ) : (
           renderIssues(shown)

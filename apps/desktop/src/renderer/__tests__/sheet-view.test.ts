@@ -1,6 +1,7 @@
 // Acceptance: specs/surface-parts.feature.md (The SEO Sheet's frame)
 import { describe, expect, test } from 'vitest';
 import { measureSnippet, type Finding, type SeoAudit } from '@app/seo-core';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { SEO_RULE_SPECS } from '@app/specs/seo-rules.spec';
 import { cutWords, onPageAnswers, sectionAnswer } from '../sheet-view';
 
@@ -14,19 +15,22 @@ const URL_ = 'https://kitchen.example/guide';
 const TITLE = 'Cold-brew coffee at home: a simple guide';
 const SHORT = 'How to make smooth cold-brew coffee at home: the ratio, the grind and steeping times.';
 const MOBILE_CUT = 'How to make smooth cold-brew coffee at home: the ratio, the grind, steeping times and storage, with no special kit.';
+const DESKTOP_CUT = `${MOBILE_CUT} It also covers which beans to buy, how long a jar keeps in the fridge and how to serve it.`;
+const WIDE_TITLE = `${TITLE}, with every ratio and time you will ever need`;
 
-function audit(changes: { page?: object; description?: string; findings?: Finding['ruleId'][] } = {}): SeoAudit {
+function audit(changes: { page?: object; title?: string; description?: string; findings?: Finding['ruleId'][] } = {}): SeoAudit {
   const description = changes.description ?? SHORT;
+  const title = changes.title ?? TITLE;
   const heading = (level: number) => ({ level, text: `H${level}`, imageOnly: false });
   return {
     url: URL_,
     findings: (changes.findings ?? []).map(finding),
-    content: { snippet: measureSnippet(TITLE, description) },
+    content: { snippet: measureSnippet(title, description) },
     page: {
       url: URL_,
       canonical: URL_,
       robots: null,
-      title: { text: TITLE, length: TITLE.length },
+      title: { text: title, length: title.length },
       description: { text: description, length: description.length },
       headings: [heading(1), heading(2), heading(3), heading(3), heading(2)],
       headingTotal: 5,
@@ -67,6 +71,18 @@ describe('one-line answers', () => {
     expect(onPageAnswers(audit({ description: MOBILE_CUT })).search).toEqual({ text: 'Description is cut off on mobile', status: 'warning' });
     expect(onPageAnswers(audit({ description: MOBILE_CUT, findings: ['title-multiple'] })).search).toEqual({ text: 'More than one title and 1 more', status: 'warning' });
 
+    // The description's width on desktop is a notice, but a cut is a cut: never "fit" beside one.
+    const wide = audit({ description: DESKTOP_CUT, findings: ['meta-description-too-wide'] });
+    expect(wide.content.snippet.descriptionDesktop?.truncated).toBe(true);
+    expect(finding('meta-description-too-wide').severity).toBe('info');
+    expect(onPageAnswers(wide).search).toEqual({ text: 'Description is cut off on desktop and mobile', status: 'warning' });
+    // The title's is a warning of its own, and the description's adds to it once.
+    const both = audit({ title: WIDE_TITLE, description: DESKTOP_CUT, findings: ['title-too-wide', 'meta-description-too-wide'] });
+    expect(both.content.snippet.title?.truncated).toBe(true);
+    expect(onPageAnswers(both).search).toEqual({ text: `${finding('title-too-wide').title} and 1 more`, status: 'warning' });
+    // Another notice alone leaves both fitting.
+    expect(onPageAnswers(audit({ findings: ['meta-description-too-short'] })).search).toEqual({ text: 'Title and description fit · 1 notice', status: null });
+
     const missing = (missingAlt: number, analysed = 2, total = 2) => onPageAnswers(audit({ findings: ['images-missing-alt'], page: { images: { analysed, total, missingAlt } } })).images;
     expect(missing(1)).toEqual({ text: '1 of 2 has no alt text', status: 'warning' });
     expect(missing(3, 500, 900)).toEqual({ text: '3 of 500 have no alt text in the first 500', status: 'warning' });
@@ -77,8 +93,26 @@ describe('one-line answers', () => {
     expect(onPageAnswers(audit({ page: { canonical: null } })).url.text).toBe('No canonical, robots not set');
 
     // Lists and text cut at their limits.
-    const long = words(audit({ page: { headingTotal: 900, textTruncated: true, links: { analysed: 2_000, total: 100_000, internal: 1_999, external: 0, other: 1, nofollow: 0 } } }));
-    expect(long).toMatchObject({ headings: '1 H1, 2 H2, 2 H3 in the first 5', content: '440+ words', links: '1,999 internal, 0 external, 1 other in the first 2,000' });
+    const long = words(audit({ page: { textTruncated: true, links: { analysed: 2_000, total: 100_000, internal: 1_999, external: 0, other: 1, nofollow: 0 } } }));
+    expect(long).toMatchObject({ content: '440+ words', links: '1,999 internal, 0 external, 1 other in the first 2,000' });
+
+    // Headings: hidden ones are in the total, and are neither listed nor a limit. Only a full list is "the first N".
+    const headings = (count: number, headingTotal: number, partial = false) =>
+      words(audit({ page: { partial, headingTotal, headings: Array.from({ length: count }, () => ({ level: 1, text: 'Heading', imageOnly: false })) } }))['headings'];
+    expect(headings(1, 2)).toBe('1 H1');
+    expect(headings(0, 3)).toBe('No visible headings');
+    expect(headings(0, 0)).toBe('No headings');
+    expect(headings(SNAPSHOT_LIMITS.maxHeadings, 900)).toBe('300 H1 in the first 300');
+    expect(headings(2, 900, true)).toBe('2 H1 in the part read');
+
+    // Things the page has and frost read none of, before its time limit: never "0, none missing".
+    const unread = words(
+      audit({
+        page: { partial: true, headings: [], headingTotal: 12, textTruncated: true, wordCount: 0, links: { analysed: 0, total: 40, internal: 0, external: 0, other: 0, nofollow: 0 }, images: { analysed: 0, total: 20, missingAlt: 0 } },
+      }),
+    );
+    expect(unread).toMatchObject({ headings: '12 headings · not read', content: 'Words not counted', links: '40 links · not read', images: '20 images · alt text not checked' });
+    expect(onPageAnswers(audit({ page: { partial: true, images: { analysed: 0, total: 1, missingAlt: 0 } } })).images).toEqual({ text: '1 image · alt text not checked', status: null });
 
     // A page read in part: nothing is said of the rest.
     const partial = words(audit({ page: { partial: true, title: null, canonical: null, headings: [], headingTotal: 0, images: { analysed: 0, total: 0, missingAlt: 0 } } }));

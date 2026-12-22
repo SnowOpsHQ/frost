@@ -12,6 +12,7 @@ import type { IntentAnswer, IntentState } from '@app/specs/intent-classifier.spe
 import { PASS_CHECK } from '@app/specs/design-tokens.spec';
 import { PAGE_TYPE_CONFIDENCE_LABELS, PAGE_TYPE_COPY, PAGE_TYPE_LABELS, PAGE_TYPE_SIGNAL_LABELS } from '@app/specs/page-type.spec';
 import type { SeoAudit } from '@app/seo-core';
+import type { A11yView } from '../compliance-view';
 import { audit, PAGE } from './ai-readiness-fixtures';
 
 const fake = vi.hoisted(() => ({
@@ -247,5 +248,30 @@ describe('Overview summary', () => {
     await act(async () => mark.click());
     expect(document.activeElement).toBe(one('.seo-category[data-category="title"]'));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+});
+
+describe('Overview says what was not checked', () => {
+  const DONE = { kind: 'results', report: { partial: false } } as unknown as A11yView;
+  const clear = async (value: SeoAudit, accessibility?: A11yView) => {
+    await act(async () => root.render(createElement(Overview, { audit: value, tab: TAB, accessibility, onOpenPanel: () => {} })));
+    return one('[data-testid="seo-all-clear"]')!.textContent;
+  };
+  test('all-clear-only-when-every-area-ran', async () => {
+    expect(await clear(audit(), DONE)).toBe('Every on-page check passed.');
+    // The accessibility test waits for the user: nothing wrong so far, which is not every check.
+    expect(await clear(audit())).toBe('No errors or warnings.');
+    expect(await clear(audit({ javascript: { status: 'ready', partial: true } }), DONE)).toBe('No errors or warnings.');
+  });
+
+  test('preview-does-not-call-an-unread-tag-missing', async () => {
+    const text = () => one('[data-testid="seo-preview"]')!.textContent;
+    const value = audit();
+    await clear({ ...value, page: { ...value.page, title: null, titleTotal: 0, description: null, descriptionTotal: 0 } }, DONE);
+    expect(text()).toContain('(no title)');
+    expect(text()).toContain('No meta description');
+    await clear({ ...value, page: { ...value.page, partial: true, title: null, description: null } }, DONE);
+    expect(text()).toContain('(title not read)');
+    expect(text()).toContain('Meta description not read.');
   });
 });

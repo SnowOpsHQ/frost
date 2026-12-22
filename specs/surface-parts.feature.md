@@ -53,8 +53,15 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   any. A mark therefore always means something to fix.
 - **A check that could not run says so.** The answer never says a thing is fine that frost did not look
   at: words counted up to a limit are "440+ words", a list cut at its limit is "in the first 2,000", and a
-  page read in part "in the part read" (`readScope`). A panel whose check waits for the user answers
+  page read in part "in the part read" (`readScope`). Things the page has and frost read none of are counted
+  as such: "20 images · alt text not checked", "40 links · not read", "Words not counted". Hidden headings are
+  in the page's total and never in the outline: the answer counts the visible ones ("No visible headings" with
+  none), and is "in the first 300" only for a full list. A panel whose check waits for the user answers
   "Not run".
+- **A cut text never "fits".** Search appearance's answer comes from the measured cuts: a description cut on
+  mobile alone, or on desktop and mobile, is said and marked, although no rule reports the first and the second is
+  only a notice there (`meta-description-too-wide` keeps that severity in Overview). A cut title is a warning by
+  its own rule.
 - **Cut mark** (`CutText`, `.cut-lost`). A text whose end a search result drops: the words that show, then
   the dropped ones marked on `--warn-soft`, with a rule where the cut falls (On-Page) or struck through
   (`struck`, Content's preview), and "Not shown:" before them for assistive technology. `cutWords` splits the
@@ -79,7 +86,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
 - **Scenario: section-answer-worst-first** (`sheet-view.test.ts`) — an error before a warning before the
   clean fact; "and 1 more"; notices are counted after the clean fact, never marked.
 - **Scenario: section-answers-say-what-was-not-read** (`sheet-view.test.ts`) — On-Page's answers for a
-  clean page, for one cut only on mobile, for lists cut at their limit, and for a page read in part.
+  clean page, for a description cut on mobile or on both devices and a cut title, for lists cut at their limit,
+  for hidden headings, for a page read in part, and for images, links, headings and words not read at all.
 - **Scenario: cut-words** (`sheet-view.test.ts`) — the kept and the dropped words join to the measured
   text, in Latin and Japanese; nothing is dropped when it fits.
 - **Scenario: sheet-section-row** — the row names the section and its answer; only an answer with

@@ -40,6 +40,16 @@ export function readScope(page: Pick<SeoAudit['page'], 'partial'>, analysed?: nu
   return page.partial ? ' in the part read' : '';
 }
 
+/**
+ * What the heading counts cover. `headingTotal` counts hidden headings, which are never listed, so a
+ * shorter list is only "the first N" once it is full.
+ */
+function headingScope(page: Pick<SeoAudit['page'], 'partial' | 'headings' | 'headingTotal'>): string {
+  return page.headings.length >= SNAPSHOT_LIMITS.maxHeadings ? readScope(page, page.headings.length, page.headingTotal) : readScope(page);
+}
+
+const plural = (count: number, noun: string): string => `${formatCount(count)} ${noun}${count === 1 ? '' : 's'}`;
+
 export type OnPageSection = 'search' | 'headings' | 'url' | 'content' | 'links' | 'images';
 
 /** On-Page's sections, in one line each. */
@@ -48,23 +58,29 @@ export function onPageAnswers(audit: SeoAudit): Readonly<Record<OnPageSection, S
   const { descriptionDesktop, descriptionMobile } = audit.content.snippet;
   // Rules that need the whole page do not run on a part of it: say what was not found there.
   const unread = [page.title?.text ? null : 'title', page.description?.text ? null : 'description'].filter((name) => name !== null);
-  // A cut on mobile alone breaks no rule, but it is worth fixing. On desktop too, the rule says it.
-  const onlyMobile = descriptionMobile?.truncated === true && !descriptionDesktop?.truncated;
+  // Mobile's cut breaks no rule, and desktop's (which mobile, the shorter, has too) is only a notice: say
+  // either here, as worth fixing. A cut title is a warning of its own.
+  const cut = descriptionDesktop?.truncated ? 'Description is cut off on desktop and mobile' : descriptionMobile?.truncated ? 'Description is cut off on mobile' : undefined;
   const levels = [1, 2, 3, 4, 5, 6].map((level) => [level, page.headings.filter((heading) => heading.level === level).length] as const).filter(([, count]) => count > 0);
   const self = page.canonical === page.url && page.url.length < SNAPSHOT_LIMITS.maxUrlChars;
   const canonical = page.canonical === null ? 'No canonical' : self ? 'Canonical points to this page' : page.canonical === page.url ? 'Canonical set' : 'Canonical points to another address';
   const { links, images } = page;
+  const headingCounts = levels.map(([level, count]) => `${formatCount(count)} H${level}`).join(', ');
   const imageScope = readScope(page, images.analysed, images.total);
   return {
-    search: sectionAnswer(audit, ['title', 'meta-description'], unread.length > 0 ? `No ${unread.join(' or ')}${readScope(page)}` : 'Title and description fit', onlyMobile ? { also: 'Description is cut off on mobile' } : {}),
-    headings: sectionAnswer(audit, ['headings'], (levels.length === 0 ? 'No headings' : levels.map(([level, count]) => `${formatCount(count)} H${level}`).join(', ')) + readScope(page, page.headings.length, page.headingTotal)),
+    search: sectionAnswer(audit, ['title', 'meta-description'], unread.length > 0 ? `No ${unread.join(' or ')}${readScope(page)}` : 'Title and description fit', cut === undefined ? {} : { also: cut }),
+    headings: sectionAnswer(audit, ['headings'], levels.length > 0 ? `${headingCounts}${headingScope(page)}` : page.headingTotal === 0 ? `No headings${readScope(page)}` : page.partial ? `${plural(page.headingTotal, 'heading')} · not read` : 'No visible headings'),
     url: sectionAnswer(audit, ['url', 'canonical', 'indexing', 'language', 'mobile'], `${canonical}, ${page.robots === null ? 'robots not set' : 'robots set'}${readScope(page)}`),
-    content: sectionAnswer(audit, ['content'], `${formatCount(page.wordCount)}${page.textTruncated ? '+' : ''} ${page.wordCount === 1 ? 'word' : 'words'}${readScope(page)}`),
-    links: sectionAnswer(audit, ['links'], `${formatCount(links.internal)} internal, ${formatCount(links.external)} external${links.other > 0 ? `, ${formatCount(links.other)} other` : ''}${readScope(page, links.analysed, links.total)}`),
+    content: sectionAnswer(audit, ['content'], page.wordCount === 0 && page.textTruncated ? 'Words not counted' : `${formatCount(page.wordCount)}${page.textTruncated ? '+' : ''} ${page.wordCount === 1 ? 'word' : 'words'}${readScope(page)}`),
+    links: sectionAnswer(audit, ['links'], links.analysed === 0 && links.total > 0 ? `${plural(links.total, 'link')} · not read` : `${formatCount(links.internal)} internal, ${formatCount(links.external)} external${links.other > 0 ? `, ${formatCount(links.other)} other` : ''}${readScope(page, links.analysed, links.total)}`),
     images: sectionAnswer(
       audit,
       ['images'],
-      images.total === 0 ? `No images${imageScope}` : `${formatCount(images.analysed)} ${images.analysed === 1 ? 'image' : 'images'}, none missing alt text${imageScope}`,
+      images.total === 0
+        ? `No images${imageScope}`
+        : images.analysed === 0
+          ? `${plural(images.total, 'image')} · alt text not checked`
+          : `${plural(images.analysed, 'image')}, none missing alt text${imageScope}`,
       { wording: { 'images-missing-alt': `${formatCount(images.missingAlt)} of ${formatCount(images.analysed)} ${images.missingAlt === 1 ? 'has' : 'have'} no alt text${imageScope}` } },
     ),
   };
