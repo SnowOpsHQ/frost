@@ -228,11 +228,11 @@ test('rankings-ten-competitors', async () => {
       await expect(async () => {
         await page.keyboard.press('ArrowLeft');
         await expect(scroller).toHaveAttribute('data-more', 'end', { timeout: 50 });
-      }).toPass();
+      }).toPass({ intervals: [20], timeout: 10_000 });
       await expect(async () => {
         await page.keyboard.press('ArrowRight');
         await expect(scroller).toHaveAttribute('data-more', 'start', { timeout: 50 });
-      }).toPass();
+      }).toPass({ intervals: [20], timeout: 10_000 });
       expect((await search.boundingBox())!.x, at).toBeCloseTo(left, 0);
       const heads = page.locator('[data-testid="rankings-table"] > thead th[data-competitor]');
       await expect(heads).toHaveCount(10);
