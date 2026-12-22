@@ -63,7 +63,7 @@ export function App() {
   const [sidebarOpen, setSidebarOpen, toggleSidebar, folded] = useSidebarOpen(state?.toggleSidebarSeq, agent.open);
   const [quickOpen, setQuickOpen] = useState(0);
   const openPalette = useCallback(() => setQuickOpen((seq) => seq + 1), []);
-  const audit = useSeoAudit(tab);
+  const { shown: audit, current: currentAudit } = useSeoAudit(tab);
   useEffect(() => {
     if (audit?.status === 'ready') hideStartHint();
   }, [audit?.status]);
@@ -107,7 +107,7 @@ export function App() {
               <RenderNotes tab={tab} notes={notes} />
               {/* The palette's sheet and the History sheet sit above the page area, never under the tab's view (`command-palette.spec.ts`). */}
               <div className="page-column" data-history={historyOpen ? 'open' : undefined}>
-                <CommandPalette quickOpen={quickOpen} state={state} tab={tab} audit={empty ? null : audit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
+                <CommandPalette quickOpen={quickOpen} state={state} tab={tab} audit={empty ? null : currentAudit} sidebarOpen={sidebarOpen} onSidebarOpenChange={setSidebarOpen} onPanelJump={setPanelJump} />
                 {historyOpen ? <HistoryView onClose={closeHistory} /> : null}
                 {projectsOpen ? <Projects tab={tab} onClose={closeProjects} /> : null}
                 <ScreenshotEditorSheet historySeq={state?.historyViewSeq} onOpen={closeHistory} />

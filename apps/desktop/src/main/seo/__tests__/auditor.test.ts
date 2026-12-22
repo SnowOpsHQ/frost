@@ -259,6 +259,27 @@ describe('auditor', () => {
     expect(audit().status).toBe('pending');
   });
 
+  test('audit-names-its-document', async () => {
+    const seq = () => {
+      const answer = audit();
+      return answer.status === 'ready' ? answer.documentSeq : answer.status;
+    };
+    const contents = load(A);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[0]!.resolve(rawSnapshot(A));
+    await flush();
+    const first = tabState().documentSeq;
+    expect(seq()).toBe(first);
+    // Reloaded: the answer is still the last document's, and says so, until the new one is audited.
+    load(A, contents);
+    expect(tabState().documentSeq).toBe(first + 1);
+    expect(seq()).toBe(first);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[1]!.resolve(rawSnapshot(A));
+    await flush();
+    expect(seq()).toBe(first + 1);
+  });
+
   test('audit-runs-coalesce', async () => {
     const contents = load(A);
     await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS);
