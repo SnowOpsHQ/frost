@@ -798,7 +798,7 @@ input {
 }
 
 /* Signal (specs/design-tokens.feature.md, The new-tab view): flat --bg-surface, no gradient wash; the
-   FrostMark in --accent, the wordmark and the search field on the --text-* type tokens (Geist). One
+   glossy app icon, the wordmark and the search field on the --text-* type tokens (Geist). One
    centred column (specs/browser-polish.feature.md, New-tab page) that scrolls rather than clipping when
    "Jump back in" makes it taller than the page. */
 .start {
@@ -828,7 +828,6 @@ input {
   width: 64px;
   height: 64px;
   margin-bottom: var(--space-3);
-  color: var(--accent);
   animation: mark-in var(--dur-slow) var(--ease-out) backwards;
 }
 

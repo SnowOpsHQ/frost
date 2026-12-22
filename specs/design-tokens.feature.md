@@ -172,8 +172,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   key hints (`help.css`), which read the palette's key-hint names, move to the same Signal tokens.
 - **The new-tab view** (the start view and "Jump back in") follows the token sheet's Migration notes;
   the approved canvas has no new-tab screen, so the rest comes from the token `use` notes. The view is
-  flat `--bg-surface` (`--bg-page` until the base face; `--start-glow`: "no gradient washes"); the FrostMark is `--accent` (`--start-mark`),
-  in the tab row's empty-tab glyph too; the mark eases in over `--dur-slow` with `--ease-out`. The
+  flat `--bg-surface` (`--bg-page` until the base face; `--start-glow`: "no gradient washes"); the mark is the
+  glossy app icon (`brand.feature.md`), and the tab row's empty-tab FrostMark is `--accent`; the mark eases in over `--dur-slow` with `--ease-out`. The
   wordmark is `--text-display` (the type scale's largest: it was 44px at weight 300, which Geist isn't
   bundled in). Under it (UI polish round 2; the hint that repeated the address bar's placeholder is gone)
   the search field is the address bar's face at a larger size: an `--r-pill` on `--bg-surface` with

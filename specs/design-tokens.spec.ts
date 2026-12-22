@@ -1378,8 +1378,8 @@ export const CONTRAST_PAIRS = [
     why: 'the palette\'s confirm step: its icon (--accent on an --accent-soft tile) (graphics, 3:1)',
   },
   // The new-tab view (its surface PR). Already covered above: the wordmark, hint, "Jump back in" title,
-  // a tile's label and host on --bg-surface (--text, --text-muted, --text-faint at 12px), the FrostMark
-  // (--accent on --bg-surface) and a hovered tile's --accent ring. New with it:
+  // a tile's label and host on --bg-surface (--text, --text-muted, --text-faint at 12px)
+  // and a hovered tile's --accent ring. New with it:
   {
     fg: '--accent',
     bg: '--accent-soft',
