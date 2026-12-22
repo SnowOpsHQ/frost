@@ -386,7 +386,8 @@ describe('rankings components', () => {
     expect(document.activeElement).toBe($('projects-site-input'));
     expect($<HTMLButtonElement>('projects-view-settings')!.getAttribute('aria-selected')).toBe('true');
     // Subdomains on with no site; a refused domain is said and nothing is sent.
-    expect($<HTMLInputElement>('projects-site-subdomains')!.checked).toBe(true);
+    const subdomains = () => $('projects-site-subdomains')!;
+    expect([subdomains().getAttribute('role'), subdomains().getAttribute('aria-checked')]).toEqual(['switch', 'true']);
     expect($('projects-site-clear')).toBeNull();
     await type($<HTMLInputElement>('projects-site-input')!, 'localhost');
     await click('projects-site-save');
@@ -395,7 +396,10 @@ describe('rankings components', () => {
     // A valid one goes as its host; main's refusal is said.
     fakes.workspace.setSite.mockResolvedValueOnce({ status: 'refused', reason: 'invalid-domain' });
     await type($<HTMLInputElement>('projects-site-input')!, 'https://WWW.Shop.co.uk/a');
-    await act(async () => $<HTMLInputElement>('projects-site-subdomains')!.click());
+    // With no site the switch goes with the domain: nothing is sent until Save.
+    await click('projects-site-subdomains');
+    expect(subdomains().getAttribute('aria-checked')).toBe('false');
+    expect(fakes.workspace.setSite).not.toHaveBeenCalled();
     await click('projects-site-save');
     expect(fakes.workspace.setSite).toHaveBeenLastCalledWith(P1, 'www.shop.co.uk', false);
     expect($('projects-status')!.textContent).toBe(PROJECT_REFUSAL_MESSAGES['invalid-domain']);
@@ -441,8 +445,8 @@ describe('rankings components', () => {
   // spec: specs/projects.feature.md — saved-search-is-named-one-way
   test('saved-search-is-named-one-way', async () => {
     await openSheet(summary(P1, 'Shop'));
-    expect(host.querySelector('#projects-queries-title')!.textContent).toContain(SAVED_SEARCH_TEXT.heading);
-    expect(host.textContent).toContain(SAVED_SEARCH_TEXT.empty);
+    expect($('projects-figure-searches')!.textContent).toContain(SAVED_SEARCH_TEXT.heading);
+    await click('projects-query-open-form');
     expect($('projects-query-add')!.textContent).toBe(SAVED_SEARCH_TEXT.add);
     // A query is the text one types: the form's field keeps that word.
     expect(host.querySelector('[data-testid="projects-query-text"]')!.closest('label')!.textContent).toBe('Query');

@@ -10331,13 +10331,6 @@ input {
   font-weight: 500;
 }
 
-.projects-capture-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-}
-
 .projects-check {
   display: inline-flex;
   align-items: center;
@@ -10399,11 +10392,10 @@ input {
   color: var(--accent);
 }
 
-/* During a capture run (disabled; the run's band says why): the disabled ink, label and last-capture
-   line, and no hover tint (after the hover, at its weight); GrayText under forced colours. */
+/* During a capture run (disabled; the run's band says why): the disabled ink and no
+   hover tint (after the hover, at its weight); GrayText under forced colours. */
 .projects-entry-open:disabled,
-.projects-entry-open:disabled .projects-entry-label,
-.projects-entry-open:disabled .projects-entry-meta {
+.projects-entry-open:disabled .projects-entry-label {
   color: color-mix(in srgb, var(--text-faint) 50%, transparent);
 }
 
@@ -10413,18 +10405,10 @@ input {
 
 @media (forced-colors: active) {
   .projects-entry-open:disabled,
-  .projects-entry-open:disabled .projects-entry-label,
-  .projects-entry-open:disabled .projects-entry-meta {
+  .projects-entry-open:disabled .projects-entry-label {
     border-color: GrayText;
     color: GrayText;
   }
-}
-
-.projects-entry-meta {
-  display: flex;
-  gap: var(--space-3);
-  color: var(--text-muted);
-  font: var(--text-small);
 }
 
 .projects-query-form {
@@ -10496,49 +10480,12 @@ input {
 }
 
 /* A project's retention and disk usage (Retention.tsx). */
-.retention-policy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.retention-modes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.retention-modes input {
-  accent-color: var(--accent);
-}
-
-.retention-legend {
-  margin-bottom: calc(var(--space-1) / 2);
-  padding: 0;
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.retention-value-row,
 .retention-purge-row,
 .retention-compact-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-}
-
-.retention-purge-row,
-.retention-compact-row {
   align-items: center;
-}
-
-.retention-value .projects-input {
-  width: 8em;
+  gap: var(--space-3);
 }
 
 .retention-preview {

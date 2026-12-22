@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { RETENTION_MODES, type RetentionMode } from '@app/specs/capture-db.spec';
 import { RETENTION_LABELS, RETENTION_REFUSAL_MESSAGES, RETENTION_VALUE_BOUNDS, USAGE_NOTE, purgesNothing, type PurgeLogEntry, type RetentionPreviewAnswer, type UsageAnswer } from '@app/specs/retention.spec';
+import { PROJECT_SETTINGS_TEXT } from '@app/specs/projects.spec';
 import { ipc } from '../../ipc';
-import { notifyProjectsChanged } from './projects-sheet';
 import {
   UNSAVED_POLICY_PREVIEW,
   compactText,
@@ -14,15 +14,19 @@ import {
   retentionFromForm,
   retentionNote,
   usageRows,
+  usageSummary,
   type RetentionForm,
 } from '../../projects-view';
+import { notifyProjectsChanged } from './projects-sheet';
+import '../../projects.css';
 
-// A project's retention and disk usage (acceptance `retention.feature.md`, The project view): the
-// policy (a radio group with N, bounded, and Save), the preview of what "Purge now" would remove,
-// Purge now (main asks first, with that plan; both follow the saved policy, so while the form shows
-// another one the preview says so and Purge now waits for Save), the project's usage with measured file sizes and the
-// honest note on the database file, the purge log, and Compact database (main asks first). Outcomes
-// go to the sheet's polite status line (`say`). Everything is React text; no inline styles.
+// A project's retention and disk usage, Settings' "What to keep" (acceptance `retention.feature.md`, The
+// project view), in two rows: the policy (a menu with N, bounded, and Save), and the disk usage in a
+// line, whose "Purge and compact…" opens the rest: the preview of what "Purge now" would remove, Purge now
+// (main asks first, with that plan; both follow the saved policy, so while the form shows another one the
+// preview says so and Purge now waits for Save), the measured figures and the honest note on the database
+// file, Compact database (main asks first) and the purge log. Outcomes go to the sheet's polite status
+// line (`say`). Everything is React text; no inline styles.
 
 /** Default N when a mode is chosen with none typed yet. */
 const DEFAULT_VALUE: Readonly<Record<Exclude<RetentionMode, 'forever'>, string>> = { versions: '10', days: '90' };
@@ -55,6 +59,7 @@ export function Retention({
   const [usage, setUsage] = useState<UsageAnswer | null | undefined>(undefined);
   const [entries, setEntries] = useState<PurgeLogEntry[] | null | undefined>(undefined);
   const [compacted, setCompacted] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const [working, setWorking] = useState(false);
   const [generation, setGeneration] = useState(0);
   const refresh = useCallback(() => setGeneration((n) => n + 1), []);
@@ -124,30 +129,37 @@ export function Retention({
   const rows = usage?.status === 'ok' ? usageRows(usage.usage) : null;
 
   return (
-    <section className="projects-section projects-retention" data-testid="projects-retention" aria-labelledby={`${id}-title`}>
+    <section className="projects-section" data-testid="projects-retention" aria-labelledby={`${id}-title`}>
       <h3 className="projects-section-title" id={`${id}-title`}>
-        Retention and disk usage
+        {PROJECT_SETTINGS_TEXT.keepTitle}
       </h3>
-      {/* noValidate: the app's own message says what to fix (`retentionFromForm`). */}
-      <form className="retention-policy" data-testid="retention-policy" noValidate onSubmit={(event) => void save(event)}>
-        <fieldset className="retention-modes">
-          <legend className="retention-legend">What to keep</legend>
-          {RETENTION_MODES.map((mode) => (
-            <label key={mode} className="projects-check retention-mode">
-              <input type="radio" name={`${id}-mode`} value={mode} data-testid="retention-mode" data-mode={mode} checked={form.mode === mode} onChange={() => choose(mode)} />
-              <span>{RETENTION_LABELS[mode]}</span>
+      <ul className="row-card">
+        <li className="row-card-row">
+          <div className="row-card-text">
+            <label className="row-card-label" htmlFor={`${id}-mode`}>
+              {PROJECT_SETTINGS_TEXT.keepLabel}
             </label>
-          ))}
-        </fieldset>
-        <div className="retention-value-row">
-          {bounded !== null && form.mode !== 'forever' ? (
-            <label className="projects-field retention-value">
-              <span>{VALUE_LABELS[form.mode]}</span>
+            <span className="row-card-help" id={`${id}-rule`} data-testid="retention-rule">
+              {retentionNote(form.mode)}
+            </span>
+          </div>
+          {/* noValidate: the app's own message says what to fix (`retentionFromForm`). */}
+          <form className="project-settings-control" data-testid="retention-policy" noValidate onSubmit={(event) => void save(event)}>
+            <select id={`${id}-mode`} className="projects-select" data-testid="retention-mode" aria-describedby={`${id}-rule`} value={form.mode} onChange={(event) => choose(event.target.value as RetentionMode)}>
+              {RETENTION_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {RETENTION_LABELS[mode]}
+                </option>
+              ))}
+            </select>
+            {bounded !== null && form.mode !== 'forever' ? (
               <input
-                className="projects-input"
+                className="projects-input retention-value"
                 data-testid="retention-value"
                 type="number"
                 inputMode="numeric"
+                aria-label={VALUE_LABELS[form.mode]}
+                title={VALUE_LABELS[form.mode]}
                 min={bounded.min}
                 max={bounded.max}
                 step={1}
@@ -155,76 +167,85 @@ export function Retention({
                 value={form.value}
                 onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))}
               />
-            </label>
-          ) : null}
-          <button type="submit" className="projects-small-button" data-testid="retention-save">
-            Save
+            ) : null}
+            <button type="submit" className="projects-small-button" data-testid="retention-save" disabled={!unsaved}>
+              Save
+            </button>
+          </form>
+        </li>
+        <li className="row-card-row">
+          <div className="row-card-text">
+            <span className="row-card-label">{PROJECT_SETTINGS_TEXT.usageLabel}</span>
+            <span className="row-card-help" data-testid="retention-usage-summary">
+              {usage === undefined ? 'Reading…' : usage?.status === 'ok' ? usageSummary(usage.usage) : 'Usage could not be read.'}
+            </span>
+          </div>
+          <button type="button" className="projects-small-button" data-testid="retention-open" aria-expanded={open} aria-controls={open ? `${id}-more` : undefined} onClick={() => setOpen(!open)}>
+            {PROJECT_SETTINGS_TEXT.usageOpen}
           </button>
-        </div>
-        <p className="projects-note" data-testid="retention-rule">
-          {retentionNote(form.mode)}
-        </p>
-      </form>
-
-      <div className="retention-purge-row">
-        <p className="retention-preview" data-testid="retention-preview" data-stale={unsaved ? 'true' : undefined}>
-          {unsaved ? UNSAVED_POLICY_PREVIEW : preview === undefined ? 'Reading…' : previewText(preview)}
-        </p>
-        <button type="button" className="projects-small-button projects-danger" data-testid="retention-purge" disabled={busy || working || unsaved || nothing || preview?.status !== 'ok'} onClick={() => void purge()}>
-          Purge now…
-        </button>
-      </div>
-
-      <h4 className="retention-subtitle">Disk usage</h4>
-      {rows === null ? (
-        <p className="projects-empty" data-testid="retention-usage-unread">
-          {usage === undefined ? 'Reading…' : 'Usage could not be read.'}
-        </p>
-      ) : (
-        <dl className="retention-usage" data-testid="retention-usage">
-          {rows.map((row) => (
-            <div key={row.id} className="retention-usage-row" data-testid="retention-usage-row" data-row={row.id}>
-              <dt>{row.label}</dt>
-              <dd>{row.value}</dd>
+          {open ? (
+            <div className="retention-more" id={`${id}-more`}>
+              <div className="retention-purge-row">
+                <p className="retention-preview" data-testid="retention-preview" data-stale={unsaved ? 'true' : undefined}>
+                  {unsaved ? UNSAVED_POLICY_PREVIEW : preview === undefined ? 'Reading…' : previewText(preview)}
+                </p>
+                <button type="button" className="projects-small-button projects-danger" data-testid="retention-purge" disabled={busy || working || unsaved || nothing || preview?.status !== 'ok'} onClick={() => void purge()}>
+                  Purge now…
+                </button>
+              </div>
+              <h4 className="retention-subtitle">Disk usage</h4>
+              {rows === null ? (
+                <p className="projects-empty" data-testid="retention-usage-unread">
+                  {usage === undefined ? 'Reading…' : 'Usage could not be read.'}
+                </p>
+              ) : (
+                <dl className="retention-usage" data-testid="retention-usage">
+                  {rows.map((row) => (
+                    <div key={row.id} className="retention-usage-row" data-testid="retention-usage-row" data-row={row.id}>
+                      <dt>{row.label}</dt>
+                      <dd>{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              <p className="projects-note" data-testid="retention-usage-note">
+                {USAGE_NOTE}
+              </p>
+              <div className="retention-compact-row">
+                <button type="button" className="projects-small-button" data-testid="retention-compact" disabled={busy || working} onClick={() => void compact()}>
+                  Compact database…
+                </button>
+                {compacted !== null ? (
+                  <span className="projects-note" data-testid="retention-compacted">
+                    {compacted}
+                  </span>
+                ) : null}
+              </div>
+              <h4 className="retention-subtitle">Purge log</h4>
+              {!entries || entries.length === 0 ? (
+                <p className="projects-empty" data-testid="retention-log-empty">
+                  {entries === undefined ? 'Reading…' : entries === null ? 'The purge log could not be read.' : 'No purges yet.'}
+                </p>
+              ) : (
+                <ol className="retention-log" data-testid="retention-log">
+                  {entries.map((entry) => {
+                    const text = purgeLogText(entry);
+                    return (
+                      <li key={entry.id} className="retention-log-entry" data-testid="retention-log-entry" data-reason={entry.reason}>
+                        <span className="retention-log-when">{text.when}</span>
+                        <span className="retention-log-reason">{text.reason}</span>
+                        <span className="retention-log-what" data-testid="retention-log-what">
+                          {text.what}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
             </div>
-          ))}
-        </dl>
-      )}
-      <p className="projects-note" data-testid="retention-usage-note">
-        {USAGE_NOTE}
-      </p>
-      <div className="retention-compact-row">
-        <button type="button" className="projects-small-button" data-testid="retention-compact" disabled={busy || working} onClick={() => void compact()}>
-          Compact database…
-        </button>
-        {compacted !== null ? (
-          <span className="projects-note" data-testid="retention-compacted">
-            {compacted}
-          </span>
-        ) : null}
-      </div>
-
-      <h4 className="retention-subtitle">Purge log</h4>
-      {!entries || entries.length === 0 ? (
-        <p className="projects-empty" data-testid="retention-log-empty">
-          {entries === undefined ? 'Reading…' : entries === null ? 'The purge log could not be read.' : 'No purges yet.'}
-        </p>
-      ) : (
-        <ol className="retention-log" data-testid="retention-log">
-          {entries.map((entry) => {
-            const text = purgeLogText(entry);
-            return (
-              <li key={entry.id} className="retention-log-entry" data-testid="retention-log-entry" data-reason={entry.reason}>
-                <span className="retention-log-when">{text.when}</span>
-                <span className="retention-log-reason">{text.reason}</span>
-                <span className="retention-log-what" data-testid="retention-log-what">
-                  {text.what}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+          ) : null}
+        </li>
+      </ul>
     </section>
   );
 }

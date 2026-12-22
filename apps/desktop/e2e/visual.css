@@ -35,8 +35,9 @@
 .seo-speed-live-text,
 [data-testid='seo-speed-large'] .seo-speed-num + .seo-speed-num,
 [data-testid='seo-speed-navigation'] dd,
-/* Projects: Retention's database file size (all projects: it grows with whatever the app has
-   stored; the value column of a two-column grid). */
+/* Projects: the database file's size (all projects: it grows with whatever the app has stored), in
+   Settings' Disk usage line and in the figures under it (the value column of a two-column grid). */
+[data-testid='retention-usage-summary'],
 [data-testid='retention-usage-row'][data-row='database'] dd {
   color: transparent !important;
 }

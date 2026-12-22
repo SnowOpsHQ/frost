@@ -8,7 +8,9 @@ import {
   CHECK_RANKINGS_TEXT,
   DUE_TEXT,
   FAVORITE_TEXT,
+  PROJECT_OVERVIEW_TEXT,
   PROJECT_REFUSAL_MESSAGES,
+  PROJECT_RUN_LIMITS,
   PROJECT_SETTINGS_TEXT,
   PROJECT_SORTS,
   PROJECT_SORT_LABELS,
@@ -63,7 +65,7 @@ import {
   type RetentionRefused,
   type RetentionUsage,
 } from '@app/specs/retention.spec';
-import { parseWebUrl } from '@app/specs/web-url.spec';
+import { parseWebUrl, webOrigin } from '@app/specs/web-url.spec';
 
 // The Projects sheet's pure helpers (acceptance `projects.feature.md`, The sheet): the render-profile
 // choice, the query form, a page address as typed, the wording of captures, runs and refusals, and the
@@ -156,9 +158,36 @@ export function pageUrlFromInput(text: string): string | null {
   return parsed && parsed.port !== '0' ? parsed.href : null;
 }
 
-/** When a page or query was last captured into the project. */
+/** When a page or saved search was last captured into the project ("Last captured" heads the column). */
 export function lastCaptureText(lastCapturedAt: number | null): string {
-  return lastCapturedAt === null ? 'Not captured yet' : `Captured ${new Date(lastCapturedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+  return lastCapturedAt === null ? PROJECT_OVERVIEW_TEXT.notYet : new Date(lastCapturedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/** What a project holds, in the list: "2 pages, 1 search"; Unfiled says what it is, then what it holds, if anything. */
+export function projectCountsText(project: Pick<ProjectSummary, 'pageCount' | 'searchCount' | 'unfiled'>): string {
+  const { pageCount, searchCount } = project;
+  const pages = plural(pageCount, 'page', 'pages');
+  const searches = plural(searchCount, 'search', 'searches');
+  if (project.unfiled) return [PROJECT_OVERVIEW_TEXT.unfiled, ...(pageCount > 0 ? [pages] : []), ...(searchCount > 0 ? [searches] : [])].join(', ');
+  return searchCount === 0 ? pages : `${pages}, ${searches}`;
+}
+
+/** The pages as the table names them: the path alone when they all share an origin (`host`: its host), else the address without its `https://`. */
+export function pageLabels(urls: readonly string[]): { readonly host: string | null; readonly labels: readonly string[] } {
+  const origins = new Set(urls.map(webOrigin));
+  const origin = origins.size === 1 ? [...origins][0]! : null;
+  if (origin === null) return { host: null, labels: urls.map((url) => url.replace(/^https:\/\//, '')) };
+  return { host: new URL(origin).host, labels: urls.map((url) => (url.startsWith(origin) ? url.slice(origin.length) : '') || url) };
+}
+
+/** What the next run visits: every page, then the saved searches, up to the most a run takes. */
+export function capturePlanText(pages: number, searches: number, most: number = PROJECT_RUN_LIMITS.maxRunTargets): string {
+  const total = pages + searches;
+  if (total === 0) return PROJECT_OVERVIEW_TEXT.nothingToCapture;
+  const visited = Math.min(pages, most);
+  const asked = Math.min(searches, most - visited);
+  const plan = `${plural(visited, 'page', 'pages')}, ${asked === 0 ? 'no saved searches' : plural(asked, 'saved search', 'saved searches')}`;
+  return total > most ? `${plan} (the first ${most} of ${total}: a run visits at most ${most})` : plan;
 }
 
 /** The latest version's change count in words (`null`: a first version, or never captured). */
@@ -550,6 +579,15 @@ export function compactText(answer: CompactAnswer | null): string {
   if (answer === null) return 'The database could not be compacted. Try again.';
   if (answer.status === 'refused') return retentionRefusal(answer);
   return `Compacted the change database: ${formatBytes(answer.before)} → ${formatBytes(answer.after)}.`;
+}
+
+/** The usage in a line: what the project's captures take, and the database of all projects. */
+export function usageSummary(usage: RetentionUsage): string {
+  const kept = usage.snapshotBytes + usage.diffBytes + usage.readingBytes + usage.files.bytes;
+  const screenshots = usage.screenshots > 0 ? ` and ${plural(usage.screenshots, 'screenshot', 'screenshots')}` : '';
+  const captures = usage.captures === 0 && usage.screenshots === 0 ? 'No captures yet' : `${plural(usage.captures, 'capture', 'captures')}${screenshots}`;
+  const database = usage.database === null ? 'The database is in memory this session.' : `The database for all projects is ${formatBytes(usage.database.bytes + usage.database.walBytes)}.`;
+  return `${captures}${kept > 0 ? `, ${formatBytes(kept)}` : ''}. ${database}`;
 }
 
 /** The usage figures, as rows of the project view. */

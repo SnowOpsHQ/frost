@@ -562,11 +562,6 @@ export const FORCED_COLOURS_BUSY = [
   { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:disabled'], why: 'a Projects page or search row during a capture run' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-entry-meta', '.projects-entry-open:disabled .projects-entry-meta'],
-    why: 'that row\'s last-capture line (its own --text-muted must give way)',
-  },
-  {
-    stylesheet: 'styles.css',
     element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', '.projects-entry-open:disabled .projects-entry-label'],
     why: 'that row\'s label under the pointer (its hover\'s --accent must give way)',
   },
@@ -1162,11 +1157,12 @@ export const SIGNAL_SURFACES = [
   // The screenshot editor (specs/screenshot.feature.md, Editing): a sheet over the page column.
   { name: 'screenshot editor', stylesheet: 'styles.css', selectorPrefix: '.shot-editor' },
   // The Projects sheet (specs/projects.feature.md) and a project's retention and disk usage
-  // (specs/retention.feature.md); in rankings.css its views, star, tags, Settings (`.project-settings`,
-  // no prefix of its own beside `.projects`), Bulk add and blocked runs.
+  // (specs/retention.feature.md); in rankings.css its views, star, tags, Bulk add and blocked runs; in
+  // projects.css a project's Overview and Settings, and the list's counts.
   { name: 'Projects', stylesheet: 'styles.css', selectorPrefix: '.projects' },
   { name: 'Projects: retention', stylesheet: 'styles.css', selectorPrefix: '.retention' },
-  { name: 'Projects: views, star, tags, Settings and Bulk add', stylesheet: 'rankings.css', classes: ['.projects-*', '.project-settings-*'] },
+  { name: 'Projects: views, star, tags and Bulk add', stylesheet: 'rankings.css', selectorPrefix: '.projects' },
+  { name: 'Projects: Overview and Settings', stylesheet: 'projects.css', classes: ['.project-overview', '.project-overview-*', '.project-settings', '.project-settings-*', '.projects-*', '.retention-*'] },
   // Rankings and Compare (specs/rankings.feature.md, The views): every other rule of rankings.css.
   { name: 'Rankings', stylesheet: 'rankings.css', selectorPrefix: '.rankings' },
   { name: 'Rankings: Compare', stylesheet: 'rankings.css', selectorPrefix: '.compare' },
@@ -1205,7 +1201,7 @@ export const PROJECTS_SHEET_NARROW = {
   container: 'projects / inline-size',
   query: '@container projects (max-width: 640px)',
   stack: { selector: '.projects-body', property: 'grid-template-columns', value: 'minmax(0, 1fr)' },
-  stylesheets: ['styles.css', 'rankings.css'],
+  stylesheets: ['styles.css', 'rankings.css', 'projects.css'],
   shrink: { stylesheet: 'rankings.css', selector: '.projects-bulk-group', property: 'min-inline-size', value: '0' },
 } as const;
 
@@ -2365,7 +2361,6 @@ export const DISABLED_CONTROLS = [
   // Later states: a checkbox label whose box is disabled (it faded to half; the native box keeps its own look),
   // and a Projects page or search row during a capture run (it looked enabled, and its hover tinted it).
   { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:disabled'], why: 'a Projects page or search row during a capture run' },
-  { stylesheet: 'styles.css', element: ['.projects-entry-meta', '.projects-entry-open:disabled .projects-entry-meta'], why: 'that row\'s last-capture line' },
   {
     stylesheet: 'styles.css',
     element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', '.projects-entry-open:disabled .projects-entry-label'],

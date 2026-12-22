@@ -1,88 +1,62 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
-import { PROJECT_NAME_MAX_CHARS, PROJECT_QUERY_MAX_CHARS } from '@app/specs/capture-db.spec';
+import { PROJECT_NAME_MAX_CHARS } from '@app/specs/capture-db.spec';
 import {
-  CAPTURE_RUN_NOTE,
   DEFAULT_PROJECT_SORT,
   DELETED_NOT_PURGED,
   DUE_TEXT,
   PROJECTS_TITLE,
   PROJECT_VIEWS,
   PROJECT_VIEW_LABELS,
-  SAVED_SEARCH_TEXT,
-  QUERY_FIELD_MAX_CHARS,
   RUN_TARGET_OUTCOME_LABELS,
-  queryLabel,
-  TAG_EDITOR_TEXT,
   type ProjectDetail,
   type ProjectSort,
   type ProjectSummary,
   type ProjectViewId,
   type RunState,
 } from '@app/specs/projects.spec';
-import type { EntryKind } from '@app/specs/workspace-db.spec';
-import { SERP_DEVICE_LABELS, SERP_DEVICES } from '@app/specs/serp.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
-import { CloseIcon, PlusIcon } from '../../icons';
+import { CloseIcon, PencilIcon, PlusIcon } from '../../icons';
 import { actions, ipc, projectsActions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { projectsPaletteSources, retentionPaletteSources } from '../../projects-palette';
 import {
-  EMPTY_QUERY_FORM,
-  PROJECT_PROFILE_CHOICES,
   PROJECT_SORT_OPTIONS,
-  QUERY_ENGINES,
-  TAGS_TEXT_MAX_CHARS,
   addPageText,
   blockedRunNote,
   changeCountText,
-  checkRankingsButton,
   dueLabel,
   favoriteButton,
   favoriteText,
-  lastCaptureText,
   listedProjects,
-  pageUrlFromInput,
-  profileChoiceOf,
-  profileOfChoice,
+  projectCountsText,
   projectSortOf,
-  queryFromForm,
   rankCheckShown,
   refusalText,
   runActive,
   runProgressText,
-  setTagsText,
-  startRunText,
-  tagEditorLabel,
-  tagsFromText,
-  tagsTextOf,
-  type QueryForm,
 } from '../../projects-view';
-import { isolatedTooltip } from '../../seo-view';
 import { tablistFocusTarget } from '../../tablist-keys';
-import { BulkAdd } from './BulkAdd';
 import { Compare } from './Compare';
+import { ProjectOverview } from './ProjectOverview';
 import { ProjectSettings } from './ProjectSettings';
 import { lastOpenedProject, notifyProjectsChanged, openProjects, setLastOpenedProject, useProjectsRequest } from './projects-sheet';
 import { Rankings } from './Rankings';
 import { Retention } from './Retention';
 import { SiteCrawlButton } from '../crawl/SiteCrawlButton';
+import '../../projects.css';
 
 // The Projects sheet (acceptance `projects.feature.md`, The sheet): over the page column like
-// History, it lists the projects (Unfiled first) with create, inline rename and delete (main asks
-// first), and shows one project: its pages and saved searches with each one's last capture and change count
-// (a click opens it in the active tab), its render profile, and "Capture now" with its progress and
-// Cancel, and its retention and disk usage (`Retention.tsx`). While a run is under way the sheet
-// shrinks to a band (`data-running`), so the run's tab is shown (a viewport screenshot captures what
-// is on screen). Everything from the user or a page is React text in a `<bdi>`; no inline styles
-// (strict CSP). A project shows in one of its views (`PROJECT_VIEWS`, a tablist under its name):
-// Overview (all of the above), Rankings (`Rankings.tsx`) and Compare (`Compare.tsx`), Phase 10 Task 6,
-// and Settings (`ProjectSettings.tsx`: site and competitors), Task 7. Task 7 also adds the list's star
-// and sort menu (view state, not kept), the tags of pages and saved searches (an inline editor on each
-// row) and Bulk add (`BulkAdd.tsx`, in place of the query form). Task 8 adds "Due" in the list, Check
-// rankings beside Capture now (a run of the saved searches; main asks the disclosure first when it
-// must), a blocked run's note under its progress, and the cadence in Settings; "Due" and Check rankings
-// show only when `rankCheckShown()` (`RANK_CHECK_AVAILABLE`, legal gate L1: not until the owner's note).
+// History, it lists the projects (Unfiled first, each with how much it holds) with star, sort (view
+// state, not kept), create and inline rename, and shows one project in one of its views
+// (`PROJECT_VIEWS`, a tablist under its name): Overview (`ProjectOverview.tsx`), Rankings
+// (`Rankings.tsx`), Compare (`Compare.tsx`) and Settings (`ProjectSettings.tsx`: site, competitors,
+// `Retention.tsx` and Delete project…, which main asks about first). A run's progress and Cancel show
+// above whichever view is shown, with a blocked run's note. While a run is under way the sheet shrinks to
+// a band (`data-running`), so the run's tab is shown (a viewport screenshot captures what is on screen).
+// "Due" in the list shows only when `rankCheckShown()` (`RANK_CHECK_AVAILABLE`, legal gate L1: not until
+// the owner's note). Everything from the user or a page is React text in a `<bdi>`; no inline styles
+// (strict CSP).
 
 // The palette's Projects and retention actions (`projects-palette.ts`), once per module instance.
 const unregisterPaletteActions = registerPaletteActions(
@@ -209,7 +183,12 @@ function ProjectItem({
         </form>
       ) : (
         <button type="button" className="projects-item-open" data-testid="projects-item-open" aria-current={selected ? 'true' : undefined} aria-describedby={due !== null ? dueId : undefined} onClick={onSelect}>
-          <Text value={project.name} className="projects-item-name" />
+          <span className="projects-item-text">
+            <Text value={project.name} className="projects-item-name" />
+            <span className="projects-item-count" data-testid="projects-item-count">
+              {projectCountsText(project)}
+            </span>
+          </span>
           {due !== null ? (
             <span className="projects-due" data-testid="projects-due" title={DUE_TEXT.note}>
               {due}
@@ -223,8 +202,8 @@ function ProjectItem({
         </span>
       ) : null}
       {!project.unfiled && !renaming ? (
-        <button type="button" className="projects-small-button" data-testid="projects-rename" aria-label={`Rename ${project.name}`} onClick={() => setRenaming(true)}>
-          Rename
+        <button type="button" className="projects-icon-button" data-testid="projects-rename" aria-label={`Rename ${project.name}`} title="Rename" onClick={() => setRenaming(true)}>
+          <PencilIcon />
         </button>
       ) : null}
       {addUrl !== null ? (
@@ -237,129 +216,6 @@ function ProjectItem({
 }
 
 // ---- One project ---------------------------------------------------------------------------------
-
-/** An entry's tags, edited inline: comma-separated, read as main reads them (`normalizeTags`). */
-function TagEditor({ label, tags, onSave, onDone }: { readonly label: string; readonly tags: readonly string[]; readonly onSave: (tags: string[]) => Promise<boolean>; readonly onDone: () => void }) {
-  const [text, setText] = useState(tagsTextOf(tags));
-  const [problem, setProblem] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const noteId = useId();
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    const parsed = tagsFromText(text);
-    if ('problem' in parsed) return setProblem(parsed.problem);
-    setProblem(null);
-    setSaving(true);
-    try {
-      if (await onSave(parsed.tags)) onDone();
-    } finally {
-      setSaving(false);
-    }
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key !== 'Escape') return;
-    // Esc ends the edit here, not the sheet.
-    event.preventDefault();
-    event.stopPropagation();
-    onDone();
-  };
-  return (
-    <form className="projects-tags-editor" data-testid="projects-tags-editor" onSubmit={(event) => void save(event)} onKeyDown={onKeyDown}>
-      <input
-        className="projects-input"
-        data-testid="projects-tags-input"
-        type="text"
-        spellCheck={false}
-        autoComplete="off"
-        autoFocus
-        aria-label={tagEditorLabel(label)}
-        aria-describedby={noteId}
-        aria-invalid={problem !== null ? 'true' : undefined}
-        maxLength={TAGS_TEXT_MAX_CHARS}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <button type="submit" className="projects-small-button" data-testid="projects-tags-save" disabled={saving}>
-        Save
-      </button>
-      <button type="button" className="projects-small-button" data-testid="projects-tags-cancel" onClick={onDone}>
-        Cancel
-      </button>
-      <span className="projects-note" id={noteId} role={problem !== null ? 'alert' : undefined}>
-        {problem ?? TAG_EDITOR_TEXT.note}
-      </span>
-    </form>
-  );
-}
-
-/** A page or query: a click opens it in the active tab (not while a run is under way: the run's tab is in front); its tags, with an editor. */
-function EntryRow({
-  testId,
-  url,
-  label,
-  lastCapturedAt,
-  changeCount,
-  tags,
-  running,
-  onOpen,
-  onRemove,
-  onSaveTags,
-}: {
-  readonly testId: string;
-  readonly url: string;
-  readonly label: string;
-  readonly lastCapturedAt: number | null;
-  readonly changeCount: number | null;
-  readonly tags: readonly string[];
-  readonly running: boolean;
-  readonly onOpen: () => void;
-  readonly onRemove: () => void;
-  readonly onSaveTags: (tags: string[]) => Promise<boolean>;
-}) {
-  const [editing, setEditing] = useState(false);
-  const editButton = useRef<HTMLButtonElement>(null);
-  // Its accessible name starts with its visible text.
-  const tagsButtonText = tags.length === 0 ? 'Add tags' : 'Edit tags';
-  const returnFocus = useRef(false);
-  // Focus goes back to the button the editor was opened from, once it is shown again.
-  useEffect(() => {
-    if (editing || !returnFocus.current) return;
-    returnFocus.current = false;
-    editButton.current?.focus();
-  }, [editing]);
-  const done = () => {
-    returnFocus.current = true;
-    setEditing(false);
-  };
-  return (
-    <li className="projects-entry" data-testid={testId} data-url={url} data-captured={lastCapturedAt !== null}>
-      <div className="projects-entry-main">
-        <button type="button" className="projects-entry-open" data-testid={`${testId}-open`} title={isolatedTooltip(url)} disabled={running} onClick={onOpen}>
-          <Text value={label} className="projects-entry-label" />
-          <span className="projects-entry-meta">
-            <span data-testid={`${testId}-last`}>{lastCaptureText(lastCapturedAt)}</span>
-            {lastCapturedAt !== null ? <span data-testid={`${testId}-changes`}>{changeCountText(changeCount, true)}</span> : null}
-          </span>
-        </button>
-        {editing ? (
-          <TagEditor label={label} tags={tags} onSave={onSaveTags} onDone={done} />
-        ) : (
-          <div className="projects-entry-tags" data-testid={`${testId}-tags`}>
-            {tags.map((tag) => (
-              <Text key={tag} value={tag} className="projects-tag" testId="projects-tag" />
-            ))}
-            <button ref={editButton} type="button" className="projects-link-button" data-testid={`${testId}-tags-edit`} aria-label={`${tagsButtonText} for ${label}`} onClick={() => setEditing(true)}>
-              {tagsButtonText}
-            </button>
-          </div>
-        )}
-      </div>
-      <button type="button" className="projects-icon-button" data-testid={`${testId}-remove`} aria-label={`Remove ${label}`} title="Remove" onClick={onRemove}>
-        <CloseIcon />
-      </button>
-    </li>
-  );
-}
 
 function RunProgress({ run, onCancel }: { readonly run: RunState; readonly onCancel: () => void }) {
   const active = runActive(run.state);
@@ -455,60 +311,11 @@ function ProjectView({
   readonly onOpenUrl: (url: string) => void;
   readonly say: (text: string) => void;
 }) {
-  const { project, pages, queries, competitors } = detail;
+  const { project, competitors } = detail;
   const projectId = project.id;
-  const [pageInput, setPageInput] = useState('');
-  const [form, setForm] = useState<QueryForm>(EMPTY_QUERY_FORM);
   const [screenshots, setScreenshots] = useState(false);
-  const [bulkOpen, setBulkOpen] = useState(false);
-  const bulkButton = useRef<HTMLButtonElement>(null);
-  const bulkReturnFocus = useRef(false);
-  // Focus goes back to "Bulk add…" once the dialog closed and it is shown again.
-  useEffect(() => {
-    if (bulkOpen || !bulkReturnFocus.current) return;
-    bulkReturnFocus.current = false;
-    bulkButton.current?.focus();
-  }, [bulkOpen]);
   const busy = run !== null && runActive(run.state);
   const mine = run !== null && run.projectId === projectId && run.state !== 'idle';
-  const field = (key: keyof QueryForm) => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm((current) => ({ ...current, [key]: event.target.value })) });
-
-  /** Runs a change, says its refusal (if any), and reads the project again. */
-  const change = async (answer: Promise<{ readonly status: string } | null>, done?: string) => {
-    const problem = refusalText(await answer);
-    if (problem !== null) say(problem);
-    else if (done) say(done);
-    notifyProjectsChanged();
-    onChanged();
-    return problem === null;
-  };
-
-  const addPage = async (event: FormEvent) => {
-    event.preventDefault();
-    const url = pageUrlFromInput(pageInput);
-    if (url === null) return say('Enter an http or https address.');
-    const answer = await ipc.projects.addPage.mutate({ projectId, url }).catch(() => null);
-    say(addPageText(answer));
-    if (answer?.status === 'added') setPageInput('');
-    notifyProjectsChanged();
-    onChanged();
-  };
-  const addCurrent = async () => {
-    const answer = await ipc.projects.addCurrentPage.mutate({ projectId }).catch(() => null);
-    say(addPageText(answer));
-    notifyProjectsChanged();
-    onChanged();
-  };
-  const addQuery = async (event: FormEvent) => {
-    event.preventDefault();
-    const parsed = queryFromForm(form);
-    if ('problem' in parsed) return say(parsed.problem);
-    if (await change(ipc.projects.addSearch.mutate({ projectId, search: parsed.search }).catch(() => null), SAVED_SEARCH_TEXT.added)) setForm((current) => ({ ...EMPTY_QUERY_FORM, engine: current.engine }));
-  };
-  const setProfile = (choice: string) => {
-    const profile = profileOfChoice(choice);
-    if (profile !== undefined) void change(ipc.projects.setRenderProfile.mutate({ projectId, profile }).catch(() => null));
-  };
   const remove = async () => {
     const answer = await ipc.projects.remove.mutate({ projectId }).catch(() => null);
     if (answer?.status === 'deleted') {
@@ -516,29 +323,6 @@ function ProjectView({
       onDeleted();
     } else say(refusalText(answer) ?? '');
   };
-  const capture = async () => {
-    const answer = await ipc.projects.startRun.mutate({ projectId, screenshot: screenshots }).catch(() => null);
-    const problem = startRunText(answer);
-    if (problem !== null) say(problem);
-  };
-  // Check rankings (Phase 10 Task 8): the saved searches only; main asks the disclosure first when it must.
-  const checkRankings = async () => {
-    const problem = startRunText(await projectsActions.checkRankings(projectId));
-    if (problem !== null) say(problem);
-  };
-  const check = checkRankingsButton(queries.length, busy);
-  const saveTags = async (entryKind: EntryKind, entryId: string, tags: string[]): Promise<boolean> => {
-    const answer = await projectsActions.setTags(projectId, entryKind, entryId, tags);
-    say(setTagsText(answer));
-    onChanged();
-    return answer?.status === 'ok';
-  };
-  const closeBulk = () => {
-    bulkReturnFocus.current = true;
-    setBulkOpen(false);
-  };
-  const choice = profileChoiceOf(project.renderProfile);
-  const canAddCurrent = tab !== undefined && isWebUrl(tab.url);
   const panelId = useId();
   const detailRef = useRef<HTMLDivElement>(null);
   const focusSettings = useRef(false);
@@ -561,11 +345,6 @@ function ProjectView({
           <Text value={project.name} />
         </h2>
         <SiteCrawlButton project={project} />
-        {!project.unfiled ? (
-          <button type="button" className="projects-small-button projects-danger" data-testid="projects-delete" disabled={mine && busy} onClick={() => void remove()}>
-            Delete project…
-          </button>
-        ) : null}
       </header>
 
       <ViewSwitch view={view} panelId={panelId} onView={onView} />
@@ -585,147 +364,12 @@ function ProjectView({
               onChanged();
             }}
             say={say}
+            keep={<Retention projectId={projectId} retention={project.retention} refreshKey={detail} busy={busy} say={say} onChanged={onChanged} />}
+            deleteDisabled={mine && busy}
+            onDelete={() => void remove()}
           />
         ) : null}
-        {view === 'overview' ? (
-          <>
-            <section className="projects-section projects-capture" aria-label="Capture now">
-              <div className="projects-capture-row">
-                <button type="button" className="panel-button panel-button-primary" data-testid="projects-capture" disabled={busy || pages.length + queries.length === 0} onClick={() => void capture()}>
-                  <span>{mine && busy ? 'Capturing…' : 'Capture now'}</span>
-                </button>
-                {rankCheckShown() ? (
-                  <button type="button" className="panel-button" data-testid="projects-check-rankings" disabled={check.disabled} title={check.title} onClick={() => void checkRankings()}>
-                    <span>{check.label}</span>
-                  </button>
-                ) : null}
-                <label className="projects-check">
-                  <input type="checkbox" data-testid="projects-capture-screenshots" checked={screenshots} onChange={(event) => setScreenshots(event.target.checked)} />
-                  <span>with viewport screenshots</span>
-                </label>
-                <label className="projects-field projects-profile">
-                  <span>Render profile</span>
-                  <select className="projects-select" data-testid="projects-profile" value={choice} onChange={(event) => setProfile(event.target.value)}>
-                    {choice === 'custom' ? <option value="custom">Custom (set elsewhere)</option> : null}
-                    {PROJECT_PROFILE_CHOICES.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <p className="projects-note" data-testid="projects-run-note">
-                {CAPTURE_RUN_NOTE}
-              </p>
-            </section>
-
-            <section className="projects-section" aria-labelledby="projects-pages-title">
-              <h3 className="projects-section-title" id="projects-pages-title">
-                Pages <span className="projects-count">{pages.length}</span>
-              </h3>
-              {pages.length === 0 ? <p className="projects-empty">No pages yet.</p> : null}
-              <ul className="projects-entries">
-                {pages.map((page) => (
-                  <EntryRow
-                    key={page.id}
-                    testId="projects-page"
-                    url={page.url}
-                    label={page.url}
-                    lastCapturedAt={page.lastCapturedAt}
-                    changeCount={page.changeCount}
-                    tags={page.tags}
-                    running={busy}
-                    onOpen={() => onOpenUrl(page.url)}
-                    onRemove={() => void change(ipc.projects.removePage.mutate({ projectId, pageId: page.id }).catch(() => null))}
-                    onSaveTags={(tags) => saveTags('page', page.id, tags)}
-                  />
-                ))}
-              </ul>
-              <form className="projects-add" onSubmit={(event) => void addPage(event)}>
-                <input className="projects-input" data-testid="projects-page-url" type="text" spellCheck={false} autoComplete="off" placeholder="https://example.com/page" aria-label="Page address" value={pageInput} onChange={(event) => setPageInput(event.target.value)} />
-                <button type="submit" className="projects-small-button" data-testid="projects-page-add">
-                  <PlusIcon />
-                  <span>Add page</span>
-                </button>
-                <button type="button" className="projects-small-button" data-testid="projects-page-add-current" disabled={!canAddCurrent} onClick={() => void addCurrent()}>
-                  Add the current page
-                </button>
-              </form>
-            </section>
-
-            <section className="projects-section" aria-labelledby="projects-queries-title">
-              <h3 className="projects-section-title" id="projects-queries-title">
-                {SAVED_SEARCH_TEXT.heading} <span className="projects-count">{queries.length}</span>
-              </h3>
-              {queries.length === 0 ? <p className="projects-empty">{SAVED_SEARCH_TEXT.empty}</p> : null}
-              <ul className="projects-entries">
-                {queries.map((query) => (
-                  <EntryRow
-                    key={query.id}
-                    testId="projects-query"
-                    url={query.url}
-                    label={queryLabel(query.params)}
-                    lastCapturedAt={query.lastCapturedAt}
-                    changeCount={query.changeCount}
-                    tags={query.tags}
-                    running={busy}
-                    onOpen={() => onOpenUrl(query.url)}
-                    onRemove={() => void change(ipc.projects.removeSearch.mutate({ projectId, queryId: query.id }).catch(() => null))}
-                    onSaveTags={(tags) => saveTags('search', query.id, tags)}
-                  />
-                ))}
-              </ul>
-              {bulkOpen ? (
-                <BulkAdd projectId={projectId} savedSearches={queries.length} onClose={closeBulk} onChanged={onChanged} say={say} />
-              ) : (
-                <form className="projects-query-form" onSubmit={(event) => void addQuery(event)}>
-                  <label className="projects-field projects-field-wide">
-                    <span>Query</span>
-                    <input className="projects-input" data-testid="projects-query-text" type="text" spellCheck={false} autoComplete="off" maxLength={PROJECT_QUERY_MAX_CHARS} {...field('query')} />
-                  </label>
-                  <label className="projects-field">
-                    <span>Engine</span>
-                    <select className="projects-select" data-testid="projects-query-engine" {...field('engine')}>
-                      {QUERY_ENGINES.map((engine) => (
-                        <option key={engine.id} value={engine.id}>
-                          {engine.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="projects-field projects-field-short">
-                    <span>Country</span>
-                    <input className="projects-input" data-testid="projects-query-country" type="text" spellCheck={false} autoComplete="off" placeholder="de" maxLength={2} {...field('country')} />
-                  </label>
-                  <label className="projects-field projects-field-short">
-                    <span>Language</span>
-                    <input className="projects-input" data-testid="projects-query-language" type="text" spellCheck={false} autoComplete="off" placeholder="en" maxLength={QUERY_FIELD_MAX_CHARS.language} {...field('language')} />
-                  </label>
-                  <label className="projects-field">
-                    <span>Device</span>
-                    <select className="projects-select" data-testid="projects-query-device" {...field('device')}>
-                      {SERP_DEVICES.map((device) => (
-                        <option key={device} value={device}>
-                          {SERP_DEVICE_LABELS[device]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button type="submit" className="projects-small-button" data-testid="projects-query-add">
-                    <PlusIcon />
-                    <span>{SAVED_SEARCH_TEXT.add}</span>
-                  </button>
-                  <button ref={bulkButton} type="button" className="projects-small-button" data-testid="projects-bulk-open" aria-haspopup="dialog" onClick={() => setBulkOpen(true)}>
-                    Bulk add…
-                  </button>
-                </form>
-              )}
-            </section>
-
-            <Retention projectId={projectId} retention={project.retention} refreshKey={detail} busy={busy} say={say} onChanged={onChanged} />
-          </>
-        ) : null}
+        {view === 'overview' ? <ProjectOverview detail={detail} canAddCurrent={tab !== undefined && isWebUrl(tab.url)} busy={busy} capturing={mine && busy} screenshots={screenshots} onScreenshots={setScreenshots} onChanged={onChanged} onOpenUrl={onOpenUrl} say={say} /> : null}
       </div>
     </div>
   );
@@ -885,7 +529,7 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
         ) : null}
         <div className="projects-body">
           <nav className="projects-list" aria-label="Projects">
-            <label className="projects-field projects-sort">
+            <label className="projects-field projects-profile projects-sort">
               <span>Sort by</span>
               <select className="projects-select" data-testid="projects-sort" value={sort} onChange={(event) => setSort(projectSortOf(event.target.value))}>
                 {PROJECT_SORT_OPTIONS.map((option) => (

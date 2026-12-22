@@ -432,10 +432,11 @@ test('history-project-filter-and-clear-hour', async () => {
   await page.getByTestId('projects-create-name').fill('Fruit stand');
   await page.getByTestId('projects-create').click();
   await expect(page.getByTestId('projects-name')).toHaveText('Fruit stand');
+  await page.getByTestId('projects-page-open-form').click();
   await page.getByTestId('projects-page-url').fill(`${site.origin}/h/mango`);
   await page.getByTestId('projects-page-add').click();
   await expect(page.getByTestId('projects-status')).toHaveText('Page added.');
-  await page.getByTestId('projects-page-url').press('Escape');
+  await page.getByTestId('projects-close').click();
 
   await menu(HISTORY_MENU_ID);
   await expect(history()).toBeVisible();

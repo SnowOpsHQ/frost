@@ -115,17 +115,22 @@ retention procedures of `packages/ipc-contract/src/projects-router.ts`; and the 
   says "query", "sql" or "db".
 
 ## The project view
-- The retention section: the policy as a radio group with N's input (bounded, `noValidate`: the
-  app's own message says what to fix) and Save, and the policy's one-line rule
-  (`RETENTION_RULE_NOTES`); the preview line ("Purging now would remove … (≈ X)"), refreshed after
-  each change; Purge now (main confirms; the outcome, with the bytes really freed, in the polite live
-  region). Both follow the **saved** policy: while the form shows another one, the preview says
-  `UNSAVED_POLICY_PREVIEW` (`data-stale`) and Purge now is disabled until Save. Usage (captures,
-  versions and shared, screenshots, stored bytes, search readings, files with the shared ones and "N missing", the
-  database file) with `USAGE_NOTE`; the purge log; Compact database (main confirms; before → after).
+- Settings' **What to keep** (`Retention.tsx`; Unfiled's too), two rows:
+  - "Captures and screenshots": the policy as a menu (`RETENTION_LABELS`), N's input when it has one
+    (bounded, `noValidate`: the app's own message says what to fix) and Save (disabled while the form
+    shows the saved policy), with the policy's one-line rule (`RETENTION_RULE_NOTES`) as its help;
+  - "Disk usage": the project's captures and their size, and the database file of all projects, in a
+    line; "Purge and compact…" (`retention-open`, `aria-expanded`) opens the rest under it: the preview
+    line ("Purging now would remove … (≈ X)"), refreshed after each change; Purge now (main confirms; the
+    outcome, with the bytes really freed, in the polite live region); every usage figure (captures,
+    versions and shared, screenshots, stored bytes, search readings, files with the shared ones and
+    "N missing", the database file) with `USAGE_NOTE`; Compact database (main confirms; before → after);
+    the purge log.
+  The preview and Purge now follow the **saved** policy: while the form shows another one, the preview
+  says `UNSAVED_POLICY_PREVIEW` (`data-stale`) and Purge now is disabled until Save.
 - After Purge now (and any change to the projects) the Changes panel reads its history and
   screenshots again.
-- The palette: "Purge this project now" (opens the sheet on the project) and "Compact the change
+- The palette: "Purge this project now" (opens the sheet on the project's Settings) and "Compact the change
   database" (only main's message box: focus goes back where it was before the palette).
 
 ## Scenarios

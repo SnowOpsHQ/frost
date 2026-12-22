@@ -626,8 +626,10 @@ export const FAVORITE_TEXT = {
 
 /** The Settings view's wording (Phase 10 Task 7; plan Decision 7). */
 export const PROJECT_SETTINGS_TEXT = {
-  siteTitle: 'Site',
   siteLabel: 'Site domain',
+  /** The view's groups, in order: whom to track, what to keep, and deleting the project. */
+  trackTitle: 'Who to track',
+  keepTitle: 'What to keep',
   siteNote: 'Whose positions the Rankings view shows. Type a domain or paste a web address: frost keeps only its host.',
   subdomains: 'Include subdomains',
   subdomainsNote: 'On, every host of the domain counts as the site (shop.example.com too). Off, only this host does, with or without www.',
@@ -636,10 +638,15 @@ export const PROJECT_SETTINGS_TEXT = {
   competitorsTitle: 'Competitors',
   competitorLabel: 'Competitor domain',
   competitorsNote: `Up to ${MAX_PROJECT_COMPETITORS}, each kept as its domain. Their positions come from the same readings, so adding one shows its history at once.`,
-  noCompetitors: 'No competitors yet.',
   competitorAdded: 'Competitor added.',
   competitorExists: 'That domain is already a competitor.',
   competitorRemoved: 'Competitor removed.',
+  keepLabel: 'Captures and screenshots',
+  usageLabel: 'Disk usage',
+  usageOpen: 'Purge and compact…',
+  deleteLabel: 'Delete project',
+  /** What Delete project removes (main's confirmation says the rest: `DELETE_PROJECT`). */
+  deleteNote: 'Removes {name}, its pages and saved searches, and every capture and screenshot filed in it.',
   unfiled: 'Unfiled is where captures land when no project was chosen: it has no site, competitors or cadence.',
 } as const;
 
@@ -650,9 +657,32 @@ export const PROJECT_SETTINGS_TEXT = {
  */
 export const SAVED_SEARCH_TEXT = {
   heading: 'Saved searches',
-  empty: 'No saved searches yet.',
   add: 'Add saved search',
   added: 'Saved search added.',
+} as const;
+
+/**
+ * A project's Overview: what it holds in three figures, its pages and saved searches in one table, the
+ * buttons that add to it, and the run bar's plan.
+ */
+export const PROJECT_OVERVIEW_TEXT = {
+  columns: { entry: 'Page or search', captured: 'Last captured', versions: 'Versions', tags: 'Tags' },
+  pages: 'Pages',
+  /** Every page is on one host (`{host}`): the table then shows each page's path only. */
+  pagesOn: 'Pages on {host}',
+  lastCapture: 'Last capture',
+  never: 'Never',
+  notYet: 'Not yet',
+  empty: 'No pages or saved searches yet.',
+  addPage: 'Add page…',
+  addCurrentPage: 'Add the current page',
+  addSearch: 'Add saved search…',
+  bulkAdd: 'Bulk add…',
+  nextCapture: 'Next capture:',
+  nothingToCapture: 'nothing yet. Add a page or a saved search.',
+  screenshots: 'Viewport screenshots',
+  /** Unfiled's line in the project list. */
+  unfiled: 'Not in a project',
 } as const;
 
 /** The tag editor of a page or saved search (Phase 10 Task 7; plan Decision 8). */

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
 import { CAPTURES_DIR_NAME } from '@app/specs/capture-db.spec';
-import { CAPTURE_RUN_NOTE, DELETE_PROJECT, PROJECTS_TITLE } from '@app/specs/projects.spec';
+import { CAPTURE_RUN_NOTE, DELETE_PROJECT, PROJECTS_TITLE, PROJECT_OVERVIEW_TEXT } from '@app/specs/projects.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { SCREENSHOTS_DIR_NAME } from '@app/specs/screenshot.spec';
 import { closeApp, launchApp } from './harness';
@@ -127,6 +127,8 @@ test('projects-create-and-add-pages', async () => {
   await page.getByTestId('projects-create').click();
   await expect(page.getByTestId('projects-name')).toHaveText(PROJECT);
   await expect(projectItem(PROJECT)).toHaveAttribute('data-selected', 'true');
+  await page.getByTestId('projects-page-open-form').click();
+  await expect(page.getByTestId('projects-page-url')).toBeFocused();
   for (const url of [alpha(), beta()]) {
     await page.getByTestId('projects-page-url').fill(url);
     await page.getByTestId('projects-page-add').click();
@@ -135,7 +137,7 @@ test('projects-create-and-add-pages', async () => {
   await expect(pages()).toHaveCount(2);
   await expect(pages().nth(0)).toHaveAttribute('data-url', alpha());
   await expect(pages().nth(1)).toHaveAttribute('data-url', beta());
-  await expect(pages().first().getByTestId('projects-page-last')).toHaveText('Not captured yet');
+  await expect(pages().first().getByTestId('projects-page-last')).toHaveText(PROJECT_OVERVIEW_TEXT.notYet);
   // Not a web address: refused, nothing added.
   await page.getByTestId('projects-page-url').fill('javascript:alert(1)');
   await page.getByTestId('projects-page-add').click();
@@ -148,8 +150,12 @@ test('projects-create-and-add-pages', async () => {
   await openSheet();
   await expect(page.getByTestId('history-view')).toHaveCount(0);
   await expect(pages()).toHaveCount(2);
-  // Esc closes the sheet; the page is back.
+  // Esc closes an open form first, back to its button; then the sheet, and the page is back.
+  await page.getByTestId('projects-page-open-form').click();
   await page.getByTestId('projects-page-url').press('Escape');
+  await expect(page.getByTestId('projects-page-url')).toHaveCount(0);
+  await expect(page.getByTestId('projects-page-open-form')).toBeFocused();
+  await page.getByTestId('projects-page-open-form').press('Escape');
   await expect(sheet()).toHaveCount(0);
   await expect.poll(async () => (await page.locator('.page-area').boundingBox())?.height ?? 0).toBeGreaterThan(100);
 });
@@ -197,7 +203,8 @@ test('projects-capture-now', async () => {
 test('projects-delete-purges', async () => {
   await openSheet();
   await projectItem(PROJECT).getByTestId('projects-item-open').click();
-  // Cancel in main's dialog: nothing goes.
+  // Delete project is in Settings. Cancel in main's dialog: nothing goes.
+  await page.getByTestId('projects-view-settings').click();
   await answerDialogs(DELETE_PROJECT.dialog.cancelId);
   await page.getByTestId('projects-delete').click();
   await expect(page.getByTestId('projects-status')).toHaveText('Nothing was deleted.');

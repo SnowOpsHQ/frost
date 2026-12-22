@@ -43,6 +43,8 @@ async function render(preview: RetentionPreviewAnswer) {
   fakes.retentionPreview.mockResolvedValue(preview);
   await act(async () => root.render(createElement(Retention, { projectId: P1, retention: { mode: 'days', value: 30 }, refreshKey, busy: false, say: vi.fn(), onChanged: vi.fn() })));
   await act(async () => {});
+  // "Purge and compact…" opens the preview and Purge now.
+  if (purgeButton() === null) await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="retention-open"]')!.click());
 }
 const purgeButton = () => host.querySelector<HTMLButtonElement>('[data-testid="retention-purge"]')!;
 

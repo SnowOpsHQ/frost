@@ -562,11 +562,7 @@
    ellipsises, never widens the sheet. */
 
 .projects-sort {
-  margin-bottom: var(--space-2);
-}
-
-.projects-sort .projects-select {
-  flex: 1 1 auto;
+  margin-bottom: var(--space-3);
 }
 
 /* The star: --text-muted, a favourite --accent and filled (the shape says it too). */
@@ -614,20 +610,11 @@
   box-shadow: var(--focus-ring);
 }
 
-.projects-entry-main {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-bottom: var(--space-1);
-}
-
 .projects-entry-tags {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
-  padding: 0 var(--space-1);
 }
 
 .projects-tag {
@@ -657,34 +644,6 @@
 
 .projects-tags-editor .projects-note {
   flex-basis: 100%;
-}
-
-.project-settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  min-width: 0;
-}
-
-.project-settings-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-3) var(--space-4);
-}
-
-.project-settings-form .projects-field-wide {
-  flex: 1 1 18em;
-  min-width: 0;
-}
-
-.project-settings-competitor {
-  padding: var(--space-2) var(--space-1);
-}
-
-.project-settings-competitor .projects-entry-label {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 /* Bulk add: a --bg-surface card at --r-md with --e-ring (1px less padding: the transparent border is
@@ -829,10 +788,6 @@
   margin: 0;
   color: var(--warn-ink);
   font-weight: 600;
-}
-
-.project-settings-cadence .projects-select {
-  max-width: 200px;
 }
 
 /* Fields in the sheet --------------------------------------------------------------------------------
