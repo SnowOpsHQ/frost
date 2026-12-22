@@ -442,11 +442,10 @@
 @container history (max-width: 680px) {
   .history-columns {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(0, auto);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
   }
 
   .history-details {
-    max-height: 260px;
     padding-inline: var(--space-1);
     border-inline-start: 0;
     border-top: 1px solid var(--divider);

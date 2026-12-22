@@ -146,7 +146,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 | Page-Column Sheet | Internal Structure / Views | File(s) |
 |---|---|---|
 | **History Sheet** | Local visit history with search and open-in-tab actions. | `HistoryView.tsx` |
-| **Projects Sheet** | Project list (favorites, sort, Unfiled) + selected project tabs: **Overview**, **Rankings**, **Compare**, **Project Settings**; plus **Bulk Add** and **Retention** views. | `changes/Projects.tsx`, `Rankings.tsx`, `Compare.tsx`, `ProjectSettings.tsx`, `BulkAdd.tsx`, `Retention.tsx` |
+| **Projects Sheet** | Project list (favorites, sort, Unfiled) + selected project tabs: **Overview**, **Rankings**, **Compare**, **Project Settings**; **Bulk Add** opens in Overview and **Retention** is part of Project Settings. | `changes/Projects.tsx`, `ProjectOverview.tsx`, `Rankings.tsx`, `Compare.tsx`, `ProjectSettings.tsx`, `BulkAdd.tsx`, `Retention.tsx` |
 | **Screenshot Editor Sheet** | Annotation (arrows, boxes, text) and crop editor for captured screenshots, saved as a copy. | `changes/ScreenshotEditor.tsx` |
 | **App Settings Sheet** | Scroll-spied section list + 7 sections: **Account**, **Search Console**, **Data sources**, **Locations**, **AI checks**, **Telemetry**, **History** (unconfigured optional sections omitted). | `settings-view.tsx` + `settings-*.tsx` · `account-settings.spec.ts` |
 | **Site Crawl Sheet** | Start form, live-polled runs list, **Site Pages**, and **Site Structure** (uses `HelpSheetFrame`; gated behind legal review). | `crawl/CrawlSheet.tsx`, `SitePages.tsx`, `SiteStructure.tsx` |
@@ -217,7 +217,7 @@ Use these distinctions whenever a term is overloaded in the codebase:
 4. **“Settings” (3 distinct scopes — always qualify):**
    - **App Settings** — the Page-Column Sheet (`Mod+,` / SEO Rail gear; 7 sections).
    - **Agent Settings** — the internal view inside the Agent Panel (model routes, including installed programs, reasoning, retention, MCP).
-   - **Project Settings** — the tab inside the Projects Sheet (site, competitors, cadence).
+   - **Project Settings** — the tab inside the Projects Sheet (site, competitors, cadence, what to keep, Delete project).
 5. **“Page Card” vs. “Page Type Card”:**
    - **Page Card** — `.page-area` inside the Page Frame (holds the native `WebContentsView` or Page Fallback).
    - **Page Type Card** — the card titled “Page” inside the **Overview** SEO Panel (on-device page type + target query intent).
