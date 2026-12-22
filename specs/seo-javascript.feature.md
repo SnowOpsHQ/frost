@@ -50,6 +50,11 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   and how. "All" and "Different" count and filter them. Then what JavaScript added or removed, and one
   row for the request: status, size and time at rest; opened, who it was fetched as, who answered, the
   redirects, that the site can see it, and "Fetch again without cookies".
+- **A match, an addition and a removal need both sides whole** (`compared`). A field one side of which was cut
+  has an empty mark and "in what was read", and so has the count of fields that match; a list one side of which was cut
+  says "Only in the rendered page", not "Added by JavaScript", and that the other side may have it too.
+- **Both totals.** A count shows zero as 0. Words that match within the tolerance show both numbers; Links also
+  how many different web addresses each side has; a list compared on less than its total says on how many.
 - **Sites can see it.** The panel says so (`FETCH_DISCLOSURE`): frost requests each audited page a
   second time, with no cookies, and with the user agent named above.
 
@@ -177,6 +182,8 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **Scenario: js-diff-lists** — links added and removed (by URL, as a set, http(s) only), headings
   and JSON-LD blocks (by JSON, so formatting does not count) with counts, capped at `maxListItems`
   with totals.
+- **Scenario: js-compared-says-what-had-both-sides** — each field and list is `compared` only when neither side's list of
+  it was cut; a served page read in part leaves none.
 - **Scenario: js-verdict-thresholds** — `heavily`, `partly` and `independent` at the documented
   thresholds.
 - **Scenario: js-hidden-h1-is-not-js** — an H1 the rendered page hides is compared as present: the
@@ -203,6 +210,14 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **Scenario: js-fetch-again-keeps-the-focus**, **js-fetch-again-never-takes-the-focus-back** — "Fetch again"
   goes away with the comparison: the state card has the focus while the page is fetched and once it
   answered, unless the user moved it meanwhile.
+- **Scenario: js-fetch-again-through-the-whole-audit** (`page-panels-focus.test.ts`) — in the SEO Sheet, where main audits the
+  whole page again: the focus is never lost while the panel is away or when it is back.
+
+## Panel words (`javascript-panel.test.ts`)
+- **Scenario: js-totals-of-both-sides** — 100 and 103 words match and both show; no images on either side is 0.
+- **Scenario: js-part-claims-no-match** — with the served HTML cut: no match mark, no "Same on both sides", no
+  "Added by JavaScript"; with only the links cut, the fields keep their marks and only the links' list says so.
+- **Scenario: js-cut-address-does-not-open** — an added link whose address the audit cut has no "Open" and says why.
 
 ## End to end (`e2e/seo-javascript.e2e.ts`, loopback)
 - **Scenario: js-injected-title-canonical-links** — a page whose title, canonical and links are

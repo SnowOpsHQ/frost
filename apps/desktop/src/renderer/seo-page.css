@@ -1692,6 +1692,15 @@ summary.step-head:focus-visible {
   margin-top: var(--space-3);
 }
 
+.js-field-note {
+  display: block;
+  color: var(--text-muted);
+}
+
+.js-field > .js-field-note {
+  grid-column: 2 / -1;
+}
+
 .js-field .seo-mono {
   font: var(--text-mono);
 }

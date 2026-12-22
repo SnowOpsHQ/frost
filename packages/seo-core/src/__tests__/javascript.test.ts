@@ -123,6 +123,29 @@ describe('javascript report', () => {
     expect(capped.links.addedTotal).toBe(many.length);
   });
 
+  test('js-compared-says-what-had-both-sides', () => {
+    const page = cleanSnapshot();
+    const of = (rendered: Partial<PageSnapshot>, served: Partial<ServedSnapshot> = {}, fetch: Partial<ServedFetch> = {}) => {
+      const { compared } = comparison(withServed({ ...page, ...rendered }, served, fetch));
+      return [JS_FIELDS.filter((id) => !compared.fields.includes(id)), ...(['links', 'headings', 'structuredData'] as const).filter((list) => !compared[list])];
+    };
+    expect(of({})).toEqual([[]]);
+    // The served HTML read in part: its end may hold anything.
+    const none = [[...JS_FIELDS], 'links', 'headings', 'structuredData'];
+    expect(of({}, { partial: true })).toEqual(none);
+    expect(of({}, { textTruncated: true })).toEqual(none);
+    expect(of({}, {}, { truncated: true })).toEqual(none);
+    // One list cut, on either side.
+    expect(of({}, { linkTotal: 4_000 })).toEqual([[], 'links']);
+    expect(of({ linkTotal: 4_000 })).toEqual([[], 'links']);
+    expect(of({}, { headingTotal: 900 })).toEqual([['h1'], 'headings']);
+    expect(of({}, { hreflangTotal: 301 })).toEqual([['hreflang']]);
+    expect(of({}, { jsonLdTotal: 60 })).toEqual([[], 'structuredData']);
+    expect(of({ metaRobotsTotal: 9 })).toEqual([['robots']]);
+    // The rendered page's time ran out: a tag it did not read, its words, and every list but an empty one.
+    expect(of({ partial: true, titles: [], titleTotal: 1 }, { titles: page.titles })).toEqual([['title', 'h1', 'word-count'], 'links', 'headings', 'structuredData']);
+  });
+
   test('js-verdict-thresholds', () => {
     const t = JS_VERDICT_THRESHOLDS;
     const page = { ...cleanSnapshot(), wordCount: 1_000 };

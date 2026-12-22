@@ -221,6 +221,14 @@ export const JS_FIELD_STATUS_LABELS: Readonly<Record<JsFieldStatus, string>> = {
   'only-rendered': 'Only after JavaScript',
 };
 
+/** The same for a field one side of which was read in part: what one side lacks may be in the part not read. */
+export const JS_FIELD_PART_LABELS: Readonly<Record<JsFieldStatus, string>> = {
+  same: 'Same in what was read',
+  changed: 'Different in what was read',
+  'only-served': 'Not in the rendered page as far as it was read',
+  'only-rendered': 'Not in the served HTML as far as it was read',
+};
+
 /** Word counts this close are the same (`max(words, share × the larger count)`). */
 export const WORD_COUNT_TOLERANCE = { words: 5, share: 0.02 } as const;
 

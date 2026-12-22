@@ -169,7 +169,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
   const counts = useMemo(() => linkCounts(list), [list]);
   const rows = useMemo(() => filterLinks(list, filter), [list, type, rel, filter.query]);
   const reading = auditCoverage(audit).inputs.links;
-  const unchecked = useMemo(() => destinationsUnchecked(list, page.links.total), [list, page.links.total]);
+  const unchecked = useMemo(() => destinationsUnchecked(list, page.links.total, reading.read === 'part'), [list, page.links.total, reading.read]);
   const findings = audit.findings.filter((finding) => finding.category === 'links');
   const markup = findings.filter((finding) => !DESTINATION_RULES.has(finding.ruleId));
   const destinations = findings.filter((finding) => DESTINATION_RULES.has(finding.ruleId));

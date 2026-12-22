@@ -12,6 +12,7 @@ import {
 } from '@app/specs/seo-javascript.spec';
 // Types only: the served snapshot's Zod schema stays in main (it is the page's server's data).
 import type { ServedFetch, ServedSnapshot } from '@app/specs/seo-javascript.schema';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { PageSnapshot } from '../types';
 
 // Served HTML vs the rendered DOM (spec `seo-javascript.spec.ts`; acceptance
@@ -83,11 +84,40 @@ export type JavascriptReport =
       readonly partial: boolean;
       /** A side has more links than its list holds: which ones JavaScript added is not known (`js-links-added`). */
       readonly linksCut: boolean;
+      /** The fields and lists both sides of which were read whole: only there is a match, an addition or a removal known. */
+      readonly compared: { readonly fields: readonly JsFieldId[]; readonly links: boolean; readonly headings: boolean; readonly structuredData: boolean };
     };
 export type JavascriptComparison = Extract<JavascriptReport, { status: 'ready' | 'identical' }>;
 
 /** The parts both snapshots share. */
 type Side = Pick<ServedSnapshot, 'titles' | 'metaDescriptions' | 'metaRobots' | 'canonicals' | 'ogUrl' | 'lang' | 'viewport' | 'headings' | 'headingTotal' | 'hreflang' | 'wordCount' | 'links' | 'linkTotal' | 'imageTotal' | 'jsonLd' | 'jsonLdTotal'>;
+
+/** What says that a side is not whole. A served snapshot has no `metaRobotsTotal`: fewer than are kept is all of them. */
+type Totals = Pick<ServedSnapshot, 'titleTotal' | 'metaDescriptionTotal' | 'canonicalTotal' | 'hreflangTotal' | 'textTruncated' | 'partial'> & Pick<PageSnapshot, 'metaRobotsTotal'>;
+
+/** Whether `side` has all the page has of each field (`links`, `headings`, `images` and `structured-data` are counts of the whole page). */
+function wholeFields(side: Side & Totals): Readonly<Record<JsFieldId, boolean>> {
+  return {
+    title: side.titles.length >= side.titleTotal,
+    'meta-description': side.metaDescriptions.length >= side.metaDescriptionTotal,
+    robots: side.metaRobotsTotal === undefined ? side.metaRobots.length < SNAPSHOT_LIMITS.maxRepeated : side.metaRobots.length >= side.metaRobotsTotal,
+    canonical: side.canonicals.length >= side.canonicalTotal,
+    'og-url': true,
+    lang: true,
+    viewport: true,
+    h1: wholeHeadings(side),
+    hreflang: wholeList(side, side.hreflang.length, side.hreflangTotal),
+    'word-count': !side.textTruncated && !side.partial,
+    links: true,
+    headings: true,
+    images: true,
+    'structured-data': true,
+  };
+}
+/** A list as `auditCoverage` reads one: of a page whose time ran out, only an empty one is known whole. */
+const wholeList = ({ partial }: Totals, read: number, total: number): boolean => read >= total && (total === 0 || !partial);
+const wholeHeadings = (side: Side & Totals): boolean => wholeList(side, side.headings.length, side.headingTotal);
+const wholeBlocks = (side: Side & Totals): boolean => wholeList(side, side.jsonLd.length, side.jsonLdTotal) && side.jsonLd.every((block) => block.length <= block.text.length);
 
 const cutValue = (value: string): string => (value.length > JS_DIFF_LIMITS.maxValueChars ? `${value.slice(0, JS_DIFF_LIMITS.maxValueChars - 1)}…` : value);
 
@@ -273,10 +303,10 @@ export function jsVerdict(metrics: JsMetrics, fields: readonly JsFieldDiff[], st
 }
 
 /** The comparison of a served snapshot with the rendered one. */
-export function compareServed(served: ServedSnapshot, fetch: ServedFetch, renderedPage: Side & { readonly hiddenHeadings?: Side['headings'] }): JavascriptComparison {
+export function compareServed(served: ServedSnapshot, fetch: ServedFetch, renderedPage: Side & Totals & { readonly hiddenHeadings?: Side['headings'] }): JavascriptComparison {
   // The served HTML has no layout: its headings are compared with the rendered page's shown and
   // hidden ones together (`hiddenHeadings`, the extractor's first few).
-  const rendered: Side = { ...renderedPage, headings: [...renderedPage.headings, ...(renderedPage.hiddenHeadings ?? [])] };
+  const rendered: Side & Totals = { ...renderedPage, headings: [...renderedPage.headings, ...(renderedPage.hiddenHeadings ?? [])] };
   const fields = compareFields(served, rendered);
   const links = diffEntries(linkEntries(served), linkEntries(rendered), true);
   const headings = diffEntries(headingEntries(served), headingEntries(rendered));
@@ -294,6 +324,9 @@ export function compareServed(served: ServedSnapshot, fetch: ServedFetch, render
   const changed = fields.filter((field) => field.status !== 'same').length;
   const lists = [links, headings, structuredData];
   const identical = changed === 0 && lists.every((list) => list.addedTotal === 0 && list.removedTotal === 0);
+  const partial = served.partial || served.textTruncated || fetch.truncated;
+  const linksCut = served.links.length < served.linkTotal || rendered.links.length < rendered.linkTotal;
+  const [s, r] = [wholeFields(served), wholeFields(rendered)];
   return {
     status: identical ? 'identical' : 'ready',
     fetch,
@@ -305,8 +338,14 @@ export function compareServed(served: ServedSnapshot, fetch: ServedFetch, render
     headings,
     structuredData,
     noscript: served.noscript,
-    partial: served.partial || served.textTruncated || fetch.truncated,
-    linksCut: served.links.length < served.linkTotal || rendered.links.length < rendered.linkTotal,
+    partial,
+    linksCut,
+    compared: {
+      fields: partial ? [] : JS_FIELDS.filter((id) => s[id] && r[id]),
+      links: !partial && !linksCut && wholeList(rendered, rendered.links.length, rendered.linkTotal),
+      headings: !partial && wholeHeadings(served) && wholeHeadings(rendered),
+      structuredData: !partial && wholeBlocks(served) && wholeBlocks(rendered),
+    },
   };
 }
 

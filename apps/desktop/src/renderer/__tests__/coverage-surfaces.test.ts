@@ -29,6 +29,7 @@ const { Images } = await import('../components/seo/Images');
 const { Schema } = await import('../components/seo/Schema');
 const { Speed } = await import('../components/seo/Speed');
 const { Compliance } = await import('../components/seo/Compliance');
+const { JavaScript } = await import('../components/seo/JavaScript');
 const { Indexability } = await import('../components/seo/Indexability');
 const { SnippetEditor } = await import('../components/seo/SnippetEditor');
 const { IssuesPanel } = await import('../components/devtools/IssuesPanel');
@@ -144,11 +145,17 @@ describe('what was read, on every surface', () => {
     readonly on?: Partial<PageSnapshot>;
   }
   const none = () => undefined;
+  const LINK = collectedSnapshot().links[0]!;
+  const SERVED = collectedSnapshot().served as Extract<NonNullable<PageSnapshot['served']>, { status: 'ready' }>;
   const PANELS: readonly { readonly name: string; readonly element: (audit: SeoAudit) => ReactElement; readonly claims: readonly Claim[] }[] = [
     {
       name: 'Links',
       element: (audit) => createElement(Links, { audit, tab: TAB }),
-      claims: [{ reads: ['links'], words: /This page has no links/, on: { links: [], linkTotal: 0 } }],
+      claims: [
+        { reads: ['links'], words: /This page has no links/, on: { links: [], linkTotal: 0 } },
+        { reads: ['links'], words: /No destinations to check(?! in)/, on: { links: [{ ...LINK, href: 'mailto:a@b.example', scheme: 'mailto:', kind: 'other' }], linkTotal: 1 } },
+        { reads: ['links'], words: /Nothing to fix · /, on: { links: [{ ...LINK, rel: 'nofollow' }], linkTotal: 1 } },
+      ],
     },
     {
       name: 'Images',
@@ -178,6 +185,14 @@ describe('what was read, on every surface', () => {
         { reads: 'security', words: /SecuritySecure/ },
         { reads: 'security', words: /no mixed content or risky settings\./ },
         { reads: ['hsts', 'cspSet', 'csp', 'nosniff', 'framing', 'referrer'], words: /No (?:other )?security header to fix(?! in)/ },
+      ],
+    },
+    {
+      name: 'JavaScript',
+      element: (audit) => createElement(JavaScript, { audit, tab: TAB }),
+      claims: [
+        { reads: ['served', 'title', 'description', 'canonical', 'robotsMeta', 'hreflang', 'text'], words: /fields match(?! in)|Same on both sides/ },
+        { reads: ['served', 'servedLinks', 'links'], words: /Added by JavaScript/, on: { served: { ...SERVED, snapshot: { ...SERVED.snapshot, links: [], linkTotal: 0 } } } },
       ],
     },
     {

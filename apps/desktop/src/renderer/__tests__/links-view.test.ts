@@ -49,5 +49,6 @@ describe('links view', () => {
     expect(destinationsUnchecked([], 0)).toBe('No destinations to check');
     expect(destinationsUnchecked([link(''), link('mailto:a@b.example')], 1_100)).toBe('No destinations to check in the first 2 links');
     expect(destinationsUnchecked([], 40)).toBe('Destinations not read');
+    expect(destinationsUnchecked([link('mailto:a@b.example')], 1, true)).toBe('No destinations to check in the part read');
   });
 });
