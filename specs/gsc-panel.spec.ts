@@ -285,6 +285,8 @@ export const GSC_PANEL_TEXT = Object.freeze({
   /** After it, when some are missing (with the freshness note: the two reasons there are). */
   reportedWhy: 'Days without impressions are left out.',
   positionNote: 'A lower position is better.',
+  /** Before the note, while another choice is read: whose data still shows (`{scope}`, `{filters}`; its dates follow). */
+  earlier: 'Still the last answer: {scope}, {filters}.',
   /** The shaded days after the last reported one (`{days}`: "Nov 26 – Dec 20"). */
   gap: 'No data for {days}',
 } as const);

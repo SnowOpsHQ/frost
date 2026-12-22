@@ -21,6 +21,8 @@ export interface GscData {
   readonly answers: GscAnswers | null;
   /** `answers` are an earlier scope's or range's, shown while the current read runs. */
   readonly pending: boolean;
+  /** The request `answers` are of (`null`: none). */
+  readonly answered: GscRequest | null;
   /** A request is waiting for its answers. */
   readonly loading: boolean;
   /** The countries with data for the page (the current read's, or the page's last while it reads); `null`: none. */
@@ -87,6 +89,7 @@ export function useGscData(request: GscRequest | null): GscData {
   return {
     answers: shown.answers,
     pending: shown.pending,
+    answered: shown.answers === null ? null : held!.request,
     loading: key !== null && !current,
     countries: request !== null && countries !== null && countries.page === pageKey(request) ? countries.answer : null,
     retry: () => setAttempt((n) => n + 1),

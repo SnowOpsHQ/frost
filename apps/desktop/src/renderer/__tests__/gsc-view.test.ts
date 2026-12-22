@@ -278,6 +278,27 @@ describe('Search Console panel view model', () => {
     expect(full.through).toBe('Through Sep 29, 2026');
   });
 
+  test('asked-for-period-apart-from-the-answer', () => {
+    // 28 days answered, 7 days asked for and not answered yet.
+    const prefs = { ...GSC_PANEL_DEFAULTS, range: 7 as const };
+    const answered = gscReadRequest(input())!;
+    const old = gscPanelView(input({ prefs, answers: { performance: performance(60, 600), queries: queries() }, answered, pending: true }));
+    expect(old.period).toEqual(gscDateRange(7, NOW));
+    expect(old.range).toEqual(gscDateRange(28, NOW));
+    expect(old.earlier).toBe('Still the last answer: this page, all countries, all devices.');
+    // It had no impressions: that says nothing of the 7 days, and there is nothing of it to go on showing.
+    const none = { performance: performance(0, 0), queries: queries(0) };
+    const empty = gscPanelView(input({ prefs, answers: none, answered, pending: true }));
+    expect(empty).toMatchObject({ state: 'loading', notice: null, earlier: null, period: gscDateRange(7, NOW), range: gscDateRange(7, NOW) });
+    expect(empty.freshness).toBe(freshnessNote(gscDateRange(7, NOW)));
+    // Another filter, by name; and the answer to what was asked names none of this.
+    const filtered = { ...answered, country: 'usa', device: 'MOBILE' as const, scope: 'property' as const };
+    expect(gscPanelView(input({ answers: { performance: performance(60, 600), queries: queries() }, answered: filtered, pending: true })).earlier).toBe('Still the last answer: whole property, United States, Mobile.');
+    const now = gscPanelView(input({ answers: { performance: performance(60, 600), queries: queries() }, answered }));
+    expect(now).toMatchObject({ earlier: null, period: gscDateRange(28, NOW), range: gscDateRange(28, NOW) });
+    expect(gscPanelView(input({ answers: none, answered })).state).toBe('no-data');
+  });
+
   test('prefs-store', () => {
     const store = createGscPrefsStore();
     expect(store.get()).toEqual(GSC_PANEL_DEFAULTS);

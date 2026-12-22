@@ -1,6 +1,7 @@
 // Type-only from the Zod specs (their schemas must stay out of this bundle: strict Trusted Types).
 import type { GscCountriesAnswer, GscPerformanceAnswer, GscPerformanceQuery, GscPerformanceRow, GscProperty, GscQueriesAnswer, GscQueryRow } from '@app/specs/gsc.schema';
 import {
+  GSC_DEVICE_LABELS,
   GSC_FILTER_TEXT,
   GSC_LOWER_IS_BETTER,
   GSC_METRIC_LABELS,
@@ -12,6 +13,7 @@ import {
   GSC_RANGE_TEXT,
   GSC_READING_STATES,
   GSC_REASON_STATES,
+  GSC_SCOPE_LABELS,
   gscPresetRange,
   type GscPanelCopy,
   type GscPanelMetric,
@@ -385,6 +387,8 @@ export interface GscViewInput {
   readonly countries?: GscCountriesAnswer | null;
   /** `answers` are an earlier scope's or range's, shown while the current read runs. */
   readonly pending: boolean;
+  /** The read `answers` are of (with `pending`: not the one the choices ask for). */
+  readonly answered?: GscRequest | null;
   readonly now: number;
 }
 
@@ -412,8 +416,12 @@ export interface GscPanelView {
   readonly countryOptions: readonly GscCountryOption[];
   /** The property the answer matched (`null` before one). */
   readonly property: GscProperty | null;
-  /** The answer's range, else the range a read would cover now. */
+  /** The range the choices ask for: what the controls show, answered or not. */
+  readonly period: GscDateRange;
+  /** The range of the answer shown, else the one asked for. */
   readonly range: GscDateRange;
+  /** Whose data still shows while another choice is read (`null`: the data is what was asked for). */
+  readonly earlier: string | null;
   /** The freshness note (reading states only). */
   readonly freshness: string | null;
   /** The data shown is an earlier scope's or range's while the current read runs (shown dimmed). */
@@ -459,6 +467,12 @@ function copyFor(state: Exclude<GscPanelState, 'loading' | 'data'>, input: GscVi
   return message === copy.message ? copy : { ...copy, message };
 }
 
+/** Whose answer still shows: its scope and filters in words (its dates are in the freshness note beside it). */
+function earlierText({ scope, country, device }: GscRequest): string {
+  const filters = [country === null ? GSC_FILTER_TEXT.allCountries.toLowerCase() : countryName(country), device === null ? GSC_FILTER_TEXT.allDevices.toLowerCase() : GSC_DEVICE_LABELS[device]].join(', ');
+  return GSC_PANEL_TEXT.earlier.replace('{scope}', GSC_SCOPE_LABELS[scope].toLowerCase()).replace('{filters}', () => filters);
+}
+
 /** What the panel shows for `input`. */
 export function gscPanelView(input: GscViewInput): GscPanelView {
   const blocked = gate(input);
@@ -469,10 +483,13 @@ export function gscPanelView(input: GscViewInput): GscPanelView {
   else if (performance === null) state = 'loading';
   else if (performance.status === 'unavailable') {
     state = GSC_REASON_STATES[performance.reason];
-  } else state = performance.totals.impressions === 0 ? 'no-data' : 'data';
+  } else if (performance.totals.impressions > 0) state = 'data';
+  // "No impressions" is the answer to what was asked then, and there is nothing of it to go on showing.
+  else state = input.pending ? 'loading' : 'no-data';
 
-  const ok = performance?.status === 'ok' ? performance : null;
-  const range = ok?.range ?? periodRange(gscPeriod(input.prefs, input.now), input.now);
+  const ok = performance?.status === 'ok' && !(input.pending && state === 'loading') ? performance : null;
+  const asked = periodRange(gscPeriod(input.prefs, input.now), input.now);
+  const range = ok?.range ?? asked;
   const last = ok ? lastAnsweredDay(ok.rows, range) : null;
   const data = state === 'data' && ok !== null;
   const controls = GSC_READING_STATES.includes(state);
@@ -496,7 +513,9 @@ export function gscPanelView(input: GscViewInput): GscPanelView {
     filtered: hasFilters(input.prefs),
     countryOptions: countryOptions(input.countries ?? null, input.prefs.country),
     property: ok?.property ?? null,
+    period: ok !== null && !input.pending ? ok.range : asked,
     range,
+    earlier: data && input.pending && input.answered ? earlierText(input.answered) : null,
     freshness: controls ? freshnessNote(range, last) : null,
     pending: data && input.pending,
     through: data && last !== null && last < range.end ? GSC_PANEL_TEXT.through.replace('{last}', formatDay(last)) : null,

@@ -35,6 +35,7 @@ import {
   type GscPrefs,
   type GscTile,
 } from '../../gsc-view';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { useGscData } from '../../hooks/useGscData';
 import { ChevronIcon, ReloadIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
@@ -211,7 +212,7 @@ function Controls({ prefs, view }: { readonly prefs: GscPrefs; readonly view: Gs
         <button ref={rangeButton} type="button" className="panel-button gsc-range-button" data-testid="gsc-range-select" aria-expanded={open === 'range'} aria-controls="gsc-range-choices" onClick={() => toggle('range')}>
           <span>
             <span className="visually-hidden">{preset}, </span>
-            {datesLabel(view.range, Date.now())}
+            {datesLabel(view.period, Date.now())}
           </span>
           <ChevronIcon />
         </button>
@@ -246,7 +247,7 @@ function Controls({ prefs, view }: { readonly prefs: GscPrefs; readonly view: Gs
       <div className="gsc-choices" id="gsc-range-choices" hidden={open !== 'range'} onKeyDown={closes(rangeButton)}>
         <RangeChoices
           prefs={prefs}
-          range={view.range}
+          range={view.period}
           calendar={calendar}
           onRange={() => {
             setOpen(null);
@@ -277,7 +278,7 @@ function Notice({ view, onAction }: { readonly view: GscPanelView; readonly onAc
       <span className="gsc-notice-art" aria-hidden="true">
         <GscIcon />
       </span>
-      <p className="gsc-notice-title" data-testid="gsc-notice-title">
+      <p className="gsc-notice-title" tabIndex={-1} data-testid="gsc-notice-title">
         {notice.title}
       </p>
       <p className="gsc-notice-message" data-testid="gsc-notice-message">
@@ -469,6 +470,11 @@ function DataNote({ view, rows }: { readonly view: GscPanelView; readonly rows: 
   const reported = reportedDays(rows, view.range);
   return (
     <p className="gsc-note">
+      {view.earlier === null ? null : (
+        <>
+          <strong data-testid="gsc-earlier">{view.earlier}</strong>{' '}
+        </>
+      )}
       <strong data-testid="gsc-reported">{reported.text}</strong> {reported.why ? `${reported.why} ` : null}
       <span className="gsc-freshness" data-testid="gsc-freshness">
         {view.freshness}
@@ -478,12 +484,21 @@ function DataNote({ view, rows }: { readonly view: GscPanelView; readonly rows: 
   );
 }
 
+/** Where focus goes when its control does ("Try again" as the read starts): the range, which stays while anything is read, else what the panel says. */
+function focusAfter(panel: HTMLElement | null, near: Element): HTMLElement | null | undefined {
+  // The calendar moves its own focus.
+  if (near.closest('.gsc-cal-pop')) return null;
+  return panel?.querySelector<HTMLElement>('.gsc-range-button') ?? panel?.querySelector<HTMLElement>('.gsc-notice-title');
+}
+
 export function GscPanel({ tab, inspection, auditCanonical }: { readonly inspection?: boolean; readonly auditCanonical?: string | null; readonly tab: TabState | undefined }) {
   const gsc = useGscStatus();
   const prefs = useSyncExternalStore(gscPrefs.subscribe, gscPrefs.get);
   const base = { gsc, url: tab?.url ?? '', prefs, answers: null, pending: false, now: Date.now() };
-  const { answers, pending, countries, retry } = useGscData(inspection ? null : gscReadRequest(base));
-  const view = gscPanelView({ ...base, answers, pending, countries });
+  const { answers, answered, pending, countries, retry } = useGscData(inspection ? null : gscReadRequest(base));
+  const view = gscPanelView({ ...base, answers, answered, pending, countries });
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusKept(panel, (near) => focusAfter(panel.current, near));
   useSheetStatus(
     inspection
       ? 'URL Inspection'
@@ -495,7 +510,7 @@ export function GscPanel({ tab, inspection, auditCanonical }: { readonly inspect
   );
   if (inspection && tab)
     return (
-      <div className="gsc" data-testid="gsc-panel">
+      <div ref={panel} className="gsc" data-testid="gsc-panel">
         <h3 className="seo-section-title">URL Inspection</h3>
         <GscInspectionCard kind="index" url={tab.url} auditCanonical={auditCanonical} />
       </div>
@@ -505,7 +520,7 @@ export function GscPanel({ tab, inspection, auditCanonical }: { readonly inspect
     else requestSettings('search-console');
   };
   return (
-    <div className="gsc" data-testid="gsc-panel" data-state={view.state} data-pending={view.pending} aria-busy={view.pending || view.state === 'loading'}>
+    <div ref={panel} className="gsc" data-testid="gsc-panel" data-state={view.state} data-pending={view.pending} aria-busy={view.pending || view.state === 'loading'}>
       {view.controls ? <Controls prefs={prefs} view={view} /> : null}
       {view.state === 'loading' ? <Loading /> : null}
       {view.notice ? <Notice view={view} onAction={act} /> : null}

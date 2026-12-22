@@ -75,6 +75,9 @@ Phase 4 Task 10; ranges, filters and the calendar Phase 9 Task 3 (SL-040). Each 
   timer: main's 15-minute cache makes going back cheap. An answer for an earlier request (the URL
   changed meanwhile) is dropped, never shown. While a new scope or range of the same page reads, the
   last data stays shown, dimmed (`aria-busy`); another page or connection shows the loading state.
+  The controls show the period asked for; the data keeps its own dates, and says whose it is ("Still the last
+  answer: this page, all countries, all devices."). An answer without impressions is not kept: "No search
+  impressions" is said only of the period, scope and filters it was asked for.
 - **The chart is frost's own SVG**, drawn with attributes (no `style=`): one line for the chosen metric
   over every day of the range, a few "nice" y ticks (1, 2 or 5 × 10ⁿ apart; compact labels such as 1.5M),
   the first, middle and last dates on the x axis (by month, `Jul 2025`, when the range is over
@@ -122,6 +125,7 @@ Phase 4 Task 10; ranges, filters and the calendar Phase 9 Task 3 (SL-040). Each 
 - `request-key` — the request ignores the fragment; the URL, scope, range or connection give a new one (filters: `filters-in-request-key`).
 - `stale-answer-ignored` — an answer for an earlier request is dropped; a retry asks again for the same one; the last `ok` data of the same page and connection is kept (as pending) while another scope or range reads.
 - `pending-keeps-data` — while a scope or range read runs, the last data shows (state `data`, pending) with the new choices; tiles say "Through <last>" when the rows end early.
+- `asked-for-period-apart-from-the-answer` — while 7 days are read, the controls have the 7 days' dates and the 28 days' data its own; an answer without impressions gives the loading state, never "No search impressions in the last 7 days".
 - `prefs-store` — scope, range, custom dates, metric and filters start at `GSC_PANEL_DEFAULTS` (no filters) and notify subscribers when they change; custom dates are kept only with the `custom` range, which needs them.
 - `presets-to-ranges` — 7, 28 and 90 read as `days`; each month preset reads as a range that ends on the lag day and starts that many calendar months earlier (`16m` at `gscRetentionStart`); every one is accepted by `gscCustomRange` and fits `GSC_MAX_RANGE_DAYS` on every day across two years (a leap February included).
 - `custom-range-bounds` — the calendar's days run from `gscRetentionStart` to the lag day; a picked range out of order swaps; a stored range that the clock moved past is clamped into the bounds when read (accepted by `gscCustomRange`); the `no-data` words name the range.
@@ -129,6 +133,9 @@ Phase 4 Task 10; ranges, filters and the calendar Phase 9 Task 3 (SL-040). Each 
 - `clear-filters` — clearing resets the country and device only (scope, range and metric stay), notifies once, and the view says whether a filter is set (the button's condition).
 - `country-names-from-alpha3` — `usa` is "United States" (through `GSC_COUNTRY_ALPHA3` and `Intl.DisplayNames`); a code without a name (`zzz`, `xkk`) or without `Intl.DisplayNames` is the code in capitals; options are sorted by name, each once, and the chosen country stays listed.
 - `rail-has-no-dot-without-rules` — the Search Console rail item has no status dot, even with failing findings.
+
+## An answer and its panel out of step (`apps/desktop/src/renderer/__tests__/gsc-panel-cases.test.ts`, jsdom)
+- `panel-cases` (`surface-parts.feature.md`, An answer is of one page) — among them: "Try again" goes as its read starts, and the focus that was on it goes to the range button, which stays while anything is read.
 
 ## Reading (`apps/desktop/src/renderer/__tests__/use-gsc-data.test.ts`, jsdom)
 - `use-gsc-data-reads-on-change` — one performance and one top-queries read per request, `GSC_READ_DEBOUNCE_MS` after the last change (quick changes read once); again on URL, scope or range change; never on a timer; nothing without a request.

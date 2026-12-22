@@ -31,6 +31,7 @@ export function panelHost() {
     draw: (element: ReactElement) => act(async () => at.root.render(element)),
     /** Lets what was answered arrive. */
     settle: () => act(async () => new Promise((resolve) => setTimeout(resolve, 5))),
+    wait: (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms))),
     all,
     find: (selector: string) => at.host.querySelector<HTMLElement>(selector),
     one: <T extends HTMLElement = HTMLElement>(id: string) => at.host.querySelector<T>(`[data-testid="${id}"]`),
