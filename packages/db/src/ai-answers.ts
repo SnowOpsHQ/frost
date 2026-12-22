@@ -1,10 +1,9 @@
 import { and, count, desc, eq, lt, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { AI_ANSWER_RETENTION_KEY, AI_ANSWERS_LIMITS as L, aiAnswerRetentionCutoff, DEFAULT_AI_ANSWER_RETENTION, isAiAnswerRetention, type AiAnswerRetention } from '@app/specs/ai-answers.spec';
+import { AI_ANSWER_RETENTION_KEY, AI_ANSWERS_LIMITS as L, aiAnswerRetentionCutoff, citedHostOf, DEFAULT_AI_ANSWER_RETENTION, isAiAnswerRetention, type AiAnswerRetention } from '@app/specs/ai-answers.spec';
 import { AiAnswerRecordSchema, type AiAnswerRecord, type AiAnswerSummary } from '@app/specs/ai-answers.schema';
 import { AiCitationSchema } from '@app/specs/ai-search.schema';
 import { AI_SEARCH_DEFAULT_ENGINE_KEY, AI_SEARCH_VIA_KEY, isAiSearchEngine, isAiSearchViaSetting, type AiSearchEngine, type AiSearchViaSetting } from '@app/specs/ai-search.spec';
-import { parseWebUrl } from '@app/specs/web-url.spec';
 import type { SessionDatabase } from './client';
 import { aiAnswers } from './ai-answers-schema';
 import { appSettings } from './settings-schema';
@@ -128,12 +127,6 @@ function recordOf(row: Row): AiAnswerRecord | null {
   return record.success ? record.data : null;
 }
 
-/** A citation's host (`''`: not a web page, or no host a domain can be). */
-function hostOf(url: string): string {
-  const host = parseWebUrl(url)?.hostname ?? '';
-  return host.length <= L.maxDomainChars ? host : '';
-}
-
 function summaryOf(record: AiAnswerRecord): AiAnswerSummary {
   return {
     id: record.id,
@@ -145,7 +138,7 @@ function summaryOf(record: AiAnswerRecord): AiAnswerSummary {
     preview: previewOf(record.answer, L.previewChars),
     citationCount: record.citations.length,
     citedDomains: record.citedDomains,
-    citedHosts: record.citations.map(({ url }) => hostOf(url)),
+    citedHosts: record.citations.map(({ url }) => citedHostOf(url)),
     chatId: record.chatId,
     createdAt: record.createdAt,
   };

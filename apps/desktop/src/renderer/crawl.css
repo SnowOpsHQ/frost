@@ -328,6 +328,16 @@
   box-shadow: var(--e-ring);
 }
 
+/* Rows of the last query keep their room, unseen, until this one's answer. */
+.crawl-table-wrap[data-pending] tbody {
+  visibility: hidden;
+}
+
+.crawl-pending {
+  position: absolute;
+  inset-block-start: calc(var(--h-control) + var(--space-3));
+}
+
 .crawl-table {
   width: 100%;
   min-width: 640px;

@@ -169,7 +169,9 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
   at the end of the tool row, named "Undo" and "Redo"; Clear crop stands before them while there is a
   crop. The screenshot is shown whole in the space under the tools, never enlarged, so the sheet does
   not scroll. One more than 2.5 times as tall as it is wide would be too thin to mark: it is fitted to the
-  width and its own area scrolls. What is drawn and saved does not depend on the size shown.
+  width and its own area scrolls. What is drawn and saved does not depend on the size shown: a preview's
+  sides are rounded each on its own (375 × 16384 is shown from 92 × 4000), so points are converted with a scale
+  per axis.
 - **Save as a copy** renders the annotations alone onto a transparent canvas exactly the crop's size
   in the screenshot's own pixels (ops are kept in those pixels, converted from the preview), and
   sends it as a PNG `data:` URL with the crop and the ops. A crop larger than the chrome can draw
@@ -347,6 +349,8 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
 - **screenshot-editor-head** (`screenshot-editor-sheet.test.ts`) — the title, the hint, Save and Close
   stand in that order in the heading; the tools follow, Undo and Redo last, named and disabled with
   nothing to undo; a status takes the hint's place in one live region that is always there.
+- **screenshot-editor-rounded-preview** (`screenshot-editor-sheet.test.ts`) — a box drawn on a scrolled, rounded
+  preview is saved at its place in the source on both axes.
 - **screenshot-editor-narrow-window** — in the smallest window beside the SEO Sheet the hint takes its
   own line under the title, Save and Close, and the sheet does not scroll sideways.
 - **annotate-crop-and-save-a-copy** — the whole screenshot is in view and the sheet does not scroll; a viewport screenshot is opened in the editor, a filled box is

@@ -1,5 +1,5 @@
 import { registrableDomain } from '@app/seo-core';
-import { AI_ANSWER_MARKS_SHOWN, AI_ANSWERS_RUN_REFUSAL_TEXT, AI_ANSWERS_VIEW_TEXT } from '@app/specs/ai-answers.spec';
+import { AI_ANSWER_MARKS_SHOWN, AI_ANSWERS_RUN_REFUSAL_TEXT, AI_ANSWERS_VIEW_TEXT, citedHostOf } from '@app/specs/ai-answers.spec';
 // Type-only from the Zod specs (their schemas must stay out of this bundle: strict Trusted Types).
 import type { AiAnswerSummary, AiAnswersEngineView, AiAnswersRunAnswer, AiAnswersView } from '@app/specs/ai-answers.schema';
 import type { AiCitation } from '@app/specs/ai-search.schema';
@@ -71,7 +71,7 @@ export interface CitationRow {
   readonly url: string;
   /** The citation's title (`''`: none; the URL stands for it). */
   readonly title: string;
-  /** Its host (`''` when the URL is not `http(s)`). */
+  /** Its host (`citedHostOf`: `''` when the URL is not `http(s)`). */
   readonly host: string;
   /** Its registrable domain (`''` likewise). */
   readonly domain: string;
@@ -101,10 +101,9 @@ function withoutUserinfo(url: string): { readonly shown: string; readonly creden
 export function citationRows(citations: readonly AiCitation[], watched: string | null): CitationRow[] {
   return citations.map((citation) => {
     const { shown, credentials } = withoutUserinfo(citation.url);
-    const parsed = parseWebUrl(citation.url);
-    const host = parsed === null ? '' : parsed.hostname;
+    const host = citedHostOf(citation.url);
     const domain = host === '' ? '' : registrableDomain(host);
-    return { url: shown, title: citation.title, host, domain, watched: watched !== null && domain === watched, openable: parsed !== null && !credentials };
+    return { url: shown, title: citation.title, host, domain, watched: watched !== null && domain === watched, openable: parseWebUrl(citation.url) !== null && !credentials };
   });
 }
 

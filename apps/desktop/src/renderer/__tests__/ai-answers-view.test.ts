@@ -8,7 +8,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { AI_ANSWER_MARKS_SHOWN, AI_ANSWER_RETENTION_LABELS, AI_ANSWERS_VIEW_TEXT, aiAnswerRetentionDeletes } from '@app/specs/ai-answers.spec';
+import { AI_ANSWER_MARKS_SHOWN, AI_ANSWER_RETENTION_LABELS, AI_ANSWERS_LIMITS, AI_ANSWERS_VIEW_TEXT, aiAnswerRetentionDeletes, citedHostOf } from '@app/specs/ai-answers.spec';
 import type { AiAnswerRecord, AiAnswerSummary, AiAnswersRunAnswer, AiAnswersView } from '@app/specs/ai-answers.schema';
 import { AI_SEARCH_ENGINE_LABELS } from '@app/specs/ai-search.spec';
 import { DATA_SPEND_NOTE, LEGAL_GATE_NOTE } from '@app/specs/data-sources.spec';
@@ -124,6 +124,18 @@ describe('the AI answers view, pure', () => {
     expect(citedHeadline([cites, not], { more: true, total: 57 }, null)).toBe('57 answers kept');
     expect(citedHeadline([cites], { more: false, total: 1 }, null)).toBe('1 answer kept');
     expect(citedHeadline([], { more: false, total: 0 }, 'tea.example')).toBe(AI_ANSWERS_VIEW_TEXT.noAnswers);
+  });
+
+  test('ai-answers-one-host-rule', () => {
+    // A host longer than a host name can be is none, in the row's count and in the open answer alike.
+    for (const [length, cites] of [[AI_ANSWERS_LIMITS.maxDomainChars, true], [AI_ANSWERS_LIMITS.maxDomainChars + 1, false]] as const) {
+      const host = `${'a'.repeat(length - '.tea.example'.length)}.tea.example`;
+      const citations = [{ url: `https://${host}/x`, title: '' }];
+      expect(citedHostOf(citations[0]!.url)).toBe(cites ? host : '');
+      expect(citationRows(citations, 'tea.example')[0]!.watched).toBe(cites);
+      expect(domainGroups(citations, 'tea.example')).toHaveLength(cites ? 1 : 0);
+      expect(citedHeadline([{ citedHosts: citations.map(({ url }) => citedHostOf(url)) }], { more: false, total: 1 }, 'tea.example')).toBe(`Cited in ${cites ? 1 : 0} of 1 answer`);
+    }
   });
 
   test('ai-answers-source-marks', () => {
@@ -512,6 +524,8 @@ describe('the AI answers sheet', () => {
     await act(async () => q('ai-answers-tab-settings')!.click());
     expect(q('ai-answers-tab-settings')!.getAttribute('aria-pressed')).toBe('true');
     expect(q('ai-answers-retention')).not.toBeNull();
+    // Beside the retention: an answer in a chat follows the chat's.
+    expect(document.getElementById(q('ai-answers-retention')!.getAttribute('aria-describedby')!)!.textContent).toBe(AI_ANSWERS_VIEW_TEXT.chatRetentionNote);
     expect(q('ai-answers-query')!.closest('[hidden]')).not.toBeNull();
     // Back: what was typed is still there.
     await act(async () => q('ai-answers-tab-answers')!.click());
@@ -539,6 +553,86 @@ describe('the AI answers sheet', () => {
     await act(async () => form.requestSubmit());
     expect(q('ai-answers-confirm')).not.toBeNull();
     expect(ipcMock.run).not.toHaveBeenCalled();
+  });
+
+  test('ai-answers-focus-stays-in-the-sheet', async () => {
+    let answer: (value: AiAnswersRunAnswer) => void = () => undefined;
+    ipcMock.run.mockImplementation(() => new Promise<AiAnswersRunAnswer>((resolve) => (answer = resolve)));
+    await show(view(true), 'ask');
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await act(async () => undefined);
+    };
+    const press = async (testId: string) => {
+      q(testId)!.focus();
+      await act(async () => q(testId)!.click());
+    };
+    const send = async () => {
+      await press('ai-answers-ask');
+      await press('ai-answers-send');
+    };
+    const ok = (id: number): AiAnswersRunAnswer => ({ status: 'ok', answer: { ...RECORD, id, origin: 'view', query: `question ${id}` } });
+    await act(async () => type(q<HTMLInputElement>('ai-answers-query')!, 'green tea'));
+    // Cancel: back to the question.
+    await press('ai-answers-ask');
+    await press('ai-answers-cancel');
+    expect(document.activeElement).toBe(q('ai-answers-query'));
+    // Send: focus waits on Ask, then goes to the new answer's question.
+    await send();
+    expect(document.activeElement).toBe(q('ai-answers-ask'));
+    await act(async () => answer(ok(8)));
+    await settle();
+    expect(document.activeElement).toBe(q('ai-answers-pick'));
+    expect(document.activeElement!.textContent).toContain('question 8');
+    // A refusal: to its words.
+    await send();
+    await act(async () => answer({ status: 'refused', reason: 'unavailable', note: LEGAL_GATE_NOTE }));
+    await settle();
+    expect(document.activeElement).toBe(q('ai-answers-status'));
+    expect(document.activeElement!.textContent).toBe(LEGAL_GATE_NOTE);
+    // Focus the user moved meanwhile stays where they put it, for an answer and for a refusal.
+    for (const late of [ok(9), { status: 'refused', reason: 'unavailable', note: LEGAL_GATE_NOTE } as const]) {
+      await send();
+      q('ai-answers-watch')!.focus();
+      await act(async () => answer(late));
+      await settle();
+      expect(document.activeElement).toBe(q('ai-answers-watch'));
+    }
+  });
+
+  test('ai-answers-delete-keeps-focus-in-the-sheet', async () => {
+    await show(view());
+    const press = async (testId: string) => {
+      q(testId)!.focus();
+      await act(async () => q(testId)!.click());
+      for (let i = 0; i < 4; i++) await act(async () => undefined);
+    };
+    for (const [button, keep, confirm] of [
+      ['ai-answers-delete-all', 'ai-answers-delete-all-keep', 'ai-answers-delete-all-confirm'],
+      ['ai-answer-delete', 'ai-answer-delete-keep', 'ai-answer-delete-confirm'],
+    ] as const) {
+      // Asking lands on the way back; Keep returns to the button.
+      await press(button);
+      expect(document.activeElement, button).toBe(q(keep));
+      await press(keep);
+      expect(document.activeElement, keep).toBe(q(button));
+      // Deleted, or not: focus is on what the sheet says about it.
+      ipcMock.deleteAll.mockResolvedValue(false);
+      await press(button);
+      await press(confirm);
+      expect(document.activeElement, confirm).toBe(q('ai-answers-status'));
+      expect(document.activeElement!.textContent).not.toBe('');
+    }
+    // The retention's own question: back to its select.
+    await act(async () => q('ai-answers-tab-settings')!.click());
+    for (const answer of ['ai-answers-retention-keep', 'ai-answers-retention-confirm']) {
+      const retention = q<HTMLSelectElement>('ai-answers-retention')!;
+      await act(async () => {
+        retention.value = 'off';
+        retention.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await press(answer);
+      expect(document.activeElement, answer).toBe(retention);
+    }
   });
 
   test('ai-answers-kept-status', async () => {

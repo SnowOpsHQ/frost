@@ -498,7 +498,8 @@
 /* Focus: the ring, after the hover and the pressed rule. */
 .ai-answers-input:focus-visible,
 .ai-answers-select:focus-visible,
-.ai-answers-pick:focus-visible {
+.ai-answers-pick:focus-visible,
+.ai-answers-status:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);

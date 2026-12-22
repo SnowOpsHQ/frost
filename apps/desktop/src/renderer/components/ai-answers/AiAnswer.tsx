@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { AI_ANSWER_ORIGIN_LABELS, AI_ANSWERS_VIEW_TEXT as TEXT } from '@app/specs/ai-answers.spec';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
 import type { AiAnswerRecord } from '@app/specs/ai-answers.schema';
 import { answerParagraphs, citationRows, domainGroups, engineLabel, viaLabel, whenText } from '../../ai-answers-view';
+import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { OpenTabIcon } from '../../icons';
 
 // One AI answer, open under its question (Phase 12 Task 9; acceptance `ai-answers.feature.md`, Renderer; plan Global constraints
@@ -23,7 +23,7 @@ export interface AiAnswerProps {
 }
 
 export function AiAnswer({ answer, watched, onOpenUrl, onDelete }: AiAnswerProps) {
-  const [confirming, setConfirming] = useState(false);
+  const confirm = useInlineConfirm();
   const rows = citationRows(answer.citations, watched);
   const groups = domainGroups(answer.citations, watched);
   return (
@@ -46,7 +46,7 @@ export function AiAnswer({ answer, watched, onOpenUrl, onDelete }: AiAnswerProps
         </p>
         <p className="ai-answers-note">{TEXT.untrustedNote}</p>
         {onDelete ? (
-          confirming ? (
+          confirm.confirming ? (
             <span className="ai-answers-confirm" role="group" aria-label={TEXT.deleteConfirm}>
               <span className="ai-answers-note">{TEXT.deleteConfirm}</span>
               <button
@@ -54,18 +54,18 @@ export function AiAnswer({ answer, watched, onOpenUrl, onDelete }: AiAnswerProps
                 className="panel-button ai-answers-danger"
                 data-testid="ai-answer-delete-confirm"
                 onClick={() => {
-                  setConfirming(false);
+                  confirm.end();
                   onDelete();
                 }}
               >
                 <span>{TEXT.delete}</span>
               </button>
-              <button type="button" className="panel-button" data-testid="ai-answer-delete-keep" onClick={() => setConfirming(false)}>
+              <button ref={confirm.keep} type="button" className="panel-button" data-testid="ai-answer-delete-keep" onClick={confirm.end}>
                 <span>{TEXT.keep}</span>
               </button>
             </span>
           ) : (
-            <button type="button" className="panel-button ai-answers-danger ai-answer-delete" data-testid="ai-answer-delete" onClick={() => setConfirming(true)}>
+            <button ref={confirm.control} type="button" className="panel-button ai-answers-danger ai-answer-delete" data-testid="ai-answer-delete" onClick={confirm.ask}>
               <span>{TEXT.deleteAnswer}</span>
             </button>
           )

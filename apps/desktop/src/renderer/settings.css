@@ -642,12 +642,6 @@
   margin: 0;
 }
 
-/* What holds for both switches. */
-.settings-telemetry-foot {
-  border-radius: 0 0 calc(var(--r-md) - 1px) calc(var(--r-md) - 1px);
-  background: var(--bg-subtle);
-}
-
 /* A segmented control of radios, drawn as the canvas's (`.seo-segmented`): a --bg-subtle pill track,
    the chosen segment raised. Equal segments, each its own Tab stop. */
 .settings-segmented {

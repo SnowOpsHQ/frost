@@ -26,6 +26,7 @@
  *   this table or imports `ai-answers*` or `main/ai-search/**`.
  */
 import { DATA_SPEND_NOTE, LEGAL_GATE_NOTE } from './data-sources.spec';
+import { parseWebUrl } from './web-url.spec';
 import { AI_SEARCH_LIMITS, AI_SEARCH_UNAVAILABLE_MESSAGES, type AiSearchUnavailableReason } from './ai-search.spec';
 
 // ---- Storage --------------------------------------------------------------------------------------
@@ -69,6 +70,15 @@ export const AI_ANSWERS_LIMITS = {
   /** A list row's preview of the answer text (characters). */
   previewChars: 240,
 } as const;
+
+/**
+ * The host a citation's URL cites (`''`: not a web page, or longer than a host name can be). The one rule for the
+ * stored domains, the list's `citedHosts` and an open answer, so none marks a domain another does not.
+ */
+export function citedHostOf(url: string): string {
+  const host = parseWebUrl(url)?.hostname ?? '';
+  return host.length <= AI_ANSWERS_LIMITS.maxDomainChars ? host : '';
+}
 
 // ---- Retention (`app_settings`, `0005_app_settings`; no migration) -------------------------------
 

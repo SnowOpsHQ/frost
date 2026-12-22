@@ -32,7 +32,7 @@ describe('telemetry view model', () => {
       expect(said(toggle)).toMatch(/operating system/);
     }
     // Honest about the network: the server sees the address, whichever is on. Said once.
-    expect(section.foot).toEqual([TELEMETRY_SETTINGS_TEXT.ipAddress]);
+    expect(section.both).toEqual([TELEMETRY_SETTINGS_TEXT.ipAddress]);
     const [usage, errors] = section.toggles;
     expect(usage!.facts.map((fact) => fact.term)).toEqual(['Sent', 'Never sent']);
     expect(usage!.facts[0]!.text).toMatch(/starting up/);
@@ -78,10 +78,10 @@ describe('telemetry view model', () => {
     const [usage, errors] = answered({ configured: { usage: false, errors: true }, consent: { usage: true, errors: false } }).toggles;
     expect(usage).toMatchObject({ channel: 'usage', on: true, note: 'This build has no endpoint for this, so nothing is sent' });
     expect(errors!.note).toBeNull();
-    // Neither has one: said once, in the foot.
+    // Neither has one: said once, before both.
     const neither = answered({ configured: { usage: false, errors: false } });
     expect(neither.toggles.map((toggle) => toggle.note)).toEqual([null, null]);
-    expect(neither.foot).toEqual([TELEMETRY_SETTINGS_TEXT.ipAddress, TELEMETRY_SETTINGS_TEXT.neitherConfigured]);
+    expect(neither.both).toEqual([TELEMETRY_SETTINGS_TEXT.ipAddress, TELEMETRY_SETTINGS_TEXT.neitherConfigured]);
   });
 
   test('telemetry-view-run-only', () => {

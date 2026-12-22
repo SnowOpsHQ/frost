@@ -6,6 +6,8 @@
 // Acceptance: specs/site-crawl.feature.md (Pages and Site structure, Task 7: The crawl sheet, Pages, Site structure,
 // Entry points) · plan docs/plans/phase-12-big-bets.md Decision 6 (the score label, the rule-set note, retention per
 // run, FETCH_DISCLOSURE), Task 7 (renderer `crawl-view.test.ts`), "As built" (the renderer reads `available` from main)
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -277,6 +279,8 @@ describe('the crawl view model', () => {
     expect(pageOutcomeText(pageRow({ status: 404, score: null }))).toBe('Client error, not checked');
     expect(pageOutcomeText(pageRow({ status: 500, score: null }))).toBe('Server error, not checked');
     expect(pageOutcomeText(pageRow({ outcome: 'blocked-by-robots', status: null, score: null }))).toBe('Blocked by robots.txt, not checked');
+    // Out of time, a job refused, a parse or an audit that failed: the crawler records them all as this one.
+    expect(pageOutcomeText(pageRow({ outcome: 'parse-failed', score: null }))).toBe('Its HTML could not be checked');
     const findings = pageFindings(pageRow({ findings: [{ id: 'title-too-short', severity: 'warning' }, { id: 'title-missing', severity: 'error' }] }));
     expect(findings.map(({ severity, word }) => [severity, word])).toEqual([
       ['error', 'Error'],
@@ -565,6 +569,8 @@ describe('the crawl sheet', () => {
     // …opened, they fill the form, and keep what was typed when closed again.
     await act(async () => options.click());
     expect(options.getAttribute('aria-expanded')).toBe('true');
+    // What Start sends stays beside Start: the options open under it.
+    expect(q('crawl-disclosure')!.compareDocumentPosition(q('crawl-max-pages')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await type(q<HTMLInputElement>('crawl-max-pages')!, '0');
     await act(async () => options.click());
     expect(q('crawl-max-pages')).toBeNull();
@@ -606,6 +612,71 @@ describe('the crawl sheet', () => {
     // One run needs no picking.
     await act(async () => ipcMock.push!(view()));
     expect(q('crawl-run-pick')).toBeNull();
+  });
+
+  test('crawl-sheet-message-stays-with-its-run', async () => {
+    const other = '01900000-0000-7000-8000-0000000000a2';
+    let refuse: (answer: unknown) => void = () => undefined;
+    ipcMock.resume.mockImplementation(() => new Promise((resolve) => (refuse = resolve)));
+    await show(view({ available: true, runs: [run(), run({ id: other, state: 'done' })] }));
+    await act(async () => q('crawl-resume')!.click());
+    await type(q<HTMLSelectElement>('crawl-run-pick')!, other);
+    await act(async () => refuse({ status: 'refused', reason: 'store-failed' }));
+    // The other run is shown: it says nothing about this one.
+    expect(q('crawl-status')!.textContent).toBe('');
+    await type(q<HTMLSelectElement>('crawl-run-pick')!, RUN_ID);
+    expect(q('crawl-status')!.textContent).toBe(CRAWL_REFUSAL_TEXT['store-failed']);
+    // A start is not about the run shown: its line stays whichever that is.
+    ipcMock.start.mockResolvedValue({ status: 'started', runId: '01900000-0000-7000-8000-0000000000a3' });
+    await act(async () => q('crawl-start')!.click());
+    expect(q('crawl-status')!.textContent).toBe(CRAWL_STARTED_TEXT);
+    await type(q<HTMLSelectElement>('crawl-run-pick')!, other);
+    expect(q('crawl-status')!.textContent).toBe(CRAWL_STARTED_TEXT);
+  });
+
+  test('crawl-sheet-rows-answer-their-query', async () => {
+    const answer = (url: string): CrawlPagesAnswer => ({ status: 'ok', summary: { statuses: [{ status: 200, pages: 60 }, { status: 404, pages: 40 }], robots: [{ crawl: 'allowed', googlebot: 'allowed', pages: 100 }] }, total: 100, offset: 0, rows: [pageRow({ url })] });
+    ipcMock.pages.mockResolvedValue(answer('https://example.com/first'));
+    await show(view());
+    const style = document.createElement('style');
+    style.textContent = readFileSync(path.resolve(__dirname, '../crawl.css'), 'utf8').replace(/@(container|media)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+    document.head.append(style);
+    const shown = () => [...host.querySelectorAll('[data-testid="crawl-page"]')].filter((row) => getComputedStyle(row).visibility !== 'hidden').map((row) => row.querySelector('.crawl-url')!.textContent);
+    expect(shown()).toEqual(['/first']);
+    expect(q('crawl-range')!.textContent).toBe('1–50 of 100');
+    let next: (value: unknown) => void = () => undefined;
+    ipcMock.pages.mockImplementation(() => new Promise((resolve) => (next = resolve)));
+    // Another page, then another filter: until main answers, no row of the last query and no range.
+    for (const [control, path] of [['crawl-next', '/second'], ['crawl-filter-links-cut', '/cut']] as const) {
+      q(control)!.focus();
+      await act(async () => q(control)!.click());
+      expect(shown(), control).toEqual([]);
+      expect(q('crawl-range')!.textContent, control).toBe('Loading pages…');
+      expect(document.activeElement, control).toBe(q(control));
+      await act(async () => next(answer(`https://example.com${path}`)));
+      expect(shown(), control).toEqual([path]);
+    }
+    expect(q('crawl-range')!.textContent).toBe('1–50 of 100');
+    style.remove();
+  });
+
+  test('crawl-sheet-stale-summary-is-marked', async () => {
+    await show(view({ available: true, runs: [run({ state: 'running' })], activeRunId: RUN_ID }));
+    const headline = q('crawl-headline')!.textContent;
+    expect(q('crawl-summary-stale')).toBeNull();
+    // The run ends, and its last read fails: the counts are said to be old, in either view.
+    ipcMock.pages.mockRejectedValue(new Error('gone'));
+    await act(async () => ipcMock.push!(view({ available: true, runs: [run({ state: 'done' })] })));
+    expect(q('crawl-headline')!.textContent).toBe(headline);
+    expect(q('crawl-summary-stale')!.textContent).toBe(CRAWL_VIEW_TEXT.summaryStale);
+    await act(async () => q('crawl-tab-structure')!.click());
+    expect(q('crawl-summary-stale')).not.toBeNull();
+    // A read that works again clears it.
+    await act(async () => q('crawl-tab-pages')!.click());
+    ipcMock.pages.mockResolvedValue({ status: 'ok', summary: { statuses: [{ status: 200, pages: 2 }], robots: [] }, total: 2, offset: 0, rows: [pageRow()] });
+    await act(async () => q('crawl-filter-links-cut')!.click());
+    expect(q('crawl-summary-stale')).toBeNull();
+    expect(q('crawl-headline')!.textContent).toBe('All 2 pages answered without an error');
   });
 
   test('crawl-sheet-delete-asks-first', async () => {

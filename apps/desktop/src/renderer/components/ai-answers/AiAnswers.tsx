@@ -5,6 +5,7 @@ import type { AiAnswerRecord, AiAnswerSummary, AiAnswersView } from '@app/specs/
 import { AI_SEARCH_VIA_SETTINGS, type AiSearchEngine, type AiSearchViaSetting } from '@app/specs/ai-search.spec';
 import { aiAnswersPaletteSources } from '../../ai-answers-palette';
 import { askControl, citationRows, citedHeadline, engineCaveat, engineChoices, engineLabel, engineNote, engineShortLabel, engineToAsk, marksShown, openInTab, positionText, runAnswerText, settingResultText, sourceMarks, sourcesText, viaChoiceDisabled, watchedDomainOf, whenText } from '../../ai-answers-view';
+import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { useSeqChange } from '../../hooks/useSeqChange';
 import { ChevronIcon } from '../../icons';
 import { actions } from '../../ipc';
@@ -40,12 +41,19 @@ import.meta.hot?.dispose(unregisterPaletteActions);
 
 type Shown = Omit<AiAnswerRecord, 'id'> & { readonly id: number | null };
 
-function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: AiAnswersView | null; /** Answers is the view shown (a hidden field takes no focus). */ readonly visible: boolean; readonly focusSeq: number | null; readonly say: (text: string | null) => void; readonly onAnswer: (answer: Shown) => void }) {
+/** Now, and once something asked for has come: whether focus is still where it waits (the user has not moved it). */
+function focusWaits(): () => boolean {
+  const waiting = document.activeElement;
+  return () => document.activeElement === waiting;
+}
+
+function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: AiAnswersView | null; /** Answers is the view shown (a hidden field takes no focus). */ readonly visible: boolean; readonly focusSeq: number | null; /** `take`: focus goes to what is said, or to the answer. */ readonly say: (text: string | null, take?: boolean) => void; readonly onAnswer: (answer: Shown, take: boolean) => void }) {
   const [query, setQuery] = useState('');
   const [engine, setEngine] = useState<AiSearchEngine | ''>('');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const ask = useRef<HTMLButtonElement>(null);
   /** The request whose focus was given: a look at the settings and back asks for none. */
   const focused = useRef<number | null>(null);
   const noteId = useId();
@@ -64,13 +72,16 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
   }, [focusSeq, visible]);
   const send = async () => {
     setConfirming(false);
+    // Send goes with its question: focus waits on Ask (busy, it asks nothing) for what comes back.
+    ask.current?.focus();
     if (control.disabled || busy) return;
+    const waits = focusWaits();
     setBusy(true);
     say(null);
     const answer = await aiAnswersActions.run(engine === '' ? { query } : { query, engine });
     setBusy(false);
-    if (answer?.status === 'ok') onAnswer(answer.answer);
-    else say(runAnswerText(answer));
+    if (answer?.status === 'ok') onAnswer(answer.answer, waits());
+    else say(runAnswerText(answer), waits());
   };
   return (
     <section className="ai-answers-foot" aria-label={TEXT.askTitle}>
@@ -114,7 +125,7 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
             </option>
           ))}
         </select>
-        <button type="submit" className="panel-button panel-button-primary" data-testid="ai-answers-ask" disabled={control.disabled} aria-describedby={`${noteId} ${costId}`} aria-disabled={busy || undefined}>
+        <button ref={ask} type="submit" className="panel-button panel-button-primary" data-testid="ai-answers-ask" disabled={control.disabled} aria-describedby={`${noteId} ${costId}`} aria-disabled={busy || undefined}>
           <span>{TEXT.ask}</span>
         </button>
       </form>
@@ -134,7 +145,15 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
           <button type="button" className="panel-button panel-button-primary" data-testid="ai-answers-send" onClick={() => void send()}>
             <span>{TEXT.send}</span>
           </button>
-          <button type="button" className="panel-button" data-testid="ai-answers-cancel" onClick={() => setConfirming(false)}>
+          <button
+            type="button"
+            className="panel-button"
+            data-testid="ai-answers-cancel"
+            onClick={() => {
+              setConfirming(false);
+              input.current?.focus();
+            }}
+          >
             <span>{TEXT.cancel}</span>
           </button>
         </div>
@@ -206,13 +225,20 @@ function AnswerRow({ row, watched, open, onToggle, children }: { readonly row: T
 function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; readonly reload: () => void; readonly say: (text: string | null) => void }) {
   // A retention that deletes now (shorter, or off) waits here until confirmed, like Delete all.
   const [pending, setPending] = useState<AiAnswerRetention | null>(null);
+  const select = useRef<HTMLSelectElement>(null);
+  const chatNoteId = useId();
   if (view === null) return null;
   const setting = async (result: Promise<string | null>) => {
     say(settingResultText(await result));
     reload();
   };
-  const saveRetention = (retention: AiAnswerRetention) => {
+  /** The question goes, its button with it: back to the select that raised it. */
+  const answered = () => {
     setPending(null);
+    select.current?.focus();
+  };
+  const saveRetention = (retention: AiAnswerRetention) => {
+    answered();
     void aiAnswersActions.setRetention(retention).then((ok) => {
       say(ok ? null : 'The setting could not be saved.');
       reload();
@@ -227,8 +253,10 @@ function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; 
         <label className="ai-answers-field">
           <span>{TEXT.retentionLabel}</span>
           <select
+            ref={select}
             className="ai-answers-select"
             data-testid="ai-answers-retention"
+            aria-describedby={chatNoteId}
             value={view.retention}
             onChange={(event) => {
               const retention = event.target.value as AiAnswerRetention;
@@ -255,6 +283,9 @@ function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; 
           </select>
         </label>
       </div>
+      <p className="ai-answers-note" id={chatNoteId} data-testid="ai-answers-chat-retention-setting-note">
+        {TEXT.chatRetentionNote}
+      </p>
       {pending !== null ? (
         <span className="ai-answers-confirm" role="group" aria-label={pending === 'off' ? TEXT.retentionOffConfirm : TEXT.retentionShorterConfirm} data-testid="ai-answers-retention-confirm-row">
           <span className="ai-answers-note">
@@ -263,7 +294,7 @@ function Settings({ view, reload, say }: { readonly view: AiAnswersView | null; 
           <button type="button" className="panel-button ai-answers-danger" data-testid="ai-answers-retention-confirm" onClick={() => saveRetention(pending)}>
             <span>{TEXT.retentionChange}</span>
           </button>
-          <button type="button" className="panel-button" data-testid="ai-answers-retention-keep" onClick={() => setPending(null)}>
+          <button type="button" className="panel-button" data-testid="ai-answers-retention-keep" onClick={answered}>
             <span>{TEXT.keep}</span>
           </button>
         </span>
@@ -303,7 +334,13 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   const [shown, setShown] = useState<Shown | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [watch, setWatch] = useState('');
-  const [confirmingAll, setConfirmingAll] = useState(false);
+  const confirmAll = useInlineConfirm();
+  const resetConfirmAll = useRef(confirmAll.reset);
+  resetConfirmAll.current = confirmAll.reset;
+  const statusLine = useRef<HTMLParagraphElement>(null);
+  const answers = useRef<HTMLTableElement>(null);
+  /** What takes focus once it is drawn: the open answer's question, or the status line. */
+  const takes = useRef<'answer' | 'status' | null>(null);
   const [panel, setPanel] = useState<'answers' | 'settings'>('answers');
   const latestOnOpen = useRef(onOpen);
   latestOnOpen.current = onOpen;
@@ -316,6 +353,17 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     if (record !== null) setShown(record);
     else setStatus('That answer is no longer kept.');
   }, []);
+
+  const say = useCallback((text: string | null, take = false) => {
+    if (take) takes.current = 'status';
+    setStatus(text);
+  }, []);
+  useEffect(() => {
+    if (takes.current === null) return;
+    const target = takes.current === 'status' ? statusLine.current : (answers.current?.querySelector<HTMLElement>('.ai-answers-pick[aria-expanded="true"]') ?? null);
+    takes.current = null;
+    target?.focus();
+  }, [status, shown]);
 
   const load = useCallback(async () => {
     const [nextView, page] = await Promise.all([aiAnswersActions.view(), aiAnswersActions.list({ limit: AI_ANSWERS_LIMITS.defaultPageSize })]);
@@ -348,7 +396,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
     closeCrawl();
     latestOnOpen.current();
     setStatus(null);
-    setConfirmingAll(false);
+    resetConfirmAll.current();
     setPanel('answers');
     setWatch(watchedDomainOf(latestTabUrl.current) ?? '');
     void load().then((page) => {
@@ -384,16 +432,20 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
   };
 
   const deleteOne = async (id: number) => {
+    setStatus(null);
+    const waits = focusWaits();
     const ok = await aiAnswersActions.delete(id);
-    setStatus(ok ? 'Answer deleted.' : 'The answer could not be deleted.');
+    say(ok ? 'Answer deleted.' : 'The answer could not be deleted.', waits());
     if (ok) setShown(null);
     await load();
   };
 
   const deleteAll = async () => {
-    setConfirmingAll(false);
+    confirmAll.end();
+    setStatus(null);
+    const waits = focusWaits();
     const ok = await aiAnswersActions.deleteAll();
-    setStatus(ok ? 'Every kept AI answer was deleted.' : 'The answers could not be deleted.');
+    say(ok ? 'Every kept AI answer was deleted.' : 'The answers could not be deleted.', waits());
     if (ok) setShown((was) => (was !== null && was.id !== null ? null : was));
     await load();
   };
@@ -421,7 +473,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
       }
     >
       <div className="ai-answers">
-        <p className="ai-answers-status" role="status" aria-live="polite" data-testid="ai-answers-status">
+        <p ref={statusLine} className="ai-answers-status" role="status" aria-live="polite" tabIndex={-1} data-testid="ai-answers-status">
           {status}
         </p>
         <div className="ai-answers-panel" hidden={panel !== 'answers'}>
@@ -436,7 +488,7 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
               </label>
             </div>
             {table.length > 0 ? (
-              <table className="ai-answers-table">
+              <table ref={answers} className="ai-answers-table">
                 <thead>
                   <tr>
                     <th scope="col">{TEXT.queryLabel}</th>
@@ -477,18 +529,18 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
               <button type="button" className="panel-button" data-testid="ai-answers-refresh" onClick={() => void refresh()}>
                 <span>{TEXT.refresh}</span>
               </button>
-              {confirmingAll ? (
+              {confirmAll.confirming ? (
                 <span className="ai-answers-confirm" role="group" aria-label={TEXT.deleteAllConfirm} data-testid="ai-answers-delete-all-confirm-row">
                   <span className="ai-answers-note">{TEXT.deleteAllConfirm}</span>
                   <button type="button" className="panel-button ai-answers-danger" data-testid="ai-answers-delete-all-confirm" onClick={() => void deleteAll()}>
                     <span>{TEXT.deleteAll}</span>
                   </button>
-                  <button type="button" className="panel-button" data-testid="ai-answers-delete-all-keep" onClick={() => setConfirmingAll(false)}>
+                  <button ref={confirmAll.keep} type="button" className="panel-button" data-testid="ai-answers-delete-all-keep" onClick={confirmAll.end}>
                     <span>{TEXT.keep}</span>
                   </button>
                 </span>
               ) : (
-                <button type="button" className="panel-button ai-answers-danger" data-testid="ai-answers-delete-all" disabled={total === 0} onClick={() => setConfirmingAll(true)}>
+                <button ref={confirmAll.control} type="button" className="panel-button ai-answers-danger" data-testid="ai-answers-delete-all" disabled={total === 0} onClick={confirmAll.ask}>
                   <span>{TEXT.deleteAll}</span>
                 </button>
               )}
@@ -498,8 +550,9 @@ export function AiAnswersSheet({ tab, historySeq, onOpen }: HelpSheetProps & { r
             view={view}
             visible={panel === 'answers'}
             focusSeq={request?.focus === 'ask' ? request.seq : null}
-            say={setStatus}
-            onAnswer={(answer) => {
+            say={say}
+            onAnswer={(answer, take) => {
+              if (take) takes.current = 'answer';
               setShown(answer);
               if (answer.id === null) setStatus(view?.retention === 'off' ? TEXT.shownNotKept : TEXT.notKept);
               void load();

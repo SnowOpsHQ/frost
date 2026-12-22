@@ -59,7 +59,8 @@ test('telemetry-switch-is-described', () => {
     expect(facts.tagName).toBe('DL');
     expect([...facts.querySelectorAll('dt')].map((term) => term.textContent)).toEqual(terms);
     for (const detail of facts.querySelectorAll('dd')) expect(described(channel)).toContain(detail.textContent);
-    // What holds for both is in the foot, once in the card, and still in each switch's description.
+    // What holds for both is said once, before either switch, and still in each switch's description.
+    expect(document.getElementById('telemetry-both')!.compareDocumentPosition(host.querySelector(`[data-testid="telemetry-toggle-${channel}"]`)!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(described(channel)).toContain(TELEMETRY_SETTINGS_TEXT.ipAddress);
     expect(described(channel)).toContain(TELEMETRY_SETTINGS_TEXT.neitherConfigured);
     expect(host.querySelector(`#telemetry-${channel}-note`)).toBeNull();

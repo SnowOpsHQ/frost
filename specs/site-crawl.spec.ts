@@ -369,7 +369,7 @@ export type CrawlServiceAnswer =
  * How a page's fetch ended, as its row records it:
  * - `crawled`: an HTML response (any status), parsed and audited;
  * - `not-html`: a response of another media type: recorded, not parsed;
- * - `parse-failed`: an HTML response the worker could not parse in time;
+ * - `parse-failed`: an HTML response the worker gave no analysis of (out of time, refused, or its parse or audit failed);
  * - `redirected`: the page redirected to **another host name** (in scope): that hop is never followed
  *   inside the fetch call (each host is paced on its own, K-B1); the row keeps the redirect (`status`,
  *   `finalUrl` = the target) and the target is queued as a page of its own (depth + 1, Task 6b), fetched
@@ -787,6 +787,8 @@ export const CRAWL_VIEW_TEXT = {
   structureTab: 'Site structure',
   runs: 'Run',
   noRuns: 'No crawls yet.',
+  /** Under the run's result when its last read failed: the counts are an earlier read's. */
+  summaryStale: 'The last read failed, so these counts may be out of date.',
   retentionNote: 'Crawl data is deleted per run: Delete run removes a run and its pages, and deleting a project deletes its runs. Clear Browsing Data and project retention leave it alone.',
   retentionTitle: 'How crawl data is kept and deleted',
   ruleSetTitle: 'What the crawl checks, and what the score covers',

@@ -30,9 +30,9 @@ export type TelemetrySection =
   | {
       readonly kind: 'ready';
       readonly intro: string;
+      /** What holds for both channels, said once before either switch. */
+      readonly both: readonly string[];
       readonly toggles: readonly TelemetryToggleView[];
-      /** What holds for both channels, said once under them. */
-      readonly foot: readonly string[];
       /** "Saved for this run only" when main could not save the choice, else `null`. */
       readonly runOnly: string | null;
     };
@@ -71,12 +71,12 @@ export function telemetrySection(read: { readonly state: TelemetryState | null; 
   return {
     kind: 'ready',
     intro: TELEMETRY_SETTINGS_TEXT.intro,
+    both: [TELEMETRY_SETTINGS_TEXT.ipAddress, ...(neither ? [TELEMETRY_SETTINGS_TEXT.neitherConfigured] : [])],
     toggles: CHANNELS.map((text) => ({
       ...text,
       on: state.consent[text.channel],
       note: neither || state.configured[text.channel] ? null : TELEMETRY_SETTINGS_TEXT.notConfigured,
     })),
-    foot: [TELEMETRY_SETTINGS_TEXT.ipAddress, ...(neither ? [TELEMETRY_SETTINGS_TEXT.neitherConfigured] : [])],
     runOnly: state.persisted ? null : TELEMETRY_SETTINGS_TEXT.runOnly,
   };
 }

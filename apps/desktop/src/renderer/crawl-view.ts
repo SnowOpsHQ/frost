@@ -205,11 +205,12 @@ export function answerText(answer: CrawlServiceAnswer | null): string | null {
 /**
  * A line the sheet says (its `crawl-status`) and, when it is about one run, the states it holds through:
  * once main's view shows that run in any other state the line is stale and clears (so "Crawl started."
- * never sits above a run that is Done). `run: null`: it holds until the next line replaces it.
+ * never sits above a run that is Done). `run: null`: it holds until the next line replaces it. `only`: it
+ * is what one of the run's own controls answered, so it shows only while the sheet shows that run.
  */
 export interface CrawlSaid {
   readonly text: string;
-  readonly run: { readonly id: string; readonly holds: readonly CrawlRunState[] } | null;
+  readonly run: { readonly id: string; readonly holds: readonly CrawlRunState[]; readonly only?: true } | null;
 }
 
 export const CRAWL_STARTED_TEXT = 'Crawl started.';
@@ -222,7 +223,7 @@ export function startSaid(answer: CrawlServiceAnswer | null): CrawlSaid | null {
 
 /** What the sheet says for a run action's answer (pause, resume, cancel, delete): it holds while the run stays in `run.state`. */
 export function runActionSaid(answer: CrawlServiceAnswer | null, run: Pick<CrawlRunView, 'id' | 'state'>): CrawlSaid | null {
-  return saidOf(answerText(answer), { id: run.id, holds: [run.state] });
+  return saidOf(answerText(answer), { id: run.id, holds: [run.state], only: true });
 }
 
 /** A line not about a run (`run: null`), or about one; `null` text says nothing. */
@@ -237,6 +238,23 @@ export function crawlSaidHolds(said: CrawlSaid, view: CrawlStatusView | null): b
   const run = view.runs.find((entry) => entry.id === id);
   // Not in the view (yet, or any more): nothing has moved on that the line could contradict.
   return run === undefined || holds.includes(run.state);
+}
+
+const saidBeside = (said: CrawlSaid, shown: string | null): boolean => said.run?.only !== true || said.run.id === shown;
+
+/** The line the sheet says while it shows run `shown`: the newest that is not another run's. */
+export function crawlSaidShown(lines: readonly CrawlSaid[], shown: string | null): CrawlSaid | null {
+  return lines.findLast((line) => saidBeside(line, shown)) ?? null;
+}
+
+/**
+ * The sheet's lines once `next` is said (`null`: nothing) by run `by`'s controls, or by the start form
+ * (`null`), while run `shown` shows. It takes the place of the line shown; said late, about a run no longer
+ * shown, only of that run's own.
+ */
+export function crawlSaidNext(lines: readonly CrawlSaid[], next: CrawlSaid | null, by: string | null, shown: string | null): readonly CrawlSaid[] {
+  const kept = lines.filter((line) => (by === null || by === shown ? !saidBeside(line, shown) : line.run?.only !== true || line.run.id !== by));
+  return next === null ? kept : [...kept, next];
 }
 
 /** What the CSV export's answer says. */
@@ -321,7 +339,7 @@ export function pageLabel(url: string, startUrl: string): string {
 
 const OUTCOME_TEXT: Readonly<Record<Exclude<CrawlPageOutcome, 'crawled'>, string>> = {
   'not-html': 'Not an HTML page, not checked',
-  'parse-failed': 'Its HTML could not be read in time, not checked',
+  'parse-failed': 'Its HTML could not be checked',
   redirected: 'Redirects to another host, not checked',
   'blocked-by-robots': 'Blocked by robots.txt, not checked',
   'out-of-scope': 'Redirects out of the crawl’s scope, not followed',

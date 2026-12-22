@@ -12,6 +12,8 @@ import {
   crawlOptionsText,
   crawlRuleSetNote,
   crawlSaidHolds,
+  crawlSaidNext,
+  crawlSaidShown,
   crawlStartInput,
   csvAnswerText,
   openInTab,
@@ -103,8 +105,8 @@ function useCrawlView(live: boolean): CrawlStatusView | null {
   return view;
 }
 
-/** Sets the sheet's status line (`null`: clears it). */
-type Say = (said: CrawlSaid | null) => void;
+/** Says a line on the sheet (`null`: clears it), for a run's own control or the start form (`run` `null`). */
+type Say = (said: CrawlSaid | null, run: string | null) => void;
 
 function StartForm({ view, initial, projectId, say }: { readonly view: CrawlStatusView | null; readonly initial: CrawlForm; readonly projectId: string | null; readonly say: Say }) {
   const [form, setForm] = useState<CrawlForm>(initial);
@@ -120,14 +122,14 @@ function StartForm({ view, initial, projectId, say }: { readonly view: CrawlStat
     if (control.disabled || busy) return;
     const built = crawlStartInput(form, projectId);
     if (!built.ok) {
-      say(saidOf(built.problem, null));
+      say(saidOf(built.problem, null), null);
       if (built.about === 'options') setOptionsOpen(true);
       return;
     }
     setBusy(true);
     const answer = await crawlActions.start(built.input);
     setBusy(false);
-    say(startSaid(answer));
+    say(startSaid(answer), null);
   };
   return (
     <form
@@ -153,6 +155,12 @@ function StartForm({ view, initial, projectId, say }: { readonly view: CrawlStat
           <span>{CRAWL_VIEW_TEXT.start}</span>
         </button>
       </div>
+      <p className="crawl-note crawl-start-note" id={noteId} data-testid="crawl-start-note">
+        {control.note}
+      </p>
+      <p className="crawl-note" id={disclosureId} data-testid="crawl-disclosure">
+        robots.txt is always obeyed, one request at a time per site. {FETCH_DISCLOSURE}
+      </p>
       {optionsOpen ? (
         <div className="crawl-form" id={optionsId} role="group" aria-label={CRAWL_VIEW_TEXT.options}>
           <label className="crawl-field">
@@ -193,12 +201,6 @@ function StartForm({ view, initial, projectId, say }: { readonly view: CrawlStat
           </label>
         </div>
       ) : null}
-      <p className="crawl-note crawl-start-note" id={noteId} data-testid="crawl-start-note">
-        {control.note}
-      </p>
-      <p className="crawl-note" id={disclosureId} data-testid="crawl-disclosure">
-        robots.txt is always obeyed, one request at a time per site. {FETCH_DISCLOSURE}
-      </p>
     </form>
   );
 }
@@ -257,7 +259,7 @@ function RunResult({ run, view, refreshKey, panel, onPanel, onOpenUrl, say }: {
   const deleteButton = useRef<HTMLButtonElement>(null);
   const resumeNoteId = useId();
   // What the action's answer says holds while the run stays in the state it was asked in.
-  const act = async (call: Promise<CrawlServiceAnswer | null>) => say(runActionSaid(await call, run));
+  const act = async (call: Promise<CrawlServiceAnswer | null>) => say(runActionSaid(await call, run), run.id);
   const exportCsv = async () => {
     if (exporting) return;
     setExporting(true);
@@ -274,6 +276,11 @@ function RunResult({ run, view, refreshKey, panel, onPanel, onOpenUrl, say }: {
           <h2 className="crawl-section-title" id="crawl-run-title" data-testid="crawl-headline">
             {pages.summary !== null ? crawlHeadline(pages.summary.statuses) : pages.answer === 'loading' ? 'Reading the pages…' : 'The pages could not be read'}
           </h2>
+          {pages.stale ? (
+            <p className="crawl-note" data-testid="crawl-summary-stale">
+              {CRAWL_VIEW_TEXT.summaryStale}
+            </p>
+          ) : null}
           <p className="crawl-note crawl-run-meta">
             <span data-testid="crawl-run-state">{row.state}</span> · {row.progress} · <span data-testid="crawl-run-size">{row.size}</span> · <bdi dir="auto">{run.startUrl}</bdi>
           </p>
@@ -355,7 +362,7 @@ function RunResult({ run, view, refreshKey, panel, onPanel, onOpenUrl, say }: {
 export function CrawlSheet({ tab, historySeq, onOpen }: HelpSheetProps & { readonly tab: (HelpSheetProps['tab'] & { readonly url?: string }) | undefined }) {
   const { open, request } = useCrawlSheet();
   const view = useCrawlView(open);
-  const [status, setStatus] = useState<CrawlSaid | null>(null);
+  const [said, setSaid] = useState<readonly CrawlSaid[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [panel, setPanel] = useState<'pages' | 'structure'>('pages');
   const latestOnOpen = useRef(onOpen);
@@ -376,12 +383,12 @@ export function CrawlSheet({ tab, historySeq, onOpen }: HelpSheetProps & { reado
     closeScreenshotEditor();
     latestOnOpen.current();
     setInitial(crawlFormFor(request.startUrl ?? latestTabUrl.current, request.scope ?? 'host'));
-    setStatus(null);
+    setSaid([]);
   }, [open, request]);
   // A line about a run clears once main's view moves that run on (start, pause and resume lines never outlive the state they were about).
   useEffect(() => {
-    if (status !== null && !crawlSaidHolds(status, view)) setStatus(null);
-  }, [status, view]);
+    if (!said.every((line) => crawlSaidHolds(line, view))) setSaid(said.filter((line) => crawlSaidHolds(line, view)));
+  }, [said, view]);
   // Another sheet opening closes this one.
   useEffect(() => onSettingsOpened(closeCrawl), []);
   useEffect(() => onScreenshotEditorOpened(closeCrawl), []);
@@ -397,6 +404,10 @@ export function CrawlSheet({ tab, historySeq, onOpen }: HelpSheetProps & { reado
   // The run shown: the one chosen, else the running one, else the newest.
   const runs = view?.runs ?? [];
   const shown = runs.find((run) => run.id === selected) ?? runs.find((run) => run.id === view?.activeRunId) ?? runs[0] ?? null;
+  const shownId = shown?.id ?? null;
+  const latestShownId = useRef(shownId);
+  latestShownId.current = shownId;
+  const say = useCallback<Say>((next, by) => setSaid((lines) => crawlSaidNext(lines, next, by, latestShownId.current)), []);
   const openUrl = useCallback((url: string) => void openInTab(url, { close: closeCrawl, navigate: actions.navigate }), []);
 
   const mark = useRefreshMark(open ? shown : null);
@@ -407,9 +418,9 @@ export function CrawlSheet({ tab, historySeq, onOpen }: HelpSheetProps & { reado
     <HelpSheetFrame testId="crawl-view" title={CRAWL_VIEW_TEXT.title} closeLabel={CRAWL_VIEW_TEXT.close} focusSeq={request?.seq ?? 0} onClose={closeCrawl}>
       <div className="crawl">
         <p className="crawl-status" role="status" aria-live="polite" data-testid="crawl-status">
-          {status?.text}
+          {crawlSaidShown(said, shownId)?.text}
         </p>
-        <StartForm view={view} initial={initial} projectId={request?.projectId ?? null} say={setStatus} />
+        <StartForm view={view} initial={initial} projectId={request?.projectId ?? null} say={say} />
         {view === null ? <p className="crawl-note">Loading…</p> : null}
         {view !== null && runs.length === 0 ? <p className="crawl-note">{CRAWL_VIEW_TEXT.noRuns}</p> : null}
         {runs.length > 1 && shown !== null ? (
@@ -424,7 +435,7 @@ export function CrawlSheet({ tab, historySeq, onOpen }: HelpSheetProps & { reado
             </select>
           </label>
         ) : null}
-        {view !== null && shown !== null ? <RunResult key={shown.id} run={shown} view={view} refreshKey={refreshKey} panel={panel} onPanel={setPanel} onOpenUrl={openUrl} say={setStatus} /> : null}
+        {view !== null && shown !== null ? <RunResult key={shown.id} run={shown} view={view} refreshKey={refreshKey} panel={panel} onPanel={setPanel} onOpenUrl={openUrl} say={say} /> : null}
         <CrawlNotes />
       </div>
     </HelpSheetFrame>

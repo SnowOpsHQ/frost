@@ -57,7 +57,9 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
   first: the question, its engine and time, its sources as numbered marks in the engine's order with the
   watched domain's filled in, and that position in words ("Source 2 of 4", "Not in 4 sources", "No
   sources"), so the marks are never the only cue. A list row carries each citation's host in order
-  (`citedHosts`; `''` for one that is not a web page), read from the stored citations: no migration.
+  (`citedHosts`; `''` for one that is not a web page, or whose host is over `maxDomainChars`), read from the
+  stored citations: no migration. The list, an open answer and a run's cited domains all take the host from
+  `citedHostOf`, so the headline and the answer never disagree.
   At most `AI_ANSWER_MARKS_SHOWN` marks show, the watched ones first among them, then how many are left.
 - **An answer opens in place**, in a row under its question, one at a time (the newest at first); its
   question closes it again. An answer the table does not hold (not kept, or not listed yet) opens in a row
@@ -65,8 +67,13 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
 - **Asking stays at the foot** of the sheet with its cost note always in view (on a short window it is the
   sheet's last part instead). Enter in the question does what Ask does: it opens the confirmation, and only
   Send sends.
+- **Focus stays in the sheet.** Cancel returns to the question. Send leaves focus on Ask; when the answer comes
+  it moves to that answer's question, or to the status line for a refusal, unless the user has moved it
+  meanwhile. A delete's or a retention's confirmation opens on Keep and gives focus back to the control that asked;
+  after a delete it moves to the status line, by the same rule.
 - **Settings are the sheet's second view**, chosen in its header (Answers, Settings). Every open request
-  shows Answers; a question being typed survives a look at the settings.
+  shows Answers; a question being typed survives a look at the settings. The note that an agent's answer
+  also stays in its chat (`chatRetentionNote`) stands under the answers and beside the retention.
 - **Phase 9 independence.** Nothing under Phase 9's AI-readiness score imports `ai-answers*` or
   `main/ai-search/**`.
 
@@ -116,12 +123,15 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
 - **Scenario: ai-answers-opens-in-place** — one answer open at a time, under its question; its question closes
   it, and so does a refresh that no longer lists it; one not in the list yet opens on top.
 - **Scenario: ai-answers-settings-view** — Answers and Settings in the header; the question typed is still
-  there on the way back; another open request shows Answers.
+  there on the way back; another open request shows Answers; the retention is described by the chat note.
 - **Scenario: ai-answers-enter-asks-first** — Enter in the question opens the confirmation and sends nothing.
 - **Scenario: ai-answers-view-shows-cost-note-first** — Ask shows the cost note and Send; only Send
   calls `run`.
 - **Scenario: ai-answers-busy-ask-opens-nothing** — while a question runs, Ask is `aria-disabled` (it
   keeps focus, drawn disabled) and a click on it opens no confirmation; once the answer is in it asks again.
+- **Scenario: ai-answers-focus-stays-in-the-sheet** — Cancel, Send, an answer, a refusal; focus the user moved stays.
+- **Scenario: ai-answers-delete-keeps-focus-in-the-sheet** — Delete and Delete all: asked, kept and confirmed.
+- **Scenario: ai-answers-one-host-rule** — a host over the bound is watched neither in the list nor in the answer.
 - **Scenario: ai-answers-gated-providers-disabled** — main's view says unavailable: engines disabled
   with `LEGAL_GATE_NOTE`, Ask disabled.
 - **Scenario: ai-answers-engine-caveat-beside-the-select** — selects and list rows name an engine only

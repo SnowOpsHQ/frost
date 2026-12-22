@@ -116,7 +116,9 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
     };
   }, [entry.id]);
 
-  const scale = preview.status === 'ready' ? previewScale(entry, { width: preview.image.naturalWidth, height: preview.image.naturalHeight }) : 1;
+  const scales = useMemo(() => (preview.status === 'ready' ? previewScale(entry, { width: preview.image.naturalWidth, height: preview.image.naturalHeight }) : { x: 1, y: 1 }), [preview, entry]);
+  // A stroke's or a letter's size has one scale; only places need both.
+  const scale = scales.x;
   const shown = useMemo(() => editOf(draft === null ? history : { steps: [...history.steps, draft], undone: [] }), [history, draft]);
   const fits = overlayFits(overlaySize(entry, editOf(history).crop));
 
@@ -132,7 +134,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
     ctx.clearRect(0, 0, el.width, el.height);
     ctx.drawImage(image, 0, 0);
     ctx.save();
-    ctx.scale(scale, scale);
+    ctx.scale(scales.x, scales.y);
     for (const op of shown.ops) drawOp(ctx as DrawContext, op);
     const { crop } = shown;
     if (crop !== null) {
@@ -147,7 +149,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
       ctx.strokeRect(crop.x, crop.y, crop.width, crop.height);
     }
     ctx.restore();
-  }, [preview, shown, scale, entry.width, entry.height]);
+  }, [preview, shown, scales, scale, entry.width, entry.height]);
 
   const status = outcome?.message ?? (fits ? '' : SCREENSHOT_EDIT_TOO_BIG_NOTE);
   const say = (status: Outcome['status'], message: string) => setOutcome({ status, message });
@@ -163,7 +165,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
     const box = el.getBoundingClientRect();
     const x = ((event.clientX - box.left) * el.width) / Math.max(1, box.width);
     const y = ((event.clientY - box.top) * el.height) / Math.max(1, box.height);
-    return toSourcePoint({ x, y }, scale, entry);
+    return toSourcePoint({ x, y }, scales, entry);
   };
   const stepBetween = (from: ScreenshotEditPoint, to: ScreenshotEditPoint): EditorStep | null => {
     if (tool === 'arrow') return from.x === to.x && from.y === to.y ? null : { tool: 'arrow', color, size: opSizeFor('arrow', scale), from, to };

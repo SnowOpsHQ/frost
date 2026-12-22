@@ -41,28 +41,33 @@ const numberOr = (value: number | null): string => (value === null ? '—' : Str
 export interface CrawlPagesState {
   readonly query: CrawlPagesQuery;
   readonly setQuery: Dispatch<SetStateAction<CrawlPagesQuery>>;
+  /** Main's last answer, and the query it answers. */
   readonly answer: CrawlPagesAnswer | null | 'loading';
+  readonly answered: CrawlPagesQuery | null;
   /** The run's counts as last answered. */
   readonly summary: CrawlPagesSummary | null;
+  /** The last read failed: `summary` is an earlier one's. */
+  readonly stale: boolean;
 }
 
 /** One run's pages as asked for, read again when the query or `refreshKey` moves (`null`: nothing read yet). */
 export function useCrawlPages(runId: string, refreshKey: string | null): CrawlPagesState {
   const [query, setQuery] = useState<CrawlPagesQuery>(DEFAULT_PAGES_QUERY);
-  const [answer, setAnswer] = useState<CrawlPagesAnswer | null | 'loading'>('loading');
+  const [{ answer, answered }, setAnswer] = useState<Pick<CrawlPagesState, 'answer' | 'answered'>>({ answer: 'loading', answered: null });
   const summary = useRef<CrawlPagesSummary | null>(null);
   useEffect(() => {
     if (refreshKey === null) return;
     let live = true;
     void crawlActions.pages({ runId, ...query }).then((next) => {
-      if (live) setAnswer(next);
+      if (live) setAnswer({ answer: next, answered: query });
     });
     return () => {
       live = false;
     };
   }, [runId, query, refreshKey]);
+  const failed = answer === null || (answer !== 'loading' && answer.status !== 'ok');
   if (answer !== null && answer !== 'loading' && answer.status === 'ok') summary.current = answer.summary;
-  return { query, setQuery, answer, summary: summary.current };
+  return { query, setQuery, answer, answered, summary: summary.current, stale: failed && summary.current !== null };
 }
 
 function Findings({ row }: { readonly row: CrawlPageListRow }) {
@@ -153,12 +158,17 @@ function PageRow({ row, startUrl, robots, onOpenUrl }: { readonly row: CrawlPage
 const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['score', 'findings', 'words', 'inlinks', 'depth']);
 
 export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: CrawlPagesState; /** The run's: its origin's pages are named by their path. */ readonly startUrl: string; readonly onOpenUrl: (url: string) => void }) {
-  const { query, setQuery, answer, summary } = pages;
+  const { query, setQuery, answered, summary } = pages;
   const filter = (change: { readonly [K in keyof CrawlPageFilter]?: CrawlPageFilter[K] | undefined }) => setQuery((was) => pagesQueryWith(was, { filter: change }));
   const { status, indexable, finding, depth, linksCut } = query.filter;
   const counts = statusCounts(summary?.statuses ?? []);
   const robots = robotsSummary(summary?.robots ?? []);
-  const paging = pagingOf(query, answer !== null && answer !== 'loading' && answer.status === 'ok' ? answer.total : 0);
+  // Asked again another way: the last answer's rows keep their room, unseen, until its own come (so the
+  // sheet does not jump, and Next keeps its place and focus). A failure is not kept.
+  const pending = answered !== query;
+  const answer = pending && (pages.answer === null || (pages.answer !== 'loading' && pages.answer.status !== 'ok')) ? 'loading' : pages.answer;
+  const total = answer !== null && answer !== 'loading' && answer.status === 'ok' && (!pending || answered?.filter === query.filter) ? answer.total : 0;
+  const paging = pagingOf(query, total);
 
   return (
     <section className="crawl-pages" aria-label={CRAWL_VIEW_TEXT.pagesTab}>
@@ -218,7 +228,8 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
       {answer !== null && answer !== 'loading' && answer.status === 'refused' ? <p className="crawl-note">{CRAWL_REFUSAL_TEXT[answer.reason]}</p> : null}
       {answer !== null && answer !== 'loading' && answer.status === 'ok' ? (
         <>
-          <div className="crawl-table-wrap" data-testid="crawl-pages">
+          <div className="crawl-table-wrap" data-testid="crawl-pages" data-pending={pending || undefined} aria-busy={pending}>
+            {pending ? <p className="crawl-note crawl-pending">Loading pages…</p> : null}
             <table className="crawl-table">
               <thead>
                 <tr>
@@ -253,7 +264,7 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
               </button>
             ) : null}
             <span className="crawl-note crawl-range" data-testid="crawl-range">
-              {paging.text}
+              {pending ? 'Loading pages…' : paging.text}
             </span>
             {paging.prev !== null || paging.next !== null ? (
               <button type="button" className="panel-button" data-testid="crawl-next" disabled={paging.next === null} onClick={() => paging.next !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.next! }))}>

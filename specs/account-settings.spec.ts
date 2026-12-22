@@ -235,12 +235,12 @@ export const TELEMETRY_SETTINGS_TEXT = {
   /** What each fact in a switch's description is about. */
   facts: { sent: 'Sent', never: 'Never sent', scrubbed: 'Scrubbed' },
   notConfigured: 'This build has no endpoint for this, so nothing is sent',
-  /** Instead of the note above on each switch, once under both. */
+  /** Instead of the note above on each switch, once before both. */
   neitherConfigured: 'This build has no endpoint for either, so nothing is sent.',
   runOnly: 'Saved for this run only',
   loading: 'Loading…',
   failed: "frost couldn't read the telemetry settings. Trying again…",
-  /** Like any request, a report reaches the server from this computer's network address. Said once, under both switches. */
+  /** Like any request, a report reaches the server from this computer's network address. Said once, before both switches. */
   ipAddress: 'The server that receives a report sees your IP address, as with any request.',
 } as const;
 

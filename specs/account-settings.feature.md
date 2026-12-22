@@ -71,9 +71,10 @@ to one named test.
   assistive technology only. Rows of one section share a card.
 - **Telemetry says what is sent as a list, and what applies to both once (2026-12-22).** Each switch
   lists its facts by name: Sent and Never sent (usage), Sent and Scrubbed (errors). No item of the
-  earlier paragraphs is dropped. The IP address is said once, in the card's foot, and so is the missing
-  endpoint when neither channel has one; when only one lacks it, the note stays beside that switch.
-  Each switch's description still names its facts, its note and the foot, before the switch is used.
+  earlier paragraphs is dropped. The IP address is said once, above both switches so that it is read
+  before the first is turned on, and so is the missing endpoint when neither channel has one; when only
+  one lacks it, the note stays beside that switch. Each switch's description names its facts, its note and
+  that line.
 - **Telemetry's "no endpoint" notes are quiet (2026-11-19).** "This build has no endpoint for this, so
   nothing is sent" is information, not a warning (nothing is wrong and nothing is sent): it is muted text
   (still in the switch's description), not an amber notice. The
@@ -115,12 +116,12 @@ to one named test.
 - `confirm-disarms-on-focus` — the window regaining focus or becoming visible starts the delay again; dispose stops it.
 
 ## Telemetry (`apps/desktop/src/renderer/__tests__/settings-telemetry-view.test.ts`)
-- `telemetry-view-two-toggles-default-off` — usage and errors, each with what is sent, off by default; the foot says once that the server sees the IP address.
+- `telemetry-view-two-toggles-default-off` — usage and errors, each with what is sent, off by default; the line above both says once that the server sees the IP address.
 - `telemetry-view-copy-follows-allowlist` — the usage copy names every `SPAN_ATTRIBUTE_ALLOWLIST` key's words and the errors copy every `SCRUB_RULE_IDS` value's; the word tables have exactly those keys.
 - `telemetry-view-reflects-main` — the switches show `consent` exactly; before main's first answer the section is "Loading…" with no switches.
 - `telemetry-view-read-failure` — a failed read shows an error with no switches; retries back off (`settingsRetryDelay`).
-- `telemetry-view-not-configured` — a channel this build has no endpoint for says nothing is sent (the switch still works, the note describes it); with neither configured the foot says it once and neither switch does.
-- `telemetry-switch-is-described` (`settings-telemetry.test.ts`) — each switch is described by every fact, its own note and the foot, in one card.
+- `telemetry-view-not-configured` — a channel this build has no endpoint for says nothing is sent (the switch still works, the note describes it); with neither configured the line above both says it once and neither switch does.
+- `telemetry-switch-is-described` (`settings-telemetry.test.ts`) — each switch is described by every fact, its own note and the line on both, which stands before the first switch.
 - `telemetry-note-is-quiet` (`settings-telemetry.test.ts`) — the "no endpoint" note is muted text in the switch's description, not a notice; the run-only note stays a notice.
 - `telemetry-view-run-only` — `persisted: false` says the choice is saved for this run only.
 

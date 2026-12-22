@@ -29,6 +29,9 @@ export function TelemetrySettings() {
   return (
     <div className="settings-telemetry" data-testid="telemetry-section" data-kind="ready">
       <p className="settings-text">{section.intro}</p>
+      <p className="settings-text" id="telemetry-both" data-testid="telemetry-both">
+        {section.both.join(' ')}
+      </p>
       <ul className="row-card">
         {section.toggles.map((item) => (
           <li key={item.channel} className="row-card-row settings-telemetry-row">
@@ -42,7 +45,7 @@ export function TelemetrySettings() {
               data-testid={`telemetry-toggle-${item.channel}`}
               aria-checked={item.on}
               aria-labelledby={`telemetry-${item.channel}-label`}
-              aria-describedby={`telemetry-${item.channel}-facts${item.note ? ` telemetry-${item.channel}-note` : ''} telemetry-foot`}
+              aria-describedby={`telemetry-${item.channel}-facts${item.note ? ` telemetry-${item.channel}-note` : ''} telemetry-both`}
               aria-disabled={busy !== null ? 'true' : undefined}
               onClick={() => toggle(item.channel, !item.on)}
             >
@@ -64,9 +67,6 @@ export function TelemetrySettings() {
             ) : null}
           </li>
         ))}
-        <li className="row-card-row row-card-help settings-telemetry-foot" id="telemetry-foot" data-testid="telemetry-foot">
-          {section.foot.join(' ')}
-        </li>
       </ul>
       {section.runOnly ? (
         <p className="settings-notice" role="status" data-testid="telemetry-run-only">
