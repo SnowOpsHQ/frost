@@ -553,7 +553,8 @@ test('history-row-keeps-its-title', async () => {
     await page.setViewportSize(before);
     if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
   }
-  await page.keyboard.press('Escape');
+  // Focus is on the SEO button by now, outside the sheet: its own button closes it.
+  await page.getByTestId('history-close').click();
   await expect(history()).toHaveCount(0);
 });
 
