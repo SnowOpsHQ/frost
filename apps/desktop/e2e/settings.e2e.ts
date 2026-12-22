@@ -238,9 +238,9 @@ test('theme-matches-window-controls', async () => {
   });
   try {
     await gear().click();
-    for (const choice of ['dark', 'light', 'system'] as const) {
-      await page.getByRole('combobox', { name: 'Theme' }).selectOption(choice);
-      const dark = choice === 'system' ? await app!.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors) : choice === 'dark';
+    for (const choice of ['Dark', 'Light', 'System'] as const) {
+      await theme(choice).click();
+      const dark = choice === 'System' ? await app!.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors) : choice === 'Dark';
       await expect.poll(() => app!.evaluate(() => (globalThis as unknown as { __frostCaption: { last: object } }).__frostCaption.last))
         .toEqual(TITLE_BAR_OVERLAY_COLOURS[dark ? 'dark' : 'light']);
     }
