@@ -264,7 +264,7 @@ many visits on many devices), which can be very different. The panel says so und
   (4.0); no bar is narrower than the minimum, none starts before the one before it ends
   (`design-tokens.feature.md`, The panels at 300px).
 - **Scenario: speed-verdict-counts-what-is-measured**, **load-timeline**, **speed-issues-answer** — the
-  verdict's words, the load's moments in order (missing ones named) and the closed Issues row.
+  verdict's words, the load's moments in order (missing ones named) and the closed Issues row ("Not measured yet", never "None", with no measurement).
 - **Scenario: meter-geometry**, **missing-vital-text**, **bars-and-shares**,
   **shown-speed-prefers-live-for-this-url**, **speed-issues-merge-measured-and-snapshot-rules**,
   **openable-resources-and-ago**, **speed-notes** (Wayland, route change, too few requests, a full

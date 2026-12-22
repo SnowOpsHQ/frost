@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { JavascriptComparison, JsFieldDiff, JsListDiff, JsListItem, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { FETCH_DISCLOSURE } from '@app/specs/fetcher.spec';
@@ -20,6 +20,7 @@ import { Chip, ChipGroup } from '../Chips';
 import { Flash, PanelIssues, useFlash } from './actions';
 import { JavascriptIcon } from './javascript-icons';
 import { FactRow, PageText, Section } from './parts';
+import { ShowMore } from './Schema';
 import { SheetCard, SheetSection } from './SheetSection';
 import '../../seo-page.css';
 
@@ -49,18 +50,19 @@ function Pill({ tone, children, testId }: { readonly tone: 'ok' | 'warn' | 'erro
   );
 }
 
-function RefetchButton({ tab, flash }: { readonly tab: TabState; readonly flash: (message: string) => void }) {
+function RefetchButton({ tab, flash, onAsked }: { readonly tab: TabState; readonly flash: (message: string) => void; readonly onAsked: () => void }) {
   return (
     <button
       type="button"
       className="panel-button seo-js-refetch"
       data-testid="seo-js-refetch"
-      onClick={() =>
+      onClick={() => {
+        onAsked();
         void ipc.javascript.refetchServed
           .mutate({ tabId: tab.id })
           .catch(() => false)
-          .then((started) => flash(started ? 'Fetching the served HTML again' : 'Could not fetch again'))
-      }
+          .then((started) => flash(started ? 'Fetching the served HTML again' : 'Could not fetch again'));
+      }}
     >
       <ReloadIcon />
       <span>Fetch again without cookies</span>
@@ -69,11 +71,11 @@ function RefetchButton({ tab, flash }: { readonly tab: TabState; readonly flash:
 }
 
 /** The state card: pending, unavailable, identical or the verdict. */
-function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly tab: TabState; readonly flash: (message: string) => void }) {
+function StateCard({ audit, tab, flash, onAsked }: { readonly audit: SeoAudit; readonly tab: TabState; readonly flash: (message: string) => void; readonly onAsked: () => void }) {
   const report = audit.javascript;
   if (report.status === 'pending') {
     return (
-      <section className="seo-verdict seo-js-state" data-verdict="pending" data-testid="seo-js-state" data-state="pending">
+      <section tabIndex={-1} className="seo-verdict seo-js-state" data-verdict="pending" data-testid="seo-js-state" data-state="pending">
         <p className="seo-robots-pending">
           <span className="seo-robots-pending-dot" aria-hidden="true" />
           Fetching the page as the server sends it…
@@ -84,7 +86,7 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
   if (report.status === 'unavailable') {
     const message = SERVED_UNAVAILABLE_MESSAGES[report.reason].replace('{status}', report.httpStatus === null ? '' : String(report.httpStatus));
     return (
-      <section className="seo-verdict seo-js-state" data-verdict="unavailable" data-testid="seo-js-state" data-state="unavailable" data-reason={report.reason}>
+      <section tabIndex={-1} className="seo-verdict seo-js-state" data-verdict="unavailable" data-testid="seo-js-state" data-state="unavailable" data-reason={report.reason}>
         <span className="seo-eyebrow">Served HTML unavailable</span>
         <p className="seo-verdict-summary" data-testid="seo-js-unavailable-message">
           {message}
@@ -93,7 +95,7 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
         {RETRYABLE.has(report.reason) ? (
           <>
             <p className="seo-note">{FETCH_DISCLOSURE}</p>
-            <RefetchButton tab={tab} flash={flash} />
+            <RefetchButton tab={tab} flash={flash} onAsked={onAsked} />
           </>
         ) : null}
       </section>
@@ -101,7 +103,7 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
   }
   const matches = report.fields.filter((f) => f.status === 'same').length;
   return (
-    <section className="seo-section seo-js-state" data-verdict={`js-${report.verdict}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict}>
+    <section tabIndex={-1} className="seo-section seo-js-state" data-verdict={`js-${report.verdict}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict}>
       <div className="seo-verdict-head">
         <span className="seo-verdict-icon" aria-hidden="true">
           <JavascriptIcon />
@@ -132,7 +134,7 @@ function CrawlerNote() {
   );
 }
 
-function ServedHtml({ report, tab, flash }: { readonly report: JavascriptComparison; readonly tab: TabState; readonly flash: (message: string) => void }) {
+function ServedHtml({ report, tab, flash, onAsked }: { readonly report: JavascriptComparison; readonly tab: TabState; readonly flash: (message: string) => void; readonly onAsked: () => void }) {
   const { fetch } = report;
   const size = `${formatCount(fetch.bytes)} bytes${fetch.truncated ? ' (cut)' : ''}`;
   const time = `${formatCount(Math.round(fetch.durationMs))} ms`;
@@ -150,7 +152,7 @@ function ServedHtml({ report, tab, flash }: { readonly report: JavascriptCompari
         <p className="seo-js-note" data-testid="seo-js-disclosure">
           {FETCH_DISCLOSURE}
         </p>
-        <RefetchButton tab={tab} flash={flash} />
+        <RefetchButton tab={tab} flash={flash} onAsked={onAsked} />
       </SheetSection>
     </SheetCard>
   );
@@ -266,11 +268,7 @@ function ItemList({ title, items, total, testId, flash }: { readonly title: stri
           <ItemRow key={item.key} item={item} flash={flash} />
         ))}
       </ul>
-      {items.length > shown ? (
-        <button type="button" className="seo-action" onClick={() => setShown(shown + FIRST_ROWS)}>
-          Show more
-        </button>
-      ) : null}
+      <ShowMore shown={Math.min(shown, items.length)} total={items.length} onMore={() => setShown(shown + FIRST_ROWS)} noun="items" items=".seo-js-item" testId="seo-js-show-more" />
       {total > items.length ? <p className="seo-js-note">Showing the first {formatCount(items.length)}.</p> : null}
     </div>
   );
@@ -289,10 +287,22 @@ function ListCard({ title, diff, testId, flash }: { readonly title: string; read
 export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
   const [message, flash] = useFlash();
   const report = audit.javascript;
+  const root = useRef<HTMLDivElement>(null);
+  // "Fetch again" goes away with the comparison it asked for: the state that takes its place gets the focus,
+  // unless it went elsewhere meanwhile.
+  const asked = useRef(false);
+  const onAsked = () => {
+    asked.current = true;
+  };
+  useLayoutEffect(() => {
+    if (!asked.current || report.status !== 'pending') return;
+    asked.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) root.current?.querySelector<HTMLElement>('.seo-js-state')?.focus();
+  }, [report.status]);
   const comparison = report.status === 'ready' || report.status === 'identical' ? report : null;
   return (
-    <div className="seo-js" data-testid="seo-javascript">
-      <StateCard audit={audit} tab={tab} flash={flash} />
+    <div ref={root} className="seo-js" data-testid="seo-javascript">
+      <StateCard audit={audit} tab={tab} flash={flash} onAsked={onAsked} />
       {audit.findings.some((f) => f.category === 'javascript') && <PanelIssues audit={audit} categories={CATEGORIES} clean="" testId="seo-js-issues" />}
       {comparison ? (
         <>
@@ -307,7 +317,7 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
               </p>
             </Section>
           ) : null}
-          <ServedHtml report={comparison} tab={tab} flash={flash} />
+          <ServedHtml report={comparison} tab={tab} flash={flash} onAsked={onAsked} />
         </>
       ) : (
         <CrawlerNote />

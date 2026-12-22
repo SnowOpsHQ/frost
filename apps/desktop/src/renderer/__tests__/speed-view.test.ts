@@ -55,9 +55,12 @@ describe('speed view helpers', () => {
   });
 
   test('speed-issues-answer', () => {
-    expect(speedIssuesAnswer([])).toEqual({ text: 'None', status: null });
-    expect(speedIssuesAnswer([finding('a', 'info')])).toEqual({ text: '1 notice', status: null });
-    expect(speedIssuesAnswer([finding('a', 'warning'), finding('b', 'info')])).toEqual({ text: '1 to fix', status: 'warning' });
+    expect(speedIssuesAnswer([], true)).toEqual({ text: 'None', status: null });
+    // Nothing measured is not "None"; what the page's HTML shows still counts.
+    expect(speedIssuesAnswer([], false)).toEqual({ text: 'Not measured yet', status: null });
+    expect(speedIssuesAnswer([finding('a', 'warning')], false)).toEqual({ text: '1 to fix', status: 'warning' });
+    expect(speedIssuesAnswer([finding('a', 'info')], true)).toEqual({ text: '1 notice', status: null });
+    expect(speedIssuesAnswer([finding('a', 'warning'), finding('b', 'info')], true)).toEqual({ text: '1 to fix', status: 'warning' });
   });
 
   test('speed-notes', () => {

@@ -202,14 +202,14 @@ function Timeline({ report }: { readonly report: SpeedReport }) {
 
 function Issues({ findings, source }: { readonly findings: readonly Finding[]; readonly source: 'live' | 'audit' | null }) {
   return (
-    <SheetSection title="Issues" answer={speedIssuesAnswer(findings)} inline testId="seo-speed-issues">
+    <SheetSection title="Issues" answer={speedIssuesAnswer(findings, source !== null)} inline testId="seo-speed-issues">
       {source ? (
         <p className="speed-note" data-testid="seo-speed-source" data-source={source}>
           {SPEED_SOURCE_LABELS[source]}. {SCORE_SOURCE_NOTE}
         </p>
       ) : null}
       {findings.length === 0 ? (
-        <p className="seo-empty-line seo-all-clear-line">No speed issues on this visit.</p>
+        <p className={source ? 'seo-empty-line seo-all-clear-line' : 'seo-empty-line'}>{source ? 'No speed issues on this visit.' : 'Nothing is measured yet, so there is nothing to judge.'}</p>
       ) : (
         <ol className="seo-issue-list">
           {findings.map((finding) => (

@@ -322,7 +322,7 @@ test('images-table', async () => {
   await audit(url);
   await showPanel('images');
   // The worst check's result is the heading; its images come first, then the others, six at a time.
-  await expect(page.getByTestId('seo-images-shown')).toHaveText('Warning: 1 of 9 images has no alt text');
+  await expect(page.getByTestId('seo-images-shown')).toHaveText('warning: 1 of 9 images has no alt text');
   await expect(page.getByTestId('seo-images-named').getByTestId('seo-image-row')).toHaveCount(1);
   await expect(page.getByTestId('seo-images-rest').getByTestId('seo-image-row')).toHaveCount(6);
   const more = page.getByTestId('seo-images-show-all');
@@ -343,6 +343,8 @@ test('images-table', async () => {
       { timeout: 15_000 },
     )
     .toBe('200 × 100');
+  // A new audit starts with the first six again.
+  if (await more.isVisible()) await more.click();
   await expect(name('hero.png')).toHaveAttribute('data-oversized', 'true');
   await expect(name('hero.png').getByTestId('seo-open-url')).toHaveAccessibleName('Open in new tab');
   await expect(name('hero.png').getByTestId('seo-image-rendered')).toHaveText('100 × 50');
@@ -615,6 +617,7 @@ test('page-text-is-inert-in-new-panels', async () => {
       await row.locator('.links-open, .images-open').click();
       expect(await sidebarElements(), panel).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
     }
+    if (panel === 'links') await page.getByTestId('seo-links-section').locator('summary').first().click();
     for (const toggle of await page.getByTestId('seo-issue-toggle').all()) await toggle.click();
     expect(await sidebarElements(), panel).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
   }

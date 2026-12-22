@@ -95,10 +95,10 @@ export function loadTimeline(summary: Pick<SpeedSummary, 'navigation' | 'vitals'
   return { moments, missing: all.filter((moment) => moment.ms === null).map((moment) => moment.label) };
 }
 
-/** What a closed Issues row says: its worst severity counted. */
-export function speedIssuesAnswer(findings: readonly Finding[]): { readonly text: string; readonly status: 'error' | 'warning' | null } {
+/** What a closed Issues row says: its worst severity counted; with nothing found, whether anything was `measured`. */
+export function speedIssuesAnswer(findings: readonly Finding[], measured: boolean): { readonly text: string; readonly status: 'error' | 'warning' | null } {
   const fixes = findings.filter((finding) => finding.severity !== 'info');
-  if (findings.length === 0) return { text: 'None', status: null };
+  if (findings.length === 0) return { text: measured ? 'None' : 'Not measured yet', status: null };
   if (fixes.length === 0) return { text: `${findings.length} ${findings.length === 1 ? 'notice' : 'notices'}`, status: null };
   return { text: `${fixes.length} to fix`, status: fixes.some((finding) => finding.severity === 'error') ? 'error' : 'warning' };
 }

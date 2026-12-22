@@ -131,7 +131,7 @@ test('page-panels-hold-long-text', async () => {
       await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', panel);
       await fill(panel);
       await openAll();
-      await expect.poll(() => sidewaysScroll(body()), { message: `${panel} at its ${width}: no sideways scroll` }).toBe(0);
+      await expect.configure({ soft: true }).poll(() => sidewaysScroll(body()), { message: `${panel} at its ${width}: no sideways scroll` }).toBe(0);
       expect.soft(await cut(), `${panel} at its ${width}: nothing cut`).toEqual([]);
       if (SHOTS) await shoot(`${panel}-${width}`);
     }

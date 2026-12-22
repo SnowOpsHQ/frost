@@ -191,7 +191,8 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
     leadCard.current?.scrollIntoView({ block: 'nearest' });
   });
   const choose = (next: ImageFilter) => {
-    chosen.current = true;
+    // The same check again changes nothing: no focus to move later.
+    chosen.current = next !== filter;
     setFilter(next);
     setOpenRow(null);
   };

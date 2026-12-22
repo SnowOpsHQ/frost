@@ -336,8 +336,10 @@ tbody + tbody > .links-site {
   height: 72px;
 }
 
+/* Its column is the row's, however long the file's name. */
 .images-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   justify-items: start;
   min-width: 0;

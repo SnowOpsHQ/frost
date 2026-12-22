@@ -68,8 +68,8 @@ function useShown(total: number, step: number): [number, () => void] {
   return [Math.min(shown, total), () => setShown(moreShown(shown, total, step))];
 }
 
-/** `items`: what it adds, beside it. */
-function ShowMore({ shown, total, onMore, noun, items }: { readonly shown: number; readonly total: number; readonly onMore: () => void; readonly noun: string; readonly items: string }) {
+/** "Show more" under a long list; `items`: what it adds, beside it. */
+export function ShowMore({ shown, total, onMore, noun, items, testId = 'seo-schema-show-more' }: { readonly shown: number; readonly total: number; readonly onMore: () => void; readonly noun: string; readonly items: string; readonly testId?: string }) {
   const asked = useRef<{ readonly within: Element; readonly count: number } | null>(null);
   useLayoutEffect(() => {
     if (!asked.current) return;
@@ -86,7 +86,7 @@ function ShowMore({ shown, total, onMore, noun, items }: { readonly shown: numbe
     <button
       type="button"
       className="seo-show-more"
-      data-testid="seo-schema-show-more"
+      data-testid={testId}
       onClick={(event) => {
         const within = event.currentTarget.parentElement!;
         asked.current = { within, count: within.querySelectorAll(items).length };

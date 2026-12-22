@@ -196,6 +196,13 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   `FEATURE_PANEL_JUMPS`); "Fetch served HTML again" is offered on a web page with a ready audit and
   calls `refetchServed`.
 
+## Panel focus (`javascript-panel.test.ts`)
+- **Scenario: js-show-more-keeps-the-focus** — when "Show more" has nothing left to show it goes away and
+  the focus is on the first item it added.
+- **Scenario: js-fetch-again-keeps-the-focus**, **js-fetch-again-never-takes-the-focus-back** — "Fetch again"
+  goes away with the comparison: the state card has the focus while the page is fetched and once it
+  answered, unless the user moved it meanwhile.
+
 ## End to end (`e2e/seo-javascript.e2e.ts`, loopback)
 - **Scenario: js-injected-title-canonical-links** — a page whose title, canonical and links are
   added by JavaScript shows the diff (changed title, canonical only after rendering, links added) and

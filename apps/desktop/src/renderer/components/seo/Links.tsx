@@ -138,6 +138,8 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
   const brokenOnly = asked && linkRun.status !== 'idle';
   const shown = useMemo(() => (brokenOnly ? rows.filter((link) => resultOf(link)?.kind === 'broken') : rows), [brokenOnly, rows, resultOf]);
   const groups = useMemo(() => linkGroups(shown), [shown]);
+  // A row is its link: an open one stays that link's while a running check adds broken rows before it.
+  const places = useMemo(() => new Map(list.map((link, index) => [link, index])), [list]);
   const all = shown.length === list.length;
   return (
     <div className="seo-links" data-testid="seo-links">
@@ -230,8 +232,8 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
                     <PageText value={group.title} />
                   </th>
                 </tr>
-                {group.links.map((link, index) => (
-                  <LinkRow key={index} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
+                {group.links.map((link) => (
+                  <LinkRow key={places.get(link)} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
                 ))}
               </tbody>
             ))}
