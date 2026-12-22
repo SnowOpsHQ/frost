@@ -59,7 +59,7 @@ export function browserPolishPaletteSources(api: BrowserPolishPaletteApi): Palet
       shortcut: REOPEN_TAB_SHORTCUT,
       focus: 'handler',
       available: (ctx) => (ctx.state?.closedTabCount ?? 0) > 0,
-      run: async () => ((await api.reopenClosedTab()) === null ? REOPEN_NOTHING : null),
+      run: async () => ((await api.reopenClosedTab()) === null ? { refused: REOPEN_NOTHING } : null),
     },
     {
       id: 'browser.history',

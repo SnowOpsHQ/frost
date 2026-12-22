@@ -154,7 +154,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
       run: (ctx) => {
         const model = serpEditorModel(serpOf(ctx)!);
         const view = model === null ? null : trackView(model);
-        if (view === null || view.search === null) return view?.reason ?? null;
+        if (view === null || view.search === null) return { refused: view?.reason ?? 'This search can’t be tracked' };
         ctx.chrome.openPanel('serp');
         api.openEditor(ctx.tab!.id, 'track');
         return undefined;

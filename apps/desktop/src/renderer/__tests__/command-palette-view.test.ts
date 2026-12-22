@@ -9,10 +9,11 @@ import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { OPEN_IN_QUERY_NOTE, PALETTE_CONFIRM_STALE_MESSAGE, PALETTE_FAILED_MESSAGE, PALETTE_SHEET_MIN_HEIGHT } from '@app/specs/command-palette.spec';
 import type { PaletteConfirm, PaletteContext } from '../palette/registry';
 
+const focusPage = vi.fn(async () => true);
 const openTool = vi.fn(async (_tool: string, _page: unknown, _queryShown: boolean) => ({ status: 'opened', tabId: 9 }));
 vi.mock('../ipc', () => {
   const callable: unknown = new Proxy(() => new Promise<never>(() => undefined), { get: (_target, key) => (key === 'then' ? undefined : callable) });
-  return { actions: { focusPage: async () => true, openTool: (tool: string, page: unknown, queryShown: boolean) => openTool(tool, page, queryShown) }, ipc: callable };
+  return { actions: { focusPage: () => focusPage(), openTool: (tool: string, page: unknown, queryShown: boolean) => openTool(tool, page, queryShown) }, ipc: callable };
 });
 const { CommandPalette } = await import('../components/CommandPalette');
 const { registerPaletteActions } = await import('../palette/registry');
@@ -51,6 +52,8 @@ const active = () => column.querySelector('[data-testid="command-palette-option"
 beforeEach(() => {
   localStorage.clear();
   openTool.mockClear();
+  focusPage.mockReset().mockResolvedValue(true);
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ height: PALETTE_SHEET_MIN_HEIGHT + 200, width: 1000, top: 0, left: 0, right: 1000, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }));
   Element.prototype.scrollIntoView = () => undefined;
   column = document.createElement('div');
@@ -178,4 +181,92 @@ test('palette-preview-scrolls-by-keyboard-and-starts-at-the-top: no hint for a p
   type('new tab');
   expect(byId('command-palette-preview')).not.toBeNull();
   expect(byId('command-palette-scroll-hint')).toBeNull();
+});
+
+/** Opens the palette from `origin` (a button in the chrome). */
+const openFrom = async (origin: HTMLElement) => {
+  if (byId('command-palette-input')) await act(async () => void press('Escape'));
+  focusPage.mockClear();
+  origin.focus();
+  seq += 1;
+  render();
+  expect(document.activeElement).toBe(input());
+};
+const place = (tag: string, className: string) => {
+  const el = document.body.appendChild(document.createElement(tag));
+  el.className = className;
+  return el;
+};
+
+test('palette-gives-focus-back-when-its-origin-is-gone', async () => {
+  const address = place('input', 'address-input');
+  const added: HTMLElement[] = [address];
+  try {
+    // Still there: back to it, and the page is not asked.
+    const kept = place('button', 'kept');
+    added.push(kept);
+    await openFrom(kept);
+    press('Escape');
+    expect(document.activeElement).toBe(kept);
+    expect(focusPage).not.toHaveBeenCalled();
+    // The error panel's button went when the page came back: the page.
+    const retry = place('button', 'retry');
+    await openFrom(retry);
+    retry.remove();
+    await act(async () => void press('Escape'));
+    expect(focusPage).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(document.body);
+    // There is no page to focus: the main button of the panel in its place, else the address bar.
+    focusPage.mockResolvedValue(false);
+    const panel = place('section', 'page-fallback');
+    const main = panel.appendChild(document.createElement('button'));
+    main.className = 'panel-button panel-button-primary';
+    added.push(panel);
+    for (const to of [main, address]) {
+      const gone = place('button', 'gone');
+      await openFrom(gone);
+      gone.remove();
+      await act(async () => void press('Escape'));
+      expect(document.activeElement).toBe(to);
+      panel.remove();
+    }
+    // There, but it cannot take focus any more: the same.
+    const off = place('button', 'off') as HTMLButtonElement;
+    added.push(off);
+    await openFrom(off);
+    off.disabled = true;
+    await act(async () => void press('Escape'));
+    expect(document.activeElement).toBe(address);
+  } finally {
+    for (const el of added) el.remove();
+  }
+});
+
+test('palette-gives-focus-back-when-a-command-opened-nothing', async () => {
+  const origin = place('button', 'origin');
+  let answer: () => unknown = () => null;
+  const unregister = registerPaletteActions({ id: 'test.opens', label: 'Open zebra', description: 'Opens it.', group: 'tabs', keywords: [], icon: 'tab-new', focus: 'handler', run: () => answer() as never });
+  try {
+    for (const [what, run, message] of [
+      ['refused', () => ({ refused: 'Nothing to reopen' }), 'Nothing to reopen'],
+      ['failed', () => { throw new Error('gone'); }, PALETTE_FAILED_MESSAGE],
+    ] as const) {
+      answer = run;
+      await openFrom(origin);
+      type('zebra');
+      await act(async () => void press('Enter'));
+      expect(byId('command-palette-status')!.textContent, what).toBe(message);
+      expect(document.activeElement, what).toBe(origin);
+    }
+    // One that did what it says took focus itself (or main did): left alone.
+    answer = () => null;
+    await openFrom(origin);
+    type('zebra');
+    await act(async () => void press('Enter'));
+    expect(document.activeElement).toBe(document.body);
+    expect(focusPage).not.toHaveBeenCalled();
+  } finally {
+    unregister();
+    origin.remove();
+  }
 });

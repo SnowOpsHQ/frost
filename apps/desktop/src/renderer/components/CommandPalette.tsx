@@ -24,6 +24,7 @@ import { paletteKey, resolveActive, shortcutLabel } from '../palette/keys';
 import { closesForFullscreen, columnContentHeight, paletteFits } from '../palette/layout';
 import { paletteSections, rankActions, relatedActions, type RankedAction } from '../palette/match';
 import { pushRecent, readRecents, writeRecents } from '../palette/recents';
+import { focusFell, pageFocus } from '../page-focus';
 import { paletteRegistry, registerPaletteActions, type PaletteAction, type PaletteConfirm, type PaletteContext, type PalettePreview, type PanelJump } from '../palette/registry';
 import { isolatedTooltip } from '../seo-view';
 import { exportPaletteSources } from '../export-palette';
@@ -358,6 +359,15 @@ export function CommandPalette({
   );
   const optionId = (index: number) => `${baseId}-option-${index}`;
 
+  /** Gives focus back to where the palette was opened from; that can be gone by now, or never have been a control (`pageFocus`). */
+  const giveBack = (from: Origin) => {
+    if (from.kind === 'chrome' && from.element?.isConnected) {
+      from.element.focus();
+      if (document.activeElement === from.element) return;
+    }
+    pageFocus()?.focus();
+  };
+
   const close = (restore: boolean) => {
     if (!openRef.current) return;
     openRef.current = false;
@@ -365,9 +375,7 @@ export function CommandPalette({
     setPending(null);
     const from = origin.current;
     origin.current = null;
-    if (!restore || !from) return;
-    if (from.kind === 'page') void actions.focusPage();
-    else if (from.element?.isConnected) from.element.focus();
+    if (restore && from) giveBack(from);
   };
 
   /** The page column (the anchor's parent) and whether its content box holds the palette's sheet. */
@@ -380,7 +388,7 @@ export function CommandPalette({
     // Never open invisible: a page column too short for the sheet says so instead.
     if (!columnFits()) {
       flash(PALETTE_TOO_SHORT_MESSAGE);
-      if (fromPage) void actions.focusPage();
+      if (fromPage) pageFocus()?.focus();
       return;
     }
     const focused = document.activeElement;
@@ -459,14 +467,21 @@ export function CommandPalette({
     setRecents(next);
     writeRecents(storage(), next);
     const context = ctx;
+    const from = origin.current;
     close(action.focus !== 'handler');
+    // A handler that was to take focus and opened nothing leaves it nowhere: back to where it was.
+    const failed = (message: string) => {
+      flash(message);
+      if (action.focus === 'handler' && from !== null && document.hasFocus() && focusFell()) giveBack(from);
+    };
     void Promise.resolve()
       .then(() => action.run(context, answered))
       .then(
         (outcome) => {
-          if (typeof outcome === 'string' && outcome !== '') flash(outcome);
+          if (typeof outcome === 'object' && outcome !== null) failed(outcome.refused);
+          else if (typeof outcome === 'string' && outcome !== '') flash(outcome);
         },
-        () => flash(PALETTE_FAILED_MESSAGE),
+        () => failed(PALETTE_FAILED_MESSAGE),
       );
   };
 

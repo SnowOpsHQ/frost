@@ -40,7 +40,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
       focus: 'handler',
       available: (ctx) => onWebPage(ctx.tab) && readyAudit(ctx) !== null && readyAudit(ctx)!.page.linkList.length > 0,
       run: async (ctx) => {
-        ctx.chrome.openPanel('links');
+        ctx.chrome.openPanel('links', { focus: true });
         return (await api.checkLinks(pageRefOf(ctx.tab!))) ? 'Checking links' : 'The link check could not start';
       },
     },
@@ -65,7 +65,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
       focus: 'handler',
       available: (ctx) => onWebPage(ctx.tab) && readyAudit(ctx) !== null,
       run: async (ctx) => {
-        ctx.chrome.openPanel('indexability');
+        ctx.chrome.openPanel('indexability', { focus: true });
         return (await api.checkSitemaps(pageRefOf(ctx.tab!))) ? 'Checking sitemaps' : 'The sitemap check could not start';
       },
     },
@@ -80,7 +80,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
       focus: 'handler',
       available: (ctx) => onWebPage(ctx.tab) && (readyAudit(ctx)?.indexability.hreflang.entries.length ?? 0) > 0,
       run: async (ctx) => {
-        ctx.chrome.openPanel('indexability');
+        ctx.chrome.openPanel('indexability', { focus: true });
         return (await api.checkHreflang(pageRefOf(ctx.tab!))) ? 'Checking hreflang return links' : 'The hreflang check could not start';
       },
     },

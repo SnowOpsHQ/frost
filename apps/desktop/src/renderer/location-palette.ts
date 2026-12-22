@@ -36,7 +36,7 @@ export function locationPaletteSources(api: LocationPaletteApi): PaletteSource[]
           focus: 'handler',
           run: async () => {
             const result = await api.newTab(profile.id);
-            return result === 'opened' ? null : 'The location tab could not be opened.';
+            return result === 'opened' ? null : { refused: 'The location tab could not be opened.' };
           },
         }),
       );

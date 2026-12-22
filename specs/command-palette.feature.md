@@ -90,7 +90,10 @@ named test.
 - **Keyboard.** ARIA combobox (the search box) controlling a listbox (`aria-activedescendant`), in a
   labelled dialog. ↑/↓ and Tab/Shift+Tab move (wrapping), PageUp/PageDown jump, Alt+↑/↓ scroll the preview, Enter runs, Esc
   closes; focus stays in the search box. Closing (Esc, Mod+K again, a click outside) puts focus back
-  where it was; commands that move focus themselves (new tab, close tab, a panel jump) keep theirs.
+  where it was; commands that move focus themselves (new tab, close tab, a panel jump) keep theirs. When
+  where it was has gone (an error panel's button whose load has since worked), focus goes to the page, else the
+  main action of the panel in its place, else the Address Bar (`pageFocus`, the rule `browse-guard.feature.md`
+  has for a panel that goes); so it does when a command that was to move focus did nothing or failed.
 - **No network.** The palette makes no requests: no web suggestions, no remote icons
   (`PALETTE_WEB_SUGGESTIONS = false`). Icons are frost's own inline SVG; styling is `styles.css`.
 
@@ -298,6 +301,11 @@ named test.
 - **Scenario: palette-confirmation-ends-when-it-would-ask-something-else** — on the same page, a question whose words
   or subject (a search) would now differ closes the same way. The run gets the question the user said yes to. A
   question that cannot be put together runs nothing (`PALETTE_FAILED_MESSAGE`).
+- **Scenario: palette-gives-focus-back-when-its-origin-is-gone** — opened from an error panel's button whose load works
+  while the palette is open, Esc and a command that keeps focus give it to the page, else to the replacement panel's
+  main action, else to the Address Bar.
+- **Scenario: palette-gives-focus-back-when-a-command-opened-nothing** — a command that was to move focus itself, and
+  answers that it did nothing (`refused`) or throws, gives focus back the same way.
 - **Scenario: palette-preview-scrolls-by-keyboard-and-starts-at-the-top** — Alt+↓ and Alt+↑ scroll the pane by half
   its height, with the selection and the search box's focus kept; the foot says so (`PALETTE_SCROLL_HINT`) only
   while the pane holds more than it shows. Another command, or the same one with other text, starts at the top; a

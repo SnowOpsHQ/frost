@@ -203,9 +203,9 @@ describe('SERP palette actions', () => {
     expect(known.api.openEditor).toHaveBeenLastCalledWith(3, 'track');
     // A search a saved search cannot be: the reason, and nothing opens.
     const filtered = setup({ tab: tab({ url: 'https://www.google.com/search?q=tea&tbs=qdr:w' }) }, { serp: pending('https://www.google.com/search?q=tea&tbs=qdr:w') });
-    await expect(Promise.resolve(filtered.action('serp.track').run(filtered.ctx))).resolves.toBe(TRACK_REFUSAL_MESSAGES.filters);
+    await expect(Promise.resolve(filtered.action('serp.track').run(filtered.ctx))).resolves.toEqual({ refused: TRACK_REFUSAL_MESSAGES.filters });
     const german = setup({ tab: tab({ url: 'https://www.google.de/search?q=tea' }) }, { serp: pending('https://www.google.de/search?q=tea') });
-    await expect(Promise.resolve(german.action('serp.track').run(german.ctx))).resolves.toBe(TRACK_REFUSAL_MESSAGES.address);
+    await expect(Promise.resolve(german.action('serp.track').run(german.ctx))).resolves.toEqual({ refused: TRACK_REFUSAL_MESSAGES.address });
     expect(german.api.openEditor).not.toHaveBeenCalled();
     // Another engine: editable only with the pack's names from main.
     expect(setup({}, { serp: pending('http://search.frost-e2e.net/find?q=tea', 'synthetic') }).ids()).not.toContain('serp.edit');

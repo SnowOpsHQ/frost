@@ -101,8 +101,11 @@ export type PalettePreview =
   /** Text that would be copied (page text: rendered inert and bidi-isolated); `cut`: only its start. */
   | { readonly kind: 'text'; readonly text: string; readonly cut: boolean };
 
-/** A handler's answer: a short status line (frost's own words) to show after the palette closed, or nothing. */
-export type PaletteOutcome = string | null | undefined | void;
+/**
+ * A handler's answer: a short status line (frost's own words) to show after the palette closed, or nothing.
+ * `refused`: the line of one that opened nothing after all, so focus goes back where it was (`PaletteAction.focus`).
+ */
+export type PaletteOutcome = string | { readonly refused: string } | null | undefined | void;
 
 export interface PaletteAction {
   /** Unique and stable (recent actions are stored by id): `PALETTE_ACTION_ID_PATTERN`. */
