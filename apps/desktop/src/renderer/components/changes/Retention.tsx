@@ -18,6 +18,7 @@ import {
   type RetentionForm,
 } from '../../projects-view';
 import { notifyProjectsChanged } from './projects-sheet';
+import { WaitButton } from '../WaitButton';
 import '../../projects.css';
 
 // A project's retention and disk usage, Settings' "What to keep" (acceptance `retention.feature.md`, The
@@ -64,8 +65,9 @@ export function Retention({
   const [generation, setGeneration] = useState(0);
   const refresh = useCallback(() => setGeneration((n) => n + 1), []);
 
-  // The saved policy, as main answers it.
+  // The saved policy, as main answers it. The preview shown was of the one before.
   useEffect(() => {
+    setPreview(undefined);
     setForm(retentionFormOf({ mode: retention.mode, value: retention.value }));
   }, [retention.mode, retention.value]);
 
@@ -79,7 +81,7 @@ export function Retention({
       if (!live) return;
       setPreview(nextPreview);
       setUsage(nextUsage);
-      setEntries(log?.entries ?? null);
+      setEntries(log === null || log.unread ? null : log.entries);
     });
     return () => {
       live = false;
@@ -168,9 +170,9 @@ export function Retention({
                 onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))}
               />
             ) : null}
-            <button type="submit" className="projects-small-button" data-testid="retention-save" disabled={!unsaved}>
+            <WaitButton type="submit" className="projects-small-button" data-testid="retention-save" waiting={!unsaved}>
               Save
-            </button>
+            </WaitButton>
           </form>
         </li>
         <li className="row-card-row">
@@ -189,9 +191,9 @@ export function Retention({
                 <p className="retention-preview" data-testid="retention-preview" data-stale={unsaved ? 'true' : undefined}>
                   {unsaved ? UNSAVED_POLICY_PREVIEW : preview === undefined ? 'Reading…' : previewText(preview)}
                 </p>
-                <button type="button" className="projects-small-button projects-danger" data-testid="retention-purge" disabled={busy || working || unsaved || nothing || preview?.status !== 'ok'} onClick={() => void purge()}>
+                <WaitButton type="button" className="projects-small-button projects-danger" data-testid="retention-purge" waiting={busy || working || unsaved || nothing || preview?.status !== 'ok'} onClick={() => void purge()}>
                   Purge now…
-                </button>
+                </WaitButton>
               </div>
               <h4 className="retention-subtitle">Disk usage</h4>
               {rows === null ? (
@@ -212,9 +214,9 @@ export function Retention({
                 {USAGE_NOTE}
               </p>
               <div className="retention-compact-row">
-                <button type="button" className="projects-small-button" data-testid="retention-compact" disabled={busy || working} onClick={() => void compact()}>
+                <WaitButton type="button" className="projects-small-button" data-testid="retention-compact" waiting={busy || working} onClick={() => void compact()}>
                   Compact database…
-                </button>
+                </WaitButton>
                 {compacted !== null ? (
                   <span className="projects-note" data-testid="retention-compacted">
                     {compacted}

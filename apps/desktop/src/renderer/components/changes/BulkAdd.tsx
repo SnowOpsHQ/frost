@@ -4,6 +4,7 @@ import { SERP_DEVICE_LABELS, SERP_DEVICES } from '@app/specs/serp.spec';
 import { CloseIcon, PlusIcon } from '../../icons';
 import { projectsActions } from '../../ipc';
 import { EMPTY_BULK_FORM, QUERY_ENGINES, TAGS_TEXT_MAX_CHARS, bulkAddNote, bulkFromForm, bulkOutcomeRows, bulkResultText, bulkSummaryText, canAddLocale, rankCheckShown, type BulkForm, type BulkOutcomeRow } from '../../projects-view';
+import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
 
 // The Bulk add dialog (Phase 10 Task 7; acceptance `projects.feature.md`, The sheet; plan Decision 8):
@@ -47,12 +48,14 @@ export function BulkAdd({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if ('problem' in parsed) return say(parsed.problem);
+    if (sending) return;
+    const sent = form.text;
     setSending(true);
     try {
       const answer = await projectsActions.addSearches(projectId, parsed.input);
       say(bulkResultText(answer));
       setOutcomes(bulkOutcomeRows(answer));
-      if (answer?.status === 'done' && answer.lines.some((line) => line.added > 0)) setForm((current) => ({ ...current, text: '' }));
+      if (answer?.status === 'done' && answer.lines.some((line) => line.added > 0)) setForm((current) => (current.text === sent ? { ...current, text: '' } : current));
       onChanged();
     } finally {
       setSending(false);
@@ -141,16 +144,16 @@ export function BulkAdd({
               ) : null}
             </div>
           ))}
-          <button
+          <WaitButton
             type="button"
             className="projects-small-button"
             data-testid="projects-bulk-locale-add"
-            disabled={!canAddLocale(form)}
+            waiting={!canAddLocale(form)}
             onClick={() => setForm((current) => (canAddLocale(current) ? { ...current, locales: [...current.locales, { country: '', language: '' }] } : current))}
           >
             <PlusIcon />
             <span>Add a locale</span>
-          </button>
+          </WaitButton>
         </fieldset>
         <fieldset className="projects-bulk-group" data-testid="projects-bulk-devices">
           <legend>Devices</legend>
@@ -168,9 +171,9 @@ export function BulkAdd({
         <p className="projects-note" data-testid="projects-bulk-summary">
           {summary ?? ('problem' in parsed && form.text.trim() !== '' ? parsed.problem : '')}
         </p>
-        <button type="submit" className="panel-button panel-button-primary" data-testid="projects-bulk-submit" disabled={sending}>
+        <WaitButton type="submit" className="panel-button panel-button-primary" data-testid="projects-bulk-submit" waiting={sending}>
           <span>{sending ? 'Adding…' : 'Add searches'}</span>
-        </button>
+        </WaitButton>
       </form>
       {outcomes.length > 0 ? (
         <ol className="projects-bulk-outcomes" data-testid="projects-bulk-outcomes" aria-label="What each line did">

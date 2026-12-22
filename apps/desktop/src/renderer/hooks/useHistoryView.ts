@@ -40,6 +40,8 @@ export interface HistoryListing {
   readonly visits: readonly HistoryVisitAnswer[];
   readonly next: HistoryCursorAnswer | null;
   readonly loading: boolean;
+  /** The last read failed: the visits (none, or the pages before it) are not all there are. */
+  readonly unread: boolean;
 }
 
 /**
@@ -49,7 +51,7 @@ export interface HistoryListing {
  * never lands. `reload` lists again from the top (after a clear); `drop` forgets one listed URL.
  */
 export function useHistoryListing(source: HistorySource, query: string, projectId: string | null) {
-  const [listing, setListing] = useState<HistoryListing>({ query, projectId, visits: [], next: null, loading: true });
+  const [listing, setListing] = useState<HistoryListing>({ query, projectId, visits: [], next: null, loading: true, unread: false });
   /** Bumped by each new listing, so a slow answer for an old query never lands. */
   const generation = useRef(0);
   const latest = useRef({ source, query, projectId });
@@ -60,7 +62,7 @@ export function useHistoryListing(source: HistorySource, query: string, projectI
     const mine = ++generation.current;
     setListing((current) => ({ ...current, loading: true }));
     void from.list(text, null, project ?? undefined).then((page) => {
-      if (generation.current === mine) setListing({ query: text, projectId: project, visits: page.visits, next: page.next, loading: false });
+      if (generation.current === mine) setListing({ query: text, projectId: project, visits: page.visits, next: page.next, loading: false, unread: page.unread === true });
     });
   }, []);
 
@@ -74,7 +76,8 @@ export function useHistoryListing(source: HistorySource, query: string, projectI
     const mine = generation.current;
     setListing((current) => ({ ...current, loading: true }));
     void latest.current.source.list(text, next, project ?? undefined).then((page) => {
-      if (generation.current === mine) setListing((now) => ({ ...now, visits: appendPage(now.visits, page.visits), next: page.next, loading: false }));
+      // A page that could not be read can be asked for again.
+      if (generation.current === mine) setListing((now) => (page.unread ? { ...now, loading: false, unread: true } : { ...now, visits: appendPage(now.visits, page.visits), next: page.next, loading: false, unread: false }));
     });
   }, []);
 

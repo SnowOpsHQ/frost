@@ -113,7 +113,7 @@ test('retention-save-reads-once', async () => {
 test('retention-purge-reads-once', async () => {
   await openSheet();
   await act(async () => $<HTMLButtonElement>('retention-open')!.click());
-  expect($<HTMLButtonElement>('retention-purge')!.disabled).toBe(false);
+  expect($('retention-purge')!.getAttribute('aria-disabled')).toBeNull();
   const before = counts();
   await act(async () => $<HTMLButtonElement>('retention-purge')!.click());
   await flush();

@@ -311,8 +311,11 @@ export const HISTORY_VIEW_TEXT = {
   project: 'Project',
   noProject: 'Not in a project',
   projectFailed: 'The projects could not be read.',
+  /** The visits could not be read (never said as "No history yet"). */
+  unread: 'Your history could not be read. Close this sheet and open it again.',
+  moreUnread: 'The next visits could not be read. Try again.',
   versions: 'Saved versions',
-  noVersions: 'None yet',
+  noVersions: 'None',
   audit: 'Last audit',
   openNewTab: 'Open in a new tab',
   openHere: 'Open here',

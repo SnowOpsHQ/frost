@@ -86,7 +86,7 @@ retention procedures of `packages/ipc-contract/src/projects-router.ts`; and the 
 
 ## Purge log
 - `purgeLog(projectId | null)`: the newest `PURGE_LOG_LIMIT` `ci_purges` rows (date, reason, policy,
-  counts, bytes).
+  counts, bytes); `unread` when the store could not be read, and the view says that, not "No purges yet.".
 
 ## Compact
 - `compact()`: refused (`running`) while any capture run is under way, and (`unavailable`) for an
@@ -127,7 +127,8 @@ retention procedures of `packages/ipc-contract/src/projects-router.ts`; and the 
     "N missing", the database file) with `USAGE_NOTE`; Compact database (main confirms; before → after);
     the purge log.
   The preview and Purge now follow the **saved** policy: while the form shows another one, the preview
-  says `UNSAVED_POLICY_PREVIEW` (`data-stale`) and Purge now is disabled until Save.
+  says `UNSAVED_POLICY_PREVIEW` (`data-stale`) and Purge now is disabled until Save. Once a policy is
+  saved, the preview of the one before is gone at once ("Reading…" until its own is read).
 - After Purge now (and any change to the projects) the Changes panel reads its history and
   screenshots again.
 - The palette: "Purge this project now" (opens the sheet on the project's Settings) and "Compact the change

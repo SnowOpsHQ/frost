@@ -552,17 +552,17 @@ export const FORCED_COLOURS_BUSY = [
   // place it is in is --accent on --accent-soft; forced colours replace both, so the dimmed one is GrayText.
   { stylesheet: 'styles.css', element: ['.seo-ngram-place', ".seo-ngram-place[data-present='false']"], why: 'Content: an n-gram\'s place mark (T, H1, D, U) for a place the phrase is not in' },
   // Projects (the Changes panel's surface PR): a sheet button is --text-faint on --bg-subtle with no shadow when disabled (it faded).
-  { stylesheet: 'styles.css', element: ['.projects-small-button', '.projects-small-button:disabled'], why: 'a Projects sheet button, disabled (Add the current page with no page, Save while tags save)' },
+  { stylesheet: 'styles.css', element: ['.projects-small-button', ".projects-small-button[aria-disabled='true']"], why: 'a Projects sheet button, disabled (Add the current page with no page, Save while tags save)' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-small-button', '.projects-danger', '.projects-small-button:disabled'],
+    element: ['.projects-small-button', '.projects-danger', ".projects-small-button[aria-disabled='true']"],
     why: 'Delete project while the sheet is busy (its --danger-ink must give way)',
   },
   // Later states: a project's page or search row while a capture run is under way (disabled; it looked enabled).
-  { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:disabled'], why: 'a Projects page or search row during a capture run' },
+  { stylesheet: 'styles.css', element: ['.projects-entry-open', ".projects-entry-open[aria-disabled='true']"], why: 'a Projects page or search row during a capture run' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', '.projects-entry-open:disabled .projects-entry-label'],
+    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', ".projects-entry-open[aria-disabled='true'] .projects-entry-label"],
     why: 'that row\'s label under the pointer (its hover\'s --accent must give way)',
   },
   // The panel stylesheets (their surface PR): a busy chip, the calendar's arrows and the days out of range.
@@ -2199,7 +2199,7 @@ export const TEXT_COLOUR_RULES = [
     unfaded: true,
     why: 'the Inspector\'s Pick element, disabled (picking, or no tree yet)',
   },
-  { stylesheet: 'styles.css', element: ['.projects-small-button', '.projects-small-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled Projects sheet button (it faded to half)' },
+  { stylesheet: 'styles.css', element: ['.projects-small-button', ".projects-small-button[aria-disabled='true']"], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled Projects sheet button (it faded to half)' },
   // Status text takes its -ink (it drew --ok, --caution, --warn or --danger); each says its state in words.
   { stylesheet: 'styles.css', element: ['.changes-note', ".changes-note[data-tone='warn']"], color: '--warn-ink', why: 'a Changes or Inspector note that warns ("Cut short", "Partial"; 12px, was --caution: 3.0:1 on a card in light)' },
   { stylesheet: 'styles.css', element: ['.changes-status', ".changes-status[data-outcome='refused']"], color: '--warn-ink', why: 'Capture now refused (12px, was --caution)' },
@@ -2384,10 +2384,10 @@ export const DISABLED_CONTROLS = [
   },
   // Later states: a checkbox label whose box is disabled (it faded to half; the native box keeps its own look),
   // and a Projects page or search row during a capture run (it looked enabled, and its hover tinted it).
-  { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:disabled'], why: 'a Projects page or search row during a capture run' },
+  { stylesheet: 'styles.css', element: ['.projects-entry-open', ".projects-entry-open[aria-disabled='true']"], why: 'a Projects page or search row during a capture run' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', '.projects-entry-open:disabled .projects-entry-label'],
+    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', ".projects-entry-open[aria-disabled='true'] .projects-entry-label"],
     why: 'that row\'s label under the pointer (the hover\'s --accent gives way)',
   },
   // The panel stylesheets (their surface PR): a busy chip (it faded to 0.6), the calendar's arrows and the
@@ -2725,7 +2725,7 @@ const SEO_TOGGLE_DANGER_HOVER = '.seo-toggle-danger:hover:where(:not(:disabled))
 const SEO_QUERY_CLEAR_HOVER = '.seo-query-clear:hover';
 const SEO_NGRAM_HIGHLIGHT_HOVER = ".seo-ngram-highlight:hover:where(:not([aria-pressed='true']))";
 const CHANGES_VERSION_HOVER = ".changes-version:hover:where(:not([aria-pressed='true']))";
-const PROJECTS_BUTTON_HOVER = '.projects-small-button:hover:where(:not(:disabled))';
+const PROJECTS_BUTTON_HOVER = ".projects-small-button:hover:where(:not([aria-disabled='true']))";
 /** A project's row under the pointer: the chosen one lays no hover over its --accent-soft. */
 const PROJECTS_ITEM_HOVER = ".projects-item:where(:not([data-selected='true'])) .projects-item-open:hover";
 const GSC_TILE_HOVER = ".gsc-tile:hover:where(:not([aria-pressed='true']))";
@@ -2974,6 +2974,7 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.projects-input', '.projects-input:focus-visible'], why: 'a Projects field (and the Inspector\'s search and find), focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.projects-select', '.projects-select:focus-visible'], why: 'a Projects menu (and the Inspector\'s search mode), focused' },
   { stylesheet: 'styles.css', element: ['.projects-small-button', PROJECTS_BUTTON_HOVER, '.projects-small-button:focus-visible'], why: 'a Projects sheet button, focused and hovered: its hover lays --bg-hover in a box-shadow' },
+  { stylesheet: 'styles.css', element: ['.projects-small-button', PROJECTS_BUTTON_HOVER, ".projects-small-button[aria-disabled='true']", '.projects-small-button:focus-visible'], why: 'a Projects sheet button while its call runs (aria-disabled, still focusable), focused: its busy rule sets box-shadow: none' },
   { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:focus-visible'], why: 'a page or search in a project, focused (it opens it)' },
   {
     stylesheet: 'rankings.css',

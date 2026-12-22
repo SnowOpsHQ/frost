@@ -40,6 +40,7 @@ import {
 } from '../../projects-view';
 import { isolatedTooltip } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
+import { WaitButton } from '../WaitButton';
 import { BulkAdd } from './BulkAdd';
 import { notifyProjectsChanged } from './projects-sheet';
 import '../../projects.css';
@@ -104,9 +105,9 @@ function TagEditor({ label, tags, onSave, onDone }: { readonly label: string; re
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
-      <button type="submit" className="projects-small-button" data-testid="projects-tags-save" disabled={saving}>
+      <WaitButton type="submit" className="projects-small-button" data-testid="projects-tags-save" waiting={saving}>
         Save
-      </button>
+      </WaitButton>
       <button type="button" className="projects-small-button" data-testid="projects-tags-cancel" onClick={onDone}>
         Cancel
       </button>
@@ -144,30 +145,34 @@ function EntryRow({
 }) {
   const [editing, setEditing] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
+  const editor = useRef<HTMLTableRowElement>(null);
   const { lastCapturedAt, changeCount, versionCount } = captures;
-  const captured = lastCapturedAt !== null;
+  // A stored version was captured, also when its time could not be found among the newest ones.
+  const captured = lastCapturedAt !== null || versionCount > 0;
   // Its accessible name starts with its visible text.
   const tagsButtonText = tags.length === 0 ? 'Add tags' : 'Edit tags';
   const done = () => {
+    // Saved late, with focus elsewhere by then: it stays there.
+    const inEditor = editor.current?.contains(document.activeElement) === true;
     setEditing(false);
-    editButton.current?.focus();
+    if (inEditor) editButton.current?.focus();
   };
   return (
     <>
       <tr role="row" className="project-overview-row" data-testid={testId} data-url={url} data-captured={captured}>
         <th role="rowheader" scope="row" className="project-overview-entry">
-          <button type="button" className="projects-entry-open" data-testid={`${testId}-open`} title={isolatedTooltip(url)} disabled={running} onClick={onOpen}>
+          <WaitButton type="button" className="projects-entry-open" data-testid={`${testId}-open`} title={isolatedTooltip(url)} waiting={running} onClick={onOpen}>
             <Text value={label} className="projects-entry-label" />
-          </button>
+          </WaitButton>
         </th>
         <td role="cell" className="project-overview-captured">
           <span className="project-overview-when">
             <StatusMark status={captured ? 'pass' : 'unchecked'} />
-            <span data-testid={`${testId}-last`}>{lastCaptureText(lastCapturedAt)}</span>
+            <span data-testid={`${testId}-last`}>{lastCaptureText(lastCapturedAt, versionCount)}</span>
           </span>
           {captured ? (
             <span className="project-overview-changes" data-testid={`${testId}-changes`}>
-              {changeCountText(changeCount, true)}
+              {changeCountText(changeCount, true, versionCount)}
             </span>
           ) : null}
         </td>
@@ -192,7 +197,7 @@ function EntryRow({
         </td>
       </tr>
       {editing ? (
-        <tr role="row" className="project-overview-editor">
+        <tr ref={editor} role="row" className="project-overview-editor">
           <td role="cell" colSpan={5}>
             <TagEditor label={name} tags={tags} onSave={onSaveTags} onDone={done} />
           </td>
@@ -272,7 +277,8 @@ export function ProjectOverview({
     if (url === null) return say('Enter an http or https address.');
     const answer = await ipc.projects.addPage.mutate({ projectId, url }).catch(() => null);
     say(addPageText(answer));
-    if (answer?.status === 'added') setPageInput('');
+    // What was typed meanwhile stays.
+    if (answer?.status === 'added') setPageInput((current) => (current === pageInput ? '' : current));
     changed();
   };
   const addCurrent = async () => {
@@ -284,7 +290,7 @@ export function ProjectOverview({
     event.preventDefault();
     const parsed = queryFromForm(form);
     if ('problem' in parsed) return say(parsed.problem);
-    if (await change(ipc.projects.addSearch.mutate({ projectId, search: parsed.search }).catch(() => null), SAVED_SEARCH_TEXT.added)) setForm((current) => ({ ...EMPTY_QUERY_FORM, engine: current.engine }));
+    if (await change(ipc.projects.addSearch.mutate({ projectId, search: parsed.search }).catch(() => null), SAVED_SEARCH_TEXT.added)) setForm((current) => (current === form ? { ...EMPTY_QUERY_FORM, engine: current.engine } : current));
   };
   const setProfile = (choice: string) => {
     const profile = profileOfChoice(choice);
@@ -398,9 +404,9 @@ export function ProjectOverview({
           <button type="button" className="projects-small-button" data-testid="projects-page-open-form" {...opener('page')}>
             {PROJECT_OVERVIEW_TEXT.addPage}
           </button>
-          <button type="button" className="projects-small-button" data-testid="projects-page-add-current" disabled={!canAddCurrent} onClick={() => void addCurrent()}>
+          <WaitButton type="button" className="projects-small-button" data-testid="projects-page-add-current" waiting={!canAddCurrent} onClick={() => void addCurrent()}>
             {PROJECT_OVERVIEW_TEXT.addCurrentPage}
-          </button>
+          </WaitButton>
           <button type="button" className="projects-small-button" data-testid="projects-query-open-form" {...opener('search')}>
             {PROJECT_OVERVIEW_TEXT.addSearch}
           </button>
@@ -466,13 +472,13 @@ export function ProjectOverview({
             <strong>{PROJECT_OVERVIEW_TEXT.nextCapture}</strong> {capturePlanText(pages.length, queries.length)}
           </p>
           {rankCheckShown() ? (
-            <button type="button" className="panel-button" data-testid="projects-check-rankings" disabled={check.disabled} title={check.title} onClick={() => void checkRankings()}>
+            <WaitButton type="button" className="panel-button" data-testid="projects-check-rankings" waiting={check.disabled} title={check.title} onClick={() => void checkRankings()}>
               <span>{check.label}</span>
-            </button>
+            </WaitButton>
           ) : null}
-          <button type="button" className="panel-button panel-button-primary" data-testid="projects-capture" disabled={busy || pages.length + queries.length === 0} onClick={() => void capture()}>
+          <WaitButton type="button" className="panel-button panel-button-primary" data-testid="projects-capture" waiting={busy || pages.length + queries.length === 0} onClick={() => void capture()}>
             <span>{capturing ? 'Capturing…' : 'Capture now'}</span>
-          </button>
+          </WaitButton>
         </div>
         <div className="project-overview-options">
           <label className="projects-field projects-profile">

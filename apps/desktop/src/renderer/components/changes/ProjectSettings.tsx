@@ -21,6 +21,7 @@ import {
   siteText,
   type SiteForm,
 } from '../../projects-view';
+import { WaitButton } from '../WaitButton';
 import '../../projects.css';
 
 // A project's Settings view (Phase 10 Task 7; acceptance `projects.feature.md`, The sheet): rows with a
@@ -104,13 +105,13 @@ function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummar
             value={form.domain}
             onChange={(event) => setForm((before) => ({ ...before, domain: event.target.value }))}
           />
-          <button type="submit" className="projects-small-button" data-testid="projects-site-save" disabled={saving || !siteFormChanged(current, project.site)}>
+          <WaitButton type="submit" className="projects-small-button" data-testid="projects-site-save" waiting={saving || !siteFormChanged(current, project.site)}>
             Save
-          </button>
+          </WaitButton>
           {project.site !== null ? (
-            <button type="button" className="projects-small-button" data-testid="projects-site-clear" disabled={saving} onClick={() => void saveSite(null)}>
+            <WaitButton type="button" className="projects-small-button" data-testid="projects-site-clear" waiting={saving} onClick={() => void saveSite(null)}>
               Clear
-            </button>
+            </WaitButton>
           ) : null}
         </form>
       </li>
@@ -155,7 +156,7 @@ function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly p
     try {
       const answer = await projectsActions.addCompetitor(projectId, parsed.domain);
       say(addCompetitorText(answer, competitors));
-      if (answer?.status === 'added') setInput('');
+      if (answer?.status === 'added') setInput((current) => (current === input ? '' : current));
       onChanged();
     } finally {
       setBusy(false);
@@ -199,18 +200,18 @@ function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly p
           value={input}
           onChange={(event) => setInput(event.target.value)}
         />
-        <button type="submit" className="projects-small-button" data-testid="projects-competitor-add" aria-label="Add competitor" disabled={busy || !room.canAdd}>
+        <WaitButton type="submit" className="projects-small-button" data-testid="projects-competitor-add" aria-label="Add competitor" waiting={busy || !room.canAdd}>
           Add
-        </button>
+        </WaitButton>
       </form>
       {competitors.length > 0 ? (
         <ul className="projects-entries project-settings-competitors" data-testid="projects-competitors" aria-label={PROJECT_SETTINGS_TEXT.competitorsTitle}>
           {competitors.map((competitor) => (
             <li key={competitor.id} className="projects-entry" data-testid="projects-competitor" data-domain={competitor.domain}>
               <Text value={competitor.domain} className="projects-entry-label" />
-              <button type="button" className="projects-icon-button" data-testid="projects-competitor-remove" aria-label={`Remove competitor ${competitor.domain}`} title="Remove" disabled={removing} onClick={() => void remove(competitor)}>
+              <WaitButton type="button" className="projects-icon-button" data-testid="projects-competitor-remove" aria-label={`Remove competitor ${competitor.domain}`} title="Remove" waiting={removing} onClick={() => void remove(competitor)}>
                 <CloseIcon />
-              </button>
+              </WaitButton>
             </li>
           ))}
         </ul>
@@ -224,7 +225,7 @@ function CadenceRow({ project, onChanged, say }: { readonly project: ProjectSumm
   const [saving, setSaving] = useState(false);
   const choose = async (value: string) => {
     const cadence = cadenceOf(value);
-    if (cadence === null || cadence === project.cadence) return;
+    if (saving || cadence === null || cadence === project.cadence) return;
     setSaving(true);
     try {
       // Main may ask the disclosure first; Cancel changes nothing, and the menu shows the stored cadence again.
@@ -235,6 +236,7 @@ function CadenceRow({ project, onChanged, say }: { readonly project: ProjectSumm
     }
   };
   const setAuto = async (on: boolean) => {
+    if (saving || project.cadence === 'off') return;
     setSaving(true);
     try {
       say(refusalText(await projectsActions.setAutoCapture(project.id, on)) ?? CADENCE_TEXT.saved);
@@ -254,7 +256,7 @@ function CadenceRow({ project, onChanged, say }: { readonly project: ProjectSumm
         </span>
       </div>
       <div className="project-settings-control">
-        <select id={`${id}-cadence`} className="projects-select" data-testid="projects-cadence" aria-describedby={`${id}-note`} value={project.cadence} disabled={saving} onChange={(event) => void choose(event.target.value)}>
+        <select id={`${id}-cadence`} className="projects-select" data-testid="projects-cadence" aria-describedby={`${id}-note`} value={project.cadence} aria-disabled={saving || undefined} onChange={(event) => void choose(event.target.value)}>
           {CADENCE_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -263,7 +265,7 @@ function CadenceRow({ project, onChanged, say }: { readonly project: ProjectSumm
         </select>
         {showAutoCaptureSwitch() ? (
           <label className="projects-check">
-            <input type="checkbox" data-testid="projects-auto-capture" checked={project.autoCapture} disabled={saving || project.cadence === 'off'} onChange={(event) => void setAuto(event.target.checked)} />
+            <input type="checkbox" data-testid="projects-auto-capture" checked={project.autoCapture} aria-disabled={saving || project.cadence === 'off' || undefined} onChange={(event) => void setAuto(event.target.checked)} />
             <span>{CADENCE_TEXT.auto}</span>
           </label>
         ) : null}
@@ -324,9 +326,9 @@ export function ProjectSettings({
                 <Text value={PROJECT_SETTINGS_TEXT.deleteNote.replace('{name}', () => project.name)} />
               </span>
             </div>
-            <button type="button" className="projects-small-button projects-danger" data-testid="projects-delete" aria-describedby={`${id}-delete`} disabled={deleteDisabled} onClick={onDelete}>
+            <WaitButton type="button" className="projects-small-button projects-danger" data-testid="projects-delete" aria-describedby={`${id}-delete`} waiting={deleteDisabled} onClick={onDelete}>
               Delete project…
-            </button>
+            </WaitButton>
           </li>
         </ul>
       ) : null}

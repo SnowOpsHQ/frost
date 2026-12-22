@@ -452,15 +452,36 @@
   }
 }
 
-/* A narrow page column: the search takes its own row, and a row's time and notes go to the details. */
+/* A narrow page column: the search takes its own row, and a row's notes a line under its address. */
 @container history (max-width: 440px) {
   .history-search {
     flex-basis: 100%;
     order: 3;
   }
 
+  /* The search no longer pushes it to the end. */
+  .history-close {
+    margin-inline-start: auto;
+  }
+
+  .history-row {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  /* The break before the notes: a line of no height in a row without them. */
+  .history-row::after {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
+  }
+
   .history-row > :is(.history-changes, .history-audit) {
-    display: none;
+    order: 2;
+  }
+
+  .history-page + :is(.history-changes, .history-audit) {
+    margin-inline-start: calc(var(--h-badge) + var(--space-4));
   }
 }
 

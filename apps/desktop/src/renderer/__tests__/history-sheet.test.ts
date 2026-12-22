@@ -2,6 +2,8 @@
 // Spec: specs/browser-polish.spec.ts (HISTORY_VIEW_TEXT, HISTORY_PROJECT_CHIPS_MAX, historyVersionsLabel),
 // specs/audit-summary.spec.ts (PageAuditSummary)
 // Acceptance: specs/browser-polish.feature.md (History view: List and details), specs/audit-summary.feature.md (One wording)
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -185,4 +187,54 @@ test('history-project-filter-by-count', async () => {
   fakes.listProjects.mockResolvedValue(Array.from({ length: HISTORY_PROJECT_CHIPS_MAX + 1 }, (_, index) => project(String(index))));
   await render();
   expect($('history-project')!.tagName).toBe('SELECT');
+});
+
+test('history-unread-is-not-empty', async () => {
+  // The store could not be read: never "No history yet", and never an unfiltered look for a filter that is missing.
+  fakes.historyList.mockResolvedValue({ visits: [], next: null, unread: true });
+  fakes.listProjects.mockResolvedValue(null);
+  await render();
+  expect($('history-empty')!.textContent).toBe(HISTORY_VIEW_TEXT.unread);
+  expect($('history-project-unread')!.textContent).toBe(HISTORY_VIEW_TEXT.projectFailed);
+  // A next page that fails keeps the visits shown and the way to ask again, without losing focus.
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  fakes.listProjects.mockResolvedValue([project('1')]);
+  const next = { lastVisitAt: 1, url: CLEAN.url };
+  let answer!: (value: unknown) => void;
+  fakes.historyList.mockResolvedValueOnce({ visits: [AUDITED, CLEAN], next }).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  await render();
+  $('history-more')!.focus();
+  await click('history-more');
+  expect($('history-more')!.getAttribute('aria-disabled')).toBe('true');
+  expect($<HTMLButtonElement>('history-more')!.disabled).toBe(false);
+  await act(async () => answer({ visits: [], next: null, unread: true }));
+  expect(rows()).toHaveLength(2);
+  expect($('history-more-unread')!.textContent).toBe(HISTORY_VIEW_TEXT.moreUnread);
+  expect(document.activeElement).toBe($('history-more'));
+  // The last page: "Show more" goes, and focus stays in the sheet.
+  fakes.historyList.mockResolvedValueOnce({ visits: [PLAIN], next: null });
+  await click('history-more');
+  expect(rows()).toHaveLength(3);
+  expect([$('history-more'), $('history-more-unread')]).toEqual([null, null]);
+  expect($('history-view')!.contains(document.activeElement)).toBe(true);
+});
+
+test('history-late-delete-keeps-the-choice', async () => {
+  await render();
+  let answer!: (value: boolean) => void;
+  fakes.removeVisit.mockReturnValueOnce(new Promise<boolean>((resolve) => (answer = resolve)));
+  await click('history-delete');
+  expect(fakes.removeVisit).toHaveBeenCalledWith(AUDITED.url);
+  // Another visit is chosen, and the search has focus, before main answers.
+  await act(async () => rows()[2]!.click());
+  $('history-search')!.focus();
+  await act(async () => answer(true));
+  expect(rows()).toHaveLength(2);
+  expect(chosen()).toEqual([PLAIN.url]);
+  expect(document.activeElement).toBe($('history-search'));
+});
+
+test('history-hides-nothing-when-narrow', () => {
+  expect(readFileSync(path.resolve(__dirname, '../history.css'), 'utf8')).not.toMatch(/display:\s*none/);
 });

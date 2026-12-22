@@ -6,6 +6,7 @@ import {
   DELETED_NOT_PURGED,
   DUE_TEXT,
   PROJECTS_TITLE,
+  PROJECTS_UNREAD_TEXT,
   PROJECT_VIEWS,
   PROJECT_VIEW_LABELS,
   RUN_TARGET_OUTCOME_LABELS,
@@ -16,6 +17,7 @@ import {
   type RunState,
 } from '@app/specs/projects.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { useKeptFocus } from '../../hooks/useKeptFocus';
 import { CloseIcon, PencilIcon, PlusIcon } from '../../icons';
 import { actions, ipc, projectsActions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
@@ -143,6 +145,9 @@ function ProjectItem({
   const dueId = useId();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(project.name);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  /** Esc in the form: focus goes back to Rename. */
+  const refocus = useRef(false);
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (await onRename(name)) setRenaming(false);
@@ -152,9 +157,15 @@ function ProjectItem({
     // Esc ends the rename here, not the sheet.
     event.preventDefault();
     event.stopPropagation();
+    refocus.current = true;
     setRenaming(false);
     setName(project.name);
   };
+  useEffect(() => {
+    if (renaming || !refocus.current) return;
+    refocus.current = false;
+    renameButton.current?.focus();
+  }, [renaming]);
   return (
     <li className="projects-item" data-testid="projects-item" data-project={project.id} data-selected={selected} data-unfiled={project.unfiled} data-favorite={project.favorite}>
       {/* Unfiled is always first, so it has no star: an empty space keeps the names aligned. */}
@@ -202,7 +213,7 @@ function ProjectItem({
         </span>
       ) : null}
       {!project.unfiled && !renaming ? (
-        <button type="button" className="projects-icon-button" data-testid="projects-rename" aria-label={`Rename ${project.name}`} title="Rename" onClick={() => setRenaming(true)}>
+        <button ref={renameButton} type="button" className="projects-icon-button" data-testid="projects-rename" aria-label={`Rename ${project.name}`} title="Rename" onClick={() => setRenaming(true)}>
           <PencilIcon />
         </button>
       ) : null}
@@ -382,7 +393,11 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   const run = useRunState();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [selected, setSelected] = useState<string | null>(request?.projectId ?? lastOpenedProject() ?? null);
-  const [detail, setDetail] = useState<ProjectDetail | undefined>(undefined);
+  /** The list's last read failed: `projects` is an earlier read's, or none. */
+  const [listUnread, setListUnread] = useState(false);
+  const [detail, setDetail] = useState<NonNullable<ProjectDetail> | undefined>(undefined);
+  /** The chosen project's last read answered none: it is gone, or could not be read (the list says which). */
+  const [missing, setMissing] = useState(false);
   const [addUrl, setAddUrl] = useState<string | null>(request?.addUrl ?? null);
   const [view, setView] = useState<ProjectViewId>(request?.view ?? 'overview');
   const [newName, setNewName] = useState('');
@@ -390,14 +405,24 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   // View state only: never sent to main or kept.
   const [sort, setSort] = useState<ProjectSort>(DEFAULT_PROJECT_SORT);
   const sheet = useRef<HTMLElement>(null);
-  /** The project whose star was just pressed: its star gets focus back once the list (maybe reordered) shows. */
-  const focusStar = useRef<string | null>(null);
+  /** The project whose star or Rename was just used: that button gets focus back once the list (maybe reordered) shows. */
+  const focusItem = useRef<{ readonly projectId: string; readonly testId: string } | null>(null);
+  /** The project shown now, for an answer that arrives after another was chosen. */
+  const shown = useRef(selected);
+  shown.current = selected;
+  useKeptFocus(sheet);
 
   const loadList = useCallback(() => {
     void ipc.projects.list
       .query()
-      .then((answer) => setProjects(answer.projects))
-      .catch(() => setProjects([]));
+      .catch(() => null)
+      .then((answer) => {
+        const unread = answer === null || answer.unread === true;
+        setListUnread(unread);
+        // Not read is not "no projects": the ones shown stay.
+        if (unread) focusItem.current = null;
+        else setProjects(answer.projects);
+      });
   }, []);
   const [generation, setGeneration] = useState(0);
   const reload = useCallback(() => setGeneration((n) => n + 1), []);
@@ -422,11 +447,12 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
     let live = true;
     void ipc.projects.get
       .query({ projectId: selected })
+      .catch(() => null)
       .then((answer) => {
-        if (live) setDetail(answer);
-      })
-      .catch(() => {
-        if (live) setDetail(null);
+        if (!live) return;
+        setMissing(answer === null);
+        // Not read again: this project's earlier answer stays, never another's.
+        setDetail((current) => answer ?? (current?.project.id === selected ? current : undefined));
       });
     return () => {
       live = false;
@@ -459,10 +485,12 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   };
   const create = async (event: FormEvent) => {
     event.preventDefault();
+    const from = shown.current;
     const answer = await ipc.projects.create.mutate({ name: newName }).catch(() => null);
     if (answer?.status === 'created') {
-      setNewName('');
-      setSelected(answer.project.id);
+      // What was typed, or chosen, meanwhile stays.
+      setNewName((current) => (current === newName ? '' : current));
+      if (shown.current === from) setSelected(answer.project.id);
       setStatus(`Created ${answer.project.name}.`);
       notifyProjectsChanged();
       reload();
@@ -472,39 +500,51 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
     const answer = await ipc.projects.rename.mutate({ projectId, name }).catch(() => null);
     const problem = refusalText(answer);
     setStatus(problem ?? 'Renamed.');
+    if (problem === null) focusItem.current = { projectId, testId: 'projects-rename' };
     notifyProjectsChanged();
     reload();
     return problem === null;
   };
   const addHere = async (projectId: string) => {
     if (addUrl === null) return;
+    const from = shown.current;
     const answer = await ipc.projects.addPage.mutate({ projectId, url: addUrl }).catch(() => null);
     setStatus(addPageText(answer));
     notifyProjectsChanged();
     if (answer?.status === 'added') {
-      setAddUrl(null);
-      setSelected(projectId);
+      setAddUrl((current) => (current === addUrl ? null : current));
+      if (shown.current === from) setSelected(projectId);
     }
     reload();
   };
   useEffect(() => {
-    const projectId = focusStar.current;
-    if (projectId === null || projects === null) return;
-    focusStar.current = null;
+    if (focusItem.current === null || projects === null) return;
+    const { projectId, testId } = focusItem.current;
+    focusItem.current = null;
     const item = [...(sheet.current?.querySelectorAll<HTMLElement>('[data-testid="projects-item"]') ?? [])].find((element) => element.dataset.project === projectId);
-    item?.querySelector<HTMLElement>('[data-testid="projects-star"]')?.focus();
+    item?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
   }, [projects]);
   const favorite = async (projectId: string, next: boolean) => {
-    focusStar.current = projectId;
+    focusItem.current = { projectId, testId: 'projects-star' };
     setStatus(favoriteText(await projectsActions.setFavorite(projectId, next), next));
     reload();
   };
+  const choose = (projectId: string) => {
+    // A line about one project does not stay over another.
+    if (projectId !== selected) setStatus('');
+    setSelected(projectId);
+  };
+  /** Says a line about `project`: by its name once another one is shown. */
+  const sayOf = (project: ProjectSummary) => (text: string) => setStatus(shown.current === project.id || text === '' ? text : `${project.name}: ${text}`);
   const openUrl = (url: string) => {
     onClose();
     void actions.navigate(url);
   };
 
   const running = run !== null && runActive(run.state);
+  /** The chosen project is not in a list that was read: it is gone. */
+  const gone = missing && !listUnread && projects !== null && !projects.some((project) => project.id === selected);
+  const detailNote = !missing || (projects === null && !listUnread) ? null : gone ? PROJECTS_UNREAD_TEXT.gone : detail ? PROJECTS_UNREAD_TEXT.projectOld : PROJECTS_UNREAD_TEXT.project;
   return (
     <section ref={sheet} tabIndex={-1} className="projects-sheet" data-testid="projects-view" data-running={running ? 'true' : undefined} aria-labelledby="projects-title" onKeyDown={onKeyDown}>
       <div className="projects">
@@ -539,6 +579,11 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
                 ))}
               </select>
             </label>
+            {listUnread ? (
+              <p className="projects-empty" data-testid="projects-list-unread">
+                {projects === null ? PROJECTS_UNREAD_TEXT.list : PROJECTS_UNREAD_TEXT.listOld}
+              </p>
+            ) : null}
             <ul className="projects-items">
               {listedProjects(projects ?? [], sort).map((project) => (
                 <ProjectItem
@@ -546,7 +591,7 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
                   project={project}
                   selected={project.id === selected}
                   addUrl={addUrl}
-                  onSelect={() => setSelected(project.id)}
+                  onSelect={() => choose(project.id)}
                   onRename={(name) => rename(project.id, name)}
                   onAddHere={() => void addHere(project.id)}
                   onFavorite={(next) => void favorite(project.id, next)}
@@ -562,7 +607,12 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
             </form>
           </nav>
           <div className="projects-main">
-            {detail ? (
+            {detailNote !== null ? (
+              <p className="projects-empty" data-testid="projects-detail-unread">
+                {detailNote}
+              </p>
+            ) : null}
+            {detail && !gone ? (
               <ProjectView
                 key={detail.project.id}
                 detail={detail}
@@ -575,15 +625,17 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
                   // "Capture project now" no longer offers it.
                   if (lastOpenedProject() === detail.project.id) setLastOpenedProject(undefined);
                   notifyProjectsChanged();
-                  setSelected(null);
-                  setDetail(undefined);
+                  setProjects((current) => current?.filter((project) => project.id !== detail.project.id) ?? null);
+                  // Another project was chosen meanwhile: it stays.
+                  if (shown.current === detail.project.id) {
+                    setSelected(null);
+                    setDetail(undefined);
+                  }
                   reload();
                 }}
                 onOpenUrl={openUrl}
-                say={setStatus}
+                say={sayOf(detail.project)}
               />
-            ) : detail === null ? (
-              <p className="projects-empty">That project no longer exists.</p>
             ) : null}
           </div>
         </div>

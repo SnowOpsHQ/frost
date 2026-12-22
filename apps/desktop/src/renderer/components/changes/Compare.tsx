@@ -4,6 +4,7 @@ import { rankingsActions } from '../../ipc';
 import { rankCheckShown } from '../../projects-view';
 import { compareFeatureRows, compareProblem, compareSideLabel, compareViewRows, defaultComparePicks, formatWhenRange, inTimeOrder, movementCounts, noReadingsText, rankingsRefusalText, readingDateOptions, searchSummary } from '../../rankings-view';
 import { Chip, ChipGroup } from '../Chips';
+import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
 
 // A project's Compare view (Phase 10 Task 6; acceptance `rankings.feature.md`, The views): two readings
@@ -62,7 +63,7 @@ function SearchSelect({ side, label, searches, searchKey, onSearch }: { readonly
   return (
     <label className="projects-field compare-search">
       <span>{label}</span>
-      <select className="projects-select" data-testid={`compare-search-${side}`} value={searchKey ?? ''} disabled={searches.length === 0} onChange={(event) => onSearch(event.target.value)}>
+      <select className="projects-select" data-testid={`compare-search-${side}`} value={searchKey ?? ''} aria-disabled={searches.length === 0 || undefined} onChange={(event) => onSearch(event.target.value)}>
         {searches.map((row) => (
           <option key={row.searchKey} value={row.searchKey}>
             {searchSummary(row.params)}
@@ -77,7 +78,7 @@ function DateSelect({ side, label, dates, readingId, onDate }: { readonly side: 
   return (
     <label className="projects-field compare-date">
       <span>{label}</span>
-      <select className="projects-select" data-testid={`compare-date-${side}`} value={readingId ?? ''} disabled={!dates.dates || dates.dates.length === 0} onChange={(event) => onDate(event.target.value)}>
+      <select className="projects-select" data-testid={`compare-date-${side}`} value={readingId ?? ''} aria-disabled={!dates.dates || dates.dates.length === 0 || undefined} onChange={(event) => onDate(event.target.value)}>
         {(dates.dates ?? []).length === 0 ? <option value="">{dates.dates === undefined ? 'Reading…' : (dates.problem ?? RANK_VIEW_TEXT.compareNoDates)}</option> : null}
         {readingDateOptions(dates.dates ?? []).map((option) => (
           <option key={option.value} value={option.value}>
@@ -348,9 +349,9 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
           <h4 className="rankings-series-title" id={`${id}-other`}>
             {RANK_VIEW_TEXT.compareOther}
           </h4>
-          <button type="button" className="projects-link-button" data-testid="compare-mode" disabled={(searches ?? []).length < 2} onClick={switchMode}>
+          <WaitButton type="button" className="projects-link-button" data-testid="compare-mode" waiting={(searches ?? []).length < 2} onClick={switchMode}>
             {two ? RANK_VIEW_TEXT.compareOneSearch : RANK_VIEW_TEXT.compareDifferentSearch}
-          </button>
+          </WaitButton>
         </div>
         <SearchSelect side="a" label={two ? names.first : 'Search'} searches={searches ?? []} searchKey={searchA} onSearch={(key) => choose('a', key)} />
         <DateSelect side="a" label={two ? names.firstReading : names.before} dates={datesA} readingId={pickA} onDate={(readingId) => chooseDate('a', readingId)} />
@@ -359,9 +360,9 @@ export function Compare({ projectId, refreshKey }: { readonly projectId: string;
         <DatesProblem side="a" dates={datesA} />
         {shared ? null : <DatesProblem side="b" dates={datesB} />}
         <div className="compare-actions">
-          <button type="button" className="panel-button panel-button-primary" data-testid="compare-run" disabled={problem !== null || comparing} onClick={() => void compare()}>
+          <WaitButton type="button" className="panel-button panel-button-primary" data-testid="compare-run" waiting={problem !== null || comparing} onClick={() => void compare()}>
             <span>Compare</span>
-          </button>
+          </WaitButton>
           {problem !== null && searches && searches.length > 0 ? <p className="projects-note">{problem}</p> : null}
         </div>
       </section>

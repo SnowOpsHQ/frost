@@ -166,7 +166,7 @@ describe('projects view', () => {
     expect(lastCaptureText(null)).toBe(PROJECT_OVERVIEW_TEXT.notYet);
     expect(lastCaptureText(Date.UTC(2026, 0, 2, 12, 4))).toMatch(/2026/);
     expect(changeCountText(null, false)).toBe('');
-    expect(changeCountText(null, true)).toBe('First version');
+    expect(changeCountText(null, true)).toBe('No earlier version');
     expect(changeCountText(0, true)).toBe('No changes');
     expect(changeCountText(1, true)).toBe('1 change');
     expect(changeCountText(4, true)).toBe('4 changes');

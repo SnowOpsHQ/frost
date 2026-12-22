@@ -101,7 +101,7 @@ test('overview-says-what-it-holds', async () => {
   // A page never captured says so; it is not a zero change count.
   expect(all('projects-page-last')[1]!.textContent).toBe(PROJECT_OVERVIEW_TEXT.notYet);
   expect(all('projects-page-changes').map((text) => text.textContent)).toEqual(['2 changes']);
-  expect($('projects-query-changes')!.textContent).toBe('First version');
+  expect($('projects-query-changes')!.textContent).toBe('No earlier version');
   expect([...all('projects-page-versions'), $('projects-query-versions')!].map((cell) => cell.textContent)).toEqual(['3 versions', '0 versions', '1 version']);
   expect(all('projects-tag').map((tag) => tag.textContent)).toEqual(['home']);
   // The run bar says what the next run visits, and what it means for the tab.
@@ -115,7 +115,7 @@ test('overview-of-an-empty-project', async () => {
   expect($('projects-overview')!.textContent).toContain(PROJECT_OVERVIEW_TEXT.empty);
   expect($('projects-figure-captured')!.querySelector('dd')!.textContent).toBe(PROJECT_OVERVIEW_TEXT.never);
   expect($('projects-plan')!.textContent).toBe(`${PROJECT_OVERVIEW_TEXT.nextCapture} ${PROJECT_OVERVIEW_TEXT.nothingToCapture}`);
-  expect($<HTMLButtonElement>('projects-capture')!.disabled).toBe(true);
+  expect($('projects-capture')!.getAttribute('aria-disabled')).toBe('true');
 });
 
 test('add-forms-open-one-at-a-time', async () => {
@@ -158,7 +158,7 @@ test('settings-subdomains-switch-saves-at-once', async () => {
   expect(fakes.setSite).toHaveBeenCalledWith(P1, 'example.com', false);
   expect($('projects-site-subdomains')!.getAttribute('aria-checked')).toBe('false');
   expect($<HTMLInputElement>('projects-site-input')!.value).toBe('other.com');
-  expect($<HTMLButtonElement>('projects-site-save')!.disabled).toBe(false);
+  expect($('projects-site-save')!.getAttribute('aria-disabled')).toBeNull();
 });
 
 test('settings-hold-retention-and-delete', async () => {
@@ -171,7 +171,7 @@ test('settings-hold-retention-and-delete', async () => {
   await click('projects-view-settings');
   expect($('retention-usage-summary')!.textContent).toBe('1 capture, 1.0 kB. The database is in memory this session.');
   // Save waits for a change; purge and compact open under the usage.
-  expect($<HTMLButtonElement>('retention-save')!.disabled).toBe(true);
+  expect($('retention-save')!.getAttribute('aria-disabled')).toBe('true');
   expect($('retention-purge')).toBeNull();
   await click('retention-open');
   expect($('retention-open')!.getAttribute('aria-expanded')).toBe('true');

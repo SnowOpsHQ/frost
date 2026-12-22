@@ -9518,7 +9518,7 @@ input {
   transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.projects-small-button:hover:where(:not(:disabled)) {
+.projects-small-button:hover:where(:not([aria-disabled='true'])) {
   box-shadow:
     inset 0 0 0 var(--h-chip) var(--bg-hover),
     var(--e-raised);
@@ -9534,15 +9534,16 @@ input {
   color: var(--danger-ink);
 }
 
-/* Disabled: the token sheet's disabled control, --text-faint on --bg-subtle with no shadow (it faded). */
-.projects-small-button:disabled {
+/* Nothing to press, or its call runs (aria-disabled: it stays focusable): the token sheet's disabled
+   control, --text-faint on --bg-subtle with no shadow (it faded). */
+.projects-small-button[aria-disabled='true'] {
   background: var(--bg-subtle);
   box-shadow: none;
   color: var(--text-faint);
   cursor: default;
 }
 
-.projects-small-button:disabled .icon {
+.projects-small-button[aria-disabled='true'] .icon {
   color: currentColor;
 }
 
@@ -9662,20 +9663,20 @@ input {
   color: var(--accent);
 }
 
-/* During a capture run (disabled; the run's band says why): the disabled ink and no
+/* During a capture run (aria-disabled; the run's band says why): the disabled ink and no
    hover tint (after the hover, at its weight); GrayText under forced colours. */
-.projects-entry-open:disabled,
-.projects-entry-open:disabled .projects-entry-label {
+.projects-entry-open[aria-disabled='true'],
+.projects-entry-open[aria-disabled='true'] .projects-entry-label {
   color: color-mix(in srgb, var(--text-faint) 50%, transparent);
 }
 
-.projects-entry-open:disabled {
+.projects-entry-open[aria-disabled='true'] {
   cursor: default;
 }
 
 @media (forced-colors: active) {
-  .projects-entry-open:disabled,
-  .projects-entry-open:disabled .projects-entry-label {
+  .projects-entry-open[aria-disabled='true'],
+  .projects-entry-open[aria-disabled='true'] .projects-entry-label {
     border-color: GrayText;
     color: GrayText;
   }
@@ -9864,7 +9865,7 @@ input {
     border-color: Highlight;
   }
 
-  .projects-small-button:disabled {
+  .projects-small-button[aria-disabled='true'] {
     border-color: GrayText;
     color: GrayText;
   }

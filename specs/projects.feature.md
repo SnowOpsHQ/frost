@@ -280,6 +280,9 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   service read when the page is a result page; a query's has its own, so a desktop and a mobile query
   of one URL are told apart): `null` for a first version.
 - `forPage(url)` lists the live projects holding the page.
+- `list` and `forPage` answer `unread` beside their empty list when the store could not be read, so nobody
+  takes it for "no projects" (`purgeLog` and `history.list` likewise). `get` answers `null` for both; the
+  sheet tells them apart by the list.
 
 ## Deleting a project
 1. Unfiled is `unfiled`; a project whose run is under way is `running`.
@@ -487,7 +490,19 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 - Every refusal of these (`setFavorite`, `setSite`, `addCompetitor`, `removeCompetitor`, `setTags`,
   `addSearches`) shows its `PROJECT_REFUSAL_MESSAGES` text in the sheet's status line; an IPC failure
   says "Something went wrong. Try again.".
+- **Focus stays in the sheet (surface polish).** A control whose call runs, or that has nothing to do, is
+  `aria-disabled` and stays focusable (`WaitButton`); "disabled" above means that. When a focused control
+  goes (Remove, a form that closes), focus goes to the one nearest to it, the same control of the next
+  entry first, else to the sheet (`useKeptFocus`). So Esc always closes the sheet.
+- **What was not read is said.** A list or project the store could not give says `PROJECTS_UNREAD_TEXT`
+  (`projects-list-unread`, `projects-detail-unread`), not "no projects". An entry with versions and no
+  known time says `PROJECT_OVERVIEW_TEXT.notKnown`, and a newest version with nothing before it to compare
+  with "No earlier version" ("Changes not known" when there are others).
+- **Late answers.** An answer that comes after another project was chosen is said with its project's name
+  in front, and never changes which project is shown or what is being typed.
 
+- **Scenario: projects-focus-stays-in-the-sheet**, **projects-unread-is-not-none**, **projects-late-answers**
+  — the three rules above, control by control. (`renderer/__tests__/projects-sheet-focus.test.ts`)
 - **Scenario: overview-says-what-it-holds** — the figures, the one table (pages, then searches) with each
   one's last capture, version count and tags, a page never captured reading "Not yet" with 0 versions,
   and the project list's counts. (`renderer/__tests__/project-overview.test.ts`)

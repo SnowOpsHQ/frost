@@ -21,6 +21,7 @@ import { auditMark, auditTime, auditWords } from '../audit-summary-view';
 import { browserPolishPaletteSources } from '../browser-polish-palette';
 import { dayLabel, groupByDay, monogram, visitAddress, visitLabel, visitTime } from '../history-view';
 import { useHistoryListing } from '../hooks/useHistoryView';
+import { useKeptFocus } from '../hooks/useKeptFocus';
 import { CloseIcon, SearchIcon } from '../icons';
 import { actions } from '../ipc';
 import { registerPaletteActions } from '../palette/registry';
@@ -28,6 +29,7 @@ import { isolatedTooltip } from '../seo-view';
 import { openProjects } from './changes/projects-sheet';
 import { Chip, ChipGroup } from './Chips';
 import { StatusMark } from './StatusMark';
+import { WaitButton } from './WaitButton';
 import '../history.css';
 
 // The History view (spec `browser-polish.spec.ts`; acceptance `browser-polish.feature.md`, History
@@ -184,12 +186,14 @@ function VisitDetails({ visit, now, onOpen, onRemove }: { readonly visit: Histor
 export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLElement>(null);
+  useKeptFocus(sheet);
   const clearButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState('');
   /** The search as listed: the typed text once typing settles. */
   const [searched, setSearched] = useState('');
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [projects, setProjects] = useState<readonly ProjectSummary[]>([]);
+  const [projects, setProjects] = useState<readonly ProjectSummary[] | null>([]);
   const [range, setRange] = useState<HistoryClearRange>(HISTORY_CLEAR_RANGES[0].id);
   const [clearing, setClearing] = useState(false);
   /** The visit last chosen; the newest listed one while it is not in the list. */
@@ -215,6 +219,9 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   }, [query]);
 
   const chosen = listing.visits.find((visit) => visit.url === chosenUrl) ?? listing.visits[0];
+  /** What is listed and chosen now, for an answer that arrives later. */
+  const shown = useRef({ visits: listing.visits, chosen });
+  shown.current = { visits: listing.visits, chosen };
   const optionsOf = () => [...(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
   useEffect(() => {
     if (!refocus.current) return;
@@ -237,9 +244,13 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   const removeVisit = (visit: HistoryVisitAnswer) => {
     void actions.removeVisit(visit.url).then((removed) => {
       if (!removed) return;
-      const at = listing.visits.findIndex((listed) => listed.url === visit.url);
-      setChosenUrl((listing.visits[at + 1] ?? listing.visits[at - 1])?.url ?? null);
-      refocus.current = true;
+      // Another visit was chosen meanwhile: the choice, and focus, stay.
+      if (shown.current.chosen?.url === visit.url) {
+        const { visits } = shown.current;
+        const at = visits.findIndex((listed) => listed.url === visit.url);
+        setChosenUrl((visits[at + 1] ?? visits[at - 1])?.url ?? null);
+        refocus.current = true;
+      }
       drop(visit.url);
     });
   };
@@ -281,7 +292,7 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   const filtered = listing.query.trim() !== '' || listing.projectId !== null;
   const empty = !listing.loading && listing.visits.length === 0;
   return (
-    <section className="history-sheet" data-testid="history-view" aria-labelledby="history-title" onKeyDown={onKeyDown}>
+    <section ref={sheet} tabIndex={-1} className="history-sheet" data-testid="history-view" aria-labelledby="history-title" onKeyDown={onKeyDown}>
       <div className="history">
         <header className="history-header">
           <h1 className="history-title" id="history-title">
@@ -308,7 +319,11 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
           </button>
         </header>
         <div className="history-tools">
-          {projects.length <= HISTORY_PROJECT_CHIPS_MAX ? (
+          {projects === null ? (
+            <p className="history-tool" data-testid="history-project-unread">
+              {HISTORY_VIEW_TEXT.projectFailed}
+            </p>
+          ) : projects.length <= HISTORY_PROJECT_CHIPS_MAX ? (
             <div data-testid="history-project">
               <ChipGroup label={HISTORY_PROJECT_FILTER_LABEL}>
                 <Chip pressed={projectId === null} onClick={() => setProjectId(null)}>
@@ -375,7 +390,7 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
           <div className="history-list" data-testid="history-list" aria-busy={listing.loading}>
             {empty ? (
               <p className="history-empty" data-testid="history-empty">
-                {filtered ? HISTORY_NO_MATCHES : HISTORY_EMPTY_MESSAGE}
+                {listing.unread ? HISTORY_VIEW_TEXT.unread : filtered ? HISTORY_NO_MATCHES : HISTORY_EMPTY_MESSAGE}
               </p>
             ) : null}
             {chosen ? (
@@ -392,10 +407,15 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
                 ))}
               </div>
             ) : null}
+            {listing.unread && !empty ? (
+              <p className="history-empty" role="status" data-testid="history-more-unread">
+                {HISTORY_VIEW_TEXT.moreUnread}
+              </p>
+            ) : null}
             {listing.next ? (
-              <button type="button" className="history-more" data-testid="history-more" disabled={listing.loading} onClick={more}>
+              <WaitButton type="button" className="history-more" data-testid="history-more" waiting={listing.loading} onClick={more}>
                 Show more
-              </button>
+              </WaitButton>
             ) : null}
           </div>
           {chosen ? <VisitDetails visit={chosen} now={now} onOpen={openVisit} onRemove={removeVisit} /> : null}

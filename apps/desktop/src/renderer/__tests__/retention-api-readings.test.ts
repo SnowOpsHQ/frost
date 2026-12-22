@@ -53,9 +53,9 @@ test('api-only-purge-counts-show-readings', async () => {
   await render({ status: 'ok', policy: { mode: 'days', value: 30 }, counts: { captures: 0, versions: 0, diffs: 0, screenshots: 0, readings: 2 }, bytes: 1_500 });
   expect(host.textContent).toContain('0 screenshots and 2 API readings');
   expect(host.textContent).not.toContain('would remove nothing');
-  expect(purgeButton().disabled).toBe(false);
+  expect(purgeButton().getAttribute('aria-disabled')).toBeNull();
   // Truly nothing: disabled, as before.
   await render({ status: 'ok', policy: { mode: 'days', value: 30 }, counts: { captures: 0, versions: 0, diffs: 0, screenshots: 0 }, bytes: 0 });
   expect(host.textContent).toContain('Purging now would remove nothing.');
-  expect(purgeButton().disabled).toBe(true);
+  expect(purgeButton().getAttribute('aria-disabled')).toBe('true');
 });

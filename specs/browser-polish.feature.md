@@ -66,17 +66,23 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   click opens it here; Mod+Enter, Mod+click or a middle click opens it in a new background tab. The newest
   listed visit is chosen until another is, and again when the chosen one is no longer listed. A row shows
   the title, the address, the change count, the time, and the page's last audit in a mark with words
-  ("3 to fix", "Nothing to fix", as every surface says it: `audit-summary.feature.md`); a page never audited shows nothing there.
+  ("3 to fix", "Nothing to fix", as every surface says it: `audit-summary.feature.md`); a page never
+  audited shows nothing there. In a narrow sheet these two go on a line under the address.
+  (`history-hides-nothing-when-narrow`)
 - The details (`history-details`) show the full address, the last visit (day and time), the projects that
   hold the page (`projects.forPage`, asked for the chosen visit; "Not in a project"; a failed read says so),
-  the saved versions with the changes between them (`versionCount`, `changeCount`; "None yet") and, only
+  the saved versions with the changes between them (`versionCount`, `changeCount`; "None": what is stored now) and, only
   when there is one, the last audit with its time. Named buttons: **Open in a new tab** (background),
   **Open here**, **Add to a project…** (the Projects sheet asks which) and **Delete from history**.
   Rows and details render inert: React text, bidi-isolated, no links, no favicons.
   (e2e `history-lists-searches-deletes-clears`, `history-view-chooses-and-acts` in
   `renderer/__tests__/history-sheet.test.ts`)
 - After a delete the visit that took the deleted one's place is chosen and focused (the search when none
-  is left).
+  is left). If another visit was chosen while main deleted it, the choice and focus stay there.
+  (`history-late-delete-keeps-the-choice`)
+- What could not be read is said, never shown as empty: the visits (`HISTORY_VIEW_TEXT.unread`), the next
+  page (`moreUnread`, with "Show more" still there to try again) and the projects to filter by
+  (`projectFailed`). (`history-unread-is-not-empty`)
 - "Clear history…" (`history-clear-open`) shows the two ways to clear, and Esc there hides them again: a
   range ("Clear history from", then Clear) and "Clear all history". Both ask in main, worded as before.
 - With at most `HISTORY_PROJECT_CHIPS_MAX` projects the project filter is a row of chips, else a select.

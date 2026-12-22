@@ -185,7 +185,7 @@ test('projects-capture-now', async () => {
   await expect(activeTab()).toHaveAttribute('title', 'alpha guide');
   // Each page shows its capture.
   await expect(pages().first()).toHaveAttribute('data-captured', 'true');
-  await expect(pages().first().getByTestId('projects-page-changes')).toHaveText('First version');
+  await expect(pages().first().getByTestId('projects-page-changes')).toHaveText('No earlier version');
   await expect(pages().nth(1)).toHaveAttribute('data-captured', 'true');
   await page.getByTestId('projects-close').click();
   await expect(sheet()).toHaveCount(0);

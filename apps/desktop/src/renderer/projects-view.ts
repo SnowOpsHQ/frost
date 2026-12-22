@@ -159,8 +159,9 @@ export function pageUrlFromInput(text: string): string | null {
 }
 
 /** When a page or saved search was last captured into the project ("Last captured" heads the column). */
-export function lastCaptureText(lastCapturedAt: number | null): string {
-  return lastCapturedAt === null ? PROJECT_OVERVIEW_TEXT.notYet : new Date(lastCapturedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export function lastCaptureText(lastCapturedAt: number | null, versionCount = 0): string {
+  if (lastCapturedAt === null) return versionCount > 0 ? PROJECT_OVERVIEW_TEXT.notKnown : PROJECT_OVERVIEW_TEXT.notYet;
+  return new Date(lastCapturedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** What a project holds, in the list: "2 pages, 1 search"; Unfiled says what it is, then what it holds, if anything. */
@@ -190,10 +191,13 @@ export function capturePlanText(pages: number, searches: number, most: number = 
   return total > most ? `${plan} (the first ${most} of ${total}: a run visits at most ${most})` : plan;
 }
 
-/** The latest version's change count in words (`null`: a first version, or never captured). */
-export function changeCountText(changeCount: number | null, captured: boolean): string {
+/**
+ * The latest version's change count in words. `null`: never captured, or no earlier version is stored to
+ * compare it with (it may have been purged, so never "first"); with several stored, their changes are not known.
+ */
+export function changeCountText(changeCount: number | null, captured: boolean, versionCount = 1): string {
   if (!captured) return '';
-  if (changeCount === null) return 'First version';
+  if (changeCount === null) return versionCount > 1 ? 'Changes not known' : 'No earlier version';
   if (changeCount === 0) return 'No changes';
   return changeCount === 1 ? '1 change' : `${changeCount} changes`;
 }
