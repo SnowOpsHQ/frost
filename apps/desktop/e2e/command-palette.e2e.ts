@@ -411,13 +411,20 @@ test('palette-open-in-asks-first-and-opens', async () => {
     await expect(page.getByTestId('command-palette-status')).toHaveText('Opened search.google.com in a background tab');
     expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as unknown, OPEN_IN_CONSENT_STORAGE_KEY)).toEqual(['search.google.com']);
 
-    // The same host again: no question.
+    // The same host again, and the address still carries a query: asked again, with its warning.
     await press('chrome', 'K', ['mod']);
     await input().fill('rich results');
     await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-note')).toHaveText(OPEN_IN_QUERY_NOTE);
+    expect(await tools.seen()).toEqual([expected]);
+    await page.keyboard.press('Escape');
+    // Without a query the remembered answer stands: no question.
+    await inPage("history.replaceState(null, '', '/article'); 0");
+    await expect(page.getByTestId('command-palette-preview-detail')).not.toContainText('query string');
+    await input().press('Enter');
     await expect(palette()).toHaveCount(0);
     await expect(strip()).toHaveCount(3);
-    await expect.poll(async () => (await tools.seen()).length).toBe(2);
+    await expect.poll(tools.seen).toEqual([expected, `https://search.google.com/test/rich-results?url=${encodeURIComponent(`http://${PUBLIC_HOST}/article`)}`]);
   } finally {
     await tools.stop();
     await app.evaluate(({ session }, partition) => session.fromPartition(partition).protocol.unhandle('http'), BROWSE_PARTITION);

@@ -334,8 +334,8 @@ named test.
   private address (served in the test by a browse-session protocol handler), the "Open in" row names
   its host; running it asks first (with the query note for a URL with a query); Back sends nothing;
   confirming opens one background tab whose request is the expected `https:` URL (requests to the
-  tool's host are cancelled in the test), the active tab staying active; the same host is not asked
-  again. The site's robots.txt opens on the page's own origin.
+  tool's host are cancelled in the test), the active tab staying active; the same host is asked
+  again while the address carries a query, and not for one without. The site's robots.txt opens on the page's own origin.
 - **Scenario: palette-open-in-refuses-a-private-page** — a public-looking name that resolved to a
   loopback address: confirming opens nothing and the status line says why.
 - **Scenario: palette-selection-survives-list-changes** — with "Zoom in" selected, the page's
