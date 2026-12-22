@@ -634,8 +634,8 @@ test('page-text-is-inert-in-new-panels', async () => {
   await expect(page.getByTestId('seo-social-card-title')).toHaveText('<img src=x onerror=top.__pwned=5> card');
   await expect(page.getByTestId('seo-social-twitter-card')).toHaveText('<b>bold</b>');
   // A javascript: image URL is text, with no way to open it.
-  await expect(page.getByTestId('seo-social-image-url')).toHaveText('javascript:top.__pwned=7');
-  await expect(page.getByTestId('seo-social-image').getByTestId('seo-open-url')).toBeDisabled();
+  await expect(page.getByTestId('seo-social-warning-url')).toHaveText('javascript:top.__pwned=7');
+  await expect(page.getByTestId('seo-social-warning').getByTestId('seo-open-url')).toBeDisabled();
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
 });
 
