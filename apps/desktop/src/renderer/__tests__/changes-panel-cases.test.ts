@@ -359,6 +359,14 @@ test('changes-counts-of-what-is-listed', async () => {
   await press(point('before'));
   await press(version(`v${many - 2}`));
   expect(one('changes-between')!.textContent).toBe('1 version between these two is not compared.');
+  // A version without a summary, its parent not listed: gone only when all there is is listed.
+  const orphan = (over: object) => ({ versions: versions(many).map((entry, i) => (i === 0 ? { ...entry, parentVersionId: 'gone', summary: null } : entry)), next: null, ...over }) as HistoryAnswer;
+  for (const [i, [over, said]] of ([[{ next: NEXT }, 'What changed could not be read'], [{ skipped: true }, 'What changed could not be read'], [{}, 'Earlier versions removed']] as const).entries()) {
+    await panel(`${PAGE}/orphan-${i}`);
+    await answer(orphan(over));
+    if (one('changes-version-summary') === null) await press(point('after'));
+    expect(one('changes-version-summary')!.textContent).toBe(said);
+  }
   // One could not be read back: it may be any of them.
   await panel(`${PAGE}/skipped`);
   await answer({ versions: [...versions(many), ...versions(1, 'phone')], next: null, skipped: true });

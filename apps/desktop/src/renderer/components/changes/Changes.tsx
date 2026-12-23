@@ -245,7 +245,7 @@ function VersionList({ versions, inPart, skipped, label, selected, onSelect, chi
                   </span>
                 </span>
                 <span className="changes-version-summary" data-testid="changes-version-summary" data-first={version.parentVersionId === null}>
-                  {versionSummaryText(version, listedIds.has(version.parentVersionId ?? ''))}
+                  {versionSummaryText(version, inPart || listedIds.has(version.parentVersionId ?? ''))}
                 </span>
               </button>
             </li>

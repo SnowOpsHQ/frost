@@ -209,14 +209,14 @@ export function summaryText(summary: DiffSummary): string {
   return parts.length === 0 ? 'No visible changes' : parts.join(' · ');
 }
 
-/** A version's summary against its parent (`parentListed`: that version is in the list, so it was not removed). */
-export function versionSummaryText(version: Pick<HistoryVersion, 'parentVersionId' | 'summary' | 'partial' | 'summaryUnreadable'>, parentListed = false): string {
+/** A version's summary against its parent (`parentKept`: that version is in the list, or may only not be listed, so it is not said to be removed). */
+export function versionSummaryText(version: Pick<HistoryVersion, 'parentVersionId' | 'summary' | 'partial' | 'summaryUnreadable'>, parentKept = false): string {
   if (version.summary !== null) {
     if (!version.partial) return summaryText(version.summary);
     return DIFF_REGIONS.some((region) => regionCount(version.summary![region]) > 0) ? `${summaryText(version.summary)} in what was read` : 'No change found in what was read';
   }
   if (version.parentVersionId === null) return 'First capture';
-  return version.summaryUnreadable || parentListed ? 'What changed could not be read' : 'Earlier versions removed';
+  return version.summaryUnreadable || parentKept ? 'What changed could not be read' : 'Earlier versions removed';
 }
 
 export interface RegionGroup {

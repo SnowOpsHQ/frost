@@ -86,7 +86,7 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
   its summary against its parent (`versionSummaryText`):
   - "First capture" when it has no parent;
   - "What changed could not be read" when its stored diff does not read back, or is missing while its
-    parent is listed;
+    parent is listed, or may be (more pages to read, or a version not read back);
   - "Earlier versions removed" when it has a parent but no summary (the parent or the diff was
     purged);
   - otherwise each region with changes, in `DIFF_REGIONS` order, `DIFF_REGION_LABELS` and its count
@@ -171,7 +171,7 @@ text. No inline `style` attribute anywhere (strict CSP).
   lane's newest version; a `null` or default profile is "Default", a quick profile its label, another
   its summary; search parameters follow the profile.
 - **Scenario: version-summary-text** — "First capture", "Earlier versions removed", region counts in
-  `DIFF_REGIONS` order with their labels, "No visible changes".
+  `DIFF_REGIONS` order with their labels, "No visible changes"; never "removed" of a parent that may only not be listed.
 - **Scenario: regions-group-in-order** — changes given out of order group by region in
   `DIFF_REGIONS` order, keeping their order within a region; `unchangedRegions` lists the rest.
 - **Scenario: change-kind-labels** — every `CHANGE_KINDS` entry has a label; capture counts are
@@ -208,7 +208,7 @@ text. No inline `style` attribute anywhere (strict CSP).
   neither announced nor counted here.
 - **Scenario: changes-counts-of-what-is-listed** — with more pages to read, or a version not read back: the versions'
   set size is -1, the badges, "older" and the saved versions read `N+`, and the versions between are "at least" as
-  many where one was skipped; a history listed whole has its exact counts. A closed gallery whose every screenshot
+  many where one was skipped, and no parent is said to be removed; a history listed whole has its exact counts. A closed gallery whose every screenshot
   was skipped reads "Screenshots · 0+".
 - **Scenario: changes-list-built-when-opened** — no version is drawn before a point is opened; of 110, 50 are,
   and the keys and "older" reach the rest without losing the focus.
