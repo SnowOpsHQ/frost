@@ -17,7 +17,7 @@ const node = (key: number, changes: Partial<SchemaEntity> = {}, held: SchemaEnti
 });
 const block = (index: number, status: SchemaBlock['status'] = 'valid'): SchemaBlock => ({ index, text: '', length: 0, status, error: null, entities: [], droppedKeys: 0, overLimit: false });
 const issue = (changes: Partial<SchemaIssue>): SchemaIssue => ({ ruleId: 'schema-recommended-missing', severity: 'info', entity: null, block: null, subject: '', detail: '', ...changes });
-const report = (changes: Partial<SchemaReport>): SchemaReport => ({ blocks: [], blockTotal: 0, entities: [], entityCount: 0, markup: { microdata: { read: 0, total: 0 }, rdfa: { read: 0, total: 0 } }, issues: [], partial: false, ...changes });
+const report = (changes: Partial<SchemaReport>): SchemaReport => ({ blocks: [], blockTotal: 0, entities: [], entityCount: 0, markup: { microdata: { read: 0, total: 0 }, rdfa: { read: 0, total: 0 } }, issues: [], partial: false, whole: true, ...changes });
 type Keys = readonly (number | Keys)[];
 const keys = (nodes: readonly OutlineNode[]): Keys => nodes.flatMap((one) => (one.children.length > 0 ? [one.entity.key, keys(one.children)] : [one.entity.key]));
 

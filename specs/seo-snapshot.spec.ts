@@ -172,9 +172,11 @@ const schemaName = z.string().max(L.maxSchemaNameChars);
 /**
  * A property of a markup item: its name as written (one `itemprop` / `property` token) with a text
  * value (`maxSchemaValueChars`), or with a nested item (`item`: that item's index in the same list).
+ * `truncated`: the value was not read to its end (the page's budget for markup text, or an element with
+ * nothing read of it), so what it says is not known.
  */
 export const MarkupPropertySchema = z.union([
-  z.strictObject({ name: schemaName.min(1), value: z.string().max(L.maxSchemaValueChars) }),
+  z.strictObject({ name: schemaName.min(1), value: z.string().max(L.maxSchemaValueChars), truncated: z.literal(true).optional() }),
   z.strictObject({ name: schemaName.min(1), item: z.int().nonnegative().max(L.maxMarkupItems - 1) }),
 ]);
 
@@ -184,7 +186,9 @@ export const MarkupPropertySchema = z.union([
  * - `id`: `itemid` (microdata) or `resource`, else `about` (RDFa), trimmed; `null` when absent;
  * - `vocab`: the RDFa `vocab` in effect (the nearest `[vocab]` at or above it); always `null` for
  *   microdata, whose `itemtype` is a full IRI;
- * - `properties`: in document order, at most `maxItemProperties`.
+ * - `properties`: in document order, at most `maxItemProperties`;
+ * - `truncated`: the item has properties that are not listed (past a limit or the deadline, or named by
+ *   `itemref`), so what it seems to lack is not known.
  *
  * A property's value: microdata reads a `content` attribute when the element has one (any element:
  * pages put it on spans too), else `src` (`audio`, `embed`, `iframe`, `img`, `source`, `track`,
@@ -198,6 +202,7 @@ export const MarkupItemSchema = z.strictObject({
   id: z.string().max(L.maxSchemaValueChars).nullable(),
   vocab: schemaName.nullable(),
   properties: z.array(MarkupPropertySchema).max(L.maxItemProperties),
+  truncated: z.literal(true).optional(),
 });
 
 /**

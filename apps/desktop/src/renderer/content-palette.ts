@@ -1,6 +1,7 @@
 import type { TabState } from '@app/specs/browser.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { readyAudit, type PaletteSource } from './palette/registry';
+import { onReaderMove } from './reader-move';
 
 // The Content panel in the command palette (spec `seo-content.feature.md`, Command palette;
 // `command-palette.spec.ts`, Registration API, `FEATURE_PANEL_JUMPS`): "Open Content panel" (the
@@ -19,24 +20,37 @@ export interface ContentPaletteApi {
 /** How long a "Set target query…" request waits for the panel's query field to be ready. */
 export const TARGET_QUERY_FOCUS_WINDOW_MS = 3_000;
 
+/** The page a tab shows: another tab, document or address is another page; a place on it is not. */
+export const documentKey = (tab: Pick<TabState, 'id' | 'documentSeq' | 'url'>): string => `${tab.id}:${tab.documentSeq}:${tab.url.split('#')[0]}`;
+
 // The one pending "focus the target query field" request, and who listens for it (the panel's field).
-let focusRequestedAt: number | null = null;
+let focusRequest: { readonly page: string; readonly at: number; readonly stop: () => void } | null = null;
 const focusListeners = new Set<() => void>();
 
-/** Asks the Content panel to focus its target query field (now if it is ready, else once it is). */
-export function requestTargetQueryFocus(now: number = Date.now()): void {
-  focusRequestedAt = now;
+/**
+ * Asks the Content panel to focus its target query field on `page` (`documentKey`): now if it is ready,
+ * else once it is, unless the reader does something else first (`onReaderMove`).
+ */
+export function requestTargetQueryFocus(page: string, now: number = Date.now()): void {
+  cancelTargetQueryFocus();
+  focusRequest = { page, at: now, stop: onReaderMove(cancelTargetQueryFocus) };
   for (const listener of [...focusListeners]) listener();
 }
 
+/** Drops the pending request: the reader moved on. */
+export function cancelTargetQueryFocus(): void {
+  focusRequest?.stop();
+  focusRequest = null;
+}
+
 /**
- * Whether a request is pending (made within `TARGET_QUERY_FOCUS_WINDOW_MS`); taking it clears it, so
- * a request focuses the field once, and a stale one never steals focus later.
+ * Whether a request for `page` is pending (made within `TARGET_QUERY_FOCUS_WINDOW_MS`); asking clears
+ * it, so a request focuses the field once, and a stale one, or another page's, never steals focus later.
  */
-export function takeTargetQueryFocus(now: number = Date.now()): boolean {
-  const at = focusRequestedAt;
-  focusRequestedAt = null;
-  return at !== null && now - at <= TARGET_QUERY_FOCUS_WINDOW_MS;
+export function takeTargetQueryFocus(page: string, now: number = Date.now()): boolean {
+  const request = focusRequest;
+  cancelTargetQueryFocus();
+  return request !== null && request.page === page && now - request.at <= TARGET_QUERY_FOCUS_WINDOW_MS;
 }
 
 /** Calls `listener` on each request; answers a function that stops. */
@@ -75,7 +89,7 @@ export function contentPaletteSources(api: ContentPaletteApi): PaletteSource[] {
       available: (ctx) => onWebPage(ctx.tab) && readyAudit(ctx) !== null,
       run: (ctx) => {
         ctx.chrome.openPanel('content');
-        requestTargetQueryFocus();
+        requestTargetQueryFocus(documentKey(ctx.tab!));
       },
     },
     {

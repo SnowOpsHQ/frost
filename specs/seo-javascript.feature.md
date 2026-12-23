@@ -39,8 +39,12 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   fragment and reported apart (count, words, links).
 - **Comparison in seo-core.** `javascriptReport` (in `runAudit`, so in the worker) compares field by
   field (`JS_FIELDS`), diffs links (set of resolved http(s) URLs), headings (level and text) and
-  JSON-LD blocks (their JSON), and gives the verdict (`JS_VERDICT_THRESHOLDS`). A partial served
-  snapshot (a parse cap, or the 5 MB cut) is compared but checks no rule.
+  JSON-LD blocks (their JSON), and gives the verdict (`JS_VERDICT_THRESHOLDS`). Each
+  field and list says whether each side was read to its end (`servedWhole`, `renderedWhole`). A
+  difference that was seen stands, also when a side was read in part (a parse cap, the 5 MB cut, a list
+  at its limit): another title, a link the served page is known not to have. What only may differ is `unknown`,
+  never "the same", and the verdict is what is proven: `null` when nothing is, and only `identical` or
+  `independent` when all it reads was read (`verdictWhole`).
 - **A rail panel, "JavaScript"** (last), with its own `javascript` category, so On-Page does not
   repeat its rules. "Fetch again" is `javascript.refetchServed` (`enforceSender`-first); the palette
   gets "Open JavaScript panel" and "Fetch served HTML again".
@@ -194,8 +198,16 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **Scenario: js-canonicals-compare-as-a-set** — a canonical listed twice is the same canonical.
 - **Scenario: js-canonical-changed**, **js-robots-changed**, **js-title-changed**,
   **js-content-added**, **js-links-added** — each rule fails and passes on its condition; none fails
-  on a pending, unavailable or partial comparison (`partial` also with the served text cut), nor for a tag of the
-  rendered page that was not read, nor `js-links-added` once a side's link list is full (`linksCut`).
+  on a pending or unavailable comparison, nor for a tag that was not read.
+- **Scenario: js-proven-change-is-reported-when-…** — with the served word scan at its limit, another title, canonical and
+  `noindex` are still reported (one case per kind of cut).
+- **Scenario: js-known-additions-stand-past-the-link-limit** — no served link and a full rendered list: the
+  additions are said ("1,000+"); a full served list proves none.
+- **Scenario: js-a-match-needs-every-heading** — the first 300 of 301 headings alike: not `identical`, and no pass.
+- **Scenario: js-values-cut-at-their-limit-may-differ**, **js-block-counts-prove-a-block-was-added** — equal texts
+  that were cut are `unknown`; more blocks than the other side has in all prove one was added.
+- **Scenario: javascript-panel-of-a-page-read-in-part** (`coverage-surfaces.test.ts`) — "Not read" for the side
+  that was not, how many fields were "not read in full", and never "Same on both sides".
 
 ## Router (`javascript-router.test.ts`)
 - **Scenario: javascript-refetch-is-guarded** — `javascript.refetchServed` checks the sender before

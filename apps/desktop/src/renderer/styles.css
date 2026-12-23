@@ -6151,7 +6151,8 @@ input {
   border-top: 0;
 }
 
-/* A place's mark, by shape: a ring with a check (every term), a half disc (some), a dashed ring (none). */
+/* A place's mark, by shape: a ring with a check (every term), a half disc (some), a dashed ring (none), a
+   ring with a question mark (not known: the place was not read to its end). */
 .seo-query-glyph {
   display: grid;
   place-items: center;
@@ -6202,6 +6203,11 @@ input {
   letter-spacing: 0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Not known: dotted, where absent is dashed. */
+.seo-query-term[data-present='unknown'] {
+  border-style: dotted;
 }
 
 .seo-query-term[data-present='true'] {
@@ -6346,6 +6352,12 @@ input {
 
 .seo-ngram-place[data-present='false'] {
   color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+}
+
+/* Not known: its letter in full in a dotted edge. */
+.seo-ngram-place[data-present='unknown'] {
+  border: 1px dotted var(--text-faint);
+  color: var(--text-muted);
 }
 
 .seo-ngram-place[data-present='true'] {

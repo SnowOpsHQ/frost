@@ -168,15 +168,28 @@ words ("Checking…", "Not run", "Incomplete", "Not measured", "Not available", 
 "Headers not read", "Not read", "Partial"). `RULE_READS` names what each rule reads, and an area is read in
 full only when all its rules read was.
 
+One principle decides every rule, verdict and label. The truth is of each claim, not of an area or a rule:
+
+- **Seen is a fact**, however much was not read: a value that is there, a proven difference, a malformed
+  value. It is always reported.
+- **Not seen is a fact only where it was looked for to the end**: in the very input, and the side, header, node
+  or field, it would be in. Otherwise it is not known, and is said so ("Not read", "Partial", "Not known").
+- **A pass needs every input its verdict uses read to its end; a problem needs only its own evidence.**
+- **A capture that drops anything says so in the data** (values, properties, characters: `headersDropped`,
+  `truncated`, the totals), or nothing after it can know. A text that was cut may have lost a part of its last
+  word, so that word (or directive) is not one it has.
+
 - The audit's `passed`, Overview, On-Page, the AI-readiness score and strip, the SEO Rail's marks and
   DevTools' Issues tab all take it from there. None decides alone, so none calls clean, counts as passed or
   calls missing what was not read. The other panels' "no issues" lines and "None"s ask it too.
 - A total counts the whole page, however little time was left: none on the page is a full answer.
 - What was found stays: an area read in part keeps its findings, with the reason beside them.
 - A rule that reports something missing (`h1-missing`, `meta-description-missing`, `content-thin`,
-  `hreflang-missing-self`, `hreflang-no-x-default`, `robots-txt-no-sitemap`, `schema-required-missing`,
-  `schema-recommended-missing`, `schema-breadcrumb-positions`, a price or currency an offer lacks) does so
-  only where all of it was read.
+  `hreflang-missing-self`, `hreflang-no-x-default`, `robots-txt-no-sitemap`, a security header, a property or
+  price a node lacks) does so only where that thing would be: one header, one node. Which header
+  was read in full is `headerReading`; which node, the schema report's own (`seo-schema.feature.md`); which side
+  of the served and rendered page, the comparison's fields and lists (`seo-javascript.feature.md`).
+- With no headers at all, mixed content and `csp-unsafe-inline` still report what the page itself shows.
 - `requests.unavailable`: a request that hides its size makes the page's weight a lower bound, so Page speed
   is "Partial" with one. INP without a value is no gap: there was nothing to measure. A Link header may carry
   hreflang links, so with unknown headers hreflang is "Headers not read".
@@ -197,6 +210,12 @@ full only when all its rules read was.
   on a page read in part: all read, and `h1-missing` and `canonical-missing` stand.
 - **Scenario: coverage-keeps-what-was-found** — an empty H1 among headings read in part, and each rule about
   something missing on both sides of its limit.
+- **Scenario: coverage-every-claim-on-every-cut** (`coverage-claims.test.ts`) — generated: pages with a known
+  problem for each rule and AI check, and pages without one, each with every possible cut in turn (each list at each
+  length, each header dropped, cut or unavailable, each side of the comparison, each text, block, item, property
+  and value). A finding of the cut page is one of the page read whole; one whose evidence was read is still
+  reported; a rule passed, and an AI check passed, only as on the page read whole. With nothing cut, findings,
+  passes and scores are the recorded ones.
 - **Scenario: coverage-surfaces-pass-a-page-read-whole**, **coverage-surfaces-agree** — over the same table:
   Overview's strip, legend, Checks list and all-clear line, the search preview, On-Page, the SEO Rail, the AI
   strip and DevTools' Issues never say or count "passed" for an area in it, nor that the page lacks what it has.

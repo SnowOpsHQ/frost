@@ -1,5 +1,7 @@
 import { UpdateNotice } from './UpdateNotice';
 import { SETTINGS_BUTTON } from '@app/specs/account-settings.spec';
+import { cancelTargetQueryFocus, documentKey as pageKey } from '../content-palette';
+import { onReaderMove } from '../reader-move';
 import { requestSettings } from '../settings-open';
 import { useExitPresence } from '../hooks/useExitPresence';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -628,7 +630,7 @@ export function SeoSidebar({
   const [inspection, setInspection] = useState<{ key: string; position: FindingPosition } | null>(null);
   const auditKey = (open || folded) && tab && response?.status === 'ready' ? `${tab.id}:${tab.documentSeq}:${response.audit.takenAt}:${response.audit.url}` : null;
   // Shortcuts follow a document across rescoring. Only a finding needs an exact audit timestamp.
-  const documentKey = tab ? `${tab.id}:${tab.documentSeq}:${tab.url.split('#')[0]}` : null;
+  const documentKey = tab ? pageKey(tab) : null;
   const [route, setRoute] = useState<{ key: string; origin: SeoPanelId; source: string; scroll: number; destination: string; landed?: boolean } | null>(null);
   // What the reader opened in the sheet stays while this document shows, whatever takes the panel away.
   const chosen = useMemo(() => new Map<string, unknown>(), [documentKey]);
@@ -642,6 +644,7 @@ export function SeoSidebar({
   // Whether the focus is in the sheet, and the header's or the message's button that holds it for a control that went away.
   const focusInSheet = useRef(false);
   const standIn = useRef<Element | null>(null);
+  const handing = useRef<Element | null>(null);
   // The panel's scroll position (another panel or document starts anew), and whether an audit's skeleton or message stands in its place.
   const scrolled = useRef(0);
   const away = SEO_PANELS.find((p) => p.id === panel)!.categories.length > 0 && response !== null && response.status !== 'ready';
@@ -661,22 +664,34 @@ export function SeoSidebar({
     if (el && (panel !== 'overview' || inspection?.key !== auditKey)) el.scrollTop = 0;
   }, [panel, documentKey]);
   // Where a button led, or stood: once it is there, for an audit may stand in the panel's place first.
-  const waited = useRef(false);
+  const waiting = useRef<typeof route>(null);
+  // Whether the reader moved the focus since the wait began; the button that holds it for them is not a move.
+  const moved = useRef(false);
+  useEffect(
+    () =>
+      onReaderMove((target) => {
+        if (target !== handing.current && !standIn.current?.contains(target as Node | null)) moved.current = true;
+      }),
+    [],
+  );
   useLayoutEffect(() => {
     const el = body.current;
     const returning = route?.origin === panel;
     if (!el || !route || route.key !== documentKey || (route.landed && !returning)) return;
-    const late = waited.current;
-    waited.current = away;
-    if (away) return;
+    const late = waiting.current === route;
+    if (away) {
+      if (!late) moved.current = false;
+      waiting.current = route;
+      return;
+    }
     const target = el.querySelector<HTMLElement>(`[data-testid="${returning ? route.source : route.destination}"]`);
     // A closed section row holds the target: open it first, so it can be scrolled to and focused.
     for (let row = target?.closest('details'); row; row = row.parentElement?.closest('details')) row.open = true;
     el.scrollTop = returning ? route.scroll : 0;
     if (target) {
       if (target.tabIndex < 0) target.tabIndex = -1;
-      // After a wait, not from where the reader went meanwhile.
-      if (!late || !focused() || focused() === standIn.current) target.focus({ preventScroll: true });
+      // After a wait, only if the reader went nowhere else meanwhile.
+      if (!late || !moved.current) target.focus({ preventScroll: true });
       // On return too: the panel may be laid out differently than when it was left.
       target.scrollIntoView({ block: 'nearest' });
     }
@@ -684,6 +699,10 @@ export function SeoSidebar({
     setRoute(returning ? null : { ...route, landed: true });
   }, [panel, documentKey, away, route]);
   useEffect(() => setCopied(''), [tab?.url, panel]);
+  // "Set target query…" waits for its field in the Content panel only.
+  useEffect(() => {
+    if (panel !== 'content') cancelTargetQueryFocus();
+  }, [panel]);
   const shortcut: Shortcut = (to, source, destination) => {
     if (!documentKey) return;
     setRoute({ key: documentKey, origin: panel, source: source.dataset.testid!, scroll: body.current?.scrollTop ?? 0, destination });
@@ -768,7 +787,11 @@ export function SeoSidebar({
     const at = focused();
     if (at ? at !== standIn.current : !focusInSheet.current) return;
     const next = ['seo-retry', 'seo-rerun', 'seo-collapse'].map((id) => sheet.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? null;
-    if (next !== at) next?.focus();
+    if (next === at) return void (standIn.current = next);
+    // Known as the stand-in while it takes the focus, though the control that hands it over is left then.
+    handing.current = next;
+    next?.focus();
+    handing.current = null;
     standIn.current = next;
   }, [panel, documentKey, response?.status, ready?.audit.takenAt, !rerun, !position]);
   // A jump from inside a panel (the Overview's AI-readiness tile), as the palette's and the DevTools

@@ -121,11 +121,13 @@ function NodeIssues({ issues }: { readonly issues: readonly SchemaIssue[] }) {
 }
 
 /** A text value; a URL (by property or by scheme) is one line with an "Open in new tab" button, enabled for a whole http(s) one only. */
-function TextValue({ property, value, cut = value.length > value.text.length }: { readonly property: string; readonly value: Extract<SchemaValue, { kind: 'text' }>; readonly cut?: boolean }) {
+function TextValue({ property, value, cut = value.cut === true || value.length > value.text.length }: { readonly property: string; readonly value: Extract<SchemaValue, { kind: 'text' }>; readonly cut?: boolean }) {
   const { flash } = useNodes();
   const text = value.text;
   // A URL property's value, an absolute URL (`scheme://`), or a script / data URL (shown, never openable).
   const urlLike = URL_PROPERTIES.has(property) || /^[a-z][a-z0-9+.-]*:\/\//i.test(text.trim()) || /^(javascript|vbscript|data):/i.test(text.trim());
+  // A value the page's budget left nothing of.
+  if (cut && text === '') return <span className="schema-unset" data-testid="seo-prop-value">Not read</span>;
   const shown = cut ? `${text}…` : text;
   if (!urlLike || value.json !== 'string') return <PageText value={shown} className={value.json === 'string' ? undefined : 'schema-literal seo-mono'} lines={3} testId="seo-prop-value" />;
   const problem = openProblem(text.trim(), cut);
@@ -210,10 +212,11 @@ function Fields({ id, entity, optional }: { /** What names the node in any audit
             <PropValues id={`schema-values:${id}:${i}:${property.name}`} name={property.name} values={property.values} />
           </div>
         ))}
+        {/* `seo-core` names only those the node is known to lack. */}
         {optional.map((name) => (
           <div key={name} className="schema-field" data-testid="seo-prop-optional" data-name={name} data-rule-id="schema-recommended-missing">
             <dt className="seo-mono">{name}</dt>
-            <dd className="schema-unset">{whole ? 'Not set' : 'Not in what was read'}. Optional, could be added.</dd>
+            <dd className="schema-unset">Not set. Optional, could be added.</dd>
           </div>
         ))}
       </dl>

@@ -152,8 +152,13 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
 - **Scenario: schema-required-missing** — fails for each checked type missing a required property
   at the top level (Product without offers, review or aggregateRating; a subtype like
   `Restaurant`); passes when an alternative is present, through `item.name`, and through another
-  node with the same `@id`. A node of markup read in part, of a block read in part, or with an `@id` while some
-  JSON-LD was not read may have the rest there: nothing is called missing on it (`coverage-keeps-what-was-found`).
+  node with the same `@id`. What a node lacks is known per node and property: a node
+  of markup or of a block read in part (the property's own value left out, or more properties than are kept), or
+  with an `@id` while a block was not read, may have the rest there.
+- **Scenario: schema-lacks-only-what-was-looked-for** — a Product whose `Offer #sale` stands in the block after the
+  last one read has no "no price"; an item with every property slot used and more dropped lacks nothing; a
+  breadcrumb position that is not a number is reported however many blocks were not read, a missing one only where
+  the trail was read whole.
 - **Scenario: schema-required-scope** — a ListItem in an ItemList (a carousel) with a position and a
   URL passes, without one of url / item / name fails; a breadcrumb trail's ListItem without a name
   (its own or its item's) fails; a Product a Review is about (`itemReviewed`) passes without offers
@@ -234,8 +239,10 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
 - A page with no structured data says so, over the finding with why it matters and what to add
   (`every-finding-in-every-state`, `seo-panels.feature.md`), and Google's view.
 - When the structured data was not read whole, nothing is said to be missing from the page
-  (`schema-words-for-a-part`, `page-panels.test.ts`): a reference's target, a property, a block's nodes are "not read"
-  or "not in what was read", the counts are of what was read, and no format is "only". (The page's blocks
+  unless it is known to be (an optional property the node was read to its end without): a reference's target, a
+  block's nodes are "not read" or "not in the part that was read" (`schema-words-for-a-part`, `page-panels.test.ts`), a
+  value that was cut ends in "…" and does not open, one of which nothing was kept is "Not read"
+  (`schema-value-not-read-to-its-end`), the counts are of what was read, and no format is "only". (The page's blocks
   and items are counted to the end whatever was read of them, so "No structured data" is always true.)
 - Fields / Raw and "Copy JSON" act on the block that holds the chosen node (for a cut block it says the
   copied text is partial). Raw shows the pretty-printed JSON as text; for an invalid block, the text

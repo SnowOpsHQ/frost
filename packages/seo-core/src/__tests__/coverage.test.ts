@@ -107,10 +107,11 @@ describe('what was read', () => {
     expect(found({ metaRobots: [{ name: 'robots', content: 'nofollow, noindex', truncated: true }], metaRobotsTotal: 1 }).filter((id) => id.startsWith('robots-'))).toEqual(['robots-nofollow']);
     // Every meta description read, and every one empty.
     expect(found({ metaDescriptions: [{ text: '', length: 0 }], metaDescriptionTotal: 1, partial: true })).toEqual(['meta-description-missing']);
-    // Markup read in part may have what it seems to lack; JSON-LD is read whole or not at all.
+    // An item read in part may have what it seems to lack; one read to its end does not, however many others there are.
     const product = { types: ['https://schema.org/Product'], id: null, vocab: null, properties: [] };
     expect(found({ microdata: [product], microdataTotal: 1 })).toContain('schema-required-missing');
-    expect(found({ microdata: [product], microdataTotal: 700 })).not.toContain('schema-required-missing');
+    expect(found({ microdata: [product], microdataTotal: 700 })).toContain('schema-required-missing');
+    expect(found({ microdata: [{ ...product, truncated: true }], microdataTotal: 700 })).not.toContain('schema-required-missing');
     expect(found({ partial: true, jsonLd: [jsonLd({ '@context': 'https://schema.org', '@type': 'Product' })] })).toContain('schema-required-missing');
   });
 });

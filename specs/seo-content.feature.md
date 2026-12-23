@@ -121,6 +121,9 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
 ## Target query (`content.test.ts`)
 - **Scenario: query-terms** — stop-words dropped (unless only stop-words), duplicates dropped, capped.
 - **Scenario: query-checklist** — per place: the terms present, `all` / `some` / `none`, and the phrase.
+- **Scenario: content-fields-say-how-far-they-were-read** — each place (`fieldsRead`): in full, in part or not at
+  all. The first 100 words are read in full once 100 were; a title, description or heading cut at its limit is read
+  in part, without the word it was cut in.
 - **Scenario: phrases-stay-within-a-run** — "Foo | Bar" does not hold the phrase "foo bar"; a phrase
   does not span two H1s or two URL path segments; an n-gram row is marked present the same way.
 - **Scenario: case-folding-follows-the-language** — with the page's language, Turkish `İ`/`I` fold
@@ -228,6 +231,16 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
   fits marks nothing.
 - **Scenario: four-views** (`content-panel.test.ts`) — one view shows at a time, each control pressed
   with it; the route's destination and a target query request pick theirs, the request focusing the field.
+- **A word that was not found is absent only from a place read to its end** (`seo-rules.feature.md`, What was
+  read). In any other, the checklist's place has a question mark ("Not known"), its terms are dotted ("Not read",
+  "Not found in the part read") and it says "not read" or "read in part"; what was found is marked as ever. Phrases'
+  places do the same, and its empty tables, like Readability's, speak of the part read.
+- **Scenario: query-says-what-was-not-read**, **phrases-of-a-part-claim-nothing-of-the-rest**,
+  **readability-of-a-part-says-so** (`content-panel.test.ts`) — no words read before the time ran out, a few, and a
+  hundred; a title and headings not read; a text cut short.
+- **Scenario: a-late-target-query-field-asks-nothing-of-a-reader-who-moved-on** (`content-panel.test.ts`) — with
+  the notes late, the request opens Query for a reader who waits; not after another view, a focus elsewhere (also
+  one that has left there again), a press, another tab or another page.
 - **Scenario: content-view-outlives-an-audit** (`seo-sheet-state.test.ts`) — the picked view shows after an
   audit; On-Page's "Open Content" still leads to Phrases.
 - **Scenario: a-title-finding-opens-the-preview** (`seo-sheet-sequences.test.ts`) — with Readability picked last,
@@ -419,14 +432,16 @@ Registered with `registerPaletteActions` (`command-palette.spec.ts`); the Conten
 this feature's own (`FEATURE_PANEL_JUMPS`), so the built-ins list no second one.
 - "Open Content panel" (`panel.content`): the sidebar on the Content panel, focus on its rail item.
 - "Set target query…": the sidebar on the Content panel with focus in the target query field (once
-  the field is ready, within `TARGET_QUERY_FOCUS_WINDOW_MS`; a stale request never takes focus).
+  the field is ready, within `TARGET_QUERY_FOCUS_WINDOW_MS`; a stale request never takes focus, nor one the
+  reader has moved on from: it is for the page it was made on, and any later focus, press or view drops it).
   Offered for a web page with a ready audit.
 - "Copy snippet as HTML": the page's own title and description through `content.copySnippetHtml`
   (as the snippet editor's Copy as HTML), for the shown ready audit with a title or description.
 - **Scenario: palette-content-actions** — the three actions, their groups, and what each runs.
 - **Scenario: palette-content-availability** — the jump always; the query and the copy only for a
   web page with a ready audit, the copy only with a title or description.
-- **Scenario: target-query-focus-request** — a request is taken once, and not after the window.
+- **Scenario: target-query-focus-request** — a request is taken once, on its own page, and not after
+  the window or once cancelled.
 - **Scenario: palette-delete-all-notes** — "Delete all content notes…" asks main (which confirms) and
   says whether notes were deleted; it is always offered.
 

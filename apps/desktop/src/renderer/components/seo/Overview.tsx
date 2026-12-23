@@ -386,10 +386,16 @@ export function Overview({
   const [all, setAll] = useKept('overview-notices', false, restore?.all);
   const shown = audit.findings.filter((f) => f.severity !== 'info');
   const notices = audit.findings.filter((f) => f.severity === 'info');
-  // The worst finding starts open. Until the reader acts on a finding, none of it touches the page.
-  const [picked, setSelected] = useKept<Finding['ruleId'] | null>('overview-finding', shown[0]?.ruleId ?? null, restore?.ruleId);
-  // One that a new audit no longer reports hands over to the worst there is.
-  const selected = picked === null || audit.findings.some((f) => f.ruleId === picked) ? picked : (shown[0]?.ruleId ?? null);
+  // The reader's: `undefined` until they open or close one (`null`: closed). Until then the worst finding is
+  // open, also a first one that comes late (robots.txt answers after the page), and it stays the open one when
+  // a worse one follows. Until the reader acts on a finding, none of it touches the page.
+  const [picked, setSelected] = useKept<Finding['ruleId'] | null | undefined>('overview-finding', undefined, restore?.ruleId);
+  const worst = shown[0]?.ruleId ?? null;
+  const [first, setFirst] = useState(worst);
+  if (first === null && worst !== null) setFirst(worst);
+  const reported = (id: Finding['ruleId'] | null | undefined) => audit.findings.some((f) => f.ruleId === id);
+  // One that is no longer reported hands over to the worst there is.
+  const selected = picked === null || (picked !== undefined && reported(picked)) ? picked : picked === undefined && reported(first) ? first : worst;
   const [asked, setAsked] = useState(restore !== undefined);
   const root = useRef<HTMLDivElement>(null);
   // A return is local to this audit. Browser Back and the page's reading position are untouched.

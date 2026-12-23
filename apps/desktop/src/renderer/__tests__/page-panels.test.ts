@@ -438,6 +438,21 @@ test('schema-starts-at-the-worst-of-the-page', async () => {
   expect(host.querySelector('.schema-outline [aria-current]')!.textContent).toContain('Block 2');
 });
 
+test('schema-value-not-read-to-its-end', async () => {
+  // The page's budget for markup text ran out: one value was cut, of the next nothing was kept.
+  const markup = { types: ['https://schema.org/Article'], id: null, vocab: null, properties: [{ name: 'url', value: 'https://example.com/te', truncated: true as const }, { name: 'headline', value: '', truncated: true as const }] };
+  await show(schema([], { microdata: [markup], microdataTotal: 1 }));
+  const value = (name: string) => host.querySelector(`[data-testid="seo-prop"][data-name="${name}"] [data-testid="seo-prop-value"]`)!.textContent;
+  expect(value('url')).toBe('https://example.com/te…');
+  expect(one<HTMLButtonElement>('seo-schema-open-url').disabled).toBe(true);
+  expect(value('headline')).toBe('Not read');
+  // An optional property is listed only when the node is known to lack it, whatever else of the page was not read.
+  const optional = all('seo-prop-optional');
+  expect(optional.length).toBeGreaterThan(0);
+  for (const row of optional) expect(row.textContent).toContain('Not set. Optional, could be added.');
+  expect(optional.map((row) => row.dataset.name)).not.toContain('headline');
+});
+
 test('schema-outline-shows-the-followed-node', async () => {
   // The first of eighty nodes points at the last one, past the lines shown.
   const graph = Array.from({ length: 80 }, (_, i) => ({ '@type': 'Thing', '@id': `#${i}`, name: `Thing ${i}`, ...(i === 0 ? { subjectOf: { '@id': '#79' } } : {}) }));
