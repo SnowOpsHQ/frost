@@ -82,6 +82,8 @@ export interface FloatingViewHost extends Pick<FloatingService, 'getState' | 'wa
   enter(at: FloatingEntry): boolean;
   /** Focus went to the page or the chrome (the view's own focus is not reported). */
   focusedOutside(where: 'page' | 'chrome'): void;
+  /** The user went on to the chrome: nothing gives the focus back to the view. */
+  left(): void;
   isFocused(): boolean;
   /** The window is going: the view's WebContents is closed. */
   close(): void;
@@ -114,10 +116,11 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
   /** It is to be focused as soon as it is shown, up to this time: Find opened before it could be, or its focus comes back. */
   let focusUntil: number | null = null;
   /**
-   * What had the focus in the view, while the page hasn't had it since, and where it had come from: what covers the view
-   * (the palette, a sheet) takes the focus away, and gives it back here when it closes.
+   * What has the focus in the view, and where it had come from. Only what covers the view (the palette, a sheet) leaves
+   * this standing as it takes the focus away, and gives it back here when it closes, or up to `until` after that. Any
+   * other way out ends it.
    */
-  let held: { readonly tabId: number; readonly find: boolean; readonly promptId: string | null; readonly from: FocusOutside } | null = null;
+  let held: { readonly tabId: number; readonly find: boolean; readonly promptId: string | null; readonly from: FocusOutside; readonly until: number } | null = null;
   let told = '';
 
   const state = (): FloatingState => ({ version: watch.version(), key, shown, placement, entry, find: content?.find ?? null, prompt: content?.prompt ?? null });
@@ -146,17 +149,18 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
   const isFocused = (): boolean => contentsOf(view)?.isFocused() === true;
 
   const hold = (from: FocusOutside): void => {
-    held = content && { tabId: content.tabId, find: content.find !== null, promptId: content.prompt?.id ?? null, from };
+    held = content && { tabId: content.tabId, find: content.find !== null, promptId: content.prompt?.id ?? null, from, until: Infinity };
   };
-  /** Whether what had the focus is still there. */
+  /** Whether the view is to have its focus back, and what had it is still there. */
   const holds = (want: FloatingContent): boolean =>
-    held !== null && held.tabId === want.tabId && ((held.find && want.find !== null) || (held.promptId !== null && held.promptId === want.prompt?.id));
+    held !== null && ctx.now() <= held.until && held.tabId === want.tabId && ((held.find && want.find !== null) || (held.promptId !== null && held.promptId === want.prompt?.id));
 
   const takeOut = (): void => {
     const win = ctx.window();
     if (!view || !shown) return;
     const hadFocus = isFocused();
     shown = false;
+    held = held && ctx.covered() ? { ...held, until: Infinity } : null;
     disturb();
     if (!win || win.isDestroyed()) return;
     try {
@@ -265,6 +269,7 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
       disturb();
       if (focusUntil !== null && ctx.now() <= focusUntil) contentsOf(host)?.focus();
       focusUntil = null;
+      if (held && !isFocused()) held = { ...held, until: ctx.now() + FLOATING_UNCOVER_MS };
     }
     if (shown) shownTab = want.tabId;
     publish();
@@ -346,6 +351,11 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
       outside = where;
       focusUntil = null;
       if (where === 'page') held = null;
+    },
+
+    left() {
+      host.focusedOutside('chrome');
+      held = null;
     },
 
     isFocused,

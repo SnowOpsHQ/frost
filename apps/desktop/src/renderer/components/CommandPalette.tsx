@@ -409,10 +409,11 @@ export function CommandPalette({
   // Main's request (Mod+K, the menu): open, or close if open.
   useSeqChange(state?.commandPalette.seq, () => (openRef.current ? close(true) : openPalette()));
   // Mod+F or the menu's Find while something covers the page (`floating-view.feature.md`, Focus). The palette makes way,
-  // as for its own action; a sheet stays as it is, and so does the focus: what is in it isn't Find's to throw away.
+  // as for its own action, and the focus is back where it was before Find is asked for: main has Find give it back there.
+  // A sheet stays as it is, and so does the focus: what is in it isn't Find's to throw away.
   useSeqChange(state?.findAskedSeq, () => {
     const sheet = coveringSheet();
-    close(sheet !== null);
+    close(true);
     if (sheet === null) void actions.openFind();
     else flash(findCoveredMessage(sheet));
   });

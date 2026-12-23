@@ -48,10 +48,11 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   (`reader-quotes-in-order`, `reader-folds-like-chromium`, `reader-skips-hidden-text`, `reader-never-quotes-fields`)
 - **Bounded:** `FIND_READ_BUDGET_MS` in the page, `FIND_READ_MAX_CHARS`, `FIND_READ_MAX` matches with words,
   `FIND_READ_TIMEOUT_MS` in main, and a strict schema on what comes back (another process's words). All of a field's value (its
-  line breaks too, once, before it is split) and a list box's options count like any text. The time is looked at inside every loop
-  whose length is the page's: folding, white space, marks, lines, options, matches, and an element's children, which are
-  walked one at a time. Over a bound, no
-  list. (`reader-is-bounded`, `reader-stops-in-the-middle`, `reader-stops-in-a-long-text`, `reading-is-validated`)
+  line breaks too, once, before it is split) and a list box's options count like any text. The time is looked at by one count of
+  the work done, kept through the whole reading and charged by every loop whose length is the page's: folding, white space,
+  marks, a heading's runs, lines, options, matches, and an element's children, which are walked one at a time. So many short
+  texts are looked at as often as one long one. Over a bound, no list. (`reader-is-bounded`,
+  `reader-stops-in-the-middle`, `reader-stops-in-a-long-text`, `reader-counts-its-work-once`, `reader-counts-the-runs-of-a-match`, `reading-is-validated`)
 - **It agrees with Chromium or says less.** The list is shown only when the reader counted the same number of matches as
   `found-in-page` and the active match is at the same place (`selectionArea` against its rectangle, scaled by the
   zoom, `FIND_RECT_TOLERANCE_PX`). Chromium may say where the match is before or after the page scrolled to it, so on
@@ -72,10 +73,14 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
 - **Find makes way for the active match** (`floating-view.feature.md`): its place is `selectionArea`, or, where the page had to
   scroll to it (the reader says whether it was on screen, `seen`), one more reading's (one at a time
   for a tab, however often the answers change); not known, Find stays
-  where it is. (`match-under-the-bar-is-uncovered`, `one-look-for-the-place-at-a-time`, `reader-says-if-the-match-is-on-screen`)
+  where it is. In a form field only Chromium knows where the text is: its `selectionArea` stands if it is on screen, else it has
+  moved as far as the field has since; the field's own box says only that the match is in it.
+  (`match-under-the-bar-is-uncovered`, `match-in-a-field-is-where-chromium-says`, `one-look-for-the-place-at-a-time`, `reader-says-if-the-match-is-on-screen`)
 - **The note** under the list says whether the words are in this document's title, meta description and headings
   (`findPlacesNote`), from the same reading, never from an audit or another page. A heading is what is drawn as one: text
-  slotted into a component's `h2` is in it. All of a match must lie in one heading: one that only starts or ends there isn't in it. Only the first `FIND_PLACE_MAX_CHARS` of a title or description are looked at; if the words
+  slotted into a component's `h2` is in it. All of a match must lie in one heading: one that only starts or ends there isn't in it.
+  The note never says that the words are in no heading: any element can have a closed shadow root, which draws its text in one
+  and which no script can see. Only the first `FIND_PLACE_MAX_CHARS` of a title or description are looked at; if the words
   aren't there and there is more, that is not known, and the note says nothing of it. (`reader-says-where-else-the-words-are`,
   `find-says-nothing-of-what-it-does-not-know`)
 - **After an in-page (SPA) navigation** to another address (a plain `#fragment` is a place in the same page; `#/` and

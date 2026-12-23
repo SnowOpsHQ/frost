@@ -17,7 +17,8 @@ import { chromeHelpers } from './helpers';
  * `/hostile`: a page that covers itself with a fixed element at the top z-index, opens a modal `<dialog>` in the top
  * layer and takes focus every 50 ms, logging every pointer event it sees. `/typing`: a field that has the focus.
  * `/words`: "tea" 60 times. `/corner`: a page that can't scroll with "tea" in its top right corner, in a component's
- * heading, and "cocoa" far down a small scroller there. Anything else a plain page.
+ * heading, and "cocoa" far down a small scroller there. `/field`: a text area three times as high as the page, with "tea"
+ * at the right end of its first line and "cocoa" at that of its 60th. Anything else a plain page.
  */
 async function startSite() {
   const server = createServer((request, response) => {
@@ -36,7 +37,9 @@ async function startSite() {
               ? `<title>Corner</title><style>html,body{margin:0;height:100%;overflow:hidden}#here{position:fixed;top:16px;right:40px}#box{position:fixed;top:60px;right:40px;width:200px;height:70px;overflow:auto}#deep{margin:900px 0}</style>
                  <x-heading id="here"><span>A pot of tea</span></x-heading><div id="box"><p id="deep">Hot cocoa</p></div><script>
                  document.getElementById('here').attachShadow({ mode: 'open' }).innerHTML = '<h2><slot></slot></h2>';</script>`
-              : `<title>Plain ${pathname}</title><p>plain</p>`;
+              : pathname === '/field'
+                ? `<title>Field</title><style>body{margin:0}textarea{display:block;box-sizing:border-box;width:100%;height:300vh;padding:0;border:0;font:16px/20px monospace;text-align:right}</style><textarea>${Array.from({ length: 70 }, (_, line) => (line === 0 ? 'tea' : line === 59 ? 'cocoa' : '-')).join('\n')}</textarea>`
+                : `<title>Plain ${pathname}</title><p>plain</p>`;
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="en">${body}</html>`);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -432,6 +435,55 @@ test('find-takes-the-place-of-the-palette-only', async () => {
     await expect.poll(floatingPlace).toBeNull();
     await expect.poll(() => isFocused(id)).toBe(true);
   }
+  // Opened from a control of the chrome's, by the shortcut or by Overview's own button: Esc gives that its focus back, whatever
+  // the palette before it was opened from.
+  const sidebar = page.getByTestId('seo-sidebar');
+  const wasOpen = (await sidebar.getAttribute('data-open')) === 'true';
+  const shows = async () => (await sidebar.getAttribute('data-open')) === 'true' && (await page.getByTestId('seo-panel').getAttribute('data-panel')) === 'overview';
+  if (!(await shows())) await page.locator('[data-testid="seo-rail-item"][data-panel="overview"]').click();
+  const quick = page.getByRole('button', { name: 'Quick open' });
+  const chromeFocused = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.isFocused());
+  for (const [name, control, open] of [
+    ['the Address Bar', address(), async () => (await focus(id), await menu('focus-address-bar'), await expect(address()).toBeFocused(), await press('chrome', 'K', ['mod']))],
+    // (A real press gives the chrome the focus; Playwright's doesn't.)
+    ['Quick open', quick, async () => (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.focus()), await quick.click())],
+  ] as const)
+    for (const find of [async () => press('chrome', 'F', ['mod']), async () => (await page.getByTestId('command-palette-input').fill('Find in page'), await page.keyboard.press('Enter'))]) {
+      // The last palette was opened from the page.
+      await focus(id);
+      await press(id, 'K', ['mod']);
+      await expect(page.getByTestId('command-palette-input')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect.poll(() => isFocused(id)).toBe(true);
+      await open();
+      await expect(page.getByTestId('command-palette-input'), name).toBeFocused();
+      await find();
+      const view = await findBar();
+      await expect.poll(chromeFocused, name).toBe(false);
+      await view.getByTestId('find-input').press('Escape');
+      await expect.poll(floatingPlace, name).toBeNull();
+      await expect.poll(chromeFocused, name).toBe(true);
+      await expect(control, name).toBeFocused();
+    }
+  if (!wasOpen) await page.getByTestId('seo-toggle').click();
+});
+
+test('find-left-for-the-chrome-stays-left', async () => {
+  const id = await open('/words');
+  await focus(id);
+  await press(id, 'F', ['mod']);
+  const view = await findBar();
+  const viewFocused = () => app.evaluate(({ webContents }, url) => webContents.getAllWebContents().find((one) => one.getURL() === url)!.isFocused(), view.url());
+  await expect.poll(viewFocused).toBe(true);
+  await view.keyboard.press('Shift+Tab');
+  await expect(address()).toBeFocused();
+  await expect.poll(viewFocused).toBe(false);
+  await menu(HISTORY_MENU_ID);
+  await expect.poll(floatingPlace).toBeNull();
+  await page.keyboard.press('Escape');
+  await expect.poll(floatingPlace).not.toBeNull();
+  await expect.poll(() => isFocused(id)).toBe(true);
+  expect(await viewFocused()).toBe(false);
 });
 
 test('find-leaves-a-sheet-as-it-is', async () => {
@@ -476,12 +528,37 @@ test('find-makes-way-for-the-match', async () => {
   for (const [words, selector, note] of [
     ['tea', '#here', 'In the headings. Not in the title or meta description.'],
     // Chromium scrolls the box to it: where it was before that says nothing.
-    ['cocoa', '#deep', 'Not in the title, meta description or headings.'],
+    ['cocoa', '#deep', 'Not in the title or meta description.'],
   ] as const) {
     await view.getByTestId('find-input').fill(words);
     await expect(count).toHaveText('1 of 1');
     await expect(view.getByTestId('find-note')).toHaveText(note);
     await expect.poll(() => meets(selector), words).toBe(false);
+  }
+  await view.getByTestId('find-input').press('Escape');
+
+  // In a text area higher than the page, the match is where Chromium says, not all over it.
+  const field = await open('/field');
+  await focus(field);
+  await press(field, 'F', ['mod']);
+  await findBar();
+  await expect.poll(async () => (await floatingPlace())!.x).toBeGreaterThan((await pageBounds()).x + 100);
+  /** Whether Find is over the last 60 px of `line`. */
+  const overLine = async (line: number) => {
+    const at = (await floatingPlace())!;
+    const area = await pageBounds();
+    const [right, top] = (await run(field, `(() => { const r = document.querySelector('textarea').getBoundingClientRect(); return [r.right, r.y + ${line * 20}]; })()`)) as [number, number];
+    return at.x < area.x + right && area.x + right - 60 < at.x + at.width && at.y < area.y + top + 20 && area.y + top < at.y + at.height;
+  };
+  // (It opened with the last words, and the page went to them.)
+  await view.getByTestId('find-input').fill('');
+  await run(field, 'scrollTo(0, 0)');
+  await expect.poll(() => overLine(0)).toBe(true);
+  for (const [words, line] of [['tea', 0], ['cocoa', 59]] as const) {
+    await view.getByTestId('find-input').fill(words);
+    await expect(count).toHaveText('1 of 1');
+    await expect(view.getByTestId('find-note')).toHaveAttribute('data-quotes', 'shown');
+    await expect.poll(() => overLine(line), words).toBe(false);
   }
   await view.getByTestId('find-input').press('Escape');
 

@@ -787,8 +787,8 @@ describe('history view', () => {
 
 // Acceptance: specs/browser-polish.feature.md (Matches in their sentences)
 describe('matches in their sentences', () => {
-  type Reading = { total: number; from: number; matches: { rect: number[]; field: boolean; sentence: { before: string; match: string; after: string } | null }[]; places: { title: boolean; description: boolean; headings: boolean }; seen: number };
-  const NOWHERE = { title: false, description: false, headings: false };
+  type Reading = { total: number; from: number; matches: { rect: number[]; field: boolean; sentence: { before: string; match: string; after: string } | null }[]; places: { title: boolean; description: boolean; headings: true | null }; seen: number; view: [number, number] };
+  const NOWHERE = { title: false, description: false, headings: null };
   const rectOf = (ordinal: number) => [10, ordinal * 20, 30, 16];
   /** What the reader finds: `total` matches, answered around `from`. */
   const reading = (total: number, over: Partial<Reading> = {}, from = 1, length = total): Reading => ({
@@ -797,6 +797,7 @@ describe('matches in their sentences', () => {
     matches: Array.from({ length }, (_, i) => ({ rect: rectOf(from + i), field: false, sentence: { before: `${from + i} cups of `, match: 'tea', after: '.' } })),
     places: { ...NOWHERE, title: true },
     seen: 0,
+    view: [1_000, 800],
     ...over,
   });
   /** The page's answers to the reader, in order; the last one stays. */
@@ -881,7 +882,7 @@ describe('matches in their sentences', () => {
     // The reader alone shows nothing.
     expect(listOf()).toBeNull();
     found(3, 2);
-    expect(findOf()).toMatchObject({ quotes: 'shown', active: 2, places: { title: true, description: false, headings: false } });
+    expect(findOf()).toMatchObject({ quotes: 'shown', active: 2, places: { title: true, description: false, headings: null } });
     expect(listOf()).toEqual({ from: 1, rows: [1, 2, 3].map((n) => ({ before: `${n} cups of `, match: 'tea', after: '.' })) });
 
     vi.useFakeTimers();
@@ -1019,7 +1020,9 @@ describe('matches in their sentences', () => {
       'tea',
       { ...good, extra: 1 },
       { ...good, total: -1 },
-      { ...good, places: { title: 'yes', description: false, headings: false } },
+      { ...good, places: { title: 'yes', description: false, headings: null } },
+      { ...good, places: { ...NOWHERE, headings: false } },
+      { ...good, view: [1_000] },
       { ...good, matches: [{ ...good.matches[0], sentence: { before: 'x'.repeat(10_000), match: 'tea', after: '' } }] },
       { ...good, matches: Array.from({ length: FIND_READ_MAX + 1 }, () => good.matches[0]) },
       GONE,
@@ -1145,6 +1148,36 @@ describe('matches in their sentences', () => {
     await settle();
     found(0, 0, [0, 0, 0, 0]);
     expect(place()).toEqual(normal);
+  });
+
+  test('match-in-a-field-is-where-chromium-says', async () => {
+    // A text area as high as the page or higher: that the match is in it says little about where.
+    const place = () => floatView!.setBounds.mock.lastCall![0] as { x: number; y: number };
+    controller.find.open();
+    controller.floating.measured(controller.floating.getState().key, 200);
+    const normal = place();
+    /** Chromium's answer `said`, for a match in a field that was at `before` and is at `after` once the page has scrolled. */
+    const go = async (said: number[], before: number[], after: number[] = before, zoom = 1) => {
+      Object.assign(page, { getZoomFactor: () => zoom });
+      const one = (rect: number[]) => reading(1, { matches: [{ rect, field: true, sentence: null }] });
+      answers = [one(before), one(after)];
+      search();
+      await settle();
+      found(1, 1, said);
+      await settle();
+      expect(findOf()).toMatchObject({ quotes: 'shown' });
+      return place();
+    };
+    const tall = [0, 0, 990, 3_000];
+    // Under Find: it goes to the other corner. Beside it, it stays.
+    expect((await go([900, 20, 30, 16], tall)).x).toBeLessThan(normal.x);
+    expect(await go([20, 20, 30, 16], tall)).toEqual(normal);
+    expect((await go([900, 20, 30, 16], tall.map((side) => side / 1.5), undefined, 1.5)).x).toBeLessThan(normal.x);
+    // Below the view: Chromium says where it was, and it has come up with its field since, under Find or not.
+    expect((await go([900, 1_200, 30, 16], tall, [0, -1_100, 990, 3_000])).x).toBeLessThan(normal.x);
+    expect(await go([900, 1_200, 30, 16], tall, [0, -800, 990, 3_000])).toEqual(normal);
+    // Said once the page had scrolled: there, and not further up.
+    expect((await go([900, 100, 30, 16], tall, [0, -1_100, 990, 3_000])).x).toBeLessThan(normal.x);
   });
 
   test('one-look-for-the-place-at-a-time', async () => {

@@ -363,13 +363,13 @@ describe('the find panel', () => {
   const list = { from: 1, rows: [row('A jar, loose ', ' and a little…'), null, row('…strain the ', ' twice')] };
 
   test('find-panel-lists-sentences', async () => {
-    await show({ find: find({ list, active: 3, places: { title: true, description: false, headings: false } }) });
+    await show({ find: find({ list, active: 3, places: { title: true, description: false, headings: null } }) });
     const matches = [...host.querySelectorAll<HTMLElement>('[data-testid="find-match"]')];
     expect(matches.map((match) => match.textContent)).toEqual(['A jar, loose tea and a little…', FIND_IN_FIELD, '…strain the tea twice']);
     expect(matches.map((match) => match.getAttribute('aria-current'))).toEqual([null, null, 'true']);
     expect(matches[0]!.querySelector('b')!.textContent).toBe('tea');
     expect(get('find-count').textContent).toBe('3 of 3');
-    expect(get('find-note').textContent).toBe('In the title. Not in the meta description or headings.');
+    expect(get('find-note').textContent).toBe('In the title. Not in the meta description.');
     act(() => matches[1]!.click());
     expect(sent.calls).toContainEqual(['goTo', 1, 7, 2]);
     // Page text is text.
@@ -419,8 +419,8 @@ describe('the find panel', () => {
   test('find-says-nothing-of-what-it-does-not-know', async () => {
     await show({ find: find({ places: { title: null, description: null, headings: true } }) });
     expect(get('find-note').textContent).toBe('In the headings.');
-    await show({ find: find({ places: { title: false, description: null, headings: false } }) });
-    expect(get('find-note').textContent).toBe('Not in the title or headings.');
+    await show({ find: find({ places: { title: false, description: null, headings: null } }) });
+    expect(get('find-note').textContent).toBe('Not in the title.');
   });
 
   test('find-steps-keep-the-focus', async () => {
@@ -440,7 +440,7 @@ describe('the find panel', () => {
   });
 
   test('request-is-asked-under-the-field', async () => {
-    await show({ find: find({ list, places: { title: true, description: false, headings: false } }), prompt: prompt() });
+    await show({ find: find({ list, places: { title: true, description: false, headings: null } }), prompt: prompt() });
     // Nothing the page can change is drawn above the answers.
     expect(at('find-match')).toBeNull();
     expect(at('find-note')).toBeNull();

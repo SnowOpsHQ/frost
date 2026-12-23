@@ -46,7 +46,8 @@ describe('browser polish palette actions', () => {
 
     const find = plain.get('page.find');
     expect(find.shortcut).toBe('Mod+F');
-    expect(find.focus).toBe('handler');
+    // The focus goes back first: that is where Find's goes back to.
+    expect(find.focus ?? 'restore').toBe('restore');
     await find.run(plain.ctx);
     expect(plain.api.openFind).toHaveBeenCalledOnce();
     // A sheet over the page: it stays, and Find doesn't open.

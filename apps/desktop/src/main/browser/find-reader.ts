@@ -22,8 +22,10 @@ const FindReadingSchema = z.strictObject({
   from: z.int().positive(),
   matches: z.array(z.strictObject({ rect: RectSchema, field: z.boolean(), sentence: FindSentenceSchema.nullable() })).max(FIND_READ_MAX),
   places: FindPlacesSchema,
-  /** The ordinal of the match asked `around`, if it is on screen where its `rect` says (so Chromium scrolls nothing for it); else 0. */
+  /** The ordinal of the match asked `around`, if it is on screen where its `rect` says (so Chromium scrolls nothing for it); else 0. In a field: 0, as `rect` is the field's. */
   seen: z.int().nonnegative(),
+  /** The size of the page's view (CSS px). */
+  view: z.tuple([z.number(), z.number()]),
 });
 export type FindReading = z.infer<typeof FindReadingSchema>;
 
@@ -62,24 +64,32 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     out = out.toLowerCase();
     return out === '\u00DF' ? 'ss' : out.replace(/[\u30A1-\u30F6]/gu, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60));
   };
-  /** Folded text, with the raw index each folded unit came from (`null`: the same index). */
   /** Over the budget or the size, inside any loop: there is no answer then, rather than a part of one. */
   let gaveUp = false;
-  /** Looks at the clock every 4096th time round a loop over a text; `true`: stop. */
-  const late = (round: number): boolean => {
-    if (round % 4096 === 4095 && over()) gaveUp = true;
+  let work = 0;
+  /**
+   * Charges what is about to be done (a character folded or looked at is 1), and looks at the clock each time 4096 are
+   * spent; `true`: stop. One count for the whole reading: many short texts are as much work as a long one.
+   */
+  const spend = (amount: number): boolean => {
+    work += amount;
+    if (work >= 4096) {
+      work = 0;
+      if (over()) gaveUp = true;
+    }
     return gaveUp;
   };
+  /** Folded text, with the raw index each folded unit came from (`null`: the same index). */
   const fold = (raw: string): { text: string; map: number[] | null } => {
-    // ASCII, the usual case, folds one to one.
+    // ASCII, the usual case, folds one to one, all of it at once.
+    if (spend(1 + (raw.length >> 6))) return { text: '', map: null };
     // eslint-disable-next-line no-control-regex
     if (/^[\x00-\x7F]*$/.test(raw)) return { text: args.matchCase ? raw : raw.toLowerCase(), map: null };
     let text = '';
     const map: number[] = [];
     let index = 0;
-    let round = 0;
     for (const point of raw) {
-      if (late((round += 1))) break;
+      if (spend(1)) break;
       const folded = foldPoint(point);
       for (let i = 0; i < folded.length; i += 1) map.push(index);
       text += folded;
@@ -103,7 +113,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
   }
   const found: Found[] = [];
   let chars = 0;
-  let nodes = 0;
+  /** A match is in a heading. Never that none is: a closed shadow root, which no script can see, can draw any of them in one. */
   let inHeadings = false;
 
   const search = (block: Block): void => {
@@ -116,13 +126,9 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       let end = map ? map[last]! : last;
       // The whole of the last character, with the marks folded away after it.
       end += (block.raw.codePointAt(end) ?? 0) > 0xffff ? 2 : 1;
-      if (!args.matchCase) while (end < block.raw.length && !late(end) && MARK.test(block.raw[end]!)) end += 1;
+      if (!args.matchCase) while (end < block.raw.length && !spend(1) && MARK.test(block.raw[end]!)) end += 1;
       found.push({ block, start, end });
-      if (found.length % 256 === 0 && over()) {
-        gaveUp = true;
-        return;
-      }
-      if (gaveUp) return;
+      if (spend(16)) return;
       if (!inHeadings && !block.field) inHeadings = inOneHeading(block, start, end);
     }
   };
@@ -134,11 +140,8 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
   };
   /** The lines of a field or a list box (counted by who yields them): matched like text, never quoted. */
   const searchField = (field: Element, lines: Iterable<string>): void => {
-    let count = 0;
     for (const raw of lines) {
-      count += 1;
-      if (count % 128 === 0 && over()) gaveUp = true;
-      if (gaveUp) return;
+      if (spend(32)) return;
       search({ raw, runs: [], field });
     }
   };
@@ -159,7 +162,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     let at = runIndex(block, start);
     const heading = block.runs[at]?.heading ?? null;
     if (heading === null) return false;
-    for (at += 1; at < block.runs.length && block.runs[at]!.at < end; at += 1) if (block.runs[at]!.heading !== heading) return false;
+    for (at += 1; at < block.runs.length && block.runs[at]!.at < end; at += 1) if (spend(1) || block.runs[at]!.heading !== heading) return false;
     return true;
   };
 
@@ -179,7 +182,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       offsets = [];
       let space = open.raw === '' || open.raw.endsWith(' ');
       for (let i = 0; i < data.length; i += 1) {
-        if (late(i)) return;
+        if (spend(1)) return;
         const char = data[i]!;
         const blank = char === ' ' || char === '\t' || char === '\n' || char === '\f' || char === '\r';
         if (blank && space) continue;
@@ -228,8 +231,8 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       flush();
       continue;
     }
-    nodes += 1;
-    if (nodes % 128 === 0 && over()) gaveUp = true;
+    // (Its style is computed.)
+    if (spend(32)) break;
     const { node, slotted } = step;
     // What comes after it, once it is done.
     const next = slotted ? slotted.nodes[slotted.at + 1] : node === root ? null : node.nextSibling;
@@ -337,7 +340,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
   const onScreen = (one: Found): boolean => {
     const [x, y, width, height] = rectOf(one);
     const hit = width > 0 ? document.elementFromPoint?.(x + width / 2, y + height / 2) : null;
-    const holder = one.block.field ?? runAt(one.block, one.start)?.node.parentElement;
+    const holder = runAt(one.block, one.start)?.node.parentElement;
     return hit != null && holder != null && (hit.contains(holder) || holder.contains(hit));
   };
   const matches: unknown[] = [];
@@ -353,10 +356,10 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
   };
   const description = document.querySelector('meta[name="description" i]');
   const active = found[around - 1];
-  const places = { title: has(document.title), description: has(description?.getAttribute('content')), headings: inHeadings };
+  const places = { title: has(document.title), description: has(description?.getAttribute('content')), headings: inHeadings || null };
   // (A title cut short by the clock isn't one without the words.)
   if (gaveUp) return null;
-  return { total, from, matches, seen: active && onScreen(active) ? around : 0, places };
+  return { total, from, matches, seen: active && !active.block.field && onScreen(active) ? around : 0, view: [innerWidth, innerHeight], places };
 }
 
 /** The script: the function and its arguments, which reach it as data (JSON), never as code. */

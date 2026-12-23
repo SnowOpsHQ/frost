@@ -138,8 +138,8 @@ const PLACE_NAMES = [
 ] as const;
 const listed = (names: readonly string[], last: string): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names.at(-1)!}`);
 
-/** Whether the words are in the title, meta description and headings: "In the title. Not in the meta description or headings." */
-export function findPlacesNote(places: { readonly title: boolean | null; readonly description: boolean | null; readonly headings: boolean }): string {
+/** Whether the words are in the title, meta description and headings: "In the title and headings. Not in the meta description." */
+export function findPlacesNote(places: { readonly title: boolean | null; readonly description: boolean | null; readonly headings: true | null }): string {
   // (`null`: not known, so nothing is said of it.)
   const found = PLACE_NAMES.filter(([key]) => places[key] === true).map(([, name]) => name);
   const missing = PLACE_NAMES.filter(([key]) => places[key] === false).map(([, name]) => name);

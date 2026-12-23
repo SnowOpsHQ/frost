@@ -657,6 +657,12 @@ describe('focus', () => {
   const COVERED = { ...PAGE, height: 0, covered: true };
   const press = (key: string) => FocusContents.all.find((contents) => contents.focused)!.emit('before-input-event', { preventDefault: vi.fn() }, { type: 'keyDown', key, code: `Key${key.toUpperCase()}`, control: true, meta: false, shift: false, alt: false });
 
+  /** The user's own press in the chrome. */
+  const pressChrome = (type = 'mouseDown') => {
+    chrome.takeFocus();
+    chrome.emit('input-event', {}, { type });
+  };
+
   test('focus-comes-back-to-the-view', () => {
     const page = open('https://a.test/');
     const covers: [string, () => void][] = [
@@ -781,6 +787,7 @@ describe('focus', () => {
     const page = open('https://a.test/');
     press('k');
     controller.setPageBounds(COVERED);
+    controller.focusPage();
     controller.find.open();
     expect(state().find).toBeNull();
     controller.setPageBounds(PAGE);
@@ -837,8 +844,124 @@ describe('focus', () => {
     const page = open('https://a.test/');
     controller.openCommandPalette();
     expect(chrome.focused).toBe(true);
+    // (The palette gives the focus back before it asks for Find: `palette-makes-way-for-find`.)
+    controller.focusPage();
     controller.find.open();
     controller.floating.closeFind(activeId());
+    expect(page.contents.focused).toBe(true);
+  });
+
+  test('palette-find-goes-back-to-this-openings-origin', () => {
+    const page = open('https://a.test/');
+    /** The palette makes way for Find, which opens at once or as soon as the page is laid out; then Find is closed. */
+    const find = (first: 'uncovered' | 'covered', giveBack: () => void) => {
+      controller.setPageBounds(COVERED);
+      if (first === 'uncovered') controller.setPageBounds(PAGE);
+      giveBack();
+      controller.find.open();
+      controller.setPageBounds(PAGE);
+      expect(floats[0]!.contents.focused, first).toBe(true);
+      controller.floating.closeFind(activeId());
+    };
+    for (const first of ['uncovered', 'covered'] as const) {
+      // An earlier palette, from the page.
+      page.contents.takeFocus();
+      press('k');
+      expect(controller.getState().commandPalette.returnFocus).toBe('page');
+      controller.focusPage();
+      // Now from Overview's Quick open: a press in the chrome, which main isn't told of. The chrome has kept its focus.
+      pressChrome();
+      find(first, () => undefined);
+      expect(chrome.focused, first).toBe(true);
+      // An earlier one from the chrome, now from the page.
+      press('k');
+      expect(controller.getState().commandPalette.returnFocus).toBe('chrome');
+      page.contents.takeFocus();
+      press('k');
+      find(first, () => controller.focusPage());
+      expect(page.contents.focused, first).toBe(true);
+      // From Find itself, opened from the chrome: closed at last, it goes back there.
+      pressChrome();
+      press('f');
+      draw();
+      press('k');
+      find(first, () => controller.focusPage());
+      expect(chrome.focused, first).toBe(true);
+    }
+  });
+
+  test('left-on-purpose-it-is-not-given-back', () => {
+    const page = open('https://a.test/');
+    press('f');
+    draw();
+    const leaves: [string, () => void][] = [
+      ['past its first control', () => controller.floating.leave('before')],
+      ['past its last control', () => controller.floating.leave('after')],
+      ['by Mod+L', () => press('l')],
+      ['by a press in the chrome', () => pressChrome()],
+      ['by a touch in the chrome', () => pressChrome('touchStart')],
+      ['by a press in the page', () => page.contents.takeFocus()],
+    ];
+    for (const [name, leave] of leaves) {
+      press('f');
+      expect(floats[0]!.contents.focused, name).toBe(true);
+      leave();
+      expect(floats[0]!.contents.focused, name).toBe(false);
+      controller.showHistory();
+      controller.setPageBounds(COVERED);
+      controller.focusPage();
+      controller.setPageBounds(PAGE);
+      expect(page.contents.focused, `${name}, then History and back`).toBe(true);
+    }
+    // A press in what covers it is no leaving: the sheet's own Close button.
+    press('f');
+    controller.showHistory();
+    controller.setPageBounds(COVERED);
+    pressChrome();
+    controller.focusPage();
+    controller.setPageBounds(PAGE);
+    expect(floats[0]!.contents.focused).toBe(true);
+    // What covered it went, and didn't give the focus back (the palette opened a panel): that is over, too.
+    controller.openCommandPalette();
+    controller.setPageBounds(COVERED);
+    controller.setPageBounds(PAGE);
+    wait(FLOATING_UNCOVER_MS + 1);
+    controller.showHistory();
+    controller.setPageBounds(COVERED);
+    controller.focusPage();
+    controller.setPageBounds(PAGE);
+    expect(page.contents.focused).toBe(true);
+    controller.floating.closeFind(activeId());
+    // Find closed over a request: the focus went back to the chrome, not into the request, and that a moment ago.
+    ask('https://a.test');
+    draw();
+    pressChrome();
+    press('f');
+    draw();
+    controller.floating.closeFind(activeId());
+    draw();
+    expect(controller.getState().floating).toBe('prompt');
+    expect(chrome.focused).toBe(true);
+    controller.showHistory();
+    controller.setPageBounds(COVERED);
+    controller.focusPage();
+    controller.setPageBounds(PAGE);
+    expect(page.contents.focused).toBe(true);
+    answer('dismiss');
+    // A request answered, and the next one shown: the focus went back to the Address Bar, not into that one.
+    ask('https://a.test');
+    ask('https://a.test', 'geolocation');
+    draw();
+    chrome.takeFocus();
+    controller.enterFloating!('start');
+    answer('block');
+    draw();
+    expect(controller.getState().floating).toBe('prompt');
+    expect(chrome.focused).toBe(true);
+    controller.showHistory();
+    controller.setPageBounds(COVERED);
+    controller.focusPage();
+    controller.setPageBounds(PAGE);
     expect(page.contents.focused).toBe(true);
   });
 

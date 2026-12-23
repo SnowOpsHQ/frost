@@ -44,7 +44,7 @@ export function browserPolishPaletteSources(api: BrowserPolishPaletteApi): Palet
       keywords: ['search', 'text', 'match', 'find'],
       icon: 'highlight',
       shortcut: FIND_SHORTCUT,
-      focus: 'handler',
+      // (The focus is back where it was first: main has Find give it back there when it closes.)
       // A tab showing a page (not empty, no error or crash panel).
       available: (ctx) => ctx.tab !== undefined && ctx.tab.url !== '' && ctx.tab.error === null && !ctx.tab.crashed,
       run: async () => {

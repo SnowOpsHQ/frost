@@ -719,7 +719,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     if (!win || win.isDestroyed()) return;
     // Focus that was on its way into the floating view isn't any more.
     findWanted = null;
-    floating.focusedOutside('chrome');
+    floating.left();
     win.webContents.focus();
   };
 
@@ -1231,8 +1231,12 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     return tab && hasWindow() && !tab.fullscreen && finds.canOpen(tab) ? tab : null;
   };
 
-  /** Opens the tab's find bar (or focuses it again) and moves focus to it; closed, it goes back to `from`. */
-  const showFind = (tab: Tab, from: 'page' | 'chrome'): void => {
+  /**
+   * Opens the tab's find bar (or focuses it again) and moves focus to it; closed, it goes back to where it is now. (The
+   * palette gives it back before it asks for Find, so that is where this palette was opened from.)
+   */
+  const showFind = (tab: Tab): void => {
+    const from = shownView()?.webContents.isFocused() === true ? 'page' : 'chrome';
     if (finds.open(tab)) floating.focusFind(from);
   };
 
@@ -1243,7 +1247,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
   function openFind(): void {
     const tab = findTab();
     if (!tab) return;
-    if (!pageCovered()) return showFind(tab, shownView()?.webContents.isFocused() === true ? 'page' : 'chrome');
+    if (!pageCovered()) return showFind(tab);
     findAskedSeq += 1;
     changed();
   }
@@ -1254,7 +1258,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     const { tabId, by } = findWanted;
     findWanted = null;
     const tab = findTab();
-    if (tab?.id === tabId && now() <= by) showFind(tab, paletteReturnFocus);
+    if (tab?.id === tabId && now() <= by) showFind(tab);
   };
 
   function stepFind(forward: boolean): boolean {
@@ -1268,7 +1272,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       const tab = findTab();
       if (!tab) return;
       if (pageCovered()) findWanted = { tabId: tab.id, by: now() + FLOATING_UNCOVER_MS };
-      else showFind(tab, paletteReturnFocus);
+      else showFind(tab);
     },
   };
 
@@ -1383,6 +1387,10 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       for (const event of ['move', 'focus', 'blur', 'show', 'hide', 'minimize', 'restore', 'maximize', 'unmaximize']) events.on(event, disturbed);
       (target.webContents as unknown as NodeJS.EventEmitter).on('focus', () => {
         if (strip.win === target) floating.focusedOutside('chrome');
+      });
+      // A press in the chrome beside the floating view leaves it for good; one in what covers it doesn't.
+      target.webContents.on('input-event', (_event, { type }) => {
+        if ((type === 'mouseDown' || type === 'touchStart') && strip.win === target && !pageCovered()) floating.left();
       });
       // A window fullscreen transition ended: pending page exits wait for the window to settle.
       const transitioned = (): void => {

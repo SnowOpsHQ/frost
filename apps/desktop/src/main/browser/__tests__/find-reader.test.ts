@@ -147,13 +147,58 @@ describe('the reader', () => {
     expect(walked.mock.calls.length).toBeLessThan(1_500);
   });
 
+  test('reader-counts-its-work-once', () => {
+    // Many short pieces are as much work as one long one: the count goes on from each to the next, whatever the work is.
+    const accents = '\u00e9'.repeat(200);
+    const PIECES = 1_000;
+    const many: Record<string, string> = {
+      'short lines': `<textarea>${`${accents}\n`.repeat(PIECES)}</textarea>`,
+      'short blocks': `<p>${accents}</p>`.repeat(PIECES),
+      'short options': `<select multiple>${`<option>${accents}`.repeat(PIECES)}</select>`,
+      'short texts in one block': `<p>${`<b>${accents}</b>`.repeat(PIECES)}</p>`,
+    };
+    for (const [name, html] of Object.entries(many)) {
+      document.body.innerHTML = html;
+      const folds = vi.spyOn(String.prototype, 'normalize');
+      let [at, most] = [0, 0];
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => {
+        most = Math.max(most, folds.mock.calls.length - at);
+        at = folds.mock.calls.length;
+        return 0;
+      });
+      const answer = readMatches({ text: 'x', matchCase: false, around: 1 }, LIMITS) as FindReading;
+      const total = folds.mock.calls.length;
+      clock.mockRestore();
+      folds.mockRestore();
+      expect(answer.total, name).toBe(0);
+      expect(total, name).toBeGreaterThanOrEqual(200 * PIECES);
+      expect(most, `${name}: most foldings between two looks at the clock`).toBeLessThanOrEqual(4_096);
+    }
+  }, 20_000);
+
+  test('reader-counts-the-runs-of-a-match', () => {
+    // Matches that run through hundreds of small texts, each out of its heading at the end: the same page with them and without.
+    document.body.innerHTML = `<p>${`<span role="heading">${'<b>a</b>'.repeat(489)}</span><b>a</b>`.repeat(24)}</p>`;
+    const looksFor = (letter: string): number => {
+      let looks = 0;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => (looks += 1));
+      const answer = readMatches({ text: letter.repeat(490), matchCase: false, around: 1 }, { ...LIMITS, maxMatches: 1 }) as FindReading;
+      clock.mockRestore();
+      expect(answer).toMatchObject({ total: letter === 'a' ? 24 : 0, places: { headings: null } });
+      return looks;
+    };
+    const none = looksFor('b');
+    // (One more for the match it answers, and one more at most for how the counts fall: the runs are the rest.)
+    expect(looksFor('a') - none).toBeGreaterThanOrEqual(3);
+  }, 20_000);
+
   test('reader-says-where-else-the-words-are', () => {
     const places = (head: string, body: string, text = 'green tea') => {
       document.head.innerHTML = head;
       return read(body, text)!.places;
     };
     expect(places('<title>Green Tea</title><meta name="Description" content="All about\n green tea">', '<h2>Our <i>green</i> tea</h2>')).toEqual({ title: true, description: true, headings: true });
-    expect(places('<title>Coffee</title>', '<p>green tea</p><h2 hidden style="display:none">green tea</h2>')).toEqual({ title: false, description: false, headings: false });
+    expect(places('<title>Coffee</title>', '<p>green tea</p><h2 hidden style="display:none">green tea</h2>')).toEqual({ title: false, description: false, headings: null });
     // Drawn in a heading, whatever tree it is written in: slotted into one, and in a component inside one.
     const inShadow = (html: string, shadow: string) => {
       document.body.innerHTML = html;
@@ -163,21 +208,27 @@ describe('the reader', () => {
     expect(inShadow('<x-a>green tea</x-a>', '<h2><slot></slot></h2>')).toBe(true);
     expect(inShadow('<x-a><b>green</b> tea</x-a>', '<div role="heading"><slot></slot></div>')).toBe(true);
     expect(inShadow('<h2><x-a></x-a></h2>', '<span>green tea</span>')).toBe(true);
-    expect(inShadow('<x-a>green tea</x-a>', '<h2>Title</h2><slot></slot>')).toBe(false);
+    expect(inShadow('<x-a>green tea</x-a>', '<h2>Title</h2><slot></slot>')).toBeNull();
+    // Never said to be in none: what holds it can have a closed shadow root, which no script can see, and be drawn in a heading there.
+    for (const host of ['x-a', 'div']) {
+      document.body.innerHTML = `<${host} id="host"><span>green tea</span></${host}>`;
+      document.getElementById('host')!.attachShadow({ mode: 'closed' }).innerHTML = '<h2><slot></slot></h2>';
+      expect((readMatches({ text: 'green tea', matchCase: false, around: 1 }, LIMITS) as FindReading).places.headings, host).toBeNull();
+    }
     // All of the match, in one heading: not one that starts, ends or passes through one.
     const headings = (body: string) => places('', body).headings;
-    expect(headings('<p><span role="heading" aria-level="2">Green</span> tea</p>')).toBe(false);
-    expect(headings('<p>Green <span role="heading" aria-level="2">tea</span></p>')).toBe(false);
-    expect(headings('<p><span role="heading">green</span> <span role="heading">tea</span></p>')).toBe(false);
-    expect(headings('<p>g<span role="heading">reen t</span>ea</p>')).toBe(false);
-    expect(headings('<p><span role="heading">gre</span>en t<span role="heading">ea</span></p>')).toBe(false);
+    expect(headings('<p><span role="heading" aria-level="2">Green</span> tea</p>')).toBeNull();
+    expect(headings('<p>Green <span role="heading" aria-level="2">tea</span></p>')).toBeNull();
+    expect(headings('<p><span role="heading">green</span> <span role="heading">tea</span></p>')).toBeNull();
+    expect(headings('<p>g<span role="heading">reen t</span>ea</p>')).toBeNull();
+    expect(headings('<p><span role="heading">gre</span>en t<span role="heading">ea</span></p>')).toBeNull();
     expect(headings('<p><span role="heading">All the <b>green</b> <i>tea</i></span> we have</p>')).toBe(true);
     expect(headings('<h2>Green <span role="heading">tea</span></h2>')).toBe(true);
     // The first match isn't in one, a later one is.
     expect(headings('<p><span role="heading">Green</span> tea</p><h3>green tea</h3>')).toBe(true);
     // Only the start of an endless one is looked at: found there is found, and not found is not known.
     const far = `${'word '.repeat(3_000)}green tea`;
-    expect(places(`<title>${far}</title><meta name="description" content="${far}">`, '<p>green tea</p>')).toEqual({ title: null, description: null, headings: false });
+    expect(places(`<title>${far}</title><meta name="description" content="${far}">`, '<p>green tea</p>')).toEqual({ title: null, description: null, headings: null });
     expect(places(`<title>green tea ${far}</title><meta name="description" content="green tea ${far}">`, '<p>green tea</p>')).toMatchObject({ title: true, description: true });
   });
 
@@ -195,6 +246,9 @@ describe('the reader', () => {
       expect(seen(() => document.querySelector('#over'))).toBe(0);
       expect(seen(() => null)).toBe(0);
       expect(read('<p>none</p>', 'tea')!.seen).toBe(0);
+      // That its field is says nothing of a match in it.
+      page.elementFromPoint = () => document.querySelector('textarea');
+      expect(read('<textarea>tea</textarea>', 'tea')).toMatchObject({ seen: 0, view: [innerWidth, innerHeight] });
     } finally {
       delete page.elementFromPoint;
     }

@@ -20,9 +20,10 @@ export type FindSentence = z.infer<typeof FindSentenceSchema>;
 
 /**
  * Whether the words are in the page's title, meta description and headings (all read from this document); `null`: not
- * known (not in the first `FIND_PLACE_MAX_CHARS` of a longer one).
+ * known (not in the first `FIND_PLACE_MAX_CHARS` of a longer one; of the headings, whenever none was found to have them:
+ * a closed shadow root can draw a text in one, and no script can see that).
  */
-export const FindPlacesSchema = z.strictObject({ title: z.boolean().nullable(), description: z.boolean().nullable(), headings: z.boolean() });
+export const FindPlacesSchema = z.strictObject({ title: z.boolean().nullable(), description: z.boolean().nullable(), headings: z.literal(true).nullable() });
 export type FindPlaces = z.infer<typeof FindPlacesSchema>;
 
 /**

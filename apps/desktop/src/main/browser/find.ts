@@ -128,6 +128,21 @@ function samePlace(area: unknown, match: FindReading['matches'][number], zoom: n
   return near(x, left) && near(y, top) && near(width, wide) && near(height, high);
 }
 
+/**
+ * Where Chromium's active match is now, one in a field that was at `before` when the page was read first and is at `now`.
+ * Chromium says where the text itself is (`area`), which no script can: as it is if that is on screen; else from before
+ * the page scrolled to it, and it has moved with its field. The field's own box only says that the match is in it.
+ */
+function placeInField(area: unknown, before: FloatingRect, now: FloatingRect, [width, height]: readonly [number, number]): FloatingRect {
+  const said = rectOf(area);
+  if (!said) return now;
+  const within = (rect: FloatingRect, box: FloatingRect): boolean =>
+    rect.x >= box.x - FIND_RECT_TOLERANCE_PX && rect.y >= box.y - FIND_RECT_TOLERANCE_PX && rect.x + rect.width <= box.x + box.width + FIND_RECT_TOLERANCE_PX && rect.y + rect.height <= box.y + box.height + FIND_RECT_TOLERANCE_PX;
+  if (within(said, now) && within(said, { x: 0, y: 0, width, height })) return said;
+  const moved = { ...said, x: said.x + now.x - before.x, y: said.y + now.y - before.y };
+  return within(moved, now) ? moved : now;
+}
+
 /** What a list belongs to: the search, and how many matches Chromium counted for it. */
 const searchOf = (entry: Entry): string => JSON.stringify([entry.text, entry.matchCase, entry.matches]);
 
@@ -217,10 +232,13 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
       // Another match, or another search, since: that one's place, if it is to be known at all.
       if (out.again && entry.quotes === 'shown' && (entry.active !== active || entry.matches !== matches || entry.reading !== reading)) return locate(tab, entry);
       if (entry.reading !== reading || entry.active !== active || entry.matches !== matches || ctx.pageContents(tab) !== contents) return;
-      const match = read?.total === matches ? read.matches[active - read.from] : undefined;
       const zoom = contents.getZoomFactor();
-      const [x, y, width, height] = (match?.rect ?? []).map((side) => side * zoom);
-      entry.at = x === undefined || y === undefined || width === undefined || height === undefined ? null : { x, y, width, height };
+      const placeIn = (reading: FindReading | null | undefined): FloatingRect | null => {
+        const [x, y, width, height] = (reading?.total === matches ? (reading.matches[active - reading.from]?.rect ?? []) : []).map((side) => side * zoom);
+        return x === undefined || y === undefined || width === undefined || height === undefined ? null : { x, y, width, height };
+      };
+      const [before, now] = [placeIn(entry.read), placeIn(read)];
+      entry.at = read && now && before && read.matches[active - read.from]!.field ? placeInField(entry.answer?.selectionArea, before, now, [read.view[0] * zoom, read.view[1] * zoom]) : now;
       ctx.changed();
     });
   };

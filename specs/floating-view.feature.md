@@ -84,9 +84,11 @@ while it is open.
   request is answered while Find is open, focus stays in the view, in Find's field, or on the next request's card.
 - **What covers it gives focus back to it.** The palette, a sheet or anything else of the chrome's over the page takes the
   view away and the focus with it. When that closes and asks for the page's focus (`browser.focusPage`), the view
-  gets it if the focus was in it and has not been in the page since, and the Find or the request it was in is still
+  gets it if the focus was in it as it was covered, and the Find or the request it was in is still
   there: at once, or as soon as it is uncovered (within `FLOATING_UNCOVER_MS`; not after the user has asked for the Address Bar).
-  Where focus goes when the view closes stays what it was before.
+  Where focus goes when the view closes stays what it was before. **Only covering keeps this.** Once the user has left the view
+  on purpose (past its first or last control, by Mod+L, by a press in the page or in the chrome beside it), or what covered
+  it has gone for `FLOATING_UNCOVER_MS` without asking, what is opened and closed later has nothing to give back to it.
 - **Find never opens under something, and closes nothing but the palette.** An explicit Find is Mod+F, Edit › Find or the
   palette's "Find in page". With the page in view it opens. With only the command palette over it, the palette closes, as for
   any of its actions, and Find opens once the page is uncovered (within `FLOATING_UNCOVER_MS`). With anything else over it
@@ -97,8 +99,10 @@ while it is open.
   raises `BrowserState.findAskedSeq`, and the chrome, which knows by what (`covering-sheet.ts`), does the rest.
   A deliberate difference from the Find Bar that was a row of the chrome's: that one opened above a covered page, where there
   was nothing to see it search.
-- **Closed, Find goes back to where the focus was as it opened.** For the shortcut and the menu that is where it is then
-  (`BrowserController.openFind`); only for the palette's own action is it where the palette was opened from (`find.open`).
+- **Closed, Find goes back to where the focus was as it opened**, however it was asked for: main looks where that is then, and
+  remembers no palette. So the palette, making way for Find, first gives the focus back exactly as closing it does (the
+  chrome's control that had it, the page, or this view), and only then asks for Find (`find.open`). Over a Find or request that
+  is only getting its focus back, that is where the focus had come from before.
 - **Focus is never lost in it** (`useFocusKept`): a sentence that goes away with the focus gives it to Find's field, a request
   to the next one's card. If that happens while the focus is elsewhere (the palette is over the page), nothing is taken then:
   the field or the card gets it when the view gets the focus back. A control that is still there keeps it, but an answer
@@ -162,6 +166,10 @@ while it is open.
   asked for counts from then.
 - **Scenario: find-never-opens-under-something** — by the shortcut and the menu: the chrome is told, and Find is neither opened nor
   focused again, not even once uncovered; not told with the page in view, or in a tab with no page.
+- **Scenario: palette-find-goes-back-to-this-openings-origin** — the page, a control of the chrome's (Overview's Quick open too, of which
+  main isn't told) or Find itself, after a palette opened from elsewhere; at once and once the page is uncovered.
+- **Scenario: left-on-purpose-it-is-not-given-back** — each way out, then History opened and closed: the page has the focus. A press
+  in the sheet over it is no way out.
 - **Scenario: palette-find-waits-for-the-page** — `find.open` before the palette's room is given back: Find opens once it is; not
   later than that, in another tab, or with the palette open again.
 - **Scenario: menu-find-goes-back-to-where-the-focus-is** — whatever the palette was last opened from;
@@ -220,12 +228,14 @@ while it is open.
   its focus back.
 - **Scenario: find-has-the-focus-again-after-the-palette** — typed in, Mod+K, Esc: the next key goes to Find. After History and a
   Help sheet too.
-- **Scenario: find-takes-the-place-of-the-palette-only** — Mod+F and the menu with the palette open, and the palette's own action.
+- **Scenario: find-takes-the-place-of-the-palette-only** — Mod+F and the menu with the palette open, and the palette's own action; Esc
+  gives the focus back to the page, the Address Bar or Overview's Quick open, where that palette was opened.
+- **Scenario: find-left-for-the-chrome-stays-left** — Shift+Tab to the Address Bar, History opened and closed: Find doesn't get the focus.
 - **Scenario: find-leaves-a-sheet-as-it-is** — seven sheets, and a filled bulk-add form in Projects: the same fields, the same focus,
   the line that says why, no Find. The screenshot editor (`screenshots.e2e.ts`, `annotate-crop-and-save-a-copy`) and the image
   preview (`seo-panels.e2e.ts`, `preview-images restores the Page Card and focus without opening a tab`) too.
 - **Scenario: find-makes-way-for-the-match** — a short page whose only match is in its top right corner: Find isn't over it. In a
-  long page, stepping through matches it doesn't cover never moves it.
+  long page, stepping through matches it doesn't cover never moves it. Nor is it over a match in a text area higher than the page.
 - **Scenario: keyboard-reaches-the-request** — Tab from the Address Bar, Allow with the keyboard, focus back.
 - **Scenario: floating-fits-the-narrow-window** — at the minimum window with both panels open, Find and a request
   each are inside the window and every control can be scrolled to and pressed.

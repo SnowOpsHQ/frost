@@ -35,11 +35,13 @@ let root: Root;
 let seq: number;
 let asked: number;
 let shown: { tab: TabState; audit: SeoAuditResponse | null };
+let quickOpen: number;
+let returnFocus: 'page' | 'chrome';
 const byId = (id: string) => column.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const render = (next: Partial<typeof shown> = {}) => {
   shown = { ...shown, ...next };
-  const state = { commandPalette: { seq, returnFocus: 'chrome' }, findAskedSeq: asked, tabs: [shown.tab], activeTabId: shown.tab.id } as unknown as BrowserState;
-  act(() => root.render(createElement(CommandPalette, { state, tab: shown.tab, audit: shown.audit, sidebarOpen: false, onSidebarOpenChange: () => undefined, onPanelJump: () => undefined })));
+  const state = { commandPalette: { seq, returnFocus }, findAskedSeq: asked, tabs: [shown.tab], activeTabId: shown.tab.id } as unknown as BrowserState;
+  act(() => root.render(createElement(CommandPalette, { quickOpen, state, tab: shown.tab, audit: shown.audit, sidebarOpen: false, onSidebarOpenChange: () => undefined, onPanelJump: () => undefined })));
 };
 const input = () => byId('command-palette-input') as HTMLInputElement;
 const type = (text: string) =>
@@ -68,6 +70,8 @@ beforeEach(() => {
   root = createRoot(column);
   seq = 0;
   asked = 0;
+  quickOpen = 0;
+  returnFocus = 'chrome';
   shown = { tab: tab(), audit: null };
   render();
   seq = 1;
@@ -105,16 +109,61 @@ describe('Find while something covers the page', () => {
   };
 
   test('palette-makes-way-for-find', async () => {
-    expect(byId('command-palette')).not.toBeNull();
-    await askFind();
-    expect(byId('command-palette')).toBeNull();
-    expect(openFind).toHaveBeenCalledTimes(1);
-    // The focus is Find's to take.
-    expect(focusPage).not.toHaveBeenCalled();
-    expect(said()).toBe('');
-    // It had just closed when main asked.
-    await askFind();
-    expect(openFind).toHaveBeenCalledTimes(2);
+    const unregister = registerPaletteActions(...browserPolishPaletteSources({ openFind, coveringSheet, reopenClosedTab: vi.fn(), showHistory: vi.fn(), setSearchEngine: vi.fn() }));
+    const box = document.body.appendChild(document.createElement('textarea'));
+    try {
+      closePalette();
+      const opens: [string, () => void][] = [
+        ['Mod+K', () => void (seq += 1)],
+        ['Quick open', () => void (quickOpen += 1)],
+      ];
+      const finds: [string, () => Promise<unknown>][] = [
+        ['Mod+F', askFind],
+        ['its own action', async () => {
+          type('Find in page');
+          await act(async () => void press('Enter'));
+        }],
+      ];
+      for (const [how, open] of opens)
+        for (const [which, find] of finds) {
+          const name = `${how}, ${which}`;
+          openFind.mockClear();
+          focusPage.mockClear();
+          // From a control of the chrome's: it has the focus again before Find is asked for, so Find closed gives it that back.
+          returnFocus = how === 'Mod+K' ? 'chrome' : 'page';
+          box.focus();
+          open();
+          render();
+          expect(document.activeElement, name).toBe(input());
+          let had: Element | null = null;
+          openFind.mockImplementationOnce(async () => ((had = document.activeElement), null));
+          await find();
+          expect(byId('command-palette'), name).toBeNull();
+          expect(openFind, name).toHaveBeenCalledTimes(1);
+          expect(had, name).toBe(box);
+          expect(document.activeElement, name).toBe(box);
+          expect(focusPage, name).not.toHaveBeenCalled();
+          expect(said(), name).toBe('');
+        }
+      // From the page: the page has it, first.
+      for (const [name, find] of finds) {
+        openFind.mockClear();
+        focusPage.mockClear();
+        returnFocus = 'page';
+        seq += 1;
+        render();
+        await find();
+        expect(focusPage, name).toHaveBeenCalledTimes(1);
+        expect(openFind, name).toHaveBeenCalledTimes(1);
+        expect(focusPage.mock.invocationCallOrder[0]!, name).toBeLessThan(openFind.mock.invocationCallOrder[0]!);
+      }
+      // It had just closed when main asked.
+      await askFind();
+      expect(openFind).toHaveBeenCalledTimes(2);
+    } finally {
+      unregister();
+      box.remove();
+    }
   });
 
   test('find-leaves-a-sheet-as-it-is', async () => {
