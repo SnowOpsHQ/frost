@@ -179,6 +179,20 @@ async function viewBounds(): Promise<{ x: number; y: number; width: number; heig
   });
 }
 
+/** `viewBounds()` once main has put the view where the chrome now draws the page, and both stay there. */
+async function settledBounds(): ReturnType<typeof viewBounds> {
+  let at = await viewBounds();
+  await expect(async () => {
+    const area = Math.round((await page.getByTestId('page-area').boundingBox())!.x);
+    at = await viewBounds();
+    expect(at.x).toBe(area);
+    await page.waitForTimeout(100);
+    expect(await viewBounds()).toEqual(at);
+    expect(Math.round((await page.getByTestId('page-area').boundingBox())!.x)).toBe(area);
+  }).toPass();
+  return at;
+}
+
 test.beforeAll(async () => {
   site = await startSeoServer();
   ({ app, page } = await launchApp());
@@ -441,7 +455,7 @@ test('sidebar-toggle-resizes-page', async () => {
     const url = `${site.origin}/guides/cold-brew`;
     await audit(url);
     const id = await contentsIdAt(url);
-    const open = await viewBounds();
+    const open = await settledBounds();
     const panel = page.getByTestId('seo-panel');
     // Docked left: the rail and the panel sit between the window's edge and the page. Collapsing
     // gives the page the panel's width and the gap beside it (specs/workspace-layout.feature.md).
@@ -532,7 +546,7 @@ test('rail-names-fold-and-return', async () => {
     await page.waitForTimeout(RAIL_TOOLTIP_DELAY_MS + 200);
     await expect(page.getByTestId('seo-rail-tip')).toHaveCount(0);
     // Folded: the page takes the room; the choice outlives the app.
-    const named = await viewBounds();
+    const named = await settledBounds();
     await expect(toggle()).toHaveAccessibleName(RAIL_TOGGLE_LABELS.names);
     await toggle().click();
     await expect(sidebar()).toHaveAttribute('data-rail', 'icons');
@@ -596,7 +610,7 @@ test('drag-resize-moves-page-view', async () => {
     // the drag, crosses it, Windows gives the chrome a lostpointercapture and a trusted buttonless
     // pointermove at that point (CI probe 43893592708), which end the drag as a release over the view must.
     if (process.platform !== 'win32') {
-      const fromDefault = await viewBounds();
+      const fromDefault = await settledBounds();
       await dragBy(separator, 100);
       await expect(separator).toHaveAttribute('aria-valuenow', String(SIDEBAR_PANEL_WIDTH + 100));
       await expect.poll(async () => (await viewBounds()).x).toBe(fromDefault.x + 100);
