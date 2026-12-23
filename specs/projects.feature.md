@@ -540,7 +540,10 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   project and setting) waits also after another view, another project or the sheet closed and opened again,
   and the answer reaches the sheet that is open then: the site (Save, Clear and "Include subdomains"
   together), the retention (Save and Purge now), a purge, a compact, the cadence, adding a competitor,
-  removing one, an entry's tags, a name, Bulk add, a check via the API and Delete project.
+  removing one, an entry's tags, a name, Bulk add, a check via the API and Delete project. A control is free
+  again only once its form shows what was kept, so a press as the answer arrives never writes the value before
+  it. What an answer says about a project is said in the sheet that is open then, by the project's name when
+  another one is shown.
 - **An answer changes the latest value.** Adding and removing a competitor may both be under way: each
   answer is applied to the list as it is then, never to the one before its write.
 - **A button acts on what it showed when it was pressed.** Where the target of an action can change under the

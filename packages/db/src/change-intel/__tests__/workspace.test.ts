@@ -740,6 +740,17 @@ describe('workspace storage', () => {
     // None has: what is counted is known all the same.
     retime.run(1_000.5, B, 1_000);
     expect(await held(B)).toEqual({ versions: 1, lastCapturedAt: 1_000, changeCount: null });
+    // Any usable time is newer than none, 0 too, whichever render profile's lane is read first.
+    for (const [url, dated, undated] of [['https://example.com/c', null, 'phone'], ['https://example.com/d', 'phone', null]] as const) {
+      const land = async (snapshot: string, time: number, profile: string | null) => appended(await capture(t.repo, { url, snapshot, at: time, projectId: site.id, profile }));
+      await land('{"x":1}', 40_000, dated);
+      await land('{"x":2}', 41_000, dated);
+      await land('{"y":1}', 42_000, undated);
+      retime.run(MAX_DATE_TIME + 1, url, 40_000);
+      retime.run(0, url, 41_000);
+      retime.run(MAX_DATE_TIME + 2, url, 42_000);
+      expect((await held(url))?.changeCount, url).toBe(1);
+    }
   });
 
   // spec: specs/workspace-db.feature.md — Repository: Times (a reading without one never takes another's place).

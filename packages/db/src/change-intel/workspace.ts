@@ -320,7 +320,7 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
     for (const { entry, versions, lastAt, newestAt, changes } of rowsOf<Record<'entry' | 'versions' | 'lastAt' | 'newestAt' | 'changes', unknown>>(found, ['entry', 'versions', 'lastAt', 'newestAt', 'changes'])) {
       // What is known stays known: a time that cannot be used takes no count with it.
       if (typeof entry !== 'string' || !isCount(versions, 1)) continue;
-      out.set(entry, { versions, lastCapturedAt: isDateTime(lastAt) ? lastAt : null, changeCount: isCount(changes) ? changes : null, newestAt: typeof newestAt === 'number' ? newestAt : 0 });
+      out.set(entry, { versions, lastCapturedAt: isDateTime(lastAt) ? lastAt : null, changeCount: isCount(changes) ? changes : null, newestAt: typeof newestAt === 'number' ? newestAt : -Infinity });
     }
     return out;
   };

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { DATA_CHECK_TEXT } from '@app/specs/data-sources.spec';
 import { FAVORITE_TEXT, PROJECTS_UNREAD_TEXT, PROJECT_SETTINGS_TEXT, type ProjectSummary } from '@app/specs/projects.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -1057,6 +1058,55 @@ describe('projects-writes-outlive-the-view', () => {
     // Keep 5, typed since, is not the stored one now.
     expect(aria('retention-save', 'retention-purge')).toEqual([null, 'true']);
     expect($('retention-preview')!.textContent).toBe(UNSAVED_POLICY_PREVIEW);
+  });
+
+  // Pressed again the moment the control is free: before React ran the effects of that render.
+  const SAVED: readonly (readonly [string, View, keyof typeof fakes, string, () => Promise<void>, () => Promise<void>, unknown, unknown])[] = [
+    ['a site', 'settings', 'setSite', 'projects-site-save', async () => (await type('projects-site-input', 'new.com'), press($('projects-site-save')!)), async () => undefined, { status: 'ok', site: site('new.com') }, [P1, 'new.com', true]],
+    ['a retention', 'settings', 'setRetention', 'retention-save', async () => (await type('retention-value', '2'), press($('retention-save')!)), async () => undefined, { status: 'ok' }, [{ projectId: P1, policy: { mode: 'versions', value: 2 } }]],
+    ['tags', 'overview', 'setTags', 'projects-tags-save', async () => (await press($('projects-page-tags-edit')!), await type('projects-tags-input', 'tea'), press($('projects-tags-save')!)), () => press($('projects-page-tags-edit')!), { status: 'ok', tags: ['tea'] }, [P1, 'page', 'a', ['tea']]],
+    ['a name', 'overview', 'rename', 'projects-rename-save', async () => (await press(item(P1, 'projects-rename')), await type('projects-rename-input', 'Store'), press($('projects-rename-save')!)), () => press(item(P1, 'projects-rename')), { status: 'ok' }, [{ projectId: P1, name: 'Store' }]],
+  ];
+  test.each(SAVED)('%s: Save pressed as the answer arrives never writes the one before', async (_what, view, fake, button, start, reopen, kept, sent) => {
+    stored.projects = [summary({ site: site('old.com') }), stored.projects[1]!];
+    stored.pages = [page('a')];
+    await openSheet(view);
+    const written = deferred<unknown>();
+    fakes[fake].mockReturnValue(written.promise);
+    await start();
+    await LEAVE['the sheet closed']!(view);
+    await reopen();
+    expect(aria(button)).toEqual(['true']);
+    noRefresh();
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    const free = new MutationObserver(() => {
+      if ($(button)?.getAttribute('aria-disabled') !== null) return;
+      free.disconnect();
+      $(button)!.click();
+    });
+    free.observe($(button)!, { attributes: true, attributeFilter: ['aria-disabled'] });
+    written.resolve(kept);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    free.disconnect();
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+    await flush();
+    for (const call of fakes[fake].mock.calls) expect(call).toEqual(sent);
+  });
+
+  test('a check via the API that fails after the sheet was closed: the sheet open now says so, by name over another project', async () => {
+    for (const shown of [P1, P2]) {
+      await openSheet('rankings');
+      const written = deferred<unknown>();
+      fakes.checkProjectSearches.mockReturnValue(written.promise);
+      await press($('rankings-api-check')!);
+      await press($('rankings-api-check-send')!);
+      await act(async () => root.render(null));
+      await openSheet('rankings', shown);
+      await answer(written, null);
+      expect(status()).toBe(`${shown === P1 ? '' : 'Shop: '}${DATA_CHECK_TEXT.failed}`);
+      await act(async () => root.render(null));
+    }
   });
 
   test('a write main refused frees its controls', async () => {

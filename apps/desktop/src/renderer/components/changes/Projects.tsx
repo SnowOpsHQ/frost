@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { PROJECT_NAME_MAX_CHARS } from '@app/specs/capture-db.spec';
 import {
@@ -50,7 +50,7 @@ import { ProjectSettings } from './ProjectSettings';
 import { lastOpenedProject, notifyProjectsChanged, openProjects, setLastOpenedProject, useProjectsRequest } from './projects-sheet';
 import { Rankings } from './Rankings';
 import { Retention } from './Retention';
-import { projectWritten, useProjectWritten, useWriting } from './project-writes';
+import { projectWritten, sayOfProject, useProjectWritten, useSaidOfProject, useWriting } from './project-writes';
 import { SiteCrawlButton } from '../crawl/SiteCrawlButton';
 import { WaitButton } from '../WaitButton';
 import '../../projects.css';
@@ -164,8 +164,8 @@ function ProjectItem({
     unedited.current = sentName();
     setRenaming(true);
   };
-  // Not edited: it shows the name as it is stored now.
-  useEffect(() => {
+  // Not edited: it shows the name as it is stored now, before Save is free again.
+  useLayoutEffect(() => {
     if (unedited.current()) showName(project.name);
   }, [project.name, showName]);
   const save = async (event: FormEvent) => {
@@ -487,6 +487,8 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     }
     reload();
   });
+  // A line about a project: by its name once another one is shown.
+  useSaidOfProject((project, text) => setStatus(shown.current === project.id || text === '' ? text : `${project.name}: ${text}`));
 
   useEffect(() => {
     loadList();
@@ -564,8 +566,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
       projectWritten(answer.project.id);
     } else setStatus(refusalText(answer) ?? '');
   };
-  /** Says a line about `project`: by its name once another one is shown. */
-  const sayOf = (project: Pick<ProjectSummary, 'id' | 'name'>) => (text: string) => setStatus(shown.current === project.id || text === '' ? text : `${project.name}: ${text}`);
+  const sayOf = (project: Pick<ProjectSummary, 'id' | 'name'>) => (text: string) => sayOfProject(project, text);
   const rename = async (project: ProjectSummary, name: string): Promise<boolean> => {
     const answer = await ipc.projects.rename.mutate({ projectId: project.id, name }).catch(() => null);
     const problem = refusalText(answer);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 /** What an input or a form holds, and whether it was edited since a moment (acceptance `projects.feature.md`, late answers). */
 export interface Draft<T> {
@@ -74,7 +74,8 @@ export function useStoredForm<T>(stored: T, key: string, same: (form: T, stored:
     };
   }, [show]);
   const seen = useRef(key);
-  useEffect(() => {
+  // Before a press can reach the control the same answer freed (so also a tag editor's and a name's).
+  useLayoutEffect(() => {
     if (seen.current === key) return;
     seen.current = key;
     if (edits.current === followed.current) show(latest.current.stored);

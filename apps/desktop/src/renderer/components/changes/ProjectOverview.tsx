@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { isDateTime } from '@app/specs/date-range.spec';
 import { PROJECT_QUERY_MAX_CHARS } from '@app/specs/capture-db.spec';
 import {
@@ -74,9 +74,9 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
 function TagEditor({ label, tags, saving, onSave, onDone, onCancel }: { readonly label: string; readonly tags: readonly string[]; readonly saving: boolean; readonly onSave: (tags: string[]) => Promise<boolean>; readonly onDone: () => void; readonly onCancel: () => void }) {
   const stored = tagsTextOf(tags);
   const { value: text, edit: setText, set: showText, sent } = useDraft(stored);
-  // Not edited since it opened: it shows the tags as they are stored now.
+  // Not edited since it opened: it shows the tags as they are stored now, before Save is free again.
   const [unedited] = useState(sent);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (unedited()) showText(stored);
   }, [stored, unedited, showText]);
   const [problem, setProblem] = useState<string | null>(null);

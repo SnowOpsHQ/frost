@@ -10,6 +10,13 @@ import type { KeptChange } from '../../projects-view';
 const underWay = new Map<string, number>();
 const listeners = new Set<() => void>();
 const sheets = new Set<(projectId: string, kept: KeptChange | undefined) => void>();
+const lines = new Set<(project: Named, text: string) => void>();
+
+/** The project a line is about, by the name it had when the write began. */
+export interface Named {
+  readonly id: string;
+  readonly name: string;
+}
 
 function count(key: string, by: 1 | -1): void {
   const now = (underWay.get(key) ?? 0) + by;
@@ -59,6 +66,23 @@ export function useProjectWritten(onWritten: (projectId: string, kept: KeptChang
     sheets.add(sheet);
     return () => {
       sheets.delete(sheet);
+    };
+  }, []);
+}
+
+/** Says a line about `project` in the sheet that is open: also of a write begun in a sheet closed since. */
+export function sayOfProject(project: Named, text: string): void {
+  for (const line of [...lines]) line(project, text);
+}
+
+/** The sheet, while it is open: told every line said about a project. */
+export function useSaidOfProject(onSaid: (project: Named, text: string) => void): void {
+  const said = useEffectEvent(onSaid);
+  useEffect(() => {
+    const line = (project: Named, text: string) => said(project, text);
+    lines.add(line);
+    return () => {
+      lines.delete(line);
     };
   }, []);
 }
