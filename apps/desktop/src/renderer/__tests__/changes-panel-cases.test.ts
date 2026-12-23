@@ -298,7 +298,7 @@ test('changes-failures-are-said', async () => {
   await act(async () => shotReads.at(-1)!.answer({ screenshots: [], next: null, failed: true }));
   expect(one('screenshots')!.dataset.state).toBe('error');
   expect(one('screenshots-empty')).toBeNull();
-  await act(async () => (projectReads.at(-1)!.answer({ projects: [], failed: true }), pageReads.at(-1)!.answer({ projects: [], failed: true })));
+  await act(async () => (projectReads.at(-1)!.answer({ projects: [], unread: true }), pageReads.at(-1)!.answer({ projects: [], unread: true })));
   expect(one('changes-projects-failed')!.textContent).toContain('Projects could not be read');
   await press(find('[data-testid="changes-projects-failed"] button'));
   await act(async () => (projectReads.at(-1)!.answer({ projects: [] }), pageReads.at(-1)!.answer({ projects: [] })));

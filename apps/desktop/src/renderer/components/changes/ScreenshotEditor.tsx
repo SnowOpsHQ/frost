@@ -16,7 +16,9 @@ import {
   type ScreenshotEntry,
 } from '@app/specs/screenshot.spec';
 import { screenshotAlt } from '../../changes-view';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { useSeqChange } from '../../hooks/useSeqChange';
+import { CloseIcon, RedoIcon, UndoIcon } from '../../icons';
 import { ipc } from '../../ipc';
 import { onSettingsOpened } from '../../settings-open';
 import { onProjectsOpened } from './projects-sheet';
@@ -69,6 +71,9 @@ export function ScreenshotEditorSheet({ historySeq, onOpen }: { readonly history
   return entry === null ? null : <ScreenshotEditor key={entry.id} entry={entry} />;
 }
 
+/** Taller than this many widths, the whole image would be too thin to mark: it fits the width and scrolls. */
+const TALL_RATIO = 2.5;
+
 type Preview = { readonly status: 'loading' } | { readonly status: 'ready'; readonly image: HTMLImageElement } | { readonly status: 'missing' };
 type Outcome = { readonly status: ScreenshotEditResult | 'too-big' | 'full' | 'no-text'; readonly message: string };
 
@@ -96,6 +101,8 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
   const drawn = useRef(history);
   drawn.current = history;
   const dragFrom = useRef<ScreenshotEditPoint | null>(null);
+  // Clear crop, Undo and Redo go or are disabled at the last step: the editor itself takes focus (Esc, undo).
+  useFocusKept(root, () => root.current);
 
   useEffect(() => {
     let live = true;
@@ -116,7 +123,9 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
     };
   }, [entry.id]);
 
-  const scale = preview.status === 'ready' ? previewScale(entry, { width: preview.image.naturalWidth, height: preview.image.naturalHeight }) : 1;
+  const scales = useMemo(() => (preview.status === 'ready' ? previewScale(entry, { width: preview.image.naturalWidth, height: preview.image.naturalHeight }) : { x: 1, y: 1 }), [preview, entry]);
+  // A stroke's or a letter's size has one scale; only places need both.
+  const scale = scales.x;
   const shown = useMemo(() => editOf(draft === null ? history : { steps: [...history.steps, draft], undone: [] }), [history, draft]);
   const fits = overlayFits(overlaySize(entry, editOf(history).crop));
 
@@ -132,7 +141,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
     ctx.clearRect(0, 0, el.width, el.height);
     ctx.drawImage(image, 0, 0);
     ctx.save();
-    ctx.scale(scale, scale);
+    ctx.scale(scales.x, scales.y);
     for (const op of shown.ops) drawOp(ctx as DrawContext, op);
     const { crop } = shown;
     if (crop !== null) {
@@ -147,8 +156,9 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
       ctx.strokeRect(crop.x, crop.y, crop.width, crop.height);
     }
     ctx.restore();
-  }, [preview, shown, scale, entry.width, entry.height]);
+  }, [preview, shown, scales, scale, entry.width, entry.height]);
 
+  const status = outcome?.message ?? (fits ? '' : SCREENSHOT_EDIT_TOO_BIG_NOTE);
   const say = (status: Outcome['status'], message: string) => setOutcome({ status, message });
   const commit = (step: EditorStep) => {
     const next = addStep(history, step);
@@ -162,7 +172,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
     const box = el.getBoundingClientRect();
     const x = ((event.clientX - box.left) * el.width) / Math.max(1, box.width);
     const y = ((event.clientY - box.top) * el.height) / Math.max(1, box.height);
-    return toSourcePoint({ x, y }, scale, entry);
+    return toSourcePoint({ x, y }, scales, entry);
   };
   const stepBetween = (from: ScreenshotEditPoint, to: ScreenshotEditPoint): EditorStep | null => {
     if (tool === 'arrow') return from.x === to.x && from.y === to.y ? null : { tool: 'arrow', color, size: opSizeFor('arrow', scale), from, to };
@@ -235,9 +245,17 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
       <div className="shot-editor">
         <header className="shot-editor-head">
           <h2 className="shot-editor-title">Edit screenshot</h2>
-          <span className="shot-editor-hint">Saves a new screenshot; the original stays as it is.</span>
-          <button type="button" className="panel-button" data-testid="screenshot-editor-close" onClick={closeScreenshotEditor}>
-            Close
+          <div className="shot-editor-line">
+            {status === '' ? <span className="shot-editor-hint">Saves a new screenshot; the original stays as it is.</span> : null}
+            <p className="shot-editor-status" role="status" aria-live="polite" data-testid="screenshot-editor-status" data-outcome={outcome?.status ?? ''}>
+              {status}
+            </p>
+          </div>
+          <button type="button" className="panel-button panel-button-primary shot-editor-save" data-testid="screenshot-editor-save" data-busy={saving} disabled={preview.status !== 'ready'} aria-disabled={saving || undefined} onClick={() => void save()}>
+            {saving ? 'Saving…' : 'Save as a copy'}
+          </button>
+          <button type="button" className="tool" data-testid="screenshot-editor-close" aria-label="Close" title="Close (Esc)" onClick={closeScreenshotEditor}>
+            <CloseIcon />
           </button>
         </header>
         <div className="shot-editor-tools" role="toolbar" aria-label="Annotation tools">
@@ -276,26 +294,20 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
             />
           ) : null}
           <span className="shot-editor-actions">
-            <button type="button" className="seo-action" data-testid="screenshot-editor-undo" disabled={!canUndo(history)} onClick={() => setHistory(undo(history))}>
-              Undo
-            </button>
-            <button type="button" className="seo-action" data-testid="screenshot-editor-redo" disabled={!canRedo(history)} onClick={() => setHistory(redo(history))}>
-              Redo
-            </button>
             {editOf(history).crop !== null ? (
               <button type="button" className="seo-action" data-testid="screenshot-editor-uncrop" onClick={() => commit({ tool: 'crop', rect: null })}>
                 Clear crop
               </button>
             ) : null}
-            <button type="button" className="panel-button shot-editor-save" data-testid="screenshot-editor-save" data-busy={saving} disabled={saving || preview.status !== 'ready'} onClick={() => void save()}>
-              {saving ? 'Saving…' : 'Save as a copy'}
+            <button type="button" className="tool" data-testid="screenshot-editor-undo" aria-label="Undo" title="Undo (Ctrl/⌘+Z)" disabled={!canUndo(history)} onClick={() => setHistory(undo(history))}>
+              <UndoIcon />
+            </button>
+            <button type="button" className="tool" data-testid="screenshot-editor-redo" aria-label="Redo" title="Redo (Shift+Ctrl/⌘+Z)" disabled={!canRedo(history)} onClick={() => setHistory(redo(history))}>
+              <RedoIcon />
             </button>
           </span>
         </div>
-        <p className="changes-note shot-editor-status" role="status" aria-live="polite" data-testid="screenshot-editor-status" data-outcome={outcome?.status ?? ''}>
-          {outcome?.message ?? (fits ? '' : SCREENSHOT_EDIT_TOO_BIG_NOTE)}
-        </p>
-        <div className="shot-editor-stage">
+        <div className="shot-editor-stage" data-fit={entry.height > entry.width * TALL_RATIO ? 'width' : 'whole'}>
           {preview.status === 'ready' ? (
             <canvas
               ref={canvas}
@@ -314,7 +326,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
               }}
             />
           ) : (
-            <p className="seo-empty-line">{preview.status === 'loading' ? 'Loading the screenshot…' : 'The image could not be read.'}</p>
+            <p className="seo-empty-line">{preview.status === 'loading' ? 'Loading the screenshot…' : 'The image could not be shown.'}</p>
           )}
         </div>
       </div>

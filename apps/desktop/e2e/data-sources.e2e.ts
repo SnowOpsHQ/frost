@@ -177,7 +177,11 @@ test.describe('as shipped (legal gates closed)', () => {
     await page.getByTestId('projects-view-rankings').click();
     await expect(page.getByTestId('projects-detail')).toHaveAttribute('data-view', 'rankings');
     await expect(rankRows()).toHaveCount(1, { timeout: WAIT });
+    // Copy CSV is in Export, and still offered without a provider.
+    await page.getByTestId('rankings-export').click();
     await expect(page.getByTestId('rankings-copy-csv')).toBeEnabled();
+    await page.getByTestId('rankings-export').click();
+    await expect(page.getByTestId('rankings-copy-csv')).toHaveCount(0);
     await expect(page.getByTestId('rankings-api-check')).toHaveCount(0);
     await expect(page.getByTestId('rankings-api-check-reason')).toHaveCount(0);
     // The palette offers no "Check searches via …" either.
@@ -195,6 +199,7 @@ test.describe('as shipped (legal gates closed)', () => {
     await page.getByTestId('ai-answers-query').fill('Is sencha a green tea?');
     await expect(page.getByTestId('ai-answers-ask')).toBeDisabled({ timeout: WAIT });
     await expect(page.getByTestId('ai-answers-ask-note')).toHaveText(LEGAL_GATE_NOTE);
+    await page.getByTestId('ai-answers-tab-settings').click();
     for (const engine of ['perplexity', 'chatgpt'] as const) await expect(page.getByTestId(`ai-answers-engine-note-${engine}`)).toHaveText(LEGAL_GATE_NOTE);
     expect(await ipc('mutation', 'aiAnswers.run', { query: 'Is sencha a green tea?' })).toMatchObject({ status: 'refused', reason: 'unavailable' });
   });

@@ -45,9 +45,9 @@ export function AiChecksSettings({ tabId }: { readonly tabId: number | undefined
   return (
     <div className="settings-ai-checks" data-testid="ai-checks-section" data-mode={mode ?? undefined}>
       <p className="settings-text">{COPY.settings.intro}</p>
-      <ul className="settings-toggles" role="radiogroup" aria-label={COPY.settings.modesLabel}>
+      <ul className="row-card" role="radiogroup" aria-label={COPY.settings.modesLabel}>
         {items.map((item) => (
-          <li key={item.mode} className="settings-toggle">
+          <li key={item.mode} className="row-card-row">
             <button
               type="button"
               role="radio"

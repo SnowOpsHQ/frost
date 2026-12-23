@@ -1,10 +1,11 @@
 import { canonicalJson } from '@app/change-intel';
-import type { ChangeIntelRepository, EntryTag, HistoryEntry, Project, ProjectWorkspace, SettingsRepository } from '@app/db';
+import type { ChangeIntelRepository, EntryCaptures, EntryTag, Project, ProjectEntryCounts, ProjectWorkspace, SearchLanding, SettingsRepository } from '@app/db';
 import type { ProjectsService, RetentionService } from '@app/ipc-contract';
 import { PROJECT_NAME_MAX_CHARS, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import { AUTO_CAPTURE_AVAILABLE, RANK_CHECK_AVAILABLE, isDue } from '@app/specs/capture-schedule.spec';
 import { CAPTURE_CADENCES, MAX_TAGS_PER_ENTRY, type CaptureCadence } from '@app/specs/workspace-db.spec';
 import { SearchParamsSchema, type SearchParams } from '@app/specs/serp-search-params.schema';
+import { serpFiltersOf } from '@app/specs/rankings-url.spec';
 import { SavedSearchInputSchema } from '@app/specs/projects.schema';
 import {
   normalizeSiteDomain,
@@ -27,6 +28,7 @@ import { isDefaultRenderProfile, type RenderProfile } from '@app/specs/render-pr
 import type { ScreenshotFiles } from '../screenshots/store';
 import { inRunScope, queriesAnEngine, type CaptureRuns, type RunPlanTarget } from './capture-run';
 import { createPurgeFiles, type PurgeFiles } from './purge-files';
+import { searchKeyOf } from './search-key';
 import { searchParamsForUrl } from './serp-params';
 import type { WorkspaceMethod } from './workspace';
 import { storedPageUrl } from './snapshot';
@@ -86,9 +88,6 @@ export interface ProjectsServiceDeps {
   readonly log?: (message: string) => void;
 }
 
-/** How many versions of a page `get` looks through for the lane of a page (no search parameters) or a query. */
-const LANE_LOOKUP = 20;
-
 /** A name that is not blank, and not too long, once trimmed. */
 const nameFits = (name: string): boolean => name.trim() !== '' && name.trim().length <= PROJECT_NAME_MAX_CHARS;
 const refused = <R extends string>(reason: R) => ({ status: 'refused' as const, reason });
@@ -104,6 +103,15 @@ function profileOf(json: string | null): RenderProfile | null {
   try {
     const parsed = RenderProfileSchema.safeParse(JSON.parse(json));
     return parsed.success && !isDefaultRenderProfile(parsed.data) ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A capture's search parameters as Phase 3 gave them; `null` for a tampered row. */
+function capturedParams(json: string): SearchParams | null {
+  try {
+    return SearchParamsSchema.safeParse(JSON.parse(json)).data ?? null;
   } catch {
     return null;
   }
@@ -153,7 +161,7 @@ function cadenceOf(project: Project, workspace: ProjectWorkspace | null): Captur
   return project.id === UNFILED_PROJECT_ID || cadence === undefined || !(CAPTURE_CADENCES as readonly string[]).includes(cadence) ? 'off' : cadence;
 }
 
-const summaryOf = (project: Project, workspace: ProjectWorkspace | null, lastCapturedAt: number | null, due: boolean): ProjectSummary => ({
+const summaryOf = (project: Project, workspace: ProjectWorkspace | null, lastCapturedAt: number | null | undefined, due: boolean, holds: ProjectEntryCounts | undefined): ProjectSummary => ({
   id: project.id,
   name: project.name,
   unfiled: project.id === UNFILED_PROJECT_ID,
@@ -162,10 +170,14 @@ const summaryOf = (project: Project, workspace: ProjectWorkspace | null, lastCap
   favorite: workspace?.favorite ?? false,
   site: siteOf(project, workspace),
   createdAt: project.createdAt,
-  lastCapturedAt,
+  lastCapturedAt: lastCapturedAt ?? null,
+  // Captured, but at no usable time (`undefined`: never captured).
+  ...(lastCapturedAt === null ? { lastCaptureUnknown: true as const } : {}),
   cadence: cadenceOf(project, workspace),
   autoCapture: project.id !== UNFILED_PROJECT_ID && workspace?.autoCapture === true,
   due,
+  pageCount: holds?.pages ?? 0,
+  searchCount: holds?.searches ?? 0,
 });
 
 /** An entry's tags as answered: in `normalizeTag`'s form only, sorted, at most `MAX_TAGS_PER_ENTRY` (a tampered surplus is dropped). */
@@ -312,34 +324,58 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
   const storeFailed = refused<ProjectRefusal>('store-failed');
 
   /**
-   * Summaries of `projects`, with their workspace flags and last capture (two reads, whatever the
-   * count), and whether each with a cadence is due (one more read per such project: its last run;
-   * none, and never due, while the Due notice is not offered: `RANK_CHECK_AVAILABLE`).
+   * Summaries of `projects`, with their workspace flags, last capture and entry counts (a read each of
+   * exactly these projects, whatever the count), and whether each with a cadence is due (one more read
+   * per such project: its last run; none, and never due, while the Due notice is not offered: `RANK_CHECK_AVAILABLE`).
    */
   const summaries = async (projects: readonly Project[]): Promise<ProjectSummary[]> => {
     if (projects.length === 0) return [];
-    const flags = new Map((await store.projectWorkspaces()).map((workspace) => [workspace.projectId, workspace]));
-    const captured = await store.projectsLastCapturedAt();
+    const ids = projects.map((project) => project.id);
+    const flags = new Map((await store.projectWorkspaces(ids)).map((workspace) => [workspace.projectId, workspace]));
+    const captured = await store.projectsLastCapturedAt(ids);
+    const holds = await store.projectEntryCounts(ids);
     const at = now();
     const out: ProjectSummary[] = [];
     for (const project of projects) {
       const workspace = flags.get(project.id) ?? null;
       const cadence = cadenceOf(project, workspace);
       const due = rankCheckAvailable && cadence !== 'off' && isDue(await store.lastProjectRunAt(project.id), cadence, at);
-      out.push(summaryOf(project, workspace, captured.get(project.id) ?? null, due));
+      out.push(summaryOf(project, workspace, captured.get(project.id), due, holds.get(project.id)));
     }
     return out;
   };
 
+  /** `listed` summarised, `truncated` when there are more of them (`count`). */
+  const answered = async (listed: readonly Project[], count: number): Promise<ProjectsAnswer> => ({ projects: await summaries(listed), ...(count > listed.length ? { truncated: true as const } : {}) });
+
+  /** An entry's captures as the sheet shows them (`undefined`: never captured in the project). */
+  const capturesOf = (held: EntryCaptures | undefined): ProjectEntryCaptures => ({ lastCapturedAt: held?.lastCapturedAt ?? null, changeCount: held?.changeCount ?? null, versionCount: held?.versions ?? 0 });
+
   /**
-   * A page's (or query's) last capture in the project, and the change count of its lane's latest version,
-   * from the project's history of its URL (`entries`, the newest `LANE_LOOKUP` versions).
+   * Where the project's captures of each saved search landed, by its search key: the one identity the
+   * rankings file a reading under and a run is held to (`search-key.ts`: a page's own filters count, its
+   * raw offset and tracking parameters do not). SQL cannot tell it (it takes the parameters read and a
+   * hash), so the store answers each query's landings and they are told apart here.
    */
-  const capturesOf = (entries: readonly HistoryEntry[], searchParamsJson: string | null): ProjectEntryCaptures => {
-    const lane = entries.filter((entry) => entry.searchParamsJson === searchParamsJson);
-    const latest = lane[0];
-    const lastCapturedAt = lane.reduce<number | null>((last, entry) => (entry.lastCapturedAt !== null && (last === null || entry.lastCapturedAt > last) ? entry.lastCapturedAt : last), null);
-    return { lastCapturedAt, changeCount: latest?.diff ? latest.diff.changeCount : null };
+  const landingsOf = async (projectId: string, searches: readonly SearchParams[]): Promise<Map<string, SearchLanding[]>> => {
+    const out = new Map<string, SearchLanding[]>();
+    for (const params of searches) {
+      const key = searchKeyOf(params, {});
+      if (key !== null) out.set(key, []);
+    }
+    const lanes = new Map<string, SearchParams | null>();
+    const keys = new Map<string, string | null>();
+    for (const landing of await store.searchLandings(projectId, searches.map((params) => params.query))) {
+      const { laneKey, searchParamsJson, filterQuery } = landing;
+      if (!lanes.has(laneKey)) lanes.set(laneKey, capturedParams(searchParamsJson));
+      const params = lanes.get(laneKey) ?? null;
+      const filters = params === null ? null : filterQuery === null ? {} : serpFiltersOf(`https://landed.invalid/?${filterQuery}`, params.engine);
+      // A saved search has no filters of its own: a filtered page is another search's.
+      if (params === null || filters === null || Object.keys(filters).length > 0) continue;
+      if (!keys.has(laneKey)) keys.set(laneKey, searchKeyOf(params, {}));
+      out.get(keys.get(laneKey) ?? '')?.push(landing);
+    }
+    return out;
   };
 
   /** Adds `url` (checked first) to the live project. */
@@ -408,7 +444,12 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
     );
 
   return {
-    list: () => guarded<ProjectsAnswer>('list', async () => ({ projects: await summaries(await store.projects()) }), { projects: [], failed: true }),
+    list: () =>
+      guarded<ProjectsAnswer>(
+        'list',
+        async () => answered(await store.projects(), await store.projectCount()),
+        { projects: [], unread: true },
+      ),
 
     get: (projectId) =>
       guarded(
@@ -422,11 +463,11 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
             const params = paramsOf(query.searchParamsJson);
             return params === null ? [] : [{ id: query.id, params }];
           });
-          // Every page's and saved search's history in one read, not one each.
-          const histories = await store.histories({ pageUrls: [...pages.map((page) => page.url), ...searches.map((search) => search.params.url)], projectId, limit: LANE_LOOKUP });
-          const historyOf = (url: string) => histories.get(url) ?? [];
-          const pageEntries = pages.map((page) => ({ id: page.id, url: page.url, ...capturesOf(historyOf(page.url), null), tags: tagsOf(tags, 'page', page.id) }));
-          const queryEntries = searches.map(({ id, params }) => ({ id, params, url: params.url, ...capturesOf(historyOf(params.url), canonicalJson(params)), tags: tagsOf(tags, 'search', id) }));
+          // Every page's and saved search's captures in one read, not one each.
+          const landings = await landingsOf(projectId, searches.map(({ params }) => params));
+          const held = await store.entryCaptures({ projectId, pageUrls: pages.map((page) => page.url), searches: [...landings].map(([entry, of]) => ({ entry, landings: of })) });
+          const pageEntries = pages.map((page) => ({ id: page.id, url: page.url, ...capturesOf(held.pages.get(page.url)), tags: tagsOf(tags, 'page', page.id) }));
+          const queryEntries = searches.map(({ id, params }) => ({ id, params, url: params.url, ...capturesOf(held.searches.get(searchKeyOf(params, {}) ?? '')), tags: tagsOf(tags, 'search', id) }));
           const competitors: ProjectCompetitor[] = [];
           for (const competitor of await store.competitors(projectId)) if (storedDomain(competitor.domain) !== null) competitors.push({ id: competitor.id, domain: competitor.domain });
           const [summary] = await summaries([project]);
@@ -527,7 +568,7 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
     removeQuery: (projectId, queryId) =>
       guarded('remove query', async () => ((await store.removeQuery(projectId, queryId, now())) ? { status: 'ok' as const } : refused<ProjectRefusal>('not-found')), storeFailed),
 
-    forPage: (url) => guarded<ProjectsAnswer>('projects of a page', async () => ({ projects: await summaries(await store.projectsForPage(url)) }), { projects: [], failed: true }),
+    forPage: (url) => guarded<ProjectsAnswer>('projects of a page', async () => answered(await store.projectsForPage(url), await store.projectCount(url)), { projects: [], unread: true }),
 
     startRun: (projectId, screenshot, scope = 'all') => startRun(projectId, screenshot, scope, true),
 

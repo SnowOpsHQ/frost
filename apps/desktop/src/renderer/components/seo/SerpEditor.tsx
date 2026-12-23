@@ -3,7 +3,7 @@ import { AI_DESTINATION_NOTE, AI_DESTINATION_ROW_LABEL, AI_SEARCH_DESTINATIONS, 
 import type { ProjectSummary } from '@app/specs/projects.spec';
 import type { EditorState } from '@app/specs/serp-param-editor.spec';
 import type { SerpTabState } from '@app/specs/serp-service.schema';
-import { focusFrom } from '../../hooks/useFocusKept';
+import { focusHeld } from '../../focus-held';
 import { serpActions } from '../../hooks/useSerp';
 import { actions, ipc } from '../../ipc';
 import { readSearch, type ReadSearch } from '../../serp-view';
@@ -94,7 +94,7 @@ function Editor({ model, search, onClose }: { readonly model: SerpEditorModel; r
     event.preventDefault();
     if (apply.url === null || busy) return;
     setBusy(true);
-    const mayFocus = focusFrom();
+    const mayFocus = focusHeld();
     void actions.navigate(apply.url).then((started) => {
       // Closed meanwhile: what is open now is something else.
       if (now.current === null) return;
@@ -174,12 +174,12 @@ function Track({ model, onClose }: { readonly model: SerpEditorModel; readonly o
   const select = useRef<HTMLSelectElement | null>(null);
   useEffect(() => {
     let live = true;
-    mayFocus.current = focusFrom();
+    mayFocus.current = focusHeld();
     void ipc.projects.list
       .query()
       .then((answer) => {
         if (!live) return;
-        if (answer.failed) {
+        if (answer.unread) {
           setProjects('failed');
           return;
         }

@@ -64,6 +64,14 @@ export type ScreenshotKind = (typeof SCREENSHOT_KINDS)[number];
 export const RETENTION_MODES = ['forever', 'versions', 'days'] as const;
 export type RetentionMode = (typeof RETENTION_MODES)[number];
 
+/**
+ * Said wherever a policy's limits for a search are (`RETENTION_RULE_NOTES`, `RANK_HISTORY_NOTE`): a lane is
+ * a search's parameters and render profile, not the filters of the page landed at, while the rankings (and
+ * the purge of API readings) take each set of filters for a search of its own.
+ */
+export const RETENTION_FILTERS_NOTE =
+  "A search's result pages with and without filters (SafeSearch, a time range and so on) count together here, so its only capture without a filter can be deleted when newer ones have one. API readings of each are kept apart.";
+
 /** Why a purge ran: the project's retention, the user's "Purge now", or the project was deleted. */
 export const PURGE_REASONS = ['retention', 'purge-now', 'project-deleted'] as const;
 export type PurgeReason = (typeof PURGE_REASONS)[number];
@@ -136,6 +144,14 @@ export const MAX_HISTORY_PAGE = 100;
  * project page. Its own migration after `0246`: `0040` is never edited.
  */
 export const PROJECT_PAGES_URL_INDEX_MIGRATION_IDS = ['0247_ci_project_pages_live_by_url'] as const;
+
+/**
+ * Migration `0249_ci_capture_lookups`: the indexes a project's pages and saved searches find their own
+ * captures by (`entryCaptures`, `searchLandings`) and the browsing history its pages' versions
+ * (`capture-db.feature.md`, `capture-lookup-indexes`), instead of reading every capture of the project,
+ * of the URL or of another project. Its own migration after `0248`: `0040` is never edited.
+ */
+export const CAPTURE_LOOKUP_INDEX_MIGRATION_IDS = ['0249_ci_capture_lookups'] as const;
 
 // ---- Edited screenshots (Phase 11 Task 7, Decision 9; `screenshot.spec.ts`, Editing) -------------
 

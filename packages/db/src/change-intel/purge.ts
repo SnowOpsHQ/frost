@@ -1,8 +1,9 @@
 import { and, count, desc, eq, getTableColumns, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { PURGE_REASONS, type CapturedTable, type PurgeReason } from '@app/specs/capture-db.spec';
+import { isDateTime } from '@app/specs/date-range.spec';
 import type { SessionDatabase } from '../client';
-import { capped, chunks, isCount, isId, isJsonOrNull, isOneOf, isRetention, isTime, pageSize } from './checks';
+import { capped, chunks, dated, isCount, isId, isJsonOrNull, isOneOf, isRetention, isTime, pageSize } from './checks';
 import { uuidv7 } from './ids';
 import { ciCaptures, ciDiffs, ciProjects, ciPurges, ciScreenshots, ciTombstones, ciVersions, screenshotEdits } from './schema';
 import { ciSerpApiPurges } from './serp-api-schema';
@@ -407,13 +408,13 @@ export function createPurgeOperations(db: SessionDatabase): PurgeOperations {
       const rows = await db
         .select({ ...getTableColumns(ciPurges), policy: capped(ciPurges.policy, MAX_POLICY_JSON) })
         .from(ciPurges)
-        .where(projectId === undefined ? undefined : eq(ciPurges.projectId, projectId))
+        .where(and(dated(ciPurges.createdAt), projectId === undefined ? undefined : eq(ciPurges.projectId, projectId)))
         .orderBy(desc(ciPurges.createdAt), desc(ciPurges.id))
         .limit(pageSize(limit));
       const records: PurgeRecord[] = [];
       for (const row of rows) {
         const counted = [row.captures, row.versions, row.diffs, row.screenshots, row.bytes].every((n) => isCount(n));
-        if (!isId(row.id) || !isOneOf(PURGE_REASONS, row.reason) || !(row.projectId === null || isId(row.projectId)) || !isJsonOrNull(row.policy, MAX_POLICY_JSON) || !counted || !isTime(row.createdAt)) continue;
+        if (!isId(row.id) || !isOneOf(PURGE_REASONS, row.reason) || !(row.projectId === null || isId(row.projectId)) || !isJsonOrNull(row.policy, MAX_POLICY_JSON) || !counted || !isDateTime(row.createdAt)) continue;
         const counts = { captures: row.captures, versions: row.versions, diffs: row.diffs, screenshots: row.screenshots };
         records.push({ id: row.id, reason: row.reason, projectId: row.projectId, policyJson: row.policy, counts, bytes: row.bytes, createdAt: row.createdAt });
       }

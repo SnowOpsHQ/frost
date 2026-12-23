@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { CAPTURED_TABLES, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import { uuidv7 } from '../ids';
 import type { PurgePlan } from '../repository';
-import { appended, capture, count, counts, DAY, ids, openTestDb, screenshotInput, sha256, utf8, type TestDb } from './fixtures';
+import { appended, capture, captureInput, count, counts, DAY, ids, laneOf, openTestDb, screenshotInput, sha256, utf8, type TestDb } from './fixtures';
 
 const PAGE = 'https://example.com/a';
 const OTHER = 'https://example.com/b';
@@ -97,6 +97,28 @@ describe('retention', () => {
     // Far in the future only each lane's newest version's captures are left.
     const later = await plan(p, { mode: 'days', value: 1 }, days(100));
     expect(later.captureIds).toEqual([]);
+  });
+
+  // spec: specs/retention.feature.md — filters-share-a-lane (`RETENTION_FILTERS_NOTE`)
+  test('filters-share-a-lane', async () => {
+    const params = '{"engine":"google","query":"tea"}';
+    const search = 'https://www.google.com/search?q=tea';
+    // The lane main gives both (`laneKeyFor`: `filters-share-a-lane` in main's `rankings.test.ts`).
+    const laneKey = laneOf(search, null, params);
+    const store = async (url: string, at: number, from?: string) => {
+      const diff = from === undefined ? {} : { diff: { id: uuidv7(at), fromVersionId: from, engineVersion: 1, diffJson: '{}', summaryJson: '{"main":1}', changeCount: 1 } };
+      return appended(await t.repo.appendCapture(captureInput({ url, params, laneKey, snapshot: snap(url), at, projectId: p, ...diff }))).versionId;
+    };
+    const plain = await store(search, days(1));
+    const filtered = await store(`${search}&safe=active`, days(2), plain);
+    // One lane: the only capture without a filter is not the newest version of anything of its own.
+    for (const policy of [{ mode: 'versions', value: 1 }, { mode: 'days', value: 1 }] as const) {
+      const planned = await plan(p, policy, days(10));
+      expect(planned.versionIds, policy.mode).toEqual([plain]);
+      expect(planned.captureIds, policy.mode).toEqual(capturesOf(plain));
+    }
+    expect((await t.repo.executePurge(await plan(p, { mode: 'versions', value: 1 }), 'retention', days(10)))?.status).toBe('purged');
+    expect(ids(t.raw, 'ci_versions')).toEqual([filtered]);
   });
 
   test('screenshots-follow-the-retention-window', async () => {

@@ -50,7 +50,36 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
   when the retention is `off`). Cited domains are grouped by `registrableDomain`; the watched domain (by
   default the active tab's) is highlighted. Engines are text labels only; `chatgpt` reads "OpenAI web
   search — may differ from the ChatGPT app" (a select's option says "OpenAI web search", its caveat
-  beside the select). Gated engines are disabled with `LEGAL_GATE_NOTE`.
+  under the form). Gated engines are disabled with `LEGAL_GATE_NOTE`.
+- **Who gets cited (surface polish, 2026-12-22).** The sheet leads with why one asks: its heading counts the
+  kept answers whose sources include the watched domain ("Cited in 2 of 3 answers"; while older ones are not
+  loaded, "of the newest 20 answers"; no watched domain: how many are kept). Answers are a table, newest
+  first: the question, its engine and time, its sources as numbered marks in the engine's order with the
+  watched domain's filled in, and that position in words ("Source 2 of 4", "Not in 4 sources", "No
+  sources"), so the marks are never the only cue. A list row carries each citation's host in order
+  (`citedHosts`; `''` for one that is not a web page, or whose host is over `maxDomainChars`), read from the
+  stored citations: no migration. The list, an open answer and a run's cited domains all take the host from
+  `citedHostOf`, so the headline and the answer never disagree.
+  At most `AI_ANSWER_MARKS_SHOWN` marks show, the watched ones first among them, then how many are left.
+- **An answer opens in place**, in a row under its question, one at a time (the newest at first); its
+  question closes it again. An answer the table does not hold (not kept, or not listed yet) opens in a row
+  of its own on top. The sheet holds the last question's answer until another replaces it or the sheet closes, so
+  one not kept can be closed and opened again.
+- **Nothing is said before it is read.** Until the list was read the heading is "Answers", not a count or
+  "No AI answers kept yet.". A failed read keeps the answers and settings last read; the answers are marked
+  (`listStale`) until a read works.
+- **Asking stays at the foot** of the sheet with its cost note always in view (on a short window it is the
+  sheet's last part instead). Enter in the question does what Ask does: it opens the confirmation, and only
+  Send sends.
+- **Focus stays in the sheet.** Cancel returns to the question. Send leaves focus on Ask; when the answer comes
+  it moves to that answer's question, or to the status line for a refusal, unless the user has moved it
+  meanwhile. A delete's or a retention's confirmation opens on Keep and gives focus back to the control that asked;
+  after a delete it moves to the status line, by the same rule. Show more, gone with the last answers, gives it to
+  the first of them. Any other control that goes or is disabled with focus on it gives it to its part's heading, or
+  to the question (`hooks/useFocusKept.ts`).
+- **Settings are the sheet's second view**, chosen in its header (Answers, Settings). Every open request
+  shows Answers; a question being typed survives a look at the settings. The note that an agent's answer
+  also stays in its chat (`chatRetentionNote`) stands under the answers and beside the retention.
 - **Phase 9 independence.** Nothing under Phase 9's AI-readiness score imports `ai-answers*` or
   `main/ai-search/**`.
 
@@ -60,7 +89,7 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
 - **Scenario: ai-answers-retention-purges** — the default `30d`; `7d`, `30d` and `forever` cutoffs on
   write and on purge; `off` stores nothing and deletes what was kept; at most `maxStored`.
 - **Scenario: ai-answers-rows-checked** — an invalid answer is refused; a tampered row reads as none
-  and is skipped in a list; paging newest first.
+  and is skipped in a list; paging newest first; a list row carries its citations' hosts in order.
 - **Scenario: ai-answers-not-synced** — `ai_answers` is not in `SYNC_TABLES`.
 - **Scenario: ai-search-settings-written** — each engine's via and the default engine, read back by
   `aiSearchSettings`; anything else writes nothing; `null` clears the default.
@@ -93,15 +122,45 @@ the composition), Task 8's `main/ai-search/service.ts` (`answer`: the view's run
   username or password (shown without them), through the address bar's path.
 - **Scenario: ai-answers-cited-domains-grouped** — by registrable domain, counted.
 - **Scenario: ai-answers-watched-domain-highlighted** — the watched domain's citations and group marked.
+- **Scenario: ai-answers-headline** — the count of answers citing the watched domain, for all, some and none
+  of them, with more to load, without a watched domain and with nothing kept.
+- **Scenario: ai-answers-source-marks** — a row's marks in order with the watched ones marked, cut to
+  `AI_ANSWER_MARKS_SHOWN` with the watched ones kept, and the position in words.
+- **Scenario: ai-answers-opens-in-place** — one answer open at a time, under its question; its question closes
+  it, and so does a refresh that no longer lists it; one not in the list yet opens on top.
+- **Scenario: ai-answers-settings-view** — Answers and Settings in the header; the question typed is still
+  there on the way back; another open request shows Answers; the retention is described by the chat note.
+- **Scenario: ai-answers-enter-asks-first** — Enter in the question opens the confirmation and sends nothing.
 - **Scenario: ai-answers-view-shows-cost-note-first** — Ask shows the cost note and Send; only Send
   calls `run`.
 - **Scenario: ai-answers-busy-ask-opens-nothing** — while a question runs, Ask is `aria-disabled` (it
   keeps focus, drawn disabled) and a click on it opens no confirmation; once the answer is in it asks again.
+- **Scenario: ai-answers-focus-stays-in-the-sheet** — Cancel, Send, an answer, a refusal; focus the user moved stays.
+- **Scenario: ai-answers-delete-keeps-focus-in-the-sheet** — Delete, Delete all and a shorter retention or `off`:
+  asked (on Keep), kept and confirmed.
+- **Scenario: ai-answers-show-more-keeps-focus-in-the-sheet** — the last page loaded: on its first question.
+- **Scenario: ai-answers-unkept-answer-reopens** — with keeping off, the new answer's question closes and opens
+  it, through a refresh; another answer replaces it; closing the sheet drops it.
+- **Scenario: ai-answers-send-goes-to-the-engine-named** — Send passes the engine the question named, the default
+  one included, also when the default changed while it waited.
+- **Scenario: ai-answers-question-goes-with-its-engine** — switched off while the question waits, the engine named
+  takes the question with it; on again, only Ask brings it back.
+- **Scenario: ai-answers-late-answer-goes-with-the-sheet** — an answer that comes after the sheet closed is not
+  there at the next opening.
+- **Scenario: ai-answers-read-errors-clear-with-a-good-read** — a failed read is said beside what an action said,
+  and goes with that read's next success; the action's line stays. Show more neither clears nor marks what a
+  refresh failed to read.
+- **Scenario: ai-answers-failed-read-is-said** — a first list read that fails leaves the heading "Answers"; a later
+  one keeps the rows, marked; a failed settings read keeps the settings; an answer that does not come says only that
+  it could not be read.
+- **Scenario: ai-answers-sources-without-a-watched-domain** — with none watched the position is "—", and under
+  520px, where the sources column goes, the count of sources.
+- **Scenario: ai-answers-one-host-rule** — a host over the bound is watched neither in the list nor in the answer.
 - **Scenario: ai-answers-gated-providers-disabled** — main's view says unavailable: engines disabled
   with `LEGAL_GATE_NOTE`, Ask disabled.
 - **Scenario: ai-answers-engine-caveat-beside-the-select** — selects and list rows name an engine only
   ("OpenAI web search"), so no option is cut; with that engine chosen, its caveat ("OpenAI web search
-  may differ from the ChatGPT app.") shows beside the Engine select and describes it; the confirm and an
+  may differ from the ChatGPT app.") shows under the form and describes the Engine select; the confirm and an
   answer's meta line keep the full label.
 - **Scenario: ai-answers-delete-asks-first** — Delete and Delete all each ask first; a shorter retention
   or `off` asks first too (a longer one is saved at once).
@@ -126,3 +185,6 @@ After `ai-search.feature.md`'s ai-search-agent-call-approved-end-to-end, in the 
   no approval card; one `POST /v1/responses` with `aiSearchRequestBody` and the user's key; the answer
   shown ("Asked here") and `aiAnswers.list` holds both, newest first. No key is in the log, the page or
   main's answers.
+- **Scenario: ai-answers-narrow-window** — in the smallest window beside a dock each question stands over
+  its engine and position (the sources column is left out), still a table with named columns and rows, and
+  the sheet does not scroll sideways; with no domain watched the count of sources stands for the position.

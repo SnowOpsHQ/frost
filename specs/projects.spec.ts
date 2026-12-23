@@ -18,6 +18,7 @@ import { searchEngine, searchEngineUrl, wellFormed, type SearchEngineId } from '
 import type { CaptureRefusal } from './changes.spec';
 import { MAX_PROJECT_QUERIES, PROJECT_QUERY_MAX_CHARS, type RetentionMode, type ScreenshotKind } from './capture-db.spec';
 import { isIpLiteral, isPublicHost } from './private-address.spec';
+import { otherEngineHost } from './rankings-url.spec';
 import { DEFAULT_RENDER_PROFILE, type RenderProfile } from './render-profile.spec';
 import type { SearchParams } from './serp-search-params.schema';
 import { SERP_DEVICE_LABELS, SERP_PARAM_LIMITS, type SerpDevice } from './serp.spec';
@@ -255,7 +256,7 @@ export function searchUrlFor(search: SavedSearchInput): string {
 
 /** How a query reads in the project view and the run's list: `“query” on Engine` and its country, language and device. */
 export function queryLabel(params: SearchParams): string {
-  const settings = [params.gl?.toUpperCase(), params.hl, SERP_DEVICE_LABELS[params.device]?.toLowerCase()].filter((part): part is string => typeof part === 'string' && part !== '');
+  const settings = [otherEngineHost(params), params.gl?.toUpperCase(), params.hl, SERP_DEVICE_LABELS[params.device]?.toLowerCase()].filter((part): part is string => typeof part === 'string' && part !== '');
   return `“${params.query}” on ${params.engineLabel}${settings.length > 0 ? ` (${settings.join(', ')})` : ''}`;
 }
 
@@ -520,6 +521,8 @@ export interface ProjectSummary {
   createdAt: number;
   /** The newest capture filed in it, of any source (a manual capture or a run's), or `null` (`last-captured` sort). */
   lastCapturedAt: number | null;
+  /** It holds captures, but none with a usable time (`isDateTime`): `lastCapturedAt` is `null`, which then is not "never". */
+  lastCaptureUnknown?: true;
   /** Its capture cadence (Phase 10 Task 8; device-local; a due notice only): Unfiled is always `off`. */
   cadence: CaptureCadence;
   /** Whether its due runs start by themselves: stored, but never acted on while `AUTO_CAPTURE_AVAILABLE` is `false`. */
@@ -529,14 +532,19 @@ export interface ProjectSummary {
    * (`isDue`). Always `false` while `RANK_CHECK_AVAILABLE` is `false` (L1: the Due notice is not offered).
    */
   due: boolean;
+  /** How many live pages and saved searches it holds (the project list's line). */
+  pageCount: number;
+  searchCount: number;
 }
 
 /** What a page or query of a project shows: its last capture in the project and its latest version's change count. */
 export interface ProjectEntryCaptures {
-  /** The last capture in this project; `null`: never captured here. */
+  /** The last capture in this project; `null`: never captured here, or (with versions) not known. */
   lastCapturedAt: number | null;
   /** Changes of the latest version against the one before it; `null`: a first version, or none. */
   changeCount: number | null;
+  /** How many different versions its captures in this project hold (`0`: never captured here). */
+  versionCount: number;
 }
 
 export interface ProjectPageEntry extends ProjectEntryCaptures {
@@ -564,14 +572,18 @@ export interface ProjectCompetitor {
 
 /**
  * `projects.get`: the project with its pages and queries, and (Phase 10) its competitors, oldest
- * first (`null`: no such live project).
+ * first (`null`: no such live project, or it could not be read: only the list says which).
  */
 export type ProjectDetail = { project: ProjectSummary; pages: ProjectPageEntry[]; queries: ProjectQueryEntry[]; competitors: ProjectCompetitor[] } | null;
 
-/** Projects. `failed` (only when so): the database could not be read, and the empty answer says nothing. */
+/**
+ * `unread`: the store could not be read, so an empty list says nothing about the projects. `truncated`
+ * (`list`): there are more live projects than these, so one that is not here may still exist.
+ */
 export interface ProjectsAnswer {
   projects: ProjectSummary[];
-  failed?: true;
+  unread?: true;
+  truncated?: true;
 }
 
 export type CreateProjectAnswer = { status: 'created'; project: ProjectSummary } | ProjectRefused;
@@ -623,8 +635,10 @@ export const FAVORITE_TEXT = {
 
 /** The Settings view's wording (Phase 10 Task 7; plan Decision 7). */
 export const PROJECT_SETTINGS_TEXT = {
-  siteTitle: 'Site',
   siteLabel: 'Site domain',
+  /** The view's groups, in order: whom to track, what to keep, and deleting the project. */
+  trackTitle: 'Who to track',
+  keepTitle: 'What to keep',
   siteNote: 'Whose positions the Rankings view shows. Type a domain or paste a web address: frost keeps only its host.',
   subdomains: 'Include subdomains',
   subdomainsNote: 'On, every host of the domain counts as the site (shop.example.com too). Off, only this host does, with or without www.',
@@ -633,10 +647,15 @@ export const PROJECT_SETTINGS_TEXT = {
   competitorsTitle: 'Competitors',
   competitorLabel: 'Competitor domain',
   competitorsNote: `Up to ${MAX_PROJECT_COMPETITORS}, each kept as its domain. Their positions come from the same readings, so adding one shows its history at once.`,
-  noCompetitors: 'No competitors yet.',
   competitorAdded: 'Competitor added.',
   competitorExists: 'That domain is already a competitor.',
   competitorRemoved: 'Competitor removed.',
+  keepLabel: 'Captures, screenshots and API readings',
+  usageLabel: 'Disk usage',
+  usageOpen: 'Purge and compact…',
+  deleteLabel: 'Delete project',
+  /** What Delete project removes (main's confirmation says the rest: `DELETE_PROJECT`). */
+  deleteNote: 'Removes {name}, its pages and saved searches, and every capture, screenshot and API reading filed in it.',
   unfiled: 'Unfiled is where captures land when no project was chosen: it has no site, competitors or cadence.',
 } as const;
 
@@ -647,9 +666,50 @@ export const PROJECT_SETTINGS_TEXT = {
  */
 export const SAVED_SEARCH_TEXT = {
   heading: 'Saved searches',
-  empty: 'No saved searches yet.',
   add: 'Add saved search',
   added: 'Saved search added.',
+} as const;
+
+/**
+ * A project's Overview: what it holds in three figures, its pages and saved searches in one table, the
+ * buttons that add to it, and the run bar's plan.
+ */
+export const PROJECT_OVERVIEW_TEXT = {
+  columns: { entry: 'Page or search', captured: 'Last captured', versions: 'Versions', tags: 'Tags' },
+  pages: 'Pages',
+  /** Every page is on one host (`{host}`): the table then shows each page's path only. */
+  pagesOn: 'Pages on {host}',
+  lastCapture: 'Last capture',
+  never: 'Never',
+  notYet: 'Not yet',
+  /** Versions are stored, but not when the last one was captured. */
+  notKnown: 'Not known',
+  empty: 'No pages or saved searches yet.',
+  /** The project holds more than its limits (synced from two devices): `{pages}` "200 of 250 pages". */
+  listed: 'This project holds more than frost lists and captures: {pages} and {searches} are here.',
+  addPage: 'Add page…',
+  addCurrentPage: 'Add the current page',
+  addSearch: 'Add saved search…',
+  bulkAdd: 'Bulk add…',
+  nextCapture: 'Next capture:',
+  nothingToCapture: 'nothing yet. Add a page or a saved search.',
+  screenshots: 'Viewport screenshots',
+  /** Unfiled's line in the project list. */
+  unfiled: 'Not in a project',
+} as const;
+
+/** What the Projects sheet says when a read failed: not read is never shown as none, or as gone. */
+export const PROJECTS_UNREAD_TEXT = {
+  list: 'The projects could not be read. Close this sheet and open it again.',
+  /** The list shown is an earlier read's. */
+  listOld: 'The projects could not be read again: this list may be out of date.',
+  project: 'This project could not be read. Choose it again.',
+  projectOld: 'This project could not be read again: what is shown may be out of date.',
+  gone: 'That project no longer exists.',
+  /** The list is cut (`ProjectsAnswer.truncated`). */
+  cut: 'Some projects are not in this list.',
+  /** The chosen project's first read is under way: nothing of the one before is shown. */
+  reading: 'Reading the project…',
 } as const;
 
 /** The tag editor of a page or saved search (Phase 10 Task 7; plan Decision 8). */

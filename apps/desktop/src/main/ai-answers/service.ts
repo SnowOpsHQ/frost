@@ -1,11 +1,10 @@
 import { registrableDomain } from '@app/seo-core';
 import type { AiAnswersRepository, AiAnswerWrite } from '@app/db';
 import type { AiAnswersService } from '@app/ipc-contract';
-import { AI_ANSWER_PURGE_INTERVAL_MS, AI_ANSWERS_LIMITS, AI_ANSWERS_RUN_REFUSAL_TEXT, aiAnswersRunRefusalOf, type AiAnswerOrigin, type AiAnswersRunRefusal } from '@app/specs/ai-answers.spec';
+import { AI_ANSWER_PURGE_INTERVAL_MS, AI_ANSWERS_LIMITS, AI_ANSWERS_RUN_REFUSAL_TEXT, aiAnswersRunRefusalOf, citedHostOf, type AiAnswerOrigin, type AiAnswersRunRefusal } from '@app/specs/ai-answers.spec';
 import type { AiAnswerRecord, AiAnswersRunAnswer, AiAnswersView } from '@app/specs/ai-answers.schema';
 import { AI_SEARCH_API_PROVIDER, AI_SEARCH_ENGINES, aiSearchVia, resolveAiSearch, type AiSearchEngine } from '@app/specs/ai-search.spec';
 import type { AiAnswer, AiCitation } from '@app/specs/ai-search.schema';
-import { parseWebUrl } from '@app/specs/web-url.spec';
 import type { AiSearchService } from '../ai-search/service';
 
 // The AI answers view, main side (Phase 12 Task 9; spec `specs/ai-answers.spec.ts`; acceptance
@@ -51,10 +50,8 @@ export interface AiAnswersMain extends AiAnswersService {
 export function citedDomainsOf(citations: readonly AiCitation[]): string[] {
   const domains: string[] = [];
   for (const citation of citations) {
-    const parsed = parseWebUrl(citation.url);
-    if (parsed === null) continue;
-    const domain = registrableDomain(parsed.hostname);
-    if (domain === '' || domain.length > AI_ANSWERS_LIMITS.maxDomainChars || domains.includes(domain)) continue;
+    const domain = registrableDomain(citedHostOf(citation.url));
+    if (domain === '' || domains.includes(domain)) continue;
     domains.push(domain);
     if (domains.length === AI_ANSWERS_LIMITS.maxCitedDomains) break;
   }

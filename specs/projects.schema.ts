@@ -5,6 +5,7 @@
  * refused before main does anything with it. A URL is `http(s)` only, and storable.
  */
 import { z } from 'zod';
+import { MAX_DATE_TIME } from './date-range.spec';
 import { MAX_STORED_URL_LENGTH } from './browser-session-db.spec';
 import { SEARCH_ENGINE_IDS } from './browser-polish.spec';
 import { MAX_PROJECT_PAGES, MAX_PROJECT_QUERIES, MAX_PROJECTS, PROJECT_NAME_MAX_CHARS, PROJECT_QUERY_MAX_CHARS, RETENTION_MODES, UUIDV7_PATTERN } from './capture-db.spec';
@@ -52,6 +53,8 @@ export * from './projects.spec';
 
 const id = z.string().regex(UUIDV7_PATTERN);
 const count = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+/** A time shown, ordered or paged by (`date-range.spec.ts`): past it every date formatter throws. */
+const time = z.int().nonnegative().max(MAX_DATE_TIME);
 /** An `http(s)` URL frost can store (`MAX_STORED_URL_LENGTH`). */
 const webUrl = z.string().min(1).max(MAX_STORED_URL_LENGTH).refine(isWebUrl, { message: 'not an http(s) URL' });
 /** No control characters (C0, DEL, C1) and no bidirectional formatting characters (`PRINTABLE_TEXT`). */
@@ -176,15 +179,18 @@ export const ProjectSummarySchema = z.strictObject({
   favorite: z.boolean(),
   site: site.nullable(),
   createdAt: count,
-  lastCapturedAt: count.nullable(),
+  lastCapturedAt: time.nullable(),
+  lastCaptureUnknown: z.literal(true).optional(),
   cadence: z.enum(CAPTURE_CADENCES),
   autoCapture: z.boolean(),
   due: z.boolean(),
+  pageCount: count,
+  searchCount: count,
 }) satisfies z.ZodType<ProjectSummary>;
 
-export const ProjectsAnswerSchema = z.strictObject({ projects: z.array(ProjectSummarySchema).max(MAX_PROJECTS + 1), failed: z.literal(true).optional() }) satisfies z.ZodType<ProjectsAnswer>;
+export const ProjectsAnswerSchema = z.strictObject({ projects: z.array(ProjectSummarySchema).max(MAX_PROJECTS + 1), unread: z.literal(true).optional(), truncated: z.literal(true).optional() }) satisfies z.ZodType<ProjectsAnswer>;
 
-const captures = { lastCapturedAt: count.nullable(), changeCount: count.nullable() };
+const captures = { lastCapturedAt: time.nullable(), changeCount: count.nullable(), versionCount: count };
 export const ProjectDetailSchema = z
   .strictObject({
     project: ProjectSummarySchema,

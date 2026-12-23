@@ -718,6 +718,9 @@ describe('retention service', () => {
     expect(log.entries[0]!.createdAt).toBeGreaterThanOrEqual(log.entries[1]!.createdAt);
     expect((await service.purgeLog(null)).entries).toHaveLength(PURGE_LOG_LIMIT);
     expect(await service.purgeLog(uuidv7(tick()))).toEqual({ entries: [] });
+    // A log that could not be read is not an empty one.
+    vi.spyOn(repo, 'purges').mockRejectedValueOnce(new Error('SQLITE_IOERR'));
+    expect(PurgeLogAnswerSchema.parse(await service.purgeLog(id))).toEqual({ entries: [], unread: true });
   });
   test('api-only-purge-counts-show-readings', async () => {
     // Phase 12 Task 4: a project holding only SERP API readings (no capture).

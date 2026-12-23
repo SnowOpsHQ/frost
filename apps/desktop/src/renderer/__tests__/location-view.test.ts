@@ -159,4 +159,70 @@ describe('settings › locations', () => {
     expect(calls.create).toEqual([{ label: 'Berlin', scheme: 'http', host: 'proxy.example.net', port: 3128, username: 'me', password: 'pw-SECRET-1' }]);
     expect(host.innerHTML).not.toContain('pw-SECRET-1');
   });
+
+  test('settings-locations-keeps-focus', async () => {
+    const { locationActions } = await import('../settings-locations-actions');
+    const { LocationsSettings } = await import('../settings-locations');
+    vi.mocked(locationActions.list).mockResolvedValue(VIEW);
+    await act(async () => root.render(createElement(LocationsSettings)));
+    const q = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!;
+    const press = async (selector: string) => {
+      q(selector).focus();
+      await act(async () => q(selector).click());
+    };
+    const edit = `[data-profile="${ID_2}"] [data-testid="location-edit"]`;
+    // The form takes the place of the button that opened it: on its first field, and back again.
+    for (const opener of ['[data-testid="location-add"]', edit]) {
+      await press(opener);
+      expect(document.activeElement, opener).toBe(q('[data-testid="location-label"]'));
+      await press('[data-testid="location-cancel"]');
+      expect(document.activeElement, opener).toBe(q(opener));
+    }
+    // Saving: Save keeps focus until main answers, then the row's Edit has it.
+    let answer: (result: 'saved' | 'removed' | 'failed') => void = () => undefined;
+    vi.mocked(locationActions.update).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await press(edit);
+    await press('[data-testid="location-save"]');
+    expect(q('[data-testid="location-save"]').disabled).toBe(false);
+    expect(q('[data-testid="location-save"]').getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(q('[data-testid="location-save"]'));
+    await act(async () => answer('saved'));
+    expect(document.activeElement).toBe(q(edit));
+    // Removing: on Remove while main answers, and there still if it could not.
+    vi.mocked(locationActions.remove).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const remove = `[data-profile="${ID_2}"] [data-testid="location-remove"]`;
+    await press(remove);
+    await press('[data-testid="location-remove-confirm"]');
+    expect(document.activeElement).toBe(q(remove));
+    expect(q(remove).getAttribute('aria-disabled')).toBe('true');
+    await act(async () => answer('failed'));
+    expect(document.activeElement).toBe(q(remove));
+    expect(q(remove).getAttribute('aria-disabled')).toBeNull();
+    vi.mocked(locationActions.list).mockResolvedValue({ protection: 'os', profiles: [] });
+  });
+
+  test('settings-locations-read-failed', async () => {
+    const { locationActions } = await import('../settings-locations-actions');
+    const { LocationsSettings } = await import('../settings-locations');
+    const note = () => host.querySelector('[data-testid="locations-read-failed"]');
+    const rows = () => host.querySelectorAll('[data-testid="location-row"]').length;
+    const retry = () => act(async () => host.querySelector<HTMLButtonElement>('[data-testid="locations-retry"]')!.click());
+    // Never read: it says so (not "No locations yet."), with a way to try again.
+    vi.mocked(locationActions.list).mockResolvedValue(null);
+    await act(async () => root.render(createElement(LocationsSettings)));
+    expect(note()!.textContent).toBe(TEXT.readFailed);
+    expect(host.textContent).not.toContain(TEXT.empty);
+    vi.mocked(locationActions.list).mockResolvedValue(VIEW);
+    await retry();
+    expect(note()).toBeNull();
+    expect(rows()).toBe(2);
+    // Read before, not after a change: the last list stays, marked.
+    vi.mocked(locationActions.list).mockResolvedValue(null);
+    vi.mocked(locationActions.remove).mockResolvedValueOnce('failed');
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="location-remove"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="location-remove-confirm"]')!.click());
+    expect(rows()).toBe(2);
+    expect(note()!.textContent).toBe(TEXT.stale);
+    vi.mocked(locationActions.list).mockResolvedValue({ protection: 'os', profiles: [] });
+  });
 });

@@ -277,7 +277,7 @@ export const LEGACY_TOKEN_MIGRATION = [
   { legacy: '--agent-rail-width', kind: 'retire', signal: null, was: '40px', note: 'none: the collapsed agent has no rail (its toggle is the chrome row\'s)', removed: true },
   { legacy: '--settings-width', kind: 'alias', signal: null, was: '820px', note: 'layout constant: the name stays, no visual token' },
   { legacy: '--settings-nav-width', kind: 'alias', signal: null, was: '168px', note: 'layout constant: the name stays, no visual token' },
-  { legacy: '--history-width', kind: 'alias', signal: null, was: '760px', note: 'layout constant: the name stays, no visual token' },
+  { legacy: '--history-width', kind: 'alias', signal: null, was: '980px', note: 'layout constant: the name stays, no visual token; 760px until the details column (surface polish)' },
   { legacy: '--projects-width', kind: 'alias', signal: null, was: '980px', note: 'layout constant: the name stays, no visual token' },
   { legacy: '--projects-run-band', kind: 'alias', signal: null, was: 'min(300px, 50%)', note: 'layout constant: the name stays, no visual token' },
   { legacy: '--palette-width', kind: 'alias', signal: null, was: '640px', note: 'layout constant: the name stays, no visual token' },
@@ -556,22 +556,17 @@ export const FORCED_COLOURS_BUSY = [
   // place it is in is --accent on --accent-soft; forced colours replace both, so the dimmed one is GrayText.
   { stylesheet: 'styles.css', element: ['.seo-ngram-place', ".seo-ngram-place[data-present='false']"], why: 'Content: an n-gram\'s place mark (T, H1, D, U) for a place the phrase is not in' },
   // Projects (the Changes panel's surface PR): a sheet button is --text-faint on --bg-subtle with no shadow when disabled (it faded).
-  { stylesheet: 'styles.css', element: ['.projects-small-button', '.projects-small-button:disabled'], why: 'a Projects sheet button, disabled (Add the current page with no page, Save while tags save)' },
+  { stylesheet: 'styles.css', element: ['.projects-small-button', ".projects-small-button[aria-disabled='true']"], why: 'a Projects sheet button, disabled (Add the current page with no page, Save while tags save)' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-small-button', '.projects-danger', '.projects-small-button:disabled'],
+    element: ['.projects-small-button', '.projects-danger', ".projects-small-button[aria-disabled='true']"],
     why: 'Delete project while the sheet is busy (its --danger-ink must give way)',
   },
   // Later states: a project's page or search row while a capture run is under way (disabled; it looked enabled).
-  { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:disabled'], why: 'a Projects page or search row during a capture run' },
+  { stylesheet: 'styles.css', element: ['.projects-entry-open', ".projects-entry-open[aria-disabled='true']"], why: 'a Projects page or search row during a capture run' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-entry-meta', '.projects-entry-open:disabled .projects-entry-meta'],
-    why: 'that row\'s last-capture line (its own --text-muted must give way)',
-  },
-  {
-    stylesheet: 'styles.css',
-    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', '.projects-entry-open:disabled .projects-entry-label'],
+    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', ".projects-entry-open[aria-disabled='true'] .projects-entry-label"],
     why: 'that row\'s label under the pointer (its hover\'s --accent must give way)',
   },
   // The panel stylesheets (their surface PR): a busy chip, the calendar's arrows and the days out of range.
@@ -661,11 +656,9 @@ export const FORCED_COLOURS_PRESSED = [
     why: 'a Search Console filter in force (a month preset, a country, a device: an --accent edge and text)',
   },
   { stylesheet: 'gsc-panel.css', element: ['.gsc-cal-day', ".gsc-cal-day[aria-selected='true']"], why: 'a calendar day inside the chosen range (an --accent-soft band, its ends --accent)' },
-  { stylesheet: 'crawl.css', element: ['.crawl-tab', ".crawl-tab[aria-pressed='true']"], why: 'the crawl sheet\'s chosen view (Pages or Site structure), a segment' },
-  { stylesheet: 'crawl.css', element: ['.crawl-run', ".crawl-run[data-selected='true']"], why: 'the crawl run the sheet shows (--accent-soft, an --accent edge)' },
-  { stylesheet: 'ai-answers.css', element: ['.ai-answers-pick', ".ai-answers-pick[aria-pressed='true']"], why: 'the AI answer the sheet shows' },
+  { stylesheet: 'crawl.css', element: ['.crawl-chip-select', ".crawl-chip-select[data-set='true']"], why: 'a Pages filter in force (a finding, indexable, a depth), a select drawn as a chip' },
   { stylesheet: 'ai-answers.css', element: ['.ai-answer-domain', ".ai-answer-domain[data-watched='true']"], why: 'a cited domain that is the watched one' },
-  { stylesheet: 'ai-answers.css', element: ['.ai-answer-citation', ".ai-answer-citation[data-watched='true']"], why: 'a citation on the watched domain' },
+  { stylesheet: 'ai-answers.css', element: ['.ai-answer-mark', ".ai-answer-mark[data-watched='true']"], why: 'a source on the watched domain: its number filled --inverse' },
 ] as const satisfies readonly ForcedColoursPressed[];
 
 /**
@@ -1070,7 +1063,7 @@ export const SIGNAL_SURFACES = [
   // The find bar (specs/browser-polish.feature.md), a band.
   { name: 'find bar', stylesheet: 'styles.css', selectorPrefix: '.find' },
   // The History sheet (specs/browser-polish.feature.md).
-  { name: 'History sheet', stylesheet: 'styles.css', selectorPrefix: '.history' },
+  { name: 'History sheet', stylesheet: 'history.css', selectorPrefix: '.history' },
   // The update notice (specs/update-client.feature.md, Chrome), anchored to the SEO Rail.
   { name: 'update notice', stylesheet: 'styles.css', selectorPrefix: '.update' },
   // Indexability (specs/seo-indexability.feature.md, Panel; seo-checks.feature.md, the sitemap and
@@ -1174,11 +1167,12 @@ export const SIGNAL_SURFACES = [
   // The screenshot editor (specs/screenshot.feature.md, Editing): a sheet over the page column.
   { name: 'screenshot editor', stylesheet: 'styles.css', selectorPrefix: '.shot-editor' },
   // The Projects sheet (specs/projects.feature.md) and a project's retention and disk usage
-  // (specs/retention.feature.md); in rankings.css its views, star, tags, Settings (`.project-settings`,
-  // no prefix of its own beside `.projects`), Bulk add and blocked runs.
+  // (specs/retention.feature.md); in rankings.css its views, star, tags, Bulk add and blocked runs; in
+  // projects.css a project's Overview and Settings, and the list's counts.
   { name: 'Projects', stylesheet: 'styles.css', selectorPrefix: '.projects' },
   { name: 'Projects: retention', stylesheet: 'styles.css', selectorPrefix: '.retention' },
-  { name: 'Projects: views, star, tags, Settings and Bulk add', stylesheet: 'rankings.css', classes: ['.projects-*', '.project-settings-*'] },
+  { name: 'Projects: views, star, tags and Bulk add', stylesheet: 'rankings.css', selectorPrefix: '.projects' },
+  { name: 'Projects: Overview and Settings', stylesheet: 'projects.css', classes: ['.project-overview', '.project-overview-*', '.project-settings', '.project-settings-*', '.projects-*', '.retention-*'] },
   // Rankings and Compare (specs/rankings.feature.md, The views): every other rule of rankings.css.
   { name: 'Rankings', stylesheet: 'rankings.css', selectorPrefix: '.rankings' },
   { name: 'Rankings: Compare', stylesheet: 'rankings.css', selectorPrefix: '.compare' },
@@ -1217,7 +1211,7 @@ export const PROJECTS_SHEET_NARROW = {
   container: 'projects / inline-size',
   query: '@container projects (max-width: 640px)',
   stack: { selector: '.projects-body', property: 'grid-template-columns', value: 'minmax(0, 1fr)' },
-  stylesheets: ['styles.css', 'rankings.css'],
+  stylesheets: ['styles.css', 'rankings.css', 'projects.css'],
   shrink: { stylesheet: 'rankings.css', selector: '.projects-bulk-group', property: 'min-inline-size', value: '0' },
 } as const;
 
@@ -1248,6 +1242,7 @@ export interface NarrowPanelFit {
 
 const A11Y_RESULTS = { selector: '.seo-a11y-results', value: 'a11y-results / inline-size' } as const;
 const GSC = { selector: '.gsc', value: 'gsc / inline-size' } as const;
+const AI_ANSWERS = { selector: '.ai-answers', value: 'ai-answers / inline-size' } as const;
 const SPEED_CARD = { selector: '.seo-speed-card', value: 'speed-card / inline-size' } as const;
 const SPEED_CARD_QUERY = '@container speed-card (width < 270px)';
 
@@ -1286,8 +1281,9 @@ export const NARROW_PANEL_FITS = [
   { stylesheet: 'visibility-panel.css', selector: '.visibility-table thead th', query: null, set: { 'padding-inline-end': '0' }, why: "Visibility's probe table: a header has no end padding, so \"smartphone\" holds its line in the 300px panel's 79px column (it broke \"smartphon|e\")" },
   { stylesheet: 'visibility-panel.css', selector: '.visibility-robots-file', query: null, set: { 'flex-wrap': 'wrap' }, why: "Visibility's robots.txt as read: when it was read goes under the URL where they don't fit together" },
   { stylesheet: 'visibility-panel.css', selector: '.visibility-robots-file .seo-page-text', query: null, set: { 'white-space': 'normal', 'text-overflow': 'clip' }, why: "Visibility's robots.txt as read: the file's URL is whole on its lines (it was cut by an ellipsis at 300px)" },
-  // The AI answers sheet (found by #55's review): a citation's button beside a long URL.
-  { stylesheet: 'ai-answers.css', selector: '.ai-answer-citation .panel-button', query: null, set: { flex: 'none' }, why: 'AI answers: a citation\'s "Open in tab" keeps its one line; the URL beside it (`overflow-wrap: anywhere`) wraps instead (it asked for the whole row and squeezed the button onto two lines)' },
+  // The AI answers sheet beside open docks: an answer over its sources, then the marks give way to the position's words.
+  { stylesheet: 'ai-answers.css', selector: '.ai-answer', query: '@container ai-answers (width < 640px)', container: AI_ANSWERS, set: { 'grid-template-columns': 'minmax(0, 1fr)' }, why: 'AI answers: an open answer has its sources under it, not in a second column' },
+  { stylesheet: 'ai-answers.css', selector: '.ai-answers-table .ai-answers-sources', query: '@container ai-answers (width < 520px)', container: AI_ANSWERS, set: { display: 'none' }, why: 'AI answers: the numbered marks give their column to the question; the position beside them says the same in words' },
 ] as const satisfies readonly NarrowPanelFit[];
 
 /**
@@ -2002,10 +1998,11 @@ export const TEXT_COLOUR_RULES = [
   { stylesheet: 'devtools.css', element: ['.devtools-level', ".devtools-level[data-level='warning']"], color: '--warn-ink', why: 'a warning\'s level (Console) or severity (Issues)' },
   { stylesheet: 'devtools.css', element: ['.devtools-level', ".devtools-level[data-level='error']"], color: '--danger-ink', why: 'an error\'s level (Console) or severity (Issues)' },
   { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-danger'], color: '--danger-ink', why: 'the drawer\'s Clear site data (was --danger) on its button' },
-  { stylesheet: 'styles.css', element: ['.history-clear'], color: '--danger-ink', why: 'History\'s Clear (was --danger) on its button' },
+  { stylesheet: 'history.css', element: ['.history-clear'], color: '--danger-ink', why: 'History\'s Clear (was --danger) on its button' },
+  { stylesheet: 'history.css', element: ['.history-delete'], color: '--danger-ink', why: 'History\'s Delete from history on the sheet' },
   // A History row's monogram and change count lie over --bg-hover on a hovered row: --accent-hover keeps 4.5:1 there.
-  { stylesheet: 'styles.css', element: ['.history-monogram'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s monogram (11px; --accent is 3.84:1 on a hovered row in dark)' },
-  { stylesheet: 'styles.css', element: ['.history-changes'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s change count (11px; --accent is 3.84:1 on a hovered row in dark)' },
+  { stylesheet: 'history.css', element: ['.history-monogram'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s monogram (11px; --accent is 3.84:1 on a hovered row in dark)' },
+  { stylesheet: 'history.css', element: ['.history-changes'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s change count (11px; --accent is 3.84:1 on a hovered row in dark)' },
   // Disabled is a colour, not a fade (the token sheet's "--text-faint on --bg-subtle, no shadow"): with a fade put back these fail.
   { stylesheet: 'styles.css', element: ['.panel-button', '.panel-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled .panel-button' },
   { stylesheet: 'styles.css', element: ['.panel-button', '.panel-button-primary', '.panel-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled primary .panel-button' },
@@ -2173,7 +2170,7 @@ export const TEXT_COLOUR_RULES = [
     unfaded: true,
     why: 'the Inspector\'s Pick element with no tree yet (still focusable)',
   },
-  { stylesheet: 'styles.css', element: ['.projects-small-button', '.projects-small-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled Projects sheet button (it faded to half)' },
+  { stylesheet: 'styles.css', element: ['.projects-small-button', ".projects-small-button[aria-disabled='true']"], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled Projects sheet button (it faded to half)' },
   // Status text takes its -ink (it drew --ok, --caution, --warn or --danger); each says its state in words.
   { stylesheet: 'styles.css', element: ['.changes-note', ".changes-note[data-tone='warn']"], color: '--warn-ink', why: 'a Changes or Inspector note that warns ("Cut short", "Partial"; 12px, was --caution: 3.0:1 on a card in light)' },
   { stylesheet: 'styles.css', element: ['.changes-status', ".changes-status[data-outcome='refused']"], color: '--warn-ink', why: 'Capture now refused (12px, was --caution)' },
@@ -2202,15 +2199,15 @@ export const TEXT_COLOUR_RULES = [
     why: 'Bulk add: a line that is not a search, "Invalid" (12px, was --danger)',
   },
   { stylesheet: 'rankings.css', element: [".projects-bulk-outcome[data-outcome='limit'] .projects-bulk-outcome-text"], color: '--danger-ink', why: 'Bulk add: a line over the plan\'s limit (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-number', '.rankings-change', ".rankings-change[data-direction='up']"], color: '--ok-ink', why: 'Rankings: a search that rose, "+3" (12px, was --ok)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-number', '.rankings-change', ".rankings-change[data-direction='new']"], color: '--ok-ink', why: 'Rankings: a search new to the results, "New" (12px, was --ok)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-number', '.rankings-change', ".rankings-change[data-direction='down']"], color: '--danger-ink', why: 'Rankings: a search that fell, "−2" (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-number', '.rankings-change', ".rankings-change[data-direction='lost']"], color: '--danger-ink', why: 'Rankings: a search out of the results, "Lost" (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='up']"], color: '--ok-ink', why: 'Compare: a domain that rose, "Up 2" (12px, was --ok)' },
-  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='new']"], color: '--ok-ink', why: 'Compare: a domain new on the later date, "New" (12px, was --ok)' },
-  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='down']"], color: '--danger-ink', why: 'Compare: a domain that fell, "Down 2" (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='gone']"], color: '--danger-ink', why: 'Compare: a domain gone on the later date, "Gone" (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-capped'], color: '--warn-ink', why: 'Rankings: the capped mark beside a trend ("*", was --warn)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-change', ".rankings-change[data-direction='up']"], color: '--ok-ink', why: 'Rankings: a search that rose, "Up 3" (12px, was --ok)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-change', ".rankings-change[data-direction='new']"], color: '--ok-ink', why: 'Rankings: a search new to the results, "New" (12px, was --ok)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-change', ".rankings-change[data-direction='down']"], color: '--danger-ink', why: 'Rankings: a search that fell, "Down 2" (12px, was --danger)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-change', ".rankings-change[data-direction='lost']"], color: '--danger-ink', why: 'Rankings: a search out of the results, "Lost" (12px, was --danger)' },
+  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='up']"], color: '--ok-ink', background: '--ok-soft', why: 'Compare: a domain that rose, "Up 2" (12px, was --ok)' },
+  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='new']"], color: '--ok-ink', background: '--ok-soft', why: 'Compare: a domain new on the later date, "New" (12px, was --ok)' },
+  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='down']"], color: '--danger-ink', background: '--danger-soft', why: 'Compare: a domain that fell, "Down 2" (12px, was --danger)' },
+  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='gone']"], color: '--danger-ink', background: '--danger-soft', why: 'Compare: a domain gone on the later date, "Gone" (12px, was --danger)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-capped'], color: '--warn-ink', why: 'Rankings: the capped mark beside a best position ("*", was --warn)' },
   // The panel stylesheets (their surface PR). A destructive button in the Crawl and AI answers sheets is a
   // .panel-button whose own rule loaded first, so .panel-button's --text won and it never looked
   // destructive: its rule now outweighs .panel-button (two classes), whatever the order, hovered too.
@@ -2293,7 +2290,6 @@ export const HOVER_OVERLAYS_SKIP_PRESSED = [
   { stylesheet: 'styles.css', control: '.changes-version', why: 'a version in the Changes panel\'s history, the chosen one pressed (its --accent-soft fill and edge stay under the pointer)' },
   { stylesheet: 'gsc-panel.css', control: '.gsc-tile', why: 'Search Console\'s total the chart shows: its --bg-subtle fill stays' },
   { stylesheet: 'serp-panel.css', control: '.serp-domain', why: 'SERP: the chosen domain\'s --bg-selected fill stays' },
-  { stylesheet: 'ai-answers.css', control: '.ai-answers-pick', why: 'the AI answer the sheet shows (--accent-soft): the hover would lay --bg-hover over it' },
 ] as const satisfies readonly HoverSkipsPressed[];
 
 /**
@@ -2352,11 +2348,10 @@ export const DISABLED_CONTROLS = [
   },
   // Later states: a checkbox label whose box is disabled (it faded to half; the native box keeps its own look),
   // and a Projects page or search row during a capture run (it looked enabled, and its hover tinted it).
-  { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:disabled'], why: 'a Projects page or search row during a capture run' },
-  { stylesheet: 'styles.css', element: ['.projects-entry-meta', '.projects-entry-open:disabled .projects-entry-meta'], why: 'that row\'s last-capture line' },
+  { stylesheet: 'styles.css', element: ['.projects-entry-open', ".projects-entry-open[aria-disabled='true']"], why: 'a Projects page or search row during a capture run' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', '.projects-entry-open:disabled .projects-entry-label'],
+    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', ".projects-entry-open[aria-disabled='true'] .projects-entry-label"],
     why: 'that row\'s label under the pointer (the hover\'s --accent gives way)',
   },
   // The panel stylesheets (their surface PR): a busy chip (it faded to 0.6), the calendar's arrows and the
@@ -2474,17 +2469,10 @@ export const PRESSED_EDGES = [
   },
   {
     stylesheet: 'crawl.css',
-    element: ['.crawl-run', ".crawl-run[data-selected='true']"],
+    element: ['.crawl-chip-select', ".crawl-chip-select[data-set='true']"],
     edge: '--text-muted',
     fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
-    why: 'the crawl run the sheet shows, a card on the page card',
-  },
-  {
-    stylesheet: 'ai-answers.css',
-    element: ['.ai-answers-pick', ".ai-answers-pick[aria-pressed='true']"],
-    edge: '--text-muted',
-    fills: [{ bg: '--bg-selected' }, { bg: '--bg-surface' }],
-    why: 'the AI answer the sheet shows, a row on the page card',
+    why: 'a Pages filter of the crawl sheet in force, a select drawn as a chip on the page card',
   },
   {
     stylesheet: 'ai-answers.css',
@@ -2492,13 +2480,6 @@ export const PRESSED_EDGES = [
     edge: '--accent',
     fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
     why: 'a cited domain that is the watched one (an unwatched one is a --bg-subtle chip)',
-  },
-  {
-    stylesheet: 'ai-answers.css',
-    element: ['.ai-answer-citation', ".ai-answer-citation[data-watched='true']"],
-    edge: '--accent',
-    fills: [{ bg: '--accent-soft', over: '--bg-surface' }, { bg: '--bg-surface' }],
-    why: 'a citation on the watched domain',
   },
 ] as const satisfies readonly PressedEdge[];
 
@@ -2694,15 +2675,14 @@ const SEO_TOGGLE_DANGER_HOVER = '.seo-toggle-danger:hover:where(:not(:disabled))
 const SEO_QUERY_CLEAR_HOVER = '.seo-query-clear:hover';
 const SEO_NGRAM_HIGHLIGHT_HOVER = ".seo-ngram-highlight:hover:where(:not([aria-pressed='true']))";
 const CHANGES_VERSION_HOVER = ".changes-version:hover:where(:not([aria-pressed='true']))";
-const PROJECTS_BUTTON_HOVER = '.projects-small-button:hover:where(:not(:disabled))';
+const PROJECTS_BUTTON_HOVER = ".projects-small-button:hover:where(:not([aria-disabled='true']))";
 /** A project's row under the pointer: the chosen one lays no hover over its --accent-soft. */
 const PROJECTS_ITEM_HOVER = ".projects-item:where(:not([data-selected='true'])) .projects-item-open:hover";
 const GSC_TILE_HOVER = ".gsc-tile:hover:where(:not([aria-pressed='true']))";
 const SERP_DOMAIN_HOVER = ".serp-domain:hover:where(:not([aria-pressed='true']))";
 const GSC_CAL_NAV_HOVER = '.gsc-cal-nav:hover:where(:not(:disabled))';
 const GSC_CAL_DAY_HOVER = ".gsc-cal-day:hover:where(:not([aria-disabled='true'], [aria-selected='true']))";
-const AI_ANSWERS_PICK_HOVER = ".ai-answers-pick:hover:where(:not([aria-pressed='true']))";
-const CRAWL_TAB_HOVER = ".crawl-tab:hover:where(:not([aria-pressed='true']))";
+const CRAWL_CHIP_HOVER = ".crawl-chip-select:hover:where(:not([data-set='true']))";
 
 export const FOCUS_RING_RULES = [
   {
@@ -2886,13 +2866,13 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']", '.tool:focus-visible'], why: 'the Issues details\' Previous or Next at an end of the list, focused' },
   { stylesheet: 'seo-sheet.css', loadsBefore: ['styles.css'], element: ['.tool', '.sheet-audit.tool', ".tool.sheet-audit[aria-disabled='true']", '.tool:focus-visible'], why: 'the SEO Sheet\'s Audit button while an audit runs, focused' },
   { stylesheet: 'devtools.css', element: ['.devtools-toolbar select', '.devtools-toolbar select:focus-visible'], why: 'the DevTools drawer\'s filters, focused' },
-  { stylesheet: 'styles.css', element: ['.history-search', '.history-search:focus-within'], why: 'History\'s search, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
-  { stylesheet: 'styles.css', element: ['.history-clear', '.history-clear:hover', '.history-clear:focus-visible'], why: 'History\'s Clear, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-close', '.history-close:hover', '.history-close:focus-visible'], why: 'History\'s Close, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-action', '.history-action:hover', '.history-action:focus-visible'], why: 'a History row\'s action, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-open', '.history-open:focus-visible'], why: 'a History row\'s link, focused' },
-  { stylesheet: 'styles.css', element: ['.history-more', '.history-more:hover', '.history-more:focus-visible'], why: 'History\'s Show more, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-select', '.history-select:focus-visible'], why: 'History\'s project and range selects, focused' },
+  { stylesheet: 'history.css', element: ['.history-search', '.history-search:focus-within'], why: 'History\'s search, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'history.css', element: ['.history-clear', '.history-clear:hover', '.history-clear:focus-visible'], why: 'History\'s Clear, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-close', '.history-close:hover', '.history-close:focus-visible'], why: 'History\'s Close, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-row', '.history-row:hover', ".history-row[aria-selected='true']", '.history-row:focus-visible'], why: 'the chosen visit, focused and hovered: its --e-selected edge gives way to --focus-ring' },
+  { stylesheet: 'history.css', element: ['.history-delete', '.history-delete:hover', '.history-delete:focus-visible'], why: 'History\'s Delete from history, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-more', '.history-more:hover', '.history-more:focus-visible'], why: 'History\'s Show more, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-select', '.history-select:focus-visible'], why: 'History\'s project and range selects, focused' },
   // Indexability, Page Speed and Compliance (their surface PR): their own controls (the rest are the
   // shared toggles and row actions, the frame's link button and the chrome's tool and panel button).
   { stylesheet: 'styles.css', element: ['.seo-speed-resume', '.seo-speed-resume:hover', '.seo-speed-resume:focus-visible'], why: 'Page Speed: Resume on a paused live line, focused and hovered (it had a 2px --accent outline)' },
@@ -2946,6 +2926,7 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.projects-input', '.projects-input:focus-visible'], why: 'a Projects field (and the Inspector\'s search and find), focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.projects-select', '.projects-select:focus-visible'], why: 'a Projects menu (and the Inspector\'s search mode), focused' },
   { stylesheet: 'styles.css', element: ['.projects-small-button', PROJECTS_BUTTON_HOVER, '.projects-small-button:focus-visible'], why: 'a Projects sheet button, focused and hovered: its hover lays --bg-hover in a box-shadow' },
+  { stylesheet: 'styles.css', element: ['.projects-small-button', PROJECTS_BUTTON_HOVER, ".projects-small-button[aria-disabled='true']", '.projects-small-button:focus-visible'], why: 'a Projects sheet button while its call runs (aria-disabled, still focusable), focused: its busy rule sets box-shadow: none' },
   { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:focus-visible'], why: 'a page or search in a project, focused (it opens it)' },
   {
     stylesheet: 'rankings.css',
@@ -3017,14 +2998,13 @@ export const FOCUS_RING_RULES = [
   },
   { stylesheet: 'ai-answers.css', element: ['.ai-answers-input', '.ai-answers-input:focus-visible'], why: 'the AI answers sheet\'s query and watched-domain fields, focused' },
   { stylesheet: 'ai-answers.css', element: ['.ai-answers-select', '.ai-answers-select:focus-visible'], why: 'the AI answers sheet\'s engine, retention and "reach through" selects, focused' },
-  { stylesheet: 'ai-answers.css', element: ['.ai-answers-pick', AI_ANSWERS_PICK_HOVER, '.ai-answers-pick:focus-visible'], why: 'an AI answer in the list, focused and hovered' },
-  { stylesheet: 'ai-answers.css', element: ['.ai-answers-pick', ".ai-answers-pick[aria-pressed='true']", '.ai-answers-pick:focus-visible'], why: 'the AI answer the sheet shows, focused' },
+  { stylesheet: 'ai-answers.css', element: ['.ai-answers-pick', '.ai-answers-pick:focus-visible'], why: 'an AI answer\'s question in the table (it opens the answer), focused' },
   { stylesheet: 'crawl.css', element: ['.crawl-input', '.crawl-input:focus-visible'], why: 'a crawl field (start URL, page cap, include and exclude rules), focused' },
-  { stylesheet: 'crawl.css', element: ['.crawl-select', '.crawl-select:focus-visible'], why: 'a crawl select (scope, pace, the Pages filters and sort), focused' },
-  { stylesheet: 'crawl.css', element: ['.crawl-rules-more > summary', '.crawl-rules-more > summary:focus-visible'], why: 'the crawl rule set\'s "what is left out" disclosure, focused' },
-  { stylesheet: 'crawl.css', element: ['.crawl-run-pick', '.crawl-run-pick:focus-visible'], why: 'a crawl run\'s name (it shows the run), focused' },
-  { stylesheet: 'crawl.css', element: ['.crawl-tab', CRAWL_TAB_HOVER, '.crawl-tab:focus-visible'], why: 'the crawl sheet\'s Pages or Site structure, focused and hovered' },
-  { stylesheet: 'crawl.css', element: ['.crawl-tab', ".crawl-tab[aria-pressed='true']", '.crawl-tab:focus-visible'], why: 'the chosen view, focused: its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'crawl.css', element: ['.crawl-select', '.crawl-select:focus-visible'], why: 'a crawl select (scope, pace, the run), focused' },
+  { stylesheet: 'crawl.css', element: ['.crawl-rules-more > summary', '.crawl-rules-more > summary:focus-visible'], why: 'a note under the crawl\'s results (the rule set, retention), focused' },
+  { stylesheet: 'crawl.css', element: ['.crawl-findings-more > summary', '.crawl-findings-more > summary:focus-visible'], why: 'the rest of a crawled page\'s findings, focused' },
+  { stylesheet: 'crawl.css', element: ['.crawl-chip-select', CRAWL_CHIP_HOVER, '.crawl-chip-select:focus-visible'], why: 'a Pages filter or the sort, focused and hovered' },
+  { stylesheet: 'crawl.css', element: ['.crawl-chip-select', ".crawl-chip-select[data-set='true']", '.crawl-chip-select:focus-visible'], why: 'a Pages filter in force, focused' },
   { stylesheet: 'crawl.css', element: ['.crawl-tree-toggle', '.crawl-tree-toggle:focus-visible'], why: 'a folder in the site structure (it opens), focused' },
   { stylesheet: 'crawl.css', element: ['.crawl-link-button', '.crawl-link-button:hover', '.crawl-link-button:focus-visible'], why: 'a crawl page\'s Open in tab, focused and hovered' },
 ] as const satisfies readonly FocusRingRule[];
@@ -3304,7 +3284,7 @@ const AI_ELEMENTS = { repository: 'github.com/vercel/ai-elements', commit: 'ca8b
 
 /**
  * The shadcn components copied into the renderer (plan `docs/plans/agent-surfaces.md`, Decision 11), as shadcn
- * intends: AI Elements' `Suggestion` and `Queue` item family, and the shadcn/ui primitives they and the surface
+ * intends: AI Elements' `Suggestion`, and the shadcn/ui primitives they and the surface
  * need. Each `file` (relative to the renderer) opens with a header naming its `repository`, upstream `path`,
  * `commit` and `licence`, and saying what frost changed; every file in `TAILWIND_FENCE.vendored` is listed here.
  * A `control` draws an element the user operates (a button), so its class strings hold `VENDORED_CONTROL_STATES`.
@@ -3330,7 +3310,6 @@ export const VENDORED_COMPONENTS = [
   { file: 'components/ui/dropdown-menu.tsx', ...SHADCN_UI, path: 'apps/v4/registry/bases/base/ui/dropdown-menu.tsx', control: true },
   { file: 'components/ui/popover.tsx', ...SHADCN_UI, path: 'apps/v4/registry/bases/base/ui/popover.tsx', control: false },
   { file: 'components/ai-elements/suggestion.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/suggestion.tsx', control: false },
-  { file: 'components/ai-elements/queue.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/queue.tsx', control: false },
   { file: 'components/ai-elements/code-block.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/code-block.tsx', control: false },
   // Lane A (the message flow): the turn and its bubble, the trace rows (each row's button is a control) and the
   // approval's Confirmation.

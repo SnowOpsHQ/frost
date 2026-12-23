@@ -24,7 +24,7 @@ exports[`legacy-token-values-are-pinned 1`] = `
     "--bg-active": "rgb(24 24 27 / 0.09)",
     "--bg-hover": "rgb(24 24 27 / 0.05)",
     "--danger": "#dc2626",
-    "--history-width": "760px",
+    "--history-width": "980px",
     "--ok": "#16a34a",
     "--on-accent": "#ffffff",
     "--page-min-width": "320px",

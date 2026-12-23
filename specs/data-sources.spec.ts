@@ -427,6 +427,8 @@ export const DATA_SOURCES_SETTINGS_TEXT = {
   },
   loading: 'Loading…',
   readFailed: 'Couldn’t read the data source settings.',
+  /** A later read failed: the rows are the last ones read. */
+  stale: 'Couldn’t read the data source settings again. What is shown may be out of date.',
   retry: 'Try again',
 } as const;
 

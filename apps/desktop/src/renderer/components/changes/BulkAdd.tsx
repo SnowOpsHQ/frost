@@ -1,9 +1,13 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { BULK_ADD_TEXT, BULK_SEARCH_LIMITS, QUERY_FIELD_MAX_CHARS } from '@app/specs/projects.spec';
 import { SERP_DEVICE_LABELS, SERP_DEVICES } from '@app/specs/serp.spec';
 import { CloseIcon, PlusIcon } from '../../icons';
 import { projectsActions } from '../../ipc';
 import { EMPTY_BULK_FORM, QUERY_ENGINES, TAGS_TEXT_MAX_CHARS, bulkAddNote, bulkFromForm, bulkOutcomeRows, bulkResultText, bulkSummaryText, canAddLocale, rankCheckShown, type BulkForm, type BulkOutcomeRow } from '../../projects-view';
+import { useDraft } from '../../hooks/useDraft';
+import { useEscLayer } from '../../hooks/useEscLayer';
+import { WaitButton } from '../WaitButton';
+import { useWriting } from './project-writes';
 import '../../rankings.css';
 
 // The Bulk add dialog (Phase 10 Task 7; acceptance `projects.feature.md`, The sheet; plan Decision 8):
@@ -29,15 +33,17 @@ export function BulkAdd({
   readonly say: (text: string) => void;
 }) {
   const id = useId();
-  const [form, setForm] = useState<BulkForm>(EMPTY_BULK_FORM);
-  const [sending, setSending] = useState(false);
+  const [form, setForm] = useState<Omit<BulkForm, 'text'>>(EMPTY_BULK_FORM);
+  /** Its own draft: another engine or country chosen while main adds the queries does not keep them here. */
+  const queries = useDraft(EMPTY_BULK_FORM.text);
+  const [sending, whileSending] = useWriting(projectId, 'bulk add');
   const [outcomes, setOutcomes] = useState<BulkOutcomeRow[]>([]);
   const text = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     text.current?.focus();
   }, []);
 
-  const parsed = bulkFromForm(form);
+  const parsed = bulkFromForm({ ...form, text: queries.value });
   const summary = 'problem' in parsed ? null : bulkSummaryText(parsed, savedSearches);
   const setLocale = (index: number, key: 'country' | 'language', value: string) =>
     setForm((current) => ({ ...current, locales: current.locales.map((locale, at) => (at === index ? { ...locale, [key]: value } : locale)) }));
@@ -47,27 +53,21 @@ export function BulkAdd({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if ('problem' in parsed) return say(parsed.problem);
-    setSending(true);
-    try {
+    if (sending) return;
+    const untouched = queries.sent();
+    await whileSending(async () => {
       const answer = await projectsActions.addSearches(projectId, parsed.input);
       say(bulkResultText(answer));
       setOutcomes(bulkOutcomeRows(answer));
-      if (answer?.status === 'done' && answer.lines.some((line) => line.added > 0)) setForm((current) => ({ ...current, text: '' }));
+      if (answer?.status === 'done' && answer.lines.some((line) => line.added > 0) && untouched()) queries.set('');
       onChanged();
-    } finally {
-      setSending(false);
-    }
+    });
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
-    // Esc closes the dialog here, not the sheet.
-    event.preventDefault();
-    event.stopPropagation();
-    onClose();
-  };
+  const dialog = useRef<HTMLElement>(null);
+  useEscLayer(dialog, true, onClose);
 
   return (
-    <section className="projects-bulk" role="dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-note`} data-testid="projects-bulk" onKeyDown={onKeyDown}>
+    <section ref={dialog} className="projects-bulk" role="dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-note`} data-testid="projects-bulk">
       <div className="projects-bulk-head">
         <h4 className="projects-bulk-title" id={`${id}-title`}>
           {BULK_ADD_TEXT.title}
@@ -90,8 +90,8 @@ export function BulkAdd({
             spellCheck={false}
             autoComplete="off"
             maxLength={BULK_SEARCH_LIMITS.maxTextChars}
-            value={form.text}
-            onChange={(event) => setForm((current) => ({ ...current, text: event.target.value }))}
+            value={queries.value}
+            onChange={(event) => queries.edit(event.target.value)}
           />
         </label>
         <label className="projects-field">
@@ -141,16 +141,16 @@ export function BulkAdd({
               ) : null}
             </div>
           ))}
-          <button
+          <WaitButton
             type="button"
             className="projects-small-button"
             data-testid="projects-bulk-locale-add"
-            disabled={!canAddLocale(form)}
+            waiting={!canAddLocale(form)}
             onClick={() => setForm((current) => (canAddLocale(current) ? { ...current, locales: [...current.locales, { country: '', language: '' }] } : current))}
           >
             <PlusIcon />
             <span>Add a locale</span>
-          </button>
+          </WaitButton>
         </fieldset>
         <fieldset className="projects-bulk-group" data-testid="projects-bulk-devices">
           <legend>Devices</legend>
@@ -166,11 +166,11 @@ export function BulkAdd({
           <input className="projects-input" data-testid="projects-bulk-tags" type="text" spellCheck={false} autoComplete="off" maxLength={TAGS_TEXT_MAX_CHARS} value={form.tags} onChange={(event) => setForm((current) => ({ ...current, tags: event.target.value }))} />
         </label>
         <p className="projects-note" data-testid="projects-bulk-summary">
-          {summary ?? ('problem' in parsed && form.text.trim() !== '' ? parsed.problem : '')}
+          {summary ?? ('problem' in parsed && queries.value.trim() !== '' ? parsed.problem : '')}
         </p>
-        <button type="submit" className="panel-button panel-button-primary" data-testid="projects-bulk-submit" disabled={sending}>
+        <WaitButton type="submit" className="panel-button panel-button-primary" data-testid="projects-bulk-submit" waiting={sending}>
           <span>{sending ? 'Adding…' : 'Add searches'}</span>
-        </button>
+        </WaitButton>
       </form>
       {outcomes.length > 0 ? (
         <ol className="projects-bulk-outcomes" data-testid="projects-bulk-outcomes" aria-label="What each line did">

@@ -1052,8 +1052,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   queries' numbers are `--text-micro` at weight 400 (its 0.01em tracking stays: a type token's tracking
   is its own), the query column 38% (it was 40%), and below a 360px panel (a 324px container: `.gsc` is
   325px beside the scrollbar at 360) its columns give the numbers the room (the query 28%, clicks and
-  impressions 21% each, CTR 17%, position 13%), where six-digit counts ran into each other. A focused chosen tile keeps its inner line under the ring; a
-  focused answer in the AI answers list is raised over its neighbours, so its ring is whole. **URL Inspection:**
+  impressions 21% each, CTR 17%, position 13%), where six-digit counts ran into each other. A focused chosen tile keeps its inner line under the ring. **URL Inspection:**
   `--text-small` throughout; a rich result item an `--r-sm` box ruled `--divider`; a group's label
   `--text-caps`, "Error" `--danger-ink`, "Warning" `--warn-ink`. **Content's targets:** rows ruled
   `--divider`, `--text-small`; "Use as target" is the panels' chip at `--h-chip` (it was squeezed to 24px)
@@ -1071,12 +1070,12 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   own: each sheet sets `--text-body` on its root, and nothing in the frame relies on the system face any
   more, so Help could set it itself; this PR leaves `help.css` alone): section titles `--text-heading`,
   notes `--text-small` in `--text-muted`, the status line an `--accent-soft` notice at `--r-sm`; fields,
-  selects and the crawl's textareas the field inside a card; a crawl run and an answer are cards (a run
-  chosen, an answer or a citation of the watched domain `--accent-soft` with an `--accent` edge,
-  `PRESSED_EDGES`, `Highlight` under forced colours); an answer in the list a row at `--r-sm`, `--bg-hover`
-  hovered (skipping the chosen one); a cited domain a `--bg-subtle` pill; the crawl's Pages and Site
-  structure are a segmented control (they were underlined tabs: the chosen one raised, `Highlight` under
-  forced colours); the table `--text-small` with `--text-micro` heads; the depth bars keep the native
+  selects and the crawl's textareas the field inside a card; the crawl's pages a table in a ring, its
+  filters chips (a select in force has the pressed chip's edge and `Highlight`); the AI answers are
+  a table in a ring, an open answer in a row under its question, its sources numbered squares, the watched
+  domain's `--inverse` (`Highlight` edge under forced colours) with its position in words; a cited domain a
+  `--bg-subtle` pill, the watched one `--accent-soft` with an `--accent` edge (`PRESSED_EDGES`); the crawl's Pages and Site
+  structure are the SEO sheet's segmented control; the table `--text-small` with `--text-micro` heads; the depth bars keep the native
   meter in `--accent`, which forced colours draw. Their destructive buttons (`.crawl-danger`,
   `.ai-answers-danger`) never looked destructive: their rule loaded before `.panel-button`'s `--text`, at
   the same weight. They are `--danger-ink` now by a two-class rule (`TEXT_COLOUR_RULES`, resting and
@@ -1201,10 +1200,9 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
     end (`.gsc-targets-end`, the one markup change besides the crumbs and the table's class). A page's URL
     in the target pages list keeps its one line with an ellipsis: its title holds the whole URL, as for
     every URL in the panels.
-  - **The AI answers sheet's citations** (found by #55's review, not a panel): a citation is a flex row
-    of its title and URL beside "Open in tab", and the URL (`overflow-wrap: anywhere`) asked for the
-    whole row, so the button wrapped onto two lines beside a long URL. The button keeps its own width
-    (`.ai-answer-citation .panel-button { flex: none }`); the URL wraps beside it.
+  - **The AI answers sheet** (a sheet beside open docks, not a panel): under 640px an open answer has its
+    sources under it, and under 520px the numbered marks give their column to the question: the position
+    beside them says the same in words.
   - **Visibility's probe table** (UI polish round 2; Left for later until then, as no item of this work
     named it): an eight-column table (Fact, the browser, seven crawlers), wider than any panel. Measured
     after a run on the probe page it scrolled 997px sideways at the default 360px, 1,057px at 300px and

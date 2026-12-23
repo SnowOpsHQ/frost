@@ -116,8 +116,9 @@ path of `specs/capture-db.spec.ts` (caps `MAX_PROJECTS`, `MAX_PROJECT_PAGES`, `M
 
 ## Favorites and sort
 - `projects.setFavorite` stars a project (Unfiled too); `ProjectSummary.favorite`. The summary also has
-  `site`, `createdAt` and `lastCapturedAt` (the newest capture filed in it, of any source: one grouped
-  read for the whole list, `projectsLastCapturedAt`).
+  `site`, `createdAt` and `lastCapturedAt` (the newest capture filed in it, of any source: one
+  read for the whole list, `projectsLastCapturedAt`), and `pageCount` and `searchCount` (its live pages
+  and saved searches: one grouped read, `projectEntryCounts`).
 - The list sorts in the chrome (view state, not persisted): `sortProjects(projects, sort)` with
   `PROJECT_SORTS` (`name` A–Z; `last-captured` newest `lastCapturedAt` first, never captured last; `created`
   newest first): Unfiled first, then favorites, then the rest, each part by the sort, ties by name.
@@ -273,13 +274,20 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 
 ## The service
 - Every method answers; none rejects. A refusal is typed (`PROJECT_REFUSALS`, `RUN_REFUSALS`); a
-  database failure is `store-failed` and one log line with its code, never its message; `list` and
-  `forPage` then answer empty with `failed`, so nobody takes it for "there are no projects".
-- `get` answers the pages and saved searches, each with its last capture **in this project** and the change
-  count of its lane's latest version (a page's lane has no search parameters, or those the SERP
-  service read when the page is a result page; a query's has its own, so a desktop and a mobile query
-  of one URL are told apart): `null` for a first version.
-- `forPage(url)` lists the live projects holding the page.
+  database failure is `store-failed` and one log line with its code, never its message.
+- `get` answers the pages and saved searches, each with its last capture **in this project**, how many
+  versions of it are stored and the change count of its newest version (`null` for a first version), all
+  from the same captures (`entryCaptures`). A page's are those at its URL (a result page's too) and the
+  others of their lanes; a saved search's are those the rankings file under its search key (`search-key.ts`),
+  with or without a reading: the engine's host, the query, the locale, the device, the page number and the
+  page's own filters tell searches apart ("past week" is another search), while a raw offset (`start=0`), the
+  engine's tracking parameters and its label do not (Test: `saved-search-is-the-rankings-search`).
+  Only what the project holds now is read, never every capture of it.
+- `forPage(url)` lists the live projects holding the page, `truncated` when there are more than it lists (as
+  `list` is). Test: `list-is-cut-not-deleted`.
+- `list` and `forPage` answer `unread` beside their empty list when the store could not be read, so nobody
+  takes it for "no projects" (`purgeLog` and `history.list` likewise). `get` answers `null` for both; the
+  sheet tells them apart by the list.
 
 ## Deleting a project
 1. Unfiled is `unfiled`; a project whose run is under way is `running`.
@@ -376,20 +384,40 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 - Over the page column like History (`data-projects` on the page column; the page area gives way).
   It opens from the palette ("Open projects", "Add this page to a project", "Capture project now"),
   from the Changes panel's "Projects" button; Esc and Close close it.
-- It lists the projects (Unfiled first) with create and inline rename, and shows one project: delete
-  (main asks), its pages (add a URL, add the current page, remove), its queries (add: engine, query,
-  country, language, device; each row shows the engine's label, the query, `gl`/`hl` and the device;
-  remove), its render profile, and "Capture now" with "with
-  viewport screenshots", the honesty note, the progress (current of total, each target's outcome) and
-  Cancel. A page or query shows its last capture and change count; a click opens it in the active tab.
+- It lists the projects (Unfiled first) with create and inline rename, each with how much it holds
+  ("2 pages, 1 search", `ProjectSummary.pageCount` and `searchCount`; Unfiled "Not in a project", with
+  its pages and searches when it has any), and shows one project in one of its views.
+- **Overview** (`ProjectOverview.tsx`, `PROJECT_OVERVIEW_TEXT`):
+  - three figures under the views: how many pages ("Pages on example.com" when they share a host), how
+    many saved searches (what the project holds, `ProjectSummary`), and the last capture's date ("Never" with
+    none). A project synced from two devices can hold more than its limits: then the table says how many of
+    them it lists (`PROJECT_OVERVIEW_TEXT.listed`, `projects-entries-truncated`), and the heading names no host;
+  - one table of the pages, then the saved searches: the page (its path alone when every page shares a
+    host, else host and path; the whole address is its tooltip and names its buttons) or the search (the
+    engine's label, the query, `gl`/`hl` and the device); its last capture, a mark beside the date or
+    "Not yet", with what the newest version changed; how many versions of it are stored
+    (`ProjectEntryCaptures.versionCount`); its tags; and Remove. A click opens it in the active tab. With
+    neither, `PROJECT_OVERVIEW_TEXT.empty` in place of the table. A narrow column stacks each row's
+    figures under its name, and the versions then say their word;
+  - the ways to add: "Add page…" and "Add saved search…" open their form under the buttons (the address;
+    the query, engine, country, language and device), "Add the current page" adds at once, "Bulk add…"
+    opens its dialog. One is open at a time; its field gets focus; it stays open after adding; pressing
+    its button again or Esc, wherever focus is in the sheet, closes it (not the sheet) and gives focus
+    back to that button;
+  - the run bar at the foot of the view, always in sight: what the next run visits
+    (`capturePlanText`: "2 pages, no saved searches"; past `PROJECT_RUN_LIMITS.maxRunTargets`, that only
+    the first of them are), Capture now, the render profile, "Viewport screenshots" (off when the sheet
+    opens) and the honesty note `CAPTURE_RUN_NOTE`. A run's progress (current of total, each target's
+    outcome) and Cancel show above the views. In a narrow sheet, and in the band, the bar scrolls
+    with the page instead.
 - While a run is under way the sheet is a band of fixed height (`data-running`) so the run's tab is on
   screen, and its pages and saved searches do not open (the run's tab is in front).
 - The History sheet and this one never show together: opening one closes the other.
 - The page column gives way by `.page-column:has(> .projects-sheet)` (no attribute on `App.tsx`'s column).
-- Its retention and disk usage section is `retention.feature.md`'s (The project view).
+- Its retention, disk usage, purge and compact are in Settings (`retention.feature.md`, The project view).
 - **Views (Phase 10 Task 6).** One project shows in one of its views (`PROJECT_VIEWS`,
-  `PROJECT_VIEW_LABELS`): **Overview** (everything above: Capture now, pages, queries, retention),
-  **Rankings** (the rank table and a search's series) and **Compare** (two readings side by side), both
+  `PROJECT_VIEW_LABELS`): **Overview** (above),
+  **Rankings** (the rank table, a search's chart and readings) and **Compare** (two readings side by side), both
   `rankings.feature.md`'s (The views), and **Settings** (Task 7, below). The switch is a tablist of real buttons
   under the project's name (`data-testid="projects-views"`, each `projects-view-<id>` with
   `aria-selected`; Left/Right/Home/End move between them), and the shown view is a tabpanel
@@ -405,10 +433,14 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   with `sortProjects`: Unfiled first, then favorites, then the rest. The sort is view state, never
   sent to main or kept.
 - **Settings (Phase 10 Task 7).** The **Settings** view (`ProjectSettings.tsx`, `PROJECT_SETTINGS_TEXT`)
-  holds:
+  is rows with a label and its help left and the control right, in three groups: **Who to track** (the
+  site, "Include subdomains", the competitors, the cadence), **What to keep** (`retention.feature.md`, The
+  project view) and **Delete project…** (`projects-delete`: main asks; disabled while this project's run
+  is under way; the row says what it removes). It holds:
   - the **site**: a domain or address input (`projects-site-input`, bounded to
-    `SITE_INPUT_MAX_CHARS`), the "Include subdomains" switch (`projects-site-subdomains`, on for a
-    project with no site), Save (`projects-site-save`) and Clear (`projects-site-clear`, only with a
+    `SITE_INPUT_MAX_CHARS`), the "Include subdomains" switch (`projects-site-subdomains`,
+    `role="switch"`, on for a project with no site: with a site set, turning it saves at once and leaves
+    a domain being typed alone; with none, it is saved with the domain), Save (`projects-site-save`) and Clear (`projects-site-clear`, only with a
     site set). The chrome reads the input with `normalizeSiteDomain` first (a refused one says
     `PROJECT_REFUSAL_MESSAGES['invalid-domain']` and sends nothing); an empty input clears the site.
     Main reads it again and is the authority (e.g. a bare public suffix);
@@ -423,13 +455,13 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
     (`projects-auto-capture`) shows only when `AUTO_CAPTURE_AVAILABLE` (never in this phase). The
     whole section shows only when `RANK_CHECK_AVAILABLE` (L1; not while it is `false`).
 
-  For Unfiled the view says `PROJECT_SETTINGS_TEXT.unfiled` and offers nothing to set. The Rankings
+  For Unfiled the view says `PROJECT_SETTINGS_TEXT.unfiled` and offers only What to keep. The Rankings
   view's "Set your site's domain to see its position" notice carries a button
   (`rankings-open-settings`) that switches to Settings.
 - **Due, Check rankings and a blocked run (Phase 10 Task 8).** "Due" and Check rankings show only
   when `RANK_CHECK_AVAILABLE` (L1; neither while it is `false`). A project whose summary is `due` shows
   `DUE_TEXT.label` beside its name in the list (`projects-due`, described by `DUE_TEXT.note`).
-  Overview's capture row has **Check rankings** (`projects-check-rankings`, `CHECK_RANKINGS_TEXT`):
+  Overview's run bar has **Check rankings** (`projects-check-rankings`, `CHECK_RANKINGS_TEXT`):
   `startRun` with `scope: 'searches'`, without screenshots, disabled with no saved search or while a run
   is under way. A run that ended `blocked` shows `RUN_BLOCKED_NOTE` and its reason's
   `RUN_BLOCK_REASON_LABELS` text (`projects-run-blocked`) under its progress; its target says
@@ -442,9 +474,8 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   sheet). The chrome reads the text with `normalizeTags` (a refused tag or more than
   `MAX_TAGS_PER_ENTRY` says `PROJECT_REFUSAL_MESSAGES['invalid-tag']` and sends nothing) and sends the
   entry's tags afterwards with `setTags`.
-- **Bulk add (Phase 10 Task 7).** "Bulk add…" (`projects-bulk-open`, in Overview's Saved searches)
-  opens the Bulk add dialog (`BulkAdd.tsx`, `role="dialog"`, `projects-bulk`) in place of the query
-  form; focus goes to its text, Esc or Close (`projects-bulk-close`) closes it and gives focus back
+- **Bulk add (Phase 10 Task 7).** "Bulk add…" (`projects-bulk-open`, with Overview's other ways to add)
+  opens the Bulk add dialog (`BulkAdd.tsx`, `role="dialog"`, `projects-bulk`) under the buttons; focus goes to its text, Esc or Close (`projects-bulk-close`) closes it and gives focus back
   to "Bulk add…". It has:
   - the queries (`projects-bulk-text`, `BULK_ADD_TEXT.textLabel`, at most
     `BULK_SEARCH_LIMITS.maxTextChars`), one per line or comma-separated (`splitBulkSearches`; at most
@@ -467,6 +498,87 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 - Every refusal of these (`setFavorite`, `setSite`, `addCompetitor`, `removeCompetitor`, `setTags`,
   `addSearches`) shows its `PROJECT_REFUSAL_MESSAGES` text in the sheet's status line; an IPC failure
   says "Something went wrong. Try again.".
+- **Focus stays in the sheet (surface polish).** A control whose call runs, or that has nothing to do, is
+  `aria-disabled` and stays focusable (`WaitButton`); "disabled" above means that. When a focused control
+  goes (Remove, a form that closes), focus goes to the one nearest to it, the same control of the next
+  entry first, else to the sheet (`useKeptFocus`). So Esc is always heard.
+- **Esc closes one thing at a time** (`useEscLayer`): the one holding focus of what is open in the sheet (an
+  add form, Bulk add, a tag editor, a rename, Rankings' Export options, the "Check via API" confirm), else
+  the one opened last, wherever focus is in the sheet, with focus back on what opened it; the sheet only
+  when none is open. The hook does this for all of them: none has an Esc handler of its own, and a test
+  lists them. A check under way can't be dismissed, so its confirm is not one of them meanwhile.
+- **The project shown is the one chosen.** While a newly chosen project is read the last one's figures and
+  controls are gone (`PROJECTS_UNREAD_TEXT.reading`, `projects-detail-reading`); a project read again keeps
+  what it shows until the answer.
+- **What was not read is said.** A list or project the store could not give says `PROJECTS_UNREAD_TEXT`
+  (`projects-list-unread`, `projects-detail-unread`), not "no projects". Choosing the project whose read
+  failed again, though it is the chosen one, reads it and the list again. An entry with versions and no
+  known time says `PROJECT_OVERVIEW_TEXT.notKnown`, and a newest version with nothing before it to compare
+  with "No earlier version" ("Changes not known" when there are others).
+- **A list may be cut.** It holds `MAX_PROJECTS` projects at most, and a sync can bring more; with any left
+  out the answer says so (`truncated`), and so does the sheet (`PROJECTS_UNREAD_TEXT.cut`,
+  `projects-list-cut`). A project that is not in a cut list may still exist: the sheet never says it is gone,
+  and the picker keeps it. Each listed project's figures are its own, whatever else there is.
+- **A last capture whose time cannot be used** (out of a date's range, or no whole number) reads
+  `PROJECT_OVERVIEW_TEXT.notKnown`, not "Never" (`lastCaptureUnknown`); the counts stay.
+- **Late answers.** An answer about a project that is not the one shown (a star, a rename, Add here, or a
+  change made before another was chosen) is said with its project's name in front. It never changes which
+  project is shown once another was chosen or focus was moved, takes no focus the user moved, and leaves
+  what was typed since: in an add form, a rename, a tag editor (or one opened again), the site and the
+  retention. Edits are counted, not compared (`useDraft`): text typed meanwhile stays also when it is the
+  text that was sent, or the value stored before; and the refresh after the answer leaves it too. A list read
+  that a later one overtook changes nothing, so a deleted project never comes back. A project that moves in the list (starred, renamed) keeps the focus its control had (e2e
+  `projects-focus-follows-a-moved-project`). A "Check via API" that ends after its view was left reads the
+  project again.
+- **Saved is saved.** From the moment main says a change was kept, that is the stored value (`KeptChange`),
+  before the project is read again and also when that read fails: the site, "Include subdomains", the
+  retention, the cadence, the render profile, the competitors, an entry's tags, a name and a star. What is
+  written next, and whether a form is unsaved, go by it, so no control writes the value before it back. A read
+  of the project or the list begun before the answer changes nothing. A rename or a tag editor opened before
+  the answer, and not edited, shows it too.
+- **A write under way is the project's, not the view's.** What waits for main's answer (`useWriting`, by
+  project and setting) waits also after another view, another project or the sheet closed and opened again,
+  and the answer reaches the sheet that is open then: the site (Save, Clear and "Include subdomains"
+  together), the retention (Save and Purge now), a purge, a compact, the cadence, adding a competitor,
+  removing one, an entry's tags, a name, Bulk add, a check via the API and Delete project. A control is free
+  again only once its form shows what was kept, so a press as the answer arrives never writes the value before
+  it. What an answer says about a project is said in the sheet that is open then, by the project's name when
+  another one is shown.
+- **An answer changes the latest value.** Adding and removing a competitor may both be under way: each
+  answer is applied to the list as it is then, never to the one before its write.
+- **A button acts on what it showed when it was pressed.** Where the target of an action can change under the
+  pointer (the run Cancel stops, the page "Add here" adds, the requests Send sends, the result page
+  opened), another target is another button: a press begun on the one before does nothing.
+
+- **Scenario: list-is-cut-not-deleted** — 102 live projects, the oldest inserted last: it is listed with its
+  own pages and last capture, the answer is `truncated`, and an unlisted project is not called gone, in the
+  sheet or the picker. (`main/changes/__tests__/projects.test.ts`, `projects-sheet-focus.test.ts`,
+  `project-picker.test.ts`)
+- **Scenario: projects-saved-is-saved** — with the refresh still under way: a site saved, then its
+  subdomains switched, keeps the new site; a retention put back to the one before can be saved; and the same
+  for each of the others. (`projects-sheet-focus.test.ts`)
+- **Scenario: projects-writes-outlive-the-view** — a site and a retention being saved, left by another view,
+  another project and a closed sheet: nothing can be written over them, and the answer shows; the other writes
+  wait too. (`projects-sheet-focus.test.ts`)
+- **Scenario: projects-answers-change-the-latest** — a competitor added while another is removed, answered in
+  either order, with a refresh that fails: the added one is listed, the removed one is not.
+  (`projects-sheet-focus.test.ts`)
+- **Scenario: projects-a-press-keeps-its-target** — Cancel, Send, "Add here" and "Open this result page" are other
+  buttons for another target. (`projects-sheet-focus.test.ts`, `rankings-components.test.ts`)
+- **Scenario: projects-focus-stays-in-the-sheet**, **projects-unread-is-not-none**, **projects-late-answers**,
+  **projects-esc-closes-one-thing**, **projects-esc-layers**, **projects-shows-the-chosen-project** — the rules above, control by control. (`renderer/__tests__/projects-sheet-focus.test.ts`)
+- **Scenario: overview-says-what-it-holds** — the figures, the one table (pages, then searches) with each
+  one's last capture, version count and tags, a page never captured reading "Not yet" with 0 versions,
+  and the project list's counts. (`renderer/__tests__/project-overview.test.ts`)
+- **Scenario: add-forms-open-one-at-a-time** — each form opens from its button with focus in its field,
+  closes the other, stays open after adding, and Esc closes it (not the sheet) back to its button.
+  (`project-overview.test.ts`)
+- **Scenario: run-bar-says-the-plan** — `capturePlanText` counts pages and searches, says "no saved
+  searches", and past the most a run visits says how many of them it takes. (`projects-view.test.ts`)
+- **Scenario: settings-subdomains-switch-saves-at-once** — with a site set the switch saves at once and
+  keeps the domain being typed; with none nothing is sent until Save. (`project-overview.test.ts`)
+- **Scenario: settings-hold-retention-and-delete** — a project's retention, usage, purge and compact and
+  its Delete project… are in Settings; Unfiled has the first and no Delete. (`project-overview.test.ts`)
 
 ## Changes panel
 - A project picker next to Capture now: it lists the projects, starts on the first project listing the
@@ -525,6 +637,10 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   `projects.test.ts` `project-pages-and-queries`; caps: `project-page-cap`.
 - **Scenario: project-detail-shows-last-capture** — last capture in the project and the latest
   version's change count, per lane. Test: `projects.test.ts` `project-detail-shows-last-capture`.
+- **Scenario: saved-search-follows-its-landed-urls** — a search captured at its canonical URL, then again
+  after the engine added tracking parameters, has both versions, the second's changes and its time; one
+  captured only at a tracking URL is not "Not yet"; a page that is a result page has its captures too.
+  Test: `projects.test.ts` `saved-search-follows-its-landed-urls`.
 - **Scenario: delete-project-purges-and-unlinks** — tombstone, one `project-deleted` purge, shared
   versions kept, only unreferenced files unlinked. Tests: `projects.test.ts`
   `delete-project-purges-and-unlinks`, `delete-project-unlinks-only-unreferenced`,

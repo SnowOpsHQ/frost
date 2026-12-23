@@ -67,7 +67,7 @@ test('track-says-which-project-it-saved-to', async () => {
 
 test('track-says-when-projects-cannot-be-read', async () => {
   await press(one('serp-track-open'));
-  await act(async () => reads[0]!.answer({ projects: [], failed: true }));
+  await act(async () => reads[0]!.answer({ projects: [], unread: true }));
   expect(one('serp-track')!.textContent).toContain('Projects could not be read.');
   expect(one('serp-track')!.textContent).not.toContain('Create a project');
   await press(one('serp-track-retry'));

@@ -26,7 +26,7 @@ that belong to no surface; it loads right before `styles.css`, after every featu
   First user: Overview's checks by category, unchanged to the eye.
 - **Sheet header with actions.** `HelpSheetFrame` (`components/ShortcutsView.tsx`), the frame of the Help
   sheets, Site Crawl and AI Answers: the title, then `actions` if the sheet has any, then Close, over a
-  hairline that lines up with the text. Tab goes the same way. First user: Keyboard Shortcuts' filter.
+  hairline that lines up with the text. Tab goes the same way. Users: Keyboard Shortcuts' filter, AI Answers.
 
 ## The SEO Sheet's frame
 Surface polish, row 6 (picks SEO Rail C and SEO Sheet C). All 16 panels stand in this frame; On-Page is the

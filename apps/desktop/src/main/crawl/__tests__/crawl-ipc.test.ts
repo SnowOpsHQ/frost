@@ -273,6 +273,8 @@ describe('the crawl IPC service in main (Task 7)', () => {
     await t.repo.enqueue(run.id, [{ url: `${HOME}orphan`, depth: 1, source: 'sitemap' }]);
     const pages = CrawlPagesAnswerSchema.parse(await t.ipc.pages({ runId: run.id, filter: { status: '4xx' }, sort: 'order', direction: 'asc', offset: 0, limit: 50 }));
     expect(pages).toMatchObject({ status: 'ok', total: 1, offset: 0 });
+    // The summary is the whole run's, not the filter's.
+    expect(pages.status === 'ok' && pages.summary).toEqual({ statuses: [{ status: 200, pages: 1 }, { status: 404, pages: 1 }], robots: [{ crawl: 'allowed', googlebot: 'allowed', pages: 2 }] });
     expect(pages.status === 'ok' && pages.rows.map((row) => row.url)).toEqual([`${HOME}blog/one`]);
     const root = CrawlStructureAnswerSchema.parse(await t.ipc.structure({ runId: run.id, prefix: null }));
     expect(root).toEqual({

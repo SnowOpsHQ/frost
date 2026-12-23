@@ -21,6 +21,7 @@ import {
   BULK_SEARCH_LIMITS,
   DEFAULT_PROJECT_SORT,
   FAVORITE_TEXT,
+  PROJECT_OVERVIEW_TEXT,
   PROJECT_REFUSAL_MESSAGES,
   PROJECT_SETTINGS_TEXT,
   PROJECT_SORTS,
@@ -42,6 +43,10 @@ import { createPaletteRegistry, type PaletteContext } from '../palette/registry'
 import { projectsPaletteSources, retentionPaletteSources } from '../projects-palette';
 import {
   bulkAddNote,
+  capturePlanText,
+  pageLabels,
+  projectCountsText,
+  usageSummary,
   EMPTY_QUERY_FORM,
   PROJECT_PROFILE_CHOICES,
   EMPTY_BULK_FORM,
@@ -158,10 +163,10 @@ describe('projects view', () => {
   });
 
   test('projects-view-wording', () => {
-    expect(lastCaptureText(null)).toBe('Not captured yet');
-    expect(lastCaptureText(Date.UTC(2026, 0, 2, 3, 4))).toMatch(/^Captured /);
+    expect(lastCaptureText(null)).toBe(PROJECT_OVERVIEW_TEXT.notYet);
+    expect(lastCaptureText(Date.UTC(2026, 0, 2, 12, 4))).toMatch(/2026/);
     expect(changeCountText(null, false)).toBe('');
-    expect(changeCountText(null, true)).toBe('First version');
+    expect(changeCountText(null, true)).toBe('No earlier version');
     expect(changeCountText(0, true)).toBe('No changes');
     expect(changeCountText(1, true)).toBe('1 change');
     expect(changeCountText(4, true)).toBe('4 changes');
@@ -192,6 +197,31 @@ describe('projects view', () => {
     expect(startRunText({ status: 'refused', reason: 'busy' })).toBe(RUN_REFUSAL_MESSAGES.busy);
     expect(addPageText({ status: 'added', page: { id: P1, url: 'https://example.com/' } })).toBe('Page added.');
     expect(addPageText({ status: 'refused', reason: 'limit' })).toBe(PROJECT_REFUSAL_MESSAGES.limit);
+  });
+
+  // spec: specs/projects.feature.md — run-bar-says-the-plan
+  test('run-bar-says-the-plan', () => {
+    expect(capturePlanText(2, 0)).toBe('2 pages, no saved searches');
+    expect(capturePlanText(1, 1)).toBe('1 page, 1 saved search');
+    expect(capturePlanText(0, 3)).toBe('0 pages, 3 saved searches');
+    expect(capturePlanText(0, 0)).toBe(PROJECT_OVERVIEW_TEXT.nothingToCapture);
+    // Past the most a run visits: pages first, then the searches there is room for.
+    expect(capturePlanText(4, 4, 6)).toBe('4 pages, 2 saved searches (the first 6 of 8: a run visits at most 6)');
+    expect(capturePlanText(8, 1, 6)).toBe('6 pages, no saved searches (the first 6 of 9: a run visits at most 6)');
+  });
+
+  // spec: specs/projects.feature.md — The sheet (the list's counts; Overview's page names)
+  test('projects-view-counts-and-page-names', () => {
+    const counts = (pageCount: number, searchCount: number, unfiled = false) => projectCountsText({ pageCount, searchCount, unfiled });
+    expect(counts(2, 1)).toBe('2 pages, 1 search');
+    expect(counts(1, 0)).toBe('1 page');
+    expect(counts(0, 0)).toBe('0 pages');
+    expect(counts(0, 0, true)).toBe(PROJECT_OVERVIEW_TEXT.unfiled);
+    expect(counts(3, 2, true)).toBe(`${PROJECT_OVERVIEW_TEXT.unfiled}, 3 pages, 2 searches`);
+    // One origin: its host once, and each page's path. Another scheme or port is another origin.
+    expect(pageLabels(['https://example.com/', 'https://example.com/a?b=1'])).toEqual({ host: 'example.com', labels: ['/', '/a?b=1'] });
+    expect(pageLabels(['https://example.com/a', 'http://example.com/b'])).toEqual({ host: null, labels: ['example.com/a', 'http://example.com/b'] });
+    expect(pageLabels([])).toEqual({ host: null, labels: [] });
   });
 
   test('projects-view-picked-project', () => {
@@ -324,7 +354,7 @@ describe('projects view', () => {
 
   // spec: specs/projects.feature.md — The sheet (Star and sort); projects.spec.ts sortProjects, PROJECT_SORTS
   test('projects-view-favorites-and-sort', () => {
-    const summary = (id: string, name: string, more: Partial<ProjectSummary> = {}): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, ...more });
+    const summary = (id: string, name: string, more: Partial<ProjectSummary> = {}): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0, ...more });
     const P3 = '01920000-0000-7000-8000-0000000000a3';
     const unfiled = summary(UNFILED_PROJECT_ID, 'Unfiled', { unfiled: true, createdAt: 0 });
     const beta = summary(P1, 'beta', { createdAt: 30, lastCapturedAt: 100 });
@@ -525,7 +555,7 @@ describe('projects view', () => {
     }
     expect(retentionFromForm({ mode: 'days', value: '3651' })).toEqual({ problem: 'Enter a whole number from 1 to 3,650.' });
     expect(retentionFromForm({ mode: 'bogus' as 'days', value: '3' })).toEqual({ problem: 'Choose what to keep.' });
-    expect(retentionNote('days')).toBe(RETENTION_RULE_NOTES.days);
+    expect(retentionNote({ mode: 'days', value: '30' })).toBe(RETENTION_RULE_NOTES.days.replaceAll('{n}', '30'));
     // Purge now follows the saved policy: a form showing another one is unsaved.
     expect(retentionFormChanged({ mode: 'versions', value: '3' }, { mode: 'versions', value: 3 })).toBe(false);
     expect(retentionFormChanged({ mode: 'versions', value: ' 3 ' }, { mode: 'versions', value: 3 })).toBe(false);
@@ -534,7 +564,7 @@ describe('projects view', () => {
     expect(retentionFormChanged({ mode: 'days', value: '3' }, { mode: 'versions', value: 3 })).toBe(true);
     expect(retentionFormChanged({ mode: 'versions', value: '10' }, { mode: 'forever', value: null })).toBe(true);
     expect(UNSAVED_POLICY_PREVIEW).toContain('Save the policy first');
-    expect(RETENTION_RULE_NOTES.days).toContain('Each page always keeps its newest version.'.slice(0, -1));
+    expect(RETENTION_RULE_NOTES.days).toContain('always keeps the newest version of each page');
   });
 
   test('retention-view-wording', () => {
@@ -567,6 +597,9 @@ describe('projects view', () => {
       { id: 'files', label: 'Screenshot files', value: '1 file, 1.5 kB (1 also in another project) · 1 missing' },
       { id: 'database', label: 'Database file (all projects)', value: '2.4 MB' },
     ]);
+    // In a line: what the project's captures take (snapshots, diffs, readings, files), and the shared database.
+    expect(usageSummary(usage)).toBe('3 captures and 2 screenshots, 14.3 kB. The database for all projects is 2.4 MB.');
+    expect(usageSummary({ ...usage, captures: 0, snapshotBytes: 0, diffBytes: 0, screenshots: 0, files: { count: 0, bytes: 0, missing: 0, shared: 0 }, database: null })).toBe('No captures yet. The database is in memory this session.');
     const plain = usageRows({ ...usage, sharedVersions: 0, files: { count: 2, bytes: 3_000, missing: 0, shared: 0 }, database: null });
     expect(plain.find((row) => row.id === 'versions')?.value).toBe('3');
     expect(plain.find((row) => row.id === 'files')?.value).toBe('2 files, 3.0 kB');
@@ -607,7 +640,8 @@ describe('projects view', () => {
     expect(action('projects.purge-now').label).toBe('Purge this project now');
     expect(action('projects.compact').label).toBe('Compact the change database');
     expect(await action('projects.purge-now').run(ctx)).toBe('Nothing to purge.');
-    expect(api.open).toHaveBeenLastCalledWith({ projectId: P1 });
+    // Its outcome is said where the project's retention is.
+    expect(api.open).toHaveBeenLastCalledWith({ projectId: P1, view: 'settings' });
     expect(api.purgeNow).toHaveBeenCalledWith(P1);
     expect(await action('projects.compact').run(ctx)).toBe('Compacted the change database: 2.0 kB → 1.0 kB.');
     // Purge opens the sheet (it takes focus); Compact shows only main's message box, so the palette

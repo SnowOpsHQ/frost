@@ -164,7 +164,7 @@ none at all over HTTP (`mcp-client-answers-ping-refuses-other-server-requests`).
   `mcp-procedures-answers-are-fixed-values`
 
 ## Settings
-- Every server says "Untrusted", its status, its sandbox sentence, its tool count and its last
+- Agent settings' MCP servers page (`agent-panel.feature.md`, Agent settings). Every server says "Untrusted", its status, its sandbox sentence, its tool count and its last
   error as text; MCP tool cards carry "Untrusted"; the approval card says "Untrusted tool from
   {server}" → `mcp-settings-section`, `approval-titles-per-tool`
 

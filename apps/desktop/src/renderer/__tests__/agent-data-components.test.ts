@@ -8,7 +8,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AGENT_TOOLS } from '@app/specs/agent-tools.spec';
-import { SKILL_WARNINGS } from '@app/specs/skills.spec';
+import { SKILL_USER_GROUP_LABEL, SKILL_WARNINGS } from '@app/specs/skills.spec';
 import {
   AGENT_GRANTS_EMPTY,
   AGENT_GRANTS_EXPLAINER,
@@ -27,6 +27,7 @@ import {
   SKILL_USER_LABEL,
   type AgentSkillImportPreviewResult,
 } from '@app/specs/agent-data.spec';
+import { AGENT_ASK_TABLE, AGENT_CHAT_LIST_WORDS, AGENT_POLISH_TEST_IDS, AGENT_SKILL_JOBS } from '@app/specs/agent-panel.spec';
 import { setup, SKILLS } from './agent-fixtures';
 
 const DETAIL = {
@@ -82,6 +83,21 @@ const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="
 const allByTestId = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
 const click = (el: HTMLElement | null) => act(() => el!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 const flush = () => act(async () => undefined);
+// A row's menu and the skills menu portal to the document's body (Base UI).
+const inMenu = (id: string) => document.querySelector<HTMLElement>(`[role="menu"] [data-testid="${id}"]`);
+const pickFromMenu = async (trigger: HTMLElement | null, id: string) => {
+  click(trigger);
+  await flush();
+  click(inMenu(id));
+  await flush();
+};
+const chatMenu = (id: string) => pickFromMenu(byTestId(AGENT_POLISH_TEST_IDS.chatMore), id);
+const skillsMenu = (id: string) => pickFromMenu(byTestId(AGENT_POLISH_TEST_IDS.skillsMore), id);
+/** Opens a skill's row by its name: its badge, its text and its actions show. */
+const openSkill = async (id: string) => {
+  click(host.querySelector(`[data-skill-id="${id}"] [data-testid="${AGENT_POLISH_TEST_IDS.skillOpen}"]`));
+  await flush();
+};
 /** Types into a React-controlled field. */
 const type = (el: HTMLElement | null, value: string) =>
   act(() => {
@@ -134,6 +150,30 @@ describe('agent data components', () => {
     expect(byTestId('agent-grants-empty')!.textContent).toBe(AGENT_GRANTS_EMPTY);
   });
 
+  test('grants-page-answers-will-it-ask', async () => {
+    calls.listGrants.mockResolvedValueOnce([
+      { tool: 'click', label: 'Click something on this page', origin: 'https://shop.example.com', createdAt: 5 },
+      { tool: 'navigate', label: 'Open a web address in this tab', origin: 'https://shop.example.com', createdAt: 5 },
+      { tool: 'navigate', label: 'Open a web address in this tab', origin: 'https://blog.example.com', createdAt: 9 },
+    ]);
+    render(createElement(AgentGrants, { grantsVersion: 1, readToolsAllowed: true }));
+    await flush();
+    const table = byTestId(AGENT_POLISH_TEST_IDS.askTable)!;
+    expect(table.tagName).toBe('UL');
+    expect(byTestId('agent-read-tools')!.getAttribute('role')).toBe('switch');
+    for (const row of [AGENT_ASK_TABLE.acting, AGENT_ASK_TABLE.running]) expect([...table.children].map((el) => el.textContent)).toContain(`${row.label}${row.help}${row.answer}`);
+    // An address once, its permissions under it, each with its own Revoke.
+    const sites = allByTestId(AGENT_POLISH_TEST_IDS.grantSite);
+    expect(sites.map((site) => [site.dataset['origin'], site.querySelectorAll('[data-testid="agent-grant"]').length])).toEqual([
+      ['https://shop.example.com', 2],
+      ['https://blog.example.com', 1],
+    ]);
+    expect(allByTestId('agent-grant-origin').map((el) => el.textContent)).toEqual(['https://shop.example.com', 'https://blog.example.com']);
+    click(sites[0]!.querySelectorAll<HTMLElement>('[data-testid="agent-grant-revoke"]')[1]!);
+    await flush();
+    expect(calls.revokeGrant).toHaveBeenLastCalledWith('navigate', 'https://shop.example.com');
+  });
+
   test('grants-page-origin-is-text', async () => {
     calls.listGrants.mockResolvedValueOnce([{ tool: 'navigate', label: '<b>x</b>', origin: 'https://<img src=x>.example', createdAt: 1 }]);
     render(createElement(AgentGrants, { grantsVersion: 1, readToolsAllowed: false }));
@@ -145,7 +185,8 @@ describe('agent data components', () => {
 
   test('settings-retention-and-delete-all', async () => {
     const onOpen = vi.fn();
-    render(createElement(AgentSettings, { setup: setup(), grantsCount: 2, readToolsAllowed: true, chatRetention: '7d', onOpen }));
+    const settingsPage = (page: 'settings' | 'history') => createElement(AgentSettings, { page, setup: setup(), skills: SKILLS, grantsCount: 2, readToolsAllowed: true, chatRetention: '7d', onOpen });
+    render(settingsPage('history'));
     const select = byTestId('agent-retention') as HTMLSelectElement;
     expect(select.value).toBe('7d');
     expect(byTestId('agent-retention-hint')!.textContent).toContain(CHAT_RETENTION_HINTS['7d']);
@@ -175,16 +216,22 @@ describe('agent data components', () => {
     await flush();
     expect(calls.deleteAllChats).toHaveBeenCalledOnce();
     expect(byTestId('agent-chat-history-message')!.textContent).toBe('Every chat was deleted.');
-    click(byTestId('agent-open-grants'));
-    click(byTestId('agent-open-skills'));
-    expect(onOpen.mock.calls).toEqual([['grants'], ['skills']]);
+    // The first page: a row per page, with its current value.
+    render(settingsPage('settings'));
+    expect(byTestId('agent-open-grants')!.textContent).toBe('Site grants2');
+    expect(byTestId('agent-open-skills')!.textContent).toBe('Skills3 on');
+    const pages = ['grants', 'skills', 'mcp', 'keys', 'history', 'process'];
+    for (const page of pages) click(byTestId(`agent-open-${page}`));
+    expect(onOpen.mock.calls).toEqual(pages.map((page) => [page]));
   });
 
   test('chat-list-exports', async () => {
     const chats = [{ id: '00000000-0000-4000-8000-000000000001', title: 'First', tabId: null, updatedAt: 1, running: false, archived: false }];
-    render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, chatRetention: 'off' }));
+    render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: 'off' }));
     expect(byTestId('agent-chats-hint')!.textContent).toBe(CHAT_RETENTION_HINTS.off);
-    click(byTestId('agent-chat-export-toggle'));
+    await chatMenu('agent-chat-export-toggle');
+    // The menu is gone and focus is on the first format.
+    expect(document.activeElement).toBe(byTestId('agent-export-markdown'));
     click(byTestId('agent-export-markdown'));
     await flush();
     expect(calls.exportChat).toHaveBeenLastCalledWith(chats[0]!.id, 'markdown');
@@ -194,8 +241,42 @@ describe('agent data components', () => {
     await flush();
     expect(calls.exportChat).toHaveBeenLastCalledWith(chats[0]!.id, 'json');
     expect(byTestId('agent-export-message')!.textContent).toBe(CHAT_EXPORT_MESSAGES.cancelled);
-    render(createElement(AgentChatList, { chats: [], activeId: null, onSelected: () => undefined, chatRetention: '30d' }));
-    expect(byTestId('agent-chats-empty')!.textContent).toContain(CHAT_RETENTION_HINTS['30d']);
+    render(createElement(AgentChatList, { chats: [], activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    expect(byTestId('agent-chats-empty')).not.toBeNull();
+    expect(byTestId('agent-chats-hint')!.textContent).toBe(CHAT_RETENTION_HINTS['30d']);
+  });
+
+  test('chat-list-days-and-menus', async () => {
+    const now = new Date();
+    const at = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 0, 5).getTime();
+    const chats = ['Open one', 'Same day', 'Day before', 'Older'].map((title, index) => ({ id: `00000000-0000-4000-8000-00000000000${index + 1}`, title, tabId: null, updatedAt: at([0, 0, 1, 40][index]!), running: false, archived: false }));
+    const onOpenRetention = vi.fn();
+    render(createElement(AgentChatList, { chats, activeId: chats[0]!.id, onSelected: () => undefined, onOpenRetention, chatRetention: '30d' }));
+    expect(allByTestId(AGENT_POLISH_TEST_IDS.day).map((el) => [el.textContent, el.parentElement!.querySelectorAll('li').length])).toEqual([
+      ['Today', 2],
+      ['Yesterday', 1],
+      ['Earlier', 1],
+    ]);
+    // The open chat says so and has its actions in words; every other row has its time and one menu.
+    const within = (el: HTMLElement, id: string) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const rows = allByTestId('agent-chat-item');
+    const actions = ['agent-chat-rename', 'agent-chat-archive', 'agent-chat-export-toggle', 'agent-chat-delete'];
+    const words = [AGENT_CHAT_LIST_WORDS.rename, AGENT_CHAT_LIST_WORDS.archive, AGENT_CHAT_LIST_WORDS.export, AGENT_CHAT_LIST_WORDS.delete];
+    expect(rows[0]!.textContent).toContain(AGENT_CHAT_LIST_WORDS.openNow);
+    expect(within(rows[0]!, AGENT_POLISH_TEST_IDS.chatMore)).toBeNull();
+    expect(actions.map((id) => within(rows[0]!, id)!.textContent)).toEqual(words);
+    for (const row of rows.slice(1)) {
+      expect(within(row, AGENT_POLISH_TEST_IDS.chatTime)!.textContent).not.toBe('');
+      expect(within(row, AGENT_POLISH_TEST_IDS.chatMore)!.getAttribute('aria-label')).toContain(within(row, 'agent-chat-title')!.textContent);
+    }
+    click(within(rows[1]!, AGENT_POLISH_TEST_IDS.chatMore));
+    await flush();
+    expect(actions.map((id) => inMenu(id)!.textContent)).toEqual(words);
+    click(inMenu('agent-chat-delete'));
+    await flush();
+    expect(calls.deleteChat).toHaveBeenLastCalledWith(chats[1]!.id);
+    click(byTestId(AGENT_POLISH_TEST_IDS.changeRetention));
+    expect(onOpenRetention).toHaveBeenCalledOnce();
   });
 
   test('chat-list-search-rename-archive', async () => {
@@ -205,31 +286,35 @@ describe('agent data components', () => {
       { id: A, title: 'First', tabId: 1, updatedAt: 2, running: false, archived: false },
       { id: B, title: '<b>Old</b>', tabId: null, updatedAt: 1, running: false, archived: true },
     ];
-    render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, chatRetention: '30d' }));
+    render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
     const titles = () => allByTestId('agent-chat-title').map((el) => el.textContent);
     // Active first: the archived chat is hidden.
     expect(byTestId('agent-chats-filter-active')!.getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toEqual(['First']);
-    click(byTestId('agent-chat-archive'));
+    await chatMenu('agent-chat-archive');
     expect(calls.archiveChat).toHaveBeenLastCalledWith(A, true);
     // Archived: its title is text (never markup), and it can be brought back.
     click(byTestId('agent-chats-filter-archived'));
     expect(byTestId('agent-chats-filter-archived')!.getAttribute('aria-pressed')).toBe('true');
     expect(titles()).toEqual(['<b>Old</b>']);
     expect(host.querySelector('[data-testid="agent-chat-title"] b')).toBeNull();
-    expect(byTestId('agent-chat-archive')!.getAttribute('aria-label')).toContain(CHAT_HISTORY_WORDS.unarchive);
-    click(byTestId('agent-chat-archive'));
+    click(byTestId(AGENT_POLISH_TEST_IDS.chatMore));
+    await flush();
+    expect(inMenu('agent-chat-archive')!.textContent).toBe(AGENT_CHAT_LIST_WORDS.unarchive);
+    click(inMenu('agent-chat-archive'));
+    await flush();
     expect(calls.archiveChat).toHaveBeenLastCalledWith(B, false);
     click(byTestId('agent-chats-filter-active'));
 
     // Rename inline: Escape cancels, a refused title says so, Enter saves.
     const key = (el: HTMLElement | null, name: string) => act(() => el!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
-    click(byTestId('agent-chat-rename'));
+    await chatMenu('agent-chat-rename');
     const field = () => byTestId('agent-chat-rename-input') as HTMLInputElement | null;
     expect(field()!.value).toBe('First');
+    expect(document.activeElement).toBe(field());
     key(field(), 'Escape');
     expect(field()).toBeNull();
-    click(byTestId('agent-chat-rename'));
+    await chatMenu('agent-chat-rename');
     type(field(), '   ');
     key(field(), 'Enter');
     expect(byTestId('agent-chat-rename-message')!.textContent).toBe(CHAT_HISTORY_WORDS.renameFailed);
@@ -271,9 +356,273 @@ describe('agent data components', () => {
     }
   });
 
-  test('skills-list-marks-builtins', () => {
+  test('chat-list-late-rename-answer', async () => {
+    const chats = ['A', 'B'].map((name, i) => ({ id: `00000000-0000-4000-8000-00000000000${i}`, title: name, tabId: 1, updatedAt: 2 - i, running: false, archived: false }));
+    const [A, B] = chats.map((chat) => chat.id) as [string, string];
+    render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    const field = () => byTestId('agent-chat-rename-input') as HTMLInputElement | null;
+    const rename = (index: number) => pickFromMenu(allByTestId(AGENT_POLISH_TEST_IDS.chatMore)[index]!, 'agent-chat-rename');
+    const key = (name: string) => act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+    const answers: ((ok: boolean) => void)[] = [];
+    calls.renameChat.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const answer = (index: number, ok = true) => act(async () => answers[index]!(ok));
+
+    // A is saved, and B's rename opens before main answers: B's field and its text stay, and so does focus.
+    await rename(0);
+    type(field(), 'A two');
+    key('Enter');
+    await rename(1);
+    type(field(), 'B two');
+    await answer(0);
+    expect(field()!.value).toBe('B two');
+    expect(document.activeElement).toBe(field());
+    key('Escape');
+    // A is saved, left, and renamed again: the first answer isn't about this field.
+    await rename(0);
+    type(field(), 'A three');
+    key('Enter');
+    key('Escape');
+    await rename(0);
+    type(field(), 'A four');
+    await answer(1);
+    expect(field()!.value).toBe('A four');
+    // Typed on after Enter: what was typed since stays.
+    key('Enter');
+    type(field(), 'A five');
+    await answer(2);
+    expect(field()!.value).toBe('A five');
+    key('Enter');
+    await answer(3);
+    expect(field()).toBeNull();
+    expect(calls.renameChat.mock.calls.map((call) => call[0])).toEqual([A, A, A, A]);
+    expect(calls.renameChat).not.toHaveBeenCalledWith(B, expect.anything());
+    calls.renameChat.mockImplementation(async () => true);
+  });
+
+  test('chat-list-editors-return-focus', async () => {
+    const chats = ['A', 'B'].map((name, i) => ({ id: `00000000-0000-4000-8000-00000000000${i}`, title: name, tabId: 1, updatedAt: 2 - i, running: false, archived: false }));
+    render(createElement(AgentChatList, { chats, activeId: chats[0]!.id, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    const more = () => byTestId(AGENT_POLISH_TEST_IDS.chatMore)!;
+    const settled = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    const pick = async (id: string) => {
+      act(() => more().focus());
+      await chatMenu(id);
+      await settled();
+    };
+    const field = () => byTestId('agent-chat-rename-input');
+    const key = (name: string) => act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+    // Export opens the formats, on the first; picked again it closes them, and focus is on the row's menu button.
+    await pick('agent-chat-export-toggle');
+    expect(document.activeElement).toBe(byTestId('agent-export-markdown'));
+    await pick('agent-chat-export-toggle');
+    expect(byTestId('agent-chat-export')).toBeNull();
+    expect(document.activeElement).toBe(more());
+    // Rename, left with Escape or saved with Enter.
+    for (const name of ['Escape', 'Enter']) {
+      await pick('agent-chat-rename');
+      expect(document.activeElement).toBe(field());
+      key(name);
+      await settled();
+      expect(field()).toBeNull();
+      expect(document.activeElement, name).toBe(more());
+    }
+    // The open chat's row: its Rename word.
+    click(byTestId('agent-chat-rename'));
+    expect(document.activeElement).toBe(field());
+    key('Escape');
+    expect(document.activeElement).toBe(byTestId('agent-chat-rename'));
+    // Focus moved elsewhere while the save is on its way stays there.
+    click(byTestId('agent-chat-rename'));
+    key('Enter');
+    act(() => byTestId('agent-chats-search')!.focus());
+    await settled();
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe(byTestId('agent-chats-search'));
+    // A search or the other filter closes what a row had open: back in the list, the row doesn't take focus from them.
+    for (const open of ['agent-chat-rename', 'agent-chat-export-toggle']) {
+      await pick(open);
+      act(() => byTestId('agent-chats-search')!.focus());
+      type(byTestId('agent-chats-search'), 'x');
+      expect(allByTestId('agent-chat-item')).toHaveLength(0);
+      type(byTestId('agent-chats-search'), '');
+      expect(allByTestId('agent-chat-item')).toHaveLength(2);
+      expect(document.activeElement, open).toBe(byTestId('agent-chats-search'));
+      await pick(open);
+      act(() => byTestId('agent-chats-filter-archived')!.focus());
+      click(byTestId('agent-chats-filter-archived'));
+      act(() => byTestId('agent-chats-filter-active')!.focus());
+      click(byTestId('agent-chats-filter-active'));
+      expect(document.activeElement, open).toBe(byTestId('agent-chats-filter-active'));
+    }
+  });
+
+  test('chat-list-refresh-keeps-an-open-row', async () => {
+    const DAY = 86_400_000;
+    const base = { tabId: 1, running: false, archived: false };
+    const A = { ...base, id: 'A', title: 'Green tea', updatedAt: Date.now() - 5 * DAY };
+    const B = { ...base, id: 'B', title: 'Oolong tea', updatedAt: Date.now() - 6 * DAY };
+    const show = (chats: readonly (typeof A)[]) => render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    const field = () => byTestId('agent-chat-rename-input') as HTMLInputElement | null;
+    const titles = () => allByTestId('agent-chat-title').map((el) => el.textContent);
+    const searched = async (answer: readonly (typeof A)[], run: () => void) => {
+      calls.listChats.mockClear();
+      calls.listChats.mockResolvedValueOnce([...answer]);
+      run();
+      await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled());
+      await flush();
+    };
+    const enter = () => act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    let answer: (ok: boolean) => void = () => undefined;
+    calls.renameChat.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+
+    show([A, B]);
+    await searched([A, B], () => type(byTestId('agent-chats-search'), 'tea'));
+    // Renamed to what the search doesn't find, and typed on: main's state comes first, and the search runs again without it.
+    await chatMenu('agent-chat-rename');
+    const open = field()!;
+    type(open, 'Matcha');
+    enter();
+    type(open, 'Matcha notes');
+    const renamed = { ...A, title: 'Matcha', updatedAt: Date.now() };
+    await searched([B], () => show([renamed, B]));
+    expect(field()).toBe(open);
+    expect(open.value).toBe('Matcha notes');
+    expect(document.activeElement).toBe(open);
+    await act(async () => answer(true));
+    expect(field()).toBe(open);
+    // Done with it, the row goes, as the search says.
+    await act(async () => void open.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(titles()).toEqual(['Oolong tea']);
+
+    // The same for a rename opened again before the refresh, for export formats, and for a new day's group.
+    await searched([A, B], () => type(byTestId('agent-chats-search'), 'tea '));
+    await chatMenu('agent-chat-rename');
+    const again = field()!;
+    await searched([B], () => show([{ ...renamed, title: 'Sencha' }, B]));
+    expect(field()).toBe(again);
+    await searched([A, B], () => type(byTestId('agent-chats-search'), 'tea'));
+    expect(field()).toBeNull();
+    await chatMenu('agent-chat-export-toggle');
+    const formats = byTestId('agent-chat-export')!;
+    await searched([B], () => show([{ ...renamed, title: 'Hojicha' }, B]));
+    expect(byTestId('agent-chat-export')).toBe(formats);
+    expect(titles()).toEqual(['Hojicha', 'Oolong tea']);
+    // Archived from its own row, it goes at once.
+    await chatMenu('agent-chat-archive');
+    expect(byTestId('agent-chat-export')).toBeNull();
+    // Nor does a deleted chat stay.
+    type(byTestId('agent-chats-search'), '');
+    show([A, B]);
+    await chatMenu('agent-chat-rename');
+    show([B]);
+    expect(field()).toBeNull();
+    calls.renameChat.mockImplementation(async () => true);
+  });
+
+  test('chat-list-stands-still-while-a-row-is-open', async () => {
+    // Only the clock is the test's.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 5, 10, 23, 55));
+      const at = (minutes: number) => Date.now() - minutes * 60_000;
+      const base = { tabId: 1, running: false, archived: false };
+      const A = { ...base, id: 'A', title: 'Green tea', updatedAt: at(10), running: true };
+      const B = { ...base, id: 'B', title: 'Oolong tea', updatedAt: at(5) };
+      const C = { ...base, id: 'C', title: 'White tea', updatedAt: at(10) };
+      const show = (chats: readonly (typeof A)[]) => render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+      const field = () => byTestId('agent-chat-rename-input') as HTMLInputElement | null;
+      const pick = (index: number, action: string) => pickFromMenu(allByTestId(AGENT_POLISH_TEST_IDS.chatMore)[index]!, action);
+      const days = () => allByTestId(AGENT_POLISH_TEST_IDS.day).map((el) => [el.textContent, el.parentElement!.querySelectorAll('li').length]);
+      const names = () => allByTestId('agent-chat-item').map((row) => row.querySelector('[data-testid="agent-chat-title"]')?.textContent ?? '(renaming)');
+      const answers: ((ok: boolean) => void)[] = [];
+      calls.renameChat.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+
+      // Another chat's rename is on its way, and this one's draft is typed. Focus is in the search.
+      show([B, A, C]);
+      await pick(0, 'agent-chat-rename');
+      type(field(), 'Black tea');
+      act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      await pick(1, 'agent-chat-rename');
+      const open = field()!;
+      type(open, 'a draft');
+      const search = byTestId('agent-chats-search')!;
+      act(() => search.focus());
+      const same = (what: string, rows: readonly string[]) => {
+        expect(field(), what).toBe(open);
+        expect(open.value, what).toBe('a draft');
+        expect(document.activeElement, what).toBe(search);
+        expect(names(), what).toEqual(rows);
+        expect(days(), what).toEqual([['Today', rows.length]]);
+      };
+      // Its turn ends after midnight.
+      vi.setSystemTime(new Date(2026, 5, 11, 0, 5));
+      const ended = { ...A, running: false, updatedAt: Date.now() };
+      show([ended, B, C]);
+      same('a turn ends', ['Oolong tea', '(renaming)', 'White tea']);
+      expect(open.closest('li')!.dataset['running']).toBe('false');
+      const renamed = { ...B, title: 'Black tea', updatedAt: Date.now() };
+      show([renamed, ended, C]);
+      await act(async () => answers[0]!(true));
+      same('another is renamed', ['Black tea', '(renaming)', 'White tea']);
+      const archived = { ...C, archived: true };
+      show([renamed, ended, archived]);
+      same('another is archived', ['Black tea', '(renaming)', 'White tea']);
+      expect(allByTestId('agent-chat-item')[2]!.dataset['archived']).toBe('true');
+      const added = { ...base, id: 'D', title: 'A new chat', updatedAt: Date.now() };
+      show([added, ended, archived]);
+      same('another is deleted, and one is new', ['(renaming)', 'White tea']);
+      // Closed, the list is main's again.
+      act(() => open.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      expect(names()).toEqual(['A new chat', 'Green tea']);
+
+      // The first of two chats of the same time stays the first. A deleted chat's open field holds nothing still.
+      const twin = { ...added, id: 'E', title: 'Its twin' };
+      const old = { ...base, id: 'F', title: 'An old chat', updatedAt: at(10_000) };
+      show([added, twin, old]);
+      await pick(0, 'agent-chat-export-toggle');
+      expect(names()).toEqual(['A new chat', 'Its twin', 'An old chat']);
+      show([added, twin]);
+      expect(days()).toEqual([['Today', 2]]);
+      show([ended, twin]);
+      expect(names()).toEqual(['Green tea', 'Its twin']);
+
+      // Opened between a new search and its answer, a row shows what the new search found.
+      const found = async (snippet: string, query: string, before?: () => Promise<void>) => {
+        calls.listChats.mockClear();
+        calls.listChats.mockResolvedValueOnce([{ ...twin, match: { snippet, start: 0, length: 3 } }]);
+        type(search, query);
+        await before?.();
+        await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled());
+        await flush();
+        expect(byTestId('agent-chat-snippet')!.textContent).toBe(snippet);
+      };
+      await found('oolong is fresh', 'ool');
+      await found('hot water', 'hot', () => pick(0, 'agent-chat-export-toggle'));
+      expect(byTestId('agent-chat-export')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+      calls.renameChat.mockImplementation(async () => true);
+    }
+  });
+
+  test('skills-list-marks-builtins', async () => {
+    calls.skillDetail.mockResolvedValue(DETAIL);
     render(createElement(AgentSkills, { skills: SKILLS }));
+    // By job, the user's own last.
+    expect(allByTestId(AGENT_POLISH_TEST_IDS.skillGroup).map((group) => [group.querySelector('h3')!.textContent, group.querySelectorAll('[data-testid="agent-skill-item"]').length])).toEqual([
+      [AGENT_SKILL_JOBS[0].label, 1],
+      [AGENT_SKILL_JOBS[1].label, 1],
+      [SKILL_USER_GROUP_LABEL, 1],
+    ]);
     const items = allByTestId('agent-skill-item');
+    // Closed: the name, one line and the switch; whose it is and its actions open with the name.
+    expect(items[0]!.textContent).toContain('Summarise the audit.');
+    expect(byTestId('agent-skill-badge')).toBeNull();
+    for (const skill of SKILLS) await openSkill(skill.id);
+    expect(items[0]!.querySelector(`[data-testid="${AGENT_POLISH_TEST_IDS.skillOpen}"]`)!.getAttribute('aria-expanded')).toBe('true');
+    expect(items[0]!.querySelector(`[data-testid="${AGENT_POLISH_TEST_IDS.skillText}"]`)!.textContent).toBe(DETAIL.instructions);
+    calls.skillDetail.mockReset();
+    calls.skillDetail.mockResolvedValue(null);
     expect(items.map((item) => [item.dataset['skillId'], item.querySelector('[data-testid="agent-skill-badge"]')!.textContent])).toEqual([
       ['audit-this-page', SKILL_BUILTIN_LABEL],
       ['rewrite-title-meta', SKILL_BUILTIN_LABEL],
@@ -330,6 +679,7 @@ describe('agent data components', () => {
   test('skill-editor-duplicates-edits-and-shows-errors', async () => {
     calls.skillDetail.mockResolvedValue(DETAIL);
     render(createElement(AgentSkills, { skills: SKILLS }));
+    await openSkill('audit-this-page');
     click(host.querySelector('[data-skill-id="audit-this-page"] [data-testid="agent-skill-duplicate"]'));
     await flush();
     await flush();
@@ -362,6 +712,7 @@ describe('agent data components', () => {
     expect(byTestId('agent-skill-editor')).toBeNull();
     expect(byTestId('agent-skills-message')!.textContent).toBe(AGENT_SAVE_SKILL_MESSAGES.saved);
     calls.skillDetail.mockReset();
+    calls.skillDetail.mockResolvedValue(null);
   });
 
   test('skill-editor-new-and-delete', async () => {
@@ -377,6 +728,7 @@ describe('agent data components', () => {
     click(byTestId('agent-skill-cancel'));
     expect(byTestId('agent-skill-editor')).toBeNull();
     // Delete asks first, in the panel.
+    await openSkill('plain-skill');
     click(host.querySelector('[data-skill-id="plain-skill"] [data-testid="agent-skill-delete"]'));
     expect(calls.deleteSkill).not.toHaveBeenCalled();
     click(byTestId('agent-skill-delete-yes'));
@@ -436,11 +788,12 @@ describe('agent data components', () => {
     };
     render(createElement(AgentSkills, { skills: SKILLS }));
     // Export all, and one of the user's skills (built-ins have no Export).
-    click(byTestId('agent-skills-export-all'));
-    await flush();
+    await skillsMenu('agent-skills-export-all');
     expect(calls.exportSkills).toHaveBeenLastCalledWith('all-mine');
     expect(byTestId('agent-skills-message')!.textContent).toBe(SKILL_EXPORT_MESSAGES.saved);
     const rows = allByTestId('agent-skill-item');
+    await openSkill('audit-this-page');
+    await openSkill('plain-skill');
     expect(rows[0]!.querySelector('[data-testid="agent-skill-export"]')).toBeNull();
     calls.exportSkills.mockResolvedValueOnce('cancelled');
     click(rows[2]!.querySelector<HTMLElement>('[data-testid="agent-skill-export"]'));
@@ -449,16 +802,14 @@ describe('agent data components', () => {
     expect(byTestId('agent-skills-message')!.textContent).toBe(SKILL_EXPORT_MESSAGES.cancelled);
     // Import…: a refusal is said plainly, and no review opens.
     calls.previewSkillImport.mockResolvedValueOnce({ result: 'not-json' });
-    click(byTestId('agent-skills-import'));
-    await flush();
+    await skillsMenu('agent-skills-import');
     expect(calls.previewSkillImport).toHaveBeenCalledWith();
     expect(byTestId('agent-skill-import')).toBeNull();
     expect(byTestId('agent-skills-message')!.textContent).toBe(SKILL_IMPORT_MESSAGES['not-json']);
 
     // A review: each entry's tools, the acting-tools warning, conflicts; invalid entries can't be chosen.
     calls.previewSkillImport.mockResolvedValueOnce(review);
-    click(byTestId('agent-skills-import'));
-    await flush();
+    await skillsMenu('agent-skills-import');
     const sheet = byTestId('agent-skill-import')!;
     expect(sheet.querySelector('h3')!.textContent).toBe(SKILL_FILE_WORDS.reviewTitle);
     expect(byTestId('agent-skill-import-explainer')!.textContent).toBe(SKILL_FILE_WORDS.reviewExplainer);
@@ -521,8 +872,7 @@ describe('agent data components', () => {
 
     // More selected than fit: disabled with the reason. Cancel tells main to drop the token.
     calls.previewSkillImport.mockResolvedValueOnce({ result: 'ready', preview: { ...review.preview, room: 1 } });
-    click(byTestId('agent-skills-import'));
-    await flush();
+    await skillsMenu('agent-skills-import');
     for (const show of allByTestId('agent-skill-import-show')) click(show);
     expect(confirm().disabled).toBe(true);
     expect(byTestId('agent-skill-import-hint')!.textContent).toBe(SKILL_FILE_WORDS.overRoom);
@@ -535,8 +885,7 @@ describe('agent data components', () => {
 
     // A refused import keeps nothing open and says why.
     calls.previewSkillImport.mockResolvedValueOnce(review);
-    click(byTestId('agent-skills-import'));
-    await flush();
+    await skillsMenu('agent-skills-import');
     for (const show of allByTestId('agent-skill-import-show')) click(show);
     calls.importSkills.mockResolvedValueOnce({ result: 'expired' });
     click(confirm());

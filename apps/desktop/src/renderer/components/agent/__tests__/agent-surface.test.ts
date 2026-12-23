@@ -6,6 +6,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AGENT_SURFACE_LIMITS, ISSUE_SEVERITY_LABELS, SURFACE_TEST_IDS, isSuggestionLabel, surfaceFixtureView, type AgentSurfaceView } from '@app/specs/agent-surfaces.spec';
+import { AGENT_POLISH_TEST_IDS, AGENT_REPLY_WORDS } from '@app/specs/agent-panel.spec';
 import AgentSurface from '../AgentSurface';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,10 +54,10 @@ describe('surface-draws-the-view', () => {
     expect(lists[0]!.textContent).toContain('Fix first');
     const issues = all(SURFACE_TEST_IDS.issue);
     expect(issues.map((issue) => issue.dataset['severity'])).toEqual(['error', 'warning', 'notice']);
-    expect(issues[0]!.textContent).toBe(`${ISSUE_SEVERITY_LABELS.error}Title is missingThe page has no <title> element.`);
-    expect(issues[1]!.textContent).toBe(`${ISSUE_SEVERITY_LABELS.warning}Meta description is short48 characters; aim for 120 to 160.`);
+    expect(issues[0]!.textContent).toBe(`Title is missingThe page has no <title> element.${ISSUE_SEVERITY_LABELS.error}`);
+    expect(issues[1]!.textContent).toBe(`Meta description is short48 characters; aim for 120 to 160.${ISSUE_SEVERITY_LABELS.warning}`);
     // No detail: nothing drawn for it.
-    expect(issues[2]!.textContent).toBe(`${ISSUE_SEVERITY_LABELS.notice}One image has no alt text`);
+    expect(issues[2]!.textContent).toBe(`One image has no alt text${ISSUE_SEVERITY_LABELS.notice}`);
 
     expect(suggestions().map((button) => button.textContent)).toEqual(['Explain the title issue', 'Show every warning on this page']);
     for (const button of suggestions()) {
@@ -83,8 +84,24 @@ describe('surface-draws-the-view', () => {
     const metrics = all(SURFACE_TEST_IDS.metric);
     expect(metrics.map((metric) => metric.dataset['tone'])).toEqual(['good', 'bad', 'neutral']);
     expect(metrics[0]!.textContent).toBe('Words1,204');
-    expect(all(SURFACE_TEST_IDS.issues)[0]!.textContent).toBe(`${ISSUE_SEVERITY_LABELS.notice}One`);
+    expect(all(SURFACE_TEST_IDS.issues)[0]!.textContent).toBe(`One${ISSUE_SEVERITY_LABELS.notice}`);
     expect(suggestions()).toEqual([]);
+  });
+
+  test('an issue list puts its most serious first, equal ones in the order given; suggestions stand under "Ask next"', () => {
+    const issue = (severity: 'error' | 'warning' | 'notice', title: string) => ({ severity, title, detail: null });
+    const view: AgentSurfaceView = {
+      surfaceId: 'call-10',
+      items: [
+        { kind: 'issues', id: 'i', heading: null, issues: [issue('notice', 'N'), issue('error', 'E1'), issue('warning', 'W'), issue('error', 'E2')] },
+        { kind: 'suggestion', id: 's', label: 'Explain E1' },
+      ],
+    };
+    draw(view, true, async () => true);
+    expect(all(SURFACE_TEST_IDS.issue).map((el) => el.textContent)).toEqual([`E1${ISSUE_SEVERITY_LABELS.error}`, `E2${ISSUE_SEVERITY_LABELS.error}`, `W${ISSUE_SEVERITY_LABELS.warning}`, `N${ISSUE_SEVERITY_LABELS.notice}`]);
+    const [next] = all(AGENT_POLISH_TEST_IDS.askNext);
+    expect(next!.textContent).toContain(AGENT_REPLY_WORDS.askNext);
+    expect(next!.contains(suggestions()[0]!)).toBe(true);
   });
 
   test('markup in a value stays text', () => {
@@ -101,7 +118,7 @@ describe('surface-draws-the-view', () => {
     expect(host.querySelector('img, script, b, i')).toBeNull();
     expect((window as { __pwnedSurface?: number }).__pwnedSurface).toBeUndefined();
     expect(all(SURFACE_TEST_IDS.metric)[0]!.textContent).toBe(`${markup}<i>1</i>${markup}`);
-    expect(all(SURFACE_TEST_IDS.issue)[0]!.textContent).toBe(`${ISSUE_SEVERITY_LABELS.error}${markup}${markup}`);
+    expect(all(SURFACE_TEST_IDS.issue)[0]!.textContent).toBe(`${markup}${markup}${ISSUE_SEVERITY_LABELS.error}`);
     expect(suggestions()[0]!.textContent).toBe('<b>Explain</b> this');
   });
 });

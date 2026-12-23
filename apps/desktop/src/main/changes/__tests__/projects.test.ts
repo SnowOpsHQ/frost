@@ -13,7 +13,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { canonicalJson } from '@app/change-intel';
 import { openSessionStore, uuidv7, type ChangeIntelRepository } from '@app/db';
-import { MAX_PROJECT_PAGES, PROJECT_NAME_MAX_CHARS, UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME } from '@app/specs/capture-db.spec';
+import { MAX_DATE_TIME } from '@app/specs/date-range.spec';
+import { MAX_PROJECTS, MAX_PROJECT_PAGES, PROJECT_NAME_MAX_CHARS, UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME } from '@app/specs/capture-db.spec';
 import { RANK_CHECK_AVAILABLE } from '@app/specs/capture-schedule.spec';
 import { CAPTURE_CADENCES } from '@app/specs/workspace-db.spec';
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
@@ -21,6 +22,7 @@ import { CreateProjectAnswerSchema, ProjectDetailSchema, ProjectsAnswerSchema, t
 import { DEFAULT_RENDER_PROFILE, type RenderProfile } from '@app/specs/render-profile.spec';
 import type { CaptureRuns, RunPlan } from '../capture-run';
 import { createProjectsService, type ProjectsServiceDeps } from '../projects';
+import { searchKeyOf } from '../search-key';
 
 const A = 'https://example.com/a';
 const B = 'https://example.com/b';
@@ -104,9 +106,9 @@ async function created(service: ReturnType<typeof setup>['service'], name: strin
 }
 
 /** A capture of `url` straight into the repository (with a diff when the lane had a version). */
-async function capture(repo: ChangeIntelRepository, projectId: string, url: string, snapshot: string, options: { searchParams?: SearchParams | null; changeCount?: number } = {}) {
+async function capture(repo: ChangeIntelRepository, projectId: string, url: string, snapshot: string, options: { searchParams?: SearchParams | null; changeCount?: number; lane?: string; createdAt?: number } = {}) {
   const searchParamsJson = options.searchParams ? canonicalJson(options.searchParams) : null;
-  const laneKey = sha(`${url} ${searchParamsJson}`);
+  const laneKey = options.lane ?? sha(`${url} ${searchParamsJson}`);
   const head = await repo.latestVersion(laneKey);
   const at = tick();
   const versionId = uuidv7(at);
@@ -124,7 +126,7 @@ async function capture(repo: ChangeIntelRepository, projectId: string, url: stri
     snapshotJson: JSON.stringify({ snapshot }),
     snapshotHash: sha(snapshot),
     schemaVersion: 1,
-    createdAt: at,
+    createdAt: options.createdAt ?? at,
     ...(head && head.snapshotHash !== sha(snapshot) ? { diff: { id: uuidv7(at), fromVersionId: head.id, engineVersion: 1, diffJson: '{}', summaryJson: '{}', changeCount: options.changeCount ?? 1 } } : {}),
   });
   if (result?.status !== 'appended') throw new Error('not appended');
@@ -141,7 +143,7 @@ describe('projects service', () => {
     const { service } = setup();
     // Unfiled is there from the start, first.
     const first = ProjectsAnswerSchema.parse(await service.list());
-    expect(first.projects).toEqual([{ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 0, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false }]);
+    expect(first.projects).toEqual([{ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 0, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0 }]);
     const made = CreateProjectAnswerSchema.parse(await service.create('  Coffee guides  '));
     expect(made).toMatchObject({ status: 'created', project: { name: 'Coffee guides', unfiled: false, renderProfile: null } });
     const id = made.status === 'created' ? made.project.id : '';
@@ -185,7 +187,10 @@ describe('projects service', () => {
     expect(await service.addQuery(id, { ...SEARCH, query: '  padded  ' })).toEqual({ status: 'refused', reason: 'invalid-query' });
     const detail = ProjectDetailSchema.parse(await service.get(id))!;
     expect(detail.pages.map((p) => p.url)).toEqual([A, B, 'https://example.com/c?x=1']);
-    expect(detail.queries).toEqual([{ id: query.status === 'added' ? query.query.id : '', params: PARAMS, url: PARAMS.url, lastCapturedAt: null, changeCount: null, tags: [] }]);
+    expect(detail.queries).toEqual([{ id: query.status === 'added' ? query.query.id : '', params: PARAMS, url: PARAMS.url, lastCapturedAt: null, changeCount: null, versionCount: 0, tags: [] }]);
+    // What the project list says it holds.
+    expect(detail.project).toMatchObject({ pageCount: 3, searchCount: 1 });
+    expect((await service.list()).projects.map((p) => [p.pageCount, p.searchCount])).toEqual([[0, 0], [3, 1]]);
     // Remove.
     expect(await service.removePage(id, detail.pages[0]!.id)).toEqual({ status: 'ok' });
     expect(await service.removePage(id, detail.pages[0]!.id)).toEqual({ status: 'refused', reason: 'not-found' });
@@ -258,10 +263,62 @@ describe('projects service', () => {
     ]);
   });
 
+  test('saved-search-follows-its-landed-urls', async () => {
+    const { service, repo } = setup();
+    const id = await created(service, 'Guides');
+    await service.addQuery(id, SEARCH);
+    await service.addQuery(id, { ...SEARCH, device: 'desktop' });
+    await service.addPage(id, PARAMS.url);
+    const lane = sha('green tea on a phone');
+    // Captured at its canonical URL, then again where the engine added tracking parameters.
+    await capture(repo, id, PARAMS.url, 'serp 1', { searchParams: PARAMS, lane });
+    await capture(repo, id, `${PARAMS.url}&form=QBLH&sp=-1`, 'serp 2', { searchParams: PARAMS, lane, changeCount: 7 });
+    // The desktop one only ever landed at a tracking URL.
+    await capture(repo, id, `${PARAMS.url}&cvid=1`, 'serp 3', { searchParams: { ...PARAMS, device: 'desktop' } });
+    const at = clock;
+    const detail = (await service.get(id))!;
+    expect(detail.queries.map(({ params, versionCount, changeCount, lastCapturedAt }) => [params.device, versionCount, changeCount, lastCapturedAt])).toEqual([
+      ['mobile', 2, 7, at - 1_000],
+      ['desktop', 1, null, at],
+    ]);
+    // The same result page saved as a page has that lane's captures too.
+    expect(detail.pages).toMatchObject([{ versionCount: 2, changeCount: 7, lastCapturedAt: at - 1_000 }]);
+  });
+
+  // spec: specs/projects.feature.md — The service: `get` (a saved search's captures by the rankings' identity).
+  test('saved-search-is-the-rankings-search', async () => {
+    const { service, repo } = setup();
+    const id = await created(service, 'Site');
+    await service.addQuery(id, { ...SEARCH, engine: 'google' });
+    const google = (await service.get(id))!.queries[0]!.params;
+    const saved = async () => (await service.get(id))!.queries.map((q) => [q.versionCount, q.lastCapturedAt !== null]);
+    const land = (extra: string, changes: Partial<SearchParams> = {}) => capture(repo, id, `${google.url}${extra}`, `snap ${extra} ${JSON.stringify(changes)}`, { searchParams: { ...google, ...changes } });
+    // Another search: a filtered page (its canonical parameters are the saved ones'), one with the name escaped, another page, host or device.
+    await land('&tbs=qdr:w');
+    await land('&t%62s=qdr:d');
+    await land('&start=10', { offset: 10, page: 2, url: `${google.url}&start=10` });
+    await land('', { url: google.url.replace('www.google.com', 'www.google.de') });
+    await land('', { device: 'desktop' });
+    expect(await saved()).toEqual([[0, false]]);
+    // The same search: the first page asked for by its offset, tracking parameters, an empty filter, an engine relabelled.
+    await land('&start=0', { offset: 0, url: `${google.url}&start=0` });
+    expect(await saved()).toEqual([[1, true]]);
+    await land('&ei=tracking');
+    await land('&tbs=&num=');
+    await land('&hl2=x', { engineLabel: 'Google Search' });
+    expect(await saved()).toEqual([[4, true]]);
+    // A bare name is the first of its name, an empty one: the filter after it does not count.
+    await land('&safe&safe=active');
+    expect(await saved()).toEqual([[5, true]]);
+    // As the rankings file each: one key for the five, others for the rest.
+    expect(searchKeyOf({ ...google, offset: 0, url: `${google.url}&start=0` }, {})).toBe(searchKeyOf(google, {}));
+    expect(searchKeyOf(google, { tbs: 'qdr:w' })).not.toBe(searchKeyOf(google, {}));
+  });
+
   test('project-detail-reads-history-once', async () => {
     // `projects.feature.md` (The service: `get`; `project-detail-shows-last-capture`): the same answer
-    // whatever the number of pages and saved searches, from the same repository reads: one batched
-    // history read for all of them, never one per page or saved search (issue #25, Efficiency).
+    // whatever the number of pages and saved searches, from the same repository reads: one
+    // `entryCaptures` read for all of them, never one per page or saved search (issue #25, Efficiency).
     const { service, repo, calls } = setup();
     const small = await created(service, 'Small');
     const large = await created(service, 'Large');
@@ -634,7 +691,7 @@ describe('projects service', () => {
     expect(await service.setCadence(UNFILED_PROJECT_ID, 'daily')).toEqual({ status: 'refused', reason: 'unavailable' });
     expect(confirmRankRun).not.toHaveBeenCalled();
     expect(settings.setRankRunDisclosureAccepted).not.toHaveBeenCalled();
-    expect((await repo.projectWorkspaces()).find((workspace) => workspace.projectId === id)?.cadence ?? 'off').toBe('off');
+    expect((await repo.projectWorkspaces([id])).find((workspace) => workspace.projectId === id)?.cadence ?? 'off').toBe('off');
     expect(await service.setAutoCapture(id, true)).toEqual({ status: 'refused', reason: 'unavailable' });
     // A cadence stored earlier (another build, sync) is never due: the Due notice is not offered.
     expect(await repo.setProjectCadence(id, 'daily')).toBe(true);
@@ -652,6 +709,39 @@ describe('projects service', () => {
     expect(runs.start).toHaveBeenCalledOnce();
   });
 
+  // spec: specs/projects.feature.md — A list may be cut; a last capture whose time cannot be used
+  test('list-is-cut-not-deleted', async () => {
+    const { service, repo, raw } = setup();
+    expect(ProjectsAnswerSchema.parse(await service.list()).truncated).toBeUndefined();
+    const db = new DatabaseSync(raw.location()!);
+    try {
+      const insert = db.prepare("INSERT INTO ci_projects (id, name, retention_mode, created_at, updated_at, favorite) VALUES (?, ?, 'forever', ?, ?, 0)");
+      for (let i = 0; i < MAX_PROJECTS + 1; i++) insert.run(uuidv7(10_000 + i), `P${i}`, 10_000 + i, 10_000 + i);
+      const old = uuidv7(1_000);
+      insert.run(old, 'Old', 1_000, 1_000);
+      expect(await service.addPage(old, A)).toMatchObject({ status: 'added' });
+      const answer = ProjectsAnswerSchema.parse(await service.list());
+      expect(answer.truncated).toBe(true);
+      expect(answer.projects).toHaveLength(MAX_PROJECTS);
+      expect(answer.projects.find((project) => project.id === old)).toMatchObject({ pageCount: 1, lastCapturedAt: null });
+      expect(answer.projects.find((project) => project.id === old)?.lastCaptureUnknown).toBeUndefined();
+      // The projects holding a page are cut, and said to be, the same way.
+      expect(ProjectsAnswerSchema.parse(await service.forPage(A))).toEqual({ projects: [expect.objectContaining({ id: old })] });
+      const page = db.prepare('INSERT INTO ci_project_pages (id, project_id, url, created_at, updated_at) VALUES (?, ?, ?, 1000, 1000)');
+      const ids = (db.prepare('SELECT id FROM ci_projects WHERE id NOT IN (?, ?)').all(old, UNFILED_PROJECT_ID) as { id: string }[]).map((row) => row.id);
+      ids.forEach((id, index) => page.run(uuidv7(50_000 + index), id, A));
+      const holding = ProjectsAnswerSchema.parse(await service.forPage(A));
+      expect([holding.projects.length, holding.truncated]).toEqual([MAX_PROJECTS, true]);
+      // Captured, at no time there is: never "Never", and what else is known stays.
+      await capture(repo, old, A, 'one', { createdAt: MAX_DATE_TIME + 1 });
+      const detail = ProjectDetailSchema.parse(await service.get(old));
+      expect(detail?.project).toMatchObject({ pageCount: 1, lastCapturedAt: null, lastCaptureUnknown: true });
+      expect(detail?.pages).toMatchObject([{ url: A, versionCount: 1, lastCapturedAt: null }]);
+    } finally {
+      db.close();
+    }
+  });
+
   test('projects-never-reject', async () => {
     const broken = new Proxy({} as ChangeIntelRepository, {
       get: () => async () => {
@@ -660,14 +750,15 @@ describe('projects service', () => {
     });
     const { service, log } = setup({ store: broken });
     const id = uuidv7(tick());
-    expect(await service.list()).toEqual({ projects: [], failed: true });
+    // Not read is said, never answered as "none".
+    expect(await service.list()).toEqual({ projects: [], unread: true });
     expect(await service.get(id)).toBeNull();
     expect(await service.create('Name')).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.rename(id, 'Name')).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.remove(id)).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.addPage(id, A)).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.addQuery(id, SEARCH)).toEqual({ status: 'refused', reason: 'store-failed' });
-    expect(await service.forPage(A)).toEqual({ projects: [], failed: true });
+    expect(await service.forPage(A)).toEqual({ projects: [], unread: true });
     expect(await service.startRun(id, false)).toEqual({ status: 'refused', reason: 'store-failed' });
     expect(await service.setCadence(id, 'daily')).toEqual({ status: 'refused', reason: 'store-failed' });
     // The log says what failed, never the error's message.

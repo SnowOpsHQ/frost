@@ -347,24 +347,24 @@ test('screen-reader-text-stays-inside-sheet-scroll-boxes', () => {
 });
 
 test('ai-answers-reach-through-selects-share-one-width', () => {
-  // Each engine's "Reach through" select sits in a fixed column (the Engine select's 280 px), not sized
+  // Each engine's "Reach through" select sits in a fixed column (280 px), not sized
   // by its label, so the rows' selects are one width.
   const row = rule('ai-answers.css', '.ai-answers-engine');
   expect(row).toMatch(/display:\s*grid;/);
   expect(row).toMatch(/grid-template-columns:\s*minmax\(0, 280px\) minmax\(0, 1fr\);/);
-  expect(rule('ai-answers.css', '.ai-answers-form')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 280px\);/);
-  // The Engine select's caveat sits under it, in its column.
-  expect(rule('ai-answers.css', '.ai-answers-engine-caveat')).toMatch(/grid-column:\s*2;/);
+  // Asking is one line, the question taking what the engine and Ask leave; a narrow sheet wraps it.
+  expect(rule('ai-answers.css', '.ai-answers-form')).toMatch(/flex-wrap:\s*wrap;/);
+  expect(rule('ai-answers.css', '.ai-answers-form > .ai-answers-question')).toMatch(/flex:\s*1 1 240px;/);
 });
 
 test('crawl-run-state-wraps-a-long-pause-reason', () => {
   // A run's state can carry a long pause reason ("Paused: frost could not read the site's robots.txt.
-  // Resume to try again."): in a narrow sheet it wraps under the start URL instead of overflowing the run card.
+  // Resume to try again."): in a narrow sheet its line wraps under the run's result instead of pushing the controls out.
   expect(rule('crawl.css', '.crawl-run-head')).toMatch(/flex-wrap:\s*wrap/);
-  const state = rule('crawl.css', '.crawl-run-state');
-  expect(state).not.toMatch(/flex:\s*none/);
-  expect(state).toMatch(/min-width:\s*0/);
-  expect(state).toMatch(/overflow-wrap:\s*anywhere/);
+  const text = rule('crawl.css', '.crawl-run-text');
+  expect(text).not.toMatch(/flex:\s*none/);
+  expect(text).toMatch(/min-width:\s*0/);
+  expect(rule('crawl.css', '.crawl-run-meta')).toMatch(/overflow-wrap:\s*anywhere/);
 });
 
 // ---- The workspace's layout (specs/workspace-layout.feature.md) ------------------------------------

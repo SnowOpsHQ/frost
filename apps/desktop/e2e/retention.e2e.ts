@@ -56,6 +56,13 @@ async function openChanges(): Promise<void> {
   await expect(page.getByTestId('changes')).toBeVisible();
 }
 
+/** The project's Settings with "Purge and compact…" open. */
+async function openUsage(): Promise<void> {
+  await page.getByTestId('projects-view-settings').click();
+  await page.getByTestId('retention-open').click();
+  await expect(page.getByTestId('retention-preview')).toBeVisible();
+}
+
 /** Main's message box answers `index` for the test; every question's detail is kept. */
 async function answerDialogs(index: number): Promise<void> {
   await app.evaluate(({ dialog }, index) => {
@@ -96,26 +103,31 @@ test('retention-keep-one-version', async () => {
   await page.getByTestId('projects-create-name').fill(PROJECT);
   await page.getByTestId('projects-create').click();
   await expect(page.getByTestId('projects-name')).toHaveText(PROJECT);
+  await page.getByTestId('projects-page-open-form').click();
   await page.getByTestId('projects-page-url').fill(counter());
   await page.getByTestId('projects-page-add').click();
   await expect(status()).toHaveText('Page added.');
-  // Keep everything to start with: nothing to purge.
-  await expect(page.locator('[data-testid="retention-mode"][data-mode="forever"]')).toBeChecked();
+  // Settings holds the policy and the usage. Keep everything to start with: nothing to purge.
+  await openUsage();
+  await expect(page.getByTestId('retention-mode')).toHaveValue('forever');
   await expect(page.getByTestId('retention-preview')).toHaveText('Keep everything: purging removes nothing.');
   await expect(page.getByTestId('retention-usage-note')).toHaveText(USAGE_NOTE);
 
   // Three runs, three versions (the page changed each time).
   for (let n = 1; n <= 3; n++) {
+    await page.getByTestId('projects-view-overview').click();
     await page.getByTestId('projects-capture').click();
     await expect(page.getByTestId('projects-run')).toHaveAttribute('data-state', 'done', { timeout: RUN_WAIT });
     await expect(page.getByTestId('projects-run-target').first()).toHaveAttribute('data-outcome', 'captured');
+    await expect(page.getByTestId('projects-page-versions')).toContainText(String(n));
+    await openUsage();
     await expect(usageRow('captures')).toHaveText(String(n));
   }
   await expect(usageRow('versions')).toHaveText('3');
 
   // Keep the last 1 version.
-  await page.locator('[data-testid="retention-mode"][data-mode="versions"]').check();
-  await expect(page.locator('[data-testid="retention-mode"][data-mode="versions"]').locator('xpath=..')).toContainText(RETENTION_LABELS.versions);
+  await expect(page.getByTestId('retention-save')).toBeDisabled();
+  await page.getByTestId('retention-mode').selectOption({ label: RETENTION_LABELS.versions });
   await page.getByTestId('retention-value').fill('1');
   // Not saved yet: Purge now follows the saved policy, so it waits.
   await expect(page.getByTestId('retention-preview')).toHaveAttribute('data-stale', 'true');

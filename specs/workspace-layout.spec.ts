@@ -173,7 +173,7 @@ export const WORKSPACE_SHEETS = [
   { name: 'page card', selector: '.page-area', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'agent panel', selector: '.agent-main', stylesheet: 'components/agent/agent.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
   { name: 'DevTools drawer', selector: '.devtools', stylesheet: 'devtools.css', radius: '--r-lg', fill: '--bg-sheet', elevation: '--e-sheet', edge: 'border' },
-  { name: 'History', selector: '.history-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
+  { name: 'History', selector: '.history-sheet', stylesheet: 'history.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'Projects', selector: '.projects-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'screenshot editor', selector: '.shot-editor-sheet', stylesheet: 'styles.css', radius: '--r-md', fill: '--bg-surface', elevation: 'none', edge: 'outline' },
   { name: 'Settings', selector: '.settings-sheet', stylesheet: 'settings.css', radius: '--r-md', fill: '--bg-sheet', elevation: 'none', edge: 'outline' },
@@ -185,7 +185,7 @@ export const WORKSPACE_SHEETS = [
  * hides it (`visibility: hidden`), or its ring and edge would draw a line along the column's foot.
  */
 export const PAGE_AREA_COLLAPSES = [
-  { stylesheet: 'styles.css', selector: ".page-column[data-history='open'] > .page-area" },
+  { stylesheet: 'history.css', selector: ".page-column[data-history='open'] > .page-area" },
   { stylesheet: 'styles.css', selector: '.page-column:has(> .projects-sheet) > .page-area' },
   { stylesheet: 'styles.css', selector: '.page-column:has(> .shot-editor-sheet) > .page-area' },
   { stylesheet: 'settings.css', selector: '.page-column:has(> .settings-sheet) > .page-area' },

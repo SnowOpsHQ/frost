@@ -93,6 +93,14 @@ export function allowsInlineScripts(policies: readonly CspPolicy[]): boolean {
   return explicit;
 }
 
+/** Whether one of `policies` keeps inline scripts out: whatever other policies there are, they cannot allow them again. */
+export function forbidsInlineScripts(policies: readonly CspPolicy[]): boolean {
+  return policies.some((policy) => {
+    const sources = scriptSources(policy);
+    return sources !== null && !sourcesAllowInline(sources);
+  });
+}
+
 /**
  * Whether a `frame-ancestors` source list keeps other sites from framing the page: it holds no source
  * that matches any site (`FRAME_ANCESTORS_OPEN`: `*`, a bare scheme such as `https:`, a scheme with a
