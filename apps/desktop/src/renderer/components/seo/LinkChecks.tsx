@@ -29,13 +29,16 @@ export function ChecksNotice({ testId }: { readonly testId: string }) {
 }
 
 /**
- * A check's start button. Until the sheet has the audit of the document the tab shows (`audited`), it does
- * nothing and says why; `aria-disabled`, not `disabled`, so a reload never takes the focus off it.
+ * A check's one button: Start, and Stop while it runs. It is the same element all along, so a run that starts,
+ * stops or ends never takes the focus off it. Until the sheet has the audit of the document the tab shows
+ * (`audited`), Start does nothing and says why (`aria-disabled`, not `disabled`, for the same reason); Stop always works.
  */
-export function StartCheck({ audited, onStart, testId, children }: { readonly audited: boolean; readonly onStart: () => void; readonly testId: string; readonly children: ReactNode }) {
+export function CheckButton({ running, audited, start, stop, icon, label, testId }: { readonly running: boolean; readonly audited: boolean; readonly start: () => void; readonly stop: () => void; readonly icon: ReactNode; readonly label: string; readonly testId: string }) {
+  const waits = !running && !audited;
   return (
-    <button type="button" className="seo-toggle seo-checks-start" data-testid={testId} aria-disabled={audited ? undefined : 'true'} title={audited ? undefined : CHECKS_WAIT_FOR_AUDIT} onClick={() => audited && onStart()}>
-      {children}
+    <button type="button" className="seo-toggle" data-testid={`${testId}-${running ? 'stop' : 'start'}`} aria-disabled={waits ? 'true' : undefined} title={waits ? CHECKS_WAIT_FOR_AUDIT : undefined} onClick={running ? stop : () => audited && start()}>
+      {running ? <StopIcon /> : icon}
+      <span>{running ? 'Stop' : label}</span>
     </button>
   );
 }
@@ -66,17 +69,15 @@ export function LinkChecks({ tab, audited, run, findings, brokenOnly, onBrokenOn
       </header>
       <ChecksNotice testId="seo-link-checks-notice" />
       <div className="seo-panel-tools">
-        {running ? (
-          <button type="button" className="seo-toggle" data-testid="seo-link-checks-stop" onClick={() => void checksActions.stop(tab.id, 'links')}>
-            <StopIcon />
-            <span>Stop</span>
-          </button>
-        ) : (
-          <StartCheck audited={audited} onStart={() => void checksActions.checkLinks(pageRefOf(tab))} testId="seo-link-checks-start">
-            <LinksIcon />
-            <span>{checked ? 'Check again' : 'Check links'}</span>
-          </StartCheck>
-        )}
+        <CheckButton
+          running={running}
+          audited={audited}
+          start={() => void checksActions.checkLinks(pageRefOf(tab))}
+          stop={() => void checksActions.stop(tab.id, 'links')}
+          icon={<LinksIcon />}
+          label={checked ? 'Check again' : 'Check links'}
+          testId="seo-link-checks"
+        />
         {checked ? (
           <button type="button" className="seo-toggle" data-testid="seo-links-broken-only" aria-pressed={brokenOnly} disabled={counts.broken === 0 && !brokenOnly} onClick={() => onBrokenOnly(!brokenOnly)}>
             <span>Broken only</span>
