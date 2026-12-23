@@ -21,9 +21,9 @@ Terms that are easy to confuse:
 
 ## Engineering rules
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) has the full rules, the checks CI enforces and how to run them. The ones that shape most changes:
+Follow [`CONTRIBUTING.md`](CONTRIBUTING.md): it has the full rules, the checks CI enforces and how to run them. The rules that shape most changes:
 
-1. **Clean-room build:** Work only from the written specs and docs in `docs/` and `specs/`. Never copy third-party product code, CSS or assets. The only exceptions are the approved open-source sources listed in `apps/desktop/third-party-notices.ts`.
+1. **Clean-room build:** Work only from the written specs and docs in `docs/` and `specs/`. Never copy third-party product code, CSS or assets. The only exceptions are the explicitly approved vendored open-source sources listed in `VENDORED_SOURCES` (`apps/desktop/third-party-notices.ts`).
 2. **Spec first, then TDD:** Create or update the spec in `specs/`, write a failing named test that cites it, then write the minimal code that passes.
 3. **Security and CSP:**
    - Set `sandbox`, `contextIsolation` and `webSecurity` explicitly to `true`.
