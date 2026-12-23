@@ -1,35 +1,45 @@
-# frost — Repository Context for Agents
+# frost: repository context for agents
 
-Read this file before designing, naming, or modifying UI surfaces, specs, or code in this repository.
+## Application surface vocabulary
 
-## Canonical Application Surface Vocabulary
+Use the surface names in [`docs/ui-reference/SURFACES.md`](docs/ui-reference/SURFACES.md) when you discuss UI layout, write specs or plans, or name components, PRs and docs, so that everyone means the same region. Read it before naming or changing a surface: it holds the visual map, every surface with its files and specs, and the naming rules. The main names:
 
-**Always use the canonical surface names defined in [`docs/ui-reference/SURFACES.md`](docs/ui-reference/SURFACES.md)** when discussing UI layout, writing specs/plans, or naming components, PRs, and docs.
+- **Workspace, left to right:** **SEO Rail**, **SEO Sheet** (left dock, collapsible and resizable), **Page Sheet** (center), **Agent Panel** (right dock, on demand, resizable). The **SEO Devtools Drawer** is a bottom band under the Workspace.
+- **Window chrome:** the **Chrome Row** holds the Navigation Group, the **Address Bar** with its leading **Render Control**, the Toggle Group and the Loading Line. The **Floating View** (Permission Prompt Bar, Find Bar) is the only view that may float over the page. The **Update Notice** opens beside the **SEO Rail**, above App Settings.
+- **Page Sheet:** the **Page Header** (Tab Strip and New Tab, or the **Custom Render Field**) sits over the **Page Frame** (an optional **Render Notes Row**, then the **Page Column**).
+- **Page Column:**
+  - **Page-Column Bands** shrink the Page Card vertically: Command Palette, Projects Capture Run Band.
+  - **Page-Column Sheets** replace the Page Card, one at a time: History, Projects, Screenshot Editor, **App Settings**, Site Crawl, AI Answers and the Help sheets.
+  - The **Page Card** (`.page-area`) holds the active tab's native `WebContentsView`, or a **Page Fallback** (Start View, Error View, Crash View).
 
-Quick reference (see [`docs/ui-reference/SURFACES.md`](docs/ui-reference/SURFACES.md) for the full visual map and complete 6-layer inventory):
+Terms that are easy to confuse:
 
-- **Left → Right Workspace layout:** **SEO Rail** → **SEO Sheet** *(left dock, collapsible/resizable)* → **Page Sheet** *(center)* → **Agent Panel** *(right dock, on-demand/resizable)*, with the **SEO Devtools Drawer** as a bottom band under the Workspace stack. *(Older notes saying the SEO sidebar docks on the right are stale.)*
-- **Top Chrome & Bands:** **Chrome Row** (Navigation Group, **Address Bar** with leading **Render Control**, right-side Toggle Group, Loading Line) + the transient **Floating View** over the page (Permission Prompt Bar, Find Bar; the only view that may float over it). The **Update Notice** opens beside the **SEO Rail** above App Settings.
-- **Inside the Page Sheet:** **Page Header** (Tab Strip + New Tab, or **Custom Render Field**) over **Page Frame** (optional **Render Notes Row** + **Page Column**).
-- **Inside the Page Column:**
-  - **Page-Column Bands** *(shrink the Page Card vertically)*: Command Palette, Projects Capture Run Band.
-  - **Page-Column Sheets** *(mutually exclusive; replace the Page Card)*: History, Projects, Screenshot Editor, **App Settings**, Site Crawl, AI Answers, and the Help sheets (Keyboard Shortcuts, What’s New, Export Diagnostics).
-  - **Page Card** (`.page-area`): active tab’s native `WebContentsView` (plus optional Render Device Outline) or **Page Fallbacks** (Start View, Error View, Crash View).
-- **Disambiguation rules:**
-  - Qualify **Settings**: **App Settings** (Page-Column Sheet) vs. **Agent Settings** (view in Agent Panel) vs. **Project Settings** (tab in Projects Sheet).
-  - Distinguish **Workspace Sheet** (`--r-lg` outer container) from **Page-Column Sheet** (`--r-md` page-replacing view) and **Band** (height-sharing strip).
-  - Call A2UI cards in the Agent Chat view **Agent Result Cards** in product/UX prose (reserving `surface` for the A2UI `show_surface` protocol layer, and **Signal surface** for `SIGNAL_SURFACES` in `specs/design-tokens.spec.ts`).
-  - Distinguish **Page Card** (`.page-area`) from Overview’s **Page Type Card** (titled "Page").
+- **Settings** always takes a qualifier: **App Settings** (Page-Column Sheet), **Agent Settings** (view in the Agent Panel) or **Project Settings** (tab in the Projects Sheet).
+- A **Workspace Sheet** is an outer `--r-lg` container. A **Page-Column Sheet** is an `--r-md` view that replaces the page. A **Band** is a strip that shares the page's height.
+- A2UI cards in the agent's Chat View are **Agent Result Cards** in product and UX prose. `surface` on its own is the A2UI `show_surface` protocol layer, and a **Signal surface** is an entry in `SIGNAL_SURFACES` (`specs/design-tokens.spec.ts`).
+- The **Page Card** (`.page-area`) is not Overview's **Page Type Card** (titled "Page").
 
-## Engineering Rules
+## Engineering rules
 
-Follow [`CONTRIBUTING.md`](CONTRIBUTING.md):
+Follow [`CONTRIBUTING.md`](CONTRIBUTING.md): it has the full rules, the checks CI enforces and how to run them. The rules that shape most changes:
 
-1. **Clean-room build:** Work only from written specs and docs in `docs/` and `specs/`. Never copy third-party product code, CSS, or assets (only explicitly approved vendored open-source sources listed in `apps/desktop/third-party-notices.ts`).
-2. **Spec-first + TDD:** Update/create the spec in `specs/` first, write a failing named test citing the spec, then implement the minimal passing code.
-3. **Security & CSP invariants:** `sandbox`, `contextIsolation`, and `webSecurity` explicitly `true`; typed sender-guarded IPC via `packages/ipc-contract` (`enforceSender`); `app://` scheme only; strict CSP / Trusted Types (no Zod in renderer bundles, no inline `style=`, page-derived content always inert React text).
-4. **Design tokens:** All `:root` tokens live exclusively in `apps/desktop/src/renderer/tokens.css` (`specs/design-tokens.feature.md`).
+1. **Clean-room build:** Work only from the written specs and docs in `docs/` and `specs/`. Never copy third-party product code, CSS or assets. The only exceptions are the explicitly approved vendored open-source sources listed in `VENDORED_SOURCES` (`apps/desktop/third-party-notices.ts`).
+2. **Spec first, then TDD:** Create or update the spec in `specs/`, write a failing named test that cites it, then write the minimal code that passes.
+3. **Security and CSP:**
+   - Set `sandbox`, `contextIsolation` and `webSecurity` explicitly to `true`.
+   - Send all IPC through `packages/ipc-contract`, typed and guarded by `enforceSender`.
+   - Load app pages from the `app://` scheme only.
+   - Keep the strict CSP and Trusted Types intact: no Zod in renderer bundles and no inline `style=`. Render page-derived content as inert React text, always.
+4. **Design tokens:** Declare every `:root` token in `apps/desktop/src/renderer/tokens.css` and nowhere else (`specs/design-tokens.feature.md`).
 
 ## Desktop releases
 
-For every new frost release, publish the verified GitHub Release and update the website downloads unless the user explicitly requests a draft or a local build only. Follow the [desktop release steps](apps/desktop/README.md#releasing-from-github-actions), including protected signing approval. Keep prereleases marked as such. After publication, follow the [website release steps](website/README.md#update-a-download) through deployment and verify the live links.
+For every new frost release, publish the verified GitHub Release and update the website downloads unless the user explicitly requests a draft or a local build only. Follow the [desktop release steps](apps/desktop/README.md#releasing-from-github-actions). Keep prereleases marked as such. After publication, follow the [website release steps](website/README.md#update-a-download) through deployment and verify the live links.
+
+Agents may approve the protected **macos-release** signing deployment themselves once all of these hold for the exact tagged commit:
+
+- It is on `main`, and every pull request in the release was reviewed and has no open findings.
+- **CI passed** is green on the tag's run.
+- You have reviewed the tag, commit, workflow and signing code as the release steps describe.
+
+If any of them fails or can't be confirmed, leave the deployment waiting and tell the user what is missing.
