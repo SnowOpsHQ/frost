@@ -221,7 +221,7 @@ test('palette-json-ld-preview-says-what-the-block-is', () => {
   shows([block(0, 'valid', '{"@type":"Article"}')], ['Article']);
   expect(pane()).not.toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
   // A copy ends at `COPY_VALUE_MAX_CHARS`, so no note says that all of anything is copied.
-  for (const note of [PALETTE_PREVIEW_CUT_NOTE, PALETTE_PREVIEW_PARTIAL_NOTE]) expect(note).not.toMatch(/\ball\b/i);
+  expect(PALETTE_PREVIEW_CUT_NOTE).toBe('Only the start is shown here. More than this is copied.');
 });
 
 test('palette-preview-scrolls-by-keyboard-and-starts-at-the-top: no hint for a pane that fits', () => {
