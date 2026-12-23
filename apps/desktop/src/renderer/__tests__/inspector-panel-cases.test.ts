@@ -133,6 +133,10 @@ panelCases('inspector', {
     // More matching lines than are listed: the count says there are more. Exactly as many: it does not.
     const max = INSPECTOR_SOURCE_VIEW.maxFindMatches;
     for (const [lines, count] of [[max + 1, '1 / 10,000+'], [max, '1 / 10000']] as const) {
+    // Found in the part shown: there may be more in the rest.
+    await findText('<p');
+    await press(one('inspector-find-next'));
+    expect(one('inspector-find-count')!.textContent).toBe('1 / 1+');
       await press(one('inspector-read-source'));
       await say(sources.at(-1)!, { status: 'ok', docToken: 'one', kind: 'rendered', ref: lines, text: 'q\n'.repeat(lines), truncated: false } as InspectorSourceAnswer);
       await findText('q');

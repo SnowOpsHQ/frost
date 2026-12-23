@@ -1095,7 +1095,7 @@ function SourceView({ tabId, kind, source, onReadAgain }: { readonly tabId: numb
               ↓
             </button>
             <span className="inspector-find-count" id={`${ids}-find-count`} data-testid="inspector-find-count">
-              {find.trim() === '' ? '' : matches.length === 0 ? (source.truncated || listing.cut ? INSPECTOR_LABELS.findNoneInPart : INSPECTOR_LABELS.findNone) : `${at === null ? 0 : Math.min(at, matches.length - 1) + 1} / ${found.length > matches.length ? `${matches.length.toLocaleString('en-US')}+` : matches.length}`}
+              {find.trim() === '' ? '' : matches.length === 0 ? (source.truncated || listing.cut ? INSPECTOR_LABELS.findNoneInPart : INSPECTOR_LABELS.findNone) : `${at === null ? 0 : Math.min(at, matches.length - 1) + 1} / ${found.length > matches.length || source.truncated || listing.cut ? `${matches.length.toLocaleString('en-US')}+` : matches.length}`}
             </span>
           </form>
           {source.truncated ? (
