@@ -98,14 +98,15 @@ export function xRobotsTags(kept: string | null, cut = false): XRobotsTag[] {
 
 /**
  * The canonicals an answer names: the HTML's (in order, distinct), the `Link` header's, the
- * conflicts between them, and the effective one (the HTML's first, else the header's).
+ * conflicts between them, and the effective one (the HTML's first, else the header's). `cut`: the HTML names
+ * more than `html`, so one not among them is no conflict.
  */
-export function canonicalsOf(html: readonly string[], header: string | null): { canonical: string | null; canonicals: ProbeCanonicals } {
-  const distinct = [...new Set(html.filter((url) => url !== ''))].slice(0, SNAPSHOT_LIMITS.maxRepeated);
+export function canonicalsOf(html: readonly string[], header: string | null, cut = false): { canonical: string | null; canonicals: ProbeCanonicals } {
+  const distinct = [...new Set(html.filter((url) => url !== ''))];
   const conflicts: ProbeCanonicalConflict[] = [];
   if (distinct.length > 1) conflicts.push('several-html');
-  if (distinct.length > 0 && header !== null && !distinct.includes(header)) conflicts.push('html-vs-header');
-  return { canonical: distinct[0] ?? header, canonicals: { html: distinct, header, conflicts } };
+  if (distinct.length > 0 && header !== null && !cut && !distinct.includes(header)) conflicts.push('html-vs-header');
+  return { canonical: distinct[0] ?? header, canonicals: { html: distinct.slice(0, SNAPSHOT_LIMITS.maxRepeated), header, conflicts } };
 }
 
 /** One `<meta name content>` of the page (`name` compared lowercased); `truncated`: its content went on. */

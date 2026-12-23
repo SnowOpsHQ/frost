@@ -270,6 +270,11 @@ describe('probe agents and reading', () => {
     const several = answerOf(runProbeJob(job(html('<p>x</p>', '<link rel="canonical" href="https://www.example.com/other">'), { link: '<https://www.example.com/from-header>; rel="canonical"' })));
     expect(several).toMatchObject({ canonical: 'https://www.example.com/guide/shoes', canonicals: { html: ['https://www.example.com/guide/shoes', 'https://www.example.com/other'], header: 'https://www.example.com/from-header', conflicts: ['several-html', 'html-vs-header'] } });
     expect(canonicalsOf(['https://a.example/', 'https://a.example/'], 'https://a.example/')).toEqual({ canonical: 'https://a.example/', canonicals: { html: ['https://a.example/'], header: 'https://a.example/', conflicts: [] } });
+    // More of them than are read: the header's may be one of the rest, so it conflicts with none for certain.
+    const canonicals = (n: number) => Array.from({ length: n }, (_, i) => `<link rel="canonical" href="https://www.example.com/c${i}">`).join('');
+    const conflictsOf = (n: number, header: string) => answerOf(runProbeJob(job(enc(`<html><head>${canonicals(n)}</head><body>x</body></html>`), { link: `<${header}>; rel="canonical"` }))).canonicals!.conflicts;
+    expect(conflictsOf(SNAPSHOT_LIMITS.maxRepeated + 1, `https://www.example.com/c${SNAPSHOT_LIMITS.maxRepeated}`)).toEqual(['several-html']);
+    expect(conflictsOf(SNAPSHOT_LIMITS.maxRepeated, 'https://www.example.com/other')).toEqual(['several-html', 'html-vs-header']);
     // No canonical in the HTML: the Link header's.
     const linked = answerOf(runProbeJob(job(enc('<html><body>hi</body></html>'), { link: '<https://www.example.com/canonical>; rel="canonical"' })));
     expect(linked.canonical).toBe('https://www.example.com/canonical');

@@ -289,10 +289,11 @@ function readPage(job: ProbePageJob): ProbePageAnswer | null {
   const metas: ProbeMeta[] = [...snapshot.metaRobots.map((meta) => ({ name: meta.name, content: meta.content, truncated: meta.truncated })), ...visible.metas];
   const metasCut = (snapshot.metaRobotsTotal ?? 0) > snapshot.metaRobots.length || (visible.metasCut && agent.metaNames.some((name) => EXTRA_META_NAMES.has(name)));
   const html = snapshot.canonicals.map((link) => link.resolved ?? link.href).filter((href) => href !== '');
+  const canonicalsCut = snapshot.canonicalTotal > snapshot.canonicals.length;
   // The hash and signature cover the text the word count read (`countWords` over the same walk and budgets).
   return {
     kind: 'page',
-    ...facts(agentDirectives(agent, metas, tags, tagsCut || metasCut), canonicalsOf(html, fromHeader.canonical), fromHeader.cut || snapshot.canonicalTotal > snapshot.canonicals.length),
+    ...facts(agentDirectives(agent, metas, tags, tagsCut || metasCut), canonicalsOf(html, fromHeader.canonical, canonicalsCut), fromHeader.cut || canonicalsCut),
     title: snapshot.titles[0]?.text ?? null,
     wordCount: snapshot.wordCount,
     textHash: textHash(visible.text),
