@@ -423,7 +423,7 @@
   font-weight: 500;
 }
 
-.history-delete:hover:where(:not([aria-disabled='true'])) {
+.history-delete:hover {
   text-decoration: underline;
 }
 
@@ -431,6 +431,7 @@
 .history-delete[aria-disabled='true'] {
   color: var(--text-faint);
   cursor: default;
+  text-decoration: none;
 }
 
 /* After the hovers, at their weight. */
