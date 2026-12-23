@@ -167,6 +167,7 @@ test('serp-composition-and-ownership', async () => {
   // Who owns page 1: organic results only (the ad and the snippet are not counted).
   await expect(page.getByTestId('serp-ownership')).toHaveAttribute('aria-label', 'Who owns page 1, organic results only');
   await expect(page.locator('.serp-foot')).toContainText('Share excludes ads');
+  await expect(page.getByTestId('serp-owner-count')).toHaveText('2 organic domains');
   const rows = page.getByTestId('serp-ownership-row');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute('data-domain', 'brewguide.example');

@@ -21,6 +21,7 @@ import {
   intentChip,
   knownSerp,
   noOwnersText,
+  ownerCountText,
   ownershipLabel,
   ownershipNote,
   ownershipRows,
@@ -174,6 +175,17 @@ describe('SERP panel view model', () => {
     expect(ownershipWords(cut, 1)).toEqual({ of: 'of organic read', results: '1 result read' });
     expect(ownershipLabel(cut)).toBe('Who owns page 1, the organic results read only');
     expect(noOwnersText(cut)).toBe('No organic results with a link among the results read.');
+  });
+
+  test('serp-owner-count', () => {
+    const { ownership } = SNAPSHOT;
+    const one = { ...ownership, domains: ownership.domains.slice(0, 1) };
+    expect([ownerCountText(ownership), ownerCountText(one)]).toEqual(['2 organic domains', '1 organic domain']);
+    expect(ownerCountText(ownership, 1)).toBe('2 known organic domains');
+    expect(ownerCountText({ ...ownership, complete: false })).toBe('2 organic domains among the results read');
+    expect(ownerCountText({ ...one, complete: false }, 3)).toBe('1 known organic domain among the results read');
+    const none = { ...ownership, organic: 0, domains: [] };
+    expect([ownerCountText(none), ownerCountText(none, 2)]).toEqual([noOwnersText(none), noOwnersText(none, 2)]);
   });
 
   test('serp-owners-not-known', () => {

@@ -116,6 +116,12 @@
   letter-spacing: -0.01em;
 }
 
+/* How many own it: a line of its own over them. */
+.serp-domains .serp-owner-count {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 .serp-domains .serp-domains-more {
   grid-column: 1 / -1;
   margin: 0;

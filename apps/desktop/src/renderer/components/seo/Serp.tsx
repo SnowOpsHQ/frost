@@ -23,6 +23,7 @@ import {
   knownIntent,
   knownSerp,
   noOwnersText,
+  ownerCountText,
   ownershipLabel,
   ownershipNote,
   ownershipRows,
@@ -190,6 +191,9 @@ function DomainSwitch({ snapshot, picked, onPick }: { readonly snapshot: SerpRea
     );
   return (
     <div className="serp-domains" role="group" aria-label={ownershipLabel(ownership, unknown)} data-testid="serp-ownership">
+      <p className="seo-note serp-owner-count" data-testid="serp-owner-count">
+        {ownerCountText(ownership, unknown)}
+      </p>
       {shown.map((row) => (
         <button
           key={row.domain}

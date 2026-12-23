@@ -42,7 +42,8 @@ named test.
   domains; the counts per type (the colours' key); every result in page order, a bar in its type's
   outline colour (`SERP_OUTLINE_STYLES`), its list position, title, domain and type, an organic result
   and an ad with their own position. Everything in it is the captured page's.
-  - **The domain switch** (a group, "Who owns page N, organic results only") is a toggle button per
+  - **The domain switch** (a group, "Who owns page N, organic results only") says first how many domains own its
+    organic results ("2 organic domains"), then is a toggle button per
     organic domain with its share and organic positions. Picking one lights every place the domain holds
     on the page, features included; the others keep one line each: title and type, their domain in
     the title's tooltip and for a screen reader. Nothing is picked at first, so every row shows its
@@ -136,6 +137,10 @@ named test.
   its share as a whole percent and its positions; the title names the page. When `ownership.complete` is false
   the share, the count, the list's name and "no organic results" are all of what was read, beside
   `SERP_TRUNCATED_NOTE`.
+- **Scenario: serp-owner-count** — over the domains, how many different ones own an organic result
+  (`ownership.domains`): "2 organic domains", "1 known organic domain" where a result's owner is not known, and
+  "among the results read" where organic results were cut. A picked domain kept as a button though the page has
+  none of its results is not counted; without one owner the line says so, as an empty list does.
 - **Scenario: serp-owners-not-known** — an organic result whose redirect could not be read keeps its link and has
   no known owner ("Owner not known", never "No link"); the shares, the list's name and a picked domain's absence
   are of the results whose owner is known, and a note counts the others.

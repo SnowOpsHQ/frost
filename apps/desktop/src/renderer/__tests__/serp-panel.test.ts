@@ -48,16 +48,19 @@ panelCases('serp', {
     // Count, share and whose results these are: of what was read.
     expect(one('serp-ownership')!.getAttribute('aria-label')).toBe('Who owns page 1, the organic results read only');
     expect(domain('a.example')!.textContent).toContain('67% of organic read · 2 results read at');
+    expect(one('serp-owner-count')!.textContent).toBe('2 organic domains among the results read');
     expect(one('serp-composition')!.getAttribute('aria-label')).toMatch(/^The first 4 results read: /);
     // A domain picked where it had an organic result: here it is only in the snippet, of the results read.
     await press(domain('b.example'));
     await say(readingOf(snapshotOf('tea', ['a.example'], true, 'b.example'), 2));
     expect(domain('b.example')!.textContent).toContain('No organic result among those read');
+    expect(one('serp-owner-count')!.textContent).toBe('1 organic domain among the results read');
     // An owner that is not known is not counted, and is no missing link.
     const whole = snapshotOf('tea', ['a.example', 'a.example'], false, 'b.example');
     const results = [...whole.results, { ...whole.results[0]!, rank: 4, position: 3, url: 'https://www.google.com/url?x=1', domain: null }];
     await say(readingOf({ ...whole, results, composition: { ...whole.composition, counts: { ...whole.composition.counts, organic: 3 } } }, 4));
     expect(domain('a.example')!.textContent).toContain('100% of organic with a known owner · 2 results at');
+    expect(one('serp-owner-count')!.textContent).toBe('1 known organic domain');
     expect(one('serp-ownership-note')!.textContent).toBe('1 organic result is not counted: its link does not say whose it is.');
     expect(one('serp-results')!.textContent).toContain('Owner not known');
     expect(one('serp-results')!.textContent).not.toContain('No link');

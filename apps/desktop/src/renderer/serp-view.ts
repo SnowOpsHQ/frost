@@ -172,6 +172,13 @@ export function noOwnersText(ownership: SerpOwnership, unknown = 0): string {
   return ownership.complete ? 'No organic results with a link on this page.' : 'No organic results with a link among the results read.';
 }
 
+/** How many domains own organic results, as far as it is known: a result's owner may not be (`unknown`), and only what was read is counted. */
+export function ownerCountText(ownership: SerpOwnership, unknown = 0): string {
+  const count = ownership.domains.length;
+  if (count === 0) return noOwnersText(ownership, unknown);
+  return `${formatCount(count)}${unknown > 0 ? ' known' : ''} organic ${count === 1 ? 'domain' : 'domains'}${ownership.complete ? '' : ' among the results read'}`;
+}
+
 /** What the shares leave out: results without a known owner, and (`SERP_TRUNCATED_NOTE`) those a reader cap cut. */
 export function ownershipNote(ownership: SerpOwnership, unknown = 0): string | null {
   const left = unknown === 0 ? null : unknown === 1 ? '1 organic result is not counted: its link does not say whose it is.' : `${formatCount(unknown)} organic results are not counted: their links do not say whose they are.`;
