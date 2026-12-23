@@ -367,7 +367,7 @@ function Hreflang({ hreflang, whole, children }: { readonly hreflang: HreflangRe
           <div className="seo-hreflang-summary">
             {hreflang.hasSelf || (whole && !hreflang.selfUnsure) ? <Pill tone={hreflang.hasSelf ? 'ok' : 'warn'}>{hreflang.hasSelf ? 'Lists itself' : 'Does not list itself'}</Pill> : null}
             {hreflang.hasXDefault || whole ? <Pill tone={hreflang.hasXDefault ? 'ok' : 'muted'}>{hreflang.hasXDefault ? 'x-default set' : 'No x-default'}</Pill> : null}
-            {whole && !hreflang.selfUnsure ? null : <Pill tone="muted">{hreflang.total > hreflang.entries.length ? `First ${formatCount(hreflang.entries.length)} of ${formatCount(hreflang.total)} read` : 'Read in part'}</Pill>}
+            {whole && !hreflang.selfUnsure && !hreflang.codesCut ? null : <Pill tone="muted">{hreflang.total > hreflang.entries.length ? `First ${formatCount(hreflang.entries.length)} of ${formatCount(hreflang.total)} read` : 'Read in part'}</Pill>}
           </div>
           <ul className="seo-hreflang" data-testid="seo-index-hreflang-rows">
             {shown.map((entry, index) => (

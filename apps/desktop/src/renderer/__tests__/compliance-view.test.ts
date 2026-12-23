@@ -222,6 +222,7 @@ describe('compliance view helpers', () => {
     expect(steps(unknown)['mixed']).toEqual(['Mixed content', '1 http address, not known whether upgraded.', 'muted']);
     expect(steps({ ...unknown, mixed: { ...unknown.mixed, truncated: true } })['mixed']?.[1]).toBe('At least 1 http address, not known whether upgraded.');
     expect(mixedNote(unknown.mixed)).toMatch(/cut/);
+    expect(securitySummary({ ...unknown, verdict: 'unknown' })).toBe('Served over HTTPS. The page asks for something over plain HTTP, and what browsers do with it is not known.');
     expect(mixedNote(security().mixed)).toBeNull();
     // A partial run says not every rule ran; a timed-out one that the page may stay busy.
     expect(a11ySummary({ kind: 'results', report: { ...done, partial: true } })).toBe('Partial');

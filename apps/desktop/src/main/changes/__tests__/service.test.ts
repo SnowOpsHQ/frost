@@ -885,7 +885,7 @@ describe('capture refuses with tab overrides (Phase 11 Task 6, Decision 8)', () 
     const response = stamped(DEFAULT_TAB_OVERRIDES);
     const contents = { executeJavaScriptInIsolatedWorld: vi.fn(async () => null), getURL: () => PAGE };
     const browser = { getState: () => ({ activeTabId: 1, tabs: [tab] }), seo: { getAudit: () => response } };
-    const tabs = changesTabs(browser, (id) => (id === 1 ? contents : null), { loadedAt: () => null, watch: () => undefined });
+    const tabs = changesTabs(browser, (id) => (id === 1 ? contents : null));
     expect(tabs.overridesOn!(1)).toBe(true);
     expect(tabs.overridesRevision!(1)).toBe(3);
     expect(tabs.overridesOn!(9)).toBe(false);
@@ -935,7 +935,7 @@ describe('capture on a location tab (Phase 12 Task 10b)', () => {
     const contents = { executeJavaScriptInIsolatedWorld: vi.fn(async () => null), getURL: () => PAGE };
     const response: SeoAuditResponse = { status: 'ready', url: PAGE, audit: auditOf(PAGE), renderProfile: null };
     const tab = { id: 1, tabOverrides: DEFAULT_TAB_OVERRIDES, loadedUnderOverrides: false, overridesRevision: 0, ...(location ? { location } : {}) };
-    return changesTabs({ getState: () => ({ activeTabId: 1, tabs: [tab] }), seo: { getAudit: () => response } }, (id) => (id === 1 ? contents : null), { loadedAt: () => null, watch: () => undefined });
+    return changesTabs({ getState: () => ({ activeTabId: 1, tabs: [tab] }), seo: { getAudit: () => response } }, (id) => (id === 1 ? contents : null));
   };
 
   test('location-tab-captures-only-result-pages', async () => {

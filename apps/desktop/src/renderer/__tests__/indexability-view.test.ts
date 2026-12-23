@@ -91,7 +91,7 @@ describe('indexability view helpers', () => {
     xRobotsTag: [],
     canonical: { html: 'https://a.example/', header: null, effective: 'https://a.example/', elsewhere: false, self: true, unsure: false, conflict: false, headerDecided: true },
     robots: robots(),
-    hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false, selfUnsure: false },
+    hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false, selfUnsure: false, codesCut: false },
     ...changes,
   });
   const FULL = { read: 'full', why: null } as const;
@@ -175,8 +175,9 @@ describe('indexability view helpers', () => {
     expect(step(report({ xRobotsTag: [{ agent: null, directives: ['noindex'], value: 'noindex' }] }), 'indexing', headerCut)).toMatchObject({ title: 'Indexing blocked', tone: 'error' });
     const metaCut = (content: string) => step(report({ robotsMeta: [{ name: 'robots', content, truncated: true }] }), 'indexing', { ...READ, robotsMeta: PART });
     expect(metaCut('noindex, foll')).toMatchObject({ title: 'Indexing blocked', tone: 'error' });
-    // The last word may go on: not known to be noindex.
-    expect(metaCut('index, noindex')).toMatchObject({ title: 'Indexing not fully known', tone: 'muted' });
+    // The last word may go on: one that decides counts, any other is not known.
+    expect(metaCut('index, noindex')).toMatchObject({ title: 'Indexing blocked', tone: 'error' });
+    expect(metaCut('index, noind')).toMatchObject({ title: 'Indexing not fully known', tone: 'muted' });
     expect(step(report(), 'indexing', { ...unseen, robotsMeta: NONE }).note).toBe('The robots meta tag was not read and the X-Robots-Tag header was not seen');
   });
 
@@ -201,7 +202,7 @@ describe('indexability view helpers', () => {
 
   test('languages-answer-keeps-the-count', () => {
     const answer = (total: number, reading: Reading, ...titles: string[]) =>
-      languagesAnswer({ indexability: report({ hreflang: { entries: [], total, hasXDefault: false, hasSelf: false, selfUnsure: false } }), findings: titles.map((title) => ({ ruleId: 'x', category: 'hreflang', severity: 'warning', title })) } as unknown as SeoAudit, reading);
+      languagesAnswer({ indexability: report({ hreflang: { entries: [], total, hasXDefault: false, hasSelf: false, selfUnsure: false, codesCut: false } }), findings: titles.map((title) => ({ ruleId: 'x', category: 'hreflang', severity: 'warning', title })) } as unknown as SeoAudit, reading);
     expect(answer(0, FULL)).toEqual({ text: 'None', status: null });
     expect(answer(0, PART)).toEqual({ text: 'None in the page, Link header not read whole', status: null });
     expect(answer(12, FULL)).toEqual({ text: '12', status: null });

@@ -177,14 +177,19 @@ One principle decides every rule, verdict and label. The truth is of each claim,
 - **A pass needs every input its verdict uses read to its end; a problem needs only its own evidence.**
 - **A capture that drops anything says so in the data** (values, properties, characters: `headersDropped`,
   `truncated`, the totals), or nothing after it can know. A text that was cut may have lost a part of its last
-  word, so that word (or directive) is not one it has.
+  word, so that word is not one it has, unless it is one that decides (`DECIDING_WORDS`: noindex, nofollow, none,
+  sponsored, ugc, canonical, alternate): "… noindex" that ends at the limit is noindex. That a longer, unknown word may have begun so
+  is accepted.
 - **The cut is recorded where it is made, on the very value.** Each kept text, address, attribute, block and
   list has its own mark (`truncated`, `hrefTruncated`, `headingsTruncated`, `truncatedFields` and so on,
   `seo-snapshot.spec.ts`). Nothing is guessed from a length: a value exactly at its limit is whole. An element whose
   end the served HTML never reached has an unfinished value. A list that was finished stays so when a later
   step ran out of time, and an anchor's text is one thing and its `rel` another.
 - **Where one value decides, only that one has to be whole**: the first Strict-Transport-Security, the first
-  canonical, a quoted parameter with its closing quote. What follows it may be cut.
+  canonical, a quoted parameter with its closing quote. What follows it may be cut. What came before it may not: after a
+  Link header that was cut, a later one is not taken for the canonical, and nothing is said of it (no "elsewhere", no conflict).
+- **A limit is applied before anything else reads the value**: no trim or split of a whole attribute. A value whose first
+  part does not tell is cut.
 - **No finding is no pass.** A row, a mark or a label that says "good" asks the same as a passed rule does.
 
 - The audit's `passed`, Overview, On-Page, the AI-readiness score and strip, the SEO Rail's marks and
@@ -205,6 +210,10 @@ One principle decides every rule, verdict and label. The truth is of each claim,
 - robots.txt over its size limit is "Partial", and its checks are not judged. The crawlers' own rows stay:
   a crawler ignores the rest too.
 
+- **Scenario: a-deciding-word-at-the-cut-counts** (`indexability.test.ts`) — noindex, nofollow, sponsored and canonical as the
+  last word before the limit count, in a meta, a `rel` and a header; the start of another word does not.
+- **Scenario: a value past what is looked at of it is cut** (`capture-boundaries.test.ts`) — white space longer than
+  the budget before a value: cut, not empty, and never trimmed or split whole.
 - **Scenario: coverage-full-when-everything-was-read** — a page with everything collected: every input and
   area full, every rule passed.
 - **Scenario: coverage-each-field-on-its-own** — the table (`coverage-cases.ts`): each field of the audit

@@ -43,7 +43,7 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   fetch settles, and every other input with it (within `CONTEXT_TIMEOUT_MS`), the same extraction
   is analysed again, once, if that run is still the tab's latest and the tab still shows its URL; the
   new audit replaces the first and bumps the tab's `auditVersion`. The first audit is shown at once
-  only when no ready audit of the URL is on screen: a reload or a re-score keeps the shown one until
+  only when no ready audit of the document is on screen: a re-score keeps the shown one until
   the final one (or until the final context is given up on), so the score does not flicker. The worker validates the context with `PageContextSchema` (strict,
   every cap, the header names an enum), so a bad context is `invalid-snapshot` like a bad snapshot;
   the snapshot schema stays strict, so the page can never supply a context of its own. The audit's
@@ -186,9 +186,14 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   cut, an hreflang or Sitemap line may follow: the three rules about a missing one then report nothing.
   An address that was cut and is the same as this page's as far as it was read may be either: the canonical is then
   `unsure` (the panel says "Read in part", not "Self") and hreflang `selfUnsure`. One that differs before the cut is another.
-  In a Link header cut at its limit the links before the cut are whole, and so is a quoted parameter with its closing quote.
+  In a Link header cut at its limit the links before the cut are whole, and so is a quoted parameter with its closing quote,
+  and a whole `canonical` or `alternate` in a quoted `rel` without one. A canonical in a later header is not known to be the first.
+  Equal language codes are duplicates as they were kept, cut or not; a longer code is no duplicate of a cut one that
+  starts it. With a cut code (`codesCut`) and no duplicate found, the check is not a pass.
+- **Scenario: a-later-link-header-does-not-answer-for-a-cut-one**, **cut-hreflang-codes-are-compared-as-kept** (`indexability.test.ts`).
 - **Scenario: indexability-panel-of-a-cut-address** (`coverage-surfaces.test.ts`) — the page's address and its
   canonical both cut at the limit: neither "Points to this page" nor "Does not list itself".
+- **Scenario: indexability-panel-of-a-cut-language-code** (`coverage-surfaces.test.ts`) — the languages say "Read in part".
 - **Scenario: verdict-indexable**, **verdict-not-indexable-caps-the-score** (each of
   `NOT_INDEXABLE_RULES`, with its reason), **verdict-other-crawlers-do-not-cap**,
   **verdict-pending-while-robots-is-fetched**, **verdict-reads-non-utf8-robots**,

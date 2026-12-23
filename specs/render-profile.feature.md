@@ -233,7 +233,8 @@ for the control to sit where the reference's "Location ▾" does.
 - Every audit records the profile its extraction ran under (`seo.getAudit`'s ready answer,
   `renderProfile`: `null` for none; `partial` when the page predates it). The profile is taken when
   the run's extraction starts and travels with that run: it is stored with the audit the run
-  produces, so an audit still shown while a newer run is under way keeps its own label. The Overview
+  produces, so an audit still shown while a newer run of the same document is under way keeps its own label (a reload
+  takes the audit away: `seo-sidebar.feature.md`). The Overview
   shows it, and the Speed panel's lab-data caveat names it (`profileLabDataNote`).
   (`audit-records-profile`, `held-audit-keeps-its-profile`)
 

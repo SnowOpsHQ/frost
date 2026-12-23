@@ -1,4 +1,5 @@
-import { linkTargetKey, type PageLink } from '@app/seo-core';
+import { linkTargetKey, relFlags, type PageLink } from '@app/seo-core';
+import { LINK_REL_FLAGS, type LinkRelFilter } from '@app/specs/seo-sidebar.spec';
 import type { StatusMarkStatus } from './components/StatusMark';
 import { formatCount } from './seo-view';
 
@@ -35,6 +36,15 @@ export function linkGroups(links: readonly PageLink[]): readonly LinkGroup[] {
 export function linkPath(href: string): string | null {
   const url = webUrl(href);
   return url ? `${url.pathname}${url.search}${url.hash}` : href || null;
+}
+
+/** How many links a rel filter selects: one whose `rel` was cut may say more, so its flags are at least that many, and the followed ones at most. */
+export function relCount(links: readonly PageLink[], rel: Exclude<LinkRelFilter, 'all'>, count: number): string {
+  const more = links.some((link) => {
+    const flags = relFlags(link);
+    return link.relTruncated && (rel === 'followed' ? !LINK_REL_FLAGS.some((flag) => flags[flag]) : !flags[rel]);
+  });
+  return !more ? formatCount(count) : rel === 'followed' ? `up to ${formatCount(count)}` : `${formatCount(count)}+`;
 }
 
 /** What frost's markup rules (`links-empty-anchor`, `links-javascript-href`) say about this one link: of one not read to its end only what was seen. */

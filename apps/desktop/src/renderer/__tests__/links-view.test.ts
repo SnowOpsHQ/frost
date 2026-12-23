@@ -1,7 +1,7 @@
 // Acceptance: specs/seo-panels.feature.md (Page panel helpers)
 import { describe, expect, test } from 'vitest';
 import type { PageLink } from '@app/seo-core';
-import { destinationsUnchecked, linkGroups, linkMarkup, linkPath } from '../links-view';
+import { destinationsUnchecked, linkGroups, linkMarkup, linkPath, relCount } from '../links-view';
 
 const link = (href: string, changes: Partial<PageLink> = {}): PageLink => ({ href, scheme: /^[a-z]+:/.exec(href)?.[0] ?? '', rel: '', text: 'Text', kind: 'internal', target: null, ...changes });
 
@@ -44,6 +44,16 @@ describe('links view', () => {
     expect(linkMarkup(link('https://a.example/', { rel: 'nofollow', relTruncated: true }))).toEqual(unread);
     expect(linkMarkup(link('javascript:void(0)', { text: '', kind: 'other', textTruncated: true }))).toEqual({ status: 'warning', text: 'Script URL' });
     expect(linkMarkup(link('', { text: '', kind: 'other', textTruncated: true }))).toEqual({ status: 'unchecked', text: 'No URL' });
+  });
+
+  test('rel-count-of-a-cut-rel', () => {
+    const [plain, followed] = [link('https://a.example/', { rel: 'nofollow' }), link('https://a.example/')];
+    expect([relCount([plain, followed], 'nofollow', 1), relCount([plain, followed], 'followed', 1)]).toEqual(['1', '1']);
+    const cut = link('https://a.example/', { rel: 'noopener', relTruncated: true });
+    expect([relCount([plain, cut], 'nofollow', 1), relCount([plain, cut], 'ugc', 0), relCount([plain, cut], 'followed', 1)]).toEqual(['1+', '0+', 'up to 1']);
+    // It says nofollow: it has it, and is not followed whatever comes after.
+    const known = link('https://a.example/', { rel: 'nofollow', relTruncated: true });
+    expect([relCount([known], 'nofollow', 1), relCount([known], 'sponsored', 0), relCount([known], 'followed', 0)]).toEqual(['1', '0+', '0']);
   });
 
   test('destinations-unchecked-are-counted', () => {

@@ -1507,7 +1507,7 @@ summary.step-head:focus-visible {
   --verdict-soft: var(--danger-soft);
 }
 
-[data-verdict='local'] > .security-verdict {
+:is([data-verdict='local'], [data-verdict='unknown']) > .security-verdict {
   --verdict: var(--text-muted);
   --verdict-soft: var(--bg-hover);
 }

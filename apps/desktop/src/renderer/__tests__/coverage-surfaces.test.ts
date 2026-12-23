@@ -251,6 +251,27 @@ describe('what was read, on every surface', () => {
     expect(unread).toBeGreaterThan(0);
   });
 
+  // Review round 5: a script and an image over http, and a policy that may upgrade them not read.
+  test('compliance-panel-of-an-upgrade-not-known', () => {
+    const insecure = { ...collectedSnapshot().security, insecureResources: [{ kind: 'script', url: 'http://cdn.example/a.js', tag: 'script' }, { kind: 'image', url: 'http://cdn.example/a.png', tag: 'img' }], insecureResourceTotal: 2 } as PageSnapshot['security'];
+    const text = (change: Partial<PageSnapshot>) => {
+      act(() => root.render(createElement(Compliance, { audit: runAudit(collectedSnapshot({ security: insecure, ...change })), tab: TAB, run: IDLE_A11Y_RUN })));
+      return host.textContent!;
+    };
+    expect(text({})).toMatch(/Not secure.*Blocked by browsers.*Upgraded or blocked/);
+    const unread = text({ response: okResponse({ source: 'navigation', headersAvailable: false, headers: [] }) });
+    expect(unread).not.toMatch(/SecuritySecure|Not secure|o mixed content|Blocked by browsers|Upgraded or blocked/);
+    expect(host.querySelector('[data-testid="seo-security-verdict"]')!.getAttribute('data-verdict')).toBe('unknown');
+    expect(host.querySelector('[data-testid="seo-security-verdict-label"]')!.textContent).toBe('Unknown');
+    expect(host.querySelector('[data-testid="seo-security-signal-mixed"] .step-note')!.textContent).toBe('2 http addresses, not known whether upgraded.');
+    expect(host.querySelector<HTMLElement>('[data-testid="seo-security-signal-mixed"]')!.dataset.tone).toBe('muted');
+    // Both are listed, under the one thing that can be said of them.
+    const card = host.querySelector('[data-testid="seo-mixed"]')!;
+    expect([...card.querySelectorAll('.seo-index-sub')].map((el) => el.textContent)).toEqual(['What browsers do with these is not known']);
+    expect([...card.querySelectorAll('[data-testid="seo-mixed-url"]')].map((el) => el.textContent)).toEqual(['http://cdn.example/a.js', 'http://cdn.example/a.png']);
+    expect([...card.querySelectorAll('.seo-flag-chip')].map((el) => el.getAttribute('data-tone'))).toEqual(['muted', 'muted']);
+  });
+
   // Review round 3: one German alternate, no canonical in the HTML, and headers frost never saw, or saw a part of.
   test('indexability-panel-of-headers-not-read', () => {
     const german = { hreflang: [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de' }], hreflangTotal: 1, canonicals: [], canonicalTotal: 0 };
@@ -289,6 +310,16 @@ describe('what was read, on every surface', () => {
     expect(host.textContent).not.toContain('Does not list itself');
     // Every annotation was read, so one that is missing is.
     expect(host.textContent).toContain('No x-default');
+  });
+
+  test('indexability-panel-of-a-cut-language-code', () => {
+    const pills = (change: object) => {
+      const hreflang = [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de', ...change }];
+      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ hreflang, hreflangTotal: 1 })), tab: TAB } as never)));
+      return host.querySelector('.seo-hreflang-summary')!.textContent;
+    };
+    expect(pills({})).not.toContain('Read in part');
+    expect(pills({ hreflangTruncated: true })).toContain('Read in part');
   });
 
   // Served HTML with another title and canonical, then more text than frost counts.

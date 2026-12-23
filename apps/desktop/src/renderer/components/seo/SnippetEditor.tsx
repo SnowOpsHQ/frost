@@ -32,7 +32,7 @@ import { CutText, SheetSection, useKept } from './SheetSection';
 // (`serpPreview`); Top stories, Video and Recipe are frost's own cards (`SerpPreviewVariants`). The
 // variant, the toggles and the site-name override are this panel's state for the session only.
 
-type Device = 'mobile' | 'desktop';
+export type Device = 'mobile' | 'desktop';
 const DEVICE_LABEL: Readonly<Record<Device | 'both', string>> = { mobile: 'Mobile', desktop: 'Desktop', both: 'Both' };
 
 /** A draft's measure, `null` parts for empty values (like the page's). */
@@ -156,23 +156,24 @@ function Preview({ device, view, title, description, unread, named }: { /** Of t
   );
 }
 
-export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly hidden: boolean; readonly audit: SeoAudit; readonly tab: TabState; readonly notes: ContentNotesApi; readonly flash: (message: string) => void }) {
+/** `lead`: the device whose result a button elsewhere leads to: the page's own, in the standard format, over the reader's choices for this visit. */
+export function SnippetEditor({ audit, tab, notes, flash, hidden, lead }: { readonly lead?: Device; readonly hidden: boolean; readonly audit: SeoAudit; readonly tab: TabState; readonly notes: ContentNotesApi; readonly flash: (message: string) => void }) {
   // `null`: the page's own title and description; a number: that draft's slot.
-  const [selected, setSelected] = useKept<number | null>('snippet-source', null);
+  const [selected, setSelected] = useKept<number | null>('snippet-source', null, lead && null);
   const draft = selected === null ? undefined : notes.drafts.find((d) => d.slot === selected);
   const current = draft ?? null;
   const measured: SnippetWidths = current ? measureDraft(current.title, current.description) : audit.content.snippet;
-  const [device, setDevice] = useKept<Device | 'both' | undefined>('snippet-device', undefined);
+  const [device, setDevice] = useKept<Device | 'both' | undefined>('snippet-device', undefined, lead);
   // The device that drops words first.
   const first: Device = measured.descriptionMobile?.truncated ? 'mobile' : 'desktop';
   const display = device ?? first;
   const pageTitle = audit.page.title?.text ?? '';
   const pageDescription = audit.page.description?.text ?? '';
   const { inputs } = auditCoverage(audit);
-  const unread = { title: current === null && inputs.title.read !== 'full', description: current === null && inputs.description.read !== 'full' };
+  const unread = { title: current === null && inputs.title.read === 'none', description: current === null && inputs.description.read === 'none' };
   const full = notes.drafts.length >= MAX_SNIPPET_VARIANTS;
   // Session-only (never stored): the variant shown, the toggles and the site-name override.
-  const [variant, setVariant] = useKept<SerpPreviewVariant>('snippet-format', 'standard');
+  const [variant, setVariant] = useKept<SerpPreviewVariant>('snippet-format', 'standard', lead && 'standard');
   const [toggles, setToggles] = useKept<SerpToggles>('snippet-parts', SERP_TOGGLES_ON);
   const [siteNameInput, setSiteNameInput] = useKept('snippet-site-name', '');
   const override = siteNameOverride(siteNameInput);

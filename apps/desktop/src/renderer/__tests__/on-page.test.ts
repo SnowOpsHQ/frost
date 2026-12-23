@@ -19,6 +19,7 @@ const DESCRIPTION = 'How to make smooth cold-brew coffee at home: the ratio, the
 const auditOf = (page: object = {}, findings: object[] = []) =>
   ({
     ...cleanAudit(),
+    indexability: { ...cleanAudit().indexability, robotsMeta: (page as { robotsMeta?: object[] }).robotsMeta ?? [] },
     url: URL_,
     takenAt: 1,
     findings,
@@ -93,6 +94,15 @@ test('on-page-evidence-says-what-was-not-read', () => {
   expect(body({ ...partial, wordCount: 0 }, 'seo-content-section')).toBe('Words not countedOpen Content');
   expect(body({ ...partial, links: { analysed: 0, total: 40, internal: 0, external: 0, other: 0, nofollow: 0 } }, 'seo-links-section')).toBe('40 links on the page.Not readOpen Links');
   expect(body({ ...partial, images: { analysed: 0, total: 20, missingAlt: 0 } }, 'seo-images-section')).toBe('20 images on the pageAlt text not checkedOpen Images');
+  // A heading of which nothing was read is not an empty one.
+  expect(body({ headings: [{ level: 1, text: '', imageOnly: false }, { level: 2, text: '', imageOnly: false, truncated: true }] }, 'seo-headings-section')).toMatch(/H1Empty headingH2Text not read$/);
+  // A robots tag cut before its end, and links whose rel was: what was not seen may follow.
+  expect(body({ robots: 'max-snippet:20', robotsTotal: 1 }, 'seo-url-section')).not.toMatch(/Not read/);
+  expect(body({ robots: 'max-snippet:20', robotsTotal: 1, robotsMeta: [{ name: 'robots', content: 'max-snippet:20', truncated: true }] }, 'seo-url-section')).toMatch(/max-snippet:20Not read to its end/);
+  const link = { href: 'https://kitchen.example/a', scheme: 'https:', rel: 'external', text: 'A', kind: 'internal', target: null };
+  const nofollow = (...rels: [string, boolean][]) => body({ linkList: rels.map(([rel, cut]) => ({ ...link, rel, ...(cut ? { relTruncated: true } : {}) })) }, 'seo-links-section');
+  expect(nofollow(['external', false], ['nofollow', true])).toMatch(/ 1 nofollow/);
+  expect(nofollow(['external', true], ['nofollow', true])).toMatch(/ 1\+ nofollow/);
   // A title the page has, not read: not "Empty".
   body({ ...partial, title: null }, 'seo-search-section');
   expect(host.querySelector('[data-testid="seo-fact-title-value"]')!.textContent).toBe('Not read');

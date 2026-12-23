@@ -152,7 +152,7 @@ const PROBLEMS: Readonly<Record<SeoRuleId, Problem>> = {
   'sitemap-page-not-listed': [checks({ sitemaps: { files: 1, urlCount: 10, listed: false, errors: [] } }), 'checks.sitemaps'],
   'sitemap-unreachable': [checks({ sitemaps: { files: 1, urlCount: 10, listed: true, errors: [{ url: 'https://example.com/s.xml', kind: 'malformed' }] } }), 'checks.sitemaps'],
   'canonical-elsewhere': [list('canonicals', [{ href: 'https://example.com/b', resolved: 'https://example.com/b' }]), 'canonicals.0'],
-  'canonical-header-conflict': [{ response: headers(header('link', '</a.css>; rel=preload'), header('link', '<https://example.com/b>; rel="canonical"')) }, 'canonicals.0', 'header:link=<https://example.com/b>; rel="canonical"'],
+  'canonical-header-conflict': [{ response: headers(header('link', '</a.css>; rel=preload'), header('link', '<https://example.com/b>; rel="canonical"')) }, 'canonicals.0', 'header:link=1=<https://example.com/b>; rel="canonical"'],
   'hreflang-invalid-code': [list('hreflang', [self, fallback, alternate('english')]), 'hreflang.2'],
   'hreflang-missing-self': [list('hreflang', [fallback, alternate('de')].map((entry) => (entry === fallback ? alternate('x-default', 'https://example.com/') : entry))), ...SELF],
   'hreflang-no-x-default': [list('hreflang', [self, alternate('de')]), ...HREFLANG],
@@ -199,7 +199,7 @@ const MORE: readonly (readonly [string, SeoRuleId, ...Problem])[] = [
   ['noindex in a tag before others', 'robots-noindex', list('metaRobots', [robots('noindex'), robots('max-snippet:20'), robots('nosnippet')]), 'metaRobots.0'],
   ['noindex as the ninth header', 'x-robots-noindex', { response: headers(...Array.from({ length: 8 }, (_, i) => header('x-robots-tag', `max-snippet:${i}`)), header('x-robots-tag', 'noindex')) }, 'header:x-robots-tag=noindex'],
   ['noindex after others in one header', 'x-robots-noindex', { response: headers(header('x-robots-tag', 'max-snippet:20, max-image-preview:large, noindex')) }, 'header:x-robots-tag=max-snippet:20, max-image-preview:large, noindex'],
-  ['a canonical in the header alone', 'canonical-elsewhere', { ...list('canonicals', []), response: headers(header('link', '</a.css>; rel=preload'), header('link', '<https://example.com/b>; rel="canonical"')) }, 'canonicalTotal', 'header:link=<https://example.com/b>; rel="canonical"'],
+  ['a canonical in the header alone', 'canonical-elsewhere', { ...list('canonicals', []), response: headers(header('link', '</a.css>; rel=preload'), header('link', '<https://example.com/b>; rel="canonical"')) }, 'canonicalTotal', 'header:link=1=<https://example.com/b>; rel="canonical"'],
   ['a language alternate in the header alone', 'hreflang-missing-self', { ...list('hreflang', []), response: headers(header('link', '<https://example.com/de>; rel="alternate"; hreflang="de"'), header('link', '<https://example.com/>; rel="alternate"; hreflang="x-default"')) }, ...SELF],
   ['a wrong code in the header', 'hreflang-invalid-code', { response: headers(header('link', '</a.css>; rel=preload'), header('link', '<https://example.com/x>; rel="alternate"; hreflang="english"')) }, 'header:link=<https://example.com/x>; rel="alternate"; hreflang="english"'],
   ['a canonical in the first of two links', 'canonical-elsewhere', { ...list('canonicals', []), response: headers(header('link', '<https://example.com/b>; rel="canonical", </a.css>; rel="preload"')) }, 'canonicalTotal', 'header:link^=<https://example.com/b>; rel="canonical"'],
@@ -276,8 +276,8 @@ const canonicalTo = (href: string) => list('canonicals', [{ href, resolved: href
 const BOUNDARIES: Readonly<Record<string, Change>> = {
   ...Object.fromEntries([-1, 0, 1].map((by) => [`every value ${by === 0 ? 'at' : by < 0 ? 'one under' : 'one over'} its limit`, long(by)])),
   ...Object.fromEntries([-2, 0, 2].map((by) => [`every value of emoji ${by === 0 ? 'at' : by < 0 ? 'one under' : 'one over'} its limit`, long(by, '😀')])),
-  'a rel whose cut leaves the start of another token': links({ rel: across('nofollow-me', 8) }),
-  'a robots meta whose cut leaves the start of another directive': list('metaRobots', [robots(across('noindexifembedded', 7))]),
+  'a rel whose cut leaves the start of another token': links({ rel: across('nofollow-me', 7) }),
+  'a robots meta whose cut leaves the start of another directive': list('metaRobots', [robots(across('noindexifembedded', 6))]),
   'a page and its canonical that part after the limit': { ...at(longUrl(3_000, 'a')), ...canonicalTo(longUrl(3_000, 'a')) },
   'an og:url longer once it is written out': { ...at(encodeURI(fill(`${PAGE_URL}?q=`, 2_040, 'é'))), ogUrl: fill(`${PAGE_URL}?q=`, 2_040, 'é') },
 };
@@ -301,15 +301,19 @@ export const CASES: readonly Case[] = [
   ...MORE.map(([name, rule, change, ...evidence]): Case => ({ name: `${rule}: ${name}`, page: whole(change), problem: { rule, evidence } })),
 ];
 
-/** What `path` names in `page`: a field (`links.2`), whether one starts with something (`links.2.rel^=nofollow`), a header's values and whether all are known (`header:link`), whether it has one (`header:link=value`), or how its first starts (`header:link^=value`). */
+/** What `path` names in `page`: a field (`links.2`), whether one starts with something (`links.2.rel^=nofollow`), a header's values and whether all are known (`header:link`), whether it has one (`header:link=value`), whether nothing before it was cut either (`header:link=1=value`), or how its first starts (`header:link^=value`). */
 function valueAt(page: PageSnapshot, path: string): unknown {
   if (path.startsWith('header:') && path.includes('^=')) {
     const [name, start] = path.slice('header:'.length).split('^=') as [string, string];
     return page.response?.headers.find((entry) => entry.name === name)?.value.startsWith(start);
   }
   if (path.startsWith('header:')) {
-    const [, name, value] = /^header:([^=]+)(?:=(.*))?$/s.exec(path)!;
+    const [, name, first, value] = /^header:([^=]+)(?:=(1=)?(.*))?$/s.exec(path)!;
     const all = page.response?.headers.filter((entry) => entry.name === name) ?? [];
+    if (first !== undefined) {
+      const upTo = all.slice(0, all.findIndex((entry) => entry.value === value) + 1);
+      return (upTo.length > 0 && upTo.every((entry) => !entry.truncated)) || undefined;
+    }
     if (value !== undefined) return all.some((entry) => entry.value === value && !entry.truncated) || undefined;
     return { all, known: page.response?.headersAvailable === true && !page.response.headersDropped?.includes(name as HeaderName) };
   }

@@ -15,6 +15,7 @@ export function securitySummary(security: Pick<SecurityReport, 'verdict' | 'head
     secure: whole ? 'Served over HTTPS with no mixed content or risky settings.' : 'Served over HTTPS. No mixed content or risky settings in what frost read.',
     attention: `Served over ${security.https ? 'HTTPS' : 'http from this computer'}, but something weakens it.`,
     insecure: security.mixed.active.length > 0 ? 'The page names scripts, styles or frames over plain HTTP.' : 'The page is not served over HTTPS.',
+    unknown: 'Served over HTTPS. The page asks for something over plain HTTP, and what browsers do with it is not known.',
     local: 'Served over http from this computer, which browsers treat as secure.',
   };
   const base = summaries[security.verdict];

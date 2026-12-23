@@ -190,15 +190,18 @@ export type SecurityLimits = { readonly [K in keyof typeof SECURITY_LIMITS]: num
  * The security card's verdict:
  * - `insecure`: an error-severity security rule fails (not https, or active mixed content);
  * - `attention`: a warning-severity one fails (no HSTS, passive mixed content, an unsafe referrer policy);
- * - `secure`: neither (info-level hardening suggestions may remain);
+ * - `unknown`: neither, and the page asks for something over plain http that a policy frost did not read whole may
+ *   have upgraded (`MixedContent.upgradeUnknown`): what browsers do with it is not known;
+ * - `secure`: none of these (info-level hardening suggestions may remain);
  * - `local`: served over http from this computer (`LOOPBACK_HOST_PATTERNS`), and nothing above an info fails.
  */
-export const SECURITY_VERDICTS = ['secure', 'attention', 'insecure', 'local'] as const;
+export const SECURITY_VERDICTS = ['secure', 'attention', 'insecure', 'unknown', 'local'] as const;
 export type SecurityVerdict = (typeof SECURITY_VERDICTS)[number];
 export const SECURITY_VERDICT_LABELS: Readonly<Record<SecurityVerdict, string>> = {
   secure: 'Secure',
   attention: 'Needs attention',
   insecure: 'Not secure',
+  unknown: 'Unknown',
   local: 'Local page',
 };
 

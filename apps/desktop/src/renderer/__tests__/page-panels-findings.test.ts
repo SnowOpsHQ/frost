@@ -199,7 +199,7 @@ const SCOPED = /\b(read|seen|saw|known|unknown|measured|checked|unavailable|not 
 /** What needs no such words, and why. */
 const SETTLED: Readonly<Record<Panel, readonly (readonly [RegExp, string])[]>> = {
   links: [
-    [/^\d+$|^Followed \(none of them\) \(\d+\)$/, 'a filter counts the links listed; the note under it says of how many'],
+    [/^\d+$|^Followed \(none of them\) \((up to )?\d+\)$/, 'a filter counts the links listed; the note under it says of how many'],
     [/^All g$/, 'the page’s own text'],
   ],
   images: [

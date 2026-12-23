@@ -5,7 +5,7 @@ import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter, type LinkTypeFilter } from '@app/specs/seo-sidebar.spec';
 import { CopyIcon, SearchIcon } from '../../icons';
 import { actions } from '../../ipc';
-import { destinationsUnchecked, linkGroups, linkMarkup, linkPath } from '../../links-view';
+import { destinationsUnchecked, linkGroups, linkMarkup, relCount, linkPath } from '../../links-view';
 import { formatCount, linkQuery, rowIds } from '../../seo-view';
 import { readScope, sectionAnswer } from '../../sheet-view';
 import { Chip, ChipGroup } from '../Chips';
@@ -255,7 +255,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
             {LINK_REL_FILTERS.map((value) => (
               <option key={value} value={value}>
                 {REL_LABELS[value]}
-                {value === 'all' ? '' : ` (${formatCount(counts[value])})`}
+                {value === 'all' ? '' : ` (${relCount(list, value, counts[value])})`}
               </option>
             ))}
           </select>

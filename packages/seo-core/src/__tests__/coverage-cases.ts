@@ -100,6 +100,7 @@ export const COVERAGE_CASES: readonly CoverageCase[] = [
   { fields: ['page.textTruncated'], what: 'text not counted at all', change: { textTruncated: true, wordCount: 0 }, areas: ['content', 'javascript'] },
   { fields: ['page.links.total', 'page.links.analysed', 'javascript.partial'], what: 'more links than are kept', change: { linkTotal: 4_000 }, areas: ['links', 'javascript'] },
   { fields: ['page.images.total', 'page.images.analysed'], what: 'more images than are kept', change: { imageTotal: 900 }, areas: ['images'] },
+  { fields: ['indexability.hreflang.codesCut'], what: 'an hreflang code cut', change: { hreflang: [{ hreflang: 'en', href: PAGE_URL, resolved: PAGE_URL }, { hreflang: 'x-default', href: PAGE_URL, resolved: PAGE_URL, hreflangTruncated: true }] }, areas: ['hreflang', 'javascript'] },
   { fields: ['indexability.hreflang.total'], what: 'more hreflang links than are kept', change: { hreflangTotal: 301 }, areas: ['hreflang', 'javascript'] },
   // Structured data.
   { fields: ['schema.blockTotal'], what: 'more JSON-LD blocks than are kept', change: { jsonLdTotal: 60, ...served({ jsonLdTotal: 60 }) }, areas: ['schema', 'javascript'] },

@@ -718,7 +718,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   card shadow (no gradients). The verdict's colour is its icon's: an `--r-md` tile on the verdict's
   `-soft` fill (indexable, secure and good `--ok`, canonicalised, attention and needs improvement
   `--warn` where it was `--caution`, not indexable, insecure and poor `--danger`, pending and local
-  `--accent` where it was `--info-tone`, a measurement with no band `--text-faint` on `--bg-subtle`); a
+  `--accent` where it was `--info-tone`, a measurement with no band and an unknown security verdict `--text-faint` on `--bg-subtle`); a
   panel that sets only `--verdict` gets a 14% tint of it; JavaScript's PR sets each of its verdicts' `-soft` fill too
   (its passing icon was 2.82:1 on that tint in light). The label is
   `--text-title` in `--text`, as Overview's band, the icon and the word carrying the verdict (it was

@@ -737,6 +737,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       fullscreen: tab.fullscreen,
       zoom: zoomOf(contents),
       documentSeq: tab.documentSeq,
+      loadedAt: tab.loadedAt(),
     };
     if (sameTabState(tab.state, next)) return;
     tab.state = next;

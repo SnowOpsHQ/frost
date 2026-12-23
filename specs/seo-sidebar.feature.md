@@ -69,6 +69,11 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   still extract once `AUDIT_MAX_WAIT_MS` after the first.
 - **Scenario: audit-ignores-fragment-changes** — a `#fragment`-only in-page navigation keeps the
   ready audit (no extraction, still `ready` for the new URL); a reload of the same URL audits again.
+- **Scenario: a-new-document-has-no-audit-yet** — once a document commits (a reload of the same URL too)
+  the last one's audit, and one still under way in it, is no answer: `pending` until its own is there. The
+  audit summary stays.
+- **Scenario: a-load-that-was-stopped-is-audited** — a document that stops loading before its end (Stop, a
+  dropped connection) is audited as far as it came; a load that ended is not audited again for it.
 - **Scenario: audit-active-tab-only** — Events in a background tab extract nothing. On activation,
   a missing or stale audit waits `AUDIT_DEBOUNCE_MS`, including after a background route change.
   A current audit does not rerun. A tab whose debounce is pending when another tab is activated does not extract

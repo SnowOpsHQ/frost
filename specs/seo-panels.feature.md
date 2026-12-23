@@ -238,6 +238,8 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   runs, an open row stays the link that was opened when an earlier link is found broken too.
 - **Scenario: same-check-keeps-the-focus** (`table-performance.test.ts`) — pressing the images check that is
   already chosen changes nothing, and no later update moves the focus.
+- **Scenario: rel-count-of-a-cut-rel** (`links-view.test.ts`) — a link whose `rel` was cut may say more: the count of a
+  flag it does not show ends in "+", and the followed ones are "up to" theirs.
 - **Scenario: link-path-not-address** — a web link shows its path with the query and fragment; any
   other shows its address as written, and one with no usable URL says so.
 - **Scenario: link-markup-says-what-rules-found** — "OK" only when no markup rule names the link and it

@@ -31,7 +31,7 @@ const none = (why: (typeof WHY)[number]): Reading => ({ read: 'none', why });
 export type ReadInput =
   // The page's HTML. A list, then what its entries say, each on its own (`canonical`: the tags there are; `canonicalUrl`: the first one's address to its end, `ogUrl` what it is held against).
   | 'url' | 'title' | 'description' | 'canonical' | 'canonicalUrl' | 'ogUrl' | 'robotsMeta' | 'headings' | 'headingText' | 'text' | 'images' | 'imageSize'
-  | 'links' | 'linkText' | 'linkRel' | 'hreflang' | 'hreflangSelf' | 'schema' | 'blockingScripts'
+  | 'links' | 'linkText' | 'linkRel' | 'hreflang' | 'hreflangSelf' | 'hreflangCodes' | 'schema' | 'blockingScripts'
   // Its response and robots.txt (`canonicalHeader`: the Link header's canonical; `effectiveCanonical`: the HTML one, else that, and whether it is this page).
   | 'status' | 'redirects' | 'xRobots' | 'linkHeader' | 'canonicalHeader' | 'effectiveCanonical' | 'robotsFetch' | 'robotsTxt'
   // Its speed measurement.
@@ -118,7 +118,7 @@ export const RULE_READS: Readonly<Record<SeoRuleId, readonly ReadInput[]>> = {
   'hreflang-invalid-code': ['hreflang', 'linkHeader'],
   'hreflang-missing-self': ['hreflang', 'linkHeader', 'hreflangSelf'],
   'hreflang-no-x-default': ['hreflang', 'linkHeader'],
-  'hreflang-duplicate': ['hreflang', 'linkHeader'],
+  'hreflang-duplicate': ['hreflang', 'linkHeader', 'hreflangCodes'],
   'hreflang-relative-url': ['hreflang', 'linkHeader'],
   'hreflang-no-return-link': [],
   'lcp-poor': ['lcp'],
@@ -199,7 +199,7 @@ type Audit = Omit<SeoAudit, 'passed'>;
 
 function pageReadings({ page, schema, indexability, findings }: Audit) {
   const tag = (value: unknown, total: number): Reading => (value === null && total > 0 ? none('Not read') : FULL);
-  const text = (value: CappedText | null, total: number): Reading => (value !== null && isCut(value) ? PART : tag(value, total));
+  const text = (value: CappedText | null, total: number): Reading => (value !== null && isCut(value) ? (value.text === '' ? none('Not read') : PART) : tag(value, total));
   const found = (id: SeoRuleId) => findings.some((finding) => finding.ruleId === id);
   const robotsRead = indexability.robotsMeta.length;
   const cut = (left: boolean): Reading => (left ? PART : FULL);
@@ -211,7 +211,7 @@ function pageReadings({ page, schema, indexability, findings }: Audit) {
   const entries = (list: Reading, left: boolean): Reading => (list.read === 'none' ? list : cut(left));
   return {
     url: cut(page.truncatedFields.includes('url')),
-    title: page.truncatedFields.includes('titles') ? PART : text(page.title, page.titleTotal),
+    title: page.truncatedFields.includes('titles') ? (page.title === null ? none('Not read') : PART) : text(page.title, page.titleTotal),
     // Descriptions that were all read and are all empty have a finding of their own.
     description: found('meta-description-missing') ? FULL : text(page.description, page.descriptionTotal),
     canonical,
@@ -228,6 +228,7 @@ function pageReadings({ page, schema, indexability, findings }: Audit) {
     linkRel: entries(links, page.linkList.some((link) => link.relTruncated)),
     hreflang: listReading(indexability.hreflang.entries.length, indexability.hreflang.total),
     hreflangSelf: cut(indexability.hreflang.selfUnsure),
+    hreflangCodes: cut(indexability.hreflang.codesCut),
     schema: cut(!schema.whole),
     blockingScripts: cut(page.blockingScriptsTruncated),
   } satisfies Partial<Record<ReadInput, Reading>>;

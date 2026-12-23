@@ -109,6 +109,7 @@ export {
   type XRobotsTag,
 } from './indexability';
 export { altState, filterImages, imageCounts, missingAltSource, isLazyInFirstViewport, isOversized, isSvg, lacksDimensions, type AltState } from './images';
+export { isCut } from './util';
 export { csvCell, filterLinks, linkCounts, linksCsv, relFlags, type LinkCounts, type LinkFilter } from './links';
 export {
   analyseSchema,
