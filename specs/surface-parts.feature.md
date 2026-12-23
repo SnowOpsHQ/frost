@@ -98,7 +98,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   audit fails, Retry with its message) hands the focus to the first there is of Retry, Audit and the collapse
   button. Focus anywhere else stays, and nothing takes it when nothing had it. A panel's own button that a
   reload took away (a check refused because the page changed) has it again once the panel is back, unless the
-  reader moved, ran an audit or opened another panel (`a-refused-check-keeps-its-button`, `seo-sheet-sequences.test.ts`).
+  reader moved, ran an audit or opened another panel (`a-refused-check-keeps-its-button`, `seo-sheet-sequences.test.ts`),
+  also where the panel is back with an answer of its own, before the audit or after it.
 - **Back waits.** "Back to On-Page" leads to the button the reader left by, at the scroll position they left.
   While an audit's skeleton or message stands there, Audit (or Retry) holds the focus and the way back is kept
   until the panel is there; the focus then moves on unless the reader took it elsewhere meanwhile, also if it has
@@ -144,6 +145,9 @@ while the tab, the reader's choices and the panel itself go on. Three rules hold
   page starts anew.
 - **Scenario: an-audit-keeps-the-focus** (`seo-sheet-state.test.ts`) — the Audit button keeps the focus while it
   is busy and runs nothing more; a panel's focused control, or Retry, hands it over; focus elsewhere stays.
+- **Scenario: focus-returns-to-open-in-after-a-reload** (`panel-focus-returns.test.ts`) — "Open in" refused because of a
+  reload: its button has the focus again with the new reading, whichever of that and the audit is first; not after
+  the reader moved (`focus-the-reader-moved-is-not-taken-back`). Visibility's Run never loses it.
 - **Scenario: what-the-reader-opened-stays** (`seo-sheet-sequences.test.ts`) — for each panel of a busy page, with
   every disclosure turned, every group's last choice taken and the filters typed in: the same after an audit, a
   rescoring without a skeleton, an audit that failed first, another panel and back, and back during an audit;

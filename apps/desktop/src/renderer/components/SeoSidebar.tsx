@@ -791,21 +791,23 @@ export function SeoSidebar({
   // A control of the sheet that goes away while it has the focus (an audit takes the panel's, the Audit
   // button goes when the audit fails, Retry with its message) hands it to what runs an audit now, or else
   // to the button that is always there. Focus anywhere else stays.
+  /** Gives the focus back from its stand-in to the control the reader stood on, once that is there again. */
+  const giveBack = (): boolean => {
+    const from = stoodOn.current;
+    if (from?.panel !== panel || away) return false;
+    const [back, another] = body.current?.querySelectorAll<HTMLElement>(`[data-testid="${CSS.escape(from.id)}"]`) ?? [];
+    // One of several rows is not known to be the same.
+    if (!back || another) return false;
+    back.focus({ preventScroll: true });
+    // A panel starts at its top, but the keyboard's focus is in sight.
+    if (back.matches(':focus-visible')) back.scrollIntoView({ block: 'nearest' });
+    return true;
+  };
   useLayoutEffect(() => {
     const at = focused();
     if (at ? at !== standIn.current : !focusInSheet.current) return;
-    const from = stoodOn.current;
-    if (from?.panel !== panel) stoodOn.current = null;
-    else if (at && !away) {
-      const [back, another] = body.current?.querySelectorAll<HTMLElement>(`[data-testid="${CSS.escape(from.id)}"]`) ?? [];
-      // One of several rows is not known to be the same.
-      if (back && !another) {
-        back.focus({ preventScroll: true });
-        // A panel starts at its top, but the keyboard's focus is in sight.
-        if (back.matches(':focus-visible')) back.scrollIntoView({ block: 'nearest' });
-        return;
-      }
-    }
+    if (stoodOn.current?.panel !== panel) stoodOn.current = null;
+    else if (at && giveBack()) return;
     const next = ['seo-retry', 'seo-rerun', 'seo-collapse'].map((id) => sheet.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? null;
     if (next === at) return void (standIn.current = next);
     // Known as the stand-in while it takes the focus, though the control that hands it over is left then.
@@ -814,6 +816,11 @@ export function SeoSidebar({
     handing.current = null;
     standIn.current = next;
   }, [panel, documentKey, response?.status, ready?.audit.takenAt, !rerun, !position]);
+  // A tool that reads the page itself (SERP) is back with its own answer, which its status tells, not with the audit's.
+  useLayoutEffect(() => {
+    const at = focused();
+    if (at && at === standIn.current) giveBack();
+  }, [toolStatus]);
   // A jump from inside a panel (the Overview's AI-readiness tile), as the palette's and the DevTools
   // drawer's jumps do: that panel, with focus on its rail item (the button that asked goes with the old panel).
   const openFromPanel = (id: SeoPanelId, from?: FindingPosition) => {
