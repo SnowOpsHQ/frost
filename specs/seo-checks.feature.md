@@ -113,7 +113,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
   scheme leaves relative `href`s with no `http(s)` target); the `Link` header's never do.
 - `robots-job-blocks-and-lists-sitemaps` — Googlebot's verdict per URL; only a fetched file blocks.
 - `robots-job-says-what-it-left-out` — `Sitemap:` lines past the tenth or with no address frost can read are
-  counted, and a robots.txt that could not be fetched, or was cut, is not read whole (one that is not there is).
+  counted, the ones with an address by address, and a robots.txt that could not be fetched, or was cut, is not read whole (one
+  that is not there, 404 or 410, is; one that was refused is not: `robots-job-refused-is-not-read`).
 - `checks-job-validated` — anything not a `ChecksJobSchema` job is `invalid-job`.
 
 ## Runs (`apps/desktop/src/main/seo/__tests__/checks.test.ts`)
@@ -130,7 +131,10 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
   (`null`, "Couldn’t check every sitemap") unless the page was found; `sitemap-page-not-listed` then passes.
 - `sitemap-sources-left-out-leave-listing-unknown` — eleven declared, the page only in the eleventh: `omitted` 1 and
   "listed" unknown, so `sitemap-page-not-listed` does not fail; the same for an index's entry with no usable address.
-- `sitemap-robots-unread-leaves-listing-unknown` — robots.txt that timed out, could not be asked or was cut may name
+- `sitemap-left-out-and-reached-later` — eleven declared, the first an index naming the eleventh: all eleven are read, so none is
+  `omitted` and "listed" is known. What is left out with no address to know it by (`unidentified`) may be one that was read.
+- `sitemap-left-out-by-a-cap-is-counted` — sitemaps still queued when the URL budget ends, and errors past the ones kept, are `omitted`.
+- `sitemap-robots-unread-leaves-listing-unknown` — robots.txt that timed out, was refused, could not be asked or was cut may name
   other sitemaps: `/sitemap.xml` is still tried, and a page not in it is not known to be missing.
 - `sitemap-url-cap-publishes-incomplete` — the URL budget spent with a file still queued: that file is
   `too-many-urls` and "listed" unknown, not "not listed" (the state is published before the run ends).
@@ -175,7 +179,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
   "No broken links match these filters", never none.
 - Sitemaps and return links say what was read: files read of those tried; URLs and `lastmod` "so far" or "in
   what was read" until every sitemap was read whole, and nothing counted while none was; how many sitemaps were
-  left out; robots.txt not read. A run that failed, was stopped or was cancelled says so. A `Sitemap:` line frost
+  named and not read, and how many declarations were skipped that cannot be told from the ones read; robots.txt not read. A file
+  read to its end is read, valid or not (its row says what is wrong with it), and one that broke off is read in part. A run that failed, was stopped or was cancelled says so. A `Sitemap:` line frost
   cannot follow (`ftp:`) is a line, not none: the step says robots.txt names one but not at an address frost can
   read, and the files read say "no usable Sitemap line: tried /sitemap.xml".
 - Return links are counted by outcome ("Of 3 alternates, 1 links back, 1 links back with another language, 1 was
@@ -183,7 +188,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - **Whose answer it is.** A check's findings come from the run the audit scored (`checkRuns`). While another
   run shows (running, failed, or not scored yet) they are under "From the check before this one", and the closed
   Language alternatives row leaves them out.
-- **Said once.** Each check has one live line: that it began, then its result. Progress and rows that come
+- **Said once.** Each check has one live line: that it began, then its result. It is cleared, unsaid, as soon as what it said is
+  no longer so (`said-is-cleared-when-out-of-date`). Progress and rows that come
   and go while it runs are not announced; what a filter leaves is, when the reader changes the filter.
 - **One text.** What a live line says of a run's state or result is what the panel shows of it, from the same
   function.

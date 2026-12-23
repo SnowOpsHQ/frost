@@ -267,7 +267,8 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   "1 optional" in the outline and shows it once, as a field that is not set, never as an issue; Raw
   hides it and Fields brings it back, the focus staying on the view chosen.
 - **Scenario: schema-show-more-keeps-the-focus** — "Show more" on a list of `valuesShown` + 2 values shows
-  them all; with nothing left to show the button is gone and the focus is on the first value it added.
+  them all; with nothing left to show the button is gone and the focus is on the first value it added. Of properties it is the
+  first property added, not the optional ones listed after them (`schema-show-more-lands-on-the-property`, `page-panels.test.ts`).
 - **Scenario: schema-syntax-error-shows-location** — a block with a missing comma shows
   `schema-json-invalid` with its line and column, the rail's Schema dot `error`, and its raw view
   marks the character at the error; Copy JSON copies the text as written.

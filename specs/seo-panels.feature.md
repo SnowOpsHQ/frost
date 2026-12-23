@@ -276,7 +276,7 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   title, why it matters and the fix are on the panel, in sight or in a row that opens.
 - **Scenario: panel-claims-of-a-page-read-in-part** (`page-panels-findings.test.ts`) — each page panel over the cuts of
   `coverage-every-claim-on-every-cut` (`seo-rules.feature.md`): of a page something was left out of, a panel ticks
-  nothing, and says no "none", "no …", "all", "same" or count, that it would not of the page read whole, unless it
+  nothing, and says no "none", "no …", "all", "same", "good", "weak" or count, that it would not of the page read whole, unless it
   says in the same words that it speaks of what was read.
 - **Scenario: panel-controls-never-lose-the-focus** (`page-panels-focus.test.ts`; each page panel in the SEO Sheet, every
   control in turn with every row open) — the whole audit runs again, a rescoring, a page with nothing left to

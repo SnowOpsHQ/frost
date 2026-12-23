@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { checksContextOf, runAudit, type PageSnapshot } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
+import { SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { collectedSnapshot } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
 import { measurement, resource } from '../../../../../packages/seo-core/src/__tests__/performance-fixtures';
@@ -314,6 +315,43 @@ test('checks-say-their-result-once', async () => {
   expect(live()).toContain('Checked 2 links, 1 broken');
 });
 
+test('said-is-cleared-when-out-of-date', async () => {
+  const audit = audited({ links: links('a', 'b', 'c'), linkTotal: 3 });
+  const live = () => host.querySelector('[data-testid="seo-links-shown"] + [role="status"]')!.textContent;
+  ran([gone('a')], { status: 'running', total: 3, settled: 1 });
+  await showLinks(audit);
+  await click(one('seo-links-broken-only'));
+  expect(live()).toBe('1 of 3 links match');
+  // Another one fails: what was said is no longer so, and progress is not said.
+  ran([gone('a'), gone('b')], { status: 'running', total: 3, settled: 2 });
+  await showLinks(audit);
+  expect(one('seo-links-shown').textContent).toBe('2 of 3 links match');
+  expect(live()).toBe('');
+  // Nor is it said again when the count comes back to it.
+  ran([gone('a')], { status: 'running', total: 3, settled: 1 });
+  await showLinks(audit);
+  expect(live()).toBe('');
+  await click(one('seo-links-broken-only'));
+  expect(live()).toBe('3 links');
+});
+
+test('said-is-cleared-when-out-of-date: a run after another', async () => {
+  // The second run's start came and went between two renders: its result is a new one.
+  const audit = audited({ links: links('a', 'b'), linkTotal: 2 });
+  const said = () => one('seo-link-checks').querySelector('[role="status"]')!.textContent;
+  ran([answer('a'), answer('b')]);
+  await showLinks(audit);
+  ran([gone('a'), answer('b')], { startedAt: 200, finishedAt: 201 });
+  await showLinks(audit);
+  expect(said()).toBe('Checked 2 links, 1 broken');
+  const sitemaps = () => one('seo-sitemap-checks').querySelector('[role="status"]')!.textContent;
+  run({ sitemaps: { status: 'done', startedAt: 100, finishedAt: 101, listed: true } });
+  await showIndexability();
+  run({ sitemaps: { status: 'done', startedAt: 200, finishedAt: 201, listed: false } });
+  await showIndexability();
+  expect(sitemaps()).toBe('Page is not listed.');
+});
+
 // ---- The checks of Indexability ----
 
 const HREFLANG = [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de' }];
@@ -524,6 +562,20 @@ test('schema-starts-at-the-worst-of-the-page', async () => {
   expect(one('seo-schema-summary').textContent).toContain('Errors to fix');
   expect(one('seo-schema-node').dataset.block).toBe('1');
   expect(host.querySelector('.schema-outline [aria-current]')!.textContent).toContain('Block 2');
+});
+
+test('schema-show-more-lands-on-the-property', async () => {
+  const properties = Object.fromEntries(Array.from({ length: SCHEMA_PANEL_LIMITS.rowsShown + 1 }, (_, i) => [`extra${String(i).padStart(2, '0')}`, `v${i}`]));
+  for (const id of [{}, { '@id': '#org' }]) {
+    await show(createElement('div', { key: JSON.stringify(id) }, schema([{ '@context': 'https://schema.org', '@type': 'Organization', ...id, ...properties }])));
+    expect(all('seo-prop-optional').length).toBeGreaterThan(0);
+    const before = new Set(all('seo-prop').map((el) => el.dataset['name']));
+    await click(one('seo-schema-show-more'));
+    expect(host.querySelector('[data-testid="seo-schema-show-more"]')).toBeNull();
+    const added = all('seo-prop').find((el) => !before.has(el.dataset['name']))!;
+    expect(added.dataset['name']).toBe(`extra${SCHEMA_PANEL_LIMITS.rowsShown}`);
+    expect(document.activeElement).toBe(added);
+  }
 });
 
 test('schema-value-not-read-to-its-end', async () => {

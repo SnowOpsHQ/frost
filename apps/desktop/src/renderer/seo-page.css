@@ -1198,6 +1198,7 @@ summary.step-head:focus-visible {
   margin: 1px 0 0;
   color: var(--text-muted);
   font: var(--text-small);
+  overflow-wrap: anywhere;
 }
 
 .step-chevron {

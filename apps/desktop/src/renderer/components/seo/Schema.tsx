@@ -220,7 +220,7 @@ function Fields({ id, entity, optional }: { /** What names the node in any audit
           </div>
         ))}
       </dl>
-      <ShowMore shown={rows} total={entity.properties.length} onMore={moreRows} noun="properties" items=".schema-field" />
+      <ShowMore shown={rows} total={entity.properties.length} onMore={moreRows} noun="properties" items='[data-testid="seo-prop"]' />
       {entity.properties.length === 0 && entity.id === null ? <p className="schema-note">{whole ? 'No properties.' : 'No properties read.'}</p> : null}
     </>
   );

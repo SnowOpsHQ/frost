@@ -5,14 +5,14 @@ import { useLayoutEffect, useState, type RefObject } from 'react';
 
 /**
  * What a live region says: `text` as it was when `key` last changed, nothing before that. `key`: what
- * is worth saying (a filter the reader set, a check that began or ended); what `text` counts may move
- * on its own in between, unsaid.
+ * is worth saying (a filter the reader set, a check that began or ended). What `text` counts may move on
+ * its own in between: that is not said, and what was said, no longer so, is cleared.
  */
 export function useSaid(key: string, text: string): string {
   const [said, setSaid] = useState({ key, text: '' });
-  if (said.key === key) return said.text;
-  setSaid({ key, text });
-  return text;
+  const next = said.key !== key ? text : said.text === text ? text : '';
+  if (said.key !== key || said.text !== next) setSaid({ key, text: next });
+  return next;
 }
 
 const CONTROLS = 'button, summary, input, select, textarea, [tabindex]';

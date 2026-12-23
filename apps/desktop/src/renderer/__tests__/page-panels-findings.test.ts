@@ -192,9 +192,9 @@ const changed = (panel: Panel, a: PageSnapshot, b: PageSnapshot, same: (x: unkno
 const MANY: ReadonlySet<Panel> = new Set(['indexability', 'speed', 'compliance', 'javascript']);
 
 /** A sentence that rules something out or in, or a count. */
-const CLAIM = /\b(no|none|not|never|lacks?|missing|every|all|same|only|ok|passed|allowed|nothing|valid|match|matches)\b|^\d/i;
+const CLAIM = /\b(no|none|not|never|lacks?|missing|every|all|same|only|ok|passed|allowed|nothing|valid|match|matches|good|weak)\b|^\d/i;
 /** It says itself that it is of what was read or seen, or that the rest is not known; "+" is at least that. */
-const SCOPED = /\b(read|seen|saw|known|unknown|measured|checked|unavailable|not available|not reported|not itemised|so far|yet|in the first|the first [\d,]+ of)\b|\d( ?[kM]?B)?\+|^[\d,]+ of [\d,]+$|\(cut\)/i;
+const SCOPED = /\b(read|seen|saw|known|unknown|measured|checked|unavailable|not available|not reported|not itemised|yet|in the first|the first [\d,]+ of)\b|\d( ?[kM]?B)?\+|^[\d,]+ of [\d,]+$|\(cut\)/i;
 /** What needs no such words, and why. */
 const SETTLED: Readonly<Record<Panel, readonly (readonly [RegExp, string])[]>> = {
   links: [
@@ -212,8 +212,10 @@ const SETTLED: Readonly<Record<Panel, readonly (readonly [RegExp, string])[]>> =
   indexability: [
     [/^✓ Page responds /, 'the status was seen, and its line says that the redirects were not'],
     [/^\d+$/, 'a group counts its findings'],
+    [/^No block found so far\. Still reading robots\.txt\.$/, 'says what is still read'],
   ],
   speed: [
+    [/^Good so far$/, 'of the vitals measured, counted under it; its mark is no check'],
     [/^The browser’s request log was full: some requests may be missing/, 'says what is missing'],
     [/^\d+ requests? ha(s|ve) no size: /, 'says what is missing'],
     [/^\d+$/, 'the requests a finding counted: past its limit already'],
@@ -221,7 +223,6 @@ const SETTLED: Readonly<Record<Panel, readonly (readonly [RegExp, string])[]>> =
   ],
   compliance: [
     [/^Nothing risky found$/, 'the verdict of a page not read whole, over a line that says so'],
-    [/^Only nosniff has an effect\.$/, 'the first word of the header decides, and what is kept of a cut one is longer than that'],
     [/^Not run$/, 'the check’s own state'],
     [/^\d+$|^\d+ to fix$/, 'found'],
   ],

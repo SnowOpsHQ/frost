@@ -7,7 +7,7 @@ import { parseLinkHeader, parseXRobotsTag, type LinkValue, type XRobotsTag } fro
 import { isValidHreflang } from './hreflang';
 import type { CanonicalReport, HreflangEntry, HreflangReport, HttpReport, IndexabilityReport, RobotsAgentVerdict, RobotsReport } from './model';
 import { decodeRobotsBytes, matchRobots, parseRobotsTxt, robotsPathOf, type RobotsFile } from './robots';
-import { inScope, type NoindexScope } from './scope';
+import { inScope, robotsMetaWith, type NoindexScope } from './scope';
 
 // The page's indexability facts, read once per snapshot (memoised, like `analyseSchema`) so the
 // `indexability` / `hreflang` rules and the panel share one pass (acceptance
@@ -69,6 +69,29 @@ export function headerReading(http: Pick<HttpReport, 'headersAvailable' | 'heade
  */
 export function xRobotsWith(tags: readonly XRobotsTag[], directives: readonly string[], scope: NoindexScope = 'all'): XRobotsTag[] {
   return tags.filter((tag) => (tag.agent === null || X_ROBOTS_AGENTS.has(tag.agent)) && inScope(tag.agent ?? 'robots', scope) && tag.directives.some((d) => directives.includes(d)));
+}
+
+const NOINDEX = ['noindex', 'none'];
+
+/** One noindex: where it is, and the crawler it names (`null`: every one). */
+export interface NoindexTag {
+  readonly from: 'meta' | 'header';
+  readonly agent: string | null;
+}
+
+/**
+ * The page's noindex tags as the rules read them: those that make it "Not indexable" (`blocking`), those
+ * that keep it from another crawler frost judges (`others`), and those of a header for a crawler frost does
+ * not (`unjudged`; `robots: noindex` is one: in a header that is a crawler's name).
+ */
+export function noindexOf({ robotsMeta, xRobotsTag }: Pick<IndexabilityReport, 'robotsMeta' | 'xRobotsTag'>): Readonly<Record<'blocking' | 'others' | 'unjudged', readonly NoindexTag[]>> {
+  const read = (scope: NoindexScope): NoindexTag[] => [
+    ...robotsMetaWith(robotsMeta, NOINDEX, scope).map((meta) => ({ from: 'meta' as const, agent: meta.name === 'robots' ? null : meta.name })),
+    ...xRobotsWith(xRobotsTag, NOINDEX, scope).map((tag) => ({ from: 'header' as const, agent: tag.agent })),
+  ];
+  const judged = new Set(xRobotsWith(xRobotsTag, NOINDEX));
+  const unjudged = xRobotsTag.filter((tag) => !judged.has(tag) && tag.directives.some((directive) => NOINDEX.includes(directive)));
+  return { blocking: read('verdict'), others: read('other'), unjudged: unjudged.map((tag) => ({ from: 'header', agent: tag.agent })) };
 }
 
 /** The page's `Link` header values (parsed), at most `maxHreflang` of them, and whether those are all. */
@@ -258,4 +281,4 @@ export { parseLinkHeader, parseXRobotsTag, type LinkValue, type XRobotsTag } fro
 export { isValidHreflang, parseHreflangCode, type HreflangCode } from './hreflang';
 export { decodeRobotsBytes, groupsFor, matchRobots, normaliseRobotsPath, parseRobotsTxt, productToken, robotsPathOf, robotsPatternMatches, type RobotsFile, type RobotsGroup, type RobotsMatch, type RobotsRule } from './robots';
 export type * from './model';
-export { inScope, type NoindexScope } from './scope';
+export { inScope, robotsMetaWith, type NoindexScope } from './scope';

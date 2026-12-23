@@ -1,7 +1,7 @@
 import { DESCRIPTION_MAX_CHARS, DESCRIPTION_MIN_CHARS, TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
 import type { CappedText, FindingDetails, PageSnapshot } from '../types';
-import { inScope, type NoindexScope } from '../indexability/scope';
-import { characters, details, fact, formatCount, isCut, parseUrl, siteHost, tokens, withoutFragment } from '../util';
+import { robotsMetaWith, type NoindexScope } from '../indexability/scope';
+import { characters, details, fact, formatCount, isCut, parseUrl, siteHost, withoutFragment } from '../util';
 import { formatPx, minSnippetWidth, snippetText, textWidth } from '../content/widths';
 
 // Checks on the document's head: title, meta description, canonical, meta robots, lang and
@@ -38,7 +38,7 @@ function tooNarrow(label: string, value: CappedText, kind: 'title' | 'descriptio
 
 /** The robots metas (generic or crawler-specific, in `scope`) carrying any of `directives`. */
 export function robotsWith(s: PageSnapshot, directives: readonly string[], scope: NoindexScope = 'all'): PageSnapshot['metaRobots'] {
-  return s.metaRobots.filter((meta) => inScope(meta.name, scope) && tokens(meta.content, meta.truncated).some((token) => directives.includes(token)));
+  return robotsMetaWith(s.metaRobots, directives, scope);
 }
 
 /** A fact per robots meta, named after its crawler (`Meta robots (googlebot)`); the generic tag is plain `Meta robots`. */

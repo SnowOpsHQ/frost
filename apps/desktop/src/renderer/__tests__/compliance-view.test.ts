@@ -1,9 +1,10 @@
 // Spec: specs/seo-compliance.spec.ts (SECURITY_VERDICTS, HEADER_STATES, A11Y_RUN_STATUSES, A11Y_PANEL_NODES, A11Y_TIMEOUT_MS)
 // Acceptance: specs/seo-compliance.feature.md (Renderer helpers)
 import { describe, expect, test } from 'vitest';
-import type { AccessibilityReport, SecurityReport } from '@app/seo-core';
+import { runAudit, type AccessibilityReport, type SecurityReport } from '@app/seo-core';
+import { cleanSnapshot } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import { A11Y_FAIL_MESSAGES, A11Y_PANEL_NODES, A11Y_TIMEOUT_MS, IDLE_A11Y_RUN, type AccessibilityRunState } from '@app/specs/seo-compliance.spec';
-import { a11yMessage, a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersToAdd, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySteps, a11yLiveText, securityLabel, securitySummary } from '../compliance-view';
+import { a11yMessage, a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersToAdd, securityFix, STEP_FINDINGS, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySteps, a11yLiveText, securityLabel, securitySummary } from '../compliance-view';
 
 const done: Extract<AccessibilityReport, { status: 'done' }> = {
   status: 'done',
@@ -120,6 +121,47 @@ describe('compliance view helpers', () => {
     expect(headersToAdd(report, [{ ruleId: 'hsts-missing' }]).title).toBe('No other security header to fix');
     expect(headersToAdd(report, [], false).title).toBe('No security header to fix in what frost read');
     expect(headersToAdd({ ...report, headersKnown: false }, []).title).toBe('Security headers not known');
+  });
+
+  test('security-fix-names-the-policy-in-effect', () => {
+    const clean = cleanSnapshot();
+    const says = (headers: Readonly<Record<string, string | null>>, meta: Partial<(typeof clean)['security']> = {}) => {
+      const audit = runAudit({
+        ...clean,
+        security: { ...clean.security, ...meta },
+        response: { ...clean.response!, headers: [...clean.response!.headers.filter(({ name }) => !(name in headers)), ...Object.entries(headers).flatMap(([name, value]) => (value === null ? [] : [{ name: name as 'link', value }]))] },
+      });
+      const { security: found } = audit.compliance;
+      const { title, named } = headersToAdd(found, audit.findings);
+      const under = audit.findings.filter(({ category, ruleId }) => category === 'security' && !(ruleId in STEP_FINDINGS)).map(({ ruleId }) => [ruleId, securityFix(ruleId, found)!.row]);
+      return { title, named: named.map(({ label, weak }) => `${label}${weak ? ' is weak' : ''}`), under: Object.fromEntries(under) };
+    };
+    const OPEN = "default-src 'self'; frame-ancestors *";
+    // A frame-ancestors that lets any site in overrides X-Frame-Options, sent or not.
+    for (const frame of ['SAMEORIGIN', 'ALLOWALL', null]) {
+      expect(says({ 'content-security-policy': OPEN, 'x-frame-options': frame })).toEqual({
+        title: '1 security header to tighten',
+        named: ['Content-Security-Policy frame-ancestors is weak'],
+        under: { 'clickjacking-unprotected': 'content-security-policy' },
+      });
+    }
+    const NONE_SET = "default-src 'self'";
+    expect(says({ 'content-security-policy': NONE_SET, 'x-frame-options': 'ALLOWALL' })).toMatchObject({ title: '1 security header to tighten', named: ['X-Frame-Options is weak'], under: { 'clickjacking-unprotected': 'x-frame-options' } });
+    expect(says({ 'content-security-policy': NONE_SET, 'x-frame-options': null })).toMatchObject({ title: '1 security header to add', named: ['X-Frame-Options'] });
+    // The referrer meta tag wins over the header, sound or not, sent or not.
+    for (const header of ['no-referrer', 'unsafe-url', null]) {
+      expect(says({ 'referrer-policy': header }, { metaReferrer: 'unsafe-url' })).toEqual({ title: '1 security policy to tighten', named: ['The referrer meta tag is weak'], under: { 'referrer-policy-unsafe': 'referrer-policy' } });
+    }
+    // One with no known value sets none: the header does.
+    expect(says({ 'referrer-policy': 'unsafe-url' }, { metaReferrer: 'nonsense' })).toMatchObject({ title: '1 security header to tighten', named: ['Referrer-Policy is weak'] });
+    expect(says({ 'referrer-policy': null }, { metaReferrer: 'nonsense' })).toMatchObject({ title: '1 security header to add', named: ['Referrer-Policy'] });
+    expect(says({ 'referrer-policy': null })).toMatchObject({ title: '1 security header to add', named: ['Referrer-Policy'] });
+    // Inline scripts: the policy that speaks of scripts.
+    const INLINE = "script-src 'self' 'unsafe-inline'";
+    expect(says({ 'content-security-policy': "frame-ancestors 'self'" }, { metaCsp: [INLINE] })).toMatchObject({ title: '1 security policy to tighten', named: ['The Content-Security-Policy meta tag is weak'] });
+    expect(says({ 'content-security-policy': `${INLINE}; frame-ancestors 'self'` }, { metaCsp: [INLINE] })).toMatchObject({ title: '1 security header to tighten', named: ['Content-Security-Policy is weak'] });
+    // Two things to change in one header are one header.
+    expect(says({ 'content-security-policy': `${INLINE}; frame-ancestors *` })).toMatchObject({ title: '1 security header to tighten', named: ['Content-Security-Policy is weak', 'Content-Security-Policy frame-ancestors is weak'] });
   });
 
   test('header-tones-and-notes', () => {

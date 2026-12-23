@@ -16,7 +16,7 @@ import { ChevronIcon, OpenTabIcon, PassCheck } from '../../icons';
 import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
 import { useFocusFallback } from '../../hooks/usePanelParts';
-import { a11yLiveText, a11yMessage, a11yNote, a11ySummary, a11yView, countLabel, elapsedSeconds, HEADER_OF_FINDING, headersToAdd, headersUnknownNote, headerTone, impactCounts, mixedNote, nodesShown, runButtonLabel, runProgress, securityLabel, securitySteps, securitySummary, STEP_FINDINGS, type A11yView } from '../../compliance-view';
+import { a11yLiveText, a11yMessage, a11yNote, a11ySummary, a11yView, countLabel, elapsedSeconds, headersToAdd, headersUnknownNote, headerTone, impactCounts, mixedNote, nodesShown, runButtonLabel, runProgress, securityFix, securityLabel, securitySteps, securitySummary, STEP_FINDINGS, type A11yView } from '../../compliance-view';
 import type { Tone } from '../../indexability-view';
 import { formatCount, openProblem } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
@@ -168,7 +168,7 @@ function HeadersCard({ security, findings, coverage: { inputs } }: { readonly se
                 </span>
               ) : null}
               {mine
-                .filter((finding) => HEADER_OF_FINDING[finding.ruleId] === row.name)
+                .filter((finding) => securityFix(finding.ruleId, security)?.row === row.name)
                 .map((finding) => (
                   <Fix key={finding.ruleId} finding={finding} />
                 ))}
@@ -192,7 +192,7 @@ function HeadersCard({ security, findings, coverage: { inputs } }: { readonly se
         </ul>
       ) : null}
       {mine
-        .filter((finding) => !security.headers.some((row) => row.name === HEADER_OF_FINDING[finding.ruleId]))
+        .filter((finding) => !security.headers.some((row) => row.name === securityFix(finding.ruleId, security)?.row))
         .map((finding) => (
           <Fix key={finding.ruleId} finding={finding} />
         ))}

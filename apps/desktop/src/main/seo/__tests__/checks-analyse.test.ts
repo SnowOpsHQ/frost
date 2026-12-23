@@ -129,7 +129,7 @@ describe('alternates and robots.txt', () => {
     expect(analyseCheck({ kind: 'robots', robots: robots(text), urls: ['https://example.com/private/a', 'https://example.com/public', 'https://example.com/'] })).toEqual({
       ok: true,
       kind: 'robots',
-      robots: { blocked: [true, false, false], sitemaps: ['https://example.com/sitemap_index.xml', 'https://cdn.example.com/s.xml.gz'], omitted: 1, whole: true },
+      robots: { blocked: [true, false, false], sitemaps: ['https://example.com/sitemap_index.xml', 'https://cdn.example.com/s.xml.gz'], omitted: 1, skipped: [], whole: true },
     });
     // No fetched file: nothing blocked, no sitemaps.
     expect(analyseCheck({ kind: 'robots', robots: robots('', 'unavailable'), urls: ['https://example.com/x'] })).toMatchObject({ robots: { blocked: [false], sitemaps: [] } });
@@ -151,6 +151,22 @@ describe('alternates and robots.txt', () => {
     expect(of(lines(1), 'ok', { truncated: true })).toMatchObject({ whole: false });
     expect(of('', 'unavailable')).toMatchObject({ omitted: 0, whole: true });
     expect(of('', 'timeout')).toMatchObject({ omitted: 0, whole: false });
+    // The ones with an address are left out by address, to be told from what an index names later.
+    expect(of(lines(12))).toMatchObject({ omitted: 2, skipped: ['https://example.com/s10.xml', 'https://example.com/s11.xml'] });
+    expect(of(`${lines(11)}\nSitemap: ftp://example.com/s.xml`)).toMatchObject({ omitted: 2, skipped: ['https://example.com/s10.xml'] });
+    expect(of(lines(60))).toMatchObject({ omitted: 50 });
+    expect(of(lines(60)).skipped).toHaveLength(40);
+  });
+
+  test('robots-job-refused-is-not-read', () => {
+    // Crawlers treat each as no robots.txt; whether it names sitemaps is known only of one that is not there.
+    const of = (outcome: string, status: number) => {
+      const answer = analyseCheck({ kind: 'robots', robots: { ...robots('', outcome), status }, urls: ['https://example.com/a'] });
+      if (!answer.ok || answer.kind !== 'robots') throw new Error('not a robots answer');
+      return answer.robots;
+    };
+    for (const [outcome, status] of [['forbidden', 401], ['forbidden', 403], ['private-redirect', 302], ['too-many-redirects', 301], ['unavailable', 400]] as const) expect(of(outcome, status), outcome).toMatchObject({ blocked: [false], whole: false });
+    for (const status of [404, 410]) expect(of('unavailable', status)).toMatchObject({ blocked: [false], whole: true });
   });
 
   test('checks-job-validated', () => {

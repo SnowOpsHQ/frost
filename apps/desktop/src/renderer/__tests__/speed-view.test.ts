@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Finding, NavigationReport, SeoAudit, SpeedReport, VitalReading } from '@app/seo-core';
 import { INP_HINT, LOADED_HIDDEN_HINT, NAVIGATION_PHASE_MIN_WIDTH, SPEED_SOURCE_LABELS, WAYLAND_HINT, WAYLAND_PAINT_NOTE } from '@app/specs/seo-speed.spec';
-import { agoText, largestNone, barWidth, loadTimeline, meterGeometry, missingVitalText, speedNotes, openableResource, requestWords, shareText, shownSpeed, sizeText, thirdPartyShare, rowWords, speedIssues, speedIssuesAnswer, speedVerdict, waterfall } from '../speed-view';
+import { agoText, largestNone, barWidth, loadTimeline, meterGeometry, missingVitalText, speedNotes, openableResource, requestWords, shareText, shownSpeed, sizeText, thirdPartyShare, rowWords, speedIssues, speedIssuesAnswer, speedVerdict, speedVerdictMark, waterfall } from '../speed-view';
 
 const finding = (ruleId: string, severity: Finding['severity']): Finding => ({ ruleId: ruleId as Finding['ruleId'], category: 'performance', severity, title: ruleId, why: '', fix: '', details: { facts: [], samples: [] } });
 
@@ -33,6 +33,12 @@ describe('speed view helpers', () => {
   test('speed-verdict-counts-what-is-measured', () => {
     const vitals = [reading('lcp', 320), reading('cls', 0), reading('inp', null), reading('fcp', 320), reading('ttfb', 25)];
     expect(speedVerdict({ verdict: 'good', vitals })).toBe('Good so far');
+    // speed-verdict-so-far-has-no-check: a check is of every vital; what was seen to be wrong is so already.
+    expect(speedVerdictMark({ verdict: 'good', vitals })).toBe('unchecked');
+    expect(speedVerdictMark({ verdict: 'needs-improvement', vitals })).toBe('warning');
+    expect(speedVerdictMark({ verdict: 'poor', vitals })).toBe('error');
+    expect(speedVerdictMark({ verdict: null, vitals })).toBe('unchecked');
+    expect(speedVerdictMark(null)).toBe('unchecked');
     // INP can only lower it: a poor page stays poor, a good one with every vital measured is good.
     expect(speedVerdict({ verdict: 'poor', vitals })).toBe('Poor');
     expect(speedVerdict({ verdict: 'needs-improvement', vitals })).toBe('Needs improvement so far');

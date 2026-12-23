@@ -69,6 +69,16 @@ describe('checks view', () => {
     expect(of({ status: 'done', source: 'fallback', files: [file()], urlCount: 4, robotsRead: false, complete: false })).toEqual(['1 (tried /sitemap.xml)', '4 in what was read', 'No problems in what was read', 'robots.txt was not read whole: it may name other sitemaps.']);
     expect(of({ status: 'done', files: [file()], urlCount: 4, complete: false, omitted: 1 }).at(-1)).toBe('1 more sitemap was named and not read.');
     expect(of({ status: 'done', files: [file()], urlCount: 4, complete: false, omitted: 1_200 }).at(-1)).toBe('1,200 more sitemaps were named and not read.');
+    // Not before the end: an index may still name one of them.
+    expect(of({ status: 'running', files: [file()], urlCount: 4, complete: false, omitted: 1 }).slice(3)).toEqual(['Reading sitemaps…']);
+    // Those with no address to tell them by may be ones that were read: not "more".
+    expect(of({ status: 'done', files: [file()], urlCount: 4, complete: false, omitted: 1, unidentified: 1 }).slice(3)).toEqual(['1 sitemap declaration was skipped: it has no address frost can read, or is past the number it takes.']);
+    expect(of({ status: 'done', files: [file()], urlCount: 4, complete: false, omitted: 5, unidentified: 3 }).slice(3)).toEqual(['2 more sitemaps were named and not read.', '3 sitemap declarations were skipped: they have no address frost can read, or are past the number it takes.']);
+    // Read to its end and not valid is read; one that broke off was read in part. Its own row says what is wrong.
+    const wrong = file({ error: 'wrong-namespace' });
+    expect(of({ status: 'done', files: [wrong], urlCount: 4, listed: true, complete: false })).toEqual(['1', '4 in what was read', 'No problems in what was read']);
+    expect(of({ status: 'done', files: [file(), wrong, failed], urlCount: 8, complete: false })[0]).toBe('2 of 3');
+    for (const error of ['malformed', 'too-many-urls'] as const) expect(of({ status: 'done', files: [file({ error, entries: 2 })], urlCount: 2, listed: true, complete: false })).toEqual(['0 of 1, 1 in part', '2 in what was read', 'No problems in what was read']);
   });
 
   test('sitemap-check-is-said-as-it-shows', () => {

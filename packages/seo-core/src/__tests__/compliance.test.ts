@@ -480,6 +480,27 @@ describe('security report', () => {
     expect(runAudit(page({ titles: [], titleTotal: 0 })).compliance.security.verdict).toBe('secure');
   });
 
+  test('nosniff-cut-is-unknown', () => {
+    const row = (...headers: readonly { readonly value: string; readonly truncated?: boolean }[]) => {
+      const audit = runAudit(withOnly(...headers.map(({ value, truncated = false }) => ({ ...header('x-content-type-options', value), truncated }))));
+      return [audit.compliance.security.headers.find(({ name }) => name === 'x-content-type-options')!.state, audit.findings.some(({ ruleId }) => ruleId === 'nosniff-missing')];
+    };
+    // The first word may go on past the cut: `nosniff` be another one, and `nosn` be nosniff.
+    for (const value of ['nosniff', 'nosn', '', 'sniff']) expect(row({ value, truncated: true }), value).toEqual(['unknown', false]);
+    // Ended by a comma, or in a first value read whole, it is known.
+    expect(row({ value: 'nosniff, x', truncated: true })).toEqual(['good', false]);
+    expect(row({ value: 'sniff, nosniff', truncated: true })).toEqual(['weak', true]);
+    expect(row({ value: 'nosniff' }, { value: 'x', truncated: true })).toEqual(['good', false]);
+    expect(row({ value: 'sniff' }, { value: 'nosniff', truncated: true })).toEqual(['weak', true]);
+  });
+
+  test('csp-row-open-framing-is-weak', () => {
+    const csp = (value: string) => runAudit(withOnly(header('content-security-policy', value), header('x-frame-options', 'SAMEORIGIN'))).compliance.security.headers.find(({ name }) => name === 'content-security-policy')!;
+    expect(csp("default-src 'self'; frame-ancestors *")).toMatchObject({ state: 'weak', note: 'Restricts scripts · frame-ancestors allows framing' });
+    expect(csp("default-src 'self'; frame-ancestors 'self'").state).toBe('good');
+    expect(csp("default-src 'self'").state).toBe('good');
+  });
+
   test('security-header-rows', () => {
     const rows = (snapshot: PageSnapshot) => Object.fromEntries(runAudit(snapshot).compliance.security.headers.map((row) => [row.name, row]));
     const clean = rows(cleanSnapshot());

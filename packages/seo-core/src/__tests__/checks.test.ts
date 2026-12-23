@@ -77,12 +77,12 @@ describe('classification', () => {
     const base = 'https://example.com/robots.txt';
     const ten = Array.from({ length: 10 }, (_, i) => `https://example.com/${i}.xml`);
     // A line it cannot use takes none of the ten places.
-    expect(sitemapPlan(['ftp://example.com/a.xml', ...ten], base)).toEqual({ sources: ten, over: 0, unusable: 1 });
-    expect(sitemapPlan([...ten, 'https://example.com/last.xml', 'http://['], base)).toEqual({ sources: ten, over: 1, unusable: 1 });
+    expect(sitemapPlan(['ftp://example.com/a.xml', ...ten], base)).toEqual({ sources: ten, over: [], unusable: 1 });
+    expect(sitemapPlan([...ten, 'https://example.com/last.xml', 'http://['], base)).toEqual({ sources: ten, over: ['https://example.com/last.xml'], unusable: 1 });
     // Relative to robots.txt, once each, without the fragment.
-    expect(sitemapPlan(['/a.xml', 'https://example.com/a.xml#top', 'b.xml'], base)).toEqual({ sources: ['https://example.com/a.xml', 'https://example.com/b.xml'], over: 0, unusable: 0 });
+    expect(sitemapPlan(['/a.xml', 'https://example.com/a.xml#top', 'b.xml'], base)).toEqual({ sources: ['https://example.com/a.xml', 'https://example.com/b.xml'], over: [], unusable: 0 });
     // Longer than frost keeps of an address: not that address.
-    expect(sitemapPlan([`https://example.com/${'a'.repeat(2_048)}`], base)).toEqual({ sources: [], over: 0, unusable: 1 });
+    expect(sitemapPlan([`https://example.com/${'a'.repeat(2_048)}`], base)).toEqual({ sources: [], over: [], unusable: 1 });
   });
 
   test('head-hreflang-bounded-read', () => {

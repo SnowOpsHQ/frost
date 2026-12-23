@@ -1,6 +1,6 @@
-import { accessibilityReading, formatDuration, type AccessibilityReport, type AuditCoverage, type Finding, type SecurityHeaderRow, type SecurityReport } from '@app/seo-core';
+import { accessibilityReading, formatDuration, scriptSources, type AccessibilityReport, type AuditCoverage, type Finding, type SecurityHeaderRow, type SecurityReport } from '@app/seo-core';
 import type { ResponseSource } from '@app/specs/seo-indexability.spec';
-import { SECURITY_VERDICT_LABELS, A11Y_FAIL_MESSAGES, A11Y_IMPACTS, A11Y_PANEL_NODES, A11Y_RUN_MESSAGES, A11Y_TIMEOUT_MS, type A11yImpact, type AccessibilityRunState, type SecurityVerdict } from '@app/specs/seo-compliance.spec';
+import { SECURITY_VERDICT_LABELS, A11Y_FAIL_MESSAGES, A11Y_IMPACTS, A11Y_PANEL_NODES, A11Y_RUN_MESSAGES, A11Y_TIMEOUT_MS, type A11yImpact, type AccessibilityRunState, type SecurityHeaderName, type SecurityVerdict } from '@app/specs/seo-compliance.spec';
 import type { Tone } from './indexability-view';
 import { formatCount } from './seo-view';
 
@@ -113,24 +113,61 @@ export const STEP_FINDINGS: Readonly<Partial<Record<string, SecurityStep['id']>>
   'hsts-short-max-age': 'hsts',
 };
 
-/** The header a finding is about. */
-export const HEADER_OF_FINDING: Readonly<Partial<Record<string, string>>> = {
-  'csp-missing': 'content-security-policy',
-  'csp-unsafe-inline': 'content-security-policy',
-  'nosniff-missing': 'x-content-type-options',
-  'clickjacking-unprotected': 'x-frame-options',
-  'referrer-policy-missing': 'referrer-policy',
-  'referrer-policy-unsafe': 'referrer-policy',
-};
+/** What a finding about the headers asks to change. */
+export interface SecurityFix {
+  /** The header whose row it is under. */
+  readonly row: SecurityHeaderName;
+  /** What to change, in words; `null`: the header itself, by its label. */
+  readonly part: string | null;
+  /** It is a tag of the page, not a header. */
+  readonly tag: boolean;
+  /** There is one, to tighten; else one is to add. */
+  readonly weak: boolean;
+}
+
+type FixFacts = Pick<SecurityReport, 'headers' | 'frameAncestorsSet' | 'referrerFrom' | 'cspPolicies'>;
+
+/**
+ * What the finding of `ruleId` asks to change: the policy in effect, for the summary and for where its fix is
+ * shown alike. A header's `frame-ancestors` overrides X-Frame-Options, and a referrer meta tag its header:
+ * changing the one overridden does nothing. `null`: it is not about the headers.
+ */
+export function securityFix(ruleId: string, { headers, frameAncestorsSet, referrerFrom, cspPolicies }: FixFacts): SecurityFix | null {
+  const header = (row: SecurityHeaderName): SecurityFix => ({ row, part: null, tag: false, weak: headers.some(({ name, state, fromMeta }) => name === row && state === 'weak' && !fromMeta) });
+  switch (ruleId) {
+    case 'csp-missing':
+      return header('content-security-policy');
+    case 'csp-unsafe-inline': {
+      const scripts = cspPolicies.filter((policy) => scriptSources(policy) !== null);
+      return scripts.length > 0 && scripts.every((policy) => policy.source === 'meta')
+        ? { row: 'content-security-policy', part: 'The Content-Security-Policy meta tag', tag: true, weak: true }
+        : { ...header('content-security-policy'), weak: true };
+    }
+    case 'nosniff-missing':
+      return header('x-content-type-options');
+    case 'clickjacking-unprotected':
+      return frameAncestorsSet ? { row: 'content-security-policy', part: 'Content-Security-Policy frame-ancestors', tag: false, weak: true } : header('x-frame-options');
+    case 'referrer-policy-missing':
+      return header('referrer-policy');
+    case 'referrer-policy-unsafe':
+      return referrerFrom === 'meta' ? { row: 'referrer-policy', part: 'The referrer meta tag', tag: true, weak: true } : { ...header('referrer-policy'), weak: true };
+    default:
+      return null;
+  }
+}
 
 /** The headers block: its title, and the headers the findings ask for (`weak`: sent, but to tighten). `findings`: all of the page's security; HSTS has a check of its own. `whole`: every header was read whole. */
-export function headersToAdd(security: Pick<SecurityReport, 'headers' | 'headersKnown'>, findings: readonly Pick<Finding, 'ruleId'>[], whole = true): { readonly title: string; readonly named: readonly { readonly label: string; readonly weak: boolean }[] } {
-  const asked = new Set(findings.map((finding) => HEADER_OF_FINDING[finding.ruleId]).filter((name) => name !== undefined));
-  const named = security.headers.filter((row) => asked.has(row.name)).map((row) => ({ label: row.label, weak: row.state === 'weak' }));
+export function headersToAdd(security: FixFacts & Pick<SecurityReport, 'headersKnown'>, findings: readonly Pick<Finding, 'ruleId'>[], whole = true): { readonly title: string; readonly named: readonly { readonly label: string; readonly weak: boolean }[] } {
+  const fixes = findings.flatMap(({ ruleId }) => securityFix(ruleId, security) ?? []);
+  const asked = security.headers.flatMap((row) => fixes.filter((fix) => fix.row === row.name).map((fix) => ({ ...fix, label: fix.part ?? row.label })));
+  const named = asked.filter(({ label }, i) => asked.findIndex((one) => one.label === label) === i).map(({ label, weak }) => ({ label, weak }));
   const hsts = findings.some((finding) => STEP_FINDINGS[finding.ruleId] === 'hsts');
   const missing = named.filter((row) => !row.weak).length;
+  // Two things to change in one header are one header.
+  const weak = new Set(asked.map(({ row }) => row)).size;
+  const policies = asked.some(({ tag }) => tag);
   const title =
-    missing > 0 ? `${countLabel(missing, 'security header', 'security headers')} to add` : named.length > 0 ? `${countLabel(named.length, 'security header', 'security headers')} to tighten` : !security.headersKnown ? 'Security headers not known' : `No ${hsts ? 'other ' : ''}security header to fix${whole ? '' : ' in what frost read'}`;
+    missing > 0 ? `${countLabel(missing, 'security header', 'security headers')} to add` : named.length > 0 ? `${policies ? countLabel(weak, 'security policy', 'security policies') : countLabel(weak, 'security header', 'security headers')} to tighten` : !security.headersKnown ? 'Security headers not known' : `No ${hsts ? 'other ' : ''}security header to fix${whole ? '' : ' in what frost read'}`;
   return { title, named };
 }
 

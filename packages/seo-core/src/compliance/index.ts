@@ -142,7 +142,10 @@ function headerRows(s: PageSnapshot, f: SecurityFacts, failing: ReadonlySet<SeoR
     const fromMeta = values.length === 0;
     const shown = fromMeta ? metaValues : values;
     // Whether what was read settles these, whatever the rest says (the others' rows only say what was sent).
+    const firstToken = s.response?.headers.find((h) => h.name === 'x-content-type-options');
     const settled: Partial<Record<SecurityHeaderName, boolean>> = {
+      // Its first word decides, and one that reaches the cut may go on.
+      'x-content-type-options': firstToken !== undefined && (!firstToken.truncated || firstToken.value.includes(',')),
       'strict-transport-security': f.hsts !== null,
       'x-frame-options': f.frameAncestorsSet || f.frameOptionsProtect,
       'referrer-policy': f.referrerFrom === 'meta',
@@ -157,7 +160,7 @@ function headerRows(s: PageSnapshot, f: SecurityFacts, failing: ReadonlySet<SeoR
         const scripts = f.cspPolicies.some((policy) => scriptSources(policy) !== null);
         const note = inline ? "Allows inline scripts ('unsafe-inline')" : scripts ? 'Restricts scripts' : 'Does not restrict scripts';
         const framing = f.frameAncestors ? ' · frame-ancestors set' : f.frameAncestorsSet ? ' · frame-ancestors allows framing' : '';
-        return { ...base, values: shown, fromMeta, state: inline ? 'weak' : 'good', note: `${note}${framing}` };
+        return { ...base, values: shown, fromMeta, state: inline || (f.frameAncestorsSet && !f.frameAncestors) ? 'weak' : 'good', note: `${note}${framing}` };
       }
       case 'x-content-type-options':
         return { ...base, values: shown, state: f.nosniff ? 'good' : 'weak', note: f.nosniff ? null : 'Only nosniff has an effect.' };

@@ -17,7 +17,6 @@ import {
   VITAL_BAND_LABELS,
   VITAL_LABELS,
   VITAL_THRESHOLDS,
-  type VitalBand,
 } from '@app/specs/seo-speed.spec';
 import { CopyIcon, OpenTabIcon, ReloadIcon } from '../../icons';
 import { exportStatus } from '../../export-palette';
@@ -26,13 +25,13 @@ import { useNow } from '../../hooks/useNow';
 import { useFocusFallback } from '../../hooks/usePanelParts';
 import { useSpeed } from '../../hooks/useSpeed';
 import { formatCount, rowIds } from '../../seo-view';
-import { agoText, barWidth, largestNone, loadTimeline, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, requestWords, shownSpeed, sizeText, speedIssues, speedIssuesAnswer, speedNotes, speedVerdict, thirdPartyShare, rowWords, vitalsMeasured, waterfall, type RequestWords } from '../../speed-view';
+import { agoText, bandMark, barWidth, largestNone, loadTimeline, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, requestWords, shownSpeed, sizeText, speedIssues, speedIssuesAnswer, speedNotes, speedVerdict, speedVerdictMark, thirdPartyShare, rowWords, vitalsMeasured, waterfall, type RequestWords } from '../../speed-view';
 import type { SpeedPollState } from '../../speed-poller';
 import { auditRef, Flash, useFlash } from './actions';
 import { Issue } from './Overview';
 import { PageText } from './parts';
 import { SheetCard, SheetSection, useKept } from './SheetSection';
-import { StatusMark, type StatusMarkStatus } from '../StatusMark';
+import { StatusMark } from '../StatusMark';
 import '../../seo-page.css';
 
 // Page Speed (acceptance `seo-speed.feature.md`, Panel): the lab verdict with how many vitals it rests
@@ -101,7 +100,6 @@ export function LiveLine({ state, report, source, onResume }: { readonly state: 
   );
 }
 
-const BAND_MARK: Readonly<Record<VitalBand, StatusMarkStatus>> = { good: 'pass', 'needs-improvement': 'warning', poor: 'error' };
 const percent = (x: number): string => `${x}%`;
 
 /** A metric on its good and poor thresholds: its value, its band in words, and the scale always drawn. */
@@ -125,7 +123,7 @@ function Metric({ reading, report }: { readonly reading: VitalReading; readonly 
           </span>
         )}
         <span className="speed-metric-band">
-          <StatusMark status={reading.band ? BAND_MARK[reading.band] : 'unchecked'} />
+          <StatusMark status={bandMark(reading.band)} />
           {reading.band ? VITAL_BAND_LABELS[reading.band] : 'Not measured'}
         </span>
       </div>
@@ -432,7 +430,7 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
     <div ref={panel} className="seo-speed" data-testid="seo-speed" data-source={source ?? 'none'}>
       <section className="seo-section" data-testid="seo-speed-verdict" data-band={band ?? 'none'}>
         <div className="speed-lead">
-          <StatusMark status={band ? BAND_MARK[band] : 'unchecked'} />
+          <StatusMark status={speedVerdictMark(report)} />
           <div className="speed-lead-title">
             <h3 className="speed-title" data-testid="seo-speed-verdict-label">
               {speedVerdict(report)}

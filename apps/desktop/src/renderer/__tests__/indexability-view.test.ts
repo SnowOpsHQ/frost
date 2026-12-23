@@ -2,6 +2,8 @@
 // Acceptance: specs/seo-indexability.feature.md (Renderer helpers)
 import { describe, expect, test } from 'vitest';
 import { IDLE_SITEMAP_RUN, type SitemapRunState } from '@app/specs/seo-checks.spec';
+import { runAudit } from '@app/seo-core';
+import { cleanSnapshot } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import type { HreflangEntry, HttpReport, IndexabilityReport, Reading, RobotsAgentVerdict, RobotsReport, SeoAudit } from '@app/seo-core';
 import { formatBytes, hreflangFlags, indexPath, languagesAnswer, passedSteps, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSummary, type PathReadings } from '../indexability-view';
 
@@ -51,7 +53,7 @@ describe('indexability view helpers', () => {
     expect(robotsRuleText(agent({ allowed: false, rule: { allow: false, raw: '/private', line: 12 } }), robots())).toBe('Line 12 · Disallow: /private');
     expect(robotsRuleText(agent(), robots())).toBe('No rule matches this URL');
     expect(robotsRuleText(agent({ groupAgents: [] }), robots())).toMatch(/No group applies/);
-    expect(robotsRuleText(agent({ groupAgents: [] }), robots({ outcome: 'unavailable' }))).toMatch(/No robots.txt/);
+    expect(robotsRuleText(agent({ groupAgents: [] }), robots({ outcome: 'unavailable', status: 404 }))).toMatch(/No robots.txt/);
     expect(robotsRuleText(agent({ allowed: null, groupAgents: [] }), robots({ outcome: 'timeout' }))).toMatch(/could not be read/);
     expect(robotsGroupText(agent(), robots())).toBe('User-agent: * (fallback)');
     expect(robotsGroupText(agent({ groupAgents: ['a', 'b', 'c', 'd', 'e'], fallback: false }), robots())).toBe('User-agent: a, b, c, +2');
@@ -62,7 +64,7 @@ describe('indexability view helpers', () => {
     expect(robotsGroupText(agent({ groupAgents: [] }), robots({ truncated: true }))).toBe('No group in the part read');
     expect(robotsGroupText(agent({ allowed: null, groupAgents: [] }), robots({ outcome: 'timeout' }))).toBe('Groups not read');
     expect(robotsGroupText(agent({ allowed: null, groupAgents: [] }), robots({ outcome: 'pending' }))).toBe('Groups not read');
-    expect(robotsGroupText(agent({ groupAgents: [] }), robots({ outcome: 'unavailable' }))).toBe('No group');
+    expect(robotsGroupText(agent({ groupAgents: [] }), robots({ outcome: 'unavailable', status: 404 }))).toBe('No group');
     expect(robotsFetchText(robots({ redirects: 1 }))).toBe('Fetched · 200 · 1.3 kB · 1 redirect');
     expect(robotsFetchText(robots({ bytes: 512_000, truncated: true }))).toBe('Fetched · 200 · 512.0 kB (cut at the limit)');
     expect(robotsFetchText(robots({ outcome: 'forbidden', status: 403 }))).toBe('Access denied (no restrictions) · 403');
@@ -210,6 +212,55 @@ describe('indexability view helpers', () => {
     const others = report({ robots: robots({ agents: [agent(), agent({ agent: 'Bingbot', allowed: false }), agent({ agent: '*', allowed: false })] }), robotsMeta: [{ name: 'googlebot-news', content: 'noindex' }] });
     expect(step(others, 'robots')).toMatchObject({ title: 'Crawling allowed for Googlebot', note: 'robots.txt stops Bingbot and other crawlers', tone: 'warn' });
     expect(step(others, 'indexing')).toMatchObject({ title: 'Indexing allowed for Google', note: 'noindex for googlebot-news', tone: 'warn' });
+  });
+
+  test('index-path-reads-noindex-as-the-audit-does', () => {
+    // Every name a header or tag may have, against the audit's own verdict and findings.
+    const audit = (headers: readonly string[], metas: readonly string[] = []) => {
+      const clean = cleanSnapshot();
+      return runAudit({
+        ...clean,
+        metaRobots: metas.map((name) => ({ name, content: 'noindex' })) as never,
+        metaRobotsTotal: metas.length,
+        response: { ...clean.response!, headers: [...clean.response!.headers, ...headers.map((value) => ({ name: 'x-robots-tag' as const, value }))] },
+      });
+    };
+    const says = (...args: Parameters<typeof audit>) => {
+      const { indexability, findings } = audit(...args);
+      const { title, value, note, tone } = step(indexability, 'indexing');
+      expect(tone === 'error', `${args.join()}: blocked`).toBe(indexability.verdict === 'not-indexable');
+      expect(tone === 'warn', `${args.join()}: another crawler`).toBe(findings.some(({ ruleId }) => /noindex-other-bot$/.test(ruleId)));
+      return [title, value, note];
+    };
+    // In a header `robots` is a crawler's name, and not every crawler.
+    expect(says(['robots: noindex'])).toEqual(['Indexing allowed', 'noindex for others', 'No robots meta tag, and the X-Robots-Tag header’s noindex is for a crawler named robots']);
+    expect(says(['robots: noindex', 'otherbot: none'])[2]).toBe('No robots meta tag, and the X-Robots-Tag header’s noindex is for crawlers named robots and otherbot');
+    expect(says(['noindex'])[0]).toBe('Indexing blocked');
+    expect(says(['googlebot: noindex'])[0]).toBe('Indexing blocked');
+    expect(says([], ['robots'])[0]).toBe('Indexing blocked');
+    expect(says(['robots: noindex'], ['googlebot'])[2]).toBe('Asked for by the robots meta tag');
+    for (const name of ['bingbot', 'googlebot-news']) {
+      expect(says([`${name}: noindex`])).toEqual(['Indexing allowed for Google', 'noindex for others', `noindex for ${name}`]);
+      expect(says([], [name])).toEqual(['Indexing allowed for Google', 'noindex for others', `noindex for ${name}`]);
+    }
+    expect(says(['robots: noindex', 'bingbot: noindex'])[2]).toBe('noindex for bingbot and robots');
+    // Beside what was not read it is still said.
+    const part = step(audit(['robots: noindex']).indexability, 'indexing', { ...READ, xRobots: PART });
+    expect(part).toMatchObject({ title: 'Indexing not fully known', value: 'noindex for others', tone: 'muted' });
+  });
+
+  test('index-path-robots-refused-is-not-none', () => {
+    const at = (outcome: RobotsReport['outcome'], status: number | null) => step(report({ robots: robots({ outcome, status, agents: [agent({ groupAgents: [] })] }) }), 'sitemap').note;
+    // Crawlers may fetch the page; which sitemaps the file names is not known.
+    for (const [outcome, status] of [['forbidden', 403], ['forbidden', 401], ['private-redirect', 302], ['too-many-redirects', 301], ['unavailable', 400], ['timeout', null]] as const) {
+      expect(at(outcome, status), outcome).toBe('robots.txt could not be read, so frost does not know which sitemaps it names. The check tries /sitemap.xml and follows sitemap indexes.');
+    }
+    expect(step(report({ robots: robots({ outcome: 'forbidden', status: 403, agents: [agent({ groupAgents: [] })] }) }), 'robots')).toMatchObject({ title: 'Crawling allowed', tone: 'ok' });
+    for (const status of [404, 410]) expect(at('unavailable', status)).toBe('No sitemap is declared, so the check tries /sitemap.xml and follows sitemap indexes.');
+    // The crawlers' evidence keeps the two apart too.
+    const refused = robots({ outcome: 'forbidden', status: 403 });
+    expect(robotsRuleText(agent({ groupAgents: [] }), refused)).toBe('No robots.txt read: crawlers treat it as none, so everything may be crawled');
+    expect(robotsGroupText(agent({ groupAgents: [] }), refused)).toBe('Groups not read');
   });
 
   test('index-path-google-asked-again', () => {

@@ -1,9 +1,8 @@
 import { gunzipSync } from 'node:zlib';
 import { SaxesParser, type SaxesTagNS } from 'saxes';
-import { alternateHead, decodeRobotsBytes, lastmodIssue, matchRobots, parseLinkHeader, parseRobotsTxt, reciprocityOf, robotsPathOf, sitemapPlan, type ReturnLink } from '@app/seo-core';
+import { alternateHead, decodeRobotsBytes, lastmodIssue, matchRobots, parseLinkHeader, parseRobotsTxt, reciprocityOf, robotsFileState, robotsPathOf, sitemapPlan, type ReturnLink } from '@app/seo-core';
 import { HREFLANG_CHECK_LIMITS, LINK_ROBOTS_AGENT, SITEMAP_LIMITS, SITEMAP_NAMESPACE, type SitemapErrorKind } from '@app/specs/seo-checks.spec';
 import { ChecksJobSchema, type HreflangJob, type RobotsJob, type SitemapJob } from '@app/specs/seo-checks.schema';
-import { ROBOTS_ALLOW_ALL_OUTCOMES } from '@app/specs/seo-indexability.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { RobotsFetchSchema } from '@app/specs/seo-snapshot.spec';
 
@@ -47,7 +46,9 @@ export interface RobotsParse {
   readonly sitemaps: readonly string[];
   /** Its `Sitemap:` lines that are not among them: past `SITEMAP_LIMITS.maxSources`, or with no address frost can read. */
   readonly omitted: number;
-  /** Every line it has was read: `false` when it could not be fetched (`ROBOTS_UNKNOWN_OUTCOMES`) or was cut. */
+  /** Those of `omitted` that have an address. */
+  readonly skipped: readonly string[];
+  /** Every line it has was read, or it is not there (`robotsFileState`): `false` when it could not be fetched, was refused or was cut. */
   readonly whole: boolean;
 }
 
@@ -244,13 +245,10 @@ export function parseAlternate(job: HreflangJob): HreflangParse {
   return { status: answer.status, returnLangs: answer.returnLangs.slice(0, HREFLANG_CHECK_LIMITS.maxAlternates) };
 }
 
-/** The outcomes that say there is no robots.txt, so no `Sitemap:` line either. */
-const ALLOW_ALL: ReadonlySet<string> = new Set(ROBOTS_ALLOW_ALL_OUTCOMES);
-
 /** Which job URLs robots.txt blocks for `LINK_ROBOTS_AGENT`, and its sitemaps (`RobotsJob`). Only a fetched file (`ok`) blocks anything. */
 export function parseRobots(job: RobotsJob): RobotsParse {
   const fetched = RobotsFetchSchema.safeParse(job.robots);
-  if (!fetched.success || fetched.data.outcome !== 'ok') return { blocked: job.urls.map(() => false), sitemaps: [], omitted: 0, whole: fetched.success && ALLOW_ALL.has(fetched.data.outcome) };
+  if (!fetched.success || fetched.data.outcome !== 'ok') return { blocked: job.urls.map(() => false), sitemaps: [], omitted: 0, skipped: [], whole: fetched.success && robotsFileState(fetched.data) === 'absent' };
   const file = parseRobotsTxt(decodeRobotsBytes(fetched.data.body));
   const base = fetched.data.finalUrl ?? fetched.data.url;
   const blocked = job.urls.map((url) => {
@@ -261,7 +259,7 @@ export function parseRobots(job: RobotsJob): RobotsParse {
     }
   });
   const { sources, over, unusable } = sitemapPlan(file.sitemaps.map((sitemap) => sitemap.raw), base);
-  return { blocked, sitemaps: [...sources], omitted: over + unusable + (file.sitemapTotal - file.sitemaps.length), whole: !fetched.data.truncated };
+  return { blocked, sitemaps: [...sources], omitted: over.length + unusable + (file.sitemapTotal - file.sitemaps.length), skipped: over, whole: robotsFileState(fetched.data) === 'full' };
 }
 
 /** Validates and runs one checks job; never throws. */

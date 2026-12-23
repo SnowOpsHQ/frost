@@ -14,9 +14,11 @@ import {
   VITAL_THRESHOLDS,
   WAYLAND_HINT,
   WAYLAND_PAINT_NOTE,
+  type VitalBand,
   type VitalMetric,
 } from '@app/specs/seo-speed.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import type { StatusMarkStatus } from './components/StatusMark';
 import { formatCount } from './seo-view';
 
 // Pure helpers behind the Speed panel (spec `seo-speed.spec.ts`; acceptance `seo-speed.feature.md`,
@@ -61,6 +63,16 @@ export function speedVerdict(summary: Pick<SpeedSummary, 'verdict' | 'vitals'> |
   if (summary.verdict === null) return 'Not enough data yet';
   const { measured, total } = vitalsMeasured(summary.vitals);
   return `${VITAL_BAND_LABELS[summary.verdict]}${measured < total && summary.verdict !== 'poor' ? ' so far' : ''}`;
+}
+
+const BAND_MARK = { good: 'pass', 'needs-improvement': 'warning', poor: 'error' } as const satisfies Readonly<Record<VitalBand, StatusMarkStatus>>;
+export const bandMark = (band: VitalBand | null): StatusMarkStatus => (band === null ? 'unchecked' : BAND_MARK[band]);
+
+/** The verdict's mark: a check only of every Core Web Vital; one that is not good is already so. */
+export function speedVerdictMark(summary: Pick<SpeedSummary, 'verdict' | 'vitals'> | null): StatusMarkStatus {
+  if (summary === null) return 'unchecked';
+  const { measured, total } = vitalsMeasured(summary.vitals);
+  return summary.verdict === 'good' && measured < total ? 'unchecked' : bandMark(summary.verdict);
 }
 
 export interface LoadMoment {

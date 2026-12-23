@@ -289,15 +289,17 @@ export function createChecks(options: ChecksOptions): Checks {
     const robots = await robotsOf(entry.key);
     if (!live()) return;
     let sources: string[] = [];
-    // Sitemaps the site names that this run does not read, and whether its robots.txt was read whole.
-    let omitted = 0;
+    // Sitemaps the site names that this run has not read: by address (an index may name one again), and those known by none. And whether its robots.txt was read whole.
+    const leftOut = new Set<string>();
+    let unidentified = 0;
     let robotsRead = false;
     if (robots) {
       const answer = await analyse({ kind: 'robots', robots, urls: [] });
       if (!live()) return;
       if (answer.ok && answer.kind === 'robots') {
         sources = answer.robots.sitemaps.slice(0, sitemapLimits.maxSources);
-        omitted = answer.robots.omitted + answer.robots.sitemaps.length - sources.length;
+        for (const url of [...answer.robots.sitemaps.slice(sources.length), ...answer.robots.skipped]) leftOut.add(url);
+        unidentified = answer.robots.omitted - answer.robots.skipped.length;
         robotsRead = answer.robots.whole;
       }
     }
@@ -308,23 +310,26 @@ export function createChecks(options: ChecksOptions): Checks {
     const lastmod = { invalid: 0, future: 0, samples: [] as string[] };
     let urlCount = 0;
     let listed: boolean | null = null;
-    // Every sitemap found was read whole: else a page not found in them is not known to be missing.
-    let complete = robotsRead && omitted === 0;
+    // Every sitemap reached was read whole.
+    let whole = robotsRead;
     let downloaded = 0;
     const addError = (url: string, kind: SitemapErrorKind): void => {
-      if (kind !== 'not-found') complete = false;
+      if (kind !== 'not-found') whole = false;
       if (errors.length < sitemapLimits.maxErrors) errors.push({ url: url.slice(0, SNAPSHOT_LIMITS.maxUrlChars), kind });
+      else if (!files.some((file) => file.url === url)) leftOut.add(url);
     };
     const publish = (): void => {
+      // Else a page not found in them is not known to be missing.
+      const complete = whole && leftOut.size === 0 && unidentified === 0;
       const shownListed = listed === true ? true : complete ? listed : null;
-      entry.sitemaps = { ...entry.sitemaps, source, files: [...files], urlCount, listed: shownListed, complete, omitted, robotsRead, lastmod: { ...lastmod, samples: [...lastmod.samples] }, errors: [...errors] };
+      entry.sitemaps = { ...entry.sitemaps, source, files: [...files], urlCount, listed: shownListed, complete, omitted: leftOut.size + unidentified, unidentified, robotsRead, lastmod: { ...lastmod, samples: [...lastmod.samples] }, errors: [...errors] };
       push(false);
     };
     publish();
     // Stopped or cancelled with files unread: what was read is not every sitemap. `abort` fires before
     // `stop` re-scores, so the audit sees the incomplete state. (Every early `return` below follows an abort.)
     const onAbort = (): void => {
-      complete = false;
+      whole = false;
       if (entries.get(entry.tabId) === entry) publish();
     };
     signal.addEventListener('abort', onAbort, { once: true });
@@ -336,6 +341,7 @@ export function createChecks(options: ChecksOptions): Checks {
       const { url, depth } = queue.shift()!;
       if (urlCount >= sitemapLimits.maxUrls) {
         addError(url, 'too-many-urls');
+        for (const next of queue) leftOut.add(next.url);
         publish();
         break;
       }
@@ -378,11 +384,11 @@ export function createChecks(options: ChecksOptions): Checks {
           lastmod.invalid += read.lastmodInvalid;
           lastmod.future += read.lastmodFuture;
           for (const sample of read.lastmodSamples) if (lastmod.samples.length < sitemapLimits.maxSamples) lastmod.samples.push(sample);
-          if (read.omitted > 0) complete = false;
-          omitted += read.omitted;
+          unidentified += read.omitted;
           for (const child of read.children) {
             if (seen.has(child)) continue;
             seen.add(child);
+            leftOut.delete(child);
             if (depth + 1 > sitemapLimits.maxDepth) addError(child, 'too-deep');
             else if (files.length + 1 + queue.length >= sitemapLimits.maxFiles) addError(child, 'too-many-files');
             else queue.push({ url: child, depth: depth + 1 });

@@ -124,14 +124,18 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
      Inspection, Google's verdict, named as Google's.
   A step's mark is a check, a warning, an error, or an empty ring for what is not known or not checked. A
   solid line joins the steps while every one so far passes; it is dashed from the first that does not. A
-  step's words follow the audit's own reading (`NOINDEX_VERDICT_NAMES`: another crawler's noindex does
-  not block Googlebot) and never claim what was not seen (`auditCoverage`: each step names the inputs it
+  step's words follow the audit's own reading (`noindexOf`, which the rules and the path share: another crawler's noindex does
+  not block Googlebot, and a header's `robots: noindex` is addressed to a crawler of that name, not to every one; a header's
+  noindex for a crawler frost does not judge is said, and is no warning: `index-path-reads-noindex-as-the-audit-does`) and never claim what was not seen (`auditCoverage`: each step names the inputs it
   reads): without the response's headers, or with a robots meta tag not read, indexing is "not fully
   known", also when another crawler's noindex was found; a noindex that was seen blocks indexing however much was not,
   but the last word of a tag that was cut may go on, so it is none. A header sent and not kept is "Sent, but not read",
   not "Not sent", and the response's evidence names the headers read in part; a page from the back/forward cache has
   "Redirects not seen"; with no canonical link and the Link header not read whole, a canonical is "Not
-  known", not "None"; robots.txt that could not be read is not one without a Sitemap line. "Canonical is
+  known", not "None"; robots.txt that could not be read is not one without a Sitemap line:
+  whether crawlers may fetch the page and whether the file's sitemaps are known are two questions (`robotsFileState`). One that
+  answers 403, redirects too often or to a private address stops no crawler, and may name sitemaps all the same; only one that is
+  not there (404, 410) names none (`index-path-robots-refused-is-not-none`). "Canonical is
   this page" needs an address that parses and equals the page's (`CanonicalReport.self`; neither may have
   been cut): one that is no address says so. The verdict's own mark is a check only when all of it was read.
   Under the card: Google's view, the ranked issues of the `indexing`, `indexability` and `hreflang`

@@ -98,7 +98,11 @@ Each line maps to one named test.
   that allow inline scripts, the `max-age`). Under mixed
   content, its list. Then the headers: "4 security headers to add" with their names, "Advisory" when no
   finding there is an error or warning; with none to fix it says so of the headers under this list only
-  ("No other security header to fix" while HSTS, on its own check, is to fix), and never of unread ones (HSTS among them); "All 6" opens every header frost reads (present / weak / missing /
+  ("No other security header to fix" while HSTS, on its own check, is to fix), and never of unread ones (HSTS among them).
+  What it names is the policy in effect (`securityFix`), there and where the fix is shown: with a header's `frame-ancestors`
+  that lets any site frame the page it is Content-Security-Policy, never the X-Frame-Options it overrides (nor adding one);
+  with a referrer meta tag in effect that tag, not the header under it; with a meta policy that alone allows inline scripts that
+  one (`security-fix-names-the-policy-in-effect`); "All 6" opens every header frost reads (present / weak / missing /
   unknown / not applicable, the values as text and frost's reading of them), with the fix for each one a
   finding is about. Then the accessibility card, one row at rest: its state in words ("Not run" until
   the check ran; never a claim of compliance), the run button ("Run check for accessibility", its visible
@@ -127,7 +131,8 @@ Each line maps to one named test.
 
 ## Headers
 - HSTS parses max-age (quoted too), includeSubDomains, preload; duplicates or a bad max-age make it ignored → `hsts-parser`
-- nosniff is the first token → `frame-options-and-nosniff`
+- nosniff is the first token → `frame-options-and-nosniff`. A first value that was cut before a comma may go on: its row is unknown, never "Present" or "Weak", even when what was kept is `nosniff` → `nosniff-cut-is-unknown`
+- A Content-Security-Policy whose `frame-ancestors` lets any site frame the page is weak, as the finding under it says → `csp-row-open-framing-is-weak`
 - X-Frame-Options by the HTML Standard: one DENY / SAMEORIGIN blocks; several distinct values block if one is DENY, SAMEORIGIN or ALLOWALL; ALLOWALL alone and unknown values allow → `frame-options-html-algorithm`
 - An enforced `frame-ancestors` (a header policy's) overrides X-Frame-Options even when its sources allow framing: with `frame-ancestors *` and `X-Frame-Options: DENY` the page is unprotected (`clickjacking-unprotected` fails), the XFO is not counted, and its row says it is overridden by CSP frame-ancestors; a meta policy's `frame-ancestors` overrides nothing → `frame-ancestors-overrides-frame-options`
 - The referrer policy is the last known header token, a meta tag (legacy values too) wins → `referrer-policy-reading`

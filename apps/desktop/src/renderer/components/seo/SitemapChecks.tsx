@@ -31,10 +31,10 @@ function StartStop({ running, done, start, stop, label, Icon, testId }: { readon
 }
 
 /** What a check began and came to, said once each. */
-function Said({ status, text }: { readonly status: string; readonly text: string }) {
+function Said({ run, text }: { readonly run: Pick<SitemapRunState, 'status' | 'startedAt'>; readonly text: string }) {
   return (
     <span className="visually-hidden" role="status">
-      {useSaid(status, text)}
+      {useSaid(`${run.status} ${run.startedAt}`, text)}
     </span>
   );
 }
@@ -49,7 +49,7 @@ export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly r
       <div className="seo-panel-tools">
         <StartStop running={running} done={checked} start={() => void checksActions.checkSitemaps(tab.id)} stop={() => void checksActions.stop(tab.id, 'sitemaps')} label="Check sitemaps" Icon={SitemapIcon} testId="seo-sitemap-checks" />
       </div>
-      <Said status={run.status} text={sitemapRunSaid(run)} />
+      <Said run={run} text={sitemapRunSaid(run)} />
       {checked ? (
         <>
           <dl className="seo-rows">
@@ -131,7 +131,7 @@ export function HreflangChecks({ tab, run, whole }: { readonly tab: TabState; re
       <div className="seo-panel-tools">
         <StartStop running={running} done={checked} start={() => void checksActions.checkHreflang(tab.id)} stop={() => void checksActions.stop(tab.id, 'hreflang')} label="Check return links" Icon={GlobeIcon} testId="seo-hreflang-checks" />
       </div>
-      <Said status={run.status} text={line ?? ''} />
+      <Said run={run} text={line ?? ''} />
       {line === null ? null : (
         <p className="seo-checks-summary" data-testid="seo-hreflang-check-line">
           {line}

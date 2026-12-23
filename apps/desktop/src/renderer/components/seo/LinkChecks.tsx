@@ -48,7 +48,7 @@ export function LinkChecks({ tab, run, unchecked, findings, earlier, brokenOnly,
   const checked = run.status !== 'idle';
   const noneBroken = counts.broken === 0 && !brokenOnly;
   const Icon = running ? StopIcon : LinksIcon;
-  const said = useSaid(run.status, linkRunSaid(run));
+  const said = useSaid(`${run.status} ${run.startedAt}`, linkRunSaid(run));
   return (
     <section className="seo-section links-check" data-testid="seo-link-checks" data-status={run.status}>
       <div className="links-check-bar">

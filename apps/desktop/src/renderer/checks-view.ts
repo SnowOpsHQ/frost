@@ -128,7 +128,10 @@ export interface SitemapFacts {
 export function sitemapFacts(run: SitemapRunState): SitemapFacts {
   const running = run.status === 'running';
   const whole = run.status === 'done' && run.complete;
-  const read = run.files.filter((file) => file.error === null).length;
+  // Read to its end, valid or not: its own row says which. One that broke off, or in which the budget ended, was read in part.
+  const read = run.files.filter((file) => file.error === null || file.error === 'wrong-namespace').length;
+  const part = run.files.filter((file) => file.error !== null && file.error !== 'wrong-namespace' && file.entries > 0).length;
+  const known = run.omitted - run.unidentified;
   const tried = run.files.length;
   const nothing = read === 0 && run.urlCount === 0;
   const scope = whole ? '' : running ? ' so far' : ' in what was read';
@@ -138,10 +141,12 @@ export function sitemapFacts(run: SitemapRunState): SitemapFacts {
   const notes = [
     running ? 'Reading sitemaps…' : run.status === 'stopped' && !run.complete ? 'Stopped before every sitemap was read.' : (RUN_ENDS[run.status] ?? ''),
     run.source !== null && !run.robotsRead ? 'robots.txt was not read whole: it may name other sitemaps.' : '',
-    run.omitted > 0 ? `${formatCount(run.omitted)} more ${run.omitted === 1 ? 'sitemap was' : 'sitemaps were'} named and not read.` : '',
+    // While it runs an index may still name one of them.
+    known > 0 && !running ? `${formatCount(known)} more ${known === 1 ? 'sitemap was' : 'sitemaps were'} named and not read.` : '',
+    run.unidentified > 0 ? `${formatCount(run.unidentified)} sitemap ${run.unidentified === 1 ? 'declaration was skipped: it has' : 'declarations were skipped: they have'} no address frost can read, or ${run.unidentified === 1 ? 'is' : 'are'} past the number it takes.` : '',
   ];
   return {
-    files: tried === 0 ? (running ? 'None yet' : 'None') : `${formatCount(read)}${read === tried ? '' : ` of ${formatCount(tried)}`}${running ? ' so far' : ''}${looked}`,
+    files: tried === 0 ? (running ? 'None yet' : 'None') : `${formatCount(read)}${read === tried ? '' : ` of ${formatCount(tried)}`}${part > 0 ? `, ${formatCount(part)} in part` : ''}${running ? ' so far' : ''}${looked}`,
     urls: nothing ? unread : `${formatCount(run.urlCount)}${scope}`,
     lastmod: invalid + future > 0 ? `${formatCount(invalid)} not valid, ${formatCount(future)} in the future${scope && `,${scope}`}` : nothing ? unread : `No problems${scope}`,
     notes: notes.filter((note) => note !== ''),

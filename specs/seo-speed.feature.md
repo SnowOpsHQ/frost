@@ -143,7 +143,7 @@ many visits on many devices), which can be very different. The panel says so und
   runtime packages (react, react-dom, scheduler, @trpc/client, @trpc/server, zod, drizzle-orm). A test
   fails when the committed copy is stale (`pnpm --filter @app/desktop notices` rewrites it).
 - **Panel** (surface polish 7). First the verdict: "so far" while a Core Web Vital that could still lower
-  it has no value, "Lab data", "2 of 3 vitals measured since the page loaded", Re-measure, and Live / At
+  it has no value, with an empty mark then and not a check (`speed-verdict-so-far-has-no-check`), "Lab data", "2 of 3 vitals measured since the page loaded", Re-measure, and Live / At
   audit time with the live line. Then each Core Web Vital on its own scale: the value and its band in
   words, the good, needs-improvement and poor zones with both thresholds written under them, a marker at
   the value. One without a value says "Not measured" and why, on an empty dashed scale. The lab-data
