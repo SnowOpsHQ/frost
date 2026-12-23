@@ -45,6 +45,15 @@ export const FLOATING_IDLE_MS = 60_000;
  */
 export const FLOATING_GEOMETRY = { width: 348, minWidth: 280, inset: 8, cardTop: 56, findHeight: 420, minRoom: 240, radius: 12, startHeight: 44 } as const;
 
+/**
+ * How long the view waits to be uncovered: for the focus it is to get back when what covered it closes, and to open
+ * Find once the chrome has cleared the page. After that neither happens, so focus is never taken from what came since.
+ */
+export const FLOATING_UNCOVER_MS = 1_000;
+
+/** Find is kept this far from the match it makes way for. */
+export const FLOATING_MATCH_GAP = 4;
+
 /** The longest content height the view may report; main clamps to the room there is anyway. */
 export const FLOATING_MAX_MEASURED_HEIGHT = 10_000;
 
@@ -69,9 +78,11 @@ const between = (value: number, min: number, max: number): number => Math.max(mi
 /**
  * Where the view goes. Its content has one say, the height it needs; the place, the width and the most it may
  * take are main's. With Find open the view is Find's, at the page's top right corner, and a permission request
- * is asked in it, under the field; alone, the request hangs under the Address Bar.
+ * is asked in it, under the field; alone, the request hangs under the Address Bar. `match`: what of the active match
+ * is in view, in the window. Only Find makes way for it (`clearOf`), and never with a request in it: where a match
+ * is, is the page's to say, and the page has no say in where the answers are.
  */
-export function floatingBounds(shows: { readonly find: boolean; readonly prompt: boolean }, wanted: number, layout: FloatingLayout): FloatingRect {
+export function floatingBounds(shows: { readonly find: boolean; readonly prompt: boolean }, wanted: number, layout: FloatingLayout, match: FloatingRect | null = null): FloatingRect {
   const { width: full, minWidth, inset, cardTop, findHeight, minRoom } = FLOATING_GEOMETRY;
   const [windowWidth, windowHeight] = layout.window;
   const { page } = layout;
@@ -84,7 +95,32 @@ export function floatingBounds(shows: { readonly find: boolean; readonly prompt:
   const toWindow = Math.max(1, windowHeight - y - inset);
   // A request is never held to the page's height: its answers have to be in view.
   const room = shows.prompt ? toWindow : Math.min(findHeight, toWindow, Math.max(minRoom, page.height - 2 * inset));
-  return { x, y, width, height: Math.round(between(wanted, 1, room)) };
+  const normal = { x, y, width, height: Math.round(between(wanted, 1, room)) };
+  return shows.find && !shows.prompt && match !== null ? clearOf(match, normal, layout) : normal;
+}
+
+/**
+ * Find's place off `match`: its own when they don't meet; else the first of the page's other corners where all of it
+ * is clear (the other top one first: its field stays where it is as its list grows); else, in a page too small for
+ * that, the corner with the most room above or below the match, and Find scrolls inside. Where nothing is clear, its own.
+ */
+function clearOf(match: FloatingRect, normal: FloatingRect, { window: [windowWidth, windowHeight], page }: FloatingLayout): FloatingRect {
+  const { inset, startHeight } = FLOATING_GEOMETRY;
+  const { y: top, width, height } = normal;
+  const [above, below] = [match.y - FLOATING_MATCH_GAP, match.y + match.height + FLOATING_MATCH_GAP];
+  const across = (x: number): boolean => x < match.x + match.width + FLOATING_MATCH_GAP && match.x - FLOATING_MATCH_GAP < x + width;
+  if (!across(normal.x) || top >= below || top + height <= above) return normal;
+  const left = Math.round(between(page.x + inset, 0, Math.max(0, windowWidth - width)));
+  const bottom = Math.floor(Math.min(page.y + page.height, windowHeight) - inset);
+  const corners = [
+    { x: normal.x, room: above - top, atTop: true },
+    { x: left, room: across(left) ? above - top : height, atTop: true },
+    { x: normal.x, room: bottom - Math.max(below, top), atTop: false },
+    { x: left, room: bottom - (across(left) ? Math.max(below, top) : top), atTop: false },
+  ].map((corner) => ({ ...corner, room: Math.min(height, Math.floor(corner.room)) }));
+  const best = corners.reduce((most, corner) => (corner.room > most.room ? corner : most));
+  if (best.room < Math.min(startHeight, height)) return normal;
+  return { x: best.x, y: best.atTop ? top : bottom - best.room, width, height: best.room };
 }
 
 /** The keyboard way out of the view: back to the Address Bar, or on to the page. */

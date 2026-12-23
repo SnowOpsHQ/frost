@@ -63,7 +63,8 @@ export function FindPanel({ find, asking, input }: { readonly find: FloatingFind
   }, [find.focusSeq]);
 
   const search = (next: string, nextCase: boolean) => void floatingActions.search(tabId, next, nextCase);
-  const none = find.matches === 0;
+  // Before Chromium has counted (or after the page moved on) there may be some: a step finds out.
+  const none = find.text === '' || (find.counted && find.matches === 0);
   const step = (forward: boolean) => {
     if (!none) void floatingActions.step(tabId, forward);
   };

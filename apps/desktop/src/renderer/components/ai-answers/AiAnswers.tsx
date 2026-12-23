@@ -14,6 +14,7 @@ import { actions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { closeScreenshotEditor, onScreenshotEditorOpened } from '../../screenshot-editor';
 import { askSettingsToClose, onSettingsOpened } from '../../settings-open';
+import { onUncoverAsked } from '../../uncover';
 import { closeProjects, onProjectsOpened } from '../changes/projects-sheet';
 import { closeCrawl, onCrawlOpened } from '../crawl/crawl-sheet';
 import { HelpSheetFrame, type HelpSheetProps } from '../ShortcutsView';
@@ -449,6 +450,7 @@ function OpenAiAnswers({ tab, historySeq, onOpen, request }: SheetProps & Pick<R
   }, [request, load, show]);
   // Another sheet opening closes this one.
   useEffect(() => onSettingsOpened(closeAiAnswers), []);
+  useEffect(() => onUncoverAsked(closeAiAnswers), []);
   useEffect(() => onScreenshotEditorOpened(closeAiAnswers), []);
   useEffect(() => onProjectsOpened(closeAiAnswers), []);
   useEffect(() => onCrawlOpened(closeAiAnswers), []);

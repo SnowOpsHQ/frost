@@ -32,8 +32,10 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
 
 ### Matches in their sentences
 - For each search and step main runs the **reader** (`main/browser/find-reader.ts`) in the tab's main frame, in the
-  isolated world `FIND_WORLD_ID`, in the same tick right before `findInPage`: Chromium handles the two in order, so
-  both see the same document. Nothing is read before the user has typed something, in any tab, on any partition;
+  isolated world `FIND_WORLD_ID`, and sends `findInPage` once it has answered, or after `FIND_READ_LEAD_MS`: sent together, the find
+  can scroll the page before the reader has seen it, and the two no longer agree on a place. So
+  both see the same document. A search that the next key replaces is never sent; every step is, in order
+  (`find-waits-for-its-reading`). Nothing is read before the user has typed something, in any tab, on any partition;
   what is read is kept in memory with that tab's bar, is dropped when the next answer replaces it, the text is
   emptied, the bar closes, the document goes or the tab does, and is never stored, logged or sent.
 - **What it matches** is what Chromium counts: the rendered text of the flat tree in order (open shadow roots,
@@ -45,8 +47,9 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   field is `null`: counted, its words never read out (`FIND_IN_FIELD`; a password field isn't searched).
   (`reader-quotes-in-order`, `reader-folds-like-chromium`, `reader-skips-hidden-text`, `reader-never-quotes-fields`)
 - **Bounded:** `FIND_READ_BUDGET_MS` in the page, `FIND_READ_MAX_CHARS`, `FIND_READ_MAX` matches with words,
-  `FIND_READ_TIMEOUT_MS` in main, and a strict schema on what comes back (another process's words). Over a bound, no
-  list. (`reader-is-bounded`, `reading-is-validated`)
+  `FIND_READ_TIMEOUT_MS` in main, and a strict schema on what comes back (another process's words). A field's lines and a
+  list box's options count like any text, and the time is looked at within them. Over a bound, no
+  list. (`reader-is-bounded`, `reader-stops-in-the-middle`, `reading-is-validated`)
 - **It agrees with Chromium or says less.** The list is shown only when the reader counted the same number of matches as
   `found-in-page` and the active match is at the same place (`selectionArea` against its rectangle, scaled by the
   zoom, `FIND_RECT_TOLERANCE_PX`). Chromium may say where the match is before or after the page scrolled to it, so on
@@ -62,12 +65,20 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   bidi-isolated. (`find-panel-lists-sentences`)
 - **Clicking a sentence goes to that match** (`floating.goTo`): main steps Chromium's find the shorter way round to it
   and the count follows. The input names the reading its list came from; if the text, the document or the reading has
-  changed since, nothing happens. (`go-to-steps-to-the-match`, `go-to-refuses-a-stale-reading`)
+  changed since, or the active match is not one of the list's, nothing happens: a click is never more than `FIND_LIST_MAX`
+  steps, whatever the page's process answers. (`go-to-steps-to-the-match`, `go-to-refuses-a-stale-reading`, `go-to-is-a-few-steps-at-most`)
+- **Find makes way for the active match** (`floating-view.feature.md`): its place is `selectionArea`, or, where the page had to
+  scroll to it (the reader says whether it was on screen, `seen`), one more reading's; not known, Find stays
+  where it is. (`match-under-the-bar-is-uncovered`, `reader-says-if-the-match-is-on-screen`)
 - **The note** under the list says whether the words are in this document's title, meta description and headings
-  (`findPlacesNote`), from the same reading, never from an audit or another page. (`find-places-note`)
+  (`findPlacesNote`), from the same reading, never from an audit or another page. A heading is what is drawn as one: text
+  slotted into a component's `h2` is in it. Only the first `FIND_PLACE_MAX_CHARS` of a title or description are looked at; if the words
+  aren't there and there is more, that is not known, and the note says nothing of it. (`reader-says-where-else-the-words-are`,
+  `find-says-nothing-of-what-it-does-not-know`)
 - **After an in-page (SPA) navigation** to another address (a plain `#fragment` is a place in the same page; `#/` and
   `#!` are routes) the list and note are taken away and the bar says `FIND_PAGE_MOVED` until the
-  next search or step. An answer to an older search is dropped. (`quotes-go-when-the-page-moves`)
+  next search or step. An answer to an older search is dropped, and no count is shown until that search or step is answered:
+  the old one was the last route's. (`quotes-go-when-the-page-moves`, `no-count-for-a-page-that-moved`, `find-says-no-count-before-there-is-one`)
 - Not covered: a page changed by script with no navigation keeps the list of the last search until the next step; a
   click steps as many matches as that list says, and the count and list that come back say where it landed.
 

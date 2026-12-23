@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoAuditResponse } from '@app/seo-core';
 import { AGENT_HEADER_WORDS, AGENT_PANEL_TITLE, AGENT_POLISH_TEST_IDS, AGENT_VIEW_TITLES, agentViewBack, agentViewHasComposer, type AgentView } from '@app/specs/agent-panel.spec';
+import type { FloatingRect } from '@app/specs/floating-view.spec';
 import { pageRefOf } from '@app/specs/page-ref.spec';
 import { agentActions } from '../../agent-actions';
 import { agentPaletteSources, onAgentPanelRequest, setPaletteSkills } from '../../agent-palette';
@@ -53,7 +54,7 @@ function escapeIsUsed(event: KeyboardEvent<HTMLElement>): boolean {
   return event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || (target instanceof HTMLInputElement && target.type === 'search' && target.value !== '') || event.currentTarget.querySelector('select:open, [aria-haspopup][aria-expanded="true"]') !== null;
 }
 
-export function AgentPanel({ tab, tabs, agent, audit, requested = false }: { readonly tab: TabState | undefined; /** A site's permission request is on screen. */ readonly requested?: boolean; readonly tabs: readonly TabState[]; readonly agent: AgentPanelControl; /** The SEO Sheet's audit of `tab`, for the empty chat. */ readonly audit?: SeoAuditResponse | null }) {
+export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { readonly tab: TabState | undefined; /** Where main has the floating view, over the window. */ readonly floatingAt?: FloatingRect | null; readonly tabs: readonly TabState[]; readonly agent: AgentPanelControl; /** The SEO Sheet's audit of `tab`, for the empty chat. */ readonly audit?: SeoAuditResponse | null }) {
   const { state, open, setOpen, show, focusAfter, toggleRef: toggle } = agent;
   const [view, setView] = useState<AgentView>('chat');
   const aside = useRef<HTMLElement>(null);
@@ -251,7 +252,7 @@ export function AgentPanel({ tab, tabs, agent, audit, requested = false }: { rea
             </div>
             {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. It stands
                 on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
-            {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} requested={requested} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
+            {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} floatingAt={floatingAt} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
             <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
               <ChatgptComposerBar setup={state.setup} />
               <AgentComposer

@@ -25,6 +25,7 @@ import { closesForFullscreen, columnContentHeight, paletteFits } from '../palett
 import { paletteSections, rankActions, relatedActions, type RankedAction } from '../palette/match';
 import { pushRecent, readRecents, writeRecents } from '../palette/recents';
 import { focusFell, pageFocus } from '../page-focus';
+import { onUncoverAsked } from '../uncover';
 import { paletteRegistry, registerPaletteActions, type PaletteAction, type PaletteConfirm, type PaletteContext, type PalettePreview, type PanelJump } from '../palette/registry';
 import { isolatedTooltip } from '../seo-view';
 import { exportPaletteSources } from '../export-palette';
@@ -404,6 +405,10 @@ export function CommandPalette({
 
   // A click in Overview always came from chrome, even if the last shortcut came from a page.
   useSeqChange(quickOpen, () => openPalette(false));
+  const latestClose = useRef(close);
+  latestClose.current = close;
+  // Find in page opens in the page's place, and has the focus.
+  useEffect(() => onUncoverAsked(() => latestClose.current(false)), []);
   // Main's request (Mod+K, the menu): open, or close if open.
   useSeqChange(state?.commandPalette.seq, () => (openRef.current ? close(true) : openPalette()));
 

@@ -44,7 +44,7 @@ const { FloatingView } = await import('../FloatingView');
 
 const ID = '0f8b2f63-3b7e-4b0e-9d43-7f1f0d6f2a11';
 const prompt = (over: Partial<FloatingPrompt> = {}): FloatingPrompt => ({ id: ID, origin: 'http://kitchen.example', topLevelOrigin: null, permission: 'notifications', insecure: true, blockLasts: 'until-cleared', mayAskAgain: true, ...over });
-const find = (over: Partial<FloatingFind> = {}): FloatingFind => ({ tabId: 1, text: 'tea', matchCase: false, matches: 3, active: 1, focusSeq: 1, quotes: 'shown', reading: 7, list: null, places: null, ...over });
+const find = (over: Partial<FloatingFind> = {}): FloatingFind => ({ tabId: 1, text: 'tea', matchCase: false, matches: 3, active: 1, counted: true, focusSeq: 1, quotes: 'shown', reading: 7, list: null, places: null, ...over });
 let version = 0;
 const state = (over: Partial<FloatingState>): FloatingState => {
   const { prompt: asked = null, find: open = null } = over;
@@ -130,6 +130,7 @@ describe('the card', () => {
 
   // What a deliberate press is: `__tests__/deliberate-press.test.ts`. Here, that the card asks it.
   test('allow-waits-until-it-is-armed', async () => {
+    expect(PROMPT_ARMING_DELAY_MS).toBe(750);
     await show({ prompt: prompt(), placement: 4 });
     await wait(PROMPT_ARMING_DELAY_MS - 1);
     expect(get('permission-allow').getAttribute('aria-disabled')).toBe('true');
@@ -230,6 +231,31 @@ describe('the card', () => {
     expect(get('permission-prompt').dataset.armed).toBe('false');
     await wait(1);
     expect(get('permission-prompt').dataset.armed).toBe('true');
+  });
+
+  test('allow-waits-again-when-the-window-is-back', async () => {
+    await show({ prompt: prompt() });
+    await settle();
+    const armed = () => get('permission-prompt').dataset.armed;
+    const back = () => act(() => void window.dispatchEvent(new Event('focus')));
+    back();
+    expect(armed()).toBe('false');
+    // Back again half way: a whole wait from then.
+    await wait(PROMPT_ARMING_DELAY_MS / 2);
+    back();
+    await wait(PROMPT_ARMING_DELAY_MS - 1);
+    expect(armed()).toBe('false');
+    await wait(1);
+    expect(armed()).toBe('true');
+  });
+
+  test('a-card-that-went-leaves-no-timer', async () => {
+    await show({});
+    const before = vi.getTimerCount();
+    await show({ prompt: prompt() });
+    expect(vi.getTimerCount()).toBeGreaterThan(before);
+    await show({});
+    expect(vi.getTimerCount()).toBe(before);
   });
 
   test('allow-rearms-on-a-new-placement', async () => {
@@ -374,6 +400,27 @@ describe('the find panel', () => {
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
+  });
+
+  test('find-says-no-count-before-there-is-one', async () => {
+    // Not "No results" (nobody counted), and a step still goes: it finds out.
+    await show({ find: find({ counted: false, matches: 0, active: 0, quotes: 'moved' }) });
+    expect(get('find-count').textContent).toBe('');
+    expect(get('find-count').dataset.empty).toBe('false');
+    expect(get('find-next').getAttribute('aria-disabled')).toBe('false');
+    act(() => get('find-next').click());
+    expect(sent.calls).toContainEqual(['step', 1, true]);
+    // Counted, and there are none.
+    await show({ find: find({ matches: 0, active: 0, quotes: 'none' }) });
+    expect(get('find-count').textContent).toBe('No results');
+    expect(get('find-next').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  test('find-says-nothing-of-what-it-does-not-know', async () => {
+    await show({ find: find({ places: { title: null, description: null, headings: true } }) });
+    expect(get('find-note').textContent).toBe('In the headings.');
+    await show({ find: find({ places: { title: false, description: null, headings: false } }) });
+    expect(get('find-note').textContent).toBe('Not in the title or headings.');
   });
 
   test('find-steps-keep-the-focus', async () => {

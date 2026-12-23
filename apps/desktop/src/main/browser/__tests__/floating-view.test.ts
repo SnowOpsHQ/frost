@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { BrowserStateSchema } from '@app/specs/browser.spec';
 import { FloatingStateSchema } from '@app/specs/floating-view.schema';
-import { FLOATING_GEOMETRY, FLOATING_IDLE_MS, FLOATING_MAX_MEASURED_HEIGHT, floatingBounds, type FloatingRect } from '@app/specs/floating-view.spec';
+import { FLOATING_GEOMETRY, FLOATING_IDLE_MS, FLOATING_MAX_MEASURED_HEIGHT, FLOATING_UNCOVER_MS, floatingBounds, type FloatingRect } from '@app/specs/floating-view.spec';
 import { PROMPT_ARMING_DELAY_MS, type PermissionDecision } from '@app/specs/permissions.spec';
 import { commit, FakeHostWindow, FakeTabContents, FakeTabView } from '../../../test/controller-fakes';
 import { fakeEvent } from '../../../test/electron-fake';
@@ -144,6 +144,33 @@ describe('place', () => {
     expect(floatingBounds({ find: true, prompt: false }, 44, { ...layout, page: { ...PAGE, width: 100 } })).toMatchObject({ width: minWidth });
   });
 
+  test('find-goes-where-the-match-is-not', () => {
+    const layout = { window: [1280, 800] as const, page: PAGE, addressX: 420 };
+    const find = { find: true, prompt: false };
+    const normal = floatingBounds(find, 300, layout);
+    const meets = (a: FloatingRect, b: FloatingRect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    // Clear of it, or none known: the normal place, wherever the match is.
+    for (const match of [null, { x: 310, y: 120, width: 60, height: 18 }, { x: 900, y: 600, width: 60, height: 18 }]) expect(floatingBounds(find, 300, layout, match)).toEqual(normal);
+    // Under it: the other top corner, as high as before.
+    const under = { x: 900, y: 120, width: 60, height: 18 };
+    expect(floatingBounds(find, 300, layout, under)).toEqual({ ...normal, x: PAGE.x + inset });
+    // A line right across the top: a lower corner.
+    const across = { x: 310, y: 120, width: 680, height: 18 };
+    expect(floatingBounds(find, 300, layout, across)).toEqual({ ...normal, y: PAGE.y + PAGE.height - inset - 300 });
+    // A narrow, short page: it gives way in height, its field still whole, and stays inside the page.
+    const small = { ...layout, page: { x: 300, y: 100, width: 320, height: 200 } };
+    for (const y of [104, 180, 270]) {
+      const match = { x: 320, y, width: 200, height: 18 };
+      const rect = floatingBounds(find, 300, small, match);
+      expect(meets(rect, match), JSON.stringify(rect)).toBe(false);
+      expect(rect.height).toBeGreaterThanOrEqual(FLOATING_GEOMETRY.startHeight);
+      expect(rect.y).toBeGreaterThanOrEqual(100);
+    }
+    // Nowhere without it (a match as large as the page): the normal place. A request's answers never move for it.
+    expect(floatingBounds(find, 300, layout, PAGE)).toEqual(normal);
+    expect(floatingBounds({ find: true, prompt: true }, 300, layout, under)).toEqual(floatingBounds({ find: true, prompt: true }, 300, layout));
+  });
+
   test('request-hangs-under-the-address-bar', () => {
     const layout = { window: [1280, 800] as const, page: PAGE, addressX: 420 };
     expect(floatingBounds({ find: false, prompt: true }, 220, layout)).toEqual({ x: 420, y: cardTop, width: WIDTH, height: 220 });
@@ -244,6 +271,24 @@ describe('life', () => {
     expect(inWindow()).toBe(false);
     draw();
     expect(inWindow()).toBe(true);
+  });
+
+  test('chrome-is-told-where-it-is', () => {
+    open('https://a.test/');
+    const at = () => controller.getState().floatingAt;
+    expect(at()).toBeNull();
+    ask('https://a.test');
+    expect(at()).toBeNull();
+    draw(210);
+    expect(at()).toEqual(boundsNow());
+    // Each change is a new state, or the chrome would go by an old place.
+    for (const change of [() => draw(260), () => controller.setPageBounds({ ...PAGE, addressX: 380 }), () => controller.setPageBounds({ ...PAGE, covered: true })]) {
+      const { version } = controller.getState();
+      change();
+      expect(controller.getState().version).toBeGreaterThan(version);
+      expect(at()).toEqual(inWindow() ? boundsNow() : null);
+    }
+    expect(BrowserStateSchema.parse(controller.getState())).toEqual(controller.getState());
   });
 
   test('measure-is-clamped', () => {
@@ -412,6 +457,9 @@ describe('allow', () => {
       ['the page goes fullscreen and back', () => (page.contents.emit('enter-html-full-screen'), page.contents.emit('leave-html-full-screen'))],
       ['another tab and back', () => (controller.newTab(), controller.activateTab(other()))],
       ['the keyboard enters', () => controller.enterFloating!('start')],
+      // (The press that reaches Allow while the page had the focus is one: it comes after this.)
+      ['the view gets the focus', () => floats.at(-1)!.contents.takeFocus()],
+      ['the view loses the focus', () => floats.at(-1)!.contents.emit('blur')],
     ];
     for (const [name, change] of changes) {
       draw();
@@ -604,6 +652,128 @@ describe('focus', () => {
     draw();
     controller.setPageBounds({ ...PAGE, covered: true });
     expect(chrome.focused).toBe(true);
+  });
+
+  const COVERED = { ...PAGE, height: 0, covered: true };
+  const press = (key: string) => FocusContents.all.find((contents) => contents.focused)!.emit('before-input-event', { preventDefault: vi.fn() }, { type: 'keyDown', key, code: `Key${key.toUpperCase()}`, control: true, meta: false, shift: false, alt: false });
+
+  test('focus-comes-back-to-the-view', () => {
+    const page = open('https://a.test/');
+    const covers: [string, () => void][] = [
+      ['the palette', () => press('k')],
+      ['History', () => controller.showHistory()],
+      // Settings and the Help sheets: their own requests focus the chrome.
+      ['another sheet', () => chrome.takeFocus()],
+    ];
+    for (const [name, cover] of covers)
+      for (const first of ['asked', 'uncovered']) {
+        press('f');
+        draw();
+        cover();
+        controller.setPageBounds(COVERED);
+        expect(chrome.focused, name).toBe(true);
+        if (name === 'the palette') expect(controller.getState().commandPalette.returnFocus).toBe('page');
+        if (first === 'asked') {
+          expect(controller.focusPage(), name).toBe(true);
+          expect(floats[0]!.contents.focused, `${name}: not while it is away`).toBe(false);
+          controller.setPageBounds(PAGE);
+        } else {
+          controller.setPageBounds(PAGE);
+          expect(floats[0]!.contents.focused, `${name}: not unless asked`).toBe(false);
+          expect(controller.focusPage(), name).toBe(true);
+        }
+        expect(floats[0]!.contents.focused, `${name}, ${first} first`).toBe(true);
+        // Closed now, it still gives focus back to where it was before all this.
+        controller.floating.closeFind(activeId());
+        expect(page.contents.focused, `${name}, then closed`).toBe(true);
+      }
+    // A request the user had gone into.
+    ask('https://a.test');
+    draw();
+    controller.enterFloating!('start');
+    press('k');
+    controller.setPageBounds(COVERED);
+    controller.focusPage();
+    controller.setPageBounds(PAGE);
+    expect(floats[0]!.contents.focused).toBe(true);
+  });
+
+  test('focus-comes-back-to-the-page-when-it-was-there', () => {
+    const page = open('https://a.test/');
+    press('f');
+    draw();
+    const back = () => {
+      controller.setPageBounds(COVERED);
+      controller.focusPage();
+      controller.setPageBounds(PAGE);
+    };
+    // The user went on to the page, and opened the palette there.
+    page.contents.takeFocus();
+    press('k');
+    back();
+    expect(page.contents.focused).toBe(true);
+    // From the view, but what had the focus in it has gone: Find with its document.
+    press('f');
+    press('k');
+    controller.setPageBounds(COVERED);
+    commit(page.contents, 'https://a.test/next', 'Next');
+    controller.focusPage();
+    controller.setPageBounds(PAGE);
+    expect(page.contents.focused).toBe(true);
+    // Asked for, and then the user (or main) went elsewhere, or it stayed covered: not taken later.
+    for (const meanwhile of [() => controller.focusAddressBar(), () => wait(FLOATING_UNCOVER_MS + 1)]) {
+      press('f');
+      draw();
+      press('k');
+      controller.setPageBounds(COVERED);
+      controller.focusPage();
+      meanwhile();
+      controller.setPageBounds(PAGE);
+      expect(floats[0]!.contents.focused).toBe(false);
+      page.contents.takeFocus();
+    }
+  });
+
+  test('find-shortcut-clears-the-page-first', () => {
+    const page = open('https://a.test/');
+    const asks = () => controller.getState().clearPageSeq ?? 0;
+    for (const open of [false, true]) {
+      if (open) {
+        press('f');
+        draw();
+      }
+      press('k');
+      controller.setPageBounds(COVERED);
+      const before = asks();
+      press('f');
+      // The chrome is asked to put away what covers the page; nothing opens under it.
+      expect(asks()).toBe(before + 1);
+      expect(state().find !== null).toBe(open);
+      expect(chrome.focused).toBe(true);
+      controller.setPageBounds(PAGE);
+      expect(state().find).not.toBeNull();
+      expect(inWindow()).toBe(true);
+      expect(floats[0]!.contents.focused).toBe(true);
+      controller.floating.closeFind(activeId());
+      expect(page.contents.focused).toBe(true);
+    }
+    // What covers it stays (a sign-in waits there), or the user went to another tab: no Find later.
+    for (const meanwhile of [() => wait(FLOATING_UNCOVER_MS + 1), () => void open('https://b.test/')]) {
+      controller.showHistory();
+      controller.setPageBounds(COVERED);
+      chrome.takeFocus();
+      press('f');
+      meanwhile();
+      controller.setPageBounds(PAGE);
+      expect(state().find).toBeNull();
+    }
+    // A tab without a page has nothing to search: what covers it is left alone.
+    controller.newTab();
+    controller.setPageBounds(COVERED);
+    chrome.takeFocus();
+    const before = asks();
+    press('f');
+    expect(asks()).toBe(before);
   });
 
   test('palette-find-goes-back-to-the-page', () => {

@@ -54,7 +54,7 @@ export const COMMAND_PALETTE_MENU_LABEL = 'Command Palette…' as const;
 
 /**
  * Where keyboard focus was when the palette was asked for (`BrowserState.commandPalette.returnFocus`):
- * `page` when the active tab's page had it, else `chrome`. Closing the palette without running a
+ * `page` when the active tab's page, or the floating view over it, had it, else `chrome`. Closing the palette without running a
  * command that moves focus itself puts it back there: `page` through `browser.focusPage`, `chrome`
  * on the element that had it.
  */

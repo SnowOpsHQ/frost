@@ -146,8 +146,9 @@ named test.
   held key's repeats and a double click's second click began before this request came, and answer nothing, in Find's
   bar too (a held Esc doesn't answer a request and then close Find).
 - **Known limit:** a page's own popup (an open `<select>`, a picture-in-picture window) is a window of the system's. It can
-  lie over the card where neither the card nor main can see it, and go away just before a press. (So it can over the
-  Agent Panel's request; before this card, over the old bar.)
+  lie over the card where neither the card nor main can see it, and go away just before a press. While it is open the page
+  has the focus, so that press brings the focus to the card and only starts the wait again. What is left is a popup
+  that opens while the card already has the focus. (So it can over the Agent Panel's request; before this card, over the old bar.)
 
 ## Decisions (`apps/desktop/src/main/browser/__tests__/permissions.test.ts`, "decisions")
 - **Scenario: promptable-permissions-prompt** — `classifyPermissionRequest(permission, details)`
@@ -297,8 +298,8 @@ named test.
   origin, the top-level host for an embedded requester (else `null`), and
   `PERMISSION_PROMPT_ACTIONS` by kind (`media` → camera, microphone, or both).
 - **Scenario: prompt-notes-say-what-is-stored** — `answerNotes`'s three for each `blockLasts` / `mayAskAgain`.
-- **Scenario: prompt-buttons-arm-after-delay**, **prompt-disarms-while-covered** (`prompt-arming.test.ts`, fake
-  timers) — the timer the Agent Panel's approval card also uses.
+- The wait and the press are the Agent Panel's (`agent-panel.feature.md`): **press-traces**, **press-delay**, **press-scripts**
+  (`deliberate-press.test.ts`). That the card asks them: the scenarios below.
 
 ### The card (`apps/desktop/src/renderer/floating/__tests__/floating-page.test.ts`, "the card")
 - **Scenario: card-shows-the-request** — the question, hosts, "Not secure" only for http, three answers with their
@@ -312,6 +313,9 @@ named test.
   pointer let go off the button. An assistive technology's click counts. (Every trace: `deliberate-press.test.ts`.)
 - **Scenario: allow-waits-while-the-view-is-hidden** — the wait starts once the page is visible.
 - **Scenario: allow-refused-by-main-can-be-given-again** — main answers `false`: the card waits again, with its focus.
+- **Scenario: allow-waits-again-when-the-window-is-back** — the window's focus ends an armed Allow and a wait half over: a whole
+  one from then.
+- **Scenario: a-card-that-went-leaves-no-timer**.
 - **Scenario: allow-rearms-on-a-new-placement** — a state with another `placement` or request disarms at once, ends the
   press going on, and waits its whole delay.
 - **Scenario: block-not-now-and-esc-always-work** — at once, before arming, and while an Allow is on its way.

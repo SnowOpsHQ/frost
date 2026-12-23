@@ -37,6 +37,7 @@ import { actions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { closeScreenshotEditor, onScreenshotEditorOpened } from '../../screenshot-editor';
 import { askSettingsToClose, onSettingsOpened } from '../../settings-open';
+import { onUncoverAsked } from '../../uncover';
 import { closeProjects, onProjectsOpened } from '../changes/projects-sheet';
 import { HelpSheetFrame, type HelpSheetProps } from '../ShortcutsView';
 import { crawlActions } from './crawl-actions';
@@ -386,6 +387,7 @@ export function CrawlSheet({ tab, historySeq, onOpen }: HelpSheetProps & { reado
   }, [said, view]);
   // Another sheet opening closes this one.
   useEffect(() => onSettingsOpened(closeCrawl), []);
+  useEffect(() => onUncoverAsked(closeCrawl), []);
   useEffect(() => onScreenshotEditorOpened(closeCrawl), []);
   useEffect(() => onProjectsOpened(closeCrawl), []);
   useSeqChange(historySeq, closeCrawl);

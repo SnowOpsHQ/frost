@@ -18,8 +18,11 @@ export const FindSentenceSchema = z.strictObject({
 });
 export type FindSentence = z.infer<typeof FindSentenceSchema>;
 
-/** Whether the words are in the page's title, meta description and headings (all read from this document). */
-export const FindPlacesSchema = z.strictObject({ title: z.boolean(), description: z.boolean(), headings: z.boolean() });
+/**
+ * Whether the words are in the page's title, meta description and headings (all read from this document); `null`: not
+ * known (not in the first `FIND_PLACE_MAX_CHARS` of a longer one).
+ */
+export const FindPlacesSchema = z.strictObject({ title: z.boolean().nullable(), description: z.boolean().nullable(), headings: z.boolean() });
 export type FindPlaces = z.infer<typeof FindPlacesSchema>;
 
 /**
@@ -27,9 +30,11 @@ export type FindPlaces = z.infer<typeof FindPlacesSchema>;
  * `quotes`: `none` (no text, or no match), `pending` (an answer or a reading is still out; `list` may still be the
  * last one), `shown` (`list` agrees with Chromium's answer), `unavailable` (it can't be shown to agree) or `moved`
  * (the page changed its address since). `reading` names the reading `list` came from: `floating.goTo` echoes it.
- * A `null` row is a match in a form field: counted, never quoted.
+ * A `null` row is a match in a form field: counted, never quoted. `counted`: `matches` and `active` are Chromium's answer for
+ * this page and are shown; not before its first one, nor once the page has moved on, until it is searched again.
  */
 export const FloatingFindSchema = FindStateSchema.extend({
+  counted: z.boolean(),
   quotes: z.enum(['none', 'pending', 'shown', 'unavailable', 'moved']),
   reading: z.int().nonnegative(),
   list: z.strictObject({ from: z.int().positive(), rows: z.array(FindSentenceSchema.nullable()).min(1).max(FIND_LIST_MAX) }).nullable(),

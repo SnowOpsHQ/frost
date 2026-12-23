@@ -108,7 +108,8 @@ named test.
   `command-palette` on every platform, like every `RESERVED_TAB_SHORTCUTS` entry.
 - **Scenario: palette-shortcut-is-reserved** — Mod+K from the chrome's and a tab's
   `before-input-event` is consumed (key-down and key-up), bumps `commandPalette.seq` once per press,
-  focuses the chrome, and records `returnFocus`: `page` when the tab's page had focus, else `chrome`.
+  focuses the chrome, and records `returnFocus`: `page` when the tab's page or the floating view had focus
+  (`browser.focusPage` gives it back to either: `floating-view.feature.md`, Focus), else `chrome`.
 - **Scenario: palette-shortcut-ignores-auto-repeat** — an auto-repeated Mod+K key-down
   (`isAutoRepeat`) is consumed and changes nothing.
 - **Scenario: open-tool-builds-from-the-table-and-the-active-tab** — `openTool(id)` opens

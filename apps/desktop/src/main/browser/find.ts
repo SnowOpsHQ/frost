@@ -1,5 +1,6 @@
-import { FIND_LIST_MAX, FIND_RECT_TOLERANCE_PX, FIND_SETTLE_MS, FIND_TEXT_MAX_CHARS } from '@app/specs/browser-polish.spec';
+import { FIND_LIST_MAX, FIND_READ_LEAD_MS, FIND_RECT_TOLERANCE_PX, FIND_SETTLE_MS, FIND_TEXT_MAX_CHARS } from '@app/specs/browser-polish.spec';
 import type { FloatingFind } from '@app/specs/floating-view.schema';
+import type { FloatingRect } from '@app/specs/floating-view.spec';
 import { runFindReader, type FindReading } from './find-reader';
 import type { Tab, TabView } from './tab-model';
 
@@ -9,8 +10,9 @@ import type { Tab, TabView } from './tab-model';
 // runs `webContents.findInPage` itself; the text comes from the floating view over `floating.search`
 // and is never written into the page. Only Electron *types* are imported.
 //
-// The sentences (Matches in their sentences): before each find or step, in the same tick, the reader
-// (`find-reader.ts`) runs in the page. Chromium handles the two in order, so they see one document, and
+// The sentences (Matches in their sentences): before each find or step the reader (`find-reader.ts`) runs in the page,
+// and the find goes once it has answered (or after `FIND_READ_LEAD_MS`). Sent together, the find often scrolled the
+// page before the reader ran. So they see one document, and
 // `settle` compares them: the list is shown only when the counts agree and the active match is in the
 // same place. (Where Chromium has scrolled to it before it says where, the page is read once more.) Everything read lives in the tab's `Entry` and goes with it.
 
@@ -27,6 +29,10 @@ export interface TabFinds {
   /** The floating view's `find` for `tab`: its open bar, else `null`. */
   state(tab: Tab | undefined): FloatingFind | null;
   isOpen(tab: Tab | undefined): boolean;
+  /** Whether the tab shows a page to search. */
+  canOpen(tab: Tab): boolean;
+  /** Where the active match is in the page's view (px), as far as is known; the bar makes way for it. */
+  matchAt(tab: Tab): FloatingRect | null;
   /**
    * Opens the tab's bar (or asks the chrome to focus it again: `focusSeq`); text kept from an earlier
    * bar is found again. `false` (nothing opened) for a tab that shows no page.
@@ -56,6 +62,10 @@ interface Entry {
   matchCase: boolean;
   matches: number;
   active: number;
+  /** Chromium has counted this page's matches (`matches`, `active`). */
+  counted: boolean;
+  /** Where the active match was last known to be, in the page's view (px). */
+  at: FloatingRect | null;
   focusSeq: number;
   /** The id `findInPage` answered for the latest request (`-1`: none); only its answers count. */
   request: number;
@@ -77,6 +87,8 @@ interface Entry {
   /** The search and count `list` and `places` were read for (`searchOf`). */
   readFor: string;
   settling: ReturnType<typeof setTimeout> | undefined;
+  /** The find that waits for its reading: `go` sends it now. */
+  waiting: { go(): void; readonly timer: ReturnType<typeof setTimeout> } | null;
 }
 
 /** What `found-in-page` reports (Electron's `Result`). */
@@ -94,11 +106,19 @@ function routeOf(contents: TabContents): string {
   return /^[/!]/.test(fragment) ? `${page}#${fragment}` : page;
 }
 
+/** Chromium's `selectionArea`, if it is one. */
+function rectOf(area: unknown): FloatingRect | null {
+  if (typeof area !== 'object' || area === null) return null;
+  const { x, y, width, height } = area as Record<string, unknown>;
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof width !== 'number' || typeof height !== 'number') return null;
+  return { x, y, width, height };
+}
+
 /** Whether Chromium's active match is where the reader found it (`selectionArea` by the zoom, whole px). */
 function samePlace(area: unknown, match: FindReading['matches'][number], zoom: number): boolean {
-  if (typeof area !== 'object' || area === null) return false;
-  const { x, y, width, height } = area as Record<string, unknown>;
-  if (typeof x !== 'number' || typeof y !== 'number' || typeof width !== 'number' || typeof height !== 'number') return false;
+  const said = rectOf(area);
+  if (!said) return false;
+  const { x, y, width, height } = said;
   const [left, top, wide, high] = match.rect.map((side) => side * zoom) as [number, number, number, number];
   const near = (a: number, b: number): boolean => Math.abs(a - b) <= FIND_RECT_TOLERANCE_PX;
   // A field has no range to measure: its match lies in its box.
@@ -122,7 +142,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
   const entryOf = (tab: Tab): Entry => {
     let entry = entries.get(tab);
     if (!entry) {
-      entry = { open: false, text: '', matchCase: false, matches: 0, active: 0, focusSeq: 0, request: -1, reading: 0, read: null, again: false, answer: null, route: '', quotes: 'none', list: null, listed: 0, places: null, readFor: '', settling: undefined };
+      entry = { open: false, text: '', matchCase: false, matches: 0, active: 0, counted: false, at: null, focusSeq: 0, request: -1, reading: 0, read: null, again: false, answer: null, route: '', quotes: 'none', list: null, listed: 0, places: null, readFor: '', settling: undefined, waiting: null };
       entries.set(tab, entry);
     }
     return entry;
@@ -134,6 +154,21 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
     } catch {
       // The page is going.
     }
+  };
+
+  const dropWaiting = (entry: Entry): void => {
+    clearTimeout(entry.waiting?.timer);
+    entry.waiting = null;
+  };
+
+  /** No match, and no answer to come: not of this page, or not any more. */
+  const forgetCount = (entry: Entry): void => {
+    dropWaiting(entry);
+    entry.request = -1;
+    entry.matches = 0;
+    entry.active = 0;
+    entry.counted = false;
+    entry.at = null;
   };
 
   /** Forgets everything read from the page. */
@@ -149,14 +184,28 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
     entry.places = null;
   };
 
-  /** Reads the page for the entry's text, and settles; an answer for an earlier search or step is dropped. */
-  const readPage = (tab: Tab, entry: Entry, contents: TabContents, around: number): void => {
+  /** Reads the page for the entry's text, and settles; an answer for an earlier search or step is dropped. Then `then`. */
+  const readPage = (tab: Tab, entry: Entry, contents: TabContents, around: number, then?: () => void): void => {
     const { reading } = entry;
     entry.read = undefined;
     void runFindReader(contents, { text: entry.text, matchCase: entry.matchCase, around }).then((read) => {
       if (entry.reading !== reading) return;
       entry.read = read;
+      then?.();
       settle(tab, entry);
+    });
+  };
+
+  /** Reads the page again for the place of the active match alone, now that it has scrolled to it. */
+  const locate = (tab: Tab, entry: Entry, contents: TabContents): void => {
+    const { reading, active, matches } = entry;
+    void runFindReader(contents, { text: entry.text, matchCase: entry.matchCase, around: active }).then((read) => {
+      if (entry.reading !== reading || entry.active !== active || entry.matches !== matches || ctx.pageContents(tab) !== contents) return;
+      const match = read?.total === matches ? read.matches[active - read.from] : undefined;
+      const zoom = contents.getZoomFactor();
+      const [x, y, width, height] = (match?.rect ?? []).map((side) => side * zoom);
+      entry.at = x === undefined || y === undefined || width === undefined || height === undefined ? null : { x, y, width, height };
+      ctx.changed();
     });
   };
 
@@ -175,7 +224,11 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
       entry.listed = list ? entry.reading : 0;
       entry.places = places;
       entry.readFor = searchOf(entry);
+      // Where the match is, unless the page had yet to scroll to it: then it is looked for once more.
+      const seen = quotes !== 'shown' || entry.again || read?.seen === entry.active;
+      if (seen) entry.at = entry.matches === 0 ? null : rectOf(answer.selectionArea);
       ctx.changed();
+      if (!seen && contents) locate(tab, entry, contents);
     };
     if (agrees && read.total === 0) return finish('none', null, read.places);
     if (agrees && match && contents && samePlace(answer.selectionArea, match, contents.getZoomFactor())) {
@@ -201,9 +254,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
   const run = (tab: Tab, entry: Entry, options: { readonly findNext: boolean; readonly forward: boolean }, around: number): void => {
     const contents = ctx.pageContents(tab);
     const clear = (): void => {
-      entry.request = -1;
-      entry.matches = 0;
-      entry.active = 0;
+      forgetCount(entry);
       forgetRead(entry);
     };
     if (entry.text === '' || !contents) {
@@ -218,22 +269,32 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
     entry.answer = null;
     entry.route = routeOf(contents);
     entry.quotes = 'pending';
-    // First the reading, then the find, in one tick: the page does them in this order (it scrolls only after).
-    readPage(tab, entry, contents, around);
-    try {
-      entry.request = contents.findInPage(entry.text, { ...options, matchCase: entry.matchCase });
-    } catch {
-      clear();
-    }
+    // A search that a new one replaces needn't go; a step goes on from the one before it.
+    if (options.findNext) dropWaiting(entry);
+    else entry.waiting?.go();
+    // (An answer to the last one isn't this one's.)
+    entry.request = -1;
+    const go = (): void => {
+      dropWaiting(entry);
+      try {
+        entry.request = contents.findInPage(entry.text, { ...options, matchCase: entry.matchCase });
+      } catch {
+        clear();
+        ctx.changed();
+      }
+    };
+    const waiting = { go, timer: setTimeout(go, FIND_READ_LEAD_MS) };
+    entry.waiting = waiting;
+    readPage(tab, entry, contents, around, () => {
+      if (entry.waiting === waiting) go();
+    });
   };
 
   const shut = (tab: Tab): boolean => {
     const entry = entries.get(tab);
     if (!entry?.open) return false;
     entry.open = false;
-    entry.matches = 0;
-    entry.active = 0;
-    entry.request = -1;
+    forgetCount(entry);
     forgetRead(entry);
     return true;
   };
@@ -242,10 +303,14 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
     state(tab) {
       const entry = tab ? entries.get(tab) : undefined;
       if (!tab || !entry?.open) return null;
-      return { tabId: tab.id, text: entry.text, matchCase: entry.matchCase, matches: entry.matches, active: entry.active, focusSeq: entry.focusSeq, quotes: entry.quotes, reading: entry.listed, list: entry.list, places: entry.places };
+      return { tabId: tab.id, text: entry.text, matchCase: entry.matchCase, matches: entry.matches, active: entry.active, counted: entry.counted, focusSeq: entry.focusSeq, quotes: entry.quotes, reading: entry.listed, list: entry.list, places: entry.places };
     },
 
     isOpen: (tab) => tab !== undefined && entries.get(tab)?.open === true,
+
+    canOpen: (tab) => ctx.pageContents(tab) !== null,
+
+    matchAt: (tab) => entries.get(tab)?.at ?? null,
 
     open(tab) {
       if (!ctx.pageContents(tab)) return false;
@@ -275,18 +340,23 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
       if (!entry?.open || entry.text === '' || !ctx.pageContents(tab)) return false;
       run(tab, entry, { findNext: false, forward }, entry.active + (forward ? 1 : -1));
       ctx.changed();
-      return entry.request >= 0;
+      return true;
     },
 
     goTo(tab, reading, ordinal) {
       const entry = entries.get(tab);
       const contents = ctx.pageContents(tab);
       if (!entry?.open || !contents || entry.quotes !== 'shown' || !entry.list || entry.listed !== reading) return false;
-      if (ordinal < entry.list.from || ordinal >= entry.list.from + entry.list.rows.length) return false;
+      // From one row to another: the counts are the page's process's word, and say how many finds a click is.
+      const { from, rows } = entry.list;
+      const listed = (match: number): boolean => match >= from && match < from + rows.length;
+      if (!listed(ordinal) || !listed(entry.active)) return false;
       const ahead = (ordinal - entry.active + entry.matches) % entry.matches;
       const forward = ahead <= entry.matches - ahead;
       // Already there: once round, or on and back, so the page scrolls to it again.
       const moves = ahead === 0 ? (entry.matches === 1 ? [true] : [true, false]) : Array.from({ length: forward ? ahead : entry.matches - ahead }, () => forward);
+      if (moves.length > FIND_LIST_MAX) return false;
+      entry.waiting?.go();
       try {
         for (const move of moves.slice(0, -1)) contents.findInPage(entry.text, { findNext: false, forward: move, matchCase: entry.matchCase });
       } catch {
@@ -312,6 +382,8 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
       const entry = entries.get(tab);
       const contents = ctx.pageContents(tab);
       if (!entry?.open || entry.text === '' || !contents || entry.quotes === 'moved' || routeOf(contents) === entry.route) return;
+      // An answer still to come was counted in what was there before.
+      forgetCount(entry);
       forgetRead(entry, 'moved');
       ctx.changed();
     },
@@ -332,6 +404,9 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
         const same = matches === entry.matches && active === entry.active;
         entry.matches = matches;
         entry.active = active;
+        const first = !entry.counted;
+        entry.counted = true;
+        if (matches === 0) entry.at = null;
         settle(tab, entry);
         // Not settled yet, and what is on screen was read for another search or count: it doesn't stand under this one.
         const outdated = (entry.list !== null || entry.places !== null) && entry.readFor !== searchOf(entry);
@@ -341,7 +416,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
           entry.listed = 0;
           entry.places = null;
         }
-        if (!same || outdated) ctx.changed();
+        if (!same || first || outdated) ctx.changed();
       };
       emitter.on('found-in-page', listener);
       return () => emitter.off('found-in-page', listener);

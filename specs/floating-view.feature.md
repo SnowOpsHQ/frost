@@ -22,7 +22,9 @@ Prompt Bar. The Command Palette, sheets and menus stay where they are (`command-
   rules; it loads `FLOATING_VIEW_URL` and nothing else, ever: every navigation, redirect and frame navigation is
   refused, `window.open` is denied without opening anything outside, and a `<webview>` is refused. Its preload is
   its own (`preload/floating.ts`): the bridge sends `FLOATING_PROCEDURES` only. Main's sender guard is the rule;
-  the preload is a second fence.
+  the preload is a second fence. "Less" is about what it may call only: it has the chrome's origin, `app://app`, so
+  it shares the chrome's storage with it, and nothing keeps one page from reading what the other stores there. (It
+  stores nothing itself.) A host of its own would.
 - **It shows one tab: the visible one.** Its state is the active tab's, read when asked; a tab in the
   background is never in it. `key` names the tab, request and Find it is about.
 - **Its place is main's.** `floatingBounds` computes it from the window's size, the page area and where the
@@ -30,7 +32,11 @@ Prompt Bar. The Command Palette, sheets and menus stay where they are (`command-
   `key` it was shown; a report for another key is dropped, and the height is clamped to the room there is. The
   chrome can say that something of its own covers the page (`covered`), which can only take the view away, and
   where the Address Bar starts, which is clamped. No page has a say.
-  - Find is at the page's top right corner, `inset` from its edges.
+  - Find is at the page's top right corner, `inset` from its edges. It makes way for the active match: where that lies
+    under it, Find goes to the first of the page's other corners where all of it is clear (top left, bottom right,
+    bottom left); in a page too small for that, to the corner with the most room above or below the match, and is as
+    high as that. It goes back once the match is elsewhere, so steps between matches it doesn't cover never move it. Where the match is
+    is the page's word: it only chooses between these places, and none while a request is in the view.
   - A request alone hangs under the Address Bar at `cardTop`: over the tab strip, where no page can draw.
   - Both at once: Find keeps its place, its field and the focus; the request is asked in the same view right
     under Find's top row, and Find's list is not drawn until it is answered, so nothing the page controls can
@@ -45,6 +51,8 @@ Prompt Bar. The Command Palette, sheets and menus stay where they are (`command-
   to show; no page on screen (an empty tab, an error or crash panel); the tab in HTML fullscreen; `covered`; the
   page area folded to nothing. A pending request stays pending meanwhile, with its timeout, and the tab strip's
   dot says so, on the active tab too.
+- **The chrome knows where it is** (`BrowserState.floatingAt`, its rectangle while it is on screen): what of the chrome's it
+  lies over can wait (`agent-panel.feature.md`, The waiting request).
 - **A request is shown once it has been measured.** So the card never moves under the pointer on its first
   frame. Find is shown at once at `startHeight` and grows.
 
@@ -52,10 +60,16 @@ Prompt Bar. The Command Palette, sheets and menus stay where they are (`command-
 Main has the last word, the card the first; both must agree (`permissions.feature.md`, When Allow counts).
 `placement` is a number main raises whenever the view, or what is around it, changes: it is shown, hidden,
 moved, resized or raised; the request changes; the tab changes; the window moves, resizes, is minimised,
-restored, hidden, shown, focused or blurred, or enters or leaves fullscreen. `floating.answerPermission` names
+restored, hidden, shown, focused or blurred, or enters or leaves fullscreen; the view itself gets or loses the focus. `floating.answerPermission` names
 the `placement` it saw. Main takes an Allow only if the view is on screen now, the id is the shown request's and
 the active tab's, the `placement` is the current one, and it has stood for `PROMPT_ARMING_DELAY_MS` by main's
 own clock. Block and "Not now" need the shown request's id and nothing else.
+
+**The press that brings the focus here never allows.** With the focus in the page or the chrome, pressing the mouse on
+Allow first moves the focus to the view, which starts the wait again, in the card and in main: that press is refused, Allow
+is drawn waiting and is ready again after one `PROMPT_ARMING_DELAY_MS`, and the next press counts. (The old bar did the same
+with the focus in the page.) So a popup of the page's own can't pass its click on to Allow, as the page has the focus
+while it is open.
 
 ## Focus
 - Opening Find focuses the view and its field. A request never moves focus: the chrome announces it (a live
@@ -68,6 +82,16 @@ own clock. Block and "Not now" need the shown request's id and nothing else.
 - **Closing gives focus back where it was**, page or chrome, if the view still has it; if the user has moved
   it, it stays there. So too when Find closes and a request stays: the request doesn't get the user's typing. If a
   request is answered while Find is open, focus stays in the view, in Find's field, or on the next request's card.
+- **What covers it gives focus back to it.** The palette, a sheet or anything else of the chrome's over the page takes the
+  view away and the focus with it. When that closes and asks for the page's focus (`browser.focusPage`), the view
+  gets it if the focus was in it and has not been in the page since, and the Find or the request it was in is still
+  there: at once, or as soon as it is uncovered (within `FLOATING_UNCOVER_MS`; not after the user has asked for the Address Bar).
+  Where focus goes when the view closes stays what it was before.
+- **Find's shortcut clears the page first.** Asked for while something covers the page (Mod+F, the menu, the palette's own
+  action), Find never opens under it: main raises `BrowserState.clearPageSeq`, the chrome closes the palette, History, Projects, Settings,
+  the Help sheets, the crawl and AI answers sheets and the image preview, without giving focus back, and Find opens
+  once the page is uncovered, within `FLOATING_UNCOVER_MS`. Two things stay, and Find then stays shut: the screenshot editor
+  (its marks would be lost) and Settings while a sign-in waits there for its confirmation.
 - **Focus is never lost in it** (`useFocusKept`): a sentence that goes away with the focus gives it to Find's field.
 - **The chrome's shortcuts work in it.** The view's `before-input-event` runs the same matcher as the chrome's.
 
@@ -77,6 +101,8 @@ own clock. Block and "Not now" need the shown request's id and nothing else.
   window, at most `width` wide.
 - **Scenario: find-sits-in-the-pages-corner** — Find alone, and with a request, is `inset` from the page's top and
   right edges; its height is at most `findHeight` alone.
+- **Scenario: find-goes-where-the-match-is-not** — a match under Find sends it to another corner, or makes it lower where the
+  page is small; a match beside it, one as large as the page, or a request in the view leaves it in its place.
 - **Scenario: request-hangs-under-the-address-bar** — alone, at `cardTop` and the reported x.
 - **Scenario: request-has-room-in-a-short-window** — with a request, the height is capped by the window, not the page.
 
@@ -88,6 +114,8 @@ own clock. Block and "Not now" need the shown request's id and nothing else.
   switch it has the new tab's, and never the other's.
 - **Scenario: request-waits-for-its-measure** — the view isn't in the window until `floating.measured` for the
   current key; a report for an old key changes nothing.
+- **Scenario: chrome-is-told-where-it-is** — `floatingAt` is the view's rectangle while it is on screen, else `null`; every change
+  is a new state.
 - **Scenario: measure-is-clamped** — a report of the largest height gives a view inside the window.
 - **Scenario: raised-above-every-attached-page** — after a tab switch and after a view is attached again, the
   view is the last child of `contentView`, in the same tick.
@@ -116,6 +144,12 @@ own clock. Block and "Not now" need the shown request's id and nothing else.
 - **Scenario: request-never-takes-focus** — a request calls no `focus()` on anything.
 - **Scenario: focus-goes-back-where-it-was** — page and chrome, when Find closes or the last request is answered
   with focus in the view; not when the user has moved on.
+- **Scenario: focus-comes-back-to-the-view** — after the palette, History and another sheet, uncovered before or after focus is
+  asked for; closed then, Find gives focus back to where it was at first. A request the user went into too.
+- **Scenario: focus-comes-back-to-the-page-when-it-was-there** — not if the page had the focus since, Find went with its document,
+  the user asked for the Address Bar, or the view stayed covered.
+- **Scenario: find-shortcut-clears-the-page-first** — the chrome is asked, nothing opens underneath, and Find opens with the focus
+  once uncovered; not later than that, in another tab, or in a tab with no page.
 - **Scenario: leave-goes-before-or-after** — `before` asks the chrome for its Address Bar, `after` focuses the page.
 - **Scenario: shortcuts-work-from-the-view** — a reserved shortcut in the view's `before-input-event` is taken.
 
@@ -135,6 +169,8 @@ own clock. Block and "Not now" need the shown request's id and nothing else.
   start, from after it at the end; it keeps no focus; if the view has gone, focus goes to the Address Bar.
 - **Scenario: request-is-announced-once** — politely, once on screen, with how to reach it.
 - **Scenario: tab-says-a-request-is-waiting** — the dot, on every tab whose request isn't on screen.
+- **Scenario: sheets-close-for-find**, **image-preview-closes-for-find** (`sheet-focus.test.ts`),
+  **palette-closes-for-find-without-giving-focus-back** (`command-palette-view.test.ts`).
 - **Scenario: page-area-says-when-it-is-covered** — `covered` once a sheet or the palette takes room in the page
   column, not for what is out of its flow; and where the Address Bar starts.
 
@@ -164,6 +200,11 @@ own clock. Block and "Not now" need the shown request's id and nothing else.
   dot; closed, it is back.
 - **Scenario: find-opens-at-once** — Mod+F to a focused field, three times, with the times on record; Esc gives the page
   its focus back.
+- **Scenario: find-has-the-focus-again-after-the-palette** — typed in, Mod+K, Esc: the next key goes to Find. After History and a
+  Help sheet too.
+- **Scenario: find-shortcut-closes-what-covers-the-page** — Mod+F in the palette and in every sheet: it closes, and what is typed next is searched.
+- **Scenario: find-makes-way-for-the-match** — a short page whose only match is in its top right corner: Find isn't over it. In a
+  long page, stepping through matches it doesn't cover never moves it.
 - **Scenario: keyboard-reaches-the-request** — Tab from the Address Bar, Allow with the keyboard, focus back.
 - **Scenario: floating-fits-the-narrow-window** — at the minimum window with both panels open, Find and a request
   each are inside the window and every control can be scrolled to and pressed.

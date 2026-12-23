@@ -3,10 +3,10 @@
 // Acceptance: specs/browser-polish.feature.md (Matches in their sentences). jsdom lays nothing out: what the reader
 // makes of real layout, and that it agrees with Chromium, is proved in e2e/browser-polish.e2e.ts.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { FIND_READ_BUDGET_MS, FIND_READ_MAX, FIND_READ_MAX_CHARS, FIND_SENTENCE_LIMITS, FIND_WORLD_ID } from '@app/specs/browser-polish.spec';
+import { FIND_PLACE_MAX_CHARS, FIND_READ_BUDGET_MS, FIND_READ_MAX, FIND_READ_MAX_CHARS, FIND_SENTENCE_LIMITS, FIND_WORLD_ID } from '@app/specs/browser-polish.spec';
 import { findReaderScript, readMatches, runFindReader, type FindReading } from '../find-reader';
 
-const LIMITS = { budgetMs: 10_000, maxChars: FIND_READ_MAX_CHARS, maxMatches: FIND_READ_MAX, ...FIND_SENTENCE_LIMITS };
+const LIMITS = { budgetMs: 10_000, maxChars: FIND_READ_MAX_CHARS, maxMatches: FIND_READ_MAX, maxPlaceChars: FIND_PLACE_MAX_CHARS, ...FIND_SENTENCE_LIMITS };
 const read = (html: string, text: string, { matchCase = false, around = 1, ...limits }: { matchCase?: boolean; around?: number } & Partial<typeof LIMITS> = {}) => {
   document.body.innerHTML = html;
   return readMatches({ text, matchCase, around }, { ...LIMITS, ...limits }) as FindReading | null;
@@ -74,6 +74,34 @@ describe('the reader', () => {
     expect(read('<p>tea</p>', 'tea', { maxChars: 2 })).toBeNull();
     // Out of time: no answer, rather than a part of one.
     expect(read(many, 'tea', { budgetMs: -1 })).toBeNull();
+    // What is in a field, or in a list box, counts like any text.
+    const fields = { input: '<input value="green tea">', textarea: '<textarea>green tea</textarea>', select: '<select multiple><option>green<option>tea</select>' };
+    for (const [name, html] of Object.entries(fields)) {
+      expect(read(html, 'tea', { maxChars: 9 })!.total, name).toBe(1);
+      expect(read(html, 'tea', { maxChars: 7 }), name).toBeNull();
+    }
+  });
+
+  test('reader-stops-in-the-middle', () => {
+    // One element, or one block, with all the page's text: the clock is looked at inside it too.
+    const long: Record<string, string> = {
+      options: `<select multiple>${'<option>tea'.repeat(3_000)}</select>`,
+      lines: `<textarea>${'tea\n'.repeat(3_000)}</textarea>`,
+      block: `<p>${'tea '.repeat(30_000)}</p>`,
+    };
+    for (const [name, html] of Object.entries(long)) {
+      document.body.innerHTML = html;
+      let looks = 0;
+      // A millisecond goes by with each look: the budget is over after a few.
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => (looks += 1));
+      const searches = vi.spyOn(String.prototype, 'indexOf');
+      const answer = readMatches({ text: 'tea', matchCase: false, around: 1 }, { ...LIMITS, budgetMs: 5 });
+      const searched = searches.mock.calls.filter(([wanted]) => wanted === 'tea').length;
+      searches.mockRestore();
+      clock.mockRestore();
+      expect(answer, name).toBeNull();
+      expect(searched, name).toBeLessThan(2_900);
+    }
   });
 
   test('reader-says-where-else-the-words-are', () => {
@@ -83,6 +111,39 @@ describe('the reader', () => {
     };
     expect(places('<title>Green Tea</title><meta name="Description" content="All about\n green tea">', '<h2>Our <i>green</i> tea</h2>')).toEqual({ title: true, description: true, headings: true });
     expect(places('<title>Coffee</title>', '<p>green tea</p><h2 hidden style="display:none">green tea</h2>')).toEqual({ title: false, description: false, headings: false });
+    // Drawn in a heading, whatever tree it is written in: slotted into one, and in a component inside one.
+    const inShadow = (html: string, shadow: string) => {
+      document.body.innerHTML = html;
+      document.querySelector('x-a')!.attachShadow({ mode: 'open' }).innerHTML = shadow;
+      return (readMatches({ text: 'green tea', matchCase: false, around: 1 }, LIMITS) as FindReading).places.headings;
+    };
+    expect(inShadow('<x-a>green tea</x-a>', '<h2><slot></slot></h2>')).toBe(true);
+    expect(inShadow('<x-a><b>green</b> tea</x-a>', '<div role="heading"><slot></slot></div>')).toBe(true);
+    expect(inShadow('<h2><x-a></x-a></h2>', '<span>green tea</span>')).toBe(true);
+    expect(inShadow('<x-a>green tea</x-a>', '<h2>Title</h2><slot></slot>')).toBe(false);
+    // Only the start of an endless one is looked at: found there is found, and not found is not known.
+    const far = `${'word '.repeat(3_000)}green tea`;
+    expect(places(`<title>${far}</title><meta name="description" content="${far}">`, '<p>green tea</p>')).toEqual({ title: null, description: null, headings: false });
+    expect(places(`<title>green tea ${far}</title><meta name="description" content="green tea ${far}">`, '<p>green tea</p>')).toMatchObject({ title: true, description: true });
+  });
+
+  test('reader-says-if-the-match-is-on-screen', () => {
+    const page = document as { elementFromPoint?: (x: number, y: number) => Element | null };
+    const seen = (at: () => Element | null, around = 2) => {
+      page.elementFromPoint = at;
+      return read('<p id="one">tea</p><p id="two">green <b>tea</b></p><p id="over">menu</p>', 'tea', { around })!.seen;
+    };
+    try {
+      expect(seen(() => document.querySelector('#two b'))).toBe(2);
+      expect(seen(() => document.querySelector('#two'))).toBe(2);
+      expect(seen(() => document.querySelector('#one'), 1)).toBe(1);
+      // Covered, scrolled out of its box, or off the view: it isn't where it is drawn yet.
+      expect(seen(() => document.querySelector('#over'))).toBe(0);
+      expect(seen(() => null)).toBe(0);
+      expect(read('<p>none</p>', 'tea')!.seen).toBe(0);
+    } finally {
+      delete page.elementFromPoint;
+    }
   });
 
   test('reader-changes-nothing', () => {

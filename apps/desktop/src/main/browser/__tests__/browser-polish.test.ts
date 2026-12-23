@@ -13,6 +13,7 @@ import {
   FIND_LIST_MAX,
   FIND_NO_MATCHES,
   FIND_READ_MAX,
+  FIND_READ_LEAD_MS,
   FIND_READ_TIMEOUT_MS,
   FIND_RECT_TOLERANCE_PX,
   FIND_SETTLE_MS,
@@ -40,6 +41,7 @@ import { contextMenuTemplate, type ContextMenuParamsInput } from '../context-men
 import { createBrowserController, type BrowserController, type HostWindow, type TabView } from '../controller';
 import { createClosedTabStack, keptHistory, type ClosedTab } from '../history-closed-tabs';
 import { createHistoryService, createSearchEngineSetting } from '../history-service';
+import type { FloatingHostView } from '../floating-view';
 import type { ProfileDebugger } from '../render-profile-debugger';
 import { createRenderProfilePins } from '../render-profile-pins';
 import { createTab } from '../tab-model';
@@ -78,6 +80,7 @@ class FakeDebugger implements ProfileDebugger {
 
 let views: PolishView[];
 let win: FakeHostWindow;
+let floatView: FakeTabView | null;
 let controller: BrowserController;
 let engine: (typeof SEARCH_ENGINE_IDS)[number];
 
@@ -91,6 +94,7 @@ beforeEach(() => {
       views.push(created);
       return created as unknown as TabView;
     },
+    floatingView: { create: () => (floatView = new FakeTabView()) as unknown as FloatingHostView, load: async () => {}, register: () => () => {} },
     platform: 'linux',
     searchEngine: () => engine,
     renderProfiles: { pins: createRenderProfilePins({ save: () => {}, remove: () => {} }), chromeVersion: '140.0.0.0', debuggerFor: (_c, detached) => new FakeDebugger(detached) },
@@ -283,21 +287,24 @@ describe('find in page', () => {
     expect(press(page, key('f', { meta: true }))).toBe(false);
   });
 
-  test('find-search-runs-find-in-page', () => {
+  test('find-search-runs-find-in-page', async () => {
     const page = open('https://a.example/');
     const id = activeId();
     expect(controller.floating.search(id, 'tea', false)).toBe(false);
     controller.find.open();
     expect(controller.floating.search(id, 'tea', false)).toBe(true);
+    await settle();
     expect(page.findInPage).toHaveBeenLastCalledWith('tea', { findNext: true, forward: true, matchCase: false });
     page.found(3, 1);
     expect(findOf()).toMatchObject({ text: 'tea', matches: 3, active: 1 });
     expect(findCountLabel(findOf()!)).toBe('1 of 3');
     controller.floating.search(id, 'Tea', true);
+    await settle();
     expect(page.findInPage).toHaveBeenLastCalledWith('Tea', { findNext: true, forward: true, matchCase: true });
     // Empty text stops the find (findInPage refuses empty text).
     const calls = page.findInPage.mock.calls.length;
     controller.floating.search(id, '', false);
+    await settle();
     expect(page.findInPage.mock.calls.length).toBe(calls);
     expect(page.stopFindInPage).toHaveBeenLastCalledWith('clearSelection');
     expect(findOf()).toMatchObject({ text: '', matches: 0 });
@@ -305,14 +312,18 @@ describe('find in page', () => {
     expect(controller.floating.search(999, 'x', false)).toBe(false);
   });
 
-  test('find-results-follow-latest-request', () => {
+  test('find-results-follow-latest-request', async () => {
     const page = open('https://a.example/');
     const id = activeId();
     controller.find.open();
     controller.floating.search(id, 'te', false);
+    await settle();
     const old = page.findInPage.mock.results.at(-1)!.value as number;
     controller.floating.search(id, 'tea', false);
     // A late answer for the older request is ignored.
+    page.found(9, 2, old);
+    expect(findOf()).toMatchObject({ matches: 0, active: 0 });
+    await settle();
     page.found(9, 2, old);
     expect(findOf()).toMatchObject({ matches: 0, active: 0 });
     page.found(3, 1);
@@ -322,16 +333,19 @@ describe('find in page', () => {
     expect(findOf()).toMatchObject({ matches: 3, active: 2 });
   });
 
-  test('find-step-shortcut-only-while-open', () => {
+  test('find-step-shortcut-only-while-open', async () => {
     const page = open('https://a.example/');
     // Closed bar: a page keeps Ctrl+G.
     expect(press(page, key('g', { control: true }))).toBe(false);
     controller.find.open();
     controller.floating.search(activeId(), 'tea', false);
+    await settle();
     page.found(3, 1);
     expect(press(page, key('g', { control: true }))).toBe(true);
+    await settle();
     expect(page.findInPage).toHaveBeenLastCalledWith('tea', { findNext: false, forward: true, matchCase: false });
     expect(press('chrome', key('g', { control: true, shift: true }))).toBe(true);
+    await settle();
     expect(page.findInPage).toHaveBeenLastCalledWith('tea', { findNext: false, forward: false, matchCase: false });
     // The count stays until the answer.
     expect(findOf()).toMatchObject({ matches: 3, active: 1 });
@@ -341,18 +355,20 @@ describe('find in page', () => {
     expect(controller.floating.step(999, true)).toBe(false);
   });
 
-  test('find-close-clears-selection', () => {
+  test('find-close-clears-selection', async () => {
     const page = open('https://a.example/');
     const id = activeId();
     expect(controller.floating.closeFind(id)).toBe(false);
     controller.find.open();
     controller.floating.search(id, 'tea', false);
+    await settle();
     expect(controller.floating.closeFind(id)).toBe(true);
     expect(page.stopFindInPage).toHaveBeenLastCalledWith('clearSelection');
     expect(findOf()).toBeNull();
     // Reopened: the text is kept and found again.
     controller.find.open();
     expect(findOf()).toMatchObject({ text: 'tea' });
+    await settle();
     expect(page.findInPage).toHaveBeenLastCalledWith('tea', { findNext: true, forward: true, matchCase: false });
   });
 
@@ -771,7 +787,7 @@ describe('history view', () => {
 
 // Acceptance: specs/browser-polish.feature.md (Matches in their sentences)
 describe('matches in their sentences', () => {
-  type Reading = { total: number; from: number; matches: { rect: number[]; field: boolean; sentence: { before: string; match: string; after: string } | null }[]; places: { title: boolean; description: boolean; headings: boolean } };
+  type Reading = { total: number; from: number; matches: { rect: number[]; field: boolean; sentence: { before: string; match: string; after: string } | null }[]; places: { title: boolean; description: boolean; headings: boolean }; seen: number };
   const NOWHERE = { title: false, description: false, headings: false };
   const rectOf = (ordinal: number) => [10, ordinal * 20, 30, 16];
   /** What the reader finds: `total` matches, answered around `from`. */
@@ -780,6 +796,7 @@ describe('matches in their sentences', () => {
     from,
     matches: Array.from({ length }, (_, i) => ({ rect: rectOf(from + i), field: false, sentence: { before: `${from + i} cups of `, match: 'tea', after: '.' } })),
     places: { ...NOWHERE, title: true },
+    seen: 0,
     ...over,
   });
   /** The page's answers to the reader, in order; the last one stays. */
@@ -812,9 +829,48 @@ describe('matches in their sentences', () => {
     expect(read).not.toHaveBeenCalled();
     search();
     expect(read).toHaveBeenCalledTimes(1);
+    await settle();
     // In a world of its own, before Chromium's find.
     expect(read.mock.calls[0]![0]).toBe(FIND_WORLD_ID);
     expect(read.mock.invocationCallOrder[0]!).toBeLessThan(page.findInPage.mock.invocationCallOrder[0]!);
+  });
+
+  test('find-waits-for-its-reading', async () => {
+    // Sent together, the find can scroll the page before the reader has seen it.
+    vi.useFakeTimers();
+    const next = () => vi.advanceTimersByTimeAsync(0);
+    const sent = () => page.findInPage.mock.calls.map(([text, options]) => `${text} ${options!.findNext ? 'new' : options!.forward ? 'next' : 'previous'}`);
+    let answer!: (value: unknown) => void;
+    answers = [new Promise((resolve) => (answer = resolve)), new Promise(() => {})];
+    controller.find.open();
+    search();
+    await next();
+    expect(sent()).toEqual([]);
+    answer(reading(3));
+    await next();
+    expect(sent()).toEqual(['tea new']);
+    // A page that is slow to answer is searched all the same.
+    search('teas');
+    await vi.advanceTimersByTimeAsync(FIND_READ_LEAD_MS - 1);
+    expect(sent()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent().slice(1)).toEqual(['teas new']);
+    // One search replaced by the next never goes; a step keeps what it steps on from, in order.
+    search('te');
+    search('tea');
+    controller.floating.step(activeId(), true);
+    controller.floating.step(activeId(), false);
+    await vi.advanceTimersByTimeAsync(FIND_READ_LEAD_MS);
+    expect(sent().slice(2)).toEqual(['tea new', 'tea next', 'tea previous']);
+    // Closed, emptied or gone to another page meanwhile: nothing goes.
+    for (const end of [() => controller.floating.closeFind(activeId()), () => search(''), () => ((page.url = 'https://a.example/next'), page.emit('did-navigate-in-page', fakeEvent(), page.url, true))]) {
+      const before = sent().length;
+      controller.find.open();
+      search('late');
+      end();
+      await vi.advanceTimersByTimeAsync(FIND_READ_LEAD_MS * 2);
+      expect(sent().slice(before).filter((one) => one.startsWith('late'))).toEqual([]);
+    }
   });
 
   test('quotes-need-the-same-count-and-place', async () => {
@@ -891,6 +947,7 @@ describe('matches in their sentences', () => {
     let late!: (value: unknown) => void;
     answers = [new Promise((resolve) => (late = resolve))];
     search('teas');
+    await vi.advanceTimersByTimeAsync(FIND_READ_LEAD_MS);
     expect(findOf()).toMatchObject({ matches: 9, list: { from: 1 } });
     // Once it has, no sentence or place of the search before stands under the new count, even an equal one.
     found(9, 1);
@@ -901,6 +958,7 @@ describe('matches in their sentences', () => {
     // A step in the same search keeps its list while the page is read.
     answers = [new Promise(() => {})];
     controller.floating.step(activeId(), true);
+    await vi.advanceTimersByTimeAsync(FIND_READ_LEAD_MS);
     found(9, 2);
     expect(findOf()).toMatchObject({ active: 2, list: { from: 1 } });
     // But not once Chromium counts otherwise.
@@ -969,6 +1027,7 @@ describe('matches in their sentences', () => {
     ]) {
       answers = [bad === GONE ? Promise.reject(new Error('gone')) : bad];
       search();
+      await vi.advanceTimersByTimeAsync(FIND_READ_LEAD_MS);
       found(1, 1);
       await vi.advanceTimersByTimeAsync(FIND_READ_TIMEOUT_MS + FIND_SETTLE_MS);
       expect(findOf()).toMatchObject({ matches: 1, active: 1, quotes: 'unavailable', list: null, places: null });
@@ -997,11 +1056,11 @@ describe('matches in their sentences', () => {
     const go = async (ordinal: number) => {
       page.findInPage.mockClear();
       expect(controller.floating.goTo(activeId(), findOf()!.reading, ordinal)).toBe(true);
+      await settle();
       const steps = page.findInPage.mock.calls.map(([text, options]) => {
         expect([text, options!.findNext]).toEqual(['tea', false]);
         return options!.forward;
       });
-      await settle();
       found(6, ordinal);
       expect(findOf()).toMatchObject({ active: ordinal, quotes: 'shown' });
       return steps;
@@ -1013,6 +1072,27 @@ describe('matches in their sentences', () => {
     expect(await go(1)).toEqual([true]);
     // The active one: there and back, so the page scrolls to it again.
     expect(await go(1)).toEqual([true, false]);
+  });
+
+  test('go-to-is-a-few-steps-at-most', async () => {
+    // The counts are another process's word: here, a second answer with an active match far from the rows on screen.
+    const many = 100_000;
+    controller.find.open();
+    answers = [reading(many, {}, 1, FIND_READ_MAX)];
+    search();
+    await settle();
+    found(many, 1);
+    const { reading: shown, list } = findOf()!;
+    answers = [new Promise(() => {})];
+    for (const active of [many / 2, list!.from + list!.rows.length, 0]) {
+      found(many, active, [0, 0, 0, 0]);
+      const calls = page.findInPage.mock.calls.length;
+      expect(controller.floating.goTo(activeId(), shown, 2), `${active}`).toBe(false);
+      expect(page.findInPage.mock.calls.length).toBe(calls);
+    }
+    // Back among them, one click is a few steps.
+    found(many, 5, [0, 0, 0, 0]);
+    expect(controller.floating.goTo(activeId(), shown, 2)).toBe(true);
   });
 
   test('go-to-refuses-a-stale-reading', async () => {
@@ -1033,6 +1113,56 @@ describe('matches in their sentences', () => {
     found(3, 1);
     expect(controller.floating.goTo(id, old, 2)).toBe(false);
     expect(controller.floating.goTo(id, findOf()!.reading, 2)).toBe(true);
+  });
+
+  test('match-under-the-bar-is-uncovered', async () => {
+    // The page is 1000 wide: the bar's normal place is its top right corner.
+    const place = () => floatView!.setBounds.mock.lastCall![0] as { x: number; y: number };
+    controller.find.open();
+    controller.floating.measured(controller.floating.getState().key, 200);
+    const normal = place();
+    const go = async (at: number[], after: number[] = at) => {
+      const one = (rect: number[]) => reading(1, { matches: [{ rect, field: false, sentence: null }] });
+      answers = [one(at), one(after)];
+      search();
+      await settle();
+      found(1, 1, at);
+      await settle();
+      return place();
+    };
+    expect(await go([20, 20, 30, 16])).toEqual(normal);
+    expect((await go([900, 20, 30, 16])).x).toBeLessThan(normal.x);
+    // No longer under it: back in its corner. Beside it, it doesn't move at all.
+    expect(await go([20, 300, 30, 16])).toEqual(normal);
+    const moves = floatView!.setBounds.mock.calls.length;
+    await go([60, 340, 30, 16]);
+    await go([500, 20, 30, 16]);
+    expect(floatView!.setBounds.mock.calls.length).toBe(moves);
+    // Far down the page: Chromium says where it was, and the page has scrolled to it since.
+    expect((await go([900, 5_000, 30, 16], [900, 100, 30, 16])).x).toBeLessThan(normal.x);
+    // A matchless search, or the bar closed: nothing to make way for.
+    search('none');
+    await settle();
+    found(0, 0, [0, 0, 0, 0]);
+    expect(place()).toEqual(normal);
+  });
+
+  test('no-count-for-a-page-that-moved', async () => {
+    controller.find.open();
+    search();
+    await settle();
+    // It has gone on to another route before Chromium's answers for the last one are all in.
+    page.url = 'https://a.example/other';
+    page.emit('did-navigate-in-page', fakeEvent(), page.url, true);
+    expect(findOf()).toMatchObject({ quotes: 'moved', counted: false, matches: 0, active: 0 });
+    found(3, 2);
+    expect(findOf()).toMatchObject({ quotes: 'moved', counted: false, matches: 0, active: 0 });
+    // A step searches the page as it is now: counted once that is answered.
+    expect(controller.floating.step(activeId(), true)).toBe(true);
+    expect(findOf()).toMatchObject({ counted: false });
+    await settle();
+    found(3, 1);
+    expect(findOf()).toMatchObject({ quotes: 'shown', counted: true, matches: 3, active: 1 });
   });
 
   test('quotes-go-when-the-page-moves', async () => {

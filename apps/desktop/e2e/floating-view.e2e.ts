@@ -16,7 +16,8 @@ import { chromeHelpers } from './helpers';
 /**
  * `/hostile`: a page that covers itself with a fixed element at the top z-index, opens a modal `<dialog>` in the top
  * layer and takes focus every 50 ms, logging every pointer event it sees. `/typing`: a field that has the focus.
- * `/words`: "tea" 60 times. Anything else a plain page.
+ * `/words`: "tea" 60 times. `/corner`: a page that can't scroll with "tea" in its top right corner, in a component's
+ * heading, and "cocoa" far down a small scroller there. Anything else a plain page.
  */
 async function startSite() {
   const server = createServer((request, response) => {
@@ -31,7 +32,11 @@ async function startSite() {
           ? '<title>Typing</title><input id="field" autofocus>'
           : pathname === '/words'
             ? `<title>Words</title>${'<p>A pot of tea for everyone at the long table by the window.</p>'.repeat(60)}`
-            : `<title>Plain ${pathname}</title><p>plain</p>`;
+            : pathname === '/corner'
+              ? `<title>Corner</title><style>html,body{margin:0;height:100%;overflow:hidden}#here{position:fixed;top:16px;right:40px}#box{position:fixed;top:60px;right:40px;width:200px;height:70px;overflow:auto}#deep{margin:900px 0}</style>
+                 <x-heading id="here"><span>A pot of tea</span></x-heading><div id="box"><p id="deep">Hot cocoa</p></div><script>
+                 document.getElementById('here').attachShadow({ mode: 'open' }).innerHTML = '<h2><slot></slot></h2>';</script>`
+              : `<title>Plain ${pathname}</title><p>plain</p>`;
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="en">${body}</html>`);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -326,6 +331,110 @@ test('held-escape-answers-one-request', async () => {
   await view.keyboard.press('Escape');
   await expect(second).resolves.toBe('denied');
   await expect.poll(floatingPlace).toBeNull();
+});
+
+test('find-has-the-focus-again-after-the-palette', async () => {
+  const id = await open('/words');
+  await focus(id);
+  await press(id, 'F', ['mod']);
+  const view = await findBar();
+  const viewId = () => app.evaluate(({ webContents }, url) => webContents.getAllWebContents().find((one) => one.getURL() === url)!.id, view.url());
+  await expect.poll(async () => isFocused(await viewId())).toBe(true);
+  await expect(view.getByTestId('find-input')).toBeFocused();
+  let typed = '';
+  for (const [name, cover, letter] of [
+    ['the palette', async () => press(await viewId(), 'K', ['mod']), 't'],
+    ['History', () => menu(HISTORY_MENU_ID), 'e'],
+    ['a Help sheet', () => menu('help-shortcuts'), 'a'],
+  ] as const) {
+    await cover();
+    await expect.poll(floatingPlace, name).toBeNull();
+    await expect.poll(() => isFocused(id), name).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect.poll(floatingPlace, name).not.toBeNull();
+    await expect.poll(async () => isFocused(await viewId()), name).toBe(true);
+    // What is typed next goes on in Find's field.
+    await app.evaluate(({ webContents }, keyCode) => {
+      for (const type of ['keyDown', 'char', 'keyUp'] as const) webContents.getFocusedWebContents()!.sendInputEvent({ type, keyCode });
+    }, letter);
+    typed += letter;
+    await expect(view.getByTestId('find-input'), name).toHaveValue(typed);
+  }
+  // And closing it still goes to the page, where it all began.
+  await view.getByTestId('find-input').press('Escape');
+  await expect.poll(() => isFocused(id)).toBe(true);
+});
+
+test('find-shortcut-closes-what-covers-the-page', async () => {
+  const id = await open('/words');
+  const covers = [null, 'Settings', 'Open projects', 'Show history', 'Keyboard shortcuts', 'What\u2019s new in frost', 'About frost', 'Send feedback', 'Export diagnostics\u2026', 'Explore frost', 'Show site crawl', 'Show AI answers'];
+  for (const cover of covers) {
+    const name = cover ?? 'the palette';
+    await focus(id);
+    await menu(COMMAND_PALETTE_MENU_ID);
+    const field = page.getByTestId('command-palette-input');
+    await expect(field).toBeFocused();
+    if (cover !== null) {
+      await field.fill(cover);
+      await page.getByRole('option').filter({ hasText: cover }).first().click();
+      await expect(field, name).toHaveCount(0);
+      await expect.poll(() => page.locator('.page-column > .page-area').evaluate((el) => el.getBoundingClientRect().height), name).toBe(0);
+    }
+    await press('chrome', 'F', ['mod']);
+    const view = await findBar();
+    await expect(view.getByTestId('find-input'), name).toBeFocused();
+    await expect.poll(() => app.evaluate(({ webContents }, url) => webContents.getAllWebContents().find((one) => one.getURL() === url)!.isFocused(), view.url()), name).toBe(true);
+    await view.getByTestId('find-input').press('Escape');
+    await expect.poll(floatingPlace, name).toBeNull();
+    await expect.poll(() => isFocused(id), name).toBe(true);
+  }
+});
+
+test('find-makes-way-for-the-match', async () => {
+  const id = await open('/corner');
+  await focus(id);
+  await press(id, 'F', ['mod']);
+  const view = await findBar();
+  const count = view.getByTestId('find-count');
+  /** Where Find is, and `selector` of the page, both in the window. */
+  const meets = async (selector: string) => {
+    const at = (await floatingPlace())!;
+    const page = await pageBounds();
+    const [x, y, width, height] = (await run(id, `(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`)) as [number, number, number, number];
+    return at.x < page.x + x + width && page.x + x < at.x + at.width && at.y < page.y + y + height && page.y + y < at.y + at.height;
+  };
+  const pageBounds = async () => (await page.locator('.page-column > .page-area').boundingBox())!;
+  await expect.poll(() => meets('#here')).toBe(true);
+  for (const [words, selector, note] of [
+    ['tea', '#here', 'In the headings. Not in the title or meta description.'],
+    // Chromium scrolls the box to it: where it was before that says nothing.
+    ['cocoa', '#deep', 'Not in the title, meta description or headings.'],
+  ] as const) {
+    await view.getByTestId('find-input').fill(words);
+    await expect(count).toHaveText('1 of 1');
+    await expect(view.getByTestId('find-note')).toHaveText(note);
+    await expect.poll(() => meets(selector), words).toBe(false);
+  }
+  await view.getByTestId('find-input').press('Escape');
+
+  // Matches it doesn't cover: it stays where it is.
+  const words = await open('/words');
+  await focus(words);
+  await press(words, 'F', ['mod']);
+  await findBar();
+  await view.getByTestId('find-input').fill('tea');
+  await expect(count).toHaveText('1 of 60');
+  await expect(view.getByTestId('find-match').first()).toBeVisible();
+  const { x, y } = (await floatingPlace())!;
+  for (let match = 2; match <= 30; match += 1) {
+    await view.getByTestId('find-input').press('Enter');
+    await expect(count).toHaveText(`${match} of 60`);
+    // (And each step keeps its sentences.)
+    await expect(view.locator('[data-testid="find-match"][aria-current="true"]')).toHaveCount(1);
+    await expect(view.getByTestId('find-note')).toHaveAttribute('data-quotes', 'shown');
+    expect(await floatingPlace(), `match ${match}`).toMatchObject({ x, y });
+  }
+  await view.getByTestId('find-input').press('Escape');
 });
 
 test('covered-and-back', async () => {

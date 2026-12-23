@@ -1,7 +1,7 @@
 import type { WebContentsView } from 'electron';
 import type { FloatingService } from '@app/ipc-contract';
 import type { FloatingAnswerInput, FloatingFind, FloatingPrompt, FloatingState } from '@app/specs/floating-view.schema';
-import { FLOATING_GEOMETRY, FLOATING_IDLE_MS, floatingBounds, type FloatingEntry, type FloatingLayout, type FloatingRect } from '@app/specs/floating-view.spec';
+import { FLOATING_GEOMETRY, FLOATING_IDLE_MS, FLOATING_UNCOVER_MS, floatingBounds, type FloatingEntry, type FloatingLayout, type FloatingRect } from '@app/specs/floating-view.spec';
 import { PROMPT_ARMING_DELAY_MS } from '@app/specs/permissions.spec';
 import type { KeyInput } from './shortcuts';
 import { createStateWatch } from './state-watch';
@@ -32,6 +32,8 @@ export interface FloatingContent {
   readonly tabId: number;
   readonly find: FloatingFind | null;
   readonly prompt: FloatingPrompt | null;
+  /** What of Find's active match is in view, in the window: Find makes way for it. The view isn't told. */
+  readonly match: FloatingRect | null;
 }
 
 export interface FloatingViewContext {
@@ -41,8 +43,10 @@ export interface FloatingViewContext {
   content(): FloatingContent | null;
   /** The window, the page area and the Address Bar; `null` while no page is on screen, or something covers it. */
   layout(): FloatingLayout | null;
+  /** Whether only something of the chrome's over the page keeps `layout` from being one. */
+  covered(): boolean;
   takeShortcut(event: { preventDefault(): void }, input: KeyInput): void;
-  /** What of the view is on screen changed (`BrowserState.floating`), outside a `sync` the controller asked for. */
+  /** What of the view is on screen, or where, changed (`BrowserState.floating`, `floatingAt`), outside a `sync` the controller asked for. */
   shownChanged(): void;
   /** Gives keyboard focus to the page, or `false` when none is on screen. */
   focusPage(): boolean;
@@ -61,12 +65,19 @@ export interface FloatingViewHost extends Pick<FloatingService, 'getState' | 'wa
   /** Something about the window changed (moved, focused …): an armed Allow is armed no more. */
   disturbed(): void;
   onScreen(): 'prompt' | 'find' | null;
+  /** Where it is on screen, in the window. */
+  at(): FloatingRect | null;
   /** Whether an Allow counts: the shown request, on screen, where it has stood for long enough. */
   allowCounts(input: FloatingAnswerInput): boolean;
   /** Whether `promptId` is the request the view was told about. */
   isShownPrompt(promptId: string): boolean;
   /** Focuses the view for Find; `from`: where focus goes back to when it closes. */
   focusFind(from: 'page' | 'chrome'): void;
+  /**
+   * What took the focus from the view has closed: the view has it back, now or as soon as it is uncovered. `false`: the
+   * focus wasn't in it, has been in the page since, or what it was in has gone.
+   */
+  giveBack(): boolean;
   /** Keyboard focus comes in from the chrome. */
   enter(at: FloatingEntry): boolean;
   /** Focus went to the page or the chrome (the view's own focus is not reported). */
@@ -100,8 +111,13 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
   let placedAt = 0;
   let entry: FloatingState['entry'] = { seq: 0, at: 'start' };
   let outside: FocusOutside = 'chrome';
-  /** Find was opened while the view could not be shown yet: it is focused as soon as it is. */
-  let focusWhenShown = false;
+  /** It is to be focused as soon as it is shown, up to this time: Find opened before it could be, or its focus comes back. */
+  let focusUntil: number | null = null;
+  /**
+   * What had the focus in the view, while the page hasn't had it since, and where it had come from: what covers the view
+   * (the palette, a sheet) takes the focus away, and gives it back here when it closes.
+   */
+  let held: { readonly tabId: number; readonly find: boolean; readonly promptId: string | null; readonly from: FocusOutside } | null = null;
   let told = '';
 
   const state = (): FloatingState => ({ version: watch.version(), key, shown, placement, entry, find: content?.find ?? null, prompt: content?.prompt ?? null });
@@ -128,6 +144,13 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
     return contents && !contents.isDestroyed() ? contents : null;
   };
   const isFocused = (): boolean => contentsOf(view)?.isFocused() === true;
+
+  const hold = (from: FocusOutside): void => {
+    held = content && { tabId: content.tabId, find: content.find !== null, promptId: content.prompt?.id ?? null, from };
+  };
+  /** Whether what had the focus is still there. */
+  const holds = (want: FloatingContent): boolean =>
+    held !== null && held.tabId === want.tabId && ((held.find && want.find !== null) || (held.promptId !== null && held.promptId === want.prompt?.id));
 
   const takeOut = (): void => {
     const win = ctx.window();
@@ -175,6 +198,15 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
       host.sync();
       ctx.shownChanged();
     };
+    // Focus moves between the page and the view: the press that brings it here can't be the one that allows.
+    const focusMoved = (): void => {
+      if (view === made) host.disturbed();
+    };
+    contents.on('focus', () => {
+      if (view === made) hold(outside);
+      focusMoved();
+    });
+    contents.on('blur', focusMoved);
     contents.on('render-process-gone', died);
     contents.on('destroyed', died);
     ctx.factory.load(made).catch(died);
@@ -196,9 +228,12 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
     const want = ctx.content();
     const nextKey = want ? `${want.tabId}:${want.prompt?.id ?? ''}:${want.find ? 'find' : ''}` : '';
     if (nextKey !== key) disturb();
-    if (!want?.find) focusWhenShown = false;
+    if (!want || !holds(want)) held = null;
+    if (!want || (!want.find && !held)) focusUntil = null;
     key = nextKey;
     content = want;
+    // (It stays in the view as Find or the request goes and the other is still there.)
+    if (want && isFocused()) hold(held?.from ?? outside);
     if (!want) {
       takeOut();
       drawn = null;
@@ -216,7 +251,7 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
       return;
     }
     const wanted = drawn && drawn.content.tabId === want.tabId ? drawn.height : FLOATING_GEOMETRY.startHeight;
-    const next = floatingBounds({ find: want.find !== null, prompt: want.prompt !== null }, wanted, layout);
+    const next = floatingBounds({ find: want.find !== null, prompt: want.prompt !== null }, wanted, layout, want.match);
     // Sized while it is still out of the window too, so it can be measured at its width.
     if (!sameRect(bounds, next)) {
       host.setBounds(next);
@@ -228,8 +263,8 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
       win.contentView.addChildView(host as WebContentsView);
       shown = true;
       disturb();
-      if (focusWhenShown) contentsOf(host)?.focus();
-      focusWhenShown = false;
+      if (focusUntil !== null && ctx.now() <= focusUntil) contentsOf(host)?.focus();
+      focusUntil = null;
     }
     if (shown) shownTab = want.tabId;
     publish();
@@ -243,10 +278,10 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
     measured(forKey, height) {
       if (content === null || forKey !== key || !view) return;
       if (drawn?.key === key && drawn.height === height) return;
-      const before = host.onScreen();
+      const [before, at] = [host.onScreen(), host.at()];
       drawn = { key, content, height };
       sync();
-      if (host.onScreen() !== before) ctx.shownChanged();
+      if (host.onScreen() !== before || host.at() !== at) ctx.shownChanged();
     },
 
     raise() {
@@ -264,14 +299,30 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
 
     onScreen: () => (!shown || !content ? null : content.prompt ? 'prompt' : 'find'),
 
+    at: () => (shown && content ? bounds : null),
+
     isShownPrompt: (promptId) => content?.prompt?.id === promptId,
 
     allowCounts: ({ promptId, placement: seen }) => shown && drawn?.key === key && host.isShownPrompt(promptId) && seen === placement && ctx.now() - placedAt >= PROMPT_ARMING_DELAY_MS,
 
     focusFind(from) {
-      if (!isFocused()) outside = from;
+      if (!isFocused()) {
+        outside = from;
+        hold(from);
+      }
       if (shown) contentsOf(view)?.focus();
-      focusWhenShown = !shown;
+      focusUntil = shown ? null : Infinity;
+    },
+
+    giveBack() {
+      if (!held || !content || !holds(content)) return false;
+      if (focusUntil !== null) return true;
+      if (!shown && !ctx.covered()) return false;
+      // (What covered it had the focus since; closing the view still goes back to where it was before.)
+      outside = held.from;
+      if (shown) contentsOf(view)?.focus();
+      else focusUntil = ctx.now() + FLOATING_UNCOVER_MS;
+      return true;
     },
 
     enter(at) {
@@ -293,7 +344,8 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
 
     focusedOutside(where) {
       outside = where;
-      focusWhenShown = false;
+      focusUntil = null;
+      if (where === 'page') held = null;
     },
 
     isFocused,
@@ -301,6 +353,7 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
     close: () => {
       content = null;
       key = '';
+      held = null;
       drop();
       deaths = [];
     },

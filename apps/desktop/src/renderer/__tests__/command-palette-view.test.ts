@@ -17,6 +17,7 @@ vi.mock('../ipc', () => {
 });
 const { CommandPalette } = await import('../components/CommandPalette');
 const { registerPaletteActions } = await import('../palette/registry');
+const { askUncover } = await import('../uncover');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -70,6 +71,20 @@ afterEach(() => {
   column.remove();
   delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   vi.restoreAllMocks();
+});
+
+test('palette-closes-for-find-without-giving-focus-back', async () => {
+  const from = document.createElement('button');
+  document.body.append(from);
+  try {
+    expect(byId('command-palette')).not.toBeNull();
+    await act(async () => askUncover());
+    expect(byId('command-palette')).toBeNull();
+    expect(document.activeElement).not.toBe(from);
+    expect(focusPage).not.toHaveBeenCalled();
+  } finally {
+    from.remove();
+  }
 });
 
 test('palette-confirmation-ends-with-the-page-it-was-about', async () => {

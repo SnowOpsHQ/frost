@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FIND_READ_BUDGET_MS, FIND_READ_MAX, FIND_READ_MAX_CHARS, FIND_READ_TIMEOUT_MS, FIND_SENTENCE_LIMITS, FIND_WORLD_ID } from '@app/specs/browser-polish.spec';
+import { FIND_PLACE_MAX_CHARS, FIND_READ_BUDGET_MS, FIND_READ_MAX, FIND_READ_MAX_CHARS, FIND_READ_TIMEOUT_MS, FIND_SENTENCE_LIMITS, FIND_WORLD_ID } from '@app/specs/browser-polish.spec';
 import { FindPlacesSchema, FindSentenceSchema } from '@app/specs/floating-view.schema';
 
 // The words around each match of find in page (spec `browser-polish.feature.md`, Matches in their
@@ -22,6 +22,8 @@ const FindReadingSchema = z.strictObject({
   from: z.int().positive(),
   matches: z.array(z.strictObject({ rect: RectSchema, field: z.boolean(), sentence: FindSentenceSchema.nullable() })).max(FIND_READ_MAX),
   places: FindPlacesSchema,
+  /** The ordinal of the match asked `around`, if it is on screen where its `rect` says (so Chromium scrolls nothing for it); else 0. */
+  seen: z.int().nonnegative(),
 });
 export type FindReading = z.infer<typeof FindReadingSchema>;
 
@@ -34,6 +36,8 @@ interface PageLimits {
   readonly budgetMs: number;
   readonly maxChars: number;
   readonly maxMatches: number;
+  /** How much of the title and of the meta description is looked at. */
+  readonly maxPlaceChars: number;
   readonly before: number;
   readonly match: number;
   readonly after: number;
@@ -79,8 +83,8 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
 
   interface Block {
     raw: string;
-    /** Where each run of `raw` came from: its start in `raw`, the text node and the offsets there. */
-    runs: { at: number; node: Text; offsets: number[] | null; from: number }[];
+    /** Where each run of `raw` came from: its start in `raw`, the text node and the offsets there; `heading`: drawn in one. */
+    runs: { at: number; node: Text; offsets: number[] | null; heading: boolean }[];
     field: Element | null;
   }
   interface Found {
@@ -95,7 +99,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
   let inHeadings = false;
 
   const search = (block: Block): void => {
-    if (block.raw.length === 0) return;
+    if (block.raw.length === 0 || gaveUp) return;
     const { text, map } = fold(block.raw);
     for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) {
       const last = at + needle.length - 1;
@@ -105,10 +109,22 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       end += (block.raw.codePointAt(end) ?? 0) > 0xffff ? 2 : 1;
       if (!args.matchCase) while (end < block.raw.length && MARK.test(block.raw[end]!)) end += 1;
       found.push({ block, start, end });
-      if (!inHeadings && !block.field) {
-        const run = runAt(block, start);
-        inHeadings = run?.node.parentElement?.closest('h1, h2, h3, h4, h5, h6, [role="heading"]') != null;
+      if (found.length % 256 === 0 && over()) {
+        gaveUp = true;
+        return;
       }
+      if (!inHeadings && !block.field) inHeadings = runAt(block, start)?.heading === true;
+    }
+  };
+  /** A field's or a list box's lines: matched like text, never quoted, and held to the same bounds. */
+  const searchField = (field: Element, lines: Iterable<string>): void => {
+    let count = 0;
+    for (const raw of lines) {
+      chars += raw.length;
+      count += 1;
+      if (chars > limits.maxChars || (count % 128 === 0 && over())) gaveUp = true;
+      if (gaveUp) return;
+      search({ raw, runs: [], field });
     }
   };
   const runAt = (block: Block, index: number): Block['runs'][number] | undefined => {
@@ -127,7 +143,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     if (open.raw !== '') search(open);
     open = { raw: '', runs: [], field: null };
   };
-  const addText = (node: Text, style: CSSStyleDeclaration): void => {
+  const addText = (node: Text, style: CSSStyleDeclaration, heading: boolean): void => {
     const data = node.data;
     chars += data.length;
     if (chars > limits.maxChars) {
@@ -155,7 +171,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       const cased = style.textTransform === 'uppercase' ? raw.toUpperCase() : style.textTransform === 'lowercase' ? raw.toLowerCase() : raw;
       if (cased.length === raw.length) raw = cased;
     }
-    open.runs.push({ at: open.raw.length, node, offsets, from: 0 });
+    open.runs.push({ at: open.raw.length, node, offsets, heading });
     open.raw += raw;
   };
 
@@ -171,10 +187,14 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     }
     return [...element.childNodes];
   };
-  // The flat tree in order, on a stack of its own (a page can nest deeper than the call stack).
-  type Step = { node: Node; style: CSSStyleDeclaration | null } | null;
+  function* labelsOf(select: HTMLSelectElement): Generator<string> {
+    for (const option of select.options) yield option.label;
+  }
+  // The flat tree in order, on a stack of its own (a page can nest deeper than the call stack). `heading`: inside a
+  // heading as drawn, which the tree a text was written in doesn't say (a slot's text, a shadow root in a heading).
+  type Step = { node: Node; style: CSSStyleDeclaration | null; heading: boolean } | null;
   const root = document.body ?? document.documentElement;
-  const steps: Step[] = root ? [{ node: root, style: null }] : [];
+  const steps: Step[] = root ? [{ node: root, style: null, heading: false }] : [];
   while (steps.length > 0 && !gaveUp) {
     const step = steps.pop()!;
     if (step === null) {
@@ -185,7 +205,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     if (nodes % 128 === 0 && over()) gaveUp = true;
     const { node } = step;
     if (node instanceof Text) {
-      if (step.style && step.style.visibility === 'visible') addText(node, step.style);
+      if (step.style && step.style.visibility === 'visible') addText(node, step.style, step.heading);
       continue;
     }
     if (!(node instanceof Element)) continue;
@@ -199,7 +219,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     // The rows of a list box are found; a closed menu's are not.
     if (node instanceof HTMLSelectElement && (node.multiple || node.size > 1)) {
       flush();
-      if (style.visibility === 'visible') for (const option of node.options) search({ raw: option.label, runs: [], field: node });
+      if (style.visibility === 'visible') searchField(node, labelsOf(node));
       continue;
     }
     if (REPLACED.has(node.tagName)) {
@@ -211,9 +231,9 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       flush();
       if (style.visibility === 'visible' && (node instanceof HTMLTextAreaElement || FIELD_TYPES.has(node.type))) {
         const shown = node.value === '' ? node.placeholder : node.value;
-        chars += shown.length;
-        if (chars > limits.maxChars) gaveUp = true;
-        else for (const line of shown.split('\n')) search({ raw: line, runs: [], field: node });
+        // (Looked at before it is split: one line for each line break is a lot of an endless one.)
+        if (chars + shown.length > limits.maxChars) gaveUp = true;
+        else searchField(node, shown.split('\n'));
       }
       continue;
     }
@@ -225,7 +245,8 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     // (`hidden="until-found"` hides its content the same way, and is found.)
     if (style.getPropertyValue('content-visibility') === 'hidden' && node.getAttribute('hidden') !== 'until-found' && node.tagName !== 'DETAILS') continue;
     const children = childrenOf(node);
-    for (let i = children.length - 1; i >= 0; i -= 1) steps.push({ node: children[i]!, style });
+    const heading = step.heading || node.matches('h1, h2, h3, h4, h5, h6, [role="heading"]');
+    for (let i = children.length - 1; i >= 0; i -= 1) steps.push({ node: children[i]!, style, heading });
   }
   flush();
   if (gaveUp || over()) return null;
@@ -282,19 +303,32 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       after: cut(clean(near.slice(end - windowStart, to)).trimEnd(), limits.after, 'start'),
     };
   };
+  /** Whether what is drawn at the middle of the match is what it is in: not off the view, scrolled out of a box, or covered. */
+  const onScreen = (one: Found): boolean => {
+    const [x, y, width, height] = rectOf(one);
+    const hit = width > 0 ? document.elementFromPoint?.(x + width / 2, y + height / 2) : null;
+    const holder = one.block.field ?? runAt(one.block, one.start)?.node.parentElement;
+    return hit != null && holder != null && (hit.contains(holder) || holder.contains(hit));
+  };
   const matches: unknown[] = [];
   for (const one of found.slice(from - 1, from - 1 + limits.maxMatches)) {
     if (over()) return null;
     matches.push({ rect: rectOf(one), field: one.block.field !== null, sentence: one.block.field ? null : sentenceOf(one) });
   }
-  const has = (text: string | null | undefined): boolean => typeof text === 'string' && fold(text.slice(0, 10_000).replace(/\s+/gu, ' ')).text.includes(needle);
+  /** Whether `text` has the words; `null`: not in its start, which is all that is looked at of an endless one. */
+  const has = (text: string | null | undefined): boolean | null => {
+    if (typeof text !== 'string') return false;
+    if (fold(text.slice(0, limits.maxPlaceChars).replace(/\s+/gu, ' ')).text.includes(needle)) return true;
+    return text.length > limits.maxPlaceChars ? null : false;
+  };
   const description = document.querySelector('meta[name="description" i]');
-  return { total, from, matches, places: { title: has(document.title), description: has(description?.getAttribute('content')), headings: inHeadings } };
+  const active = found[around - 1];
+  return { total, from, matches, seen: active && onScreen(active) ? around : 0, places: { title: has(document.title), description: has(description?.getAttribute('content')), headings: inHeadings } };
 }
 
 /** The script: the function and its arguments, which reach it as data (JSON), never as code. */
 export function findReaderScript(args: FindReaderArgs): string {
-  const limits: PageLimits = { budgetMs: FIND_READ_BUDGET_MS, maxChars: FIND_READ_MAX_CHARS, maxMatches: FIND_READ_MAX, ...FIND_SENTENCE_LIMITS };
+  const limits: PageLimits = { budgetMs: FIND_READ_BUDGET_MS, maxChars: FIND_READ_MAX_CHARS, maxMatches: FIND_READ_MAX, maxPlaceChars: FIND_PLACE_MAX_CHARS, ...FIND_SENTENCE_LIMITS };
   // U+2028 / U+2029 are line breaks in a script's source, though not in JSON.
   const data = (value: unknown): string => JSON.stringify(value).replace(/\u2028/gu, '\\u2028').replace(/\u2029/gu, '\\u2029');
   return `(${readMatches.toString()})(${data({ text: args.text, matchCase: args.matchCase, around: args.around })}, ${data(limits)})`;

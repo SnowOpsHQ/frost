@@ -92,17 +92,17 @@ export const FIND_COUNT_LABEL = '{active} of {matches}' as const;
 export const FIND_NO_MATCHES = 'No results' as const;
 export const FIND_PLACEHOLDER = 'Find in page' as const;
 
-/** The bar's count text for a find state (`''` while there is no text). */
-export function findCountLabel(state: { readonly text: string; readonly matches: number; readonly active: number }): string {
-  if (state.text === '') return '';
+/** The bar's count text for a find state (`''` while there is no text, or Chromium has not counted yet: `counted`). */
+export function findCountLabel(state: { readonly text: string; readonly matches: number; readonly active: number; readonly counted?: boolean }): string {
+  if (state.text === '' || state.counted === false) return '';
   if (state.matches === 0) return FIND_NO_MATCHES;
   return FIND_COUNT_LABEL.replace('{active}', String(state.active)).replace('{matches}', String(state.matches));
 }
 
 /**
  * The sentences around the matches (`browser-polish.feature.md`, Matches in their sentences). For each search and
- * step main runs a reader in the tab's page, in an isolated world of its own (`FIND_WORLD_ID`), right before
- * `findInPage`: it finds the same text in the page's rendered text and answers the words around each match, cut
+ * step main runs a reader in the tab's page, in an isolated world of its own (`FIND_WORLD_ID`), before
+ * `findInPage` (which waits for it, `FIND_READ_LEAD_MS` at most): it finds the same text in the page's rendered text and answers the words around each match, cut
  * to `FIND_SENTENCE_LIMITS` (characters), and where each match is. Main shows them only where they agree with
  * Chromium's answer: the same number of matches, and the active one in the same place (`FIND_RECT_TOLERANCE_PX`).
  * The reader gives up after `FIND_READ_BUDGET_MS` in the page or `FIND_READ_MAX_CHARS` of text; main after
@@ -112,8 +112,12 @@ export function findCountLabel(state: { readonly text: string; readonly matches:
 export const FIND_WORLD_ID = 1_702;
 export const FIND_SENTENCE_LIMITS = { before: 28, match: 80, after: 120 } as const;
 export const FIND_READ_BUDGET_MS = 80;
+/** How long a find waits for its reading: they have to see one document, and the find scrolls it. */
+export const FIND_READ_LEAD_MS = 150;
 export const FIND_READ_TIMEOUT_MS = 1_000;
 export const FIND_READ_MAX_CHARS = 2_000_000;
+/** How much of a page's title, and of its meta description, is looked at for the words. */
+export const FIND_PLACE_MAX_CHARS = 10_000;
 export const FIND_SETTLE_MS = 150;
 export const FIND_RECT_TOLERANCE_PX = 3;
 export const FIND_READ_MAX = 200;
@@ -133,9 +137,10 @@ const PLACE_NAMES = [
 const listed = (names: readonly string[], last: string): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names.at(-1)!}`);
 
 /** Whether the words are in the title, meta description and headings: "In the title. Not in the meta description or headings." */
-export function findPlacesNote(places: { readonly title: boolean; readonly description: boolean; readonly headings: boolean }): string {
-  const found = PLACE_NAMES.filter(([key]) => places[key]).map(([, name]) => name);
-  const missing = PLACE_NAMES.filter(([key]) => !places[key]).map(([, name]) => name);
+export function findPlacesNote(places: { readonly title: boolean | null; readonly description: boolean | null; readonly headings: boolean }): string {
+  // (`null`: not known, so nothing is said of it.)
+  const found = PLACE_NAMES.filter(([key]) => places[key] === true).map(([, name]) => name);
+  const missing = PLACE_NAMES.filter(([key]) => places[key] === false).map(([, name]) => name);
   return [found.length > 0 ? `In the ${listed(found, 'and')}.` : '', missing.length > 0 ? `Not in the ${listed(missing, 'or')}.` : ''].filter((part) => part !== '').join(' ');
 }
 

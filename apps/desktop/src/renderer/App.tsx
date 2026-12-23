@@ -17,8 +17,10 @@ import { useHistoryView } from './hooks/useHistoryView';
 import { useNotice } from './hooks/useNotice';
 import { usePing } from './hooks/usePing';
 import { useSeoAudit } from './hooks/useSeoAudit';
+import { useSeqChange } from './hooks/useSeqChange';
 import { useSidebarOpen } from './hooks/useSidebarOpen';
 import { SettingsSlot } from './settings-view';
+import { askUncover } from './uncover';
 import type { TabState } from '@app/specs/browser.spec';
 import type { PanelJump } from './palette/registry';
 import { Projects } from './components/changes/Projects';
@@ -81,6 +83,11 @@ export function App() {
   const explore = useExplore({ tab, historySeq: state?.historyViewSeq, onOpen: closeHistory });
   // Projects (`projects.feature.md`): the Projects sheet over the page column, like History.
   const [projectsOpen, closeProjects] = useProjectsSheet(historyOpen, closeHistory);
+  // Find was asked for while one of these covers the page (`floating-view.feature.md`, Focus).
+  useSeqChange(state?.clearPageSeq, () => {
+    closeHistory();
+    askUncover();
+  });
   return (
     <div className="chrome">
       <ChromeRow
@@ -120,7 +127,7 @@ export function App() {
               </div>
             </div>
           </div>
-          <AgentPanel tab={tab} tabs={state?.tabs ?? NO_TABS} agent={agent} audit={empty ? null : audit} requested={state?.floating === 'prompt'} />
+          <AgentPanel tab={tab} tabs={state?.tabs ?? NO_TABS} agent={agent} audit={empty ? null : audit} floatingAt={state?.floatingAt ?? null} />
         </div>
         {/* The SEO devtools drawer (`devtools.feature.md`): a band under the workspace, which shrinks above it. */}
         <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={openPanel} onOpenChange={setDevtoolsOpen} />

@@ -613,6 +613,19 @@ test('agent-approval-waits-under-a-permission-request', async () => {
     await expect(approvalCard()).toHaveAttribute('data-armed', 'false');
     await floatingView.answer('dismiss');
     await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    // In a tall window it ends well above: Allow has nothing to wait for.
+    await page.setViewportSize({ width: 664, height: 1_000 });
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'false');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    await app!.evaluate(({ webContents }, id) => void webContents.fromId(id)!.executeJavaScript('navigator.geolocation.getCurrentPosition(() => {}, () => {}); 0', true), id);
+    await floatingView.request();
+    const above = (await floatingView.floatingPlace())!;
+    const card = (await approvalCard().boundingBox())!;
+    expect(above.x + above.width).toBeGreaterThan(card.x);
+    expect(above.y + above.height).toBeLessThan(card.y);
+    await page.waitForTimeout(300);
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    await floatingView.answer('dismiss');
     await page.getByTestId('agent-deny').click();
     await expect(approvalCard()).toHaveCount(0);
   } finally {

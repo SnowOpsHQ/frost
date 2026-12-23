@@ -11,6 +11,7 @@ import { shortcutLabel, shortcutParts } from '../palette/keys';
 import { registerPaletteActions } from '../palette/registry';
 import { askSettingsToClose, onSettingsOpened } from '../settings-open';
 import { useSeqChange } from '../hooks/useSeqChange';
+import { onUncoverAsked } from '../uncover';
 import { closeProjects, onProjectsOpened } from './changes/projects-sheet';
 import { closeCrawl, onCrawlOpened } from './crawl/crawl-sheet';
 import { closeAiAnswers, onAiAnswersOpened } from './ai-answers/ai-answers-sheet';
@@ -90,6 +91,7 @@ export function useHelpSheet(sheet: HelpSheet, { tab, historySeq, onOpen }: Help
     [sheet, alias, show, close],
   );
   useEffect(() => onSettingsOpened(close), [close]);
+  useEffect(() => onUncoverAsked(close), [close]);
   useEffect(() => onScreenshotEditorOpened(close), [close]);
   // Every open request, the first one included (a request counter's first value is not history here).
   useEffect(() => onProjectsOpened(close), [close]);
