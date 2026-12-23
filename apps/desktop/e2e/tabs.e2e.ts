@@ -23,7 +23,7 @@ import {
   TAB_MIN_WIDTH_PX,
   TYPICAL_ORIGIN,
 } from '@app/specs/browser.spec';
-import { PAGE_MIN_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH_RANGE } from '@app/specs/seo-sidebar.spec';
 import { PAGE_FRAME, PAGE_SHEET_INSET } from '@app/specs/workspace-layout.spec';
 import { CAPTION_BUTTONS_WIDTH_PX, chromeRowInset, rowIsTitleBar, TRAFFIC_LIGHT_POSITION, TRAFFIC_LIGHTS_ZONE_PX, WIDE_TRAFFIC_LIGHT_POSITION, WINDOW_DRAG_STRIP_PX, type TitleBarPlatform } from '@app/specs/title-bar.spec';
 import { closeApp, launchApp } from './harness';
@@ -574,32 +574,76 @@ test('page-header-heads-the-page-sheet', async () => {
     .toBe(Math.round(facts.areaTop));
 });
 
+/**
+ * How far the address bar starts from the page sheet: 0, also where the row has no room for that and says which way it
+ * gives (tabs.feature.md, The chrome row: Width, step 2): left of it with the address bar at its minimum width (named rail,
+ * caption buttons), right of it with the tools as close together as they get (traffic lights, a sheet under its minimum).
+ */
+const addressOffset = () =>
+  page.evaluate((min) => {
+    const address = document.querySelector('.address')!.getBoundingClientRect();
+    const off = Math.round(address.left - document.querySelector('.page-sheet')!.getBoundingClientRect().left);
+    const [panels, tools] = [...document.querySelectorAll('.nav-buttons > .nav-group')].map((group) => group.getBoundingClientRect());
+    const together = Math.round(tools!.left - panels!.right) === 24;
+    return (off < 0 && Math.round(address.width) === min) || (off > 0 && together) ? 0 : off;
+  }, ADDRESS_MIN_WIDTH_PX);
+
 test('address-bar-starts-with-the-page', async () => {
   const sidebar = page.getByTestId('seo-sidebar');
   const wasOpen = (await sidebar.getAttribute('data-open')) === 'true';
-  /** The address bar's start against the page sheet's. */
-  const starts = () =>
-    page.evaluate(() => {
-      const left = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().left;
-      return Math.round(left('.address') - left('.page-sheet'));
-    });
   try {
     if (!wasOpen) await page.getByTestId('seo-toggle').click();
     await expect(sidebar).toHaveAttribute('data-open', 'true');
-    await expect.poll(starts).toBe(0);
+    await expect.poll(addressOffset).toBe(0);
     // It follows the sheet's separator.
     const separator = page.getByTestId('seo-resize');
     const before = await page.evaluate(() => document.querySelector('.page-sheet')!.getBoundingClientRect().left);
     await separator.focus();
     await separator.press('ArrowRight');
     await expect.poll(() => page.evaluate(() => document.querySelector('.page-sheet')!.getBoundingClientRect().left)).toBeGreaterThan(before);
-    await expect.poll(starts).toBe(0);
+    await expect.poll(addressOffset).toBe(0);
     await separator.press('ArrowLeft');
+    // And the SEO Rail, to its icons and back to its names (a window too narrow for them shows icons already).
+    if ((await sidebar.getAttribute('data-rail')) === 'names') {
+      for (const shown of ['icons', 'names']) {
+        await page.getByTestId('seo-rail-names').click();
+        await expect(sidebar).toHaveAttribute('data-rail', shown);
+        await expect.poll(addressOffset).toBe(0);
+      }
+    }
     // Closed, the address bar comes right after the tools.
     await page.getByTestId('seo-toggle').click();
     await expect(sidebar).toHaveAttribute('data-open', 'false');
     await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('.address')!.getBoundingClientRect().left - document.querySelector('[data-testid="reload"]')!.getBoundingClientRect().right))).toBe(12);
   } finally {
+    if (((await sidebar.getAttribute('data-open')) === 'true') !== wasOpen) await page.getByTestId('seo-toggle').click();
+  }
+});
+
+// Under the docks' minimums CSS draws the SEO Sheet narrower than the row's layout gives it: the address bar follows what is drawn.
+test('address-bar-starts-with-the-page-below-the-docks-minimums', async () => {
+  const sidebar = page.getByTestId('seo-sidebar');
+  const wasOpen = (await sidebar.getAttribute('data-open')) === 'true';
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const panel = () => page.evaluate(() => document.querySelector('.seo-panel')!.getBoundingClientRect().width);
+  try {
+    await page.setViewportSize({ width: 1_280, height: before.height });
+    if (!wasOpen) await page.getByTestId('seo-toggle').click();
+    await page.getByTestId('agent-toggle').click();
+    await expect(page.getByTestId('agent-panel')).toBeVisible();
+    await expect(sidebar).toHaveAttribute('data-open', 'true');
+    await expect.poll(addressOffset).toBe(0);
+    await page.setViewportSize({ width: 900, height: before.height });
+    await expect.poll(panel).toBeLessThan(SIDEBAR_PANEL_WIDTH_RANGE.min);
+    await expect.poll(addressOffset).toBe(0);
+    // With the room back, so is the sheet, and the address bar with it.
+    await page.setViewportSize({ width: 1_280, height: before.height });
+    await expect.poll(panel).toBeGreaterThanOrEqual(SIDEBAR_PANEL_WIDTH_RANGE.min);
+    await expect.poll(addressOffset).toBe(0);
+  } finally {
+    await page.setViewportSize(before);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+    if ((await page.getByTestId('agent-panel').count()) > 0) await page.getByTestId('agent-toggle').click();
     if (((await sidebar.getAttribute('data-open')) === 'true') !== wasOpen) await page.getByTestId('seo-toggle').click();
   }
 });

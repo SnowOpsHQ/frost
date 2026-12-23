@@ -130,13 +130,15 @@ export const TAB_VIEW_WEB_PREFERENCES = {
 /**
  * Why the tab's last main-frame load failed (`did-fail-load`, `browse-guard.feature.md`): Chromium's
  * net error `code` (negative; never `IGNORED_LOAD_ERROR_CODES`), its short `description`
- * (`ERR_CONNECTION_REFUSED` …) and the URL that failed, without userinfo. Set until a main-frame
- * page commits; while set, the tab's view is hidden and the chrome shows its error panel.
+ * (`ERR_CONNECTION_REFUSED` …) and the URL that failed, without userinfo; `offlinePreset`: whether the
+ * tab's render profile had the network preset set to Offline while that load ran (and Chromium had not refused it), recorded with the failure
+ * because the setting can change afterwards. Set until a main-frame page commits; while set, the tab's view is hidden and the chrome shows its error panel.
  */
 export const LoadErrorSchema = z.strictObject({
   code: z.int().negative(),
   description: z.string(),
   url: z.string(),
+  offlinePreset: z.boolean(),
 });
 export type LoadError = z.infer<typeof LoadErrorSchema>;
 
@@ -227,6 +229,12 @@ export const TabStateSchema = z.strictObject({
    * as a document's identity where the URL is not one (the Speed panel's poll session).
    */
   documentSeq: z.int().nonnegative(),
+  /**
+   * When the tab last loaded (Unix ms; `main/changes/loads.ts`): its document committed or finished
+   * loading, or the page moved to another URL in place; absent before its first. An audit taken at or
+   * before it is the last load's (`changes.spec.ts`, `auditedSinceLoad`).
+   */
+  loadedAt: z.number().nonnegative().optional(),
   /** Changes when Chromium supplies new favicon candidates. URLs stay in main. */
   faviconRevision: z.int().positive().optional(),
   /**

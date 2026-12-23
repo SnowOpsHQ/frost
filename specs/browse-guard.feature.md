@@ -1,7 +1,7 @@
 # Feature: browsed-content navigation guards
 
 Spec: `specs/browse-guard.spec.ts` (`SUBFRAME_ONLY_URLS`, `IGNORED_LOAD_ERROR_CODES`,
-`CERT_ERROR_CODE_RANGE`, `LOAD_ERROR_TITLES`, `CRASH_TITLE`, `POPUP_TAB_DISPOSITION`),
+`CERT_ERROR_CODE_RANGE`, `LOAD_ERROR_TITLES`, `LOAD_ERROR_STOPS`, `CERT_ERROR_REASONS`, `CRASH_TITLE`, `POPUP_TAB_DISPOSITION`),
 `specs/browser.spec.ts` (`BROWSABLE_SCHEMES`, `BROWSE_BLANK_URL`, `TabStateSchema.error` /
 `.crashed` / `.unresponsive`, `LoadErrorSchema`), `specs/tabs.spec.ts` (`NOTICE_KINDS`,
 `NOTICE_MESSAGES`, `UNRESPONSIVE_STATUS`) and the
@@ -98,14 +98,26 @@ Phase 0 external-open policy in `specs/security-policy.spec.ts` (`ALLOWED_EXTERN
 - **Load errors.** A main-frame `did-fail-load` (not `IGNORED_LOAD_ERROR_CODES`) sets the tab's
   `error` (`{ code, description, url }`); subframe failures are ignored. The next main-frame
   commit (`did-navigate`) clears it. While set the tab's view is detached and the chrome's page
-  area shows frost's **error panel**: an icon, a headline by failure class
-  (`LOAD_ERROR_TITLES`), a sentence naming the host, the short error code, **Try again**
-  (reload) and **Go back** (only when the tab can go back). The address bar keeps the failed URL;
-  a certificate error shows the not-secure badge, never the lock.
+  area shows frost's **error panel**, centred: the **path** (an ordered list named `LOAD_PATH_LABEL`:
+  Address, Connection, Page, each passed, failed or not reached, said in words for assistive
+  technology, never by colour alone), a headline, a sentence about this error, the actions and the
+  short error code. Which step failed and what the sentence says come from the net error code
+  (`LOAD_ERROR_STOPS`, `CERT_ERROR_REASONS`). A code Chromium reports from more than one step draws no
+  path; a code frost has no text for gets its class's headline (`LOAD_ERROR_TITLES`), a general
+  sentence and no path, so nothing is guessed. The actions, main one first: **Edit address** (focuses
+  and selects the address bar) where the address itself is the likely cause, else **Try again**
+  (reload); the other of the two where it can help; **Go back** last, only when the tab can go back.
+  The address bar keeps the failed URL. A certificate error shows the not-secure badge, never the
+  lock, and offers no Edit address: nothing suggests a way past it.
 - **Crashes.** `render-process-gone` sets `crashed`; the view is detached and the page area shows
-  the **crash panel** (`CRASH_TITLE`, Reload). Reload reloads the same WebContents (Chromium
+  the **crash panel** (`CRASH_TITLE`, Reload, and no path: the event doesn't show how far a request got). Reload reloads the same WebContents (Chromium
   restarts its renderer); if that WebContents is gone, a fresh view from `createTabView()` loads
   the tab's URL. The next load start clears `crashed` and shows the view again.
+- **Focus after a panel.** There is one panel per tab and failure. A panel's button can go with its panel or on
+  its own (Go back), for any reason: focus that was on it goes to the page once it is back (`browser.focusPage`),
+  else to the main button of the panel now there, else to the address bar (`renderer/page-focus.ts`, noticed by
+  `hooks/useFocusKept.ts`; the palette and the update notice use the same). Focus that is elsewhere is left alone,
+  and while the window isn't in front the page is never focused. (`page-panel-hands-focus-on`)
 - **Unresponsive pages.** `unresponsive` sets the tab's `unresponsive` flag; `responsive`, a
   renderer crash or a new view clears it. While the **active** tab is unresponsive the status bar
   shows `UNRESPONSIVE_STATUS` (a background tab's hang says nothing until it is shown).
@@ -218,10 +230,32 @@ Phase 0 external-open policy in `specs/security-policy.spec.ts` (`ALLOWED_EXTERN
 ## Renderer (`apps/desktop/src/renderer/__tests__/page-error.test.ts`)
 - **Scenario: load-error-copy-by-class** — `loadErrorView(error)`: codes in `CERT_ERROR_CODE_RANGE`
   and `-501` → `certificate`; DNS / refused / reset / timed out / unreachable / empty response →
-  `unreachable`; `ERR_INTERNET_DISCONNECTED` → `offline`; anything else → `generic`. The title is
-  `LOAD_ERROR_TITLES[class]`, the message names the failed URL's host.
-- **Scenario: cert-error-offers-no-proceed** — `loadErrorView(...).actions` is `['retry']`, plus
-  `back` first when the tab can go back; never anything else, for every class.
+  `unreachable`; `ERR_INTERNET_DISCONNECTED` → `offline`; anything else → `generic`. The title is the
+  code's own, else `LOAD_ERROR_TITLES[class]`; the message names the failed URL's host.
+- **Scenario: load-error-names-the-failed-step** — every code of `LOAD_ERROR_STOPS` with a `failed` step
+  draws three steps with exactly that one failed, those before it passed (or not checked, where the entry
+  says so) and those after it not reached; `ERR_UNSAFE_PORT` names the port and says nothing was sent. No
+  text keeps a `{placeholder}`.
+- **Scenario: offline-is-said-of-the-load-or-of-the-preset** — `ERR_INTERNET_DISCONNECTED` says that this load had
+  no connection: nothing about the device being offline, and no path (a lookup may have been tried). A load
+  that ran with the network preset set to Offline (`LoadError.offlinePreset`), which gives the same code on a
+  connected device, names that setting as what may be why, and the Render menu (`OFFLINE_PRESET_ERROR`), as it was
+  for that load; no other code is explained by it.
+- **Scenario: load-error-keeps-the-offline-preset-it-failed-under** (`main/browser/__tests__/render-profile.test.ts`) —
+  main records it with the failure: turning the preset off, or on, afterwards changes nothing; on for a moment of
+  the load counts, since it fails requests under way too; a preset Chromium refused, before the load or during it,
+  doesn't (one it has not answered yet does), nor does the pin of the site the tab falls back to.
+- **Scenario: load-error-copy-stays-within-the-code** — each entry says no more than Chromium's
+  `net_error_list.h` does: no route is only the usual cause of `ERR_ADDRESS_UNREACHABLE`, a protocol error in
+  HTTP/2 names no step and no answer, an HTTP error status says nothing about its body, an empty response is no data
+  at all, and `ERR_INSECURE_RESPONSE` doesn't blame the certificate.
+- **Scenario: load-error-unknown-code-claims-no-step** — a code without an entry, and one with no `failed`
+  step, has no path; the unknown one keeps the general title and sentence.
+- **Scenario: load-error-main-action-fits-the-cause** — a wrong port, name or address leads with Edit
+  address, then Try again; a timeout leads with Try again; Go back is last.
+- **Scenario: cert-error-offers-no-proceed** — a certificate error's actions are `['retry']`, plus
+  `back` last when the tab can go back; its connection step failed, and its text offers no way past it.
+  No class ever has an action besides `edit`, `retry` and `back`.
 
 ## End to end (`apps/desktop/e2e/browse-guard.e2e.ts`, real Electron, loopback pages)
 The e2e records every `will-frame-navigate` / `will-redirect` of a tab with whether it was
@@ -260,7 +294,7 @@ allowed.
 - **Scenario: download-is-cancelled-with-notice-e2e** — a link to an attachment: the download item
   ends `cancelled`, the status bar shows `NOTICE_MESSAGES['download-blocked']`, no error panel.
 - **Scenario: connection-refused-shows-error-panel-e2e** — loading a closed loopback port shows the
-  error panel (unreachable title, the host, no view attached); after the server starts, Try again
+  error panel (the refused title, the host, Connection failed, Edit address reaches the address bar, no view attached); after the server starts, Try again
   loads the page and the panel is gone.
 - **Scenario: certificate-error-shows-error-panel-e2e** — a loopback HTTPS server with a
   self-signed certificate generated in the test: `certificate-error` fires, the panel shows the

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { filterLinks, linkCounts, relFlags, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter, type LinkTypeFilter } from '@app/specs/seo-sidebar.spec';
@@ -13,6 +13,7 @@ import { CHECKS_RULE_SPECS, IDLE_LINK_RUN } from '@app/specs/seo-checks.spec';
 import { checksFor, linkResultIndex } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { LinkChecks, LinkStatusChip } from './LinkChecks';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Links (acceptance `seo-panels.feature.md`, Links): the page's links (the snapshot's first
 // `maxLinks`) with their type, rel flags and target; filters by type and rel and a text search;
@@ -34,7 +35,12 @@ const LinkRow = memo(function LinkRow({
   flash,
   result,
   checking,
+  place,
+  onOpened,
 }: {
+  /** Its place in the page's list, whatever the filters leave of it. */
+  readonly place: number;
+  readonly onOpened: (row: SetExpanded) => void;
   readonly result: LinkCheckResult | undefined;
   readonly checking: boolean;
   readonly link: PageLink;
@@ -43,7 +49,12 @@ const LinkRow = memo(function LinkRow({
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`link:${place}:${link.href}`, false);
+  // Open from before the panel was away: the row that closes when another opens.
+  const wasOpen = useRef(open);
+  useLayoutEffect(() => {
+    if (wasOpen.current) onOpened(setOpen);
+  }, [onOpened, setOpen]);
   const flags = relFlags(link);
   const labels = LINK_REL_FLAGS.filter((flag) => flags[flag]);
   return (
@@ -69,10 +80,11 @@ const LinkRow = memo(function LinkRow({
   );
 });
 
-export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
-  const [type, setType] = useState<LinkTypeFilter>('all');
-  const [rel, setRel] = useState<LinkRelFilter>('all');
-  const [query, setQuery] = useState('');
+/** `audited`: `audit` is of the document `tab` shows (`readsShownDocument`). */
+export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; readonly audited: boolean; readonly tab: TabState }) {
+  const [type, setType] = useKept<LinkTypeFilter>('links-type', 'all');
+  const [rel, setRel] = useKept<LinkRelFilter>('links-rel', 'all');
+  const [query, setQuery] = useKept('links-search', '');
   // Expanding a row should not rebuild the entire table or parse every URL again.
   const expanded = useRef<SetExpanded | null>(null);
   const setOpenRow = useCallback((next: SetExpanded | null) => {
@@ -80,19 +92,25 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
     expanded.current = next;
     next?.(true);
   }, []);
+  const opened = useCallback((row: SetExpanded) => {
+    expanded.current = row;
+  }, []);
   const [message, flash] = useFlash();
   const page = audit.page;
   const list = page.linkList;
   const filter: LinkFilter = { type, rel, query: linkQuery(query) };
   const counts = useMemo(() => linkCounts(list), [list]);
   const rows = useMemo(() => filterLinks(list, filter), [list, type, rel, filter.query]);
+  const places = useMemo(() => new Map(list.map((link, place) => [link, place])), [list]);
   const capped = page.links.total > list.length;
   const findings = audit.findings.filter((finding) => finding.category === 'links');
   const markup = findings.filter((finding) => !DESTINATION_RULES.has(finding.ruleId));
   const destinations = findings.filter((finding) => DESTINATION_RULES.has(finding.ruleId));
   const linkRun = checksFor(useChecks(tab.id), tab.id)?.links ?? IDLE_LINK_RUN;
   const resultOf = useMemo(() => linkResultIndex(linkRun), [linkRun]);
-  const [brokenOnly, setBrokenOnly] = useState(false);
+  const [brokenChosen, setBrokenOnly] = useKept('links-broken', false);
+  // Its button is there only once destinations were checked, and a new audit takes the results away.
+  const brokenOnly = brokenChosen && linkRun.status !== 'idle';
   const shown = brokenOnly ? rows.filter((link) => resultOf(link)?.kind === 'broken') : rows;
   return (
     <div className="seo-links" data-testid="seo-links">
@@ -111,6 +129,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
 
       <LinkChecks
         tab={tab}
+        audited={audited}
         findings={destinations}
         run={linkRun}
         brokenOnly={brokenOnly}
@@ -188,13 +207,13 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
           </label>
         </div>
         <div className="seo-panel-tools">
-          <details className="sheet-details">
+          <KeptDetails id="links-highlight" className="sheet-details">
             <summary>Highlight on page{['internal', 'external', 'links', 'broken'].includes(tab.highlight) && ` · ${tab.highlight}`}</summary>
             <HighlightToggle tab={tab} mode="links" label="All links" testId="seo-highlight-links" />
             <HighlightToggle tab={tab} mode="internal" label="Internal" testId="seo-highlight-internal" />
             <HighlightToggle tab={tab} mode="external" label="External" testId="seo-highlight-external" />
             {linkRun.results.some((result) => result.kind === 'broken') && <HighlightToggle tab={tab} mode="broken" label="Broken" testId="seo-highlight-broken" />}
-          </details>
+          </KeptDetails>
           <button
             type="button"
             className="seo-toggle"
@@ -216,11 +235,11 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
           {shown.length === list.length ? `${formatCount(shown.length)} ${shown.length === 1 ? 'link' : 'links'}` : `${formatCount(shown.length)} of ${formatCount(list.length)} links match`}
         </p>
         {shown.length === 0 ? (
-          <p className="seo-empty-line">{list.length === 0 ? 'This page has no links.' : 'No links match these filters.'}</p>
+          <p className="seo-empty-line">{list.length === 0 ? (audit.page.links.total > 0 ? 'Links not read.' : 'This page has no links.') : 'No links match these filters.'}</p>
         ) : (
           <ul className="seo-table" data-testid="seo-links-table" aria-label="Links">
-            {shown.map((link, index) => (
-              <LinkRow key={index} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
+            {shown.map((link) => (
+              <LinkRow key={places.get(link)} place={places.get(link)!} onOpened={opened} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} checking={linkRun.status === 'running'} />
             ))}
           </ul>
         )}

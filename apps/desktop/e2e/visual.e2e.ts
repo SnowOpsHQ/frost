@@ -34,7 +34,7 @@ import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { GSC_PANEL_COPY } from '@app/specs/gsc-panel.spec';
 import { PERMISSION_PROMPT_ACTIONS } from '@app/specs/permissions.spec';
-import { COOKIES_OFF_HINT, CRAWLER_HONESTY_NOTE, DEFAULT_TAB_OVERRIDES, NOT_THE_REAL_CRAWLER_LABEL, RELOAD_TO_APPLY_LABEL } from '@app/specs/render-profile.spec';
+import { DEFAULT_TAB_OVERRIDES, NOT_THE_REAL_CRAWLER_LABEL, RELOAD_TO_APPLY_LABEL } from '@app/specs/render-profile.spec';
 import { SERP_E2E_PACK_KEY_SWITCH, SERP_E2E_PACK_URL_SWITCH } from '@app/specs/serp-selector-pack.spec';
 import { CRAWL_INTERVAL_MS } from '@app/specs/site-crawl.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
@@ -527,7 +527,7 @@ test.describe('page surfaces', () => {
     await showPanel('overview');
     await expect(page.getByTestId('seo-score')).toBeVisible();
     // AI readiness scores the page once its checks are in: 3 of 4 (the visibility probes never ran).
-    await expect(page.getByTestId('ai-readiness-ring')).toHaveAttribute('data-state', 'partial', { timeout: AUDIT_WAIT });
+    await expect(page.getByTestId('ai-readiness-basis')).toHaveText('so far, 3 of 4 run', { timeout: AUDIT_WAIT });
     await capture('seo-overview');
   });
 
@@ -535,7 +535,7 @@ test.describe('page surfaces', () => {
     // workspace.e2e.ts narrow-window-keeps-the-sheets-whole: the guide on Overview, the window at its minimum width.
     await audit('/guide');
     await showPanel('overview');
-    await expect(page.getByTestId('ai-readiness-ring')).toHaveAttribute('data-state', 'partial', { timeout: AUDIT_WAIT });
+    await expect(page.getByTestId('ai-readiness-basis')).toHaveText('so far, 3 of 4 run', { timeout: AUDIT_WAIT });
     await setWindowWidth(NARROW_WINDOW.width);
     try {
       await capture('narrow-window');
@@ -646,7 +646,15 @@ test.describe('page surfaces', () => {
       await captureButton.click();
       await expect(page.getByTestId('changes-capture-status')).toHaveAttribute('data-outcome', 'new');
       await expect(page.getByTestId('changes-diff')).toHaveAttribute('data-state', 'ready');
-      await expect(page.getByTestId('changes-version')).toHaveCount(2);
+      // Two versions: the first one just before the one shown.
+      await expect(page.getByTestId('changes-compare')).toContainText('First capture');
+      await expect(page.getByTestId('changes-between')).toHaveCount(0);
+      // Counted in the list itself, which is closed again for the capture.
+      const versions = page.getByTestId('changes-version');
+      await page.getByTestId('changes-after').click();
+      await expect(versions).toHaveCount(2);
+      await page.getByTestId('changes-after').click();
+      await expect(versions).toHaveCount(0);
       // The versions' capture times (the history list, the diff's heading, its compare picker) are hidden by visual.css.
       await capture('seo-changes');
       // The rest of the diff (main content, navigation) and what follows it.
@@ -657,14 +665,15 @@ test.describe('page surfaces', () => {
   });
 
   test('seo-content', async () => {
-    // seo-content.e2e.ts: the guide's result preview, its width meters and tools; then its end
-    // (readability, the difficult sentences, the notes).
+    // seo-content.e2e.ts: the guide's result preview, its width rulers and tools; then the
+    // Readability view's end (the difficult sentences, the notes).
     await audit('/guide');
     await showPanel('content');
     await expect(page.getByTestId('seo-serp-mobile')).toBeVisible();
     await expect(page.getByTestId('seo-readability')).toHaveAttribute('data-status', 'ok');
     await expect(page.getByTestId('seo-query-input')).toBeEnabled();
     await capture('seo-content');
+    await page.getByTestId('seo-content-view').filter({ hasText: 'Readability' }).click();
     await capture('seo-content-lower', { scroll: { selector: '.seo-body', to: 'end' } });
   });
 
@@ -697,12 +706,17 @@ test.describe('page surfaces', () => {
   });
 
   test('seo-inspector', async () => {
-    // inspector.e2e.ts: the page's DOM as a tree, the root open (head and body), nothing selected yet.
+    // inspector.e2e.ts: the page's DOM as a tree, open to its content, an image without alt selected.
     await audit('/guide');
     await showPanel('inspector');
     await expect(page.getByTestId('inspector')).toHaveAttribute('data-state', 'ready', { timeout: AUDIT_WAIT });
     await expect(page.locator('[data-testid="inspector-row"][data-path=""]')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('[data-testid="inspector-row"][data-path="1"]')).toHaveAttribute('data-tag', 'body');
+    const tree = page.getByTestId('inspector-tree');
+    await tree.locator('[data-tag="body"] > .inspector-row > .inspector-twisty').click();
+    await tree.locator('[data-tag="main"] > .inspector-row > .inspector-twisty').click();
+    await tree.locator('[data-tag="img"]', { hasText: 'No alt' }).first().click();
+    await expect(page.getByTestId('inspector-details')).toHaveAttribute('data-tag', 'img');
     await capture('seo-inspector');
   });
 
@@ -838,9 +852,9 @@ test.describe('page surfaces', () => {
   test('render-on-notes', async () => {
     // render-control.e2e.ts (crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch): the phone
     // preset with Googlebot smartphone, then cookies off for this tab, set through the Browser menu and not
-    // reloaded; the cookies note opens the notes row by itself (it lists the crawler note too). The address
-    // bar's render control is "on" with its label; the status bar's chips write the summary, "Reload to apply"
-    // and the crawler tag; the device outline sits in the page area.
+    // reloaded; the cookies note opens the notes row by itself (it has the crawler's cell and tag too). The address
+    // bar's render control is "on" with its label; the status bar's chip counts the changes and says "Reload to
+    // apply"; the device outline sits in the page area.
     await audit('/guide');
     await renders.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
     await renders.setOverrides({ cookies: true });
@@ -849,25 +863,26 @@ test.describe('page surfaces', () => {
     await expect(renders.control()).toHaveAttribute('data-state', 'on');
     await expect(page.getByTestId(RC.label)).toBeVisible();
     await renders.expectChips(`Phone 412×915 · Googlebot smartphone · ${RELOAD_TO_APPLY_LABEL} · Cookies off`);
+    await expect(renders.chip()).toHaveAttribute('aria-expanded', 'true');
+    await expect(renders.chip()).toContainText('3 render changes');
     await expect(page.getByTestId(RC.crawler)).toHaveText(NOT_THE_REAL_CRAWLER_LABEL);
-    await expect(renders.profileChip()).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByTestId('render-note-cookies-off')).toHaveText(COOKIES_OFF_HINT);
-    await expect(page.getByTestId('render-note-crawler')).toHaveText(CRAWLER_HONESTY_NOTE);
+    await expect(page.getByTestId('render-change-cookies')).toBeVisible();
+    await expect(page.getByTestId(RC.notesLimits)).toBeVisible();
     await expect(page.getByTestId(RC.notesClose)).toBeVisible();
     await expect(page.getByTestId('render-device-outline')).toHaveAttribute('data-status', 'active');
     await capture('render-on-notes');
     // The same state at the window's minimum width (as narrow-window): the control's label drops, the status
-    // bar's chips are cut with an ellipsis inside the window.
+    // bar's chip stays inside the window.
     await setWindowWidth(NARROW_WINDOW.width);
     try {
       await expect(page.getByTestId(RC.label)).toBeHidden();
       await expect(renders.control()).toBeVisible();
       await expect(page.getByTestId(RC.notes)).toBeVisible();
-      const cut = await page.evaluate(() => {
-        const text = document.querySelector<HTMLElement>('[data-testid="status-render-profile"] .status-render-profile-text')!;
-        return { cut: text.scrollWidth > text.clientWidth, inside: document.querySelector('.status-bar')!.getBoundingClientRect().right <= innerWidth + 0.5 };
+      const inside = await page.evaluate(() => {
+        const chip = document.querySelector('[data-testid="status-render-profile"]')!;
+        return { chip: chip.getBoundingClientRect().right <= innerWidth, bar: document.querySelector('.status-bar')!.getBoundingClientRect().right <= innerWidth + 0.5 };
       });
-      expect(cut).toEqual({ cut: true, inside: true });
+      expect(inside).toEqual({ chip: true, bar: true });
       await capture('render-control-narrow');
     } finally {
       await setWindowWidth(WINDOW.width);
@@ -1227,8 +1242,8 @@ test.describe('search results and probes', () => {
     await expect(page.getByTestId('serp-panel')).toHaveAttribute('data-state', 'ready', { timeout: READ_WAIT });
     await expect(page.getByTestId('serp-ownership-row')).toHaveCount(2);
     await expect(page.getByTestId('serp-result')).toHaveCount(7);
-    // From the composition down: its bar and counts, Who owns page 1, the results' start.
-    await capture('seo-serp-ownership', { scroll: { selector: '.seo-body', into: '[data-testid="serp-composition"]' } });
+    // The search, the domain switch with your site's place, the types and the results' start: all from the top.
+    await capture('seo-serp-ownership');
   });
 
   test('seo-visibility-table', async () => {
@@ -1237,7 +1252,7 @@ test.describe('search results and probes', () => {
     await showPanel('visibility');
     await page.getByTestId('visibility-run').click();
     await expect(page.getByTestId('visibility-summary')).toHaveAttribute('data-status', 'done', { timeout: READ_WAIT });
-    await expect(page.getByTestId('visibility-table')).toBeVisible();
+    await expect(page.getByTestId('visibility-differs').first()).toBeVisible();
     // From the run's summary line down: the table, its notes, robots.txt as read.
     await capture('seo-visibility-table', { scroll: { selector: '.seo-body', into: '[data-testid="visibility-summary"]' } });
   });
@@ -1296,9 +1311,9 @@ test.describe('search console', () => {
     await expect(page.getByTestId('gsc-total-clicks')).toHaveText('60');
     await expect(page.getByTestId('gsc-line')).toHaveCount(1);
     await expect(page.getByTestId('gsc-range-select')).toContainText('28 days');
-    // The preset and its dates share one line. Its dates, the ticks, Through and freshness follow the clock.
+    // The button's dates, the chart's and the freshness words follow the clock (visual.css).
     await capture('seo-search-console');
-    // The top queries and the freshness line.
+    // The end of the top queries.
     await capture('seo-search-console-lower', { scroll: { selector: '.seo-body', to: 'end' } });
   });
 });

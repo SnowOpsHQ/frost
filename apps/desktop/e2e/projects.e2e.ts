@@ -195,6 +195,7 @@ test('projects-capture-now', async () => {
   await expect(activeTab()).toHaveAttribute('title', 'beta guide');
   await openChanges();
   await expect(page.getByTestId('changes-project').locator('option:checked')).toHaveText(PROJECT);
+  await page.getByTestId('changes-after').click();
   await expect(page.getByTestId('changes-version')).toHaveCount(1);
   await expect(page.getByTestId('screenshot')).toHaveCount(1);
   expect(screenshotFiles()).toHaveLength(2);

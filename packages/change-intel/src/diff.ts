@@ -52,6 +52,28 @@ export const EMPTY_CAPTURE_SNAPSHOT: CaptureSnapshot = deepFreeze({
   regions: Object.fromEntries(PAGE_REGIONS.map((region) => [region, { words: 0, textHash: EMPTY_TEXT_HASH, blocks: [] as string[], truncated: false }])) as CaptureSnapshot['regions'],
 });
 
+/**
+ * Whether `snapshot` keeps less than its page had (spec: Partial snapshots): it is `partial`, a region is
+ * `truncated`, it had more links than are kept, or another list or a head value or URL is at its cap (what
+ * was past it is not known).
+ */
+export function isCutShort(snapshot: CaptureSnapshot): boolean {
+  const { head, links, structuredData } = snapshot;
+  const long = (value: string | null, max: number): boolean => value !== null && value.length >= max;
+  return (
+    snapshot.partial ||
+    PAGE_REGIONS.some((region) => snapshot.regions[region].truncated) ||
+    links.total > CAPTURE_LIMITS.maxLinks ||
+    snapshot.headings.length >= CAPTURE_LIMITS.maxHeadings ||
+    head.hreflang.length >= CAPTURE_LIMITS.maxHreflang ||
+    structuredData.blocks.length >= CAPTURE_LIMITS.maxJsonLdBlocks ||
+    structuredData.types.length >= CAPTURE_LIMITS.maxTypes ||
+    snapshot.audit.findings.length >= CAPTURE_LIMITS.maxFindings ||
+    [head.title, head.metaDescription, head.robotsMeta, head.lang, head.viewport, head.ogTitle, head.ogDescription, snapshot.http.xRobotsTag].some((value) => long(value, CAPTURE_LIMITS.maxHeadChars)) ||
+    [head.canonical, head.ogImage, ...head.hreflang.map((entry) => entry.href), ...links.list.map((link) => link.href)].some((value) => long(value, CAPTURE_LIMITS.maxUrlChars))
+  );
+}
+
 /** `text` cut to `max` UTF-16 units, ending in `…` when cut, never splitting a surrogate pair. */
 export function cut(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -248,7 +270,7 @@ export function diffSnapshots(before: CaptureSnapshot | null, after: CaptureSnap
     const segments = inlineSegments(a, b, work);
     return segments.length ? { ...change, segments } : change;
   });
-  const partial = old.partial || after.partial || PAGE_REGIONS.some((region) => old.regions[region].truncated || after.regions[region].truncated);
+  const partial = isCutShort(old) || isCutShort(after);
   return {
     engine: DIFF_ENGINE_VERSION,
     changes: kept,

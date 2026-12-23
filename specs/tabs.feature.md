@@ -62,9 +62,12 @@ Phase 1 Task 2. Each scenario maps to one named test.
   - **Width** (measured on the row's own width, so a window narrower than it asked for gets the same
     order): the tools never shrink (each stays an `--h-control` circle).
     - **The address bar starts where the page starts.** With the SEO Sheet open its left edge is the page
-      sheet's (`pageStart`, `workspace-layout.spec.ts`), following a resize of the SEO Sheet; the panel
+      sheet's (`pageStart`, `workspace-layout.spec.ts`), following a resize of the SEO Sheet, also where the row
+      is too narrow for the docks' minimums and the sheet is drawn narrower than its own; the panel
       buttons keep the row's start and the page navigation ends beside the address bar. Closed, the address
       bar follows the page navigation, `--space-6` after the panel buttons. (Was centred between the groups.)
+      The tools come first here too: where the page starts before they can end (the traffic lights, beside a
+      SEO Sheet drawn under its minimum), the address bar starts right after them, a little right of the page's edge.
     - The row's fixed part is `CHROME_ROW_FIXED_PX` (304px). The room between the two groups, the one before
       the Agent Panel toggle and what the address bar leaves are the row's own room to drag by; there are
       no spacer elements.
@@ -520,7 +523,10 @@ width, as a narrower or wider page sheet would lay it out).
   at least `--space-6` plus the gap from the Agent Panel toggle; the bands and the page sheet come after
   the row.
 - **Scenario: address-bar-starts-with-the-page** — with the SEO Sheet open the address bar's left edge is
-  the page sheet's (within a pixel), also after the SEO Sheet is resized; closed, it follows Reload.
+  the page sheet's (within a pixel), also after the SEO Sheet is resized; closed, it follows Reload. Where the
+  row has no room for that, as on Windows at 1280px with the rail's names, it is left of it at its minimum width.
+- **Scenario: address-bar-starts-with-the-page-below-the-docks-minimums** — the two edges still meet with both
+  docks open in a 900px window, where the sheet is drawn narrower than its minimum, and back at 1280px.
 - **Scenario: audit-result-follows-the-page** — a page with findings to fix shows the same number in the
   address bar and on its tab; the address bar's opens the SEO Sheet on Overview; in the background the tab
   keeps its result, which the × replaces on hover; an empty tab shows none.

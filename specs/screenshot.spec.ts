@@ -223,9 +223,15 @@ export interface ScreenshotEntry {
   editedFrom: string | null;
 }
 
+/**
+ * One page of the screenshots. `skipped` (only when so): one on this page does not read back and is
+ * left out. `failed` (only when so): the database could not be read, and the empty answer says nothing.
+ */
 export interface ScreenshotsAnswer {
   screenshots: ScreenshotEntry[];
   next: ScreenshotsCursor | null;
+  skipped?: true;
+  failed?: true;
 }
 
 /** A `data:image/png;base64,…` or `data:image/jpeg;base64,…` URL, or `null` (no such screenshot, or its file is missing or does not match its hash). */
@@ -322,6 +328,9 @@ export const SCREENSHOT_EDIT_RESULT_MESSAGES: Readonly<Record<ScreenshotEditResu
   'store-failed': 'The edited screenshot could not be saved.',
   busy: 'Another edited screenshot is being saved. Try again in a moment.',
 };
+
+/** Said once a copy is saved, when the drawing changed while it was being saved: the copy is of what Save was pressed on. */
+export const SCREENSHOT_EDIT_SAVED_BEFORE_NOTE = 'Saved as a new screenshot, without what changed since you pressed Save.';
 
 /** Said in the editor when a crop is too large for the chrome to draw its overlay (Open question 9). */
 export const SCREENSHOT_EDIT_TOO_BIG_NOTE = 'This area is too large to annotate. Crop it smaller first.';

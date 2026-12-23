@@ -5,11 +5,11 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, test, vi } from 'vitest';
-import type { GscInspectionAnswer, GscInspectionOk } from '@app/specs/gsc-inspection.schema';
+import type { GscInspectAnswer, GscInspectionAnswer, GscInspectionOk } from '@app/specs/gsc-inspection.schema';
 import { GSC_CANONICAL_MATCH, GSC_INSPECTION_COPY, GSC_INSPECTION_STATES, GSC_PAGE_FETCH_STATES, GSC_RICH_SEVERITY_ORDER, gscCanonicalMatch, type GscInspectionState } from '@app/specs/gsc-inspection.spec';
 import type { GscStatus } from '@app/specs/gsc.spec';
 import { GSC_UNAVAILABLE_REASONS } from '@app/specs/gsc.spec';
-import { gscInspectionView, lastCrawlText, richIssueGroups, type GscInspectionEntry } from '../gsc-inspection-view';
+import { createGscInspectionStore, gscInspectionView, lastCrawlText, richIssueGroups, type GscInspectionEntry } from '../gsc-inspection-view';
 
 vi.mock('../ipc', () => ({ actions: {}, ipc: {} }));
 
@@ -307,5 +307,22 @@ describe('Search Console inspection view', () => {
     }
     act(() => root.unmount());
     host.remove();
+  });
+
+  test('inspection-of-a-page-gone-by-leaves-the-entry', async () => {
+    const page = { tabId: 1, documentSeq: 1, url: 'https://www.example.com/a' };
+    const answers: GscInspectAnswer[] = [{ status: 'page-changed' }, ok(), { status: 'page-changed' }];
+    const store = createGscInspectionStore(async () => answers.shift()!);
+    const settled = () => vi.waitFor(() => expect(store.get(page.url)?.inspecting ?? false).toBe(false));
+    // Nothing asked before: nothing asked now.
+    const refused = store.inspect(page, false);
+    expect(store.get(page.url)).toEqual({ inspecting: true, answer: null });
+    await settled();
+    expect(await refused).toBe('page-changed');
+    expect(store.get(page.url)).toBeNull();
+    // An earlier answer stays.
+    expect(await store.inspect(page, false)).toBeNull();
+    expect(await store.inspect(page, true)).toBe('page-changed');
+    expect(store.get(page.url)).toEqual({ inspecting: false, answer: ok() });
   });
 });

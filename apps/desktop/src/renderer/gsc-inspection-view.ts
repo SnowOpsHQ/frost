@@ -1,5 +1,5 @@
 // Type-only from the Zod specs (their schemas must stay out of this bundle: strict Trusted Types).
-import type { GscInspectInput, GscInspectionAnswer, GscInspectionCode, GscInspectionOk, GscRichIssue } from '@app/specs/gsc-inspection.schema';
+import type { GscInspectAnswer, GscInspectPageInput, GscInspectionAnswer, GscInspectionCode, GscInspectionOk, GscRichIssue } from '@app/specs/gsc-inspection.schema';
 import {
   GSC_CANONICAL_MATCH,
   GSC_CRAWLED_AS,
@@ -18,6 +18,7 @@ import {
   type GscRichSeverity,
 } from '@app/specs/gsc-inspection.spec';
 import type { GscStatus, GscUnavailableReason } from '@app/specs/gsc.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { withoutFragment } from './gsc-view';
 import { hostOf } from './security';
@@ -272,10 +273,12 @@ export interface GscInspectionStore {
   /** The page's entry (`null`: nothing asked). */
   get(url: string): GscInspectionEntry | null;
   /**
-   * Asks main about the page: `{ url }`, or `{ url, fresh: true }` to skip main's cache. Nothing is sent
-   * while a request for the page runs, or for a page that is not `http(s)`.
+   * Asks main about the page: `{ page }`, or `{ page, fresh: true }` to skip main's cache. Nothing is sent
+   * while a request for the page runs, or for a page that is not `http(s)`. When main answers that another
+   * page is on screen by now, nothing was asked: the entry is what it was before, and it resolves `page-changed`
+   for whoever asked to say so.
    */
-  inspect(url: string, fresh: boolean): void;
+  inspect(page: PageRef, fresh: boolean): Promise<'page-changed' | null>;
   /** Main's connection (`gsc.watch`'s version): a new one drops every entry and every running answer. */
   sync(connection: number): void;
   subscribe(listener: () => void): () => void;
@@ -285,7 +288,7 @@ export interface GscInspectionStore {
  * One entry per page, shared by every tab and both cards, for at most `held` pages (the oldest goes
  * first). `send` is `gsc.inspect`; a failed call reads as `invalid`.
  */
-export function createGscInspectionStore(send: (input: GscInspectInput) => Promise<GscInspectionAnswer>, held: number = GSC_INSPECTION_HELD_PAGES): GscInspectionStore {
+export function createGscInspectionStore(send: (input: GscInspectPageInput) => Promise<GscInspectAnswer>, held: number = GSC_INSPECTION_HELD_PAGES): GscInspectionStore {
   const entries = new Map<string, GscInspectionEntry>();
   const listeners = new Set<() => void>();
   let connection: number | null = null;
@@ -302,17 +305,22 @@ export function createGscInspectionStore(send: (input: GscInspectInput) => Promi
   };
   return {
     get: (url) => entries.get(gscInspectionKey(url)) ?? null,
-    inspect(url, fresh) {
-      const key = gscInspectionKey(url);
-      if (!isWebUrl(key) || entries.get(key)?.inspecting) return;
+    async inspect(page, fresh) {
+      const key = gscInspectionKey(page.url);
+      if (!isWebUrl(key) || entries.get(key)?.inspecting) return null;
       const asked = generation;
-      put(key, { inspecting: true, answer: entries.get(key)?.answer ?? null });
-      void send(fresh ? { url: key, fresh: true } : { url: key })
-        .catch(() => FAILED)
-        .then((answer) => {
-          if (asked !== generation) return;
-          put(key, { inspecting: false, answer });
-        });
+      const before = entries.get(key)?.answer ?? null;
+      put(key, { inspecting: true, answer: before });
+      const answer = await send(fresh ? { page, fresh: true } : { page }).catch(() => FAILED);
+      const changed = answer.status === 'page-changed';
+      const settled = changed ? before : answer;
+      if (asked !== generation) return changed ? 'page-changed' : null;
+      if (settled !== null) put(key, { inspecting: false, answer: settled });
+      else {
+        entries.delete(key);
+        notify();
+      }
+      return changed ? 'page-changed' : null;
     },
     sync(next) {
       if (next === connection) return;

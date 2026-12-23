@@ -50,6 +50,7 @@ import { MCP_LIMITS, type McpSaveResult, type McpStartResult, type McpTokenResul
 import type { ChatgptSignInResult, ChatgptSignOutResult } from '@app/specs/agent-chatgpt.spec';
 import { appRouter, createSenderPolicy, type AgentService, type IpcContext } from '../index';
 import { createIpcRequestHandler } from '../transport/main';
+import { browserShowing, PAGE } from './page-fixture';
 
 const WINDOW_ID = 7;
 const CHAT = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -123,6 +124,7 @@ function fakeAgent(version = 3) {
         }),
     ),
     send: vi.fn(async (_chatId: string | null, _message: unknown) => 'started' as const),
+    pageChanged: vi.fn(() => undefined),
     stop: vi.fn((chatId: string) => chatId === CHAT),
     newChat: vi.fn(() => undefined),
     selectChat: vi.fn((chatId: string) => chatId === CHAT),
@@ -182,7 +184,7 @@ function ctxFor(agent: AgentService | undefined, origin: string = APP_ORIGIN): I
   return {
     sender: { origin, live: true, windowId: WINDOW_ID, isWindowContents: true, isMainFrame: true },
     policy: createSenderPolicy({ knownWindowIds: new Set([WINDOW_ID]) }),
-    services: agent === undefined ? {} : { agent },
+    services: agent === undefined ? {} : { agent, browser: browserShowing() },
   };
 }
 
@@ -440,31 +442,33 @@ describe('agent router', () => {
   test('agent-send-skill-input-bounds', async () => {
     const { service } = fakeAgent();
     const ctx = ctxFor(service);
-    await expect(procedure(ctx, 'send')({ chatId: null, skillId: 'audit-this-page' })).resolves.toBe('started');
-    expect(service.send).toHaveBeenLastCalledWith(null, { skillId: 'audit-this-page' });
+    await expect(procedure(ctx, 'send')({ chatId: null, page: PAGE, skillId: 'audit-this-page' })).resolves.toBe('started');
+    expect(service.send).toHaveBeenLastCalledWith(null, { skillId: 'audit-this-page', page: PAGE });
     const note = 'n'.repeat(SKILL_SLOT_MAX_CHARS.userNote);
     const query = 'q'.repeat(SKILL_SLOT_MAX_CHARS.targetQuery);
-    await expect(procedure(ctx, 'send')({ chatId: CHAT, skillId: 'rewrite-title-meta', userNote: `${note.slice(1)}\n`, targetQuery: query })).resolves.toBe('started');
-    expect(service.send).toHaveBeenLastCalledWith(CHAT, { skillId: 'rewrite-title-meta', userNote: `${note.slice(1)}\n`, targetQuery: query });
+    await expect(procedure(ctx, 'send')({ chatId: CHAT, page: PAGE, skillId: 'rewrite-title-meta', userNote: `${note.slice(1)}\n`, targetQuery: query })).resolves.toBe('started');
+    expect(service.send).toHaveBeenLastCalledWith(CHAT, { skillId: 'rewrite-title-meta', page: PAGE, userNote: `${note.slice(1)}\n`, targetQuery: query });
     // Invisible characters (an emoji's joiners, a soft hyphen, a bidi mark) are not refused here: main cleans them.
     const emoji = 'Fam\u00adily \u{1F468}\u200d\u{1F469}\u200d\u{1F467} \u202e note';
-    await expect(procedure(ctx, 'send')({ chatId: null, skillId: 'audit-this-page', userNote: emoji })).resolves.toBe('started');
-    expect(service.send).toHaveBeenLastCalledWith(null, { skillId: 'audit-this-page', userNote: emoji });
+    await expect(procedure(ctx, 'send')({ chatId: null, page: PAGE, skillId: 'audit-this-page', userNote: emoji })).resolves.toBe('started');
+    expect(service.send).toHaveBeenLastCalledWith(null, { skillId: 'audit-this-page', page: PAGE, userNote: emoji });
     service.send.mockResolvedValueOnce('unknown-skill' as never);
-    await expect(procedure(ctx, 'send')({ chatId: null, skillId: 'gone-skill' })).resolves.toBe('unknown-skill');
+    await expect(procedure(ctx, 'send')({ chatId: null, page: PAGE, skillId: 'gone-skill' })).resolves.toBe('unknown-skill');
 
     const bad = [
-      { chatId: null, skillId: '' },
-      { chatId: null, skillId: 'ab' },
-      { chatId: null, skillId: 'Audit_This' },
-      { chatId: null, skillId: 'a'.repeat(SKILL_LIMITS.maxIdChars + 1) },
-      { chatId: null, skillId: 'audit-this-page', userNote: `${note}x` },
-      { chatId: null, skillId: 'audit-this-page', targetQuery: `${query}x` },
-      { chatId: null, skillId: 'audit-this-page', userNote: 5 },
-      { chatId: null, skillId: 'audit-this-page', text: 'beside it' },
-      { chatId: null, skillId: 'audit-this-page', pageTitle: 'forged' },
-      { chatId: null, skillId: 'audit-this-page', allowedTools: ['navigate'] },
-      { skillId: 'audit-this-page' },
+      { chatId: null, page: PAGE, skillId: '' },
+      { chatId: null, page: PAGE, skillId: 'ab' },
+      { chatId: null, page: PAGE, skillId: 'Audit_This' },
+      { chatId: null, page: PAGE, skillId: 'a'.repeat(SKILL_LIMITS.maxIdChars + 1) },
+      { chatId: null, page: PAGE, skillId: 'audit-this-page', userNote: `${note}x` },
+      { chatId: null, page: PAGE, skillId: 'audit-this-page', targetQuery: `${query}x` },
+      { chatId: null, page: PAGE, skillId: 'audit-this-page', userNote: 5 },
+      { chatId: null, page: PAGE, skillId: 'audit-this-page', text: 'beside it' },
+      { chatId: null, page: PAGE, skillId: 'audit-this-page', pageTitle: 'forged' },
+      { chatId: null, page: PAGE, skillId: 'audit-this-page', allowedTools: ['navigate'] },
+      { skillId: 'audit-this-page', page: PAGE },
+      { chatId: null, skillId: 'audit-this-page' },
+      { chatId: null, page: PAGE.url, skillId: 'audit-this-page' },
     ];
     for (const input of bad) {
       const fresh = fakeAgent();

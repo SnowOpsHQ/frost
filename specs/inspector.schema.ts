@@ -10,12 +10,14 @@ import { SERVED_UNAVAILABLE_REASONS } from './seo-javascript.spec';
 import {
   DOC_TOKEN_PATTERN,
   INSPECTOR_LIMITS,
+  INSPECTOR_LINK_RELS,
   INSPECTOR_REFUSALS,
   INSPECTOR_REGIONS,
   INSPECTOR_SEARCH_LIMITS,
   INSPECTOR_SEARCH_MODES,
   INSPECTOR_SOURCE_KINDS,
   INSPECTOR_SOURCE_MAX_CHARS,
+  INSPECTOR_UNREAD,
   type InspectorAck,
   type InspectorChild,
   type InspectorChildrenAnswer,
@@ -91,7 +93,17 @@ export const InspectorChildSchema = z.strictObject({
   childElementCount: count,
   textPreview: text(L.maxTextPreviewChars),
   shadow: z.boolean(),
+  seo: z.strictObject({
+    headingLevel: z.int().min(1).max(6).nullable(),
+    link: z.strictObject({ address: z.boolean(), rel: z.array(z.enum(INSPECTOR_LINK_RELS)).max(INSPECTOR_LINK_RELS.length) }).nullable(),
+    image: z.strictObject({ alt: text(L.maxTextPreviewChars).nullable(), file: text(L.maxNameChars) }).nullable(),
+    lang: text(L.maxNameChars).nullable(),
+    links: count.max(L.maxLinkScan).nullable(),
+    unread: z.array(z.enum(INSPECTOR_UNREAD)).max(INSPECTOR_UNREAD.length).optional(),
+  }),
 }) satisfies z.ZodType<InspectorChild>;
+
+const located = z.strictObject({ path: NodePathSchema, node: InspectorChildSchema });
 
 export const InspectorChildrenAnswerSchema = z.discriminatedUnion('status', [
   z.strictObject({
@@ -116,7 +128,7 @@ export const InspectorNodeSchema = z.strictObject({
   box: z.strictObject({ x: px, y: px, width: px.nonnegative(), height: px.nonnegative() }),
   offset: z.strictObject({ x: px, y: px }),
   styles: z.array(z.strictObject({ name: z.enum(L.computedStyleProps), value })).max(L.computedStyleProps.length),
-  region: z.enum(INSPECTOR_REGIONS),
+  region: z.enum(INSPECTOR_REGIONS).nullable(),
   seo: z.strictObject({
     headingLevel: z.int().min(1).max(6).nullable(),
     link: z.strictObject({ href: url, rel: value, target: value }).nullable(),
@@ -129,12 +141,12 @@ export const InspectorNodeSchema = z.strictObject({
 }) satisfies z.ZodType<InspectorNode>;
 
 export const InspectorNodeAnswerSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('ok'), docToken: DocTokenSchema, path: NodePathSchema, node: InspectorNodeSchema }),
+  z.strictObject({ status: z.literal('ok'), docToken: DocTokenSchema, path: NodePathSchema, node: InspectorNodeSchema, row: InspectorChildSchema, around: z.array(located).max(L.maxPathDepth) }),
   InspectorRefusedSchema,
 ]) satisfies z.ZodType<InspectorNodeAnswer>;
 
 export const InspectorPickAnswerSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('picked'), docToken: DocTokenSchema, path: NodePathSchema }),
+  z.strictObject({ status: z.literal('picked'), docToken: DocTokenSchema, path: NodePathSchema, tag: TagSchema }),
   InspectorRefusedSchema,
 ]) satisfies z.ZodType<InspectorPickAnswer>;
 
@@ -144,8 +156,10 @@ export const InspectorSearchAnswerSchema = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('ok'),
     docToken: DocTokenSchema,
-    matches: z.array(z.strictObject({ path: NodePathSchema, node: InspectorChildSchema })).max(INSPECTOR_SEARCH_LIMITS.maxResults),
+    matches: z.array(located).max(INSPECTOR_SEARCH_LIMITS.maxResults),
     more: z.boolean(),
+    inPart: z.literal(true).optional(),
+    tooDeep: z.literal(true).optional(),
   }),
   InspectorRefusedSchema,
 ]) satisfies z.ZodType<InspectorSearchAnswer>;

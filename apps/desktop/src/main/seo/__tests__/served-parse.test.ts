@@ -2,7 +2,7 @@
 // Acceptance: specs/seo-javascript.feature.md (Parsing); review focus served-html-is-bounded
 import { describe, expect, test } from 'vitest';
 import { SERVED_LEAD_TEXT_MAX_CHARS, SERVED_PARSE_LIMITS } from '@app/specs/seo-javascript.spec';
-import { ANALYSIS_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
+import { ANALYSIS_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { ServedSnapshotSchema, type ServedSnapshot } from '@app/specs/seo-javascript.schema';
 import { charsetOf, countWords, decodeServed, parseServedHtml, type ParseLimits } from '../served-parse';
 
@@ -184,6 +184,21 @@ describe('served HTML parse', () => {
     // The attribute after the cap is not read (an `href` placed late is dropped as a browser would not).
     const late = served(`<body><a ${Array.from({ length: 300 }, (_, i) => `x${i}`).join(' ')} href="/late">late</a></body>`);
     expect(late.linkTotal).toBe(0);
+    // And both say that something was left out; a page within the cap does not.
+    expect([s.partial, late.partial, served('<body><a href="/first">link</a></body>').partial]).toEqual([true, true, false]);
+  });
+
+  // Review round 3: what was left out is said, so the comparison knows what it does not know.
+  test('served-parse-says-what-was-left-out', () => {
+    const metas = served(Array.from({ length: SNAPSHOT_LIMITS.maxRepeated + 1 }, (_, i) => `<meta name="robots" content="max-snippet:${i}">`).join(''));
+    expect([metas.metaRobots.length, metas.metaRobotsTotal]).toEqual([SNAPSHOT_LIMITS.maxRepeated, SNAPSHOT_LIMITS.maxRepeated + 1]);
+    const long = 'x'.repeat(SNAPSHOT_LIMITS.maxAttributeChars + 1);
+    expect(served(`<meta name="robots" content="${long}"><meta name="robots" content="noindex">`).metaRobots.map((meta) => meta.truncated)).toEqual([true, undefined]);
+    const heading = 'y'.repeat(SNAPSHOT_LIMITS.maxHeadingChars);
+    expect(served(`<body><h1>${heading}</h1><h1>${heading}y</h1></body>`).headings.map((h) => h.truncated)).toEqual([undefined, true]);
+    // The last text of the page, longer than is counted, with nothing after it.
+    const words = (n: number) => served(`<body><p>${'a '.repeat(n / 2)}</p></body>`).textTruncated;
+    expect([words(SNAPSHOT_LIMITS.maxTextScanChars), words(SNAPSHOT_LIMITS.maxTextScanChars + 2)]).toEqual([false, true]);
   });
 
   test('served-parse-template-depth', () => {

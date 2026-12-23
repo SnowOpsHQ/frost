@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Spec: specs/help.spec.ts (ABOUT_TEXT)
-// Acceptance: specs/help.feature.md (About frost: about-version-card, about-help-actions)
+// Acceptance: specs/help.feature.md (About frost: about-version-card, about-help-actions),
+// specs/update-client.feature.md (update-notice-release-notes)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -27,13 +28,14 @@ vi.mock('../ipc', () => ({
   },
   actions: { focusPage: async () => false, listProjects: async () => [] },
 }));
+const update = vi.hoisted(() => ({ status: { kind: 'disabled' } as object, skip: vi.fn(), setChecks: vi.fn() }));
 vi.mock('../hooks/useUpdate', () => ({
-  updateActions: {},
-  useUpdateSnapshot: () => ({ currentVersion: '1.2.0', chromiumVersion: '156.0.1', electronVersion: '45.8.2', lastCheckedAt: null, status: { kind: 'disabled' } }),
+  updateActions: { skip: update.skip, setChecks: update.setChecks },
+  useUpdateSnapshot: () => ({ currentVersion: '1.2.0', chromiumVersion: '156.0.1', electronVersion: '45.8.2', lastCheckedAt: null, status: update.status }),
 }));
 
 const { AboutContent } = await import('../components/AboutView');
-const { onHelpSheetRequest } = await import('../help-palette');
+const { onHelpSheetRequest, requestReleaseNotes } = await import('../help-palette');
 
 let host: HTMLElement;
 let root: Root;
@@ -81,4 +83,64 @@ test('about-help-actions', async () => {
   act(() => button('Send feedback').click());
   expect(asked).toEqual(['whats-new', 'diagnostics', 'feedback']);
   stop();
+});
+
+test('update-notice-release-notes', async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  update.status = { kind: 'available', version: '1.3.0', size: 1024, required: false, notes: 'What is new.' };
+  try {
+    // Opened from the menu: folded, and left where it is.
+    await show();
+    expect(host.querySelector('[data-testid="update-notes"]')).toBeNull();
+    expect(scroll).not.toHaveBeenCalled();
+    // Asked for: unfolded beside the version card, and brought into view.
+    act(() => requestReleaseNotes());
+    expect(host.querySelector('[data-testid="update-notes"]')?.textContent).toBe('What is new.');
+    expect(scroll.mock.contexts).toEqual([host.querySelector('.about-updates')]);
+    expect(host.querySelector('.about-card')).not.toBeNull();
+  } finally {
+    update.status = { kind: 'disabled' };
+  }
+});
+
+test('about-updates-keep-focus', async () => {
+  update.status = { kind: 'available', version: '1.3.0', size: 1024, required: false, notes: '' };
+  try {
+    await show();
+    const primary = button('Download');
+    // Skip goes with the offer: focus goes to the button that stays.
+    const skip = button('Skip this version');
+    skip.focus();
+    update.skip.mockImplementation(async () => {
+      update.status = { kind: 'up-to-date' };
+      return {};
+    });
+    await act(async () => skip.click());
+    expect(button('Skip this version')).toBeUndefined();
+    expect(document.activeElement).toBe(primary);
+    // So it does when nothing here was pressed: a scheduled check takes the offer away.
+    for (const name of ['Skip this version', 'Release notes']) {
+      update.status = { kind: 'available', version: '1.3.0', size: 1024, required: false, notes: 'New.' };
+      await show();
+      button(name).focus();
+      update.status = { kind: 'checking' };
+      await show();
+      expect(button(name)).toBeUndefined();
+      expect(document.activeElement, name).toBe(primary);
+    }
+    // The setting stays: while it saves it is guarded, not disabled.
+    const automatic = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    automatic.focus();
+    let finish = (_state: object) => undefined as void;
+    update.setChecks.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    act(() => automatic.click());
+    expect(automatic.disabled).toBe(false);
+    act(() => automatic.click());
+    expect(update.setChecks).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(automatic);
+    await act(async () => finish({}));
+  } finally {
+    update.status = { kind: 'disabled' };
+  }
 });

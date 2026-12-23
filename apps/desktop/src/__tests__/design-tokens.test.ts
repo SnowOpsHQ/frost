@@ -62,7 +62,7 @@ import {
   type SignalToken,
   type SignalTokenGroup,
 } from '@app/specs/design-tokens.spec';
-import { SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_NAMED_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
 import { TAB_TRACK } from '@app/specs/tabs.spec';
 import { PAGE_FRAME } from '@app/specs/workspace-layout.spec';
 
@@ -484,6 +484,7 @@ test('legacy-aliases-point-at-signal-tokens', () => {
   // The sidebar's widths now come from Signal; they still match the layout constants in the sidebar spec.
   expect(LIGHT.get('--w-panel')).toBe(`${SIDEBAR_PANEL_WIDTH}px`);
   expect(LIGHT.get('--w-rail')).toBe(`${SIDEBAR_RAIL_WIDTH}px`);
+  expect(LIGHT.get('--w-rail-named')).toBe(`${SIDEBAR_RAIL_NAMED_WIDTH}px`);
 });
 
 test('signal-contrast-meets-aa', () => {
@@ -1450,8 +1451,8 @@ test('disabled-controls-dim-their-text', () => {
   expect(disabledProblems(faded, targets)).toEqual(STATES.map(({ state }) => `opacity 0.5 (${state})`));
   // A busy screenshot kind put back to pulsing fails, through its kinds' entry: an animation of opacity
   // names one of its classes on its subject. An icon pulsing inside a button (Capture now's) does not.
-  const kinds = entries.find((entry) => entry.element.includes('.changes-shot-kind-button:disabled'))!;
-  const pulsed = `${read('styles.css')}\n.changes-shot-kind-button[data-busy='true'] { animation: changes-pulse 0.9s ease-in-out infinite alternate; }`;
+  const kinds = entries.find((entry) => entry.stylesheet === 'changes-panel.css')!;
+  const pulsed = `${read('changes-panel.css')}\n${read('styles.css')}\n.changes-shot-kind-button[data-busy='true'] { animation: changes-pulse 0.9s ease-in-out infinite alternate; }`;
   expect(disabledProblems(pulsed, kinds)).toEqual(["pulses: .changes-shot-kind-button[data-busy='true'] { animation: changes-pulse 0.9s ease-in-out infinite alternate }"]);
   expect(fadingAnimations('@keyframes p { to { opacity: 0.3; } } .b[x] .icon { animation: p 1s; } .b:disabled { animation-name: p; }', ['.b'])).toEqual(['.b:disabled { animation-name: p }']);
   expect(fadingAnimations('@keyframes s { to { transform: rotate(1turn); } } .b { animation: s 1s; }', ['.b']), 'a spin is no fade').toEqual([]);

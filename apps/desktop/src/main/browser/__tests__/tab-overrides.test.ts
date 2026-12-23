@@ -196,7 +196,7 @@ describe('tab overrides', () => {
     controller.tabOverrides.set(id, DEFAULT_TAB_OVERRIDES);
     expect(marker(id)).toBe(true);
     const browser = { getState: () => controller.getState(), seo: controller.seo };
-    const captures = changesTabs(browser, () => null, { loadedAt: () => null, watch: () => undefined });
+    const captures = changesTabs(browser, () => null);
     const shots = screenshotTabs(browser, () => null);
     expect(captures.overridesOn!(id)).toBe(true);
     expect(shots.overridesOn!(id)).toBe(true);

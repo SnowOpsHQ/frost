@@ -132,14 +132,14 @@ describe('user skills', () => {
     expect(s.session.getState().version).toBeGreaterThan(version);
     expect(s.session.getState().skills.at(-1)).toMatchObject({ id: DRAFT.id, name: DRAFT.name, builtin: false });
     expect(s.session.skillDetail(DRAFT.id)).toMatchObject({ allowedTools: ['page_data', 'page_text'], builtin: false });
-    expect(await s.session.send(null, { skillId: DRAFT.id, userNote: 'h2 only' })).toBe('started');
+    expect(await s.session.send(null, { page: s.page(), skillId: DRAFT.id, userNote: 'h2 only' })).toBe('started');
     await s.until((state) => !state.running);
     expect(s.starts()[0]!.allowedTools).toEqual(['page_data', 'page_text']);
     expect(await s.session.duplicateSkill('rewrite-title-meta')).toEqual({ result: 'saved', id: 'rewrite-title-meta-copy' });
     expect(await s.session.deleteSkill(DRAFT.id)).toBe(true);
     expect(await s.session.deleteSkill('audit-this-page')).toBe(false);
     expect(s.session.getState().skills.map((skill) => skill.id)).toEqual([...BUILTIN_SKILL_IDS, 'rewrite-title-meta-copy']);
-    expect(await s.session.send(null, { skillId: DRAFT.id })).toBe('unknown-skill');
+    expect(await s.session.send(null, { page: s.page(), skillId: DRAFT.id })).toBe('unknown-skill');
     // Without an editor (an agent built without the database), saving fails and built-ins still show.
     const bare = await setupSession();
     sessions.push(bare);

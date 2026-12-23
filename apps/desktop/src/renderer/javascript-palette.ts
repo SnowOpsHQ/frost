@@ -1,5 +1,7 @@
 import type { TabState } from '@app/specs/browser.spec';
+import { pageRefOf, type PageRef, type PageStart } from '@app/specs/page-ref.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { pageStartMessage } from './page-start';
 import { readyAudit, type PaletteSource } from './palette/registry';
 
 // The JavaScript panel in the command palette (spec `seo-javascript.feature.md`, Command palette;
@@ -9,8 +11,8 @@ import { readyAudit, type PaletteSource } from './palette/registry';
 // is unit tested.
 
 export interface JavascriptPaletteApi {
-  /** `javascript.refetchServed`; resolves whether a fresh fetch and audit started. */
-  refetchServed(tabId: number): Promise<boolean>;
+  /** `javascript.refetchServed`; `started` when a fresh fetch and audit started. */
+  refetchServed(page: PageRef): Promise<PageStart>;
 }
 
 const KEYWORDS = ['javascript', 'js', 'served', 'rendered', 'html', 'source', 'seo'];
@@ -24,6 +26,7 @@ export function javascriptPaletteSources(api: JavascriptPaletteApi): PaletteSour
     {
       id: 'panel.javascript',
       label: 'Open JavaScript panel',
+      description: 'Opens the SEO sidebar on JavaScript: what scripts changed between the HTML the site sent and the page you see.',
       group: 'panels',
       keywords: [...KEYWORDS, 'go to', 'show', 'compare', 'diff', 'sidebar'],
       icon: 'panel-javascript',
@@ -33,11 +36,12 @@ export function javascriptPaletteSources(api: JavascriptPaletteApi): PaletteSour
     {
       id: 'javascript.refetch-served',
       label: 'Fetch served HTML again',
+      description: 'Asks the site for this page’s HTML once more and audits the page again.',
       group: 'panels',
       keywords: [...KEYWORDS, 'refetch', 'reload', 'compare', 'again'],
       icon: 'reload',
       available: (ctx) => onWebPage(ctx.tab) && readyAudit(ctx) !== null,
-      run: async (ctx) => ((await api.refetchServed(ctx.tab!.id)) ? 'Fetching the served HTML again' : 'Could not fetch again'),
+      run: async (ctx) => pageStartMessage(await api.refetchServed(pageRefOf(ctx.tab!)), 'Fetching the served HTML again', 'Could not fetch again'),
     },
   ];
 }

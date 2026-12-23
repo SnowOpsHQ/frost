@@ -1,4 +1,5 @@
-import { aiDestination, aiDestinationUrl, type AiDestinationId, type OpenDestinationResult } from '@app/specs/ai-destinations.spec';
+import { aiDestination, aiDestinationUrl, type AiDestinationId, type OpenDestinationResult, type SearchSeen } from '@app/specs/ai-destinations.spec';
+import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import type { SerpState } from '@app/specs/serp-service.schema';
 
 // "Open in" an AI engine (Phase 10 Task 10; spec `ai-destinations.spec.ts`; plan Decision 13;
@@ -19,19 +20,19 @@ export interface DestinationsOptions {
 }
 
 export interface Destinations {
-  /** Opens the tab's search in `destination`; never throws. */
-  open(tabId: number, destination: AiDestinationId): OpenDestinationResult;
+  /** Opens the tab's search in `destination` if it is still `seen`, the one the user was shown; never throws. */
+  open(tabId: number, destination: AiDestinationId, seen: SearchSeen): OpenDestinationResult;
 }
 
-/** The query of the search a SERP state shows (`null`: it shows none). */
-function queryOf(state: SerpState): string | null {
+/** The search a SERP state shows (`null`: it shows none). */
+function searchOf(state: SerpState): SearchParams | null {
   switch (state.status) {
     case 'pending':
-      return state.params.query;
+      return state.params;
     case 'ready':
-      return state.snapshot.params.query;
+      return state.snapshot.params;
     case 'unreadable':
-      return state.params?.query ?? null;
+      return state.params;
     default:
       return null;
   }
@@ -40,7 +41,7 @@ function queryOf(state: SerpState): string | null {
 export function createDestinations(options: DestinationsOptions): Destinations {
   const { state, activeTabId, openBackgroundTab } = options;
   return {
-    open(tabId, id) {
+    open(tabId, id, seen) {
       const destination = aiDestination(id);
       if (!destination) return { status: 'refused', reason: 'no-search' };
       let url: string | null = null;
@@ -49,8 +50,10 @@ export function createDestinations(options: DestinationsOptions): Destinations {
         if (activeTabId() !== tabId) return { status: 'refused', reason: 'no-search' };
         const serp = state(tabId);
         // Only the named tab's own search.
-        const query = serp.tabId === tabId ? queryOf(serp) : null;
-        url = query === null ? null : aiDestinationUrl(destination, query);
+        const search = serp.tabId === tabId ? searchOf(serp) : null;
+        const changed = search !== null && (seen.query !== search.query || seen.engine !== search.engine);
+        if (changed) return { status: 'refused', reason: 'search-changed' };
+        url = search === null ? null : aiDestinationUrl(destination, search.query);
       } catch {
         url = null;
       }

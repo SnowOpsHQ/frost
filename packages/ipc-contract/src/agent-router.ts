@@ -79,6 +79,7 @@ import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { isMcpServerId, MCP_SAVE_RESULTS, MCP_START_RESULTS, MCP_TOKEN_RESULTS, type McpSaveResult, type McpStartResult, type McpTokenResult } from '@app/specs/agent-mcp.spec';
 import { AgentMcpServerIdInputSchema, AgentSaveMcpServerInputSchema, AgentSetMcpServerEnabledInputSchema, AgentSetMcpTokenInputSchema } from '@app/specs/agent-mcp.schema';
 import type { AgentService } from './agent-service';
+import { tabShows } from './page-ref';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // The agent panel ↔ main (Phase 5 Task 6a; inputs `specs/agent-ipc.schema.ts`, answers
@@ -296,10 +297,15 @@ export const agentRouter = router({
     .use(requireAgent)
     .input(AgentSendInputSchema)
     .mutation(async ({ ctx, input }): Promise<AgentSendResult> => {
+      // A skill tells the model its page's address and title: only the page the user saw. The session asks again after its waits.
+      if ('skillId' in input && input.page !== null && !tabShows(ctx, input.page)) {
+        ctx.agent.pageChanged();
+        return 'page-changed';
+      }
       // A skill run carries only the fields its schema allows, copied one by one.
       const message: string | AgentSkillRequest =
         'skillId' in input
-          ? { skillId: input.skillId, ...(input.userNote !== undefined ? { userNote: input.userNote } : {}), ...(input.targetQuery !== undefined ? { targetQuery: input.targetQuery } : {}) }
+          ? { skillId: input.skillId, page: input.page, ...(input.userNote !== undefined ? { userNote: input.userNote } : {}), ...(input.targetQuery !== undefined ? { targetQuery: input.targetQuery } : {}) }
           : input.text;
       return oneOf(AGENT_SEND_RESULTS, await ctx.agent.send(input.chatId, message), 'unavailable');
     }),

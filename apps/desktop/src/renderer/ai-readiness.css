@@ -7,32 +7,46 @@
    stylesheets): rows ruled --divider, labels --text-body at 600, the rest --text-small; status text its
    -ink, beside its word and a glyph shaped by status. */
 
+/* The ring beside the section's name and what the score rests on. */
 .ai-score {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-4);
   min-width: 0;
+  padding: var(--space-4);
+}
+
+.ai-score-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.ai-score-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--text);
+  font: var(--text-heading);
 }
 
 .ai-ring {
-  width: 64px;
-  height: 64px;
+  flex: none;
+  width: 56px;
+  height: 56px;
 }
 
 .ai-ring[data-state='pending'] .seo-ring-value {
   color: var(--text-faint);
 }
 
-/* The 64px ring's value: --text-title where Overview's 84px ring has --text-display. */
+/* The 56px ring's value: --text-heading where Overview's ring has --text-display. */
 .ai-ring .ai-ring-value {
-  font: var(--text-title);
-  letter-spacing: -0.01em;
-}
-
-.ai-score-basis {
-  color: var(--text);
-  font: var(--text-body);
-  font-weight: 600;
+  font: var(--text-heading);
 }
 
 .ai-checks,
@@ -48,11 +62,6 @@
   list-style: none;
 }
 
-.ai-checks {
-  margin-top: var(--space-3);
-}
-
-.ai-check,
 .ai-assistant {
   display: flex;
   flex-direction: column;
@@ -60,6 +69,52 @@
   min-width: 0;
   padding: var(--space-3) 0;
   border-top: 1px solid var(--divider);
+}
+
+/* A line per check, its evidence under it. */
+.ai-card > .ai-checks {
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+.ai-check summary {
+  min-height: 0;
+  padding: 3px 0;
+  border-radius: var(--r-xs);
+  list-style: none;
+}
+
+.ai-check details[open] {
+  padding-bottom: var(--space-3);
+}
+
+.ai-check .seo-link-button {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  border: 0;
+  font: var(--text-small);
+  text-align: start;
+}
+
+.ai-check .ai-check-label {
+  flex: 1;
+  min-width: 0;
+  font: var(--text-small);
+}
+
+.ai-check details[open] .sheet-section-chevron {
+  transform: rotate(180deg);
+}
+
+.ai-more {
+  border-top: 1px solid var(--divider);
+}
+
+.ai-more .sheet-section-head {
+  padding-block: var(--space-3);
+  color: var(--text);
+  font: var(--text-small);
+  font-weight: 500;
 }
 
 .ai-check-head,
@@ -205,28 +260,6 @@
   font-weight: 600;
 }
 
-/* The Overview's AI-readiness tile, a row of the summary card under the health score (styles.css,
-   .seo-summary; seo-sidebar.feature.md, Overview, the summary): its ring beside its words as the health
-   score's, a --divider above it, "Open AI readiness" a link at the start of its words, under the basis. */
-.ai-tile {
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--divider);
-}
-
-.ai-tile .ai-score {
-  gap: var(--space-4);
-}
-
-.ai-tile .ai-tile-open {
-  align-self: flex-start;
-  width: auto;
-  margin-top: 0;
-  padding: 0;
-  border-top: 0;
-  text-align: start;
-}
-
 /* The Overview's "Page" card. */
 
 .page-type-head {
@@ -294,12 +327,5 @@
   .ai-score {
     flex-direction: column;
     align-items: flex-start;
-  }
-
-  /* The Overview's tile stays a row, its ring 48px beside its words (styles.css, .seo-summary .seo-ring). */
-  .ai-tile .ai-score {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--space-3);
   }
 }

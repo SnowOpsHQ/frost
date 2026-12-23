@@ -7,8 +7,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { IntentAnswer } from '@app/specs/intent-classifier.spec';
 
 const pending: Array<(answer: IntentAnswer) => void> = [];
+const asked: string[] = [];
+const enabling: Array<(outcome: string) => void> = [];
 vi.mock('../hooks/useSerp', () => ({
-  serpActions: { classify: () => new Promise<IntentAnswer>((resolve) => pending.push(resolve)) },
+  serpActions: {
+    classify: (query: string) => (asked.push(query), new Promise<IntentAnswer>((resolve) => pending.push(resolve))),
+    enableIntent: () => new Promise((resolve) => enabling.push(resolve)),
+  },
   useIntentState: () => ['ready', () => {}],
   useProbes: () => null,
 }));
@@ -51,6 +56,8 @@ async function answer(index: number, value: IntentAnswer) {
 
 beforeEach(() => {
   pending.length = 0;
+  asked.length = 0;
+  enabling.length = 0;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -78,4 +85,30 @@ test('query-intent-answer-belongs-to-its-query', async () => {
   expect(byTestId('visibility-intent-result')).toBeNull();
   await answer(2, ready('informational'));
   expect(byTestId('visibility-intent-result')?.textContent).toContain('frost forecast');
+});
+
+test('query-intent-enabled-asks-the-query-shown', async () => {
+  await ask('query a');
+  await answer(0, { state: 'model-missing' } as IntentAnswer);
+  await act(async () => (byTestId('visibility-enable-intent-button') as HTMLButtonElement).click());
+  // Another query is asked during the download, and a third only typed.
+  await ask('query b');
+  await answer(1, { state: 'model-missing' } as IntentAnswer);
+  const input = byTestId('visibility-query-input') as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'query c');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => enabling[0]!('enabled'));
+  expect(asked).toEqual(['query a', 'query b', 'query b']);
+  await answer(2, ready('transactional'));
+  expect(byTestId('visibility-intent-result')?.textContent).toContain('query b');
+  // One answered by the time the download ends is not asked again.
+  await ask('query d');
+  await answer(3, { state: 'model-missing' } as IntentAnswer);
+  await act(async () => (byTestId('visibility-enable-intent-button') as HTMLButtonElement).click());
+  await ask('query e');
+  await answer(4, ready('informational'));
+  await act(async () => enabling[1]!('enabled'));
+  expect(asked).toHaveLength(5);
 });

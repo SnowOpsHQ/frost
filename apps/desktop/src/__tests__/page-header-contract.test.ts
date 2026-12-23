@@ -39,6 +39,8 @@ test('render-control-test-ids-are-unique', () => {
     'pin',
     'reload',
     'notes',
+    'notesLimits',
+    'notesReload',
     'notesClose',
     'customField',
     'customUserAgent',

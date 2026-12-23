@@ -530,7 +530,7 @@ test('geolocation-override-after-permission-allow', async () => {
   const id = await open('/page');
   const berlin = GEOLOCATION_PRESETS.find((p) => p.id === 'berlin')!;
   await setOverrides({ location: 'berlin' });
-  await expect(chrome.getByTestId('status-tab-overrides')).toContainText('Location 52.52000, 13.40500');
+  await expect(chrome.getByTestId('status-render-profile')).toContainText('Location 52.52000, 13.40500');
   // No render profile: the location alone keeps the tab's debugger (the status bar shows the overrides only,
   // and the control is "on").
   await r.expectChips('Location 52.52000, 13.40500');
@@ -540,7 +540,7 @@ test('geolocation-override-after-permission-allow', async () => {
   expect(await askPosition(id)).toEqual([berlin.geolocation.latitude, berlin.geolocation.longitude, berlin.geolocation.accuracy]);
   // Back to the user's own: cleared (no location provider in the test: the page gets an error).
   await setOverrides({ location: 'off' });
-  await expect(chrome.getByTestId('status-tab-overrides')).toHaveCount(0);
+  await expect(chrome.getByTestId('status-render-profile')).toHaveCount(0);
   await expect.poll(() => isAttached(id)).toBe(false);
   expect(await h.run(id, ASK_POSITION)).toMatch(/^error /);
 });
@@ -556,7 +556,7 @@ test('cookies-off-sends-no-cookie-header', async () => {
   await expect.poll(cookieNames).toEqual(['first']);
 
   await setOverrides({ cookies: true });
-  await expect(chrome.getByTestId('status-tab-overrides')).toContainText('Cookies off');
+  await expect(chrome.getByTestId('status-render-profile')).toContainText('Cookies off');
   requests.length = 0;
   await reload(id, '/cookie-page');
   // Neither the page nor its image sent the cookie; the cookie the page set was never kept; and the
@@ -573,7 +573,7 @@ test('cookies-off-sends-no-cookie-header', async () => {
   await newTab(2);
   await open('/cookie-page?other');
   expect(documents('/cookie-page').at(-1)).toMatchObject({ query: '?other', cookie: 'first=1' });
-  await expect(chrome.getByTestId('status-tab-overrides')).toHaveCount(0);
+  await expect(chrome.getByTestId('status-render-profile')).toHaveCount(0);
 
   // Off again on the first tab: its cookies go out again.
   await chrome.locator('[data-testid="tab"][data-tab-id]').first().click();
@@ -641,7 +641,7 @@ test('cookies-off-har-shows-no-cookie-header', async () => {
 
     // Cookies off for the tab, reload: the server gets no cookie, and the export has no `cookie` header.
     await setOverrides({ cookies: true });
-    await expect(chrome.getByTestId('status-tab-overrides')).toContainText('Cookies off');
+    await expect(chrome.getByTestId('status-render-profile')).toContainText('Cookies off');
     requests.length = 0;
     await reload(id, '/cookie-page');
     await expect.poll(() => requests.filter((r) => r.path === '/cookie-img').length).toBeGreaterThan(0);
@@ -679,7 +679,7 @@ test('css-off-disables-stylesheets', async () => {
   // The stylesheets are off (the page can tell); the `style` attribute stays.
   await expect.poll(colors).toEqual(unstyled);
   expect(await h.run(id, '[...document.styleSheets].every((sheet) => sheet.disabled)')).toBe(true);
-  await expect(chrome.getByTestId('status-tab-overrides')).toContainText(CSS_OFF_BADGE);
+  await expect(chrome.getByTestId('status-render-profile')).toContainText(CSS_OFF_BADGE);
   // A new document while it is on: off again, also with the page's JavaScript off.
   await reload(id, '/css');
   await expect.poll(colors).toEqual(unstyled);
@@ -714,7 +714,7 @@ test('capture-now-refused-with-emulation', async () => {
   const status = chrome.getByTestId('changes-capture-status');
   await expect(status).toHaveAttribute('data-outcome', 'refused');
   await expect(status).toHaveText(CAPTURE_REFUSAL_MESSAGES['tab-emulation-on']);
-  await expect(chrome.getByTestId('changes-version')).toHaveCount(0);
+  await expect(chrome.getByTestId('changes-history')).toHaveCount(0);
 });
 
 test('screenshot-refused-with-emulation', async () => {
@@ -722,7 +722,7 @@ test('screenshot-refused-with-emulation', async () => {
   await openChanges();
   await expect(chrome.getByTestId('screenshots')).toHaveAttribute('data-state', 'ready');
   await setOverrides({ css: true });
-  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshot-controls').locator('summary').click();
+  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshots-toggle').click();
   await chrome.getByTestId('screenshot-viewport').click();
   const status = chrome.getByTestId('changes-capture-status');
   await expect(status).toHaveAttribute('data-outcome', 'refused');
@@ -730,12 +730,12 @@ test('screenshot-refused-with-emulation', async () => {
   await expect(chrome.getByTestId('screenshot')).toHaveCount(0);
   // Turned off again: the page was shown under it, so it is still refused until a reload.
   await setOverrides({ css: false });
-  await expect(chrome.getByTestId('status-tab-overrides')).toHaveCount(0);
-  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshot-controls').locator('summary').click();
+  await expect(chrome.getByTestId('status-render-profile')).toHaveCount(0);
+  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshots-toggle').click();
   await chrome.getByTestId('screenshot-viewport').click();
   await expect(status).toHaveAttribute('data-outcome', 'refused');
   await reload(id, '/page');
-  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshot-controls').locator('summary').click();
+  if (await chrome.getByTestId('screenshot-viewport').isHidden()) await chrome.getByTestId('screenshots-toggle').click();
   await chrome.getByTestId('screenshot-viewport').click();
   await expect(status).toHaveAttribute('data-outcome', 'saved', { timeout: 30_000 });
 });
@@ -754,7 +754,7 @@ test('emulation-survives-profile-reset', async () => {
   await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(reloads);
   await waitLoaded(id);
   await r.expectChips('Location 35.67620, 139.65030');
-  await expect(chrome.getByTestId('status-tab-overrides')).toContainText('Location');
+  await expect(chrome.getByTestId('status-render-profile')).toContainText('Location');
   expect(await isAttached(id)).toBe(true);
   expect((await sees(id)).ua).not.toContain('Googlebot');
   expect(await askPosition(id)).toEqual([tokyo.geolocation.latitude, tokyo.geolocation.longitude, tokyo.geolocation.accuracy]);

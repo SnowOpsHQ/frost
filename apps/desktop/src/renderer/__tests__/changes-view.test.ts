@@ -5,17 +5,22 @@
 import { describe, expect, test } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import { MAX_HISTORY_PAGE } from '@app/specs/capture-db.spec';
-import { CHANGE_KINDS, DIFF_REGIONS, DIFF_REGION_LABELS, type Change, type ChangeCounts, type DiffRegion } from '@app/specs/capture.spec';
+import { CHANGE_KINDS, DIFF_LIMITS, DIFF_REGIONS, DIFF_REGION_LABELS, type Change, type ChangeCounts, type DiffRegion } from '@app/specs/capture.spec';
 import { CAPTURE_REFUSALS, CAPTURE_REFUSAL_MESSAGES, type DiffSummary, type HistoryVersion } from '@app/specs/changes.spec';
 import { DEFAULT_RENDER_PROFILE, QUICK_RENDER_PROFILES, renderProfileSummary } from '@app/specs/render-profile.spec';
 import {
+  VERSIONS_SHOWN,
+  diffRows,
+  windowStart,
   CHANGE_KIND_LABELS,
   FIRST_HISTORY_GOAL,
   HISTORY_PAGE_SIZE,
   canCapture,
+  betweenText,
   captureCountText,
   captureInput,
   captureOutcomeText,
+  changeParts,
   compareFrom,
   contextLabel,
   countBadge,
@@ -30,6 +35,7 @@ import {
   shownLane,
   unchangedRegions,
   versionSummaryText,
+  versionsBetween,
   canScreenshot,
   formatBytes,
   pixelSizeText,
@@ -106,6 +112,12 @@ describe('changes-view', () => {
       `${DIFF_REGION_LABELS.head} 1 · ${DIFF_REGION_LABELS.main} 2 · ${DIFF_REGION_LABELS.nav} 1`,
     );
     expect(versionSummaryText(version({ parentVersionId: '0190a000-0000-7000-8000-000000000001', summary: summaryOf({}), changeCount: 0 }))).toBe('No visible changes');
+    // Of captures read only in part: only what was seen.
+    expect(versionSummaryText(version({ parentVersionId: 'p', summary, changeCount: 4, partial: true }))).toMatch(/ in what was read$/);
+    expect(versionSummaryText(version({ parentVersionId: 'p', summary: summaryOf({}), changeCount: 0, partial: true }))).toBe('No change found in what was read');
+    // A diff that does not read back, or is missing beside its parent, is no removed version.
+    expect(versionSummaryText(version({ parentVersionId: 'p', summaryUnreadable: true }))).toBe('What changed could not be read');
+    expect(versionSummaryText(version({ parentVersionId: 'p' }), true)).toBe('What changed could not be read');
   });
 
   test('regions-group-in-order', () => {
@@ -134,11 +146,68 @@ describe('changes-view', () => {
     expect(captureOutcomeText({ status: 'captured', captureId: id, versionId: id, newVersion: true, changeCount: 1 })).toBe('Captured a new version: 1 change.');
     expect(captureOutcomeText({ status: 'captured', captureId: id, versionId: id, newVersion: true, changeCount: 7 })).toBe('Captured a new version: 7 changes.');
     expect(captureOutcomeText({ status: 'captured', captureId: id, versionId: id, newVersion: false, changeCount: null })).toBe('No change since the last capture.');
+    // A page read only in part: no more is said than was seen.
+    const partial = { status: 'captured', captureId: id, versionId: id, partial: true } as const;
+    expect(captureOutcomeText({ ...partial, newVersion: false, changeCount: 0 })).toBe('No change found since the last capture, but the page was read only in part.');
+    expect(captureOutcomeText({ ...partial, newVersion: true, changeCount: 2 })).toBe('Captured a new version: 2 changes in what was read.');
+    expect(captureOutcomeText({ ...partial, newVersion: true, changeCount: null })).toBe('Captured the first version of this page, read only in part.');
     for (const reason of CAPTURE_REFUSALS) expect(captureOutcomeText({ status: 'refused', reason })).toBe(CAPTURE_REFUSAL_MESSAGES[reason]);
     expect(captureOutcomeText(null)).toBe(CAPTURE_REFUSAL_MESSAGES['store-failed']);
     // The project seam (Task 6): Unfiled by default.
     expect(captureInput(4)).toEqual({ tabId: 4 });
     expect(captureInput(4, id)).toEqual({ tabId: 4, projectId: id });
+  });
+
+  test('change-in-one-line', () => {
+    const edit = (field: Change['field'], before: string | null, after: string | null) => changeParts({ field, before, after });
+    const sides = (parts: ReturnType<typeof changeParts>) => {
+      if (parts.as !== 'sentence') throw new Error('not a sentence');
+      const without = (op: string) => parts.segments.filter((segment) => segment.op !== op).map((segment) => segment.text).join('');
+      return [without('ins'), without('del')];
+    };
+    // An edited title is one sentence: its segments rebuild both sides, the shared words once.
+    const title = edit('title', 'Cold brew at home: a guide', 'Cold brew at home: the complete guide');
+    expect(sides(title)).toEqual(['Cold brew at home: a guide', 'Cold brew at home: the complete guide']);
+    expect(title.as === 'sentence' && title.segments.filter((segment) => segment.op === 'same').length).toBeGreaterThan(0);
+    expect(sides(edit('link', 'Pricing', 'Plans and pricing'))).toEqual(['Pricing', 'Plans and pricing']);
+    // The diff's own segments are shown as they are.
+    const segments = [{ op: 'del' as const, text: 'twelve' }, { op: 'ins' as const, text: 'sixteen' }];
+    expect(changeParts({ field: 'text', before: 'twelve', after: 'sixteen', segments })).toEqual({ as: 'sentence', segments });
+    // A value is old then new; a side that has none stays none.
+    expect(edit('words', '2', '4')).toEqual({ as: 'values', before: '2', after: '4' });
+    expect(edit('title', null, 'New')).toEqual({ as: 'values', before: null, after: 'New' });
+    expect(edit('link', 'Old', null)).toEqual({ as: 'values', before: 'Old', after: null });
+  });
+
+  test('diff-rows-share-one-budget', () => {
+    const words = (seed: string) => Array.from({ length: 40 }, (_, n) => (n % 2 ? seed : 'word')).join(' ');
+    const links = Array.from({ length: 500 }, (): Change => ({ region: 'nav', field: 'link', kind: 'changed', before: words('a'), after: words('b'), context: null }));
+    const [group] = diffRows({ changes: links });
+    expect(group!.rows).toHaveLength(500);
+    expect(group!.rows[0]!.as).toBe('sentence');
+    expect(group!.rows.at(-1)).toEqual({ as: 'values', before: words('a'), after: words('b') });
+    expect(group!.rows.reduce((sum, row) => sum + (row.as === 'sentence' ? row.segments.length : 0), 0)).toBeLessThanOrEqual(DIFF_LIMITS.maxInlineSegments);
+  });
+
+  test('versions-drawn-in-a-window', () => {
+    // The window moves only as far as it takes to show a row, and stays within the list.
+    expect(windowStart(20, 3, 0)).toBe(0);
+    expect(windowStart(500, 0, 0)).toBe(0);
+    expect(windowStart(500, VERSIONS_SHOWN, 0)).toBe(1);
+    expect(windowStart(500, 499, 0)).toBe(500 - VERSIONS_SHOWN);
+    expect(windowStart(500, 120, 200)).toBe(120);
+    expect(windowStart(60, 200, 200)).toBe(60 - VERSIONS_SHOWN);
+  });
+
+  test('versions-between-are-counted', () => {
+    const [v1, v2, v3, v4] = [version(), version(), version(), version()];
+    const [lane] = groupByLane([v1!, v2!, v3!, v4!]);
+    expect(versionsBetween(lane!, v2!.versionId, v1!.versionId)).toBe(0);
+    expect(versionsBetween(lane!, v4!.versionId, v1!.versionId)).toBe(2);
+    expect(versionsBetween(lane!, v1!.versionId, v1!.versionId)).toBe(0);
+    expect(versionsBetween(lane!, 'missing', v1!.versionId)).toBe(0);
+    // None known says nothing, whether or not one was skipped.
+    expect([betweenText(0, false), betweenText(0, true), betweenText(1, false), betweenText(1_200, true)]).toEqual([null, null, '1 version between these two is not compared.', 'At least 1,200 versions between these two are not compared.']);
   });
 
   test('compare-candidates', () => {
@@ -180,6 +249,16 @@ describe('changes-view', () => {
     expect(canCapture({ ...tab, crashed: true }, ready('ok'))).toBe(false);
   });
 
+  test('capture-needs-an-audit-of-the-last-load', () => {
+    const url = 'https://www.example.com/a';
+    const tab = { url, loading: false, error: null, crashed: false };
+    const taken = (takenAt: number): SeoAuditResponse => ({ status: 'ready', url, audit: { url, takenAt, indexability: { robots: { outcome: 'ok' } } } as unknown as SeoAudit }) as SeoAuditResponse;
+    // The same address was loaded again at 20: the audit still on screen is the last document's.
+    expect(canCapture({ ...tab, loadedAt: 20 }, taken(10))).toBe(false);
+    expect(canCapture({ ...tab, loadedAt: 20 }, taken(20))).toBe(false);
+    expect(canCapture({ ...tab, loadedAt: 20 }, taken(21))).toBe(true);
+  });
+
   test('history-reads-cover-their-goal', () => {
     // A page's URL without its fragment (in-page anchors are the same page).
     expect(pageUrlOf('https://a.example/p?q=1#top')).toBe('https://a.example/p?q=1');
@@ -187,17 +266,20 @@ describe('changes-view', () => {
     // The first read is one page.
     expect(historyReadLimit(0, FIRST_HISTORY_GOAL)).toBe(HISTORY_PAGE_SIZE);
     // After a capture: as many as were listed, a page at most MAX_HISTORY_PAGE long.
-    expect(historyReadLimit(0, { want: 45, include: null })).toBe(45);
-    expect(historyReadLimit(0, { want: 250, include: null })).toBe(MAX_HISTORY_PAGE);
-    expect(historyReadLimit(100, { want: 250, include: null })).toBe(MAX_HISTORY_PAGE);
-    expect(historyReadLimit(240, { want: 250, include: null })).toBe(HISTORY_PAGE_SIZE);
+    expect(historyReadLimit(0, { want: 45, include: [] })).toBe(45);
+    expect(historyReadLimit(0, { want: 250, include: [] })).toBe(MAX_HISTORY_PAGE);
+    expect(historyReadLimit(100, { want: 250, include: [] })).toBe(MAX_HISTORY_PAGE);
+    expect(historyReadLimit(240, { want: 250, include: [] })).toBe(HISTORY_PAGE_SIZE);
     const [a, b] = [version(), version()];
-    expect(historyGoalMet([a!], true, { want: 1, include: null })).toBe(true);
-    expect(historyGoalMet([a!], true, { want: 2, include: null })).toBe(false);
+    expect(historyGoalMet([a!], true, { want: 1, include: [] })).toBe(true);
+    expect(historyGoalMet([a!], true, { want: 2, include: [] })).toBe(false);
     // The captured version must be listed (its lane stays shown), unless the history ends first.
-    expect(historyGoalMet([a!], true, { want: 1, include: b!.versionId })).toBe(false);
-    expect(historyGoalMet([a!, b!], true, { want: 1, include: b!.versionId })).toBe(true);
-    expect(historyGoalMet([a!], false, { want: 5, include: b!.versionId })).toBe(true);
+    expect(historyGoalMet([a!], true, { want: 1, include: [b!.versionId] })).toBe(false);
+    expect(historyGoalMet([a!, b!], true, { want: 1, include: [b!.versionId] })).toBe(true);
+    expect(historyGoalMet([a!], false, { want: 5, include: [b!.versionId] })).toBe(true);
+    expect(historyGoalMet([b!], true, { want: 1, include: [b!.versionId, a!.versionId] })).toBe(false);
+    // With enough listed and one of them still missing, the pages are as long as they may be.
+    expect(historyReadLimit(45, { want: 45, include: [b!.versionId] })).toBe(MAX_HISTORY_PAGE);
     // A text change's context is the block it follows.
     expect(contextLabel('text')).toBe('Follows');
     expect(contextLabel('link')).toBe('URL');

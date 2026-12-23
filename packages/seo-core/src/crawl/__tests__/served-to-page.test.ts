@@ -165,6 +165,18 @@ describe('the crawl rule set', () => {
     }
   });
 
+  test('crawl-audit-of-html-not-read-to-its-end', () => {
+    const empty = { titles: [], titleTotal: 0, metaDescriptions: [], metaDescriptionTotal: 0, canonicals: [], canonicalTotal: 0, headings: [], headingTotal: 0, jsonLd: [], jsonLdTotal: 0, lang: null, viewport: null, wordCount: 3 };
+    const audit = (changes: Partial<ServedSnapshot>) => crawlAudit(servedToPageSnapshot(served(changes), { extractedAt: 0, durationMs: 0 }), crawlContext(facts({ headers: { 'content-type': 'text/html' }, xRobotsTag: [], chain: [] }), robotsOk('User-agent: *\nAllow: /\n'))).findings.map((finding) => finding.ruleId);
+    const lacks = ['title-missing', 'meta-description-missing', 'canonical-missing', 'h1-missing', 'lang-missing', 'viewport-missing', 'content-thin', 'hreflang-no-x-default'];
+    expect(audit(empty)).toEqual(expect.arrayContaining(lacks));
+    expect(audit({ ...empty, partial: true }).filter((id) => lacks.includes(id))).toEqual([]);
+    // What was read and is wrong is reported however much was not.
+    const wrong = { titles: [{ text: '', length: 0 }], titleTotal: 1, metaRobots: [{ name: 'robots' as const, content: 'noindex' }] };
+    expect(audit({ ...wrong, partial: true })).toEqual(expect.arrayContaining(['title-empty', 'robots-noindex', 'images-missing-alt', 'links-nofollow']));
+    expect(audit({ partial: true, hreflang: [{ hreflang: 'de', href: '/de', resolved: 'https://example.com/de' }], hreflangTotal: 1 }).filter((id) => id.startsWith('hreflang'))).toEqual(['hreflang-relative-url']);
+  });
+
   test('crawl-audit-reads-only-crawl-rules', () => {
     const snapshot = servedToPageSnapshot(served({ titles: [], titleTotal: 0, lang: null }), { extractedAt: 0, durationMs: 0 });
     const audit = crawlAudit(snapshot, crawlContext(facts({ headers: { 'content-type': 'text/html' }, xRobotsTag: [], chain: [] }), robotsOk('User-agent: *\nAllow: /\n')));

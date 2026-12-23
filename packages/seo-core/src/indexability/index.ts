@@ -1,8 +1,8 @@
-import { ROBOTS_AGENTS, ROBOTS_PARSE_LIMITS, ROBOTS_UNKNOWN_OUTCOMES, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
+import { ROBOTS_AGENTS, ROBOTS_PARSE_LIMITS, ROBOTS_UNKNOWN_OUTCOMES, type ResponseHeaderName, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { NOT_INDEXABLE_RULES, type SeoRuleId } from '@app/specs/seo-rules.spec';
 import { ROBOTS_META_NAMES, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { PageSnapshot, RobotsFetch } from '@app/specs/seo-snapshot.spec';
-import { parseUrl, withoutFragment } from '../util';
+import { HAS_SCHEME, mayMatch, parseUrl, part, withoutFragment, type Part } from '../util';
 import { parseLinkHeader, parseXRobotsTag, type LinkValue, type XRobotsTag } from './headers';
 import { isValidHreflang } from './hreflang';
 import type { CanonicalReport, HreflangEntry, HreflangReport, HttpReport, IndexabilityReport, RobotsAgentVerdict, RobotsReport } from './model';
@@ -22,15 +22,19 @@ const facts = new WeakMap<PageSnapshot, IndexabilityFacts>();
 const X_ROBOTS_AGENTS: ReadonlySet<string> = new Set(ROBOTS_META_NAMES.filter((name) => name !== 'robots'));
 
 const UNKNOWN: ReadonlySet<RobotsFetchOutcome> = new Set(ROBOTS_UNKNOWN_OUTCOMES);
-const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
-/** `url` (resolved against `base`) without its fragment, or `null`. */
-function key(url: string | null, base?: string): string | null {
+/** `url` (resolved against `base`) without its fragment, to compare it by (`cut`: it went on), or `null`. */
+function key(url: string | null, base?: string, cut?: boolean): Part | null {
   const parsed = parseUrl(url, base);
-  return parsed ? withoutFragment(parsed) : null;
+  return parsed ? part(withoutFragment(parsed), cut) : null;
 }
 
-function httpReport(s: PageSnapshot): HttpReport | null {
+/** Whether two addresses are known to differ, or are known to be the same (neither when one that was cut leaves it open). */
+const differs = (a: Part | null, b: Part | null): boolean => a !== null && b !== null && !mayMatch(a, b);
+const same = (a: Part | null, b: Part | null): boolean => a !== null && b !== null && a.starts === undefined && b.starts === undefined && a.key === b.key;
+const pageKey = (s: PageSnapshot): Part | null => key(s.url, undefined, s.truncatedFields?.includes('url'));
+
+function httpReport(s: PageSnapshot, linksWhole: boolean): HttpReport | null {
   const response = s.response;
   if (!response) return null;
   const beyond = response.redirectTotal - response.redirects.length;
@@ -40,15 +44,27 @@ function httpReport(s: PageSnapshot): HttpReport | null {
     status: response.status,
     headersAvailable: response.headersAvailable,
     headers: response.headers,
+    headersCut: [...new Set([...(response.headersDropped ?? []), ...response.headers.filter((header) => header.truncated).map((header) => header.name), ...(linksWhole ? [] : (['link'] as const))])],
     redirects: response.redirects,
     redirectTotal: response.redirectTotal,
     serverRedirects: response.redirects.filter((hop) => !hop.internal).length + Math.max(0, beyond),
   };
 }
 
+const headersOf = (s: PageSnapshot, name: ResponseHeaderName) => (s.response?.headersAvailable ? s.response.headers.filter((header) => header.name === name) : []);
+
 /** The values of response header `name` (lowercase), in order; none without headers. */
-export function headerValues(s: PageSnapshot, name: string): string[] {
-  return s.response?.headersAvailable ? s.response.headers.filter((header) => header.name === name).map((header) => header.value) : [];
+export function headerValues(s: PageSnapshot, name: ResponseHeaderName): string[] {
+  return headersOf(s, name).map((header) => header.value);
+}
+
+/**
+ * How much of response header `name` was read: every value of it to its end (`full`, also when it was
+ * not sent), some (`part`) or nothing (`none`: the headers are not known). Only a header read in full
+ * lacks what is not in it.
+ */
+export function headerReading(http: Pick<HttpReport, 'headersAvailable' | 'headersCut'> | null, name: ResponseHeaderName): 'full' | 'part' | 'none' {
+  return http?.headersAvailable !== true ? 'none' : http.headersCut.includes(name) ? 'part' : 'full';
 }
 
 /**
@@ -59,32 +75,47 @@ export function xRobotsWith(tags: readonly XRobotsTag[], directives: readonly st
   return tags.filter((tag) => (tag.agent === null || X_ROBOTS_AGENTS.has(tag.agent)) && inScope(tag.agent ?? 'robots', scope) && tag.directives.some((d) => directives.includes(d)));
 }
 
-/** The page's `Link` header values (parsed), at most `maxHreflang` of them. */
-function linkValues(s: PageSnapshot): LinkValue[] {
-  const values: LinkValue[] = [];
-  for (const header of headerValues(s, 'link')) {
-    values.push(...parseLinkHeader(header, SNAPSHOT_LIMITS.maxHreflang - values.length));
-    if (values.length >= SNAPSHOT_LIMITS.maxHreflang) break;
-  }
-  return values;
+interface LinkValues {
+  readonly links: readonly LinkValue[];
+  readonly whole: boolean;
+  /** How many of them come before anything that was cut: which of these is the first of its kind is known. */
+  readonly inOrder: number;
 }
 
-function canonicalReport(s: PageSnapshot, links: readonly LinkValue[]): CanonicalReport {
+/** The page's `Link` header values (parsed), at most `maxHreflang` of them, and whether those are all. */
+function linkValues(s: PageSnapshot): LinkValues {
+  const max = SNAPSHOT_LIMITS.maxHreflang;
+  const values: LinkValue[] = [];
+  let inOrder: number | undefined;
+  for (const { value, truncated } of headersOf(s, 'link')) {
+    values.push(...parseLinkHeader(value, max + 1 - values.length, truncated));
+    if (truncated) inOrder ??= values.length;
+  }
+  return { links: values.slice(0, max), whole: values.length <= max, inOrder: inOrder ?? values.length };
+}
+
+function canonicalReport(s: PageSnapshot, { links, inOrder }: LinkValues): CanonicalReport {
   const first = s.canonicals[0];
   const html = first ? (first.resolved ?? (first.href || null)) : null;
-  const headerLink = links.find((link) => link.rel.includes('canonical'));
+  const headerIndex = links.findIndex((link) => link.rel.includes('canonical'));
+  // (After a header that was cut another one is not known to be the first, so it is not taken.)
+  const headerLink = headerIndex < inOrder ? links[headerIndex] : undefined;
   const header = headerLink ? (parseUrl(headerLink.target, s.url)?.href ?? headerLink.target) : null;
-  const effective = html ?? header;
-  const page = key(s.url);
-  const effectiveKey = key(effective, s.url);
-  const htmlKey = key(html, s.url);
+  // One the page has and frost did not read may be any: the header's is not the one in effect then.
+  const effective = html ?? (first || s.canonicalTotal === 0 ? header : null);
+  const page = pageKey(s);
+  const htmlKey = key(html, s.url, first?.truncated);
   const headerKey = key(header, s.url);
+  const effectiveKey = html !== null ? htmlKey : key(effective, s.url);
+  const elsewhere = differs(effectiveKey, page);
   return {
     html,
     header,
     effective,
-    elsewhere: effectiveKey !== null && page !== null && effectiveKey !== page,
-    conflict: htmlKey !== null && headerKey !== null && htmlKey !== headerKey,
+    elsewhere,
+    unsure: !elsewhere && effectiveKey !== null && page !== null && !same(effectiveKey, page),
+    conflict: differs(htmlKey, headerKey),
+    headerDecided: header !== null,
   };
 }
 
@@ -167,27 +198,34 @@ function robotsReport(s: PageSnapshot): RobotsReport | null {
 }
 
 function hreflangReport(s: PageSnapshot, links: readonly LinkValue[], canonical: CanonicalReport): HreflangReport {
-  const selves = new Set([key(s.url), key(canonical.effective, s.url)].filter((value) => value !== null));
+  const selves = [pageKey(s), key(canonical.effective, s.url, canonical.html !== null && s.canonicals[0]?.truncated)];
   const raw: Omit<HreflangEntry, 'duplicate'>[] = [];
-  const add = (value: string, href: string, resolved: string | null, source: HreflangEntry['source']) => {
-    const resolvedKey = key(resolved);
-    raw.push({ value, href, resolved, source, valid: isValidHreflang(value), self: resolvedKey !== null && selves.has(resolvedKey), relative: !HAS_SCHEME.test(href.trim()) });
+  const counts = new Map<string, number>();
+  let maybeSelf = false;
+  const add = (value: string, href: string, resolved: string | null, source: HreflangEntry['source'], hrefCut = false) => {
+    const code = value.trim().toLowerCase();
+    counts.set(code, (counts.get(code) ?? 0) + 1);
+    const target = key(resolved, undefined, hrefCut);
+    maybeSelf ||= target !== null && selves.some((self) => self !== null && mayMatch(self, target));
+    raw.push({ value, href, resolved, source, valid: isValidHreflang(value), self: selves.some((self) => same(self, target)), relative: !HAS_SCHEME.test(href.trim()) });
   };
-  for (const link of s.hreflang) add(link.hreflang, link.href, link.resolved, 'html');
+  for (const link of s.hreflang) add(link.hreflang, link.href, link.resolved, 'html', link.hrefTruncated);
   let headerTotal = 0;
   for (const link of links) {
     if (link.hreflang === null || !link.rel.includes('alternate')) continue;
     headerTotal++;
     add(link.hreflang, link.target, parseUrl(link.target, s.url)?.href ?? null, 'header');
   }
-  const counts = new Map<string, number>();
-  for (const entry of raw) counts.set(entry.value.trim().toLowerCase(), (counts.get(entry.value.trim().toLowerCase()) ?? 0) + 1);
   const entries = raw.map((entry) => ({ ...entry, duplicate: (counts.get(entry.value.trim().toLowerCase()) ?? 0) > 1 }));
+  const hasSelf = entries.some((entry) => entry.self);
   return {
     entries,
     total: s.hreflangTotal + headerTotal,
     hasXDefault: entries.some((entry) => entry.value.trim().toLowerCase() === 'x-default'),
-    hasSelf: entries.some((entry) => entry.self),
+    hasSelf,
+    codesCut: s.hreflang.some((link) => link.hreflangTruncated),
+    // (One that was cut, or the page's canonical that was not read, may be it.)
+    selfUnsure: !hasSelf && entries.length > 0 && (maybeSelf || (s.canonicals.length === 0 && s.canonicalTotal > 0)),
   };
 }
 
@@ -195,15 +233,15 @@ function hreflangReport(s: PageSnapshot, links: readonly LinkValue[], canonical:
 export function analyseIndexability(s: PageSnapshot): IndexabilityFacts {
   const cached = facts.get(s);
   if (cached) return cached;
-  const links = linkValues(s);
-  const canonical = canonicalReport(s, links);
+  const values = linkValues(s);
+  const canonical = canonicalReport(s, values);
   const result: IndexabilityFacts = {
-    http: httpReport(s),
+    http: httpReport(s, values.whole),
     robotsMeta: s.metaRobots,
-    xRobotsTag: headerValues(s, 'x-robots-tag').map(parseXRobotsTag),
+    xRobotsTag: headersOf(s, 'x-robots-tag').map(({ value, truncated }) => parseXRobotsTag(value, truncated)),
     canonical,
     robots: robotsReport(s),
-    hreflang: hreflangReport(s, links, canonical),
+    hreflang: hreflangReport(s, values.links, canonical),
   };
   facts.set(s, result);
   return result;

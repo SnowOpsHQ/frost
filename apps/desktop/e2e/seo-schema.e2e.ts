@@ -303,7 +303,7 @@ test('schema-hostile-page-is-bounded', async () => {
   expect(await issueIds()).toContain('schema-over-limit');
   // The 5 MB block was cut (not parsed), the deep one read to its bound, the payload's keys dropped.
   await expect(block(0)).toHaveAttribute('data-status', 'cut');
-  await expect(block(0).getByTestId('seo-schema-block-status')).toHaveText('Too large to read');
+  await expect(block(0).getByTestId('seo-schema-block-status')).toHaveText('Not read to its end');
   await expect(block(1)).toHaveAttribute('data-status', 'valid');
   await expect(block(2)).toHaveAttribute('data-status', 'valid');
   await expect(block(2).getByTestId('seo-schema-dropped')).toHaveText('Ignored 3 keys named __proto__, constructor or prototype.');

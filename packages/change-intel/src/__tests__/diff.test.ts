@@ -72,6 +72,31 @@ describe('equal and first versions', () => {
     expect(diff(edited((s) => { s.regions.nav.truncated = true; }), base())).toMatchObject({ changes: [], partial: true });
   });
 
+  test('a-list-past-its-cap-is-partial', () => {
+    const link = (i: number) => ({ href: `https://example.com/${i}`, text: `Link ${i}`, rel: '', region: 'main' as const });
+    const many = <T>(length: number, make: (i: number) => T) => Array.from({ length }, (_, i) => make(i));
+    const linked = (total: number, kept: number) => edited((s) => { s.links = { total, internal: total, external: 0, nofollow: 0, list: many(kept, link) }; });
+    // The one link past the cap may be another: nothing found, but not "no change".
+    expect(diff(linked(L.maxLinks + 1, L.maxLinks), linked(L.maxLinks + 1, L.maxLinks))).toMatchObject({ changeCount: 0, partial: true });
+    // As many links as the page has: all of them were read, at the cap too.
+    expect(diff(linked(L.maxLinks, L.maxLinks), linked(L.maxLinks, L.maxLinks)).partial).toBe(false);
+    const cuts: Record<string, (s: CaptureSnapshot) => void> = {
+      headings: (s) => { s.headings = many(L.maxHeadings, (i) => ({ level: 2, text: `Heading ${i}`, region: 'main' as const })); },
+      hreflang: (s) => { s.head.hreflang = many(L.maxHreflang, (i) => ({ hreflang: `x-${i}`, href: `https://example.com/${i}` })); },
+      blocks: (s) => { s.structuredData.blocks = many(L.maxJsonLdBlocks, (i) => ({ types: ['Product'], hash: sha(`${i}`), text: '{}' })); },
+      types: (s) => { s.structuredData.types = many(L.maxTypes, (i) => `Type${String(i).padStart(3, '0')}`); },
+      findings: (s) => { s.audit.findings = many(L.maxFindings, (i) => `rule-${String(i).padStart(3, '0')}`); },
+      title: (s) => { s.head.title = 't'.repeat(L.maxHeadChars); },
+      canonical: (s) => { s.head.canonical = `https://example.com/${'c'.repeat(L.maxUrlChars)}`.slice(0, L.maxUrlChars); },
+      href: (s) => { s.links.list[0]!.href = `https://example.com/${'h'.repeat(L.maxUrlChars)}`.slice(0, L.maxUrlChars); },
+    };
+    for (const [name, make] of Object.entries(cuts)) {
+      expect(diff(base(), edited(make)).partial, name).toBe(true);
+      expect(diff(edited(make), base()).partial, name).toBe(true);
+    }
+    expect(diff(base(), base()).partial).toBe(false);
+  });
+
   test('hidden-text-reports-changes-past-kept-blocks', () => {
     const after = edited((s) => {
       s.regions.main.textHash = sha('more text past the kept blocks');

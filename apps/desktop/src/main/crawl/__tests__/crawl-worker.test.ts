@@ -103,6 +103,17 @@ describe('the crawl worker', () => {
     expect(parseCrawlRobots({ text: 42 })).toEqual({ ok: false, reason: 'invalid-job' });
   });
 
+  test('crawl-job-says-what-was-left-out', () => {
+    const ids = (changes: Partial<CrawlPageJob>) => {
+      const answer = analyseCrawlPage(job(changes));
+      return answer.ok ? answer.page.findings.map((finding) => finding.id) : [];
+    };
+    const body = encoder.encode('<!doctype html><html lang="en"><head><title></title>');
+    expect(ids({ body })).toEqual(expect.arrayContaining(['title-empty', 'h1-missing', 'canonical-missing', 'viewport-missing']));
+    expect(ids({ body, truncated: true })).toEqual(['title-empty']);
+    expect(ids({ xRobotsTag: ['noindex'], xRobotsTagCut: true })).toContain('x-robots-noindex');
+  });
+
   test('crawl-worker-is-separate', async () => {
     // The sidebar's audits and the crawl each have a worker of their own (the same bundle, two instances).
     const sidebarWorkers: FakeWorker[] = [];

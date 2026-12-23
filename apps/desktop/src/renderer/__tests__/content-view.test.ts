@@ -4,8 +4,8 @@
 // SERP_PREVIEW_VARIANT_MISSING, SERP_PREVIEW_LIMITS, Phase 11 Task 3)
 // Acceptance: specs/seo-content.feature.md (Panel; Keyphrase highlight, Phase 11 Task 2; Result preview facts, Phase 11 Task 3)
 import { describe, expect, test } from 'vitest';
-import { truncateToWidth, type Readability, type SentenceReport, type SerpPreviewFacts } from '@app/seo-core';
-import { MAX_SNIPPET_VARIANTS, READABILITY_FORMULAS, SENTENCE_LIMITS, SERP_PREVIEW_LIMITS, SERP_PREVIEW_VARIANT_MISSING, SERP_PREVIEW_VARIANTS, SNIPPET_BUDGETS_PX, TARGET_QUERY_MAX_CHARS } from '@app/specs/seo-content.spec';
+import { measureSnippet, truncateToWidth, type Readability, type SentenceReport, type SerpPreviewFacts } from '@app/seo-core';
+import { MAX_SNIPPET_VARIANTS, READABILITY_FORMULAS, SENTENCE_LIMITS, SERP_PREVIEW_LIMITS, SERP_PREVIEW_VARIANT_MISSING, SERP_PREVIEW_VARIANTS, TARGET_QUERY_MAX_CHARS } from '@app/specs/seo-content.spec';
 import { HIGHLIGHT_PHRASE_MAX_CHARS } from '@app/specs/seo-limits.spec';
 import {
   capInput,
@@ -27,7 +27,7 @@ import {
   trailCrumbs,
   variantCard,
   variantChoices,
-  widthMeter,
+  widthRuler,
 } from '../content-view';
 
 /** Result preview facts as `serpPreview` answers them (Phase 11 Task 3), with `changes`. */
@@ -118,20 +118,23 @@ describe('content view', () => {
     expect(ngramBar(3, 0)).toBe(0);
   });
 
-  test('width-meter', () => {
-    expect(widthMeter(null)).toMatchObject({ state: 'empty', fill: 0 });
-    const fits = widthMeter(truncateToWidth('A short title', SNIPPET_BUDGETS_PX.titleDesktop, 'title'));
-    expect(fits.state).toBe('fits');
-    expect(fits.mark).toBe(80);
-    expect(fits.fill).toBeLessThan(fits.mark);
-    // A number keeps its unit (a no-break space): a narrow meter never wraps between them.
-    expect(fits.label).toMatch(/^\d+\u00a0px of about 580\u00a0px: fits$/);
-    const over = widthMeter(truncateToWidth('W'.repeat(40), SNIPPET_BUDGETS_PX.titleDesktop, 'title'));
-    expect(over.state).toBe('over');
-    expect(over.fill).toBeGreaterThan(over.mark);
-    expect(over.label).toBe('755\u00a0px of about 580\u00a0px: cut');
-    // A huge width stops at the track's end.
-    expect(widthMeter(truncateToWidth('W'.repeat(400), SNIPPET_BUDGETS_PX.titleDesktop, 'title')).fill).toBe(100);
+  test('width-ruler', () => {
+    const none = { title: null, descriptionDesktop: null, descriptionMobile: null };
+    expect(widthRuler('title', none)).toEqual({ state: 'empty', width: '', verdict: 'Nothing to measure', within: 0, past: 0, marks: [{ at: 58, label: 'Limit 580' }], limits: 'of about 580\u00a0px' });
+    const fits = widthRuler('title', measureSnippet('A short title', ''));
+    expect(fits).toMatchObject({ state: 'fits', verdict: 'Fits', past: 0 });
+    expect(fits.within).toBeLessThan(58);
+    // A number keeps its unit (a no-break space): a narrow row never wraps between them.
+    expect(fits.width).toMatch(/^\d+\u00a0px$/);
+    const wide = widthRuler('title', measureSnippet('W'.repeat(40), ''));
+    expect(wide).toMatchObject({ state: 'over', width: '755\u00a0px', verdict: 'Cut', within: 58, past: 17.5 });
+    // One ruler, both devices' limits: 770 px is past mobile's only, 1,540 px past both.
+    const both = [{ at: 68, label: 'Mobile 680' }, { at: 92, label: 'Desktop 920' }];
+    const text = (chars: number) => measureSnippet('', '漢'.repeat(chars));
+    expect(widthRuler('description', text(40))).toMatchObject({ state: 'fits', verdict: 'Fits', within: 56, past: 0, marks: both, limits: 'of about 680\u00a0px on mobile and 920\u00a0px on desktop' });
+    expect(widthRuler('description', text(55))).toMatchObject({ state: 'over', width: '770\u00a0px', verdict: 'Cut on mobile', within: 68, past: 9 });
+    // A huge width stops at the scale's end.
+    expect(widthRuler('description', text(110))).toMatchObject({ width: '1,540\u00a0px', verdict: 'Cut on mobile and desktop', within: 68, past: 32 });
   });
 
   test('trail-crumbs', () => {

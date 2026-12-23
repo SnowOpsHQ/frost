@@ -5,6 +5,7 @@ import {
   UPDATE_BAR_KINDS,
   UPDATE_ERROR_MESSAGES,
   UPDATE_ERROR_REASONS,
+  UPDATE_ERROR_STEPS,
   UPDATE_PALETTE_LABELS,
   UPDATE_PALETTE_MESSAGES,
   UPDATE_REQUIRED_TEXT,
@@ -15,7 +16,7 @@ import {
 } from '@app/specs/update-client.spec';
 import { createPaletteRegistry, type PaletteContext } from '../palette/registry';
 import { updatePaletteSources } from '../update-palette';
-import { checkOutcome, downloadPercent, formatBytes, updateBarView } from '../update-view';
+import { checkOutcome, downloadPercent, formatBytes, updateBarView, updateTrack } from '../update-view';
 
 const state = (status: UpdateStatus, checks: UpdateChecks = 'on', version = 5): UpdateState => ({ version, currentVersion: '1.2.0', electronVersion: '45.7.0', chromiumVersion: '156.0.0.0', canStage: false, checks, lastCheckedAt: null, status });
 const AVAILABLE: UpdateStatus = { kind: 'available', version: '1.3.0', notes: 'frost 1.3.0\n\n- <b>Fixes</b>.', releasedAt: '2026-10-28T00:00:00Z', required: false, size: 84_213_000 };
@@ -82,6 +83,19 @@ describe('update bar view', () => {
     expect(updateBarView(state({ kind: 'ready', version: '1.3.0', install: 'restart', fileName: 'x' }))).toEqual({ kind: 'ready', key: 'ready:1.3.0', text: 'frost 1.3.0 is ready. Restart to finish updating.', canShowFile: false });
   });
 
+  test('update-error-says-only-what-main-knows', () => {
+    const text = (deleted?: boolean) => {
+      const view = updateBarView(state({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0', ...(deleted === undefined ? {} : { deleted }) }));
+      return view.kind === 'error' ? view.text : '';
+    };
+    // Staging can stop at the size, before any digest: no words about a checksum. "Deleted" only once main saw it go.
+    for (const said of [text(), text(true), text(false)]) expect(said).not.toMatch(/checksum/i);
+    expect(text(true)).toBe('The update file failed its check against the signed release, so it wasn’t used. It was deleted.');
+    expect(text(false)).toBe('The update file failed its check against the signed release, so it wasn’t used. It may still be on this computer.');
+    expect(text()).toBe(UPDATE_ERROR_MESSAGES['hash-mismatch']);
+    for (const message of Object.values(UPDATE_ERROR_MESSAGES)) expect(message).not.toMatch(/deleted|discarded/);
+  });
+
   test('update-bar-error', () => {
     for (const reason of UPDATE_ERROR_REASONS) {
       const view = updateBarView(state({ kind: 'error', reason }));
@@ -94,6 +108,33 @@ describe('update bar view', () => {
     const again = updateBarView(state({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0' }, 'on', 9));
     expect(first).toMatchObject({ key: 'error:hash-mismatch:7', text: UPDATE_ERROR_MESSAGES['hash-mismatch'] });
     expect(again.kind === 'error' && first.kind === 'error' && again.key !== first.key).toBe(true);
+  });
+
+  test('update-notice-track', () => {
+    const read = (at: UpdateState) => updateTrack(at)?.steps.map((step) => `${step.label}: ${step.note} (${step.state})`);
+    const staged = (status: UpdateStatus): UpdateState => ({ ...state(status), canStage: true });
+    // Nothing offered: no track.
+    expect(updateTrack(null)).toBeNull();
+    for (const kind of ['disabled', 'off', 'idle', 'checking', 'up-to-date'] as const) expect(updateTrack(state({ kind }))).toBeNull();
+    expect(updateTrack(state(AVAILABLE))).toMatchObject({ from: '1.2.0', to: '1.3.0' });
+    expect(read(state(AVAILABLE))).toEqual(['Download: 84.2 MB (current)', 'Check: Signed checksum (todo)', 'Show file: When you choose (todo)']);
+    expect(read(staged({ kind: 'downloading', version: '1.3.0', bytes: 21, total: 84 }))).toEqual(['Download: 25% (current)', 'Check: Signed checksum (todo)', 'Restart: When you choose (todo)']);
+    // Verified only once main says ready; what the last step is comes from what main has ready.
+    expect(read(state({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' }))).toEqual(['Download: Done (done)', 'Check: Verified (done)', 'Show file: When you choose (current)']);
+    expect(read(state({ kind: 'ready', version: '1.3.0', install: 'restart', fileName: 'f' }))?.[2]).toBe('Restart: When you choose (current)');
+    // An error of an offered version: the step it stopped at, and nothing after it claimed.
+    expect(read(state({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0' }))).toEqual(['Download: Done (done)', 'Check: Failed (failed)', 'Show file: When you choose (todo)']);
+    // Main says install-failed only once every check passed.
+    expect(read(state({ kind: 'error', reason: 'install-failed', version: '1.3.0' }))).toEqual(['Download: Done (done)', 'Check: Verified (done)', 'Restart: Failed (failed)']);
+    // A wrong size stops the download, perhaps before a byte arrived: it was never done.
+    for (const reason of ['too-large', 'size-mismatch', 'download-failed'] as const) {
+      expect(read(state({ kind: 'error', reason, version: '1.3.0' })), reason).toEqual(['Download: Failed (failed)', 'Check: Signed checksum (todo)', 'Show file: When you choose (todo)']);
+    }
+    for (const reason of UPDATE_ERROR_REASONS) {
+      expect(updateTrack(state({ kind: 'error', reason })), reason).toBeNull();
+      const track = updateTrack(state({ kind: 'error', reason, version: '1.3.0' }));
+      expect(track?.steps.find((step) => step.state === 'failed')?.id, reason).toBe(UPDATE_ERROR_STEPS[reason]);
+    }
   });
 
   test('format-bytes', () => {
@@ -143,5 +184,36 @@ describe('update palette', () => {
     const failing = setup(state({ kind: 'idle' }), null);
     expect(await failing.offered()[1]!.run(ctx)).toBe(UPDATE_PALETTE_MESSAGES.settingFailed);
     expect(checkOutcome(state({ kind: 'checking' }))).toBe(UPDATE_PALETTE_MESSAGES.checking);
+  });
+
+  test('update-palette-says-what-a-check-does-now', async () => {
+    const says = (status: Parameters<typeof state>[0]) => {
+      const { description } = setup(state(status)).offered().find((action) => action.id === 'update.check')!;
+      return typeof description === 'function' ? description(ctx) : description;
+    };
+    // At most one request a minute (`UPDATE_SCHEDULE.manualMinIntervalMs`).
+    for (const kind of ['idle', 'off', 'up-to-date'] as const) expect(says({ kind }), kind).toBe('Asks whether a newer frost is out, unless frost asked less than a minute ago. Nothing is downloaded until you choose to.');
+    // While one is asked, downloaded or ready, nothing new is asked (`update.check` answers the state).
+    expect(says({ kind: 'checking' })).toBe('frost is already asking whether a newer version is out. Shows the answer.');
+    expect(says({ kind: 'downloading', version: '1.3.0', bytes: 1, total: 2 })).toBe('Asks nothing now: an update is already downloading.');
+    expect(says({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' })).toBe('Asks nothing now: an update is already downloaded.');
+    // Not asked, and nothing found to tell: it does not claim to be checking.
+    for (const kind of ['idle', 'off'] as const) expect(checkOutcome(state({ kind })), kind).toBe('Not checked: frost asked less than a minute ago');
+  });
+
+  test('update-palette-says-what-automatic-checks-download', () => {
+    const says = (known: UpdateState, id: string) => {
+      const { description } = setup(known).offered().find((action) => action.id === id)!;
+      return typeof description === 'function' ? description(ctx) : description;
+    };
+    // By hand: only the user's Download fetches anything.
+    const manual = state({ kind: 'off' }, 'off');
+    for (const id of ['update.check', 'update.checks-on']) expect(says(manual, id), id).toMatch(/Nothing is downloaded until you choose to\.$/);
+    // Where frost stages updates, a scheduled check downloads what it finds by itself (`stage-verified-only`), and a
+    // manual one can join one already running.
+    const staged = { ...manual, canStage: true };
+    for (const id of ['update.check', 'update.checks-on']) expect(says(staged, id), id).not.toMatch(/nothing is downloaded/i);
+    expect(says(staged, 'update.checks-on')).toMatch(/downloads .* prepares .* next restart/);
+    expect(says({ ...state({ kind: 'idle' }), canStage: true }, 'update.checks-off')).toMatch(/looking for updates and downloading them/);
   });
 });

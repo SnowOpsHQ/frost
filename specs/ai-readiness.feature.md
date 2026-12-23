@@ -82,14 +82,18 @@ security review (Task 7: the `/llms.txt` fetch). Each line maps to one named tes
   robots.txt is not checked; indexable passes, canonicalised warns, not-indexable fails.
 - `score-null-until-static-checks` — with any of search-indexable, ai-search-crawlers and
   served-content not checked the score is `null`, whatever else is checked; a pending served
-  comparison or a pending robots.txt keeps it `null`.
+  comparison or a pending robots.txt keeps it `null`. So does a part: a served page or a robots.txt cut
+  short, or an indexable page whose headers or robots metas were not all read (`auditCoverage`,
+  `seo-rules.feature.md`), is not checked, in the mark, the score and the count alike.
 - `training-and-llms-unscored` — live-fetch agents, training opt-outs and `llms.txt` weigh 0, so no
   status of theirs moves the score; training opt-outs read the neutral `info` whether every training
   token is blocked, some or none, and `not-checked` before robots.txt is read (pending or
   unreadable); `info` has no value, so even on a weighted check it is never scored or counted; live-fetch tokens are judged like the AI search crawlers; `llms.txt` `ok` passes,
   `malformed` warns, `missing` and `not-text` fail, any other outcome (or no run) is not checked.
 - `served-content-from-js-verdict` — `independent` passes, `partly` warns, `heavily` fails (an
-  `identical` comparison carries its verdict too); pending or unavailable is not checked.
+  `identical` comparison carries its verdict too); pending or unavailable is not checked. Read in part, a proven
+  difference still warns or fails, and nothing passes: the verdict's inputs, descriptions, hreflang and JSON-LD
+  too, must all be read.
 - `agent-reachability-from-probes` — over `AI_REACH_AGENTS` (derived from `AI_BOTS`: OAI-SearchBot,
   ChatGPT-User, PerplexityBot) of a finished run for the page: a non-2xx
   answer fails, as do a 2xx that is not HTML, a refused redirect, a timeout and a `noindex`; a
@@ -132,10 +136,13 @@ security review (Task 7: the `/llms.txt` fetch). Each line maps to one named tes
 
 ## AI readiness views (`apps/desktop/src/renderer/__tests__/ai-readiness-view.test.ts`; Task 8)
 The AI-readiness section sits at the top of the Visibility panel (`components/seo/AiReadiness.tsx`,
-view model `ai-readiness-view.ts`); the Overview shows its score as a tile. Both call
+view model `ai-readiness-view.ts`); the Overview shows its score as a row of its summary card. Both call
 `aiReadinessOf(audit, probes)` with the tab's ready audit and its `ProbesState`. The words are
 `AI_READINESS_COPY`. "Open AI readiness" in the command palette opens the Visibility panel
-(`ai-readiness-palette.ts`).
+(`ai-readiness-palette.ts`). The section is one compact card: the ring beside the section's name,
+"Based on k of n checks" and how many pass (and what is pending), then a line per scored check with its
+status at the right, each opening its evidence; how the score works, the unscored checks and the
+assistants share one disclosure at the end.
 - `assistants-rows-and-roles` — one list item per `AI_ASSISTANTS` entry, in order, each listing its
   tokens with their role (AI search, live fetch, training; Search for Googlebot and Bingbot) and
   robots.txt verdict; Googlebot and Bingbot are read from the Indexability verdicts; Applebot judged
@@ -152,10 +159,12 @@ view model `ai-readiness-view.ts`); the Overview shows its score as a tile. Both
 - `score-ring-states` — with no audit (or the static checks not judged) the ring is `pending` with no
   number; before a probe run it is `partial`, "Based on 3 of 4 checks", with the hint to run the
   probes; after a finished run for the page it is `full`, "Based on 4 of 4 checks".
+- `reachability-of-a-page-read-in-part` — an agent whose page was cut at a cap says so beside its status
+  (`AI_READINESS_COPY.reachInPart`): the check counts it as it did, on the part read.
 - `llms-txt-findings-inert` — the `/llms.txt` check shows its outcome's and findings' messages and
   the file's title as inert, bidi-isolated text (a `<bdi dir="auto">`), never as markup or a link.
-- `overview-tile-links-to-visibility` — the Overview's tile shows the same score and basis, and its
-  "Open AI readiness" button opens the Visibility panel, as the sidebar's other panel jumps do.
+- `overview-tile-links-to-visibility` — the Overview's row shows the same score, how many checks ran, and a
+  strip with a mark for each scored check, empty for one not run; its "Open AI readiness" button opens the Visibility panel, as the sidebar's other panel jumps do.
 
 ## End to end (`apps/desktop/e2e/visibility.e2e.ts`; the loopback site `e2e/probe-site.ts`)
 `/ai/guide`, a plain indexable article, on the site's second public-looking name (its own origin, so

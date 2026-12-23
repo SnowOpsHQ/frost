@@ -3,6 +3,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
+import type { PageStart } from '@app/specs/page-ref.spec';
 import { FEATURE_PANEL_JUMPS } from '@app/specs/command-palette.spec';
 import { javascriptPaletteSources } from '../javascript-palette';
 import { builtinPaletteSources, type PaletteApi } from '../palette/builtins';
@@ -16,7 +17,7 @@ function tab(changes: Partial<TabState> = {}): TabState {
 
 const READY: SeoAuditResponse = { status: 'ready', url: URL_A, audit: { url: URL_A, takenAt: 1 } as unknown as SeoAudit };
 
-function setup(context: Partial<PaletteContext> = {}, answer = true) {
+function setup(context: Partial<PaletteContext> = {}, answer: PageStart = 'started') {
   const api = { refetchServed: vi.fn(async () => answer) };
   const registry = createPaletteRegistry();
   registry.register(...javascriptPaletteSources(api));
@@ -36,12 +37,12 @@ describe('javascript palette actions', () => {
     await registry.resolve(ctx)[0]!.run(ctx);
     expect(chrome.openPanel).toHaveBeenCalledWith('javascript', { focus: true });
     await expect(Promise.resolve(registry.resolve(ctx)[1]!.run(ctx))).resolves.toBe('Fetching the served HTML again');
-    expect(api.refetchServed).toHaveBeenCalledWith(3);
+    expect(api.refetchServed).toHaveBeenCalledWith({ tabId: 3, documentSeq: 1, url: URL_A });
     // Only on a web page with a ready audit.
     expect(setup({ audit: { status: 'pending', url: URL_A } }).ids()).toEqual(['panel.javascript']);
     expect(setup({ tab: tab({ url: 'about:blank' }) }).ids()).toEqual(['panel.javascript']);
     expect(setup({ tab: tab({ crashed: true }) }).ids()).toEqual(['panel.javascript']);
-    const refused = setup({}, false);
+    const refused = setup({}, 'not-started');
     await expect(Promise.resolve(refused.registry.resolve(refused.ctx)[1]!.run(refused.ctx))).resolves.toBe('Could not fetch again');
     // The built-ins leave the panel's jump to it: one row for the panel.
     const builtins = createPaletteRegistry();

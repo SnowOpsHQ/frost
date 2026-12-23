@@ -107,19 +107,46 @@ export function extractRegions(document: RegionDocument, L: CaptureLimits, X: Re
   const unshown = (el: RegionElement): boolean => typeof el.checkVisibility === 'function' && !el.checkVisibility() && display(el) !== 'contents';
 
   // ---- Landmarks (`changes-diff.feature.md`, Regions) ----
-  /** What an element passes to its children: its region (`null`: no landmark yet), whether it is in sectioning content, under `[hidden]`, and its text block. */
-  type Info = { region: Region | null; sectioned: boolean; hidden: boolean; block: RegionElement | null };
+  /** What an element passes to its children: its region (`null`: no landmark yet), whether it is in sectioning content, under `[hidden]`, and its text block. `undefined`: not known, a role that decides it was not read. */
+  type Info = { region: Region | null | undefined; sectioned: boolean | undefined; hidden: boolean; block: RegionElement | null };
   const ROOT: Info = { region: null, sectioned: false, hidden: false, block: null };
   const infos = new Map<RegionElement, Info>();
-  /** The landmark `el` itself is: an explicit, non-empty `role` decides by its first token; else its element (a header or footer only outside sectioning content). */
-  const roleOf = (el: RegionElement): string => (el.getAttribute('role') ?? '').trim().toLowerCase().split(/\s+/)[0] ?? '';
-  const landmarkOf = (el: RegionElement, sectioned: boolean): Region | null => {
+  let roleChars = X.maxRoleChars;
+  const roles = new Map<RegionElement, string | null>();
+  /** The first word of `el`'s role (`''`: none; `null`: not read, the characters for roles ran out), looked for once. */
+  const roleOf = (el: RegionElement): string | null => {
+    let role = roles.get(el);
+    if (role === undefined) roles.set(el, (role = readRole(el)));
+    return role;
+  };
+  const readRole = (el: RegionElement): string | null => {
+    const role = el.getAttribute('role') ?? '';
+    const room = Math.max(256, roleChars);
+    const at = (role.length > room ? role.slice(0, room) : role).search(/\S/);
+    const looked = at < 0 ? Math.min(role.length, room) : at;
+    if (looked > 256) roleChars = Math.max(0, roleChars - looked);
+    if (at < 0 && role.length > room) {
+      partial = true;
+      return null;
+    }
+    // Its first word, cut far past the longest that is a landmark's.
+    return at < 0 ? '' : cut(role.slice(at), 100).toLowerCase().split(/\s+/)[0]!;
+  };
+  /** The landmark `el` itself is: an explicit, non-empty `role` decides by its first token; else its element (a header or footer only outside sectioning content). `undefined`: not known. */
+  const landmarkOf = (el: RegionElement, sectioned: boolean | undefined): Region | null | undefined => {
     const role = roleOf(el);
+    if (role === null) return undefined;
     if (role !== '') return role === 'main' ? 'main' : role === 'navigation' ? 'nav' : role === 'complementary' ? 'aside' : role === 'banner' ? 'header' : role === 'contentinfo' ? 'footer' : null;
     const tag = el.localName;
     if (tag === 'main' || tag === 'nav' || tag === 'aside') return tag;
-    if ((tag === 'header' || tag === 'footer') && !sectioned) return tag;
+    if ((tag === 'header' || tag === 'footer') && sectioned !== true) return sectioned === false ? tag : undefined;
     return null;
+  };
+  /** Whether what is in `el` is in sectioning content (`outer`: whether `el` is). */
+  const sectionedBy = (el: RegionElement, outer: boolean | undefined): boolean | undefined => {
+    if (outer === true || SECTIONING.includes(el.localName)) return true;
+    const role = roleOf(el);
+    return role === null ? undefined : SECTIONING_ROLES.includes(role) || outer;
   };
   /** `el`'s info, from its nearest memoised ancestor down (no recursion: a deep tree is a loop). */
   const infoOf = (el: RegionElement): Info => {
@@ -139,9 +166,10 @@ export function extractRegions(document: RegionDocument, L: CaptureLimits, X: Re
     }
     for (let i = chain.length - 1; i >= 0; i--) {
       const e = chain[i]!;
+      const landmark = landmarkOf(e, base.sectioned);
       const info: Info = {
-        region: landmarkOf(e, base.sectioned) ?? base.region,
-        sectioned: base.sectioned || SECTIONING.includes(e.localName) || SECTIONING_ROLES.includes(roleOf(e)),
+        region: landmark === null ? base.region : landmark,
+        sectioned: sectionedBy(e, base.sectioned),
         hidden: base.hidden || e.hasAttribute('hidden'),
         block: blockNames.includes(e.localName) ? e : base.block,
       };
@@ -151,16 +179,26 @@ export function extractRegions(document: RegionDocument, L: CaptureLimits, X: Re
     return base;
   };
   // A page with a main landmark files unlandmarked content as `other`; without one, as `main`.
-  // `main` elements first, then elements whose role names `main`, each scan capped.
-  let hasMain = false;
+  // `main` elements first, then elements whose role names `main`, each scan capped. `undefined`: none found, but
+  // one of them was not read, or not looked at.
+  let hasMain: boolean | undefined = false;
   for (const selector of ['main', '[role~="main" i]']) {
     const mains = document.querySelectorAll(selector);
     for (let i = 0, n = Math.min(mains.length, X.maxMainScan); i < n && !hasMain; i++) {
       const el = mains[i];
-      if (el && landmarkOf(el, false) === 'main') hasMain = true;
+      const landmark = el ? landmarkOf(el, false) : null;
+      if (landmark === 'main') hasMain = true;
+      else if (landmark === undefined) hasMain = undefined;
     }
+    if (!hasMain && mains.length > X.maxMainScan) hasMain = undefined;
   }
-  const regionOf = (el: RegionElement | null): Region => (el ? infoOf(el).region : null) ?? (hasMain ? 'other' : 'main');
+  /** The region content of `info` is filed in; `undefined`: not known, so it is left out (`partial`). */
+  const filed = (info: Info): Region | undefined => {
+    const region = info.region === null && hasMain !== undefined ? (hasMain ? 'other' : 'main') : (info.region ?? undefined);
+    if (region === undefined) partial = true;
+    return region;
+  };
+  const regionOf = (el: RegionElement): Region | undefined => filed(infoOf(el));
   const isHidden = (el: RegionElement): boolean => infoOf(el).hidden || unshown(el);
 
   /** Up to `limit` code units of `root`'s shown text, read node by node (at most `visits` nodes; hidden and non-text subtrees skipped), stopping at the deadline. */
@@ -196,7 +234,9 @@ export function extractRegions(document: RegionDocument, L: CaptureLimits, X: Re
     if ((i & 15) === 0 && late()) break;
     const el = headingList[i];
     if (!el || isHidden(el)) continue;
-    headings.push({ level: Math.min(6, Math.max(1, Number(el.localName.slice(1)) || 1)), text: shortText(el, L.maxHeadingChars), region: regionOf(el) });
+    const region = regionOf(el);
+    if (region === undefined) continue;
+    headings.push({ level: Math.min(6, Math.max(1, Number(el.localName.slice(1)) || 1)), text: shortText(el, L.maxHeadingChars), region });
   }
 
   // ---- Links (`document.links`: `a[href]` and `area[href]`) ----
@@ -232,6 +272,8 @@ export function extractRegions(document: RegionDocument, L: CaptureLimits, X: Re
     const rel = attribute(el, 'rel', L.maxAnchorChars).toLowerCase();
     if (rel.split(' ').includes('nofollow')) nofollow += 1;
     if (list.length >= L.maxLinks) continue;
+    const region = regionOf(el);
+    if (region === undefined) continue;
     let text = shortText(el, L.maxAnchorChars);
     if (text === '') text = attribute(el, 'aria-label', L.maxAnchorChars);
     if (text === '' && el.localName === 'area') text = attribute(el, 'alt', L.maxAnchorChars);
@@ -241,7 +283,7 @@ export function extractRegions(document: RegionDocument, L: CaptureLimits, X: Re
       if (image) text = attribute(image, 'alt', L.maxAnchorChars);
     }
     if (text === '') text = attribute(el, 'title', L.maxAnchorChars);
-    list.push({ href: cut(target ? target.href : raw.trim(), L.maxUrlChars), text, rel, region: regionOf(el) });
+    list.push({ href: cut(target ? target.href : raw.trim(), L.maxUrlChars), text, rel, region });
   }
   if (linkTotal > X.maxLinkScan) partial = true;
 
@@ -310,7 +352,11 @@ export function extractRegions(document: RegionDocument, L: CaptureLimits, X: Re
         const data = node as RegionTextNode;
         const parent = data.parentElement;
         const info = parent ? infoOf(parent) : ROOT;
-        const region = info.region ?? (hasMain ? 'other' : 'main');
+        const region = filed(info);
+        if (region === undefined) {
+          flush();
+          continue;
+        }
         if (runBlock !== undefined && (info.block !== runBlock || region !== runRegion)) flush();
         runBlock = info.block;
         runRegion = region;

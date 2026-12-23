@@ -39,8 +39,16 @@ const cell = (fact: string, agent: string) => chrome.locator(`[data-testid="visi
 const chip = (agent: string) => chrome.locator(`[data-testid="visibility-agent"][data-agent="${agent}"]`);
 const CRAWLERS = PROBE_AGENTS.filter((agent) => agent.kind !== 'browser').map((agent) => agent.id);
 
+/** Opens "All facts, one agent at a time": the chips and the comparison. */
+async function openAll(): Promise<void> {
+  const all = chrome.getByTestId('visibility-all');
+  if ((await all.getAttribute('open')) === null) await all.locator(':scope > summary').click();
+  await expect(chrome.getByTestId('visibility-table')).toBeVisible();
+}
+
 /** Chooses `agent`'s chip, so the comparison shows its column beside the browser's. */
 async function choose(agent: string): Promise<void> {
+  await openAll();
   if ((await chip(agent).getAttribute('aria-pressed')) !== 'true') await chip(agent).click();
   await expect(chip(agent)).toHaveAttribute('aria-pressed', 'true');
   await expect(chrome.getByTestId('visibility-table')).toHaveAttribute('data-agent', agent);
@@ -93,6 +101,25 @@ test('visibility-probes-per-agent', async () => {
   expect(crawlerRequests()).toEqual([]);
   await chrome.getByTestId('visibility-run').click();
   await expect(chrome.getByTestId('visibility-summary')).toHaveAttribute('data-status', 'done', { timeout: RUN_WAIT });
+  // What differs, spelled out: the three crawlers that do, each with its own facts and no others.
+  const differing = await chrome.getByTestId('visibility-differs').evaluateAll((items) =>
+    items.map((item) => [item.getAttribute('data-agent'), [...item.querySelectorAll('[data-testid="visibility-difference"]')].map((fact) => fact.getAttribute('data-fact'))]),
+  );
+  expect(differing.map(([agent]) => agent)).toEqual(['googlebot', 'gptbot', 'claudebot']);
+  expect(differing[0]![1]).toEqual(['noindex']);
+  expect(differing[1]![1]).toEqual(['robots']);
+  expect(differing[2]![1]).toContain('wordCount');
+  await expect(chrome.locator('[data-testid="visibility-differs"][data-agent="googlebot"] dd')).toHaveText('Browser: No → , this agent: Yes');
+  await expect(chrome.locator('[data-testid="visibility-differs"][data-agent="gptbot"] dd strong')).toHaveText('Disallowed');
+  // The four that match, on one line; none still waited for or stopped.
+  await expect(chrome.getByTestId('visibility-same')).toHaveText(`No difference in the facts compared${PROBE_AGENTS.filter((agent) => CRAWLERS.includes(agent.id) && !differing.some(([id]) => id === agent.id)).map((agent) => `${agent.label}${agent.directives === 'frost-model' ? '*' : ''}`).join(', ')}`);
+  await expect(chrome.getByTestId('visibility-waiting')).toHaveCount(0);
+  await expect(chrome.getByTestId('visibility-stopped')).toHaveCount(0);
+  // The whole notice stays in the open, above the button that starts another run.
+  await expect(chrome.getByTestId('visibility-disclosure')).toHaveText(PROBE_DISCLOSURE);
+  await expect(chrome.getByTestId('visibility-disclosure')).toBeVisible();
+  expect(await chrome.getByTestId('visibility-disclosure').evaluate((notice) => notice.closest('details') === null && Boolean(notice.compareDocumentPosition(document.querySelector('[data-testid="visibility-run"]')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await openAll();
   // A chip per crawler, in order; the three that differ carry their counts, the others none.
   const chips = await chrome.getByTestId('visibility-agent').evaluateAll((items) => items.map((item) => ({ agent: item.getAttribute('data-agent'), differences: Number(item.getAttribute('data-differences')) })));
   expect(chips.map((item) => item.agent)).toEqual(CRAWLERS);
@@ -136,7 +163,7 @@ test('visibility-comparison-fits', async () => {
   await chrome.getByTestId('visibility-run').click();
   await expect(chrome.getByTestId('visibility-summary')).toHaveAttribute('data-status', 'done', { timeout: RUN_WAIT });
   const table = chrome.getByTestId('visibility-table');
-  const probes = chrome.getByTestId('visibility-probes');
+  const probes = chrome.getByTestId('visibility-result');
   // For each crawler: nothing scrolls sideways, no text is cut, and the three columns share the table's width.
   const fits = async (where: string) => {
     for (const agent of CRAWLERS) {
@@ -212,11 +239,18 @@ test('visibility-probes-stop', async () => {
   await chrome.getByTestId('visibility-run').click();
   await expect(chrome.getByTestId('visibility-summary')).toHaveAttribute('data-status', 'running', { timeout: RUN_WAIT });
   await expect(chrome.getByTestId('visibility-stop')).toBeVisible();
+  // The button that started the run hands focus to the one that ends it, and starts no second run.
+  await expect(chrome.getByTestId('visibility-stop')).toBeFocused();
+  await expect(chrome.getByTestId('visibility-run')).toHaveAttribute('aria-disabled', 'true');
   // At most two at once: the crawlers wait on the slow answers.
   await expect.poll(() => crawlerRequests('/slow').length - before).toBeGreaterThan(0);
   expect(crawlerRequests('/slow').length - before).toBeLessThanOrEqual(PROBE_LIMITS.maxConcurrent);
-  await chrome.getByTestId('visibility-stop').click();
+  await chrome.keyboard.press('Enter');
   await expect(chrome.getByTestId('visibility-summary')).toHaveAttribute('data-status', 'stopped');
+  await expect(chrome.getByTestId('visibility-summary')).toBeFocused();
+  // Nothing was compared for a stopped crawler: it is not among the ones that match.
+  await expect(chrome.getByTestId('visibility-stopped')).toContainText('Stopped before it could be compared');
+  await openAll();
   // What was found stays: the browser's own row.
   await expect(cell('status', 'browser')).toHaveText('200');
   await expect(chrome.locator('[data-testid="visibility-fact"][data-fact="status"] [data-testid="visibility-cell"]').filter({ hasText: 'Stopped' })).not.toHaveCount(0);
@@ -320,7 +354,7 @@ test('ai-readiness-static-score-before-probes', async () => {
   // The Overview's tile says the same.
   await railItem('overview').click();
   await expect(chrome.getByTestId('ai-readiness-tile').getByTestId('ai-readiness-score')).toHaveText(String(score.score));
-  await expect(chrome.getByTestId('ai-readiness-tile').getByTestId('ai-readiness-basis')).toHaveText(aiScoreBasis(score));
+  await expect(chrome.getByTestId('ai-readiness-tile').getByTestId('ai-readiness-basis')).toHaveText(`so far, ${score.checked} of ${score.total} run`);
   // specs/workspace-feedback.feature.md — minimal-tabs. The browser may request its icon,
   // independently of readiness. Nothing asked as a crawler, no /llms.txt and no icon cookies.
   const asked = aiSeen().slice(before);

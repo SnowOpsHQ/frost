@@ -1,0 +1,137 @@
+/* The command palette's preview pane (specs/command-palette.feature.md, The effect is shown before
+   running). The sheet, the card, the list and its rows are in styles.css, which loads after this. */
+.palette-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.palette-body[hidden] {
+  display: none;
+}
+
+.palette-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--divider);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.palette-preview > * {
+  flex: none;
+  margin: 0;
+}
+
+.palette-preview-title {
+  color: var(--text);
+  font: var(--text-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.palette-change {
+  font: var(--text-display);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.palette-change strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.palette-scale {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.palette-scale svg {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 30px;
+}
+
+.palette-scale-step {
+  fill: var(--track);
+}
+
+.palette-scale-step[data-mark='now'] {
+  fill: var(--text-muted);
+}
+
+.palette-scale-step[data-mark='next'] {
+  fill: var(--accent);
+}
+
+/* The text a copy would write: its own lines, any length, any direction. */
+.palette-preview-text {
+  color: var(--text);
+  font: var(--text-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.palette-preview-note {
+  overflow-wrap: anywhere;
+}
+
+.palette-preview-detail {
+  color: var(--text);
+}
+
+.palette-preview > .palette-preview-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+.palette-preview-facts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--h-badge);
+}
+
+.palette-preview-facts dd {
+  margin: 0;
+}
+
+/* Too narrow for two columns: the pane under the list, with its words only (what a command does and sends is
+   read here before it runs). Its height is the same for every command, so no row moves as the selection does. */
+@container palette (max-width: 540px) {
+  .palette-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(48px, 1fr) minmax(0, 104px);
+  }
+
+  .palette-preview {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border-top: 1px solid var(--divider);
+    border-left: 0;
+  }
+
+  .palette-preview-title,
+  .palette-scale,
+  .palette-preview > .palette-preview-facts {
+    display: none;
+  }
+}

@@ -157,6 +157,16 @@ describe('AI readiness views', () => {
     expect(aiTileView(null, null).state).toBe('pending');
   });
 
+  test('reachability-of-a-page-read-in-part', async () => {
+    const run = probes();
+    const rows = run.rows.map((row) => (row.agent === 'oai-searchbot' ? { ...row, partial: true } : row));
+    await render(createElement(AiReadiness, { audit: audit(), probes: { ...run, rows } }));
+    // The check counts it as before; its words say what it rests on.
+    const agents = all('[data-testid="ai-agent"]', check('agent-reachability'));
+    expect(agents.map((agent) => [agent.dataset.agent === 'oai-searchbot', agent.textContent!.includes(COPY.reachInPart)])).toEqual(agents.map((agent) => [agent.dataset.agent === 'oai-searchbot', agent.dataset.agent === 'oai-searchbot']));
+    expect(agents.some((agent) => agent.dataset.agent === 'oai-searchbot')).toBe(true);
+  });
+
   test('llms-txt-findings-inert', async () => {
     const title = '<a href="https://evil.example/">Click</a> <img src=x onerror=alert(1)> ‮evil';
     await render(createElement(AiReadiness, { audit: audit(), probes: probes(llms({ outcome: 'malformed', findings: ['no-links', 'links-not-markdown'], title })) }));
@@ -188,7 +198,10 @@ describe('AI readiness views', () => {
     const expected = aiTileView(audit(), probes());
     expect(expected.state).toBe('full');
     expect(one('[data-testid="ai-readiness-score"]', tile)!.textContent).toBe(expected.value);
-    expect(one('[data-testid="ai-readiness-basis"]', tile)!.textContent).toBe(expected.basis);
+    expect(one('[data-testid="ai-readiness-basis"]', tile)!.textContent).toBe('from all 4 checks');
+    const marks = () => all('[data-testid="ai-readiness-tile"] .result-mark').map((mark) => mark.dataset.status);
+    expect(marks()).not.toContain('unchecked');
+    expect(marks()).toHaveLength(4);
     // The health score keeps its own test ids; the tile's are its own.
     expect(all('[data-testid="seo-score"]')).toHaveLength(1);
     expect(tile.contains(one('[data-testid="seo-score"]'))).toBe(false);
@@ -200,7 +213,8 @@ describe('AI readiness views', () => {
     // Without a run the tile is partial, like the panel.
     fake.probes = null;
     await render(createElement(Overview, { audit: audit(), tab: TAB, onOpenPanel }));
-    expect(one('[data-testid="ai-readiness-tile"] [data-testid="ai-readiness-basis"]')!.textContent).toBe('Based on 3 of 4 checks');
+    expect(one('[data-testid="ai-readiness-tile"] [data-testid="ai-readiness-basis"]')!.textContent).toBe('so far, 3 of 4 run');
+    expect(marks()).toEqual(['pass', 'pass', 'pass', 'unchecked']);
     // The palette's "Open AI readiness" opens the same panel.
     const [action] = aiReadinessPaletteSources();
     const chrome = { openPanel: vi.fn(), setSidebarOpen: vi.fn() };

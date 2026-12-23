@@ -29,13 +29,14 @@ export function locationPaletteSources(api: LocationPaletteApi): PaletteSource[]
         (profile): PaletteAction => ({
           id: `location.new-tab.${profile.id}`,
           label: LOCATION_PALETTE.label(profile.label),
+          description: 'Opens an empty tab that loads pages through this location’s proxy, apart from your ordinary tabs.',
           group: 'tabs',
           keywords: [...KEYWORDS, LOCATION_PALETTE.group],
           icon: 'tab-new',
           focus: 'handler',
           run: async () => {
             const result = await api.newTab(profile.id);
-            return result === 'opened' ? null : 'The location tab could not be opened.';
+            return result === 'opened' ? null : { refused: 'The location tab could not be opened.' };
           },
         }),
       );
@@ -43,6 +44,7 @@ export function locationPaletteSources(api: LocationPaletteApi): PaletteSource[]
     {
       id: 'location.settings',
       label: LOCATION_PALETTE.manage,
+      description: 'Opens Settings on Locations, where you add, change or remove them.',
       group: 'browser',
       keywords: ['settings', ...KEYWORDS],
       focus: 'handler',

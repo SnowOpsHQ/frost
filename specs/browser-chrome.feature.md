@@ -27,7 +27,8 @@ items of one pill. In DOM, Tab and visual order (`renderer/__tests__/status-bar.
   for a web page. The host is no longer repeated here: the Address Bar holds it.
 - **A message in its place.** A notice, "This page isn’t responding", loading, a crash or a failed load
   replace the page's pills with text while they last; an empty tab says "Ready".
-- **The render chips** (`render-profile.feature.md`), the only shrinking items, take what is left.
+- **The render chip** (`render-profile.feature.md`) and that message are the only shrinking items. The message, whose
+  hostname can be long, gives way first, down to a few characters; the chip never under its marks.
 - **SEO Devtools**: pressed while the SEO Devtools Drawer is open (`devtools.feature.md`); it opens and
   closes it, as the palette's action does.
 - **Zoom** (`page-commands.feature.md`), for a page only.
@@ -35,16 +36,18 @@ items of one pill. In DOM, Tab and visual order (`renderer/__tests__/status-bar.
   share the last pill, in the corner.
 - **Narrow** (`STATUS_BAR_FOLD_PX`). Under 1200px of chrome the labels of SEO Devtools, Feedback and "Connected" drop to their
   icons ("Connecting…" and "Disconnected" stay in words); under 1000px a finding keeps its mark and number,
-  the audit its arrow and the connection's security its icon. Names and tooltips never change. So with both
-  Render Chips showing, the crawler tag is whole and the connection indicator on screen from
-  `NARROW_WINDOW` up (e2e `status-bar-keeps-the-crawler-tag-and-the-connection`, `render-control.e2e.ts`).
+  the audit its arrow and the connection's security its icon. Names and tooltips never change. So whatever
+  the Render Chip says, its "Reload to apply", its failure and its pin are whole, a crawler and its tag are in
+  its accessible name and tooltip, and the connection indicator is on screen from `NARROW_WINDOW` up (e2e `status-bar-keeps-the-crawler-tag-and-the-connection`, `render-control.e2e.ts`).
 - **Scenario: status-bar-page-group** — the counts and marks, the pass, no pill without a summary; a click
   on a finding asks for Overview; the arrow runs the audit once until main answers.
 - **Scenario: status-bar-messages** — each message replaces the page's pills; an empty tab says "Ready" and
   has no zoom.
+- **Scenario: status-bar-keeps-focus** — a load, a message, fullscreen or a change turned off takes the group or chip
+  that has focus: focus goes to the SEO Devtools switch, which is always there.
 - **Scenario: status-bar-devtools-switch** — `aria-pressed` follows the drawer; a click asks it to toggle.
-- **Scenario: status-bar-zoom-steps** — the value, the two commands, each unavailable at its end (within `ZOOM_TOLERANCE`, as
-  `stepZoom` counts it).
+- **Scenario: status-bar-zoom-steps** — the value, the two commands, each unavailable at its end (where `stepZoom` moves
+  no further, within `ZOOM_TOLERANCE`).
 
 ## Tab view factory — `createTabView()` (`apps/desktop/src/main/browser/__tests__/tab-view.test.ts`)
 `window.ts` is on the Semgrep `webcontents-factory` allowlist; prefs are literals there so
@@ -128,7 +131,7 @@ With only `BROWSE_PARTITION` registered, behaviour is exactly Phase 11's.
   session registers that session's own `onBeforeSendHeaders` / `onHeadersReceived` pair (one each),
   removed when its last cookies-off tab turns it off or closes; the browse session's pair is
   unaffected throughout; a session that is not browse-class never gets a pair, and that tab's
-  `overridesStatus` is `failed` (the chip's "not applied", `TAB_OVERRIDES_FAILED_NOTE`) until cookies
+  `overridesStatus` is `failed` (the chip's "unconfirmed", `TAB_OVERRIDES_FAILED_NOTE`) until cookies
   are back on.
 - **Scenario: cookie-block-refusal-is-reported** — `CookieBlock.add` answers `true` when the tab's
   block is in effect and `false` when its session is not browse-class or the pair could not be

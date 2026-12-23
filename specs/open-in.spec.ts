@@ -29,6 +29,18 @@ export function pageUrlToSend(url: string): string | null {
   return parsed.href;
 }
 
+/**
+ * The site of `url` as an answer about sending its pages is kept for it: the host, with a port that is not the default
+ * (`''`: nothing can be sent). The question, what main compares and the stored grant all use this one form, so the
+ * trailing dots `isPublicHost` ignores (`example.com.`) are left out here too.
+ */
+export function openInSite(url: string): string {
+  const page = pageUrlToSend(url);
+  if (page === null) return '';
+  const { hostname, port } = new URL(page);
+  return `${hostname.replace(/\.+$/, '')}${port === '' ? '' : `:${port}`}`;
+}
+
 /** Whether the URL sent would carry a query string (the palette says so). */
 export function sendsQuery(url: string): boolean {
   const page = pageUrlToSend(url);

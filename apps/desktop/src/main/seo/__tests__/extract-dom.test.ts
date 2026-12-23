@@ -138,6 +138,7 @@ describe('extractor on a DOM', () => {
     expect(snapshot.metaDescriptions).toHaveLength(2);
     expect(snapshot.metaDescriptionTotal).toBe(3);
     expect(snapshot.metaRobots).toHaveLength(2);
+    expect(snapshot.metaRobotsTotal).toBe(3);
     expect(snapshot.canonicals).toHaveLength(2);
     expect(snapshot.canonicalTotal).toBe(3);
     expect(snapshot.headings.map((h) => h.text)).toEqual(['H0', 'H1', 'H2']);
@@ -569,6 +570,43 @@ describe('extractor on a DOM', () => {
     // 40 + 40 + 20, then nothing: microdata and RDFa share the cap.
     expect(lengths).toEqual([40, 40, 20, 0, 0, 0, 0]);
     expect(lengths.reduce((a, b) => a + b, 0)).toBe(100);
+    // A value the cap cut says so; the two before it are whole.
+    expect([...snapshot.microdata, ...snapshot.rdfa].flatMap((item) => item.properties.map((p) => 'truncated' in p))).toEqual([false, false, true, true, true, true, true]);
+  });
+
+  // Review round 3: an item that has more than is listed says so, so nothing it lacks is called missing.
+  test('extractor-says-what-markup-was-left-out', () => {
+    const thing = (inner: string, attributes = '') => `<div itemscope itemtype="https://schema.org/Thing"${attributes}>${inner}</div>`;
+    const span = (name: string) => `<span itemprop="${name}">x</span>`;
+    const marks = (body: string, limits = {}) => extract({ body, limits }).microdata.map((item) => item.truncated === true);
+    const limits = { maxItemProperties: 2 };
+    expect(marks(thing(span('a') + span('b')), limits)).toEqual([false]);
+    expect(marks(thing(span('a') + span('b') + span('c')), limits)).toEqual([true]);
+    expect(marks(thing(span('a') + span('b c')), limits)).toEqual([true]);
+    const inner = '<div itemprop="part" itemscope></div>';
+    expect(marks(thing(span('a') + inner), limits)).toEqual([false, false]);
+    expect(marks(thing(span('a') + span('b') + inner), limits)).toEqual([true]);
+    // Too deep, or one item too many: the holder lost a property, the other items nothing.
+    expect(marks(thing(inner) + thing(''), { maxMarkupDepth: 0 })).toEqual([true, false]);
+    expect(marks(thing('') + thing(inner), { maxMarkupItems: 2 })).toEqual([false, true]);
+    // The elements looked at end inside the second item.
+    expect(marks(thing(span('a')) + thing(span('a') + span('b')) + thing(''), { maxMarkupElements: 4 })).toEqual([false, true]);
+    expect(marks(thing(span('a')) + thing(span('a') + span('b')) + thing(''), { maxMarkupElements: 5 })).toEqual([false, false]);
+    // Properties named elsewhere on the page, and an item named as two properties, of which one is kept.
+    expect(marks(thing('', ' itemref="more"'))).toEqual([true]);
+    expect(marks(thing('<div itemprop="a b" itemscope></div>'))).toEqual([true, false]);
+    // A value of which nothing was read before the limit is not an empty one.
+    const deepText = (n: number) => extract({ body: thing(`<p itemprop="a">${'<b></b>'.repeat(n)}text</p>`), limits: { maxElementTextVisits: 5 } }).microdata[0]!.properties[0];
+    expect(deepText(2)).toEqual({ name: 'a', value: 'text' });
+    expect(deepText(20)).toEqual({ name: 'a', value: '', truncated: true });
+    // Headings, links and robots metas too.
+    const cutText = extract({ body: `<h1>${'<b></b>'.repeat(20)}Title</h1><h2>Two</h2><a href="/a">${'<b></b>'.repeat(20)}Go</a><a href="/b">Go</a>`, limits: { maxElementTextVisits: 5 } });
+    expect(cutText.headings).toEqual([{ level: 1, text: '', truncated: true }, { level: 2, text: 'Two' }]);
+    expect(cutText.links.map((link) => link.textTruncated)).toEqual([true, undefined]);
+    const metas = extract({ head: '<meta name="robots" content="nofollow, noindex"><meta name="robots" content="index">', limits: { maxAttributeChars: 12 } });
+    expect(metas.metaRobots.map((meta) => meta.truncated)).toEqual([true, undefined]);
+    expect(metas.metaRobotsTotal).toBe(2);
+    for (const snapshot of [cutText, metas]) expect(PageSnapshotSchema.safeParse(snapshot).success).toBe(true);
   });
 
   // Phase 2.5 Task 3 (`seo-content.feature.md`, Visible text).

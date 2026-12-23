@@ -5,6 +5,7 @@ import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { CHECKS_RULE_SPECS } from '@app/specs/seo-checks.spec';
 import { NOINDEX_SCORE_CAP, SEO_RULE_SPECS, type SeoRuleId, type SeoSeverity } from '@app/specs/seo-rules.spec';
 import { missingAltSource, pageFacts, panelStatus, RULES, runAudit, scoreAudit, scoreBand, type Finding, type PageSnapshot } from '../index';
+import { collectedSnapshot } from './coverage-cases';
 import { cleanSecurity, cleanSnapshot, header, okResponse, okRobots, page, robots, servedOf, text } from './fixtures';
 import { withVitals } from './performance-fixtures';
 
@@ -116,16 +117,10 @@ describe('audit', () => {
     expect(clean.passed).toBe(SEO_RULE_SPECS.length - unchecked.length);
 
     // Everything collected (INP measured too) and passing: every rule ran and passed.
+    // The server sends the page as it is, whatever it is.
     const collect = (changes: Partial<PageSnapshot> = {}): PageSnapshot => {
-      const rendered = page(changes);
-      return {
-        ...rendered,
-        performance: withVitals({ inp: 80 }),
-        blockingScripts: { total: 0, urls: [] },
-        accessibility: { url: rendered.url, axeVersion: '4.14.0', ranAt: 1, durationMs: 420, violations: [], violationTotal: 0, passes: 40, incomplete: 0, inapplicable: 30, partial: false },
-        served: { status: 'ready', fetch: { url: rendered.url, finalUrl: rendered.url, status: 200, redirects: 0, bytes: 12_000, truncated: false, contentType: 'text/html', userAgent: null, durationMs: 40 }, snapshot: servedOf(rendered) },
-        checks: { links: { checked: 3, broken: [], internalRedirects: [] }, sitemaps: { files: 1, urlCount: 10, listed: true, errors: [] }, hreflang: { checked: 0, noReturn: [] } },
-      };
+      const rendered = collectedSnapshot(changes);
+      return { ...rendered, served: { ...(rendered.served as Extract<NonNullable<PageSnapshot['served']>, { status: 'ready' }>), snapshot: servedOf(rendered) } };
     };
     const everything = collect();
     expect(runAudit(everything).findings).toEqual([]);
@@ -139,9 +134,12 @@ describe('audit', () => {
     const bare = runAudit(collect({ url: http, canonicals: [{ href: http, resolved: http }], ogUrl: http, response: null, robots: okRobots(undefined, { outcome: 'pending' }) }));
     const failed = bare.findings.map((f) => f.ruleId);
     expect(failed).toEqual(['https-missing']);
+    const hreflangRules: SeoRuleId[] = ['hreflang-invalid-code', 'hreflang-missing-self', 'hreflang-no-x-default', 'hreflang-duplicate', 'hreflang-relative-url'];
     const notRun: SeoRuleId[] = [
       ...(['http-status-redirect', 'http-status-client-error', 'http-status-server-error', 'http-redirect-chain'] as const),
       ...(['x-robots-noindex', 'x-robots-noindex-other-bot', 'x-robots-nofollow', 'canonical-header-conflict'] as const),
+      // The Link header may carry hreflang links too.
+      ...hreflangRules,
       ...(['mixed-content-active', 'mixed-content-passive', 'hsts-missing', 'hsts-short-max-age', 'csp-missing', 'csp-unsafe-inline', 'nosniff-missing', 'clickjacking-unprotected', 'referrer-policy-missing', 'referrer-policy-unsafe'] as const),
       ...(['robots-txt-blocks-googlebot', 'robots-txt-blocks-all', 'robots-txt-no-sitemap', 'robots-txt-unreachable'] as const),
     ];
@@ -150,7 +148,7 @@ describe('audit', () => {
     // status is known, its redirects are not).
     const metas = runAudit(collect({ response: okResponse({ source: 'navigation', headersAvailable: false, headers: [] }), security: cleanSecurity({ metaCsp: ["default-src 'self'"], metaReferrer: 'no-referrer' }) }));
     expect(metas.findings).toEqual([]);
-    expect(metas.passed).toBe(SEO_RULE_SPECS.length - ['http-redirect-chain', 'x-robots-noindex', 'x-robots-noindex-other-bot', 'x-robots-nofollow', 'canonical-header-conflict', 'hsts-missing', 'hsts-short-max-age', 'nosniff-missing', 'clickjacking-unprotected'].length);
+    expect(metas.passed).toBe(SEO_RULE_SPECS.length - ['http-redirect-chain', 'x-robots-noindex', 'x-robots-noindex-other-bot', 'x-robots-nofollow', 'canonical-header-conflict', 'hsts-missing', 'hsts-short-max-age', 'nosniff-missing', 'clickjacking-unprotected', ...hreflangRules].length);
 
     /** The rules of `ids` that pass on `snapshot` without counting as passed. */
     const uncounted = (snapshot: PageSnapshot, ids: readonly SeoRuleId[]) => RULES.filter((rule) => ids.includes(rule.id) && rule.check(snapshot) === null && runAudit(snapshot, [rule]).passed === 0).map((rule) => rule.id);
@@ -188,10 +186,11 @@ describe('audit', () => {
   });
 
   test('passed-counts-rules-that-ran (every rule is classified: needs input or always runs)', () => {
-    // The rules with an input in rules/ran.ts: each counts only once its input is known.
+    // The rules that read more than the page itself (`RULE_READS`, `rules/applies.ts`): each counts only once its input is known.
     const needsInput: SeoRuleId[] = [
       ...(['http-status-redirect', 'http-status-client-error', 'http-status-server-error', 'http-redirect-chain'] as const),
       ...(['x-robots-noindex', 'x-robots-noindex-other-bot', 'x-robots-nofollow', 'canonical-header-conflict', 'canonical-elsewhere'] as const),
+      ...(['hreflang-invalid-code', 'hreflang-missing-self', 'hreflang-no-x-default', 'hreflang-duplicate', 'hreflang-relative-url'] as const),
       ...(['robots-txt-blocks-googlebot', 'robots-txt-blocks-all', 'robots-txt-no-sitemap', 'robots-txt-unreachable'] as const),
       ...(['lcp-poor', 'lcp-needs-improvement', 'cls-poor', 'cls-needs-improvement', 'inp-poor', 'inp-needs-improvement', 'fcp-poor', 'fcp-needs-improvement', 'ttfb-poor', 'ttfb-needs-improvement'] as const),
       ...(['page-weight-heavy', 'request-count-high', 'dom-size-large', 'uncompressed-text-resources', 'render-blocking-scripts'] as const),
@@ -207,7 +206,6 @@ describe('audit', () => {
       ...(['h1-missing', 'h1-multiple', 'h1-empty', 'heading-level-skipped'] as const),
       ...(['canonical-missing', 'canonical-multiple', 'canonical-relative', 'canonical-off-host', 'canonical-og-url-mismatch', 'canonical-has-query'] as const),
       ...(['robots-noindex', 'robots-noindex-other-bot', 'robots-nofollow'] as const),
-      ...(['hreflang-invalid-code', 'hreflang-missing-self', 'hreflang-no-x-default', 'hreflang-duplicate', 'hreflang-relative-url'] as const),
       ...(['lang-missing', 'viewport-missing', 'content-thin'] as const),
       ...(['images-missing-alt', 'image-alt-too-long', 'images-missing-dimensions', 'images-oversized', 'images-lazy-in-first-viewport'] as const),
       ...(['links-empty-anchor', 'links-javascript-href', 'links-nofollow', 'url-too-long', 'url-uppercase', 'url-underscores'] as const),
@@ -280,9 +278,11 @@ test('margin-highlights-only-the-audited-image', () => {
   const image = { ...cleanSnapshot().images[0]!, alt: null };
   const one = pageFacts(page({ images: [image], imageTotal: 1 }));
   expect(missingAltSource(one)).toBe(image.src);
-  const capped = image.src.padEnd(SNAPSHOT_LIMITS.maxUrlChars, 'x');
-  expect(missingAltSource(pageFacts(page({ images: [{ ...image, src: capped }], imageTotal: 1 })))).toBeNull();
-  expect(missingAltSource({ ...one, partial: true })).toBeNull();
+  // An address is one image's unless it was cut, however long it is; and so is a list that holds them all, whatever else was left out.
+  const long = image.src.padEnd(SNAPSHOT_LIMITS.maxUrlChars, 'x');
+  expect(missingAltSource(pageFacts(page({ images: [{ ...image, src: long }], imageTotal: 1 })))).toBe(long);
+  expect(missingAltSource(pageFacts(page({ images: [{ ...image, src: long, srcTruncated: true }], imageTotal: 1 })))).toBeNull();
+  expect(missingAltSource({ ...one, partial: true })).toBe(image.src);
   expect(missingAltSource(pageFacts(page({ images: [image], imageTotal: 2 })))).toBeNull();
   expect(missingAltSource(pageFacts(page({ images: [image, image], imageTotal: 2 })))).toBeNull();
   expect(missingAltSource(pageFacts(page({ images: [{ ...image, alt: text('') }], imageTotal: 1 })))).toBeNull();

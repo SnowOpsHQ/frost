@@ -77,6 +77,8 @@ export interface Tab {
   highlightPhrase: string | null;
   /** Main-frame documents committed in this tab (`did-navigate`, reloads too): its `documentSeq`. */
   documentSeq: number;
+  /** When its view last loaded (`TabState.loadedAt`). */
+  loadedAt: () => number | undefined;
   favicon?: { revision: number; urls: string[] };
   state: PageState;
 }
@@ -116,12 +118,13 @@ export function createTab(id: number, openerId: number | null = null, location: 
     highlightKey: '',
     highlightPhrase: null,
     documentSeq: 0,
+    loadedAt: () => undefined,
     state: emptyTabState(id),
   };
 }
 
 function sameError(a: LoadError | null, b: LoadError | null): boolean {
-  return a === b || (a !== null && b !== null && a.code === b.code && a.description === b.description && a.url === b.url);
+  return a === b || (a !== null && b !== null && a.code === b.code && a.description === b.description && a.url === b.url && a.offlinePreset === b.offlinePreset);
 }
 
 export function sameTabState(a: PageState, b: PageState): boolean {
@@ -136,6 +139,7 @@ export function sameTabState(a: PageState, b: PageState): boolean {
     a.fullscreen === b.fullscreen &&
     a.zoom === b.zoom &&
     a.documentSeq === b.documentSeq &&
+    a.loadedAt === b.loadedAt &&
     sameError(a.error, b.error)
   );
 }

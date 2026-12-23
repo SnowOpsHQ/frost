@@ -278,6 +278,7 @@ test('clear-browsing-data-removes-results', async () => {
   // The mode is a setting, not browsing data: still on request. Leaves the target query empty.
   await openPanel('content');
   await expect(quality()).toHaveAttribute('data-state', 'idle');
+  await page.locator('[data-testid="seo-content-view"][data-view="query"]').click();
   await page.getByTestId('seo-query-clear').click();
   await expect(page.getByTestId('seo-query-input')).toHaveValue('');
 });

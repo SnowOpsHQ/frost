@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { describe, expect, test, vi } from 'vitest';
-import { SERP_READ_LIMITS, SERP_WORLD_ID, type SerpReadLimits } from '@app/specs/serp.spec';
+import { SERP_READ_LIMITS, SERP_TRUNCATED_NOTE, SERP_WORLD_ID, type SerpReadLimits } from '@app/specs/serp.spec';
 import { SERP_PACK_PUBLIC_KEYS } from '@app/specs/serp-selector-pack.spec';
 import { SelectorPackSchema, type EngineLayout, type SelectorPack } from '@app/specs/serp-selector-pack.schema';
 import { SerpReadSchema, SerpSnapshotSchema, type SerpRead } from '@app/specs/serp-snapshot.schema';
@@ -15,6 +15,7 @@ import { matchSerp, redirectRules } from '../engines';
 import { verifyPack } from '../pack-verify';
 import { readSerp, runSerpRead, serpReadScript, type SerpDocument } from '../read-script';
 import { analyseSerp } from '../serp-analyse';
+import { compositionSummary, ownershipNote, serpFooter, truncatedNote } from '../../../renderer/serp-view';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string): string => readFileSync(path.join(HERE, 'fixtures', name), 'utf8');
@@ -193,6 +194,21 @@ describe('reading synthetic result pages', () => {
       ['organic', 10],
     ]);
     expect(answer.stats).toMatchObject({ truncated: true, organicCut: false });
+    // What was read is no "first 60": 70 products above the organic results were left out. Nothing the panel says of it says so.
+    const { params, engine } = matchSerp(URLS.google, PACK, 'desktop')!;
+    const snapshot = analyseSerp(answer, { params, packVersion: 1, redirects: redirectRules(engine) });
+    if (snapshot.status !== 'ready') throw new Error('not ready');
+    const says = [serpFooter({ status: 'ready', tabId: 1, documentSeq: 1, url: URLS.google, readAt: 1, snapshot }), compositionSummary(snapshot.composition, snapshot.truncated), truncatedNote(snapshot), ownershipNote(snapshot.ownership) ?? ''];
+    expect(says.slice(0, 3)).toEqual(['60 results read · partial', '60 results read · partial: Organic result 10, Shopping 50', expect.stringMatching(/^60 results read · partial\. /)]);
+    expect(says.join(' ')).not.toMatch(/first|more/i);
+    // A cap can be reached on containers with no result in them: nothing more is on the page, and it is not said that there is.
+    const empty = dom(`<!doctype html><body>${'<div class="commercial-unit-desktop-top"></div>'.repeat(30)}<div id="search"><div id="rso">${organic}</div></div></body>`);
+    const capped = read(empty.window.document, layout, { maxContainersPerBlock: 20 });
+    expect(titles(capped)).toEqual([['organic', Array.from({ length: 10 }, (_, i) => `O${i}`)]]);
+    expect(capped.stats.truncated).toBe(true);
+    const part = analyseSerp(capped, { params, packVersion: 1, redirects: redirectRules(engine) });
+    if (part.status !== 'ready') throw new Error('not ready');
+    expect([truncatedNote(part), SERP_TRUNCATED_NOTE]).toEqual(['10 results read · partial. This page was read only in part.', expect.stringMatching(/^This page was read only in part\./)]);
     // Past `maxResults`, the bottom of the page is cut: here organic results, so `organicCut`.
     const cut = read(page.window.document, layout, { maxResults: SERP_READ_LIMITS.maxItemsPerBlock + 4 });
     expect(titles(cut).map(([type, items]) => [type, items.length])).toEqual([

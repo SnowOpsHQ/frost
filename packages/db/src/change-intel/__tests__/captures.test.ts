@@ -198,6 +198,20 @@ describe('captures', () => {
     expect(rest.entries[1]).toMatchObject({ captureCount: 2, lastCapturedAt: 1_500, diff: null });
     expect(rest.next).toBeNull();
 
+    // A stored diff of what was read only in part says so (canonical JSON), and page text that quotes it does not.
+    const cut = appended((await t.repo.appendCapture(captureInput({ url: OTHER, snapshot: '{"v":2}', at: 6_000, diff: { id: uuidv7(6_000), fromVersionId: (await t.repo.latestVersion(laneOf(OTHER)))!.id, engineVersion: 1, diffJson: '{"changes":[],"partial":true}', summaryJson: '{"main":0}', changeCount: 0 } })))!);
+    const quoted = appended((await t.repo.appendCapture(captureInput({ url: OTHER, snapshot: '{"v":3}', at: 7_000, diff: { id: uuidv7(7_000), fromVersionId: cut.versionId, engineVersion: 1, diffJson: JSON.stringify({ changes: ['"partial":true'], partial: false }), summaryJson: '{"main":1}', changeCount: 1 } })))!);
+    const marked = (await t.repo.history({ pageUrl: OTHER })).entries;
+    expect(marked.map((e) => [e.id, e.diff?.partial])).toEqual([[quoted.versionId, undefined], [cut.versionId, true], [marked[2]!.id, undefined]]);
+    expect(await t.repo.history({ pageUrl: OTHER })).not.toHaveProperty('skipped');
+    // Rows that do not read back: the version is left out and said, the diff is said beside its version.
+    t.raw.exec('DROP TRIGGER ci_diffs_no_update; DROP TRIGGER ci_versions_no_update;'); // damage from outside frost
+    t.raw.prepare("UPDATE ci_diffs SET change_count = -1 WHERE to_version_id = ?").run(quoted.versionId);
+    t.raw.prepare("UPDATE ci_versions SET snapshot_hash = 'nope' WHERE id = ?").run(cut.versionId);
+    const damaged = await t.repo.history({ pageUrl: OTHER });
+    expect(damaged.skipped).toBe(true);
+    expect(damaged.entries.map((e) => [e.id, e.diff, e.diffUnreadable])).toEqual([[quoted.versionId, null, true], [marked[2]!.id, null, undefined]]);
+
     // Restricted to a project: only its versions, counted in it.
     const inProject = await t.repo.history({ pageUrl: PAGE, projectId: project.id, limit: MAX_HISTORY_PAGE });
     expect(inProject.entries.map((e) => [e.id, e.captureCount, e.lastCapturedAt])).toEqual([

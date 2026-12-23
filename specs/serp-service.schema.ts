@@ -29,6 +29,7 @@ import { PACK_SOURCES, PACK_UPDATE_OUTCOMES } from './serp-selector-pack.spec';
 import { SearchParamsSchema } from './serp-search-params.schema';
 import { SerpReadySchema } from './serp-snapshot.schema';
 import { SERP_PARAM_LIMITS, SERP_UNREADABLE_REASONS } from './serp.spec';
+import { PageRefSchema } from './page-ref.schema';
 
 const tabId = z.int().positive();
 const documentSeq = z.int().nonnegative();
@@ -133,8 +134,10 @@ export type SerpTabState = z.infer<typeof SerpTabStateSchema>;
 
 // ---- Procedures ---------------------------------------------------------------------------------
 
-/** `serp.runProbes` / `serp.stopProbes` input: the tab. */
+/** `serp.stopProbes` input: the tab. */
 export const SerpTabInputSchema = z.strictObject({ tabId });
+/** `serp.runProbes` input: the page to fetch, which main compares with the one on screen (`page-ref.spec.ts`). */
+export const SerpRunProbesInputSchema = z.strictObject({ page: PageRefSchema });
 /** `serp.watch` input: the tab, and the last version the chrome has (`-1`: none yet, answered at once). */
 export const SerpWatchInputSchema = z.strictObject({ tabId, sinceVersion: z.int().min(-1).max(Number.MAX_SAFE_INTEGER) });
 /** `serp.setOutlines` input: the tab, and whether its outlines should be drawn. */
@@ -150,11 +153,20 @@ export type SerpOutlinesInput = z.infer<typeof SerpOutlinesInputSchema>;
 export type SerpClassifyInput = z.infer<typeof SerpClassifyInputSchema>;
 
 /**
- * `serp.openDestination` input (Phase 10 Task 10; `ai-destinations.spec.ts`): the tab and a
- * destination id of `AI_SEARCH_DESTINATIONS`, nothing else. Never a query, a URL or a host: main
- * builds the URL from the table and the tab's own search.
+ * `serp.openDestination` input (Phase 10 Task 10; `ai-destinations.spec.ts`): a destination id of
+ * `AI_SEARCH_DESTINATIONS`, the tab, and what the user saw in it, all from the reading on screen: the document,
+ * its address, and the search's engine and query. Main only compares those and refuses when one differs
+ * (`search-changed`). Main builds the URL
+ * from the table and the tab's own search, never from a query, a URL or a host sent here.
  */
-export const OpenDestinationInputSchema = z.strictObject({ tabId, destination: z.enum(AI_DESTINATION_IDS) });
+export const OpenDestinationInputSchema = z.strictObject({
+  tabId,
+  destination: z.enum(AI_DESTINATION_IDS),
+  documentSeq: PageRefSchema.shape.documentSeq,
+  url: PageRefSchema.shape.url,
+  engine: SearchParamsSchema.shape.engine,
+  query: z.string().min(1).max(SERP_PARAM_LIMITS.maxQueryChars),
+});
 export type OpenDestinationInput = z.infer<typeof OpenDestinationInputSchema>;
 /** `serp.openDestination`'s answer (`OpenDestinationResult`): the tab opened, or why not (`OPEN_DESTINATION_REFUSALS`). */
 export const OpenDestinationAnswerSchema = z.discriminatedUnion('status', [

@@ -12,6 +12,7 @@ import { declaredSize, formatCount, formatSize, oversizeRatio } from '../../seo-
 import { sourceName, auditRef, Flash, HighlightToggle, PanelIssues, UrlActions, useFlash } from './actions';
 import { Chip, ChipGroup } from '../Chips';
 import { PageText } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Images (acceptance `seo-panels.feature.md`, Images): each image's source (text; only http(s)
 // sources can be opened, in a background tab through main), its alt (missing, decorative or the
@@ -29,12 +30,14 @@ const FILTER_LABELS: Readonly<Record<ImageFilter, string>> = {
 };
 const ALT_LABELS: Readonly<Record<AltState, string>> = { missing: 'Missing alt', decorative: 'Decorative (alt="")', present: 'Alt' };
 
+/** One image of the page's list, also in a later audit of it. */
+const rowId = (index: number, image: PageImage) => `${index}:${image.src}`;
+
 const ImageRow = memo(function ImageRow({
   image,
   index,
   audit,
   open,
-  row,
   onToggle,
   tabId,
   flash,
@@ -43,8 +46,7 @@ const ImageRow = memo(function ImageRow({
   readonly index: number;
   readonly audit: SeoAudit;
   readonly open: boolean;
-  readonly row: number;
-  readonly onToggle: (row: number | null) => void;
+  readonly onToggle: (row: string | null) => void;
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
@@ -83,7 +85,7 @@ const ImageRow = memo(function ImageRow({
             fallback={<ImagesIcon />}
           />
         </button>
-        <button type="button" className="seo-table-main" aria-expanded={open} onClick={() => onToggle(open ? null : row)}>
+        <button type="button" className="seo-table-main" aria-expanded={open} onClick={() => onToggle(open ? null : rowId(index, image))}>
           <span className="seo-table-line">
             <PageText value={image.src ? name : 'No source'} className="seo-table-title seo-mono" />
             <span data-testid="seo-image-rendered">{formatSize(image.rendered) ?? 'No layout size'}</span>
@@ -144,16 +146,19 @@ export const IMAGE_FINDING_FILTERS: Readonly<Partial<Record<SeoRuleId, ImageFilt
 };
 
 export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonly tab: TabState; readonly rule?: SeoRuleId }) {
+  const page = audit.page;
+  const list = page.imageList;
   const initialFilter = rule && IMAGE_FINDING_FILTERS[rule];
-  const [filter, setFilter] = useState<ImageFilter>(initialFilter ?? 'all');
-  const [openRow, setOpenRow] = useState<number | null>(initialFilter ? 0 : null);
+  const [filter, setFilter] = useKept<ImageFilter>('images-filter', 'all', initialFilter);
+  const [openRow, setOpenRow] = useKept<string | null>('images-row', null, useMemo(() => {
+    const [first] = initialFilter ? filterImages(list, initialFilter) : [];
+    return first && rowId(list.indexOf(first), first);
+  }, [list, initialFilter]));
   const table = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (initialFilter) table.current?.querySelector<HTMLButtonElement>('.seo-table-main')?.focus();
   }, [initialFilter]);
   const [message, flash] = useFlash();
-  const page = audit.page;
-  const list = page.imageList;
   const counts = useMemo(() => imageCounts(list), [list]);
   const rows = useMemo(() => {
     const matches = new Set(filterImages(list, filter));
@@ -187,10 +192,10 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
         <ChipGroup label="Show images">
           {IMAGE_FILTERS.filter((value) => value === 'all' || counts[value] > 0).map(filterButton)}
           {empty.length > 0 && (
-            <details className="sheet-details">
+            <KeptDetails id="images-filters" className="sheet-details">
               <summary>More</summary>
               {empty.map(filterButton)}
-            </details>
+            </KeptDetails>
           )}
         </ChipGroup>
         <div className="seo-panel-tools">
@@ -212,11 +217,11 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
           {filter === 'all' ? `${formatCount(rows.length)} ${rows.length === 1 ? 'image' : 'images'}` : `${formatCount(rows.length)} of ${formatCount(list.length)} images`}
         </p>
         {rows.length === 0 ? (
-          <p className="seo-empty-line">{list.length === 0 ? 'This page has no images.' : 'No images match.'}</p>
+          <p className="seo-empty-line">{list.length === 0 ? (audit.page.images.total > 0 ? 'Images not read.' : 'This page has no images.') : 'No images match.'}</p>
         ) : (
           <ul className="seo-table" data-testid="seo-images-table" aria-label="Images">
-            {rows.map(({ image, index: original }, index) => (
-              <ImageRow key={`${tab.id}:${audit.takenAt}:${original}`} index={original} image={image} audit={audit} open={openRow === index} row={index} onToggle={setOpenRow} tabId={tab.id} flash={flash} />
+            {rows.map(({ image, index: original }) => (
+              <ImageRow key={`${tab.id}:${audit.takenAt}:${original}`} index={original} image={image} audit={audit} open={openRow === rowId(original, image)} onToggle={setOpenRow} tabId={tab.id} flash={flash} />
             ))}
           </ul>
         )}

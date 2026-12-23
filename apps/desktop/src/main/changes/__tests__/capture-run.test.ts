@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import type { CaptureAnswer } from '@app/specs/changes.spec';
 import { MOBILE_QUERY_PROFILE, PROJECT_RUN_LIMITS, RANK_RUN_QUERY_SPACING_MS, SERP_SETTLE_WAIT_MS, TABLET_QUERY_PROFILE, type RunBlockReason, type RunState } from '@app/specs/projects.spec';
+import { RunStateSchema } from '@app/specs/projects.schema';
 import type { SerpRunVerdict } from '@app/specs/rankings.spec';
 import { DEFAULT_RENDER_PROFILE, isDefaultRenderProfile, type RenderProfile } from '@app/specs/render-profile.spec';
 import type { TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
@@ -67,7 +68,7 @@ function fakeBrowser() {
       if (!tab) return false;
       if (state.fail) {
         // A fast failure: the error panel at once, nothing committed.
-        tab.error = { code: -105, description: 'ERR_NAME_NOT_RESOLVED', url };
+        tab.error = { code: -105, description: 'ERR_NAME_NOT_RESOLVED', url, offlinePreset: false };
         return true;
       }
       tab.url = url;
@@ -126,6 +127,18 @@ const run = (ms = RETRY * 4) => vi.advanceTimersByTimeAsync(ms);
 const outcomes = (state: RunState) => state.targets.map((target) => target.outcome);
 
 describe('capture run', () => {
+  test('capture-run-says-a-capture-was-partial', async () => {
+    for (const screenshot of [false, true]) {
+      const { runs, capture } = setup();
+      capture.mockResolvedValueOnce({ ...CAPTURED, partial: true } as CaptureAnswer);
+      await runs.start(plan(pages(A, B), { screenshot }));
+      await run();
+      const { targets } = runs.state();
+      expect(targets.map((target) => target.partial)).toEqual([true, undefined]);
+      expect(RunStateSchema.parse(runs.state()).targets).toEqual(targets);
+    }
+  });
+
   test('capture-run-visits-each-target-in-its-own-tab', async () => {
     const { runs, browser, state, seen, tabs } = setup();
     expect(runs.state()).toMatchObject({ state: 'idle', runId: null, targets: [] });
@@ -818,7 +831,7 @@ describe('capture run and tab overrides (Phase 11 Task 6, Decision 8)', () => {
       return { ...base, tabs: base.tabs.map((tab) => ({ ...tab, ...overridesOf(tab.id) })) };
     };
     // The live half of the capture's guard, as `changesTabs` fills it from the browser state.
-    const tabs = changesTabs({ getState: state, seo: { getAudit: () => ({ status: 'pending', url: '' }) } }, () => null, { loadedAt: () => null, watch: () => undefined });
+    const tabs = changesTabs({ getState: state, seo: { getAudit: () => ({ status: 'pending', url: '' }) } }, () => null);
     expect(tabs.overridesOn!(1)).toBe(true);
     const capture = vi.fn(async (tabId: number): Promise<CaptureAnswer> => (tabs.overridesOn!(tabId) ? { status: 'refused', reason: 'tab-emulation-on' } : CAPTURED));
     const screenshot = vi.fn(async (): Promise<TakeScreenshotAnswer> => ({ status: 'saved', id: ID, kind: 'viewport', width: 800, height: 600, bytes: 10, truncated: false }));
@@ -1056,7 +1069,7 @@ describe('searches in a run', () => {
       const fake = setup(readySerpFor(searches));
       fake.browser.navigate.mockImplementationOnce((url: string) => {
         const tab = fake.tab(10)!;
-        if (how === 'offline') tab.error = { code: -101, description: 'ERR_CONNECTION_RESET', url };
+        if (how === 'offline') tab.error = { code: -101, description: 'ERR_CONNECTION_RESET', url, offlinePreset: false };
         else tab.crashed = true;
         return true;
       });

@@ -4,7 +4,9 @@
 import { describe, expect, test } from 'vitest';
 import { ISO_3166_1_ALPHA_2, ISO_639_1, ROBOTS_PARSE_LIMITS } from '@app/specs/seo-indexability.spec';
 import { FINDING_SAMPLE_LIMIT, NOINDEX_SCORE_CAP, NOT_INDEXABLE_RULES, type SeoRuleId } from '@app/specs/seo-rules.spec';
-import { analyseIndexability, isValidHreflang, parseHreflangCode, parseLinkHeader, parseXRobotsTag, RULES, runAudit, type FindingDetails, type PageSnapshot } from '../index';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
+import { auditCoverage, ruleRead } from '../coverage';
+import { aiReadinessOf, analyseIndexability, isValidHreflang, parseHreflangCode, parseLinkHeader, parseXRobotsTag, relFlags, RULES, runAudit, type FindingDetails, type PageSnapshot } from '../index';
 import { cleanSnapshot, header, okResponse, okRobots, page, PAGE_URL, robots } from './fixtures';
 
 function fails(id: SeoRuleId, snapshot: PageSnapshot): FindingDetails {
@@ -19,7 +21,7 @@ function passes(id: SeoRuleId, snapshot: PageSnapshot): void {
 const factOf = (result: FindingDetails, label: string) => result.facts.find((f) => f.label === label)?.value;
 
 /** The clean page with these response headers (beside its own). */
-const withHeaders = (...headers: ReturnType<typeof header>[]) => page({ response: okResponse({ headers: [...okResponse().headers, ...headers] }) });
+const withHeaders = (...headers: (ReturnType<typeof header> & { readonly truncated?: true })[]) => page({ response: okResponse({ headers: [...okResponse().headers, ...headers] }) });
 const withRobots = (text: string) => page({ robots: okRobots(text) });
 const hreflang = (value: string, href: string, resolved: string | null = new URL(href, PAGE_URL).href) => ({ hreflang: value, href, resolved });
 const withHreflang = (...links: ReturnType<typeof hreflang>[]) => page({ hreflang: links, hreflangTotal: links.length });
@@ -343,5 +345,92 @@ describe('verdict', () => {
     // Headers that main marked unavailable are never read.
     const restored = page({ response: okResponse({ source: 'navigation', headersAvailable: false, headers: [] }) });
     expect(analyseIndexability(restored).xRobotsTag).toEqual([]);
+  });
+
+  // Review round 3: what a header lacks is known only once every value of it was read to its end.
+  test('indexability-headers-not-read-in-full', () => {
+    const ids = (snapshot: PageSnapshot) => runAudit(snapshot).findings.map((finding) => finding.ruleId);
+    const german = { hreflang: [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de' }], hreflangTotal: 1 };
+    const unread = okResponse({ source: 'navigation', headersAvailable: false, headers: [] });
+    expect(ids(page(german))).toEqual(expect.arrayContaining(['hreflang-missing-self', 'hreflang-no-x-default']));
+    for (const response of [unread, null, okResponse({ headersDropped: ['link'] })]) {
+      expect(ids(page({ ...german, response }))).not.toEqual(expect.arrayContaining(['hreflang-missing-self']));
+      expect(ids(page({ ...german, response }))).not.toEqual(expect.arrayContaining(['hreflang-no-x-default']));
+    }
+    // An invalid code and a duplicate were seen: they are reported all the same.
+    const wrong = { hreflang: ['xx-ZZ', 'de', 'de'].map((code, i) => ({ hreflang: code, href: `https://example.com/${i}`, resolved: `https://example.com/${i}` })), hreflangTotal: 3 };
+    expect(ids(page({ ...wrong, response: unread }))).toEqual(expect.arrayContaining(['hreflang-invalid-code', 'hreflang-duplicate']));
+
+    // Nine X-Robots-Tag values, the ninth (noindex) left out by the capture.
+    const eight = Array.from({ length: 8 }, () => ({ name: 'x-robots-tag' as const, value: 'noarchive' }));
+    const all = runAudit(page({ response: okResponse({ headers: [...okResponse().headers, ...eight] }) }));
+    const cut = runAudit(page({ response: okResponse({ headers: [...okResponse().headers, ...eight], headersDropped: ['x-robots-tag'] }) }));
+    expect(all.passed - cut.passed).toBe(3);
+    const indexable = (audit: typeof all) => aiReadinessOf(audit, null).checks.find((check) => check.id === 'search-indexable')!.status;
+    expect([indexable(all), indexable(cut)]).toEqual(['pass', 'not-checked']);
+    // A noindex among the values that were read stands.
+    const seen = runAudit(page({ response: okResponse({ headers: [...okResponse().headers, ...eight.slice(1), { name: 'x-robots-tag', value: 'noindex' }], headersDropped: ['x-robots-tag'] }) }));
+    expect(seen.findings.map((finding) => finding.ruleId)).toContain('x-robots-noindex');
+    expect(indexable(seen)).toBe('fail');
+  });
+
+  // Review round 5: a word that decides counts where the value was cut right after it; any other half word does not.
+  test('a-deciding-word-at-the-cut-counts', () => {
+    const ids = (snapshot: PageSnapshot) => runAudit(snapshot).findings.map((finding) => finding.ruleId);
+    const xRobots = (value: string) => ids(withHeaders({ ...header('x-robots-tag', value), truncated: true })).filter((id) => id.startsWith('x-robots'));
+    expect(xRobots('nofollow, noindex')).toEqual(['x-robots-noindex', 'x-robots-nofollow']);
+    expect(xRobots('googlebot: noindex')).toEqual(['x-robots-noindex']);
+    expect(xRobots('nofollow, noinde')).toEqual(['x-robots-nofollow']);
+    expect(parseXRobotsTag('noarchive, nosnip', true).directives).toEqual(['noarchive']);
+    const metas = (content: string) => ids(page({ metaRobots: [{ name: 'robots', content, truncated: true }], metaRobotsTotal: 1 })).filter((id) => id.startsWith('robots-') && !id.startsWith('robots-txt'));
+    expect(metas('nofollow, noindex')).toEqual(['robots-noindex', 'robots-nofollow']);
+    expect(metas('max-snippet:20, none')).toEqual(['robots-noindex', 'robots-nofollow']);
+    expect(metas('nofollow, noinde')).toEqual(['robots-nofollow']);
+    expect(relFlags({ rel: 'external sponsored', relTruncated: true })).toEqual({ nofollow: false, sponsored: true, ugc: false });
+    // (Accepted: it may have been the start of a longer word.)
+    expect(relFlags({ rel: 'nofollow', relTruncated: true }).nofollow).toBe(true);
+    expect(relFlags({ rel: 'nofollow ug', relTruncated: true })).toEqual({ nofollow: true, sponsored: false, ugc: false });
+    expect(parseLinkHeader('</a>; rel="alternate canonical', 9, true)[0]!.rel).toEqual(['alternate', 'canonical']);
+    expect(parseLinkHeader('</a>; rel="canonical alter', 9, true)[0]!.rel).toEqual(['canonical']);
+    expect(parseLinkHeader('</a>; rel=canonic', 9, true)[0]!.rel).toEqual([]);
+  });
+
+  test('a-later-link-header-does-not-answer-for-a-cut-one', () => {
+    const elsewhere = header('link', '<https://example.com/other>; rel="canonical"');
+    const cutOff = (value: string) => ({ ...header('link', value), truncated: true as const });
+    const noHtml = { canonicals: [], canonicalTotal: 0 };
+    const both = (value: string, change: Partial<PageSnapshot> = noHtml) => runAudit({ ...withHeaders(cutOff(value), elsewhere), ...change });
+    const claims = (audit: ReturnType<typeof runAudit>) => audit.findings.map((finding) => finding.ruleId).filter((id) => /^(canonical-(elsewhere|header)|hreflang-missing)/.test(id));
+    // Whether the first header's link is the canonical was not read: the second's is not taken for it.
+    for (const value of ['<https://example.com/first>; rel="alternate', '<https://example.com/first>; rel="canon', '<https://example.com/fi']) {
+      const audit = both(value);
+      expect(audit.indexability.canonical, value).toMatchObject({ header: null, effective: null, elsewhere: false, conflict: false, headerDecided: false });
+      expect(claims(audit), value).toEqual([]);
+      expect(claims(both(value, {})), value).toEqual([]);
+      const german = { hreflang: [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de' }], hreflangTotal: 1 };
+      expect(claims(both(value, { ...noHtml, ...german })), value).toEqual([]);
+      expect(auditCoverage(audit).inputs.canonicalHeader.read, value).toBe('part');
+    }
+    // One that says so before its end is the first.
+    expect(both('<https://example.com/first>; rel="canonical').indexability.canonical).toMatchObject({ header: 'https://example.com/first', elsewhere: true, headerDecided: true });
+    // With nothing cut the second header's is the first there is.
+    expect(claims(runAudit({ ...withHeaders(header('link', '</first>; rel="alternate"'), elsewhere), ...noHtml }))).toEqual(['canonical-elsewhere']);
+  });
+
+  test('cut-hreflang-codes-are-compared-as-kept', () => {
+    const long = 'x'.repeat(SNAPSHOT_LIMITS.maxHreflangChars);
+    const links = (...codes: [string, boolean][]) => page({ hreflang: codes.map(([code, truncated], i) => ({ hreflang: code, href: `https://example.com/${i}`, resolved: `https://example.com/${i}`, ...(truncated ? { hreflangTruncated: true as const } : {}) })), hreflangTotal: codes.length });
+    const answer = (snapshot: PageSnapshot) => {
+      const audit = runAudit(snapshot);
+      return [audit.findings.some((finding) => finding.ruleId === 'hreflang-duplicate'), ruleRead('hreflang-duplicate', auditCoverage(audit))];
+    };
+    // Stored alike: repeated, as far as frost can tell and as it always said.
+    expect(answer(links([long, true], [long, true]))[0]).toBe(true);
+    expect(answer(links([long, true], [long, false]))[0]).toBe(true);
+    // Not found among codes of which one was cut: no pass either.
+    expect(answer(links([long, true], ['de', false]))).toEqual([false, false]);
+    expect(answer(links(['de', false], ['de-AT', false]))).toEqual([false, true]);
+    // Sharing its start is not being the same.
+    expect(answer(links(['de', true], ['de-AT', false]))[0]).toBe(false);
   });
 });

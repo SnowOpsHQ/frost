@@ -135,4 +135,24 @@ describe('GscPanel', () => {
     expect(document.activeElement).toBe(picker);
     expect(button.getAttribute('aria-expanded')).toBe('false');
   }, 30_000);
+
+  test('gsc-one-set-of-choices', async () => {
+    expect(await mount(gsc({}))).toBe('loading');
+    const range = host.querySelector<HTMLElement>('[data-testid="gsc-range-select"]')!;
+    const filters = host.querySelector<HTMLElement>('[data-testid="gsc-filter-summary"]')!;
+    const shown = () => [range, filters].map((button) => [button.getAttribute('aria-expanded'), !host.querySelector(`#${button.getAttribute('aria-controls')}`)!.hasAttribute('hidden')]);
+    expect(filters.textContent).toBe('Filters: All countries, all devices');
+    expect(shown()).toEqual([['false', false], ['false', false]]);
+    act(() => range.click());
+    expect(shown()).toEqual([['true', true], ['false', false]]);
+    act(() => filters.click());
+    expect(shown()).toEqual([['false', false], ['true', true]]);
+    const country = host.querySelector<HTMLElement>('[data-testid="gsc-country"]')!;
+    country.focus();
+    act(() => {
+      country.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(shown()).toEqual([['false', false], ['false', false]]);
+    expect(document.activeElement).toBe(filters);
+  }, 30_000);
 });

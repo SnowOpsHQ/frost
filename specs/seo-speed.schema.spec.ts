@@ -132,10 +132,10 @@ export type NavigationTiming = z.infer<typeof NavigationTimingSchema>;
  * `async` (the property: a script inserted by script is async by default) and not `defer`, and
  * not `nomodule`. Their resolved URLs (the first `MAX_BLOCKING_SCRIPTS`) and how many there are.
  * Optional, so older snapshots (and test fixtures) without it still parse; the extractor always
- * sends it.
+ * sends it. `truncated`: the deadline came before all of the head's scripts were looked at.
  */
 export const BlockingScriptsSchema = z
-  .strictObject({ urls: z.array(z.string().max(SNAPSHOT_LIMITS.maxUrlChars)).max(MAX_BLOCKING_SCRIPTS), total: z.int().nonnegative().max(SNAPSHOT_LIMITS.maxCount) })
+  .strictObject({ truncated: z.literal(true).optional(), urls: z.array(z.string().max(SNAPSHOT_LIMITS.maxUrlChars)).max(MAX_BLOCKING_SCRIPTS), total: z.int().nonnegative().max(SNAPSHOT_LIMITS.maxCount) })
   .refine((b) => b.total >= b.urls.length, { message: 'a total is below its list' });
 export type BlockingScripts = z.infer<typeof BlockingScriptsSchema>;
 

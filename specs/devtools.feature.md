@@ -166,7 +166,8 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   info and debug; within a level the page's order.
 - **Issues.** The list is severity, issue, category, rule; severity, category and rule still sort. The
   selected issue's evidence is in the pane, one fact per line and never cut, then its category and rule,
-  then a button naming the SEO Panel it opens. The worst issue is selected until the user picks one, so
+  then a button naming the SEO Panel it opens. An empty list says "every check passed" only when every check ran on
+  the whole page (`auditCoverage`). The worst issue is selected until the user picks one, so
   the pane is never blank; a pick is of the tab's document and ends with it. The pane's Previous and Next buttons, and Up and Down in the list, step
   through the issues as listed (the buttons from the selected issue, the keys from the focused row); the pane says the position ("1 of 10"). At an end the button is
   `aria-disabled`, so it keeps the focus.

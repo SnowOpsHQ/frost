@@ -90,7 +90,8 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
   orphan sweep (Task 7).
 - The answer: `{ status: 'saved', id, kind, width, height, bytes, truncated }`, or a refusal. The
   service never rejects; a failure is one log line, never page text or a path beyond the
-  profile-relative directory.
+  profile-relative directory. A list the database fails to read is empty and `failed`; one with a row
+  that does not read back leaves it out and says `skipped`.
 
 ## Files (main only)
 - A screenshot holds its hash's lock (`ScreenshotFiles.lock`, per hash) from its file's write until
@@ -146,7 +147,8 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
   Cancel button (`screenshots.cancelArea`).
 - What runs is kept per tab outside the panel (`components/changes/screenshot-runs.ts`): the panel
   and the palette start screenshots there, so a panel that remounts while one runs still shows Cancel
-  and announces the outcome.
+  and announces the outcome. A run carries the address it was started on (`samePage`): a panel that shows
+  another page by the time it ends says nothing of it.
 - The outcome is announced in the panel's live region (`screenshotOutcomeText`).
 - **Screenshots** lists this page's screenshots, newest first, with Load more. Each shows its
   thumbnail (`<img>` with a `data:` URL), kind, time, pixel size, file size (`formatBytes`), a
@@ -176,7 +178,9 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
   in the screenshot's own pixels (ops are kept in those pixels, converted from the preview), and
   sends it as a PNG `data:` URL with the crop and the ops. A crop larger than the chrome can draw
   (`maxOverlaySide`, `maxOverlayPixels`, Open question 9) is refused there with
-  `SCREENSHOT_EDIT_TOO_BIG_NOTE`; so is a canvas that does not encode.
+  `SCREENSHOT_EDIT_TOO_BIG_NOTE`; so is a canvas that does not encode. The copy is of what Save was
+  pressed on: drawn on or undone meanwhile, the editor says so (`SCREENSHOT_EDIT_SAVED_BEFORE_NOTE`;
+  **Scenario: screenshot-saved-as-it-was**, `screenshot-editor-save.test.ts`).
 - **Main composites.** `screenshots.saveEdit` takes the input through `SaveScreenshotEditInputSchema`
   (the overlay's length is capped before anything is decoded). Main reads the source row and its
   file (by hash; else `no-source`), checks the crop lies inside it (else `invalid`), decodes the
@@ -308,7 +312,8 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
 - **Scenario: screenshot-palette-actions** — the three palette actions take their kind of the active
   tab and say the outcome. Test: `apps/desktop/src/renderer/__tests__/changes-palette.test.ts`.
 - **Scenario: screenshot-runs-outlive-the-panel** — a tab's running screenshot is kept outside the
-  panel until it answers, a second one does not clobber it, and the answer reaches every listener.
+  panel until it answers, a second one does not clobber it, and the answer reaches every listener with
+  the address it was started on.
   Test: `apps/desktop/src/renderer/__tests__/screenshot-runs.test.ts`.
 
 - **Scenario: overlay-must-match-crop-size**, **composite-alpha-over-source**,

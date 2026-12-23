@@ -296,6 +296,7 @@ export function createProbes(options: ProbesOptions): Probes {
           link: fetched.headers.link ?? null,
           html,
           body: html ? fetched.body : EMPTY,
+          bodyCut: html && fetched.truncated,
         },
         entry.controller.signal,
       );
@@ -309,6 +310,7 @@ export function createProbes(options: ProbesOptions): Probes {
           xRobotsTag: read.xRobotsTag,
           noindex: read.noindex,
           nofollow: read.nofollow,
+          ...(read.unread ? { unread: read.unread } : {}),
           canonical: read.canonical,
           canonicals: read.canonicals,
           wordCount: read.wordCount,

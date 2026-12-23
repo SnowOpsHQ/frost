@@ -242,6 +242,65 @@ describe('schema rules', () => {
     passes('schema-entity-conflict', withJsonLd(node('Organization', ORG), node('Organization', { logo: 'https://acme.example/l2.png' })));
   });
 
+  // Review round 3: a node lacks something only when it, and all that may say more of it, was read.
+  test('schema-lacks-only-what-was-looked-for', () => {
+    /** Each of `blocks`, on a page with one JSON-LD block more than was read. */
+    const more = (...blocks: unknown[]) => page({ ...withJsonLd(...blocks), jsonLdTotal: blocks.length + 1 });
+    const ids = (snapshot: PageSnapshot) => analyseSchema(snapshot).issues.map((issue) => `${issue.ruleId}: ${issue.detail}`);
+
+    // The offer is in the block that was not read.
+    const sale = node('Product', { ...PRODUCT, offers: { '@id': '#sale' } });
+    passes('schema-price-invalid', more(sale, { '@context': CTX, '@id': '#sale', '@type': 'Offer' }));
+    expect(fails('schema-price-invalid', withJsonLd(sale, { '@context': CTX, '@id': '#sale', '@type': 'Offer' })).samples[0]).toMatch(/no price/);
+    // What was read of it is a fact: a price that is none, a currency that is none.
+    expect(fails('schema-price-invalid', more(sale, { '@context': CTX, '@id': '#sale', '@type': 'Offer', price: '$19' })).samples[0]).toMatch(/is not a plain number/);
+    // An offer written out in the product has no other place to say more.
+    fails('schema-price-invalid', more(node('Product', { ...PRODUCT, offers: { '@type': 'Offer', priceCurrency: 'USD' } })));
+    // Its price may be in a specification the page names and frost did not read.
+    const spec = node('Product', { ...PRODUCT, offers: { '@type': 'Offer', priceCurrency: 'USD', priceSpecification: { '@id': '#spec' } } });
+    fails('schema-price-invalid', withJsonLd(spec));
+    passes('schema-price-invalid', more(spec));
+
+    // Positions that are wrong, whatever the rest says.
+    const steps = (...positions: unknown[]) => node('BreadcrumbList', { itemListElement: positions.map((position, i) => ({ '@type': 'ListItem', ...(position === undefined ? {} : { position }), name: `Step ${i + 1}`, item: `https://acme.example/${i}` })) });
+    expect(ids(more(steps(1, 'bad')))).toEqual([expect.stringMatching(/^schema-breadcrumb-positions: Item 2 has position “bad”/)]);
+    fails('schema-breadcrumb-positions', more(steps(1, 1)));
+    fails('schema-breadcrumb-positions', more(steps(1, undefined)));
+    const byId = node('BreadcrumbList', { '@id': '#trail', itemListElement: [{ '@id': '#one' }, { '@id': '#two' }] });
+    const step = (id: string, props: object) => ({ '@context': CTX, '@id': id, '@type': 'ListItem', name: id, item: 'https://acme.example/', ...props });
+    passes('schema-breadcrumb-positions', more(byId, step('#one', { position: 1 }), step('#two', {})));
+    fails('schema-breadcrumb-positions', withJsonLd(byId, step('#one', { position: 1 }), step('#two', {})));
+    expect(fails('schema-breadcrumb-positions', more(byId, step('#one', { position: 3 }), step('#two', { position: 3 }))).samples[0]).toMatch(/3/);
+    fails('schema-breadcrumb-positions', more(byId, step('#one', { position: 0 }), step('#two', {})));
+    passes('schema-breadcrumb-positions', more(byId, step('#one', { position: 2 }), step('#two', { position: 3 })));
+
+    // A node with an `@id` may be described further on; one without is all there is of it.
+    fails('schema-required-missing', more(node('Product', {})));
+    passes('schema-required-missing', more(node('Product', { '@id': '#p' })));
+    fails('schema-type-missing', more({ '@context': CTX, name: 'Acme' }));
+    passes('schema-type-missing', more({ '@context': CTX, '@id': '#p', name: 'Acme' }));
+    // The same site's two names, one of them with a URL that may be in the unread block.
+    const org = (props: object) => node('Organization', { ...ORG, ...props });
+    const nameless = { '@context': CTX, '@type': 'Organization', '@id': '#o', name: 'Other' };
+    fails('schema-entity-conflict', withJsonLd(org({}), nameless));
+    passes('schema-entity-conflict', more(org({}), nameless));
+    fails('schema-entity-conflict', more(org({}), org({ name: 'Other' })));
+
+    // Markup: an item that lost a property, a value the text budget cut, an item list past its limit.
+    const thing = (properties: PageSnapshot['microdata'][number]['properties'], changes: Partial<PageSnapshot['microdata'][number]> = {}) => ({ ...item(['https://schema.org/Product'], properties), ...changes });
+    const full = Array.from({ length: SNAPSHOT_LIMITS.maxItemProperties }, (_, i) => ({ name: `p${i}`, value: 'x' }));
+    fails('schema-required-missing', microdata([thing(full)]));
+    passes('schema-required-missing', microdata([thing(full, { truncated: true })]));
+    fails('schema-required-missing', page({ microdata: [thing([])], microdataTotal: 9 }));
+    const start = (value: string, truncated?: true) => microdata([{ ...item(['https://schema.org/Event'], [{ name: 'startDate', value, ...(truncated ? { truncated } : {}) }]) }]);
+    fails('schema-date-invalid', start('2026-1'));
+    passes('schema-date-invalid', start('2026-1', true));
+    expect(ids(start('', true)).filter((id) => id.startsWith('schema-required')).join()).not.toContain('startDate');
+    expect(ids(start('')).filter((id) => id.startsWith('schema-required')).join()).toContain('startDate');
+    // What was seen in a cut item stands.
+    fails('schema-date-invalid', microdata([{ ...item(['https://schema.org/Event'], [{ name: 'startDate', value: 'May 1' }]), truncated: true }]));
+  });
+
   test('schema-issues-belong-to-nodes', () => {
     const snapshot = withJsonLd(node('Product', { name: 'P', offers: { '@type': 'Offer', price: '$1' } }), '{oops}');
     const report = analyseSchema(snapshot);

@@ -3,6 +3,7 @@ import { IGNORED_LOAD_ERROR_CODES } from '@app/specs/browse-guard.spec';
 import { FULLSCREEN_EXIT_KEY } from '@app/specs/permissions.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { displayUrl } from './address';
+import { createLoadTimes } from '../changes/loads';
 import type { PageEventKind } from '../seo/auditor';
 import type { Fullscreen } from './fullscreen';
 import type { SessionSink } from './session-sync';
@@ -60,6 +61,8 @@ export interface TabEventContext {
   pageCommitted(tab: Tab): void;
   /** The page is gone with nothing in its place: a failed main-frame load, or a crash. */
   pageLost(tab: Tab): void;
+  /** Whether the tab's network preset Offline was in effect while its last main-frame load ran. */
+  loadWasOffline(tab: Tab): boolean;
 }
 
 /** Whether no modifier key is held. */
@@ -85,6 +88,11 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
   };
   const { session, fullscreen } = ctx;
 
+  // Before the state is read again below, so that it says the load it is of.
+  const loads = createLoadTimes();
+  const watched = { on: listen };
+  loads.watch(watched);
+  tab.loadedAt = () => loads.loadedAt(watched) ?? undefined;
   for (const event of STATE_EVENTS) listen(event, () => ctx.refresh(tab));
   // Visits (`browser-session-db.feature.md`): main-frame `http(s)` commits; a page's title
   // updates its visit, never an error page's.
@@ -97,7 +105,18 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
     // An SPA route change: a new URL to audit (after the state refresh above saw it).
     ctx.pageSettled(tab, 'in-page');
   });
-  listen('did-finish-load', () => ctx.pageSettled(tab, 'load'));
+  /** A document committed and its load has not ended. */
+  let unsettled = false;
+  const settled = (): void => {
+    unsettled = false;
+    ctx.refresh(tab);
+    ctx.pageSettled(tab, 'load');
+  };
+  listen('did-finish-load', settled);
+  // A load that was stopped has no `did-finish-load`: the page stays as far as it came.
+  listen('did-stop-loading', () => {
+    if (unsettled) settled();
+  });
   listen('page-favicon-updated', (_event: unknown, icons: string[]) => {
     if (!tab.documentSeq || tab.crashed || tab.error || !Array.isArray(icons)) return;
     const urls = icons.slice(0, 8).filter((url) => typeof url === 'string' && url.length <= 8192 && (isWebUrl(url) || url.startsWith('data:image/'))).slice(0, 3);
@@ -120,6 +139,7 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
     // Loading what was open at the last launch (its saved URL) is not a new visit.
     const restoring = tab.restored !== null && url === tab.restored.url;
     tab.documentSeq += 1;
+    unsettled = true;
     delete tab.favicon;
     tab.error = null;
     tab.restored = null;
@@ -134,7 +154,7 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
   // a download) and subframe failures do not.
   listen('did-fail-load', (_event: unknown, code: number, description: string, validatedUrl: string, isMainFrame: boolean) => {
     if (isMainFrame && Number.isInteger(code) && code < 0 && !(IGNORED_LOAD_ERROR_CODES as readonly number[]).includes(code)) {
-      tab.error = { code, description: String(description), url: displayUrl(String(validatedUrl)) };
+      tab.error = { code, description: String(description), url: displayUrl(String(validatedUrl)), offlinePreset: ctx.loadWasOffline(tab) };
       tab.restored = null;
       ctx.pageLost(tab);
       // An error page replaces the document that asked.

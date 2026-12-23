@@ -20,7 +20,7 @@ import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import { SerpSnapshotSchema, type SerpSnapshot } from '@app/specs/serp-snapshot.schema';
 import { SERP_RESULT_TYPES } from '@app/specs/serp-selector-pack.spec';
 import { MAX_SERP_FILTERS_JSON_BYTES, MAX_SERP_READING_JSON_BYTES, SEARCH_KEY_VERSION } from '@app/specs/workspace-db.spec';
-import { CAPTURE_BUSY, CAPTURE_REFUSAL_MESSAGES, CAPTURE_REFUSALS, CHANGES_READ_API, type CaptureAnswer, type RegionAnswer } from '@app/specs/changes.schema';
+import { CAPTURE_BUSY, CAPTURE_REFUSAL_MESSAGES, CAPTURE_REFUSALS, CHANGES_READ_API, HistoryAnswerSchema, type CaptureAnswer, type RegionAnswer } from '@app/specs/changes.schema';
 import { DEFAULT_RENDER_PROFILE, DEFAULT_TAB_OVERRIDES, type AuditRenderProfile, type RenderProfile, type TabOverrides } from '@app/specs/render-profile.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { auditOf, readyReading, regionAnswer, regionText } from './fakes';
@@ -179,6 +179,22 @@ describe('changes service', () => {
     expect(rows('ci_captures')).toMatchObject([{ id: first.captureId, version_id: first.versionId, project_id: UNFILED_PROJECT_ID, page_url: PAGE, source: 'manual' }]);
   });
 
+  test('capture-takes-the-audit-completed-meanwhile', async () => {
+    const { service, state, extract, rows } = setup();
+    // The first audit of a load is followed by the complete one of the same reading: another object, the same `takenAt`.
+    state.response = { status: 'ready', url: PAGE, audit: auditOf(PAGE, { extractedAt: 5 }), renderProfile: null };
+    const first = buildCaptureSnapshot(state.response.audit, regionAnswer(PAGE), sha256Hex);
+    const last = auditOf(PAGE, { extractedAt: 5, titles: [{ text: 'Known at last', length: 13 }] });
+    extract.mockImplementationOnce(async () => {
+      state.response = { status: 'ready', url: PAGE, audit: last, renderProfile: null };
+      return regionAnswer(PAGE);
+    });
+    captured(await service.capture(1));
+    const [version] = rows('ci_versions');
+    expect(version!['snapshot_hash']).toBe(identityHash(buildCaptureSnapshot(last, regionAnswer(PAGE), sha256Hex)));
+    expect(version!['snapshot_hash']).not.toBe(identityHash(first));
+  });
+
   test('capture-waits-for-a-settled-audit-of-this-load', async () => {
     const { service, state, extract, rows } = setup();
     const takenAt = (state.response as Extract<SeoAuditResponse, { status: 'ready' }>).audit.takenAt;
@@ -218,11 +234,15 @@ describe('changes service', () => {
     // The same page, read in part: the last link was not reached. Nothing changed, so no new version.
     state.answer = { ...full, partial: true, links: { ...full.links, list: full.links.list.slice(0, 1) } };
     const two = captured(await service.capture(1));
-    expect(two).toMatchObject({ versionId: one.versionId, newVersion: false, changeCount: 0 });
+    expect(two).toMatchObject({ versionId: one.versionId, newVersion: false, changeCount: 0, partial: true });
+    expect(one).not.toHaveProperty('partial');
     expect(rows('ci_versions')).toHaveLength(1);
     // A partial capture that did change still makes a version.
     state.answer = { ...full, partial: true, regions: { ...full.regions, main: regionText(['Main heading', 'A new first paragraph.']) } };
-    expect(captured(await service.capture(1)).newVersion).toBe(true);
+    expect(captured(await service.capture(1))).toMatchObject({ newVersion: true, partial: true });
+    // Read whole again, it is still compared with a version read in part.
+    state.answer = { ...full, regions: { ...full.regions, main: regionText(['Main heading', 'A second first paragraph.']) } };
+    expect(captured(await service.capture(1))).toMatchObject({ newVersion: true, partial: true });
   });
 
   test('project-tombstoned-mid-capture', async () => {
@@ -663,9 +683,12 @@ describe('changes service', () => {
     vi.spyOn(audit.repo, 'history').mockRejectedValue(new Error('closed'));
     vi.spyOn(audit.repo, 'version').mockRejectedValue(new Error('closed'));
     vi.spyOn(audit.repo, 'pages').mockRejectedValue(new Error('closed'));
-    await expect(audit.service.history({ url: PAGE })).resolves.toEqual({ versions: [], next: null });
+    vi.spyOn(audit.repo, 'screenshots').mockRejectedValue(new Error('closed'));
+    // An empty answer of a failed read says so: it is not "nothing was captured".
+    await expect(audit.service.history({ url: PAGE })).resolves.toEqual({ versions: [], next: null, failed: true });
+    await expect(audit.service.listScreenshots({ url: PAGE })).resolves.toEqual({ screenshots: [], next: null, failed: true });
     await expect(audit.service.version({ versionId: uuidv7() })).resolves.toBeNull();
-    await expect(audit.service.diff({ fromVersionId: uuidv7(), toVersionId: uuidv7() })).resolves.toBeNull();
+    await expect(audit.service.diff({ fromVersionId: uuidv7(), toVersionId: uuidv7() })).resolves.toEqual({ failed: true });
     await expect(audit.service.pages({})).resolves.toEqual({ pages: [] });
   });
 
@@ -728,8 +751,9 @@ describe('changes service', () => {
     const badParams = odd(null, '{"engine":"nope"}');
     const badSnapshot = odd(null, null);
     for (const input of [badProfile, badParams, badSnapshot]) expect(await repo.appendCapture(input)).toMatchObject({ status: 'appended' });
-    const history = (await service.history({ url: PAGE })).versions.map((v) => v.versionId);
-    expect(history).toEqual([badSnapshot.versionId, one.versionId]);
+    const answer = HistoryAnswerSchema.parse(await service.history({ url: PAGE }));
+    expect(answer.versions.map((v) => v.versionId)).toEqual([badSnapshot.versionId, one.versionId]);
+    expect(answer.skipped).toBe(true);
     // A snapshot that does not parse reads as nothing.
     expect(await service.version({ versionId: badSnapshot.versionId })).toBeNull();
 
@@ -747,8 +771,37 @@ describe('changes service', () => {
       const after = (await service.version({ versionId: input.versionId }))!;
       expect(await service.diff({ fromVersionId: head.id as string, toVersionId: input.versionId })).toEqual(diffSnapshots(before, after));
       // Its summary does not parse: history shows no counts for it.
-      expect((await service.history({ url: PAGE })).versions.find((v) => v.versionId === input.versionId)).toMatchObject({ summary: null, changeCount: null });
+      expect((await service.history({ url: PAGE })).versions.find((v) => v.versionId === input.versionId)).toMatchObject({ summary: null, changeCount: null, summaryUnreadable: true });
     }
+  });
+
+  test('history-says-what-was-cut', async () => {
+    const { service, state, opened } = setup();
+    const link = (i: number) => ({ href: `https://example.com/${i}`, text: `Link ${i}`, rel: '', region: 'main' as const });
+    const total = CAPTURE_LIMITS.maxLinks + 1;
+    const linked = (heading: string) => {
+      const answer = regionAnswer(PAGE);
+      state.answer = regionAnswer(PAGE, { main: regionText(['Main heading', heading]) }, { links: { ...answer.links, total, internal: total, external: 0, nofollow: 0, list: Array.from({ length: CAPTURE_LIMITS.maxLinks }, (_, i) => link(i)) } });
+    };
+    linked('One.');
+    const one = captured(await service.capture(1));
+    expect(one.partial).toBe(true);
+    // Only the link past the cap changed: nothing found, and it says what was read.
+    expect(captured(await service.capture(1))).toMatchObject({ newVersion: false, partial: true });
+    linked('Two.');
+    const two = captured(await service.capture(1));
+    expect(two).toMatchObject({ newVersion: true, partial: true });
+    const marks = async () => HistoryAnswerSchema.parse(await service.history({ url: PAGE })).versions.map((v) => [v.versionId, v.partial]);
+    expect(await marks()).toEqual([[two.versionId, true], [one.versionId, undefined]]);
+    const pair = { fromVersionId: one.versionId, toVersionId: two.versionId };
+    expect(await service.diff(pair)).toMatchObject({ partial: true });
+    // Stored by a frost that did not count a capped list as cut: the opened comparison still says so.
+    const writable = new DatabaseSync(opened.file);
+    writable.exec(`DROP TRIGGER ci_diffs_no_update; UPDATE ci_diffs SET diff = replace(diff, '"partial":true', '"partial":false')`);
+    writable.close();
+    // (The list reads only the stored mark: `changes-panel.feature.md`, History.)
+    expect(await marks()).toEqual([[two.versionId, undefined], [one.versionId, undefined]]);
+    expect(await service.diff(pair)).toMatchObject({ partial: true });
   });
 
   test('read-api-schemas-parse-answers', async () => {
@@ -885,7 +938,7 @@ describe('capture refuses with tab overrides (Phase 11 Task 6, Decision 8)', () 
     const response = stamped(DEFAULT_TAB_OVERRIDES);
     const contents = { executeJavaScriptInIsolatedWorld: vi.fn(async () => null), getURL: () => PAGE };
     const browser = { getState: () => ({ activeTabId: 1, tabs: [tab] }), seo: { getAudit: () => response } };
-    const tabs = changesTabs(browser, (id) => (id === 1 ? contents : null), { loadedAt: () => null, watch: () => undefined });
+    const tabs = changesTabs(browser, (id) => (id === 1 ? contents : null));
     expect(tabs.overridesOn!(1)).toBe(true);
     expect(tabs.overridesRevision!(1)).toBe(3);
     expect(tabs.overridesOn!(9)).toBe(false);
@@ -935,7 +988,7 @@ describe('capture on a location tab (Phase 12 Task 10b)', () => {
     const contents = { executeJavaScriptInIsolatedWorld: vi.fn(async () => null), getURL: () => PAGE };
     const response: SeoAuditResponse = { status: 'ready', url: PAGE, audit: auditOf(PAGE), renderProfile: null };
     const tab = { id: 1, tabOverrides: DEFAULT_TAB_OVERRIDES, loadedUnderOverrides: false, overridesRevision: 0, ...(location ? { location } : {}) };
-    return changesTabs({ getState: () => ({ activeTabId: 1, tabs: [tab] }), seo: { getAudit: () => response } }, (id) => (id === 1 ? contents : null), { loadedAt: () => null, watch: () => undefined });
+    return changesTabs({ getState: () => ({ activeTabId: 1, tabs: [tab] }), seo: { getAudit: () => response } }, (id) => (id === 1 ? contents : null));
   };
 
   test('location-tab-captures-only-result-pages', async () => {

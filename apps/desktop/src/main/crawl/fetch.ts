@@ -108,8 +108,10 @@ export interface CrawlPageFetch {
   readonly redirectTarget: string | null;
   /** `CRAWL_KEEP_HEADERS` of the final answer (`x-robots-tag` values joined with `\n`). */
   readonly headers: Readonly<Record<string, string>>;
-  /** The `X-Robots-Tag` values, kept apart. */
+  /** The `X-Robots-Tag` values, kept apart (at most `RESPONSE_LIMITS.maxValuesPerHeader`). */
   readonly xRobotsTag: readonly string[];
+  /** Some were left out. */
+  readonly xRobotsTagCut?: boolean;
   /** Body bytes read (at most `CRAWL_LIMITS.maxBodyBytes`), never decoded here. */
   readonly body: Uint8Array<ArrayBuffer>;
   readonly bytes: number;
@@ -385,7 +387,8 @@ export function createCrawlFetcher(deps: CrawlFetcherDeps): CrawlFetcher {
         }
         const refused = refusal as { readonly outcome: CrawlFetchOutcome; readonly url: string } | null;
         const outcome = outcomeOf(fetched, refused);
-        const xRobots = fetched.headers['x-robots-tag'];
+        const xRobots = fetched.headers['x-robots-tag'] ?? '';
+        const xRobotsTag = xRobots.split('\n').filter((value) => value.trim() !== '');
         const target = fetched.outcome === 'redirect-refused' && refused ? refused.url.slice(0, CRAWL_LIMITS.maxUrlChars) : null;
         // `redirected`: the row records where the page went (the hop in its chain, `finalUrl` the target).
         const redirected = outcome === 'redirected' && target !== null && fetched.finalUrl !== null && fetched.status !== null;
@@ -400,7 +403,8 @@ export function createCrawlFetcher(deps: CrawlFetcherDeps): CrawlFetcher {
           refusedUrl: outcome === 'redirected' ? null : target,
           redirectTarget: redirected ? target : null,
           headers: fetched.headers,
-          xRobotsTag: xRobots === undefined ? [] : xRobots.split('\n').filter((value) => value.trim() !== ''),
+          xRobotsTag: xRobotsTag.slice(0, RESPONSE_LIMITS.maxValuesPerHeader),
+          ...(xRobotsTag.length > RESPONSE_LIMITS.maxValuesPerHeader || xRobots.length >= MAX_HEADER_CHARS ? { xRobotsTagCut: true } : {}),
           body: fetched.body,
           bytes: fetched.body.byteLength,
           truncated: fetched.truncated,

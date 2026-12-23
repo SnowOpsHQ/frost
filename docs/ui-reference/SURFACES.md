@@ -30,7 +30,7 @@ Canonical working vocabulary for every user-facing surface in **frost**. Use the
 ├─────┴─────────────┴──────────────────────────────────────────┴─────────────┤
 │ SEO Devtools Drawer (resizable bottom band under the workspace stack)      │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ Status Bar  [Page audit][Security] [Render Chips]  [Devtools][Zoom][Help]   │
+│ Status Bar  [Page audit][Security] [Render Chip]   [Devtools][Zoom][Help]   │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -65,7 +65,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Page-Column Band** | A surface that shares vertical height *above* the Page Card (shrinking the native view rather than overlaying it): **Command Palette**, **Render Notes Row**, **Projects Capture Run Band**. | Inside Page Frame | `CommandPalette.tsx`, `RenderControl.tsx`, `Projects.tsx` |
 | **Page-Column Sheet** | A full-height view that replaces the Page Card inside the Page Column (one open at a time): History, Projects, Screenshot Editor, App Settings, Site Crawl, AI Answers, and the Help sheets. | `--r-md`, no ring | `apps/desktop/src/renderer/App.tsx` |
 | **Drawer** | The resizable horizontal band docked beneath the entire Workspace stack (**SEO Devtools Drawer**). | `--r-lg`, `--e-sheet` | `apps/desktop/src/renderer/components/devtools/DevtoolsDrawer.tsx` |
-| **Status Bar** | The bottom footer row of grouped pills: the page's audit result and security (or a status/notice text in their place), clickable **Render Chips**, the SEO Devtools switch, page zoom, **Feedback** and main-process connection state. | Flat on `--bg-window`, `--bg-sheet` pills | `apps/desktop/src/renderer/components/StatusBar.tsx` |
+| **Status Bar** | The bottom footer row of grouped pills: the page's audit result and security (or a status/notice text in their place), a clickable **Render Chip**, the SEO Devtools switch, page zoom, **Feedback** and main-process connection state. | Flat on `--bg-window`, `--bg-sheet` pills | `apps/desktop/src/renderer/components/StatusBar.tsx` |
 
 ---
 
@@ -82,7 +82,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Loading Line** | Indeterminate/active progress bar along the bottom edge of the Chrome Row. | `ChromeRow.tsx` |
 | **Permission Prompt Bar** | Chrome Band asking per-origin Allow / Block for notifications, geolocation, camera/mic, or clipboard-read. | `PermissionBar.tsx` · `permissions.feature.md` |
 | **Find Bar** | Chrome Band for active-tab in-page search (`Mod+F`, next/prev, match count). | `FindBar.tsx` · `browser-polish.feature.md` |
-| **Status Bar** | Page audit result (opens Overview, runs the audit again) and security, or a status / ephemeral notice; **Render Chips** (toggle the Render Notes Row), SEO Devtools switch, zoom steps, **Feedback**, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
+| **Status Bar** | Page audit result (opens Overview, runs the audit again) and security, or a status / ephemeral notice; the **Render Chip** (what the tab changes, named or counted; toggles the Render Notes Row), SEO Devtools switch, zoom steps, **Feedback**, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
 | **Fullscreen Notice** | Floating Esc hint rendered over HTML fullscreen pages. | `FullscreenNotice.tsx` · `permissions.feature.md` |
 
 ---
@@ -90,15 +90,15 @@ Page Sheet (--r-lg, --bg-sheet)
 ### Layer 2 — Workspace Docks
 
 #### Left Dock: SEO Sidebar (`SeoSidebar.tsx` · `specs/seo-sidebar.spec.ts`)
-- **SEO Rail**: Persistent vertical icon strip with App Settings at the foot with per-panel status dots (`pass` / `warn` / `error`), hover tooltips, pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
-- **Update Notice**: Compact pop-up beside the SEO Rail button above App Settings. It shows version, download size, progress, errors or the verified installation action. With a live Page Card flush against the SEO Rail, the labelled Update button opens the SEO Sheet for the pop-up (`UpdateNotice.tsx`, `update-client.feature.md`).
+- **SEO Rail**: Persistent vertical list of the panels, each with its icon, name and status (`pass` / `warn` / `error`), in groups by kind. A toggle in its foot, after App Settings, folds it to a 48px icon strip with hover tooltips; it folds by itself in a window too narrow for the names. It has pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
+- **Update Notice**: Compact pop-up beside the SEO Rail button above App Settings. It shows both versions, a three-step track (download, check, then restart or show the file) with the size, progress or failure on its step, the action for the current step, and Release notes, which opens About frost. With a live Page Card flush against the SEO Rail, the labelled Update button opens the SEO Sheet for the pop-up (`UpdateNotice.tsx`, `update-client.feature.md`).
 - **SEO Sheet**: Collapsible, resizable pane beside the rail hosting **16 SEO Panels** (in rail order):
 
 | # | SEO Panel | Rail Dot? | Key Sub-Surfaces & Embedded Cards | File(s) |
 |---|---|---|---|---|
-| 1 | **Overview** | Yes | Score Ring, Summary Card, Top Issues, Search Preview, Checks by Category, **Audit Profile Note**, **AI Readiness Tile**, **Page Type Card** (titled "Page"), **AI Judgment Card** | `seo/Overview.tsx`, `seo/AiChecksCard.tsx`, `seo/AuditProfileNote.tsx` |
-| 2 | **On-Page** | Yes | Title & meta description length meters, key page facts, heading counts & outline (with highlight toggle) | `seo/OnPage.tsx` |
-| 3 | **Content** | Yes | **Snippet Editor** (desktop/mobile pixel-budget previews & drafts), Target Query checklist, **Content GSC Targets**, n-grams, readability, **AI Quality Row** | `seo/Content.tsx`, `seo/SnippetEditor.tsx`, `seo/ContentGscTargets.tsx` |
+| 1 | **Overview** | Yes | Score line and check-area **Result Strip**, **AI Readiness Row**, Findings (the worst one open on its fix), Checks by Category, Search Preview, **Audit Profile Note**, **Page Type Card** (titled "Page"), **AI Judgment Card** | `seo/Overview.tsx`, `seo/AiChecksCard.tsx`, `seo/AuditProfileNote.tsx` |
+| 2 | **On-Page** | Yes | One **Sheet Card** of six one-line sections: Search appearance (title and description, with the words mobile drops), Headings (whole outline, highlight toggle), URL and indexing, Content, Links and Images totals | `seo/OnPage.tsx` |
+| 3 | **Content** | Yes | Four views: **Snippet Editor** (previews, width rulers, drafts, Preview options), Target Query checklist with **Content GSC Targets**, phrases (n-grams), readability; the **AI Quality Row** and notes under each | `seo/Content.tsx`, `seo/SnippetEditor.tsx`, `seo/ContentGscTargets.tsx` |
 | 4 | **Links** | Yes | Link counts, type/rel/text filters, CSV export, link highlights, on-request **Link Checks** | `seo/Links.tsx`, `seo/LinkChecks.tsx` |
 | 5 | **Images** | Yes | Thumbnails, image preview dialog, alt/dimension/file-size/lazy audit list, filters, CSV export, lazy-image highlight | `seo/Images.tsx` |
 | 6 | **Social** | Yes | Open Graph & Twitter card image previews and tag tables | `seo/Social.tsx` |
@@ -134,11 +134,11 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 
 #### Page Header & Frame Controls
 - **Tab Strip** (`TabStrip.tsx`): Rounded tabs with favicon, loading spinner, profile indicator, **Location Badge** (`location.css`), last audit result, and close button, on one shared track, followed by the **New Tab** (`+`) button.
-- **Custom Render Field** (`RenderControl.tsx` inside `PageHeader.tsx`): Temporarily replaces the Tab Strip inside the Page Header while entering a custom User Agent or geolocation.
-- **Render Notes Row** (`RenderControl.tsx` inside `.page-frame`): Contextual band under the frame lip listing active render profile / per-tab override notes, Reload to apply, and Reset.
+- **Custom Render Field** (`RenderControl.tsx` inside `PageHeader.tsx`): Temporarily replaces the Tab Strip inside the Page Header while entering a custom User Agent or geolocation (the latter with a position grid and city chips).
+- **Render Notes Row** (`RenderControl.tsx` inside `.page-frame`): Contextual band under the frame lip with a cell per active render change, its full notes under **Limits and exceptions**, and Reload to apply.
 
 #### Page-Column Bands *(shrink the Page Card vertically)*
-- **Command Palette** (`CommandPalette.tsx` · `command-palette.feature.md`): `Mod+K` fuzzy launcher for actions, panel jumps, audit copies, and **Open in** external tools.
+- **Command Palette** (`CommandPalette.tsx` · `command-palette.feature.md`): `Mod+K` fuzzy launcher for actions, panel jumps, audit copies, and **Open in** external tools, with a preview pane saying what the selected command does.
 - **Projects Capture Run Band** (`Projects.tsx` `[data-running]`): Compact top bar shown while a Projects capture run navigates the visible tab.
 
 #### Page-Column Sheets *(mutually exclusive; replace the Page Card)*
@@ -162,8 +162,8 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 - **Live Web View**: Main-process `WebContentsView` matching `.page-area` bounds, with optional **Render Device Outline** (`RenderProfile.tsx`) when a device preset scales the viewport.
 - **Page Fallbacks** *(shown instead of a live web view)*:
   - **Start View** (New-Tab view): frost mark/wordmark, **Start Search**, shortcuts to Projects, Site Crawl, AI Answers and History, and either **Jump Back In** tiles by site or an optional invitation to **Explore frost** (`StartView.tsx`).
-  - **Error View** (`ErrorPanel` in `PagePanels.tsx`): Load failures (certificate refused, unreachable, offline, generic) with Retry / Go Back.
-  - **Crash View** (`CrashPanel` in `PagePanels.tsx`): Crashed tab renderer recovery with Reload.
+  - **Error View** (`ErrorPanel` in `PagePanels.tsx`): Load failures with a three-step path (address, connection, page) marking where the request stopped when the error code proves it, a text for that code, and Try Again / Edit Address / Go Back (a certificate error offers no Edit Address).
+  - **Crash View** (`CrashPanel` in `PagePanels.tsx`): Crashed tab renderer recovery on the same path, with Reload.
 
 ---
 

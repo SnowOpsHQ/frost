@@ -32,9 +32,30 @@ named test.
   the same questions as an inline confirmation.
 - **Outlines follow the panel.** "Outline features on the page" is a toggle; leaving the SERP panel
   (another panel, a collapsed sidebar) turns the tab's outlines off, as the Phase 2 highlight does.
-- **Accessible.** Every control has an accessible name; the ownership and probe tables are real
-  `<table>` markup with header cells; the composition bar is an image with a text label, and its
-  counts are listed as text beside it.
+- **Accessible.** Every control has an accessible name; the probes' comparison is real `<table>`
+  markup with header cells; the results are one ordered list whose colours only repeat each row's type
+  in words, and the counts per type are listed as text above it.
+- **The result page is one map** (surface polish, SERP C). Composition, Who owns page N and Results were
+  three cards; now one card reads top to bottom: the query with the engine, device and page under it,
+  the country and language ("Country and language not set" when the URL sets neither), and where and when
+  the page was read ("From your own connection", or the location the tab asks from; `readAt`); the
+  domains; the counts per type (the colours' key); every result in page order, a bar in its type's
+  outline colour (`SERP_OUTLINE_STYLES`), its list position, title, domain and type, an organic result
+  and an ad with their own position. Everything in it is the captured page's.
+  - **The domain switch** (a group, "Who owns page N, organic results only") says first how many domains own its
+    organic results ("2 organic domains"), then is a toggle button per
+    organic domain with its share and organic positions. Picking one lights every place the domain holds
+    on the page, features included; the others keep one line each: title and type, their domain in
+    the title's tooltip and for a screen reader. Nothing is picked at first, so every row shows its
+    domain. Pressing it again clears the pick. More than four domains fold behind "N more domains";
+    the picked one always shows. "Share excludes ads" stays in the card's foot.
+  - **A pick holds for its search.** It stays while the tab shows the same query (another page or
+    country of it); a picked domain without an organic result there keeps its button, which says
+    "No organic result", or "Not found in the N results read" when no row is its (what frost read, never
+    a claim that it does not rank); pressing it clears it and moves focus to the next control. Another
+    query or tab starts without a pick.
+  - "Edit" sits in the card's head and opens the editor under it; "Outline features on the page" is in
+    its foot. Tools stay in their own row under the card.
 - **The probes compare one agent with the browser at a time** (UI polish round 2; it closes the
   Visibility table's Left-for-later item in `design-tokens.feature.md`). The run's table was eight
   columns (Fact, the browser, seven crawlers) in a panel whose card is about 286px wide (226px at the
@@ -47,7 +68,8 @@ named test.
   choice; the table opens on the first crawler that differs (the first crawler when none does), and
   a differing cell stays marked as before (`--warn-ink` on `--warn-soft`, its `--warn` edge, "(differs
   from the browser)" for a screen reader). Every fact for every agent is a chip away; the summary
-  line still counts the agents that differ. The table is three fixed columns (the fact 30%, each value
+  line still counts the agents that differ. (Since Visibility B this comparison is behind "All facts,
+  one agent at a time": below.) The table is three fixed columns (the fact 30%, each value
   35%): a value wraps inside its column (a URL anywhere, other text between words, a word wider than
   the column inside itself), so nothing scrolls sideways and nothing is cut, at 300px, 360px and wider.
   Its header cells keep their scopes, its caption names the crawler ("Googlebot smartphone compared
@@ -62,22 +84,72 @@ named test.
   inside its closed list. The view model is unchanged (`probeTable`); the comparison is a view of it
   (`probeComparison`).
 
+- **The differences spelled out** (surface polish, Visibility B). A finished run opens on its answer:
+  the summary ("Done: 3 of 7 agents differ from the browser"), then every crawler that differs with only
+  the facts that differ, each as the browser's value, an arrow and the crawler's, so nothing has to be
+  picked; the crawlers without a difference share one line
+  ("No difference in the facts compared": the comparison has a tolerance and does not look at everything). A crawler not compared yet, or
+  stopped before its answer, is on its own line, never counted as the same. When the browser's own
+  request got no page, that is said first. The comparison above (chips and table: every fact of every
+  crawler) and the notes under it stay whole in "All facts, one agent at a time", closed.
+  - **The disclosure keeps every word, in the open, and never sits below the button that starts a run.**
+    Before a run it is the probes' card with Run under it. After one it follows the differences, and "Run
+    again" is under it; the result's own head holds no button that starts anything, only Stop while a
+    run goes on.
+  - **Focus follows the button.** Pressing Run brings the result into view and moves focus to Stop;
+    when the run ends and Stop goes, a focus that was on it moves to the summary. When the page goes with a
+    run's result, it moves to the words above Run.
+  - **"The same" is only for pages that were compared.** Main compares two pages only when both answers were
+    read. A crawler whose answer was not an HTML page or could not be read has no fact that differs, and is
+    still not the same: it is under "Page could not be compared", with why. One compared on part of the page is
+    under "No difference in the part read". The summary counts both ("Done: no difference found; 2 could not be
+    compared, 1 compared in part"), and a crawler that differs says beside its facts what was not compared.
+  - **A fact says how much was read.** A page cut at a cap says "Not in the part read" for a directive or a
+    canonical it was not seen to have, and its words are "1,234 in the part read"; an error page's body is not
+    read, so its facts are "in the headers"; an answer that could not be read has a dash, never "None". A
+    robots.txt says how its request ended: only a file that came was "read".
+  - **A run is of one page.** Its result goes the moment the tab shows another address or document.
+- **The reading shown is the tab's.** The SERP panel draws a reading only while its document and address are the
+  tab's (`serpIsCurrent`), and "Open in" stands beside such a reading only: until the next one is there the
+  panel says it is reading, and an answer to the last page's "Open in" says nothing beside the new search.
+
 ## SERP panel view model (`apps/desktop/src/renderer/__tests__/serp-view.test.ts`)
 - **Scenario: serp-params-labels** — the search parameters bar from `SearchParams`: engine label,
   query, country (`gl`), language (`hl`), device (`SERP_DEVICE_LABELS`) and page, a missing `gl` / `hl`
   "Not set"; the parameters of a `pending`, `ready` or `unreadable` state, none for `not-serp` or
   `disabled`.
-- **Scenario: serp-composition-segments** — one segment per type with results, in
-  `SERP_RESULT_TYPES` order, each with its count, its `SERP_OUTLINE_STYLES` colour and its place on a
-  0–100 bar (widths sum to 100); a summary sentence is the bar's text equivalent.
+- **Scenario: serp-search-context** — the head's lines: engine, device and page; the country and the
+  language, each "not set" in words when the URL has none, and one phrase when neither is set; the
+  location's label, or the user's own connection; the time of the reading, with its date on another day.
+- **Scenario: serp-reading-of-the-shown-page** — a state is current only for the tab's document and address
+  (a fragment, or a sign-in in the address, is no other page); the search "Open in" stands for.
+- **Scenario: serp-composition-segments** — one entry per type with results, in `SERP_RESULT_TYPES`
+  order, each with its count and its `SERP_OUTLINE_STYLES` colour; a summary sentence names the list. Of a cut
+  page the sentence, the sheet's footer and the note under the results say "N results read · partial": never "the first N", as a cap in one
+  block leaves out results above others that were read (50 of 120 products, then all 10 organic results).
+- **Scenario: serp-domain-switch** — the first four domains and how many more; all of them once
+  expanded; a picked domain past the fourth stays in the short list; a pick is only for its tab and
+  query, and one without an organic result in the reading keeps a button that says so ("among those read"
+  when organic results were cut).
 - **Scenario: domain-labels** — a domain as its labels, each but the last with its dot, joined the domain:
-  the ownership table puts a `<wbr>` between them, so it wraps at dots and hyphens, never inside a label
+  the domain switch puts a `<wbr>` between them, so it wraps at dots and hyphens, never inside a label
   (`design-tokens.feature.md`, The panels at 300px).
-- **Scenario: serp-ownership-rows** — one row per domain in main's order, with its count, its share as
-  a whole percent and its positions; the title names the page; `SERP_TRUNCATED_NOTE` when
-  `ownership.complete` is false.
-- **Scenario: serp-result-rows** — every result with its rank, its type label (organic results and ads
-  numbered by position), its title ("No title" when empty) and its domain (`null` without a link).
+- **Scenario: serp-ownership-rows** — one row per domain in main's order, with its count in words ("2 results"),
+  its share as a whole percent and its positions; the title names the page. When `ownership.complete` is false
+  the share, the count, the list's name and "no organic results" are all of what was read, beside
+  `SERP_TRUNCATED_NOTE`.
+- **Scenario: serp-owner-count** — over the domains, how many different ones own an organic result
+  (`ownership.domains`): "2 organic domains", "1 known organic domain" where a result's owner is not known, and
+  "among the results read" where organic results were cut. A picked domain kept as a button though the page has
+  none of its results is not counted; without one owner the line says so, as an empty list does.
+- **Scenario: serp-owners-not-known** — an organic result whose redirect could not be read keeps its link and has
+  no known owner ("Owner not known", never "No link"); the shares, the list's name and a picked domain's absence
+  are of the results whose owner is known, and a note counts the others.
+- **Scenario: panel-cases** (`serp-panel.test.ts`, `visibility-panel.test.ts`; `surface-parts.feature.md`, An answer
+  is of one page) — also `serp-busy-button-keeps-the-focus` and `serp-tools-stay-open-across-a-page`.
+- **Scenario: serp-result-rows** — every result with its rank, its type's name and colour, its own
+  position (organic results and ads; `null` for a feature), its title ("No title" when empty) and its
+  domain (`null` without a link, or when the link does not say whose it is: which of the two is said).
 - **Scenario: serp-intent-chip** — a `ready` answer is its label (`INTENT_LABEL_NAMES`), its definition
   and its confidence as a whole percent; `model-missing`, `downloading` and `unavailable` are their
   `INTENT_STATE_MESSAGES` (the first offers "Enable on-device intent"); `no-query` and `null` show no
@@ -105,6 +177,17 @@ named test.
   marks it), and per crawler the number of rows marked (`differences`, 0 for one that matches); with no
   agent chosen, or one the run doesn't hold (or the browser), it is the first crawler that differs, else
   the first crawler; a run without crawler rows has none.
+- **Scenario: probe-differences** — a finished run's crawlers in table order: those that differ with
+  their marked facts only, each the browser's text and the crawler's (the text fact is "4% alike", with
+  no browser value; redirects that read alike name the final addresses, else say they went through other
+  addresses); those that match; those still waited for; those stopped before their answer. A browser
+  request without a page says so; a run without crawlers has none.
+- **Scenario: probe-pages-not-compared** — `not-html`, `parse-failed` and cut answers with no fact that differs:
+  not the same, each with its reason; the summary counts them; a browser request without a page leaves nothing
+  compared.
+- **Scenario: probe-facts-of-what-was-read** — a cut page, an error page and an answer that could not be read:
+  what each cell says of a directive, a canonical and a word count, and of the text's likeness. A fact a row
+  names as `unread` is "not in the part read", and its crawler was compared in part: never "the same".
 - **Scenario: probe-table-cells** — a row's status, redirect hops, robots.txt verdict, noindex /
   nofollow, canonical, word count, size (with "cut") and text similarity as short text, the longer
   wording (`PROBE_OUTCOME_MESSAGES`, `PROBE_ROBOTS_VERDICT_LABELS`) as the cell's title; a row still
@@ -113,7 +196,8 @@ named test.
   (`redirects` for `redirects` or `finalUrl`); the browser's column never is; the count of agents that
   differ is in the summary.
 - **Scenario: probe-notes** — `PROBE_TRUNCATED_NOTE` when a diff compared cut content,
-  `PROBE_MODELLED_DIRECTIVES_NOTE` whenever there are rows, and the robots.txt files read with
+  `PROBE_MODELLED_DIRECTIVES_NOTE` whenever there are rows, and each robots.txt with
+  how its request ended (`ROBOTS_OUTCOME_LABELS`; "read" only for a file that came) and
   `PROBE_ROBOTS_SERVED_NOTE`.
 - **Scenario: probes-known-state** — the palette reads the last probes a panel saw for the tab; they
   are forgotten when the Visibility panel unmounts or moves to another tab, so a run that ended
@@ -166,6 +250,16 @@ it lands on is filed under that page's own search key).
   such a search is tracked by capturing it into a project.
 - **Keyboard.** Every field is a labelled `<select>`; Escape closes the editor and gives focus back
   to Edit search.
+- **What ends says so of what it was started on** (`focusFrom`): the projects' list, and Edit search after an
+  Apply, take the focus only from where it was at the start; an Apply that ends after its editor closed closes
+  nothing, and one that fails after other settings were chosen says nothing; "saved" names the project it was
+  saved to once another is chosen; a model that finishes downloading classifies the query asked last.
+- Projects that cannot be read are said, with **Retry**: never "Create a project first".
+
+### Tools (`apps/desktop/src/renderer/__tests__/serp-editor.test.ts`, `query-intent.test.ts`)
+- **Scenario: track-takes-the-focus-it-was-opened-with**, **track-says-which-project-it-saved-to**,
+  **track-says-when-projects-cannot-be-read**, **apply-leaves-what-was-done-since**,
+  **query-intent-enabled-asks-the-query-shown**: as above.
 
 ### View model (`apps/desktop/src/renderer/__tests__/serp-editor-view.test.ts`)
 - **Scenario: editor-fields-per-engine** — Google: domain, country, language, time, results per page
@@ -210,8 +304,12 @@ On a result page (a `pending`, `ready` or `unreadable` reading with search param
 shows an **Open in** row under the search tools, and the editor shows the same row: one button per
 `AI_SEARCH_DESTINATIONS` entry (Perplexity, ChatGPT, Google AI Mode), with `AI_DESTINATION_NOTE`
 stated beside it before any click. The palette offers the same, asking first with the note.
-- **The tab's own search.** A button or palette action calls `serp.openDestination` with the tab id and
-  the destination id only. Main reads the tab's SERP state, takes its `params.query`, builds the URL
+- **Scenario: open-in-keeps-focus** (`renderer/__tests__/open-in-ai.test.ts`) — while main answers, the buttons are
+  `aria-disabled` and guarded, never `disabled`, so the one pressed keeps focus and nothing is opened twice.
+- **The tab's own search, and the one the user saw.** A button or palette action calls `serp.openDestination`
+  with the destination id, the page (`page-ref.feature.md`) and the search the button or the question was
+  about, all from the reading on screen: `{ tabId, destination, documentSeq, url, engine, query }`. Main only
+  compares them with what the tab shows now, and refuses when any differs; none may be left out. Main reads the tab's SERP state, takes its `params.query`, builds the URL
   with `aiDestinationUrl` (the table's fixed `https:` origin and path, the query as one encoded value)
   and opens it with the browser controller's `openBackgroundTab(url, false)` (browse guards, tab cap,
   no render profile inherited). Nothing the renderer typed reaches the URL.
@@ -219,7 +317,8 @@ stated beside it before any click. The palette offers the same, asking first wit
   or panel mount calls `serp.openDestination`.
 - **Refusals** (`OPEN_DESTINATION_REFUSALS`): `no-search` for a tab showing no search (not a result
   page, reading off, an unreadable page without parameters, a URL that does not fit); `no-tab` when no
-  tab opened (the tab cap, no window, no opener wired). The status line says
+  tab opened (the tab cap, no window, no opener wired); `search-changed` when the tab shows another page or
+  another search than the user was shown. The status line says
   `OPEN_DESTINATION_REFUSAL_MESSAGES[reason]`, or that the destination opened in a background tab.
 - **Not a result page of frost's.** The destinations' pages are never read as SERPs: the bundled
   pack's `matchSerp` answers `null` for each URL (Google AI Mode's `udm=50` hits the pack's `reject`
@@ -232,6 +331,8 @@ stated beside it before any click. The palette offers the same, asking first wit
 - **Scenario: destination-uses-the-tabs-own-query** — the URL carries the tab's `params.query` (from a
   `pending`, `ready` or `unreadable` state); a tab that is not a SERP (`not-serp`, `disabled`, an
   unreadable page without parameters) is `no-search`, and the opener is never called.
+- **Scenario: destination-refuses-another-search** — with another search in the tab than the one passed in (another
+  engine, or a difference in case or spaces too) the answer is `search-changed`, and the opener is never called.
 - **Scenario: destination-opener-gets-only-table-urls** — the injected opener receives exactly
   `aiDestinationUrl(destination, query)` and nothing else, once per call.
 - **Scenario: ai-destinations-are-not-serps** — the bundled pack's `matchSerp` gives `null` for every
@@ -241,14 +342,15 @@ stated beside it before any click. The palette offers the same, asking first wit
 
 ### Router (`packages/ipc-contract/src/__tests__/serp-router.test.ts`)
 - **Scenario: open-destination-enforces-sender** — `serp.openDestination` refuses a foreign sender
-  before the service is touched, takes `{ tabId, destination }` strictly (no query, URL or host;
-  an unknown destination is refused), fails closed without the service and answers
-  `OpenDestinationAnswerSchema`.
+  before the service is touched, takes `{ tabId, destination, documentSeq, url, engine, query }` strictly, all required (no
+  host or URL to open; an empty query or an unknown destination is refused), answers `search-changed` when the
+  document or the address, each on its own, is another one, passes the engine and the query on to be compared, fails
+  closed without the service and answers `OpenDestinationAnswerSchema`.
 
 ### Command palette (`serp-palette.test.ts`)
 - **Scenario: serp-palette-ai-destinations** — one action per destination on a known result page
   (none on a page known not to be one, before the chrome has seen one, or without a tab), asking first
-  with `AI_DESTINATION_NOTE`; running it calls `openDestination(tabId, id)` only, and reports the
+  with `AI_DESTINATION_NOTE`; running it calls `openDestination({ page, engine, query }, id)`, with the search the question was about, and reports the
   answer (`openDestinationMessage`).
 
 ### End to end (`apps/desktop/e2e/rankings.e2e.ts`)
@@ -268,8 +370,13 @@ keypair, signs a pack for that host (version above the bundled one) and serves i
   neither the pack nor any probe; the pack is requested only by "Check for selector updates".
 - **Scenario: serp-pack-update-installs** — "Check for selector updates" installs the test pack (its
   version and source shown, the outcome message); a result page on the test host is then read.
-- **Scenario: serp-composition-and-ownership** — the composition bar and its counts, the ownership
-  table (domains, counts, shares, positions) and the results list for a synthetic page.
+- **Scenario: serp-composition-and-ownership** — the counts per type, the domain switch (domains,
+  counts, shares, positions) and the results in page order for a synthetic page. No domain is picked at
+  first; picking one lights its rows, its featured snippet too, and leaves the others one line each;
+  picking again clears it. At the default width, 300px, the window's minimum and a 544px chrome nothing
+  scrolls sideways and no domain, type or position is cut; long domains wrap at dots and hyphens.
+- **Scenario: serp-pick-not-found** — a domain picked on one page of a search is said to be not found in
+  the results read on a later page without it, with no row lit; another query starts without a pick.
 - **Scenario: serp-params-per-tab** — two tabs with different `gl` / `hl`; switching tabs updates the
   parameters bar.
 - **Scenario: serp-outlines-isolated** — the toggle draws the outlines in the SERP world; the page's
@@ -292,7 +399,9 @@ keypair, signs a pack for that host (version above the bundled one) and serves i
   only by the two checks of `serp-pack-update-installs`.
 - **Scenario: visibility-probes-per-agent** — on a loopback site whose robots.txt disallows GPTBot and
   which sends `X-Robots-Tag: googlebot: noindex` and a smaller page to one crawler, the disclosure is
-  shown before the run; "Run visibility probes" gives a chip per crawler in `PROBE_AGENTS` order, the
+  shown before the run; "Run visibility probes" lists the three that differ, each with its own facts (GPTBot's
+  robots.txt, Googlebot's noindex, ClaudeBot's size and words) and the four that match on one line, with the
+  whole disclosure above "Run again"; "All facts, one agent at a time" holds a chip per crawler in `PROBE_AGENTS` order, the
   three that differ (Googlebot, GPTBot, ClaudeBot) marked with their counts and the others not, and the
   table opens on Googlebot (the first that differs) beside the browser; choosing each chip shows its
   column, with GPTBot's robots.txt and Googlebot's noindex marked as differences, and the notes shown;
@@ -305,4 +414,5 @@ keypair, signs a pack for that host (version above the bundled one) and serves i
   chip, Space chooses it (`aria-pressed`, the caption and the column follow), and Chromium's
   accessibility tree holds a table of 3 column headers, 9 row headers and 18 cells.
 - **Scenario: visibility-probes-stop** — a run against slow answers shows Stop; Stop ends it
-  (`stopped`), keeping what was found (the chosen crawler's status says "Stopped").
+  (`stopped`), keeping what was found (the chosen crawler's status says "Stopped", and it is listed as
+  stopped, not as the same). Focus goes from Run to Stop and from Stop to the summary.

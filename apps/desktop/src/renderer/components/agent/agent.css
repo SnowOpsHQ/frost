@@ -421,9 +421,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  flex: none;
+  /* All of it shows while the thread has room to give (.agent-body); in a lower panel it scrolls. */
+  flex: 0 1 auto;
+  min-height: 0;
   padding: var(--space-3) var(--space-4) var(--space-4);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
   border-top: 1px solid var(--divider);
+}
+
+.agent-foot > *,
+.agent [data-slot='confirmation'] + .agent-foot {
+  flex: none;
 }
 
 .agent-foot[hidden] {
@@ -1707,7 +1717,7 @@
 }
 
 /* What isn't the request gives way to it (AgentApprovalCard.tsx says when), and is back once it is answered. */
-.agent [data-gives-way~='notice'] + .agent-foot .agent-chatgpt-notice,
+.agent [data-gives-way~='notice'] + .agent-foot :is(.agent-chatgpt-notice, .agent-banner),
 .agent [data-gives-way~='usage'] + .agent-foot .agent-chatgpt-inuse,
 .agent [data-gives-way~='foot'] + .agent-foot {
   display: none;

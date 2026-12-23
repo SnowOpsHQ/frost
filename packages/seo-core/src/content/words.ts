@@ -28,6 +28,7 @@ const DIGITS = /^[\p{N}.,]+$/u;
 /** Non-word segments that do not break a run: white space (no line break), hyphens and apostrophes. */
 const JOINER = /^[^\S\n]*(?:[-‐‑'’][^\S\n]*)?$/u;
 const LETTERS = /[\p{L}\p{N}]+/gu;
+const HAS_WORD = /[\p{L}\p{N}]/u;
 
 const segmenters = new Map<string, Intl.Segmenter | null>();
 
@@ -137,35 +138,49 @@ export function wordsOf(text: string, lang: string | null, stop: ReadonlySet<str
   return wordRuns(text, lang, stop).flat();
 }
 
-/**
- * The normalised words of `texts` (each a separate element: a heading, a URL path segment …) as
- * runs (`wordRuns`: a run never spans punctuation or two texts), at most `max` words in all.
- */
-export function fieldRuns(texts: string | readonly string[], lang: string | null, max: number = CONTENT_LIMITS.maxFieldWords): string[][] {
-  const out: string[][] = [];
-  let left = max;
-  // Text by text, so the texts after the cap is reached are never segmented.
-  for (const text of typeof texts === 'string' ? [texts] : texts) {
-    if (left <= 0) break;
-    for (const terms of cappedRuns(wordRuns(text, lang, null), left)) {
-      out.push(terms);
-      left -= terms.length;
-    }
-  }
-  return out;
+/** One element's text for a field. `cut`: it goes on, so the word it ends in may go on too. `runs`: its words, when they were read already. */
+export interface FieldText {
+  readonly text: string;
+  readonly cut?: boolean;
+  readonly runs?: readonly (readonly Word[])[];
 }
 
-/** `runs` as terms, at most `max` words in all (what `fieldRuns` makes of the runs of its texts). */
-export function cappedRuns(runs: readonly (readonly Word[])[], max: number = CONTENT_LIMITS.maxFieldWords): string[][] {
+/** What a word may still go on after: a letter, digit or mark of its own, or a sign that stands inside words (`don’t`, `3.5`). */
+const OPEN_WORD = /[\p{L}\p{N}\p{M}\p{Cf}_]['’.,:;·]?$/u;
+
+/** The words of `text` that were read to their end. */
+function wholeRuns({ text, cut, runs: read }: FieldText, lang: string | null): readonly (readonly Word[])[] {
+  const runs = read ?? wordRuns(text, lang, null);
+  const last = runs.at(-1);
+  return !cut || last === undefined || !OPEN_WORD.test(text) ? runs : [...runs.slice(0, -1), last.slice(0, -1)];
+}
+
+/**
+ * The normalised words of `texts` (each a separate element: a heading, a URL path segment …) as
+ * runs (`wordRuns`: a run never spans punctuation or two texts), at most `max` words in all; `more`:
+ * they have more than that.
+ */
+export function fieldWords(texts: readonly FieldText[], lang: string | null, max: number = CONTENT_LIMITS.maxFieldWords): { readonly runs: string[][]; readonly more: boolean } {
   const out: string[][] = [];
   let left = max;
-  for (const run of runs) {
-    if (left <= 0) return out;
-    const terms = run.slice(0, left).map((word) => word.term);
-    out.push(terms);
-    left -= terms.length;
+  for (const text of texts) {
+    // Text by text, so the texts after the cap is reached are never segmented.
+    if (left <= 0 && HAS_WORD.test(text.text)) return { runs: out, more: true };
+    for (const run of left <= 0 ? [] : wholeRuns(text, lang)) {
+      if (run.length > left) {
+        if (left > 0) out.push(run.slice(0, left).map((word) => word.term));
+        return { runs: out, more: true };
+      }
+      if (run.length > 0) out.push(run.map((word) => word.term));
+      left -= run.length;
+    }
   }
-  return out;
+  return { runs: out, more: false };
+}
+
+/** The runs of `fieldWords` of whole texts. */
+export function fieldRuns(texts: string | readonly string[], lang: string | null, max?: number): string[][] {
+  return fieldWords((typeof texts === 'string' ? [texts] : texts).map((text) => ({ text })), lang, max).runs;
 }
 
 /** The sentences of `text` (segmented for `lang`): `Intl.Segmenter` sentence segments; without it, lines. */

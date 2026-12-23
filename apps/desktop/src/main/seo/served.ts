@@ -152,7 +152,7 @@ export function createServedHtml(options: ServedHtmlOptions): ServedHtml {
     // Redirected elsewhere (a login page, another locale): not the page that was rendered.
     if (pageKey(finalUrl) !== url) return only(unavailable('redirected', fetched.status, cutUrl(finalUrl)));
     const contentType = fetched.headers['content-type'] ?? null;
-    const parsed = await options.parse({ url: finalUrl, contentType, body: fetched.body, scriptingEnabled: scripting }).catch((): ServedParseResult => ({ ok: false, reason: 'parse-failed' }));
+    const parsed = await options.parse({ url: finalUrl, contentType, body: fetched.body, truncated: fetched.truncated, scriptingEnabled: scripting }).catch((): ServedParseResult => ({ ok: false, reason: 'parse-failed' }));
     if (!parsed.ok) return only(unavailable(parsed.reason, fetched.status, cutUrl(finalUrl)));
     // The worker's decoded text, checked: anything but a capped string is not kept.
     const text = ServedSourceTextSchema.safeParse(parsed.sourceText);

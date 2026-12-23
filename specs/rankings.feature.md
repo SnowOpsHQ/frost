@@ -348,7 +348,7 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
     differ (`example.com` fell while `shop.example.com` rose): then the site's row says
     `RANK_VIEW_TEXT.siteDomainRole` ("Your domain with its subdomains") instead of "Your site".
     (`compare-owner-row-is-not-the-exact-site`)
-  - A page frost could not read, or read only the first results of, is said first
+  - A page frost could not read, or read only in part, is said first
     (`compareGaps`, `compare-gap`: which side, and what that leaves unknown). A domain missing there reads
     "Unreadable" or "Unknown" on that side, its movement "Not known" (no New or Gone); "No organic results
     on either page" is said only of two pages whose organic results were read whole and that had none

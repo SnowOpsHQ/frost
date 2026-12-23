@@ -355,7 +355,14 @@ describe('security rules', () => {
     // Two policies are both enforced: one that blocks inline scripts is enough.
     passes('csp-unsafe-inline', withOnly(header('content-security-policy', "script-src 'unsafe-inline'"), header('content-security-policy', "script-src 'self'")));
     // From a meta policy too (headers unknown).
-    fails('csp-unsafe-inline', headersUnknown({ security: cleanSecurity({ metaCsp: ["default-src 'self' 'unsafe-inline'"] }) }));
+    fails('csp-unsafe-inline', page({ response: okResponse({ headers: [] }), security: cleanSecurity({ metaCsp: ["default-src 'self' 'unsafe-inline'"] }) }));
+    // Every policy has to allow them: one in the headers, not known here, may not (`seo-rules.feature.md`, What was read).
+    passes('csp-unsafe-inline', headersUnknown({ security: cleanSecurity({ metaCsp: ["default-src 'self' 'unsafe-inline'"] }) }));
+    // Nor is it known whether one upgrades what the page asks for over http.
+    const http = cleanSecurity({ insecureResources: [{ kind: 'script', url: 'http://cdn.example/a.js', tag: 'script' }], insecureResourceTotal: 1 });
+    fails('mixed-content-active', page({ security: http }));
+    passes('mixed-content-active', headersUnknown({ security: http }));
+    expect(analyseSecurity(headersUnknown({ security: http })).mixed.upgradeUnknown).toBe(true);
     passes('csp-unsafe-inline', cleanSnapshot());
   });
 
@@ -385,7 +392,8 @@ describe('security rules', () => {
     // A meta tag sets it too; with headers unknown and no meta, nothing is known.
     passes('referrer-policy-missing', page({ ...withSecurityHeader('referrer-policy', null), security: cleanSecurity({ metaReferrer: 'origin' }) }));
     passes('referrer-policy-missing', headersUnknown());
-    fails('referrer-policy-missing', headersUnknown({ security: cleanSecurity({ metaReferrer: 'bogus' }) }));
+    // A header frost does not know may set one, whatever the meta tag says.
+    passes('referrer-policy-missing', headersUnknown({ security: cleanSecurity({ metaReferrer: 'bogus' }) }));
     passes('referrer-policy-missing', cleanSnapshot());
   });
 
@@ -457,17 +465,25 @@ describe('accessibility rules', () => {
 
 describe('security report', () => {
   test('security-verdicts', () => {
-    expect(securityVerdict({ https: true, loopback: false }, [])).toBe('secure');
-    expect(securityVerdict({ https: true, loopback: false }, ['info', 'info'])).toBe('secure');
-    expect(securityVerdict({ https: true, loopback: false }, ['warning', 'info'])).toBe('attention');
-    expect(securityVerdict({ https: true, loopback: false }, ['error', 'warning'])).toBe('insecure');
-    expect(securityVerdict({ https: false, loopback: true }, ['info'])).toBe('local');
+    expect(securityVerdict({ https: true, loopback: false, mixed: { upgradeUnknown: false } }, [])).toBe('secure');
+    expect(securityVerdict({ https: true, loopback: false, mixed: { upgradeUnknown: false } }, ['info', 'info'])).toBe('secure');
+    expect(securityVerdict({ https: true, loopback: false, mixed: { upgradeUnknown: false } }, ['warning', 'info'])).toBe('attention');
+    expect(securityVerdict({ https: true, loopback: false, mixed: { upgradeUnknown: false } }, ['error', 'warning'])).toBe('insecure');
+    expect(securityVerdict({ https: false, loopback: true, mixed: { upgradeUnknown: false } }, ['info'])).toBe('local');
     // Local only while nothing above info fails.
-    expect(securityVerdict({ https: false, loopback: true }, ['warning'])).toBe('attention');
+    expect(securityVerdict({ https: false, loopback: true, mixed: { upgradeUnknown: false } }, ['warning'])).toBe('attention');
     expect(runAudit(page({ url: 'http://127.0.0.1:8080/', response: okResponse({ url: 'http://127.0.0.1:8080/', headers: [header('referrer-policy', 'unsafe-url')] }) })).compliance.security.verdict).toBe('attention');
     expect(runAudit(cleanSnapshot()).compliance.security.verdict).toBe('secure');
     expect(runAudit(page({ url: 'http://example.com/' })).compliance.security.verdict).toBe('insecure');
     expect(runAudit(withResources(resource('image', 'http://a.example/i.png'))).compliance.security.verdict).toBe('attention');
+    // Resources over http whose upgrade is not known: neither secure nor failing, whatever kind they are.
+    for (const kind of ['script', 'image'] as const) {
+      const http = cleanSecurity({ insecureResources: [{ kind, url: 'http://cdn.example/a', tag: kind }], insecureResourceTotal: 1 });
+      expect(runAudit(headersUnknown({ security: http })).compliance.security.verdict, kind).toBe('unknown');
+    }
+    expect(runAudit(headersUnknown({ security: cleanSecurity() })).compliance.security.verdict).toBe('secure');
+    // What was proven stands over it.
+    expect(securityVerdict({ https: true, loopback: false, mixed: { upgradeUnknown: true } }, ['warning'])).toBe('attention');
     // Only security rules decide it (an SEO error elsewhere does not).
     expect(runAudit(page({ titles: [], titleTotal: 0 })).compliance.security.verdict).toBe('secure');
   });

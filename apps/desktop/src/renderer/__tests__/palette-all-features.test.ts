@@ -4,9 +4,12 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
+import { PALETTE_DESCRIPTION_MAX_CHARS } from '@app/specs/command-palette.spec';
 import { browserPolishPaletteSources } from '../browser-polish-palette';
 import { checksPaletteSources } from '../checks-palette';
 import { contentPaletteSources } from '../content-palette';
+import { agentPaletteSources } from '../agent-palette';
+import { settingsPaletteSources } from '../settings-palette';
 import { devtoolsPaletteSources } from '../devtools-palette';
 import { gscInspectPaletteSources, gscPaletteSources } from '../gsc-palette';
 import { javascriptPaletteSources } from '../javascript-palette';
@@ -37,26 +40,29 @@ function tab(changes: Partial<TabState> = {}): TabState {
 /** Every feature's palette sources, as the chrome registers them (with inert fakes for their procedures). */
 function everySource(): PaletteSource[] {
   const yes = vi.fn(async () => true);
+  const started = vi.fn(async () => 'started' as const);
   return [
     ...builtinPaletteSources(new Proxy({}, { get: () => vi.fn(async () => true) }) as PaletteApi),
     ...renderProfilePaletteSources({ setRenderProfile: yes, clearRenderProfile: yes }),
     ...contentPaletteSources({ copySnippetHtml: yes, clearAllNotes: yes }),
-    ...javascriptPaletteSources({ refetchServed: yes }),
+    ...javascriptPaletteSources({ refetchServed: started }),
     ...devtoolsPaletteSources(() => undefined),
     ...browserPolishPaletteSources({ openFind: yes, reopenClosedTab: vi.fn(async () => 1), showHistory: yes, setSearchEngine: yes }),
-    ...checksPaletteSources({ checkLinks: yes, checkSitemaps: yes, checkHreflang: yes, stop: yes, known: () => undefined }),
+    ...checksPaletteSources({ checkLinks: started, checkSitemaps: started, checkHreflang: started, stop: yes, known: () => undefined }),
     ...updatePaletteSources({ check: vi.fn(async () => null), setChecks: vi.fn(async () => null), known: () => undefined }),
-    ...serpPaletteSources({ setOutlines: yes, checkPackUpdate: vi.fn(async () => 'not-newer' as const), enableIntent: vi.fn(async () => 'ready' as const), refreshIntent: yes, runProbes: yes, stopProbes: yes, openEditor: vi.fn(), openDestination: vi.fn(async () => null), knownSerp: () => undefined, knownProbes: () => undefined, knownIntent: () => undefined }),
+    ...serpPaletteSources({ setOutlines: yes, checkPackUpdate: vi.fn(async () => 'not-newer' as const), enableIntent: vi.fn(async () => 'ready' as const), refreshIntent: yes, runProbes: started, stopProbes: yes, openEditor: vi.fn(), openDestination: vi.fn(async () => null), knownSerp: () => undefined, knownProbes: () => undefined, knownIntent: () => undefined }),
     ...changesPaletteSources({ capture: vi.fn(async () => null), screenshot: vi.fn(async () => null) }),
     // With "Check rankings now" (`rankCheckAvailable` injected), so its id is checked against every other too.
     ...projectsPaletteSources({ open: vi.fn(), lastProject: () => 'x', startRun: vi.fn(async () => null) }, { rankCheckAvailable: true }),
     ...retentionPaletteSources({ open: vi.fn(), lastProject: () => 'x', purgeNow: vi.fn(async () => null), compact: vi.fn(async () => null) }),
     ...inspectorPaletteSources({ pick: vi.fn(async () => null) }),
     ...gscPaletteSources({ scope: () => 'page', setScope: vi.fn(), filtered: () => true, clearFilters: vi.fn() }),
-    ...gscInspectPaletteSources({ status: () => null, inspect: vi.fn() }),
+    ...gscInspectPaletteSources({ status: () => null, inspect: vi.fn(async () => null) }),
     ...aiReadinessPaletteSources(),
-    ...aiChecksPaletteSources({ checkNow: yes, openSettings: vi.fn() }),
+    ...aiChecksPaletteSources({ checkNow: started, openSettings: vi.fn() }),
     ...exportPaletteSources({ copySeoCsv: vi.fn(async () => 1) }),
+    ...agentPaletteSources(vi.fn(), () => ({ running: false, skills: [{ id: 'skill', name: 'Skill', description: 'x', pageNote: 'Sends this page’s address.', builtin: true, enabled: true }] })),
+    ...settingsPaletteSources({ openSettings: vi.fn(), accountStatus: () => 'signed-out', gscConfigured: () => true }),
     ...helpPaletteSources({ openSheet: vi.fn(), openLink: vi.fn(async () => 'opened' as const) }),
     // Phase 12 Task 7 (site-crawl.feature.md, Entry points): "Crawl this site…" and "Show site crawl".
     ...crawlPaletteSources({ open: vi.fn() }),
@@ -96,5 +102,45 @@ describe('palette actions of every feature', () => {
     expect(labels).toContain('Show site crawl');
     // Phase 12 Task 9: the AI answers view's commands.
     expect(labels).toEqual(expect.arrayContaining(['Ask AI engines…', 'Show AI answers']));
+  });
+
+  test('palette-descriptions-stay-within-the-code', () => {
+    const active = tab();
+    const ctx: PaletteContext = { state: { version: 1, tabs: [active], activeTabId: active.id } as unknown as BrowserState, tab: active, audit: READY, sidebarOpen: true, chrome: { openPanel: vi.fn(), setSidebarOpen: vi.fn() } };
+    const every = everySource().flatMap((source) => (typeof source === 'function' ? source(ctx) : [source]));
+    const text = (id: string) => {
+      const { description } = every.find((action) => action.id === id)!;
+      return typeof description === 'function' ? description(ctx) : description;
+    };
+    // `clearRenderProfile` leaves the tab's overrides on; a tab's own profile wins over a pin.
+    expect(text('render.reset')).toMatch(/CSS, cookies and location settings stay\.$/);
+    // It reloads a page that loaded under the profile (`render-profile.ts`, `clear`); the chrome can't tell which one did.
+    expect(text('render.reset')).toMatch(/A page loaded with them reloads, so text you typed may be lost\./);
+    // Every command that loads the page again, leaves it or closes it says what can go with it.
+    for (const id of ['render.reset', 'page.reload', 'page.hard-reload', 'page.back', 'page.forward', 'tab.close']) expect(text(id), id).toMatch(/text you typed.* may be lost/i);
+    // Setting a profile reloads nothing by itself.
+    expect(text('render.quick.no-javascript')).toMatch(/A page already open may need a reload\.$/);
+    expect(text('render.pin')).toMatch(/tabs that have no render profile of their own/);
+    // A stored answer for the same page is shown without a request (`aiChecks.checkNow`).
+    expect(text('ai-checks.check-page')).toMatch(/unless it already has an answer for the page as it is/);
+    // frost knows the proxy, not where it is; tabs of the same location share their storage.
+    const [location] = every.filter((action) => action.id.startsWith('location.new-tab.')).map((action) => text(action.id));
+    expect(location).toBe('Opens an empty tab that loads pages through this location’s proxy, apart from your ordinary tabs.');
+  });
+
+  test('palette-every-command-says-what-it-does', () => {
+    const active = tab();
+    const ctx: PaletteContext = { state: { version: 1, tabs: [active], activeTabId: active.id } as unknown as BrowserState, tab: active, audit: READY, sidebarOpen: true, chrome: { openPanel: vi.fn(), setSidebarOpen: vi.fn() } };
+    // Every action any source offers, whether or not this state makes it available.
+    const every = everySource().flatMap((source) => (typeof source === 'function' ? source(ctx) : [source]));
+    expect(every.length).toBeGreaterThan(90);
+    for (const action of every) {
+      const text = typeof action.description === 'function' ? action.description(ctx) : action.description;
+      expect(text, action.id).toMatch(/^\S.*\.$/);
+      expect(text.length, action.id).toBeLessThanOrEqual(PALETTE_DESCRIPTION_MAX_CHARS);
+      expect(text, action.id).not.toBe(action.label);
+      // True on every platform: no key or system is named (the shortcut row does that, per platform).
+      expect(text, action.id).not.toMatch(/\b(Ctrl|Cmd|Command key|macOS|Windows|Linux|Finder|Explorer)\b/);
+    }
   });
 });

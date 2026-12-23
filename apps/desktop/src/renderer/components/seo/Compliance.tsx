@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import type { A11yImpactGroup, AccessibilityReport, SecurityReport, SeoAudit } from '@app/seo-core';
+import { type ReactNode } from 'react';
+import { auditCoverage, type A11yImpactGroup, type AccessibilityReport, type SecurityReport, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   A11Y_IMPACT_LABELS,
@@ -23,6 +23,7 @@ import { Issue } from './Overview';
 import { Flash, useFlash } from './actions';
 import { A11yArt, AccessibilityIcon, ElementIcon, HeadersIcon, LocalHostIcon, MixedContentIcon, PlayIcon, ShieldCheckIcon, ShieldOffIcon, ShieldWarnIcon, StopwatchIcon } from './compliance-icons';
 import { PageText } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Compliance (acceptance `seo-compliance.feature.md`, Panel): the page's security (a verdict card,
 // the ranked security issues, the security headers as text, the mixed content list) and its
@@ -30,7 +31,7 @@ import { PageText } from './parts';
 // expandable to its elements). Every page- or server-derived value is React text (`PageText`); help
 // URLs open only through "Open in new tab" (`browser.openBackgroundTab`, http(s) only).
 
-const VERDICT_ICON: Readonly<Record<SecurityVerdict, typeof ShieldCheckIcon>> = { secure: ShieldCheckIcon, attention: ShieldWarnIcon, insecure: ShieldOffIcon, local: LocalHostIcon };
+const VERDICT_ICON: Readonly<Record<SecurityVerdict, typeof ShieldCheckIcon>> = { secure: ShieldCheckIcon, attention: ShieldWarnIcon, insecure: ShieldOffIcon, unknown: ShieldWarnIcon, local: LocalHostIcon };
 
 function Card({ title, icon, aside, children, testId }: { readonly title: string; readonly icon: ReactNode; readonly aside?: ReactNode; readonly children: ReactNode; readonly testId?: string }) {
   return (
@@ -59,7 +60,7 @@ function Pill({ tone, children, testId }: { readonly tone: Tone; readonly childr
 
 // ---- Security ------------------------------------------------------------------------------------
 
-function SecurityVerdictCard({ security, status }: { readonly status: A11yView; readonly security: SecurityReport }) {
+function SecurityVerdictCard({ security, status, whole }: { readonly whole: boolean; readonly status: A11yView; readonly security: SecurityReport }) {
   const Icon = VERDICT_ICON[security.verdict];
   return (
     <section className="seo-verdict seo-sec-verdict" data-testid="seo-security-verdict" data-verdict={security.verdict}>
@@ -74,7 +75,7 @@ function SecurityVerdictCard({ security, status }: { readonly status: A11yView; 
           </span>
         </span>
       </div>
-      <p className="seo-verdict-summary">{securitySummary(security)}</p>
+      <p className="seo-verdict-summary">{securitySummary(security, whole)}</p>
       <p className="seo-note">Accessibility · {a11ySummary(status)}</p>
       <ul className="seo-signals" aria-label="Security signals">
         {securitySignals(security).map((signal) => (
@@ -100,7 +101,7 @@ const headerRules: Record<string, string> = {
   'referrer-policy-unsafe': 'referrer-policy',
 };
 
-function SecurityFindings({ audit, security }: { readonly audit: SeoAudit; readonly security: SecurityReport }) {
+function SecurityFindings({ audit, security, whole }: { readonly whole: boolean; readonly audit: SeoAudit; readonly security: SecurityReport }) {
   const findings = audit.findings.filter((f) => f.category === 'security');
   const fixes = findings.filter((f) => f.severity !== 'info');
   const advisory = findings.filter((f) => f.severity === 'info');
@@ -128,13 +129,13 @@ function SecurityFindings({ audit, security }: { readonly audit: SeoAudit; reado
   );
   return (
     <section className="seo-issues security-findings" data-testid="seo-security-issues">
-      <h3 className="seo-section-title">{fixes.length ? `${fixes.length} to fix` : 'No security errors or warnings'}</h3>
+      <h3 className="seo-section-title">{fixes.length ? `${fixes.length} to fix` : whole ? 'No security errors or warnings' : 'No security errors or warnings in what frost read'}</h3>
       {rows(fixes)}
       {advisory.length > 0 && (
-        <details className="sheet-details">
+        <KeptDetails id="security-advisory" className="sheet-details">
           <summary>Advisory items · {advisory.length}</summary>
           {rows(advisory)}
-        </details>
+        </KeptDetails>
       )}
     </section>
   );
@@ -175,12 +176,12 @@ function HeadersCard({ security }: { readonly security: SecurityReport }) {
   );
 }
 
-function ResourceList({ resources, active = false, upgraded = false }: { readonly resources: readonly InsecureResource[]; readonly active?: boolean; readonly upgraded?: boolean }) {
+function ResourceList({ resources, active = false, upgraded = false, unknown = false }: { readonly resources: readonly InsecureResource[]; readonly active?: boolean; readonly upgraded?: boolean; readonly unknown?: boolean }) {
   return (
     <ul className="seo-mixed-list">
       {resources.map((resource, index) => (
         <li key={index} className="seo-mixed-row" data-testid="seo-mixed-row" data-kind={resource.kind} data-active={active} data-upgraded={upgraded}>
-          <span className="seo-flag-chip" data-tone={upgraded ? 'muted' : active ? 'error' : 'warn'}>
+          <span className="seo-flag-chip" data-tone={upgraded || unknown ? 'muted' : active ? 'error' : 'warn'}>
             {INSECURE_RESOURCE_LABELS[resource.kind]}
           </span>
           <PageText value={resource.url} className="seo-mono" testId="seo-mixed-url" />
@@ -209,18 +210,24 @@ function MixedCard({ security }: { readonly security: SecurityReport }) {
           {mixed.total > mixed.upgraded.length ? <p className="seo-note">and {formatCount(mixed.total - mixed.upgraded.length)} more.</p> : null}
         </>
       ) : listed === 0 ? (
-        <p className="seo-empty-line seo-index-empty seo-all-clear-line" data-testid="seo-mixed-none">
-          Every subresource the page asks for is https.
+        <p className={mixed.truncated ? 'seo-empty-line seo-index-empty' : 'seo-empty-line seo-index-empty seo-all-clear-line'} data-testid="seo-mixed-none">
+          {mixed.truncated ? 'Every subresource frost read is https. The page has more than it reads.' : 'Every subresource the page asks for is https.'}
         </p>
       ) : (
         <>
-          {mixed.active.length > 0 ? (
+          {mixed.upgradeUnknown ? (
+            <>
+              <p className="seo-row-label seo-index-sub">What browsers do with these is not known</p>
+              <ResourceList resources={[...mixed.active, ...mixed.passive]} unknown />
+            </>
+          ) : null}
+          {!mixed.upgradeUnknown && mixed.active.length > 0 ? (
             <>
               <p className="seo-row-label seo-index-sub">Blocked by browsers (scripts, styles, frames)</p>
               <ResourceList resources={mixed.active} active />
             </>
           ) : null}
-          {mixed.passive.length > 0 ? (
+          {!mixed.upgradeUnknown && mixed.passive.length > 0 ? (
             <>
               <p className="seo-row-label seo-index-sub">Upgraded or blocked (images, media)</p>
               <ResourceList resources={mixed.passive} />
@@ -259,7 +266,7 @@ function RunProgress({ startedAt }: { readonly startedAt: number }) {
 }
 
 function NodeList({ rule }: { readonly rule: A11yViolation }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKept(`a11y-nodes:${rule.id}`, false);
   const { shown, hidden, beyond } = nodesShown(rule.nodes.length, rule.nodeTotal, all);
   return (
     <>
@@ -289,7 +296,7 @@ function NodeList({ rule }: { readonly rule: A11yViolation }) {
 }
 
 function RuleRow({ rule, flash }: { readonly rule: A11yViolation; readonly flash: (message: string) => void }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`a11y-rule:${rule.id}`, false);
   const bodyId = `seo-a11y-rule-${rule.id}`;
   const openable = rule.helpUrl !== '' && openableUrl(rule.helpUrl);
   return (
@@ -448,15 +455,16 @@ export function AccessibilityCard({ tab, run, report, flash }: { readonly tab: T
 export function Compliance({ audit, tab, run }: { readonly audit: SeoAudit; readonly tab: TabState; readonly run: AccessibilityRunState }) {
   const [message, flash] = useFlash();
   const { security, accessibility } = audit.compliance;
+  const whole = auditCoverage(audit).areas.security.read === 'full';
   return (
     <div className="seo-index seo-compliance" data-testid="seo-compliance">
-      <SecurityVerdictCard security={security} status={a11yView(run, accessibility)} />
-      <SecurityFindings audit={audit} security={security} />
+      <SecurityVerdictCard security={security} status={a11yView(run, accessibility)} whole={whole} />
+      <SecurityFindings audit={audit} security={security} whole={whole} />
       <AccessibilityCard tab={tab} run={run} report={accessibility} flash={flash} />
-      <details className="sheet-details">
+      <KeptDetails id="security-headers" className="sheet-details">
         <summary>Raw security headers · {security.headers.length}</summary>
         <HeadersCard security={security} />
-      </details>
+      </KeptDetails>
       <MixedCard security={security} />
       <Flash message={message} testId="seo-compliance-flash" />
     </div>

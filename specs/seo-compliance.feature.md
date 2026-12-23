@@ -29,6 +29,11 @@ Each line maps to one named test.
 - **Unknown is not a failure.** Without the document's headers (a back/forward cache page, an
   in-page URL, nothing recorded) every header rule passes and the header table says "Unknown"; a
   meta CSP or referrer tag still counts.
+- **Undecided** (`SecurityFacts.undecided`). A header whose answer is not known, because the headers were not read
+  or the value that decides was cut or left out, fails no rule, and its row says "unknown" with why, never
+  "good". The value that decides: the first Strict-Transport-Security and X-Content-Type-Options, the last
+  Referrer-Policy that names one, every Content-Security-Policy. A page's own meta policy that forbids inline
+  scripts is an answer without the headers; one that allows them is not, as a header may be stricter.
 - **Loopback pages are local, not insecure.** `https-missing` skips `localhost`, `*.localhost`,
   `127.0.0.0/8` and `[::1]` (secure contexts to browsers); the verdict is "Local page".
 - **axe-core runs on request, in its own isolated world** (`A11Y_WORLD_ID`, review focus
@@ -83,7 +88,7 @@ Each line maps to one named test.
   - "Local page" only when nothing above info fails; a warning on a loopback page is "Needs attention".
   - The extractor keeps the last *valid* `<meta name="referrer">` (`META_REFERRER_VALUES`).
   - axe's summaries and descriptions are bidi-isolated text.
-- **Panel.** A verdict card (Secure / Needs attention / Not secure / Local page, with HTTPS, mixed
+- **Panel.** A verdict card (Secure / Needs attention / Not secure / Unknown / Local page, with HTTPS, mixed
   content and HSTS signals), the ranked security issues, the security header table (present / weak /
   missing / unknown / not applicable, the values as text and frost's reading of them), the mixed
   content list, then the accessibility card: the run button, progress against the time cap (the
@@ -104,6 +109,8 @@ Each line maps to one named test.
 - frame-ancestors with `*`, a bare scheme or a wildcard host does not protect; `'none'`, `'self'` and hosts do, and so does an empty source list (`frame-ancestors;`: CSP3 matches nothing against it, as `'none'`); a policy without frame-ancestors sets nothing → `frame-ancestors-open-sources`
 - `script-src-elem` decides inline scripts before `script-src` and `default-src` → `csp-script-src-elem-precedence`
 - A cut CSP header leaves inline scripts, frame-ancestors and upgrade-insecure-requests unknown: no rule fails for them → `csp-cut-is-unknown`
+- What the page asks for over http, when a policy that may upgrade it was not read whole (`upgradeUnknown`), has one neutral verdict everywhere: the card says "Unknown" (a warning elsewhere still says "Needs attention"), its summary and the list that what browsers do with it is not known, all kinds in one list with no "Blocked by browsers" → `security-verdicts`, `compliance-panel-of-an-upgrade-not-known` (`coverage-surfaces.test.ts`)
+- With the headers not read at all the page's own meta policy still says what it forbids, not what is allowed or left un-upgraded: a header may be stricter. `csp-unsafe-inline` and mixed content report nothing → `csp-unsafe-inline`
 
 ## Headers
 - HSTS parses max-age (quoted too), includeSubDomains, preload; duplicates or a bad max-age make it ignored → `hsts-parser`
@@ -123,8 +130,8 @@ Each line maps to one named test.
 ## Accessibility scoring and report
 - Not run: not scored; moderate/minor never scored; critical and serious one warning each; another URL's answer is not run; an invalid one is shown as such and not scored → `a11y-only-scored-once-run`
 - Groups by impact, worst first, rules by elements affected → `a11y-report-groups-by-impact`
-- Verdicts: secure / attention / insecure / local from the security rules' severities; local only when nothing above info fails → `security-verdicts`
-- Header rows: good / weak / missing / unknown / not applicable, meta tags, notes; X-Frame-Options is not weak when frame-ancestors protects; a cut CSP says so → `security-header-rows`
+- Verdicts: secure / attention / insecure / unknown / local from the security rules' severities; local only when nothing above info fails → `security-verdicts`
+- Header rows: good / weak / missing / unknown / not applicable, meta tags, notes; X-Frame-Options is not weak when frame-ancestors protects; a cut CSP says so; an undecided one is unknown, also with a meta policy that allows inline scripts → `security-header-rows`
 
 ## Extraction (`apps/desktop/src/main/seo/__tests__/security-extract.test.ts`)
 - http subresources of an https page by kind, deduplicated, links and canonicals ignored, loopback hosts skipped → `security-read-finds-http-subresources`

@@ -13,18 +13,20 @@ import {
   COMING_SOON_LABEL,
   MORE_PANELS_LABEL,
   PAGE_MIN_WIDTH,
+  RAIL_TOGGLE_LABELS,
   RAIL_TOOLTIP_DELAY_MS,
   SEO_PANELS,
   SEO_UNAVAILABLE_MESSAGES,
   SIDEBAR_PANEL_WIDTH,
   SIDEBAR_PANEL_WIDTH_RANGE,
   SIDEBAR_PINS_STORAGE_KEY,
+  SIDEBAR_RAIL_NAMED_WIDTH,
   SIDEBAR_RAIL_WIDTH,
   SIDEBAR_RESIZE_LABEL,
   SIDEBAR_TOGGLE_MENU_ID,
   SIDEBAR_WIDTH_STORAGE_KEY,
 } from '@app/specs/seo-sidebar.spec';
-import { PAGE_SHEET_INSET, WORKSPACE_GAP, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
+import { NARROW_WINDOW, PAGE_SHEET_INSET, WORKSPACE_GAP, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 
@@ -253,7 +255,11 @@ test('bad-page-shows-issues', async () => {
 
   // An issue expands to why it matters, how to fix it, and the offending values.
   const missingAlt = page.locator('[data-testid="seo-issue"][data-rule-id="images-missing-alt"]');
+  // The worst one starts open; another takes its place.
+  await expect(page.locator('[data-testid="seo-issue"][data-open="true"]')).toHaveAttribute('data-rule-id', 'title-missing');
   await missingAlt.getByTestId('seo-issue-toggle').click();
+  await expect(page.locator('[data-testid="seo-issue"][data-open="true"]')).toHaveAttribute('data-rule-id', 'images-missing-alt');
+  await missingAlt.locator('summary').click();
   await expect(missingAlt.getByTestId('seo-issue-why')).toContainText('screen readers');
   await expect(missingAlt.getByTestId('seo-issue-fix')).toContainText('alt=""');
   await expect(missingAlt.getByTestId('seo-issue-samples')).toContainText(`${site.origin}/a.png`);
@@ -280,7 +286,13 @@ test('hostile-page-snapshot-is-bounded', async () => {
   await expect(page.getByTestId('seo-links-total')).toHaveText(`First ${SNAPSHOT_LIMITS.maxLinks.toLocaleString('en-US')} of ${HOSTILE_LINKS.toLocaleString('en-US')} links analysed.`);
   await expect(page.getByTestId('seo-fact-title-length-count')).toHaveText(TEN_MB.toLocaleString('en-US'));
   await expect(page.getByTestId('seo-fact-title-length')).toHaveAttribute('data-indicator', 'long');
-  expect((await page.getByTestId('seo-fact-title-value').textContent())!.length).toBeLessThanOrEqual(SNAPSHOT_LIMITS.maxTextChars);
+  // The page's own words, without frost's hidden "Not shown: " at the mobile cut and the ellipsis that ends them.
+  const titleShown = await page.getByTestId('seo-fact-title-value').evaluate((el) => {
+    const copy = el.cloneNode(true) as HTMLElement;
+    for (const hidden of copy.querySelectorAll('.visually-hidden')) hidden.remove();
+    return copy.textContent!;
+  });
+  expect(titleShown.replace(/…$/, '').length).toBeLessThanOrEqual(SNAPSHOT_LIMITS.maxTextChars);
   expect(Number(await page.getByTestId('seo-duration').getAttribute('data-ms'))).toBeLessThan(EXTRACT_TIMEOUT_MS);
   expect(elapsed).toBeLessThan(30_000);
   const ids = await issueIds();
@@ -332,7 +344,7 @@ test('noindex-page-is-not-indexable', async () => {
   await expect(page.getByTestId('seo-band')).toHaveText(NOT_INDEXABLE_LABEL);
   await expect(page.getByTestId('seo-not-indexable')).toContainText('googlebot');
   const noindex = page.locator('[data-testid="seo-issue"][data-rule-id="robots-noindex"]');
-  await noindex.getByTestId('seo-issue-toggle').click();
+  if ((await noindex.getAttribute('data-open')) !== 'true') await noindex.getByTestId('seo-issue-toggle').click();
   await expect(noindex.getByTestId('seo-issue-facts')).toContainText('Meta robots (googlebot)');
 });
 
@@ -348,7 +360,7 @@ test('page-text-is-inert-in-sidebar', async () => {
   expect(ids).toContain('links-javascript-href');
   for (const id of ids) {
     const row = page.locator(`[data-rule-id="${id}"]`);
-    await row.getByTestId('seo-issue-toggle').click();
+    if ((await row.getAttribute('data-open')) !== 'true') await row.getByTestId('seo-issue-toggle').click();
     await expect(page.getByTestId('seo-issue-details')).toHaveCount(1);
     await row.locator('summary').click();
     await expect(row.getByTestId('seo-issue-why')).toBeVisible();
@@ -373,6 +385,8 @@ test('busy-page-times-out-then-retries', async () => {
 
 test('rail-tooltip-shows-quickly', async () => {
   await audit(`${site.origin}/guides/cold-brew`);
+  // The icon rail's: with the names in sight there is none to show.
+  await page.getByTestId('seo-rail-names').click();
   const tip = page.getByTestId('seo-rail-tip');
   const linkStatus = await railItem('links').getAttribute('data-status');
   await expect(railItem('links')).toHaveAccessibleDescription(linkStatus === 'error' ? 'Errors' : linkStatus === 'warn' ? 'Warnings' : 'Passed');
@@ -394,6 +408,7 @@ test('rail-tooltip-shows-quickly', async () => {
   await railItem('links').hover();
   await expect(tip).toHaveCount(0);
   await page.getByTestId('seo-toggle').click();
+  await page.getByTestId('seo-rail-names').click();
 });
 
 test('narrow-window-keeps-page-usable', async () => {
@@ -499,10 +514,76 @@ async function dragBy(locator: ReturnType<Page['getByTestId']>, dx: number): Pro
   await page.mouse.up();
 }
 
+test('rail-names-fold-and-return', async () => {
+  await inFreshApp(1_280, async (profile) => {
+    await audit(`${site.origin}/guides/cold-brew`);
+    const toggle = () => page.getByTestId('seo-rail-names');
+    const railWidth = async () => Math.round((await page.getByTestId('seo-rail').boundingBox())!.width);
+    // Every panel says its name, whole, its status in one column at the right.
+    await expect(sidebar()).toHaveAttribute('data-rail', 'names');
+    expect(await railWidth()).toBe(SIDEBAR_RAIL_NAMED_WIDTH);
+    const labels = page.locator('[data-testid="seo-rail-item"] .seo-rail-label');
+    expect(await labels.evaluateAll((all) => all.filter((label) => label.scrollWidth > label.clientWidth || label.clientWidth < 10).map((label) => label.textContent))).toEqual([]);
+    const dots = await page.locator('[data-testid="seo-rail-item"] .seo-rail-dot').evaluateAll((all) => all.map((dot) => Math.round(dot.getBoundingClientRect().right)));
+    expect(dots.length).toBeGreaterThan(3);
+    expect(new Set(dots).size).toBe(1);
+    // A name in sight needs no tooltip.
+    await railItem('links').hover();
+    await page.waitForTimeout(RAIL_TOOLTIP_DELAY_MS + 200);
+    await expect(page.getByTestId('seo-rail-tip')).toHaveCount(0);
+    // Folded: the page takes the room; the choice outlives the app.
+    const named = await viewBounds();
+    await expect(toggle()).toHaveAccessibleName(RAIL_TOGGLE_LABELS.names);
+    await toggle().click();
+    await expect(sidebar()).toHaveAttribute('data-rail', 'icons');
+    await expect(toggle()).toHaveAccessibleName(RAIL_TOGGLE_LABELS.icons);
+    expect(await railWidth()).toBe(SIDEBAR_RAIL_WIDTH);
+    await expect.poll(async () => (await viewBounds()).x).toBe(named.x - (SIDEBAR_RAIL_NAMED_WIDTH - SIDEBAR_RAIL_WIDTH));
+    await closeApp(app);
+    ({ app, page } = await launchApp([], { userDataDir: profile }));
+    await page.setViewportSize({ width: 1_280, height: 800 });
+    await expect(sidebar()).toHaveAttribute('data-rail', 'icons');
+    await toggle().click();
+    await expect(sidebar()).toHaveAttribute('data-rail', 'names');
+    // No room beside both docks: the rail folds itself, says why, and comes back with the room.
+    if ((await sidebar().getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+    await page.getByTestId('agent-toggle').click();
+    await expect(sidebar()).toHaveAttribute('data-rail', 'names');
+    await page.setViewportSize({ width: 1_200, height: 800 });
+    await expect(sidebar()).toHaveAttribute('data-rail', 'icons');
+    await expect(toggle()).toHaveAttribute('aria-disabled', 'true');
+    await page.setViewportSize({ width: 1_280, height: 800 });
+    await expect(sidebar()).toHaveAttribute('data-rail', 'names');
+    // The window's minimum: the names alone; either dock leaves the icon rail and the page its minimum.
+    await page.getByTestId('agent-toggle').click();
+    await expect(page.getByTestId('agent-panel')).toHaveCount(0);
+    await page.setViewportSize({ width: NARROW_WINDOW.width, height: 700 });
+    await expect(sidebar()).toHaveAttribute('data-rail', 'icons');
+    await expect(page.getByTestId('seo-panel')).toBeVisible();
+    // Opening the agent borrows the sheet's room (margin.feature.md).
+    await page.getByTestId('agent-toggle').click();
+    await expect(page.getByTestId('agent-panel')).toBeVisible();
+    await expect(page.getByTestId('seo-panel')).toBeHidden();
+    await expect(sidebar()).toHaveAttribute('data-rail', 'icons');
+    await expect(toggle()).toHaveAttribute('aria-disabled', 'true');
+    expect(await railWidth()).toBe(SIDEBAR_RAIL_WIDTH);
+    await expect.poll(async () => (await viewBounds()).width).toBeGreaterThanOrEqual(PAGE_MIN_WIDTH - 2 * PAGE_SHEET_INSET.px);
+    // Both docks closed, the names are back.
+    await page.getByTestId('agent-toggle').click();
+    await expect(page.getByTestId('seo-panel')).toBeVisible();
+    await page.getByTestId('seo-toggle').click();
+    await expect(sidebar()).toHaveAttribute('data-rail', 'names');
+    expect(await railWidth()).toBe(SIDEBAR_RAIL_NAMED_WIDTH);
+  });
+});
+
 test('drag-resize-moves-page-view', async () => {
   await inFreshApp(1_280, async (profile) => {
     const url = `${site.origin}/guides/cold-brew`;
     await audit(url);
+    // On the icon rail: the named one would put the view's edge 104px further right, over the parked cursor below.
+    await page.getByTestId('seo-rail-names').click();
+    await expect(sidebar()).toHaveAttribute('data-rail', 'icons');
     const separator = page.getByTestId('seo-resize');
     await expect(separator).toHaveAttribute('role', 'separator');
     await expect(separator).toHaveAttribute('aria-label', SIDEBAR_RESIZE_LABEL);
@@ -660,15 +741,20 @@ test('seo-sheet-workflows', async () =>
     await mobile.click();
     await expect(page.getByTestId('seo-serp-mobile')).toBeVisible();
     await expect(page.getByTestId('seo-serp-desktop')).toBeHidden();
-    await page.getByRole('button', { name: 'Compare both' }).click();
+    await page.getByRole('button', { name: 'Both', exact: true }).click();
     await expect(page.getByTestId('seo-serp-desktop')).toBeVisible();
     await page.getByRole('button', { name: 'Back to On-Page' }).click();
     await expect(mobile).toBeFocused();
+    // A closed section answers in its row, and opens to its totals and the way to its panel.
+    await expect(page.getByTestId('seo-links-section-answer')).toHaveText('2 internal, 1 external');
+    await expect(page.getByTestId('seo-jump-links')).toBeHidden();
+    await page.getByTestId('seo-links-section').locator('summary').click();
     await page.getByTestId('seo-jump-links').click();
     await expect(page.getByTestId('seo-links')).toContainText('Destinations unchecked');
     await expect(page.getByTestId('seo-links-copy-csv')).toContainText('3');
     await page.getByRole('button', { name: 'Back to On-Page' }).click();
     await expect(page.getByTestId('seo-jump-links')).toBeFocused();
+    await page.getByTestId('seo-images-section').locator('summary').click();
     await page.getByTestId('seo-jump-images').click();
     await expect(page.getByTestId('seo-image-row')).toContainText('jar.png');
     await expect(page.getByTestId('seo-image-natural')).toBeHidden();
@@ -677,7 +763,11 @@ test('seo-sheet-workflows', async () =>
     await page.getByRole('button', { name: 'Compare both' }).click();
     await expect(page.getByTestId('seo-social-card-summary')).toBeVisible();
     await showPanel('overview');
-    await expect(page.locator('[data-category="accessibility"]')).toContainText('Not run');
+    await expect(page.locator('.seo-category[data-category="accessibility"]')).toContainText('Not run');
+    // The summary's strip leads to each check's row.
+    await page.getByTestId('seo-check-strip').locator('[data-id="accessibility"]').click();
+    await expect(page.locator('.seo-category[data-category="accessibility"]')).toBeFocused();
+    await expect(page.locator('.seo-category[data-category="accessibility"]')).toBeInViewport({ ratio: 1 });
     await expect(page.locator('.seo-priorities')).not.toContainText('Health');
     await audit(`${site.origin}/bad`);
     await showPanel('overview');
@@ -687,6 +777,36 @@ test('seo-sheet-workflows', async () =>
     await page.getByTestId('seo-show-all').click();
     expect(await page.getByTestId('seo-issue').count()).toBeGreaterThan(fixes);
   }));
+
+test('sheet-stays-put-over-an-audit', async () => {
+  await inFreshApp(1280, async () => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await audit(`${site.origin}/guides/cold-brew`);
+    const body = page.locator('.seo-body');
+    const links = page.getByTestId('seo-links-section');
+    const isOpen = () => links.evaluate((el) => (el as HTMLDetailsElement).open);
+    /** To the CSS pixel: a scaled screen scrolls by its own. */
+    const top = () => body.evaluate((el) => Math.round(el.scrollTop));
+    const id = await contentsIdAt(`${site.origin}/guides/cold-brew`);
+    await links.locator('summary').click();
+    await body.evaluate((el) => el.scrollTo(0, 150));
+    await expect.poll(top).toBe(150);
+    // The skeleton is shorter than the panel: the browser itself would leave it at the top.
+    // A page that is busy for a second keeps it there long enough to see.
+    const busy = run(id, 'for (const end = Date.now() + 1000; Date.now() < end; );');
+    await page.getByTestId('seo-rerun').click();
+    await expect(page.getByTestId('seo-pending')).toBeVisible();
+    await busy;
+    await expect(links).toBeVisible();
+    expect(await isOpen()).toBe(true);
+    await expect.poll(top).toBe(150);
+    await expect(page.getByTestId('seo-rerun')).toBeFocused();
+    // The same address loaded again is another document.
+    await run(id, 'location.reload()');
+    await expect.poll(isOpen).toBe(false);
+    await expect.poll(top).toBe(0);
+  });
+});
 
 test('rail-manages-pins-at-short-height', async () => {
   await inFreshApp(1280, async () => {
@@ -707,7 +827,7 @@ test('rail-manages-pins-at-short-height', async () => {
     await page.keyboard.press('Shift+Tab');
     await expect(railItem('inspector')).toBeFocused();
     await expect(railItem('inspector')).toBeInViewport({ ratio: 1 });
-    await expect(page.getByTestId('seo-rail-tip')).toHaveText('Inspector');
+    await expect(railItem('inspector').locator('.seo-rail-label')).toBeInViewport({ ratio: 1 });
     await more.click();
     await page.getByRole('menuitem', { name: 'Manage pins' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Images' }).click();

@@ -1,4 +1,3 @@
-import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { IMAGE_OVERSIZE_FACTOR } from '@app/specs/seo-rules.spec';
 import type { ImageFilter } from '@app/specs/seo-sidebar.spec';
 import type { PageImage, SeoAudit } from './types';
@@ -7,12 +6,11 @@ import type { PageImage, SeoAudit } from './types';
 // `IMAGE_OVERSIZE_FACTOR`; `seo-sidebar.spec.ts`, `IMAGE_FILTERS`; acceptance
 // `seo-panels.feature.md`, Images).
 
-/** Margin: only an uncapped audit with one missing alt can identify a single source. */
+/** Margin: only an audit that listed every image, with one missing alt, can identify a single source. */
 export function missingAltSource(page: SeoAudit['page']): string | null {
-  if (page.partial || page.images.missingAlt !== 1 || page.images.total !== page.imageList.length) return null;
-  const src = page.imageList.find(image => image.alt === null)?.src;
-  // At the extractor's limit a complete URL and a truncated one are indistinguishable.
-  return src && src.length < SNAPSHOT_LIMITS.maxUrlChars ? src : null;
+  if (page.images.missingAlt !== 1 || page.images.total !== page.imageList.length) return null;
+  const image = page.imageList.find((entry) => entry.alt === null)!;
+  return image.src !== '' && !image.srcTruncated ? image.src : null;
 }
 
 /** `missing`: no `alt` attribute; `decorative`: `alt=""`; `present`: alt text. */
@@ -36,19 +34,19 @@ export function isSvg(src: string): boolean {
 
 /**
  * Rendered with a width or height attribute missing (absent or empty), and CSS does not fix its box
- * either (`cssSized`): no space is reserved before it loads.
+ * either (`cssSized`, where that could be told): no space is reserved before it loads.
  */
-export function lacksDimensions(image: Pick<PageImage, 'rendered' | 'width' | 'height' | 'cssSized'>): boolean {
-  return image.rendered !== null && !image.cssSized && (image.width === null || image.width.trim() === '' || image.height === null || image.height.trim() === '');
+export function lacksDimensions(image: Pick<PageImage, 'rendered' | 'width' | 'height' | 'cssSized' | 'unread'>): boolean {
+  return image.rendered !== null && !image.cssSized && !image.unread?.includes('cssSized') && (image.width === null || image.width.trim() === '' || image.height === null || image.height.trim() === '');
 }
 
 /**
  * Natural size more than `IMAGE_OVERSIZE_FACTOR` × the rendered size in either dimension (both
  * known and the rendered one non-zero); never for SVG images.
  */
-export function isOversized(image: Pick<PageImage, 'src' | 'rendered' | 'natural'>): boolean {
+export function isOversized(image: Pick<PageImage, 'src' | 'rendered' | 'natural' | 'unread'>): boolean {
   const { rendered, natural } = image;
-  if (!rendered || !natural || isSvg(image.src)) return false;
+  if (!rendered || !natural || image.unread?.includes('natural') || isSvg(image.src)) return false;
   return (rendered.width > 0 && natural.width > IMAGE_OVERSIZE_FACTOR * rendered.width) || (rendered.height > 0 && natural.height > IMAGE_OVERSIZE_FACTOR * rendered.height);
 }
 

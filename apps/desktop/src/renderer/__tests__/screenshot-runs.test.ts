@@ -4,6 +4,8 @@ import { describe, expect, test, vi } from 'vitest';
 import type { TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
 import { onScreenshotFinished, runScreenshot, screenshotRun } from '../components/changes/screenshot-runs';
 
+/** The tab and the address it showed as the run started. */
+const TAB = { id: 4, url: 'https://www.example.com/a' };
 const ID = '0190a000-0000-7000-8000-000000000001';
 
 describe('screenshot runs', () => {
@@ -13,11 +15,11 @@ describe('screenshot runs', () => {
     const heard = vi.fn();
     const stop = onScreenshotFinished(heard);
     // Running for its tab (whoever started it) until it answers.
-    const pending = runScreenshot(take, 4, 'area');
+    const pending = runScreenshot(take, TAB, 'area');
     expect(screenshotRun(4)).toBe('area');
     expect(screenshotRun(5)).toBeNull();
     // A second one on the same tab leaves the first's state (main answers busy).
-    const busy = runScreenshot(async () => ({ status: 'refused', reason: 'busy' }), 4, 'viewport');
+    const busy = runScreenshot(async () => ({ status: 'refused', reason: 'busy' }), TAB, 'viewport');
     await expect(busy).resolves.toEqual({ status: 'refused', reason: 'busy' });
     expect(screenshotRun(4)).toBe('area');
     // Its answer reaches every listener (a panel mounted since included), and the tab is free again.
@@ -27,12 +29,12 @@ describe('screenshot runs', () => {
     answer(saved);
     await expect(pending).resolves.toEqual(saved);
     expect(screenshotRun(4)).toBeNull();
-    expect(heard).toHaveBeenLastCalledWith(4, saved);
-    expect(later).toHaveBeenCalledWith(4, saved);
+    expect(heard).toHaveBeenLastCalledWith(TAB, saved);
+    expect(later).toHaveBeenCalledWith(TAB, saved);
     // A failed call is a null answer, and the tab is freed all the same.
-    await expect(runScreenshot(() => Promise.reject(new Error('ipc')), 4, 'full')).resolves.toBeNull();
+    await expect(runScreenshot(() => Promise.reject(new Error('ipc')), TAB, 'full')).resolves.toBeNull();
     expect(screenshotRun(4)).toBeNull();
-    expect(heard).toHaveBeenLastCalledWith(4, null);
+    expect(heard).toHaveBeenLastCalledWith(TAB, null);
     stop();
     stopLater();
   });

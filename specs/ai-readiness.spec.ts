@@ -427,6 +427,8 @@ export const AI_READINESS_COPY = {
   scoreLabel: 'Score',
   tileTitle: 'AI readiness',
   openLabel: 'Open AI readiness',
+  /** The Overview's row before there is a score. */
+  tilePending: 'No score yet',
   pendingValue: '—',
   pendingBasis: 'No score yet: it needs this page’s audit (its indexability, robots.txt and served-HTML checks).',
   partialHint: 'Run the visibility probes to add how AI agents reach the page.',
@@ -515,4 +517,6 @@ export const AI_READINESS_COPY = {
     noindex: 'Told noindex',
     text: 'Visible text differs from the browser’s',
   } satisfies Readonly<Record<AiReachFact, string>>,
+  /** Beside the reached agents whose page was cut at a cap: their status rests on the part read. */
+  reachInPart: 'Judged on the part of the page read',
 } as const;

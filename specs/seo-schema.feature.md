@@ -152,7 +152,13 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
 - **Scenario: schema-required-missing** — fails for each checked type missing a required property
   at the top level (Product without offers, review or aggregateRating; a subtype like
   `Restaurant`); passes when an alternative is present, through `item.name`, and through another
-  node with the same `@id`.
+  node with the same `@id`. What a node lacks is known per node and property: a node
+  of markup or of a block read in part (the property's own value left out, or more properties than are kept), or
+  with an `@id` while a block was not read, may have the rest there.
+- **Scenario: schema-lacks-only-what-was-looked-for** — a Product whose `Offer #sale` stands in the block after the
+  last one read has no "no price"; an item with every property slot used and more dropped lacks nothing; a
+  breadcrumb position that is not a number is reported however many blocks were not read, a missing one only where
+  the trail was read whole.
 - **Scenario: schema-required-scope** — a ListItem in an ItemList (a carousel) with a position and a
   URL passes, without one of url / item / name fails; a breadcrumb trail's ListItem without a name
   (its own or its item's) fails; a Product a Review is about (`itemReviewed`) passes without offers
@@ -202,7 +208,7 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
 - The rail's Schema item is a panel like the others, with its status dot.
 - Header: the panel's dot and verdict, entities by type, the counts by syntax and the panel's error,
   warning and notice counts; then the ranked `schema` issues.
-- One card per JSON-LD block (its status: valid, invalid JSON, too large), then one per syntax for
+- One card per JSON-LD block (its status: valid, invalid JSON, not read to its end), then one per syntax for
   microdata and RDFa. A block card has Tree / Raw toggles and "Copy JSON" (for a cut block it says the
   copied text is partial). Raw shows the pretty-printed JSON as text; for an invalid block, the text
   as written with the error's line and column and the character at the error marked. Bidi and
@@ -214,6 +220,10 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   text values (clamped, full value in the tooltip), URLs with "Open in new tab", nested entities
   indented (closed), references with their target's type (opening one shows the target, unless it
   is already open above it: "Shown above").
+- **Scenario: tree-openings-are-one-place** (`schema-tree-kept.test.ts`) — what is open is kept for the place it was
+  opened at (which value of which property, all the way down), not for the node: a node two properties refer to is
+  open at one of them. A graph whose nodes each refer twice to the next comes back, after a visit to another panel,
+  with the nodes that were open and no more.
 - **Detected by Google** (Phase 9 Task 4; `gsc-inspection.feature.md`, Card): a card with the rich
   results Google's URL Inspection detected, read only when the user clicks "Inspect in Search Console"
   (never on load), hidden when Search Console is unconfigured. It changes no rule, score or status here.

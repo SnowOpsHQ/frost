@@ -15,6 +15,7 @@ import {
   type AiReadinessCheckId,
   type AiReadinessScore,
 } from '@app/specs/ai-readiness.spec';
+import type { StripMark } from './components/seo/ResultStrip';
 import type { ScoreBand } from '@app/specs/seo-rules.spec';
 import { PROBE_AGENTS, type ProbeAgentId } from '@app/specs/visibility-probes.spec';
 // Types only (the schema's Zod stays out of this bundle: strict Trusted Types).
@@ -87,7 +88,7 @@ export interface AiCheckView {
 const tokenOf = (id: AiBotId): string => AI_BOTS.find((bot) => bot.id === id)!.token;
 const agentLabel = (id: ProbeAgentId): string => PROBE_AGENTS.find((agent) => agent.id === id)?.label ?? id;
 
-function checkView(check: AiReadinessCheck): AiCheckView {
+function checkView(check: AiReadinessCheck, probes: ProbesState | null): AiCheckView {
   const base = {
     id: check.id,
     label: COPY.checks[check.id].label,
@@ -115,7 +116,11 @@ function checkView(check: AiReadinessCheck): AiCheckView {
         ...base,
         ...none,
         notes: check.agents.length === 0 ? [COPY.notRun] : [],
-        agents: check.agents.map((agent) => ({ agent: agent.agent, label: agentLabel(agent.agent), status: agent.status, statusLabel: COPY.statuses[agent.status], facts: agent.facts.map((fact) => COPY.reachFacts[fact]) })),
+        agents: check.agents.map((agent) => {
+          const row = probes?.rows.find((candidate) => candidate.agent === agent.agent);
+          const inPart = row?.outcome === 'ok' && (row.truncated || row.partial) ? [COPY.reachInPart] : [];
+          return { agent: agent.agent, label: agentLabel(agent.agent), status: agent.status, statusLabel: COPY.statuses[agent.status], facts: [...agent.facts.map((fact) => COPY.reachFacts[fact]), ...inPart] };
+        }),
       };
     case 'llms-txt':
       if (check.outcome === null) return { ...base, ...none, notes: [COPY.notRun] };
@@ -180,13 +185,24 @@ export function aiReadinessView(audit: AiReadinessAudit | null, probes: ProbesSt
   const readiness = aiReadinessOf(audit, probes);
   const llmsTitle = probes?.llmsTxt?.title ?? null;
   const checks = readiness.checks.map((check) => {
-    const view = checkView(check);
+    const view = checkView(check, probes);
     return view.llms ? { ...view, llms: { ...view.llms, title: llmsTitle } } : view;
   });
   return { ring: aiRingView(readiness.score), checks, assistants: assistantsOf(audit) };
 }
 
-/** The Overview's tile: the ring only. */
-export function aiTileView(audit: AiReadinessAudit | null, probes: ProbesState | null): AiRingView {
-  return audit === null ? PENDING_RING : aiRingView(aiReadinessOf(audit, probes).score);
+export interface AiTileView extends AiRingView {
+  /** The scored checks, a mark each; an empty one did not run. */
+  readonly marks: readonly StripMark<AiReadinessCheckId>[];
+}
+
+const MARKS: Readonly<Record<AiCheckStatus, StripMark['status']>> = { pass: 'pass', warn: 'warning', fail: 'error', info: 'info', 'not-checked': 'unchecked' };
+
+/** The Overview's row: the score, how many of its checks ran in a few words (`basis`), and their marks. */
+export function aiTileView(audit: AiReadinessAudit | null, probes: ProbesState | null): AiTileView {
+  if (audit === null) return { ...PENDING_RING, basis: COPY.tilePending, marks: [] };
+  const { score, checks } = aiReadinessOf(audit, probes);
+  const ring = aiRingView(score);
+  const basis = ring.state === 'pending' ? COPY.tilePending : ring.state === 'full' ? `from all ${score.total} checks` : `so far, ${score.checked} of ${score.total} run`;
+  return { ...ring, basis, marks: checks.filter((check) => check.weight > 0).map((check) => ({ id: check.id, name: COPY.checks[check.id].label, status: MARKS[check.status], result: COPY.statuses[check.status] })) };
 }

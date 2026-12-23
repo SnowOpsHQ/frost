@@ -1,5 +1,5 @@
 import { ROBOTS_OUTCOME_LABELS, ROBOTS_UNKNOWN_OUTCOMES, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
-import { analyseIndexability, xRobotsAgents, xRobotsWith, type NoindexScope } from '../indexability';
+import { analyseIndexability, headerReading, xRobotsAgents, xRobotsWith, type NoindexScope } from '../indexability';
 import type { RobotsAgentVerdict } from '../indexability/model';
 import type { FindingDetails, PageSnapshot } from '../types';
 import { details, fact, formatCount } from '../util';
@@ -46,6 +46,12 @@ function xRobotsCheck(directives: readonly string[], scope: NoindexScope = 'all'
   };
 }
 
+/** Every annotation was read: the page's list and the Link header, which may carry others, to their ends. */
+function annotationsWhole(s: PageSnapshot): boolean {
+  const { hreflang, http } = analyseIndexability(s);
+  return hreflang.entries.length >= hreflang.total && headerReading(http, 'link') === 'full';
+}
+
 export const INDEXABILITY_CHECKS = {
   'http-status-redirect': statusCheck(300, 399),
   'http-status-client-error': statusCheck(400, 499),
@@ -76,7 +82,7 @@ export const INDEXABILITY_CHECKS = {
   },
   'robots-txt-no-sitemap': (s) => {
     const robots = analyseIndexability(s).robots;
-    return robots && robots.outcome === 'ok' && robots.sitemapTotal === 0 ? details([fact('robots.txt', robots.finalUrl ?? robots.url), fact('Sitemap lines', 'None')]) : null;
+    return robots && robots.outcome === 'ok' && !robots.truncated && robots.sitemapTotal === 0 ? details([fact('robots.txt', robots.finalUrl ?? robots.url), fact('Sitemap lines', 'None')]) : null;
   },
   'canonical-elsewhere': (s) => {
     const canonical = analyseIndexability(s).canonical;
@@ -94,11 +100,12 @@ export const INDEXABILITY_CHECKS = {
   },
   'hreflang-missing-self': (s) => {
     const hreflang = analyseIndexability(s).hreflang;
-    return hreflang.entries.length > 0 && !hreflang.hasSelf ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('Page', s.url)]) : null;
+    // The page's canonical counts as itself.
+    return hreflang.entries.length > 0 && !hreflang.hasSelf && !hreflang.selfUnsure && annotationsWhole(s) ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('Page', s.url)]) : null;
   },
   'hreflang-no-x-default': (s) => {
     const hreflang = analyseIndexability(s).hreflang;
-    return hreflang.entries.length > 0 && !hreflang.hasXDefault ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('x-default', 'None')]) : null;
+    return hreflang.entries.length > 0 && !hreflang.hasXDefault && annotationsWhole(s) ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('x-default', 'None')]) : null;
   },
   'hreflang-duplicate': (s) => {
     const duplicates = analyseIndexability(s).hreflang.entries.filter((entry) => entry.duplicate);

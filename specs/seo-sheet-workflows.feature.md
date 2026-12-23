@@ -6,7 +6,7 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 ## Navigation and evidence
 
-- Keep the current scroll position during background rescoring. Reset for a new panel or document, and restore the exact position when returning to a finding.
+- Keep the current scroll position during background rescoring and over a new audit. Reset for a new panel or document, and restore the exact position when returning to a finding.
 - URL Inspection uses the same effective canonical as Indexability. Keep inspection separate during refresh. Return to Indexability when the document changes, without requesting performance data.
 - The SEO Sheet address uses main’s credential-free current address, including its fragment and any text beyond the snapshot limit. The copy action requires a matching ready audit. All other URL copies retain their existing allowlist.
 - Broken links and internal redirects belong to Destination checks. A partial accessibility check must say Partial in both summaries even if no violations were found.
@@ -14,21 +14,21 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 ## Overview
 
-- **Scenario: 01A — Summarize health once** — Lead with three fixes, split by severity. Put the score and 88 passes in one compact summary below the work.
+- **Scenario: 01A — Summarize health once** — Lead with one compact summary: the score, its band, the checks passed, and the 19 check areas as one strip with a legend of counts. The fixes follow, split by severity, the first one open with its fix and the button that leads to it. (Surface polish 6 put the summary first; the open finding keeps the work in the first screen.)
 - **Scenario: 01B — Make Inspect image the primary action** — Use a filled button for inspection. Keep Show on page secondary and put Copy URL beside the filename.
 - **Scenario: 01C — Separate notices from fixes** — Replace “Show all 10” with a disclosure for the seven notices. Keep an all-findings view and never hide a remaining fix.
 
 ## On-Page
 
 - **Scenario: 02A — Compare the two addresses** — Show “Self-canonical” only when the addresses match. Expose the full URL once, or show both with the differing segment marked.
-- **Scenario: 02B — Distinguish length from fit** — Keep the length verdict and add the mobile width warning beside the description. Open the matching Content preview.
-- **Scenario: 02C — Turn totals into shortcuts** — Put a compact heading outline above one row of links to Content, Links and Images. Land on the relevant list with a return path.
+- **Scenario: 02B — Distinguish length from fit** — Give each field one line (characters with their range, width with its limit) and one verdict. Mark the words mobile drops in the text itself. Open the matching Content preview.
+- **Scenario: 02C — Turn totals into shortcuts** — Answer Content, Links and Images in their own rows; each opens to its totals and a button to its panel. Land on the relevant list with a return path, and return to the open row, every row as it was left and the button in view.
 
 ## Content
 
-- **Scenario: 03A — Put the cutoff beside the preview** — Show the device with a cutoff first. Pair it with its width budget, a desktop switch and Compare both.
-- **Scenario: 03B — Group optional formats** — Replace the three disabled format pills with one format menu. List eligibility reasons there and keep New draft visible.
-- **Scenario: 03C — Link directly to writing tools** — Keep the Snippet Editor first and link straight to Query, Phrases and Readability. Keep the local notes and delete action in a dedicated disclosure.
+- **Scenario: 03A — Put the cutoff beside the preview** — Show the device with a cutoff first, with Mobile, Desktop and Both in the preview's head. Keep the dropped words in the preview, marked, and show the text's width once against every limit.
+- **Scenario: 03B — Group optional formats** — Keep the formats, the shown parts and the site name in "Preview options" under the evidence, its row naming the format in use. List eligibility reasons there and keep New draft visible.
+- **Scenario: 03C — Link directly to writing tools** — Switch between four views: Preview, Query, Phrases and Readability. Keep the local notes and delete action in a dedicated disclosure under every view.
 
 ## Links
 
@@ -86,32 +86,32 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 ## Visibility
 
-- **Scenario: 13A — Lead with the number of completed checks** — Lead with “3 of 4 checked” and mark 100 as partial. Name the pending check and keep this score separate from page health.
+- **Scenario: 13A — Lead with the number of completed checks** — Lead with “Based on 3 of 4 checks” and mark the score as partial. Name the pending check and keep this score separate from page health.
 - **Scenario: 13B — Move the probe entry up** — Link directly to the full request review from the unchecked row. Require an explicit Run after the disclosure. Never probe automatically.
-- **Scenario: 13C — Separate evidence from explanation** — Show a short status row for each check. Expand methodology, unscored agents and query intent independently. Offer differences first after a run.
+- **Scenario: 13C — Separate evidence from explanation** — Show a short status row for each check. Expand the evidence behind the score (methodology, unscored checks, assistants) and query intent independently. List the differences first after a run.
 
 ## Search Console
 
-- **Scenario: 14B — Consolidate date and filter controls** — Use one range picker with presets and custom dates. Summarize country and device in an editable row, keeping scope and active filters explicit.
-- **Scenario: 14C — Make queries readable at 360 px** — Keep the query and selected metric in view. Expand a row for the other values and retain a full-table view with persistent headers.
+- **Scenario: 14B — Consolidate date and filter controls** — Use one range picker with presets and custom dates, on the scope's row. Summarize country and device beside the property, keeping scope and active filters explicit.
+- **Scenario: 14C — Make queries readable at 360 px** — Show each query with its clicks, impressions and position without opening a row, and retain a full-table view, with CTR, with persistent headers.
 
 ## Changes
 
-- **Scenario: 15A — Separate the two capture types** — Make Save version the primary action and give Screenshots its own menu. Keep the project destination visible and disclose scrolling before full-page capture.
-- **Scenario: 15B — Show the comparison once** — Pair Before and After selectors with complete times and the shared date. Fold history behind its count while comparing.
-- **Scenario: 15C — Make edits easy to scan** — Use region links and line-by-line Before and After values. Highlight changed words without running deleted and added words together.
+- **Scenario: 15A — Separate the two capture types** — Make Save version the primary action, the timeline's next point, and give Screenshots its own disclosure beside the project destination. Disclose scrolling before full-page capture.
+- **Scenario: 15B — Show the comparison once** — Show the two compared versions as points on one timeline, each with its complete time and date, and open the other versions from either point.
+- **Scenario: 15C — Make edits easy to scan** — Show each change once, the old and new words in the same sentence or as old → new, struck through and underlined. Link the regions of a long list.
 
 ## Inspector
 
-- **Scenario: 16A — Give search its own line** — Put Text and CSS selector above a full-width query field. Adapt the example and accessible label to the chosen mode.
-- **Scenario: 16B — Shorten the picker briefing** — Explain the overlay in two lines and keep the full event details available before picking. Make Cancel occupy the same location while active.
-- **Scenario: 16C — Make the tree easier to navigate** — Use taller disclosure rows and more generous targets. Add a visible path to the selected node and retain arrow-key behavior.
+- **Scenario: 16A — Give search its own line** — Make the search the first row over the tree: the query field, then Text or CSS selector, then Search. Adapt the example and accessible label to the chosen mode.
+- **Scenario: 16B — Shorten the picker briefing** — Say in one line, always in view, that the page can detect a pick, and keep the full event details available under it before picking. Make Cancel occupy the same location while active.
+- **Scenario: 16C — Make the tree easier to navigate** — Use taller disclosure rows and more generous targets. Say on each heading, link and image what it means for search ("Level 2", "No alt"). Under the tree, show the path to the selected node, then its SEO facts first. Retain arrow-key behavior.
 
 ## SEO Rail
 
 - **Scenario: 17A — Keep More Panels within reach** — Let the icon list scroll regardless of which panels are pinned. Reserve space for More Panels whenever a panel is unpinned.
 - **Scenario: 17B — Show when more icons are below** — Show how many panels are below the viewport, with a down control that advances the list. Keep the focused item in view.
-- **Scenario: 17C — Label focus and status** — Show the same concise label on keyboard focus and hover. Include status in the accessible description. Never draw over the native Page Card.
+- **Scenario: 17C — Label focus and status** — Show every panel's name on the rail while it has room (`seo-sidebar.feature.md`, The rail's names). On the icon rail, show the same concise label on keyboard focus and hover. Include status in the accessible description. Never draw over the native Page Card.
 
 ## More Panels
 
@@ -121,4 +121,4 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 - **Scenario: 19A — Keep the path visible** — Use a second line with the host and a distinctive path tail. Provide a focusable full-address disclosure with safe copy.
 - **Scenario: 19B — Name the audit action** — Give the rerun control a visible Audit label when space permits. During a run announce progress, prevent duplicate requests and expose Retry only for recoverable failures.
-- **Scenario: 19C — Standardize the footer** — Keep Quick open in a consistent position. Show audit time first, with read duration in details. Use tool-specific status on panels without audit data.
+- **Scenario: 19C — Standardize the footer** — Keep Quick open in a consistent position. Show the audit time and its duration in one line. Use tool-specific status on panels without audit data.

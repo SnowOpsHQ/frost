@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import type { JavascriptComparison, JsFieldDiff, JsListDiff, JsListItem, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { FETCH_DISCLOSURE } from '@app/specs/fetcher.spec';
+import { pageRefOf, type PageStart } from '@app/specs/page-ref.spec';
 import {
   JS_CRAWLER_NOTE,
   JS_FIELD_STATUS_LABELS,
@@ -14,11 +15,14 @@ import {
 import { OpenTabIcon, ReloadIcon } from '../../icons';
 import { actions, ipc } from '../../ipc';
 import { javascriptPaletteSources } from '../../javascript-palette';
+import { pageStartMessage } from '../../page-start';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount, openableUrl } from '../../seo-view';
 import { Flash, PanelIssues, useFlash } from './actions';
 import { JavascriptIcon } from './javascript-icons';
 import { FactRow, PageText, Section } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
+import { useSheetFlash } from './sheet-status';
 
 // The JavaScript panel (acceptance `seo-javascript.feature.md`, Panel): the served HTML compared
 // with the rendered page. Its state (pending, unavailable with the reason, identical, ready), the
@@ -28,7 +32,7 @@ import { FactRow, PageText, Section } from './parts';
 // (`browser.openBackgroundTab`, http(s) only).
 
 // The command palette's JavaScript actions (`javascript-palette.ts`), once per module instance.
-const unregisterPaletteActions = registerPaletteActions(...javascriptPaletteSources({ refetchServed: (tabId) => ipc.javascript.refetchServed.mutate({ tabId }).catch(() => false) }));
+const unregisterPaletteActions = registerPaletteActions(...javascriptPaletteSources({ refetchServed: (page) => ipc.javascript.refetchServed.mutate({ page }).catch((): PageStart => 'not-started') }));
 import.meta.hot?.dispose(unregisterPaletteActions);
 
 const CATEGORIES = ['javascript'] as const;
@@ -36,7 +40,7 @@ const RETRYABLE: ReadonlySet<ServedUnavailableReason> = new Set(SERVED_RETRYABLE
 /** List entries shown before "Show more", and how many more each press shows. */
 const FIRST_ROWS = 20;
 
-const STATUS_TONE: Readonly<Record<JsFieldStatus, 'ok' | 'warn' | 'muted'>> = { same: 'ok', changed: 'warn', 'only-served': 'warn', 'only-rendered': 'warn' };
+const STATUS_TONE: Readonly<Record<JsFieldStatus, 'ok' | 'warn' | 'muted'>> = { same: 'ok', changed: 'warn', 'only-served': 'warn', 'only-rendered': 'warn', unknown: 'muted' };
 
 function Pill({ tone, children, testId }: { readonly tone: 'ok' | 'warn' | 'error' | 'muted'; readonly children: ReactNode; readonly testId?: string }) {
   return (
@@ -47,6 +51,7 @@ function Pill({ tone, children, testId }: { readonly tone: 'ok' | 'warn' | 'erro
 }
 
 function RefetchButton({ tab, flash }: { readonly tab: TabState; readonly flash: (message: string) => void }) {
+  const say = useSheetFlash();
   return (
     <button
       type="button"
@@ -54,9 +59,9 @@ function RefetchButton({ tab, flash }: { readonly tab: TabState; readonly flash:
       data-testid="seo-js-refetch"
       onClick={() =>
         void ipc.javascript.refetchServed
-          .mutate({ tabId: tab.id })
-          .catch(() => false)
-          .then((started) => flash(started ? 'Fetching the served HTML again' : 'Could not fetch again'))
+          .mutate({ page: pageRefOf(tab) })
+          .catch((): PageStart => 'not-started')
+          .then((outcome) => (outcome === 'page-changed' ? say : flash)(pageStartMessage(outcome, 'Fetching the served HTML again', 'Could not fetch again')))
       }
     >
       <ReloadIcon />
@@ -98,8 +103,11 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
   }
   const { metrics } = report;
   const matches = report.fields.filter((f) => f.status === 'same').length;
+  const words = report.fields.find((f) => f.id === 'word-count')!;
+  /** What was counted: of a side not read to its end, at least that. */
+  const counted = (n: number, whole: boolean) => `${formatCount(n)}${whole ? '' : '+'}`;
   return (
-    <section className="seo-verdict seo-js-state" data-verdict={`js-${report.verdict}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict}>
+    <section className="seo-verdict seo-js-state" data-verdict={`js-${report.verdict ?? 'unknown'}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict ?? 'unknown'}>
       <div className="seo-verdict-head">
         <span className="seo-verdict-icon" aria-hidden="true">
           <JavascriptIcon />
@@ -129,15 +137,15 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
         </thead>
         <tbody>
           {[
-            ['Words', metrics.servedWords, metrics.renderedWords],
-            ['Links', report.links.served, report.links.rendered],
-            ['Headings', report.headings.served, report.headings.rendered],
-            ['Schema', report.structuredData.served, report.structuredData.rendered],
-          ].map(([name, before, after]) => (
+            { name: 'Words', served: metrics.servedWords, rendered: metrics.renderedWords, of: words },
+            { name: 'Links', served: report.links.served, rendered: report.links.rendered, of: report.links },
+            { name: 'Headings', served: report.headings.served, rendered: report.headings.rendered, of: report.headings },
+            { name: 'Schema', served: report.structuredData.served, rendered: report.structuredData.rendered, of: report.structuredData },
+          ].map(({ name, served, rendered, of }) => (
             <tr key={name}>
               <th scope="row">{name}</th>
-              <td>{formatCount(Number(before))}</td>
-              <td>{formatCount(Number(after))}</td>
+              <td>{counted(served, of.servedWhole)}</td>
+              <td>{counted(rendered, of.renderedWhole)}</td>
             </tr>
           ))}
         </tbody>
@@ -166,6 +174,7 @@ function FetchCard({ report, tab, flash }: { readonly report: JavascriptComparis
 }
 
 function FieldRow({ field }: { readonly field: JsFieldDiff }) {
+  const none = (whole: boolean) => <span className="seo-missing">{whole ? 'Not set' : 'Not read'}</span>;
   return (
     <li className="seo-js-field" data-testid="seo-js-field" data-field={field.id} data-status={field.status}>
       <div className="seo-js-field-head">
@@ -181,9 +190,9 @@ function FieldRow({ field }: { readonly field: JsFieldDiff }) {
       ) : (
         <dl className="seo-js-sides">
           <dt>Served</dt>
-          <dd data-testid="seo-js-served-value">{field.served === null ? <span className="seo-missing">Not set</span> : <PageText value={field.served} lines={2} />}</dd>
+          <dd data-testid="seo-js-served-value">{field.served === null ? none(field.servedWhole) : <PageText value={field.served} lines={2} />}</dd>
           <dt>Rendered</dt>
-          <dd data-testid="seo-js-rendered-value">{field.rendered === null ? <span className="seo-missing">Not set</span> : <PageText value={field.rendered} lines={2} />}</dd>
+          <dd data-testid="seo-js-rendered-value">{field.rendered === null ? none(field.renderedWhole) : <PageText value={field.rendered} lines={2} />}</dd>
         </dl>
       )}
     </li>
@@ -215,7 +224,7 @@ function ItemRow({ item, flash }: { readonly item: JsListItem; readonly flash: (
 }
 
 function ItemList({ title, items, total, testId, flash }: { readonly title: string; readonly items: readonly JsListItem[]; readonly total: number; readonly testId: string; readonly flash: (message: string) => void }) {
-  const [shown, setShown] = useState(FIRST_ROWS);
+  const [shown, setShown] = useKept(`rows:${testId}`, FIRST_ROWS);
   if (total === 0) return null;
   return (
     <div className="seo-js-list" data-testid={testId} data-total={total}>
@@ -266,7 +275,7 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
                 ))}
             </ul>
             {comparison.fields.some((field) => field.status === 'same') && (
-              <details className="sheet-details">
+              <KeptDetails id="js-matching" className="sheet-details">
                 <summary>Matching fields · {comparison.fields.filter((field) => field.status === 'same').length}</summary>
                 <ul className="seo-js-fields">
                   {comparison.fields
@@ -275,7 +284,7 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
                       <FieldRow key={field.id} field={field} />
                     ))}
                 </ul>
-              </details>
+              </KeptDetails>
             )}
           </Section>
           <ListCard title="Links" diff={comparison.links} testId="seo-js-links" flash={flash} />

@@ -533,9 +533,13 @@ test('connection-refused-shows-error-panel-e2e', async () => {
   const panel = page.getByTestId('page-error');
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('data-error-class', 'unreachable');
-  await expect(page.getByTestId('page-error-title')).toHaveText(LOAD_ERROR_TITLES.unreachable);
+  await expect(page.getByTestId('page-error-title')).toHaveText('The connection was refused');
   await expect(page.getByTestId('page-error-message')).toContainText(`127.0.0.1:${port}`);
   await expect(page.getByTestId('page-error-detail')).toHaveText('ERR_CONNECTION_REFUSED');
+  // The path stops at the connection, and Edit address reaches the address bar.
+  await expect(page.getByTestId('page-error-path').locator('[data-state="failed"]')).toHaveAttribute('data-step', 'connection');
+  await page.getByTestId('page-error-edit').click();
+  await expect(address()).toBeFocused();
   await expect(page.getByTestId('page-error-back')).toHaveCount(0);
   await expect(address()).toHaveValue(url);
   const id = await contentsIdAt(url);

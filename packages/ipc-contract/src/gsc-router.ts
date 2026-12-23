@@ -14,9 +14,10 @@ import {
   GscWatchInputSchema,
   type GscStatus,
 } from '@app/specs/gsc.schema';
-import { GscInspectInputSchema, GscInspectionAnswerSchema, GscOpenInspectionLinkInputSchema, GscOpenLinkResultSchema } from '@app/specs/gsc-inspection.schema';
+import { GscInspectAnswerSchema, GscInspectPageInputSchema, GscOpenInspectionLinkInputSchema, GscOpenLinkResultSchema } from '@app/specs/gsc-inspection.schema';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import type { GscIpcService } from './gsc-service';
+import { onPage } from './page-ref';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // Search Console ↔ main (Phase 4 Task 8; spec `gsc.schema.ts`; acceptance `gsc.feature.md`, Router).
@@ -61,7 +62,8 @@ async function watchGsc(gsc: GscIpcService, sinceVersion: number): Promise<GscSt
  * - `targetPages` (`GscTargetPagesQuerySchema`: the page, a target query, exactly one of `days` and
  *   `range`): the property's pages Google showed for that query, this page's rank among them
  *   (`GscTargetPagesAnswerSchema`). Named so the `db-only-in-main` rule never mistakes it for a query.
- * - `inspect` (`GscInspectInputSchema`): Google's URL Inspection of a page (`GscInspectionAnswerSchema`).
+ * - `inspect` (`GscInspectPageInputSchema`): Google's URL Inspection of the page on screen
+ *   (`GscInspectAnswerSchema`; `page-changed`, and nothing asked, when that is another page by now).
  *   A mutation: it spends Google's per-site quota, and runs only when the user asks.
  * - `openInspectionLink` (`GscOpenInspectionLinkInputSchema`: the page, never the link): opens main's
  *   own cached Search Console link for that page on a live gesture in the sender's window
@@ -131,9 +133,9 @@ export const gscRouter = router({
   inspect: publicProcedure
     .use(enforceSender)
     .use(requireGsc)
-    .input(GscInspectInputSchema)
-    .output(GscInspectionAnswerSchema)
-    .mutation(({ ctx, input }) => ctx.gsc.inspect(input)),
+    .input(GscInspectPageInputSchema)
+    .output(GscInspectAnswerSchema)
+    .mutation(({ ctx, input: { page, fresh } }) => (onPage(ctx, page) ? ctx.gsc.inspect({ url: page.url, ...(fresh === undefined ? {} : { fresh }) }) : { status: 'page-changed' as const })),
   openInspectionLink: publicProcedure
     .use(enforceSender)
     .use(requireGsc)

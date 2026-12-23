@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { FEATURE_PANEL_JUMPS } from '@app/specs/command-palette.spec';
-import { contentPaletteSources, onTargetQueryFocus, requestTargetQueryFocus, takeTargetQueryFocus, TARGET_QUERY_FOCUS_WINDOW_MS, type ContentPaletteApi } from '../content-palette';
+import { cancelTargetQueryFocus, contentPaletteSources, documentKey, onTargetQueryFocus, requestTargetQueryFocus, takeTargetQueryFocus, TARGET_QUERY_FOCUS_WINDOW_MS, type ContentPaletteApi } from '../content-palette';
 import { builtinPaletteSources, type PaletteApi } from '../palette/builtins';
 import { createPaletteRegistry, type PaletteAction, type PaletteContext } from '../palette/registry';
 
@@ -50,10 +50,10 @@ describe('content palette actions', () => {
     await get('panel.content').run(ctx);
     expect(chrome.openPanel).toHaveBeenLastCalledWith('content', { focus: true });
 
-    takeTargetQueryFocus();
+    cancelTargetQueryFocus();
     await get('content.target-query').run(ctx);
     expect(chrome.openPanel).toHaveBeenLastCalledWith('content');
-    expect(takeTargetQueryFocus()).toBe(true);
+    expect(takeTargetQueryFocus(documentKey(tab()))).toBe(true);
 
     // Copy as HTML: the page's own title and description of the shown audit, through main.
     expect(await get('copy.snippet-html').run(ctx)).toBe('Snippet copied as HTML');
@@ -68,7 +68,7 @@ describe('content palette actions', () => {
     expect(setup({ tab: tab({ url: '', title: '' }), audit: null }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
     // A web page whose audit is not ready yet, an error page, a non-web page: no query, no copy.
     expect(setup({ audit: { status: 'pending', url: URL_A } }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
-    expect(setup({ tab: tab({ error: { code: -105, description: 'NAME_NOT_RESOLVED', url: URL_A } }) }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
+    expect(setup({ tab: tab({ error: { code: -105, description: 'NAME_NOT_RESOLVED', url: URL_A, offlinePreset: false } }) }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
     expect(setup({ tab: tab({ url: 'app://app/start' }) }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
     // The copy needs a title or a description.
     expect(setup({ audit: ready({ title: null, description: null }) }).ids()).toEqual(['panel.content', 'content.target-query', 'content.delete-all-notes']);
@@ -98,20 +98,34 @@ describe('content palette actions', () => {
   });
 
   test('target-query-focus-request', () => {
-    takeTargetQueryFocus();
+    const page = documentKey(tab());
+    cancelTargetQueryFocus();
     const heard = vi.fn();
     const stop = onTargetQueryFocus(heard);
-    requestTargetQueryFocus(1_000);
+    requestTargetQueryFocus(page, 1_000);
     expect(heard).toHaveBeenCalledOnce();
     // Taken once.
-    expect(takeTargetQueryFocus(1_000 + TARGET_QUERY_FOCUS_WINDOW_MS)).toBe(true);
-    expect(takeTargetQueryFocus(1_000 + TARGET_QUERY_FOCUS_WINDOW_MS)).toBe(false);
+    expect(takeTargetQueryFocus(page, 1_000 + TARGET_QUERY_FOCUS_WINDOW_MS)).toBe(true);
+    expect(takeTargetQueryFocus(page, 1_000 + TARGET_QUERY_FOCUS_WINDOW_MS)).toBe(false);
     // A stale request never takes focus later.
-    requestTargetQueryFocus(5_000);
-    expect(takeTargetQueryFocus(5_000 + TARGET_QUERY_FOCUS_WINDOW_MS + 1)).toBe(false);
+    requestTargetQueryFocus(page, 5_000);
+    expect(takeTargetQueryFocus(page, 5_000 + TARGET_QUERY_FOCUS_WINDOW_MS + 1)).toBe(false);
+    // It is for the page it was made on: another tab or page drops it.
+    for (const other of [tab({ id: 4 }), tab({ documentSeq: 2 }), tab({ url: 'https://www.example.com/b' })]) {
+      requestTargetQueryFocus(page, 7_000);
+      expect(takeTargetQueryFocus(documentKey(other), 7_000)).toBe(false);
+      expect(takeTargetQueryFocus(page, 7_000)).toBe(false);
+    }
+    // A place on the same page is the same page.
+    requestTargetQueryFocus(page, 8_000);
+    expect(takeTargetQueryFocus(documentKey(tab({ url: `${URL_A}#steep` })), 8_000)).toBe(true);
+    requestTargetQueryFocus(page, 8_000);
+    cancelTargetQueryFocus();
+    expect(takeTargetQueryFocus(page, 8_000)).toBe(false);
+    const times = heard.mock.calls.length;
     stop();
-    requestTargetQueryFocus(9_000);
-    expect(heard).toHaveBeenCalledTimes(2);
-    takeTargetQueryFocus();
+    requestTargetQueryFocus(page, 9_000);
+    expect(heard).toHaveBeenCalledTimes(times);
+    cancelTargetQueryFocus();
   });
 });

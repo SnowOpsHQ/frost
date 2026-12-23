@@ -2,7 +2,7 @@
 // Acceptance: specs/changes-diff.feature.md (Inline diffs)
 import { expect, test } from 'vitest';
 import { DIFF_LIMITS as D, type InlineSegment } from '@app/specs/capture.spec';
-import { inlineDiff } from '../index';
+import { inlineDiff, inlineDiffs } from '../index';
 
 const side = (segments: InlineSegment[], op: 'del' | 'ins') => segments.filter((s) => s.op === 'same' || s.op === op).map((s) => s.text).join('');
 
@@ -63,4 +63,25 @@ test('inline-diff-merges-and-falls-back', () => {
   const segments = inlineDiff(a, b);
   expect(side(segments, 'del')).toBe(a);
   expect(segments).toEqual([{ op: 'del', text: a }, { op: 'ins', text: b }]); // all different: one group
+});
+
+test('inline-diffs-share-one-budget', () => {
+  const link = (seed: string, i: number) => Array.from({ length: 40 }, (_, n) => (n % 2 ? `${seed}${i % 7}` : 'word')).join(' ').slice(0, 200);
+  const inline = inlineDiffs();
+  const cut = Array.from({ length: 500 }, (_, i) => inline.diff(link('a', i), link('b', i)));
+  const segments = cut.flatMap((one) => one ?? []);
+  // Five hundred edited links: the first are sentences, the rest whole values, and what is drawn is bounded.
+  expect(cut[0]).toEqual(inlineDiff(link('a', 0), link('b', 0)));
+  expect(cut.at(-1)).toBeNull();
+  expect(segments.length).toBeLessThanOrEqual(D.maxInlineSegments);
+  // The work is one budget too, and reading a text spends it.
+  const poor = inlineDiffs({ work: 20 });
+  expect(poor.diff('one two', 'one six')).toEqual(inlineDiff('one two', 'one six'));
+  expect(poor.diff('one two', 'one six')).toBeNull();
+  // Sentences cut before count as well, and one that does not fit spends nothing.
+  const few = inlineDiffs({ segments: 3 });
+  const [same, del] = [{ op: 'same' as const, text: 'a' }, { op: 'del' as const, text: 'b' }];
+  expect(few.fits([same, del, same, del])).toBe(false);
+  expect(few.fits([same, del])).toBe(true);
+  expect(few.fits([same, del])).toBe(false);
 });

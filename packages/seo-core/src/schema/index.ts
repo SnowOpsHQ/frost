@@ -27,6 +27,7 @@ export function analyseSchema(snapshot: PageSnapshot, limits: SchemaParseLimits 
     markup: { microdata: { read: snapshot.microdata.length, total: snapshot.microdataTotal }, rdfa: { read: snapshot.rdfa.length, total: snapshot.rdfaTotal } },
     issues: checked.issues,
     partial: checked.partial,
+    whole: !reading.unread && !checked.partial,
   };
   if (memo) reports.set(snapshot, report);
   return report;

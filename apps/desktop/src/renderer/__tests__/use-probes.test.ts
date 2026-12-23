@@ -30,7 +30,7 @@ const { knownProbes } = await import('../visibility-view');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function Watcher({ tabId }: { readonly tabId: number }) {
-  const probes = useProbes(tabId);
+  const probes = useProbes({ id: tabId, url: 'https://example.com/#top', documentSeq: 1 });
   return createElement('span', { 'data-status': probes?.status ?? 'none' });
 }
 

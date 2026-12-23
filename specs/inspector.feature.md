@@ -2,7 +2,7 @@
 
 Spec: `specs/inspector.spec.ts` (`INSPECTOR_WORLD_ID`, `INSPECTOR_LIMITS`, `DOC_TOKEN_PATTERN`,
 `INSPECTOR_REFUSALS`, `INSPECTOR_REFUSAL_MESSAGES`, `INSPECTOR_PICK_HINT`, `INSPECTOR_PICK_NOTE`,
-`INSPECTOR_LABELS`, `INSPECTOR_REGION_LABELS`, the input and answer types) and
+`INSPECTOR_LABELS`, `INSPECTOR_LINK_RELS`, `INSPECTOR_REGION_LABELS`, the input and answer types) and
 `specs/inspector.schema.ts` (their Zod schemas). Phase 6 Task 8. Implemented by
 `apps/desktop/src/main/inspector/` (`page-script.ts`, `service.ts`), the `inspector` router in
 `packages/ipc-contract/src/inspector-router.ts` (`InspectorService` there too), and the Inspector
@@ -23,18 +23,39 @@ state lives on the isolated world's own global.
 - **Children** (`children(path, token, offset)`): the node's own row and up to `maxChildren` of its
   element children from `offset`, with `more` past them. A row is the index, the lowercased
   `localName`, the `id`, the first `maxClassNames` class names, the element-child count, its own
-  direct text (child text nodes only, whitespace collapsed, at most `maxTextPreviewChars`) and
-  whether it hosts an open shadow root (shown, not entered). Names are cut at `maxNameChars`.
+  direct text (child text nodes only, whitespace collapsed, at most `maxTextPreviewChars`),
+  whether it hosts an open shadow root (shown, not entered) and its **SEO facts**
+  (`InspectorRowFacts`). Names are cut at `maxNameChars`.
+- **A row's SEO facts**, read with the row, so one answer covers every row it lists: a heading's
+  level; for an `a` or `area`, whether it has an address (`href`, or an SVG link's `xlink:href`) and
+  which of `INSPECTOR_LINK_RELS` its `rel` holds; an image's `alt` (`null` when it has no such
+  attribute, cut at `maxTextPreviewChars`) and its source's file name (`''` for none or a `data:`
+  URL, cut at `maxNameChars`; an address there was no room to read is among the `unread`); its own `lang`; and, for `header`, `nav`, `aside` and `footer`, how
+  many links with an address are inside. That count walks the nodes under it, at most `maxLinkScan`
+  in one answer over all its rows; a row the walk doesn't finish has no count (`null`), never a part
+  of one. Nothing is fetched and no layout is asked for.
+- **Around** (`around`, on a node's answer only): the rows of the elements it is in, up to `<html>`, each with its path, read
+  in the same run: the details say its language and its region, which are theirs.
+- **What is there is decided before anything is cut**: a word is looked for in the whole `rel` (split at the
+  spaces HTML splits it at), and a text is cut from its first character that is not a space, so an `alt`, a `lang`
+  or a preview is empty only when nothing is written.
+- **One answer reads a bounded amount**: the attribute values its facts are looked for in share one budget
+  (`maxFactChars`; a short value is always read). A value there is no room left for is not read, and the row says
+  which (`unread`): "rel not read", never "no `rel`", "file name not read", never an empty name; in the details such a value is "…". The outline's label
+  is made of the element's tag, id and first class, and reads nothing else. A node's details and its row have a
+  budget each, so the row says what a listing says.
 - **Details** (`node(path, token)`): the tag; the first `maxAttributes` attributes in attribute
   order (names cut at `maxAttributeNameChars`, values at `maxAttributeValueChars`, each marked
   `truncated`), `attributesMore`; `getBoundingClientRect()` and the document offset (plus the
   scroll position); the computed styles of `computedStyleProps`, in order; the landmark region (the
   rules of `changes-diff.feature.md`, Regions, as `changes/regions.ts` applies them, inlined), or
-  `head` ("Not in the page body") for `<head>` and what is in it; the SEO facts (heading level; a
+  `head` ("Not in the page body") for `<head>` and what is in it, or `null` ("Not known") where a `role` that
+  decides it was not read, each element's being read once an answer; the SEO facts (heading level; a
   link's resolved `href`, `rel` and `target`; an image's source, `null` when it has none, its `alt`
   and natural size; a meta's name or property and content; a `link[rel]`'s `rel` and resolved
   `href`, `''` when it has none: a missing URL is never reported as the page's own; the element's own
-  or nearest ancestor's `lang`); and the element-child count.
+  or nearest ancestor's `lang`); and the element-child count. A value cut to `maxValueChars` ends in "…"; a `rel` is
+  cut between its words, never in one.
 - **Pick** (`pick(token)`): a transparent **cover** in the overlay's closed root
   (`pointer-events: auto`) takes the whole viewport, so no page element and no frame receives the
   pointer. The element under the pointer is found by hit-testing (`document.elementsFromPoint`, the
@@ -70,8 +91,11 @@ Spec: `INSPECTOR_SEARCH_MODES`, `INSPECTOR_SEARCH_LIMITS`, `INSPECTOR_SOURCE_KIN
   `querySelectorAll` (a query it throws on answers `invalid-selector`). It answers each match's path
   and tree row, at most `maxResults`; it looks at no more than `maxNodesVisited` nodes (text mode:
   `<html>` and every child node it walks, of any kind (element, text, comment), each once; selector
-  mode: the selector's matches). Stopping at either cap sets `more`. A match deeper than
-  `maxPathDepth` is left out (a selector match's ancestor chain is checked before its path is made). The query is data in the script's request (JSON), never code; it is
+  mode: the selector's matches). A full list, or a selector with more matches than are looked at, sets `more`. A page
+  not searched whole sets `inPart`: the walk stopped at its cap, or an element's own text was read
+  only in part, with no match in that part. A match deeper than
+  `maxPathDepth` is left out (its ancestor chain is checked before its path is made) and sets `tooDeep`: the
+  panel says that such matches are not listed, never that nothing matches. The query is data in the script's request (JSON), never code; it is
   1–`maxQueryChars` characters, not blank, with no control character.
 - **Rendered source** (`source(token)`, in `INSPECTOR_WORLD_ID`, read-only): the doctype (its
   name, public and system ids), a line break, and `<html>`'s `outerHTML`; nodes outside `<html>`
@@ -128,26 +152,72 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   children then; "Show more" (a tree row of its own, last in its group) reads the next
   `maxChildren`. The ARIA tree-view pattern: `tree`, `treeitem` with `aria-level`, `aria-expanded`
   and `aria-selected`, `group`; ↓/↑, Home/End, → opens or moves in, ← closes or moves up,
-  Enter/Space selects (on "Show more": reads more, and focus moves to the first new row); roving
+  Enter/Space selects (on "Show more": reads more, and focus moves to the first new row if it is still on "Show
+  more" then); roving
   `tabIndex`. Tree keys are taken only from a row.
-- A row read again keeps what was read under it only while it is the same element's row (tag, id,
-  classes, child count); otherwise it, and everything under it, start afresh.
-- A row shows `<tag#id.class>` and its text preview, as inert text. Hovering or focusing it outlines
+- The panel starts with one row: the views, and Pick element at its end (its place is Cancel's while
+  picking), with the note on what the page can detect under it. Then, in one card, the search, the tree, and the selected element's details.
+- A row shows `<tag#id.class>` and its text preview (an image's `alt`, else its file name), as inert
+  text, and at its end what its SEO facts say, in words (`rowMark`): "Level 2", "Has alt", "Empty
+  alt", "No alt" (a warning: its mark beside it), "Link", "No address", "nofollow", "2 links", a
+  language. They are the page's as its parent was read; the details are read when it is selected.
+  The words are part of the row's name for a screen reader. A long name is cut in the row; selecting
+  it shows all of it in the path. Hovering or focusing it outlines
   its node on the page; leaving it, the row going away, or a read of the tree's top take the outline
   off (always sent, whatever the panel is doing).
 - "Pick element" shows `INSPECTOR_PICK_HINT` with Cancel in a polite live region; a pick opens the
-  tree down to the element (at most 100 pages of children in all; a new pick or read of the tree
-  stops it), selects it and shows its details; "Clear outline" takes the selection outline off.
-- **Details**: tag, box, document offset, region, child count; the attributes as a name/value table;
-  the computed styles; the SEO facts. All inert text.
+  tree down to the element (at most 100 pages of children in all; a new pick, a read of the tree, or anything
+  the user does in the tree or the search stops it), selects it (the focus goes with it unless the user has moved
+  it since the pick or the choice began; an element that is gone is said to be) and shows its details; "Clear outline" takes the selection outline off, and
+  the focus it had goes to Pick element. That the page can detect a pick
+  (`INSPECTOR_LABELS.pickNote`) is said right under Pick element, however long the tree and the details
+  are, and is its description; it opens to `INSPECTOR_PICK_NOTE`.
+- **Details**, under the tree in the same card: the path to the element from `<body>` (or `<head>`),
+  each step its `tag#id`, the last its whole name; its SEO facts first ("Missing" marked for an
+  absent `alt`), then box, document offset, region, child count and tag; "Attributes · N" (`N+` when
+  more are not listed) and "Computed styles" open the name/value table and the styles, and stay open
+  from one element to the next. All inert text.
+- **Readings of different moments.** The tree is read a piece at a time, on a page that can change in between. Readings are
+  not compared to find that out; what one could say of another is not shown, or says when it was read:
+  - A landmark's link count is shown only while its row is closed with nothing in it chosen, and no answered search is
+    on screen. A match's row has none.
+  - A search is a statement about its moment. Its rows stay as it read them (the tree takes them over for the rows it has).
+    As soon as anything is read after it (a listing, a node, a pick), its count reads "N matches when you searched"
+    (without a match, "When you searched: No element matches."), with "Search again" beside it.
+  - Choosing a row or a match reads that element, and its details and its row are of that one answer, as are the language
+    and the tag of the rows around it. An element is said to be gone only when a reading made for that choice says so: a
+    listing read before that lacks it, or has another element there or around it, is read again first, from `<html>` down.
+  - All of that is one choice: what had the focus when it was made and the 100 pages are the same for every reading of it, and
+    whatever is under way for it ends with the next one. A match or a pick chosen takes the element chosen before it
+    away; gone, nothing is chosen, and the status alone says so.
+  - A row read again keeps what is listed under it only with the same tag, id and number of children; otherwise it closes. (An
+    element around the one chosen is not read for itself: it keeps the listing the choice is in, unless its tag is another.)
+  - Where another element (another tag) has the place of the one chosen, nothing is chosen any more: its details, an answer
+    still awaited for them, and "Element picked" go. While it is the same one, its details are read again once its row, or the language
+    around it, is read differently. Of two elements chosen one after the other, the last one's are shown.
+- A focus the tree is asked to take (a pick, a match, "Show more") is given only if it is still where it was when
+  it was asked for; another view, another choice or a new search takes the request back.
+- A row that goes away while it has the focus (the page changed) leaves the focus on its nearest
+  parent still listed, and one row is always the tree's tab stop. Any other control that goes away with the focus
+  leaves it to what is still there (`useFocusKept`): a match to the search field, the details' to the tree's row, a
+  source's to the source view, anything else to Pick element, or to the hint without a page.
 - A new document (`documentSeq`) or a new URL in the same one (`did-navigate-in-page`) reads the
-  top of the tree again with the panel's token, without waiting for the page to finish loading: the
-  same document answering keeps the tree and its outlines; a `stale` answer clears the tab and reads
-  the tree afresh, with a note. Another tab starts afresh.
+  top of the tree again, without waiting for the page to finish loading. The rows, the details, the matches and a
+  source are of the page before, so they go at once (the search field and what is typed in it stay). In the same
+  document the panel then opens again what was open, reading each open row's children anew (as many as were
+  listed, at most 100 pages in all), and last the row that was chosen, whose details are read again; a row whose
+  element is another one (tag or id) stays closed. Whatever the user does in the tree meanwhile stops it. A focus
+  that was in the tree waits on it and goes back to its row. A row is the same one only while its element, and each
+  one around it, still has its tag (an id may be what the page changed): where another element has its place, the
+  focus goes to the nearest parent that is the same, and the row is no longer chosen. Another document starts afresh, with a note; so does
+  one that answers `stale`. Another tab starts afresh.
 - **Views**: Tree, Rendered and Served (a toggle of pressed buttons). The Tree view has a search
-  form (mode Text or CSS selector, the query, Search); its matches are a list of rows
+  form (the query, mode Text or CSS selector, Search); its matches are a list of rows
   (`<tag#id.class>` and the text preview, inert text); choosing one opens the tree down to it and
-  selects it, as a pick does. A source view reads its source for the panel's document when shown
+  selects it, as a pick does (with another element at its path by then, it says the match is gone and selects
+  nothing). A full list says that only the first matches are there (`searchMore`); a page not searched whole, that they were
+  found in the part searched (`searchInPart`), or that none was (`searchNoneInPart`).
+  Find in a source cut short says it of the part shown (`findNoneInPart`; with matches, their number has a "+"). A source view reads its source for the panel's document when shown
   (and again on "Read again" or a new document), says what it is (`INSPECTOR_SOURCE_NOTES`), and
   lists it as numbered text rows (`INSPECTOR_SOURCE_VIEW`: long lines wrapped into rows, a page of
   rows rendered at a time, "Show more lines" / "Show earlier lines", never more than `maxRendered`),
@@ -178,12 +248,29 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   path naming nothing, or another tag than expected, is `not-found`.
 - `inspector-answers-are-capped`: children page at `maxChildren` with `more` and `offset`; classes,
   text previews, attribute counts, names and values are capped; a path past `maxPathDepth` names nothing.
+- `inspector-rows-carry-seo-facts`: one children answer has the facts of every row it lists: a
+  heading's level, a link's address and `rel`, an image's `alt` and file name, `lang`, a landmark's
+  links; a search's matches have them too.
+- `inspector-row-facts-are-bounded`: a long `alt` or file name is cut, a `data:` source has no name;
+  the link walk stops at `maxLinkScan` over the whole answer, and a row it doesn't finish has no count.
+- `inspector-facts-share-one-budget`: past `maxFactChars` a long `rel`, `alt` or `lang` is `unread`, and so is the file name
+  in a long address; short values after it are read; the details mark such a value.
+- `inspector-facts-come-from-whole-values`: `nofollowx` after 292 spaces is not `nofollow`, and `nofollow` after
+  5,000 is; an `alt`, a `lang` and a text after hundreds of spaces are there, one of spaces only is empty; the
+  details agree, and mark what they cut.
 - `inspector-stale-token`: another document's token answers `stale` for children, node, highlight and pick.
 - `inspector-node-details`: an H1's tag, attributes, styles, region and SEO facts; a link's, an
   image's, a meta's, a `link[rel]`'s; `lang` inherited; `<head>`'s region; a missing `src` / `href`
   reported missing.
+- `inspector-node-and-row-are-one-reading`: a link changed after its parent was read: the node's answer has its
+  row as it is now, the same as its parent read again lists; a long value takes nothing from the row's own budget.
+- `inspector-node-answers-with-what-is-around`: a node's answer has the rows of what it is in as they are now, up to
+  `<html>`; a listing and a search have none.
 - `inspector-region-agrees-with-regions`: on the landmark fixtures, every heading and link has the
   region `changes/regions.ts` gives it.
+- `inspector-region-not-known`: past `maxFactChars` an element in one whose `role` was not read has no region, one
+  in a landmark nearer to it has that one's; loose content has none where the unread one may be the main landmark;
+  a role that fits is read once, and decides.
 - `inspector-pick-needs-trusted-click`: the page's synthetic click, pointer move and Esc do nothing
   (and are left alone); the user's pointer moves the outline and the user's click picks, with nothing
   after the picker hearing it; the selection outline stays until `clear`; the DOM is as it was.
@@ -205,8 +292,9 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `search-selector-invalid-refused`: a selector search answers matching paths; a query
   `querySelectorAll` throws on answers `invalid-selector`.
 - `search-capped`: at most `maxResults` matches (`more`), and at most `maxNodesVisited` nodes
-  looked at, comments and empty elements included (`more`); a selector match deeper than
-  `maxPathDepth` is left out; a stale token is `stale`.
+  looked at, comments and empty elements included (`inPart`); a selector match deeper than
+  `maxPathDepth` is left out and said (`tooDeep`), a text match too; a stale token is `stale`.
+- `search-says-what-it-did-not-read`: a long text read only in part, without a match in that part, sets `inPart`, also with a match elsewhere.
 - `serialize-capped-and-truncated-flag`: the rendered source is the doctype, a line break and
   `<html>`'s `outerHTML`, the overlay's host left out (`<html>`'s start tag from its attributes,
   escaped, and no node cloned); past the cap it is cut (`truncated`), never splitting a surrogate
@@ -241,11 +329,63 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   `inspector-inputs-are-validated`, `inspector-procedures-call-service`.
 
 ### Panel helpers (`apps/desktop/src/renderer/__tests__/inspector-view.test.ts`)
-- `inspector-row-labels`, `inspector-tree-model`, `inspector-tree-keys`, `inspector-details-text`,
+- `inspector-row-marks` (what a row's facts say, one phrase for each), `inspector-path-steps`,
+  `inspector-tab-stop` (the row that keeps the tree's tab stop when its own goes away),
+  `inspector-same-row` (how far down to a row the elements of two readings are the same),
+  `inspector-row-labels`, `inspector-tree-model`, `inspector-tree-keys`, `inspector-details-text`,
   `inspector-palette-actions`, `source-lines-are-text` (a source's rows are plain strings, numbered
   and wrapped, capped, found case-insensitively; the line list renders markup as text, only its
   window), `source-window-bounded` (the first window, a far match's window, and showing more lines
   after or before never render more than `maxRendered` rows).
+
+### Panel (`apps/desktop/src/renderer/__tests__/inspector-panel-cases.test.ts`)
+- **Scenario: panel-cases** (`surface-parts.feature.md`) — children, a search and a source read in part; children
+  and details that fail; the details and matches of the address before; a match being opened when another row is
+  chosen, and two rows chosen in turn; navigation while details and children are awaited; and each control that
+  goes away.
+- `inspector-reveal-leaves-a-moved-focus`: a match opened while the user goes elsewhere is selected without the focus.
+- `inspector-another-page-is-read-anew`: at another address in the same document no row, text or detail of the last
+  page stays; what was open and the chosen row are read again in order, once more after a second move, and stop at
+  the user's own choice; the focus comes back to its row; another document's rows never stand beside the last one's.
+- `inspector-another-element-in-its-place`: where another element has the place of the row that was chosen and had the
+  focus, or of one around it, the focus goes to the nearest parent that is the same, and nothing is chosen.
+- `inspector-changed-row-shows-one-reading`: a row read again differently takes its details away until they are read.
+- `inspector-node-answers-with-its-row`: a link listed, then changed in place, then chosen: the row and every detail
+  are of the new one, asked once; a class that changed leaves the row open; another id, or number of children, closes it, and what was under it goes.
+- `inspector-another-element-is-not-the-one-chosen`: another tag read where the chosen element was: its details go, an answer
+  awaited for them says nothing, and "Element picked" goes; a pick whose element has given its place to another says it is gone.
+- `inspector-retry-of-an-earlier-choice-does-nothing`: a link's details that find another element around it, after a match or a
+  pick was chosen, read nothing again, and the later one is selected.
+- `inspector-retry-keeps-to-who-had-the-focus`: a match or a pick whose tree is read again after the focus went to the search
+  field leaves it there; once something is typed, nothing is read again.
+- `inspector-match-that-is-gone-leaves-nothing-chosen`: listed or not, its details and the element chosen before go, and the status says it.
+- `inspector-says-only-what-is-of-the-choice-now`: that an element is gone is said until another row is chosen, another search is made or another
+  page is there; a listing read for an earlier choice that fails says nothing.
+- `inspector-retry-has-the-pages-that-are-left`: a choice reads 100 pages in all, the tree read again for it included.
+- `inspector-show-more-follows-its-own-listing`: "Show more" on an element that has another number of children by now
+  reads its listing from the start to where it was, and on: no two pages of different listings are joined.
+- `inspector-focus-asked-for-is-taken-back`: a pick made in Rendered, then Tree, then a search with Enter: the focus stays in
+  the search field.
+- `inspector-search-is-of-its-moment`: an element listed, changed, then found: the tree's row is the match's. Changed again and
+  chosen: the row and the details are the new one's, the match stays as it was found, and the count says when. A match whose element has
+  given its place to another one is said to be gone, after the listing was read again, and nothing is chosen.
+- `inspector-shows-no-two-moments-as-one` (`inspector-readings.test.ts`, over the page script itself), on a page that changes between readings:
+
+  | What | What changed | What is shown |
+  |---|---|---|
+  | `header`, `nav`, `aside`, `footer`: the link count | a link in it, or one for another | none while it is open, or closed over the chosen element; the new count once it is read closed |
+  | the same | nothing: a count the budget did not finish | none, and what is listed stays |
+  | the same, beside a search | a link found by it | none, in the tree and in the matches |
+  | what is listed in an element | children added or removed | once the element is read again, it closes; under an element only around the one chosen, it stays |
+  | the details: the language, the region | the `lang` of an element around it; another element in its place | the row around it is the new one; the tree is read again down to the one chosen |
+  | a search | a match, an element that was none, one that is gone, or nothing | its rows as they were; "when you searched" and "Search again" once anything is read |
+  | a match chosen | an element added to a listing read whole; another in the place of one around it | the listing is read again, and the match chosen |
+- `inspector-pick-leaves-a-focus-moved-while-picking`: focus moved during a pick stays; else it goes to the row, the
+  second time too.
+- `inspector-copy-answers-for-its-reading`: a copy that ends after the source was read again says nothing of the new
+  reading; one refused as stale says why the source is read again.
+- `inspector-source-of-the-address-shown`: a source read for the address before does not replace the one shown;
+  "Read again" keeps the focus while it reads.
 
 ### End to end (`apps/desktop/e2e/inspector.e2e.ts`, a loopback page)
 - `inspector-tree-expands-to-h1`: the keyboard opens `<html>` → `<body>` → `<main>` and selects the H1.
@@ -257,10 +397,19 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `inspector-ignores-synthetic-click`: the page's own click picks nothing; Esc then cancels.
 - `inspector-leaves-page-dom-unchanged`: after a pick and Clear outline, the page's `outerHTML` is as
   it was.
+- `inspector-marks-headings-links-and-images`: opening `<main>` once shows each heading's level, each
+  link's and image's reading; an image without `alt` says "No alt" with a warning mark, and its details
+  put the missing `alt` first. The note on what the page can detect is in view before a pick.
+- `inspector-keeps-focus`: Clear outline hands the focus to Pick element; a focused row whose element
+  the page removed hands it to a parent.
+- `inspector-fits-the-narrowest-sheet`: at the sheet's minimum width nothing overflows it, and a row's
+  mark is in view.
 - `inspector-stale-after-navigation`: after the tab moves to another page, the tree is read again
   from the top with the note, and shows the new page.
 - `inspector-search-selects-node`: a CSS-selector search lists the H1; choosing it opens the tree to it
   and shows its details; a text search finds the link; an invalid selector says so.
+- `inspector-search-says-when`: the header closed says "2 links", open or beside a search nothing; a match that is none any more, chosen,
+  has its new row in the tree and leaves "1 match when you searched"; "Search again" finds none.
 - `rendered-and-served-source`: the Rendered view lists the page's markup as text (the doctype, a
   script's source as text, the H1 after the page's script changed it); the Served view lists the HTML
   as served (the H1 as the server sent it); find marks a row; Copy source writes main's text.

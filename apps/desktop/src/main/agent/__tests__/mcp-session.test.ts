@@ -108,7 +108,7 @@ describe('MCP tools in a chat', () => {
     const mcp = await readyManager();
     const s = (current = await setupSession({ mcp, steps: [{ text: ['a'] }, { text: ['b'] }, { text: ['c'] }] }));
     // A skill offers only its own catalogue tools.
-    expect(await s.session.send(null, { skillId: 'audit-this-page' })).toBe('started');
+    expect(await s.session.send(null, { page: s.page(), skillId: 'audit-this-page' })).toBe('started');
     await s.until((state) => !state.running);
     expect(s.starts()[0]!.mcpTools).toEqual([]);
     expect(s.starts()[0]!.allowedTools.some((name) => name.startsWith('mcp__'))).toBe(false);

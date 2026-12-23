@@ -127,8 +127,8 @@ export const XFO_BLOCKING_VALUES = ['deny', 'sameorigin'] as const;
 export const CSP_UPGRADE_DIRECTIVE = 'upgrade-insecure-requests' as const;
 
 /**
- * A Content-Security-Policy value main had to cut (`ResponseHeader.truncated`, past
- * `RESPONSE_LIMITS.maxLongHeaderValueChars`) cannot be read whole: what depends on it (inline
+ * A Content-Security-Policy frost did not read to its end (a header or `<meta>` value cut at its limit,
+ * or more policies than are kept; likewise headers that were not read at all) cannot be read whole: what depends on it (inline
  * scripts, frame-ancestors, upgrade-insecure-requests) is unknown, and no rule fails because of it.
  */
 export const CSP_CUT_IS_UNKNOWN = true;
@@ -190,15 +190,18 @@ export type SecurityLimits = { readonly [K in keyof typeof SECURITY_LIMITS]: num
  * The security card's verdict:
  * - `insecure`: an error-severity security rule fails (not https, or active mixed content);
  * - `attention`: a warning-severity one fails (no HSTS, passive mixed content, an unsafe referrer policy);
- * - `secure`: neither (info-level hardening suggestions may remain);
+ * - `unknown`: neither, and the page asks for something over plain http that a policy frost did not read whole may
+ *   have upgraded (`MixedContent.upgradeUnknown`): what browsers do with it is not known;
+ * - `secure`: none of these (info-level hardening suggestions may remain);
  * - `local`: served over http from this computer (`LOOPBACK_HOST_PATTERNS`), and nothing above an info fails.
  */
-export const SECURITY_VERDICTS = ['secure', 'attention', 'insecure', 'local'] as const;
+export const SECURITY_VERDICTS = ['secure', 'attention', 'insecure', 'unknown', 'local'] as const;
 export type SecurityVerdict = (typeof SECURITY_VERDICTS)[number];
 export const SECURITY_VERDICT_LABELS: Readonly<Record<SecurityVerdict, string>> = {
   secure: 'Secure',
   attention: 'Needs attention',
   insecure: 'Not secure',
+  unknown: 'Unknown',
   local: 'Local page',
 };
 
@@ -368,7 +371,7 @@ export const COMPLIANCE_RULE_SPECS = [
     severity: 'error',
     title: 'Scripts, styles or frames load over HTTP',
     condition:
-      'The page is served over https and asks for a script, stylesheet, frame, embedded object or font from an http: URL (<script src>, <link rel="stylesheet">, <link rel="preload"> or "modulepreload" for a script, style or font, <iframe>, <frame>, <object data>, <embed src>), and no enforced Content Security Policy has upgrade-insecure-requests (which makes browsers fetch them over https; a policy main had to cut leaves that unknown, and the rule passes).',
+      'The page is served over https and asks for a script, stylesheet, frame, embedded object or font from an http: URL (<script src>, <link rel="stylesheet">, <link rel="preload"> or "modulepreload" for a script, style or font, <iframe>, <frame>, <object data>, <embed src>), and no enforced Content Security Policy has upgrade-insecure-requests (which makes browsers fetch them over https; a policy main had to cut, or headers that were not read, leave that unknown, and nothing is reported).',
     why: 'Browsers block these outright, so the page is broken where it relies on them: styles missing, scripts that never run, empty frames. Anything loaded over HTTP could be replaced on the way by code that takes over the whole page.',
     fix: 'Load each of them from an https:// URL (or host it on your own site), or remove it.',
   },
@@ -414,7 +417,7 @@ export const COMPLIANCE_RULE_SPECS = [
     severity: 'info',
     title: 'Content Security Policy allows inline scripts',
     condition:
-      'Inline scripts are allowed by every policy the page sets: each policy that governs script elements (script-src-elem, else script-src, else default-src) lists \'unsafe-inline\' without a nonce, a hash or \'strict-dynamic\' (any of which make browsers ignore it), and any other policy does not restrict scripts. A policy main had to cut is unknown: the rule passes.',
+      'Inline scripts are allowed by every policy the page sets: each policy that governs script elements (script-src-elem, else script-src, else default-src) lists \'unsafe-inline\' without a nonce, a hash or \'strict-dynamic\' (any of which make browsers ignore it), and any other policy does not restrict scripts. A policy main had to cut, or headers that were not read, leave that unknown: nothing is reported.',
     why: 'Inline script is how most cross-site scripting runs; allowing it removes most of what the policy protects.',
     fix: 'Move inline scripts into files, or allow them by nonce (\'nonce-…\') or hash (\'sha256-…\'), and drop \'unsafe-inline\'.',
   },

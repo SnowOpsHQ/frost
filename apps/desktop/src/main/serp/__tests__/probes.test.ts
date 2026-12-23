@@ -297,6 +297,19 @@ describe('visibility probes', () => {
     expect(done.diffs.find((diff) => diff.agent === 'oai-searchbot')?.facts).toEqual([]);
   });
 
+  test('probes-cut-body-has-no-canonical-conflict', async () => {
+    const link = '<https://www.example.com/other>; rel="canonical"';
+    for (const truncated of [false, true]) {
+      const h = harness();
+      h.probes.run(1);
+      await vi.waitFor(() => expect(h.calls).toHaveLength(2));
+      h.calls[0]!.answer({ headers: { 'content-type': 'text/html; charset=utf-8', link }, truncated });
+      await vi.waitFor(() => expect(rowOf(h.probes.state(1), 'browser').outcome).toBe('ok'));
+      // The page names one canonical, the header another: one more of the page's may be past the cut.
+      expect(rowOf(valid(h.probes.state(1)), 'browser').canonicals).toMatchObject({ html: [PAGE], header: 'https://www.example.com/other', conflicts: truncated ? [] : ['html-vs-header'] });
+    }
+  });
+
   test('probes-stop-keeps-rows', async () => {
     const h = harness();
     h.probes.run(1);

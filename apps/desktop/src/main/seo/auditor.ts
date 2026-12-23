@@ -19,8 +19,9 @@ import type { AnalysisResult } from './analysis';
 // The audit never waits for a slow input: while one is still on its way the page is analysed with a
 // stand-in for it (robots.txt `pending`, no measurement), and analysed again once every input has
 // settled (within `CONTEXT_TIMEOUT_MS`), if that run is still the tab's latest and the tab still
-// shows its URL. That first, provisional audit is shown only when no ready audit of the URL is (a
-// reload or a re-score keeps the one on screen until the final one, so the score does not flicker).
+// shows its URL. That first, provisional audit is shown only when no ready audit of the document is (a
+// re-score keeps the one on screen until the final one, so the score does not flicker; a new document,
+// a reload too, has none until its own).
 // The analysis answers the audit or why there is none: `did-finish-load` and
 // main-frame `did-navigate-in-page` (SPA routes; a fragment-only change is ignored) schedule a run
 // after a short load delay or `AUDIT_DEBOUNCE_MS` of route quiet, at most `AUDIT_MAX_WAIT_MS` into a
@@ -75,7 +76,7 @@ export type PageEventKind = 'load' | 'in-page';
 export interface TabAudits {
   /** A page event of `tab`: audit it soon if it is the active tab (an `in-page` change of the fragment only: not). */
   schedule(tab: Tab, kind: PageEventKind): void;
-  /** `tab` committed a new document (`did-navigate`): an extraction in its old one no longer holds later runs back. */
+  /** `tab` committed a new document (`did-navigate`, a reload too): its old one's audit is not this one's, and an extraction in it no longer holds later runs back. */
   navigated(tab: Tab): void;
   /** `tab` became the active tab: audit it if it has no audit of its current URL, or that audit is stale. */
   activated(tab: Tab): void;
@@ -111,7 +112,7 @@ export interface TabAuditsContext {
 interface Entry {
   /** The URL (`webContents.getURL()` without its fragment) `state` describes. */
   key: string;
-  state: { readonly status: 'pending' } | { readonly status: 'ready'; readonly audit: SeoAudit } | { readonly status: 'unavailable'; readonly reason: SeoUnavailableReason };
+  state: { readonly status: 'pending' } | { readonly status: 'ready'; readonly audit: SeoAudit; readonly documentSeq: number } | { readonly status: 'unavailable'; readonly reason: SeoUnavailableReason };
   /** The last ready audit of `key`, in numbers. */
   summary: PageAuditSummary | null;
   /** Something happened to the page while it was in the background (or its run was put off). */
@@ -270,7 +271,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
    * was not final: it is shown at once unless a ready audit of `key` already is (that one stays until
    * the final answer, or until the final context is given up on).
    */
-  const extracted = (tab: Tab, entry: Entry, key: string, run: number, result: unknown, source: ContextSource | undefined): void => {
+  const extracted = (tab: Tab, entry: Entry, key: string, run: number, result: unknown, source: ContextSource | undefined, documentSeq: number): void => {
     if (!stillAt(tab, entry, key)) return;
     if (result instanceof Error) {
       settle(tab, entry, { status: 'unavailable', reason: 'extraction-failed' });
@@ -281,7 +282,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     entry.deadline = undefined;
     const first = known(source);
     const later = first.final ? null : (source?.later ?? null);
-    // A ready audit of this URL is on screen (a reload, a re-score): a provisional answer does not replace it.
+    // A ready audit of this page is on screen (a re-score): a provisional answer does not replace it.
     const holding = later !== null && entry.state.status === 'ready';
     void analyseWith(result, first.context).then((answer) => {
       // A newer run, a closed tab or a page that moved on: dropped.
@@ -292,8 +293,8 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       }
       // An audit of another URL (the document changed under the run): dropped.
       if (!reportsUrl(answer.audit.url, key)) return;
-      if (!holding) settle(tab, entry, { status: 'ready', audit: answer.audit });
-      if (later) refine(tab, entry, key, run, result, later, holding ? answer.audit : null);
+      if (!holding) settle(tab, entry, { status: 'ready', audit: answer.audit, documentSeq });
+      if (later) refine(tab, entry, key, run, result, later, holding ? answer.audit : null, documentSeq);
     });
   };
 
@@ -302,12 +303,12 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
    * it is still current. `held` is the provisional audit not shown yet: it is shown if there is no
    * better answer (the final context never came, or its analysis failed).
    */
-  const refine = (tab: Tab, entry: Entry, key: string, run: number, result: unknown, later: Promise<unknown>, held: SeoAudit | null): void => {
+  const refine = (tab: Tab, entry: Entry, key: string, run: number, result: unknown, later: Promise<unknown>, held: SeoAudit | null, documentSeq: number): void => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const gaveUp = {};
     const settled = Promise.race([later.catch(() => gaveUp), new Promise<unknown>((resolve) => (timer = setTimeout(() => resolve(gaveUp), contextTimeoutMs)))]).finally(() => clearTimeout(timer));
     const fallBack = (): void => {
-      if (held && current(tab, entry, key, run) && entry.state.status === 'ready') settle(tab, entry, { status: 'ready', audit: held });
+      if (held && current(tab, entry, key, run) && entry.state.status === 'ready') settle(tab, entry, { status: 'ready', audit: held, documentSeq });
     };
     void settled.then((context) => {
       if (context === gaveUp) return fallBack();
@@ -315,7 +316,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       void analyseWith(result, context).then((answer) => {
         // Only a better answer for the same URL replaces the first one.
         if (!answer.ok || !current(tab, entry, key, run) || !reportsUrl(answer.audit.url, key)) return fallBack();
-        settle(tab, entry, { status: 'ready', audit: answer.audit });
+        settle(tab, entry, { status: 'ready', audit: answer.audit, documentSeq });
       });
     });
   };
@@ -327,6 +328,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     const token = {};
     const run = entry.run;
     const key = target.key;
+    const { documentSeq } = tab;
     entry.inflight = token;
     entry.queued = false;
     let extraction: Promise<unknown>;
@@ -354,7 +356,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       .then((result) => {
         if (entries.get(tab.id) !== entry) return;
         if (entry.inflight === token) entry.inflight = null;
-        if (entry.run === run && entry.timedOut !== run) extracted(tab, entry, key, run, result, context);
+        if (entry.run === run && entry.timedOut !== run) extracted(tab, entry, key, run, result, context, documentSeq);
         // One trailing run for whatever was requested meanwhile.
         if (entry.queued && entry.inflight === null) {
           entry.queued = false;
@@ -437,6 +439,11 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       entry.queued = false;
       clearTimeout(entry.deadline);
       entry.deadline = undefined;
+      // So is its audit, and one still being analysed: the new document has none until its own.
+      entry.run += 1;
+      if (entry.state.status === 'pending') return;
+      entry.state = { status: 'pending' };
+      bump(entry);
     },
 
     lost(tab) {
@@ -490,7 +497,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       if (!entry || entry.key !== target.key) return { status: 'pending', url: shown };
       switch (entry.state.status) {
         case 'ready':
-          return { status: 'ready', url: shown, audit: entry.state.audit };
+          return { status: 'ready', url: shown, audit: entry.state.audit, documentSeq: entry.state.documentSeq };
         case 'unavailable':
           return { status: 'unavailable', url: shown, reason: entry.state.reason };
         default:

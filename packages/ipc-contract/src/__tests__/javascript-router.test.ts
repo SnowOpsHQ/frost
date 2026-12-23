@@ -6,6 +6,7 @@ import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { APP_ORIGIN } from '@app/specs/security-policy.spec';
 import { appRouter, createSenderPolicy, type IpcContext, type JavascriptService } from '../index';
+import { browserShowing, PAGE } from './page-fixture';
 
 const WINDOW_ID = 7;
 
@@ -17,7 +18,7 @@ function ctxFor(javascript: JavascriptService | undefined, origin: string = APP_
   return {
     sender: { origin, live: true, windowId: WINDOW_ID, isWindowContents: true, isMainFrame: true },
     policy: createSenderPolicy({ knownWindowIds: new Set([WINDOW_ID]) }),
-    services: javascript === undefined ? {} : { javascript },
+    services: javascript === undefined ? {} : { javascript, browser: browserShowing() },
   };
 }
 
@@ -38,21 +39,22 @@ describe('javascript router', () => {
     // The sender is checked before anything (even a bad input).
     for (const origin of ['https://evil.com', 'http://127.0.0.1:8080', 'null']) {
       const javascript = fakeJavascript();
-      for (const input of [{ tabId: 1 }, { bogus: true }, undefined]) expect((await errorOf(refetch(ctxFor(javascript, origin))(input))).code, origin).toBe(IPC_SENDER_ERROR_CODE);
+      for (const input of [{ page: PAGE }, { bogus: true }, undefined]) expect((await errorOf(refetch(ctxFor(javascript, origin))(input))).code, origin).toBe(IPC_SENDER_ERROR_CODE);
       expect(javascript.refetchServed).not.toHaveBeenCalled();
     }
     // Strict input.
-    for (const input of [{ tabId: 0 }, { tabId: -1 }, { tabId: 1.5 }, { tabId: '1' }, { tabId: 1, url: 'https://example.com/' }, {}, undefined]) {
+    for (const input of [{ page: { ...PAGE, tabId: 0 } }, { page: { ...PAGE, tabId: 1.5 } }, { page: { ...PAGE, tabId: '1' } }, { tabId: 1 }, { page: PAGE, url: 'https://example.com/' }, {}, undefined]) {
       const javascript = fakeJavascript();
       expect((await errorOf(refetch(ctxFor(javascript))(input))).code, JSON.stringify(input)).toBe('BAD_REQUEST');
       expect(javascript.refetchServed).not.toHaveBeenCalled();
     }
     // The service's answer.
     const javascript = fakeJavascript();
-    await expect(refetch(ctxFor(javascript))({ tabId: 1 })).resolves.toBe(true);
-    await expect(refetch(ctxFor(javascript))({ tabId: 2 })).resolves.toBe(false);
+    await expect(refetch(ctxFor(javascript))({ page: PAGE })).resolves.toBe('started');
+    javascript.refetchServed.mockReturnValueOnce(false);
+    await expect(refetch(ctxFor(javascript))({ page: PAGE })).resolves.toBe('not-started');
     expect(javascript.refetchServed).toHaveBeenCalledTimes(2);
     // Without the service: a masked internal error.
-    expect((await errorOf(refetch(ctxFor(undefined))({ tabId: 1 }))).code).toBe(IPC_INTERNAL_ERROR_CODE);
+    expect((await errorOf(refetch(ctxFor(undefined))({ page: PAGE }))).code).toBe(IPC_INTERNAL_ERROR_CODE);
   });
 });

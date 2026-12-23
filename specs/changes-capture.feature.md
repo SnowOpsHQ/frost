@@ -22,7 +22,10 @@ defines reaches it, and it changes nothing on the page.
   banner or contentinfo) inside an `article`, `aside`, `main`, `nav` or `section` element **or** an
   element whose role is `article`, `complementary`, `main`, `navigation` or `region` (HTML-AAM). The
   page has a main landmark when one of its first `maxMainScan` `main` elements, or of its first
-  `maxMainScan` elements whose `role` names `main`, is one.
+  `maxMainScan` elements whose `role` names `main`, is one. A `role` that was not read (Bounds) is not "no
+  role": the region of what is in that element is not known, unless a landmark nearer to it decides, nor is
+  whether it scopes a `header` or `footer`; and the page is not known to have no main landmark while a
+  candidate's role was not read, or there are more candidates than were looked at.
 - **Hidden** (simplified from Phase 2): an element with the `hidden` attribute on it or an
   ancestor, or one Chromium reports without a box (`checkVisibility()` false) that is not a
   `display: contents` wrapper. Hidden headings are not kept; hidden subtrees are not walked for text,
@@ -56,7 +59,9 @@ defines reaches it, and it changes nothing on the page.
   cut inside a surrogate pair drops its high half. Since blocks hold no lone surrogate, H never ends
   in one otherwise. Main hashes `text` with `node:crypto`; the extraction never hashes.
 - **Bounds**: the walk visits at most `maxNodeVisits` nodes and reads at most `maxScanChars`
-  characters; everything stops at `extractBudgetMs` from the start. Stopping early answers what was
+  characters; the first words of long `role`s are looked for in at most `maxRoleChars` characters (one not
+  reached is not read, `partial`; each element's is read once, however often it is asked for). A heading, link or
+  text whose region is not known is in no list and no region's words (a link stays in the totals); everything stops at `extractBudgetMs` from the start. Stopping early answers what was
   read with `partial: true`, and every region `truncated`. Main gives up on an extraction after
   `extractTimeoutMs` (`extract-failed`), and parses the answer with `RegionAnswerSchema` (anything
   else is `extract-failed`).
@@ -106,17 +111,19 @@ the tab's result page, `null` for any other page (`changes-diff.feature.md`, Sea
    `maxUrlChars` in its stored form; else `invalid-page`, since the audit holds it cut). It must have
    a **settled** ready audit of its current URL, fragment aside, taken after its latest load
    (`no-audit`):
-   - **after its latest load**: main keeps each tab's load times (`changes/loads.ts`): a new
+   - **after its latest load**: main keeps each tab's load time (`changes/loads.ts`; `TabState.loadedAt`): a new
      document (`did-navigate`), the end of a load (`did-finish-load`), or a main-frame move to another
-     URL in the page (`did-navigate-in-page`; not a fragment-only move). The auditor keeps the last
-     load's audit on screen through a same-URL reload, so an audit taken at or before the latest load
-     is that one;
+     URL in the page (`did-navigate-in-page`; not a fragment-only move). An audit taken before
+     the page finished loading stays on screen until the next one, and is not of all of the page. The panel's button asks the same (`auditedSinceLoad`;
+     `capture-is-offered-as-main-takes-it`, `auditor.test.ts`);
    - **settled**: not the provisional first audit, analysed while robots.txt was still on its way
      (its `robots` outcome `pending`).
 
    The project (default Unfiled) must be live (`no-project`).
 3. The regions are extracted (`extract-failed`). If the tab is no longer active, or its audit or
-   page changed meanwhile, the capture is refused (`not-active` / `no-audit`).
+   page changed meanwhile, the capture is refused (`not-active` / `no-audit`). The audit that completes the
+   one it began with (the same reading of the page, `sameAudit`: robots.txt was known, something else came
+   later) is not a change: the capture is of the complete one.
 4. The snapshot is built and parsed (`invalid-page`). The render profile is recorded by the rule
    below (the audit's profile, or `null`, with its `partial`); the search parameters as canonical JSON.
 5. Through one write queue (captures are written one at a time): read the lane's head. An equal
@@ -127,17 +134,20 @@ the tab's result page, `null` for any other page (`changes-diff.feature.md`, Sea
    any other failure is `store-failed`, unless the project was deleted meanwhile (`no-project`).
    **A capture cut short** (`partial`, or a region `truncated`) whose diff against the head's
    readable snapshot has no change is one more capture of the head version: a page read in part
-   does not make a new version only because it was read in part.
+   does not make a new version only because it was read in part. The answer says `partial` when this
+   capture, or the version it was compared with, was cut short.
 
 It never rejects: each failure is a refusal and one log line, which never holds page text. A
 database error is logged by its code or name only (its message holds the query's parameters).
 
 Reads parse everything the database answers with the Zod schemas: `history` skips a version whose
-render profile or search parameters do not parse (a diff summary that does not parse is `null`);
+render profile or search parameters do not parse and says so (`skipped`); a diff summary that does not
+parse is `null` with `summaryUnreadable`, and one of a diff cut short is `partial`;
 `version` answers `null` for a snapshot that does not parse or is of another snapshot version;
 `diff` answers the stored diff of that pair when it is of `DIFF_ENGINE_VERSION`, of their lane, and
 parses, else computes it (`null` when the versions are in different lanes or either is unreadable);
-`pages` answers the captured pages. A database failure answers empty (or `null`) and logs.
+`pages` answers the captured pages. A database failure logs and answers empty (or `null`); `history`,
+`diff` and the screenshots' list also answer `failed`, so nobody takes it for "there is nothing".
 `ChangesReadService` (`listPages`, `history`, `getVersion`, `diff`) is the same reads, each answer
 parsing with its `CHANGES_READ_API` output schema.
 
@@ -230,6 +240,10 @@ are main's reads only (`ChangesReadService`'s `getVersion` and `listPages`).
 - **Scenario: lone-surrogates-and-hidden-heading-text** — lone surrogates in blocks, headings and
   anchors become U+FFFD (`'abc\uD800'` → `'abc\uFFFD'`), and a heading's or a link's hidden
   descendants are not read.
+- **Scenario: regions-not-known-are-left-out** — past the `role` budget: a heading, link and text in an element
+  whose role was not read are in no region, a landmark inside it keeps its own, a `header` in it is no banner, and
+  loose content is left out where the unread role, or a candidate past `maxMainScan`, may be the main landmark;
+  each time `partial`. One role is read once: a page whose roles fit the budget is read whole.
 - **Scenario: hashed-text-stops-at-its-cut** — H cut inside a surrogate pair drops the high half,
   and no later block is appended.
 - **Scenario: regions-script-is-self-contained** — `REGIONS_SCRIPT` runs on its own (no module
@@ -315,13 +329,15 @@ are main's reads only (`ChangesReadService`'s `getVersion` and `listPages`).
 ### Service (`service.test.ts`, on a real session database)
 - **Scenario: capture-needs-a-ready-audit** — a pending or unavailable audit, an audit of another
   URL, a tab that is not active, no tab, and a missing project are refused, and nothing is stored.
+- **Scenario: capture-takes-the-audit-completed-meanwhile** — the complete audit of the same reading arrives
+  while the regions are read: the capture is stored, with that audit's facts.
 - **Scenario: capture-waits-for-a-settled-audit-of-this-load** — an audit taken at or before the
   tab's latest load, or a provisional one (robots.txt `pending`), is `no-audit`, and nothing is read
   or stored; a settled audit taken after the load is captured.
 - **Scenario: long-urls-are-invalid-pages** — a tab whose URL is longer than `maxUrlChars` is
   `invalid-page` (logged), not left at `no-audit`.
 - **Scenario: partial-capture-without-changes-reuses-version** — a partial capture whose only
-  difference is a link it did not reach is a capture of the head version; a partial capture that
+  difference is a link it did not reach is a capture of the head version (its answer `partial`); a partial capture that
   changed text makes a new one.
 - **Scenario: project-tombstoned-mid-capture** — a project deleted while its capture runs answers
   `no-project`, and nothing is stored.
@@ -364,14 +380,18 @@ are main's reads only (`ChangesReadService`'s `getVersion` and `listPages`).
   tab is not; after the first ends the tab can be captured again.
 - **Scenario: capture-never-rejects** — a throwing extraction, an extraction that never settles, a
   throwing audit or store each answer a refusal and log one line without page text (a database
-  error by its code, never its message).
+  error by its code, never its message). A read whose database fails answers empty with `failed`
+  (the history, a diff, the screenshots).
 - **Scenario: region-answer-is-validated** — a garbage answer, an oversized one, extra keys, and an
   untruncated region whose text is not its blocks are `extract-failed`.
 - **Scenario: diff-needs-same-lane** — two versions of one lane diff (the stored diff, or one
   computed for another pair); versions of two lanes answer `null`.
 - **Scenario: tampered-json-is-skipped** — a version whose stored snapshot, render profile or
-  search parameters do not parse is `null` or skipped; a stored diff that does not parse is
-  computed afresh.
+  search parameters do not parse is `null` or skipped (the page of history says `skipped`); a stored
+  diff that does not parse is computed afresh, and its version in the history is `summaryUnreadable`.
+- **Scenario: history-says-what-was-cut** — a capture with more links than are kept: the answer, its
+  version in the history and its diff are `partial`, also when only the link past the cap changed and
+  when the diff was stored without saying so.
 - **Scenario: read-api-schemas-parse-answers** — every `ChangesReadService` answer parses with its
   `CHANGES_READ_API` output schema, and every operation has a description and both schemas;
   `listPages` and `getVersion` (main's reads only, no procedure) refuse malformed ids, out-of-range

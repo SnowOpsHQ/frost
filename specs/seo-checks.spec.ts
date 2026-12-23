@@ -1,7 +1,8 @@
 /**
  * Link status, sitemap and hreflang reciprocity checks (Phase 2.5 Task 7; acceptance
  * `seo-checks.feature.md`; review focus `link-checks-are-bounded`). Every check is started by the
- * user (a panel button or the command palette), for the active tab's ready audit, and every request
+ * user (a panel button or the command palette), for the active tab's ready audit of the document it
+ * shows (never the audit of the document before, whose links and canonical may differ), and every request
  * goes through main's bounded fetcher: the browse session, no cookies, no referrer, `http(s)` only,
  * at most `maxRedirects` redirects each checked before it is followed, never to a private host unless
  * the page itself is on one, size and time caps, and a per-origin rate limit. What a server answers
@@ -366,6 +367,9 @@ export interface ChecksState {
  * words: the requests are not hidden from the sites.
  */
 export const CHECKS_VISIBILITY_NOTICE = 'frost requests these URLs itself, without cookies: the sites being checked can see the requests in their logs.';
+
+/** On a check's start button while the sheet still shows the audit of the document before (a reload of the same address): it does nothing. */
+export const CHECKS_WAIT_FOR_AUDIT = 'Available once frost has read this page again.';
 
 // ---- Analysis ------------------------------------------------------------------------------------
 

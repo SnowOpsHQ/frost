@@ -43,7 +43,7 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   fetch settles, and every other input with it (within `CONTEXT_TIMEOUT_MS`), the same extraction
   is analysed again, once, if that run is still the tab's latest and the tab still shows its URL; the
   new audit replaces the first and bumps the tab's `auditVersion`. The first audit is shown at once
-  only when no ready audit of the URL is on screen: a reload or a re-score keeps the shown one until
+  only when no ready audit of the document is on screen: a re-score keeps the shown one until
   the final one (or until the final context is given up on), so the score does not flicker. The worker validates the context with `PageContextSchema` (strict,
   every cap, the header names an enum), so a bad context is `invalid-snapshot` like a bad snapshot;
   the snapshot schema stays strict, so the page can never supply a context of its own. The audit's
@@ -154,7 +154,17 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   **robots-txt-blocks-googlebot**, **robots-txt-blocks-all**, **robots-txt-unreachable**,
   **robots-txt-no-sitemap**, **canonical-elsewhere** (HTML or header), **canonical-header-conflict**,
   **hreflang-invalid-code**, **hreflang-missing-self** (the canonical counts), **hreflang-no-x-default**,
-  **hreflang-duplicate**, **hreflang-relative-url**.
+  **hreflang-duplicate**, **hreflang-relative-url**. Past the list's limit, or with a Link header or a robots.txt
+  cut, an hreflang or Sitemap line may follow: the three rules about a missing one then report nothing.
+  An address that was cut and is the same as this page's as far as it was read may be either: the canonical is then
+  `unsure` (the panel says "Partial" and "Read in part", not "Self") and hreflang `selfUnsure`. One that differs before the cut is another.
+  In a Link header cut at its limit the links before the cut are whole, and so is a quoted parameter with its closing quote,
+  and a whole `canonical` or `alternate` in a quoted `rel` without one. A canonical in a later header is not known to be the first.
+  Equal language codes are duplicates as they were kept, cut or not; a longer code is no duplicate of a cut one that
+  starts it. With a cut code (`codesCut`) and no duplicate found, the check is not a pass.
+- **Scenario: a-later-link-header-does-not-answer-for-a-cut-one**, **cut-hreflang-codes-are-compared-as-kept** (`indexability.test.ts`).
+- **Scenario: indexability-panel-of-a-cut-address** (`coverage-surfaces.test.ts`) — the page's address and its
+  canonical both cut at the limit: neither "Points to this page" nor "Does not list itself".
 - **Scenario: verdict-indexable**, **verdict-not-indexable-caps-the-score** (each of
   `NOT_INDEXABLE_RULES`, with its reason), **verdict-other-crawlers-do-not-cap**,
   **verdict-pending-while-robots-is-fetched**, **verdict-reads-non-utf8-robots**,
@@ -164,6 +174,11 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
 - **Scenario: web-request-observers-compose** — one Electron listener per event, every observer
   called, one throwing never stops the others.
 - **Scenario: response-recorded-with-redirects-and-headers** — allowlist only (never `Set-Cookie`).
+- **Scenario: indexability-headers-not-read-in-full** (`indexability.test.ts`), **indexability-panel-of-headers-not-read**
+  (`coverage-surfaces.test.ts`) — capture names each header it dropped a value of (`headersDropped`) or cut. One
+  German alternate with unknown headers, or a Link header read in part, is not said to miss itself or
+  `x-default`; the panel says "None in HTML", "Not read" and "partial"; nine X-Robots-Tag values with `noindex`
+  last pass nothing.
 - **Scenario: response-headers-are-capped**, **response-from-cache-or-restored**,
   **response-in-page-url-has-none**, **response-attributed-to-its-tab-only**,
   **response-not-committed-is-not-the-document**, **response-tracks-tabs-through-their-contents**,

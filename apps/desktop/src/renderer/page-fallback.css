@@ -1,0 +1,138 @@
+/* What fills the page area while main has hidden the tab's view (specs/browse-guard.feature.md): a failed
+   load or a crashed page. One centred axis, as the new tab: how far the request got, what went wrong,
+   what to do, then the short error code. */
+.page-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: var(--space-7) var(--space-7) 10vh;
+  overflow: auto;
+  background: var(--bg-surface);
+  color: var(--text);
+  font: var(--text-body);
+  user-select: text;
+  cursor: auto;
+}
+
+/* Its auto margins centre it while it fits and let a short page area scroll from its top. */
+.page-fallback-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 520px);
+  margin: auto;
+  text-align: center;
+  animation: panel-in var(--dur-slow) var(--ease-out) backwards;
+}
+
+.page-fallback-path {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  margin: 0 0 var(--space-7);
+  padding: 0;
+  list-style: none;
+}
+
+.page-fallback-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--space-1);
+}
+
+/* The way from the step before: between the two marks (40px each, --space-3 clear of them), solid once
+   the request got past that step. */
+.page-fallback-step + .page-fallback-step::before {
+  position: absolute;
+  top: 19px;
+  right: calc(50% + 20px + var(--space-3));
+  left: calc(-50% + 20px + var(--space-3));
+  border-top: 2px dashed var(--track);
+  content: '';
+}
+
+.page-fallback-step[data-state='passed'] + .page-fallback-step::before {
+  border-top-style: solid;
+}
+
+.page-fallback-mark {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--space-3);
+  border: 1.5px solid var(--track);
+  border-radius: var(--r-pill);
+  color: var(--text-faint);
+}
+
+.page-fallback-mark .icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.page-fallback-step[data-state='passed'] .page-fallback-mark {
+  color: var(--text-muted);
+}
+
+.page-fallback-step[data-state='failed'] .page-fallback-mark {
+  border-color: transparent;
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.page-fallback-step-name {
+  font-weight: 600;
+}
+
+.page-fallback-step[data-state='skipped'] .page-fallback-step-name {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.page-fallback-note {
+  max-width: 100%;
+  color: var(--text-muted);
+  font: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.page-fallback-step[data-state='failed'] .page-fallback-note {
+  color: var(--danger-ink);
+}
+
+.page-fallback-title {
+  margin: 0;
+  font: var(--text-display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.page-fallback-message {
+  max-width: 430px;
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.page-fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.page-fallback-detail {
+  max-width: 100%;
+  margin: var(--space-6) 0 0;
+  color: var(--text-faint);
+  font: var(--text-mono);
+  overflow-wrap: anywhere;
+}

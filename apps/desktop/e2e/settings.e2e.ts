@@ -304,7 +304,7 @@ test('settings-opens-from-the-rail-button', async () => {
 });
 
 test('settings-button-tab-order', async () => {
-  const previous = page.getByTestId('seo-rail').locator('button:visible').nth(-2);
+  const previous = page.getByTestId('seo-rail').locator('button:visible').nth(-3);
   await previous.focus();
   await page.keyboard.press('Tab');
   await expect(gear()).toBeFocused();
