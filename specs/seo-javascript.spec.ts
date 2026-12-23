@@ -210,15 +210,18 @@ export const JS_KEY_FIELDS = ['title', 'meta-description', 'robots', 'canonical'
 /**
  * A field's status: the same in both, `changed`, only in the served HTML (JavaScript removed it),
  * or only after rendering (JavaScript added it). A list field is absent when it is empty; a count
- * when it is zero.
+ * when it is zero. frost reads both sides within limits: a value one side has, and the other, read to
+ * its end, does not, is a difference whatever else was not read; `same` needs both read to their end.
+ * Otherwise the field is `unknown`.
  */
-export const JS_FIELD_STATUSES = ['same', 'changed', 'only-served', 'only-rendered'] as const;
+export const JS_FIELD_STATUSES = ['same', 'changed', 'only-served', 'only-rendered', 'unknown'] as const;
 export type JsFieldStatus = (typeof JS_FIELD_STATUSES)[number];
 export const JS_FIELD_STATUS_LABELS: Readonly<Record<JsFieldStatus, string>> = {
   same: 'Same',
   changed: 'Changed by JavaScript',
   'only-served': 'Only in served HTML',
   'only-rendered': 'Only after JavaScript',
+  unknown: 'Not read in full',
 };
 
 /** Word counts this close are the same (`max(words, share × the larger count)`). */
@@ -246,6 +249,11 @@ export const JS_DIFF_LIMITS = {
  * partlyShare` (at least `minWords`), `linkShare ≥ partlyShare` (at least one link added), a key
  * field (`JS_KEY_FIELDS`) differs, or a JSON-LD block was added or removed. Otherwise
  * `independent`: what a crawler that does not run JavaScript reads is what people see.
+ *
+ * What was seen is enough for `heavily` and `partly`: a share counts only what is proven (words added
+ * once every served word was counted; links added once the served list holds them all, over the most
+ * links the rendered page can have). `independent` needs all of the above read to its end on both
+ * sides; without it, and with no such difference, there is no verdict (`null`).
  */
 export const JS_VERDICT_THRESHOLDS = { heavyShare: 0.5, partlyShare: 0.1, minWords: 50, minLinks: 5 } as const;
 export const JS_VERDICTS = ['independent', 'partly', 'heavily'] as const;
@@ -263,14 +271,15 @@ export const JS_VERDICT_SUMMARIES: Readonly<Record<JsVerdict, string>> = {
 
 /** What the panel says under the comparison (frost's own words). */
 export const JS_CRAWLER_NOTE = 'Crawlers that do not run JavaScript see only the served HTML. Search engines that render pages see the rendered side, but may render later or with limits.' as const;
-/** When the served snapshot is partial: the cap stopped parsing or reading. */
-export const JS_PARTIAL_NOTE = 'The served HTML is larger or deeper than frost reads, so it was compared on its first part only. Rules are not checked on a partial page.' as const;
+/** When a side was not read to its end (a limit, or the deadline). */
+export const JS_PARTIAL_NOTE = 'This page is larger than frost reads, so it was compared in part. The differences listed are real, but there may be more.' as const;
 
 // ---- Rules (category `javascript`) -------------------------------------------------------------------------
 
 /**
- * Checked only when the comparison is `ready` or `identical` and the served snapshot is complete
- * (not `partial`): an unavailable or partial served page never fails a rule.
+ * Checked when the comparison is `ready` or `identical`. Each reports a difference that was seen and is
+ * proven (`JS_FIELD_STATUSES`), also when a side was read in part, and passes only when all it compares
+ * was read to its end on both sides. An unavailable or pending served page never fails one.
  */
 export const JAVASCRIPT_RULE_SPECS = [
   {

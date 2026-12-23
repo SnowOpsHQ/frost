@@ -72,6 +72,7 @@ export {
   decodeRobotsBytes,
   groupsFor,
   inScope,
+  headerReading,
   headerValues,
   indexabilityReport,
   isValidHreflang,

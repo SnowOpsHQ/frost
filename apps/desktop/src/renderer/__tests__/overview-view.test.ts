@@ -39,9 +39,9 @@ test('check-areas-not-run', () => {
     { status: 'unchecked', result: 'Headers not read' },
   ]);
   expect(area(audit({ javascript: { status: 'pending' } }), DONE, 'javascript').result).toBe('Checking…');
-  // A served page cut short is not compared (no JavaScript rule runs), though its report is ready.
+  // A served page cut short is compared as far as it was read: that is no clean answer.
   for (const status of ['ready', 'identical']) {
-    expect(area(audit({ javascript: { status, partial: true } }), DONE, 'javascript')).toMatchObject({ status: 'unchecked', result: 'Partial' });
+    expect(area(audit({ javascript: { status, verdict: null, verdictWhole: false, partial: true } }), DONE, 'javascript')).toMatchObject({ status: 'unchecked', result: 'Partial' });
     expect(area(audit({ javascript: { status, partial: false } }), DONE, 'javascript')).toMatchObject({ status: 'pass', notRun: null });
   }
   // Several reasons: the legend counts them together, and does not call them passes.
@@ -59,19 +59,19 @@ test('check-areas-read-in-part', () => {
   const notPassed = (value: SeoAudit) => checkAreas(value, DONE).filter((entry) => entry.status !== 'pass').map((entry) => `${entry.id}: ${entry.result}`);
   expect(notPassed(audit())).toEqual([]);
   expect(notPassed(page({ images: { analysed: 500, total: 900, missingAlt: 0 } }))).toEqual(['images: Partial']);
-  // The links JavaScript added are among the page's links.
-  expect(notPassed(page({ links: { ...audit().page.links, analysed: 1_000, total: 4_000 } }))).toEqual(['links: Partial', 'javascript: Partial']);
+  expect(notPassed(page({ links: { ...audit().page.links, analysed: 1_000, total: 4_000 } }))).toEqual(['links: Partial']);
   // Hidden headings are not checked on purpose; a full list may leave visible ones out.
   expect(notPassed(page({ headingTotal: 9 }))).toEqual([]);
   expect(notPassed(page({ headings: Array.from({ length: SNAPSHOT_LIMITS.maxHeadings }, () => ({ level: 2, text: 'Heading' })), headingTotal: 900 }))).toEqual(['headings: Partial']);
+  // (The comparison with the served page says itself how much of the page it had: `coverage-cases.ts`.)
   // The head is read first: only what is missing from it was not read. The scripts are counted last.
-  const body = ['headings: Partial', 'hreflang: Partial', 'content: Partial', 'images: Partial', 'links: Partial', 'schema: Partial', 'performance: Partial', 'javascript: Partial'];
+  const body = ['headings: Partial', 'hreflang: Partial', 'content: Partial', 'images: Partial', 'links: Partial', 'schema: Partial', 'performance: Partial'];
   expect(notPassed(page({ partial: true }))).toEqual(body);
   expect(notPassed(page({ partial: true, title: null, titleTotal: 1, description: null, descriptionTotal: 1, canonical: null, canonicalTotal: 1 }))).toEqual([
     'title: Not read', 'meta-description: Not read', 'headings: Partial', 'canonical: Not read', 'indexability: Partial', ...body.slice(1),
   ]);
   // None on the page is an answer, however little time was left.
-  expect(notPassed(page({ partial: true, images: { analysed: 0, total: 0, missingAlt: 0 }, links: { ...audit().page.links, analysed: 0, total: 0 }, headings: [], headingTotal: 0 }))).toEqual(['hreflang: Partial', 'content: Partial', 'schema: Partial', 'performance: Partial', 'javascript: Partial']);
+  expect(notPassed(page({ partial: true, images: { analysed: 0, total: 0, missingAlt: 0 }, links: { ...audit().page.links, analysed: 0, total: 0 }, headings: [], headingTotal: 0 }))).toEqual(['hreflang: Partial', 'content: Partial', 'schema: Partial', 'performance: Partial']);
   expect(notPassed({ ...audit(), schema: { ...audit().schema, partial: true } } as unknown as SeoAudit)).toEqual(['schema: Partial']);
 
   const robots = (value: unknown) => ({ ...audit(), indexability: { ...audit().indexability, robots: value } }) as unknown as SeoAudit;

@@ -38,33 +38,37 @@ const httpStatus = (code: unknown): number | null => (typeof code === 'number' &
 /**
  * The allowlisted headers of `responseHeaders` (names lowercased, in arrival order): at most
  * `maxValuesPerHeader` values per name and `maxHeaders` in all, each cut to `headerValueCap(name)`
- * (`maxHeaderValueChars`; `maxLongHeaderValueChars` for the CSP headers) and marked `truncated` if cut.
+ * (`maxHeaderValueChars`; `maxLongHeaderValueChars` for the CSP headers) and marked `truncated` if cut;
+ * `dropped`: the names a value was left out of.
  */
-export function captureHeaders(responseHeaders: Record<string, string[] | string> | undefined): ResponseHeader[] {
+export function captureHeaders(responseHeaders: Record<string, string[] | string> | undefined): { headers: ResponseHeader[]; dropped: ResponseHeaderName[] } {
   const out: ResponseHeader[] = [];
-  if (!responseHeaders) return out;
+  const dropped = new Set<ResponseHeaderName>();
+  if (!responseHeaders) return { headers: out, dropped: [] };
   const perName = new Map<string, number>();
   for (const [rawName, rawValues] of Object.entries(responseHeaders)) {
     const name = rawName.toLowerCase();
     if (!ALLOWED.has(name)) continue;
     const values = Array.isArray(rawValues) ? rawValues : [rawValues];
     for (const value of values) {
-      if (out.length >= RESPONSE_LIMITS.maxHeaders) return out;
-      const seen = perName.get(name) ?? 0;
-      if (seen >= RESPONSE_LIMITS.maxValuesPerHeader) break;
       if (typeof value !== 'string') continue;
+      const seen = perName.get(name) ?? 0;
+      if (out.length >= RESPONSE_LIMITS.maxHeaders || seen >= RESPONSE_LIMITS.maxValuesPerHeader) {
+        dropped.add(name as ResponseHeaderName);
+        break;
+      }
       perName.set(name, seen + 1);
       const cap = headerValueCap(name);
       out.push(value.length > cap ? { name: name as ResponseHeaderName, value: cut(value, cap), truncated: true } : { name: name as ResponseHeaderName, value });
     }
   }
-  return out;
+  return { headers: out, dropped: [...dropped] };
 }
 
 interface Pending {
   hops: RedirectHop[];
   hopTotal: number;
-  final: { url: string; key: string; status: number | null; fromCache: boolean; headers: ResponseHeader[]; address: string | null } | null;
+  final: { url: string; key: string; status: number | null; fromCache: boolean; headers: ResponseHeader[]; dropped: ResponseHeaderName[]; address: string | null } | null;
 }
 
 interface TabRecord {
@@ -145,7 +149,8 @@ export function createResponseRecorder(): ResponseRecorder {
       // `ip` is reported at runtime (Electron's typings list it only for redirects).
       const ip = (details as { ip?: unknown }).ip;
       const address = typeof ip === 'string' && ip !== '' ? ip.slice(0, MAX_ADDRESS_CHARS) : null;
-      pending.final = { url: url(details.url), key: identity(details.url), status: httpStatus(details.statusCode), fromCache: details.fromCache === true, headers: captureHeaders(details.responseHeaders), address };
+      const { headers, dropped } = captureHeaders(details.responseHeaders);
+      pending.final = { url: url(details.url), key: identity(details.url), status: httpStatus(details.statusCode), fromCache: details.fromCache === true, headers, dropped, address };
     },
 
     failed(details: OnErrorOccurredListenerDetails) {
@@ -186,6 +191,7 @@ export function createResponseRecorder(): ResponseRecorder {
         status: final.status ?? httpStatus(httpResponseCode),
         headersAvailable: true,
         headers: final.headers,
+        ...(final.dropped.length > 0 ? { headersDropped: final.dropped } : {}),
         redirects: pending.hops,
         redirectTotal: pending.hopTotal,
       };

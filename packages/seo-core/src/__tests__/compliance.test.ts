@@ -385,7 +385,8 @@ describe('security rules', () => {
     // A meta tag sets it too; with headers unknown and no meta, nothing is known.
     passes('referrer-policy-missing', page({ ...withSecurityHeader('referrer-policy', null), security: cleanSecurity({ metaReferrer: 'origin' }) }));
     passes('referrer-policy-missing', headersUnknown());
-    fails('referrer-policy-missing', headersUnknown({ security: cleanSecurity({ metaReferrer: 'bogus' }) }));
+    // A header frost does not know may set one, whatever the meta tag says.
+    passes('referrer-policy-missing', headersUnknown({ security: cleanSecurity({ metaReferrer: 'bogus' }) }));
     passes('referrer-policy-missing', cleanSnapshot());
   });
 

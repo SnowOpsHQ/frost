@@ -1,7 +1,9 @@
-import { RESPONSE_LIMITS, ROBOTS_UNKNOWN_OUTCOMES, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
+import { ROBOTS_UNKNOWN_OUTCOMES, type ResponseHeaderName, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
+import type { JsFieldId } from '@app/specs/seo-javascript.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { SEO_CATEGORIES, SEO_RULE_SPECS, type SeoCategory, type SeoRuleId } from '@app/specs/seo-rules.spec';
 import type { AccessibilityReport } from './compliance/model';
+import { headerReading } from './indexability';
 import type { SeoAudit } from './types';
 
 // What frost read of the page (acceptance `seo-rules.feature.md`, What was read). The one place that
@@ -33,8 +35,8 @@ export type ReadInput =
   | 'measurement' | 'lcp' | 'cls' | 'fcp' | 'ttfb' | 'requests' | 'sizes' | 'itemised'
   // Its security (`cspSet`: whether there is a policy; `csp`: what it says).
   | 'mixedActive' | 'mixedPassive' | 'hsts' | 'cspSet' | 'csp' | 'nosniff' | 'framing' | 'referrer'
-  // The served HTML it is compared with, and the accessibility check.
-  | 'served' | 'servedLinks' | 'accessibility';
+  // Its served HTML and the rendered page side by side (`compared`: all of what the verdict reads), and the accessibility check.
+  | 'comparedCanonical' | 'comparedRobots' | 'comparedTitle' | 'comparedText' | 'comparedLinks' | 'compared' | 'accessibility';
 
 /** What each rule reads. `[]`: only what is always read whole (the URL, `lang`, the viewport and social tags), or a check the reader starts (`ran.ts`). */
 export const RULE_READS: Readonly<Record<SeoRuleId, readonly ReadInput[]>> = {
@@ -145,15 +147,16 @@ export const RULE_READS: Readonly<Record<SeoRuleId, readonly ReadInput[]>> = {
   'referrer-policy-unsafe': ['referrer'],
   'a11y-critical': ['accessibility'],
   'a11y-serious': ['accessibility'],
-  'js-canonical-changed': ['served', 'canonical'],
-  'js-robots-changed': ['served', 'robotsMeta'],
-  'js-title-changed': ['served', 'title'],
-  'js-content-added': ['served', 'text'],
-  'js-links-added': ['served', 'servedLinks', 'links'],
+  'js-canonical-changed': ['comparedCanonical'],
+  'js-robots-changed': ['comparedRobots'],
+  'js-title-changed': ['comparedTitle'],
+  'js-content-added': ['comparedText'],
+  'js-links-added': ['comparedLinks'],
 };
 
+// The JavaScript area also says whether the served page is the one people see, from more than its rules read.
 const AREA_READS = Object.fromEntries(
-  SEO_CATEGORIES.map((category) => [category, [...new Set(SEO_RULE_SPECS.filter((rule) => rule.category === category).flatMap((rule) => RULE_READS[rule.id]))]]),
+  SEO_CATEGORIES.map((category) => [category, [...new Set([...SEO_RULE_SPECS.filter((rule) => rule.category === category).flatMap((rule) => RULE_READS[rule.id]), ...(category === 'javascript' ? (['compared'] as const) : [])])]]),
 ) as unknown as Readonly<Record<SeoCategory, readonly ReadInput[]>>;
 
 /** The accessibility check as far as it got: the panel's view of the run (`compliance-view.ts`), or of the audit's own report. */
@@ -210,25 +213,23 @@ function pageReadings({ page, schema, indexability, findings }: Audit) {
     // Descriptions that were all read and are all empty have a finding of their own.
     description: found('meta-description-missing') ? FULL : tag(page.description, page.descriptionTotal),
     canonical: tag(page.canonical, page.canonicalTotal),
-    robotsMeta: page.robotsTotal !== null && robotsRead >= page.robotsTotal ? FULL : robotsRead === 0 ? none('Not read') : PART,
-    headings: headingsReading(page.partial, page.headings.length, page.headingTotal),
+    robotsMeta: page.robotsTotal !== null && robotsRead >= page.robotsTotal ? (indexability.robotsMeta.some((meta) => meta.truncated) ? PART : FULL) : robotsRead === 0 ? none('Not read') : PART,
+    headings: page.headings.some((heading) => heading.truncated && heading.text === '') ? PART : headingsReading(page.partial, page.headings.length, page.headingTotal),
     text: !page.partial && !page.textTruncated ? FULL : page.wordCount === 0 ? none('Not read') : PART,
     images: listReading(page.partial, page.images.analysed, page.images.total),
-    links: listReading(page.partial, page.links.analysed, page.links.total),
+    links: page.linkList.some((link) => link.truncated) ? PART : listReading(page.partial, page.links.analysed, page.links.total),
     hreflang: listReading(page.partial, indexability.hreflang.entries.length, indexability.hreflang.total),
     schema: schemaWhole ? FULL : PART,
     blockingScripts: page.partial ? PART : FULL,
   } satisfies Partial<Record<ReadInput, Reading>>;
 }
 
-function responseReadings({ page, indexability, compliance: { security } }: Audit, canonical: Reading) {
+function responseReadings({ indexability, compliance: { security } }: Audit, canonical: Reading) {
   const { http, robots } = indexability;
-  const known = http?.headersAvailable === true;
-  const full = known && http.headers.length >= RESPONSE_LIMITS.maxHeaders;
-  const header = (name: string): Reading => (!known ? none('Headers not read') : full || http.headers.some((entry) => entry.name === name && entry.truncated) ? PART : FULL);
+  const header = (name: ResponseHeaderName): Reading => ({ none: none('Headers not read'), part: PART, full: FULL })[headerReading(http, name)];
   const linkHeader = header('link');
   const robotsFetch = robots === null ? none('robots.txt not read') : robots.outcome === 'pending' ? none('Checking…') : FULL;
-  const cspSet = known || security.cspPolicies.length > 0 ? FULL : none('Headers not read');
+  const cspSet = security.cspPolicies.length > 0 ? FULL : security.cspCut ? PART : header('content-security-policy');
   const { mixed } = security;
   const resources = mixed.truncated || mixed.total > mixed.active.length + mixed.passive.length + mixed.upgraded.length;
   // A cut policy might upgrade the http resources there are.
@@ -238,7 +239,7 @@ function responseReadings({ page, indexability, compliance: { security } }: Audi
     redirects: http?.source === 'network' || http?.source === 'cache' ? FULL : none('Headers not read'),
     xRobots: header('x-robots-tag'),
     linkHeader,
-    effectiveCanonical: canonical.read !== 'full' || page.canonical ? canonical : linkHeader,
+    effectiveCanonical: canonical.read !== 'full' || indexability.canonical.html !== null ? canonical : linkHeader,
     robotsFetch,
     robotsTxt: robotsFetch.read !== 'full' ? robotsFetch : UNKNOWN_ROBOTS.has(robots!.outcome) ? none('robots.txt not read') : robots!.truncated ? PART : FULL,
     mixedActive: mixedReading(mixed.active),
@@ -249,7 +250,7 @@ function responseReadings({ page, indexability, compliance: { security } }: Audi
     nosniff: header('x-content-type-options'),
     // A frame-ancestors after a policy's cut would override X-Frame-Options.
     framing: security.cspCut ? PART : header('x-frame-options'),
-    referrer: security.referrerFrom === 'meta' ? FULL : header('referrer-policy'),
+    referrer: security.referrerFrom === 'meta' ? FULL : security.referrerCut ? PART : header('referrer-policy'),
   } satisfies Partial<Record<ReadInput, Reading>>;
 }
 
@@ -275,12 +276,21 @@ function speedReadings({ performance: speed }: Audit) {
   } satisfies Partial<Record<ReadInput, Reading>>;
 }
 
-function servedReadings({ javascript }: Audit) {
-  if (javascript.status === 'pending' || javascript.status === 'unavailable') {
-    const absent = none(javascript.status === 'pending' ? 'Checking…' : 'Not available');
-    return { served: absent, servedLinks: absent };
+function comparedReadings({ javascript: report }: Audit) {
+  if (report.status === 'pending' || report.status === 'unavailable') {
+    const absent = none(report.status === 'pending' ? 'Checking…' : 'Not available');
+    return { comparedCanonical: absent, comparedRobots: absent, comparedTitle: absent, comparedText: absent, comparedLinks: absent, compared: absent };
   }
-  return { served: javascript.partial ? PART : FULL, servedLinks: javascript.linksCut ? PART : FULL };
+  const both = (compared: { readonly servedWhole: boolean; readonly renderedWhole: boolean }): Reading => (compared.servedWhole && compared.renderedWhole ? FULL : PART);
+  const field = (id: JsFieldId): Reading => both(report.fields.find((entry) => entry.id === id)!);
+  return {
+    comparedCanonical: field('canonical'),
+    comparedRobots: field('robots'),
+    comparedTitle: field('title'),
+    comparedText: field('word-count'),
+    comparedLinks: both(report.links),
+    compared: report.verdictWhole ? FULL : PART,
+  } satisfies Partial<Record<ReadInput, Reading>>;
 }
 
 function areaReading(readings: readonly Reading[]): Reading {
@@ -308,7 +318,7 @@ export function auditCoverage(audit: Audit, accessibility: AccessibilityState = 
     ...page,
     ...responseReadings(audit, page.canonical),
     ...speedReadings(audit),
-    ...servedReadings(audit),
+    ...comparedReadings(audit),
     accessibility: accessibilityReading(accessibility),
   };
   const areas = Object.fromEntries(SEO_CATEGORIES.map((category) => [category, areaReading(AREA_READS[category].map((input) => inputs[input]))])) as unknown as Record<SeoCategory, Reading>;
