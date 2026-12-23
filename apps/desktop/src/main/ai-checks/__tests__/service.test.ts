@@ -464,8 +464,8 @@ describe('ai checks service', () => {
       const started = held();
       h.agent.port.start.mockImplementationOnce(() => started.promise);
       await h.service.setMode(mode);
-      if (mode === 'on-request') void h.service.checkNow(h.ref(1), false, () => true);
-      else h.service.refresh();
+      const asked = mode === 'on-request' ? h.service.checkNow(h.ref(1), false, () => true) : null;
+      if (asked === null) h.service.refresh();
       await vi.waitFor(() => expect(h.agent.port.start).toHaveBeenCalled());
       h.reload(1);
       h.setServed(1, readyState(PAGE, html));
@@ -473,6 +473,8 @@ describe('ai checks service', () => {
       started.resolve(true);
       await h.settle();
       expect(h.agent.starts, mode).toEqual([]);
+      // Whoever asked is told that it did not start: it went with its document.
+      if (asked !== null) expect(await asked).toBe(false);
     }
     const h = harness();
     h.setServed(1, readyState(PAGE));
@@ -491,6 +493,29 @@ describe('ai checks service', () => {
     await h.settle();
     await h.look();
     expect(h.view()).toMatchObject({ status: 'ready' });
+  });
+
+  test('check-now-says-when-its-request-was-dropped', async () => {
+    // While the runtime starts: the tab closes, the page moves on in place, the browsing data is cleared, checks go off.
+    const drops: Record<string, (h: ReturnType<typeof harness>) => unknown> = {
+      closed: (h) => h.tabs.delete(1),
+      moved: (h) => h.navigate(1, `${PAGE}?step=2`),
+      cleared: (h) => h.service.clear(),
+      off: (h) => h.service.setMode('off'),
+    };
+    for (const [name, drop] of Object.entries(drops)) {
+      const h = harness();
+      h.setServed(1, readyState(PAGE));
+      const started = held();
+      h.agent.port.start.mockImplementationOnce(() => started.promise);
+      await h.service.setMode('on-request');
+      const asked = h.service.checkNow(h.ref(1), false, () => true);
+      await vi.waitFor(() => expect(h.agent.port.start).toHaveBeenCalled());
+      await drop(h);
+      started.resolve(true);
+      expect(await asked, name).toBe(false);
+      expect(h.agent.starts, name).toEqual([]);
+    }
   });
 
   test('a-check-of-the-last-document-is-not-this-ones', async () => {

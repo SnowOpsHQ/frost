@@ -66,6 +66,9 @@ named test.
   reloaded too, nothing is sent and the page reads `idle`. The served HTML is read again right before it is sent.
 - `a-check-of-the-last-document-is-not-this-ones` — asked while the check of the document before runs, a page is
   `queued`, not told it is being checked.
+- `check-now-says-when-its-request-was-dropped` — `checkNow` answers `true` only while the request it made is still there:
+  `false` when the tab closed, moved on or reloaded the same address, the checks were turned off or the results cleared
+  while the runtime started. The Command Palette then never says that a page it isn't checking is being checked.
 - `check-page-of-a-tab` — `aiCheckPageOf`, as main calls it: no page for an empty or closed tab; an audit counts only
   for the document it read.
 - `one-at-a-time-and-hourly-cap` — a second page waits until the first check ends; after
