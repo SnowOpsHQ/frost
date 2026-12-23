@@ -67,7 +67,8 @@ async function startSite() {
           { 'Set-Cookie': 'session=secret-value; Path=/' },
         );
       case '/cookie-links':
-        return page('A page that sets a cookie', '', '<a href="/fresh/a">A</a> <a href="/fresh/b">B</a>', { 'Set-Cookie': 'session=secret-value; Path=/' });
+        // Its last link numbers the visit, so an audit says which load it read.
+        return page('A page that sets a cookie', '', `<a href="/fresh/a">A</a> <a href="/fresh/b">B</a> <a href="/fresh/visit-${seen.length}">Visit</a>`, { 'Set-Cookie': 'session=secret-value; Path=/' });
       case '/private-links':
         return page('A public page linking to private addresses', '', `<a href="http://127.0.0.1:${port}/secret">Router</a> <a href="http://localhost:${port}/secret-too">Local</a> <a href="http://${LAN_HOST}:${port}/secret-name">LAN</a> <a href="/ok">OK</a>`);
       case '/slow-links':
@@ -262,9 +263,13 @@ test('checks-send-no-cookies-e2e', async () => {
   // The page sets a cookie; a reload proves the browser sends it to the page itself.
   const url = `${site.origin}/cookie-links`;
   await audited(url, 'links');
+  const visit = page.getByTestId('seo-link-href').filter({ hasText: '/fresh/visit-' });
+  const first = (await visit.textContent())!;
   await page.getByTestId('reload').click();
   await expect.poll(() => site.seen.filter((entry) => entry.path === '/cookie-links' && entry.cookie?.includes('session=secret-value')).length, { timeout: AUDIT_WAIT }).toBeGreaterThan(0);
-  await expect(page.getByTestId('seo-audit-url')).toHaveAttribute('title', `⁨${url}⁩`, { timeout: AUDIT_WAIT });
+  // The reloaded page's own audit: a check started on the one before is dropped with it.
+  await expect(visit).not.toHaveText(first, { timeout: AUDIT_WAIT });
+  await expect(visit).toHaveCount(1);
   const before = site.seen.length;
   await page.getByTestId('seo-link-checks-start').click();
   await expect(page.getByTestId('seo-link-checks')).toHaveAttribute('data-status', 'done', { timeout: CHECK_WAIT });
