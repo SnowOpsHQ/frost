@@ -2802,6 +2802,25 @@ input {
   pointer-events: none;
 }
 
+/* The sheet's own flash (SheetFlash): the same toast over the foot of the panel, whichever panel is there. It takes no
+   room, and wraps in the narrowest sheet. */
+.seo-sheet-flash {
+  position: relative;
+  flex: none;
+  height: 0;
+}
+
+.seo-sheet-flash > .seo-flash {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-3);
+  left: var(--space-4);
+  width: fit-content;
+  margin-inline: auto;
+  border-radius: var(--r-lg);
+  text-align: center;
+}
+
 .seo-filters {
   display: flex;
   flex-direction: column;

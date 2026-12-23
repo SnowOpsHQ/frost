@@ -315,15 +315,14 @@ describe('Search Console inspection view', () => {
     const store = createGscInspectionStore(async () => answers.shift()!);
     const settled = () => vi.waitFor(() => expect(store.get(page.url)?.inspecting ?? false).toBe(false));
     // Nothing asked before: nothing asked now.
-    store.inspect(page, false);
+    const refused = store.inspect(page, false);
     expect(store.get(page.url)).toEqual({ inspecting: true, answer: null });
     await settled();
+    expect(await refused).toBe('page-changed');
     expect(store.get(page.url)).toBeNull();
     // An earlier answer stays.
-    store.inspect(page, false);
-    await settled();
-    store.inspect(page, true);
-    await settled();
+    expect(await store.inspect(page, false)).toBeNull();
+    expect(await store.inspect(page, true)).toBe('page-changed');
     expect(store.get(page.url)).toEqual({ inspecting: false, answer: ok() });
   });
 });

@@ -45,6 +45,7 @@ import { hostOf } from '../security';
 import { isAlwaysPinned, morePanels, railPanels, usePaneLayout, useSidebarPins, worstStatus } from '../sidebar-layout';
 import { a11yView } from '../compliance-view';
 import { auditRef } from './seo/actions';
+import { SheetFlash } from './seo/SheetFlash';
 import { SheetStatus } from './seo/sheet-status';
 import { Compliance } from './seo/Compliance';
 import { Content } from './seo/Content';
@@ -831,24 +832,26 @@ export function SeoSidebar({
               <ChevronIcon /> Back to findings
             </button>
           ) : null}
-          <div key={panel} ref={body} className="seo-body">
-            {sample ?? (
-              <SheetStatus.Provider value={setToolStatus}>
-                <PanelBody
-                  retry={rerun}
-                  inspection={route?.origin === 'indexability'}
-                  shortcut={shortcut}
-                  tab={tab}
-                  panel={panel}
-                  response={response}
-                  notesGeneration={notesGeneration}
-                  onOpenPanel={openFromPanel}
-                  visible={open}
-                  position={position}
-                />
-              </SheetStatus.Provider>
-            )}
-          </div>
+          <SheetFlash>
+            <div key={panel} ref={body} className="seo-body">
+              {sample ?? (
+                <SheetStatus.Provider value={setToolStatus}>
+                  <PanelBody
+                    retry={rerun}
+                    inspection={route?.origin === 'indexability'}
+                    shortcut={shortcut}
+                    tab={tab}
+                    panel={panel}
+                    response={response}
+                    notesGeneration={notesGeneration}
+                    onOpenPanel={openFromPanel}
+                    visible={open}
+                    position={position}
+                  />
+                </SheetStatus.Provider>
+              )}
+            </div>
+          </SheetFlash>
           <footer className="seo-foot">
             {ready && audited && !pending ? (
               <details data-testid="seo-duration" data-ms={Math.round(ready.audit.durationMs)}>

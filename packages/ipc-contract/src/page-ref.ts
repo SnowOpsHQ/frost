@@ -1,4 +1,4 @@
-import { namesPage, pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
+import { namesPage, pageRefOf, type PageRef, type PageStart } from '@app/specs/page-ref.spec';
 import type { IpcContext } from './sender';
 
 // The one check every procedure that sends something about the page on screen makes before it does
@@ -16,4 +16,10 @@ export function tabShows(ctx: Pick<IpcContext, 'services'>, page: NamedPage): bo
 /** Whether `page` is the page on screen now: the active tab's. */
 export function onPage(ctx: Pick<IpcContext, 'services'>, page: NamedPage): boolean {
   return ctx.services?.browser?.getState().activeTabId === page.tabId && tabShows(ctx, page);
+}
+
+/** Runs `start` if `page` is on screen, and answers why nothing started when nothing did. */
+export function startOnPage(ctx: Pick<IpcContext, 'services'>, page: PageRef, start: () => boolean): PageStart {
+  if (!onPage(ctx, page)) return 'page-changed';
+  return start() === true ? 'started' : 'not-started';
 }

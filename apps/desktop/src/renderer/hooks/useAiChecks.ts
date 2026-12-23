@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 // Type-only from the Zod specs (their schemas must stay out of this bundle: strict Trusted Types).
 import type { AiChecksState } from '@app/specs/ai-checks.schema';
 import type { AiCheckMode } from '@app/specs/ai-checks.spec';
-import type { PageRef } from '@app/specs/page-ref.spec';
+import type { PageRef, PageStart } from '@app/specs/page-ref.spec';
 import { forgetAiChecks, rememberAiChecks } from '../ai-checks-view';
 import { ipc } from '../ipc';
 
@@ -20,12 +20,12 @@ const MIN_IDLE_POLL_MS = 1_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The `aiChecks.*` calls (each resolves `null` / `false` on an IPC failure). */
+/** The `aiChecks.*` calls (each resolves `null` / `not-started` on an IPC failure). */
 export const aiChecksActions = {
   /** Asks for `mode`; resolves the mode in effect afterwards (main asks first when leaving `off`), `null` on a failure. */
   setMode: (mode: AiCheckMode): Promise<AiCheckMode | null> => ipc.aiChecks.setMode.mutate({ mode }).catch(() => null),
-  /** "Check this page" (`again`: "Check again", past a cached answer); resolves whether a check runs or waits its turn. */
-  checkNow: (page: PageRef, again = false): Promise<boolean> => ipc.aiChecks.checkNow.mutate(again ? { page, again: true } : { page }).catch(() => false),
+  /** "Check this page" (`again`: "Check again", past a cached answer); `started` when a check runs or waits its turn. */
+  checkNow: (page: PageRef, again = false): Promise<PageStart> => ipc.aiChecks.checkNow.mutate(again ? { page, again: true } : { page }).catch((): PageStart => 'not-started'),
 };
 
 /** The tab's AI checks as main answers them (`null` until the first answer, or without a tab). */

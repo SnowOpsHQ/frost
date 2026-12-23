@@ -107,10 +107,10 @@ describe('checks router', () => {
   test('checks-without-service-fail-closed', async () => {
     for (const name of PROCEDURES) expect((await errorOf(procedure(ctxFor(undefined), name)(VALID_INPUT[name]))).code, name).toBe(IPC_INTERNAL_ERROR_CODE);
     const { checks } = fakeChecks();
-    await expect(procedure(ctxFor(checks), 'checkLinks')({ page: PAGE })).resolves.toBe(true);
+    await expect(procedure(ctxFor(checks), 'checkLinks')({ page: PAGE })).resolves.toBe('started');
     checks.checkSitemaps.mockReturnValueOnce(false);
-    await expect(procedure(ctxFor(checks), 'checkSitemaps')({ page: PAGE })).resolves.toBe(false);
-    await expect(procedure(ctxFor(checks), 'checkHreflang')({ page: PAGE })).resolves.toBe(true);
+    await expect(procedure(ctxFor(checks), 'checkSitemaps')({ page: PAGE })).resolves.toBe('not-started');
+    await expect(procedure(ctxFor(checks), 'checkHreflang')({ page: PAGE })).resolves.toBe('started');
     await expect(procedure(ctxFor(checks), 'stop')({ tabId: 1, check: 'sitemaps' })).resolves.toBe(true);
     expect(checks.stop).toHaveBeenCalledWith(1, 'sitemaps');
   });

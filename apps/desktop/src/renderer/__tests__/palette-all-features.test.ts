@@ -40,25 +40,26 @@ function tab(changes: Partial<TabState> = {}): TabState {
 /** Every feature's palette sources, as the chrome registers them (with inert fakes for their procedures). */
 function everySource(): PaletteSource[] {
   const yes = vi.fn(async () => true);
+  const started = vi.fn(async () => 'started' as const);
   return [
     ...builtinPaletteSources(new Proxy({}, { get: () => vi.fn(async () => true) }) as PaletteApi),
     ...renderProfilePaletteSources({ setRenderProfile: yes, clearRenderProfile: yes }),
     ...contentPaletteSources({ copySnippetHtml: yes, clearAllNotes: yes }),
-    ...javascriptPaletteSources({ refetchServed: yes }),
+    ...javascriptPaletteSources({ refetchServed: started }),
     ...devtoolsPaletteSources(() => undefined),
     ...browserPolishPaletteSources({ openFind: yes, reopenClosedTab: vi.fn(async () => 1), showHistory: yes, setSearchEngine: yes }),
-    ...checksPaletteSources({ checkLinks: yes, checkSitemaps: yes, checkHreflang: yes, stop: yes, known: () => undefined }),
+    ...checksPaletteSources({ checkLinks: started, checkSitemaps: started, checkHreflang: started, stop: yes, known: () => undefined }),
     ...updatePaletteSources({ check: vi.fn(async () => null), setChecks: vi.fn(async () => null), known: () => undefined }),
-    ...serpPaletteSources({ setOutlines: yes, checkPackUpdate: vi.fn(async () => 'not-newer' as const), enableIntent: vi.fn(async () => 'ready' as const), refreshIntent: yes, runProbes: yes, stopProbes: yes, openEditor: vi.fn(), openDestination: vi.fn(async () => null), knownSerp: () => undefined, knownProbes: () => undefined, knownIntent: () => undefined }),
+    ...serpPaletteSources({ setOutlines: yes, checkPackUpdate: vi.fn(async () => 'not-newer' as const), enableIntent: vi.fn(async () => 'ready' as const), refreshIntent: yes, runProbes: started, stopProbes: yes, openEditor: vi.fn(), openDestination: vi.fn(async () => null), knownSerp: () => undefined, knownProbes: () => undefined, knownIntent: () => undefined }),
     ...changesPaletteSources({ capture: vi.fn(async () => null), screenshot: vi.fn(async () => null) }),
     // With "Check rankings now" (`rankCheckAvailable` injected), so its id is checked against every other too.
     ...projectsPaletteSources({ open: vi.fn(), lastProject: () => 'x', startRun: vi.fn(async () => null) }, { rankCheckAvailable: true }),
     ...retentionPaletteSources({ open: vi.fn(), lastProject: () => 'x', purgeNow: vi.fn(async () => null), compact: vi.fn(async () => null) }),
     ...inspectorPaletteSources({ pick: vi.fn(async () => null) }),
     ...gscPaletteSources({ scope: () => 'page', setScope: vi.fn(), filtered: () => true, clearFilters: vi.fn() }),
-    ...gscInspectPaletteSources({ status: () => null, inspect: vi.fn() }),
+    ...gscInspectPaletteSources({ status: () => null, inspect: vi.fn(async () => null) }),
     ...aiReadinessPaletteSources(),
-    ...aiChecksPaletteSources({ checkNow: yes, openSettings: vi.fn() }),
+    ...aiChecksPaletteSources({ checkNow: started, openSettings: vi.fn() }),
     ...exportPaletteSources({ copySeoCsv: vi.fn(async () => 1) }),
     ...agentPaletteSources(vi.fn(), () => ({ running: false, skills: [{ id: 'skill', name: 'Skill', description: 'x', pageNote: 'Sends this page’s address.', builtin: true, enabled: true }] })),
     ...settingsPaletteSources({ openSettings: vi.fn(), accountStatus: () => 'signed-out', gscConfigured: () => true }),

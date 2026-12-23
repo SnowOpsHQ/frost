@@ -1,12 +1,13 @@
 import { AI_DESTINATION_NOTE, AI_SEARCH_DESTINATIONS, aiDestinationHost, aiDestinationLabel, openDestinationMessage, type AiDestinationId, type OpenDestinationResult } from '@app/specs/ai-destinations.spec';
 import type { TabState } from '@app/specs/browser.spec';
 import { INTENT_ENABLE_MESSAGES, INTENT_ENABLE_PROMPT, type IntentEnableOutcome, type IntentState } from '@app/specs/intent-classifier.spec';
-import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
+import { pageRefOf, type PageRef, type PageStart } from '@app/specs/page-ref.spec';
 import { PACK_UPDATE_MESSAGES, type PackUpdateOutcome } from '@app/specs/serp-selector-pack.spec';
 import type { SerpTabState } from '@app/specs/serp-service.schema';
 import { PROBE_DISCLOSURE } from '@app/specs/visibility-probes.spec';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { pageStartMessage } from './page-start';
 import type { PaletteContext, PaletteSource } from './palette/registry';
 import { serpEditorModel, trackView, type SerpEditorMode } from './serp-editor-view';
 import { serpParams, type SearchShown } from './serp-view';
@@ -31,7 +32,7 @@ export interface SerpPaletteApi {
   enableIntent(): Promise<IntentEnableOutcome | null>;
   /** Asks main where intent stands now and remembers it (`knownIntent`). */
   refreshIntent(): Promise<unknown>;
-  runProbes(page: PageRef): Promise<boolean>;
+  runProbes(page: PageRef): Promise<PageStart>;
   stopProbes(tabId: number): Promise<boolean>;
   /** Asks the SERP panel of the tab to open its editor or its project picker (`requestSerpEditor`). */
   openEditor(tabId: number, mode: SerpEditorMode): void;
@@ -225,7 +226,7 @@ export function serpPaletteSources(api: SerpPaletteApi): PaletteSource[] {
       run: async (ctx) => {
         // The panel shows the run, its disclosure and Stop (and takes focus).
         ctx.chrome.openPanel('visibility', { focus: true });
-        return (await api.runProbes(pageRefOf(ctx.tab!))) ? 'Running visibility probes' : 'The probes could not start';
+        return pageStartMessage(await api.runProbes(pageRefOf(ctx.tab!)), 'Running visibility probes', 'The probes could not start');
       },
     },
     {

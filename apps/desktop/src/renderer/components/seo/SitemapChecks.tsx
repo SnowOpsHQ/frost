@@ -42,7 +42,7 @@ export function SitemapChecks({ tab, audited, run }: { readonly tab: TabState; r
         <CheckButton
           running={running}
           audited={audited}
-          start={() => void checksActions.checkSitemaps(pageRefOf(tab))}
+          start={() => checksActions.checkSitemaps(pageRefOf(tab))}
           stop={() => void checksActions.stop(tab.id, 'sitemaps')}
           icon={<SitemapIcon />}
           label={checked ? 'Check again' : 'Check sitemaps'}
@@ -129,7 +129,7 @@ export function HreflangChecks({ tab, audited, run }: { readonly tab: TabState; 
         <CheckButton
           running={running}
           audited={audited}
-          start={() => void checksActions.checkHreflang(pageRefOf(tab))}
+          start={() => checksActions.checkHreflang(pageRefOf(tab))}
           stop={() => void checksActions.stop(tab.id, 'hreflang')}
           icon={<GlobeIcon />}
           label={checked ? 'Check again' : 'Check return links'}

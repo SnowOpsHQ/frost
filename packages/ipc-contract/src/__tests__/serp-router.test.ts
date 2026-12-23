@@ -156,9 +156,9 @@ describe('serp router', () => {
     await expect(procedure(ctx, 'enableIntent')()).resolves.toBe('ready');
     await expect(procedure(ctx, 'classify')({ query: 'best running shoes' })).resolves.toEqual({ state: 'model-missing' });
     expect(serp.classify).toHaveBeenCalledWith('best running shoes');
-    await expect(procedure(ctx, 'runProbes')({ page: PAGE })).resolves.toBe(true);
+    await expect(procedure(ctx, 'runProbes')({ page: PAGE })).resolves.toBe('started');
     serp.runProbes.mockReturnValueOnce(false);
-    await expect(procedure(ctx, 'runProbes')({ page: PAGE })).resolves.toBe(false);
+    await expect(procedure(ctx, 'runProbes')({ page: PAGE })).resolves.toBe('not-started');
     await expect(procedure(ctx, 'stopProbes')({ tabId: 1 })).resolves.toBe(true);
     await expect(procedure(ctx, 'watchProbes')({ tabId: 1, sinceVersion: -1 })).resolves.toEqual(probesState(5));
     expect(ProbesStateSchema.safeParse(probesState(5)).success).toBe(true);

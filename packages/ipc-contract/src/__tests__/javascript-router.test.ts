@@ -50,9 +50,9 @@ describe('javascript router', () => {
     }
     // The service's answer.
     const javascript = fakeJavascript();
-    await expect(refetch(ctxFor(javascript))({ page: PAGE })).resolves.toBe(true);
+    await expect(refetch(ctxFor(javascript))({ page: PAGE })).resolves.toBe('started');
     javascript.refetchServed.mockReturnValueOnce(false);
-    await expect(refetch(ctxFor(javascript))({ page: PAGE })).resolves.toBe(false);
+    await expect(refetch(ctxFor(javascript))({ page: PAGE })).resolves.toBe('not-started');
     expect(javascript.refetchServed).toHaveBeenCalledTimes(2);
     // Without the service: a masked internal error.
     expect((await errorOf(refetch(ctxFor(undefined))({ page: PAGE }))).code).toBe(IPC_INTERNAL_ERROR_CODE);

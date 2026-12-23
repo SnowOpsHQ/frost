@@ -3,7 +3,7 @@ import { WATCH_TIMEOUT_MS } from '@app/specs/browser.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { OpenDestinationAnswerSchema, OpenDestinationInputSchema, SerpClassifyInputSchema, SerpOutlinesInputSchema, SerpRunProbesInputSchema, SerpTabInputSchema, SerpWatchInputSchema, type SerpTabState } from '@app/specs/serp-service.schema';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
-import { onPage } from './page-ref';
+import { onPage, startOnPage } from './page-ref';
 import type { SerpService } from './serp-service';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
@@ -96,7 +96,7 @@ export const serpRouter = router({
     .use(enforceSender)
     .use(requireSerp)
     .input(SerpRunProbesInputSchema)
-    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.serp.runProbes(input.page.tabId) === true),
+    .mutation(({ ctx, input }) => startOnPage(ctx, input.page, () => ctx.serp.runProbes(input.page.tabId))),
   stopProbes: publicProcedure
     .use(enforceSender)
     .use(requireSerp)

@@ -81,7 +81,7 @@ describe('Search Console palette actions', () => {
   test('gsc-palette-inspect', async () => {
     const status = (changes: Partial<GscStatus> = {}): GscStatus => ({ configured: true, entitled: true, connected: true, connecting: false, keychain: 'persistent', error: null, version: 1, ...changes });
     function inspectSetup(current: GscStatus | null, context: Partial<PaletteContext> = {}) {
-      const api = { status: () => current, inspect: vi.fn() };
+      const api = { status: () => current, inspect: vi.fn(async () => null) };
       const registry = createPaletteRegistry();
       registry.register(...gscInspectPaletteSources(api));
       const active = 'tab' in context ? context.tab : tab();

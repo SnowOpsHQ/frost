@@ -275,9 +275,10 @@ export interface GscInspectionStore {
   /**
    * Asks main about the page: `{ page }`, or `{ page, fresh: true }` to skip main's cache. Nothing is sent
    * while a request for the page runs, or for a page that is not `http(s)`. When main answers that another
-   * page is on screen by now, nothing was asked: the entry is what it was before.
+   * page is on screen by now, nothing was asked: the entry is what it was before, and it resolves `page-changed`
+   for whoever asked to say so.
    */
-  inspect(page: PageRef, fresh: boolean): void;
+  inspect(page: PageRef, fresh: boolean): Promise<'page-changed' | null>;
   /** Main's connection (`gsc.watch`'s version): a new one drops every entry and every running answer. */
   sync(connection: number): void;
   subscribe(listener: () => void): () => void;
@@ -304,21 +305,22 @@ export function createGscInspectionStore(send: (input: GscInspectPageInput) => P
   };
   return {
     get: (url) => entries.get(gscInspectionKey(url)) ?? null,
-    inspect(page, fresh) {
+    async inspect(page, fresh) {
       const key = gscInspectionKey(page.url);
-      if (!isWebUrl(key) || entries.get(key)?.inspecting) return;
+      if (!isWebUrl(key) || entries.get(key)?.inspecting) return null;
       const asked = generation;
       const before = entries.get(key)?.answer ?? null;
       put(key, { inspecting: true, answer: before });
-      void send(fresh ? { page, fresh: true } : { page })
-        .catch(() => FAILED)
-        .then((answer) => {
-          if (asked !== generation) return;
-          if (answer.status !== 'page-changed') return put(key, { inspecting: false, answer });
-          if (before !== null) return put(key, { inspecting: false, answer: before });
-          entries.delete(key);
-          notify();
-        });
+      const answer = await send(fresh ? { page, fresh: true } : { page }).catch(() => FAILED);
+      const changed = answer.status === 'page-changed';
+      const settled = changed ? before : answer;
+      if (asked !== generation) return changed ? 'page-changed' : null;
+      if (settled !== null) put(key, { inspecting: false, answer: settled });
+      else {
+        entries.delete(key);
+        notify();
+      }
+      return changed ? 'page-changed' : null;
     },
     sync(next) {
       if (next === connection) return;

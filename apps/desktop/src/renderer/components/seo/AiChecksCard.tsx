@@ -14,6 +14,7 @@ import { useFocusKept } from '../../hooks/useFocusKept';
 import { registerPaletteActions } from '../../palette/registry';
 import { requestSettings } from '../../settings-open';
 import { PageText } from './parts';
+import { useSheetFlash } from './sheet-status';
 import '../../ai-checks.css';
 
 // AI checks in the SEO sidebar (Phase 9 Task 11; spec `ai-checks.spec.ts`, `AI_CHECKS_COPY`; acceptance
@@ -38,12 +39,17 @@ import.meta.hot?.dispose(unregisterPaletteActions);
 /** A button of the card: Settings, the agent's settings, or a check (`aria-disabled` while its call runs). */
 function ActionButton({ action, tab }: { readonly action: AiChecksAction; readonly tab: TabState }) {
   const [busy, setBusy] = useState(false);
+  const say = useSheetFlash();
   const press = () => {
     if (action.kind === 'settings') return void requestSettings('ai-checks');
     if (action.kind === 'agent-settings') return requestAgentPanel({ kind: 'settings' });
     if (busy) return;
     setBusy(true);
-    void aiChecksActions.checkNow(pageRefOf(tab), action.again).finally(() => setBusy(false));
+    void aiChecksActions.checkNow(pageRefOf(tab), action.again).then((outcome) => {
+      setBusy(false);
+      // Any other reason for no check is the card's to show (a stored answer, why it is unavailable).
+      if (outcome === 'page-changed') say(COPY.pageChanged);
+    });
   };
   const testId = action.kind === 'settings' ? 'ai-checks-open-settings' : action.kind === 'agent-settings' ? 'ai-checks-set-up-model' : 'ai-checks-check';
   return (

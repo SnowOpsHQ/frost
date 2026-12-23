@@ -35,6 +35,7 @@
  * must return its stop. That is how an open palette resolves its list again (see `settings-palette.ts`,
  * `watchSettingsAvailability`); without it the list stays as it was when the palette opened.
  */
+import { PAGE_CHANGED_MESSAGE } from './page-ref.spec';
 import type { SeoPanelId } from './seo-sidebar.spec';
 
 /**
@@ -444,7 +445,7 @@ export type OpenToolRefusal = (typeof OPEN_TOOL_REFUSALS)[number];
 export const OPEN_TOOL_REFUSAL_MESSAGES: Readonly<Record<OpenToolRefusal, string>> = {
   'no-page': 'Nothing sent: this tab shows no web page',
   'not-public': 'Nothing sent: this page’s address isn’t public',
-  'page-changed': 'Nothing sent: the page changed. Try again.',
+  'page-changed': PAGE_CHANGED_MESSAGE,
   'not-agreed': 'Nothing sent: you haven’t agreed to this tool on this site. Try again.',
   'query-not-shown': 'Nothing sent: the address has a query string you weren’t asked about. Try again.',
   'private-address': 'Nothing sent: this page came from a private network address',

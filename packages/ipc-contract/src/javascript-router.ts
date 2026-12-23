@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { RefetchServedInputSchema } from '@app/specs/seo-javascript.schema';
-import { onPage } from './page-ref';
+import { startOnPage } from './page-ref';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // The JavaScript panel ↔ main (Phase 2.5 Task 2; spec `seo-javascript.schema.ts`; acceptance
@@ -23,11 +23,11 @@ const requireJavascript = middleware(({ ctx, next }) => {
   return next({ ctx: { ...ctx, javascript } });
 });
 
-/** `refetchServed` answers whether a fresh fetch and audit started. */
+/** `refetchServed` answers whether a fresh fetch and audit started (`PageStart`). */
 export const javascriptRouter = router({
   refetchServed: publicProcedure
     .use(enforceSender)
     .use(requireJavascript)
     .input(RefetchServedInputSchema)
-    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.javascript.refetchServed(input.page.tabId) === true),
+    .mutation(({ ctx, input }) => startOnPage(ctx, input.page, () => ctx.javascript.refetchServed(input.page.tabId))),
 });

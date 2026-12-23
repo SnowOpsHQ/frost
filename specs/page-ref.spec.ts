@@ -52,6 +52,15 @@ export function namesPage(named: { readonly tabId: number; readonly documentSeq?
 }
 
 /**
+ * What a procedure that starts something about the page answers: `page-changed` (nothing was started) apart from any
+ * other reason it could not start, so the control that asked can say it.
+ */
+export const PAGE_STARTS = ['started', 'not-started', 'page-changed'] as const;
+export type PageStart = (typeof PAGE_STARTS)[number];
+/** What the chrome says for `page-changed`: on the SEO Sheet for a button, in the status line for a palette command. */
+export const PAGE_CHANGED_MESSAGE = 'Nothing sent: the page changed. Try again.' as const;
+
+/**
  * Every procedure that sends something about the page on screen out of frost because the user asked:
  * each takes the page as `page` (`PageRefSchema`; `serp.openDestination` its parts by name) and does
  * nothing when that is not the page main has.

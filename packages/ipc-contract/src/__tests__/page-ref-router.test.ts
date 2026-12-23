@@ -7,22 +7,22 @@ import { appRouter, createSenderPolicy, type IpcContext } from '../index';
 import { browserShowing, PAGE } from './page-fixture';
 
 /** Each procedure's service call, what else its input takes, and what it answers when the page is another one. */
-const SENDS: Readonly<Record<PageSendProcedure, { readonly service: string; readonly call: string; readonly input: object; readonly sent: unknown; readonly refused: unknown }>> = {
+const SENDS: Readonly<Record<PageSendProcedure, { readonly service: string; readonly call: string; readonly input: object; /** The service's own answer, where it isn't `sent`. */ readonly answer?: unknown; readonly sent: unknown; readonly refused: unknown }>> = {
   'browser.openTool': { service: 'browser', call: 'openTool', input: { tool: 'archive', agreed: { tool: 'archive', site: 'www.example.com', query: true } }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'page-changed' } },
   'serp.openDestination': { service: 'serp', call: 'openDestination', input: { destination: 'perplexity', engine: 'google', query: 'tea' }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'search-changed' } },
-  'serp.runProbes': { service: 'serp', call: 'runProbes', input: {}, sent: true, refused: false },
-  'checks.checkLinks': { service: 'checks', call: 'checkLinks', input: {}, sent: true, refused: false },
-  'checks.checkSitemaps': { service: 'checks', call: 'checkSitemaps', input: {}, sent: true, refused: false },
-  'checks.checkHreflang': { service: 'checks', call: 'checkHreflang', input: {}, sent: true, refused: false },
-  'javascript.refetchServed': { service: 'javascript', call: 'refetchServed', input: {}, sent: true, refused: false },
-  'aiChecks.checkNow': { service: 'aiChecks', call: 'checkNow', input: {}, sent: true, refused: false },
+  'serp.runProbes': { service: 'serp', call: 'runProbes', input: {}, answer: true, sent: 'started', refused: 'page-changed' },
+  'checks.checkLinks': { service: 'checks', call: 'checkLinks', input: {}, answer: true, sent: 'started', refused: 'page-changed' },
+  'checks.checkSitemaps': { service: 'checks', call: 'checkSitemaps', input: {}, answer: true, sent: 'started', refused: 'page-changed' },
+  'checks.checkHreflang': { service: 'checks', call: 'checkHreflang', input: {}, answer: true, sent: 'started', refused: 'page-changed' },
+  'javascript.refetchServed': { service: 'javascript', call: 'refetchServed', input: {}, answer: true, sent: 'started', refused: 'page-changed' },
+  'aiChecks.checkNow': { service: 'aiChecks', call: 'checkNow', input: {}, answer: true, sent: 'started', refused: 'page-changed' },
   'gsc.inspect': { service: 'gsc', call: 'inspect', input: {}, sent: { status: 'unavailable', reason: 'quota' }, refused: { status: 'page-changed' } },
   'agent.send': { service: 'agent', call: 'send', input: { chatId: null, skillId: 'audit-this-page' }, sent: 'started', refused: 'page-changed' },
 };
 
-function run(path: PageSendProcedure, shown: ReturnType<typeof browserShowing> | undefined, page: unknown) {
-  const { service, call, input, sent } = SENDS[path];
-  const send = vi.fn(() => sent);
+function run(path: PageSendProcedure, shown: ReturnType<typeof browserShowing> | undefined, page: unknown, serve?: () => unknown) {
+  const { service, call, input, sent, answer = sent } = SENDS[path];
+  const send = vi.fn(serve ?? (() => answer));
   const pageChanged = vi.fn();
   const services = { ...(shown ? { browser: shown } : {}), [service]: { ...(service === 'browser' ? shown : {}), [call]: send, ...(service === 'agent' ? { pageChanged } : {}) } } as unknown as IpcContext['services'];
   const ctx: IpcContext = {
@@ -103,5 +103,17 @@ describe('page refs', () => {
     expect(still()).toBe(true);
     vi.mocked(browser.getState).mockReturnValue({ ...browser.getState(), activeTabId: 2 });
     expect(still()).toBe(false);
+  });
+
+  test('page-send-waits-then-compares-again: an AI check dropped meanwhile says why', async () => {
+    for (const [moves, expected] of [[true, 'page-changed'], [false, 'not-started']] as const) {
+      const browser = browserShowing();
+      const { send, answer } = run('aiChecks.checkNow', browser, PAGE, () => {
+        if (moves) vi.mocked(browser.getState).mockReturnValue({ ...browser.getState(), activeTabId: 2 });
+        return false;
+      });
+      await expect(answer).resolves.toBe(expected);
+      expect(send).toHaveBeenCalledOnce();
+    }
   });
 });

@@ -7,7 +7,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { TabState } from '@app/specs/browser.spec';
 import { CHECKS_WAIT_FOR_AUDIT, IDLE_HREFLANG_RUN, IDLE_LINK_RUN, IDLE_SITEMAP_RUN, type CheckRunStatus } from '@app/specs/seo-checks.spec';
 
-const start = vi.fn(async (_page: unknown) => true);
+const start = vi.fn(async (_page: unknown) => 'started');
 const stop = vi.fn(async (_run: unknown) => true);
 vi.mock('../ipc', () => ({ ipc: { checks: { checkLinks: { mutate: start }, checkSitemaps: { mutate: start }, checkHreflang: { mutate: start }, stop: { mutate: stop } } } }));
 const { LinkChecks } = await import('../components/seo/LinkChecks');
