@@ -725,6 +725,13 @@ describe('projects service', () => {
       expect(answer.projects).toHaveLength(MAX_PROJECTS);
       expect(answer.projects.find((project) => project.id === old)).toMatchObject({ pageCount: 1, lastCapturedAt: null });
       expect(answer.projects.find((project) => project.id === old)?.lastCaptureUnknown).toBeUndefined();
+      // The projects holding a page are cut, and said to be, the same way.
+      expect(ProjectsAnswerSchema.parse(await service.forPage(A))).toEqual({ projects: [expect.objectContaining({ id: old })] });
+      const page = db.prepare('INSERT INTO ci_project_pages (id, project_id, url, created_at, updated_at) VALUES (?, ?, ?, 1000, 1000)');
+      const ids = (db.prepare('SELECT id FROM ci_projects WHERE id NOT IN (?, ?)').all(old, UNFILED_PROJECT_ID) as { id: string }[]).map((row) => row.id);
+      ids.forEach((id, index) => page.run(uuidv7(50_000 + index), id, A));
+      const holding = ProjectsAnswerSchema.parse(await service.forPage(A));
+      expect([holding.projects.length, holding.truncated]).toEqual([MAX_PROJECTS, true]);
       // Captured, at no time there is: never "Never", and what else is known stays.
       await capture(repo, old, A, 'one', { createdAt: MAX_DATE_TIME + 1 });
       const detail = ProjectDetailSchema.parse(await service.get(old));

@@ -286,7 +286,7 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
 
   /**
    * What the captures of `groups` hold, by group: how many versions, the last capture and
-   * the newest version the project captured (the lane's order, `(created_at, id)`). Everything is searched by
+   * the newest version the project captured (the lane's order, `(created_at, id)`, of those with a usable time). Everything is searched by
    * project and lane, and no snapshot is read. A group costs what its captures do, so entries that share
    * one ask for it once (`together`).
    */
@@ -307,16 +307,16 @@ export function createWorkspaceOperations(db: SessionDatabase): WorkspaceOperati
           newest(entry, counts, id) AS MATERIALIZED (
             SELECT held.entry, (SELECT json_array(count(DISTINCT c.version_id), max(CASE WHEN ${dated(sql.raw('c.created_at'))} THEN c.created_at END)) FROM ${own}),
               coalesce(
-                CASE WHEN ${fewLandings} THEN (SELECT last.id FROM (SELECT v.id, v.created_at FROM ci_versions v WHERE v.lane_key = held.lane_key ORDER BY v.created_at DESC, v.id DESC LIMIT ${LAST_VERSIONS}) last WHERE ${isOwn(last)} ${newestFirst(last)}) END,
+                CASE WHEN ${fewLandings} THEN (SELECT last.id FROM (SELECT v.id, v.created_at FROM ci_versions v WHERE v.lane_key = held.lane_key AND ${dated(sql.raw('v.created_at'))} ORDER BY v.created_at DESC, v.id DESC LIMIT ${LAST_VERSIONS}) last WHERE ${isOwn(last)} ${newestFirst(last)}) END,
                 CASE WHEN NOT ${fewLandings} OR (SELECT count(*) FROM (SELECT 1 FROM ${own} LIMIT ${FEW_CAPTURES + 1})) <= ${FEW_CAPTURES}
-                  THEN (SELECT v.id FROM ${own} CROSS JOIN ci_versions v ON v.id = c.version_id ${newestFirst(v)})
-                  ELSE (SELECT v.id FROM ci_versions v WHERE v.lane_key = held.lane_key AND ${isOwn(v)} ${newestFirst(v)}) END
+                  THEN (SELECT v.id FROM ${own} CROSS JOIN ci_versions v ON v.id = c.version_id WHERE ${dated(sql.raw('v.created_at'))} ${newestFirst(v)})
+                  ELSE (SELECT v.id FROM ci_versions v WHERE v.lane_key = held.lane_key AND ${dated(sql.raw('v.created_at'))} AND ${isOwn(v)} ${newestFirst(v)}) END
               )
             FROM held
           )
-          SELECT newest.entry AS "entry", json_extract(newest.counts, '$[0]') AS "versions", json_extract(newest.counts, '$[1]') AS "lastAt", CASE WHEN ${dated(sql.raw('v.created_at'))} THEN v.created_at END AS "newestAt",
+          SELECT newest.entry AS "entry", json_extract(newest.counts, '$[0]') AS "versions", json_extract(newest.counts, '$[1]') AS "lastAt", v.created_at AS "newestAt",
             (SELECT d.change_count FROM ci_diffs d WHERE d.to_version_id = v.id LIMIT 1) AS "changes"
-          FROM newest CROSS JOIN ci_versions v ON v.id = newest.id`);
+          FROM newest LEFT JOIN ci_versions v ON v.id = newest.id`);
     for (const { entry, versions, lastAt, newestAt, changes } of rowsOf<Record<'entry' | 'versions' | 'lastAt' | 'newestAt' | 'changes', unknown>>(found, ['entry', 'versions', 'lastAt', 'newestAt', 'changes'])) {
       // What is known stays known: a time that cannot be used takes no count with it.
       if (typeof entry !== 'string' || !isCount(versions, 1)) continue;

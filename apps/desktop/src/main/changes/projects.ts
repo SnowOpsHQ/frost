@@ -345,6 +345,9 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
     return out;
   };
 
+  /** `listed` summarised, `truncated` when there are more of them (`count`). */
+  const answered = async (listed: readonly Project[], count: number): Promise<ProjectsAnswer> => ({ projects: await summaries(listed), ...(count > listed.length ? { truncated: true as const } : {}) });
+
   /** An entry's captures as the sheet shows them (`undefined`: never captured in the project). */
   const capturesOf = (held: EntryCaptures | undefined): ProjectEntryCaptures => ({ lastCapturedAt: held?.lastCapturedAt ?? null, changeCount: held?.changeCount ?? null, versionCount: held?.versions ?? 0 });
 
@@ -444,10 +447,7 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
     list: () =>
       guarded<ProjectsAnswer>(
         'list',
-        async () => {
-          const projects = await summaries(await store.projects());
-          return { projects, ...((await store.projectCount()) > projects.length ? { truncated: true as const } : {}) };
-        },
+        async () => answered(await store.projects(), await store.projectCount()),
         { projects: [], unread: true },
       ),
 
@@ -568,7 +568,7 @@ export function createProjectsService(deps: ProjectsServiceDeps): MainProjectsSe
     removeQuery: (projectId, queryId) =>
       guarded('remove query', async () => ((await store.removeQuery(projectId, queryId, now())) ? { status: 'ok' as const } : refused<ProjectRefusal>('not-found')), storeFailed),
 
-    forPage: (url) => guarded<ProjectsAnswer>('projects of a page', async () => ({ projects: await summaries(await store.projectsForPage(url)) }), { projects: [], unread: true }),
+    forPage: (url) => guarded<ProjectsAnswer>('projects of a page', async () => answered(await store.projectsForPage(url), await store.projectCount(url)), { projects: [], unread: true }),
 
     startRun: (projectId, screenshot, scope = 'all') => startRun(projectId, screenshot, scope, true),
 

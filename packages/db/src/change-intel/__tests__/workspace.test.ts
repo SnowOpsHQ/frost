@@ -717,6 +717,31 @@ describe('workspace storage', () => {
     expect(await held(only.id, B)).toEqual({ versions: 1, lastCapturedAt: null, changeCount: null });
   });
 
+  // spec: specs/workspace-db.feature.md — Repository: Times (a version without one is never the newest).
+  test('version-times-out-of-range', async () => {
+    const [site, other] = [(await t.repo.createProject('Tea', 500))!, (await t.repo.createProject('Other', 500))!];
+    const [A, B] = ['https://example.com/a', 'https://example.com/b'];
+    const at = async (url: string, snapshot: string, time: number, projectId = site.id) => appended(await capture(t.repo, { url, snapshot, at: time, projectId }));
+    const held = async (url: string) => (await t.repo.entryCaptures({ projectId: site.id, pageUrls: [url], searches: [] })).pages.get(url);
+    await at(A, '{"a":1}', 1_000);
+    for (let i = 2; i <= 13; i++) await at(A, `{"a":${i}}`, i * 1_000);
+    await at(B, '{"b":1}', 1_000);
+    t.raw.exec('DROP TRIGGER IF EXISTS ci_versions_no_update');
+    const retime = t.raw.prepare('UPDATE ci_versions SET created_at = ? WHERE page_url = ? AND created_at = ?');
+    // The first version, which has no changes, is the only one with a time to order by: past the lane's last ten.
+    for (let i = 2; i <= 13; i++) retime.run(MAX_DATE_TIME + i, A, i * 1_000);
+    expect(await held(A)).toEqual({ versions: 13, lastCapturedAt: 13_000, changeCount: null });
+    // The second has one again, and one change.
+    retime.run(2_000, A, MAX_DATE_TIME + 2);
+    expect(await held(A)).toEqual({ versions: 13, lastCapturedAt: 13_000, changeCount: 1 });
+    // The same found down the lane, or from the captures, when another project's fill its end.
+    for (let i = 20; i < 32; i++) await at(A, `{"a":${i}}`, i * 1_000, other.id);
+    expect(await held(A)).toEqual({ versions: 13, lastCapturedAt: 13_000, changeCount: 1 });
+    // None has: what is counted is known all the same.
+    retime.run(1_000.5, B, 1_000);
+    expect(await held(B)).toEqual({ versions: 1, lastCapturedAt: 1_000, changeCount: null });
+  });
+
   // spec: specs/workspace-db.feature.md — Repository: Times (a reading without one never takes another's place).
   test('reading-times-out-of-range', async () => {
     const site = (await t.repo.createProject('Tea', 500))!;

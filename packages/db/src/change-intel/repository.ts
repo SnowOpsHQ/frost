@@ -292,8 +292,8 @@ export interface ChangeIntelRepository extends PurgeOperations, ReadingOperation
   tombstoneProject(id: string, now: number): Promise<boolean>;
   /** Live projects, Unfiled first, then by creation; `MAX_PROJECTS` at most (a sync can bring more: `projectCount`). */
   projects(): Promise<Project[]>;
-  /** How many live projects there are, listed by `projects()` or not. */
-  projectCount(): Promise<number>;
+  /** How many live projects there are, or hold `url` as a live page: listed by `projects()` or `projectsForPage(url)`, or not. */
+  projectCount(url?: string): Promise<number>;
   /** Tombstoned projects that still have captures, screenshots or (Phase 12) crawl runs or SERP API readings (a delete that did not finish), oldest deletion first. */
   deletedProjectsWithRows(): Promise<string[]>;
   /** A live project. */
@@ -303,7 +303,7 @@ export interface ChangeIntelRepository extends PurgeOperations, ReadingOperation
   /** Tombstones a live page, and (Phase 10) its live tags in the same batch. */
   removePage(projectId: string, pageId: string, now: number): Promise<boolean>;
   projectPages(projectId: string): Promise<ProjectPage[]>;
-  /** Live projects holding `url` as a live page. */
+  /** Live projects holding `url` as a live page, as `projects()` lists them. */
   projectsForPage(url: string): Promise<Project[]>;
   addQuery(projectId: string, query: string, searchParamsJson: string, now: number): Promise<ProjectQuery | null>;
   /** Tombstones a live saved search, and (Phase 10) its live tags in the same batch. */
@@ -482,6 +482,9 @@ export function createChangeIntelRepository(db: SessionDatabase): ChangeIntelRep
   };
   const isLiveProject = async (id: string): Promise<boolean> => (await db.select({ id: ciProjects.id }).from(ciProjects).where(and(eq(ciProjects.id, id), isNull(ciProjects.deletedAt))).limit(1)).length > 0;
   const captureExists = async (id: string): Promise<boolean> => (await db.select({ id: ciCaptures.id }).from(ciCaptures).where(eq(ciCaptures.id, id)).limit(1)).length > 0;
+
+  /** The projects with a live page at `key`. */
+  const holding = (key: string): SQL => sql`${ciProjects.id} IN (SELECT project_id FROM ci_project_pages WHERE url = ${key} AND deleted_at IS NULL)`;
 
   const liveProjects = (where: SQL | undefined) =>
     db
@@ -834,8 +837,10 @@ export function createChangeIntelRepository(db: SessionDatabase): ChangeIntelRep
       return (await liveProjects(undefined)).map(projectOf).filter(present);
     },
 
-    async projectCount() {
-      const [row] = await db.select({ n: count() }).from(ciProjects).where(isNull(ciProjects.deletedAt));
+    async projectCount(url) {
+      const key = url === undefined ? undefined : pageKey(url);
+      if (key === null) return 0;
+      const [row] = await db.select({ n: count() }).from(ciProjects).where(and(isNull(ciProjects.deletedAt), key === undefined ? undefined : holding(key)));
       return isCount(row?.n) ? row.n : 0;
     },
 
@@ -909,7 +914,7 @@ export function createChangeIntelRepository(db: SessionDatabase): ChangeIntelRep
     async projectsForPage(url) {
       const key = pageKey(url);
       if (key === null) return [];
-      const rows = await liveProjects(sql`${ciProjects.id} IN (SELECT project_id FROM ci_project_pages WHERE url = ${key} AND deleted_at IS NULL)`);
+      const rows = await liveProjects(holding(key));
       return rows.map(projectOf).filter(present);
     },
 

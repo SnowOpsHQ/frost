@@ -117,11 +117,12 @@ test; unless named otherwise it is in `packages/db/src/change-intel/__tests__/wo
   Test: `entry-counts`). These three read exactly the projects asked for, with no limit of their own: a list
   cut at `MAX_PROJECTS` in its own order and a figure read cut in another one would give a project 0 pages it
   does not have (Test: `figures-are-of-the-projects-asked-for`). `projectCount()` counts the live projects, so
-  `projects()`, which holds `MAX_PROJECTS` of them at most, can be told from all of them.
+  `projects()`, which holds `MAX_PROJECTS` of them at most, can be told from all of them; `projectCount(url)`
+  does the same for `projectsForPage(url)`.
   **Times.** Only a whole number of ms in a JavaScript date's range (`date-range.spec.ts`) is a time to show,
   order or page by. The reads filter by it before any `LIMIT`, so rows without one never take the place of
-  others; captures without one still count (versions, changes), with no last capture (`null`)
-  (Test: `times-out-of-range`). `entryCaptures({ projectId, pageUrls, searches })` answers, for the pages and saved searches
+  others, and a version without one is never the newest; captures without one still count (versions), with no
+  last capture (`null`) (Tests: `times-out-of-range`, `version-times-out-of-range`). `entryCaptures({ projectId, pageUrls, searches })` answers, for the pages and saved searches
   asked for and nothing else (a removed entry's captures and other pages' are not read), what the
   project's captures of each hold: how many different versions, the last capture's time and the newest
   version's stored change count (`null`: a first version), all three from the same captures; one never
