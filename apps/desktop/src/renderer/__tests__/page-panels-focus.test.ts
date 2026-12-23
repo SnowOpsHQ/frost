@@ -125,6 +125,8 @@ test('js-fetch-again-through-the-whole-audit', async () => {
   await show(ready({ ...FULL, javascript: { status: 'pending' } } as SeoAudit, 2), 'javascript');
   expect(held()).toBe(true);
   await show(ready(FULL, 2), 'javascript');
-  expect(held()).toBe(true);
-  expect(document.activeElement).toBe(one('seo-rerun'));
+  // "Served HTML" starts closed in the new audit: its heading leads to the button in it.
+  const row = one('seo-js-refetch').closest('details')!;
+  expect(row.open).toBe(false);
+  expect(document.activeElement).toBe(row.querySelector(':scope > summary'));
 });

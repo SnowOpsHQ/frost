@@ -232,7 +232,8 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   goes away with the comparison: the state card has the focus while the page is fetched and once it
   answered, unless the user moved it meanwhile.
 - **Scenario: js-fetch-again-through-the-whole-audit** (`page-panels-focus.test.ts`) — in the SEO Sheet, where main audits the
-  whole page again: the focus is never lost while the panel is away or when it is back.
+  whole page again: the focus is never lost while the panel is away; once it is back, the closed
+  "Served HTML" row, which holds the button, has it.
 
 ## Panel words (`javascript-panel.test.ts`)
 - **Scenario: js-totals-of-both-sides** — 100 and 103 words match and both show; no images on either side is 0.
