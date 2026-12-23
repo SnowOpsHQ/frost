@@ -150,6 +150,24 @@ describe('agent data components', () => {
     expect(byTestId('agent-grants-empty')!.textContent).toBe(AGENT_GRANTS_EMPTY);
   });
 
+  test('grants-page-lists-revokes-and-confirms: a list that empties takes the question with it', async () => {
+    const show = async (grantsVersion: number) => {
+      render(createElement(AgentGrants, { grantsVersion, readToolsAllowed: true }));
+      await flush();
+    };
+    await show(1);
+    click(byTestId('agent-grants-revoke-all'));
+    expect(byTestId('agent-grants-confirm')).not.toBeNull();
+    calls.listGrants.mockResolvedValueOnce([]);
+    await show(2);
+    expect(byTestId('agent-grants-confirm')).toBeNull();
+    // The next grant asks nothing by itself.
+    await show(3);
+    expect(byTestId('agent-grant')).not.toBeNull();
+    expect(byTestId('agent-grants-confirm')).toBeNull();
+    expect(byTestId('agent-grants-revoke-all')).not.toBeNull();
+  });
+
   test('grants-page-answers-will-it-ask', async () => {
     calls.listGrants.mockResolvedValueOnce([
       { tool: 'click', label: 'Click something on this page', origin: 'https://shop.example.com', createdAt: 5 },

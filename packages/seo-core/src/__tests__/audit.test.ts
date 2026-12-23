@@ -128,6 +128,14 @@ describe('audit', () => {
     // A measurement without INP (no interaction): its two rules did not run.
     expect(runAudit({ ...everything, performance: withVitals({ inp: null }) }).passed).toBe(SEO_RULE_SPECS.length - 2);
 
+    // A robots.txt the server refused blocks nobody, but whether it names a sitemap is not known. One that is not there has nothing to add to.
+    const robotsTxt = (outcome: 'unavailable' | 'forbidden' | 'too-many-redirects', status: number) => runAudit(collect({ robots: okRobots('', { outcome, status }) }));
+    for (const refused of [robotsTxt('unavailable', 400), robotsTxt('forbidden', 403), robotsTxt('too-many-redirects', 301)]) {
+      expect(refused.findings).toEqual([]);
+      expect(refused.passed).toBe(SEO_RULE_SPECS.length - 1);
+    }
+    expect(robotsTxt('unavailable', 404).passed).toBe(SEO_RULE_SPECS.length);
+
     // Over http, with no response recorded and robots.txt still being fetched: the response, header
     // and robots.txt rules did not run, and the HSTS and mixed-content rules do not apply.
     const http = 'http://example.com/guides/seo-basics';

@@ -50,7 +50,7 @@ function state(changes: Partial<ProbesState> = {}): ProbesState {
     status: 'done',
     rows: PROBE_AGENT_IDS.map((agent) => row(agent)),
     diffs: PROBE_AGENT_IDS.filter((agent) => agent !== 'browser').map((agent) => diff(agent, [])),
-    robotsTxt: [{ url: 'https://tea.example/robots.txt', outcome: 'ok', readAt: 1_700_000_000_000 }],
+    robotsTxt: [{ url: 'https://tea.example/robots.txt', outcome: 'ok', status: 200, readAt: 1_700_000_000_000 }],
     llmsTxt: null,
     startedAt: 1,
     finishedAt: 2,
@@ -319,7 +319,7 @@ describe('Visibility panel view model', () => {
     const at = new Date(1_700_000_000_000).toLocaleTimeString();
     expect(notes.robots).toEqual([{ url: 'https://tea.example/robots.txt', text: `read ${at}` }]);
     // How each request ended: only a file that came was read.
-    const files = (['pending', 'unavailable', 'forbidden', 'server-error', 'timeout'] as const).map((outcome) => ({ url: 'https://tea.example/robots.txt', outcome, readAt: outcome === 'pending' ? null : 1_700_000_000_000 }));
+    const files = (['pending', 'unavailable', 'forbidden', 'server-error', 'timeout'] as const).map((outcome) => ({ url: 'https://tea.example/robots.txt', outcome, status: outcome === 'unavailable' ? 404 : null, readAt: outcome === 'pending' ? null : 1_700_000_000_000 }));
     expect(probeNotes(state({ robotsTxt: files })).robots.map((file) => file.text)).toEqual([
       'reading…',
       `${ROBOTS_OUTCOME_LABELS.unavailable}, asked ${at}`,
@@ -327,6 +327,7 @@ describe('Visibility panel view model', () => {
       `${ROBOTS_OUTCOME_LABELS['server-error']}, asked ${at}`,
       `${ROBOTS_OUTCOME_LABELS.timeout}, asked ${at}`,
     ]);
+    expect(probeNotes(state({ robotsTxt: [{ ...files[1]!, status: 400 }] })).robots.map((file) => file.text)).toEqual([`Request refused (no restrictions), asked ${at}`]);
     expect(probeNotes(state()).truncated).toBeNull();
   });
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ABOUT_TEXT } from '@app/specs/help.spec';
-import { UPDATE_BAR_LABELS, UPDATE_PALETTE_LABELS, UPDATE_PALETTE_MESSAGES, type UpdateState } from '@app/specs/update-client.spec';
+import { UPDATE_BAR_LABELS, UPDATE_PALETTE_LABELS, UPDATE_PALETTE_MESSAGES, updateSkippedText, type UpdateState } from '@app/specs/update-client.spec';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
 import type { ReleaseNote } from '@app/specs/whats-new.schema';
 import { onHelpSheetRequest, requestHelpSheet, takeReleaseNotesRequest } from '../help-palette';
@@ -123,7 +123,7 @@ export function AboutContent() {
     : view.kind !== 'hidden' ? view.text
     : disabled ? 'Update checks are unavailable in this build.'
     : status === 'checking' ? UPDATE_PALETTE_MESSAGES.checking
-    : status === 'up-to-date' ? 'No updates available.'
+    : state.status.kind === 'up-to-date' ? (state.status.skipped === undefined ? 'No updates available.' : updateSkippedText(state.status.skipped))
     : status === 'off' ? 'Automatic checks are off.' : 'No checks yet this session.';
   const primary = view.kind === 'available'
     ? { label: UPDATE_BAR_LABELS.download, run: updateActions.download }

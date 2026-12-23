@@ -249,6 +249,8 @@ to one named test.
   a provider's value) and nothing else; a refused store shows "That choice could not be saved."; the
   select reflects main's state, not the click.
 - **Scenario: composer-enter-sends-shift-enter-does-not** — and Stop replaces Send while running.
+- **Scenario: composer-keeps-a-draft-per-chat** — text and a picked skill stay with their chat through a switch and
+  back; a send clears the draft it was sent from, also when its answer comes after a switch; a refused one keeps it.
 
 ## The chat on AI Elements (plan `docs/plans/agent-ai-elements.md`)
 - **Messages** (Decision 5). The user's turn is a muted bubble at the end of the line, a skill run's
@@ -307,7 +309,9 @@ to one named test.
   only while a turn runs, not because Send is disabled. Opened from its button, the Attach menu takes
   focus (its first tab); Escape on the menu or its button closes it and returns focus to the message
   field (the Skill menu's button while a skill is picked). The Skill menu's search clears when it
-  closes.
+  closes. What is typed belongs to the chat it was typed in, as its attachments do: the message, the picked skill
+  with its page and its fields. Another chat shows its own, and going back shows it again, until it is sent or the
+  panel is collapsed. A new chat has one too; a skill or a suggestion that starts a chat leaves it there.
 - **Setup and empty** (Decision 10). The setup checklist is a card of rows, each with an ok or warn
   mark, and "Open agent settings". The empty chat opens with the page's own audit, when the SEO Sheet has a
   finished one for the tab the chat works on: score, band, page title, how many findings to fix, and the

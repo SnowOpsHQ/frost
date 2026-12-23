@@ -70,7 +70,7 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   per `cacheTtlMs`), with the browse session's normal user agent and no cookies. It does not pose as
   a crawler, and a site's logs show the requests.
 - **Status semantics** (`ROBOTS_FETCH_OUTCOMES`, RFC 9309 §2.3.1 and common crawler practice), each
-  with its own label (`ROBOTS_OUTCOME_LABELS`): 2xx is parsed (`ok`); no robots.txt, so everything
+  with its own label (`robotsOutcomeLabel`; "Not found" only for 404 and 410, the other 4xx refuse the request): 2xx is parsed (`ok`); no robots.txt, so everything
   may be crawled (`ROBOTS_ALLOW_ALL_OUTCOMES`): a 4xx other than 401, 403 and 429 (`unavailable`),
   401 or 403 (`forbidden`), more than five redirects (`too-many-redirects`), a refused private hop
   (`private-redirect`); "unknown" (`ROBOTS_UNKNOWN_OUTCOMES`): 5xx or 429 (`server-error`), a network

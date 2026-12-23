@@ -1,6 +1,6 @@
 import { formatBytes, noindexOf, robotsFileState, sitemapPlan, type AuditCoverage, type CanonicalReport, type HreflangEntry, type HttpReport, type IndexabilityReport, type Reading, type RobotsAgentVerdict, type RobotsReport, type SeoAudit } from '@app/seo-core';
 import type { SitemapRunState } from '@app/specs/seo-checks.spec';
-import { ROBOTS_ALLOW_ALL_OUTCOMES, ROBOTS_OUTCOME_LABELS, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
+import { ROBOTS_ALLOW_ALL_OUTCOMES, robotsOutcomeLabel, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { sitemapAnswer } from './checks-view';
 import { formatCount } from './seo-view';
 import { sectionAnswer, type SectionAnswer } from './sheet-view';
@@ -100,7 +100,7 @@ export function robotsGroupText(verdict: RobotsAgentVerdict, robots: Pick<Robots
 
 /** The robots.txt fetch in one line: `Fetched · 200 · 1.2 kB · 1 redirect`. */
 export function robotsFetchText(robots: RobotsReport): string {
-  const parts: string[] = [ROBOTS_OUTCOME_LABELS[robots.outcome]];
+  const parts: string[] = [robotsOutcomeLabel(robots)];
   if (robots.status !== null) parts.push(String(robots.status));
   if (robots.outcome === 'ok') parts.push(formatBytes(robots.bytes) + (robots.truncated ? ' (cut at the limit)' : ''));
   if (robots.redirects > 0) parts.push(`${formatCount(robots.redirects)} ${robots.redirects === 1 ? 'redirect' : 'redirects'}`);

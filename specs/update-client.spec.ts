@@ -252,7 +252,12 @@ export type UpdateErrorReason = (typeof UPDATE_ERROR_REASONS)[number];
 
 /** Where the client is. Nothing here is a path: the verified file's path stays in main (`readyFile()`). */
 export type UpdateStatus =
-  | { readonly kind: 'disabled' | 'off' | 'idle' | 'checking' | 'up-to-date' }
+  | { readonly kind: 'disabled' | 'off' | 'idle' | 'checking' }
+  | {
+      readonly kind: 'up-to-date';
+      /** The newer version the user skipped, when that is why nothing is offered. */
+      readonly skipped?: string;
+    }
   | {
       readonly kind: 'available';
       readonly version: string;
@@ -419,6 +424,9 @@ export const UPDATE_PALETTE_LABELS = {
   checksOff: 'Turn Automatic Update Checks Off',
   checksOn: 'Turn Automatic Update Checks On',
 } as const;
+
+/** Said in place of "up to date" when the newest version is one the user skipped. */
+export const updateSkippedText = (version: string): string => `You skipped frost ${version}. The next version will be offered.`;
 
 /** What "Check for Updates" reports once the check answers. */
 export const UPDATE_PALETTE_MESSAGES = {

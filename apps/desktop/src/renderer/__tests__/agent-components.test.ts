@@ -785,6 +785,56 @@ describe('agent panel components', () => {
     expect(calls.stop).toHaveBeenCalledExactlyOnceWith('c');
   });
 
+  // A chat's unsent message never shows, or goes, in another chat.
+  test('composer-keeps-a-draft-per-chat', async () => {
+    const inputRef = createRef<HTMLTextAreaElement>();
+    const show = (chatId: string | null) => render(createElement(AgentComposer, { chatId, running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
+    const field = () => byTestId('agent-input') as HTMLTextAreaElement;
+    const type = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), value);
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const enter = () => act(() => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    show('a');
+    type('for A');
+    show('b');
+    expect(field().value).toBe('');
+    enter();
+    expect(calls.send).not.toHaveBeenCalled();
+    type('for B');
+    show(null);
+    expect(field().value).toBe('');
+    type('for a new chat');
+    show('a');
+    expect(field().value).toBe('for A');
+    // A picked skill stays with its chat too.
+    await pickSkill('audit-this-page');
+    expect(byTestId('agent-composer')!.dataset['mode']).toBe('skill');
+    show('b');
+    expect(byTestId('agent-composer')!.dataset['mode']).toBe('message');
+    expect(field().value).toBe('for B');
+    show('a');
+    expect(byTestId('agent-composer')!.dataset['mode']).toBe('skill');
+    // Sent from the new chat, answered once the chat it became is on screen: that draft goes, no other.
+    show(null);
+    let answer: (result: 'started') => void = () => undefined;
+    calls.send.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    enter();
+    expect(calls.send).toHaveBeenCalledExactlyOnceWith(null, 'for a new chat');
+    show('b');
+    await act(async () => answer('started'));
+    expect(field().value).toBe('for B');
+    show(null);
+    expect(field().value).toBe('');
+    // Refused: the message stays where it was typed.
+    show('b');
+    calls.send.mockResolvedValueOnce('busy' as never);
+    enter();
+    await flush();
+    expect(field().value).toBe('for B');
+  });
+
   // The Skill menu is a popover (Decision 9): it portals to the document's body.
   const openSkillMenu = async () => {
     click(byTestId('agent-skill-picker'));

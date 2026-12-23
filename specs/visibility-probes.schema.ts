@@ -119,10 +119,10 @@ export type ProbeDiff = z.infer<typeof ProbeDiffSchema>;
 
 /**
  * A robots.txt the run read (one per origin judged): its URL, how main's fetch ended (`pending` while
- * it runs) and when the run got it (`readAt`, ms since the epoch; `null` while pending). As served to
+ * it runs), its final status (`null`: no answer) and when the run got it (`readAt`, ms since the epoch; `null` while pending). As served to
  * frost (`PROBE_ROBOTS_SERVED_NOTE`): frost's own user agent, possibly a cached answer.
  */
-export const ProbeRobotsTxtSchema = z.strictObject({ url: urlText, outcome: z.enum(ROBOTS_FETCH_OUTCOMES), readAt: time.nullable() });
+export const ProbeRobotsTxtSchema = z.strictObject({ url: urlText, outcome: z.enum(ROBOTS_FETCH_OUTCOMES), status: z.int().min(100).max(599).nullable(), readAt: time.nullable() });
 
 /**
  * A tab's run: the URL probed (the tab's, fragment aside; `''` for a tab with no web page), where it

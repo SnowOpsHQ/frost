@@ -11,6 +11,7 @@ import {
   updateErrorText,
   updateReadyManualText,
   updateReadyRestartText,
+  updateSkippedText,
   type UpdateErrorReason,
   type UpdateState,
   type UpdateStepId,
@@ -162,7 +163,7 @@ export function checkOutcome(state: UpdateState | null): string {
     case 'available':
       return updateAvailableText(status.version);
     case 'up-to-date':
-      return UPDATE_PALETTE_MESSAGES.upToDate;
+      return status.skipped === undefined ? UPDATE_PALETTE_MESSAGES.upToDate : updateSkippedText(status.skipped);
     case 'error':
       return updateErrorText(status);
     case 'downloading':

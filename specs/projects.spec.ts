@@ -814,7 +814,7 @@ export const DELETE_PROJECT = {
     type: 'warning',
     message: 'Delete this project?',
     detail:
-      'This deletes the project {name}, its pages and saved searches, and every capture and screenshot filed in it. Versions another project also captured stay with that project. It cannot be undone.',
+      'This deletes the project {name}, its pages and saved searches, and every capture, screenshot and API reading filed in it. Versions another project also captured stay with that project. It cannot be undone.',
     buttons: ['Delete Project', 'Cancel'],
     defaultId: 1,
     cancelId: 1,

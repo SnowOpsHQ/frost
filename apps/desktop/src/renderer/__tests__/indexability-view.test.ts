@@ -74,6 +74,9 @@ describe('indexability view helpers', () => {
     expect(robotsRuleText(agent({ groupAgents: [] }), robots({ outcome: 'too-many-redirects' }))).toMatch(/No robots.txt/);
     expect(robotsVerdictLabel({ allowed: null }, 'pending')).toEqual({ label: 'Checking…', tone: 'muted' });
     expect(robotsFetchText(robots({ outcome: 'unavailable', status: 404 }))).toBe('Not found (no restrictions) · 404');
+    expect(robotsFetchText(robots({ outcome: 'unavailable', status: 410 }))).toBe('Not found (no restrictions) · 410');
+    // Any other 4xx says nothing of whether there is one.
+    expect(robotsFetchText(robots({ outcome: 'unavailable', status: 400 }))).toBe('Request refused (no restrictions) · 400');
     expect(robotsFetchText(robots({ outcome: 'timeout', status: null }))).toBe('Timed out');
   });
 

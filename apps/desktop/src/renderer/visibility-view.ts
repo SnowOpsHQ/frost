@@ -1,6 +1,6 @@
 import { formatBytes } from '@app/seo-core';
 import { INTENT_LIMITS } from '@app/specs/intent-classifier.spec';
-import { ROBOTS_OUTCOME_LABELS } from '@app/specs/seo-indexability.spec';
+import { robotsOutcomeLabel } from '@app/specs/seo-indexability.spec';
 import { SERP_PARAM_LIMITS } from '@app/specs/serp.spec';
 import {
   PROBE_AGENTS,
@@ -365,7 +365,7 @@ export interface ProbeNotes {
 function robotsFileText(file: ProbesState['robotsTxt'][number]): string {
   if (file.readAt === null || file.outcome === 'pending') return 'reading…';
   const at = new Date(file.readAt).toLocaleTimeString();
-  return file.outcome === 'ok' ? `read ${at}` : `${ROBOTS_OUTCOME_LABELS[file.outcome]}, asked ${at}`;
+  return file.outcome === 'ok' ? `read ${at}` : `${robotsOutcomeLabel(file)}, asked ${at}`;
 }
 
 /** The notes a run carries: cut content, the AI crawlers' modelled directives, robots.txt as served to frost. */

@@ -233,11 +233,11 @@ export function createProbes(options: ProbesOptions): Probes {
     let asked: Promise<RobotsFetch | null>;
     if (!isPrivatePage(entry.key) && isPrivateHost(new URL(origin).hostname)) asked = Promise.resolve(null);
     else {
-      entry.robotsTxt = [...entry.robotsTxt, { url, outcome: 'pending', readAt: null }];
+      entry.robotsTxt = [...entry.robotsTxt, { url, outcome: 'pending', status: null, readAt: null }];
       bump();
       asked = robotsOf(`${origin}/`).then((fetched) => {
         if (live()) {
-          entry.robotsTxt = entry.robotsTxt.map((file) => (file.url === url ? { url, outcome: fetched?.outcome ?? 'unreachable', readAt: now() } : file));
+          entry.robotsTxt = entry.robotsTxt.map((file) => (file.url === url ? { url, outcome: fetched?.outcome ?? 'unreachable', status: fetched?.status ?? null, readAt: now() } : file));
           bump();
         }
         return fetched;

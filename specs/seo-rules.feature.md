@@ -146,7 +146,8 @@ changes nothing); rules over images and links look at the snapshot's (capped) li
   (`noindexFor`); a lower score with noindex stays lower; without it the audit is `indexable`.
 - **Scenario: passed-counts-rules-that-ran** — the audit's `passed` (the Overview's "N checks
   passed") counts the rules that apply to the page (`rules/applies.ts`: not HSTS or mixed content on a page
-  not served over https, INP's two before the reader has used the page, nor a site check that has not run),
+  not served over https, INP's two before the reader has used the page, the Sitemap line of a robots.txt the
+  server refused to give, nor a site check that has not run),
   whose every input was read in full (What was read, below), and that found nothing. The clean fixture (no
   measurement, served HTML, accessibility check or site checks) counts every other rule; with all of them
   collected and passing, every rule. Every catalog rule is either one that needs more than the page's own
@@ -209,6 +210,8 @@ One principle decides every rule, verdict and label. The truth is of each claim,
   hreflang links, so with unknown headers hreflang is "Headers not read".
 - robots.txt over its size limit is "Partial", and its checks are not judged. The crawlers' own rows stay:
   a crawler ignores the rest too.
+- A robots.txt frost was refused (a 4xx other than 404, 410 and 429, too many redirects, a private hop) blocks no crawler,
+  so the crawl rules are judged; what the file says is not known, so `robots-txt-no-sitemap` does not apply.
 
 - **Scenario: a-deciding-word-at-the-cut-counts** (`indexability.test.ts`) — noindex, nofollow, sponsored and canonical as the
   last word before the limit count, in a meta, a `rel` and a header; the start of another word does not.

@@ -292,7 +292,7 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 ## Deleting a project
 1. Unfiled is `unfiled`; a project whose run is under way is `running`.
 2. Main asks in its own message box (`DELETE_PROJECT`, parented to the focused window, the name quoted
-   and bidi-isolated; Cancel is the default): Cancel is `declined` and nothing changes.
+   and bidi-isolated; Cancel is the default; it names all that goes, the API readings included): Cancel is `declined` and nothing changes.
 3. The project is tombstoned with its pages and saved searches.
 4. `planPurge({ mode: 'all' })` and `executePurge(…, 'project-deleted')`: every capture and screenshot
    of the project goes in one recorded purge; a version another project also captured stays.

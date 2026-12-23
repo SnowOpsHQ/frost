@@ -259,7 +259,7 @@ describe('visibility probes', () => {
     expect(rowOf(one, 'browser').textHash).toMatch(/^[0-9a-f]{64}$/);
     expect(rowOf(one, 'browser').textSignature).toHaveLength(64);
     // The robots.txt read, as served to frost, with when the run got it.
-    expect(one.robotsTxt).toEqual([{ url: 'https://www.example.com/robots.txt', outcome: 'ok', readAt: expect.any(Number) }]);
+    expect(one.robotsTxt).toEqual([{ url: 'https://www.example.com/robots.txt', outcome: 'ok', status: 200, readAt: expect.any(Number) }]);
     // Googlebot is redirected, and told noindex in its own header.
     h.calls[1]!.answer({ redirects: 1, chain: [{ url: PAGE, status: 301, location: `${PAGE}/` }], finalUrl: `${PAGE}/`, headers: { 'content-type': 'text/html', 'x-robots-tag': 'googlebot: noindex' } });
     await vi.waitFor(() => expect(rowOf(h.probes.state(1), 'googlebot').outcome).toBe('ok'));
@@ -337,7 +337,7 @@ describe('visibility probes', () => {
     h.probes.run(1);
     await vi.waitFor(() => expect(h.calls).toHaveLength(2));
     h.calls[0]!.answer();
-    await vi.waitFor(() => expect(h.probes.state(1).robotsTxt).toEqual([{ url: 'https://www.example.com/robots.txt', outcome: 'pending', readAt: null }]));
+    await vi.waitFor(() => expect(h.probes.state(1).robotsTxt).toEqual([{ url: 'https://www.example.com/robots.txt', outcome: 'pending', status: null, readAt: null }]));
     expect(h.probes.stop(1)).toBe(true);
     // A stopped run lists no file as still being read, and the late answer changes nothing.
     const stopped = valid(h.probes.state(1));
