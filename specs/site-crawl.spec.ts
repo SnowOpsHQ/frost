@@ -294,9 +294,10 @@ export type CrawlRunState = (typeof CRAWL_RUN_STATES)[number];
  * - `user`: the user paused or cancelled it;
  * - `quit`: frost quit while it ran (paused);
  * - `interrupted`: start-up found it `running` or `queued` (paused);
- * - `slow-down`: `CRAWL_LIMITS.backoffAfter` 429 / 503 answers in a row (paused; "The site asked frost
- *   to slow down"); a run paused so before its start URL completed paused while seeding sitemaps, and its
- *   Resume does not seed again (council review round 4, item N2);
+ * - `slow-down`: `CRAWL_LIMITS.backoffAfter` 429 / 503 answers in a row, or a new host past
+ *   `CRAWL_LIMITS.maxPacedHosts` (paused; `CRAWL_SLOW_DOWN_MESSAGE`); a run paused so before its start URL
+ *   completed paused while seeding sitemaps, and its Resume does not seed again (council review round 4,
+ *   item N2);
  * - `max-pages`: done with `maxPages` recorded and URLs still queued (a page recorded before a stop
  *   and still queued is replayed and completed first: the cap holds back new pages only; council
  *   review round 2, item E);
@@ -317,8 +318,8 @@ export type CrawlRunState = (typeof CRAWL_RUN_STATES)[number];
 export const CRAWL_RUN_REASONS = ['user', 'quit', 'interrupted', 'slow-down', 'max-pages', 'project-deleted', 'error', 'robots-unreachable'] as const;
 export type CrawlRunReason = (typeof CRAWL_RUN_REASONS)[number];
 
-/** What the paused message says for `slow-down`. */
-export const CRAWL_SLOW_DOWN_MESSAGE = 'The site asked frost to slow down.' as const;
+/** What the paused message says for `slow-down` (either cause: the run records one reason for both). */
+export const CRAWL_SLOW_DOWN_MESSAGE = 'The site asked frost to slow down, or too many hosts were waiting their turn.' as const;
 
 /** What the paused message says for `robots-unreachable` (council review round 2, item D). */
 export const CRAWL_ROBOTS_UNREACHABLE_MESSAGE = "frost could not read the site's robots.txt. Resume to try again." as const;
@@ -369,7 +370,7 @@ export type CrawlServiceAnswer =
  * How a page's fetch ended, as its row records it:
  * - `crawled`: an HTML response (any status), parsed and audited;
  * - `not-html`: a response of another media type: recorded, not parsed;
- * - `parse-failed`: an HTML response the worker could not parse in time;
+ * - `parse-failed`: an HTML response the worker gave no analysis of (out of time, refused, or its parse or audit failed);
  * - `redirected`: the page redirected to **another host name** (in scope): that hop is never followed
  *   inside the fetch call (each host is paced on its own, K-B1); the row keeps the redirect (`status`,
  *   `finalUrl` = the target) and the target is queued as a page of its own (depth + 1, Task 6b), fetched
@@ -773,6 +774,8 @@ export const CRAWL_VIEW_TEXT = {
   title: 'Site crawl',
   close: 'Close site crawl',
   startTitle: 'Crawl a site',
+  startUrl: 'Start URL',
+  options: 'Options',
   start: 'Start crawl',
   pause: 'Pause',
   resume: 'Resume',
@@ -783,9 +786,13 @@ export const CRAWL_VIEW_TEXT = {
   openInTab: 'Open in tab',
   pagesTab: 'Pages',
   structureTab: 'Site structure',
+  runs: 'Run',
   noRuns: 'No crawls yet.',
+  /** Under the run's result when its last read failed: the counts are an earlier read's. */
+  summaryStale: 'The last read failed, so these counts may be out of date.',
   retentionNote: 'Crawl data is deleted per run: Delete run removes a run and its pages, and deleting a project deletes its runs. Clear Browsing Data and project retention leave it alone.',
-  ruleSetTitle: 'What the crawl checks',
+  retentionTitle: 'How crawl data is kept and deleted',
+  ruleSetTitle: 'What the crawl checks, and what the score covers',
   ruleSetIntro: `Each page’s served HTML is checked with the crawl’s own rule set, so its ${CRAWL_SCORE_LABEL} is not the sidebar’s score. It uses these categories:`,
   ruleSetExcluded: 'Left out, and why:',
   orphansTitle: 'Orphans',

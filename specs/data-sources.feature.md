@@ -178,6 +178,7 @@ Scenario: settings-data-sources-gated
   Given a provider whose legal gate is closed (`available: false`, as shipped)
   Then its row is one compact line: its name and `LEGAL_GATE_NOTE`, with no key field, Save or field note
   And it shows no key state, no Clear and no counts while it has no key and no requests
+  And it comes after its group's available providers
   And "Key set" and an enabled Clear show if a key is somehow set, and its counts if it has any
 
 Scenario: settings-data-sources-partial-dataforseo
@@ -194,6 +195,16 @@ Scenario: settings-data-sources-serp-choice
   When the user picks one
   Then main stores it (`DATA_SERP_PROVIDER_KEY`), refusing a vendor whose gate is closed
   (`unavailable`) or that has no key (`no-key`)
+
+Scenario: settings-data-sources-stale-read-is-said
+  Given the section was read once
+  When a read after a change fails
+  Then the rows stay as last read, the section says they may be out of date (`stale`) and offers "Try again"
+  And a saved DataForSEO half says "Key saved." only: whether the other is missing was not read
+
+Scenario: settings-data-sources-keeps-focus
+  When "Remove key" is pressed, focus goes to Clear while main answers
+  And the "Check via API uses" select stays focusable while its choice is stored (`aria-disabled`)
 
 ## Check via API (Task 4)
 

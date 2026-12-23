@@ -208,10 +208,15 @@ describe('ai answers storage', () => {
     expect(first.more).toBe(true);
     expect(first.total).toBe(5);
     for (const summary of first.rows) expect(AiAnswerSummarySchema.parse(summary)).toEqual(summary);
-    expect(first.rows[0]).toMatchObject({ preview: write().answer, citationCount: 3, citedDomains: ['tea.example', 'leaf.example.org'], origin: 'agent' });
+    expect(first.rows[0]).toMatchObject({ preview: write().answer, citationCount: 3, citedDomains: ['tea.example', 'leaf.example.org'], citedHosts: ['tea.example', 'shop.tea.example', 'leaf.example.org'], origin: 'agent' });
     const second = await repo.list({ beforeId: first.rows[1]!.id, limit: 10 });
     expect(second.rows.map((r) => r.query)).toEqual(['q2', 'q1', 'q0']);
     expect(second.more).toBe(false);
+    // A cited host past the bound is none (`citedHostOf`, as the open answer reads it).
+    const host = `${'a'.repeat(AI_ANSWERS_LIMITS.maxDomainChars)}.tea.example`;
+    const cited = await repo.add(write({ citations: [{ url: `https://${host}/x`, title: '' }, { url: 'https://tea.example/', title: '' }], citationsTotal: 2 }), NOW + 9);
+    expect((await repo.list({ limit: 1 })).rows[0]!.citedHosts).toEqual(['', 'tea.example']);
+    await repo.delete(cited!);
     // A long answer's preview is cut.
     const long = (await repo.add(write({ answer: 'w '.repeat(1000).trim() }), NOW + 10))!;
     expect((await repo.list({ limit: 1 })).rows[0]!.preview.length).toBeLessThanOrEqual(AI_ANSWERS_LIMITS.previewChars);

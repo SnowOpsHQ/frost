@@ -129,3 +129,13 @@ test('settings-history-cancelled-and-read-failure', async () => {
   await act(async () => release!());
   expect(keep().getAttribute('aria-checked')).toBe('true');
 });
+
+test('settings-history-saved-but-not-read-again', async () => {
+  await act(async () => root.render(createElement(HistorySettings)));
+  act(() => radios()[3]!.click());
+  main.readFails = 1;
+  await act(async () => release!());
+  // Main stored it, and what is checked is still the last read: the section says so.
+  expect(checked()).toBe('forever');
+  expect(host.querySelector('[data-testid="history-settings-note"]')?.textContent).toBe(HISTORY_SETTINGS_TEXT.savedUnread);
+});

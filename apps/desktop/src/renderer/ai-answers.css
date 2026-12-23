@@ -1,21 +1,48 @@
 /* The AI answers sheet (Phase 12 Task 9, specs/ai-answers.feature.md, Renderer). A Help sheet's frame
    (help.css lays the page area out zero-high while it shows), a little wider for the answer beside its
-   list. Bundled and served from app:// (CSP style-src 'self'): no inline styles. An engine's text wraps,
+   sources. Bundled and served from app:// (CSP style-src 'self'): no inline styles. An engine's text wraps,
    never widens the sheet. Signal (specs/design-tokens.feature.md, The panel stylesheets): the sheet sets
-   --text-body on its root (Help's frame sets no font); fields are the field inside a card, an answer a
-   card, the chosen answer raised and the watched domain in the accent colour. This sheet loads
+   --text-body on its root (Help's frame sets no font); fields are the field inside a card, the answers a
+   table in a ring, a source a numbered square and the watched domain's --inverse. This sheet loads
    before styles.css, so a rule that changes .panel-button names its class too. */
 
 .help:has(> .help-body > .ai-answers) {
   width: min(1040px, 100%);
 }
 
+/* The sheet fills the frame's body, so asking sits at its foot when the answers are few. Tabbing scrolls a
+   row clear of the foot. */
+.help-body:has(> .ai-answers) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+  scroll-padding-bottom: clamp(0px, calc((100vh - 640px) * 100), 150px);
+}
+
 .ai-answers {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: var(--space-5);
   min-width: 0;
+  padding-bottom: var(--space-5);
   font: var(--text-body);
+  container: ai-answers / inline-size;
+}
+
+.ai-answers-tabs .seo-segment {
+  padding: 0 var(--space-4);
+}
+
+.ai-answers-panel {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.ai-answers-panel[hidden] {
+  display: none;
 }
 
 .ai-answers-status:empty {
@@ -41,6 +68,14 @@
   font: var(--text-heading);
 }
 
+/* What the sheet is for: how many answers cite you. */
+.ai-answers-headline {
+  flex: 1 1 260px;
+  margin: 0;
+  font: var(--text-title);
+  letter-spacing: -0.01em;
+}
+
 .ai-answers-note {
   margin: 0;
   color: var(--text-muted);
@@ -52,9 +87,37 @@
   display: none;
 }
 
+/* Asking: the sheet's foot, over the answers as they scroll. In a window under 640px tall it would cover
+   most of them: its `bottom` goes far below zero there, so it stays the sheet's last part. */
+.ai-answers-foot {
+  position: sticky;
+  z-index: 2;
+  bottom: min(0px, calc((100vh - 640px) * 100));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: auto;
+  margin-bottom: calc(var(--space-5) * -1);
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--divider);
+  background: var(--bg-surface);
+}
+
 .ai-answers-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ai-answers-form > .ai-answers-question {
+  flex: 1 1 240px;
+}
+
+/* The settings' selects, two to a line. */
+.ai-answers-settings-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 280px);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-3) var(--space-4);
 }
 
@@ -65,11 +128,6 @@
   min-width: 0;
   color: var(--text-muted);
   font: var(--text-small);
-}
-
-/* The Engine select's caveat ("… may differ from the ChatGPT app."), under the select in its column. */
-.ai-answers-engine-caveat {
-  grid-column: 2;
 }
 
 .ai-answers-field-inline {
@@ -128,57 +186,163 @@
   color: var(--danger-ink);
 }
 
-.ai-answers-split {
-  display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
+.ai-answers-keeping > .ai-answers-note {
+  flex: 1 1 320px;
 }
 
-.ai-answers-list {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--space-1) / 2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* An answer in the list: a row at --r-sm, --bg-hover hovered; the one shown raised with a
-   --text-muted edge (PRESSED_EDGES). */
-.ai-answers-pick {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--space-1) / 2);
+/* The answers: a table in a ring, its columns fixed so an open answer never moves them. */
+.ai-answers-table {
   width: 100%;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--text);
-  font: var(--text-body);
-  text-align: start;
-  cursor: pointer;
+  border-collapse: separate;
+  border-radius: var(--r-md);
+  border-spacing: 0;
+  box-shadow: var(--e-ring);
+  font: var(--text-small);
+  table-layout: fixed;
 }
 
-.ai-answers-pick:hover:where(:not([aria-pressed='true'])) {
+.ai-answers-table th,
+.ai-answers-table td {
+  padding: var(--space-2);
+  color: var(--text-muted);
+  font-weight: 400;
+  text-align: start;
+}
+
+.ai-answers-table tr > :first-child {
+  padding-inline-start: var(--space-4);
+}
+
+.ai-answers-table tr > :last-child {
+  padding-inline-end: var(--space-4);
+}
+
+.ai-answers-table thead > tr > * {
+  height: var(--h-control);
+  padding-block: 0;
+  background: var(--bg-subtle);
+  box-sizing: border-box;
+}
+
+.ai-answers-table thead > tr > :first-child {
+  border-start-start-radius: var(--r-md);
+}
+
+.ai-answers-table thead > tr > :last-child {
+  width: 40px;
+  border-start-end-radius: var(--r-md);
+}
+
+.ai-answers-table thead > tr > :nth-child(2) {
+  width: 148px;
+}
+
+.ai-answers-table thead > tr > :nth-child(3) {
+  width: 132px;
+}
+
+.ai-answers-table thead > tr > :nth-child(4) {
+  width: 116px;
+}
+
+.ai-answers-row-main > * {
+  height: 48px;
+  border-top: 1px solid var(--divider);
+}
+
+/* A row at --bg-hover under the pointer: its question's button covers all of it. */
+.ai-answers-row-main {
+  position: relative;
+}
+
+.ai-answers-row-main:hover {
   background: var(--bg-hover);
 }
 
-.ai-answers-pick[aria-pressed='true'] {
-  border-color: var(--text-muted);
-  background: var(--bg-selected);
-  box-shadow: var(--e-selected);
+/* The question: the row's button, its press reaching the whole row. */
+.ai-answers-pick {
+  display: block;
+  width: 100%;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--text);
+  font: var(--text-body);
+  font-weight: 600;
+  text-align: start;
 }
 
-.ai-answers-pick[data-watched='true'] .ai-answers-pick-query {
-  font-weight: 600;
+.ai-answers-pick::after {
+  position: absolute;
+  inset: 0;
+  content: '';
 }
 
 .ai-answers-pick-query {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Open: the whole question. */
+.ai-answers-pick[aria-expanded='true'] .ai-answers-pick-query {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.ai-answers-when {
+  display: block;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-answers-marks {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-1) / 2 + 1px);
+}
+
+/* A source's number in the engine's order; the watched domain's filled in (and said in words beside it). */
+.ai-answer-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: var(--bg-active);
+  color: var(--text-muted);
+  font: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.ai-answer-mark[data-watched='true'] {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+
+.ai-answers-table .ai-answers-position {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-answers-chevron .icon {
+  display: block;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.ai-answers-row-main[data-open='true'] .ai-answers-chevron .icon {
+  transform: rotate(180deg);
+}
+
+.ai-answers-table .ai-answers-row-open > td {
+  padding: var(--space-2) var(--space-4) var(--space-5);
 }
 
 .ai-answers-engines {
@@ -199,31 +363,40 @@
   gap: var(--space-1) var(--space-4);
 }
 
-/* An answer: a card on the page card. */
+/* An open answer: its text, its sources beside it. */
 .ai-answer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  box-shadow: var(--e-ring);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: var(--space-5) var(--space-6);
 }
 
-.ai-answer-query {
-  margin: 0;
-  font: var(--text-heading);
-  overflow-wrap: anywhere;
+.ai-answer-main,
+.ai-answer-sources {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
 .ai-answer-text {
+  color: var(--text);
+  font: var(--text-heading);
+  font-weight: 400;
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
 .ai-answer-text p {
   margin: 0 0 var(--space-2);
+}
+
+/* Delete answer: quiet, its label on the text's edge, until it asks. */
+.panel-button.ai-answer-delete {
+  margin-inline-start: calc(var(--space-4) * -1);
+  background: transparent;
+  box-shadow: none;
 }
 
 .ai-answer-subtitle {
@@ -251,81 +424,179 @@
   font: var(--text-small);
 }
 
-.ai-answer-domain[data-watched='true'],
-.ai-answer-citation[data-watched='true'] {
+.ai-answer-domain[data-watched='true'] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--text);
 }
 
 .ai-answer-citations {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  width: 100%;
+  box-sizing: border-box;
   margin: 0;
-  padding: 0 0 0 var(--space-6);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  box-shadow: var(--e-ring);
+  list-style: none;
 }
 
 .ai-answer-citation {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+}
+
+.ai-answer-citation + .ai-answer-citation {
+  border-top: 1px solid var(--divider);
 }
 
 .ai-answer-citation-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
 }
 
 .ai-answer-citation-title {
+  color: var(--text);
+  font: var(--text-body);
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
 .ai-answer-citation-url {
   color: var(--text-muted);
-  font: var(--text-small);
+  font: var(--text-mono);
   overflow-wrap: anywhere;
 }
 
-/* "Open in tab" keeps its own width: the URL beside it breaks anywhere, so it asked for the whole row and
-   squeezed the button onto two lines. Two classes: it outweighs .panel-button (styles.css, loaded later). */
-.ai-answer-citation .panel-button {
-  flex: none;
+.ai-answer-tag {
+  display: inline-flex;
+  align-items: center;
+  height: var(--h-badge);
+  padding: 0 var(--space-3);
+  border-radius: var(--r-pill);
+  background: var(--bg-active);
+  color: var(--text);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+}
+
+.ai-answer-citation-title > bdi + .ai-answer-tag {
+  margin-inline-start: var(--space-3);
+}
+
+.ai-answer-citation > .tool .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+/* With no domain watched the sources column says how many there are (the narrow rules swap the two). */
+.ai-answers-position-count {
+  display: none;
 }
 
 /* Focus: the ring, after the hover and the pressed rule. */
 .ai-answers-input:focus-visible,
 .ai-answers-select:focus-visible,
-.ai-answers-pick:focus-visible {
+.ai-answers-pick:focus-visible,
+.ai-answers-status:focus-visible,
+.ai-answers-headline:focus-visible,
+.ai-answers-section-title:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 
-/* A focused answer is raised over its neighbours (2px apart), so a hovered or chosen one below it
-   never covers its ring. */
-.ai-answers-pick:focus-visible {
-  position: relative;
-  z-index: 1;
-}
-
-/* Forced colours replace the fill and the edge that say chosen and watched (FORCED_COLOURS_PRESSED). */
+/* Forced colours replace the fill and the edge that say watched (FORCED_COLOURS_PRESSED). */
 @media (forced-colors: active) {
-  .ai-answers-pick[aria-pressed='true'],
-  .ai-answer-domain[data-watched='true'],
-  .ai-answer-citation[data-watched='true'] {
+  .ai-answer-mark[data-watched='true'],
+  .ai-answer-domain[data-watched='true'] {
     border-color: Highlight;
   }
 }
 
-@media (max-width: 760px) {
-  .ai-answers-form,
-  .ai-answers-split {
+/* The sheet beside open docks: an answer over its sources. */
+@container ai-answers (width < 640px) {
+  .ai-answer {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Narrower still: a row is its question over its engine and position (which says the sources too), so the
+   columns' heads name nothing here; asking is the sheet's last part, not over the answers. It is still a
+   table to a screen reader. */
+@container ai-answers (width < 520px) {
+  .ai-answers-table,
+  .ai-answers-table tbody,
+  .ai-answers-table .ai-answers-row-open,
+  .ai-answers-table .ai-answers-row-open > td {
+    display: block;
+  }
+
+  .ai-answers-table {
+    position: relative;
+  }
+
+  .ai-answers-table thead {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .ai-answers-table .ai-answers-sources,
+  .ai-answers-position > .ai-answers-position-none {
+    display: none;
+  }
+
+  .ai-answers-position > .ai-answers-position-count {
+    display: inline;
+  }
+
+  .ai-answers-row-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .ai-answers-row-main + .ai-answers-row-main,
+  .ai-answers-row-open + .ai-answers-row-main {
+    border-top: 1px solid var(--divider);
+  }
+
+  .ai-answers-table tr.ai-answers-row-main > * {
+    height: auto;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .ai-answers-row-main > th {
+    grid-column: 1 / 3;
+  }
+
+  .ai-answers-table .ai-answers-chevron {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .ai-answers-table .ai-answers-position {
+    grid-column: 2 / 4;
+    text-align: end;
+  }
+
+  .ai-answers-engine {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ai-answers-foot {
+    position: static;
   }
 }

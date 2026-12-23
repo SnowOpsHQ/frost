@@ -17,6 +17,9 @@ const ready = (section: TelemetrySection) => {
 };
 const answered = (changes: Partial<TelemetryState> = {}) => ready(telemetrySection({ state: state(changes), failed: false }));
 
+/** Everything a toggle says it sends, or does not. */
+const said = (toggle: { readonly facts: readonly { readonly term: string; readonly text: string }[] }) => toggle.facts.map((fact) => `${fact.term}: ${fact.text}`).join(' ');
+
 describe('telemetry view model', () => {
   test('telemetry-view-two-toggles-default-off', () => {
     const section = answered();
@@ -25,17 +28,21 @@ describe('telemetry view model', () => {
     for (const toggle of section.toggles) {
       expect(toggle.on, toggle.channel).toBe(false);
       expect(toggle.note).toBeNull();
-      expect(toggle.description).toMatch(/version/);
-      expect(toggle.description).toMatch(/operating system/);
-      // Honest about the network: the server sees the address.
-      expect(toggle.description).toContain(TELEMETRY_SETTINGS_TEXT.ipAddress);
+      expect(said(toggle)).toMatch(/version/);
+      expect(said(toggle)).toMatch(/operating system/);
     }
+    // Honest about the network: the server sees the address, whichever is on. Said once.
+    expect(section.both).toEqual([TELEMETRY_SETTINGS_TEXT.ipAddress]);
     const [usage, errors] = section.toggles;
-    expect(usage!.description).toMatch(/starting up/);
-    expect(usage!.description).toMatch(/commands and SEO panels/);
+    expect(usage!.facts.map((fact) => fact.term)).toEqual(['Sent', 'Never sent']);
+    expect(usage!.facts[0]!.text).toMatch(/starting up/);
+    expect(usage!.facts[0]!.text).toMatch(/commands and SEO panels/);
+    for (const words of ['URLs', 'page content', 'search terms', 'account details']) expect(usage!.facts[1]!.text).toContain(words);
     // Errors does not promise what scrubbing cannot (page content in a message).
-    expect(errors!.description).not.toMatch(/page content/);
-    expect(errors!.description).toMatch(/scrubbed of/);
+    expect(errors!.facts.map((fact) => fact.term)).toEqual(['Sent', 'Scrubbed']);
+    expect(said(errors!)).not.toMatch(/page content/);
+    for (const words of ["the error's type", 'its message', "where in frost's code it happened"]) expect(errors!.facts[0]!.text).toContain(words);
+    expect(errors!.facts[1]!.text).toMatch(/Messages and stack traces are scrubbed of .* before they are sent/);
     expect(section.runOnly).toBeNull();
   });
 
@@ -44,9 +51,9 @@ describe('telemetry view model', () => {
     expect(Object.keys(SPAN_ATTRIBUTE_WORDS).sort()).toEqual(Object.keys(SPAN_ATTRIBUTE_ALLOWLIST).sort());
     expect(Object.keys(SCRUB_RULE_WORDS).sort()).toEqual([...SCRUB_RULE_IDS].sort());
     const [usage, errors] = answered().toggles;
-    for (const words of Object.values(SPAN_ATTRIBUTE_WORDS)) expect(usage!.description).toContain(words);
-    for (const words of Object.values(SCRUB_RULE_WORDS)) expect(errors!.description).toContain(words);
-    for (const words of ['URLs', 'email addresses', 'file paths', 'host names', 'IP addresses', 'tokens']) expect(errors!.description).toContain(words);
+    for (const words of Object.values(SPAN_ATTRIBUTE_WORDS)) expect(usage!.facts[0]!.text).toContain(words);
+    for (const words of Object.values(SCRUB_RULE_WORDS)) expect(errors!.facts[1]!.text).toContain(words);
+    for (const words of ['URLs', 'email addresses', 'file paths', 'host names', 'IP addresses', 'tokens']) expect(errors!.facts[1]!.text).toContain(words);
   });
 
   test('telemetry-view-reflects-main', () => {
@@ -64,13 +71,19 @@ describe('telemetry view model', () => {
     // Retried with backoff.
     expect([settingsRetryDelay(1), settingsRetryDelay(2), settingsRetryDelay(3)]).toEqual([1_000, 2_000, 4_000]);
     // A later answer wins over an earlier failure.
-    expect(telemetrySection({ state: state(), failed: true }).kind).toBe('ready');
+    expect(telemetrySection({ state: state(), failed: false })).toMatchObject({ kind: 'ready', stale: null });
+    // A change whose answer never came, and the read after it failed: the last switches, said to be old.
+    expect(telemetrySection({ state: state(), failed: true })).toMatchObject({ kind: 'ready', stale: TELEMETRY_SETTINGS_TEXT.stale });
   });
 
   test('telemetry-view-not-configured', () => {
     const [usage, errors] = answered({ configured: { usage: false, errors: true }, consent: { usage: true, errors: false } }).toggles;
     expect(usage).toMatchObject({ channel: 'usage', on: true, note: 'This build has no endpoint for this, so nothing is sent' });
     expect(errors!.note).toBeNull();
+    // Neither has one: said once, before both.
+    const neither = answered({ configured: { usage: false, errors: false } });
+    expect(neither.toggles.map((toggle) => toggle.note)).toEqual([null, null]);
+    expect(neither.both).toEqual([TELEMETRY_SETTINGS_TEXT.ipAddress, TELEMETRY_SETTINGS_TEXT.neitherConfigured]);
   });
 
   test('telemetry-view-run-only', () => {

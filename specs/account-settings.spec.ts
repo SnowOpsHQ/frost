@@ -13,20 +13,31 @@ import type { ScrubRuleId, SpanAttributeKey } from './telemetry-privacy.spec';
 /** The sheet's heading. */
 export const SETTINGS_TITLE = 'Settings' as const;
 
-/** The sections, in order (each a heading in the sheet and an entry of its section list). */
-export const SETTINGS_SECTIONS = [
-  { id: 'account', label: 'Account' },
-  { id: 'search-console', label: 'Search Console' },
-  // Phase 12 Task 2 (`data-sources.feature.md`, Settings › Data sources): keys, usage and the cost note.
-  { id: 'data-sources', label: 'Data sources' },
-  // Phase 12 Task 10b (`location-profiles.feature.md`): location profiles (the user's own proxies) and their sign-ins.
-  { id: 'locations', label: 'Locations' },
-  // Phase 9 Task 11 (`ai-checks.feature.md`, UI): the AI checks mode and its cost note.
-  { id: 'ai-checks', label: 'AI checks' },
-  { id: 'telemetry', label: 'Telemetry' },
-  // Phase 11 Task 10 (`browser-polish.feature.md`, History retention): retention and project pages.
-  { id: 'history', label: 'History' },
+/** The section list's groups, in order: what anyone can change first, what needs a key or a proxy last. */
+export const SETTINGS_GROUPS = [
+  { id: 'general', label: 'General' },
+  { id: 'privacy', label: 'Privacy' },
+  { id: 'search-data', label: 'Search data' },
 ] as const satisfies readonly { id: string; label: string }[];
+export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]['id'];
+
+/** The sections, in order (each a heading in the sheet and an entry of its section list), group by group. */
+export const SETTINGS_SECTIONS = [
+  // First, so the gear's request for it lands on the top of the sheet as it does without accounts.
+  { id: 'account', label: 'Account', group: 'general' },
+  // The theme (`margin.feature.md`, App Settings).
+  { id: 'appearance', label: 'Appearance', group: 'general' },
+  // Phase 11 Task 10 (`browser-polish.feature.md`, History retention): retention and project pages.
+  { id: 'history', label: 'History', group: 'general' },
+  { id: 'telemetry', label: 'Telemetry', group: 'privacy' },
+  // Phase 9 Task 11 (`ai-checks.feature.md`, UI): the AI checks mode and its cost note.
+  { id: 'ai-checks', label: 'AI checks', group: 'privacy' },
+  { id: 'search-console', label: 'Search Console', group: 'search-data' },
+  // Phase 12 Task 2 (`data-sources.feature.md`, Settings › Data sources): keys, usage and the cost note.
+  { id: 'data-sources', label: 'Data sources', group: 'search-data' },
+  // Phase 12 Task 10b (`location-profiles.feature.md`): location profiles (the user's own proxies) and their sign-ins.
+  { id: 'locations', label: 'Locations', group: 'search-data' },
+] as const satisfies readonly { id: string; label: string; group: SettingsGroupId }[];
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id'];
 
 /**
@@ -221,11 +232,17 @@ export function wordList(items: readonly string[]): string {
 /** The telemetry section's fixed words. */
 export const TELEMETRY_SETTINGS_TEXT = {
   intro: 'Both are off until you turn them on. Turning one off stops sending at once and drops anything not yet sent.',
+  /** What each fact in a switch's description is about. */
+  facts: { sent: 'Sent', never: 'Never sent', scrubbed: 'Scrubbed' },
   notConfigured: 'This build has no endpoint for this, so nothing is sent',
+  /** Instead of the note above on each switch, once before both. */
+  neitherConfigured: 'This build has no endpoint for either, so nothing is sent.',
   runOnly: 'Saved for this run only',
   loading: 'Loading…',
   failed: "frost couldn't read the telemetry settings. Trying again…",
-  /** Like any request, a report reaches the server from this computer's network address. */
+  /** A change main did not confirm, and the read after it failed: the switches are the last ones read. */
+  stale: "frost couldn't read the telemetry settings again, so these switches may be out of date. Trying again…",
+  /** Like any request, a report reaches the server from this computer's network address. Said once, before both switches. */
   ipAddress: 'The server that receives a report sees your IP address, as with any request.',
 } as const;
 

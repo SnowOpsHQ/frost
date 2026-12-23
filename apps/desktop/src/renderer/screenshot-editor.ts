@@ -70,14 +70,19 @@ export interface PixelSize {
   readonly height: number;
 }
 
-/** The preview's pixels per screenshot pixel (at most 1: a preview is never larger). */
-export const previewScale = (source: PixelSize, preview: PixelSize): number => (source.width > 0 && preview.width > 0 ? Math.min(1, preview.width / source.width) : 1);
+/** The preview's pixels per screenshot pixel, across and down: its sides are rounded one by one, so a long thin one has two. */
+export type PreviewScale = ScreenshotEditPoint;
+
+const sideScale = (source: number, preview: number): number => (source > 0 && preview > 0 ? Math.min(1, preview / source) : 1);
+
+/** `preview`'s scales over `source` (at most 1: a preview is never larger). */
+export const previewScale = (source: PixelSize, preview: PixelSize): PreviewScale => ({ x: sideScale(source.width, preview.width), y: sideScale(source.height, preview.height) });
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
 /** A point on the preview (its pixels) in the screenshot's whole pixels, inside the screenshot. */
-export function toSourcePoint(point: ScreenshotEditPoint, scale: number, source: PixelSize): ScreenshotEditPoint {
-  return { x: clamp(Math.round(point.x / scale), 0, source.width - 1), y: clamp(Math.round(point.y / scale), 0, source.height - 1) };
+export function toSourcePoint(point: ScreenshotEditPoint, scale: PreviewScale, source: PixelSize): ScreenshotEditPoint {
+  return { x: clamp(Math.round(point.x / scale.x), 0, source.width - 1), y: clamp(Math.round(point.y / scale.y), 0, source.height - 1) };
 }
 
 /** The rectangle two screenshot points span (inclusive), inside the screenshot; `null` when it is under 2 × 2 px. */

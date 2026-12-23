@@ -160,6 +160,10 @@ Task 11's leak test is the check.
   `screenshots/__tests__/service.test.ts`: on a location tab a result page whose parameters carry
   `location` is captured and screenshotted; an ordinary article in the same tab is refused
   `location-tab`, nothing stored; a home tab is unaffected.
+- **settings-locations-keeps-focus** — renderer: Add and Edit open the form on its first field; Cancel and a save
+  give focus back to the button that opened it; Save and Remove keep focus while main answers (`aria-disabled`).
+- **settings-locations-read-failed** — renderer: a failed first read says so with "Try again" (never "No locations
+  yet."); a later one keeps the list last read, marked (`stale`).
 - **location-badge-always-visible** — renderer: every location tab in the strip shows the badge,
   active or not, outside the cut label, with no width cap or ellipsis; a home tab shows none.
 - **location-geolocation-denied** — a home Allow for geolocation does not apply in a location tab,

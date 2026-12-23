@@ -430,7 +430,7 @@ describe('crawl runs', () => {
     expect(await t.repo.getRun(runId)).toMatchObject({ state: 'paused', reason: 'slow-down' });
     expect(await t.repo.getPage(runId, `${HOME}a`)).toBeNull();
     expect(await t.repo.frontierEntry(runId, `${HOME}a`)).toMatchObject({ state: 'queued' });
-    expect(CRAWL_SLOW_DOWN_MESSAGE).toBe('The site asked frost to slow down.');
+    expect(CRAWL_SLOW_DOWN_MESSAGE).toBe('The site asked frost to slow down, or too many hosts were waiting their turn.');
     // Never resumed by itself; Resume fetches it again. Then a 429 that says slow down: recorded, and the run pauses.
     deferred = false;
     expect(await t.service.resume(runId)).toEqual({ status: 'resumed', runId });

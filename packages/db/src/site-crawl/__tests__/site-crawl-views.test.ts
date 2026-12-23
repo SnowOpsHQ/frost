@@ -5,7 +5,7 @@
 // docs/plans/phase-12-big-bets.md Task 7 (paged queries only, no client-side full list)
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, test } from 'vitest';
-import { CrawlPageListRowSchema, CrawlTreeNodeSchema, defaultCrawlSettings, type CrawlPageRow } from '@app/specs/site-crawl.schema';
+import { CrawlPageListRowSchema, CrawlPagesSummarySchema, CrawlTreeNodeSchema, defaultCrawlSettings, type CrawlPageRow } from '@app/specs/site-crawl.schema';
 import { CRAWL_TREE_LIMITS } from '@app/specs/site-crawl.spec';
 import { createDrizzle } from '../../client';
 import { runMigrations } from '../../migrations';
@@ -109,6 +109,24 @@ describe('the Pages and Site structure queries (Task 7)', () => {
     // Another run's pages never show; a run with none answers none.
     expect((await repo.pagesPage(other.id, { filter: ALL, sort: 'order', direction: 'asc', offset: 0, limit: 200 })).total).toBe(1);
     expect(await repo.pagesPage('01900000-0000-7000-8000-000000000000', { filter: ALL, sort: 'order', direction: 'asc', offset: 0, limit: 200 })).toEqual({ total: 0, rows: [] });
+
+    // Counted over the whole run: each status once, no answer first, and each pair of robots.txt verdicts.
+    const summary = await repo.pagesSummary(run.id);
+    expect(CrawlPagesSummarySchema.safeParse(summary).success).toBe(true);
+    expect(summary).toEqual({
+      statuses: [
+        { status: null, pages: 1 },
+        { status: 200, pages: 251 },
+        { status: 301, pages: 1 },
+        { status: 404, pages: 1 },
+        { status: 503, pages: 1 },
+      ],
+      robots: [
+        { crawl: 'allowed', googlebot: 'allowed', pages: 254 },
+        { crawl: 'blocked', googlebot: 'allowed', pages: 1 },
+      ],
+    });
+    expect(await repo.pagesSummary('01900000-0000-7000-8000-000000000000')).toEqual({ statuses: [], robots: [] });
   });
 
   test('crawl-pages-sorted-in-sql', async () => {
