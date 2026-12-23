@@ -210,7 +210,7 @@ One principle decides every rule, verdict and label. The truth is of each claim,
   hreflang links, so with unknown headers hreflang is "Headers not read".
 - robots.txt over its size limit is "Partial", and its checks are not judged. The crawlers' own rows stay:
   a crawler ignores the rest too.
-- A robots.txt frost was refused (a 4xx other than 404 and 410, too many redirects, a private hop) blocks no crawler,
+- A robots.txt frost was refused (a 4xx other than 404, 410 and 429, too many redirects, a private hop) blocks no crawler,
   so the crawl rules are judged; what the file says is not known, so `robots-txt-no-sitemap` does not apply.
 
 - **Scenario: a-deciding-word-at-the-cut-counts** (`indexability.test.ts`) — noindex, nofollow, sponsored and canonical as the
