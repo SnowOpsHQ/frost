@@ -15,7 +15,7 @@ import type { CrawlService } from './service';
 //   crawling; `start` and `resume` refused `unavailable` while the L6 gate is closed);
 // - `watch` waits on the change counter (`changes.ts`) and answers the view with the version it read;
 // - `pages` and `structure` read the crawl tables a page or a tree level at a time, in SQL (the
-//   repository's `pagesPage`, `treeLevel`, `depthHistogram`, `orphansOf` / `orphanCount`), never a full list;
+//   repository's `pagesPage`, `pagesSummary`, `treeLevel`, `depthHistogram`, `orphansOf` / `orphanCount`), never a full list;
 // - `exportCsv` asks main's own save dialog first (`dialogs.ts`; the renderer never names a path), then
 //   fixes the export's rows and their order in one statement (`pageOrder`: the ids, at most
 //   `CRAWL_LIMITS.maxPagesCap`), reads them `CRAWL_CSV_READ_ROWS` at a time by id and appends each batch
@@ -26,7 +26,7 @@ import type { CrawlService } from './service';
 
 export interface CrawlIpcDeps {
   readonly service: Pick<CrawlService, 'status' | 'start' | 'pause' | 'resume' | 'cancel' | 'delete'>;
-  readonly repo: Pick<SiteCrawlRepository, 'getRun' | 'pagesPage' | 'pageOrder' | 'pagesByIds' | 'treeLevel' | 'depthHistogram' | 'orphansOf' | 'orphanCount'>;
+  readonly repo: Pick<SiteCrawlRepository, 'getRun' | 'pagesPage' | 'pagesSummary' | 'pageOrder' | 'pagesByIds' | 'treeLevel' | 'depthHistogram' | 'orphansOf' | 'orphanCount'>;
   readonly changes: Pick<CrawlChanges, 'version' | 'wait'>;
   /**
    * Main's save dialog, parented to app window `windowId` (else the focused one), offering `defaultName`;
@@ -156,7 +156,7 @@ export function createCrawlIpcService(deps: CrawlIpcDeps): CrawlIpcService {
     pages: ({ runId, filter, sort, direction, offset, limit }): Promise<CrawlPagesAnswer> =>
       reading('the pages read', runId, async () => {
         const { total, rows } = await repo.pagesPage(runId, { filter, sort, direction, offset, limit });
-        return { status: 'ok' as const, total, offset, rows };
+        return { status: 'ok' as const, summary: await repo.pagesSummary(runId), total, offset, rows };
       }),
 
     structure: ({ runId, prefix }): Promise<CrawlStructureAnswer> =>

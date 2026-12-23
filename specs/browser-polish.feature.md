@@ -58,12 +58,47 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
 - It lists `recent_visits` newest first, grouped by local day, `HISTORY_PAGE_SIZE` per page with
   "Show more" (keyset pagination: `(last_visit_at, url)` after the last row). The search box filters
   by title or URL substring (case-insensitive for ASCII, `%` / `_` literal). Main flushes pending
-  visit writes before it reads. Rows read back are checked (a tampered row is skipped).
+  visit writes before it reads. Rows read back are checked (a tampered row is skipped, and never ends the
+  list). One that can't be a cursor (its time is no whole number in a date's range, or its URL is longer than can
+  be stored) is left out before the page is cut, so it never takes a visit's place (`history-times-out-of-range`). While no visit is listed and there is a next page (each one listed was deleted, or a page held
+  only skipped rows) the next page is read by itself, so "No history yet" and "No matches" are said only
+  once the last page was read. (`history-is-empty-only-at-its-end`)
   (`history-list-newest-first-paginates`, `history-search-escapes-like`, `history-skips-tampered-rows`)
-- Rows render inert: React text, bidi-isolated, no links, no favicons. A row opens its page in the
-  current tab (click / Enter) or a new background tab (its "New tab" button, or Mod/middle click).
-  (e2e `history-lists-searches-deletes-clears`)
-- "Delete" removes one URL's visit (stored and pending). "Clear all history" asks in main
+- **List and details (surface polish, History C).** The visits and the chosen visit's details stand side
+  by side; in a narrow sheet the details go under the list. The visits are a listbox grouped by day
+  (`history-row`, one Tab stop): click or the arrow keys, Home and End choose a visit; Enter or a double
+  click opens it here; Mod+Enter, Mod+click or a middle click opens it in a new background tab. The newest
+  listed visit is chosen until another is, and again when the chosen one is no longer listed. A row shows
+  the title, the address, the change count, the time, and the page's last audit in a mark with words
+  ("3 to fix", "Nothing to fix", as every surface says it: `audit-summary.feature.md`); a page never
+  audited shows nothing there. In a list too narrow for the change count, the audit and the time beside a
+  readable title (440px of the list's own width: beside the details it is narrow in a wide sheet too), the
+  first two go on a line under the address. (`history-hides-nothing-when-narrow`, e2e
+  `history-row-keeps-its-title`)
+- The details (`history-details`) show the full address, the last visit (day and time), the projects that
+  hold the page (`projects.forPage`, asked for the chosen visit; "Not in a project"; a failed read says so,
+  and so does a list that is cut: `PROJECTS_UNREAD_TEXT.cut`, for the project filter too, `history-says-when-projects-are-cut`),
+  the saved versions with the changes between them (`versionCount`, `changeCount`; "None": what is stored now) and, only
+  when there is one, the last audit with its time. Named buttons: **Open in a new tab** (background),
+  **Open here**, **Add to a project…** (the Projects sheet asks which) and **Delete from history**.
+  Rows and details render inert: React text, bidi-isolated, no links, no favicons.
+  (e2e `history-lists-searches-deletes-clears`, `history-view-chooses-and-acts` in
+  `renderer/__tests__/history-sheet.test.ts`)
+- The details and their buttons are of one visit: another visit's are other buttons, so a press begun on one
+  never acts on the one that took its place. Once the search or the project filter was changed, the visits
+  listed for the one before can still be chosen but not opened, added or deleted, until the new ones are
+  listed. (`history-press-keeps-its-visit`)
+- After a delete the visit that took the deleted one's place is chosen and focused (the search when none
+  is left). If another visit was chosen while main deleted it, the choice and focus stay there; focus moved
+  meanwhile stays where it is, after a delete and after a clear, and the ways to clear shown again since stay
+  shown. (`history-late-delete-keeps-the-choice`, `history-late-answers-leave-focus`)
+- What could not be read is said, never shown as empty: the visits (`HISTORY_VIEW_TEXT.unread`), the next
+  page (`moreUnread`, with "Show more" still there to try again) and the projects to filter by
+  (`projectFailed`). (`history-unread-is-not-empty`)
+- "Clear history…" (`history-clear-open`) shows the two ways to clear, and Esc, wherever focus is in the sheet, hides them again: a
+  range ("Clear history from", then Clear) and "Clear all history". Both ask in main, worded as before.
+- With at most `HISTORY_PROJECT_CHIPS_MAX` projects the project filter is a row of chips, else a select.
+- "Delete from history" removes one URL's visit (stored and pending). "Clear all history" asks in main
   (`CLEAR_HISTORY`), then clears the history part of Clear Browsing Data: every visit, stored and
   pending, and the closed-tab stack. (`history-delete-drops-pending`, `history-clear-all-confirms`)
 
@@ -71,7 +106,7 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
 Spec: `HISTORY_RETENTIONS`, `DEFAULT_HISTORY_RETENTION`, `HISTORY_RETENTION_SETTING_KEY`,
 `HISTORY_KEEP_PROJECT_PAGES_KEY`, `HISTORY_CLEAR_RANGES`, `CLEAR_HISTORY_RANGE`,
 `HistoryRetentionSettingsSchema`, `HistoryClearRangeInputSchema`, `history.list`'s `projectId` and each
-visit's `changeCount`. No migration: `app_settings` holds the two settings; project pages and versions
+visit's `changeCount` and `versionCount`. No migration: `app_settings` holds the two settings; project pages and versions
 are read from `ci_project_pages` / `ci_versions` in the same database file.
 - **Scenario: prune-keeps-project-pages** (`packages/db/src/__tests__/history.test.ts`) — pruning
   before a cut-off removes older visit rows only; with "Keep visits to project pages" a visit to a
@@ -81,8 +116,14 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
 - **Scenario: project-filter** — `projectId` lists only visits to that project's live pages (Unfiled
   included; fragment ignored), keeping the newest-first keyset; an unknown project lists nothing.
 - **Scenario: change-count-from-versions** — each listed visit's `changeCount` is its page's versions
-  less one per capture lane (`0` when never captured); the settings read back as stored, tampered
+  less one per capture lane (`0` when never captured) and its `versionCount` those versions (the ones
+  the Changes panel lists for it: every version of a lane one of its captures went into, so a search
+  captured at two URLs counts the same at both; Test: `change-count-follows-the-lane`), both beside
+  the page's audit summary when it has one; the settings read back as stored, tampered
   values as their defaults.
+- **Scenario: change-count-once-per-page** — both counts are read once for the whole page of visits, after
+  it is read: for its different URLs without fragments, each lane once. A hundred visits to fragments of
+  one page cost what one does, however many captures it has.
 - **Scenario: retention-applied-at-start-and-daily** (`main/browser/__tests__/browser-polish.test.ts`)
   — main prunes at start with the stored retention and keep-project-pages choice, then once a day
   (injected scheduler, no real time), and at once when the retention changes; `forever` never prunes.
@@ -101,7 +142,7 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
   request for another range while one runs answers `false` (council round 1,
   `clear-range-other-range-while-clearing-refused`).
 - **Scenario: history view project filter and change counts** (`renderer/__tests__/use-history-view.test.ts`)
-  — the view lists with the chosen project and shows a row's change count.
+  — the view lists with the chosen project and shows a row's change count (and how many versions are saved).
 - **Decision (UI polish round 2, 2026-11-19): retention is a segmented control.** The four retentions
   were four full-width radio cards, each a row as tall as a setting with a description. They are now one
   row card, "Keep history for" with a segmented control beside it (Forever, 90 days, 30 days, 7 days),
@@ -120,6 +161,8 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
   checked choice is main's answer (a cancelled change reverts, with a note); a failed first read
   shows an error with "Try again", never "Loading…" for ever. The retentions are one radio group named
   by its visible label "Keep history for", in one row card with it (a segmented control).
+- **Scenario: settings-history-saved-but-not-read-again** — a change main stored but whose settings could
+  not be read back says so (`savedUnread`): what is checked is the last read.
 - **Scenario: history-project-filter-and-clear-hour** (e2e `browser-polish.e2e.ts`) — with a project
   holding one visited page, the project filter lists only it; "Last hour" asks in main, Cancel keeps
   the rows, Clear removes them.

@@ -364,7 +364,8 @@ export function AgentMcp({ mcp }: { readonly mcp: AgentMcpView }) {
   const servers = mcpServerItems(mcp);
   return (
     <section className="agent-section" data-testid="agent-mcp">
-      <h3 className="agent-section-title">{MCP_SETTINGS_WORDS.title}</h3>
+      {/* The header names the page. */}
+      <h3 className="tw:sr-only">{MCP_SETTINGS_WORDS.title}</h3>
       <p className="agent-section-text agent-muted">{MCP_SETTINGS_WORDS.explainer}</p>
       {!mcp.available ? <p className="agent-section-text">{MCP_SETTINGS_WORDS.notEntitled}</p> : null}
       {servers.length === 0 ? (

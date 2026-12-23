@@ -9,7 +9,8 @@
 // (`ghost`, `xs`); the content opens above its trigger by default, has a border and no shadow, and scrolls when
 // tall (no arbitrary `--available-height`); an item shows focus with the accent outline and its highlight with the
 // hover fill, a disabled one dims its text, and its text wraps; a radio item marks the chosen one with a check;
-// submenus, checkbox items, shortcuts and the destructive variant are gone; no `style` prop.
+// a plain item (a chat row's and the skill library's actions) takes a `destructive` ink; an icon trigger (`icon`)
+// draws no chevron; submenus, checkbox items and shortcuts are gone; no `style` prop.
 import type { ReactNode } from 'react';
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { cn } from '../../lib/cn';
@@ -21,8 +22,8 @@ function DropdownMenu(props: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
 }
 
-/** The menu's button: the vendored `Button` (ghost, extra small), its label and a chevron. */
-function DropdownMenuTrigger({ className, children, variant = 'ghost', size = 'xs', ...props }: Omit<ButtonProps, 'children'> & { readonly children?: ReactNode }) {
+/** The menu's button: the vendored `Button` (ghost, extra small), its label and a chevron; with `icon`, the icon alone. */
+function DropdownMenuTrigger({ className, children, icon = false, variant = 'ghost', size = icon ? 'icon' : 'xs', ...props }: Omit<ButtonProps, 'children'> & { readonly children?: ReactNode; readonly icon?: boolean }) {
   return (
     <MenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
@@ -30,9 +31,11 @@ function DropdownMenuTrigger({ className, children, variant = 'ghost', size = 'x
       {...props}
     >
       {children}
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-        <path d="M6 9l6 6 6-6" />
-      </svg>
+      {icon ? null : (
+        <svg className="tw:shrink-0" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      )}
     </MenuPrimitive.Trigger>
   );
 }
@@ -72,6 +75,11 @@ function DropdownMenuRadioGroup(props: NoStyle<MenuPrimitive.RadioGroup.Props>) 
 const ITEM =
   'tw:flex tw:w-full tw:cursor-default tw:items-start tw:gap-2 tw:rounded-md tw:border tw:border-transparent tw:px-2 tw:py-1.5 tw:text-start tw:wrap-anywhere tw:select-none tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-primary tw:data-highlighted:bg-accent tw:data-disabled:text-disabled tw:disabled:text-disabled tw:forced-colors:disabled:text-graytext tw:forced-colors:disabled:border-graytext';
 
+/** An action: the menu closes and focus returns to its button, unless the press moves it. */
+function DropdownMenuItem({ className, destructive = false, ...props }: NoStyle<MenuPrimitive.Item.Props> & { readonly destructive?: boolean }) {
+  return <MenuPrimitive.Item data-slot="dropdown-menu-item" className={cn(ITEM, destructive && 'tw:text-danger-ink', className)} {...props} />;
+}
+
 /** A choice: the check marks the chosen one; the item closes the menu when chosen. */
 function DropdownMenuRadioItem({ className, children, closeOnClick = true, ...props }: NoStyle<MenuPrimitive.RadioItem.Props>) {
   return (
@@ -88,4 +96,4 @@ function DropdownMenuRadioItem({ className, children, closeOnClick = true, ...pr
   );
 }
 
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem };
+export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem };

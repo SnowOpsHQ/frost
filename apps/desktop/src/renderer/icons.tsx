@@ -63,6 +63,24 @@ export function ReloadIcon(props: IconProps) {
   );
 }
 
+export function UndoIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 8.5h7a4.8 4.8 0 0 1 0 9.6H9" />
+      <path d="M11.2 5L7.7 8.5l3.5 3.5" />
+    </Icon>
+  );
+}
+
+export function RedoIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M16 8.5H9a4.8 4.8 0 0 0 0 9.6h6" />
+      <path d="M12.8 5l3.5 3.5-3.5 3.5" />
+    </Icon>
+  );
+}
+
 export function StopIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -105,6 +123,16 @@ export function PlusIcon(props: IconProps) {
     <Icon {...props}>
       <path d="M12 5.5v13" />
       <path d="M5.5 12h13" />
+    </Icon>
+  );
+}
+
+/** Rename: a pencil. */
+export function PencilIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 19l.9-3.9L15.6 5.4a1.8 1.8 0 0 1 2.6 0l.4.4a1.8 1.8 0 0 1 0 2.6L8.9 18.1z" />
+      <path d="M14 7l3 3" />
     </Icon>
   );
 }

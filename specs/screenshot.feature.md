@@ -163,6 +163,15 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
   placed with a click) and **Crop**, in one of six colours (`SCREENSHOT_EDIT_COLORS`). **Undo** and
   **Redo** (also Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z) step through the drawings and crops; the editor holds
   at most `maxOps` steps (`SCREENSHOT_EDIT_FULL_NOTE`). Pen, circle and zoom are cut.
+- **The whole image, one Save (surface polish, 2026-12-22).** The heading row holds the title, one line
+  that says what Save does or, once there is something to say, the status, then **Save as a copy** (the
+  sheet's one primary button) and the × every other sheet closes with. Undo and Redo are icon buttons
+  at the end of the tool row, named "Undo" and "Redo"; Clear crop stands before them while there is a
+  crop. The screenshot is shown whole in the space under the tools, never enlarged, so the sheet does
+  not scroll. One more than 2.5 times as tall as it is wide would be too thin to mark: it is fitted to the
+  width and its own area scrolls. What is drawn and saved does not depend on the size shown: a preview's
+  sides are rounded each on its own (375 × 16384 is shown from 92 × 4000), so points are converted with a scale
+  per axis.
 - **Save as a copy** renders the annotations alone onto a transparent canvas exactly the crop's size
   in the screenshot's own pixels (ops are kept in those pixels, converted from the preview), and
   sends it as a PNG `data:` URL with the crop and the ops. A crop larger than the chrome can draw
@@ -337,7 +346,17 @@ Implemented by `apps/desktop/src/main/screenshots/` (`stitch.ts`, `page-script.t
   nothing; Cancel ends it.
 - **screenshot-leaves-page-dom-unchanged** — `document.documentElement.outerHTML` is the same before
   and after each kind.
-- **annotate-crop-and-save-a-copy** — a viewport screenshot is opened in the editor, a filled box is
+- **screenshot-editor-head** (`screenshot-editor-sheet.test.ts`) — the title, the hint, Save and Close
+  stand in that order in the heading; the tools follow, Undo and Redo last, named and disabled with
+  nothing to undo; a status takes the hint's place in one live region that is always there.
+- **screenshot-editor-keeps-focus** (`screenshot-editor-sheet.test.ts`) — Clear crop, the last undo and the last
+  redo, by button or shortcut, leave focus on the editor, where the shortcuts and Esc still work; Save keeps
+  focus while it saves (`aria-disabled`) and saves once.
+- **screenshot-editor-rounded-preview** (`screenshot-editor-sheet.test.ts`) — a box drawn on a scrolled, rounded
+  preview is saved at its place in the source on both axes.
+- **screenshot-editor-narrow-window** — in the smallest window beside the SEO Sheet the hint takes its
+  own line under the title, Save and Close, and the sheet does not scroll sideways.
+- **annotate-crop-and-save-a-copy** — the whole screenshot is in view and the sheet does not scroll; a viewport screenshot is opened in the editor, a filled box is
   drawn and a crop made; Save writes a second file, the size of the crop, whose pixels under the box
   are the box's colour; the source file is byte-for-byte unchanged; the gallery lists both, the copy
   labelled Edited.

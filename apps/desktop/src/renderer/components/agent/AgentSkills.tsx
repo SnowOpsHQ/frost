@@ -11,9 +11,11 @@ import {
   type AgentSkillImportPreview,
   type AgentSkillSaveMode,
 } from '@app/specs/agent-data.spec';
+import { AGENT_POLISH_TEST_IDS, AGENT_SKILLS_WORDS } from '@app/specs/agent-panel.spec';
 import type { AgentSkillView } from '@app/specs/agent-session.spec';
 import { AGENT_TOOLS } from '@app/specs/agent-tools.spec';
 import { SKILL_INPUT_SLOTS, SKILL_LIMITS, SKILL_WARNINGS } from '@app/specs/skills.spec';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { agentActions } from '../../agent-actions';
 import {
   draftFromDetail,
@@ -24,13 +26,15 @@ import {
   saveSkillMessage,
   setInputField,
   skillDraftWarnings,
-  skillListItems,
+  skillJobGroups,
   slotHelp,
   toggleInput,
   toggleTool,
   toolChoices,
   type SkillEditorDraft,
+  type SkillListItem,
 } from '../../agent-view';
+import { MoreIcon } from './agent-icons';
 
 // The skills editor (`agent-data.feature.md`, Skills editor): every skill main lists, built-ins
 // marked read-only with "Duplicate to edit", the user's own labelled "Your skill" with Edit,
@@ -46,6 +50,10 @@ import {
 // tools, the acting-tools warning, any conflict, and its instructions as plain text (never markup).
 // An imported skill's instructions become the user's own turn when it runs, so Import stays disabled
 // until every selected entry's instructions have been opened on screen.
+//
+// docs/plans/surface-polish.md, PR 11: the list is grouped by the job a skill does (`skillJobGroups`), a row its
+// name, one line of description and its switch; the name opens the whole description, whose it is, its
+// instructions and its actions. Search and New skill share the first row, Import and Export all their menu.
 
 interface Editing {
   readonly mode: AgentSkillSaveMode;
@@ -340,10 +348,104 @@ function SkillImportReview({ preview, onDone }: { readonly preview: AgentSkillIm
   );
 }
 
+interface SkillActions {
+  readonly busy: boolean;
+  readonly toggle: (id: string, enabled: boolean) => void;
+  readonly edit: (id: string) => void;
+  readonly duplicate: (id: string) => void;
+  readonly exportOne: (id: string) => void;
+  readonly remove: (id: string) => void;
+}
+
+/** One skill's row: name, one line and a switch; the name opens the rest. */
+function SkillRow({ item, actions }: { readonly item: SkillListItem; readonly actions: SkillActions }) {
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  /** The skill's instructions, read from main when they are first asked for (`null`: not yet, or gone). */
+  const [text, setText] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
+  const { busy } = actions;
+  const toggleOpen = () => {
+    setOpen(!open);
+    setConfirming(false);
+    if (open) return;
+    setGone(false);
+    void agentActions.skillDetail(item.id).then((detail) => {
+      setText(detail?.instructions ?? null);
+      setGone(detail === null);
+    });
+  };
+  const more = `agent-skill-more-${item.id}`;
+  return (
+    <li className="agent-skill" data-testid="agent-skill-item" data-skill-id={item.id} data-builtin={item.builtin} data-open={open}>
+      <div className="agent-row">
+        <button type="button" className="agent-skill-name" data-testid={AGENT_POLISH_TEST_IDS.skillOpen} aria-expanded={open} aria-controls={open ? more : undefined} onClick={toggleOpen}>
+          <span className="agent-row-label" data-testid="agent-skill-name">
+            {item.name}
+          </span>
+          {open ? null : <span className="agent-row-help">{item.description}</span>}
+        </button>
+        <label className="agent-skill-toggle">
+          <input type="checkbox" role="switch" className="agent-switch" data-testid="agent-skill-switch" aria-label={item.name} checked={item.enabled} disabled={busy} onChange={(event) => actions.toggle(item.id, event.target.checked)} />
+          <span className="tw:sr-only">{item.enabled ? SKILL_LIBRARY_WORDS.on : SKILL_LIBRARY_WORDS.off}</span>
+        </label>
+      </div>
+      {open ? (
+        <div id={more} className="agent-skill-more">
+          <p className="agent-section-text">{item.description}</p>
+          <span className="agent-chip" data-testid="agent-skill-badge" data-tone={item.builtin ? 'pending' : 'ok'}>
+            {item.badge}
+          </span>
+          <p className="agent-field-label">{AGENT_SKILLS_WORDS.fullText}</p>
+          {text === null ? (
+            <p className="agent-section-text agent-muted" role="status">
+              {gone ? AGENT_SKILLS_WORDS.unavailable : AGENT_SKILLS_WORDS.loading}
+            </p>
+          ) : (
+            <pre className="agent-skill-import-instructions" data-testid={AGENT_POLISH_TEST_IDS.skillText} tabIndex={0}>
+              {text}
+            </pre>
+          )}
+          <div className="agent-list-actions">
+            {item.builtin ? (
+              <button type="button" className="agent-button" data-testid="agent-skill-duplicate" disabled={busy} onClick={() => actions.duplicate(item.id)}>
+                {SKILL_DUPLICATE_LABEL}
+              </button>
+            ) : confirming ? (
+              <>
+                <button type="button" className="agent-button agent-button-primary" data-testid="agent-skill-delete-yes" disabled={busy} onClick={() => actions.remove(item.id)}>
+                  Delete
+                </button>
+                <button type="button" className="agent-button" data-testid="agent-skill-delete-no" autoFocus onClick={() => setConfirming(false)}>
+                  Keep
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="agent-button" data-testid="agent-skill-edit" disabled={busy} onClick={() => actions.edit(item.id)}>
+                  Edit
+                </button>
+                <button type="button" className="agent-button" data-testid="agent-skill-duplicate" disabled={busy} onClick={() => actions.duplicate(item.id)}>
+                  Duplicate
+                </button>
+                <button type="button" className="agent-button" data-testid="agent-skill-export" disabled={busy} onClick={() => actions.exportOne(item.id)}>
+                  {SKILL_FILE_WORDS.export}
+                </button>
+                <button type="button" className="agent-button" data-testid="agent-skill-delete" disabled={busy} onClick={() => setConfirming(true)}>
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
 export function AgentSkills({ skills }: { readonly skills: readonly AgentSkillView[] }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [review, setReview] = useState<AgentSkillImportPreview | null>(null);
@@ -390,7 +492,6 @@ export function AgentSkills({ skills }: { readonly skills: readonly AgentSkillVi
   };
   const remove = (id: string) => {
     setBusy(true);
-    setConfirmDelete(null);
     void agentActions.deleteSkill(id).then((ok) => {
       setBusy(false);
       setMessage(ok ? 'Skill deleted.' : 'That skill could not be deleted. Try again.');
@@ -431,35 +532,11 @@ export function AgentSkills({ skills }: { readonly skills: readonly AgentSkillVi
   const shown = filterSkills(skills, query);
   const hasOwn = skills.some((skill) => !skill.builtin);
 
+  const actions: SkillActions = { busy, toggle, edit: open, duplicate, exportOne: (id) => exportSkills([id]), remove };
+
   return (
     <div className="agent-settings" data-testid="agent-skills">
-      <section className="agent-section">
-        <h3 className="agent-section-title">Skills</h3>
-        <p className="agent-section-text agent-muted">A skill is a saved set of instructions and the tools it may use. Built-in skills are read-only: duplicate one to make it your own.</p>
-        <div className="agent-key-row">
-          <button
-            type="button"
-            className="agent-button agent-button-primary"
-            data-testid="agent-skill-new"
-            onClick={() => {
-              setMessage(null);
-              setEditing({ mode: 'create', draft: emptySkillDraft() });
-            }}
-          >
-            New skill
-          </button>
-          <button type="button" className="agent-button" data-testid="agent-skills-import" disabled={busy} onClick={startImport}>
-            {SKILL_FILE_WORDS.import}
-          </button>
-          <button type="button" className="agent-button" data-testid="agent-skills-export-all" disabled={busy || !hasOwn} onClick={() => exportSkills('all-mine')}>
-            {SKILL_FILE_WORDS.exportAll}
-          </button>
-        </div>
-        {message !== null ? (
-          <p className="agent-key-message" role="status" data-testid="agent-skills-message">
-            {message}
-          </p>
-        ) : null}
+      <div className="agent-skills-tools">
         <input
           type="search"
           className="agent-text-field"
@@ -469,62 +546,57 @@ export function AgentSkills({ skills }: { readonly skills: readonly AgentSkillVi
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        {shown.length === 0 && query.trim() !== '' ? (
-          <p className="agent-section-text agent-muted" role="status" data-testid="agent-skills-no-match">
-            {SKILL_LIBRARY_WORDS.noMatch}
-          </p>
-        ) : null}
-        <ul className="agent-list" data-testid="agent-skill-list">
-          {skillListItems(shown).map((item) => (
-            <li key={item.id} className="agent-list-item agent-skill-item" data-testid="agent-skill-item" data-skill-id={item.id} data-builtin={item.builtin}>
-              <div className="agent-list-text">
-                <span className="agent-list-title" data-testid="agent-skill-name">
-                  {item.name}
-                </span>
-                <span className="agent-chip" data-testid="agent-skill-badge" data-tone={item.builtin ? 'expired' : 'ok'}>
-                  {item.badge}
-                </span>
-                <span className="agent-list-sub">{item.description}</span>
-              </div>
-              <div className="agent-list-actions">
-                <label className="agent-toggle">
-                  <input type="checkbox" role="switch" data-testid="agent-skill-switch" aria-label={item.name} checked={item.enabled} disabled={busy} onChange={(event) => toggle(item.id, event.target.checked)} />
-                  <span>{item.enabled ? SKILL_LIBRARY_WORDS.on : SKILL_LIBRARY_WORDS.off}</span>
-                </label>
-                {item.builtin ? (
-                  <button type="button" className="agent-button" data-testid="agent-skill-duplicate" disabled={busy} onClick={() => duplicate(item.id)}>
-                    {SKILL_DUPLICATE_LABEL}
-                  </button>
-                ) : confirmDelete === item.id ? (
-                  <>
-                    <button type="button" className="agent-button agent-button-primary" data-testid="agent-skill-delete-yes" disabled={busy} onClick={() => remove(item.id)}>
-                      Delete
-                    </button>
-                    <button type="button" className="agent-button" data-testid="agent-skill-delete-no" onClick={() => setConfirmDelete(null)}>
-                      Keep
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button type="button" className="agent-button" data-testid="agent-skill-edit" disabled={busy} onClick={() => open(item.id)}>
-                      Edit
-                    </button>
-                    <button type="button" className="agent-button" data-testid="agent-skill-duplicate" disabled={busy} onClick={() => duplicate(item.id)}>
-                      Duplicate
-                    </button>
-                    <button type="button" className="agent-button" data-testid="agent-skill-export" disabled={busy} onClick={() => exportSkills([item.id])}>
-                      {SKILL_FILE_WORDS.export}
-                    </button>
-                    <button type="button" className="agent-button" data-testid="agent-skill-delete" disabled={busy} onClick={() => setConfirmDelete(item.id)}>
-                      Delete
-                    </button>
-                  </>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <button
+          type="button"
+          className="agent-button agent-button-primary"
+          data-testid="agent-skill-new"
+          onClick={() => {
+            setMessage(null);
+            setEditing({ mode: 'create', draft: emptySkillDraft() });
+          }}
+        >
+          New skill
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger icon className="tw:shrink-0" data-testid={AGENT_POLISH_TEST_IDS.skillsMore} aria-label={AGENT_SKILLS_WORDS.more} title={AGENT_SKILLS_WORDS.more}>
+            <MoreIcon className="agent-more-icon" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="tw:w-44" side="bottom" align="end" aria-label={AGENT_SKILLS_WORDS.more}>
+            <DropdownMenuItem data-testid="agent-skills-import" disabled={busy} onClick={startImport}>
+              {SKILL_FILE_WORDS.import}
+            </DropdownMenuItem>
+            <DropdownMenuItem data-testid="agent-skills-export-all" disabled={busy || !hasOwn} onClick={() => exportSkills('all-mine')}>
+              {SKILL_FILE_WORDS.exportAll}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <p className="agent-section-text agent-muted">A skill is a saved set of instructions and the tools it may use. Built-in skills are read-only: duplicate one to make it your own.</p>
+      {message !== null ? (
+        <p className="agent-key-message" role="status" data-testid="agent-skills-message">
+          {message}
+        </p>
+      ) : null}
+      {shown.length === 0 && query.trim() !== '' ? (
+        <p className="agent-section-text agent-muted" role="status" data-testid="agent-skills-no-match">
+          {SKILL_LIBRARY_WORDS.noMatch}
+        </p>
+      ) : null}
+      <div className="agent-settings" data-testid="agent-skill-list">
+        {skillJobGroups(shown).map((group) => (
+          <section key={group.label} className="agent-group" aria-label={group.label} data-testid={AGENT_POLISH_TEST_IDS.skillGroup}>
+            <div className="agent-group-head">
+              <h3 className="agent-caps">{group.label}</h3>
+              <span className="agent-row-value">{group.on} on</span>
+            </div>
+            <ul className="agent-card agent-rows">
+              {group.items.map((item) => (
+                <SkillRow key={item.id} item={item} actions={actions} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

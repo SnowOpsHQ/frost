@@ -506,7 +506,7 @@ describe('history view', () => {
     await service.list('', null);
     expect(writer.flush).toHaveBeenCalled();
     history.list.mockRejectedValueOnce(new Error('closed'));
-    expect(await service.list('x', null)).toEqual({ visits: [], next: null });
+    expect(await service.list('x', null)).toEqual({ visits: [], next: null, unread: true });
     // Without a confirmation, nothing is ever cleared.
     expect(await createHistoryService({ history, writer, tabs }).clearAll()).toBe(false);
   });

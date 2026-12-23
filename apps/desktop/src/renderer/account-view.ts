@@ -56,8 +56,8 @@ export const ACCOUNT_ERROR_MESSAGES: Readonly<Record<AccountError, string>> = Ob
   'browser-failed': "frost couldn't open your browser to sign in. Try again.",
   'timed-out': 'The sign-in took too long and was stopped. Try again.',
   'exchange-failed': "The sign-in couldn't be completed. Try again.",
-  network: "frost couldn't reach the account service. Check your connection and try again.",
-  cancelled: 'The sign-in was cancelled in the browser.',
+  network: "The account service didn't give frost a usable answer. Check your connection and try again.",
+  cancelled: 'The sign-in was not finished in the browser.',
   'session-ended': 'Your session ended, so you were signed out. Sign in again to keep syncing.',
 });
 

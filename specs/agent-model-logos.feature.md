@@ -20,14 +20,15 @@ its own model. frost has no access to that choice.
   visible text, associated labels, option groups and native keyboard behaviour.
 - **Scenario: agent-program-logos** — On switching programs, both selected logos
   follow the saved choice, even if the executable is missing. The empty, ready
-  Agent Chat shows the program logo above the starter prompts. For other routes
-  it shows the model lab.
+  Agent Chat shows the program logo above the starter prompts when the page has no finished
+  audit to show there (`agent-panel.feature.md`, Setup and empty). For other routes
+  it shows the model lab. Agent Settings' first page draws both logos on the route's steps.
 - **Scenario: agent-model-menu-logos** — The Agent Composer Model button and each
   option show their model logo beside the name. They update from main's selection.
   No model button or logo appears if there are no models to choose.
 - **Scenario: agent-logo-toolbar-fit** — At the default Agent Panel width the
   default model logo and label fit alongside Effort on the same row after a
-  reply, with the context meter and Send visible. Narrower panels and longer
+  reply, with Send visible and the context meter under the box. Narrower panels and longer
   labels may wrap.
 - **Scenario: agent-logo-assets** — Only a fixed set of local images from the
   MIT-licensed `@lobehub/icons-static-svg` package can supply logos. No remote

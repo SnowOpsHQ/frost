@@ -253,6 +253,8 @@ interface Entry {
   text: string;
   readonly tools: ToolCard[];
   streaming: boolean;
+  /** The last message of a turn the model ended itself (`AgentMessageView`). */
+  finished?: boolean;
   /** The skill a user entry ran. */
   readonly skill?: { readonly id: string; readonly name: string };
 }
@@ -698,7 +700,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
   const entryView = (entry: Entry): AgentMessageView =>
     entry.kind === 'user'
       ? { kind: 'user', id: entry.id, text: entry.text, ...(entry.skill !== undefined ? { skill: { id: entry.skill.id, name: entry.skill.name } } : {}) }
-      : { kind: 'assistant', id: entry.id, text: entry.text, tools: entry.tools.map(cardView), streaming: entry.streaming };
+      : { kind: 'assistant', id: entry.id, text: entry.text, tools: entry.tools.map(cardView), streaming: entry.streaming, ...(entry.finished === true ? { finished: true } : {}) };
 
   /** Whether the route's key slot holds a usable key (`false` for the `chatgpt` route, which has none). */
   const keySet = (route: ModelRoute): boolean => {
@@ -892,6 +894,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
       ...(card.surface !== null ? { surface: card.surface } : {}),
     })),
     ...(entry.skill !== undefined ? { skill: { id: entry.skill.id, name: entry.skill.name } } : {}),
+    ...(entry.finished === true ? { finished: true } : {}),
   });
   const snapshotOf = (chat: Chat): ChatSnapshot => ({
     id: chat.id,
@@ -957,6 +960,7 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
           streaming: false,
           tools: entry.tools.map((card) => ({ ...card, label: labelFor(card.toolName), surface: card.surface ?? null })),
           ...(entry.kind === 'user' && entry.skill !== undefined ? { skill: { id: entry.skill.id, name: entry.skill.name } } : {}),
+          ...(entry.finished === true ? { finished: true } : {}),
         }));
         // Rows that didn't read back as they were stored: the next save writes the chat anew.
         chat.stored = rows.exact && chat.history.length === rows.storedMessages ? { messages: rows.storedMessages, entries: rows.storedEntries } : null;
@@ -1173,6 +1177,11 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
       }
       case 'chat.finish':
         chat.usage = { input: event.usage.input, output: event.usage.output };
+        // Only the model's own end, with nothing left mid-step: a stop, a cut-off or an error marks nothing.
+        if (event.finishReason === 'stop' && current.entry === null) {
+          const last = chat.entries.at(-1);
+          if (last?.kind === 'assistant') last.finished = true;
+        }
         endTurn(current);
         return;
       case 'chat.error':
@@ -1678,10 +1687,17 @@ export function createAgentSession(deps: AgentSessionDeps): AgentSession {
     },
     copyMessage(chatId: string, messageId: string) {
       const chat = typeof chatId === 'string' ? chats.get(chatId) : undefined;
-      const entry = chat?.entries.find((item) => item.id === messageId);
-      if (entry === undefined || entry.kind !== 'assistant' || deps.copyText === undefined) return false;
+      const entries = chat?.entries ?? [];
+      const at = entries.findIndex((item) => item.id === messageId);
+      if (entries[at]?.kind !== 'assistant' || deps.copyText === undefined) return false;
+      // The whole reply the message belongs to: every message written between two of the user's, in order.
+      let first = at;
+      while (entries[first - 1]?.kind === 'assistant') first -= 1;
+      let end = at + 1;
+      while (entries[end]?.kind === 'assistant') end += 1;
+      const texts = entries.slice(first, end).flatMap((item) => (item.kind === 'assistant' && item.text !== '' ? [item.text] : []));
       try {
-        deps.copyText(entry.text);
+        deps.copyText(texts.join('\n\n'));
         return true;
       } catch {
         return false;

@@ -6,8 +6,8 @@ import { useAgentState } from '../../hooks/useAgentState';
 // `AgentState` (polled once) and whether the panel is open, held by `App.tsx` and passed to the chrome
 // row's toggle (`AgentToggle`) and the panel (`AgentPanel`), as the SEO sidebar's `useSidebarOpen` is.
 
-/** Where focus goes after an explicit open or collapse: the composer, the row's toggle, or the head's settings button. */
-export type AgentFocusTarget = 'input' | 'toggle' | 'settings';
+/** Where focus goes after an explicit open or collapse: the composer, the row's toggle, the head's settings button, or its back arrow (a view reached from inside the panel). */
+export type AgentFocusTarget = 'input' | 'toggle' | 'settings' | 'back';
 
 export interface AgentPanelControl {
   /** Main's `AgentState` (`agent.watch`); `null` until the first answer. */

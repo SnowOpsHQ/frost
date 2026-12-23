@@ -1,11 +1,16 @@
 import {
   AGENT_ANSWER_MESSAGES,
+  AGENT_APPROVAL_WORDS,
+  AGENT_CHAT_DAYS,
   AGENT_CLI_MODEL_LABELS,
   AGENT_CLI_WORDS,
+  AGENT_EMPTY_AUDIT_WORDS,
+  AGENT_EMPTY_FINDINGS,
   AGENT_KEY_PROTECTION_MESSAGES,
   AGENT_KEY_SET_LABEL,
   AGENT_KEY_SLOT_LABELS,
   AGENT_KEY_UNSET_LABEL,
+  AGENT_LEAD_MAX_CHARS,
   AGENT_MCP_APPROVAL_NOTE,
   AGENT_MODEL_LABELS,
   AGENT_MODEL_LOGOS,
@@ -16,7 +21,11 @@ import {
   AGENT_REASONING_UNAVAILABLE,
   AGENT_ROUTE_GROUP_LABELS,
   AGENT_ROUTE_LABELS,
+  AGENT_ROUTE_SHORT_LABELS,
   AGENT_SET_KEY_MESSAGES,
+  AGENT_SETTINGS_WORDS,
+  AGENT_SKILL_JOBS,
+  AGENT_SKILL_OTHER_JOB,
   AGENT_TOOL_STATUS_LABELS,
   AGENT_TRACE_OTHER,
   AGENT_TRACE_STATE_TITLES,
@@ -29,12 +38,14 @@ import {
   CHATGPT_SIGN_IN_ERROR_MESSAGES,
   CHATGPT_UI,
   chatgptFailureMessage,
+  chatgptSetupReason,
   isChatgptModelId,
   type ChatgptAccountView,
   type ChatgptAuthState,
   type ChatgptFailure,
   type ChatgptModelView,
   type ChatgptPlanUsage,
+  type ChatgptSetupReason,
   type ChatgptSignInResult,
   type ChatgptSignOutResult,
 } from '@app/specs/agent-chatgpt.spec';
@@ -111,6 +122,10 @@ import {
   type ChatSearchMatch,
   type SkillEditorField,
 } from '@app/specs/agent-data.spec';
+
+import type { SeoAudit } from '@app/seo-core';
+import { findingsToFix } from '@app/specs/audit-summary.spec';
+import { NOT_INDEXABLE_LABEL, SCORE_BANDS, SEO_CATEGORY_LABELS, SEO_SEVERITIES, type SeoSeverity } from '@app/specs/seo-rules.spec';
 
 // The agent panel's view model (spec `agent-panel.spec.ts`; acceptance `agent-panel.feature.md`):
 // pure functions from main's `AgentState` (`agent-session.spec.ts`) to what the components draw.
@@ -205,7 +220,7 @@ export interface ApprovalCardModel {
   readonly toolName: string;
   readonly title: string;
   readonly label: string;
-  /** The page the call acts on (without its fragment), or `null`. */
+  /** The page the call acts on (without its fragment); for an address on another site, the page on screen; else `null`. */
   readonly pageUrl: string | null;
   readonly origin: string | null;
   /** `execute_javascript`'s exact code, shown in full as code; `null` for other tools. */
@@ -221,23 +236,113 @@ export interface ApprovalCardModel {
   readonly queuedText: string | null;
   /** `navigate`'s full destination URL (its "Opens" line), `null` for other tools. */
   readonly destination: string | null;
+  /** The destination taken apart (`approvalAddress`); `null` for other tools and an address that can't be read. */
+  readonly address: ApprovalAddress | null;
+  /** The site the call acts on, as the browser reads it, always in view; `null` when it names none. */
+  readonly site: ApprovalSite | null;
+  /** Whether the lines above already say everything the input holds, so it can fold (`Exact input`). */
+  readonly inputFolds: boolean;
   /** The chat asking, named when it isn't the one on screen (`null`: it is, or unknown). */
   readonly askingChat: string | null;
 }
 
-/** Where the panel is: the chat on screen and every chat's title (to name another chat asking). */
+export interface ApprovalSite {
+  readonly name: string;
+  readonly sameSite: boolean | null;
+  readonly secure: boolean;
+}
+
+/** `navigate`'s destination, taken apart by the URL parser that will load it, never by how it reads. */
+export interface ApprovalAddress {
+  /** The address exactly as asked for, in three parts, `host` the one that names the site (`''` when the text doesn't show it plainly). */
+  readonly before: string;
+  readonly host: string;
+  readonly after: string;
+  /** The site as the browser reads it (punycode, with a port that isn't the default). */
+  readonly site: string;
+  /** Whether that is the site of the page the tab shows (one origin: scheme, host and port); `null` when there is no page to compare. */
+  readonly sameSite: boolean | null;
+  readonly secure: boolean;
+  readonly path: string;
+  /** A sign-in name, the query and the fragment, as written; `null` when the address carries none. */
+  readonly data: string | null;
+}
+
+/** A page's origin (scheme, host and port), or `null` for one with none to compare (`about:blank`, a file). */
+function originOf(url: string | null): string | null {
+  try {
+    const origin = url === null ? 'null' : new URL(url).origin;
+    return origin === 'null' ? null : origin;
+  } catch {
+    return null;
+  }
+}
+
+export function approvalAddress(destination: string | null, pageUrl: string | null): ApprovalAddress | null {
+  if (destination === null) return null;
+  let url: URL;
+  try {
+    url = new URL(destination);
+  } catch {
+    return null;
+  }
+  if (url.host === '') return null;
+  // Emphasised only when the text itself starts with the scheme and that host: `https://good.example@evil.example`
+  // and a host the parser rewrites get no emphasis, and the Site line says the real one.
+  const start = `${url.protocol}//`;
+  const plain = destination.toLowerCase().startsWith(`${start}${url.host}`) && /^(?:$|[/?#:])/.test(destination.slice(start.length + url.host.length));
+  const end = plain ? start.length + url.host.length : 0;
+  const page = originOf(pageUrl);
+  const signIn = url.username !== '' || url.password !== '' ? `${url.username}${url.password !== '' ? `:${url.password}` : ''}@` : '';
+  const data = [signIn, url.search, url.hash].filter((part) => part !== '').join(' ');
+  return {
+    before: plain ? destination.slice(0, start.length) : destination,
+    host: destination.slice(plain ? start.length : 0, end),
+    after: plain ? destination.slice(end) : '',
+    site: url.host,
+    sameSite: page === null ? null : page === url.origin,
+    secure: url.protocol === 'https:',
+    path: url.pathname,
+    data: data === '' ? null : data,
+  };
+}
+
+/** Whether the input is `navigate`'s address and nothing else. */
+function inputIsOnlyUrl(input: string): boolean {
+  try {
+    const value: unknown = JSON.parse(input);
+    return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 1 && Object.hasOwn(value, 'url');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Where the panel is: the chat on screen, every chat's title (to name another chat asking) and tab, and the tab
+ * on screen, which `navigate`'s destination is compared with when the asking chat works in it (main's request
+ * names no page for `navigate`).
+ */
 export interface ApprovalContext {
   readonly activeChatId: string | null;
-  readonly chats: readonly Pick<AgentChatSummary, 'id' | 'title'>[];
+  readonly chats: readonly Pick<AgentChatSummary, 'id' | 'title' | 'tabId'>[];
+  readonly tab: { readonly id: number; readonly url: string } | null;
+}
+
+/** The tab on screen when the asking chat works in it, else `null` (another tab, or not known). */
+function shownTabOf(request: AgentApprovalView, context: ApprovalContext | undefined): ApprovalContext['tab'] {
+  const tab = context?.tab ?? null;
+  return tab !== null && context?.chats.find((chat) => chat.id === request.chatId)?.tabId === tab.id ? tab : null;
 }
 
 /** Where a request acts, for its title: the page URL, else the origin, else "this page". */
 const placeOf = (request: AgentApprovalView): string => request.pageUrl ?? request.origin ?? 'this page';
 
 /** The card's question, per tool (frost's own words). */
-export function approvalTitle(request: AgentApprovalView): string {
+export function approvalTitle(request: AgentApprovalView, inShownTab = false): string {
   switch (request.toolName) {
     case 'navigate':
+      // The address stands right under the title, its site emphasised and named on its own line.
+      if (approvalAddress(destinationOf(request), null) !== null) return inShownTab ? AGENT_APPROVAL_WORDS.openAddress : AGENT_APPROVAL_WORDS.openAddressElsewhere;
       return `Allow navigation to ${request.origin ?? 'this address'}?`;
     case 'click':
       return `Allow click on ${placeOf(request)}?`;
@@ -290,12 +395,17 @@ export function approvalCardModel(approval: { readonly request: AgentApprovalVie
   const { request, queued } = approval;
   const untrusted = isMcpToolName(request.toolName) || request.risk === 'external';
   const code = request.toolName === 'execute_javascript' ? request.code : null;
+  const destination = destinationOf(request);
+  const shown = shownTabOf(request, context);
+  const address = approvalAddress(destination, shown?.url ?? null);
+  // Every other tool acts on the page main names: its site too stands apart from an address of any length.
+  const acting = address ?? (destination === null ? approvalAddress(request.pageUrl ?? request.origin, null) : null);
   return {
     id: request.id,
     toolName: request.toolName,
-    title: approvalTitle(request),
+    title: approvalTitle(request, shown !== null),
     label: request.label,
-    pageUrl: request.pageUrl,
+    pageUrl: address === null ? request.pageUrl : address.sameSite === false ? (shown?.url ?? null) : null,
     origin: request.origin,
     code,
     input: code !== null && inputIsOnlyCode(request.input) ? null : request.input,
@@ -303,7 +413,10 @@ export function approvalCardModel(approval: { readonly request: AgentApprovalVie
     showAlways: request.grantable === true,
     untrusted,
     queuedText: queued > 0 ? `${queued} more waiting` : null,
-    destination: destinationOf(request),
+    destination,
+    address,
+    site: acting === null ? null : { name: acting.site, sameSite: acting.sameSite, secure: acting.secure },
+    inputFolds: address !== null && inputIsOnlyUrl(request.input),
     askingChat: askingChatOf(request, context),
   };
 }
@@ -321,6 +434,8 @@ export interface ContextMeterModel {
   /** 0–100, `null` without a window. */
   readonly percent: number | null;
   readonly text: string;
+  /** The words under the message box: `0% used`, or the tokens without a window. */
+  readonly short: string;
   readonly level: 'ok' | 'high' | 'full';
 }
 
@@ -341,10 +456,10 @@ export function contextMeter(active: Pick<AgentActiveChatView, 'contextTokens' |
   if (active === null || active.contextTokens === null || !Number.isFinite(active.contextTokens)) return null;
   const tokens = Math.max(0, active.contextTokens);
   const window = active.contextWindow !== null && Number.isFinite(active.contextWindow) && active.contextWindow > 0 ? active.contextWindow : null;
-  if (window === null) return { tokens, window: null, percent: null, text: `${formatTokens(tokens)} tokens in context`, level: 'ok' };
+  if (window === null) return { tokens, window: null, percent: null, text: `${formatTokens(tokens)} tokens in context`, short: `${formatTokens(tokens)} tokens`, level: 'ok' };
   const percent = Math.min(100, Math.round((tokens / window) * 100));
   const level = percent >= 95 ? 'full' : percent >= 75 ? 'high' : 'ok';
-  return { tokens, window, percent, text: `${formatTokens(tokens)} of ${formatTokens(window)} tokens (${percent}%)`, level };
+  return { tokens, window, percent, text: `${formatTokens(tokens)} of ${formatTokens(window)} tokens (${percent}%)`, short: `${percent}% used`, level };
 }
 
 // ---- Settings --------------------------------------------------------------------------------
@@ -364,6 +479,11 @@ export function modelLabel(modelId: AgentModelId, chatgptModels: readonly Chatgp
   // A CLI route's one model, named by its program (`agent-cli-panel.feature.md`, cli-model-label).
   if (isCliModelId(modelId)) return AGENT_CLI_MODEL_LABELS[cliRouteOf(modelId)];
   return chatgptModels.find((model) => model.id === modelId)?.label ?? modelId;
+}
+/** The message box's short name: a Claude model without its family's name (`Sonnet 5.5`); any other model's as it is. */
+export function modelShortLabel(modelId: AgentModelId, chatgptModels: readonly ChatgptModelView[] = []): string {
+  const label = modelLabel(modelId, chatgptModels);
+  return modelProvider(modelId) === 'anthropic' ? label.replace(/^Claude /, '') : label;
 }
 /** The CLI route a CLI model id (`<route>/default`) belongs to. */
 const cliRouteOf = (modelId: string): CliRoute => CLI_ROUTES.find((route) => cliModelId(route) === modelId) ?? CLI_ROUTES[0];
@@ -769,6 +889,7 @@ export interface ChatListItem {
   readonly running: boolean;
   /** Phase 11 Task 8: archived (the list offers Unarchive), and a search hit's snippet. */
   readonly archived: boolean;
+  readonly updatedAt: number;
   readonly match?: ChatSearchMatch;
 }
 
@@ -779,8 +900,37 @@ export function chatListItems(chats: readonly AgentChatSummary[], activeId: stri
     selected: chat.id === activeId,
     running: chat.running,
     archived: chat.archived === true,
+    updatedAt: chat.updatedAt,
     ...(chat.match !== undefined ? { match: chat.match } : {}),
   }));
+}
+
+/** Local midnight at the start of the day `days` before `now`'s. */
+function dayStart(now: number, days: number): number {
+  const date = new Date(now);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - days).getTime();
+}
+
+/** A chat's time in the list: the hour today and yesterday, the day before that (with its year when it isn't this one). */
+export function chatTime(updatedAt: number, now: number): string {
+  if (!Number.isFinite(updatedAt) || updatedAt <= 0) return '';
+  const date = new Date(updatedAt);
+  if (updatedAt >= dayStart(now, 1)) return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const year = date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' as const };
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...year });
+}
+
+export interface ChatDayGroup {
+  readonly label: (typeof AGENT_CHAT_DAYS)[number];
+  readonly items: readonly ChatListItem[];
+}
+
+/** The list under Today, Yesterday and Earlier (local days), each in the list's own order; an empty day is left out. */
+export function chatDayGroups(items: readonly ChatListItem[], now: number): readonly ChatDayGroup[] {
+  const today = dayStart(now, 0);
+  const yesterday = dayStart(now, 1);
+  const dayOf = (at: number) => (at >= today ? 0 : at >= yesterday ? 1 : 2);
+  return AGENT_CHAT_DAYS.map((label, day) => ({ label, items: items.filter((item) => dayOf(item.updatedAt) === day) })).filter((group) => group.items.length > 0);
 }
 
 /** The chats one view of the list shows (Phase 11 Task 8): the archived ones under `archived`, the rest under `active`. */
@@ -795,7 +945,7 @@ export function snippetParts(match: ChatSearchMatch): { readonly before: string;
   return { before: match.snippet.slice(0, start), hit: match.snippet.slice(start, end), after: match.snippet.slice(end) };
 }
 
-/** The panel header's second line: the selected chat's title, or "New chat". */
+/** The panel header's title in the chat view: the selected chat's title, or "New chat". */
 export function chatHeading(active: AgentActiveChatView | null): string {
   return active === null || active.title.trim() === '' ? 'New chat' : active.title;
 }
@@ -806,6 +956,135 @@ export function toggleBadge(state: Pick<AgentState, 'approval' | 'running'> | nu
   if (state.approval !== null) return 'approval';
   return state.running ? 'running' : null;
 }
+
+// ---- The empty chat and a finished reply (docs/plans/surface-polish.md, PR 11) ----------------
+
+/** The empty chat's card: the ready audit's score, and its worst findings to ask about. */
+export interface EmptyAuditModel {
+  readonly score: number;
+  readonly band: string;
+  readonly tone: 'good' | 'fair' | 'poor';
+  /** The page's (untrusted) title, else its address. */
+  readonly title: string;
+  readonly summary: string;
+  readonly findings: readonly { readonly ruleId: string; readonly title: string; readonly severity: SeoSeverity; readonly detail: string }[];
+}
+
+const SEVERITY_WORDS: Readonly<Record<SeoSeverity, string>> = { error: 'Error', warning: 'Warning', info: 'Notice' };
+
+export function emptyAuditModel(audit: SeoAudit): EmptyAuditModel {
+  const toFix = findingsToFix(audit.counts);
+  const title = audit.page.title?.text.trim() ?? '';
+  const worst = SEO_SEVERITIES.filter((severity) => severity !== 'info').flatMap((severity) => audit.findings.filter((finding) => finding.severity === severity));
+  return {
+    score: audit.score,
+    band: audit.indexable ? (SCORE_BANDS.find((band) => band.id === audit.band)?.label ?? '') : NOT_INDEXABLE_LABEL,
+    tone: audit.indexable ? audit.band : 'poor',
+    title: title === '' ? audit.page.url : title,
+    summary: `${AGENT_EMPTY_AUDIT_WORDS.score} · ${toFix > 0 ? `${toFix} ${AGENT_EMPTY_AUDIT_WORDS.toFix}` : AGENT_EMPTY_AUDIT_WORDS.nothingToFix}`,
+    findings: worst.slice(0, AGENT_EMPTY_FINDINGS).map((finding) => ({ ruleId: finding.ruleId, title: finding.title, severity: finding.severity, detail: `${SEVERITY_WORDS[finding.severity]} · ${SEO_CATEGORY_LABELS[finding.category]}` })),
+  };
+}
+
+type AssistantMessage = Extract<AgentMessageView, { kind: 'assistant' }>;
+export type ChatRow = { readonly kind: 'user'; readonly index: number; readonly message: Extract<AgentMessageView, { kind: 'user' }> } | ReplyTurn;
+/** One reply: the assistant messages between two of the user's, in order. */
+export interface ReplyTurn {
+  readonly kind: 'reply';
+  /** Its first message's place in the chat. */
+  readonly index: number;
+  readonly messages: readonly AssistantMessage[];
+}
+
+export function chatRows(messages: readonly AgentMessageView[]): readonly ChatRow[] {
+  const rows: (ChatRow & { messages?: AssistantMessage[] })[] = [];
+  messages.forEach((message, index) => {
+    const last = rows.at(-1);
+    if (message.kind === 'user') rows.push({ kind: 'user', index, message });
+    else if (last?.kind === 'reply') last.messages!.push(message);
+    else rows.push({ kind: 'reply', index, messages: [message] });
+  });
+  return rows;
+}
+
+/** Text that opens a Markdown block or a table: never a heading. */
+const BLOCK_START = /^(?:#|>|[-*+]\s|\d+[.)]\s|\||`{3}|~{3}|<|\[\^)/;
+
+/**
+ * The closing sentence that leads a reply whose turn finished (`finished`, main's word: never one that was stopped,
+ * failed or was cut off): its last message, when that is one short line written after
+ * the reply drew a card (what the card means). Any other reply keeps its words where they were written.
+ */
+export function closingLead(messages: readonly AssistantMessage[]): AssistantMessage | null {
+  const last = messages.at(-1);
+  if (last === undefined || last.streaming || last.finished !== true || last.tools.length > 0) return null;
+  if (!messages.slice(0, -1).some((message) => message.tools.some((card) => card.surface !== undefined && card.status === 'done'))) return null;
+  const text = last.text.trim();
+  return text !== '' && text.length <= AGENT_LEAD_MAX_CHARS && !/[\r\n]/.test(text) && !BLOCK_START.test(text) ? last : null;
+}
+
+/** The steps a finished reply took, on one line; `attention` when one failed, was not run or is untrusted (the line then stays open). */
+export function stepsLine(cards: readonly AgentToolCardView[]): { readonly text: string; readonly attention: boolean } | null {
+  if (cards.length === 0) return null;
+  return {
+    text: `${cards.length} step${cards.length === 1 ? '' : 's'}: ${cards.map(traceTitle).join(', ')}`,
+    attention: cards.some((card) => card.status !== 'done' || isMcpToolName(card.toolName)),
+  };
+}
+
+// ---- Agent settings' first page --------------------------------------------------------------
+
+export interface RouteStepModel {
+  readonly label: string;
+  /** What the route still needs, or that it is ready. */
+  readonly state: string;
+  readonly ok: boolean;
+  /** The page that fixes it and what the button says; `null` when nothing is missing. */
+  readonly action: { readonly page: 'keys' | 'route'; readonly label: string } | null;
+  /** The keychain's sentence, when no key or sign-in can be stored; `null` otherwise and for a local program. */
+  readonly keychain: string | null;
+}
+
+/** What the button says for each reason a ChatGPT plan isn't ready; `null` when only waiting helps. */
+const CHATGPT_STEP_ACTIONS: Readonly<Record<ChatgptSetupReason, string | null>> = {
+  'signed-out': AGENT_SETTINGS_WORDS.signIn,
+  pending: null,
+  expired: CHATGPT_UI.signInAgain,
+  'plan-usage-off': CHATGPT_UI.reconsentButton,
+  'no-models': null,
+  'choose-model': AGENT_SETTINGS_WORDS.chooseModel,
+};
+
+export function routeStep(setup: AgentSetupView): RouteStepModel {
+  const label = AGENT_ROUTE_SHORT_LABELS[setup.route] ?? routeLabel(setup.route);
+  if (isCliRoute(setup.route)) {
+    return { label, state: cliProgramLine(setup.route, setup.ready), ok: setup.ready, action: setup.ready ? null : { page: 'route', label: AGENT_SETTINGS_WORDS.setUp }, keychain: null };
+  }
+  const keychain = setup.protection === 'os' ? null : protectionMessage(setup);
+  const slot = slotForRoute(setup.route);
+  if (slot === null) {
+    const reason = setup.ready ? null : chatgptSetupReason(setup.chatgpt.account, setup.chatgpt.models);
+    const action = reason === null ? null : CHATGPT_STEP_ACTIONS[reason];
+    return { label, state: reason === 'no-models' ? CHATGPT_UI.noModels : chatgptChecklistValue(setup.chatgpt.account), ok: setup.ready, action: action === null ? null : { page: 'route', label: action }, keychain };
+  }
+  const saved = setup.keys[slot] === true;
+  // A key can also come from outside the stored slots: `ready` is main's word that the route works.
+  const ok = saved || setup.ready;
+  return { label, state: saved ? AGENT_SETTINGS_WORDS.keySaved : ok ? AGENT_SETTINGS_WORDS.ready : AGENT_SETTINGS_WORDS.noKey, ok, action: ok ? null : { page: 'keys', label: AGENT_SETTINGS_WORDS.addKey }, keychain };
+}
+
+/** The model step's second line: who makes it and the reasoning level in effect. */
+export function modelStepText(setup: AgentSetupView): string {
+  const reasoning = reasoningSelect(setup);
+  const level = reasoning.value === 'auto' ? 'Auto' : reasoningLabel(reasoning.value, setup.modelId);
+  const provider = modelProvider(setup.modelId);
+  return `${provider === null ? '' : `${AGENT_MODEL_PROVIDER_LABELS[provider]} · `}${AGENT_SETTINGS_WORDS.reasoning}: ${level}`;
+}
+
+/** The settings rows' current values. */
+export const countOrNone = (count: number): string => (count === 0 ? AGENT_SETTINGS_WORDS.none : String(count));
+export const keysValue = (setup: Pick<AgentSetupView, 'keys'>): string => `${CREDENTIAL_SLOTS.filter((slot) => setup.keys[slot] === true).length} of ${CREDENTIAL_SLOTS.length} set`;
+export const processValue = (setup: Pick<AgentSetupView, 'runtime'>): string => (setup.runtime.status === 'stopped' && setup.runtime.lastFailure === null ? AGENT_SETTINGS_WORDS.idleProcess : runtimeLine(setup.runtime));
 
 // ---- Skills (Task 7) -------------------------------------------------------------------------
 
@@ -913,6 +1192,20 @@ export function grantItems(grants: readonly AgentGrantView[]): readonly GrantIte
   return grants.map((grant) => ({ key: `${grant.tool}\n${grant.origin}`, tool: grant.tool, label: grant.label, origin: grant.origin, since: formatWhen(grant.createdAt) }));
 }
 
+/** One site's grants together: its address once, each permission with its own time. */
+export interface GrantSite {
+  readonly origin: string;
+  readonly items: readonly GrantItem[];
+  /** The time they share, said once beside the address; `null` when they differ (each row then says its own). */
+  readonly since: string | null;
+}
+
+export function grantSites(items: readonly GrantItem[]): readonly GrantSite[] {
+  const byOrigin = new Map<string, GrantItem[]>();
+  for (const item of items) byOrigin.set(item.origin, [...(byOrigin.get(item.origin) ?? []), item]);
+  return [...byOrigin].map(([origin, members]) => ({ origin, items: members, since: members[0]!.since !== '' && members.every((item) => item.since === members[0]!.since) ? members[0]!.since : null }));
+}
+
 export function retentionOptions(): readonly { readonly value: ChatRetention; readonly label: string }[] {
   return CHAT_RETENTIONS.map((value) => ({ value, label: CHAT_RETENTION_LABELS[value] }));
 }
@@ -939,6 +1232,24 @@ export interface SkillListItem {
 
 export function skillListItems(skills: readonly AgentSkillView[]): readonly SkillListItem[] {
   return skills.map((skill) => ({ id: skill.id, name: skill.name, description: skill.description, builtin: skill.builtin, badge: skill.builtin ? SKILL_BUILTIN_LABEL : SKILL_USER_LABEL, enabled: skill.enabled }));
+}
+
+export interface SkillJobGroup {
+  readonly label: string;
+  readonly items: readonly SkillListItem[];
+  readonly on: number;
+}
+
+/** The library's rows by job (`AGENT_SKILL_JOBS`, in its order), the user's own last; a group with none is left out. */
+export function skillJobGroups(skills: readonly AgentSkillView[]): readonly SkillJobGroup[] {
+  const items = skillListItems(skills);
+  const listed = new Set<string>(AGENT_SKILL_JOBS.flatMap((job) => job.skills));
+  const groups = [
+    ...AGENT_SKILL_JOBS.map((job) => ({ label: job.label as string, items: job.skills.flatMap((id) => items.filter((item) => item.builtin && item.id === id)) })),
+    { label: AGENT_SKILL_OTHER_JOB as string, items: items.filter((item) => item.builtin && !listed.has(item.id)) },
+    { label: SKILL_USER_GROUP_LABEL as string, items: items.filter((item) => !item.builtin) },
+  ];
+  return groups.filter((group) => group.items.length > 0).map((group) => ({ ...group, on: group.items.filter((item) => item.enabled).length }));
 }
 
 /** The editor's working copy (`AgentSkillDraft`, mutable by replacing it). */

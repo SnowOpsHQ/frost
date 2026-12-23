@@ -115,45 +115,56 @@ test.afterAll(async () => {
 });
 
 // specs/margin.feature.md, Relief selection
-test('relief-theme-menu', async () => {
-  await gear().click();
-  const theme = page.getByRole('combobox', { name: 'Theme' });
+test('relief-settings-menu', async () => {
+  await openSettled();
+  await page.getByTestId('settings-nav-locations').click();
+  await page.getByTestId('location-add').click();
+  const scheme = page.getByTestId('location-scheme');
   const open = page.locator('select:open');
-  await expect(theme).toHaveCSS('appearance', 'base-select');
-  await theme.click();
+  const saved = await scheme.inputValue();
+  await expect(scheme).toHaveCSS('appearance', 'base-select');
+  await scheme.click();
   await expect(open).toHaveCount(1);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Escape');
   await expect(open).toHaveCount(0);
-  await expect(theme).toBeFocused();
-  await expect(theme).toHaveValue('system');
+  await expect(scheme).toBeFocused();
+  await expect(scheme).toHaveValue(saved);
   await page.keyboard.press('Space');
   await expect(open).toHaveCount(1);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(theme).toHaveValue('light');
-  await theme.selectOption('system');
+  await expect(scheme).not.toHaveValue(saved);
+  try {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await expect(scheme).toHaveCSS('appearance', 'auto');
+  } finally {
+    await page.emulateMedia({ forcedColors: null });
+  }
+  await page.getByTestId('location-cancel').click();
   await page.getByTestId('settings-close').click();
 });
 
+/** One of Appearance's three themes. */
+const theme = (name: 'System' | 'Light' | 'Dark') => page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name });
+
 // specs/margin.feature.md, App Settings
 test('theme-follows-system-until-overridden', async () => {
-  const theme = page.getByRole('combobox', { name: 'Theme' });
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.emulateMedia({ colorScheme: 'light' });
   await gear().click();
-  await expect(theme).toHaveValue('system');
+  await expect(theme('System')).toBeChecked();
   const light = await background();
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(background).not.toBe(light);
   const dark = await background();
-  await theme.selectOption('light');
+  await theme('Light').click();
   await expect.poll(background).toBe(light);
   await page.emulateMedia({ colorScheme: 'light' });
-  await theme.selectOption('dark');
+  await theme('Dark').click();
   await expect.poll(background).toBe(dark);
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
-  await theme.selectOption('system');
+  await theme('System').click();
   await expect.poll(background).toBe(light);
   await page.emulateMedia({ colorScheme: null });
   await page.getByTestId('settings-close').click();
@@ -161,38 +172,34 @@ test('theme-follows-system-until-overridden', async () => {
 
 test('theme-survives-reload', async () => {
   await gear().click();
-  const theme = page.getByRole('combobox', { name: 'Theme' });
-  await theme.selectOption('dark');
+  await theme('Dark').click();
   await page.reload();
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
   await gear().click();
-  await expect(theme).toHaveValue('dark');
+  await expect(theme('Dark')).toBeChecked();
   await closeApp(app);
   app = undefined;
   await launch();
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
   await gear().click();
-  const restored = page.getByRole('combobox', { name: 'Theme' });
-  await expect(restored).toHaveValue('dark');
-  await restored.selectOption('system');
+  await expect(theme('Dark')).toBeChecked();
+  await theme('System').click();
   await page.getByTestId('settings-close').click();
 });
 
 test('theme-respects-forced-colors', async () => {
-  const theme = page.getByRole('combobox', { name: 'Theme' });
   await gear().click();
-  await theme.selectOption('dark');
+  await theme('Dark').click();
   try {
     await page.emulateMedia({ forcedColors: 'active', colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 2000 });
-    await expect(theme).toHaveValue('dark');
-    await expect(theme).toHaveCSS('appearance', 'auto');
+    await expect(theme('Dark')).toBeChecked();
     await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   } finally {
     await page.emulateMedia({ forcedColors: null, colorScheme: null });
   }
-  await theme.selectOption('system');
+  await theme('System').click();
   await page.getByTestId('settings-close').click();
 });
 
@@ -207,9 +214,8 @@ test('theme-keeps-page-appearance', async () => {
   const before = await state();
   expect(before).toMatchObject({ y: 560 });
   await gear().click();
-  const theme = page.getByRole('combobox', { name: 'Theme' });
-  for (const choice of ['dark', 'light', 'system']) {
-    await theme.selectOption(choice);
+  for (const choice of ['Dark', 'Light', 'System'] as const) {
+    await theme(choice).click();
     expect(await state()).toEqual(before);
   }
   await page.keyboard.press('Escape');
@@ -232,9 +238,9 @@ test('theme-matches-window-controls', async () => {
   });
   try {
     await gear().click();
-    for (const choice of ['dark', 'light', 'system'] as const) {
-      await page.getByRole('combobox', { name: 'Theme' }).selectOption(choice);
-      const dark = choice === 'system' ? await app!.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors) : choice === 'dark';
+    for (const choice of ['Dark', 'Light', 'System'] as const) {
+      await theme(choice).click();
+      const dark = choice === 'System' ? await app!.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors) : choice === 'Dark';
       await expect.poll(() => app!.evaluate(() => (globalThis as unknown as { __frostCaption: { last: object } }).__frostCaption.last))
         .toEqual(TITLE_BAR_OVERLAY_COLOURS[dark ? 'dark' : 'light']);
     }
@@ -341,9 +347,9 @@ test('settings-nav-follows-scroll', async () => {
   await expect(current()).toHaveCount(1);
   await expect(current()).toHaveAttribute('data-testid', 'settings-nav-account');
   const content = page.getByTestId('settings-content');
-  // Scrolled to the end: History is current, Account is not.
+  // Scrolled to the end: Locations is current, Account is not.
   await content.evaluate((box) => box.scrollTo({ top: box.scrollHeight }));
-  await expect(current()).toHaveAttribute('data-testid', 'settings-nav-history');
+  await expect(current()).toHaveAttribute('data-testid', 'settings-nav-locations');
   await expect(page.getByTestId('settings-nav-account')).not.toHaveAttribute('aria-current');
   // Data sources' heading at the top of the content: Data sources.
   await content.evaluate((box) => {
@@ -351,13 +357,13 @@ test('settings-nav-follows-scroll', async () => {
     box.scrollTop += heading.getBoundingClientRect().top - box.getBoundingClientRect().top;
   });
   await expect(current()).toHaveAttribute('data-testid', 'settings-nav-data-sources');
-  // A click marks its section and focuses its heading; one on Telemetry (which cannot reach the top) too.
-  await page.getByTestId('settings-nav-locations').click();
-  await expect(current()).toHaveAttribute('data-testid', 'settings-nav-locations');
-  await expect(page.locator('#settings-section-locations')).toBeFocused();
+  // A click marks its section and focuses its heading; one on Locations (which cannot reach the top) too.
   await page.getByTestId('settings-nav-telemetry').click();
-  await expect(page.locator('#settings-section-telemetry')).toBeFocused();
   await expect(current()).toHaveAttribute('data-testid', 'settings-nav-telemetry');
+  await expect(page.locator('#settings-section-telemetry')).toBeFocused();
+  await page.getByTestId('settings-nav-locations').click();
+  await expect(page.locator('#settings-section-locations')).toBeFocused();
+  await expect(current()).toHaveAttribute('data-testid', 'settings-nav-locations');
   await expect(current()).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(settings()).toHaveCount(0);
@@ -376,11 +382,12 @@ test('settings-fits-default-and-narrow', async () => {
       await page.setViewportSize({ width, height: 800 });
       await openSettled();
       const retention = page.getByTestId('history-retention');
-      const group = page.locator('.settings-segmented');
+      const group = page.getByTestId('history-settings').locator('.settings-segmented');
       await group.scrollIntoViewIfNeeded();
       await expect(retention).toHaveCount(HISTORY_RETENTIONS.length);
       // No text cut anywhere in History or Data sources, and nothing scrolls sideways.
       expect(await cutText(page.getByTestId('history-settings')), `history at ${width}`).toEqual([]);
+      expect(await cutText(page.getByTestId('telemetry-section')), `telemetry at ${width}`).toEqual([]);
       expect(await cutText(page.getByTestId('data-sources-section')), `data sources at ${width}`).toEqual([]);
       expect(await page.getByTestId('settings-content').evaluate((box) => box.scrollWidth - box.clientWidth), `content at ${width}`).toBeLessThanOrEqual(0);
       // The control stays inside its row card.
@@ -606,8 +613,8 @@ test('settings-unconfigured-build', async () => {
     expect(await page.locator('.settings-nav-item').evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset['testid']))).toEqual(shown.map((id) => `settings-nav-${id}`));
     await expect(page.locator('#settings-section-account, #settings-section-search-console')).toHaveCount(0);
     await expect(page.getByTestId('settings-content')).not.toContainText(ACCOUNT_SETTINGS_TEXT.unconfigured);
-    await expect(current()).toHaveAttribute('data-testid', 'settings-nav-data-sources');
-    await expect(page.locator('#settings-section-data-sources')).toBeFocused();
+    await expect(current()).toHaveAttribute('data-testid', 'settings-nav-appearance');
+    await expect(page.locator('#settings-section-appearance')).toBeFocused();
     // Every provider gated (as shipped): one compact line each, with nothing to fill in.
     await expect(page.locator('[data-testid="data-source"][data-available="false"]')).toHaveCount(5);
     await expect(page.getByTestId('data-source-input')).toHaveCount(0);
@@ -620,7 +627,7 @@ test('settings-unconfigured-build', async () => {
     await expect(page.locator('[data-testid="command-palette-option"][data-action="settings.open"]')).toHaveCount(1);
     await expect(page.locator('[data-testid="command-palette-option"][data-action="settings.search-console"]')).toHaveCount(0);
     await page.locator('[data-testid="command-palette-option"][data-action="settings.open"]').click();
-    await expect(page.locator('#settings-section-data-sources')).toBeFocused();
+    await expect(page.locator('#settings-section-appearance')).toBeFocused();
     await page.keyboard.press('Escape');
   } finally {
     await closeApp(app);

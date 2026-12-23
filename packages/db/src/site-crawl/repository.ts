@@ -25,6 +25,7 @@ import {
   type CrawlPacedHost,
   type CrawlPageFilter,
   type CrawlPageListRow,
+  type CrawlPagesSummary,
   type CrawlPageRow,
   type CrawlRunCounts,
   type CrawlRunView,
@@ -173,6 +174,8 @@ export interface SiteCrawlRepository {
    * in-links from the frontier. A malformed stored row is skipped (the total still counts it).
    */
   pagesPage(runId: string, query: CrawlPagesQuery): Promise<{ total: number; rows: CrawlPageListRow[] }>;
+  /** All of the run's pages counted by status and by robots.txt verdicts, whatever the Pages view filters. */
+  pagesSummary(runId: string): Promise<CrawlPagesSummary>;
   /**
    * Task 7: one level of the run's path tree, read in SQL: under `prefix` (an `http(s)` URL text ending
    * in `/`), the path segments of the run's page URLs; with `prefix` `null`, their origins. At most
@@ -633,6 +636,18 @@ export function createSiteCrawlRepository(db: SessionDatabase): SiteCrawlReposit
         .limit(Math.max(0, Math.min(Math.trunc(limit), CRAWL_PAGES_LIMITS.maxPageSize)))
         .offset(Math.max(0, Math.trunc(offset)));
       return { total, rows: rows.map(listRow).filter(present) };
+    },
+
+    async pagesSummary(runId) {
+      const statuses = await db.select({ status: crawlPages.status, pages: count() }).from(crawlPages).where(eq(crawlPages.runId, runId)).groupBy(crawlPages.status).orderBy(asc(crawlPages.status));
+      const robots = await db
+        .select({ crawl: crawlPages.robotsCrawl, googlebot: crawlPages.robotsGooglebot, pages: count() })
+        .from(crawlPages)
+        .where(eq(crawlPages.runId, runId))
+        .groupBy(crawlPages.robotsCrawl, crawlPages.robotsGooglebot)
+        .orderBy(asc(crawlPages.robotsCrawl), asc(crawlPages.robotsGooglebot));
+      // The table's CHECK holds both verdicts to CRAWL_ROBOTS_VERDICTS.
+      return { statuses: statuses.filter(({ status }) => status === null || (status >= 100 && status <= 599)), robots: robots as CrawlPagesSummary['robots'] };
     },
 
     async pageOrder(runId, { filter, sort, direction }, limit) {

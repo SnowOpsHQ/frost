@@ -1,5 +1,5 @@
-/* Settings › Locations (Phase 12 Task 10b; specs/location-profiles.feature.md): a row per profile on
-   the Telemetry section's row style (`settings.css`), and a form drawn from the existing field
+/* Settings › Locations (Phase 12 Task 10b; specs/location-profiles.feature.md): a row per profile in
+   one row card (`surfaces.css`), and a form drawn from the existing field
    tokens. Bundled and served from app:// (CSP style-src 'self'): no inline styles, no new tokens or
    colours. */
 

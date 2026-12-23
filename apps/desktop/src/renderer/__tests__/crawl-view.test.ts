@@ -6,6 +6,8 @@
 // Acceptance: specs/site-crawl.feature.md (Pages and Site structure, Task 7: The crawl sheet, Pages, Site structure,
 // Entry points) · plan docs/plans/phase-12-big-bets.md Decision 6 (the score label, the rule-set note, retention per
 // run, FETCH_DISCLOSURE), Task 7 (renderer `crawl-view.test.ts`), "As built" (the renderer reads `available` from main)
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -18,6 +20,7 @@ import {
   CRAWL_INTERVAL_MS,
   CRAWL_LIMITS,
   CRAWL_PAGE_FLAGS,
+  CRAWL_PAGE_OUTCOMES,
   CRAWL_PAGES_LIMITS,
   CRAWL_REFRESH_MS,
   CRAWL_REFUSAL_TEXT,
@@ -31,6 +34,8 @@ import {
   CRAWL_PAGE_COLUMNS,
   answerText,
   crawlFormFor,
+  crawlHeadline,
+  crawlOptionsText,
   crawlRuleSetNote,
   crawlSiteOf,
   crawlStartInput,
@@ -38,9 +43,13 @@ import {
   depthBars,
   openInTab,
   openTargetOf,
+  pageFindings,
   pageFlagsText,
+  pageLabel,
+  pageOutcomeText,
   pagesQueryWith,
   refreshDelay,
+  robotsSummary,
   robotsText,
   pagingOf,
   runCrawlWatch,
@@ -249,9 +258,79 @@ describe('the crawl view model', () => {
     expect(pagingOf(DEFAULT_PAGES_QUERY, 0).text).toBe('No pages');
   });
 
+  test('crawl-view-headline', () => {
+    expect(crawlHeadline([])).toBe('No pages recorded yet');
+    expect(crawlHeadline([{ status: 200, pages: 1 }, { status: 404, pages: 2 }])).toBe('2 of 3 pages answered 404');
+    expect(crawlHeadline([{ status: 200, pages: 5 }, { status: 404, pages: 2 }, { status: 503, pages: 1 }])).toBe('3 of 8 pages answered with an error');
+    // An error outranks a page with no answer; without one, no answer is the news.
+    expect(crawlHeadline([{ status: null, pages: 4 }, { status: 404, pages: 1 }])).toBe('1 of 5 pages answered 404');
+    expect(crawlHeadline([{ status: null, pages: 1 }, { status: 200, pages: 49 }])).toBe('1 of 50 pages has no answer');
+    expect(crawlHeadline([{ status: 200, pages: 12 }, { status: 301, pages: 1 }])).toBe('All 13 pages answered without an error');
+    expect(crawlHeadline([{ status: 200, pages: 1 }])).toBe('The one page answered without an error');
+    expect(crawlHeadline([{ status: 404, pages: 1 }])).toBe('1 of 1 page answered 404');
+  });
+
+  test('crawl-view-page-text', () => {
+    expect(pageLabel('https://example.com/a?b=1', 'https://example.com/')).toBe('/a?b=1');
+    expect(pageLabel('https://example.com/', 'https://example.com/start')).toBe('/');
+    // Another origin (a `site` crawl's subdomain, http beside https) is never cut to its path.
+    expect(pageLabel('https://shop.example.com/a', 'https://example.com/')).toBe('https://shop.example.com/a');
+    expect(pageLabel('http://example.com/a', 'https://example.com/')).toBe('http://example.com/a');
+    expect(pageOutcomeText(pageRow())).toBeNull();
+    expect(pageOutcomeText(pageRow({ status: 404, score: null }))).toBe('Client error, not checked');
+    expect(pageOutcomeText(pageRow({ status: 500, score: null }))).toBe('Server error, not checked');
+    // Out of time, a job refused, a parse or an audit that failed: the crawler records them all as this one.
+    expect(pageOutcomeText(pageRow({ outcome: 'parse-failed', score: null }))).toBe('Its HTML could not be checked');
+    const findings = pageFindings(pageRow({ findings: [{ id: 'title-too-short', severity: 'warning' }, { id: 'title-missing', severity: 'error' }] }));
+    expect(findings.map(({ severity, word }) => [severity, word])).toEqual([
+      ['error', 'Error'],
+      ['warning', 'Warning'],
+    ]);
+    for (const finding of findings) expect(finding.title).not.toBe(finding.id);
+  });
+
+  test('crawl-view-outcome-says-what-was-recorded', () => {
+    const text = (outcome: CrawlPageListRow['outcome'], status: number | null) => pageOutcomeText(pageRow({ outcome, status, score: null }));
+    // Refused before its request (no status), or its redirect refused (the redirect's own status). robots.txt that could
+    // not be parsed in time is recorded as blocked, so neither says there was a rule.
+    const refusals = {
+      'blocked-by-robots': ['robots.txt blocks it or could not be checked, not requested', 'Redirects to a page robots.txt blocks or could not be checked for, not followed'],
+      'out-of-scope': ['Outside the crawl’s scope, not requested', 'Redirects out of the crawl’s scope, not followed'],
+      'robots-unreachable': ['Its robots.txt could not be read, not requested', 'Redirects to a page whose robots.txt could not be read, not followed'],
+    } as const;
+    for (const [outcome, [initial, redirect]] of Object.entries(refusals)) {
+      expect(text(outcome as keyof typeof refusals, null), outcome).toBe(initial);
+      expect(text(outcome as keyof typeof refusals, 302), outcome).toBe(redirect);
+    }
+    // A public page sent to a private address, and a private start sent anywhere off its origin, a public page included.
+    expect(text('private-redirect', 302)).toBe('Redirects to or from a private address, not followed');
+    // Only the Content-Type says so; a body cut off, a full queue and no answer read the same.
+    expect(text('not-html', 200)).toBe('Not served as HTML, not checked');
+    expect(text('unreachable', null)).toBe('Could not be fetched, not checked');
+    expect(text('unreachable', 200)).toBe('Could not be fetched, not checked');
+    expect(text('timeout', 200)).toBe('Timed out, not checked');
+    // Every outcome but a checked page says something; none but a refused redirect speaks of one without a status.
+    for (const outcome of CRAWL_PAGE_OUTCOMES) if (outcome !== 'crawled') expect(text(outcome, 302), outcome).toBeTruthy();
+  });
+
+  test('crawl-view-options-summary', () => {
+    const form = crawlFormFor('https://example.com/');
+    expect(crawlOptionsText(form)).toBe('This host · 500 pages · every 1 s');
+    expect(crawlOptionsText({ ...form, scope: 'site', maxPages: ' 50 ', intervalMs: 500, include: '/blog', sitemaps: false })).toBe('The whole domain · 50 pages · every 0.5 s · path rules · no sitemaps');
+    // The form says which part a problem is about, so the sheet can open the options.
+    expect(crawlStartInput({ ...form, startUrl: 'ftp://x' }, null)).toMatchObject({ ok: false, about: 'address' });
+    expect(crawlStartInput({ ...form, maxPages: '0' }, null)).toMatchObject({ ok: false, about: 'options' });
+    expect(crawlStartInput({ ...form, exclude: 'blog' }, null)).toMatchObject({ ok: false, about: 'options' });
+  });
+
   test('crawl-view-robots-verdicts-and-refresh', () => {
-    // Decision 6: the crawl's own verdict and Googlebot's, from the same robots.txt.
-    expect(CRAWL_PAGE_COLUMNS.map((column) => column.label)).toContain('robots.txt');
+    // Decision 6: the crawl's own verdict and Googlebot's, from the same robots.txt; said once when every page agrees.
+    expect(robotsSummary([])).toEqual({ text: null, split: false });
+    expect(robotsSummary([{ crawl: 'allowed', googlebot: 'allowed', pages: 3 }])).toEqual({ text: 'robots.txt allows frost-crawl and Googlebot on all 3 pages.', split: false });
+    expect(robotsSummary([{ crawl: 'allowed', googlebot: 'blocked', pages: 3 }])).toEqual({ text: 'robots.txt on all 3 pages: frost-crawl: allowed · Googlebot: blocked.', split: false });
+    const split = robotsSummary([{ crawl: 'allowed', googlebot: 'allowed', pages: 49 }, { crawl: 'blocked', googlebot: 'blocked', pages: 1 }]);
+    expect(split.split).toBe(true);
+    expect(split.text).toContain('on 49 of 50 pages');
     expect(robotsText(pageRow({ robotsCrawl: 'allowed', robotsGooglebot: 'blocked' }))).toBe('frost-crawl: allowed · Googlebot: blocked');
     expect(robotsText(pageRow({ robotsCrawl: 'blocked', robotsGooglebot: 'unknown' }))).toBe('frost-crawl: blocked · Googlebot: unknown');
     // While a run runs, its views read again at most every CRAWL_REFRESH_MS; another run or state at once.
@@ -357,6 +436,7 @@ const ipcMock = vi.hoisted(() => ({
   structure: vi.fn(),
   start: vi.fn(),
   resume: vi.fn(),
+  remove: vi.fn(async (_input: unknown) => ({ status: 'ok' })),
   navigate: vi.fn(async (_url: string) => true),
 }));
 const never = () => new Promise<never>(() => undefined);
@@ -377,7 +457,7 @@ vi.mock('../ipc', () => ({
       resume: { mutate: (input: unknown) => ipcMock.resume(input) },
       pause: { mutate: async () => ({ status: 'ok' }) },
       cancel: { mutate: async () => ({ status: 'ok' }) },
-      delete: { mutate: async () => ({ status: 'ok' }) },
+      delete: { mutate: (input: unknown) => ipcMock.remove(input) },
       exportCsv: { mutate: async () => ({ status: 'cancelled' }) },
     },
     help: { watch: { query: never } },
@@ -394,13 +474,14 @@ describe('the crawl sheet', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    const pages: CrawlPagesAnswer = { status: 'ok', total: 1, offset: 0, rows: [pageRow({ linksCut: true, linkTotal: 2_000 })] };
+    const pages: CrawlPagesAnswer = { status: 'ok', summary: { statuses: [{ status: 200, pages: 1 }], robots: [{ crawl: 'allowed', googlebot: 'allowed', pages: 1 }] }, total: 1, offset: 0, rows: [pageRow({ linksCut: true, linkTotal: 2_000 })] };
     const structure: CrawlStructureAnswer = { status: 'ok', tree: { prefix: null, nodes: [{ label: 'https://example.com', pages: 1, prefix: 'https://example.com/', url: null }], more: 0 }, depths: [{ depth: 1, pages: 1 }], orphans: { urls: ['https://example.com/orphan'], total: 1 } };
     ipcMock.pages.mockReset().mockResolvedValue(pages);
     ipcMock.structure.mockReset().mockResolvedValue(structure);
     ipcMock.start.mockReset().mockResolvedValue({ status: 'refused', reason: 'unavailable', note: LEGAL_GATE_NOTE });
     ipcMock.resume.mockReset().mockResolvedValue({ status: 'resumed', runId: RUN_ID });
     ipcMock.navigate.mockClear();
+    ipcMock.remove.mockClear();
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -435,7 +516,7 @@ describe('the crawl sheet', () => {
   test('crawl-sheet-gated-disabled', async () => {
     await show(view());
     expect(q('crawl-view')).not.toBeNull();
-    // The disclosure and the rule-set note are on the start form; the score is never called a health score.
+    // The disclosure is on the start form, the rule-set note under the results; the score is never called a health score.
     expect(q('crawl-disclosure')!.textContent).toContain(FETCH_DISCLOSURE);
     expect(q('crawl-rule-set')!.textContent).toContain(CRAWL_SCORE_LABEL);
     expect(host.textContent!.toLowerCase()).not.toContain('health score');
@@ -454,11 +535,14 @@ describe('the crawl sheet', () => {
     expect(ipcMock.pages).toHaveBeenCalledWith(expect.objectContaining({ runId: RUN_ID, offset: 0, limit: CRAWL_PAGES_LIMITS.defaultPageSize }));
     expect(q('crawl-pages')!.querySelector('thead')!.textContent).toContain(CRAWL_SCORE_LABEL);
     expect(q('crawl-page-flags')!.textContent).toContain(CRAWL_PAGE_FLAGS.linksCut);
-    // Both robots.txt verdicts (Decision 6).
-    expect(q('crawl-pages')!.querySelector('thead')!.textContent).toContain('robots.txt');
-    expect(q('crawl-page-robots')!.textContent).toBe('frost-crawl: allowed · Googlebot: allowed');
-    // The rule set's intro is shown outside its details.
-    expect(q('crawl-rule-set-intro')!.closest('details')).toBeNull();
+    // The run's result is its heading; the page's findings are named, their severity in words.
+    expect(q('crawl-headline')!.textContent).toBe('The one page answered without an error');
+    expect(q('crawl-page-findings')!.textContent).toMatch(/^Warning: \S/);
+    // Both robots.txt verdicts (Decision 6), once: every page agrees.
+    expect(q('crawl-robots')!.textContent).toBe('robots.txt allows frost-crawl and Googlebot on the one page.');
+    expect(q('crawl-page-robots')).toBeNull();
+    // The rule set and the retention note come after the results.
+    for (const note of ['crawl-rule-set-intro', 'crawl-retention-note']) expect(q('crawl-run')!.compareDocumentPosition(q(note)!) & Node.DOCUMENT_POSITION_FOLLOWING, note).toBeTruthy();
     // Open in tab: the sheet closes and the address bar's path opens the page.
     await act(async () => q('crawl-open-in-tab')!.click());
     expect(ipcMock.navigate).toHaveBeenCalledWith('https://example.com/a');
@@ -486,12 +570,245 @@ describe('the crawl sheet', () => {
     expect(q('crawl-depths')!.textContent).toContain('1');
     expect(q('crawl-orphans')!.textContent).toContain('https://example.com/orphan');
   });
+
+  /** Types into a controlled field as a person does (React watches the native setter). */
+  const type = (field: HTMLInputElement | HTMLSelectElement, value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value);
+      field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    });
+
+  test('crawl-sheet-options', async () => {
+    await show(view({ available: true }));
+    const options = q('crawl-options')!;
+    expect(options.getAttribute('aria-expanded')).toBe('false');
+    expect(options.textContent).toBe('Options: This host · 500 pages · every 1 s');
+    expect(q('crawl-max-pages')).toBeNull();
+    // A problem with the address leaves them closed…
+    await type(q<HTMLInputElement>('crawl-start-url')!, 'ftp://x');
+    await act(async () => q('crawl-start')!.click());
+    expect(q('crawl-status')!.textContent).not.toBe('');
+    expect(q('crawl-max-pages')).toBeNull();
+    await type(q<HTMLInputElement>('crawl-start-url')!, 'https://example.com/');
+    // …opened, they fill the form, and keep what was typed when closed again.
+    await act(async () => options.click());
+    expect(options.getAttribute('aria-expanded')).toBe('true');
+    // What Start sends stays beside Start: the options open under it.
+    expect(q('crawl-disclosure')!.compareDocumentPosition(q('crawl-max-pages')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await type(q<HTMLInputElement>('crawl-max-pages')!, '0');
+    await act(async () => options.click());
+    expect(q('crawl-max-pages')).toBeNull();
+    expect(options.textContent).toContain('0 pages');
+    // A problem with an option opens them.
+    await act(async () => q('crawl-start')!.click());
+    expect(q<HTMLInputElement>('crawl-max-pages')!.value).toBe('0');
+    expect(ipcMock.start).not.toHaveBeenCalled();
+  });
+
+  test('crawl-sheet-filters-by-chip', async () => {
+    ipcMock.pages.mockResolvedValue({ status: 'ok', summary: { statuses: [{ status: 200, pages: 1 }, { status: 404, pages: 2 }], robots: [{ crawl: 'allowed', googlebot: 'allowed', pages: 2 }, { crawl: 'blocked', googlebot: 'blocked', pages: 1 }] }, total: 1, offset: 0, rows: [pageRow({ robotsCrawl: 'blocked', robotsGooglebot: 'blocked' })] });
+    await show(view());
+    const chips = () => [...host.querySelectorAll<HTMLButtonElement>('[data-testid="crawl-filter-status"]')];
+    expect(chips().map((chip) => chip.textContent)).toEqual(['All3', '2xx1', '4xx2']);
+    expect(chips().map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    expect(q('crawl-headline')!.textContent).toBe('2 of 3 pages answered 404');
+    // The run's pages disagree on robots.txt: this one says its own verdicts.
+    expect(q('crawl-page-robots')!.textContent).toBe('frost-crawl: blocked · Googlebot: blocked');
+    await act(async () => chips()[2]!.click());
+    expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ filter: { status: '4xx' }, offset: 0 }));
+    expect(chips()[2]!.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => q('crawl-filter-links-cut')!.click());
+    expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ filter: { status: '4xx', linksCut: true } }));
+    await act(async () => chips()[0]!.click());
+    expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ filter: { linksCut: true } }));
+  });
+
+  test('crawl-sheet-picks-a-run', async () => {
+    const other = '01900000-0000-7000-8000-0000000000a2';
+    await show(view({ runs: [run(), run({ id: other, startUrl: 'https://other.example/', state: 'done' })] }));
+    const pick = q<HTMLSelectElement>('crawl-run-pick')!;
+    expect([...pick.options].map((option) => option.value)).toEqual([RUN_ID, other]);
+    expect(pick.options[1]!.textContent).toMatch(/^https:\/\/other\.example\/ · Done · /);
+    expect(q('crawl-run-state')!.textContent).toBe('Paused');
+    await type(pick, other);
+    expect(q('crawl-run-state')!.textContent).toBe('Done');
+    expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ runId: other }));
+    // One run needs no picking.
+    await act(async () => ipcMock.push!(view()));
+    expect(q('crawl-run-pick')).toBeNull();
+  });
+
+  test('crawl-sheet-message-stays-with-its-run', async () => {
+    const other = '01900000-0000-7000-8000-0000000000a2';
+    let refuse: (answer: unknown) => void = () => undefined;
+    ipcMock.resume.mockImplementation(() => new Promise((resolve) => (refuse = resolve)));
+    await show(view({ available: true, runs: [run(), run({ id: other, state: 'done' })] }));
+    await act(async () => q('crawl-resume')!.click());
+    await type(q<HTMLSelectElement>('crawl-run-pick')!, other);
+    await act(async () => refuse({ status: 'refused', reason: 'store-failed' }));
+    // The other run is shown: it says nothing about this one.
+    expect(q('crawl-status')!.textContent).toBe('');
+    await type(q<HTMLSelectElement>('crawl-run-pick')!, RUN_ID);
+    expect(q('crawl-status')!.textContent).toBe(CRAWL_REFUSAL_TEXT['store-failed']);
+    // A start is not about the run shown: its line stays whichever that is.
+    ipcMock.start.mockResolvedValue({ status: 'started', runId: '01900000-0000-7000-8000-0000000000a3' });
+    await act(async () => q('crawl-start')!.click());
+    expect(q('crawl-status')!.textContent).toBe(CRAWL_STARTED_TEXT);
+    await type(q<HTMLSelectElement>('crawl-run-pick')!, other);
+    expect(q('crawl-status')!.textContent).toBe(CRAWL_STARTED_TEXT);
+  });
+
+  test('crawl-sheet-rows-answer-their-query', async () => {
+    const answer = (url: string): CrawlPagesAnswer => ({ status: 'ok', summary: { statuses: [{ status: 200, pages: 60 }, { status: 404, pages: 40 }], robots: [{ crawl: 'allowed', googlebot: 'allowed', pages: 100 }] }, total: 100, offset: 0, rows: [pageRow({ url })] });
+    ipcMock.pages.mockResolvedValue(answer('https://example.com/first'));
+    await show(view());
+    const style = document.createElement('style');
+    style.textContent = readFileSync(path.resolve(__dirname, '../crawl.css'), 'utf8').replace(/@(container|media)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+    document.head.append(style);
+    const shown = () => [...host.querySelectorAll('[data-testid="crawl-page"]')].filter((row) => getComputedStyle(row).visibility !== 'hidden').map((row) => row.querySelector('.crawl-url')!.textContent);
+    expect(shown()).toEqual(['/first']);
+    expect(q('crawl-range')!.textContent).toBe('1–50 of 100');
+    let next: (value: unknown) => void = () => undefined;
+    ipcMock.pages.mockImplementation(() => new Promise((resolve) => (next = resolve)));
+    // Another page, then another filter: until main answers, no row of the last query and no range.
+    for (const [control, path] of [['crawl-next', '/second'], ['crawl-filter-links-cut', '/cut']] as const) {
+      q(control)!.focus();
+      await act(async () => q(control)!.click());
+      expect(shown(), control).toEqual([]);
+      expect(q('crawl-range')!.textContent, control).toBe('Loading pages…');
+      expect(document.activeElement, control).toBe(q(control));
+      await act(async () => next(answer(`https://example.com${path}`)));
+      expect(shown(), control).toEqual([path]);
+    }
+    expect(q('crawl-range')!.textContent).toBe('1–50 of 100');
+    style.remove();
+  });
+
+  test('crawl-sheet-stale-summary-is-marked', async () => {
+    await show(view({ available: true, runs: [run({ state: 'running' })], activeRunId: RUN_ID }));
+    const headline = q('crawl-headline')!.textContent;
+    expect(q('crawl-summary-stale')).toBeNull();
+    // The run ends, and its last read fails: the counts are said to be old, in either view.
+    ipcMock.pages.mockRejectedValue(new Error('gone'));
+    await act(async () => ipcMock.push!(view({ available: true, runs: [run({ state: 'done' })] })));
+    expect(q('crawl-headline')!.textContent).toBe(headline);
+    expect(q('crawl-summary-stale')!.textContent).toBe(CRAWL_VIEW_TEXT.summaryStale);
+    await act(async () => q('crawl-tab-structure')!.click());
+    expect(q('crawl-summary-stale')).not.toBeNull();
+    // A read that works again clears it.
+    await act(async () => q('crawl-tab-pages')!.click());
+    ipcMock.pages.mockResolvedValue({ status: 'ok', summary: { statuses: [{ status: 200, pages: 2 }], robots: [] }, total: 2, offset: 0, rows: [pageRow()] });
+    await act(async () => q('crawl-filter-links-cut')!.click());
+    expect(q('crawl-summary-stale')).toBeNull();
+    expect(q('crawl-headline')!.textContent).toBe('All 2 pages answered without an error');
+  });
+
+  test('crawl-sheet-counts-wait-for-the-summary', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    ipcMock.pages.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await show(view());
+    const chips = () => [...host.querySelectorAll('[data-testid="crawl-filter-status"]')].map((chip) => chip.textContent);
+    // Not read yet, and the read failed: the chip has no number to say.
+    expect(chips()).toEqual(['All']);
+    await act(async () => answer(null));
+    expect(q('crawl-headline')!.textContent).toBe('The pages could not be read');
+    expect(chips()).toEqual(['All']);
+    // Read: the run's counts, kept (and marked) when a later read fails.
+    await act(async () => q('crawl-filter-links-cut')!.click());
+    await act(async () => answer({ status: 'ok', summary: { statuses: [{ status: 200, pages: 3 }], robots: [] }, total: 3, offset: 0, rows: [pageRow()] }));
+    expect(chips()).toEqual(['All3', '2xx3']);
+    await act(async () => q('crawl-filter-links-cut')!.click());
+    await act(async () => answer(null));
+    expect(chips()).toEqual(['All3', '2xx3']);
+    expect(q('crawl-summary-stale')).not.toBeNull();
+  });
+
+  test('crawl-sheet-focus-outlives-its-control', async () => {
+    const focused = (testId: string) => q(testId)!.focus();
+    // Start is disabled once the run it started is running: focus goes to that run's result.
+    await show(view({ available: true, runs: [] }));
+    focused('crawl-start');
+    await act(async () => ipcMock.push!(view({ available: true, activeRunId: RUN_ID, runs: [run({ state: 'running', reason: null })] })));
+    expect(document.activeElement).toBe(q('crawl-headline'));
+    // Pause goes once it paused, Cancel once it is cancelled.
+    focused('crawl-pause');
+    await act(async () => ipcMock.push!(view({ available: true })));
+    expect(q('crawl-pause')).toBeNull();
+    expect(document.activeElement).toBe(q('crawl-headline'));
+    focused('crawl-cancel');
+    await act(async () => ipcMock.push!(view({ available: true, runs: [run({ state: 'cancelled', reason: 'user' })] })));
+    expect(q('crawl-cancel')).toBeNull();
+    expect(document.activeElement).toBe(q('crawl-headline'));
+  });
+
+  test('crawl-sheet-last-page-keeps-focus-on-next', async () => {
+    ipcMock.pages.mockImplementation(async ({ offset }: { offset: number }) => ({ status: 'ok', summary: { statuses: [{ status: 200, pages: 60 }], robots: [] }, total: 60, offset, rows: [pageRow()] }));
+    await show(view());
+    expect(q('crawl-prev')!.getAttribute('aria-disabled')).toBe('true');
+    q('crawl-next')!.focus();
+    await act(async () => q('crawl-next')!.click());
+    // The end is reached: Next is drawn disabled, keeps focus and asks for nothing more.
+    expect(q('crawl-range')!.textContent).toBe('51–60 of 60');
+    expect(q<HTMLButtonElement>('crawl-next')!.disabled).toBe(false);
+    expect(q('crawl-next')!.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(q('crawl-next'));
+    const asked = ipcMock.pages.mock.calls.length;
+    await act(async () => q('crawl-next')!.click());
+    expect(ipcMock.pages).toHaveBeenCalledTimes(asked);
+  });
+
+  test('crawl-sheet-delete-asks-first', async () => {
+    await show(view());
+    await act(async () => q('crawl-delete')!.click());
+    expect(ipcMock.remove).not.toHaveBeenCalled();
+    expect(q('crawl-delete-confirm')!.parentElement!.textContent).toContain(CRAWL_VIEW_TEXT.deleteConfirm);
+    await act(async () => q('crawl-delete-keep')!.click());
+    expect(q('crawl-delete-confirm')).toBeNull();
+    expect(document.activeElement).toBe(q('crawl-delete'));
+    await act(async () => q('crawl-delete')!.click());
+    await act(async () => q('crawl-delete-confirm')!.click());
+    expect(ipcMock.remove).toHaveBeenCalledExactlyOnceWith({ runId: RUN_ID });
+  });
+
+  test('crawl-sheet-delete-keeps-focus-in-the-sheet', async () => {
+    const other = '01900000-0000-7000-8000-0000000000a2';
+    const press = async (testId: string) => {
+      q(testId)!.focus();
+      await act(async () => q(testId)!.click());
+    };
+    await show(view({ runs: [run(), run({ id: other, state: 'done' })] }));
+    // Asking lands on the way back.
+    await press('crawl-delete');
+    expect(document.activeElement).toBe(q('crawl-delete-keep'));
+    // Confirmed: on Delete run while main answers, and there still if it refuses.
+    await press('crawl-delete-confirm');
+    expect(document.activeElement).toBe(q('crawl-delete'));
+    // The run is gone: on the result shown in its place.
+    await act(async () => ipcMock.push!(view({ runs: [run({ id: other, state: 'done' })] })));
+    expect(document.activeElement).toBe(q('crawl-headline'));
+    // No run is left: on the form that starts one.
+    await press('crawl-delete');
+    await press('crawl-delete-confirm');
+    await act(async () => ipcMock.push!(view({ runs: [] })));
+    expect(document.activeElement).toBe(q('crawl-start-url'));
+  });
+
+  test('crawl-sheet-deleted-run-leaves-focus-the-user-moved', async () => {
+    await show(view());
+    await act(async () => q('crawl-delete')!.click());
+    await act(async () => q('crawl-delete-confirm')!.click());
+    q('crawl-options')!.focus();
+    const kept = document.activeElement;
+    expect(kept).not.toBe(document.body);
+    await act(async () => ipcMock.push!(view({ runs: [] })));
+    expect(document.activeElement).toBe(kept);
+  });
 });
 
 describe('the crawl sheet among the other sheets', () => {
   test('crawl-and-help-sheets-exclude-each-other', async () => {
     ipcMock.status.current = view();
-    ipcMock.pages.mockResolvedValue({ status: 'ok', total: 0, offset: 0, rows: [] });
+    ipcMock.pages.mockResolvedValue({ status: 'ok', summary: { statuses: [], robots: [] }, total: 0, offset: 0, rows: [] });
     const { CrawlSheet } = await import('../components/crawl/CrawlSheet');
     const { SiteCrawlButton } = await import('../components/crawl/SiteCrawlButton');
     const { ShortcutsSheet } = await import('../components/ShortcutsView');
@@ -518,6 +835,7 @@ describe('the crawl sheet among the other sheets', () => {
     expect(help()).toBeNull();
     // The project's site and, as it covers its subdomains, the `site` scope.
     expect(host.querySelector<HTMLInputElement>('[data-testid="crawl-start-url"]')!.value).toBe('https://shop.example.com/');
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="crawl-options"]')!.click());
     expect(host.querySelector<HTMLSelectElement>('[data-testid="crawl-scope"]')!.value).toBe('site');
     act(() => root.unmount());
     host.remove();

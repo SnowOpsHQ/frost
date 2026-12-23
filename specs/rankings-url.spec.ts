@@ -5,7 +5,7 @@
  * `URLSearchParams` and `TextEncoder` globals (main and the chrome renderer have them), so it is kept
  * out of `rankings.spec.ts`, which `@app/change-intel` type-checks as plain ECMAScript.
  */
-import type { SearchEngineId } from './browser-polish.spec';
+import { SEARCH_ENGINES, type SearchEngineId } from './browser-polish.spec';
 import { SERP_FILTER_PARAMS, sortedJson, type SearchParamsShape, type SerpFilters } from './rankings.spec';
 import { MAX_SERP_FILTERS_JSON_BYTES } from './workspace-db.spec';
 
@@ -50,6 +50,16 @@ export function searchHostOf(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The engine host of a search when it is not the one frost searches the engine at (`www.google.de`), else
+ * `null`: each host is a search of its own (`searchIdentityJson`), so a label has to say it.
+ */
+export function otherEngineHost(params: { readonly engine: string; readonly url: string }): string | null {
+  const host = searchHostOf(params.url);
+  const engine = SEARCH_ENGINES.find((known) => known.id === params.engine);
+  return host === null || engine === undefined || host === searchHostOf(engine.template) ? null : host;
 }
 
 /**
