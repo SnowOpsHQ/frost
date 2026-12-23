@@ -120,6 +120,27 @@ describe('region extraction', () => {
     expect(answer.links.list[0]!.text).toBe('x\uFFFDy');
   });
 
+  test('regions-not-known-are-left-out', () => {
+    const role = (name: string, spaces = 900) => `role="${' '.repeat(spaces)}${name}"`;
+    const seen = (answer: RegionAnswer) => ({ headings: answer.headings.map((h) => [h.text, h.region]), links: answer.links.list.map((l) => [l.text, l.region]), text: Object.fromEntries(PAGE_REGIONS.map((region) => [region, blocksOf(answer, region)]).filter(([, blocks]) => blocks!.length > 0)), partial: answer.partial });
+    // The first role takes the budget: the second is not read, which is not "no role".
+    const extra = { maxRoleChars: 1_000 };
+    const inside = '<h2>In</h2><a href="/in">In link</a><header>Top</header><nav><a href="/n">Near</a></nav>';
+    const cut = extract(`<div ${role('note')}><h2>First</h2></div><main><p>m</p></main><div ${role('complementary')}>${inside}</div><p>loose</p>`, { extra });
+    expect(seen(cut)).toEqual({ headings: [['First', 'other']], links: [['Near', 'nav']], text: { main: ['m'], nav: ['Near'], other: ['First', 'loose'] }, partial: true });
+    expect(cut.links).toMatchObject({ total: 2, internal: 2 });
+    expect(cut.regions.other.words).toBe(2);
+    // Read once, though it is looked at as a landmark, as sectioning content and as the main landmark: it fits.
+    const whole = extract(`<div ${role('main')}><h2>In</h2><header>Top</header></div><p>loose</p>`, { extra });
+    expect(seen(whole)).toEqual({ headings: [['In', 'main']], links: [], text: { main: ['In', 'Top'], other: ['loose'] }, partial: false });
+    // The unread one may be the main landmark: then loose content is not known to be main content.
+    const maybe = extract(`<div ${role('note main')}></div><nav><a href="/n">Near</a></nav><div ${role('main')}><p>m</p></div><p>loose</p>`, { extra });
+    expect(seen(maybe)).toEqual({ headings: [], links: [['Near', 'nav']], text: { nav: ['Near'] }, partial: true });
+    // So may one past those looked at.
+    const many = extract(`${'<div role="note main"></div>'.repeat(3)}<div role="main"><h2>In</h2></div><p>loose</p>`, { extra: { maxMainScan: 2 } });
+    expect(seen(many)).toEqual({ headings: [['In', 'main']], links: [], text: { main: ['In'] }, partial: true });
+  });
+
   test('hashed-text-stops-at-its-cut', () => {
     // H is cut inside a surrogate pair: the high half is dropped, and nothing is appended after the cut.
     const answer = extract('<main><p>abcd\u{1F375}</p><p>x</p></main>', { limits: { maxHashedRegionChars: 5 } });
@@ -149,10 +170,11 @@ describe('region extraction', () => {
     expect(huge.partial).toBe(true);
     // A role's first word is looked for in a bounded number of characters over the whole page.
     const spaced = (n: number) => `<div role="${' '.repeat(n)}navigation"><a href="/a">A</a></div>`;
-    const read = extract(`${spaced(900)}${spaced(900)}<div role="navigation"><a href="/b">B</a></div>`, { extra: { maxRoleChars: 2_000 } });
-    expect(read.links.list.map((link) => link.region)).toEqual(['nav', 'main', 'nav']);
+    const read = extract(`${spaced(900)}${spaced(900)}<div role="navigation"><a href="/b">B</a></div>`, { extra: { maxRoleChars: 1_000 } });
+    expect(read.links.list.map((link) => link.region)).toEqual(['nav', 'nav']);
+    expect(read.links.total).toBe(3);
     expect(read.partial).toBe(true);
-    const whole = extract(spaced(900), { extra: { maxRoleChars: 2_000 } });
+    const whole = extract(spaced(900), { extra: { maxRoleChars: 1_000 } });
     expect([whole.links.list[0]!.region, whole.partial]).toEqual(['nav', false]);
     expect(huge.regions.main.truncated).toBe(true);
 

@@ -174,6 +174,7 @@ export const INSPECTOR_LABELS = {
   box: 'Box',
   styles: 'Computed styles',
   region: 'Region',
+  regionUnknown: 'Not known',
   seo: 'SEO facts',
   empty: 'Select an element in the tree, or pick one on the page.',
   noAttributes: 'No attributes',
@@ -386,8 +387,8 @@ export interface InspectorNode {
   offset: { x: number; y: number };
   /** The computed styles of `computedStyleProps`, in that order. */
   styles: { name: InspectorStyleProp; value: string }[];
-  /** Its landmark region (`changes-diff.feature.md`, Regions), or `head`. */
-  region: InspectorRegion;
+  /** Its landmark region (`changes-diff.feature.md`, Regions), or `head`; `null`: not known, a `role` that decides it was not read. */
+  region: InspectorRegion | null;
   seo: InspectorSeoFacts;
   childElementCount: number;
 }

@@ -226,6 +226,7 @@ describe('inspector view', () => {
       ['Child elements', '1'],
       ['Tag', '<a>'],
     ]);
+    expect(summaryRows({ ...node, region: null })[2]).toEqual(['Region', 'Not known']);
     expect(seoRows(node)).toEqual([
       ['Link', 'https://example.com/x'],
       ['rel', '(none)'],

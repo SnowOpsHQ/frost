@@ -361,6 +361,25 @@ describe('node details', () => {
   });
 });
 
+describe('a region that is not known', () => {
+  test('inspector-region-not-known', () => {
+    const limits = { maxFactChars: 1_000 } as Partial<InspectorScriptLimits>;
+    const region = (body: string, selector: string, over = limits) => {
+      const p = page(body, { head: '', limits: over });
+      return (InspectorNodeAnswerSchema.parse(p.node(pathTo(p.document.querySelector(selector)!))) as { node: { region: string | null } }).node.region;
+    };
+    const role = (name: string, spaces: number) => `role="${' '.repeat(spaces)}${name}"`;
+    const body = `<main><p>m</p></main><div ${role('complementary', 2_000)}><h2>In</h2><header><b>Top</b></header><nav><a href="/n">Near</a></nav></div><i>loose</i>`;
+    expect(['h2', 'header b', 'nav a', 'main p', 'i'].map((selector) => region(body, selector))).toEqual([null, null, 'nav', 'main', 'other']);
+    // The unread one, or one past those looked at, may be the main landmark.
+    expect(region(`<div ${role('main', 2_000)}></div><i>loose</i>`, 'i')).toBeNull();
+    expect(region(`${'<div role="note main"></div>'.repeat(3)}<div role="main"></div><i>loose</i>`, 'i', { maxMainScan: 2 })).toBeNull();
+    // Read once an answer, though it is asked for more than once: it fits, and decides.
+    expect(region(`<div ${role('main', 700)}><h2>In</h2></div>`, 'h2')).toBe('main');
+    expect(region(`<div ${role('note main', 700)}><i>loose</i></div>`, 'i')).toBe('main');
+  });
+});
+
 describe('pick', () => {
   test('inspector-pick-needs-trusted-click', async () => {
     const p = page();

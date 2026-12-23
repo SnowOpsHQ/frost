@@ -22,7 +22,10 @@ defines reaches it, and it changes nothing on the page.
   banner or contentinfo) inside an `article`, `aside`, `main`, `nav` or `section` element **or** an
   element whose role is `article`, `complementary`, `main`, `navigation` or `region` (HTML-AAM). The
   page has a main landmark when one of its first `maxMainScan` `main` elements, or of its first
-  `maxMainScan` elements whose `role` names `main`, is one.
+  `maxMainScan` elements whose `role` names `main`, is one. A `role` that was not read (Bounds) is not "no
+  role": the region of what is in that element is not known, unless a landmark nearer to it decides, nor is
+  whether it scopes a `header` or `footer`; and the page is not known to have no main landmark while a
+  candidate's role was not read, or there are more candidates than were looked at.
 - **Hidden** (simplified from Phase 2): an element with the `hidden` attribute on it or an
   ancestor, or one Chromium reports without a box (`checkVisibility()` false) that is not a
   `display: contents` wrapper. Hidden headings are not kept; hidden subtrees are not walked for text,
@@ -57,7 +60,8 @@ defines reaches it, and it changes nothing on the page.
   in one otherwise. Main hashes `text` with `node:crypto`; the extraction never hashes.
 - **Bounds**: the walk visits at most `maxNodeVisits` nodes and reads at most `maxScanChars`
   characters; the first words of long `role`s are looked for in at most `maxRoleChars` characters (one not
-  reached is read as no role, `partial`); everything stops at `extractBudgetMs` from the start. Stopping early answers what was
+  reached is not read, `partial`; each element's is read once, however often it is asked for). A heading, link or
+  text whose region is not known is in no list and no region's words (a link stays in the totals); everything stops at `extractBudgetMs` from the start. Stopping early answers what was
   read with `partial: true`, and every region `truncated`. Main gives up on an extraction after
   `extractTimeoutMs` (`extract-failed`), and parses the answer with `RegionAnswerSchema` (anything
   else is `extract-failed`).
@@ -234,6 +238,10 @@ are main's reads only (`ChangesReadService`'s `getVersion` and `listPages`).
 - **Scenario: lone-surrogates-and-hidden-heading-text** — lone surrogates in blocks, headings and
   anchors become U+FFFD (`'abc\uD800'` → `'abc\uFFFD'`), and a heading's or a link's hidden
   descendants are not read.
+- **Scenario: regions-not-known-are-left-out** — past the `role` budget: a heading, link and text in an element
+  whose role was not read are in no region, a landmark inside it keeps its own, a `header` in it is no banner, and
+  loose content is left out where the unread role, or a candidate past `maxMainScan`, may be the main landmark;
+  each time `partial`. One role is read once: a page whose roles fit the budget is read whole.
 - **Scenario: hashed-text-stops-at-its-cut** — H cut inside a surrogate pair drops the high half,
   and no later block is appended.
 - **Scenario: regions-script-is-self-contained** — `REGIONS_SCRIPT` runs on its own (no module

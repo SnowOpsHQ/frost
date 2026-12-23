@@ -47,7 +47,8 @@ state lives on the isolated world's own global.
   `truncated`), `attributesMore`; `getBoundingClientRect()` and the document offset (plus the
   scroll position); the computed styles of `computedStyleProps`, in order; the landmark region (the
   rules of `changes-diff.feature.md`, Regions, as `changes/regions.ts` applies them, inlined), or
-  `head` ("Not in the page body") for `<head>` and what is in it; the SEO facts (heading level; a
+  `head` ("Not in the page body") for `<head>` and what is in it, or `null` ("Not known") where a `role` that
+  decides it was not read, each element's being read once an answer; the SEO facts (heading level; a
   link's resolved `href`, `rel` and `target`; an image's source, `null` when it has none, its `alt`
   and natural size; a meta's name or property and content; a `link[rel]`'s `rel` and resolved
   `href`, `''` when it has none: a missing URL is never reported as the page's own; the element's own
@@ -247,6 +248,9 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   row as it is now, the same as its parent read again lists; a long value takes nothing from the row's own budget.
 - `inspector-region-agrees-with-regions`: on the landmark fixtures, every heading and link has the
   region `changes/regions.ts` gives it.
+- `inspector-region-not-known`: past `maxFactChars` an element in one whose `role` was not read has no region, one
+  in a landmark nearer to it has that one's; loose content has none where the unread one may be the main landmark;
+  a role that fits is read once, and decides.
 - `inspector-pick-needs-trusted-click`: the page's synthetic click, pointer move and Esc do nothing
   (and are left alone); the user's pointer moves the outline and the user's click picks, with nothing
   after the picker hearing it; the selection outline stays until `clear`; the DOM is as it was.

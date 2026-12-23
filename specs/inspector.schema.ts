@@ -126,7 +126,7 @@ export const InspectorNodeSchema = z.strictObject({
   box: z.strictObject({ x: px, y: px, width: px.nonnegative(), height: px.nonnegative() }),
   offset: z.strictObject({ x: px, y: px }),
   styles: z.array(z.strictObject({ name: z.enum(L.computedStyleProps), value })).max(L.computedStyleProps.length),
-  region: z.enum(INSPECTOR_REGIONS),
+  region: z.enum(INSPECTOR_REGIONS).nullable(),
   seo: z.strictObject({
     headingLevel: z.int().min(1).max(6).nullable(),
     link: z.strictObject({ href: url, rel: value, target: value }).nullable(),

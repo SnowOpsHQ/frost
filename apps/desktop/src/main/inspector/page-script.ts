@@ -420,38 +420,60 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   // ---- Regions: the rules of `changes/regions.ts` (`changes-diff.feature.md`, Regions) ----
   const SECTIONING = ['article', 'aside', 'main', 'nav', 'section'];
   const SECTIONING_ROLES = ['article', 'complementary', 'main', 'navigation', 'region'];
-  /** The first word of its `role` (cut far past the longest that is a landmark's). */
-  const roleOf = (el: PageElement): string => cut(lead(attr(el, 'role') ?? '') ?? '', L.maxNameChars).toLowerCase().split(/\s+/)[0] ?? '';
-  const landmarkOf = (el: PageElement, sectioned: boolean): string | null => {
+  const roles = new Map<PageElement, string | null>();
+  /** The first word of its `role` (cut far past the longest that is a landmark's; `null`: not read), looked for once an answer. */
+  const roleOf = (el: PageElement): string | null => {
+    let role = roles.get(el);
+    if (role === undefined) {
+      const written = lead(attr(el, 'role') ?? '');
+      role = written === null ? null : cut(written, L.maxNameChars).toLowerCase().split(/\s+/)[0]!;
+      roles.set(el, role);
+    }
+    return role;
+  };
+  /** `undefined`: not known, a role that decides it was not read. */
+  const landmarkOf = (el: PageElement, sectioned: boolean | undefined): string | null | undefined => {
     const role = roleOf(el);
+    if (role === null) return undefined;
     if (role !== '') return role === 'main' ? 'main' : role === 'navigation' ? 'nav' : role === 'complementary' ? 'aside' : role === 'banner' ? 'header' : role === 'contentinfo' ? 'footer' : null;
     const tag = el.localName;
     if (tag === 'main' || tag === 'nav' || tag === 'aside') return tag;
-    if ((tag === 'header' || tag === 'footer') && !sectioned) return tag;
+    if ((tag === 'header' || tag === 'footer') && sectioned !== true) return sectioned === false ? tag : undefined;
     return null;
   };
-  const regionOf = (target: PageElement): string => {
+  /** Whether what is in `el` is in sectioning content (`outer`: whether `el` is). */
+  const sectionedBy = (el: PageElement, outer: boolean | undefined): boolean | undefined => {
+    if (outer === true || SECTIONING.includes(el.localName)) return true;
+    const role = roleOf(el);
+    return role === null ? undefined : SECTIONING_ROLES.includes(role) || outer;
+  };
+  /** `null`: not known. */
+  const regionOf = (target: PageElement): string | null => {
     const chain: PageElement[] = [];
     for (let el: PageElement | null = target; el !== null; el = el.parentElement) chain.push(el);
     // `<head>` and what is in it: not in the page body, so in no landmark.
     if (chain.some((el) => el.localName === 'head' && el.parentElement === document.documentElement)) return 'head';
-    let region: string | null = null;
-    let sectioned = false;
+    let region: string | null | undefined = null;
+    let sectioned: boolean | undefined = false;
     for (let i = chain.length - 1; i >= 0; i--) {
       const el = chain[i]!;
-      region = landmarkOf(el, sectioned) ?? region;
-      sectioned = sectioned || SECTIONING.includes(el.localName) || SECTIONING_ROLES.includes(roleOf(el));
+      const landmark = landmarkOf(el, sectioned);
+      if (landmark !== null) region = landmark;
+      sectioned = sectionedBy(el, sectioned);
     }
-    if (region !== null) return region;
-    let hasMain = false;
+    if (region !== null) return region ?? null;
+    let hasMain: boolean | undefined = false;
     for (const selector of ['main', '[role~="main" i]']) {
       const mains = document.querySelectorAll(selector);
       for (let i = 0, n = Math.min(mains.length, L.maxMainScan); i < n && !hasMain; i++) {
         const el = mains[i];
-        if (el && landmarkOf(el, false) === 'main') hasMain = true;
+        const landmark = el ? landmarkOf(el, false) : null;
+        if (landmark === 'main') hasMain = true;
+        else if (landmark === undefined) hasMain = undefined;
       }
+      if (!hasMain && mains.length > L.maxMainScan) hasMain = undefined;
     }
-    return hasMain ? 'other' : 'main';
+    return hasMain === undefined ? null : hasMain ? 'other' : 'main';
   };
 
   // ---- Details ----

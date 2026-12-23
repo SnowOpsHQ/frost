@@ -81,7 +81,7 @@ export const CAPTURE_STALE_RETRIES = 1;
  * `partial`. `maxMainScan` caps the elements looked at when deciding whether the page has a main
  * landmark. `maxLinkScan` caps the links counted for the totals (internal, external, nofollow).
  * `maxRoleChars` caps the characters looked through for the first word of every long `role`; one it does
- * not reach the word of is read as no role, and the capture is `partial`.
+ * not reach the word of is not read (never "no role"), and the capture is `partial`.
  */
 export const REGION_EXTRACT_LIMITS = {
   maxScanChars: 2_000_000,

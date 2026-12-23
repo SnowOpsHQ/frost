@@ -1,5 +1,6 @@
 import type { TabState } from '@app/specs/browser.spec';
 import {
+  INSPECTOR_LABELS,
   INSPECTOR_REFUSAL_MESSAGES,
   INSPECTOR_REGION_LABELS,
   INSPECTOR_SOURCE_VIEW,
@@ -303,7 +304,7 @@ export function summaryRows(node: InspectorNode): [string, string][] {
   return [
     ['Box', boxText(node.box)],
     ['In the document', `(${round(node.offset.x)}, ${round(node.offset.y)})`],
-    ['Region', INSPECTOR_REGION_LABELS[node.region]],
+    ['Region', node.region === null ? INSPECTOR_LABELS.regionUnknown : INSPECTOR_REGION_LABELS[node.region]],
     ['Child elements', String(node.childElementCount)],
     ['Tag', `<${node.tag}>`],
   ];
