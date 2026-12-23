@@ -8,7 +8,7 @@ import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AGENT_PANEL_STORAGE_KEY } from '@app/specs/agent-panel.spec';
-import { APPROVAL_ENABLE_DELAY_MS, type AgentState } from '@app/specs/agent-session.spec';
+import { AGENT_NOTICE_MESSAGES, APPROVAL_ENABLE_DELAY_MS, type AgentState } from '@app/specs/agent-session.spec';
 import { SKILLS, approval, state as makeState } from './agent-fixtures';
 
 // The panel's state comes from a stand-in for `useAgentState` that the test sets.
@@ -149,6 +149,40 @@ test('agent-panel-palette-requests-move-focus', () => {
   expect(document.activeElement).toBe(byTestId('agent-skill-picker'));
   ask({ kind: 'new-chat' });
   expect(document.activeElement).toBe(byTestId('agent-skill-picker'));
+});
+
+// S7: the composer is there in every view, so what it was refused is too.
+test('agent-refusal-shows-beside-the-composer-in-every-view', () => {
+  const notice = { kind: 'setup-needed', message: AGENT_NOTICE_MESSAGES['setup-needed'], seq: 4 } as const;
+  show(makeState({ skills: [...SKILLS] }));
+  if (!isOpen()) click('agent-toggle');
+  const beside = () => byTestId('agent-composer')!.closest('.agent-foot')!.querySelector<HTMLElement>('[data-testid="agent-notice"]');
+  const views: [view: string, open: () => void][] = [
+    ['chat', () => undefined],
+    ['chats', () => click('agent-chats-toggle')],
+    ['settings', () => click('agent-settings-toggle')],
+    ['skills', () => click('agent-open-skills')],
+  ];
+  for (const [view, openView] of views) {
+    show(makeState({ skills: [...SKILLS] }));
+    openView();
+    expect(byTestId('agent-panel')!.dataset['view']).toBe(view);
+    expect(beside()).toBeNull();
+    show(makeState({ skills: [...SKILLS], notice }));
+    expect(beside()?.textContent, view).toContain(AGENT_NOTICE_MESSAGES['setup-needed']);
+    expect(beside()!.getAttribute('role')).toBe('status');
+    expect(host.querySelectorAll('[data-testid="agent-notice"]')).toHaveLength(1);
+    // Agent Settings is where it sends you: no link to it there.
+    expect(beside()!.querySelector('.agent-link') === null, view).toBe(view === 'settings');
+  }
+  // Dismissed: gone in every view, and the focus goes to the composer; the next refusal shows.
+  act(() => beside()!.querySelector<HTMLElement>('[aria-label="Dismiss"]')!.click());
+  expect(beside()).toBeNull();
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+  click('agent-chats-toggle');
+  expect(beside()).toBeNull();
+  show(makeState({ skills: [...SKILLS], notice: { ...notice, seq: 5 } }));
+  expect(beside()).not.toBeNull();
 });
 
 test('agent-toggle-badge-and-focus', () => {

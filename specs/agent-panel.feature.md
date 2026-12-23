@@ -120,6 +120,9 @@ to one named test.
   palette, settings focuses the settings button and a skill run (or a new chat) the composer (its
   skill picker while a skill is picked, again when the run's turn ends), with the panel closed or
   already open on that view; focus is never left on `<body>`.
+- **Scenario: agent-refusal-shows-beside-the-composer-in-every-view** (`agent-panel.test.ts`) — a refused send or skill
+  run says why right above the composer, in the chat, Chats, Agent settings and the skills editor alike. Dismissing it
+  hides that one in every view and moves the focus to the composer.
 - **Scenario: settings-key-field-never-keeps-the-key** — password input, emptied, never in the DOM.
 - **Scenario: reasoning-select-sends-set-reasoning-effort** (Phase 8 Task 9; `agent-components.test.ts`)
   — choosing a level in the Reasoning select (under Model, labelled "Reasoning") calls

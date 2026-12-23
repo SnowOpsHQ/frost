@@ -54,7 +54,7 @@ const chat = (messages: readonly AgentMessageView[], changes: Partial<AgentActiv
   attachments: [],
   ...changes,
 });
-const drawChat = (active: AgentActiveChatView, running: boolean) => render(createElement(AgentChat, { active, running, setup: setup({ ready: true }), notice: null, onOpenSettings: () => undefined }));
+const drawChat = (active: AgentActiveChatView, running: boolean) => render(createElement(AgentChat, { active, running, setup: setup({ ready: true }), onOpenSettings: () => undefined }));
 
 beforeEach(() => {
   host = document.createElement('div');

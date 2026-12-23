@@ -1,11 +1,10 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { AgentActiveChatView, AgentMessageView, AgentNoticeView, AgentSetupView } from '@app/specs/agent-session.spec';
+import type { AgentActiveChatView, AgentMessageView, AgentSetupView } from '@app/specs/agent-session.spec';
 import { AGENT_ATTACH_WORDS, AGENT_CHAT_TEST_IDS, AGENT_EMPTY_WORDS, AGENT_MESSAGE_ACTIONS, AGENT_ROUTE_LOGOS, AGENT_SETUP_WORDS, AGENT_STARTER_PROMPTS } from '@app/specs/agent-panel.spec';
 import { isCliRoute } from '@app/specs/agent-tools.spec';
 import { SURFACE_NOT_DRAWN_MESSAGE, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { agentActions } from '../../agent-actions';
-import { isAtBottom, modelLogo, setupChecklist, userMessageSkillLabel, visibleNotice } from '../../agent-view';
-import { CloseIcon } from '../../icons';
+import { isAtBottom, modelLogo, setupChecklist, userMessageSkillLabel } from '../../agent-view';
 import { Message, MessageAction, MessageActions, MessageContent } from '../ai-elements/message';
 import { Suggestion, Suggestions } from '../ai-elements/suggestion';
 import { Trace } from '../ai-elements/tool';
@@ -17,8 +16,8 @@ import { AgentToolCard, drawsSurface } from './AgentToolCard';
 import { ChatgptErrorBanner } from './AgentChatgpt';
 
 // The selected chat (`agent-panel.feature.md`, Chat and The chat on AI Elements; plan
-// `docs/plans/agent-ai-elements.md`, Decisions 4–7 and 10): its messages oldest first, the last turn's error
-// and a refused send's notice. The user's turn is a bubble (a skill run's name a tag above it), its text a
+// `docs/plans/agent-ai-elements.md`, Decisions 4–7 and 10): its messages oldest first and the last turn's
+// error (a refused send's notice is beside the composer: `AgentNotice.tsx`). The user's turn is a bubble (a skill run's name a tag above it), its text a
 // React text child. The agent's turn has no bubble: its trace (each tool call, in call order), its text as
 // Markdown (`markdown.tsx`: an allowlist of the parsed tree, never an HTML string), the cards its accepted
 // `show_surface` calls drew (inline, after the text, in call order), then a footer: Copy (main writes the
@@ -284,20 +283,16 @@ export function AgentChat({
   active,
   running,
   setup,
-  notice,
   onOpenSettings,
 }: {
   readonly active: AgentActiveChatView | null;
   /** Whether a turn runs in any chat (`AgentState.running`). */
   readonly running: boolean;
   readonly setup: AgentSetupView;
-  readonly notice: AgentNoticeView | null;
   readonly onOpenSettings: () => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
-  const [dismissed, setDismissed] = useState(0);
-  const shownNotice = visibleNotice(notice, dismissed);
   const messages = active?.messages ?? [];
   const lastUser = messages.findLastIndex((message) => message.kind === 'user');
   const lastReply = messages.findLastIndex((message) => message.kind === 'assistant');
@@ -388,19 +383,6 @@ export function AgentChat({
         <p className="agent-banner" role="alert" data-testid="agent-error" data-tone="error">
           {active.error}
         </p>
-      ) : null}
-      {shownNotice !== null ? (
-        <div className="agent-banner" role="status" data-testid="agent-notice" data-kind={shownNotice.kind}>
-          <span className="agent-banner-text">{shownNotice.message}</span>
-          {shownNotice.kind === 'setup-needed' ? (
-            <button type="button" className="agent-link" onClick={onOpenSettings}>
-              Settings
-            </button>
-          ) : null}
-          <button type="button" className="tool agent-banner-close" aria-label="Dismiss" title="Dismiss" onClick={() => setDismissed(shownNotice.seq)}>
-            <CloseIcon />
-          </button>
-        </div>
       ) : null}
     </div>
   );

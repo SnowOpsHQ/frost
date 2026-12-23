@@ -94,7 +94,7 @@ describe('specs/agent-model-logos.feature.md', () => {
       render(settings(onCli(route, false)));
       expect(logo('agent-route')).toBe(program);
       expect(logo('agent-model')).toBe(maker);
-      render(createElement(AgentChat, { active: null, running: false, setup: onCli(route, true), notice: null, onOpenSettings: () => undefined }));
+      render(createElement(AgentChat, { active: null, running: false, setup: onCli(route, true), onOpenSettings: () => undefined }));
       expect(byTestId('agent-empty')?.querySelector('[data-logo][aria-hidden="true"]')?.getAttribute('data-logo')).toBe(program);
     }
   });
@@ -217,7 +217,7 @@ describe('Local program section', () => {
 });
 
 describe('the empty chat', () => {
-  const chat = (s: ReturnType<typeof setup>) => createElement(AgentChat, { active: null, running: false, setup: s, notice: null, onOpenSettings: () => undefined });
+  const chat = (s: ReturnType<typeof setup>) => createElement(AgentChat, { active: null, running: false, setup: s, onOpenSettings: () => undefined });
 
   test('cli-setup-checklist', () => {
     const items = view.setupChecklist(onCli('antigravity', false));

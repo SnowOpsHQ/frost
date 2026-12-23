@@ -71,7 +71,7 @@ const chat = (messages: readonly AgentMessageView[]): AgentActiveChatView => ({
   attachments: [],
 });
 const draw = async (active: AgentActiveChatView | null, running = false, ready = true) => {
-  act(() => root.render(createElement(AgentChat, { active, running, setup: setup({ ready }), notice: null, onOpenSettings: () => undefined })));
+  act(() => root.render(createElement(AgentChat, { active, running, setup: setup({ ready }), onOpenSettings: () => undefined })));
   await act(async () => {
     await import('../components/agent/AgentSurface');
     await import('../components/agent/markdown');

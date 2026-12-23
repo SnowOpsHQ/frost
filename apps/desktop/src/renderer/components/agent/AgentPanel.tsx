@@ -16,6 +16,7 @@ import { AgentChatList } from './AgentChatList';
 import { ChatgptComposerBar } from './AgentChatgpt';
 import { AgentComposer } from './AgentComposer';
 import { AgentGrants } from './AgentGrants';
+import { AgentNotice } from './AgentNotice';
 import { AgentSettings } from './AgentSettings';
 import { AgentSkills } from './AgentSkills';
 import { AgentSparkIcon, ChatsIcon, SlidersIcon } from './agent-icons';
@@ -190,12 +191,13 @@ export function AgentPanel({ tab, tabs, agent }: { readonly tab: TabState | unde
                   <AgentChatList chats={state.chats} activeId={active?.id ?? null} onSelected={() => setView('chat')} chatRetention={state.chatRetention} />
                 </div>
               ) : (
-                <AgentChat active={active} running={state.running} setup={state.setup} notice={state.notice} onOpenSettings={() => setView('settings')} />
+                <AgentChat active={active} running={state.running} setup={state.setup} onOpenSettings={() => setView('settings')} />
               )}
             </div>
             {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} approval={state.approval} covered={covered} context={{ activeChatId: active?.id ?? null, chats: state.chats }} /> : null}
             <footer className="agent-foot">
+              <AgentNotice notice={state.notice} onOpenSettings={view === 'settings' ? null : () => setView('settings')} onDismissed={() => (input.current ?? picker.current)?.focus()} />
               <ChatgptComposerBar setup={state.setup} />
               <AgentComposer
                 chatId={active?.id ?? null}

@@ -63,7 +63,7 @@ afterEach(() => {
 
 async function drawChat() {
   const { AgentChat } = await import('../AgentChat');
-  act(() => root.render(createElement(AgentChat, { active, running: false, setup: setup({ ready: true }), notice: null, onOpenSettings: () => undefined })));
+  act(() => root.render(createElement(AgentChat, { active, running: false, setup: setup({ ready: true }), onOpenSettings: () => undefined })));
   await act(async () => {
     await import('../AgentSurface').catch(() => undefined);
   });
