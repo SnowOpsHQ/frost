@@ -434,7 +434,8 @@ to one named test.
 - **Scenario: agent-focus-stays-in-the-panel** — real focus: Back during a turn is on Stop, which a held Space doesn't press, a sent message's field has it
   again after the turn, and a deleted chat's row leaves it in the list, where Tab goes on.
 - **Scenario: agent-notice-and-skill-page-fit-a-short-panel** — the drawer open, at 1280×680 and 664×560: a refusal,
-  and a picked skill's other-tab line together with Run, can each be read whole. While a request waits the refusal
+  and a picked skill's other-tab line together with Run, can each be read whole. Refused with Run in view and in focus,
+  the refusal comes into view by itself, and the focus stays on Run (`agent-refusal-comes-into-view`). While a request waits the refusal
   gives way to it (two lines of the request, Deny in view) and is back once it is answered.
 - **Scenario: agent-approval-needs-room-to-read** — the drawer as tall as it goes, at 1280×680 and 664×560: the message
   box gives way, at least 56px to read in, every line of the address readable. In a window too low even so: the

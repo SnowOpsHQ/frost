@@ -161,6 +161,32 @@ test('agent-panel-palette-requests-move-focus', () => {
   expect(document.activeElement).toBe(byTestId('agent-skill-picker'));
 });
 
+test('agent-refusal-comes-into-view', () => {
+  // In a low panel the foot scrolls: each new refusal is brought into view, where the focus stays as it is.
+  const seen: (string | undefined)[] = [];
+  const original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: HTMLElement) {
+    seen.push(this.dataset['testid']);
+  };
+  try {
+    const refusal = (seq: number) => ({ kind: 'page-changed', message: AGENT_NOTICE_MESSAGES['page-changed'], seq }) as const;
+    show(makeState({ skills: [...SKILLS] }));
+    if (!isOpen()) click('agent-toggle');
+    byTestId('agent-input')!.focus();
+    seen.length = 0;
+    show(makeState({ skills: [...SKILLS], notice: refusal(4) }));
+    expect(seen).toEqual(['agent-notice']);
+    // Any other state leaves the scrolling alone; the same refusal again is a new one.
+    show(makeState({ skills: [...SKILLS], notice: refusal(4), running: true }));
+    expect(seen).toHaveLength(1);
+    show(makeState({ skills: [...SKILLS], notice: refusal(5) }));
+    expect(seen).toEqual(['agent-notice', 'agent-notice']);
+    expect(document.activeElement).toBe(byTestId('agent-input'));
+  } finally {
+    Element.prototype.scrollIntoView = original;
+  }
+});
+
 test('agent-refusal-shows-beside-the-composer-in-every-view', () => {
   const notice = { kind: 'setup-needed', message: AGENT_NOTICE_MESSAGES['setup-needed'], seq: 4 } as const;
   show(makeState({ skills: [...SKILLS] }));

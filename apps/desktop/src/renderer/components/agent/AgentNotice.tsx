@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AgentNoticeView } from '@app/specs/agent-session.spec';
 import { visibleNotice } from '../../agent-view';
 import { CloseIcon } from '../../icons';
@@ -11,9 +11,15 @@ import { CloseIcon } from '../../icons';
 export function AgentNotice({ notice, onOpenSettings, onDismissed }: { readonly notice: AgentNoticeView | null; readonly onOpenSettings: (() => void) | null; readonly onDismissed: () => void }) {
   const [dismissed, setDismissed] = useState(0);
   const shown = visibleNotice(notice, dismissed);
+  const seq = shown?.seq ?? null;
+  const line = useRef<HTMLDivElement>(null);
+  // In a low panel the foot scrolls (agent.css), and Run may have been pressed at its end: a new refusal comes into view.
+  useEffect(() => {
+    if (seq !== null) line.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [seq]);
   if (shown === null) return null;
   return (
-    <div className="agent-banner" role="status" data-testid="agent-notice" data-kind={shown.kind}>
+    <div ref={line} className="agent-banner" role="status" data-testid="agent-notice" data-kind={shown.kind}>
       <span className="agent-banner-text">{shown.message}</span>
       {shown.kind === 'setup-needed' && onOpenSettings !== null ? (
         <button type="button" className="agent-link" onClick={onOpenSettings}>
